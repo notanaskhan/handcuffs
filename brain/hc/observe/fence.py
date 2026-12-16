@@ -36,6 +36,13 @@ def new_tag() -> str:
     return secrets.token_hex(6)
 
 
+def check_tag(tag: object) -> str:
+    """The tag if it is a valid session tag (8-32 lowercase hex), else ValueError."""
+    if not isinstance(tag, str) or not _TAG.fullmatch(tag):
+        raise ValueError("tag must be 8-32 lowercase hex characters (use new_tag())")
+    return tag
+
+
 def markers(kind: str, tag: str) -> tuple[str, str]:
     name = kind.upper()
     return f"<<<UNTRUSTED {name} DATA BEGIN {tag}>>>", f"<<<UNTRUSTED {name} DATA END {tag}>>>"
@@ -83,8 +90,7 @@ def fence(kind: Kind, text: str, *, tag: str) -> str:
         raise ValueError(f"unknown fence kind; expected one of {sorted(KINDS)}")
     if not isinstance(text, str):
         raise TypeError("fence() takes text")
-    if not isinstance(tag, str) or not _TAG.fullmatch(tag):
-        raise ValueError("tag must be 8-32 lowercase hex characters (use new_tag())")
+    check_tag(tag)
     body = text[:-1] if text.endswith("\n") else text
     lines = [REMOVED if _mentions(line, tag) else line for line in body.split("\n")]
     body = _flatten_brackets("\n".join(_escape_invisible(line) for line in lines))
