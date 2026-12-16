@@ -1,11 +1,12 @@
 """Target app resolution: a spoken/typed app name or bundle id -> one running app (plan.md section 5.1).
 
-Exact matches (bundle id, then display name) always win over substring matches. Names are compared with
-Unicode casefolding, so "STRASSE" finds "Straße".
+Tiers, first hit wins: exact bundle id, exact name, exact last bundle-id component, then substring. Both
+sides are NFKC-normalised and casefolded ("STRASSE" finds "Straße"; decomposed "Café" finds "café").
+App names are untrusted (any installed app), so messages show them escaped and with their pid.
 """
 
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from hc.core.refs import AppRef, require
@@ -27,7 +28,7 @@ class RunningApp:
         return AppRef(bundle_id=self.bundle_id, pid=self.pid, name=self.name)
 
     def shown(self) -> str:
-        return f"{self.name} ({self.bundle_id})"
+        return f"{self.name!r} ({self.bundle_id}, pid {self.pid})"
 
 
 class AppResolutionError(LookupError):
@@ -37,7 +38,7 @@ class AppResolutionError(LookupError):
 class AmbiguousApp(AppResolutionError):
     def __init__(self, query: str, candidates: Sequence[RunningApp]) -> None:
         self.query = query
-        self.candidates = tuple(sorted(candidates, key=lambda a: (a.name.casefold(), a.bundle_id)))
+        self.candidates = tuple(sorted(candidates, key=lambda a: (_key(a.name), a.bundle_id, a.pid)))
         listed = ", ".join(a.shown() for a in self.candidates)
         super().__init__(f"{query!r} matches several running apps: {listed}. Say which one.")
 
@@ -46,6 +47,10 @@ class NotRunning(AppResolutionError):
     def __init__(self, query: str) -> None:
         self.query = query
         super().__init__(f"no running app matches {query!r}. To start it: launch {_quoted(query)}")
+
+
+def _key(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
 
 
 def _quoted(text: str) -> str:
@@ -76,15 +81,18 @@ def resolve(query: str, running: Sequence[RunningApp]) -> AppRef:
     text = _clean(query)
     for app in running:
         require(app, RunningApp, "running app")
-    key = text.casefold()
-    by_bundle = [a for a in running if a.bundle_id.casefold() == key]
-    if (found := _one(text, by_bundle)) is not None:
-        return found
-    by_name = [a for a in running if a.name.casefold() == key]
-    if (found := _one(text, by_name)) is not None:
-        return found
-    partial = [a for a in running
-               if key in a.name.casefold() or key in a.bundle_id.rsplit(".", 1)[-1].casefold()]  # fmt: skip
-    if (found := _one(text, partial)) is not None:
-        return found
+    key = _key(text)
+    tiers: tuple[Callable[[RunningApp], bool], ...] = (
+        lambda a: _key(a.bundle_id) == key,
+        lambda a: _key(a.name) == key,
+        lambda a: _key(_last(a.bundle_id)) == key,
+        lambda a: key in _key(a.name) or key in _key(_last(a.bundle_id)),
+    )
+    for matches in tiers:
+        if (found := _one(text, [a for a in running if matches(a)])) is not None:
+            return found
     raise NotRunning(text)
+
+
+def _last(bundle_id: str) -> str:
+    return bundle_id.rsplit(".", 1)[-1]
