@@ -81,7 +81,7 @@ Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
 
 ## 3. Protocol
 
-**Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/<Product>/run/brain.sock`, directory mode 0700, socket 0600. Python: `asyncio.start_unix_server` (stdlib). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child in its environment; the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
+**Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/handcuffs/run/brain.sock`, directory mode 0700, socket 0600. Python: `asyncio.start_unix_server` (stdlib). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child in its environment; the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
 
 **Envelope** (every message, `additionalProperties: false`):
 ```json
@@ -149,7 +149,7 @@ Each verb maps to an `Action` with an **intent class** used by the gate: `read`,
 `GateDecision {decision_id, action_id, agent, app, outcome: allow|confirm_must|confirm_heads_up|deny|rehearse, rule_ids[], reasons[], elapsed_ms}`. For `allow` (and confirmed actions after a Yes), `safety` issues a `GateTicket = HMAC-SHA256(session_key, action_id ‖ decision_id ‖ canonical(op,args,fingerprint))`. The session key is created in `hello` and held only by `safety`. The client recomputes and refuses any `act` whose ticket is missing or wrong (spec S-1). Python `hmac`/`hashlib` stdlib; Swift CryptoKit `HMAC<SHA256>`.
 
 ### 4.4 Timing log (local JSONL, one line per span)
-`{ts_ns, agent, turn, step, action, span, ms, model?, provider?, app?, outcome?}` with `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify, bring_forward, feedback, stop}`. No screen text, no prompts, no keys. File: `~/Library/Logs/<Product>/timing-YYYYMMDD.jsonl`, rotated daily.
+`{ts_ns, agent, turn, step, action, span, ms, model?, provider?, app?, outcome?}` with `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify, bring_forward, feedback, stop}`. No screen text, no prompts, no keys. File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.
 
 ### 4.5 Undo journal
 Per agent, per session, in memory (+ optional local file, Q21): `{action_id, app, element fingerprint, range, old_text, new_text, ts}`. "Undo" re-observes, checks the current text at that range still equals `new_text`, then restores `old_text` via an `act` that goes through the gate like any other action. If the text changed since, it refuses and says so.
