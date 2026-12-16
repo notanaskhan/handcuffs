@@ -185,3 +185,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F039 name floor** (`hc/safety/name_floor.py`): last gate stage; confirm_must for presses/puts on targets named send/delete/pay/submit (whole word or word ending; run-on suffix list; camelCase/digit splits; confusables, blank fillers; bidi → unknown), independent of the classifier. Return on a non-editable focus and `put` on a non-editable target are floor-checked.
 - Known (LOW): all-caps run-ons with unlisted tails ("SENDTOBOB") rely on the classifier; `TargetInfo.value` isn't read by the floor.
 - **Tooling bug found (F022 evaluation):** `swift format lint --recursive app/Sources app/Tests` checks no files inside `.claude/worktrees/*`, so worktree lint showed false greens (explains F027's and F003's format slips). Fixed: `make lint-client` passes an explicit file list.
+
+## 2026-12-16 — F003 closed
+- **F003 Swift HCProtocol** (built by a delegated agent): strict parser (dup keys, floats, surrogates, BOM, depth 64, 4 MiB lines), schema validator over bundled `Schema/` (drift test vs `protocol/schema`), typed Codable models with `@Nullable`, canonical writer shared with Python; errors carry stage/pointer/keyword only; secrets redacted in descriptions. Timing (400-row observation, release): decode 10.1 ms, encode 8.4 ms (debug ~50–64 / ~45–53 ms).
+- `make test-client` regenerates the corpus (~14 s) before `swift test`.
+- Caveat: a reintroduced O(n²) uniqueness check would hang the test run rather than fail it; consider a per-test time limit.
