@@ -6,11 +6,12 @@ enum WalkNormalize {
     static let textCap = 2_000
     static let coordinateLimit = 1_000_000.0
 
+    /// O(cap), never O(length) (F023 Rev 2 item 7): only the first `textCap + 1` scalars are looked at.
     static func cap(_ text: String) -> String {
-        let scalars = text.unicodeScalars
-        guard scalars.count > textCap else { return text }
+        let head = text.unicodeScalars.prefix(textCap + 1)
+        guard head.count > textCap else { return text }
         var view = String.UnicodeScalarView()
-        view.append(contentsOf: scalars.prefix(textCap))
+        view.append(contentsOf: head.prefix(textCap))
         return String(view)
     }
 

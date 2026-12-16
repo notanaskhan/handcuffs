@@ -97,12 +97,16 @@ public struct RealWorkspace: WorkspaceBackend {
 /// (AXUIElement.h: setting it on one object "sets it only for that object"), so it is set on the app
 /// element and again on each window element before that window is read; the whole read stops after
 /// `budget` seconds (`WindowStateReads.collect`). Any failure → unknown (nil).
+/// F023 Rev 2 item 4: each attribute is read on its own so `collect` checks the budget before every read,
+/// and kAXErrorCannotComplete (-25204, the timeout; a dead app returns it too) stops the whole read.
+/// https://developer.apple.com/documentation/applicationservices/axerror/cannotcomplete
 enum AXWindowStates {
     static func read(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
         let start = ProcessInfo.processInfo.systemUptime
         let app = AXUIElementCreateApplication(pid)
         guard AXUIElementSetMessagingTimeout(app, Float(timeout)) == .success,
-            let windows = copy(app, kAXWindowsAttribute) as? [AXUIElement]
+            case .value(let list) = copy(app, kAXWindowsAttribute),
+            let windows = list as? [AXUIElement]
         else { return [] }
         return WindowStateReads.collect(
             windows, timeout: timeout, budget: budget, start: start,
@@ -110,35 +114,70 @@ enum AXWindowStates {
             setTimeout: { window, seconds in
                 AXUIElementSetMessagingTimeout(window, Float(seconds)) == .success
             },
-            read: { window in
-                AXWindowState(
-                    bounds: bounds(window), minimized: bool(copy(window, kAXMinimizedAttribute)),
-                    fullscreen: bool(copy(window, "AXFullScreen")))
+            read: { window, attr in
+                switch attr {
+                case .position: point(copy(window, kAXPositionAttribute))
+                case .size: size(copy(window, kAXSizeAttribute))
+                case .minimized: flag(copy(window, kAXMinimizedAttribute))
+                case .fullscreen: flag(copy(window, "AXFullScreen"))
+                }
             })
     }
 
-    private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    private enum Copied {
+        case value(CFTypeRef)
+        case failed
+        case timedOut
+    }
+
+    private static func copy(_ element: AXUIElement, _ attribute: String) -> Copied {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
-            return nil
+        let error = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        if error == .cannotComplete { return .timedOut }
+        guard error == .success, let value else { return .failed }
+        return .value(value)
+    }
+
+    private static func flag(_ copied: Copied) -> WindowRead {
+        switch copied {
+        case .timedOut: return .timedOut
+        case .failed: return .unknown
+        case .value(let value):
+            guard CFGetTypeID(value) == CFBooleanGetTypeID() else { return .unknown }
+            return .flag(CFBooleanGetValue(unsafeDowncast(value, to: CFBoolean.self)))
         }
-        return value
     }
 
-    private static func bool(_ value: CFTypeRef?) -> Bool? {
-        guard let value, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
-        return CFBooleanGetValue((value as! CFBoolean))
-    }
-
-    private static func bounds(_ window: AXUIElement) -> Rect? {
-        guard let position = copy(window, kAXPositionAttribute), let size = copy(window, kAXSizeAttribute),
-            CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID()
-        else { return nil }
+    private static func point(_ copied: Copied) -> WindowRead {
         var point = CGPoint.zero
+        switch axValue(copied, .cgPoint, &point) {
+        case .timedOut?: return .timedOut
+        case .flag(true)?: return .point(Double(point.x), Double(point.y))
+        default: return .unknown
+        }
+    }
+
+    private static func size(_ copied: Copied) -> WindowRead {
         var extent = CGSize.zero
-        guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
-            AXValueGetValue(size as! AXValue, .cgSize, &extent)
-        else { return nil }
-        return RealWorkspace.rect(CGRect(origin: point, size: extent))
+        switch axValue(copied, .cgSize, &extent) {
+        case .timedOut?: return .timedOut
+        case .flag(true)?: return .size(Double(extent.width), Double(extent.height))
+        default: return .unknown
+        }
+    }
+
+    /// Unwraps an AXValue of `type` into `out`: `.flag(true)` on success, `.timedOut`, or nil.
+    private static func axValue<T: BitwiseCopyable>(_ copied: Copied, _ type: AXValueType, _ out: inout T)
+        -> WindowRead?
+    {
+        switch copied {
+        case .timedOut: return .timedOut
+        case .failed: return nil
+        case .value(let value):
+            guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+            let axValue = unsafeDowncast(value, to: AXValue.self)
+            guard AXValueGetType(axValue) == type, AXValueGetValue(axValue, type, &out) else { return nil }
+            return .flag(true)
+        }
     }
 }

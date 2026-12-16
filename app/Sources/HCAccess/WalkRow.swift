@@ -46,29 +46,56 @@ public struct WalkRow: Equatable, Sendable {
     }
 }
 
-/// The walk's output. `errors` counts failed backend calls; `truncated` is set when any bound was hit.
-/// `secureChildrenSkipped` counts direct children of secure (or unverifiable) nodes left unwalked.
+/// Why a walk is `truncated` (F023). A reason that stopped the walk wins over an earlier non-stopping one.
+public enum TruncReason: String, Sendable {
+    /// The walk budget ran out (checked before every backend call).
+    case budget
+    /// A row, child (200 per node) or depth cap cut the walk.
+    case cap
+    /// A call returned kAXErrorCannotComplete: the app is hung or gone, so the walk stopped.
+    case timeout
+    /// The visit cap (every entered, rejected or duplicate node, and every fallback candidate) ran out.
+    case visitCap
+}
+
+/// The walk's output. `errors` counts failed backend calls; `truncated` is set when any bound was hit, and
+/// `reason` says which. `secureChildrenSkipped` counts direct children of secure (or unverifiable) nodes left
+/// unwalked; `unframedSkipped` counts visibility-fallback candidates skipped for lack of a readable frame.
+/// `walkMicros` is the walk's duration on the walk clock (the observation's `walk_us`).
 public struct WalkResult: Equatable, Sendable {
     public var rows: [WalkRow]
     public var truncated: Bool
     public var errors: Int
     public var secureChildrenSkipped: Int
+    public var reason: TruncReason?
+    public var walkMicros: Int
+    public var unframedSkipped: Int
 
     public init(
-        rows: [WalkRow] = [], truncated: Bool = false, errors: Int = 0, secureChildrenSkipped: Int = 0
+        rows: [WalkRow] = [], truncated: Bool = false, errors: Int = 0, secureChildrenSkipped: Int = 0,
+        reason: TruncReason? = nil, walkMicros: Int = 0, unframedSkipped: Int = 0
     ) {
         self.rows = rows
         self.truncated = truncated
         self.errors = errors
         self.secureChildrenSkipped = secureChildrenSkipped
+        self.reason = reason
+        self.walkMicros = walkMicros
+        self.unframedSkipped = unframedSkipped
     }
 }
 
-/// Walk bounds (contract F022 Rev 2 items 6 and 7).
+/// Walk bounds (contract F022 Rev 2 items 6 and 7; F023).
 public struct WalkLimits: Equatable, Sendable {
     public var maxRows = 400
     public var maxVisits = 5_000
     public var maxDepth = 64
+    /// Children (or visible rows / children, or windows) taken per node.
+    public var maxChildren = 200
+    /// The whole walk's budget, checked before every backend call.
+    public var budget: Duration = .milliseconds(250)
+    /// The per-element messaging timeout in seconds; worst case is `budget` plus one call of this length.
+    public var callTimeout = 0.15
 
     public init() {}
 }

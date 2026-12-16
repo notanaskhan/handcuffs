@@ -112,7 +112,7 @@ public final class FakeAXBackend: AXBackend {
     /// Faults on `setTimeout`, by node index (`appIndex` for the app element).
     public var setTimeoutFaults: [Int: Fault] = [:]
     /// When false, string reads ignore `maxScalars` and return the whole string (to test the walker's own
-    /// cap). When true (default) they are cut the way `RealAXBackend` cuts them.
+    /// cap). When true (default) they are cut the way the real backend cuts them.
     public var honorsTextBound = true
     /// Runs before every backend call; tests advance a fake clock here.
     public var onCall: ((Call) -> Void)?
@@ -237,7 +237,7 @@ public final class FakeAXBackend: AXBackend {
         AXNodeList(nodes: indices.prefix(Swift.max(0, max)).map(node), total: indices.count)
     }
 
-    /// The same cut as `RealAXBackend`: at most `2 * maxScalars` UTF-16 units, never splitting a pair.
+    /// The same cut as the real backend: at most `2 * maxScalars` UTF-16 units, never splitting a pair.
     static func bounded(_ text: String, maxScalars: Int) -> String {
         let limit = 2 * maxScalars
         var units = 0
