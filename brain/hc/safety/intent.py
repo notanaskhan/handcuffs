@@ -156,7 +156,8 @@ def _stems(words: str, reasons: list[str]) -> Classification | None:
         for stem in stems:
             whole = stem.endswith("$")
             if has_phrase(words, stem.rstrip("$"), prefix=not whole):
-                return _done(intent, [*reasons, f"keyword:{intent.value}:{stem.rstrip('$')}"])
+                word = stem.rstrip("$").replace(" ", "_")
+                return _done(intent, [*reasons, f"keyword:{intent.value}:{word}"])
     return None
 
 
@@ -167,6 +168,32 @@ def normalise_combo(combo: str) -> frozenset[str] | None:
     if not keys or any(not (k in known or (len(k) == 1 and k.isascii() and k.isalnum())) for k in keys):
         return None
     return keys
+
+
+PRESS_KEYS = "keys:press:"  # reason prefix: a key that presses the focused control (space)
+TYPE_KEYS = "keys:type:"  # reason prefix: a key that types into or edits the focused field
+
+
+def _field_flags(target: TargetInfo) -> tuple[str | None, list[str]]:
+    """Checks for typing into a field, by put or by keys: (credential word or None, reasons to confirm)."""
+    words, oversized = _words(target, with_value=False)
+    for word in CREDENTIAL_WORDS:
+        if has_phrase(words, word, prefix=word in CREDENTIAL_STEMS):
+            return word, []
+    flags = [] if (target.label or target.near) else ["unlabelled-field"]
+    if oversized:
+        flags.append("oversized-field")
+    elif _unreadable(words):
+        flags.append("unknown-language")
+    return None, flags
+
+
+def _type_keys(focused: TargetInfo, tag: str) -> Classification:
+    credential, flags = _field_flags(focused)
+    if credential is not None:
+        word = credential.replace(" ", "_")
+        return _done(IC.CREDENTIAL, [f"{TYPE_KEYS}{tag}", f"keyword:credential:{word}"])
+    return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}", *flags], confirm=bool(flags))
 
 
 def _editable_focus(resolver: Any) -> bool:
@@ -188,14 +215,17 @@ def _keys(combo: str, resolver: Any) -> Classification:
         return _done(IC.QUIT, [f"keys:quit:{tag}"])
     if key in ("delete", "forwarddelete"):
         if mods <= {"alt", "ctrl"} and _editable_focus(resolver):  # plain or word-delete while typing
-            return _done(IC.TYPE, [f"keys:type:{tag}"])
+            return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}"])
         return _done(IC.DELETE, [f"keys:delete:{tag}"])
     if mods == {"cmd", "shift"} and key == "d":  # Mail: Send
         return _done(IC.SEND, [f"keys:send:{tag}"])
     if "cmd" in mods and key in ("d", "x"):
         return _done(IC.DELETE, [f"keys:delete:{tag}"])
     if mods == {"cmd"} and key == "v":
-        return _done(IC.TYPE, [f"keys:type:{tag}"], confirm=not _editable_focus(resolver))
+        focused, ok = _ask(resolver, "focused")  # one read: the element checked is the one classified
+        if ok and focused is not None and not _secure(focused) and focused.role in EDITABLE_ROLES:
+            return _type_keys(focused, tag)  # pasting is typing: same field checks as put
+        return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}"], confirm=True)
     if key in FUNCTION_KEYS:  # function keys are app and system shortcuts
         return _done(IC.NAVIGATE, [f"keys:function:{tag}"], confirm=True)
     if key in NAV_KEYS and ("cmd" not in mods or key in CMD_NAV_KEYS):
@@ -215,15 +245,15 @@ def _plain_key(key: str, tag: str, resolver: Any) -> Classification:
     if focused is not None and _secure(focused):
         return _done(IC.CREDENTIAL, [f"keys:{tag}", "secure-target"])
     if focused is not None and focused.role in EDITABLE_ROLES:
-        return _done(IC.TYPE, [f"keys:type:{tag}"])
+        return _type_keys(focused, tag)
     if key == "space" and focused is not None and focused.role in PRESSABLE_ROLES:
         words, oversized = _words(focused, with_value=True)
-        found = _stems(words, [f"keys:press:{tag}"])
+        found = _stems(words, [f"{PRESS_KEYS}{tag}"])
         if found is not None:
             return found
         if not _named(focused):
-            return _done(IC.NAVIGATE, [f"keys:press:{tag}", "unlabelled-target"], confirm=True)
-        return _done(IC.NAVIGATE, [f"keys:press:{tag}"], confirm=oversized or _unreadable(words))
+            return _done(IC.NAVIGATE, [f"{PRESS_KEYS}{tag}", "unlabelled-target"], confirm=True)
+        return _done(IC.NAVIGATE, [f"{PRESS_KEYS}{tag}"], confirm=oversized or _unreadable(words))
     return _done(IC.NAVIGATE, [f"keys:shortcut:{tag}"], confirm=True)  # app shortcuts can delete or report
 
 
@@ -235,14 +265,10 @@ def _put(text: str, too_long: bool, target: TargetInfo | None, ok: bool) -> Clas
         return _done(IC.TYPE, [*reasons, "unknown-target" if ok else "resolver-error"], confirm=True)
     if _secure(target):
         return _done(IC.CREDENTIAL, [*reasons, "secure-target"])
-    words, oversized = _words(target, with_value=False)
-    for word in CREDENTIAL_WORDS:
-        if has_phrase(words, word, prefix=word in CREDENTIAL_STEMS):
-            return _done(IC.CREDENTIAL, [*reasons, f"keyword:credential:{word}"])
-    if not (target.label or target.near):
-        reasons.append("unlabelled-field")
-    if oversized:
-        reasons.append("oversized-field")
+    credential, flags = _field_flags(target)
+    if credential is not None:
+        return _done(IC.CREDENTIAL, [*reasons, f"keyword:credential:{credential.replace(' ', '_')}"])
+    reasons += flags
     return _done(IC.TYPE, [*reasons, "verb:put"], confirm=bool(reasons))
 
 
