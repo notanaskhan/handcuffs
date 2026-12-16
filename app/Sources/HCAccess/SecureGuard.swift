@@ -6,20 +6,31 @@ import Foundation
 /// password field exists. They never carry a value or near text, never act as near text for other rows, and
 /// never get `editable`; their subtree is never walked (ADR 0006).
 ///
-/// Matching fails closed on variants: whitespace and control characters are trimmed and case is ignored,
-/// for role and subrole alike, so `axsecuretextfield` or ` AXSecureTextField\n` is secure too.
+/// Matching fails closed on variants, for role and subrole alike: the text is folded (case, width and
+/// diacritics, no locale), every character that is not an ASCII letter is dropped, and the rest is compared
+/// to `axsecuretextfield`. So `axsecuretextfield`, ` AXSecureTextField\n`, inner zero-width, soft-hyphen or
+/// space characters, a variation selector, fullwidth letters, combining accents and `İ` are all secure.
+/// Residual (ADR 0006): cross-script homoglyphs such as Cyrillic `е` are dropped rather than folded, so
+/// they leave a near-miss that is not secure.
 public enum SecureGuard {
     public static let secureRole = "AXSecureTextField"
 
-    /// Role or subrole is `AXSecureTextField`, ignoring case and surrounding whitespace/control characters.
+    /// Role or subrole folds to `AXSecureTextField` (see the type's docs).
     public static func isSecure(role: String?, subrole: String?) -> Bool {
         matches(role) || matches(subrole)
     }
 
+    private static let folded = "axsecuretextfield"
+
     private static func matches(_ text: String?) -> Bool {
         guard let text else { return false }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
-        return trimmed.caseInsensitiveCompare(secureRole) == .orderedSame
+        let options: String.CompareOptions = [.caseInsensitive, .widthInsensitive, .diacriticInsensitive]
+        var letters = String.UnicodeScalarView()
+        letters.append(
+            contentsOf: text.folding(options: options, locale: nil).unicodeScalars.filter {
+                ("a"..."z").contains($0) || ("A"..."Z").contains($0)
+            })
+        return String(letters).lowercased() == folded
     }
 
     /// Whether the node must be handled as secure: a secure role or subrole, or anything that could hide one
