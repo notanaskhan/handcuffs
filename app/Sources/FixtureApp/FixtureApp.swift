@@ -1,0 +1,59 @@
+import AppKit
+import FixtureKit
+import SwiftUI
+
+/// Entry point: parses launch flags, handles `--print-elements` without a window, then starts SwiftUI.
+@main
+enum FixtureMain {
+    @MainActor static func main() {
+        let options: FixtureOptions
+        do {
+            options = try FixtureOptions.parse(CommandLine.arguments)
+        } catch {
+            FileHandle.standardError.write(Data("FixtureApp: \(error)\n".utf8))
+            exit(2)
+        }
+        if options.printElements {
+            guard let json = try? FixtureCatalog.elementsJSON() else { exit(1) }
+            FileHandle.standardOutput.write(json + Data("\n".utf8))
+            exit(0)
+        }
+        LaunchOptions.current = options
+        FixtureSwiftUIApp.main()
+    }
+}
+
+/// The parsed flags, handed to the SwiftUI app (which is created without arguments).
+@MainActor enum LaunchOptions {
+    static var current = FixtureOptions()
+}
+
+struct FixtureSwiftUIApp: App {
+    @NSApplicationDelegateAdaptor(FixtureAppDelegate.self) private var delegate
+    @State private var model = FixtureModel(options: LaunchOptions.current)
+
+    var body: some Scene {
+        Window("handcuffs fixture", id: "fixture") {
+            FixtureView(model: model)
+        }
+        .windowResizability(.contentSize)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button(FixtureCatalog.addRow.label) { model.addRow() }
+                    .keyboardShortcut("n")
+                    .accessibilityIdentifier(FixtureCatalog.addRow.id)
+                    .accessibilityLabel(FixtureCatalog.addRow.label)
+            }
+        }
+    }
+}
+
+/// A regular, activating app even when started as a bare executable.
+final class FixtureAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}

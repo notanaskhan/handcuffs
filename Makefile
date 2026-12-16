@@ -1,5 +1,5 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
-.PHONY: test test-brain test-client lint lint-brain lint-client bench
+.PHONY: test test-brain test-client lint lint-brain lint-client bench fixture
 
 test: test-brain test-client
 
@@ -22,3 +22,6 @@ lint-client:
 
 bench:
 	@echo "No benchmarks yet: the harness arrives with its features (plan.md section 10)."
+
+fixture:
+	app/Support/make-fixture-app.sh
