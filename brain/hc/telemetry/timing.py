@@ -6,6 +6,7 @@ as typed numeric/bool keyword parameters, never free strings. ts_ns is per-boot 
 A timing log never breaks an action: I/O failures drop the span and are reported once per failure streak.
 """
 
+import contextlib
 import json
 import math
 import os
@@ -78,7 +79,11 @@ class TimingLog:
         if span not in SPANS:
             raise ValueError(f"unknown span {span!r}; allowed: {sorted(SPANS)}")
         require(ms, (int, float), "ms")
-        if not math.isfinite(ms) or ms < 0:
+        try:
+            finite = math.isfinite(ms)
+        except OverflowError:  # an int too big for a float
+            finite = False
+        if not finite or ms < 0:
             raise ValueError("ms must be a finite number >= 0")
         if turn is not None:
             require(turn, TurnId, "turn")
@@ -92,12 +97,13 @@ class TimingLog:
         _token(provider, _MODEL, "provider")
         _token(app, _BUNDLE, "app")
         _token(outcome, _OUTCOME, "outcome")
-        record: dict[str, object] = {"ts_ns": self._clock.monotonic_ns(), "agent": str(agent), "span": span,
+        record: dict[str, object] = {"agent": str(agent), "span": span,
                                      "ms": ms, "turn": turn, "step": step, "action": action}  # fmt: skip
         record.update({k: v for k, v in (("model", model), ("provider", provider), ("app", app),
                                          ("outcome", outcome)) if v is not None})  # fmt: skip
-        line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()
-        with self._lock:
+        with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
+            record["ts_ns"] = self._clock.monotonic_ns()
+            line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()
             try:
                 fd = self._file()
                 os.write(fd, line)
@@ -105,7 +111,8 @@ class TimingLog:
                 self._close()
                 if not self._failing:
                     self._failing = True
-                    self._on_error(err)
+                    with contextlib.suppress(Exception):  # reporting must never break an action either
+                        self._on_error(err)
                 return
             self._failing = False
 
