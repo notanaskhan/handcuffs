@@ -1,4 +1,5 @@
 import HCAccess
+import HCAccessTestSupport
 import Testing
 
 extension HCAccessWalkTests {
@@ -102,7 +103,8 @@ extension HCAccessWalkTests {
         let secure = try #require(rows.first { $0.role == "AXSecureTextField" })
         #expect(secure.value == nil)
         #expect(secure.secure)
-        #expect(secure.near == "Passcode")
+        // F024 Rev 2 item 3: secure rows never receive near (F022 gave this one "Passcode").
+        #expect(secure.near == nil)
         #expect(!secure.flags.contains(.editable))
         #expect(!fake.requested(.value, at: try #require(fake.index(of: "code"))))
         #expect(rows.filter(\.secure).count == 1)

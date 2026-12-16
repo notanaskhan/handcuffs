@@ -1,5 +1,6 @@
 import Foundation
 import HCAccess
+import HCAccessTestSupport
 import Testing
 
 extension HCAccessWalkTests {
@@ -20,17 +21,23 @@ extension HCAccessWalkTests {
         for file in files {
             let imports = try AccessPaths.read(file).split(separator: "\n")
                 .filter { $0.hasPrefix("import ") || $0.contains("@_exported") }.map(String.init)
-            let allowed =
-                file.lastPathComponent == "\(Self.realBackendName).swift"
-                ? ["import ApplicationServices", "import Foundation"] : ["import Foundation"]
+            let allowed: [String] =
+                switch file.lastPathComponent {
+                case "\(Self.realBackendName).swift": ["import ApplicationServices", "import Foundation"]
+                case "ObservationRows.swift": ["import Foundation", "import HCProtocol"]
+                default: ["import Foundation"]
+                }
             #expect(imports.allSatisfy(allowed.contains), "\(file.lastPathComponent): \(imports)")
         }
     }
 
-    @Test func accessTargetDependsOnNothing() throws {
+    /// Tightened by F024 (Rev 2 item 7): HCAccess depends on HCProtocol and nothing else.
+    @Test func accessTargetDependsOnlyOnProtocol() throws {
         let manifest = try AccessPaths.read(AccessPaths.app.appendingPathComponent("Package.swift"))
         let line = try #require(manifest.split(separator: "\n").first { $0.contains("name: \"HCAccess\"") })
-        #expect(line.trimmingCharacters(in: .whitespaces) == ".target(name: \"HCAccess\"),")
+        #expect(
+            line.trimmingCharacters(in: .whitespaces)
+                == ".target(name: \"HCAccess\", dependencies: [\"HCProtocol\"]),")
     }
 
     @Test func attributeSetIsClosedAndHasNoTextContent() {

@@ -1,5 +1,6 @@
 import Foundation
 import HCAccess
+import HCAccessTestSupport
 import Testing
 
 extension HCAccessWalkTests {

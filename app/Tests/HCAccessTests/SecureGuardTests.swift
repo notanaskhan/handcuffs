@@ -1,0 +1,71 @@
+import HCAccess
+import Testing
+
+/// Every F024 test lives in this suite (extended across files), so `swift test --filter HCAccessSecureTests`
+/// runs them all. The F022 regressions stay in `HCAccessWalkTests`.
+@Suite struct HCAccessSecureTests {}
+
+extension HCAccessSecureTests {
+    private static let secure = "AXSecureTextField"
+
+    @Test func isSecureMatchesTheExactRoleOrSubrole() {
+        #expect(SecureGuard.isSecure(role: Self.secure, subrole: nil))
+        #expect(SecureGuard.isSecure(role: "AXTextField", subrole: Self.secure))
+        #expect(SecureGuard.isSecure(role: nil, subrole: Self.secure))
+        #expect(!SecureGuard.isSecure(role: "AXTextField", subrole: nil))
+        #expect(!SecureGuard.isSecure(role: nil, subrole: nil))
+        #expect(!SecureGuard.isSecure(role: "AXTextField", subrole: "AXSearchField"))
+    }
+
+    /// (role, subrole, roleError, subroleError, may request value).
+    private static let table: [(AXAttrValue?, AXAttrValue?, Bool, Bool, Bool)] = [
+        // Plain text field, with and without a subrole: the only cases that may read a value.
+        (.string("AXTextField"), .missing, false, false, true),
+        (.string("AXTextField"), .string("AXSearchField"), false, false, true),
+        (.string("AXStaticText"), .missing, false, false, true),
+        // Secure by role or by subrole.
+        (.string(secure), .missing, false, false, false),
+        (.string(secure), .string(secure), false, false, false),
+        (.string("AXTextField"), .string(secure), false, false, false),
+        (.string("AXButton"), .string(secure), false, false, false),
+        // Either read failed (thrown): fail closed, whatever the other read said.
+        (.string("AXTextField"), .missing, true, false, false),
+        (.string("AXTextField"), .missing, false, true, false),
+        (.string("AXTextField"), nil, false, true, false),
+        (nil, .missing, true, false, false),
+        (.string("AXButton"), nil, false, true, false),
+        // Not read at all (nil without an error flag): fail closed.
+        (nil, .missing, false, false, false),
+        (.string("AXTextField"), nil, false, false, false),
+        // Role missing or not a string: no row, so never a value.
+        (.missing, .missing, false, false, false),
+        (.missing, .string(secure), false, false, false),
+        (.bool(true), .missing, false, false, false),
+        (.number(1), .string(secure), false, false, false),
+        (.nodes([]), .missing, false, false, false),
+        // Subrole not a string: unknown, fail closed.
+        (.string("AXTextField"), .bool(true), false, false, false),
+        (.string("AXTextField"), .number(0), false, false, false),
+        (.string("AXTextField"), .nodes([]), false, false, false),
+    ]
+
+    @Test func mayRequestValueTable() {
+        for (index, (role, subrole, roleError, subroleError, want)) in Self.table.enumerated() {
+            let got = SecureGuard.mayRequestValue(
+                role: role, subrole: subrole, roleError: roleError, subroleError: subroleError)
+            #expect(got == want, "row \(index): \(String(describing: role)) \(String(describing: subrole))")
+        }
+    }
+
+    /// AX roles are exact constants, so case and whitespace variants are not the secure role (documented on
+    /// `SecureGuard`). They are safe anyway: they are not value-carrying roles, so the walk never reads a value.
+    @Test func caseAndWhitespaceVariantsAreNotTheSecureRole() {
+        for variant in ["axsecuretextfield", "AXSECURETEXTFIELD", " AXSecureTextField", "AXSecureTextField\n"] {
+            #expect(!SecureGuard.isSecure(role: variant, subrole: nil), "\(variant)")
+            #expect(!SecureGuard.isSecure(role: "AXTextField", subrole: variant), "\(variant)")
+            #expect(
+                SecureGuard.mayRequestValue(
+                    role: .string(variant), subrole: .missing, roleError: false, subroleError: false))
+        }
+    }
+}
