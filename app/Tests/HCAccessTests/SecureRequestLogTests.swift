@@ -133,12 +133,29 @@ extension HCAccessSecureTests {
         #expect(!fake.requests.contains { $0.index == child })
     }
 
-    /// Case or whitespace variants are not secure, but they are not value roles either: no value is read.
+    /// Case or whitespace variants of the secure role are secure: no value is read.
     @Test func secureRoleVariantsNeverHaveTheirValueRead() {
         for variant in ["axsecuretextfield", "AXSECURETEXTFIELD", " AXSecureTextField"] {
             let (fake, indices) = groupOf([element(variant, value: .string("SENTINEL"))])
             _ = walk(fake)
             #expect(!fake.requested(.value, at: indices[0]), "\(variant)")
         }
+    }
+
+    /// Evaluator (3845eff): a labelled static text or group whose subrole read throws is secure, so its
+    /// label is never offered as near text; the following unlabelled button gets the parent's label.
+    @Test(arguments: ["AXStaticText", "AXGroup"])
+    func failedSubroleLabelIsNeverOfferedAsNear(_ role: String) throws {
+        let fake = FakeAXBackend()
+        let window = fake.add(element("AXWindow", title: "Main"))
+        let labelled = fake.add(element(role, title: "SECRETLABEL"), under: window)
+        fake.inject(.throw, .subrole, at: labelled)
+        fake.add(element("AXButton"), under: window)
+        let rows = walk(fake).rows
+        let secure = try #require(rows.first { $0.secure })
+        #expect(secure.label == "SECRETLABEL")
+        #expect(rows.last?.role == "AXButton")
+        #expect(rows.last?.near != "SECRETLABEL")
+        #expect(rows.last?.near == "Main")
     }
 }
