@@ -87,3 +87,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - F010: contract rev 1 REVISE (10 items: huge numbers, ASCII digits, comments, fit to core/wire, surrogates, safe excerpts, caps, empty strings, examples, whitespace) → rev 2 AGREE; first evaluation FAILED on C1 controls → fixed (all Cc, bidi and line separators rejected in strings) → PASS.
 - Notes handed to F012 (only `\n` reaches text) and F019 (escape Cf when printing).
 - In flight: F006 (rev 2 built in worktree), F008 (rev 2 next).
+
+## 2026-12-16 — F006 timing log, F008 import guardrail closed
+- F006: contract rev 1 REVISE → rev 2 AGREE; evaluation FAILED once (rotation close unproven, default_dir untested, on_error could raise) → PASS. Security review: CLEAR with 3 MEDIUMs (FIFO blocking, key-shaped strings, unbounded growth) → all fixed (new `telemetry/files.py`) and re-verified CLEAR.
+- F008: contract rev 1 REVISE → rev 2 AGREE; evaluation FAILED twice on bypasses (18, then renamed sys/os) → PASS. Known limits documented.
+- Merge slip: the F005/F010 close-out commit had swept in first-draft contracts for F006/F008, causing add/add conflicts; resolved by taking the branch versions (verified identical). Rule for myself: stage only named paths in close-out commits, never `git add -A` in main while drafts are untracked.
+- F004 follow-up: rejected id values no longer echoed in errors (security review LOW).
+- In flight: F028 (built), F011, F013 (contracts written).

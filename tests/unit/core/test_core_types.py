@@ -187,3 +187,9 @@ def test_action_is_unhashable_and_compares_by_value() -> None:
         hash(make())
     assert make() == make()
     assert make(turn=TurnId("trn_1"), line_no=3).line_no == 3
+
+
+def test_rejected_id_values_are_not_echoed() -> None:
+    with pytest.raises(ValueError) as info:
+        AgentId("agt_secret value hunter2")
+    assert "hunter2" not in str(info.value)

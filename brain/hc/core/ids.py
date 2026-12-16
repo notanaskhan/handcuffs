@@ -10,9 +10,7 @@ class PrefixedId(str):
 
     def __new__(cls, value: str) -> Self:
         if not isinstance(value, str) or not re.fullmatch(rf"{cls.prefix}_[A-Za-z0-9_-]{{1,64}}", value):
-            raise ValueError(
-                f"{cls.__name__} must look like {cls.prefix}_<1-64 of A-Za-z0-9_->, got {value!r}"
-            )
+            raise ValueError(f"{cls.__name__} must be {cls.prefix}_ + 1-64 of A-Za-z0-9_- (value not shown)")
         return super().__new__(cls, value)
 
     @classmethod
