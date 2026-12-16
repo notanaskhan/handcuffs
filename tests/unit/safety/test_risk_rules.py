@@ -115,7 +115,16 @@ def test_dropping_a_minimum_high_risk_app_is_refused(bundle: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "key", ["words", "toggle_roles", "mail_apps", "productivity_apps", "select_words", "bundles"]
+    "key",
+    [
+        "words",
+        "toggle_roles",
+        "mail_apps",
+        "productivity_apps",
+        "select_words",
+        "erase_menu_words",
+        "bundles",
+    ],
 )
 def test_empty_lists_are_refused(key: str) -> None:
     text = RULES_FILE.read_text()

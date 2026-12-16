@@ -281,7 +281,7 @@ def test_a_check_can_raise_the_outcome_and_a_bad_check_soft_fails() -> None:
     from hc.safety.risk import default_rules
 
     def strict(action: Any, ctx: Any, heuristic: StageResult) -> StageResult:
-        return StageResult(MUST, (UNSURE,), ("risk:model",))
+        return StageResult(MUST, (UNSURE,), ("risk:unclassified",))
 
     r = RiskStage(default_rules(), check=strict)(act(Verb.PUT, app=CALC, text="x"), ctx(CALC))
     assert (r.outcome, r.rule_ids) == (MUST, (UNSURE,))
