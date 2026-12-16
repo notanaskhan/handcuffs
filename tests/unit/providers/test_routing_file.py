@@ -144,7 +144,8 @@ def test_bad_toml_never_echoes_content(tmp_path: Path) -> None:
     text = f'[planner]\nprovider = "anthropic"\nmodel = {FAKE_KEY}\n'
     with pytest.raises(RoutingError, match="not valid TOML") as info:
         load(tmp_path, text)
-    assert_no_values(info.value, FAKE_KEY, "sk-", "line")
+    assert_no_values(info.value, FAKE_KEY, "sk-")
+    assert "line" not in str(info.value) and "column" not in str(info.value)
 
 
 def test_read_once_later_edits_change_nothing(tmp_path: Path) -> None:

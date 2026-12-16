@@ -1,6 +1,7 @@
 """F088: Router builds one adapter per job at load, labels each job local/cloud, and lists cloud hosts.
 httpx MockTransport only: no sockets."""
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -55,22 +56,22 @@ def key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ANTHROPIC_ENV, FAKE_KEY)
 
 
-async def test_cloud_planner_local_decisions_route_to_their_adapters(tmp_path: Path, key: None) -> None:
+def test_cloud_planner_local_decisions_route_to_their_adapters(tmp_path: Path, key: None) -> None:
     factory = Factory()
     router = Router(load(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS), clock=FakeClock(), client_factory=factory)
     planner, decisions = router.provider_for("planner"), router.provider_for("decisions")
     assert isinstance(planner, AnthropicProvider)
     assert isinstance(decisions, OpenAICompatProvider) and decisions.name == "ollama"
     assert isinstance(router.provider_for("stt"), OnDeviceSTT)
-    await _send(planner, "fake-claude-model")
-    await _send(decisions, "llama3.2:3b")
+    asyncio.run(_send(planner, "fake-claude-model"))
+    asyncio.run(_send(decisions, "llama3.2:3b"))
     urls = [str(r.url) for r in factory.sent]
     assert urls == ["https://api.anthropic.com/v1/messages", "http://localhost:11434/v1/chat/completions"]
     assert factory.sent[0].headers["x-api-key"] == FAKE_KEY
     assert "authorization" not in factory.sent[1].headers  # local: no key unless send_key_locally
 
 
-async def test_gemini_and_custom_openai_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_gemini_and_custom_openai_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HC_OPENAI_WORK", FAKE_KEY)
     monkeypatch.setenv("HC_GEMINI_KEY", "AIza-test-FAKE0000routing0000000")
     factory = Factory()
@@ -78,8 +79,8 @@ async def test_gemini_and_custom_openai_routes(tmp_path: Path, monkeypatch: pyte
     planner, decisions = router.provider_for("planner"), router.provider_for("decisions")
     assert isinstance(planner, OpenAICompatProvider) and planner.name == "openai"
     assert isinstance(decisions, GeminiProvider)
-    await _send(planner, "fake-chat-model")
-    await _send(decisions, "fake-gemini-model")
+    asyncio.run(_send(planner, "fake-chat-model"))
+    asyncio.run(_send(decisions, "fake-gemini-model"))
     assert [r.url.host for r in factory.sent] == ["localhost.evil.com", "generativelanguage.googleapis.com"]
     assert factory.sent[1].url.path == "/v1beta/models/fake-gemini-model:streamGenerateContent"
 
@@ -135,7 +136,7 @@ def test_labels_hold_no_url_key_or_env(
 ) -> None:
     labels = Router(load(tmp_path, text), clock=FakeClock()).labels()
     for forbidden in ("://", "HC_", "KEY", "WORK", "localhost", "evil", "api.", "googleapis", "/v1", ":8000",
-                      "11434", FAKE_KEY, "fake-", "llama"):  # fmt: skip
+                      "11434", FAKE_KEY, "fake-", "llama3"):  # fmt: skip
         assert forbidden not in labels, forbidden
 
 

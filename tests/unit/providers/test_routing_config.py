@@ -9,6 +9,7 @@ from hc.providers.anthropic import AnthropicConfig
 from hc.providers.gemini import GeminiConfig
 from hc.providers.openai_compat import OpenAICompatConfig
 from hc.providers.routing import OnDeviceSTT, RoutingError
+from hc.providers.routing_config import CONFIG_CLASSES, DEFAULT_URLS
 from hc.telemetry.timing import PROVIDERS
 from unit.providers.routing_helpers import FAKE_KEY, assert_no_values, load
 
@@ -196,7 +197,8 @@ def test_gemini_versioned_base_refused(tmp_path: Path) -> None:
     ("gemini", "HC_GEMINI_" + "X" * 60), ("ollama", "HC_OPENROUTER_KEY"),
 ])  # fmt: skip
 def test_key_env_must_belong_to_the_provider(tmp_path: Path, provider: str, key_env: str) -> None:
-    refused(tmp_path, job("planner", provider, key_env=key_env), r"\[planner\] key_env:", key_env)
+    echoed = () if key_env == f"HC_{provider.upper()}_" else (key_env,)  # the prefix is in the hint
+    refused(tmp_path, job("planner", provider, key_env=key_env), r"\[planner\] key_env:", *echoed)
 
 
 def test_key_env_variants_accepted(tmp_path: Path) -> None:
@@ -251,3 +253,7 @@ def test_allow_custom_host_false_is_the_default(tmp_path: Path) -> None:
 
 def test_stt_route_is_marker() -> None:
     assert OnDeviceSTT().name == "on_device"
+
+
+def test_routable_providers_are_telemetry_providers() -> None:
+    assert set(CONFIG_CLASSES) <= PROVIDERS and set(DEFAULT_URLS) == set(CONFIG_CLASSES)
