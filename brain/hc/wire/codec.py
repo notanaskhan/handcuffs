@@ -169,7 +169,11 @@ Message = Annotated[
 _ADAPTER: TypeAdapter[Message] = TypeAdapter(Message)
 
 
-class DuplicateKeyError(ValueError):
+class WireDecodeError(ValueError):
+    """The bytes are not one well-formed JSON message (bad JSON, too deep, huge integer, duplicate key)."""
+
+
+class DuplicateKeyError(WireDecodeError):
     pass
 
 
@@ -183,8 +187,23 @@ def _reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def parse(text: str | bytes) -> Message:
-    """Parse one wire message. Raises DuplicateKeyError, json.JSONDecodeError or pydantic.ValidationError."""
-    return _ADAPTER.validate_python(json.loads(text, object_pairs_hook=_reject_duplicates), strict=True)
+    """Parse one wire message.
+
+    Every failure is a ValueError: WireDecodeError (incl. DuplicateKeyError) when the input is not one
+    well-formed JSON object, pydantic.ValidationError when it doesn't match a v1 message. Callers reading
+    from a peer (F020) can catch ValueError and stay up; hello is parsed before its token is checked.
+    """
+    try:
+        obj = json.loads(text, object_pairs_hook=_reject_duplicates)
+    except WireDecodeError:
+        raise
+    except (
+        ValueError,
+        RecursionError,
+        UnicodeDecodeError,
+    ) as err:  # JSONDecodeError, >4300-digit ints, nesting
+        raise WireDecodeError(f"not a well-formed JSON message: {type(err).__name__}") from err
+    return _ADAPTER.validate_python(obj, strict=True)
 
 
 def dump(message: Message) -> str:

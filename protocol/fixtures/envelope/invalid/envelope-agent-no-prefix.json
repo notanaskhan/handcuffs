@@ -1,1 +1,1 @@
-{"agent":"fixture","body":{"seq":1},"id":"msg_0001heartbeat","ts_ns":402077651757500,"type":"heartbeat","v":1}
+{"agent":"fixture","body":{"seq":1,"tap":null},"id":"msg_0001heartbeat","ts_ns":402077651757500,"type":"heartbeat","v":1}

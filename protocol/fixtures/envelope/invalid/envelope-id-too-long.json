@@ -1,1 +1,1 @@
-{"agent":"agt_session","body":{"seq":1},"id":"msg_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ts_ns":402077651757500,"type":"heartbeat","v":1}
+{"agent":"agt_session","body":{"seq":1,"tap":null},"id":"msg_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ts_ns":402077651757500,"type":"heartbeat","v":1}

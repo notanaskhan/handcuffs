@@ -66,7 +66,24 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "user_activity--unknown-kind": (("enum", "body/kind"), ("body", "kind")),
     "overlay--bad-colour": (("pattern", "body/colour"), ("body", "colour")),
     "overlay--nested-extra": (("additionalProperties", "body/cursor"), ("body", "cursor", "z")),
+    "bring_forward_done--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "act_result--unverifiable-with-reason": (("type", "body/reason"), ("body",)),
+    "act--insert-null-target": (("type", "body/target"), ("body",)),
+    "act--replace-range-null-target": (("type", "body/target"), ("body",)),
+    "act--set-null-target": (("type", "body/target"), ("body",)),
+    "act--pick-null-target": (("type", "body/target"), ("body",)),
 }
+
+# Agent rules (docs/sprints/F002.md): which agent ids each type accepts.
+SCOPE = {
+    **dict.fromkeys(
+        ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
+         "confirm_reply"], "agent"),
+    **dict.fromkeys(
+        ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "stop", "stopped", "transcript"],
+        "session"),
+    **dict.fromkeys(["overlay", "focus_changed", "user_activity"], "any"),
+}  # fmt: skip
 
 # Coverage: values every valid fixture set must exercise, read from the schema itself.
 COVERAGE = {
@@ -182,9 +199,55 @@ def test_every_expectation_has_a_fixture() -> None:
 
 
 @pytest.mark.parametrize("path", sorted(ENVELOPE_INVALID.glob("*.json")), ids=lambda p: p.stem)
-def test_envelope_invalid_fixtures_rejected_by_models(path: Path) -> None:
-    with pytest.raises(ModelError):
+def test_envelope_invalid_fixtures_rejected_by_models_at_the_envelope(path: Path) -> None:
+    obj = load(path)
+    with pytest.raises(ModelError) as info:
         codec.parse(path.read_text(encoding="utf-8"))
+    # The body is a valid heartbeat body, so the model must fail on the envelope field the fixture breaks.
+    prefixes = {"envelope-v-": "v", "envelope-id-": "id", "envelope-agent-": "agent", "envelope-ts-": "ts_ns"}
+    field = next((f for prefix, f in prefixes.items() if path.stem.startswith(prefix)), None)
+    if field and isinstance(obj, dict) and obj.get("type") == "heartbeat":
+        assert any(e["loc"][1:2] == (field,) for e in info.value.errors()), info.value.errors()
+
+
+def test_scope_table_covers_every_type() -> None:
+    assert set(SCOPE) == set(types())
+
+
+@pytest.mark.parametrize("type_name", sorted(SCOPE))
+@pytest.mark.parametrize("agent", ["agt_session", "agt_x"])
+def test_agent_scope_rule_matches_in_schema_and_model(type_name: str, agent: str) -> None:
+    path = next(p for p in valid() if type_of(p) == type_name)
+    msg = load(path)
+    msg["agent"] = agent
+    scope = SCOPE[type_name]
+    expected = scope == "any" or (scope == "session") == (agent == "agt_session")
+    assert validator(type_name).is_valid(msg) == expected
+    try:
+        codec.parse(json.dumps(msg))
+        accepted = True
+    except ModelError:
+        accepted = False
+    assert accepted == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["[" * 200_000, '{"a":' + "9" * 5000 + "}", b"\xff", "{", "", '{"a":1,"a":2}'],
+    ids=["deep_nesting", "huge_int", "bad_utf8", "truncated", "empty", "duplicate_key"],
+)
+def test_parse_failures_are_wire_decode_errors(text: str | bytes) -> None:
+    with pytest.raises(codec.WireDecodeError):
+        codec.parse(text)
+
+
+def test_models_are_strict_without_the_parse_entry_point() -> None:
+    from hc.wire.session import HeartbeatBody
+
+    with pytest.raises(ModelError):
+        HeartbeatBody.model_validate({"seq": True, "tap": None})
+    with pytest.raises(ModelError):
+        HeartbeatBody.model_validate({"seq": "5", "tap": None})
 
 
 @pytest.mark.parametrize("key", sorted(COVERAGE), ids=lambda k: ".".join(k))
@@ -248,9 +311,21 @@ def test_all_keys_are_lowercase_snake_case() -> None:
         assert all(pattern.match(k) for k in keys(load(path))), path.name
 
 
-@pytest.mark.parametrize("value", ["msg_abcdefgh\n", "agt_session\n"])
-def test_trailing_newline_rejected_by_models_too(value: str) -> None:
-    msg = load(VALID / "heartbeat--client.json")
-    msg["id" if value.startswith("msg_") else "agent"] = value
-    with pytest.raises(ModelError):
-        codec.parse(json.dumps(msg))
+@pytest.mark.parametrize(("field", "value"), [("id", "msg_abcdefgh\n"), ("agent", "agt_x\n")])
+def test_trailing_newline_rejected_by_models_too(field: str, value: str) -> None:
+    msg = load(VALID / "overlay.json")  # "any"-scope type: only the pattern can reject the agent
+    msg[field] = value
+    assert not validator("overlay").is_valid(msg)
+    assert (field,) in model_error_locs(json.dumps(msg))
+
+
+def test_observation_element_cap_is_400_in_schema_and_model() -> None:
+    msg = load(VALID / "observation.json")
+    element = msg["body"]["elements"][0]
+    for count, ok in [(400, True), (401, False)]:
+        msg["body"]["elements"] = [{**element, "ref": f"e{i}"} for i in range(count)]
+        assert validator("observation").is_valid(msg) == ok
+        if ok:
+            codec.parse(json.dumps(msg))
+        else:
+            assert ("body", "elements") in model_error_locs(json.dumps(msg))
