@@ -55,7 +55,8 @@ class LineSplitter:
             raise self._overflow()
 
     def _overflow(self) -> LineTooLongError:
-        return LineTooLongError(f"line longer than {self._max_line} characters; stream discarded until flush()")
+        limit = self._max_line
+        return LineTooLongError(f"line longer than {limit} characters; stream discarded until flush()")
 
     def _take(self) -> str:
         line = "".join(self._parts)
