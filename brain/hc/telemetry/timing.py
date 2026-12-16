@@ -1,0 +1,175 @@
+"""Timing log: one JSON object per span, local JSONL, rotated daily (plan.md section 4.4).
+
+Spans carry ids, names and numbers only. Every field is typed or pattern-checked so prompts, screen text
+and other prose can't ride along (patterns block prose, not every possible secret). Future fields are added
+as typed numeric/bool keyword parameters, never free strings. ts_ns is per-boot monotonic time.
+A timing log never breaks an action: I/O failures drop the span and are reported once per failure streak.
+"""
+
+import contextlib
+import errno
+import json
+import math
+import os
+import re
+import sys
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+from hc.core.clock import Clock
+from hc.core.ids import ActionId, AgentId, TurnId
+from hc.core.refs import require
+from hc.telemetry import files
+
+SPANS = frozenset(
+    {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
+     "verify", "bring_forward", "feedback", "stop"}
+)  # fmt: skip
+PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "whisper_cpp", "apple",
+                       "fake"})  # fmt: skip
+OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
+                      "ok", "timeout", "cancelled", "error", "stopped"})  # fmt: skip
+_MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
+_KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
+_BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+DAILY_CAP_BYTES = 50 * 1024 * 1024
+KEEP_DAYS = 30
+
+
+def default_dir() -> Path:
+    return Path.home() / "Library/Logs/handcuffs"
+
+
+def _stderr_once(err: OSError) -> None:
+    print(f"handcuffs: timing log unavailable ({type(err).__name__}: {err.strerror}); spans dropped",
+          file=sys.stderr)  # fmt: skip
+
+
+def _model(value: str | None) -> None:
+    """A model name, never a URL with credentials or anything shaped like an API key."""
+    if value is None:
+        return
+    require(value, str, "model")
+    if not _MODEL.fullmatch(value) or "//" in value or _KEY_LIKE.search(value):
+        raise ValueError("model must be a plain model name (no URLs, no key-like strings)")
+
+
+def _choice(value: str | None, allowed: frozenset[str], field: str) -> None:
+    if value is not None:
+        require(value, str, field)
+        if value not in allowed:
+            raise ValueError(f"{field} must be one of {sorted(allowed)}")
+
+
+class TimingLog:
+    """Rejected values never appear in error messages (they could be secrets)."""
+
+    def __init__(
+        self,
+        directory: Path,
+        clock: Clock,
+        on_error: Callable[[OSError], None] = _stderr_once,
+        cap_bytes: int = DAILY_CAP_BYTES,
+        keep_days: int = KEEP_DAYS,
+    ) -> None:
+        self._dir = Path(directory)
+        self._clock = clock
+        self._on_error = on_error
+        self._cap = cap_bytes
+        self._keep_days = keep_days
+        self._lock = threading.Lock()
+        self._fd: int | None = None
+        self._fd_date: object = None
+        self._size = 0
+        self._failing = False
+
+    def span(
+        self,
+        *,
+        agent: AgentId,
+        span: str,
+        ms: float,
+        turn: TurnId | None = None,
+        step: int | None = None,
+        action: ActionId | None = None,
+        model: str | None = None,
+        provider: str | None = None,
+        app: str | None = None,
+        outcome: str | None = None,
+    ) -> None:
+        require(agent, AgentId, "agent")
+        if not isinstance(span, str) or span not in SPANS:
+            raise ValueError(f"unknown span name; allowed: {sorted(SPANS)}")
+        require(ms, (int, float), "ms")
+        try:
+            finite = math.isfinite(ms)
+        except OverflowError:  # an int too big for a float
+            finite = False
+        if not finite or ms < 0:
+            raise ValueError("ms must be a finite number >= 0")
+        if turn is not None:
+            require(turn, TurnId, "turn")
+        if step is not None:
+            require(step, int, "step")
+            if step < 0:
+                raise ValueError("step must be >= 0")
+        if action is not None:
+            require(action, ActionId, "action")
+        _model(model)
+        _choice(provider, PROVIDERS, "provider")
+        if app is not None:
+            require(app, str, "app")
+            if not _BUNDLE.fullmatch(app):
+                raise ValueError("app must be a bundle id")
+        _choice(outcome, OUTCOMES, "outcome")
+        record: dict[str, object] = {"agent": str(agent), "span": span, "ms": ms, "turn": turn, "step": step,
+                                     "action": action}  # fmt: skip
+        record.update({k: v for k, v in (("model", model), ("provider", provider), ("app", app),
+                                         ("outcome", outcome)) if v is not None})  # fmt: skip
+        with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
+            record["ts_ns"] = self._clock.monotonic_ns()
+            line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()
+            try:
+                fd = self._file()
+                if self._size + len(line) > self._cap:
+                    raise OSError(errno.EFBIG, "daily timing log cap reached")
+                os.write(fd, line)
+                self._size += len(line)
+            except OSError as err:
+                if err.errno != errno.EFBIG:
+                    self._close()
+                if not self._failing:
+                    self._failing = True
+                    with contextlib.suppress(Exception):  # reporting must never break an action either
+                        self._on_error(err)
+                return
+            self._failing = False
+
+    def _file(self) -> int:
+        today = self._clock.today()
+        if self._fd is not None and self._fd_date == today:
+            return self._fd
+        self._close()
+        dir_fd = files.open_dir(self._dir, frozenset({"handcuffs"}))
+        try:
+            files.prune(dir_fd, today, self._keep_days)
+            fd, size = files.open_file(dir_fd, f"timing-{today:%Y%m%d}.jsonl")
+        finally:
+            files.close_quietly(dir_fd)
+        self._fd, self._fd_date, self._size = fd, today, size
+        return fd
+
+    def _close(self) -> None:
+        fd, self._fd = self._fd, None
+        files.close_quietly(fd)
+
+    def close(self) -> None:
+        with self._lock:
+            self._close()
+
+    def __enter__(self) -> TimingLog:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
