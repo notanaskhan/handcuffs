@@ -7,12 +7,13 @@ import Testing
 @testable import HCBridge
 
 /// A real AF_UNIX listener in a short temp dir. Each accepted connection is handed to `script` on a
-/// background thread, with its index.
+/// background thread, with its index. That thread owns the listening fd and closes it (and removes the
+/// socket and dir) when it exits; deinit only asks it to stop, so no fd number is ever used after close.
 final class FakeListener: Sendable {
     let directory: String
     let path: String
-    private let fd: Int32
     private let accepted = ReceivedLines()
+    private let stop = StopFlag()
 
     var connections: Int { accepted.count }
 
@@ -21,20 +22,30 @@ final class FakeListener: Sendable {
         guard let made = mkdtemp(&template) else { throw TestTimeout() }
         directory = String(cString: made)
         path = directory + "/brain.sock"
-        fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw TestTimeout() }
         var address = try UnixSocket.address(path)
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        guard bound == 0, listen(fd, 8) == 0 else { throw TestTimeout() }
-        let listener = fd
-        let counter = accepted
+        guard bound == 0, listen(fd, 8) == 0 else {
+            Darwin.close(fd)
+            throw TestTimeout()
+        }
+        let (counter, stop, path, directory) = (accepted, stop, path, directory)
         Thread.detachNewThread {
-            while true {
-                let client = accept(listener, nil, nil)
-                guard client >= 0 else { return }  // listener closed
+            defer {
+                Darwin.close(fd)
+                unlink(path)
+                rmdir(directory)
+            }
+            while !stop.isSet {
+                var poller = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                guard poll(&poller, 1, 20) > 0 else { continue }
+                let client = accept(fd, nil, nil)
+                guard client >= 0 else { continue }
                 let index = counter.count
                 counter.add()
                 script(index, PeerEnd(fd: client))
@@ -43,10 +54,17 @@ final class FakeListener: Sendable {
     }
 
     deinit {
-        shutdown(fd, SHUT_RDWR)
-        Darwin.close(fd)
-        unlink(path)
-        rmdir(directory)
+        stop.set()
+    }
+}
+
+final class StopFlag: Sendable {
+    private let flag = Mutex(false)
+
+    var isSet: Bool { flag.withLock { $0 } }
+
+    func set() {
+        flag.withLock { $0 = true }
     }
 }
 

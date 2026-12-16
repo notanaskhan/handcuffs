@@ -132,8 +132,11 @@ final class PeerEnd: @unchecked Sendable {
     private var pending: [UInt8] = []
     private var closed = false
 
+    /// Every test-side fd gets F_SETNOSIGPIPE: a write after the bridge closed returns EPIPE instead of
+    /// killing the test process.
     init(fd: Int32) {
         self.fd = fd
+        _ = fcntl(fd, F_SETNOSIGPIPE, 1)
     }
 
     deinit { close() }

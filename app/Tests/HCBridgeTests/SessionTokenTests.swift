@@ -7,7 +7,9 @@ import Testing
 /// Anchors `Bundle(for:)` to the test bundle, which sits in the build products directory.
 private final class ProductsAnchor {}
 
-@Suite struct SessionTokenTests {
+/// Serialized: `realTakeRemovesTheVariable` calls setenv/unsetenv, which must not race the `Process`
+/// launches in the hc-client tests.
+@Suite(.serialized) struct SessionTokenTests {
     static let variable = "HC_SESSION_TOKEN_FD"
 
     /// A pipe holding `contents`. Returns the read end; the write end is closed unless `keepWriter`.
@@ -52,11 +54,14 @@ private final class ProductsAnchor {}
         #expect(unset == [Self.variable])
     }
 
-    @Test func closedFDFails() {
-        let fds = Self.tokenPipe(Fixture.tokenValue)
-        Darwin.close(fds.read)
-        let (result, _) = Self.take([Self.variable: "\(fds.read)"])
-        #expect(result.failure == .badTokenFD || result.failure == .badToken)
+    @Test func unreadableFDFails() {
+        // An fd that is open but can't be read (a pipe's write end: read gives EBADF). Never a closed
+        // number, which a parallel test may have reused.
+        let fds = Self.tokenPipe(Fixture.tokenValue, keepWriter: true)
+        defer { Darwin.close(fds.read) }
+        let (result, unset) = Self.take([Self.variable: "\(fds.write)"])
+        #expect(result.failure == .badTokenFD)
+        #expect(unset == [Self.variable])
     }
 
     @Test(arguments: [

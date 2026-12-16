@@ -20,7 +20,8 @@ public struct RedactedSecret: Sendable, Equatable, CustomStringConvertible, Cust
     public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
 }
 
-/// The per-launch session token the brain passes in `HC_SESSION_TOKEN` (ADR 0003).
+/// The per-launch session token the brain writes to an inherited pipe named by `HC_SESSION_TOKEN_FD`
+/// (ADR 0003, ADR 0004). It never travels in the environment.
 public struct SessionToken: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
     CustomReflectable
 {
