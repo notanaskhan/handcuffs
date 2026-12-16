@@ -11,7 +11,7 @@ from hc.safety.gate import Gate, Outcome
 from hc.safety.intent import TargetInfo, classify
 from hc.safety.risk import MEMORY_ACTIONS, MEMORY_AGENTS, SELECT_ALL_ERASE
 from hc.safety.stages import default_stages
-from unit.safety.risk_support import AREA, B, T1, T2, TEXTEDIT, A, Stub, act, ctx, decide, keys, stage
+from unit.safety.risk_support import AREA, T1, T2, TEXTEDIT, A, B, Stub, act, ctx, decide, keys, stage
 
 MUST, ALLOW = Outcome.CONFIRM_MUST, Outcome.ALLOW
 SELECT_ALL = ["cmd+a", "Cmd+A", "command+a", "a+cmd", "A+COMMAND"]

@@ -147,6 +147,7 @@ def test_a_bad_file_fails_at_construction_not_at_runtime(monkeypatch: pytest.Mon
             default_stages()
     finally:
         risk.default_rules.cache_clear()
+    monkeypatch.undo()
     with pytest.raises(TypeError):
         RiskStage("not rules")  # type: ignore[arg-type]
     assert type(default_rules()) is RiskRules

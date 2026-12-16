@@ -26,16 +26,16 @@ from hc.safety.risk import (
     RiskStage,
 )
 from unit.safety.risk_support import (
-    T1,
-    A,
     AREA,
     BUTTON,
     CALC,
     HIGH_RISK,
     MAIL,
     NOTES,
+    T1,
     TERMINAL,
     TEXTEDIT,
+    A,
     Stub,
     act,
     ctx,
