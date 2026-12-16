@@ -212,3 +212,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-17 — F024 closed
 - **F024 secure fields (client):** one guard decides whether a value may be read, and the walker has a single gated read site, enforced by a source scan. Secure matching folds case, width, diacritics and invisible characters and fails closed. A role-less node seals its subtree. That changed one F022 regression on purpose: unlabelled children of role-less nodes no longer appear.
 - **On the wire:** secure rows keep their label but never carry a value, near text or `editable`. ADR 0006 records this. Cross-script homoglyphs remain a documented residual. Showing secure labels to the planner later needs its own security review.
+
+## 2026-12-17 — F021 closed
+- **F021 HCBridge + hc-client** (Swift): a POSIX Unix-socket client (ADR 0004). Peer pid and parent pid are verified before any write; the token arrives over an inherited pipe, never the environment (ADR 0003 addendum 2; plan § 3 updated). The handshake, framing, backpressure, backlog and heartbeat paths are all mutation-tested.
+- **Lesson:** the evaluator caught nondeterministic test harnesses (closed-fd number reuse across parallel tests, a stale accept thread, no SO_NOSIGPIPE on test fds). Socket and fd tests must never use closed descriptor numbers, and test-side fds always get F_SETNOSIGPIPE.
+- **For F029:** write the token plus `\n` and close the write end; more than 256 messages in one read trips `.backlog`, which fails safe.
