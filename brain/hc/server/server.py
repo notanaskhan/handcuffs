@@ -1,0 +1,264 @@
+"""BrainServer: one authenticated client over a Unix socket, NDJSON both ways (plan.md section 3, ADR 0003).
+
+Never logged: the token, ticket keys, message bodies, raw lines, or exception text (ValidationError echoes
+input). Log records carry type names and reason codes only.
+"""
+
+import asyncio
+import contextlib
+import logging
+import os
+import stat
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from hc.core.clock import Clock
+from hc.server.hello import CLIENT_TO_BRAIN, check_hello, hello_err, hello_ok
+from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_path
+from hc.server.peer import peer_uid
+from hc.server.token import is_key
+from hc.wire.codec import Message, dump, parse
+
+log = logging.getLogger("hc.server")
+DisconnectReason = Literal["eof", "bad_lines", "oversize", "server_close", "peer_error"]
+MAX_BAD_LINES = 16
+PRE_HELLO_MAX = 64 * 1024
+MAX_LINE = 4 * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class SessionEvent:
+    kind: Literal["authenticated", "disconnected"]
+    reason: DisconnectReason | None = None
+
+
+class NotConnected(RuntimeError):
+    """No authenticated client: nothing was written."""
+
+
+class WrongDirection(ValueError):
+    """The brain never sends client-to-brain message types."""
+
+
+class _Oversize(Exception):
+    pass
+
+
+class BrainServer:
+    def __init__(
+        self,
+        run_dir: Path,
+        token: str,
+        ticket_key_provider: Callable[[], str],
+        *,
+        handler: Callable[[Message], Awaitable[None]],
+        clock: Clock,
+        on_session: Callable[[SessionEvent], None] | None = None,
+        hello_timeout_s: float = 2.0,
+        handler_timeout_s: float = 1.0,
+        peer_uid_reader: Callable[[Any], int | None] = peer_uid,
+    ) -> None:
+        if not is_key(token):
+            raise ValueError("session token must be 64 lowercase hex characters")
+        self._run_dir, self._token, self._keys = Path(run_dir), token, ticket_key_provider
+        self._handler, self._clock, self._on_session = handler, clock, on_session
+        self._hello_timeout_s, self._handler_timeout_s = hello_timeout_s, handler_timeout_s
+        self._peer_uid = peer_uid_reader
+        self._server: asyncio.Server | None = None
+        self._path: Path | None = None
+        self._inode: tuple[int, int] | None = None
+        self._conn: asyncio.StreamWriter | None = None  # the one connection, authenticated or not
+        self._task: asyncio.Task[None] | None = None
+        self._authed = False
+        self._closing = False
+
+    @property
+    def path(self) -> Path | None:
+        return self._path
+
+    async def start(self) -> None:
+        path = socket_path(prepare_run_dir(self._run_dir))
+        clear_stale(path)
+        old = os.umask(0o177)  # the socket is born 0600; start() runs before any threads exist
+        try:
+            # Small limit until hello is done (a pre-auth client can't make us buffer 4 MiB); raised after.
+            self._server = await asyncio.start_unix_server(
+                self._accept, path=os.fspath(path), limit=PRE_HELLO_MAX
+            )
+        finally:
+            os.umask(old)
+        os.chmod(path, 0o600, follow_symlinks=os.chmod not in os.supports_follow_symlinks)
+        info = os.lstat(path)
+        if stat.S_IMODE(info.st_mode) != 0o600:
+            raise RunDirError("socket mode could not be set to 0600")
+        self._path, self._inode = path, (info.st_dev, info.st_ino)
+
+    async def close(self) -> None:
+        self._closing = True
+        if self._server is not None:
+            # Let the loop accept connections already queued in the kernel backlog, so close_clients() can
+            # close them; a closed listener would otherwise leave such a client hanging without EOF.
+            for _ in range(2):
+                await asyncio.sleep(0)
+            self._server.close()
+            self._server.close_clients()  # 3.13+: also connections accepted but not yet handed to _accept
+        if self._conn is not None:
+            self._conn.close()
+        task = self._task
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()  # ends the session now: nothing buffered is dispatched after close()
+            await asyncio.wait({task}, timeout=1.0)
+        if self._server is not None:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(1.0):
+                    await self._server.wait_closed()
+        if self._path is not None and self._inode is not None:
+            with contextlib.suppress(OSError):
+                info = os.lstat(self._path)
+                if (info.st_dev, info.st_ino) == self._inode:  # never remove a newer server's socket
+                    os.unlink(self._path)
+
+    async def send(self, message: Message) -> None:
+        if self._conn is None or not self._authed or self._conn.is_closing():
+            raise NotConnected("no authenticated client")
+        if message.type in CLIENT_TO_BRAIN or message.type in ("hello", "hello_ok", "hello_err"):
+            raise WrongDirection(f"the brain does not send {message.type}")
+        self._conn.write(dump(message).encode("utf-8"))
+        await self._conn.drain()
+
+    # --- connection lifecycle -------------------------------------------------------------------------
+
+    async def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._conn is not None or self._closing:
+            await _shut(writer)  # one client at a time; nothing is read from the second
+            return
+        self._conn = writer
+        self._task = asyncio.current_task()
+        reason: DisconnectReason = "peer_error"
+        try:
+            if self._peer_uid(writer.get_extra_info("socket")) != os.getuid():
+                return
+            if not await self._hello(reader, writer):
+                return
+            self._authed = True
+            _raise_limit(reader, MAX_LINE)
+            self._emit(SessionEvent("authenticated"))
+            reason = await self._serve(reader)
+        except asyncio.CancelledError:
+            reason = "server_close"
+            raise
+        except Exception as err:  # never let asyncio log the exception (its text could hold anything)
+            log.warning("connection failed: %s", type(err).__name__)
+        finally:
+            if self._authed:
+                self._emit(SessionEvent("disconnected", "server_close" if self._closing else reason))
+            self._authed = False
+            self._conn = None
+            self._task = None
+            await _shut(writer)
+
+    async def _hello(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> bool:
+        try:
+            async with asyncio.timeout(self._hello_timeout_s):
+                line = await _read_line(reader, PRE_HELLO_MAX)
+        except TimeoutError:
+            return False
+        except _Oversize:
+            await self._reply(writer, hello_err("malformed", self._clock.monotonic_ns()))
+            return False
+        if line is None:
+            return False
+        result = check_hello(line, self._token)
+        if isinstance(result, str):
+            log.info("hello refused: %s", result)
+            await self._reply(writer, hello_err(result, self._clock.monotonic_ns()))
+            return False
+        try:
+            key = self._keys()
+        except Exception:
+            key = None
+        if not is_key(key):
+            log.warning("hello refused: ticket key provider failed")
+            await self._reply(writer, hello_err("internal", self._clock.monotonic_ns()))
+            return False
+        assert isinstance(key, str)
+        await self._reply(writer, hello_ok(key, self._clock.monotonic_ns()))
+        return True
+
+    async def _serve(self, reader: asyncio.StreamReader) -> DisconnectReason:
+        bad = 0
+        while True:
+            try:
+                line = await _read_line(reader, MAX_LINE)
+            except _Oversize:
+                return "oversize"
+            except ConnectionError, OSError:
+                return "peer_error"
+            if line is None:
+                return "eof"
+            message = _parse(line)
+            if message is None:
+                bad += 1
+                if bad >= MAX_BAD_LINES:
+                    return "bad_lines"
+                continue
+            bad = 0
+            if self._closing:
+                return "server_close"
+            await self._dispatch(message)
+
+    async def _dispatch(self, message: Message) -> None:
+        try:
+            async with asyncio.timeout(self._handler_timeout_s):
+                await self._handler(message)
+        except TimeoutError:
+            log.warning("handler timeout for %s", message.type)
+        except Exception as err:
+            log.warning("handler raised %s for %s", type(err).__name__, message.type)
+
+    async def _reply(self, writer: asyncio.StreamWriter, message: Message) -> None:
+        with contextlib.suppress(ConnectionError, OSError):
+            writer.write(dump(message).encode("utf-8"))
+            await writer.drain()
+
+    def _emit(self, event: SessionEvent) -> None:
+        if self._on_session is None:
+            return
+        try:
+            self._on_session(event)
+        except Exception as err:
+            log.warning("session hook raised %s", type(err).__name__)
+
+
+def _parse(line: bytes) -> Message | None:
+    try:
+        message = parse(line.decode("utf-8"))
+    except ValueError:  # bad UTF-8, WireDecodeError, ValidationError: dropped, never logged
+        return None
+    return message if message.type in CLIENT_TO_BRAIN else None
+
+
+async def _read_line(reader: asyncio.StreamReader, cap: int) -> bytes | None:
+    """One complete line (with its newline), None at EOF (a partial last line is discarded)."""
+    try:
+        line = await reader.readuntil(b"\n")
+    except asyncio.IncompleteReadError:
+        return None
+    except asyncio.LimitOverrunError:
+        raise _Oversize from None
+    if len(line) > cap:
+        raise _Oversize
+    return line
+
+
+def _raise_limit(reader: asyncio.StreamReader, limit: int) -> None:
+    """StreamReader has no public setter for its line limit; the attribute is stable across 3.8-3.14."""
+    setattr(reader, "_limit", limit)  # noqa: B010
+
+
+async def _shut(writer: asyncio.StreamWriter) -> None:
+    writer.close()
+    with contextlib.suppress(Exception):
+        await writer.wait_closed()
