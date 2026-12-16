@@ -257,3 +257,58 @@ def test_stt_route_is_marker() -> None:
 
 def test_routable_providers_are_telemetry_providers() -> None:
     assert set(CONFIG_CLASSES) <= PROVIDERS and set(DEFAULT_URLS) == set(CONFIG_CLASSES)
+
+
+# --- security review: send_key_locally, custom hosts, repr ---
+
+
+@pytest.mark.parametrize("provider", LOCAL_PROVIDERS)
+def test_send_key_locally_allowed_for_local_provider_on_local_host(tmp_path: Path, provider: str) -> None:
+    route = load(tmp_path, job("planner", provider, send_key_locally=True)).route("planner")
+    assert route is not None and isinstance(route.adapter_config, OpenAICompatConfig)
+    assert route.adapter_config.send_key_locally is True and not route.custom_host
+
+
+@pytest.mark.parametrize(("provider", "url"), [
+    ("anthropic", "http://127.0.0.1:8080"), ("openai", "http://localhost:9/v1"), ("gemini", "http://[::1]:7"),
+    ("openrouter", "https://localhost/v1"), ("ollama", "https://gpu.example.test/v1"),
+    ("vllm", "https://localhost.evil.com/v1"),
+])  # fmt: skip
+def test_send_key_locally_refused_elsewhere(tmp_path: Path, provider: str, url: str) -> None:
+    text = job("planner", provider, base_url=url, allow_custom_host=True, send_key_locally=True)
+    refused(
+        tmp_path, text, r"\[planner\] send_key_locally: only for ollama, lmstudio or vllm on a local host"
+    )
+
+
+@pytest.mark.parametrize("provider", CLOUD_PROVIDERS)
+def test_send_key_locally_refused_for_cloud_provider_default(tmp_path: Path, provider: str) -> None:
+    refused(tmp_path, job("planner", provider, send_key_locally=True), r"send_key_locally: only for")
+
+
+@pytest.mark.parametrize(("provider", "url", "custom"), [
+    ("anthropic", "https://api.anthropic.com", False), ("anthropic", "http://127.0.0.1:8080", True),
+    ("openai", "https://localhost/v1", True), ("ollama", "http://127.0.0.1:5/v1", False),
+    ("ollama", "https://gpu.example.test/v1", True),
+])  # fmt: skip
+def test_custom_host_flag_on_route(tmp_path: Path, provider: str, url: str, custom: bool) -> None:
+    route = load(tmp_path, job("planner", provider, base_url=url, allow_custom_host=True)).route("planner")
+    assert route is not None and route.custom_host is custom
+
+
+def test_idn_host_is_ascii(tmp_path: Path) -> None:
+    lookalike = "https://" + chr(0x430) + "pi.anthropic.com"  # Cyrillic a
+    text = job("planner", "anthropic", base_url=lookalike, allow_custom_host=True)
+    route = load(tmp_path, text).route("planner")
+    assert route is not None and route.host == "xn--pi-6kc.anthropic.com" and route.custom_host
+
+
+def test_repr_holds_no_url_or_key_env(tmp_path: Path) -> None:
+    text = job("planner", "openai", base_url="https://proxy.example.test/v1", allow_custom_host=True,
+               key_env="HC_OPENAI_WORK")  # fmt: skip
+    config = load(tmp_path, text)
+    route = config.route("planner")
+    for shown in (repr(config), repr(route), str(config), str(route)):
+        for forbidden in ("HC_", "://", "proxy.example.test", "/v1"):
+            assert forbidden not in shown, forbidden
+    assert "openai" in repr(route)

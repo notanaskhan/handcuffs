@@ -46,12 +46,32 @@ model = "fake-gemini-model"
 provider = "on_device"
 """
 
+CLOUD_PROVIDER_LOCAL_HOST = """
+[planner]
+provider = "anthropic"
+model = "fake-claude-model"
+base_url = "http://127.0.0.1:8080"
+allow_custom_host = true
+"""
+
+IDN_LOOKALIKE = """
+[planner]
+provider = "anthropic"
+model = "fake-claude-model"
+base_url = "https://\u0430pi.anthropic.com"
+allow_custom_host = true
+"""
+
 GOLDENS = [
     (CLOUD_PLANNER_LOCAL_DECISIONS, "planner: cloud (anthropic), decisions: local (ollama), speech: local",
      ("api.anthropic.com",)),
     (LOCAL_PLANNER_ONLY, "planner: local (vllm), decisions: local (heuristics), speech: local", ()),
-    (ALL_CLOUD_CUSTOM, "planner: cloud (openai), decisions: cloud (gemini), speech: local",
+    (ALL_CLOUD_CUSTOM, "planner: cloud (openai, custom host), decisions: cloud (gemini), speech: local",
      ("generativelanguage.googleapis.com", "localhost.evil.com")),
+    (CLOUD_PROVIDER_LOCAL_HOST,
+     "planner: local (anthropic, custom host), decisions: local (heuristics), speech: local", ("127.0.0.1",)),
+    (IDN_LOOKALIKE, "planner: cloud (anthropic, custom host), decisions: local (heuristics), speech: local",
+     ("xn--pi-6kc.anthropic.com",)),
 ]  # fmt: skip
 
 
@@ -83,7 +103,17 @@ def with_uid(uid: int) -> FileAccess:
         real = os.fstat(fd)
         return FakeStat(real.st_mode, uid, real.st_size)
 
-    return FileAccess(fstat=fstat, stat=os.stat, uid=os.getuid)
+    return FileAccess(fstat=fstat)
+
+
+def with_dir_uid(uid: int) -> FileAccess:
+    """Real files, but the folder's descriptor reports another owner."""
+
+    def dir_fstat(fd: int) -> FakeStat:
+        real = os.fstat(fd)
+        return FakeStat(real.st_mode, uid, real.st_size)
+
+    return FileAccess(dir_fstat=dir_fstat)
 
 
 def assert_no_values(err: BaseException, *values: str) -> None:

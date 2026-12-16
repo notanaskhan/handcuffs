@@ -3,10 +3,12 @@ descriptor, and refused unless it is a small, regular, user-owned file that nobo
 
 import os
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from hc.providers.fs_acl import has_extended_acl
 from hc.providers.routing import DEFAULT_PATH, FileAccess, RoutingError, load_routing
 from unit.providers.routing_helpers import (
     CLOUD_PLANNER_LOCAL_DECISIONS,
@@ -14,6 +16,7 @@ from unit.providers.routing_helpers import (
     FakeStat,
     assert_no_values,
     load,
+    with_dir_uid,
     with_uid,
     write,
 )
@@ -72,22 +75,93 @@ def test_file_owned_by_someone_else_refused(tmp_path: Path) -> None:
 def test_uid_provider_is_used(tmp_path: Path) -> None:
     """The owner check compares against the injected uid, not os.getuid()."""
     path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
-    other = FileAccess(fstat=os.fstat, stat=os.stat, uid=lambda: os.getuid() + 7)
+    other = FileAccess(uid=lambda: os.getuid() + 7)
     with pytest.raises(RoutingError, match="must be owned by you"):
         load_routing(path, access=other)
 
 
-def test_parent_stat_goes_through_the_provider(tmp_path: Path) -> None:
+def test_folder_stat_goes_through_the_provider_on_a_directory_descriptor(tmp_path: Path) -> None:
     path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
-    seen: list[Path] = []
+    kinds: list[bool] = []
 
-    def parent_stat(p: Path) -> FakeStat:
-        seen.append(Path(p))
+    def dir_fstat(fd: int) -> FakeStat:
+        kinds.append(stat.S_ISDIR(os.fstat(fd).st_mode))
         return FakeStat(stat.S_IFDIR | 0o777, os.getuid(), 0)
 
     with pytest.raises(RoutingError, match="folder"):
-        load_routing(path, access=FileAccess(fstat=os.fstat, stat=parent_stat, uid=os.getuid))
-    assert seen == [tmp_path]
+        load_routing(path, access=FileAccess(dir_fstat=dir_fstat))
+    assert kinds == [True]
+
+
+def test_folder_owned_by_someone_else_refused(tmp_path: Path) -> None:
+    path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
+    with pytest.raises(RoutingError, match="folder must be owned by you"):
+        load_routing(path, access=with_dir_uid(os.getuid() + 1))
+
+
+def test_symlinked_folder_refused(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    write(real, CLOUD_PLANNER_LOCAL_DECISIONS)
+    link = tmp_path / "handcuffs"
+    link.symlink_to(real)
+    with pytest.raises(RoutingError, match="folder must not be a symlink"):
+        load_routing(link / "routing.toml")
+
+
+def test_missing_folder_is_no_config(tmp_path: Path) -> None:
+    with pytest.raises(RoutingError, match="no routing config"):
+        load_routing(tmp_path / "nope" / "routing.toml")
+
+
+def _add_acl(path: Path) -> None:
+    done = subprocess.run(["/bin/chmod", "+a", "everyone allow write", str(path)], capture_output=True)
+    if done.returncode != 0:
+        pytest.skip("chmod +a is unavailable here")
+
+
+def test_file_with_extended_acl_refused(tmp_path: Path) -> None:
+    path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
+    _add_acl(path)
+    with pytest.raises(RoutingError, match="routing config must not have an access control list"):
+        load_routing(path)
+
+
+def test_folder_with_extended_acl_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "handcuffs"
+    folder.mkdir(mode=0o700)
+    path = write(folder, CLOUD_PLANNER_LOCAL_DECISIONS)
+    _add_acl(folder)
+    with pytest.raises(RoutingError, match="folder must not have an access control list"):
+        load_routing(path)
+
+
+def test_acl_check_uses_the_descriptors(tmp_path: Path) -> None:
+    path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
+    seen: list[bool] = []
+
+    def has_acl(fd: int) -> bool | None:
+        seen.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+        return False
+
+    load_routing(path, access=FileAccess(has_acl=has_acl))
+    assert seen == [True, False]  # folder first, then the file
+
+
+def test_unverifiable_acl_refused(tmp_path: Path) -> None:
+    path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
+    with pytest.raises(RoutingError, match="access control list could not be checked"):
+        load_routing(path, access=FileAccess(has_acl=lambda fd: None))
+
+
+def test_real_acl_check_on_plain_files(tmp_path: Path) -> None:
+    path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
+    for target in (path, tmp_path):
+        fd = os.open(target, os.O_RDONLY)
+        try:
+            assert has_extended_acl(fd) is False
+        finally:
+            os.close(fd)
 
 
 def test_symlink_refused(tmp_path: Path) -> None:
@@ -131,7 +205,7 @@ def test_size_checked_by_fstat(tmp_path: Path) -> None:
         return FakeStat(real.st_mode, real.st_uid, 64 * 1024 + 1)
 
     with pytest.raises(RoutingError, match="64 KiB"):
-        load(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS, FileAccess(fstat=fstat, stat=os.stat, uid=os.getuid))
+        load(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS, FileAccess(fstat=fstat))
 
 
 def test_not_utf8_refused(tmp_path: Path) -> None:
@@ -160,16 +234,20 @@ def test_read_once_later_edits_change_nothing(tmp_path: Path) -> None:
     assert decisions is not None and decisions.provider_name == "ollama"
 
 
-def test_read_once_opens_the_file_one_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_read_once_opens_folder_then_file_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = write(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS)
-    opened: list[int] = []
+    opened: list[tuple[object, int, object]] = []
     real_open = os.open
 
-    def counting_open(p: object, flags: int, *args: int) -> int:
-        opened.append(flags)
-        return real_open(p, flags, *args)  # type: ignore[arg-type]
+    def counting_open(p: object, flags: int, *args: int, dir_fd: int | None = None) -> int:
+        opened.append((p, flags, dir_fd))
+        return real_open(p, flags, *args, dir_fd=dir_fd)  # type: ignore[arg-type]
 
     monkeypatch.setattr(os, "open", counting_open)
     load_routing(path)
-    assert len(opened) == 1
-    assert opened[0] & os.O_NOFOLLOW and not opened[0] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT)
+    assert len(opened) == 2
+    (folder, folder_flags, no_dir), (name, file_flags, dir_fd) = opened
+    assert Path(str(folder)) == tmp_path and no_dir is None
+    assert folder_flags & os.O_DIRECTORY and folder_flags & os.O_NOFOLLOW
+    assert name == "routing.toml" and isinstance(dir_fd, int)
+    assert file_flags & os.O_NOFOLLOW and not file_flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT)

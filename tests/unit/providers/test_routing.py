@@ -99,6 +99,15 @@ def test_no_factory_means_adapter_made_clients(tmp_path: Path) -> None:
     assert isinstance(router.provider_for("planner"), OpenAICompatProvider)
 
 
+def test_client_that_follows_redirects_refused(tmp_path: Path) -> None:
+    def factory(job: str, route: JobRoute) -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)),
+                                 follow_redirects=True)  # fmt: skip
+
+    with pytest.raises(ValueError, match="must not follow redirects"):
+        Router(load(tmp_path, CLOUD_PLANNER_LOCAL_DECISIONS), clock=FakeClock(), client_factory=factory)
+
+
 def test_absent_decisions_is_none(tmp_path: Path) -> None:
     router = Router(load(tmp_path, LOCAL_PLANNER_ONLY), clock=FakeClock())
     assert router.provider_for("decisions") is None
@@ -136,7 +145,8 @@ def test_labels_hold_no_url_key_or_env(
 ) -> None:
     labels = Router(load(tmp_path, text), clock=FakeClock()).labels()
     for forbidden in ("://", "HC_", "KEY", "WORK", "localhost", "evil", "api.", "googleapis", "/v1", ":8000",
-                      "11434", FAKE_KEY, "fake-", "llama3"):  # fmt: skip
+                      "11434", FAKE_KEY, "fake-", "llama3", "127.0.0.1", "8080", "xn--",
+                      chr(0x430)):  # fmt: skip
         assert forbidden not in labels, forbidden
 
 
@@ -144,6 +154,7 @@ def test_labels_hold_no_url_key_or_env(
 def test_destinations_are_bare_hosts(tmp_path: Path, text: str, golden: str, hosts: tuple[str, ...]) -> None:
     for host in Router(load(tmp_path, text), clock=FakeClock()).destinations():
         assert "/" not in host and ":" not in host and "HC_" not in host and "@" not in host
+        assert host.isascii()
 
 
 def test_https_localhost_is_local_and_lookalike_is_cloud(tmp_path: Path) -> None:
