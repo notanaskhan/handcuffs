@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from hc.providers.sse import SSEParser
 from unit.providers.adapter_helpers import (
     ANTHROPIC,
     ANTHROPIC_KEY,
@@ -64,7 +65,7 @@ def test_unknown_events_are_ignored_undecoded(tmp_path: Path, monkeypatch: Any) 
 
 def test_unknown_event_flood_trips_the_per_feed_cap(tmp_path: Path, monkeypatch: Any) -> None:
     env = env_for(tmp_path, monkeypatch)
-    unknown = b"event: future_event\ndata: {not json FAKEDATA-flood " + ANTHROPIC_KEY.encode() + b"}\n\n"
+    unknown = b"event: future\ndata: {FAKEDATA}\n\n"  # small: 1,001 of them fit in one 64 KiB read
     fine = START + unknown * 998
     got = asyncio.run(collect(env.provider(stream_server(Body([fine, stop_reason("end_turn") + STOP])))
                               .stream(request())))  # fmt: skip
@@ -261,3 +262,11 @@ def test_every_byte_split_of_the_thinking_fixture(tmp_path: Path, monkeypatch: A
             collect(env.provider(stream_server(Body([data[:cut], data[cut:]]))).stream(request()))
         )
         assert [c.text for c in got] == ["click", " Save", " now"], cut
+
+
+def test_sse_parser_end_events_stop_parsing() -> None:
+    parser = SSEParser(frozenset({"message_stop"}))
+    events = parser.feed(STOP + b"data: \xff\xfe\n\n" + PING)
+    assert [e.event for e in events] == ["message_stop"] and parser.feed(b"\xff\n\n") == []
+    with pytest.raises(TypeError):
+        SSEParser({"message_stop"})  # type: ignore[arg-type]

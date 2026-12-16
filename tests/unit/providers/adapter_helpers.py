@@ -94,7 +94,7 @@ def _bearer(req: httpx.Request) -> str | None:
 OPENAI = Adapter(
     name="openai", env_var=compat.ENV, key=compat.FAKE_KEY, ok_body=compat.sse("openai_done.txt"),
     ok_texts=["tap ", "the blue button"], prefix=b"", text=lambda t: compat.delta(t),
-    filler=compat.event({"choices": []}), end=compat.DONE, endpoint="/v1/chat/completions",
+    filler=compat.event({"choices": []}), end=compat.DONE, endpoint="/chat/completions",
     sent_key=_bearer, build=_openai, module="hc.providers.openai_compat",
 )  # fmt: skip
 ANTHROPIC = Adapter(

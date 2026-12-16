@@ -19,6 +19,9 @@ Docs checked 2026-12-16:
   https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/
 - httpx 0.29.0: https://www.python-httpx.org/api/ and https://www.python-httpx.org/advanced/transports/
 
+The request, client lifecycle, limits, deadline and error boundary are the shared core in `http_stream`
+(F085 rev 2); this module supplies only the URL, headers, body and event reader.
+
 Security (spec S-11):
 - the key is read from `os.environ[config.key_env]` on every call; it lives only in the request headers
   and is never stored, logged or put in an error. A local base URL gets no key unless
@@ -31,16 +34,10 @@ Security (spec S-11):
   is refused with a fixed error before a byte of the body (stream or error body) is read;
 - every failure leaves `stream()` as a fresh `ProviderError` with a fixed message, raised outside any
   handler: no `__cause__`/`__context__`, and no frame on its traceback holds the key.
-
-Reading: `aiter_bytes()` without `chunk_size`. httpx 0.29.0's `ByteChunker` buffers until a whole
-`chunk_size` is filled, which would hold small token events back. With identity bodies only (above),
-each piece is one network read of at most 64 KiB; pieces are fed to the parser in READ_SLICE slices so
-the per-feed event cap still applies.
 """
 
 import json
 from collections.abc import AsyncGenerator
-from contextlib import AsyncExitStack, aclosing
 from dataclasses import dataclass
 from typing import Any
 
@@ -48,21 +45,29 @@ import httpx
 
 from hc.core.clock import Clock
 from hc.providers import http_common as http
-from hc.providers.base import Chunk, ProviderError, ProviderRequest, check_timeout
+from hc.providers.base import Chunk, ProviderError, ProviderRequest
 from hc.providers.http_common import new_client
-from hc.providers.sse import SSEEvent, SSEParser
+from hc.providers.http_stream import (
+    DEADLINE,
+    ENDED_EARLY,
+    EVENT_TYPE,
+    MALFORMED,
+    MID_STREAM,
+    SHAPE,
+    TOO_MANY,
+    ChunkCounter,
+    HTTPStream,
+    Prepared,
+    decode_object,
+)
+from hc.providers.sse import SSEEvent
 from hc.telemetry.timing import PROVIDERS
+
+__all__ = ["DEADLINE", "ENDED_EARLY", "EVENT_TYPE", "MALFORMED", "MID_STREAM", "SHAPE", "TOO_MANY",
+           "OpenAICompatConfig", "OpenAICompatProvider", "request_body"]  # fmt: skip
 
 TOKEN_FIELDS = frozenset({"max_completion_tokens", "max_tokens"})
 EVENT_TYPES = frozenset({None, "message"})
-
-MALFORMED = "malformed JSON in stream"
-SHAPE = "unexpected stream shape"
-EVENT_TYPE = "unexpected event type"
-ENDED_EARLY = "stream ended early"
-TOO_MANY = "too many events in one read"
-DEADLINE = "turn took longer than the total deadline"
-MID_STREAM = "provider reported an error mid-stream"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,17 +84,13 @@ class OpenAICompatConfig:
     def __post_init__(self) -> None:
         if self.name not in PROVIDERS:
             raise ValueError(f"name must be one of {sorted(PROVIDERS)}")
-        http.check_key_env(self.key_env)
-        http.check_base_url(self.base_url)
+        http.check_connection(self.base_url, self.key_env, self.connect_s, self.read_s, self.total_s,
+                              self.send_key_locally)  # fmt: skip
         if self.token_field is None:
             field = "max_completion_tokens" if self.name == "openai" else "max_tokens"
             object.__setattr__(self, "token_field", field)
         elif self.token_field not in TOKEN_FIELDS:
             raise ValueError(f"token_field must be one of {sorted(TOKEN_FIELDS)}")
-        for name in ("connect_s", "read_s", "total_s"):
-            check_timeout(getattr(self, name), name)
-        if type(self.send_key_locally) is not bool:
-            raise TypeError("send_key_locally must be a bool")
 
 
 def request_body(request: ProviderRequest, token_field: str) -> bytes:
@@ -111,126 +112,57 @@ class OpenAICompatProvider:
                  client: httpx.AsyncClient | None = None) -> None:  # fmt: skip
         if not isinstance(config, OpenAICompatConfig):
             raise TypeError("OpenAICompatProvider needs an OpenAICompatConfig")
-        if client is not None and not isinstance(client, httpx.AsyncClient):
-            raise TypeError("client must be an httpx.AsyncClient")
         url, self._local = http.check_base_url(config.base_url)
-        self._url = http.endpoint(url, "chat/completions")
         self._config = config
-        self._clock = clock
-        self._client = client
+        self._core = HTTPStream(http.endpoint(url, "chat/completions"), clock=clock, client=client,
+                                new_client=self._new_client, total_s=config.total_s)  # fmt: skip
         self.name = config.name
 
-    async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
-        """The boundary: anything that goes wrong comes out as a fresh, fixed-message ProviderError."""
+    def _new_client(self) -> httpx.AsyncClient:
+        return new_client(self._config.connect_s, self._config.read_s)  # looked up at call time
+
+    def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
         if not isinstance(request, ProviderRequest):
             raise TypeError("stream needs a ProviderRequest")
-        failure: str | None = None
-        try:
-            async with aclosing(self._stream(request)) as chunks:
-                async for chunk in chunks:
-                    yield chunk
-        except ProviderError as err:
-            failure = str(err)  # every ProviderError on this path carries a fixed message
-        except Exception as err:
-            failure = http.transport_message(err)
-        if failure is not None:
-            raise ProviderError(failure)
+        return self._core.stream(lambda: self._prepare(request), _Reader())
 
-    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
-        headers, problem = self._headers()
+    def _prepare(self, request: ProviderRequest) -> Prepared:
+        """Headers and body. `auth_headers` returns a key problem instead of raising it, so the error is
+        raised here, in a frame that never held the key (and the core replaces it with a fresh one)."""
+        cfg = self._config
+        headers, problem = http.auth_headers(cfg.key_env, local=self._local,
+                                             send_key_locally=cfg.send_key_locally,
+                                             header="Authorization", prefix="Bearer ")  # fmt: skip
         if problem is not None:
             raise ProviderError(problem)
-        content = request_body(request, str(self._config.token_field))
-        async with AsyncExitStack() as stack:
-            client = self._client
-            if client is None:  # ours: closed on every exit; an injected client is never closed here
-                client = await stack.enter_async_context(
-                    new_client(self._config.connect_s, self._config.read_s)
-                )
-            chunks = await stack.enter_async_context(aclosing(self._send(client, headers, content)))
-            async for chunk in chunks:
-                yield chunk
-
-    def _headers(self) -> tuple[dict[str, str], str | None]:
-        """Headers, or an error message (returned, not raised: no traceback frame holds the key)."""
-        headers = {"Content-Type": "application/json", "Accept": "text/event-stream",
-                   "Accept-Encoding": "identity"}  # fmt: skip
-        if self._local and not self._config.send_key_locally:
-            return headers, None
-        key, problem = http.read_key(self._config.key_env, required=not self._local)
-        if key is not None:
-            headers["Authorization"] = f"Bearer {key}"
-        return headers, problem
-
-    async def _send(self, client: httpx.AsyncClient, headers: dict[str, str],
-                    content: bytes) -> AsyncGenerator[Chunk]:  # fmt: skip
-        start = self._clock.monotonic_ns()
-        async with client.stream("POST", self._url, headers=headers, content=content,
-                                 follow_redirects=False) as response:  # fmt: skip
-            if response.status_code != 200:
-                raise ProviderError(await http.status_message(response))
-            http.check_encoding(response)
-            if not http.content_type_ok(response):
-                raise ProviderError(http.CONTENT_TYPE)
-            async with aclosing(self._events(response, start)) as chunks:
-                async for chunk in chunks:
-                    yield chunk
-
-    async def _events(self, response: httpx.Response, start: int) -> AsyncGenerator[Chunk]:
-        parser = SSEParser()
-        reader = _Reader()
-        limit_ns = int(self._config.total_s * 1e9)
-        async for piece in response.aiter_bytes():
-            for i in range(0, len(piece), http.READ_SLICE):
-                events = parser.feed(piece[i : i + http.READ_SLICE])
-                if len(events) > http.MAX_EVENTS_PER_FEED:
-                    raise ProviderError(TOO_MANY)
-                for event in events:
-                    for chunk in reader.read(event):
-                        yield chunk
-                    if reader.done:
-                        return
-            if self._clock.monotonic_ns() - start > limit_ns:
-                raise ProviderError(DEADLINE)
-        parser.close()
-        raise ProviderError(ENDED_EARLY)
+        return headers, request_body(request, str(cfg.token_field))
 
 
 class _Reader:
     """Turns `data` events into chunks. `seq` counts the chunks actually yielded."""
 
     def __init__(self) -> None:
-        self.seq = 0
+        self._chunks = ChunkCounter()
         self.truncated = False
         self.done = False
-
-    def _chunk(self, text: str, truncated: bool = False) -> Chunk:
-        chunk = Chunk(self.seq, text, truncated)
-        self.seq += 1
-        return chunk
 
     def read(self, event: SSEEvent) -> list[Chunk]:
         if event.event not in EVENT_TYPES:
             raise ProviderError(EVENT_TYPE)
         if event.is_done:
             self.done = True
-            return [self._chunk("", truncated=True)] if self.truncated else []
+            return [self._chunks.chunk("", truncated=True)] if self.truncated else []
         text, finish = _content(_decode(event.data))
         if finish == "length":
             self.truncated = True
-        return [self._chunk(text)] if text else []
+        return [self._chunks.chunk(text)] if text else []
+
+    def end(self) -> list[Chunk]:
+        raise ProviderError(ENDED_EARLY)
 
 
 def _decode(data: str) -> dict[str, Any]:
-    bad = False
-    try:
-        obj = json.loads(data)
-    except ValueError:
-        bad = True  # raised outside the handler: no context holding the data
-    if bad:
-        raise ProviderError(MALFORMED)
-    if not isinstance(obj, dict):
-        raise ProviderError(SHAPE)
+    obj = decode_object(data)
     if obj.get("error") is not None:
         code = http.error_code(obj)
         raise ProviderError(MID_STREAM + (f" (code {code})" if code is not None else ""))
