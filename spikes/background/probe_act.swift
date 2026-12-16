@@ -9,7 +9,11 @@
 // marked target itself.
 //
 // Run: swift spikes/background/probe_act.swift App --press "Button label" [--live]
-//      swift spikes/background/probe_act.swift App --set "new text" [--live]
+//      swift spikes/background/probe_act.swift App --set "new text" [--live] [--undo]
+// --strict ignores the window title and requires the field's own text to start
+// with the marker (use for apps whose marked window also holds real work).
+// --undo presses the app's Edit > Undo menu item (AX, no keystroke) after the
+// set and reports whether the old value came back.
 
 import AppKit
 import ApplicationServices
@@ -57,6 +61,8 @@ func opt(_ name: String) -> String? {
     return args[i + 1]
 }
 let live = args.contains("--live")
+let undo = args.contains("--undo")
+let strict = args.contains("--strict")
 let pressLabel = opt("--press"), newText = opt("--set")
 guard let appName = args.first, !appName.hasPrefix("--"), (pressLabel == nil) != (newText == nil) else {
     print("usage: probe_act.swift App (--press LABEL | --set TEXT) [--live]"); exit(64)
@@ -72,9 +78,10 @@ let windows = attr(ax, kAXWindowsAttribute) as? [AXUIElement] ?? []
 if windows.isEmpty { print("no windows on this Space for \(appName)"); exit(1) }
 
 var target: AXUIElement?
+var targetWindow: AXUIElement?
 var authorisedBy = ""
 for w in windows {
-    let markedWindow = str(w, kAXTitleAttribute).contains(marker)
+    let markedWindow = !strict && str(w, kAXTitleAttribute).contains(marker)
     if let wanted = pressLabel {
         guard markedWindow else { continue }
         target = find(w) { el, _ in label(el) == wanted && actionNames(el).contains(kAXPressAction) }
@@ -88,14 +95,14 @@ for w in windows {
         }
         authorisedBy = markedWindow ? "window title" : "field prefix"
     }
-    if target != nil { break }
+    if target != nil { targetWindow = w; break }
 }
 
 guard let el = target else {
     print("REFUSED/NOT FOUND: no matching element inside a '\(marker)' target in \(appName)"); exit(1)
 }
 let frontBefore = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
-print("app: \(appName)  role: \(str(el, kAXRoleAttribute))  authorised by: \(authorisedBy)")
+print("app: \(appName)  role: \(str(el, kAXRoleAttribute))  desc: '\(str(el, kAXDescriptionAttribute))'  authorised by: \(authorisedBy)")
 print("target is frontmost: \(frontBefore == appName)  (frontmost: \(frontBefore))")
 
 if !live {
@@ -103,6 +110,7 @@ if !live {
     exit(0)
 }
 
+let oldValue = str(el, kAXValueAttribute)
 let t0 = DispatchTime.now()
 let err: AXError
 if let _ = pressLabel {
@@ -115,4 +123,30 @@ Thread.sleep(forTimeInterval: 0.5) // let the app react before reading back
 let frontAfter = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
 print(String(format: "AX result: %d  call ms: %.1f", err.rawValue, actMs))
 if let t = newText { print("read-back matches: \(str(el, kAXValueAttribute) == t)") }
+if pressLabel != nil, let w = targetWindow {
+    // Marked window only: print short static texts so the effect of the press is visible.
+    var texts: [String] = []
+    _ = find(w) { e, role in
+        if role == kAXStaticTextRole { let v = str(e, kAXValueAttribute); if !v.isEmpty && v.count < 40 { texts.append(v) } }
+        return false
+    }
+    print("window texts after: \(texts.prefix(10))")
+}
+if undo, newText != nil {
+    let edit = (attr(ax, kAXMenuBarAttribute) as! AXUIElement?).flatMap { mb in
+        find(mb) { e, role in role == kAXMenuItemRole && str(e, kAXTitleAttribute).hasPrefix("Undo") }
+    }
+    if let item = edit {
+        print("undo item enabled: \((attr(item, kAXEnabledAttribute) as? Bool) ?? false)")
+        let u0 = DispatchTime.now()
+        let uerr = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        let uMs = ms(since: u0)
+        Thread.sleep(forTimeInterval: 0.5)
+        print(String(format: "undo AX result: %d  call ms: %.1f  title: %@", uerr.rawValue, uMs, str(item, kAXTitleAttribute) as NSString))
+        print("undo restored old value: \(str(el, kAXValueAttribute) == oldValue)")
+        print("frontmost after undo: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+    } else {
+        print("undo: no 'Undo…' menu item found")
+    }
+}
 print("frontmost after: \(frontAfter)  focus stolen: \(frontAfter != frontBefore)")

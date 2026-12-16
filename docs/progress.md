@@ -20,3 +20,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Probed native apps (Notes, Finder, System Settings, Activity Monitor). Full AX walks of list-heavy apps take seconds (Notes ~8–10 s); walking only visible table/outline rows brings every app under 300 ms. Recorded as findings 5 and 7 in `docs/spikes/background.md`. `probe_read.swift` gained `--roles` and `--visible`.
 - Wrote `spikes/background/probe_act.swift` (AXPress / AXValue set, dry-run default, `handcuffs-spike` marker required) and a Safari fixture page. Not run live yet.
 - Next: human sets up throwaway targets and confirms; run part 2 live on Safari fixture, TextEdit, Notes, Finder, Mail draft, Cursor.
+
+## 2026-12-16 — Spike part 2: live background actions (autonomous)
+- Human approved autonomous live actions on agent-created `handcuffs-spike` targets with cleanup; `docs/workflow.md` Stage −1 updated.
+- Ran `probe_act.swift` (added `--undo`, `--strict`) on Mail, TextEdit, Notes, Safari, Finder: all actions ran without stealing focus; Safari web-input set silently failed; AX edits are not undoable; Stage Manager hides background-opened windows. Findings 8–14 in `docs/spikes/background.md`.
+- Cursor live test not run: blocked by the auto-mode guard (it's the user's working app). Left the scratch tab `handcuffs-spike.txt` open in Cursor.
+- Cleanup: TextEdit/Safari/Finder windows closed, Mail draft moved to iCloud Deleted Messages, note in Notes "Recently Deleted".
+- Next: decide Stage Manager policy; test range insertion; then Stage 0 with the planner.
