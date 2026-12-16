@@ -108,7 +108,7 @@
    "description": "HCAccess walk over an AXBackend protocol (real AX implementation + FakeAXBackend loading synthetic JSON trees) producing observation rows: role, label, value, frame, flags, near text",
    "depends_on": ["F003"],
    "test_steps": ["swift test --filter HCAccessWalkTests passes against synthetic trees (Notes-like, web-like)", "Unlabelled button next to a static text gets near text from the sibling", "Label resolution order title > description > help is tested", "Real backend compiles; no test calls real AX"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (8247e05; delta 919897a: tests/faults PASS, lint fixed in fe6d98d); security CLEAR after MEDIUM (secure subtrees) + LOW (role-failure seal). app/Sources/HCAccess + FakeAXBackend JSON trees; swift test --filter HCAccessWalkTests (76): Notes-like and web-like trees, near text from preceding static text, label order title>description>help, secure value never requested and secure subtrees sealed, frames clamped (no trap), role pattern, visit/depth/cycle bounds, 400-row cap, 2000-scalar caps (combining marks, ZWJ); RealAXBackend compiles, never called by tests.", "notes": ""},
   {"id": "F023", "phase": 1, "priority": 1, "category": "client-ax",
    "description": "Visible-first walk: tables/outlines contribute only kAXVisibleRows; per-call messaging timeout (150 ms); total walk budget (250 ms) returns partial with truncated=true; cap 400 elements; fallback to frame-clipped children when visible rows attribute is unsupported",
    "depends_on": ["F022"],

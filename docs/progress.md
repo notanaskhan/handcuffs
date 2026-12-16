@@ -193,3 +193,6 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-16 — F084 closed
 - **F084 OpenAI-compatible adapter** (`providers/openai_compat.py`, shared `providers/http_common.py` for F085/F086): body goldens per token field, images, HC_* env keys (never to local URLs unless opted in), https-only except exact local hosts, no redirects/proxies/.netrc, bounded reads (unbuffered aiter_bytes sliced to 64 KiB; non-identity Content-Encoding refused unread), total deadline, fixed no-echo errors raised fresh at the boundary. `ttft` now fires on the first non-empty chunk. `lmstudio`/`vllm` added to PROVIDERS. Built test-first by a delegated agent.
+
+## 2026-12-16 — F022 closed
+- **F022 HCAccess walk** (built by a delegated agent): AXBackend seam, FakeAXBackend (JSON trees), RealAXBackend (read-only calls only), walk rows with `secure`; role+subrole read first; secure subtrees and any failed role read seal the subtree (Rev 3); frames clamped; bounded visits/depth/cycles. Carried to F023 (per-node child caps, huge strings), F024 (labels on secure rows; move the fake to a test target).
