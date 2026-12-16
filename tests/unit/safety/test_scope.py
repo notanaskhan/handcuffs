@@ -1,6 +1,7 @@
 """F041: scope stage, app claims (docs/sprints/F041.md, rev 2)."""
 
 import asyncio
+import dataclasses
 from typing import Any
 
 import pytest
@@ -12,11 +13,13 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.hard_deny import EXEMPT, HardDenyStage, default_rules
 from hc.safety.intent import TargetInfo
+from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk import default_rules as default_risk_rules
 from hc.safety.scope import CLAIM, UNCLAIMED, ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
+from unit.safety.gate_support import all_on
 
 A = AgentRef(id=AgentId("agt_a"), name="Nova")
 B = AgentRef(id=AgentId("agt_b"), name="Kit")
@@ -78,7 +81,8 @@ DENY_UNCLAIMED = (Outcome.DENY, (UNCLAIMED,), ("unclaimed",))
 
 
 def gate(a: Action, c: GateContext) -> Any:
-    return asyncio.run(Gate(default_stages()).decide(a, c))
+    """The full gate, with every permission label on for the acting agent (F040): scope is what's tested."""
+    return asyncio.run(Gate(default_stages()).decide(a, dataclasses.replace(c, labels=all_on(a.agent))))
 
 
 # --- the three cases ------------------------------------------------------------------------------------
@@ -195,10 +199,10 @@ def test_launch_is_checked_against_the_claim_on_the_acting_app() -> None:
 
 def test_default_stage_order() -> None:
     stages = default_stages()
-    order = [HardDenyStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
+    order = [HardDenyStage, LabelStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[3].rules is default_risk_rules()
+    assert stages[4].rules is default_risk_rules()
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

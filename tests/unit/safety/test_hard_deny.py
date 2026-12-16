@@ -17,6 +17,7 @@ from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.hard_deny import HardDenyStage, RulesError, default_rules, load_rules, parse_rules
 from hc.safety.intent import TargetInfo
 from hc.safety.stages import default_stages
+from unit.safety.gate_support import all_on
 
 ROOT = Path(__file__).parents[3]
 RULES_FILE = ROOT / "brain/hc/safety/rules/hard_deny.toml"
@@ -207,7 +208,12 @@ def test_full_gate_hard_deny_wins_and_rehearsal_still_denies() -> None:
     claims = ClaimRegistry()
     claims.claim(AGENT, NOTES)
     ok = GateContext(
-        resolver=Stub(e1=BUTTON), mode=Mode.REHEARSAL, allowed_apps=(NOTES,), ui_language="en", claims=claims
+        resolver=Stub(e1=BUTTON),
+        mode=Mode.REHEARSAL,
+        allowed_apps=(NOTES,),
+        ui_language="en",
+        claims=claims,
+        labels=all_on(AGENT),
     )
     assert asyncio.run(Gate(default_stages()).decide(act(), ok)).outcome is Outcome.REHEARSE
 

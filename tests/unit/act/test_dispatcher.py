@@ -19,6 +19,7 @@ from hc.observe import table
 from hc.safety.gate import Gate, GateContext, GateDecision, Mode, Outcome
 from hc.safety.intent import TargetInfo
 from hc.safety.stages import default_stages
+from unit.safety.gate_support import all_on
 
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
 NOTES = AppRef(bundle_id="com.apple.Notes", pid=10, name="Notes")
@@ -67,6 +68,7 @@ def ctx(mode: Mode = Mode.REHEARSAL, claims: ClaimRegistry | None = None, **targ
         ui_language="en",
         allowed_apps=(NOTES, SAFARI),
         claims=claims or held(NOTES),
+        labels=all_on(AGENT),
     )
 
 

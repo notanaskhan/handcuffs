@@ -23,6 +23,7 @@ from unit.safety.gate_support import (
     Fixed,
     Stub,
     action,
+    all_on,
     ctx,
     decide,
     run_stage,
@@ -192,7 +193,11 @@ def test_default_stages_and_a_context_with_todays_fields() -> None:
     claims = ClaimRegistry()
     claims.claim(AGENT, APP)
     c = GateContext(
-        resolver=Stub(e1=TargetInfo("AXButton", "Open")), ui_language="en", allowed_apps=(APP,), claims=claims
+        resolver=Stub(e1=TargetInfo("AXButton", "Open")),
+        ui_language="en",
+        allowed_apps=(APP,),
+        claims=claims,
+        labels=all_on(),
     )
     assert asyncio.run(Gate(default_stages()).decide(action(), c)).outcome is OC.REHEARSE
 

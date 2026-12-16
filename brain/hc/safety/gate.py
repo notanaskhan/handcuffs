@@ -29,6 +29,7 @@ from hc.core.claims import ClaimRegistry
 from hc.core.clock import Clock, SystemClock
 from hc.core.ids import ActionId
 from hc.core.refs import AgentRef, AppRef
+from hc.safety.labels import Labels
 
 
 class Outcome(StrEnum):
@@ -67,6 +68,7 @@ class GateContext:
     allowed_apps: tuple[AppRef, ...] = ()  # empty: no app may be touched (fail closed); F030 --app fills it
     self_bundle_ids: frozenset[str] = frozenset()  # our client's bundle id, the CLI's host terminal/editor
     claims: ClaimRegistry | None = None  # None: scope denies (F041); F030 passes the session's
+    labels: Labels | None = None  # None: all off (F040); F030 fills them from the agent's profile
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -81,6 +83,8 @@ class GateContext:
             raise TypeError("GateContext.self_bundle_ids must be a frozenset of bundle ids")
         if self.claims is not None and type(self.claims) is not ClaimRegistry:
             raise TypeError("GateContext.claims must be a ClaimRegistry or None")
+        if self.labels is not None and type(self.labels) is not Labels:
+            raise TypeError("GateContext.labels must be Labels or None")
         for bundle in self.self_bundle_ids:
             AppRef(bundle_id=bundle, pid=None, name="self")  # same bundle-id validation as everywhere else
 
