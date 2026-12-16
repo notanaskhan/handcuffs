@@ -63,7 +63,7 @@
    "description": "Element table model (from observation message) and compact prompt renderer per plan.md 4.1 with gen header, refs e<n>, role aliases, truncation and 400-element cap",
    "depends_on": ["F002"],
    "test_steps": ["Render fixture observation -> matches golden text file", "Values longer than 80 chars are truncated with an ellipsis", "Observation with 1,000 elements renders 400 and a 'truncated' header", "Secure elements render as '(redacted)' even if a value is present in the input", "Render time for 400 elements < 5 ms (pytest benchmark-free timing assertion with generous bound)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS 2026-12-16 at 6105ee3 (contract rev 2; first evaluation FAILED on hostile-text render time and unvalidated directly-built rows). Golden file hand-written from plan 4.1; escape-boundary sweep at positions 79-81 clean; timing tests held under 12-way CPU load; 400-row render ~0.5 ms plain, ~4 ms uniform hostile, ~3 ms emoji.", "notes": "Known (evaluator): 400 rows of varied, random hostile characters render in ~8 ms (cache misses in the per-character escape); a single compiled-regex pass would fix it. Fold into the Phase 3 performance pass."},
   {"id": "F014", "phase": 1, "priority": 1, "category": "safety",
    "description": "Untrusted-data fencing: all screen/element/transcript text is placed inside a delimited data block; fence-breaking sequences in the data are escaped",
    "depends_on": ["F013"],
