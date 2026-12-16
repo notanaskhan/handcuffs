@@ -213,19 +213,20 @@ def test_full_gate_hard_deny_wins_and_rehearsal_still_denies() -> None:
 def test_shipped_rules_are_pinned() -> None:
     rules = default_rules()
     assert rules.self_prefixes == ("dev.handcuffs",)
-    shipped = [
-        line.strip().strip('",') for line in RULES_FILE.read_text().splitlines() if line.startswith('  "')
-    ]
-    assert len(shipped) == 26 and rules.system_bundles == frozenset(b.casefold() for b in shipped)
-    for must in (
-        "com.apple.systempreferences",
-        "com.apple.Passwords",
-        "com.apple.SecurityAgent",
-        "com.apple.LocalAuthentication.UIAgent",
-        "com.apple.loginwindow",
-        "com.apple.wifi.WiFiAgent",
-    ):
-        assert must.casefold() in rules.system_bundles
+    pinned = [
+        "com.apple.systempreferences", "com.apple.Passwords", "com.apple.keychainaccess",
+        "com.apple.SecurityAgent", "com.apple.LocalAuthentication.UIAgent",
+        "com.apple.tcc.AuthorizationPromptService", "com.apple.EscrowSecurityAlert",
+        "com.apple.security.Keychain-Circle-Notification", "com.apple.coreservices.uiagent",
+        "com.apple.NetAuthAgent", "com.apple.DirectoryUtility", "com.apple.loginwindow",
+        "com.apple.UserNotificationCenter", "com.apple.CoreLocationAgent", "com.apple.CertificateAssistant",
+        "com.apple.AccessibilityUIServer", "com.apple.UniversalAccessControl", "com.apple.AppSSOAgent",
+        "com.apple.authkit.AuthKitHeadlessUIHelper", "com.apple.ManagedClient", "com.apple.mcx.ProfileHelper",
+        "com.apple.devicemanagementclient.alertagent", "com.apple.wifi.WiFiAgent",
+        "com.apple.BluetoothUIServer",
+        "com.apple.SetupAssistant", "com.apple.SoftwareUpdate",
+    ]  # fmt: skip
+    assert len(pinned) == 26 and rules.system_bundles == frozenset(b.casefold() for b in pinned)
     assert len(rules.safe_keys) == 7
 
 
