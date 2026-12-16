@@ -54,3 +54,5 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Built `protocol/schema/envelope.schema.json`, 4 valid + 19 invalid canonical envelope fixtures, `tests/contract/test_envelope.py`. plan.md § 3 gained the envelope-fields paragraph, and the message table now gives `stopped` its own row (it was only mentioned in the `stop` row's purpose text; needed for the enum-equals-plan test). CHANGELOG records the closed-enum tension.
 - First evaluation FAILED: whole numbers written as floats (`"v":1.0`) passed every test. Fixed with an integral-float check in the canonical test plus explicit int checks on `v`/`ts_ns`, with negative tests.
 - Also fixed my own slip: the notes edit had reformatted all of features.json; restored the original formatting (only F002/F003/F020 notes changed).
+- Re-evaluation PASS at 73f3b31. F001 `passes: true`.
+- Next: F002 (per-type schemas + strict pydantic models), then F004/F007 in parallel-safe order.
