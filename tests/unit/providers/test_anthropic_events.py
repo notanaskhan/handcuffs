@@ -26,8 +26,8 @@ from unit.providers.compat_helpers import Body, Server, collect, failure, reques
 from unit.providers.test_openai_compat_errors import assert_clean
 
 ALLOWED = ["invalid_request_error", "authentication_error", "permission_error", "not_found_error",
-           "request_too_large", "rate_limit_error", "api_error", "overloaded_error", "billing_error",
-           "timeout_error"]  # fmt: skip
+           "conflict_error", "request_too_large", "rate_limit_error", "api_error", "overloaded_error",
+           "billing_error", "timeout_error"]  # fmt: skip
 
 
 def env_for(tmp: Path, monkeypatch: Any) -> AdapterEnv:
@@ -233,6 +233,7 @@ def test_error_event_without_error_object(tmp_path: Path, monkeypatch: Any) -> N
     (429, "rate_limit_error", "HTTP 429 (rate_limit_error)"),
     (401, "authentication_error", "HTTP 401 (authentication_error)"), (500, "weird_error", "HTTP 500"),
     (400, ANTHROPIC_KEY, "HTTP 400"), (400, 400, "HTTP 400"),
+    (409, "conflict_error", "HTTP 409 (conflict_error)"),
 ])  # fmt: skip
 def test_http_error_body_type_allowlist(tmp_path: Path, monkeypatch: Any, status: int, kind: object,
                                         message: str) -> None:  # fmt: skip

@@ -71,7 +71,7 @@ def test_missing_key_names_only_the_variable(tmp_path: Path, monkeypatch: Any, v
     env = Env(tmp_path, monkeypatch, key=value)
     server = ok_server()
     _, err = asyncio.run(failure(env.provider(server).stream(request())))
-    assert str(err) == f"missing API key: set {ENV}"
+    assert str(err) == f"API key missing (set {ENV})"
     assert server.requests == []
     assert_clean(err)
 
