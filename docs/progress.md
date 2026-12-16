@@ -120,3 +120,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — F014 untrusted-data fencing closed
 - Contract rev 1 → rev 2 → rev 3; evaluation FAIL (rev 2) then PASS; security CLEAR with MEDIUMs twice, all fixed. Final design: per-session random tag in the markers, whole-line removal via a generated whole-Unicode fold table (`hc/core/fold.py`, `tools/gen_fold_table.py`), escaped invisibles, flattened brackets. 14 features passing.
 - Next: F015 (strict planner prompt; notes carry the end-marker rule), F016 (provider interface + FakeProvider), F017 (gate skeleton), F020 (socket server), F003 (Swift codec).
+
+## 2026-12-16 — F016 + F017 closed
+- **F017 safety gate skeleton** (`hc/safety/gate.py`, `stages.py`): async `Gate.decide`, most-restrictive-wins, fail closed (raising/malformed/hanging stages deny `gate.internal_error`), Rehearsal default with `would`, mode/ids snapshotted before stages, `allowed_live()` as the only post-without-ticket test. `AlwaysConfirmStage` classifies itself; unknown or non-English UI language confirms every press (tap/pick/space) and all typing. Security review found a HIGH (space on a focused button bypassed the non-English rule) — fixed. Also an F012 follow-up: typing by keys/cmd+v gets `put`'s field checks (credential words).
+- **F016 providers** (`hc/providers/`): `stream_turn` with ttft/inference spans, timeouts, per-chunk pull task (stop bounded 0.1 s past the limit), scrubbed errors with no exception context, linear scrub. Adapters must not swallow CancelledError (check in each real adapter's review).
+- Known LOWs, not blocking: scrub misses scheme-less `user:pass@host`; UI language is never set yet, so in Live nearly every press/typing asks until localisation (proposed earlier) and a UI-language source exist.
+- Next: F020 socket server (contract in review), then F015, F003, F018.
