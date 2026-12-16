@@ -148,7 +148,7 @@
    "description": "Bare loop end to end in Rehearsal: 'hc run \"task\" --app X' observes, builds the prompt, streams from FakeProvider, parses, gates and prints planned events; agent id + app claim on every event and log line",
    "depends_on": ["F005", "F011", "F015", "F016", "F019", "F029"],
    "test_steps": ["e2e_fake: scripted provider with 3 lines -> 3 planned events printed with gate outcomes", "FakeClient records zero act messages", "Every printed event and every timing line has agent and app", "Claim is taken at start and released at end", "Without --live flag the run header says Rehearsal"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F015 security review: call observe.fence.new_tag() once per session (never the test tag); never write PlannerPrompt.user to telemetry or crash output; model output and 'did: <line> -> <result>' notes go through the gate like any action; over_budget is only reported — never 'fix' it by dropping the SCREEN fence or moving text into the system prompt; consider refusing/trimming when the escaped task is far over its raw cap. Fence removes whole lines mentioning 'untrusted' (task lines, window titles, real warnings) — span-only replacement is a proposed follow-up."},
 
   {"id": "F031", "phase": 2, "priority": 1, "category": "safety",
    "description": "Stop gesture detection in client: listen-only event tap; Esc pressed twice within 1 s sends 'stop' and sets local stopped state; Esc still reaches apps",
