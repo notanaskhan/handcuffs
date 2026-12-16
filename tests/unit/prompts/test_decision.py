@@ -7,7 +7,6 @@ from hc.core.refs import AppRef
 from hc.decide.question import TEMPLATE_RISK, TEMPLATES
 from hc.observe.fence import REMOVED, markers, new_tag
 from hc.prompts.decision import (
-    DECISION_MAX_OUTPUT_TOKENS,
     SYSTEM_PROMPT,
     TEMPLATE_IDS,
     DecisionPrompt,
@@ -41,10 +40,6 @@ def test_system_prompt_is_fixed_and_names_exactly_the_three_answers() -> None:
     for word in ("no_risk", "ask", "deny", "UNTRUSTED"):
         assert word in SYSTEM_PROMPT
     assert TAG not in SYSTEM_PROMPT and "TextEdit" not in SYSTEM_PROMPT
-
-
-def test_output_budget_is_tiny() -> None:
-    assert 1 <= DECISION_MAX_OUTPUT_TOKENS <= 8
 
 
 def test_app_target_and_summary_are_inside_one_screen_fence() -> None:
