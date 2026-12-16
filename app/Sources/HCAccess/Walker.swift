@@ -32,6 +32,12 @@ struct SiblingContext {
     var near: String? { precedingText ?? parentLabel }
 }
 
+/// The raw role and subrole reads of one node (nil subrole: the read threw), handed to `SecureGuard`.
+struct RoleProbe {
+    let role: AXAttrValue
+    let subrole: AXAttrValue?
+}
+
 /// Mutable state of one walk. Recursion depth is bounded by `limits.maxDepth`.
 struct WalkSession<Backend: AXBackend> {
     let backend: Backend
@@ -65,10 +71,10 @@ struct WalkSession<Backend: AXBackend> {
             sealChildren(of: node)
             return
         }
-        let subrole = read(node, .subrole)
-        let subroleUnsafe = subrole == nil || subrole == .string(AXRoles.secure)
+        let probe = RoleProbe(role: role, subrole: read(node, .subrole))
+        let secure = SecureGuard.treatAsSecure(
+            role: probe.role, subrole: probe.subrole, roleError: false, subroleError: probe.subrole == nil)
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
-        let secure = subroleUnsafe || rawRole == AXRoles.secure
         let label = resolveLabel(node)
         if let rawRole {
             let roleName = AXRoles.normalized(rawRole)
@@ -79,7 +85,8 @@ struct WalkSession<Backend: AXBackend> {
                     stopped = true
                     return
                 }
-                let row = makeRow(node, role: roleName, label: label, secure: secure, near: context.near)
+                let row = makeRow(
+                    node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
                 result.rows.append(row)
                 if let offered = offeredText(row) { context.precedingText = offered }
             }
@@ -126,14 +133,18 @@ struct WalkSession<Backend: AXBackend> {
     }
 
     /// Builds the row. `secure` was decided from role and subrole before this; it fails closed.
+    /// The value is requested only here, behind `SecureGuard.mayRequestValue` (F024).
     private mutating func makeRow(
-        _ node: AXNode, role: String, label: String?, secure: Bool, near: String?
+        _ node: AXNode, role: String, probe: RoleProbe, label: String?, secure: Bool, near: String?
     ) -> WalkRow {
         var row = WalkRow(role: role, label: label, secure: secure)
-        if !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value) {
+        if SecureGuard.mayRequestValue(
+            role: probe.role, subrole: probe.subrole, roleError: false, subroleError: probe.subrole == nil),
+            !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value)
+        {
             row.value = WalkNormalize.value(value, role: role)
         }
-        if label == nil, AXRoles.wantsNear.contains(role) {
+        if label == nil, AXRoles.wantsNear(role, secure: secure) {
             row.near = near
         }
         row.frame = readFrame(node)

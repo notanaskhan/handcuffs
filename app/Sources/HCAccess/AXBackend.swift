@@ -74,7 +74,8 @@ public struct AXBackendError: Error, Equatable, Sendable {
     }
 }
 
-/// The narrow seam the walk uses. The real implementation talks to the AX API; tests use `FakeAXBackend`.
+/// The narrow seam the walk uses. The real implementation talks to the AX API; tests use a fake from the
+/// HCAccessTestSupport target.
 public protocol AXBackend {
     /// The app's windows, in the order the app reports them. Zero windows is not an error.
     func rootWindows(pid: pid_t) throws -> [AXNode]

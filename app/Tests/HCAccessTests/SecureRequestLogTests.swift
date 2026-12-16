@@ -20,7 +20,8 @@ extension HCAccessSecureTests {
     static let variants: [Variant] = [
         Variant(name: "role", role: "AXSecureTextField"),
         Variant(name: "subrole only", role: "AXTextField", subrole: "AXSecureTextField"),
-        Variant(name: "role read throws", role: "AXSecureTextField", faults: [.role: .throw], emitsRow: false),
+        Variant(
+            name: "role read throws", role: "AXSecureTextField", faults: [.role: .throw], emitsRow: false),
         Variant(name: "subrole read throws", role: "AXTextField", faults: [.subrole: .throw]),
         Variant(name: "subrole throws on button", role: "AXButton", faults: [.subrole: .throw]),
         Variant(
@@ -87,7 +88,7 @@ extension HCAccessSecureTests {
     func secureFieldKeepsItsLabelButSuppliesNoNear(_ variant: Variant) throws {
         let (fake, _, _) = webTree(variant, label: "Password")
         let rows = walk(fake).rows
-        let row = try #require(rows.first(where: \.secure))
+        let row = try #require(rows.first { $0.secure })
         #expect(row.label == "Password")
         #expect(row.near == nil)
         // The labelled secure field is not near text for the unlabelled button that follows it.
@@ -106,7 +107,10 @@ extension HCAccessSecureTests {
         fake.add(element("AXButton"), under: outer)
         let result = walk(fake)
         expectNoLeak(result)
-        #expect(result.rows.map(\.role) == ["AXWindow", "AXStaticText", "AXSecureTextField", "AXButton", "AXButton"])
+        #expect(
+            result.rows.map(\.role) == [
+                "AXWindow", "AXStaticText", "AXSecureTextField", "AXButton", "AXButton",
+            ])
         #expect(result.rows[2].near == nil)
         #expect(result.rows.last?.near == "Before")
         #expect(!fake.requested(.value, at: secure))

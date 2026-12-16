@@ -13,7 +13,9 @@ extension HCAccessSecureTests {
     /// The fixture message, with its elements swapped for `elements`, encoded canonically (schema-checked).
     private func encode(_ elements: [Element]) throws -> Data {
         var message = try HCMessage.decode(line: Data(contentsOf: Self.fixture))
-        guard case .observation(var body) = message.body else { throw HCProtocolError(stage: .model, keyword: "test") }
+        guard case .observation(var body) = message.body else {
+            throw HCProtocolError(stage: .model, keyword: "test")
+        }
         body.elements = elements
         message.body = .observation(body)
         return try message.encodeCanonical()
@@ -48,7 +50,9 @@ extension HCAccessSecureTests {
     @Test func fixtureRowsMapToByteIdenticalCanonicalElements() throws {
         let bytes = try Data(contentsOf: Self.fixture)
         let message = try HCMessage.decode(line: bytes)
-        guard case .observation(let body) = message.body else { throw HCProtocolError(stage: .model, keyword: "test") }
+        guard case .observation(let body) = message.body else {
+            throw HCProtocolError(stage: .model, keyword: "test")
+        }
         let rows = walk(fixtureTree()).rows.filter(\.secure)
         #expect(rows.count == body.elements.count)
         // Refs and fingerprints come from the fixture (F025 supplies real ones), so only F024's mapping is tested.
@@ -61,7 +65,9 @@ extension HCAccessSecureTests {
 
     @Test func secureVariantsKeepTheirRawRoleOnTheWire() throws {
         let rows = walk(fixtureTree()).rows.filter(\.secure)
-        let elements = rows.map { ObservationRows.element(from: $0, ref: "e1", fingerprint: Self.fingerprint) }
+        let elements = rows.map {
+            ObservationRows.element(from: $0, ref: "e1", fingerprint: Self.fingerprint)
+        }
         #expect(elements.map(\.role) == ["AXSecureTextField", "AXTextField", "AXButton"])
         for element in elements {
             #expect(element.secure)
@@ -98,7 +104,8 @@ extension HCAccessSecureTests {
             element
                 == Element(
                     ref: "e3", role: "AXTextField", label: nil, value: "typed", near: "Name",
-                    frame: Rect(x: 5, y: 6, w: 7, h: 8), flags: [.enabled, .focused, .editable, .selected, .expanded],
+                    frame: Rect(x: 5, y: 6, w: 7, h: 8),
+                    flags: [.enabled, .focused, .editable, .selected, .expanded],
                     fingerprint: Self.fingerprint, secure: false))
     }
 

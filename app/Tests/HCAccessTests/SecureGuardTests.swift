@@ -60,7 +60,9 @@ extension HCAccessSecureTests {
     /// AX roles are exact constants, so case and whitespace variants are not the secure role (documented on
     /// `SecureGuard`). They are safe anyway: they are not value-carrying roles, so the walk never reads a value.
     @Test func caseAndWhitespaceVariantsAreNotTheSecureRole() {
-        for variant in ["axsecuretextfield", "AXSECURETEXTFIELD", " AXSecureTextField", "AXSecureTextField\n"] {
+        for variant in [
+            "axsecuretextfield", "AXSECURETEXTFIELD", " AXSecureTextField", "AXSecureTextField\n",
+        ] {
             #expect(!SecureGuard.isSecure(role: variant, subrole: nil), "\(variant)")
             #expect(!SecureGuard.isSecure(role: "AXTextField", subrole: variant), "\(variant)")
             #expect(
