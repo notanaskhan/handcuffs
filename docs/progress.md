@@ -126,3 +126,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F016 providers** (`hc/providers/`): `stream_turn` with ttft/inference spans, timeouts, per-chunk pull task (stop bounded 0.1 s past the limit), scrubbed errors with no exception context, linear scrub. Adapters must not swallow CancelledError (check in each real adapter's review).
 - Known LOWs, not blocking: scrub misses scheme-less `user:pass@host`; UI language is never set yet, so in Live nearly every press/typing asks until localisation (proposed earlier) and a UI-language source exist.
 - Next: F020 socket server (contract in review), then F015, F003, F018.
+
+## 2026-12-16 — F015 closed
+- **F015 strict planner prompt** (`hc/prompts/planner.py`): fixed `SYSTEM_PROMPT` (cacheable; no tag, persona or name), fenced PROFILE/TRANSCRIPT/SCREEN/NOTE blocks, caps on raw input. Budget estimate `ceil(chars / 3)` against `PLANNER_BUDGET_TOKENS = 8000` (plan's prompt note: conservative for English; reported, never raised — a full 400-row table goes over, F030 sends anyway, Phase 3 trims). 400-row build ≈ 2.6 ms.
+- Known fence behaviour: any line mentioning "untrusted" (incl. the user's task line, window titles, real warnings) is removed whole. Proposed follow-up: span-only replacement, and F030 should tell the user if the task line itself was removed.
+- Cosmetic follow-ups: all-blank notes give an empty NOTE block; a generator passed as `notes` gets a misleading TypeError message.
