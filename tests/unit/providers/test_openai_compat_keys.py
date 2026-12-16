@@ -76,7 +76,7 @@ def test_missing_key_names_only_the_variable(tmp_path: Path, monkeypatch: Any, v
     assert_clean(err)
 
 
-@pytest.mark.parametrize("value", [FAKE_KEY + "\r\nX-Evil: 1", FAKE_KEY + "\n", "sk-test-FAKE\x00abc",
+@pytest.mark.parametrize("value", [FAKE_KEY + "\r\nX-Evil: 1", FAKE_KEY + "\n", "sk-test-FAKE\x01abc",
                                    "sk-test-FAKE\x7fabc", "sk-test-FAKÉ", "sk-test FAKE"])  # fmt: skip
 def test_bad_key_characters_refused_before_any_request(tmp_path: Path, monkeypatch: Any, value: str) -> None:
     env = Env(tmp_path, monkeypatch, key=value)

@@ -34,8 +34,8 @@ def assert_clean(err: BaseException, *secrets: str) -> None:
     """The error and everything reachable from it is free of the key and the given upstream text."""
     assert isinstance(err, ProviderError)
     assert err.__cause__ is None and err.__context__ is None
-    texts = [str(err), repr(err), "".join(traceback.format_exception(err)),
-             "".join(traceback.TracebackException.from_exception(err, capture_locals=True).format())]  # fmt: skip
+    with_locals = traceback.TracebackException.from_exception(err, capture_locals=True)
+    texts = [str(err), repr(err), "".join(traceback.format_exception(err)), "".join(with_locals.format())]
     for text in texts:
         for secret in (FAKE_KEY, "sk-", *secrets):
             assert secret not in text
@@ -58,7 +58,9 @@ def json_error(status: int, error: object, ctype: str = "application/json") -> S
 
 def test_http_401_with_a_key_in_the_body(tmp_path: Path, monkeypatch: Any) -> None:
     env = Env(tmp_path, monkeypatch)
-    server = json_error(401, {"message": f"Incorrect API key provided: {FAKE_KEY}", "code": "invalid_api_key"})
+    server = json_error(
+        401, {"message": f"Incorrect API key provided: {FAKE_KEY}", "code": "invalid_api_key"}
+    )
     for err in run_both(env, server):
         assert str(err) == "HTTP 401"
         assert_clean(err, "Incorrect", "invalid_api_key")
@@ -97,8 +99,8 @@ def test_200_without_event_stream_type(tmp_path: Path, monkeypatch: Any) -> None
     for ctype in ("application/json", "text/html", "text/plain"):
         err = run_both(env, stream_server(Body([sse("openai_done.txt")]), ctype=ctype))[0]
         assert str(err) == "unexpected content type"
-    got = asyncio.run(collect(env.provider(stream_server(Body([sse("openai_done.txt")]),
-                                                         ctype="Text/Event-Stream")).stream(request())))  # fmt: skip
+    server = stream_server(Body([sse("openai_done.txt")]), ctype="Text/Event-Stream")
+    got = asyncio.run(collect(env.provider(server).stream(request())))
     assert len(got) == 2
 
 

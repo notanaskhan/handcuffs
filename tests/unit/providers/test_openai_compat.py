@@ -63,9 +63,10 @@ def test_request_matches_golden(tmp_path: Path, monkeypatch: Any, name: str) -> 
     assert req.headers["accept-encoding"] == "identity"
 
 
-@pytest.mark.parametrize(("name", "field"), [("openai", "max_completion_tokens"), ("openrouter", "max_tokens"),
-                                             ("ollama", "max_tokens"), ("lmstudio", "max_tokens"),
-                                             ("vllm", "max_tokens")])  # fmt: skip
+@pytest.mark.parametrize(("name", "field"), [
+    ("openai", "max_completion_tokens"), ("openrouter", "max_tokens"), ("ollama", "max_tokens"),
+    ("lmstudio", "max_tokens"), ("vllm", "max_tokens"),
+])  # fmt: skip
 def test_token_field_defaults_by_provider(name: str, field: str) -> None:
     assert OpenAICompatConfig(base_url=HTTPS, key_env=ENV, name=name).token_field == field
 

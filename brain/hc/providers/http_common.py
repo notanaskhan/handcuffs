@@ -1,0 +1,157 @@
+"""Checks shared by the HTTP provider adapters (F084; reused by F085/F086): base URL, API key, client
+settings, response limits and error mapping.
+
+Every error message here is a fixed string or names only an env variable or a status number: never a key,
+a URL, a response body or `str()` of a library exception. Messages are raised by the adapter's boundary
+as fresh `ProviderError`s, so nothing chains back to frames that held a key.
+
+httpx 0.29.0 (pinned): https://www.python-httpx.org/api/ (AsyncClient, Timeout, follow_redirects,
+trust_env), https://www.python-httpx.org/exceptions/ (exception classes), release notes:
+https://github.com/encode/httpx/releases/tag/0.29.0
+"""
+
+import base64
+import json
+import os
+import re
+
+import httpx
+
+from hc.providers.base import MAX_IMAGE_BYTES, MAX_IMAGES, ProviderError
+
+__all__ = [
+    "MAX_ERROR_BODY",
+    "MAX_EVENTS_PER_FEED",
+    "MAX_IMAGES",
+    "MAX_IMAGE_BYTES",
+    "READ_SLICE",
+    "check_base_url",
+    "check_key_env",
+    "content_type_ok",
+    "endpoint",
+    "new_client",
+    "png_data_url",
+    "read_key",
+    "status_message",
+    "transport_message",
+]
+
+READ_SLICE = 65_536  # bytes fed to the SSE parser at a time
+MAX_EVENTS_PER_FEED = 1_000
+MAX_ERROR_BODY = 4_096
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_KEY_ENV = re.compile(r"HC_[A-Z0-9_]{1,60}")
+_KEY_CHARS = re.compile(r"[\x21-\x7e]+")  # printable ASCII without spaces: safe in a header
+
+BAD_URL = "base URL must be https://, or http:// to localhost, 127.0.0.1 or [::1]"
+URL_PARTS = "base URL must not carry credentials, a query or a fragment"
+BAD_KEY = "API key in {env} has invalid characters"
+MISSING_KEY = "missing API key: set {env}"
+CONTENT_TYPE = "unexpected content type"
+
+
+def check_base_url(base_url: str) -> tuple[httpx.URL, bool]:
+    """The parsed URL and whether it is local. Hosts are matched exactly: `localhost.evil.com` is remote."""
+    if not isinstance(base_url, str):
+        raise TypeError("base_url must be a string")
+    bad = False
+    try:
+        url = httpx.URL(base_url)
+    except httpx.InvalidURL, ValueError, TypeError:
+        bad = True
+    if bad:
+        raise ProviderError(BAD_URL)
+    if url.userinfo or url.query or url.fragment or "@" in base_url:
+        raise ProviderError(URL_PARTS)
+    local = url.host in LOCAL_HOSTS
+    if not url.host or url.scheme not in ("https", "http") or (url.scheme == "http" and not local):
+        raise ProviderError(BAD_URL)
+    return url, local
+
+
+def endpoint(url: httpx.URL, path: str) -> httpx.URL:
+    """`{base}/{path}` whether or not the base ends in a slash."""
+    return url.copy_with(path=url.path.rstrip("/") + "/" + path)
+
+
+def check_key_env(name: str) -> str:
+    if not isinstance(name, str):
+        raise TypeError("key_env must be a string")
+    if not _KEY_ENV.fullmatch(name):
+        raise ValueError("key_env must look like HC_SOMETHING (A-Z, 0-9, _; at most 63 characters)")
+    return name
+
+
+def read_key(env: str, *, required: bool) -> tuple[str | None, str | None]:
+    """(key, None) or (None, error message). Returning the error instead of raising keeps the key out of
+    any traceback. An empty or blank value is missing; surrounding spaces and tabs are trimmed, but CR, LF
+    or any other control or non-ASCII character makes the key invalid (it would go into a header)."""
+    value = os.environ.get(env, "").strip(" \t")
+    if not value:
+        return None, MISSING_KEY.format(env=env) if required else None
+    if not _KEY_CHARS.fullmatch(value):
+        return None, BAD_KEY.format(env=env)
+    return value, None
+
+
+def new_client(connect_s: float, read_s: float) -> httpx.AsyncClient:
+    """No redirects; no proxy variables or .netrc from the environment (trust_env=False)."""
+    return httpx.AsyncClient(timeout=httpx.Timeout(read_s, connect=connect_s), follow_redirects=False,
+                             trust_env=False)  # fmt: skip
+
+
+def content_type_ok(response: httpx.Response) -> bool:
+    kind = str(response.headers.get("content-type", ""))
+    return kind.split(";", 1)[0].strip().lower() == "text/event-stream"
+
+
+async def status_message(response: httpx.Response) -> str:
+    """`HTTP <status>`, plus `(code N)` when the body's `error.code` is an int. Reads at most 4 KiB."""
+    body = bytearray()
+    async for piece in response.aiter_bytes():
+        body += piece[: MAX_ERROR_BODY - len(body)]
+        if len(body) >= MAX_ERROR_BODY:
+            break
+    code = error_code(bytes(body))
+    suffix = f" (code {code})" if code is not None else ""
+    return f"HTTP {response.status_code}{suffix}"
+
+
+def error_code(body: bytes | object) -> int | None:
+    """`error.code` from a JSON body or an already-decoded object, only when it is a plain int."""
+    obj = body
+    if isinstance(body, bytes):
+        try:
+            obj = json.loads(body)
+        except ValueError:
+            return None
+    error = obj.get("error") if isinstance(obj, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if type(code) is int else None
+
+
+_TRANSPORT: tuple[tuple[type[Exception], str], ...] = (
+    (httpx.TimeoutException, "timed out"),
+    (httpx.ConnectError, "connect failed"),
+    (httpx.ProxyError, "proxy error"),
+    (httpx.ProtocolError, "protocol error"),
+    (httpx.NetworkError, "network error"),
+    (httpx.DecodingError, "decoding error"),
+)
+
+
+def transport_message(err: Exception) -> str:
+    """A fixed message chosen by the exception's class; `str(err)` is never used."""
+    for kind, message in _TRANSPORT:
+        if isinstance(err, kind):
+            return message
+    return (
+        "request failed"
+        if isinstance(err, httpx.HTTPError | httpx.StreamError)
+        else "provider request failed"
+    )
+
+
+def png_data_url(image: bytes) -> str:
+    """The one place images are encoded: a base64 PNG data URL (OpenAI `image_url` content part)."""
+    return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
