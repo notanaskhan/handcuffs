@@ -1,0 +1,101 @@
+// Bodies that carry secrets (hello.token, hello_ok.ticket_key, act/bring_forward ticket) print, reflect
+// and dump with the secret replaced, so a stray log line or `dump()` can't leak it. HCMessage and HCBody
+// route through the same redacting descriptions.
+
+let redacted = "<redacted>"
+
+/// Shared description built from a (redacting) mirror: `Name(label: value, ...)`.
+protocol RedactingDescription: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {}
+
+extension RedactingDescription {
+    public var description: String {
+        let fields = customMirror.children.map { "\($0.label ?? "_"): \(String(reflecting: $0.value))" }
+        return "\(type(of: self))(\(fields.joined(separator: ", ")))"
+    }
+
+    public var debugDescription: String { description }
+}
+
+extension HelloBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "token": redacted, "clientVersion": clientVersion, "minor": minor, "types": types,
+                "permissions": permissions, "capabilities": capabilities,
+            ], displayStyle: .struct)
+    }
+}
+
+extension HelloOkBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: ["brainVersion": brainVersion, "minor": minor, "types": types, "ticketKey": redacted],
+            displayStyle: .struct)
+    }
+}
+
+extension ActBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "live": live, "app": app,
+                "gen": gen, "target": target as Any, "args": args,
+            ], displayStyle: .struct)
+    }
+}
+
+extension BringForwardBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "app": app, "waitMs": waitMs,
+            ], displayStyle: .struct)
+    }
+}
+
+extension HCBody: RedactingDescription {
+    /// The payload, which redacts itself where needed.
+    var payload: Any {
+        switch self {
+        case .hello(let body): body
+        case .helloOk(let body): body
+        case .helloErr(let body): body
+        case .observe(let body): body
+        case .observation(let body): body
+        case .act(let body): body
+        case .actResult(let body): body
+        case .bringForward(let body): body
+        case .bringForwardDone(let body): body
+        case .arm(let body): body
+        case .disarm(let body): body
+        case .stop(let body): body
+        case .stopped(let body): body
+        case .focusChanged(let body): body
+        case .userActivity(let body): body
+        case .overlay(let body): body
+        case .confirmShow(let body): body
+        case .confirmReply(let body): body
+        case .transcript(let body): body
+        case .heartbeat(let body): body
+        }
+    }
+
+    public var customMirror: Mirror {
+        Mirror(self, children: [type.rawValue: payload], displayStyle: .enum)
+    }
+
+    public var description: String { "\(type.rawValue)(\(String(reflecting: payload)))" }
+}
+
+extension HCMessage: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: ["type": type.rawValue, "id": id, "agent": agent, "tsNs": tsNs, "body": body],
+            displayStyle: .struct)
+    }
+}
