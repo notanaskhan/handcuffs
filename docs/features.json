@@ -189,7 +189,7 @@
    "description": "Always-confirm rules: send, delete, quit, purchase/pay, credential entry, typed text with newline -> confirm_must",
    "depends_on": ["F017", "F012"],
    "test_steps": ["Table test: each intent class send/delete/quit/spend/credential -> confirm_must with rule_id", "put with newline -> confirm_must", "Single-line put in a plain field -> allow", "Rehearsal still reports confirm_must (would ask)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (472bdef + review follow-ups); security CLEAR. tests/unit/safety/test_always_confirm.py: table per intent class -> confirm_must with its rule id; every LINE_BREAKS char (+CRLF) in put -> always_confirm.newline, full-text scan past TEXT_MAX; single-line plain put -> allow; Rehearsal -> would ask; pinned combination order; ALWAYS_CONFIRM_RULES both directions; credential and non-English-field text redacted by the dispatcher.", "notes": ""},
   {"id": "F039", "phase": 2, "priority": 1, "category": "safety",
    "description": "Name floor: targets whose label matches Send/Delete/Pay/Submit (case-insensitive, with variants like 'Send now', 'Delete...', 'Pay $5') always ask, even if the intent classifier said navigate",
    "depends_on": ["F017"],
