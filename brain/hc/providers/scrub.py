@@ -11,9 +11,9 @@ import unicodedata
 MAX_LEN = 200
 SCAN_LEN = 4096
 _SECRETS = re.compile(
-    r"(?i)(?:\b(?:sk|rk)[-_]\s*[a-z0-9_\-]+|\baiza[a-z0-9_\-]+|\bxox[a-z]-[a-z0-9\-]+|\bgh[pousr]_[a-z0-9_]+"
+    r"(?i)(?:\b(?:sk|rk)\s*[-_]\s*[a-z0-9_\-]+|\baiza[a-z0-9_\-]+|\bxox[a-z]-[a-z0-9\-]+|\bgh[pousr]_[a-z0-9_]+"
     r"|\bbearer\s*\S+"
-    r"|\b(?:x-goog-api-key|x-api-key|authorization|api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd"
+    r"|\b[A-Za-z0-9_\-]{0,24}?(?:x-goog-api-key|x-api-key|authorization|api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd"
     r"|key)[\"']?\s*[:=]\s*[\"']?(?:(?:basic|bearer|token)\s+)?[^\s\"',}]+"
     r"|\b[a-z][a-z0-9+.\-]{0,30}://[^\s@]+@\S*|[A-Za-z0-9_\-]{32,})"
 )
