@@ -27,7 +27,7 @@ ROLE_ALIASES = {
 CAPABILITY = {"ax_rich": "rich", "ax_partial": "partial", "opaque": "opaque"}
 SECURE_ROLES = frozenset({"AXSecureTextField"})
 _REF = re.compile(r"e[0-9]{1,6}")
-_ESCAPED = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
+ESCAPED_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +79,7 @@ def _escape(c: str) -> str:
         return "⏎"
     if c in ('"', "\\"):
         return "\\" + c
-    if unicodedata.category(c) in _ESCAPED:
+    if unicodedata.category(c) in ESCAPED_CATEGORIES:
         code = ord(c)
         return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
     return c
