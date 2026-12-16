@@ -11,6 +11,11 @@ let package = Package(
         .testTarget(name: "HCProtocolTests", dependencies: ["HCProtocol"]),
         // Needs app/.build/protocol-corpus.jsonl from tools/gen_protocol_corpus.py (make test-client).
         .testTarget(name: "HCProtocolCorpusTests", dependencies: ["HCProtocol"]),
+        // F021 client transport (ADR 0004): Foundation/Darwin only.
+        .target(name: "HCBridge", dependencies: ["HCProtocol"]),
+        .executableTarget(name: "hc-client", dependencies: ["HCBridge"]),
+        // Depends on hc-client so the binary is built for the subprocess test.
+        .testTarget(name: "HCBridgeTests", dependencies: ["HCBridge", "HCProtocol", "hc-client"]),
         // F022 accessibility walk. Tests use FakeAXBackend only; RealAXBackend is compiled, never called.
         .target(name: "HCAccess", dependencies: ["HCProtocol"]),
         // F024: the fakes live here; only test targets may depend on it and no product exports it.
