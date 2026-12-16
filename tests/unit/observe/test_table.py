@@ -52,7 +52,10 @@ def test_secure_rows_are_redacted_even_with_a_value() -> None:
     assert "hunter2" not in out and "Password label" not in out and "Login" not in out
 
 
-@pytest.mark.parametrize("text", ["a\nb", 'x" injected', "\x1b[2J", "\u202ex", "a\u2028b", "\ud800", "a\\b"])
+@pytest.mark.parametrize(
+    "text",
+    ["a\nb", 'x" injected', "\x1b[2J", "\u202ex", "a\u2028b", "\ud800", "a\\b", "a\x85b", "\U000e0041x"],
+)
 def test_hostile_text_stays_on_one_printable_line(text: str) -> None:
     rows = [Row("e1", "AXButton", label=text), Row("e2", "AXTextArea", value=text),
             Row("e3", "AXGroup", near=text)]  # fmt: skip
@@ -81,6 +84,83 @@ def test_render_400_rows_is_fast() -> None:
     rows = [
         Row(f"e{i}", "AXRow", label=f"row {i} " * 5, value="v" * 50, frame=(i, i, 10, 10)) for i in range(400)
     ]
+    t = table(rows)
+    times = []
+    for _ in range(20):
+        start = time.perf_counter()
+        render(t)
+        times.append(time.perf_counter() - start)
+    assert statistics.median(times) < 0.005
+
+
+# --- rev 2 ---------------------------------------------------------------------------------------------
+
+
+def test_inline_header_and_full_row() -> None:
+    flags = frozenset({"enabled", "editable", "focused"})
+    row = Row("e7", "AXTextArea", value="milk\neggs", frame=(700, 120, 600, 400), flags=flags,
+              fingerprint="fp_0123456789abcdef")  # fmt: skip
+    out = render(table([row], gen=41)).splitlines()
+    assert (
+        out[0]
+        == 'app Notes · window "Shopping" · gen 41 · reach ok · ax rich · 1 shown (list rows: visible only)'
+    )
+    assert out[1] == 'e7  text  value:"milk⏎eggs"  [700,120 600x400]  editable focused'
+    assert "fp_" not in "\n".join(out)
+
+
+@pytest.mark.parametrize("count", [0, 1, 399, 400, 401, 1000])
+def test_shown_count_equals_row_lines(count: int) -> None:
+    lines = render(table([Row(f"e{i}", "AXRow", label="r") for i in range(count)])).splitlines()
+    assert f" {len(lines) - 1} shown" in lines[0]
+
+
+def test_both_truncation_reasons_can_appear() -> None:
+    head = render(table([Row(f"e{i}", "AXRow") for i in range(500)], truncated=True)).splitlines()[0]
+    assert "truncated (500 elements, showing 400)" in head and "truncated (walk stopped early)" in head
+    head120 = render(table([Row(f"e{i}", "AXRow") for i in range(120)], truncated=True)).splitlines()[0]
+    assert "showing 400" not in head120 and "walk stopped early" in head120
+
+
+@pytest.mark.parametrize("special", ['"', "\\", "\x1b", "\U000e0041"])
+@pytest.mark.parametrize("position", [78, 79, 80])
+def test_truncation_never_splits_an_escape(special: str, position: int) -> None:
+    text = "x" * position + special + "y" * 10
+    out = safe_text(text)
+    assert len(out) <= 80 and out.endswith("…")
+    body = out[:-1]
+    assert not body.endswith("\\") or body.endswith("\\\\")  # no dangling backslash
+    assert not any(body.endswith(prefix) for prefix in ("\\u", "\\U", "\\u00", "\\U000"))
+
+
+def test_astral_characters_use_long_escapes() -> None:
+    assert safe_text("a\U000e0041b") == "a\\U000e0041b"
+
+
+def test_role_text_is_sanitised() -> None:
+    line = render_row(Row("e1", "AXFoo\nBar", label="x"))
+    assert "\n" not in line and line.startswith("e1  foo⏎bar")
+
+
+def test_secure_role_is_redacted_even_without_the_flag() -> None:
+    line = render_row(Row("e5", "AXSecureTextField", label="Password", value="hunter2", secure=False))
+    assert line == "e5  secure  (redacted)  [0,0 0x0]"
+
+
+def test_window_without_title_and_without_window() -> None:
+    assert "window (untitled)" in render(table([], window_title=None))
+    assert "window none" in render(table([], has_window=False, window_title=None))
+
+
+def test_fingerprint_is_kept_from_the_observation() -> None:
+    message = codec.parse((ROOT / "protocol/fixtures/valid/observation.json").read_text(encoding="utf-8"))
+    assert isinstance(message, codec.Observation)
+    rows = ElementTable.from_observation(message.body).rows
+    assert [r.fingerprint for r in rows] == [e.fingerprint for e in message.body.elements]
+
+
+def test_render_1000_rows_is_fast() -> None:
+    rows = [Row(f"e{i}", "AXRow", label=f"row {i}", value="v" * 50) for i in range(1000)]
     t = table(rows)
     times = []
     for _ in range(20):

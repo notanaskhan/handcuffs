@@ -1,8 +1,9 @@
 """Element table: the compact, one-line-per-element view of a window the planner sees (plan.md 4.1).
 
 Every piece of screen text is made printable and single-line here (newline -> ⏎, other control, format,
-surrogate and line-separator characters -> \\uXXXX, quotes and backslashes escaped) and cut to 80 chars.
-Secure elements never show anything but their frame. Fencing the table as untrusted data is F014.
+surrogate and line-separator characters -> \\uXXXX or \\U000XXXXX, quotes and backslashes escaped), then
+cut to 80 characters without splitting an escape. Secure elements (flag or AXSecureTextField role) never show
+anything but their frame. Fencing the table as untrusted data is F014.
 """
 
 import unicodedata
@@ -22,6 +23,7 @@ ROLE_ALIASES = {
     "AXTabGroup": "tabs", "AXSlider": "slider", "AXComboBox": "combo", "AXWebArea": "web",
 }  # fmt: skip
 CAPABILITY = {"ax_rich": "rich", "ax_partial": "partial", "opaque": "opaque"}
+SECURE_ROLES = frozenset({"AXSecureTextField"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +36,7 @@ class Row:
     frame: tuple[int, int, int, int] = (0, 0, 0, 0)
     flags: frozenset[str] = frozenset({"enabled"})
     secure: bool = False
+    fingerprint: str = ""  # echoed back in act (plan 4.1); never rendered
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +54,7 @@ class ElementTable:
     def from_observation(cls, body: ObservationBody) -> ElementTable:
         rows = tuple(
             Row(e.ref, e.role, e.label, e.value, e.near, (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
-                frozenset(e.flags), e.secure)
+                frozenset(e.flags), e.secure, e.fingerprint)
             for e in body.elements
         )  # fmt: skip
         title = body.window.title if body.window else None
@@ -59,22 +62,31 @@ class ElementTable:
                    body.truncated)  # fmt: skip
 
 
+def _escape(c: str) -> str:
+    if c == "\n":
+        return "⏎"
+    if c in ('"', "\\"):
+        return "\\" + c
+    if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp"):
+        code = ord(c)
+        return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
+    return c
+
+
 def safe_text(text: str, limit: int = TEXT_MAX) -> str:
-    """One printable line: ⏎ for newlines, \\uXXXX for invisible/control characters, escaped quotes."""
+    """One printable line, at most `limit` characters; an escape sequence is never cut in half."""
     if text.isprintable() and '"' not in text and "\\" not in text:  # fast path: most labels
         return text if len(text) <= limit else text[: limit - 1] + "…"
-    out: list[str] = []
-    for c in text:
-        if c == "\n":
-            out.append("⏎")
-        elif c in ('"', "\\"):
-            out.append("\\" + c)
-        elif unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp"):
-            out.append(f"\\u{ord(c):04x}")
-        else:
-            out.append(c)
-    joined = "".join(out)
-    return joined if len(joined) <= limit else joined[: limit - 1] + "…"
+    pieces = [_escape(c) for c in text]
+    if sum(map(len, pieces)) <= limit:
+        return "".join(pieces)
+    out, used = [], 0
+    for piece in pieces:
+        if used + len(piece) > limit - 1:
+            break
+        out.append(piece)
+        used += len(piece)
+    return "".join(out) + "…"
 
 
 def _quoted(text: str) -> str:
@@ -92,7 +104,7 @@ def _frame(frame: tuple[int, int, int, int]) -> str:
 
 
 def render_row(row: Row) -> str:
-    if row.secure:
+    if row.secure or row.role in SECURE_ROLES:
         return f"{row.ref}  secure  (redacted)  {_frame(row.frame)}"
     parts = [row.ref, _role(row.role)]
     if row.label:
@@ -111,14 +123,17 @@ def render_row(row: Row) -> str:
 
 
 def _header(table: ElementTable, shown: int, total: int) -> str:
-    window = f"window {_quoted(table.window_title or '')}" if table.has_window else "window none"
+    if not table.has_window:
+        window = "window none"
+    else:
+        window = f"window {_quoted(table.window_title)}" if table.window_title else "window (untitled)"
     ax = CAPABILITY.get(table.capability, safe_text(table.capability, 20))
     reach = safe_text(table.reach, 20)
     head = (f"app {safe_text(table.app_name)} · {window} · gen {table.gen} · reach {reach} · ax {ax}"
             f" · {shown} shown (list rows: visible only)")  # fmt: skip
     if total > MAX_ROWS:
         head += f" · truncated ({total} elements, showing {MAX_ROWS})"
-    elif table.truncated:
+    if table.truncated:
         head += " · truncated (walk stopped early)"
     return head
 

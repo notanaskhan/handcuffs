@@ -118,7 +118,8 @@ Client sends structured rows; the brain renders them compactly for the prompt:
 app Notes · window "Shopping" · gen 41 · reach ok · ax rich · 163 shown (list rows: visible only)
 e1  button  "New Note"            [612,48 28x28]
 e7  text    value:"milk⏎eggs"     [700,120 600x400] editable focused
-e12 row     "Groceries" near:"Yesterday" [220,180 300x44] selected
+e12 row     "Groceries"           [220,180 300x44] selected
+e14 cell    near:"Yesterday"      [520,180 120x44]
 e19 secure  (redacted)            [700,560 200x24]
 ```
 Row fields: `ref` (e + int, valid only for this `gen`), role (short alias), label (title / description / help, first non-empty), value (truncated, never for secure fields), frame, flags (enabled, focused, editable, selected, expanded, offscreen-hint), `near` text for unlabelled elements (spike finding 6), and a client-side `fingerprint` (role + label + frame bucket + AX path hash) that the brain echoes back in `act` for re-verification. All label/value/near text is **untrusted** and rendered inside a fenced data block with fence-breaking sequences escaped (`observe.fence`).
