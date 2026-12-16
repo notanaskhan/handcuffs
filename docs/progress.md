@@ -101,3 +101,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-16 — F011 dedupe closed
 - Contract rev 1 REVISE (close aborted turns, line digests, eviction semantics, gap flush, end-of-stream rules, buffered conflicts, mixed test) → rev 2 AGREE → PASS first time. 11 features passing.
+
+## 2026-12-16 — F013 element table closed
+- Contract rev 1 REVISE (10 items) → rev 2 AGREE; first evaluation FAILED (hostile render 400 ms, unvalidated rows) → fixed → PASS. plan.md 4.1 example corrected (no near on labelled rows). 12 features passing.
+- Process slip: one F013 commit (5770505) was made with a failing test because the shell chain piped pytest into tail; now using pipefail / direct exit codes.
