@@ -175,7 +175,7 @@ def test_fail_after_two_chunks_then_a_scrubbed_error_without_chaining(tmp_path: 
     assert len(got) == 2
     rendered = "".join(traceback.format_exception(info.value))
     assert not any(leak in rendered for leak in LEAKS)
-    assert info.value.__cause__ is None and info.value.__suppress_context__
+    assert info.value.__cause__ is None and info.value.__context__ is None
     assert env.spans()[-1]["outcome"] == "error" and not any(leak in env.path.read_text() for leak in LEAKS)
 
 
@@ -243,3 +243,96 @@ def test_timeouts_validated_before_streaming(tmp_path: Path, kw: dict[str, Any])
 def test_unknown_provider_name_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         asyncio.run(collect(Env(tmp_path).run(FakeProvider([Text("a")], name="evil.example"))))
+
+
+def test_scrub_is_linear_on_huge_input() -> None:
+    import time
+
+    for body in ("a." * 500_000, ("x" * 31 + ".") * 32_000, "https://" * 100_000):
+        t = time.perf_counter()
+        scrub(body)
+        assert time.perf_counter() - t < 0.25
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["api_key=abc123SHORTkey", "token=hunter2", "password=p@ss", "https://u:pa/ss@host",
+     "sk" + chr(0x200B) + "-ant-zq1leak"],
+)  # fmt: skip
+def test_scrub_more_shapes(text: str) -> None:
+    out = scrub(text)
+    assert not any(s in out for s in ("SHORTkey", "hunter2", "p@ss", "pa/ss", "zq1leak")), out
+
+
+class HTTPErr(ProviderError):
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(f"HTTP {status}: {body}")
+
+
+class BadStr(Exception):
+    def __str__(self) -> str:
+        raise RuntimeError("nope")
+
+
+@pytest.mark.parametrize("exc", [HTTPErr(401, SECRET), BadStr()])
+def test_odd_exceptions_still_become_scrubbed_provider_errors(tmp_path: Path, exc: BaseException) -> None:
+    with pytest.raises(ProviderError) as info:
+        asyncio.run(collect(Env(tmp_path).run(Raw(exc=exc))))
+    assert type(info.value) is ProviderError and info.value.__context__ is None
+    assert not any(leak in "".join(traceback.format_exception(info.value)) for leak in LEAKS)
+
+
+def test_cancellation_inside_an_exception_group_propagates(tmp_path: Path) -> None:
+    group = BaseExceptionGroup("g", [asyncio.CancelledError()])
+    with pytest.raises(BaseExceptionGroup):
+        asyncio.run(collect(Env(tmp_path).run(Raw(exc=group))))
+
+
+class Stubborn:
+    """Swallows cancellation and yields late."""
+
+    name = "fake"
+
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
+        try:
+            try:
+                await asyncio.sleep(0.3)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.15)
+            yield Chunk(0, "late\n")
+        finally:
+            pass
+
+
+def test_a_provider_swallowing_the_timeout_still_times_out(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    with pytest.raises(ProviderTimeout):
+        asyncio.run(collect(env.run(Stubborn())))
+    assert env.spans()[-1]["outcome"] == "timeout"
+
+
+class SlowClose:
+    name = "fake"
+
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
+        try:
+            yield Chunk(0, "a\n")
+            yield Chunk(1, "b\n")
+        finally:
+            await asyncio.sleep(2.0)
+
+
+def test_a_slow_close_cannot_hold_cancellation(tmp_path: Path) -> None:
+    import time
+
+    env = Env(tmp_path)
+
+    async def main() -> float:
+        gen = env.run(SlowClose())
+        await anext(gen)
+        t = time.perf_counter()
+        await gen.aclose()
+        return time.perf_counter() - t
+
+    assert asyncio.run(main()) < 1.0
+    assert env.spans()[-1]["outcome"] == "cancelled"

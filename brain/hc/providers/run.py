@@ -3,6 +3,9 @@
 Everything that could make a span write fail is validated before streaming, so the `finally` that records
 the inference span never masks the real error or a cancellation. Errors leave with a scrubbed message and
 no chained exception (spec S-11). Cancellation and interpreter exits pass through untouched.
+
+Callers wrap the result in `contextlib.aclosing(stream_turn(...))` so an abandoned turn closes the
+provider at once. Adapters must not swallow CancelledError; if one does, a late chunk still times out.
 """
 
 import asyncio
@@ -24,6 +27,7 @@ from hc.providers.scrub import scrub
 from hc.telemetry.timing import TimingLog
 
 _PASS_THROUGH = (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit)
+CLOSE_TIMEOUT_S = 0.1
 
 
 async def stream_turn(
@@ -56,33 +60,70 @@ async def stream_turn(
 
     start = clock.monotonic_ns()
     outcome = "error"
+    error: ProviderError | None = None
     first = True
+    loop = asyncio.get_running_loop()
+    chunks = provider.stream(request)
     try:
-        async with contextlib.aclosing(provider.stream(request)) as chunks:
-            while True:
-                limit = first_chunk_timeout_s if first else idle_timeout_s
-                try:
-                    async with asyncio.timeout(limit):
-                        chunk = await anext(chunks)
-                except StopAsyncIteration:
-                    break
-                except TimeoutError:
-                    outcome = "timeout"
-                    raise ProviderTimeout("no first chunk in time" if first else "stream stalled") from None
-                if not valid_chunk(chunk):
-                    raise ProviderError("provider yielded something that is not a valid chunk")
-                if first:
-                    first = False
-                    span("ttft")
-                yield chunk
-        outcome = "ok"
-    except _PASS_THROUGH:
-        outcome = "cancelled"
-        raise
-    except ProviderError as err:
-        raise type(err)(scrub(str(err))) from None
-    except BaseException as err:  # any other failure: the message may hold a key, so it is scrubbed
-        raise ProviderError(scrub(f"{type(err).__name__}: {err}")) from None
+        while True:
+            limit = first_chunk_timeout_s if first else idle_timeout_s
+            deadline = loop.time() + limit
+            try:
+                async with asyncio.timeout(limit):
+                    chunk = await anext(chunks)
+            except StopAsyncIteration:
+                outcome = "ok"
+                break
+            except TimeoutError:
+                chunk = None
+            if chunk is None or loop.time() > deadline:  # also catches a provider that swallowed the cancel
+                outcome = "timeout"
+                error = ProviderTimeout("no first chunk in time" if first else "stream stalled")
+                break
+            if not valid_chunk(chunk):
+                error = ProviderError("provider yielded something that is not a valid chunk")
+                break
+            if first:
+                first = False
+                span("ttft")
+            yield chunk
+    except BaseException as err:
+        if _passes_through(err):
+            outcome = "cancelled"
+            raise
+        error = _scrubbed(err)
     finally:
+        await _close(chunks)
         with contextlib.suppress(Exception):
             span("inference", outcome)
+    if error is not None:
+        raise error  # raised outside every handler: no __cause__ or __context__ holding the original
+
+
+def _passes_through(err: BaseException) -> bool:
+    if isinstance(err, _PASS_THROUGH):
+        return True
+    return isinstance(err, BaseExceptionGroup) and err.subgroup(_PASS_THROUGH) is not None
+
+
+def _safe_str(err: BaseException) -> str:
+    try:
+        return str(err)
+    except Exception:
+        return ""
+
+
+def _scrubbed(err: BaseException) -> ProviderError:
+    """Never calls the original class's constructor (adapters may define their own)."""
+    if isinstance(err, ProviderTimeout):
+        return ProviderTimeout(scrub(_safe_str(err)))
+    if isinstance(err, ProviderError):
+        return ProviderError(scrub(_safe_str(err)))
+    return ProviderError(scrub(f"{type(err).__name__}: {_safe_str(err)}"))
+
+
+async def _close(chunks: AsyncGenerator[Chunk]) -> None:
+    """Close the provider stream; a slow close can't hold up cancellation for more than CLOSE_TIMEOUT_S."""
+    with contextlib.suppress(Exception):
+        async with asyncio.timeout(CLOSE_TIMEOUT_S):
+            await chunks.aclose()
