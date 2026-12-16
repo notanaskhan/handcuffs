@@ -140,3 +140,11 @@ def test_happy_path_spans(tmp_path: Path, monkeypatch: Any, adapter: Adapter) ->
     spans = env.spans()
     assert [s["span"] for s in spans] == ["ttft", "inference"] and spans[1]["outcome"] == "ok"
     assert spans[0]["provider"] == adapter.name and body.closed
+
+
+def test_eof_inside_an_event_is_never_a_clean_end(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:
+    """The core refuses a stream cut inside an event before the adapter's own end rule (F086)."""
+    env = AdapterEnv(tmp_path, monkeypatch, adapter)
+    for tail in (b"data: {", b"data: {}\n", b": keep-alive"):
+        for err in errors(env, stream_server(Body([adapter.prefix + adapter.text("tap"), tail]))):
+            assert str(err) == "stream ended early"

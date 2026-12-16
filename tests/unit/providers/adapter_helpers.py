@@ -149,8 +149,8 @@ ANTHROPIC = Adapter(
 )  # fmt: skip
 GEMINI = Adapter(
     name="gemini", env_var=GEMINI_ENV, key=GEMINI_KEY, ok_body=compat.sse("gemini_crlf.txt"),
-    ok_texts=["Type ", "hello into", " the search field"], prefix=b"", text=gemini_text, filler=GEMINI_USAGE,
-    end=gemini_finish("STOP"), endpoint=GEMINI_PATH,
+    ok_texts=["Type ", "hello into", " the search field"], prefix=b"", text=gemini_text,
+    filler=gemini_event({"usageMetadata": {}}), end=gemini_finish("STOP"), endpoint=GEMINI_PATH,
     sent_key=lambda req: req.headers.get("x-goog-api-key"), build=_gemini, module="hc.providers.gemini",
 )  # fmt: skip
 ADAPTERS = [OPENAI, ANTHROPIC, GEMINI]

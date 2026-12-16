@@ -55,7 +55,7 @@ def test_thought_and_non_text_parts_are_skipped(tmp_path: Path, monkeypatch: Any
     pieces = [p + b"\n\n" for p in gemini_fixture("thinking.txt").split(b"\n\n") if p]
     body = Body(pieces, before=env.tick(10))
     got = asyncio.run(collect(env.run(env.provider(stream_server(body)))))
-    assert [(c.seq, c.text) for c in got] == [(0, "click"), (1, " Save"), (2, " now")]
+    assert [(c.seq, c.text) for c in got] == [(0, "click"), (1, " Save now")]
     joined = "".join(c.text for c in got)
     assert "secret plan" not in joined and "ignored thought" not in joined
     spans = env.spans()
@@ -70,7 +70,7 @@ def test_every_byte_split_of_the_thinking_fixture(tmp_path: Path, monkeypatch: A
         got = asyncio.run(
             collect(env.provider(stream_server(Body([data[:cut], data[cut:]]))).stream(request()))
         )
-        assert [c.text for c in got] == ["click", " Save", " now"], cut
+        assert [c.text for c in got] == ["click", " Save now"], cut
 
 
 @pytest.mark.parametrize("piece", [
