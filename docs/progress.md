@@ -164,3 +164,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Follow-ups (LOW): `keys cmd+v` of a multi-line clipboard isn't seen by the gate (needs a clipboard reader in GateContext); `_has_line_break` scans unbounded text (fine behind the parser's caps, cap it before non-parser action paths); `pick` must never be executed by typing the item text.
 - Watch: one full-suite run failed once under heavy parallel load and passed on rerun (test not captured) — likely a timing test; investigate if it recurs.
 - F003 timing (400-row observation, release): decode 10.1 ms, encode 8.4 ms.
+
+## 2026-12-16 — F081 closed
+- **F081 SSE parser** (`hc/providers/sse.py`): WHATWG line rules on raw bytes, strict UTF-8 per line (deliberate: raise, not replace), `[DONE]`, comments skipped, 1 MiB line / 4 MiB event caps as bytes arrive, fixed no-echo errors. Built by a delegated agent; evaluator PASS, security CLEAR.
+- Process slip: the builder wrote code before tests (tests-first rule); coverage is complete, noted here.
+- Known (LOW): CR floods cost ~1.5 MB/s CPU; a valid event in the same chunk as a bad line is dropped (turn fails anyway); adapter obligations recorded on F084–F086.
+- Test hygiene: timing-budget tests now use best-of-N runs and the SSE throughput test checks linear scaling — they flaked at load ~100–125 from parallel builds.
