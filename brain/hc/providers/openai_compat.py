@@ -26,13 +26,16 @@ Security (spec S-11):
 - every request passes `follow_redirects=False`, so even an injected client can't forward the key
   elsewhere. An adapter-made client also has `trust_env=False`; proxy and `.netrc` settings on an
   injected client (F090 warm connections) are the caller's responsibility;
-- `Accept-Encoding: identity`, so a compressed body can't expand past the parser's limits;
+- `Accept-Encoding: identity` is sent, but a server may ignore it, and httpx inflates a compressed body
+  inside `aiter_bytes()` before any of our limits apply. So any `Content-Encoding` other than identity
+  is refused with a fixed error before a byte of the body (stream or error body) is read;
 - every failure leaves `stream()` as a fresh `ProviderError` with a fixed message, raised outside any
   handler: no `__cause__`/`__context__`, and no frame on its traceback holds the key.
 
 Reading: `aiter_bytes()` without `chunk_size`. httpx 0.29.0's `ByteChunker` buffers until a whole
-`chunk_size` is filled, which would hold small token events back; the network read is already at most
-64 KiB, and pieces are fed to the parser in READ_SLICE slices so the per-feed event cap still applies.
+`chunk_size` is filled, which would hold small token events back. With identity bodies only (above),
+each piece is one network read of at most 64 KiB; pieces are fed to the parser in READ_SLICE slices so
+the per-feed event cap still applies.
 """
 
 import json
@@ -166,6 +169,7 @@ class OpenAICompatProvider:
                                  follow_redirects=False) as response:  # fmt: skip
             if response.status_code != 200:
                 raise ProviderError(await http.status_message(response))
+            http.check_encoding(response)
             if not http.content_type_ok(response):
                 raise ProviderError(http.CONTENT_TYPE)
             async with aclosing(self._events(response, start)) as chunks:

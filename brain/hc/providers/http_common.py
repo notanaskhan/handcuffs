@@ -26,6 +26,7 @@ __all__ = [
     "MAX_IMAGE_BYTES",
     "READ_SLICE",
     "check_base_url",
+    "check_encoding",
     "check_key_env",
     "content_type_ok",
     "endpoint",
@@ -48,6 +49,8 @@ URL_PARTS = "base URL must not carry credentials, a query or a fragment"
 BAD_KEY = "API key in {env} has invalid characters"
 MISSING_KEY = "missing API key: set {env}"
 CONTENT_TYPE = "unexpected content type"
+CONTENT_ENCODING = "unexpected content encoding"
+_PLAIN_ENCODINGS = frozenset({"", "identity"})
 
 
 def check_base_url(base_url: str) -> tuple[httpx.URL, bool]:
@@ -100,13 +103,24 @@ def new_client(connect_s: float, read_s: float) -> httpx.AsyncClient:
                              trust_env=False)  # fmt: skip
 
 
+def check_encoding(response: httpx.Response) -> None:
+    """Refuse any body that isn't sent as identity, before a byte of it is read. `Accept-Encoding:
+    identity` is only a request: a server may still send gzip, and httpx would inflate it inside
+    `aiter_bytes()`, ahead of every size limit (a ~200 KB body can inflate to hundreds of MiB)."""
+    for header in response.headers.get_list("content-encoding"):
+        if any(token.strip().lower() not in _PLAIN_ENCODINGS for token in header.split(",")):
+            raise ProviderError(CONTENT_ENCODING)
+
+
 def content_type_ok(response: httpx.Response) -> bool:
     kind = str(response.headers.get("content-type", ""))
     return kind.split(";", 1)[0].strip().lower() == "text/event-stream"
 
 
 async def status_message(response: httpx.Response) -> str:
-    """`HTTP <status>`, plus `(code N)` when the body's `error.code` is an int. Reads at most 4 KiB."""
+    """`HTTP <status>`, plus `(code N)` when the body's `error.code` is an int. Reads at most 4 KiB, and
+    only from an uncompressed body (`check_encoding`)."""
+    check_encoding(response)
     body = bytearray()
     async for piece in response.aiter_bytes():
         body += piece[: MAX_ERROR_BODY - len(body)]

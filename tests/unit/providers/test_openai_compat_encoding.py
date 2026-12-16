@@ -56,5 +56,7 @@ def test_identity_encoding_is_accepted(tmp_path: Path, monkeypatch: Any, encodin
 def test_identity_error_body_still_gives_the_status(tmp_path: Path, monkeypatch: Any) -> None:
     env = Env(tmp_path, monkeypatch)
     body = Body([b'{"error": {"code": 429}}'])
-    server = stream_server(body, status=429, ctype="application/json", headers={"content-encoding": "identity"})
+    server = stream_server(
+        body, status=429, ctype="application/json", headers={"content-encoding": "identity"}
+    )
     assert str(asyncio.run(failure(env.provider(server).stream(request())))[1]) == "HTTP 429 (code 429)"
