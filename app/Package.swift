@@ -11,6 +11,9 @@ let package = Package(
         .testTarget(name: "HCProtocolTests", dependencies: ["HCProtocol"]),
         // Needs app/.build/protocol-corpus.jsonl from tools/gen_protocol_corpus.py (make test-client).
         .testTarget(name: "HCProtocolCorpusTests", dependencies: ["HCProtocol"]),
+        // F022 accessibility walk. Tests use FakeAXBackend only; RealAXBackend is compiled, never called.
+        .target(name: "HCAccess"),
+        .testTarget(name: "HCAccessTests", dependencies: ["HCAccess"], exclude: ["Trees"]),
         // F027 fixture app: test-only, never depends on or is depended on by HC* targets.
         .target(name: "FixtureKit"),
         .executableTarget(
