@@ -1,5 +1,5 @@
 """Checks shared by the HTTP provider adapters (F084; reused by F085/F086): base URL, API key, client
-settings, response limits and error mapping.
+settings, response limits and error mapping. The streaming loop itself lives in `http_stream`.
 
 Every error message here is a fixed string or names only an env variable or a status number: never a key,
 a URL, a response body or `str()` of a library exception. Messages are raised by the adapter's boundary
@@ -14,10 +14,11 @@ import base64
 import json
 import os
 import re
+from collections.abc import Callable
 
 import httpx
 
-from hc.providers.base import MAX_IMAGE_BYTES, MAX_IMAGES, ProviderError
+from hc.providers.base import MAX_IMAGE_BYTES, MAX_IMAGES, ProviderError, check_timeout
 
 __all__ = [
     "MAX_ERROR_BODY",
@@ -25,12 +26,16 @@ __all__ = [
     "MAX_IMAGES",
     "MAX_IMAGE_BYTES",
     "READ_SLICE",
+    "auth_headers",
     "check_base_url",
+    "check_connection",
     "check_encoding",
     "check_key_env",
+    "code_suffix",
     "content_type_ok",
     "endpoint",
     "new_client",
+    "png_base64",
     "png_data_url",
     "read_key",
     "status_message",
@@ -47,7 +52,7 @@ _KEY_CHARS = re.compile(r"[\x21-\x7e]+")  # printable ASCII without spaces: safe
 BAD_URL = "base URL must be https://, or http:// to localhost, 127.0.0.1 or [::1]"
 URL_PARTS = "base URL must not carry credentials, a query or a fragment"
 BAD_KEY = "API key in {env} has invalid characters"
-MISSING_KEY = "missing API key: set {env}"
+MISSING_KEY = "API key missing (set {env})"  # no "key:" shape, so stream_turn's scrubber keeps it
 CONTENT_TYPE = "unexpected content type"
 CONTENT_ENCODING = "unexpected content encoding"
 _PLAIN_ENCODINGS = frozenset({"", "identity"})
@@ -70,6 +75,17 @@ def check_base_url(base_url: str) -> tuple[httpx.URL, bool]:
     if not url.host or url.scheme not in ("https", "http") or (url.scheme == "http" and not local):
         raise ProviderError(BAD_URL)
     return url, local
+
+
+def check_connection(base_url: str, key_env: str, connect_s: float, read_s: float, total_s: float,
+                     send_key_locally: bool) -> None:  # fmt: skip
+    """The config fields every HTTP adapter shares, checked at construction."""
+    check_key_env(key_env)
+    check_base_url(base_url)
+    for value, name in ((connect_s, "connect_s"), (read_s, "read_s"), (total_s, "total_s")):
+        check_timeout(value, name)
+    if type(send_key_locally) is not bool:
+        raise TypeError("send_key_locally must be a bool")
 
 
 def endpoint(url: httpx.URL, path: str) -> httpx.URL:
@@ -97,6 +113,16 @@ def read_key(env: str, *, required: bool) -> tuple[str | None, str | None]:
     return value, None
 
 
+def auth_headers(env: str, *, local: bool, send_key_locally: bool, header: str,
+                 prefix: str = "") -> tuple[dict[str, str], str | None]:  # fmt: skip
+    """`{header: prefix + key}`, or no header for a local URL (unless opted in), or an error message.
+    The key is required only for a remote URL."""
+    if local and not send_key_locally:
+        return {}, None
+    key, problem = read_key(env, required=not local)
+    return ({header: prefix + key} if key is not None else {}), problem
+
+
 def new_client(connect_s: float, read_s: float) -> httpx.AsyncClient:
     """No redirects; no proxy variables or .netrc from the environment (trust_env=False)."""
     return httpx.AsyncClient(timeout=httpx.Timeout(read_s, connect=connect_s), follow_redirects=False,
@@ -117,17 +143,24 @@ def content_type_ok(response: httpx.Response) -> bool:
     return kind.split(";", 1)[0].strip().lower() == "text/event-stream"
 
 
-async def status_message(response: httpx.Response) -> str:
-    """`HTTP <status>`, plus `(code N)` when the body's `error.code` is an int. Reads at most 4 KiB, and
-    only from an uncompressed body (`check_encoding`)."""
+def code_suffix(body: bytes) -> str | None:
+    """`code N` when the error body's `error.code` is a plain int (OpenAI-compatible servers)."""
+    code = error_code(body)
+    return f"code {code}" if code is not None else None
+
+
+async def status_message(response: httpx.Response,
+                         describe: Callable[[bytes], str | None] = code_suffix) -> str:  # fmt: skip
+    """`HTTP <status>`, plus `(<detail>)` when `describe` finds a safe, fixed-vocabulary detail in the body
+    (never body text). Reads at most 4 KiB, and only from an uncompressed body (`check_encoding`)."""
     check_encoding(response)
     body = bytearray()
     async for piece in response.aiter_bytes():
         body += piece[: MAX_ERROR_BODY - len(body)]
         if len(body) >= MAX_ERROR_BODY:
             break
-    code = error_code(bytes(body))
-    suffix = f" (code {code})" if code is not None else ""
+    detail = describe(bytes(body))
+    suffix = f" ({detail})" if detail is not None else ""
     return f"HTTP {response.status_code}{suffix}"
 
 
@@ -137,7 +170,7 @@ def error_code(body: bytes | object) -> int | None:
     if isinstance(body, bytes):
         try:
             obj = json.loads(body)
-        except ValueError:
+        except ValueError, RecursionError:
             return None
     error = obj.get("error") if isinstance(obj, dict) else None
     code = error.get("code") if isinstance(error, dict) else None
@@ -166,6 +199,11 @@ def transport_message(err: Exception) -> str:
     )
 
 
+def png_base64(image: bytes) -> str:
+    """The one place images are encoded: standard base64 of the PNG bytes, as ASCII text."""
+    return base64.b64encode(image).decode("ascii")
+
+
 def png_data_url(image: bytes) -> str:
-    """The one place images are encoded: a base64 PNG data URL (OpenAI `image_url` content part)."""
-    return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+    """A base64 PNG data URL (OpenAI `image_url` content part)."""
+    return "data:image/png;base64," + png_base64(image)

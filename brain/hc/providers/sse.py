@@ -20,7 +20,8 @@ Deliberate deviations:
   broken, and replacement characters would reach the planner silently;
 - `event` is None when no (or an empty) `event:` field was sent, where WHATWG would say "message";
 - an event whose data is exactly `[DONE]` (OpenAI-compatible end marker) is the last one: nothing after it
-  is parsed, so trailing garbage can't fail a finished stream.
+  is parsed, so trailing garbage can't fail a finished stream. An adapter can name more final events with
+  `end_events` (Anthropic: `message_stop`, F085).
 
 Lines are split on raw bytes and each complete line is decoded as strict UTF-8: CR and LF are single
 ASCII bytes that never occur inside a multi-byte sequence, so any chunking (even mid-character or mid-BOM)
@@ -70,7 +71,10 @@ class SSEEvent:
 class SSEParser:
     """Feed raw bytes in any chunking; get the same events. Once failed or closed, every call raises."""
 
-    def __init__(self) -> None:
+    def __init__(self, end_events: frozenset[str] = frozenset()) -> None:
+        if not isinstance(end_events, frozenset) or not all(isinstance(e, str) for e in end_events):
+            raise TypeError("end_events must be a frozenset of event names")
+        self._end_events = end_events
         self._pending = bytearray()  # the line being received, raw bytes
         self._first_line = True  # a leading BOM is stripped from the first line only
         self._cr = False  # the last line ended in CR: a following LF belongs to it
@@ -177,4 +181,4 @@ class SSEParser:
             return
         dispatched = SSEEvent(event, "\n".join(data))
         out.append(dispatched)
-        self._done = dispatched.is_done
+        self._done = dispatched.is_done or (event is not None and event in self._end_events)
