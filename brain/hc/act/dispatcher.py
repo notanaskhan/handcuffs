@@ -24,7 +24,8 @@ from hc.safety.intent import lookup
 Event = Literal["planned", "denied", "held"]
 BAD_INPUT, INTERNAL = "gate.bad_input", "gate.internal_error"
 CREDENTIAL = "always_confirm.credential"
-REDACTING = frozenset({SECURE, CREDENTIAL, BAD_INPUT, INTERNAL})
+NON_ENGLISH_FIELD = "always_confirm.non_english_field"  # e.g. an unmarked "Mot de passe" field (F038 review)
+REDACTING = frozenset({SECURE, CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL})
 WOULD = {
     Outcome.ALLOW: "would do",
     Outcome.CONFIRM_MUST: "would ask you first",

@@ -157,3 +157,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — proposals for the planner (from F003 security review)
 - Add `maxItems` to `type_list`, `hello.capabilities` and `element.flags` in the protocol schema (minor bump): unbounded arrays let a peer force O(n) work per message; both sides are exposed.
 - `act.args.set.text` is meant to be single-line but `^[^\n]*(?!\n)$` lets `\r`, U+0085 and U+2028/2029 through on both sides; tighten to exclude all line breaks if `set` must be one line.
+
+## 2026-12-16 — F038 closed; parallel build mode
+- Working mode (user, 2026-12-16): never idle — run every dependency-ready feature in parallel worktrees (CLAUDE.md step 3). In flight: F003 (final eval), F041, F081, F021, F022 (builder agents).
+- **F038 always-confirm rules**: ordered rule ids (class → newline → uncertain → non-English), `always_confirm.newline` from a full-text scan, `ALWAYS_CONFIRM_RULES` pinned. Dispatcher now also redacts text when `always_confirm.non_english_field` fires.
+- Follow-ups (LOW): `keys cmd+v` of a multi-line clipboard isn't seen by the gate (needs a clipboard reader in GateContext); `_has_line_break` scans unbounded text (fine behind the parser's caps, cap it before non-parser action paths); `pick` must never be executed by typing the item text.
+- Watch: one full-suite run failed once under heavy parallel load and passed on rerun (test not captured) — likely a timing test; investigate if it recurs.
+- F003 timing (400-row observation, release): decode 10.1 ms, encode 8.4 ms.
