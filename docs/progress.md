@@ -38,3 +38,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Planner wrote `docs/spec.md`, `docs/plan.md`, `docs/features.json` (135 features, 5 phases: 30/43/27/21/14). JSON validated: unique ids, deps only point backwards, all `passes: false`.
 - 21 open questions in `docs/plan.md` § 13; Q5, Q6, Q8 depart from the brief's wording.
 - Blocked on: human approval of spec + plan (workflow Stage 0 step 2) before skeleton or any implementation.
+
+## 2026-12-16 — Stage 0 approved
+- Human approved spec + plan: product name **handcuffs**, agent name placeholder, all recommendations accepted (incl. Q5 Unix socket, Q6 confirm tiers, Q8 on-device STT in client, Q12 raise floor to macOS 26, Q14 dependencies). Recorded at the top of plan.md § 13; spec/plan status set to approved.
+- Next: Stage 0 step 3 — skeleton (repo layout, Makefile, init.sh, lint/type/test CI, docs/decisions/), then commit "initializer: spec, plan, features, skeleton".

@@ -1,6 +1,6 @@
 # Plan (HOW)
 
-Status: draft for human approval · 2026-12-16 · Companion to `docs/spec.md` (WHAT) and `docs/features.json` (definition of done).
+Status: **approved by the human 2026-12-16** (decisions in § 13) · Companion to `docs/spec.md` (WHAT) and `docs/features.json` (definition of done).
 
 > **Open questions for the human (full list in § 13, Q1–Q21).** Placeholders and proposals that need a yes/no before or during Phase 1: product + agent name (Q1), mode names (Q2), command language (Q3), Swift client from day one instead of pyobjc (Q4), Unix-socket transport (Q5), confirmation tiers (Q6), stop gesture (Q7), default STT / decision / planner models (Q8–Q10), bring-forward default (Q11), macOS floor (Q12), Python version (Q13), **dependency approvals (Q14)**, plus later-phase items. Nothing in this plan is implemented until the human approves spec + plan (workflow Stage 0 step 2).
 
@@ -14,7 +14,7 @@ All versions and doc links below were checked on 2026-12-16 (§ 14). Re-check be
             user voice / text
                    │
 ┌──────────────────▼───────────────────┐  NDJSON over a Unix domain socket   ┌──────────────────────────────────────┐
-│ BRAIN (Python, asyncio)              │◄───────── versioned schema ────────►│ CLIENT (Swift, macOS 14+)            │
+│ BRAIN (Python, asyncio)              │◄───────── versioned schema ────────►│ CLIENT (Swift, macOS 26+)            │
 │ session ─ planner loop ─ instant     │        protocol/ (JSON Schema)      │ access (AX walk, act, read-back)     │
 │ lang (command parser, dedupe)        │                                     │ reach (Space/stage check, bring-fwd) │
 │ safety gate ─ decide ─ providers     │                                     │ input (postToPid, held-key ledger)   │
@@ -245,6 +245,8 @@ Results: `docs/benchmarks.md` (summaries with date, machine, macOS, model, versi
 
 ## 13. Open questions for the human
 Each has a proposal (what this plan assumes) so work can start once approved.
+
+**Resolved 2026-12-16 (human):** product name **handcuffs**; agent name stays a placeholder (decide before Phase 4); package and CLI keep the short name `hc` (= handcuffs). All other proposals below are approved as written, with one change: **Q12 → raise the floor to macOS 26** (one code path; Q8 uses `SpeechAnalyzer` only, no `SFSpeechRecognizer` fallback). Still open: Q10 (default cloud planner, after Phase 3 benchmarks), Q17 (provider terms review), Q19 (Electron Live test app), and the local decision model under Q9.
 
 - **Q1 Names.** Product name, first agent's name and character, and package name (placeholder `hc`). Proposal: decide before Phase 4; placeholders until then.
 - **Q2 Mode names.** The brief forbids Freefall's "Dry-run / Background / Drive / Guide". Proposal: user-facing **Rehearsal** (default; nothing posted) and **Live**; engineering docs and CLAUDE.md keep "dry-run" and the `--live` flag. Real-pointer control (Phase 5) gets its own opt-in name later.

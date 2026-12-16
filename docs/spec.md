@@ -1,11 +1,11 @@
 # Product spec (WHAT and WHY)
 
-Status: draft for human approval · 2026-12-16 · Inputs: `docs/project-brief.md`, `docs/spikes/background.md` (findings 1–19), ADR 0001.
+Status: **approved by the human 2026-12-16** (decisions in plan.md § 13) · Inputs: `docs/project-brief.md`, `docs/spikes/background.md` (findings 1–19), ADR 0001.
 HOW lives in `docs/plan.md`. Definition of done lives in `docs/features.json`.
 
 > **Open questions for the human:** this spec uses placeholder names and a few proposed product choices. Each one is listed, with the proposal and the alternatives, in **plan.md § 13 "Open questions for the human" (Q1–Q21)**. The ones that change user-facing behaviour here: product/agent name (Q1), mode names (Q2), command language (Q3), confirmation tiers (Q6), stop gesture (Q7), default speech-to-text and decision models (Q8–Q10), bring-forward default (Q11), success-metric numbers (Q20), history retention (Q21).
 
-Placeholders: **`<Product>`** is the product, **`<Agent>`** is the first agent (e.g. "Nova" in examples). **Rehearsal** is the proposed user-facing name for what engineering docs call *dry-run* (the brief forbids reusing Freefall's mode names; Q2).
+The product is **handcuffs**. **`<Agent>`** is the first agent's placeholder name (e.g. "Nova" in examples), to be named before Phase 4. **Rehearsal** is the user-facing name for what engineering docs call *dry-run* (the brief forbids reusing Freefall's mode names; Q2).
 
 ---
 
@@ -18,7 +18,7 @@ Promise: **one fast, named agent that works inside your Mac apps while you keep 
 Why speed first: from the brief, end-of-speech → first action → task done decides most trade-offs. Every design choice below favours fewer model turns and faster turns.
 
 ## 2. Users and context
-- Mac users (macOS 14+, Q12) who talk or type a task while working in another app.
+- Mac users (macOS 26+, Q12) who talk or type a task while working in another app.
 - Developers/tinkerers who pick their own models (cloud, local, hybrid) and want honest numbers.
 - Single agent in v1. Multi-agent is experimental, opt-in, later (Phase 5).
 
@@ -83,7 +83,7 @@ Why speed first: from the brief, end-of-speech → first action → task done de
 
 - S-1 **One safety gate on every action path**: planner actions, instant commands, undo, confirmations' "Now", MCP tools, benchmark harness, future multi-agent and replays. No bypass, including error/retry paths. The client refuses any action that does not carry a gate decision.
 - S-2 Gate order: hard-deny → permission labels / allowed apps / app claim / private mode → always-confirm rules → risk check (decision model with timeout, offline fallback) → name floor. The most restrictive outcome wins.
-- S-3 **Hard-deny** (never, not even with confirmation): reading or typing into secure fields; acting in `<Product>`'s own windows/settings; changing system privacy/security/accessibility settings; acting on apps outside the agent's allowed list; acting while Rehearsal is on (rehearsal "would do" only).
+- S-3 **Hard-deny** (never, not even with confirmation): reading or typing into secure fields; acting in handcuffs's own windows/settings; changing system privacy/security/accessibility settings; acting on apps outside the agent's allowed list; acting while Rehearsal is on (rehearsal "would do" only).
 - S-4 **Always-confirm**: send, delete, quit, purchase/pay, credential entry, typed text containing a newline, and targets named Send/Delete/Pay/Submit (name floor, includes close variants such as "Send now", "Delete…"). These never auto-proceed (Q6).
 - S-5 **Confirmations** show which agent asks, the app, the target and the exact text. "Must-approve" confirmations wait for Yes; timeout = cancel. Lower-risk "heads-up" confirmations may show a countdown with Cancel / Now. Pending confirmations queue in order.
 - S-6 **Rehearsal is the default** everywhere (CLI, app first run). Live needs `--live` (CLI) or the app switch, plus an explicit confirmation, per session; it ends on stop, quit or crash.
