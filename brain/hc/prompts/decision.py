@@ -4,10 +4,12 @@ Session code calls build_decision_prompt() inside the request_factory it hands t
 decide never imports this module. The system prompt is a constant (no tag, no persona, no agent name).
 The user message names the template, the verb and the intent class (our own enums), then one fenced
 SCREEN block holding everything untrusted: the app's name and bundle id, the target's text and the action
-summary, each capped before fencing. Whatever the model answers, the risk stage can only raise the gate's
-outcome with it, never lower it.
+summary. Each is capped and kept on one line (newlines and control or format characters, Unicode
+categories Cc, Cf, Zl and Zp, become spaces, so a field can't fake an `action:` line) before fencing.
+Whatever the model answers, the risk stage can only raise the gate's outcome with it, never lower it.
 """
 
+import unicodedata
 from dataclasses import dataclass
 
 from hc.core.action import IntentClass, Verb
@@ -17,7 +19,8 @@ from hc.observe.fence import check_tag, fence
 TEMPLATE_RISK = "risk.v1"  # must match decide.question.TEMPLATES (tested; prompts may not import decide)
 SUMMARY_MAX = 300
 TARGET_MAX = 200
-DECISION_MAX_OUTPUT_TOKENS = 4
+DECISION_MAX_OUTPUT_TOKENS = 8  # for the request factory; `no_risk` is several tokens in common tokenizers
+_BREAKING = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 SYSTEM_PROMPT = """\
 You check one action that an assistant is about to take in a macOS app for the user. Decide whether the \
@@ -50,6 +53,11 @@ def _cap(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _line(text: str, limit: int) -> str:
+    """Capped, then every newline, control and format character replaced by a space."""
+    return "".join(" " if unicodedata.category(c) in _BREAKING else c for c in _cap(text, limit))
+
+
 def build_decision_prompt(
     *,
     template: str,
@@ -72,9 +80,9 @@ def build_decision_prompt(
     if not isinstance(summary, str) or not isinstance(target, str):
         raise TypeError("summary and target must be strings")
     data = (
-        f"app: {_cap(app.name, TARGET_MAX)} ({app.bundle_id})\n"
-        f"target: {_cap(target, TARGET_MAX)}\n"
-        f"action: {_cap(summary, SUMMARY_MAX)}"
+        f"app: {_line(app.name, TARGET_MAX)} ({app.bundle_id})\n"
+        f"target: {_line(target, TARGET_MAX)}\n"
+        f"action: {_line(summary, SUMMARY_MAX)}"
     )
     head = f"template: {template}\nverb: {verb.value}\nintent: {intent.value if intent else 'unknown'}\n"
     return DecisionPrompt(TEMPLATE_IDS[template], head + fence("screen", data, tag=tag))

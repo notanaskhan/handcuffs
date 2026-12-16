@@ -31,8 +31,10 @@ Model decisions (F046, ADR 0007): session code awaits decide.check_decision befo
 Verdict in `GateContext.decision`; this stage never awaits. The verdict is combined most-restrictive with
 the heuristics, so it can only raise them: `ask` adds `risk.model_ask` (must), `deny` adds `risk.model_deny`
 (deny), `no_risk` adds nothing. `None` means heuristics only. A verdict for another action (stale), or
-anything that isn't exactly a Verdict holding an ActionId and a DecisionAnswer, is `risk.error`. The older
-`check` hook (a RiskCheck, F045) is combined the same way; its ids must be RISK_RULES and its reasons REASONS.
+anything that isn't exactly a Verdict holding an ActionId and a DecisionAnswer, is `risk.error`. The verdict
+is validated first, so a matching `deny` stays `deny` on every error return (risk.error + risk.model_deny).
+The older `check` hook (a RiskCheck, F045) is combined the same way; its ids must be RISK_RULES and
+its reasons REASONS.
 """
 
 import contextlib
@@ -236,26 +238,26 @@ class RiskStage:
         self.rules, self.check, self.memory = rules, check, RiskMemory()
 
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
+        model = _model_result(action, ctx)  # validated first: a matching deny survives every error return
+        error = _ERROR_DENY if model is _MODEL_DENY else _ERROR
         try:
             agent, turn = action.agent.id, action.turn
         except Exception:
-            return _ERROR
+            return error
         try:
             seen, target, ok = self._seen(action, ctx)
         except Exception:
             with contextlib.suppress(Exception):
                 self.memory.record(agent, turn, _UNKNOWN_SEEN)
-            return _ERROR
+            return error
         try:
             prior = self.memory.record(agent, turn, seen)
             result = self._heuristics(action, ctx, target, ok, prior and seen.erase)
             if self.check is not None and result is not _ALLOW_EXEMPT:
                 result = _combine(result, self.check(action, ctx, result))
-            if ctx.decision is not None:
-                result = _combine(result, _from_verdict(ctx.decision, action.id))
-            return result
+            return result if model is None else _combine(result, model)
         except Exception:
-            return _ERROR
+            return error
 
     def _seen(self, action: Action, ctx: GateContext) -> tuple[Seen, TargetInfo | None, bool]:
         """Flags for the memory, plus the resolved target (read once, shared with the heuristics)."""
@@ -322,11 +324,22 @@ class RiskStage:
 
 
 _ALLOW_EXEMPT = StageResult(Outcome.ALLOW)
+_MODEL_DENY = StageResult(Outcome.DENY, (MODEL_DENY,), ("risk:model_deny",))
+_ERROR_DENY = StageResult(Outcome.DENY, (ERROR, MODEL_DENY), ("risk:error", "risk:model_deny"))
 _FROM_ANSWER = {
     DecisionAnswer.NO_RISK: StageResult(Outcome.ALLOW),
     DecisionAnswer.ASK: StageResult(Outcome.CONFIRM_MUST, (MODEL_ASK,), ("risk:model_ask",)),
-    DecisionAnswer.DENY: StageResult(Outcome.DENY, (MODEL_DENY,), ("risk:model_deny",)),
+    DecisionAnswer.DENY: _MODEL_DENY,
 }
+
+
+def _model_result(action: Action, ctx: GateContext) -> StageResult | None:
+    """ctx.decision as a stage result: None if absent, _ERROR unless it is exactly this action's Verdict."""
+    try:
+        decision = ctx.decision
+        return None if decision is None else _from_verdict(decision, action.id)
+    except Exception:
+        return _ERROR
 
 
 def _from_verdict(verdict: object, action_id: object) -> StageResult:

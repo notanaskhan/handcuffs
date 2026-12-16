@@ -43,9 +43,15 @@ def test_a_garbage_check_keeps_a_matching_deny() -> None:
     assert r.outcome is Outcome.DENY and set(r.rule_ids) == {ERROR, MODEL_DENY}
 
 
-def test_a_broken_resolver_keeps_a_matching_deny() -> None:
+def test_a_failing_target_read_keeps_a_matching_deny(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hc.safety.risk as risk
+
+    def boom(*_: object) -> object:
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(risk, "lookup", boom)  # _seen raises: the stage's second error return
     a = act(app=CALC)
-    r = RiskStage(default_rules())(a, _deny_ctx(a, resolver=Stub(broken=True)))
+    r = RiskStage(default_rules())(a, _deny_ctx(a, resolver=Stub()))
     assert r.outcome is Outcome.DENY and set(r.rule_ids) == {ERROR, MODEL_DENY}
 
 
@@ -151,7 +157,7 @@ def test_a_decider_that_keeps_waiting_after_cancel_is_abandoned() -> None:
         check = asyncio.ensure_future(
             check_decision(Deaf(), question(), clock=FakeClock(), timing=spans, timeout_s=0.05)
         )
-        await asyncio.wait({check}, timeout=2.0)  # guard: a hanging check fails here instead of hanging pytest
+        await asyncio.wait({check}, timeout=2.0)  # guard: a hanging check fails here, not by hanging pytest
         took = time.monotonic() - start
         release.set()  # let the abandoned decider finish so the loop can shut down
         v = await check

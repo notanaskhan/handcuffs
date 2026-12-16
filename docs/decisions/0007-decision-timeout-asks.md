@@ -12,11 +12,10 @@
 - `None` (no decision call) gives exactly the F045 heuristic outcome.
 
 **Consequences.**
-- Speed: a slow model now costs a confirmation, not just latency. Worst case is 400 ms plus a confirm prompt. To keep most actions free, the brain skips the decision call where the outcome is already decided and leaves `decision=None`:
-  - exempt verbs (`hard_deny.EXEMPT`: say, ask, done, fail, wait);
-  - actions that hard-deny, permission labels or scope already deny;
-  - actions the heuristics already mark `confirm_must` (the model can't lower them, and `ask` adds nothing).
-  Only actions the heuristics would allow or heads-up pay for the call.
+- Speed: a slow model now costs a confirmation, not just latency. Worst case is 400 ms plus a confirm prompt. The brain may skip the decision call (leaving `decision=None`) in exactly two cases:
+  - the verb is exempt (`hard_deny.EXEMPT`: say, ask, done, fail, wait);
+  - the outcome is already `deny` (hard-deny, permission labels or scope), so nothing can raise it further.
+  Every other action pays for the call, including ones the heuristics already mark `confirm_must`: a model `deny` still raises those to `deny`.
 - Benchmarks (Phase 3) should report the decision span's `timeout` rate. A high rate means the model or its timeout is wrong for this machine; it is never a reason to make timeouts pass.
 - The timing log gets a `decision` span with outcomes `no_risk`, `ask`, `deny`, `timeout`, `malformed` and `error`. Plan § 4.4's span list needs the planner to add `decision`.
 - No new dependencies. `asyncio.timeout` is stdlib (Python 3.11+, https://docs.python.org/3/library/asyncio-task.html#asyncio.timeout).

@@ -2,7 +2,9 @@
 
 The only answers that pass through are exactly `no_risk`, `ask` and `deny`. Everything else becomes `ask`:
 a malformed answer (anything but a DecisionAnswer or a plain str that parses strictly), a decider that runs
-past `timeout_s` (even one that swallows the cancellation), and any exception. A timeout is `ask`, not
+past `timeout_s`, and any exception. The decider runs as its own task: at the timeout (or on cancel) it is
+cancelled and given ABANDON_S to clean up (close its stream), then abandoned, so a decider that swallows
+cancellation can't hold the check. A timeout is `ask`, not
 "heuristics only": stricter than plan.md 6, as the F046 test steps say (ADR 0007).
 
 The verdict only ever raises the gate's outcome: the risk stage combines it most-restrictive with its own
@@ -15,7 +17,7 @@ inside an exception group) propagate untouched.
 import asyncio
 import contextlib
 import math
-from typing import Protocol
+from typing import Any, Protocol
 
 from hc.core.clock import Clock
 from hc.core.spans import SpanRecorder
@@ -23,6 +25,7 @@ from hc.decide.question import DecisionQuestion
 from hc.decide.verdict import DecisionAnswer, Verdict
 
 DEFAULT_TIMEOUT_S = 0.4
+ABANDON_S = 0.05
 MAX_OUTPUT_CHARS = 32
 SPAN = "decision"
 _PROPAGATE = (asyncio.CancelledError, KeyboardInterrupt, SystemExit)
@@ -73,9 +76,8 @@ async def check_decision(
     start = clock.monotonic_ns()
     answer, outcome = DecisionAnswer.ASK, "error"
     try:
-        async with asyncio.timeout(limit_s) as limit:
-            raw = await decider.decide(question)
-        if limit.expired():  # the decider swallowed the timeout's cancellation: still too late
+        raw = await _bounded(decider, question, limit_s)
+        if raw is _LATE:
             outcome = "timeout"
         else:
             answer = _accept(raw)
@@ -86,8 +88,6 @@ async def check_decision(
         if group.subgroup(_PROPAGATE) is not None:
             raise
         outcome = "error"
-    except TimeoutError:
-        outcome = "timeout" if limit.expired() else "error"
     except MalformedAnswer:
         outcome = "malformed"
     except BaseException:  # fail closed; the message may hold anything, so it is never recorded
@@ -96,6 +96,35 @@ async def check_decision(
         answer = DecisionAnswer.ASK
     _record(timing, clock, start, question, outcome)
     return Verdict(action_id=question.action_id, answer=answer)
+
+
+_LATE = object()
+
+
+async def _bounded(decider: Decider, question: DecisionQuestion, limit_s: float) -> object:
+    """The decider's answer, or _LATE once limit_s has passed. Never waits on the decider past that."""
+    task = asyncio.ensure_future(decider.decide(question))
+    try:
+        done, _ = await asyncio.wait({task}, timeout=limit_s)
+    except asyncio.CancelledError:
+        await _abandon(task)
+        raise
+    if not done:
+        await _abandon(task)
+        return _LATE
+    return task.result()
+
+
+async def _abandon(task: asyncio.Future[Any]) -> None:
+    task.cancel()
+    with contextlib.suppress(BaseException):
+        await asyncio.wait({task}, timeout=ABANDON_S)
+    task.add_done_callback(_retrieve)  # if it finishes later, its outcome is consumed, never logged
+
+
+def _retrieve(task: asyncio.Future[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
 
 
 def _record(timing: SpanRecorder, clock: Clock, start: int, question: DecisionQuestion, outcome: str) -> None:
