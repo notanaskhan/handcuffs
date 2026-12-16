@@ -69,7 +69,7 @@ def test_menu_erase_words_match_whole_words_only(label: str) -> None:
 @pytest.mark.parametrize("erase", ["delete", "backspace", "cmd+x"])
 def test_selection_extension_then_erase_must_confirm(select: str, erase: str) -> None:
     g, c = Gate(default_stages()), ctx(TEXTEDIT)
-    assert decide(g, keys(select), c).outcome is ALLOW
+    assert not fired(decide(g, keys(select), c))  # cmd+shift+end is always-confirm's own confirm
     d = decide(g, keys(erase), c)
     assert d.outcome is MUST and fired(d)
 
@@ -111,7 +111,7 @@ def _replace(old: str, new: str) -> str:
 
 
 def test_rules_minimums() -> None:
-    assert MIN_SELECT_WORDS == frozenset({"select all"})
+    assert frozenset({"select all"}) == MIN_SELECT_WORDS
     assert frozenset({"cut", "paste"}) == MIN_ERASE_MENU_WORDS
     rules = default_rules()
     assert set(rules.erase_menu_words) == {"cut", "paste", "clear", "paste and match style"}

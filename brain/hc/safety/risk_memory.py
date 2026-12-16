@@ -1,11 +1,13 @@
-"""Per-turn sequence memory for the risk stage (F045): what each agent did earlier in its current turn.
+"""Per-turn sequence memory for the risk stage (F045): what each agent did earlier in its turn.
 
-Keyed by agent id, holding one live turn per agent: an action from a new turn replaces that agent's state.
-`turn is None` is its own key and is never reset by time, so it can only over-confirm. At most
-MEMORY_AGENTS agents (least recently used goes first) and MEMORY_ACTIONS recent entries per agent. Only
-booleans are stored, never screen text or typed text. "Select-all seen" is sticky for the whole turn.
+Each agent has two separate slots: one for its live turn and one for actions with no turn
+(`turn is None`). An action from a new turn replaces only the live-turn slot. The no-turn slot is never
+replaced or reset by a turn change, so it can only over-confirm. Actions with and without a turn never
+overwrite each other's state. At most MEMORY_AGENTS agents (the least recently used goes first, both
+slots with it) and MEMORY_ACTIONS recent entries per slot. Only booleans are stored, never screen text or
+typed text. "Selection seen" (a select-all or an extended selection) stays set for the rest of the turn.
 
-Thread-safe (one lock); the stage is sync, so decisions on one event loop never interleave inside it.
+Thread-safe (one lock). The stage is sync, so decisions on one event loop never interleave inside it.
 """
 
 import threading
@@ -33,23 +35,37 @@ class _TurnState:
     recent: deque[Seen] = field(default_factory=lambda: deque(maxlen=MEMORY_ACTIONS))
 
 
+@dataclass(slots=True)
+class _AgentSlots:
+    live: _TurnState | None = None  # the agent's current turn
+    no_turn: _TurnState | None = None  # actions without a turn; never replaced by a turn change
+
+
 class RiskMemory:
     __slots__ = ("_agents", "_lock")
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._agents: OrderedDict[AgentId, _TurnState] = OrderedDict()
+        self._agents: OrderedDict[AgentId, _AgentSlots] = OrderedDict()
 
     def record(self, agent: AgentId, turn: TurnId | None, seen: Seen) -> bool:
-        """Record one action; return whether a select-all came earlier in this agent's turn."""
+        """Record one action. Return whether a selection came earlier in the same slot."""
         with self._lock:
-            state = self._agents.get(agent)
-            if state is None or state.turn != turn:
-                state = _TurnState(turn)
-                self._agents[agent] = state
+            slots = self._agents.get(agent)
+            if slots is None:
+                slots = _AgentSlots()
+                self._agents[agent] = slots
             self._agents.move_to_end(agent)
             while len(self._agents) > MEMORY_AGENTS:
                 self._agents.popitem(last=False)
+            if turn is None:
+                if slots.no_turn is None:
+                    slots.no_turn = _TurnState(None)
+                state = slots.no_turn
+            else:
+                if slots.live is None or slots.live.turn != turn:
+                    slots.live = _TurnState(turn)
+                state = slots.live
             before = state.select_all
             state.recent.append(seen)
             state.select_all = before or seen.select_all
@@ -60,11 +76,15 @@ class RiskMemory:
             return len(self._agents)
 
     def recent_len(self, agent: AgentId) -> int:
+        """Recent entries for an agent, across both slots."""
         with self._lock:
-            state = self._agents.get(agent)
-            return 0 if state is None else len(state.recent)
+            slots = self._agents.get(agent)
+            if slots is None:
+                return 0
+            return sum(len(s.recent) for s in (slots.live, slots.no_turn) if s is not None)
 
     def snapshot(self) -> list[tuple[bool, bool]]:
         """Every stored entry as (select_all, erase), for tests and debugging."""
         with self._lock:
-            return [(s.select_all, s.erase) for st in self._agents.values() for s in st.recent]
+            states = [s for a in self._agents.values() for s in (a.live, a.no_turn) if s is not None]
+            return [(e.select_all, e.erase) for s in states for e in s.recent]

@@ -4,11 +4,13 @@ before the name floor.
 Outcomes (rule ids pinned in `safety/rules/risk.toml`, which holds the keyword lists and app table):
 - `risk.reversible_change` (heads-up): a tap or pick on an easy-to-undo control (archive, move, mark, flag,
   snooze; or a toggle) in a mail or productivity app. Heads-up never lowers: the gate keeps the strictest.
-- `risk.select_all_erase` (must): a select-all earlier in the agent's turn (`keys cmd+a` in any spelling,
-  or a tap or pick on a "Select All" item), then a `put` or an erasing key. Found by keys, not by the
-  classifier's intent (which calls backspace in a text area typing). Erasing keys: delete/forwarddelete
-  with any modifiers, cmd+x, cmd+v, and keys that type over a selection (printable, space, return, with
-  no cmd/ctrl/alt); an unparseable combo counts too.
+- `risk.select_all_erase` (must): a selection earlier in the agent's turn, then a `put`, an erasing key
+  or an erasing menu item. Selections: `keys cmd+a` in any spelling, shift with a navigation key (arrows,
+  home, end, pageup, pagedown, any other modifiers: shift+left, cmd+shift+up), or a tap or pick on a
+  "Select All" item. Found by keys and names, not by the classifier's intent (which calls backspace in a
+  text area typing). Erasing keys: delete/forwarddelete with any modifiers, cmd+x, cmd+v, and keys that
+  type over a selection (printable, space, return, with no cmd/ctrl/alt); an unparseable combo counts
+  too. Erasing menu items: a tap or pick named by `erase_menu_words` (cut, paste, clear, ...).
 - `risk.high_risk_app` (must): any app-touching verb (hard_deny.APP_TOUCHING, so look/find/scroll too) in
   a high-risk app, or launching one (by `launch_target()`'s bundle). Bundle ids casefolded, dot boundary.
 - `risk.unsure` (must): an unknown verb, an unresolved or missing target for tap/put/pick, or a
@@ -21,11 +23,13 @@ reasons, and none contains a name-floor word (F039: the floor's words are never 
 
 Sequence memory (risk_memory.py) lives on the stage instance, so one Gate must be reused for a session
 (F030 builds `Gate(default_stages())` once). Every action is recorded, as flags only, before any heuristic
-that can raise. An unresolved tap or pick, or a failure while reading the flags, counts as a select-all
-(over-confirming is the safe direction).
+that can raise. An unresolved tap or pick, or a failure while reading the flags, counts as both a
+selection and an erase (over-confirming is the safe direction). A control's name is its label, or its
+label plus `near` when the label doesn't name it (intent.is_named: blank, "Button", an SF Symbol name).
 
 F046 seam: `check` (a RiskCheck) runs after the heuristics and is combined as the most restrictive of the
-two, so it can never lower a heuristic result; anything malformed from it is `risk.error`. v1 is sync and
+two, so it can never lower a heuristic result. Its rule ids must be RISK_RULES and its reasons
+REASONS; anything else or anything malformed is `risk.error`. v1 is sync and
 sub-millisecond. The model-backed check must record memory before any await and keep its own time limit
 (MODEL_TIMEOUT_S) under the gate's stage limit, so a slow model soft-fails to confirm_must.
 """
@@ -43,7 +47,7 @@ from hc.core.action import Action, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
 from hc.safety.gate import REASON, RULE_ID, STRICTNESS, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError, launch_target
-from hc.safety.intent import MODIFIERS, TargetInfo, classify, lookup, normalise_combo
+from hc.safety.intent import MODIFIERS, TargetInfo, classify, is_named, lookup, normalise_combo
 from hc.safety.name_floor import FLOOR_WORDS
 from hc.safety.risk_memory import MEMORY_ACTIONS, MEMORY_AGENTS, RiskMemory, Seen
 
@@ -59,6 +63,8 @@ REASONS = ("risk:keyword", "risk:toggle", "risk:select_all_erase", "risk:high_ri
            "risk:launch_high_risk", "risk:unresolved", "risk:unknown_verb", "risk:unclassified",
            "risk:error")  # fmt: skip
 # The code-side floor: a rules file that drops any of these is refused (read from this Mac's Info.plists).
+MIN_SELECT_WORDS = frozenset({"select all"})
+MIN_ERASE_MENU_WORDS = frozenset({"cut", "paste"})
 MIN_HIGH_RISK = frozenset(
     b.casefold()
     for b in ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
@@ -67,7 +73,7 @@ MIN_HIGH_RISK = frozenset(
 MODEL_TIMEOUT_S = 0.4  # F046's model call; below gate.STAGE_TIMEOUT_S
 _TABLES = {
     "reversible_change": (REVERSIBLE, {"id", "words", "toggle_roles", "mail_apps", "productivity_apps"}),
-    "select_all_erase": (SELECT_ALL_ERASE, {"id", "select_words"}),
+    "select_all_erase": (SELECT_ALL_ERASE, {"id", "select_words", "erase_menu_words"}),
     "high_risk_app": (HIGH_RISK_APP, {"id", "bundles"}),
     "unsure": (UNSURE, {"id"}),
     "error": (ERROR, {"id"}),
@@ -79,6 +85,7 @@ _TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
 _PRESSED = frozenset({Verb.TAP, Verb.PICK})
 _SELECT_ALL = frozenset({"cmd", "a"})
 _ERASE_KEYS = frozenset({"delete", "forwarddelete"})
+_SELECT_NAV = frozenset({"up", "down", "left", "right", "home", "end", "pageup", "pagedown"})
 _ERROR = StageResult(Outcome.CONFIRM_MUST, (ERROR,), ("risk:error",))
 _UNKNOWN_SEEN = Seen(select_all=True, erase=True)
 
@@ -90,6 +97,7 @@ class RiskRules:
     mail_apps: frozenset[str]
     productivity_apps: frozenset[str]
     select_words: tuple[str, ...]
+    erase_menu_words: tuple[str, ...]
     high_risk: frozenset[str]
 
 
@@ -134,12 +142,16 @@ def parse_rules(text: str) -> RiskRules:
     high = _bundles(data["high_risk_app"], "bundles")
     if not high >= MIN_HIGH_RISK:
         raise RulesError("high_risk_app.bundles must keep every built-in high-risk app")
+    select, erase = _keywords(sel, "select_words"), _keywords(sel, "erase_menu_words")
+    if not set(select) >= MIN_SELECT_WORDS or not set(erase) >= MIN_ERASE_MENU_WORDS:
+        raise RulesError("select_all_erase must keep its built-in select and erase words")
     return RiskRules(
         heads_up_words=_keywords(rev, "words"),
         toggle_roles=frozenset(roles),
         mail_apps=_bundles(rev, "mail_apps"),
         productivity_apps=_bundles(rev, "productivity_apps"),
-        select_words=_keywords(sel, "select_words"),
+        select_words=select,
+        erase_menu_words=erase,
         high_risk=high,
     )
 
@@ -170,11 +182,12 @@ def _under(bundle: str, ids: frozenset[str]) -> bool:
 
 
 def _name(target: TargetInfo | None, item: str) -> str:
-    """The control's label (its `near` text only when it has no label) and the picked item, normalised."""
+    """The control's name and the picked item, normalised: the label, plus `near` when the label doesn't
+    name the control (blank, a placeholder like "Button", an SF Symbol name)."""
     if target is None:
         return normalise(item[:FIELD_CAP])
-    label = target.label if target.label and target.label.strip() else target.near
-    return normalise(" ".join(p[:FIELD_CAP] for p in (label, item) if p))
+    parts = (target.label, item) if is_named(target) else (target.label, target.near, item)
+    return normalise(" ".join(p[:FIELD_CAP] for p in parts if p))
 
 
 def _item(action: Action) -> str:
@@ -195,6 +208,14 @@ def _erases(combo: object) -> bool:
         key = next(iter(main))
         return len(key) == 1 or key in ("space", "return")  # typing over the selection replaces it
     return False
+
+
+def _selects(pressed: frozenset[str] | None) -> bool:
+    """cmd+a, or shift with one navigation key (extending a selection), whatever other modifiers."""
+    if pressed is None:
+        return False
+    main = pressed - MODIFIERS
+    return pressed == _SELECT_ALL or ("shift" in pressed and len(main) == 1 and main <= _SELECT_NAV)
 
 
 class RiskStage:
@@ -238,15 +259,16 @@ class RiskStage:
         if verb is Verb.KEYS:
             combo = action.args.get("combo")
             pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
-            return Seen(select_all=pressed == _SELECT_ALL, erase=_erases(combo)), target, ok
+            return Seen(select_all=_selects(pressed), erase=_erases(combo)), target, ok
         if verb is Verb.PUT:
             return Seen(select_all=False, erase=True), target, ok
         if verb in _PRESSED:
             if not ok or target is None:
-                return Seen(select_all=True, erase=False), target, ok  # unknown press: assume select-all
+                return _UNKNOWN_SEEN, target, ok  # can't tell what was pressed: assume the worst
             words = _name(target, _item(action))
-            hit = any(has_phrase(words, w) for w in self.rules.select_words)
-            return Seen(select_all=hit, erase=False), target, ok
+            selects = any(has_phrase(words, w) for w in self.rules.select_words)
+            erases = any(has_phrase(words, w) for w in self.rules.erase_menu_words)
+            return Seen(select_all=selects, erase=erases), target, ok
         return Seen(select_all=False, erase=False), target, ok
 
     def _heuristics(
@@ -320,7 +342,7 @@ def _combine(heuristic: StageResult, other: object) -> StageResult:
         raise TypeError("risk check returned malformed ids")
     if not all(_ours(r, RULE_ID) and r in RISK_RULES for r in other.rule_ids):
         raise ValueError("risk check returned a rule id that isn't the risk stage's")
-    if not all(_ours(r, REASON) and str(r).startswith("risk:") for r in other.reasons):
+    if not all(_ours(r, REASON) and r in REASONS for r in other.reasons):
         raise ValueError("risk check returned a reason that isn't the risk stage's")
     if other.outcome is not Outcome.ALLOW and not other.rule_ids:
         raise ValueError("risk check raised the outcome without a rule id")
@@ -329,6 +351,7 @@ def _combine(heuristic: StageResult, other: object) -> StageResult:
     return StageResult(outcome, rule_ids, tuple(dict.fromkeys((*heuristic.reasons, *other.reasons))))
 
 
-__all__ = ["ERROR", "EXEMPT", "HIGH_RISK_APP", "MEMORY_ACTIONS", "MEMORY_AGENTS", "MIN_HIGH_RISK",
+__all__ = ["ERROR", "EXEMPT", "HIGH_RISK_APP", "MEMORY_ACTIONS", "MEMORY_AGENTS", "MIN_ERASE_MENU_WORDS",
+           "MIN_HIGH_RISK", "MIN_SELECT_WORDS",
            "MODEL_TIMEOUT_S", "REASONS", "REVERSIBLE", "RISK_RULES", "SELECT_ALL_ERASE", "UNSURE",
            "RiskCheck", "RiskRules", "RiskStage", "default_rules", "load_rules", "parse_rules"]  # fmt: skip
