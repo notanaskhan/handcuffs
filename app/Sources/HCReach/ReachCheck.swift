@@ -1,31 +1,70 @@
 import HCProtocol
 
-/// A reach decision plus the pid it was verified against (nil unless the identity checks passed).
+/// A reach decision plus the pid it was verified against. `pid` is nil unless the identity checks passed
+/// (a live process with that pid owns exactly the requested bundle id). Only `Reach.check` makes one.
 public struct ReachResult: Sendable, Equatable {
     public let code: ReachCode
     public let pid: Int32?
+
+    /// The walk race (finding 15): if the walker then sees zero root windows, `ok` becomes `off_space`.
+    /// F029 calls this after every walk; the verified pid is kept.
+    public func reconciled(walkedRootWindows: Int) -> ReachResult {
+        ReachResult(code: Reach.reconcile(code: code, walkedRootWindows: walkedRootWindows), pid: pid)
+    }
 }
 
 extension Reach {
-    /// Messaging timeout for the AX window count, in seconds (Rev 2 item 5).
+    /// Messaging timeout for the AX window count, in seconds (contract Rev 2 item 5).
     public static let axMessagingTimeout: Double = 0.150
 
-    /// Red stub: implemented in the next commit.
+    /// Reachability of `bundleID` (and `pid`, when given), checked fresh before every walk (finding 15).
+    ///
+    /// Identity first, with no AX call: a pid owned by another bundle (pid reuse) or no running instance
+    /// → `not_running`; no pid and several instances → `off_space` (fail closed). Then `ok` needs AX
+    /// windows ≥ 1 **and** a layer-0 on-screen window owned by the pid. Otherwise the strongest evidence
+    /// wins: minimized > fullscreen > off_stage > off_space. `nil` signals are never evidence, and any
+    /// failure to read (AX count, window list) is `off_space`: never `ok` without evidence.
+    ///
+    /// - Throws: `ReachError.accessibilityNotTrusted` when AX reports the API disabled; never mapped to a
+    ///   code (F029 shows the "grant Accessibility" message).
     public static func check(
         pid: Int32?, bundleID: String, workspace: some WorkspaceBackend, ax: some AXWindowCounter
     ) throws(ReachError) -> ReachResult {
-        ReachResult(code: .ok, pid: pid)
+        let target: Int32
+        if let pid {
+            guard let app = workspace.runningApp(pid: pid), app.pid == pid, app.bundleID == bundleID else {
+                return ReachResult(code: .notRunning, pid: nil)
+            }
+            target = pid
+        } else {
+            let apps = workspace.runningApps(bundleID: bundleID).filter { $0.bundleID == bundleID }
+            guard let first = apps.first else { return ReachResult(code: .notRunning, pid: nil) }
+            guard apps.count == 1 else { return ReachResult(code: .offSpace, pid: nil) }
+            target = first.pid
+        }
+        let axCount: Int?
+        do {
+            axCount = try ax.axWindowCount(pid: target, timeout: axMessagingTimeout)
+        } catch .apiDisabled {
+            throw .accessibilityNotTrusted
+        } catch {
+            axCount = nil
+        }
+        return ReachResult(code: classify(pid: target, axCount: axCount, workspace: workspace), pid: target)
     }
 
-    /// Red stub: implemented in the next commit.
+    /// Downgrades `ok` to `off_space` when the walk saw no root windows; every other code is unchanged.
     public static func reconcile(code: ReachCode, walkedRootWindows: Int) -> ReachCode {
-        code
+        code == .ok && walkedRootWindows < 1 ? .offSpace : code
     }
-}
 
-extension ReachResult {
-    /// Red stub: implemented in the next commit.
-    public func reconciled(walkedRootWindows: Int) -> ReachResult {
-        self
+    private static func classify(pid: Int32, axCount: Int?, workspace: some WorkspaceBackend) -> ReachCode {
+        guard let axCount, let all = workspace.windows(pid: pid) else { return .offSpace }
+        let own = all.filter { $0.ownerPID == pid && $0.layer == 0 }
+        if axCount >= 1 && own.contains(where: \.onScreen) { return .ok }
+        if own.contains(where: { $0.minimized == true }) { return .minimized }
+        if own.contains(where: { $0.fullscreen == true }) { return .fullscreen }
+        if !own.isEmpty && workspace.stageManagerActive() == true { return .offStage }
+        return .offSpace
     }
 }

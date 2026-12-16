@@ -46,7 +46,7 @@ extension HCReachTests {
                 ]
                 : ["import Foundation", "import HCProtocol"]
             #expect(imports.allSatisfy(allowed.contains), "\(file.lastPathComponent): \(imports)")
-            #expect(!(try ReachPaths.read(file)).contains("HCAccess"), "\(file.lastPathComponent)")
+            #expect(!(try Self.code(file)).contains("HCAccess"), "\(file.lastPathComponent)")
             #expect(!(try Self.code(file)).contains("Fake"), "\(file.lastPathComponent)")
         }
     }

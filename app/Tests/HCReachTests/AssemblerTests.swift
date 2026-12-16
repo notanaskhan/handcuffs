@@ -25,7 +25,7 @@ private let nonOK: [ReachCode] = [.offSpace, .minimized, .fullscreen, .offStage,
 
 private let sampleElement = Element(
     ref: "e1", role: "AXButton", label: "SENTINEL-LABEL", value: nil, near: nil,
-    frame: Rect(x: 1, y: 2, w: 3, h: 4), flags: [.enabled], fingerprint: "fp_0001", secure: false)
+    frame: Rect(x: 1, y: 2, w: 3, h: 4), flags: [.enabled], fingerprint: "fp_00000000000000a1", secure: false)
 
 private func assemble(_ result: ReachResult, suppliedPID: Int? = 4242, gen: Int64 = 41) -> ObservationBody {
     ObservationGate.assemble(
