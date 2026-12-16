@@ -38,6 +38,12 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
         ("act/u.py", "def f(w):\n    w.write(b'x')\n"),
         ("act/t.py", "async def f(s, m):\n    await s.send(m)\n"),
         ("act/s.py", "async def f(w):\n    await w.drain()\n"),
+        ("planner/p.py", "from ..wire.codec import Act\n"),
+        ("wire/other.py", "from .codec import Act\n"),
+        ("act/r.py", "from hc.wire import codec\ncodec.dump(1)\n"),
+        ("act/q.py", "def f(w):\n    getattr(w, 'send')(1)\n"),
+        ("act/o.py", "from hc import server\n"),
+        ("act/n.py", "from .. import server\n"),
     ],
 )
 def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) -> None:
