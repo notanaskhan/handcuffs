@@ -1,0 +1,25 @@
+{
+  "max_tokens": 256,
+  "messages": [
+    {
+      "content": [
+        {
+          "source": {
+            "data": "iVBORw0KGgpmYWtlLXBuZy0x",
+            "media_type": "image/png",
+            "type": "base64"
+          },
+          "type": "image"
+        },
+        {
+          "text": "click save\n<<<UNTRUSTED SCREEN DATA BEGIN 0123abcd4567>>>\nbutton: Save\n<<<UNTRUSTED SCREEN DATA END 0123abcd4567>>>\n",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "fake-chat-model",
+  "stream": true,
+  "system": "You are a fake planner."
+}
