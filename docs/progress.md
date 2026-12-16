@@ -230,3 +230,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## Proposals for the planner (2026-12-17)
 - **F012 classifier SPEND stems** (from the F040 security review): add bid, book/booking, reserv, rent/rental, tip, upgrad, trial, get, install, 1 click/one click, renew, preorder, pledg. Also treat a currency symbol (Unicode Sc), a currency code next to a number, or a two-decimal price as SPEND. Today these only trigger when the Spends label is off, so with labels on, such presses are not confirmed as spends.
 - **Plan § 4.4** (from F046): add the `decision` timing span with outcomes no_risk/ask/deny/timeout/malformed/error (implemented in telemetry; ADR 0007).
+
+## 2026-12-17 — Load-robust timing tests
+- **Problem:** at load averages of 30–130 from parallel builds, the fence 5 ms per-table budgets and the parser's 50 ms long-line budget failed. Best-of-N didn't help.
+- **Fix:** these now assert linear scaling (4× input under 8× time) plus a loose backstop (fence 50 ms, parser 0.5 s). The 5 ms fence target becomes a `make bench` item for when the harness lands (F099/F100).
+- **Rule:** unit tests check complexity; benchmarks check absolute latency.
