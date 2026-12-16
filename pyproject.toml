@@ -29,8 +29,8 @@ packages = ["brain/hc"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["brain"]
-addopts = "-q --strict-markers"
+pythonpath = ["brain", "tests"]
+addopts = "-q --strict-markers -p offline_guard -p pytester"
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 
