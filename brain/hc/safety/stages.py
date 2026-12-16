@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
-from hc.safety.gate import GateContext, Outcome, StageResult
+from hc.safety.gate import REASON, GateContext, Outcome, StageResult
 from hc.safety.intent import ALWAYS_CONFIRM, classify
 
 _ENGLISH = re.compile(r"en(?:[-_][a-z0-9]{2,8})*", re.IGNORECASE)
@@ -18,6 +18,19 @@ def is_english(language: str | None) -> bool:
     return isinstance(language, str) and _ENGLISH.fullmatch(language) is not None
 
 
+_PRESSING_KEYS = "keys:press:"  # space on a focused pressable: a press like tap
+_TYPING_KEYS = "keys:type:"  # characters into the focused field: typing like put
+
+
+def _non_english_rule(action: Action, reasons: tuple[str, ...]) -> str | None:
+    """English-only keyword sets (F012) can't read other languages, so presses and typing always ask."""
+    if action.verb in (Verb.TAP, Verb.PICK) or any(r.startswith(_PRESSING_KEYS) for r in reasons):
+        return "always_confirm.non_english_ui"
+    if action.verb is Verb.PUT or any(r.startswith(_TYPING_KEYS) for r in reasons):
+        return "always_confirm.non_english_field"  # e.g. a "Mot de passe" field that isn't a secure field
+    return None
+
+
 class AlwaysConfirmStage:
     """Classifies the action itself (never trusts Action.intent) and asks whenever the classifier says so."""
 
@@ -25,13 +38,15 @@ class AlwaysConfirmStage:
 
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
         result = classify(action, ctx.resolver)
+        reasons = tuple(r for r in result.reasons if REASON.fullmatch(r))
         if result.needs_confirm:
             rule = result.intent.value if result.intent in ALWAYS_CONFIRM else "uncertain"
-            return StageResult(Outcome.CONFIRM_MUST, (f"always_confirm.{rule}",), result.reasons)
-        if action.verb in (Verb.TAP, Verb.PICK) and not is_english(ctx.ui_language):
-            # English-only keyword sets (F012): on any other or unknown UI language, every press asks.
-            return StageResult(Outcome.CONFIRM_MUST, ("always_confirm.non_english_ui",), result.reasons)
-        return StageResult(Outcome.ALLOW, (), result.reasons)
+            return StageResult(Outcome.CONFIRM_MUST, (f"always_confirm.{rule}",), reasons)
+        if not is_english(ctx.ui_language):
+            rule_id = _non_english_rule(action, result.reasons)
+            if rule_id is not None:
+                return StageResult(Outcome.CONFIRM_MUST, (rule_id,), reasons)
+        return StageResult(Outcome.ALLOW, (), reasons)
 
 
 def default_stages() -> list[Any]:

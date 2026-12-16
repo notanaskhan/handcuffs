@@ -5,7 +5,12 @@ returns anything but a well-formed StageResult, or an empty stage list, denies. 
 GateInputError, which callers treat as deny. In Rehearsal (the default) nothing may run or ask: every
 non-deny outcome becomes `rehearse`, and `would` says what Live would have done. Stages that can fail softly
 (risk, F045) catch their own errors; the deny fallback is only for stages that raise. Reasons and rule ids
-are ids only, never screen text or exception messages.
+are ids only (enforced by pattern), never screen text or exception messages.
+
+Stages are trusted code but are still handled defensively: mode and action ids are read before any stage
+runs, results must be exact StageResult/tuple types and are copied before use, async stages get a time
+limit, and a sync stage must never block (it would hold the event loop and delay stop handling).
+Only `allowed_live()` may let a dispatcher post input without a confirmation ticket.
 """
 
 import asyncio
@@ -33,8 +38,11 @@ class Outcome(StrEnum):
 
 STRICTNESS = {Outcome.ALLOW: 0, Outcome.CONFIRM_HEADS_UP: 1, Outcome.CONFIRM_MUST: 2, Outcome.DENY: 3}
 RULE_ID = re.compile(r"[a-z_]+\.[a-z0-9_]+")
+REASON = re.compile(r"[a-z0-9_:.+\-]{1,96}")
 INTERNAL_ERROR = "gate.internal_error"
-_PROPAGATE = (KeyboardInterrupt, SystemExit, asyncio.CancelledError, GeneratorExit)
+STAGE_TIMEOUT_S = 1.0
+_PROPAGATE = (KeyboardInterrupt, SystemExit, asyncio.CancelledError)
+_NAME = re.compile(r"[^a-z0-9_]")
 
 
 class Mode(StrEnum):
@@ -88,46 +96,80 @@ def new_decision_id() -> str:
     return f"dec_{secrets.token_hex(12)}"
 
 
-def _well_formed(result: object) -> bool:
-    # Exact type: Outcome is a StrEnum, so the plain string "deny" would otherwise pass as equal.
-    if not isinstance(result, StageResult) or type(result.outcome) is not Outcome:
-        return False
-    if result.outcome not in STRICTNESS:
-        return False
-    ids_ok = isinstance(result.rule_ids, tuple) and all(
-        isinstance(r, str) and RULE_ID.fullmatch(r) for r in result.rule_ids
-    )
-    reasons_ok = isinstance(result.reasons, tuple) and all(isinstance(r, str) for r in result.reasons)
-    needs_id = result.outcome is not Outcome.ALLOW and not result.rule_ids
-    return ids_ok and reasons_ok and not needs_id
+def _copy(result: object) -> StageResult | None:
+    """A fresh, validated StageResult, or None. Exact types only, so nothing can change between reads."""
+    if type(result) is not StageResult:
+        return None
+    outcome, rule_ids, reasons = result.outcome, result.rule_ids, result.reasons
+    if type(outcome) is not Outcome or outcome not in STRICTNESS:
+        return None
+    if type(rule_ids) is not tuple or type(reasons) is not tuple:
+        return None
+    ids, why = tuple(rule_ids), tuple(reasons)
+    if not all(type(r) is str and RULE_ID.fullmatch(r) for r in ids):
+        return None
+    if not all(type(r) is str and REASON.fullmatch(r) for r in why):
+        return None
+    if outcome is not Outcome.ALLOW and not ids:
+        return None
+    return StageResult(outcome, ids, why)
 
 
-async def _run(stage: Any, action: Action, ctx: GateContext) -> StageResult:
-    name = str(getattr(stage, "name", type(stage).__name__))[:64]
+def _stage_name(stage: object) -> str:
+    try:
+        name = getattr(stage, "name", None)
+        raw = name if type(name) is str else type(stage).__name__
+    except Exception:
+        raw = "unnamed"
+    return _NAME.sub("_", raw.lower())[:48] or "unnamed"
+
+
+def _internal(name: str, detail: str = "") -> StageResult:
+    return StageResult(Outcome.DENY, (INTERNAL_ERROR,), (f"stage:{name}{detail}",))
+
+
+async def _run(stage: Any, action: Action, ctx: GateContext, timeout_s: float) -> StageResult:
+    name = _stage_name(stage)
     try:
         result = stage(action, ctx)
         if inspect.isawaitable(result):
-            result = await result
+            async with asyncio.timeout(timeout_s):
+                result = await result
+        if inspect.iscoroutine(result):
+            result.close()  # a coroutine returning a coroutine: never awaited, and denied below
     except _PROPAGATE:
         raise
+    except BaseExceptionGroup as group:  # a stage using a TaskGroup: cancellation still propagates
+        if group.subgroup(_PROPAGATE) is not None:
+            raise
+        return _internal(name)
+    except TimeoutError:
+        return _internal(name, ":timeout")
     except BaseException:  # fail closed; the message may hold anything, so it is never recorded
-        return StageResult(Outcome.DENY, (INTERNAL_ERROR,), (f"stage:{name}",))
-    if not _well_formed(result):
-        return StageResult(Outcome.DENY, (INTERNAL_ERROR,), (f"stage:{name}:bad-result",))
-    assert isinstance(result, StageResult)
-    return result
+        return _internal(name)
+    return _copy(result) or _internal(name, ":bad-result")
+
+
+def allowed_live(decision: GateDecision) -> bool:
+    """The only test a dispatcher may use to post input without a confirmation ticket (F037)."""
+    return type(decision) is GateDecision and decision.outcome is Outcome.ALLOW and decision.mode is Mode.LIVE
 
 
 class Gate:
-    def __init__(self, stages: Sequence[Any], clock: Clock | None = None) -> None:
+    def __init__(
+        self, stages: Sequence[Any], clock: Clock | None = None, stage_timeout_s: float = STAGE_TIMEOUT_S
+    ) -> None:
         self._stages = tuple(stages)
         self._clock = clock or SystemClock()
+        self._timeout_s = stage_timeout_s
 
     async def decide(self, action: Action, ctx: GateContext) -> GateDecision:
         if not isinstance(action, Action) or not isinstance(ctx, GateContext):
             raise GateInputError("decide() needs an Action and a GateContext")
+        # Snapshot before any stage runs: a misbehaving stage can't flip Rehearsal to Live or swap the ids.
+        mode, action_id, agent, app = ctx.mode, action.id, action.agent, action.app
         start = self._clock.monotonic_ns()
-        results = [await _run(stage, action, ctx) for stage in self._stages]
+        results = [await _run(stage, action, ctx, self._timeout_s) for stage in self._stages]
         if not results:
             results = [StageResult(Outcome.DENY, ("gate.no_stages",))]
         outcome = max((r.outcome for r in results), key=STRICTNESS.__getitem__)
@@ -136,11 +178,11 @@ class Gate:
         rule_ids = _unique(rid for r in deciding + others for rid in r.rule_ids)
         reasons = _unique(reason for r in deciding + others for reason in r.reasons)
         would = None
-        if ctx.mode is not Mode.LIVE and outcome is not Outcome.DENY:
+        if mode is not Mode.LIVE and outcome is not Outcome.DENY:
             outcome, would = Outcome.REHEARSE, outcome
         elapsed = (self._clock.monotonic_ns() - start) / 1e6
-        return GateDecision(new_decision_id(), action.id, action.agent, action.app, ctx.mode, outcome, would,
-                            rule_ids, reasons, elapsed)  # fmt: skip
+        return GateDecision(new_decision_id(), action_id, agent, app, mode, outcome, would, rule_ids, reasons,
+                            elapsed)  # fmt: skip
 
 
 def _unique(items: Any) -> tuple[str, ...]:
