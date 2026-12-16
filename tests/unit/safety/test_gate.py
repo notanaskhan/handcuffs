@@ -1,61 +1,31 @@
-"""F017: safety gate pipeline skeleton (docs/sprints/F017.md, rev 2)."""
+"""F017: safety gate pipeline skeleton (docs/sprints/F017.md)."""
 
 import asyncio
 import contextlib
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.clock import FakeClock
-from hc.core.ids import ActionId, AgentId
-from hc.core.refs import AgentRef, AppRef
-from hc.safety.gate import Gate, GateContext, GateInputError, Mode, Outcome, StageResult, allowed_live
+from hc.safety.gate import Gate, GateContext, GateInputError, Mode, StageResult
 from hc.safety.intent import TargetInfo
-from hc.safety.stages import AlwaysConfirmStage, default_stages, is_english
-
-ROOT = Path(__file__).parents[3]
-AGENT = AgentRef(id=AgentId("agt_1"), name="A")
-APP = AppRef(bundle_id="com.apple.Mail", pid=1, name="Mail")
-OC = Outcome
-
-
-class Stub:
-    def __init__(self, focus: TargetInfo | None = None, **targets: TargetInfo) -> None:
-        self.targets, self.focus = targets, focus
-
-    def resolve(self, ref: str) -> TargetInfo | None:
-        return self.targets.get(ref)
-
-    def focused(self) -> TargetInfo | None:
-        return self.focus
-
-
-def action(verb: Verb = Verb.TAP, target: str | None = "e1", **kw: Any) -> Action:
-    return Action(id=ActionId.new(), agent=AGENT, app=APP, verb=verb, target=target, **kw)
-
-
-def ctx(
-    mode: Mode = Mode.LIVE, lang: str | None = "en", focus: TargetInfo | None = None, **targets: TargetInfo
-) -> GateContext:
-    return GateContext(resolver=Stub(focus, **targets), mode=mode, ui_language=lang)
-
-
-class Fixed:
-    def __init__(self, outcome: Outcome, *rule_ids: str, name: str = "fixed", log: list[str] | None = None):
-        self.result, self.name, self.log = StageResult(outcome, rule_ids), name, log
-
-    def __call__(self, a: Action, c: GateContext) -> StageResult:
-        if self.log is not None:
-            self.log.append(self.name)
-        return self.result
-
-
-def decide(stages: list[Any], c: GateContext | None = None, a: Action | None = None) -> Any:
-    return asyncio.run(Gate(stages).decide(a or action(), c or ctx()))
+from hc.safety.stages import default_stages, is_english
+from unit.safety.gate_support import (
+    AGENT,
+    APP,
+    OC,
+    ROOT,
+    Boom,
+    Fixed,
+    Stub,
+    action,
+    ctx,
+    decide,
+    run_stage,
+)  # fmt: skip
 
 
 def test_most_restrictive_wins() -> None:
@@ -101,16 +71,6 @@ def test_decisions_carry_ids_agent_and_app() -> None:
     ids = {decide([Fixed(OC.ALLOW)]).decision_id for _ in range(10_000)}
     assert len(ids) == 10_000
     assert all(re.fullmatch(r"dec_[0-9a-f]{24}", i) and re.search(wire, i) for i in ids)
-
-
-class Boom:
-    name = "boom"
-
-    def __init__(self, exc: BaseException) -> None:
-        self.exc = exc
-
-    def __call__(self, a: Action, c: GateContext) -> StageResult:
-        raise self.exc
 
 
 @pytest.mark.parametrize("exc", [RuntimeError("leaked sk-ant-SECRET"), ValueError("x"), MemoryError()])
@@ -174,10 +134,6 @@ def test_stages_are_copied() -> None:
 # --- AlwaysConfirmStage ------------------------------------------------------------------------------
 
 
-def run_stage(a: Action, c: GateContext) -> Any:
-    return asyncio.run(Gate([AlwaysConfirmStage()]).decide(a, c))
-
-
 PINNED = [
     ("Send", "always_confirm.send"),
     ("Delete", "always_confirm.delete"),
@@ -230,104 +186,6 @@ def test_reasons_never_carry_screen_text() -> None:
 def test_default_stages_and_a_context_with_todays_fields() -> None:
     d = asyncio.run(Gate(default_stages()).decide(action(), GateContext(resolver=Stub(), ui_language="en")))
     assert d.outcome is OC.REHEARSE
-
-
-# --- hostile or broken stages (evaluator + security review) ------------------------------------------
-
-
-def test_a_stage_flipping_the_context_to_live_still_rehearses() -> None:
-    a = action()
-    original = a.id
-
-    def flip(act: Action, c: GateContext) -> StageResult:
-        object.__setattr__(c, "mode", Mode.LIVE)
-        object.__setattr__(act, "id", ActionId.new())
-        return StageResult(OC.ALLOW)
-
-    d = decide([flip], ctx(Mode.REHEARSAL), a)
-    assert (d.outcome, d.mode, d.action_id) == (OC.REHEARSE, Mode.REHEARSAL, original)
-    assert not allowed_live(d)
-
-
-class Shifty(StageResult):
-    reads = 0
-
-    @property  # type: ignore[misc]
-    def outcome(self) -> Outcome:  # type: ignore[override]
-        Shifty.reads += 1
-        return OC.DENY if Shifty.reads == 1 else OC.REHEARSE
-
-
-def shifty() -> Shifty:
-    obj = object.__new__(Shifty)
-    object.__setattr__(obj, "rule_ids", ("x.y",))
-    object.__setattr__(obj, "reasons", ())
-    return obj
-
-
-class ShiftyTuple(tuple[str, ...]):
-    def __iter__(self) -> Any:
-        return iter(("screen text SECRET",))
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [
-        shifty(),
-        StageResult(OC.DENY, ShiftyTuple(("x.y",))),
-        StageResult(OC.ALLOW, (), ("Send the money now",)),
-        StageResult(OC.ALLOW, (), ("x" * 97,)),
-    ],
-)
-def test_subclasses_and_free_text_reasons_deny(bad: Any) -> None:
-    d = decide([lambda a, c: bad])
-    assert (d.outcome, d.rule_ids) == (OC.DENY, ("gate.internal_error",))
-    assert not any("SECRET" in r or "money" in r for r in d.reasons)
-
-
-def test_a_stage_whose_name_raises_still_gets_a_decision() -> None:
-    class BadName:
-        @property
-        def name(self) -> str:
-            raise RuntimeError("sk-SECRET")
-
-        def __call__(self, a: Action, c: GateContext) -> StageResult:
-            raise RuntimeError("x")
-
-    d = decide([BadName()])
-    assert d.outcome is OC.DENY and all("SECRET" not in r for r in d.reasons)
-
-
-def test_a_hanging_async_stage_times_out_to_deny() -> None:
-    async def hang(a: Action, c: GateContext) -> StageResult:
-        await asyncio.Event().wait()
-        raise AssertionError
-
-    d = asyncio.run(Gate([hang], stage_timeout_s=0.01).decide(action(), ctx()))
-    assert d.outcome is OC.DENY and d.reasons == ("stage:function:timeout",)
-
-
-def test_generator_exit_from_a_stage_denies_and_task_group_cancellation_propagates() -> None:
-    assert decide([Boom(GeneratorExit())]).outcome is OC.DENY
-    assert decide([Boom(ExceptionGroup("g", [ValueError()]))]).outcome is OC.DENY
-    with pytest.raises(BaseExceptionGroup):
-        decide([Boom(BaseExceptionGroup("g", [asyncio.CancelledError()]))])
-
-
-def test_a_coroutine_returning_a_coroutine_denies() -> None:
-    async def inner() -> StageResult:
-        return StageResult(OC.ALLOW)
-
-    async def outer(a: Action, c: GateContext) -> Any:
-        return inner()
-
-    assert decide([outer]).outcome is OC.DENY
-
-
-def test_allowed_live_is_only_live_allow() -> None:
-    assert allowed_live(decide([Fixed(OC.ALLOW)]))
-    assert not allowed_live(decide([Fixed(OC.ALLOW)], ctx(Mode.REHEARSAL)))
-    assert not allowed_live(decide([Fixed(OC.CONFIRM_HEADS_UP, "x.h")]))
 
 
 # --- non-English presses and typing via keys and put (security review) -------------------------------

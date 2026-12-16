@@ -156,7 +156,8 @@ def _stems(words: str, reasons: list[str]) -> Classification | None:
         for stem in stems:
             whole = stem.endswith("$")
             if has_phrase(words, stem.rstrip("$"), prefix=not whole):
-                return _done(intent, [*reasons, f"keyword:{intent.value}:{stem.rstrip('$')}"])
+                word = stem.rstrip("$").replace(" ", "_")
+                return _done(intent, [*reasons, f"keyword:{intent.value}:{word}"])
     return None
 
 
@@ -190,7 +191,8 @@ def _field_flags(target: TargetInfo) -> tuple[str | None, list[str]]:
 def _type_keys(focused: TargetInfo, tag: str) -> Classification:
     credential, flags = _field_flags(focused)
     if credential is not None:
-        return _done(IC.CREDENTIAL, [f"{TYPE_KEYS}{tag}", f"keyword:credential:{credential}"])
+        word = credential.replace(" ", "_")
+        return _done(IC.CREDENTIAL, [f"{TYPE_KEYS}{tag}", f"keyword:credential:{word}"])
     return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}", *flags], confirm=bool(flags))
 
 
@@ -220,8 +222,8 @@ def _keys(combo: str, resolver: Any) -> Classification:
     if "cmd" in mods and key in ("d", "x"):
         return _done(IC.DELETE, [f"keys:delete:{tag}"])
     if mods == {"cmd"} and key == "v":
-        focused, _ = _ask(resolver, "focused")
-        if _editable_focus(resolver) and focused is not None:
+        focused, ok = _ask(resolver, "focused")  # one read: the element checked is the one classified
+        if ok and focused is not None and not _secure(focused) and focused.role in EDITABLE_ROLES:
             return _type_keys(focused, tag)  # pasting is typing: same field checks as put
         return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}"], confirm=True)
     if key in FUNCTION_KEYS:  # function keys are app and system shortcuts
@@ -265,7 +267,7 @@ def _put(text: str, too_long: bool, target: TargetInfo | None, ok: bool) -> Clas
         return _done(IC.CREDENTIAL, [*reasons, "secure-target"])
     credential, flags = _field_flags(target)
     if credential is not None:
-        return _done(IC.CREDENTIAL, [*reasons, f"keyword:credential:{credential}"])
+        return _done(IC.CREDENTIAL, [*reasons, f"keyword:credential:{credential.replace(' ', '_')}"])
     reasons += flags
     return _done(IC.TYPE, [*reasons, "verb:put"], confirm=bool(reasons))
 
