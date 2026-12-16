@@ -10,8 +10,11 @@ Roles: the main Claude Code session is the **generator**. `planner`, `evaluator`
 
 ---
 
+## Stage −1 — Spike (once, before the spec is final)
+Test the riskiest assumption with throwaway code in `spikes/`: can one agent act reliably in the background across common real apps? Record measurements in `docs/spikes/background.md`. Read-only first; any live action only on throwaway documents, with me present and confirming. Spike code is never promoted to production code as-is.
+
 ## Stage 0 — Initializer (once)
-1. Use the `planner` subagent to turn `docs/project-brief.md` + my chosen spin into:
+1. Use the `planner` subagent to turn `docs/project-brief.md` + the spike results into:
    - `docs/spec.md` — user-facing behavior, non-goals, safety requirements, success metrics.
    - `docs/plan.md` — architecture, module boundaries, protocol, phase plan, test strategy, risks.
    - `docs/features.json` — 40–150 small, independently testable features, all `passes: false`.
