@@ -16,3 +16,8 @@
 **Addendum (F020 security review).**
 - A same-uid process could bind `brain.sock` first and pose as the brain to the client, which holds the Accessibility/Input grants. The client (F021) must therefore verify that the socket peer is the brain that spawned it (`LOCAL_PEERPID` equals its parent pid), or connect over an inherited descriptor.
 - The client removes the token from its environment after reading it, and never passes it on to subprocesses.
+
+**Addendum 2 (F021 security review, 2026-12-16): the token moves out of the environment.**
+- On macOS, a same-uid process can read another process's original launch environment (`ps -E -ww -p <pid>`), and `unsetenv` doesn't change that copy. So `HC_SESSION_TOKEN` would leak to any same-uid process for the client's whole life. That process could then kill the client and connect as it, injecting `transcript`, `arm` or `confirm_reply` messages.
+- **Decision:** the brain (F029) gives the client the token over an **inherited pipe**. The environment carries only the non-secret descriptor number `HC_SESSION_TOKEN_FD`. The client reads exactly 64 lowercase hex characters, closes the descriptor and unsets the variable. `HC_SESSION_TOKEN` is never read.
+- **Longer term:** an inherited socketpair (no path, no squatting, no token needed) or `LOCAL_PEERTOKEN` audit tokens checked against the brain's code signature.
