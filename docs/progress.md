@@ -131,3 +131,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F015 strict planner prompt** (`hc/prompts/planner.py`): fixed `SYSTEM_PROMPT` (cacheable; no tag, persona or name), fenced PROFILE/TRANSCRIPT/SCREEN/NOTE blocks, caps on raw input. Budget estimate `ceil(chars / 3)` against `PLANNER_BUDGET_TOKENS = 8000` (plan's prompt note: conservative for English; reported, never raised — a full 400-row table goes over, F030 sends anyway, Phase 3 trims). 400-row build ≈ 2.6 ms.
 - Known fence behaviour: any line mentioning "untrusted" (incl. the user's task line, window titles, real warnings) is removed whole. Proposed follow-up: span-only replacement, and F030 should tell the user if the task line itself was removed.
 - Cosmetic follow-ups: all-blank notes give an empty NOTE block; a generator passed as `notes` gets a misleading TypeError message.
+
+## 2026-12-16 — F020 closed
+- **F020 brain socket server** (`hc/server/`): 0700 run dir (fstat on O_NOFOLLOW fd), 0600 socket, same-uid peer check, one client, hello (v before parse, constant-time token, canned errors, fresh ticket key per session — ADR 0003), client→brain direction filter, 1 s handler timeout, close() cancels the session before returning, 64 KiB pre-hello / 4 MiB post-hello lines.
+- Watch on Python upgrades: the post-hello limit is raised via the private `StreamReader._limit` (no test covers the raised limit; a rename would silently reject >64 KiB lines after hello).
+- Impostor-brain risk (same-uid process squatting brain.sock) is for the client: F021 must verify the peer pid is its parent brain (ADR 0003 addendum).
+- Next: F003 (Swift codec), F018 (hard-deny rules), F019 (dry-run dispatcher).
