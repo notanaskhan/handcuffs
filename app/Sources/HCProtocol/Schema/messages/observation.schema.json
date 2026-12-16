@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/observation.schema.json",
+  "title": "handcuffs protocol v1 observation message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "observation"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/observation"
+        },
+        "agent": {
+          "not": {
+            "const": "agt_session"
+          }
+        }
+      }
+    }
+  ]
+}

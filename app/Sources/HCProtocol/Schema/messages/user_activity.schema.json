@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/user_activity.schema.json",
+  "title": "handcuffs protocol v1 user_activity message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "user_activity"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/user_activity"
+        }
+      }
+    }
+  ]
+}

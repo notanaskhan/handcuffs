@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/focus_changed.schema.json",
+  "title": "handcuffs protocol v1 focus_changed message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "focus_changed"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/focus_changed"
+        }
+      }
+    }
+  ]
+}
