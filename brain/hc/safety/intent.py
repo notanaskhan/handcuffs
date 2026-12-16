@@ -132,10 +132,11 @@ def _words(t: TargetInfo, *, with_value: bool, extra: str = "") -> tuple[str, bo
     return normalise(" ".join(p[:FIELD_CAP] for p in fields)), oversized
 
 
-def _has_text(t: TargetInfo, extra: str = "") -> bool:
-    """Whether anything but the role names the control (an icon-only button doesn't)."""
-    text = normalise(" ".join(p[:FIELD_CAP] for p in (t.label, t.value, t.near, extra) if p))
-    return any(c.isalnum() for c in text)
+def _named(t: TargetInfo, item: str = "") -> bool:
+    """Whether the control's own label (or the picked item) names it. Near text and values don't: the table
+    fills `near` in exactly for unlabelled controls, so an icon-only Send button would look named."""
+    text = normalise(" ".join(p[:FIELD_CAP] for p in (t.label, item) if p))
+    return sum(c.isalnum() for c in text) >= 2  # "x" or a lone glyph doesn't say what a button does
 
 
 def _unreadable(words: str) -> bool:
@@ -209,12 +210,12 @@ def _plain_key(key: str, tag: str, resolver: Any) -> Classification:
     if focused is not None and focused.role in EDITABLE_ROLES:
         return _done(IC.TYPE, [f"keys:type:{tag}"])
     if key == "space" and focused is not None and focused.role in PRESSABLE_ROLES:
-        if not _has_text(focused):
-            return _done(IC.NAVIGATE, [f"keys:press:{tag}", "unlabelled-target"], confirm=True)
         words, oversized = _words(focused, with_value=True)
         found = _stems(words, [f"keys:press:{tag}"])
         if found is not None:
             return found
+        if not _named(focused):
+            return _done(IC.NAVIGATE, [f"keys:press:{tag}", "unlabelled-target"], confirm=True)
         return _done(IC.NAVIGATE, [f"keys:press:{tag}"], confirm=oversized or _unreadable(words))
     return _done(IC.NAVIGATE, [f"keys:shortcut:{tag}"], confirm=True)  # app shortcuts can delete or report
 
@@ -246,12 +247,12 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
         why = "unknown-target" if ok else "resolver-error"
         found = _stems(normalise(item), [*base, why]) if item else None
         return found or _done(IC.NAVIGATE, [*base, why], confirm=True)
-    if not _has_text(target, item):  # icon-only control: we can't tell what it does
-        return _done(IC.NAVIGATE, [*base, "unlabelled-target"], confirm=True)
     words, oversized = _words(target, with_value=True, extra=item)
-    found = _stems(words, base)
+    found = _stems(words, base)  # near text and values may raise the class, never lower it
     if found is not None:
         return found
+    if not _named(target, item):  # icon-only control: we can't tell what it does
+        return _done(IC.NAVIGATE, [*base, "unlabelled-target"], confirm=True)
     if _unreadable(words):
         return _done(IC.NAVIGATE, [*base, "unknown-language"], confirm=True)
     return _done(IC.NAVIGATE, [*base, *(["oversized-field"] if oversized else [])], confirm=oversized)
@@ -268,10 +269,14 @@ def classify(cmd: Classifiable, resolver: TargetResolver) -> Classification:
     if verb in VERB_CLASS:
         return _done(VERB_CLASS[verb], [f"verb:{verb.value}"])
     if verb is Verb.KEYS:
-        return _keys(combo[:200], resolver)
+        if len(combo) > 200:
+            return _done(IC.NAVIGATE, ["keys:oversized"], confirm=True)
+        return _keys(combo, resolver)
     target, ok = _ask(resolver, "resolve", ref) if isinstance(ref, str) and ref else (None, ref is None)
     if verb is Verb.PUT:
         return _put(full_text[: TEXT_MAX + 1], len(full_text) > TEXT_MAX, target, ok)
+    if verb is Verb.PICK and len(item) > FIELD_CAP:
+        return _done(IC.NAVIGATE, ["verb:pick", "oversized-field"], confirm=True)
     if verb in (Verb.TAP, Verb.PICK):
-        return _press(verb, item[:FIELD_CAP] if verb is Verb.PICK else "", target, ok)
+        return _press(verb, item if verb is Verb.PICK else "", target, ok)
     return _done(IC.NAVIGATE, ["unknown-verb"], confirm=True)

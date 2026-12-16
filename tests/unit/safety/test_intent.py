@@ -262,3 +262,45 @@ def test_huge_put_text_confirms() -> None:
 
 def test_objects_without_verb_never_raise() -> None:
     assert classify(object(), Stub()).needs_confirm  # type: ignore[arg-type]
+
+
+# --- rev 3, round 3 ------------------------------------------------------------------------------------
+
+NARROW_SPACES = [chr(c) for c in [*range(0x2000, 0x200B), 0x202F, 0x205F]]
+MULTI_WORD = [(i, w) for i, words in TAP_STEMS for w in words if " " in w]
+CREDENTIAL_PHRASES = [w for w in CREDENTIAL_WORDS if " " in w]
+
+
+@pytest.mark.parametrize("space", NARROW_SPACES)
+def test_narrow_spaces_never_hide_multi_word_phrases(space: str) -> None:
+    for intent, phrase in MULTI_WORD:
+        assert tap(phrase.replace(" ", space).title()) is intent, (hex(ord(space)), phrase)
+    for phrase in CREDENTIAL_PHRASES:
+        label = phrase.replace(" ", space).title()
+        assert run('put e1 "x"', e1=TargetInfo(FIELD, label)).intent is IC.CREDENTIAL, (
+            hex(ord(space)),
+            phrase,
+        )
+
+
+@pytest.mark.parametrize("label", ["x Delete", "$5 Pay", "Se nd", "Sign out"])
+def test_narrow_spaces_are_read_both_ways(label: str) -> None:
+    assert run("tap e1", e1=TargetInfo(BUTTON, label)).needs_confirm
+
+
+@pytest.mark.parametrize(
+    "target",
+    [TargetInfo(BUTTON, near="Message to Sam"), TargetInfo(BUTTON, value="1"), TargetInfo(BUTTON, "x"),
+     TargetInfo(BUTTON, "×", near="Draft")],
+)  # fmt: skip
+def test_near_text_and_values_do_not_name_an_icon_button(target: TargetInfo) -> None:
+    for line in ("tap e1", "keys space"):
+        result = run(line, focus=target, e1=target)
+        assert result.needs_confirm and "unlabelled-target" in result.reasons, line
+
+
+def test_oversized_combo_and_pick_item_confirm() -> None:
+    combo = _FakeCommand(Verb.KEYS, None, {"combo": "shift+" * 33 + "a+return"})
+    assert classify(combo, Stub(TargetInfo(AREA, "Body"))).needs_confirm  # type: ignore[arg-type]
+    pick = _FakeCommand(Verb.PICK, "e1", {"item": "a" * 4096 + " Delete"})
+    assert classify(pick, Stub(e1=TargetInfo("AXPopUpButton", "Menu"))).needs_confirm  # type: ignore[arg-type]
