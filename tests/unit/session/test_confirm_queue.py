@@ -7,8 +7,8 @@ import pytest
 from hc.session.confirm import (
     TIMEOUT_S,
     Approved,
-    CancelReason,
     Cancelled,
+    CancelReason,
     ConfirmQueue,
     ConfirmResult,
     NoAnswer,
@@ -90,6 +90,22 @@ async def test_prompter_error_fails_closed() -> None:
 
     queue = ConfirmQueue(Broken([]), clock=FakeAsyncClock())
     assert await queue.submit(request()) == Cancelled(CancelReason.OTHER)
+
+
+async def test_a_prompter_that_breaks_outside_ask_fails_closed_and_the_queue_goes_on() -> None:
+    class SyncAsk(ScriptedPrompter):
+        def ask(self, rendered: str) -> bytes:  # type: ignore[override]
+            raise RuntimeError("not even a coroutine")
+
+    class BadNotice(ScriptedPrompter):
+        def notice(self, line: str) -> None:
+            raise RuntimeError("cannot write")
+
+    queue = ConfirmQueue(SyncAsk([]), clock=FakeAsyncClock())
+    assert await queue.submit(request(1)) == Cancelled(CancelReason.OTHER)
+    assert await queue.submit(request(2, turn="trn_2")) == Cancelled(CancelReason.OTHER)
+    queue = ConfirmQueue(BadNotice([b"x\n"]), clock=FakeAsyncClock())
+    assert await queue.submit(request(1, text="x" * (64 * 1024 + 1))) == Cancelled(CancelReason.OTHER)
 
 
 async def test_two_agents_are_prompted_in_submit_order_one_at_a_time() -> None:

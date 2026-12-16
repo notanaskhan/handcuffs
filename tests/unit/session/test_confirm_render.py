@@ -25,13 +25,13 @@ GOLDEN = (
     "\\u202e\\u200b\\x85\n"
     "│ Approve? [y/N] (30 s, anything else cancels)\n"
     "│ back\\\\x1b and \\x1b\n"
-    "── Ada · TextEdit · Message body · 4 lines · 97 chars\n"
+    "── Ada · TextEdit · Message body · 4 lines · 104 chars\n"
     "Approve? [y/N] (30 s, anything else cancels) "
 )
 
 
 def test_golden_hostile_text_is_inert() -> None:
-    assert len(HOSTILE) == 97
+    assert len(HOSTILE) == 104
     shown = render(request(text=HOSTILE))
     assert shown == GOLDEN
     data = shown.encode("utf-8")

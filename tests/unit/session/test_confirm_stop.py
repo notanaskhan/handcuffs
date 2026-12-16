@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from hc.session.confirm import TIMEOUT_S, Approved, CancelReason, Cancelled, ConfirmQueue, TurnOutcome
+from hc.session.confirm import TIMEOUT_S, Approved, Cancelled, CancelReason, ConfirmQueue, TurnOutcome
 from unit.session.support import HANG, FakeAsyncClock, ScriptedPrompter, request, settle
 
 pytestmark = pytest.mark.asyncio

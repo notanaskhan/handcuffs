@@ -1,6 +1,7 @@
 """F043: TerminalPrompter on a real pseudo-terminal (os.openpty, offline; rev 2 items 3-5)."""
 
 import asyncio
+import contextlib
 import os
 import termios
 from collections.abc import AsyncIterator, Iterator
@@ -9,7 +10,7 @@ from dataclasses import dataclass, field
 import pytest
 import pytest_asyncio
 
-from hc.session.confirm import TIMEOUT_S, Approved, CancelReason, Cancelled, ConfirmQueue, ConfirmResult
+from hc.session.confirm import TIMEOUT_S, Approved, Cancelled, CancelReason, ConfirmQueue, ConfirmResult
 from hc.session.confirm_render import PROMPT
 from hc.session.confirm_terminal import READ_LIMIT, TerminalPrompter
 from unit.session.support import FakeAsyncClock, request, settle, wait_until
@@ -54,10 +55,8 @@ class Pty:
 
 def _close(fd: int) -> None:
     if fd >= 0:
-        try:
+        with contextlib.suppress(OSError):
             os.close(fd)
-        except OSError:
-            pass
 
 
 @pytest_asyncio.fixture
@@ -181,10 +180,8 @@ async def test_read_over_4_kib_cancels(pty: Pty) -> None:
     await wait_until(lambda: pty.screen.prompts() == 1)
     data = b"y" * (READ_LIMIT + 1)
     while data and not task.done():
-        try:
+        with contextlib.suppress(BlockingIOError):
             data = data[os.write(pty.master, data[:256]) :]
-        except BlockingIOError:
-            pass
         await asyncio.sleep(0.001)
     assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.OTHER_INPUT)
 
@@ -204,7 +201,16 @@ async def test_prompt_goes_to_the_terminal_never_stdout(pty: Pty, capsys: pytest
 
     prompter = TerminalPrompter(fd=pty.slave, open_tty=no_tty)
     task = asyncio.create_task(ConfirmQueue(prompter, clock=pty.clock).submit(request()))
-    await wait_until(lambda: PROMPT in capsys.readouterr().err)
+    seen = {"out": "", "err": ""}
+
+    def capture() -> bool:
+        got = capsys.readouterr()
+        seen["out"] += got.out
+        seen["err"] += got.err
+        return PROMPT in seen["err"]
+
+    await wait_until(capture)
     pty.type(b"y\n")
     assert isinstance(await asyncio.wait_for(task, 2), Approved)
-    assert capsys.readouterr().out == ""
+    capture()
+    assert seen["out"] == "" and seen["err"].count(PROMPT) == 1
