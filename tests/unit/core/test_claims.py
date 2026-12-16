@@ -209,3 +209,11 @@ class _NonAtomicRegistry(ClaimRegistry):
 def test_race_test_catches_a_non_atomic_registry() -> None:
     errors, _, _ = _hammer(_NonAtomicRegistry())
     assert errors, "the race test must fail for a registry without an atomic check-and-set"
+
+
+def test_registry_methods_cannot_be_replaced_on_an_instance() -> None:
+    import pytest
+
+    registry = ClaimRegistry()
+    with pytest.raises(AttributeError):
+        registry.holder = lambda bundle_id: None  # type: ignore[method-assign]

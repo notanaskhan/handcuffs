@@ -44,6 +44,8 @@ def _key(value: object) -> str:
 
 
 class ClaimRegistry:
+    __slots__ = ("_held", "_lock")  # no instance attributes can be swapped in (e.g. a fake holder())
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._held: dict[str, Claim] = {}
