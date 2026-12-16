@@ -204,7 +204,7 @@
    "description": "Scope stage: allowed apps and app claim checked per action; action in an app claimed by another agent or not claimed by this agent is denied",
    "depends_on": ["F005", "F017"],
    "test_steps": ["Agent acting in its claimed app -> passes scope", "Action in an app claimed by another agent -> deny.claim", "Action in an unclaimed app -> deny.unclaimed", "Claim released mid-turn -> next action denied"],
-   "passes": false, "evidence": "", "notes": "From F018: allowed apps are enforced by hard-deny (deny.not_allowed). F041 checks claims only (deny.claim / deny.unclaimed); never re-check allowed apps under another rule id."},
+   "passes": true, "evidence": "Evaluator PASS (13c8b39); security CLEAR (+ __slots__ follow-up). brain/hc/safety/scope.py; tests/unit/safety/test_scope.py (35): own claim passes, other agent's claim -> deny.claim, unclaimed / claims=None -> deny.unclaimed, release mid-turn -> next action denied, case variants conflict in the registry, launch into another agent's app denied, no holder identity in reasons or dispatcher output; default_stages = hard_deny, scope, always_confirm.", "notes": "From F018: allowed apps are enforced by hard-deny (deny.not_allowed). F041 checks claims only (deny.claim / deny.unclaimed); never re-check allowed apps under another rule id."},
   {"id": "F042", "phase": 2, "priority": 1, "category": "privacy",
    "description": "Private mode: only one app may be observed or acted on; brain refuses other targets and client refuses observe/act for any other pid; unknown target identity fails closed",
    "depends_on": ["F041", "F026"],

@@ -170,3 +170,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Process slip: the builder wrote code before tests (tests-first rule); coverage is complete, noted here.
 - Known (LOW): CR floods cost ~1.5 MB/s CPU; a valid event in the same chunk as a bad line is dropped (turn fails anyway); adapter obligations recorded on F084–F086.
 - Test hygiene: timing-budget tests now use best-of-N runs and the SSE throughput test checks linear scaling — they flaked at load ~100–125 from parallel builds.
+
+## 2026-12-16 — F041 closed
+- **F041 scope stage** (`hc/safety/scope.py`): claims checked per action at decide time (`deny.claim` / `deny.unclaimed`, fail closed on `claims=None`), launch target checked against other agents' claims; `ClaimRegistry` keys are casefolded (case variants now conflict) and slotted. Gate order: hard-deny → scope → always-confirm.
+- Carried: claim time-of-check vs post (F037/F030 re-check or hold the claim before posting); `claims()`/`release_agent()` keys are lowercase — display `Claim.app.bundle_id`; pid not checked (Phase 5).
