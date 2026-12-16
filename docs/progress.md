@@ -153,3 +153,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Must be proven live in F029/verify-outcome (offline tests can't): lying-set AX set leaves Title unchanged *and* without the flag `super.setAccessibilityValue` really changes it; opaque tree empty (menu bar stays visible); menu item id/label take effect; List role (AXOutline vs AXTable).
 - Minor: `FormResource.html()` falls back to `Bundle.module`, which fatalErrors if the resource bundle is missing (only for hand-assembled apps).
 - Process note: lint results were reported green with a masked exit code (`| head`); always check `make lint; echo $?` without a pipe. Clean `swift test` +~18 s.
+
+## 2026-12-16 — proposals for the planner (from F003 security review)
+- Add `maxItems` to `type_list`, `hello.capabilities` and `element.flags` in the protocol schema (minor bump): unbounded arrays let a peer force O(n) work per message; both sides are exposed.
+- `act.args.set.text` is meant to be single-line but `^[^\n]*(?!\n)$` lets `\r`, U+0085 and U+2028/2029 through on both sides; tighten to exclude all line breaks if `set` must be one line.
