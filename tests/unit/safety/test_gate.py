@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from hc.core.action import Action, IntentClass, Verb
+from hc.core.claims import ClaimRegistry
 from hc.core.clock import FakeClock
 from hc.safety.gate import Gate, GateContext, GateInputError, Mode, StageResult
 from hc.safety.intent import TargetInfo
@@ -188,7 +189,11 @@ def test_default_stages_and_a_context_with_todays_fields() -> None:
         Gate(default_stages()).decide(action(), GateContext(resolver=Stub(), ui_language="en"))
     )
     assert (bare.outcome, bare.rule_ids[0]) == (OC.DENY, "deny.secure_field")  # unknown target: fail closed
-    c = GateContext(resolver=Stub(e1=TargetInfo("AXButton", "Open")), ui_language="en", allowed_apps=(APP,))
+    claims = ClaimRegistry()
+    claims.claim(AGENT, APP)
+    c = GateContext(
+        resolver=Stub(e1=TargetInfo("AXButton", "Open")), ui_language="en", allowed_apps=(APP,), claims=claims
+    )
     assert asyncio.run(Gate(default_stages()).decide(action(), c)).outcome is OC.REHEARSE
 
 

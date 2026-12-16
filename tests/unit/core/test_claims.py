@@ -35,7 +35,7 @@ def test_release_all_empties_and_reports() -> None:
     reg = ClaimRegistry()
     reg.claim(A, NOTES)
     reg.claim(B, SAFARI)
-    assert sorted(reg.release_all()) == ["com.apple.Notes", "com.apple.Safari"]
+    assert sorted(reg.release_all()) == ["com.apple.notes", "com.apple.safari"]  # casefolded keys
     assert reg.claims() == {}
 
 
@@ -69,8 +69,9 @@ def test_release_agent_frees_only_that_agent() -> None:
     reg.claim(A, NOTES)
     reg.claim(A, SAFARI)
     reg.claim(B, OTHER_NOTES)
-    assert sorted(reg.release_agent(A)) == ["com.apple.Notes", "com.apple.Safari"]
-    assert reg.claims() == {"com.example.Notes": Claim(B, OTHER_NOTES)}
+    assert sorted(reg.release_agent(A)) == ["com.apple.notes", "com.apple.safari"]
+    assert reg.claims() == {"com.example.notes": Claim(B, OTHER_NOTES)}
+    assert reg.claims()["com.example.notes"].app.bundle_id == "com.example.Notes"  # display keeps case
 
 
 def test_claims_returns_a_copy() -> None:
@@ -113,6 +114,41 @@ def test_conflict_message_escapes_control_characters() -> None:
     with pytest.raises(ClaimConflict) as info:
         reg.claim(B, NOTES)
     assert "\x1b" not in str(info.value)
+
+
+# --- F041 rev 2: keys are casefolded ---------------------------------------------------------------------
+
+LOWER_NOTES = AppRef(bundle_id="com.apple.notes", pid=13, name="notes")
+
+
+def test_mixed_case_claims_conflict() -> None:
+    reg = ClaimRegistry()
+    reg.claim(A, NOTES)
+    with pytest.raises(ClaimConflict) as info:
+        reg.claim(B, LOWER_NOTES)
+    assert info.value.holder.id == A.id
+    assert reg.holder("com.apple.notes") == A
+    assert reg.holder("COM.APPLE.NOTES") == A
+    assert reg.claimed_app("com.apple.NOTES") == NOTES
+    assert list(reg.claims()) == ["com.apple.notes"]
+
+
+def test_mixed_case_reclaim_by_same_agent_updates_one_entry() -> None:
+    reg = ClaimRegistry()
+    reg.claim(A, NOTES)
+    reg.claim(A, LOWER_NOTES)
+    assert reg.claims() == {"com.apple.notes": Claim(A, LOWER_NOTES)}
+
+
+def test_mixed_case_release() -> None:
+    reg = ClaimRegistry()
+    reg.claim(A, NOTES)
+    with pytest.raises(ClaimError):
+        reg.release(B, "COM.apple.notes")
+    assert reg.release(A, "com.apple.notes") is True
+    assert reg.holder("com.apple.Notes") is None
+    reg.claim(B, LOWER_NOTES)
+    assert reg.holder("com.apple.Notes") == B
 
 
 def _hammer(reg: ClaimRegistry) -> tuple[list[str], int, int]:
