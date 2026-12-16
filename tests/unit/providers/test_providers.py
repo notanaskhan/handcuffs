@@ -259,7 +259,8 @@ def test_scrub_is_linear_on_huge_input() -> None:
     ["api_key=abc123SHORTkey", "token=hunter2", "password=p@ss", "https://u:pa/ss@host",
      "sk" + chr(0x200B) + "-ant-zq1leak", "sk-" + chr(0) + "ant-api03-zq1leak", "Bearer" + chr(0) + "zq1leak",
      '{"x-api-key": "zq1leak"}', "Authorization: Basic zq1leak", "x-goog-api-key: zq1leak", "xoxb-1-zq1leak",
-     "ghp_zq1leak", "sk_live_zq1leak", '"api_key": "zq1leak"', "key=zq1leak"],
+     "ghp_zq1leak", "sk_live_zq1leak", '"api_key": "zq1leak"', "key=zq1leak",
+     "Bearer" + chr(0x200B) + "zq1leak", "\uff53\uff4b-zq1leak"],
 )  # fmt: skip
 def test_scrub_more_shapes(text: str) -> None:
     out = scrub(text)
