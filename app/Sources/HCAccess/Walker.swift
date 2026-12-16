@@ -57,12 +57,22 @@ struct WalkSession<Backend: AXBackend> {
         guard visited.insert(node).inserted else { return }
         visits += 1
 
-        guard let role = read(node, .role) else {
-            // Role failed: skip the row, still walk the subtree (Rev 2 item 3).
-            walkChildren(of: node, label: nil, depth: depth)
+        // Role and subrole are both read before anything else. A subrole that is secure, or that
+        // can't be read, seals the subtree: a secure field's children may hold its text.
+        let role = read(node, .role)
+        let subrole = read(node, .subrole)
+        let subroleUnsafe = subrole == nil || subrole == .string(AXRoles.secure)
+        guard let role else {
+            // Role failed: skip the row; walk the subtree unless sealed (Rev 2 item 3 + security carve-out).
+            if subroleUnsafe {
+                sealChildren(of: node)
+            } else {
+                walkChildren(of: node, label: nil, depth: depth)
+            }
             return
         }
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
+        let secure = subroleUnsafe || rawRole == AXRoles.secure
         let label = resolveLabel(node)
         if let rawRole {
             let roleName = AXRoles.normalized(rawRole)
@@ -73,12 +83,22 @@ struct WalkSession<Backend: AXBackend> {
                     stopped = true
                     return
                 }
-                let row = makeRow(node, role: roleName, label: label, near: context.near)
+                let row = makeRow(node, role: roleName, label: label, secure: secure, near: context.near)
                 result.rows.append(row)
                 if let offered = offeredText(row) { context.precedingText = offered }
             }
         }
-        walkChildren(of: node, label: label, depth: depth)
+        if secure {
+            sealChildren(of: node)
+        } else {
+            walkChildren(of: node, label: label, depth: depth)
+        }
+    }
+
+    /// Counts a secure node's direct children without visiting them (no attribute of theirs is read).
+    private mutating func sealChildren(of node: AXNode) {
+        guard !stopped, case .nodes(let children)? = read(node, .children) else { return }
+        result.secureChildrenSkipped += children.count
     }
 
     private mutating func walkChildren(of node: AXNode, label: String?, depth: Int) {
@@ -109,10 +129,10 @@ struct WalkSession<Backend: AXBackend> {
         return nil
     }
 
-    /// Builds the row. Role and subrole are both read before any value request; secure fails closed.
-    private mutating func makeRow(_ node: AXNode, role: String, label: String?, near: String?) -> WalkRow {
-        let subrole = read(node, .subrole)
-        let secure = role == AXRoles.secure || subrole == nil || subrole == .string(AXRoles.secure)
+    /// Builds the row. `secure` was decided from role and subrole before this; it fails closed.
+    private mutating func makeRow(
+        _ node: AXNode, role: String, label: String?, secure: Bool, near: String?
+    ) -> WalkRow {
         var row = WalkRow(role: role, label: label, secure: secure)
         if !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value) {
             row.value = WalkNormalize.value(value, role: role)

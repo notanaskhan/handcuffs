@@ -14,11 +14,11 @@ enum WalkNormalize {
         return String(view)
     }
 
-    /// Trimmed and capped, or nil when empty after trimming.
+    /// Capped first (huge strings are never trimmed whole), then trimmed; nil when empty.
     static func label(_ value: AXAttrValue) -> String? {
         guard case .string(let raw) = value else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : cap(trimmed)
+        let trimmed = cap(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// Value as a string: toggles `0`/`1`, sliders as a decimal integer, everything else only if a string.
