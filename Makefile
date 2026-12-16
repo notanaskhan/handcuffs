@@ -3,8 +3,12 @@
 
 test: test-brain test-client
 
+# Each run gets its own basetemp: parallel sessions in other worktrees prune the shared
+# $TMPDIR/pytest-of-$USER, which made tests flaky. Removed afterwards; pytest's exit status is kept.
 test-brain:
-	uv run --locked pytest
+	@base=$$(mktemp -d "$${TMPDIR:-/tmp}/hc-pytest.XXXXXX") && \
+	uv run --locked pytest --basetemp="$$base/t"; status=$$?; \
+	if [ -n "$$base" ]; then chmod -R u+rwx "$$base" 2>/dev/null; rm -rf "$$base"; fi; exit $$status
 
 # The differential corpus is generated into app/.build (never the repo), then both Swift test targets run.
 test-client:

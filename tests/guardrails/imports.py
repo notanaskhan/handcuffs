@@ -38,6 +38,8 @@ ASYNC_NET = {"open_connection", "start_server", "open_unix_connection", "start_u
              "create_datagram_endpoint", "sock_connect"}  # fmt: skip
 DYNAMIC_MODULES = {"runpy", "pkgutil", "builtins", "ctypes", "code", "codeop", "pickle", "marshal", "shelve"}
 IMPORTLIB_ALLOWED = {"importlib.resources", "importlib.metadata"}
+# The one file that may load libSystem to read extended ACLs (F088 security review); plain `ctypes` only.
+CTYPES_ALLOWED = {"brain/hc/providers/fs_acl.py"}
 DYNAMIC_NAMES = {"__import__", "exec", "eval", "compile", "__builtins__", "entry_points", "globals", "locals"}
 DYNAMIC_ATTRS = {"__import__", "__builtins__", "entry_points", "__dict__"}  # x.compile (re.compile) is fine
 OS_SPAWN = {"system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp"} | {
@@ -175,6 +177,8 @@ class _File:
         elif top == "importlib" and ((len(parts) == 1 and not from_base) or (len(parts) > 1 and
                                      dotted not in IMPORTLIB_ALLOWED)):  # fmt: skip
             self.bad(line, f"{name} imports dynamically and bypasses this check. {STATIC_FIX}")
+        elif name == "ctypes" and self.shown in CTYPES_ALLOWED:
+            pass
         elif top in DYNAMIC_MODULES or parts[-1] in DYNAMIC_NAMES:
             self.bad(line, f"{name} loads or runs code dynamically. {STATIC_FIX}")
         elif name == "sys.modules":
