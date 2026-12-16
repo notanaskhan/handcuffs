@@ -67,3 +67,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Found: pydantic `Literal[1]` accepts `True` and `1.0` even in strict mode → version is a bounded strict int.
 - For the planner: F076 says "capability reported in hello_ok", but capabilities now travel in the client's `hello` (F002 handshake direction fix). plan.md § 3 table updated.
 - Self-mutation checks before evaluation: dropping the confirm countdown validator, the refused rule in the schema, the act agent-scope rule, or allowing newlines in `set` text each turn a test red.
+
+## 2026-12-16 — F007 offline guard + file-size guardrail (in evaluation)
+- Contract rev 1 → REVISE (inner session must load real wiring with a negative control; AF_UNIX 104-byte path limit; realpath/commonpath/abstract-address rules; guard scope from pytest_configure; scan details) → rev 2 AGREE.
+- Built `tests/offline_guard.py` (plugin via `-p offline_guard`, patches from configure to unconfigure, restores exactly what it replaced, `short_tmp` fixture) and `tests/guardrails/{test_offline_guard,test_file_size}.py`; pytester loaded via `-p pytester`. Built in a git worktree while F002 was being evaluated.
+- Full suite: 456 brain tests in ~2 s; lint+test ~3 s warm.
