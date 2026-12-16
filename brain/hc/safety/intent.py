@@ -12,6 +12,7 @@ labels ("Supprimer", "Senden") read as plain words; localised keyword sets are a
 Reasons carry rule ids and our own keywords only.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -55,6 +56,10 @@ EDITABLE_ROLES = frozenset({"AXTextField", "AXTextArea", "AXSearchField", "AXCom
 PRESSABLE_ROLES = frozenset({"AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuItem",
                              "AXMenuButton", "AXLink", "AXDisclosureTriangle"})  # fmt: skip
 SECURE_ROLES = frozenset({"AXSecureTextField"})
+PLACEHOLDER_LABELS = frozenset(
+    {"button", "icon", "image", "img", "svg", "graphic", "unlabeled", "unlabelled"}
+)
+SYMBOL_NAME = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)+")
 VERB_CLASS = {
     Verb.SCROLL: IC.NAVIGATE, Verb.FIND: IC.READ, Verb.LOOK: IC.READ, Verb.WAIT: IC.READ, Verb.ASK: IC.READ,
     Verb.SAY: IC.READ, Verb.DONE: IC.READ, Verb.FAIL: IC.READ, Verb.LAUNCH: IC.LAUNCH,
@@ -135,7 +140,9 @@ def _words(t: TargetInfo, *, with_value: bool, extra: str = "") -> tuple[str, bo
 def _named(t: TargetInfo, item: str = "") -> bool:
     """Whether the control's own label (or the picked item) names it. Near text and values don't: the table
     fills `near` in exactly for unlabelled controls, so an icon-only Send button would look named."""
-    text = normalise(" ".join(p[:FIELD_CAP] for p in (t.label, item) if p))
+    text = normalise(" ".join(p[:FIELD_CAP] for p in (t.label, item) if p)).strip()
+    if text in PLACEHOLDER_LABELS or SYMBOL_NAME.fullmatch(text):
+        return False  # "Button", "icon", or an SF Symbol name like "paperplane.fill"
     return sum(c.isalnum() for c in text) >= 2  # "x" or a lone glyph doesn't say what a button does
 
 

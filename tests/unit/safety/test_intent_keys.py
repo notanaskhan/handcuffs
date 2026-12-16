@@ -189,3 +189,9 @@ def test_cmd_v_confirms_outside_text_fields_and_cmd_down_confirms() -> None:
     assert run("keys cmd+v", focus=TargetInfo("AXRow", "File")).needs_confirm
     assert run("keys cmd+down").needs_confirm
     assert not run("keys cmd+up").needs_confirm
+
+
+@pytest.mark.parametrize("label", ["Button", "icon", "IMG", "paperplane.fill", "arrow.up.circle.fill"])
+def test_placeholder_and_symbol_name_labels_count_as_unlabelled(label: str) -> None:
+    result = run("tap e1", e1=TargetInfo("AXButton", label))
+    assert result.needs_confirm and "unlabelled-target" in result.reasons
