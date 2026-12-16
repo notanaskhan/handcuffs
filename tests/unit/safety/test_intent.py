@@ -229,3 +229,36 @@ def test_huge_fields_stay_fast() -> None:
 def test_known_gap_latin_script_non_english_labels_read_as_plain_words() -> None:
     # Documented gap (contract rev 3): localised keyword sets are a proposed feature.
     assert not run("tap e1", e1=TargetInfo(BUTTON, "Supprimer d\u00e9finitivement")).needs_confirm
+
+
+@pytest.mark.parametrize(
+    ("label", "intent"),
+    [("Unsend", IC.DELETE), ("Overwrite", IC.DELETE), ("Reset", IC.DELETE), ("Invite", IC.SEND),
+     ("Call", IC.SEND), ("FaceTime", IC.SEND), ("Upload", IC.SEND), ("Report", IC.SEND),
+     ("Mark as spam", IC.SEND), ("Calendar", IC.NAVIGATE)],
+)  # fmt: skip
+def test_round_two_vocabulary(label: str, intent: IntentClass) -> None:
+    assert tap(label) is intent
+
+
+@pytest.mark.parametrize("label", ["New Passwords", "API Tokens", "Client Secrets", "Enter PINs"])
+def test_credential_plurals(label: str) -> None:
+    assert run('put e1 "x"', e1=TargetInfo(FIELD, label)).intent is IC.CREDENTIAL
+
+
+def test_narrow_spaces_inside_words_are_dropped() -> None:
+    assert tap("Se d") is IC.NAVIGATE  # hair space inside a different word stays harmless
+    assert tap("Se nd") is IC.SEND
+
+
+def test_huge_put_text_confirms() -> None:
+    agent = AgentRef(id=AgentId("agt_1"), name="A")
+    app = AppRef(bundle_id="com.apple.Notes", pid=1, name="Notes")
+    action = Action(id=ActionId("act_1"), agent=agent, app=app, verb=Verb.PUT, target="e1",
+                    args={"text": "x" * 10_000_000})  # fmt: skip
+    result = classify(action, Stub(e1=TargetInfo(AREA, "Body")))
+    assert result.needs_confirm and "oversized-text" in result.reasons
+
+
+def test_objects_without_verb_never_raise() -> None:
+    assert classify(object(), Stub()).needs_confirm  # type: ignore[arg-type]

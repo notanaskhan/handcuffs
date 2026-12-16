@@ -5,10 +5,10 @@ from typing import Any
 
 import pytest
 
-from hc.core.action import IntentClass
+from hc.core.action import IntentClass, Verb
 from hc.lang.parser import Command, parse_line
 from hc.safety.intent import Classification, TargetInfo, classify
-from unit.safety.support import AREA, BUTTON, FIELD, IC, Broken, Stub, run
+from unit.safety.support import AREA, BUTTON, FIELD, IC, Broken, Stub, _FakeCommand, run
 
 COMBOS = [
     ("cmd+q", IC.QUIT), ("q+cmd", IC.QUIT), ("command+q", IC.QUIT), ("cmd++q", IC.QUIT),
@@ -138,3 +138,54 @@ def test_malformed_target_info_is_a_resolver_error(bad: TargetInfo) -> None:
     for line in ("tap e1", "keys space"):
         result = run(line, focus=bad, e1=bad)
         assert result.needs_confirm and any("resolver-error" in r for r in result.reasons)
+
+
+# --- rev 3, round 2 (evaluator + security review) ------------------------------------------------------
+
+
+UNLABELLED = [None, "", "\u200b", "\U0001f5d1"]
+
+
+@pytest.mark.parametrize("label", UNLABELLED)
+@pytest.mark.parametrize("line", ["tap e1", "keys space"])
+def test_unlabelled_targets_confirm(label: str | None, line: str) -> None:
+    target = TargetInfo("AXButton", label)
+    result = run(line, focus=target, e1=target)
+    assert result.needs_confirm and "unlabelled-target" in result.reasons
+
+
+@pytest.mark.parametrize("label", UNLABELLED)
+def test_unlabelled_popup_with_a_blank_item_confirms(label: str | None) -> None:
+    cmd = _FakeCommand(Verb.PICK, "e1", {"item": "\u200b"})
+    result = classify(cmd, Stub(e1=TargetInfo("AXPopUpButton", label)))  # type: ignore[arg-type]
+    assert result.needs_confirm and "unlabelled-target" in result.reasons
+
+
+def test_image_and_unlabelled_popup_confirm() -> None:
+    assert run("tap e1", e1=TargetInfo("AXImage")).needs_confirm
+    assert run('pick e1 "Large"', e1=TargetInfo("AXPopUpButton")).needs_confirm is False  # item names it
+    assert run('pick e1 "Delete"', e1=TargetInfo("AXPopUpButton")).intent is IC.DELETE
+
+
+class _NoFocus:
+    def resolve(self, ref: str) -> TargetInfo | None:
+        return TargetInfo("AXButton", "Open")
+
+
+@pytest.mark.parametrize("line", ["keys space", "keys delete", "keys a", "keys cmd+v"])
+def test_a_resolver_without_focused_never_raises(line: str) -> None:
+    cmd = parse_line(line, 1)
+    assert isinstance(cmd, Command)
+    assert classify(cmd, _NoFocus()).needs_confirm  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("combo", ["f11", "fn+f12", "shift+f5"])
+def test_function_keys_confirm_even_while_typing(combo: str) -> None:
+    assert run(f"keys {combo}", focus=TargetInfo(AREA, "Body")).needs_confirm
+
+
+def test_cmd_v_confirms_outside_text_fields_and_cmd_down_confirms() -> None:
+    assert not run("keys cmd+v", focus=TargetInfo(AREA, "Body")).needs_confirm
+    assert run("keys cmd+v", focus=TargetInfo("AXRow", "File")).needs_confirm
+    assert run("keys cmd+down").needs_confirm
+    assert not run("keys cmd+up").needs_confirm

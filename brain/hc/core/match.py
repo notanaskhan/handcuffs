@@ -1,10 +1,10 @@
 """Match form for untrusted text: what keyword rules (F012, F039, F045) and fence checks (F014) compare.
 
-normalise(): fold look-alikes; NFKD; drop combining marks, format, control, surrogate and blank-looking
-filler characters; dashes become "-", typographic apostrophes "'"; fold look-alikes to ASCII with the
-table generated from confusables.txt (data/confusables.json, see tools/gen_confusables.py for the pinned
-version); casefold; fold once more
-(lowercase look-alikes of capitals). It can't catch every spoof; callers confirm when unsure.
+normalise(): drop narrow spaces inside words; fold look-alikes; NFKD; drop combining marks, format, control,
+surrogate and blank-looking filler characters; dashes become "-", typographic apostrophes "'"; fold
+look-alikes to ASCII with the table generated from confusables.txt (data/confusables.json, see
+tools/gen_confusables.py for the pinned version); casefold; fold once more (lowercase look-alikes of
+capitals). It can't catch every spoof; callers confirm when unsure.
 """
 
 import json
@@ -15,15 +15,27 @@ from importlib.resources import files
 
 _DROP_CATEGORIES = frozenset({"Mn", "Me", "Cf", "Cc", "Cs"})
 # Default-ignorable or blank-rendering characters that are not in the categories above.
-_BLANKS = frozenset("ᅟᅠ឴឵ㅤﾠ⠀")
+_BLANKS = frozenset("\u115f\u1160\u17b4\u17b5\u3164\uffa0\u2800")
+# Thin, hair and other narrow spaces that NFKD would turn into an ordinary space inside a word.
+_NARROW = dict.fromkeys(
+    map(ord, "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f")
+)
 _APOSTROPHES = frozenset("\u2018\u2019\u02bc\uff07\u2032")
 FIELD_CAP = 4096
 
 
+def _data() -> dict[str, object]:
+    loaded: dict[str, object] = json.loads(
+        files("hc.core.data").joinpath("confusables.json").read_text(encoding="utf-8")
+    )
+    return loaded
+
+
 @cache
 def _table() -> dict[int, str]:
-    data = json.loads(files("hc.core.data").joinpath("confusables.json").read_text(encoding="utf-8"))
-    return {ord(k): v for k, v in data["map"].items()}
+    mapping = _data()["map"]
+    assert isinstance(mapping, dict)
+    return {ord(k): str(v) for k, v in mapping.items()}
 
 
 def lookalikes() -> dict[str, str]:
@@ -32,14 +44,13 @@ def lookalikes() -> dict[str, str]:
 
 
 def version() -> str:
-    data = json.loads(files("hc.core.data").joinpath("confusables.json").read_text(encoding="utf-8"))
-    return str(data["version"])
+    return str(_data()["version"])
 
 
 def normalise(text: str) -> str:
     table = _table()
     # Fold once before NFKD too: NFKD turns some look-alikes into other letters (lunate sigma -> final sigma).
-    decomposed = unicodedata.normalize("NFKD", text.translate(table))
+    decomposed = unicodedata.normalize("NFKD", text.translate(_NARROW).translate(table))
     kept = []
     for c in decomposed:
         category = unicodedata.category(c)
