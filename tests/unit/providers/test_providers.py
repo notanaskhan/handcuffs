@@ -257,11 +257,18 @@ def test_scrub_is_linear_on_huge_input() -> None:
 @pytest.mark.parametrize(
     "text",
     ["api_key=abc123SHORTkey", "token=hunter2", "password=p@ss", "https://u:pa/ss@host",
-     "sk" + chr(0x200B) + "-ant-zq1leak"],
+     "sk" + chr(0x200B) + "-ant-zq1leak", "sk-" + chr(0) + "ant-api03-zq1leak", "Bearer" + chr(0) + "zq1leak",
+     '{"x-api-key": "zq1leak"}', "Authorization: Basic zq1leak", "x-goog-api-key: zq1leak", "xoxb-1-zq1leak",
+     "ghp_zq1leak", "sk_live_zq1leak", '"api_key": "zq1leak"', "key=zq1leak"],
 )  # fmt: skip
 def test_scrub_more_shapes(text: str) -> None:
     out = scrub(text)
     assert not any(s in out for s in ("SHORTkey", "hunter2", "p@ss", "pa/ss", "zq1leak")), out
+
+
+def test_a_token_cut_at_the_scan_limit_is_dropped() -> None:
+    out = scrub("x " * 2040 + "zq1leak" + "q" * 40)
+    assert "zq1leak" not in out
 
 
 class HTTPErr(ProviderError):
@@ -282,10 +289,15 @@ def test_odd_exceptions_still_become_scrubbed_provider_errors(tmp_path: Path, ex
     assert not any(leak in "".join(traceback.format_exception(info.value)) for leak in LEAKS)
 
 
-def test_cancellation_inside_an_exception_group_propagates(tmp_path: Path) -> None:
-    group = BaseExceptionGroup("g", [asyncio.CancelledError()])
-    with pytest.raises(BaseExceptionGroup):
+@pytest.mark.parametrize("extra", [[], [ValueError(SECRET)]])
+def test_cancellation_inside_an_exception_group_comes_out_bare(
+    tmp_path: Path, extra: list[Exception]
+) -> None:
+    group = BaseExceptionGroup("g", [asyncio.CancelledError(), *extra])
+    with pytest.raises(asyncio.CancelledError) as info:
         asyncio.run(collect(Env(tmp_path).run(Raw(exc=group))))
+    assert info.value.__context__ is None
+    assert not any(leak in "".join(traceback.format_exception(info.value)) for leak in LEAKS)
 
 
 class Stubborn:
@@ -336,3 +348,39 @@ def test_a_slow_close_cannot_hold_cancellation(tmp_path: Path) -> None:
 
     assert asyncio.run(main()) < 1.0
     assert env.spans()[-1]["outcome"] == "cancelled"
+
+
+class SlowFinally:
+    name = "fake"
+
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
+        try:
+            await asyncio.Event().wait()
+            yield Chunk(0, "never\n")
+        finally:
+            await asyncio.sleep(2.0)
+
+
+def test_cancel_while_waiting_is_bounded_even_with_a_slow_provider_cleanup(tmp_path: Path) -> None:
+    import time
+
+    env = Env(tmp_path)
+
+    async def main() -> float:
+        task = asyncio.create_task(collect(env.run(SlowFinally(), first_chunk_timeout_s=5)))
+        await asyncio.sleep(0.01)
+        t = time.perf_counter()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return time.perf_counter() - t
+
+    assert asyncio.run(main()) < 0.5
+    assert env.spans()[-1]["outcome"] == "cancelled"
+
+
+def test_a_provider_timeout_is_recorded_as_timeout(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    with pytest.raises(ProviderTimeout):
+        asyncio.run(collect(env.run(Raw(exc=ProviderTimeout("slow")))))
+    assert env.spans()[-1]["outcome"] == "timeout"

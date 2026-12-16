@@ -11,10 +11,13 @@ import unicodedata
 MAX_LEN = 200
 SCAN_LEN = 4096
 _SECRETS = re.compile(
-    r"(?i)(?:sk-[a-z0-9_\-]+|aiza[a-z0-9_\-]+|bearer\s+\S+|x-api-key\s*[:=]\s*\S+|authorization\s*[:=]\s*\S+"
-    r"|(?:api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd)\s*[:=]\s*\S+"
+    r"(?i)(?:\b(?:sk|rk)[-_]\s*[a-z0-9_\-]+|\baiza[a-z0-9_\-]+|\bxox[a-z]-[a-z0-9\-]+|\bgh[pousr]_[a-z0-9_]+"
+    r"|\bbearer\s+\S+"
+    r"|\b(?:x-goog-api-key|x-api-key|authorization|api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd"
+    r"|key)[\"']?\s*[:=]\s*[\"']?(?:(?:basic|bearer|token)\s+)?[^\s\"',}]+"
     r"|\b[a-z][a-z0-9+.\-]{0,30}://[^\s@]+@\S*|[A-Za-z0-9_\-]{32,})"
 )
+_TAIL = re.compile(r"\S*$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 
 
@@ -23,6 +26,9 @@ def _drop_format(text: str) -> str:
 
 
 def scrub(text: str) -> str:
-    cut = _drop_format(text[:SCAN_LEN])
-    cleaned = _CONTROL.sub(" ", _SECRETS.sub("[redacted]", cut)).strip()
+    cut = text[:SCAN_LEN]
+    if len(text) > SCAN_LEN:
+        cut = _TAIL.sub("", cut)  # a token cut in half can't be recognised: drop the partial word
+    spaced = _CONTROL.sub(" ", _drop_format(cut))  # before matching, so a control can't split a key
+    cleaned = _SECRETS.sub("[redacted]", spaced).strip()
     return cleaned if len(cleaned) <= MAX_LEN else cleaned[: MAX_LEN - 1] + "…"

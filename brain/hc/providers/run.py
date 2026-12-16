@@ -60,23 +60,17 @@ async def stream_turn(
 
     start = clock.monotonic_ns()
     outcome = "error"
-    error: ProviderError | None = None
+    error: BaseException | None = None
     first = True
-    loop = asyncio.get_running_loop()
     chunks = provider.stream(request)
     try:
         while True:
             limit = first_chunk_timeout_s if first else idle_timeout_s
-            deadline = loop.time() + limit
-            try:
-                async with asyncio.timeout(limit):
-                    chunk = await anext(chunks)
-            except StopAsyncIteration:
+            chunk = await _next(chunks, limit)
+            if chunk is _END:
                 outcome = "ok"
                 break
-            except TimeoutError:
-                chunk = None
-            if chunk is None or loop.time() > deadline:  # also catches a provider that swallowed the cancel
+            if chunk is _LATE:
                 outcome = "timeout"
                 error = ProviderTimeout("no first chunk in time" if first else "stream stalled")
                 break
@@ -86,12 +80,16 @@ async def stream_turn(
             if first:
                 first = False
                 span("ttft")
-            yield chunk
+            yield chunk  # type: ignore[misc]
     except BaseException as err:
-        if _passes_through(err):
+        if isinstance(err, _PASS_THROUGH):
             outcome = "cancelled"
             raise
-        error = _scrubbed(err)
+        bare = _bare_pass_through(err)
+        outcome = (
+            "cancelled" if bare is not None else "timeout" if isinstance(err, ProviderTimeout) else "error"
+        )
+        error = bare if bare is not None else _scrubbed(err)
     finally:
         await _close(chunks)
         with contextlib.suppress(Exception):
@@ -100,10 +98,52 @@ async def stream_turn(
         raise error  # raised outside every handler: no __cause__ or __context__ holding the original
 
 
-def _passes_through(err: BaseException) -> bool:
-    if isinstance(err, _PASS_THROUGH):
-        return True
-    return isinstance(err, BaseExceptionGroup) and err.subgroup(_PASS_THROUGH) is not None
+_END = object()
+_LATE = object()
+
+
+async def _pull(chunks: AsyncGenerator[Chunk]) -> object:
+    try:
+        return await anext(chunks)
+    except StopAsyncIteration:
+        return _END
+
+
+async def _next(chunks: AsyncGenerator[Chunk], limit: float) -> object:
+    """The next chunk, _END, or _LATE. The pull runs in its own task, so neither a stalled provider nor a
+    provider's slow cleanup on cancel can hold this turn for more than CLOSE_TIMEOUT_S past its limit."""
+    pull = asyncio.ensure_future(_pull(chunks))
+    try:
+        done, _ = await asyncio.wait({pull}, timeout=limit)
+    except asyncio.CancelledError:
+        await _abandon(pull)
+        raise
+    if not done:
+        await _abandon(pull)
+        return _LATE
+    return pull.result()
+
+
+async def _abandon(pull: asyncio.Future[object]) -> None:
+    pull.cancel()
+    with contextlib.suppress(BaseException):
+        await asyncio.wait({pull}, timeout=CLOSE_TIMEOUT_S)
+    pull.add_done_callback(_retrieve)  # if it finishes later, its outcome is consumed, never logged
+
+
+def _retrieve(pull: asyncio.Future[object]) -> None:
+    if not pull.cancelled():
+        pull.exception()
+
+
+def _bare_pass_through(err: BaseException) -> BaseException | None:
+    """Cancellation or exit inside an exception group comes out bare, never with the group's other errors."""
+    if not isinstance(err, BaseExceptionGroup):
+        return None
+    for kind in (KeyboardInterrupt, SystemExit, asyncio.CancelledError):
+        if err.subgroup(kind) is not None:
+            return kind()
+    return None
 
 
 def _safe_str(err: BaseException) -> str:
