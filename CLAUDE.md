@@ -17,7 +17,7 @@ This file is a short map. Details live in `docs/`. Read the doc you need before 
 ## Every session
 1. Read `docs/progress.md`, `git log --oneline -20`, and `docs/features.json`.
 2. Run the test suite before changing anything. If it's red, fix that first.
-3. Pick ONE failing feature (highest priority, dependencies met). Work only on it.
+3. Pick the highest-priority failing feature with dependencies met. Never idle: while one feature is blocked or in review, start every other dependency-ready feature in parallel (own worktree, own sprint loop). Avoid running two features that edit the same files at once.
 4. Follow the sprint loop in `docs/workflow.md`. A feature is only `passes: true` after the evaluator subagent approves it.
 5. Commit with a descriptive message, append to `docs/progress.md`, leave the tree clean.
 
