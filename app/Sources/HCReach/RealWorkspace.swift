@@ -12,7 +12,7 @@ import HCProtocol
 // HIServices/AXUIElement.h, AXAttributeConstants.h and AppKit/NSRunningApplication.h; host macOS 27.2.1,
 // the client's floor is macOS 26):
 // - Running apps: NSRunningApplication(processIdentifier:), runningApplications(withBundleIdentifier:),
-//   isTerminated, bundleIdentifier, localizedName.
+//   isTerminated, bundleIdentifier, localizedName, launchDate.
 //   https://developer.apple.com/documentation/appkit/nsrunningapplication
 // - Windows: CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID); per
 //   entry kCGWindowOwnerPID (Int32, entries of other processes are dropped), kCGWindowLayer (Int32, 0 =
@@ -23,8 +23,13 @@ import HCProtocol
 //   https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue
 // - Fullscreen: the "AXFullScreen" window attribute. It has no public constant (only
 //   kAXFullScreenButtonAttribute is in AXAttributeConstants.h), so it is read by name and may be absent.
-// - AX windows carry no window-server id, so AX state is matched to a CG window by identical bounds
-//   (AX position + size use the same top-left global space). No unique match → nil (unknown).
+// - windowStates: AXUIElementSetMessagingTimeout is per element (the default is about 6 s), so the
+//   150 ms timeout is set on the app element and on each window element before it is read, and all
+//   window reads share a 300 ms budget; windows not read are left out (unknown). Reach.check only asks
+//   for them when the outcome is not already ok.
+//   https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout
+// - AX windows carry no window-server id, so Reach.check matches AX state to a CG window by identical
+//   bounds (AX position + size use the same top-left global space). No unique match → nil (unknown).
 //   Finding 2: an app off the current Space exposes zero AX windows, so minimized / fullscreen are often
 //   unknown (nil) exactly when they matter; `Reach.check` then fails closed to off_space.
 // - Stage Manager: there is no public API (https://developer.apple.com/forums/thread/719087); the
@@ -62,15 +67,11 @@ public struct RealWorkspace: WorkspaceBackend {
             facts.append(
                 WindowFacts(ownerPID: owner, onScreen: onScreen, layer: layer, bounds: Self.rect(bounds)))
         }
-        let states = AXWindowStates.read(pid: pid)
-        return facts.map { fact in
-            let matches = states.filter { $0.bounds == fact.bounds }
-            guard matches.count == 1 else { return fact }
-            var matched = fact
-            matched.minimized = matches[0].minimized
-            matched.fullscreen = matches[0].fullscreen
-            return matched
-        }
+        return facts
+    }
+
+    public func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
+        AXWindowStates.read(pid: pid, timeout: timeout, budget: budget)
     }
 
     public func stageManagerActive() -> Bool? {
@@ -80,7 +81,9 @@ public struct RealWorkspace: WorkspaceBackend {
     }
 
     private static func fact(_ app: NSRunningApplication) -> RunningApp {
-        RunningApp(pid: app.processIdentifier, bundleID: app.bundleIdentifier, name: app.localizedName ?? "")
+        RunningApp(
+            pid: app.processIdentifier, bundleID: app.bundleIdentifier, name: app.localizedName ?? "",
+            launchDate: app.launchDate)
     }
 
     static func rect(_ r: CGRect) -> Rect {
@@ -90,26 +93,28 @@ public struct RealWorkspace: WorkspaceBackend {
     }
 }
 
-/// Minimized / fullscreen state of an app's AX windows, keyed by bounds. Read-only AX reads under the
-/// same 150 ms messaging timeout as the window count; any failure yields no states (unknown).
+/// Minimized / fullscreen state of an app's AX windows. Read-only. The messaging timeout is per element
+/// (AXUIElement.h: setting it on one object "sets it only for that object"), so it is set on the app
+/// element and again on each window element before that window is read; the whole read stops after
+/// `budget` seconds (`WindowStateReads.collect`). Any failure → unknown (nil).
 enum AXWindowStates {
-    struct State {
-        var bounds: Rect
-        var minimized: Bool?
-        var fullscreen: Bool?
-    }
-
-    static func read(pid: Int32) -> [State] {
+    static func read(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
+        let start = ProcessInfo.processInfo.systemUptime
         let app = AXUIElementCreateApplication(pid)
-        guard AXUIElementSetMessagingTimeout(app, Float(Reach.axMessagingTimeout)) == .success,
+        guard AXUIElementSetMessagingTimeout(app, Float(timeout)) == .success,
             let windows = copy(app, kAXWindowsAttribute) as? [AXUIElement]
         else { return [] }
-        return windows.compactMap { window in
-            guard let bounds = bounds(window) else { return nil }
-            return State(
-                bounds: bounds, minimized: bool(copy(window, kAXMinimizedAttribute)),
-                fullscreen: bool(copy(window, "AXFullScreen")))
-        }
+        return WindowStateReads.collect(
+            windows, timeout: timeout, budget: budget, start: start,
+            now: { ProcessInfo.processInfo.systemUptime },
+            setTimeout: { window, seconds in
+                AXUIElementSetMessagingTimeout(window, Float(seconds)) == .success
+            },
+            read: { window in
+                AXWindowState(
+                    bounds: bounds(window), minimized: bool(copy(window, kAXMinimizedAttribute)),
+                    fullscreen: bool(copy(window, "AXFullScreen")))
+            })
     }
 
     private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {

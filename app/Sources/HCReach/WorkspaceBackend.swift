@@ -1,3 +1,4 @@
+import Foundation
 import HCProtocol
 
 // HCReach (F026): a read-only reachability report per observation (plan.md § 5, spike background.md
@@ -13,32 +14,42 @@ public struct RunningApp: Sendable, Equatable {
     /// nil when the process has no bundle (never matches a requested bundle id).
     public var bundleID: String?
     public var name: String
+    /// When the process launched (NSRunningApplication.launchDate), nil when unknown. Carried in
+    /// `ReachResult` so later steps can detect pid reuse.
+    public var launchDate: Date?
 
-    public init(pid: Int32, bundleID: String?, name: String) {
+    public init(pid: Int32, bundleID: String?, name: String, launchDate: Date? = nil) {
         self.pid = pid
         self.bundleID = bundleID
         self.name = name
+        self.launchDate = launchDate
     }
 }
 
-/// One window owned by a process, from the window server, plus AX state where it could be read.
-/// `minimized` and `fullscreen` are `nil` when not detectable; `nil` is never evidence for any code.
+/// One window owned by a process, as the window server reports it.
 public struct WindowFacts: Sendable, Equatable {
     public var ownerPID: Int32
     public var onScreen: Bool
     /// Window-server layer; 0 is the normal application window layer.
     public var layer: Int
     public var bounds: Rect
-    public var minimized: Bool?
-    public var fullscreen: Bool?
 
-    public init(
-        ownerPID: Int32, onScreen: Bool, layer: Int, bounds: Rect, minimized: Bool? = nil,
-        fullscreen: Bool? = nil
-    ) {
+    public init(ownerPID: Int32, onScreen: Bool, layer: Int, bounds: Rect) {
         self.ownerPID = ownerPID
         self.onScreen = onScreen
         self.layer = layer
+        self.bounds = bounds
+    }
+}
+
+/// AX state of one of the app's AX windows. Every field is `nil` when it could not be read; `nil` is
+/// never evidence for any code. `Reach.check` matches it to a CG window by identical bounds.
+public struct AXWindowState: Sendable, Equatable {
+    public var bounds: Rect?
+    public var minimized: Bool?
+    public var fullscreen: Bool?
+
+    public init(bounds: Rect?, minimized: Bool?, fullscreen: Bool?) {
         self.bounds = bounds
         self.minimized = minimized
         self.fullscreen = fullscreen
@@ -55,6 +66,23 @@ public protocol WorkspaceBackend {
     func windows(pid: Int32) -> [WindowFacts]?
     /// Whether Stage Manager is on, or nil when unknown.
     func stageManagerActive() -> Bool?
+    /// AX state of the app's windows. Must apply `timeout` (seconds) as the messaging timeout on the app
+    /// element and on **each** window element before reading it (the timeout is per element), and stop
+    /// reading once `budget` seconds have passed: windows not read are left out (unknown). Only called
+    /// when the outcome is not already `ok`.
+    func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState]
+}
+
+/// The time-boxed per-window read loop shared by real backends, kept free of AX so tests can drive it.
+public enum WindowStateReads {
+    /// For each window in order: stop if `budget` seconds have passed since `start`; apply `timeout` with
+    /// `setTimeout` (skip the window if that fails); then `read` it.
+    public static func collect<Window>(
+        _ windows: [Window], timeout: Double, budget: Double, start: Double, now: () -> Double,
+        setTimeout: (Window, Double) -> Bool, read: (Window) -> AXWindowState
+    ) -> [AXWindowState] {
+        windows.map(read)  // Red stub: implemented in the next commit.
+    }
 }
 
 /// Why an AX window count failed.

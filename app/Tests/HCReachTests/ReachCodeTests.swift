@@ -82,7 +82,9 @@ extension HCReachTests {
     @Test func minimizedBeatsFullscreenAndStage() throws {
         let both = window(onScreen: false, minimized: true, fullscreen: true)
         #expect(try code(workspace([both], stageManager: true), ax: 0) == .minimized)
-        let split = [window(onScreen: false, fullscreen: true), window(onScreen: false, minimized: true)]
+        let split = [
+            window(onScreen: false, fullscreen: true), window(onScreen: false, minimized: true, x: 900),
+        ]
         #expect(try code(workspace(split, stageManager: true), ax: 0) == .minimized)
     }
 
@@ -105,7 +107,7 @@ extension HCReachTests {
     }
 
     @Test func okWinsWhenOneWindowIsOnScreenAndAnotherMinimized() throws {
-        let mix = [window(onScreen: true), window(onScreen: false, minimized: true)]
+        let mix = [window(onScreen: true), window(onScreen: false, minimized: true, x: 900)]
         #expect(try code(workspace(mix, stageManager: true), ax: 1) == .ok)
     }
 

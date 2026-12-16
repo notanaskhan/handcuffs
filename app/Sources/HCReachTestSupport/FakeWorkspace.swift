@@ -1,6 +1,23 @@
 import HCProtocol
 import HCReach
 
+/// One scripted window: what the window server reports, plus the AX state its AX window reports.
+public struct FakeWindow: Sendable, Equatable {
+    public var facts: WindowFacts
+    public var minimized: Bool?
+    public var fullscreen: Bool?
+
+    public init(facts: WindowFacts, minimized: Bool? = nil, fullscreen: Bool? = nil) {
+        self.facts = facts
+        self.minimized = minimized
+        self.fullscreen = fullscreen
+    }
+
+    public var axState: AXWindowState {
+        AXWindowState(bounds: facts.bounds, minimized: minimized, fullscreen: fullscreen)
+    }
+}
+
 /// Scripted `WorkspaceBackend` for tests: no window server, no TCC. Records every call.
 public final class FakeWorkspace: WorkspaceBackend {
     public enum Call: Equatable {
@@ -8,19 +25,22 @@ public final class FakeWorkspace: WorkspaceBackend {
         case runningApps(String)
         case windows(Int32)
         case stageManager
+        case windowStates(pid: Int32, timeout: Double, budget: Double)
     }
 
     public var apps: [RunningApp]
-    /// Windows by owner pid. A pid with no entry reports an empty list; `windowListAvailable = false`
-    /// reports the list as unavailable (nil).
-    public var windowsByPID: [Int32: [WindowFacts]]
+    /// Windows by the pid they are reported under. A pid with no entry reports an empty list;
+    /// `windowListAvailable = false` reports the list as unavailable (nil).
+    public var windowsByPID: [Int32: [FakeWindow]]
     public var windowListAvailable = true
     public var stageManager: Bool?
+    /// When set, replaces the AX states derived from the scripted windows.
+    public var statesOverride: [AXWindowState]?
     public private(set) var calls: [Call] = []
 
-    public init(apps: [RunningApp] = [], windows: [WindowFacts] = [], stageManager: Bool? = false) {
+    public init(apps: [RunningApp] = [], windows: [FakeWindow] = [], stageManager: Bool? = false) {
         self.apps = apps
-        self.windowsByPID = Dictionary(grouping: windows, by: \.ownerPID)
+        self.windowsByPID = Dictionary(grouping: windows, by: \.facts.ownerPID)
         self.stageManager = stageManager
     }
 
@@ -34,16 +54,28 @@ public final class FakeWorkspace: WorkspaceBackend {
         return apps.filter { $0.bundleID == bundleID }
     }
 
-    /// Returns every scripted window, including other owners' if a test put them under this pid, so
-    /// tests can check `Reach.check` filters by owner itself.
+    /// Returns every window scripted under this pid, including other owners' if a test put them there,
+    /// so tests can check `Reach.check` filters by owner itself.
     public func windows(pid: Int32) -> [WindowFacts]? {
         calls.append(.windows(pid))
-        return windowListAvailable ? windowsByPID[pid] ?? [] : nil
+        return windowListAvailable ? (windowsByPID[pid] ?? []).map(\.facts) : nil
     }
 
     public func stageManagerActive() -> Bool? {
         calls.append(.stageManager)
         return stageManager
+    }
+
+    public func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
+        calls.append(.windowStates(pid: pid, timeout: timeout, budget: budget))
+        return statesOverride ?? (windowsByPID[pid] ?? []).map(\.axState)
+    }
+
+    public var windowStateCalls: [Call] {
+        calls.filter {
+            if case .windowStates = $0 { return true }
+            return false
+        }
     }
 }
 

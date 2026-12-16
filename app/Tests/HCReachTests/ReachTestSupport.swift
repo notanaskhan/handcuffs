@@ -28,20 +28,25 @@ enum ReachPaths {
 let notesID = "com.apple.Notes"
 let notesPID: Int32 = 501
 
+let notesLaunch = Date(timeIntervalSince1970: 1_800_000_000)
+
 func notesApp(pid: Int32 = notesPID, bundleID: String? = notesID) -> RunningApp {
-    RunningApp(pid: pid, bundleID: bundleID, name: "Notes")
+    RunningApp(pid: pid, bundleID: bundleID, name: "Notes", launchDate: notesLaunch)
 }
 
+/// A scripted window. Windows in one test need distinct `x` so AX state matches one CG window.
 func window(
-    pid: Int32 = notesPID, onScreen: Bool, layer: Int = 0, minimized: Bool? = nil, fullscreen: Bool? = nil
-) -> WindowFacts {
-    WindowFacts(
-        ownerPID: pid, onScreen: onScreen, layer: layer, bounds: Rect(x: 10, y: 20, w: 800, h: 600),
+    pid: Int32 = notesPID, onScreen: Bool, layer: Int = 0, minimized: Bool? = nil, fullscreen: Bool? = nil,
+    x: Int = 10, w: Int = 800, h: Int = 600
+) -> FakeWindow {
+    FakeWindow(
+        facts: WindowFacts(
+            ownerPID: pid, onScreen: onScreen, layer: layer, bounds: Rect(x: x, y: 20, w: w, h: h)),
         minimized: minimized, fullscreen: fullscreen)
 }
 
 /// A workspace with Notes running and the given windows.
-func workspace(_ windows: [WindowFacts], stageManager: Bool? = false) -> FakeWorkspace {
+func workspace(_ windows: [FakeWindow], stageManager: Bool? = false) -> FakeWorkspace {
     FakeWorkspace(apps: [notesApp()], windows: windows, stageManager: stageManager)
 }
 
