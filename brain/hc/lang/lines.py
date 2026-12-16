@@ -1,13 +1,15 @@
 """Streaming line splitter: turns model output chunks into complete command lines (plan.md section 4.2).
 
-Only real newline characters end a line, so quotes and escapes split across chunks never matter.
+Only `\\n` and `\\r\\n` end a line (never the other characters `str.splitlines` splits on), so quotes and
+escapes split across chunks never matter. Lines carry no numbers: F011 numbers them by emission index,
+starting at 1. Output is deterministic for a given chunk sequence.
 """
 
 DEFAULT_MAX_LINE = 64 * 1024
 
 
 class LineTooLongError(ValueError):
-    """A partial line grew past the cap without a newline (a runaway model can't exhaust memory)."""
+    """A line passed the cap. The splitter stays poisoned (emits nothing) until flush()."""
 
 
 class LineSplitter:
@@ -15,30 +17,45 @@ class LineSplitter:
         self._max_line = max_line
         self._parts: list[str] = []
         self._pending = 0
+        self._poisoned = False
 
     def feed(self, chunk: str) -> list[str]:
-        """Add a chunk; return the lines it completed, without terminators (`\\n` or `\\r\\n`)."""
+        """Add a chunk; return the lines it completed, without terminators."""
+        if not isinstance(chunk, str):
+            raise TypeError(f"feed() takes str, got {type(chunk).__name__}")
+        if self._poisoned:
+            raise self._overflow()
         lines: list[str] = []
         start = 0
         while (end := chunk.find("\n", start)) != -1:
-            self._parts.append(chunk[start:end])
+            self._append(chunk[start:end])
             lines.append(self._take())
             start = end + 1
-        rest = chunk[start:]
-        if rest:
-            self._parts.append(rest)
-            self._pending += len(rest)
-            if self._pending - self._held_cr() > self._max_line:
-                raise LineTooLongError(f"line longer than {self._max_line} characters without a newline")
+        self._append(chunk[start:])
         return lines
 
     def flush(self) -> list[str]:
-        """End of stream: return the trailing partial line, if any, and reset."""
-        line = self._take()
+        """End of stream: return the trailing partial line, if any, and reset (also clears poisoning)."""
+        line = "" if self._poisoned else self._take()
+        self._parts.clear()
+        self._pending = 0
+        self._poisoned = False
         return [line] if line else []
 
-    def _held_cr(self) -> int:
-        return 1 if self._parts and self._parts[-1].endswith("\r") else 0
+    def _append(self, piece: str) -> None:
+        if not piece:
+            return
+        self._parts.append(piece)
+        self._pending += len(piece)
+        held_cr = 1 if piece.endswith("\r") else 0
+        if self._pending - held_cr > self._max_line:
+            self._parts.clear()
+            self._pending = 0
+            self._poisoned = True
+            raise self._overflow()
+
+    def _overflow(self) -> LineTooLongError:
+        return LineTooLongError(f"line longer than {self._max_line} characters; stream discarded until flush()")
 
     def _take(self) -> str:
         line = "".join(self._parts)

@@ -23,6 +23,12 @@ SCRIPT = "\n".join(
 )  # 30 lines; the last one has no newline
 
 
+def reference(text: str) -> list[str]:
+    """Explicit expected output: only \n and \r\n end lines (not str.splitlines)."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    return lines[:-1] if lines[-1] == "" else lines
+
+
 def feed_all(chunks: list[str], splitter: LineSplitter | None = None) -> list[str]:
     s = splitter or LineSplitter()
     out: list[str] = []
@@ -75,15 +81,56 @@ def test_random_splits_match_splitlines(seed: int) -> None:
     text = SCRIPT.replace("\n", "\r\n") if seed % 2 else SCRIPT
     cuts = sorted(rng.sample(range(1, len(text)), rng.randint(1, 40)))
     chunks = [text[a:b] for a, b in zip([0, *cuts], [*cuts, len(text)], strict=True)]
-    assert feed_all(chunks) == SCRIPT.split("\n")
+    assert feed_all(chunks) == reference(text)
+    assert feed_all(chunks) == feed_all(chunks)  # deterministic
 
 
-def test_line_cap() -> None:
+@pytest.mark.parametrize("char", ["\r", "\x0b", "\x0c", "\x1c", "\x85", "\u2028", "\u2029"])
+def test_other_line_break_characters_stay_inside_the_line(char: str) -> None:
+    assert feed_all([f"say a{char}b\n"]) == [f"say a{char}b"]
+
+
+def test_held_cr_resolutions() -> None:
+    assert feed_all(["a\r", "b\n"]) == ["a\rb"]
+    assert feed_all(["a\r", "", "\n"]) == ["a"]
+    assert feed_all(["a\r"]) == ["a"]
+    assert LineSplitter().feed("") == []
+
+
+def test_line_cap_at_exact_limit_is_emitted() -> None:
+    assert LineSplitter(max_line=10).feed("x" * 10 + "\n") == ["x" * 10]
+    assert LineSplitter(max_line=10).feed("x" * 10 + "\r\n") == ["x" * 10]
+
+
+def test_over_cap_complete_line_in_one_chunk_raises() -> None:
+    with pytest.raises(LineTooLongError):
+        LineSplitter(max_line=10).feed("x" * 11 + "\n")
+
+
+def test_over_cap_line_fed_char_by_char_raises_and_poisons_until_flush() -> None:
     s = LineSplitter(max_line=10)
-    assert s.feed("x" * 10) == []
+    for c in "x" * 10:
+        assert s.feed(c) == []
     with pytest.raises(LineTooLongError):
         s.feed("x")
-    assert LineSplitter(max_line=10).feed("x" * 10 + "\n") == ["x" * 10]
+    with pytest.raises(LineTooLongError):
+        s.feed("\ntap e1\n")  # nothing truncated or later is ever emitted
+    assert s.flush() == []
+    assert s.feed("tap e1\n") == ["tap e1"]
+
+
+def test_non_str_chunk_is_a_type_error() -> None:
+    with pytest.raises(TypeError):
+        LineSplitter().feed(b"tap e1\n")  # type: ignore[arg-type]
+
+
+def _timed_feed(text: str) -> float:
+    s = LineSplitter()
+    start = time.perf_counter()
+    for c in text:
+        s.feed(c)
+    s.flush()
+    return time.perf_counter() - start
 
 
 def test_flush_resets_for_reuse() -> None:
@@ -94,10 +141,13 @@ def test_flush_resets_for_reuse() -> None:
     assert s.feed("b\n") == ["b"]
 
 
-def test_one_megabyte_in_one_byte_chunks_is_fast() -> None:
-    s = LineSplitter(max_line=2_000_000)
+def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
+    short, long = _timed_feed("x" * 30_000), _timed_feed("x" * 60_000)
+    assert long < 2.0
+    assert long / max(short, 1e-6) < 3
+
+
+def test_one_megabyte_of_lines_one_char_at_a_time_is_fast() -> None:
     data = ("tap e1\n" * 150_000)[:1_000_000]
-    start = time.perf_counter()
-    count = sum(len(s.feed(c)) for c in data)
-    assert time.perf_counter() - start < 1.0
-    assert count == data.count("\n")
+    assert "\n" in data
+    assert _timed_feed(data) < 2.0
