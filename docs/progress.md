@@ -113,3 +113,6 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-16 — Proposed new feature (for the planner)
 - **Localised intent keywords**: F012's consequential-action stems (send/delete/spend/quit/credential) are English-only, so Latin-script labels in other languages ("Supprimer", "Senden", "Envoyer", "Eliminar", "Löschen") classify as navigate without confirmation. Proposal: per-language stem sets for at least fr, de, es, it, pt, nl, ja, zh, ru, chosen by the app's or system's UI language, plus a test corpus of real localized macOS button titles (Mail, Finder, Safari, Messages). Until then F017 confirms every tap on a pressable role when the UI language isn't English (note added to F017). Dependencies: F012, F017.
+
+## 2026-12-16 — F012 intent classification closed
+- Contract rev 1 → rev 2 → rev 3 (allowlist-first after evaluation FAIL + security BLOCKED); three evaluation rounds and three security rounds, ending PASS + CLEAR. Shared normaliser in `hc/core/match.py` with a look-alike table generated from Unicode confusables.txt 16.0.0 (`tools/gen_confusables.py`). Localisation gap tracked (proposal above, F017 note). 13 features passing.
