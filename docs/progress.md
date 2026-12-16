@@ -60,3 +60,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — CI and loop speed (human direction)
 - Local `make lint test` after every change is the gate; push after each completed feature; don't wait for CI. Full local suite budget < 2 min (now ~2 s warm).
 - CI rewritten: brain on ubuntu-24.04 every push (uv cache), Swift on macos-26 for PRs/nightly/manual (SwiftPM cache). Makefile split into lint-brain/lint-client and test-brain/test-client. Workflow **disabled** for the initial speedrun (`gh workflow enable ci` to restore). ADR 0002 and workflow.md step 5 updated.
+
+## 2026-12-16 — F002 per-type schemas + strict wire models (in evaluation)
+- Contract rev 1 → REVISE (12 items: trailing-newline patterns incl. F001 envelope, integer maxima, duplicate keys, handshake direction, decision_id for tickets, nullable pid, missing fields, undo range, stronger invalid checks, coverage, maxLength, F003 notes) → rev 2 AGREE.
+- Built `protocol/schema/{defs,message}.schema.json` + 20 message schemas, 50 valid / 40 invalid canonical fixtures, `brain/hc/wire/{common,session,observe,act,ui,codec}.py`, `tests/contract/test_messages.py`. F001 envelope patterns now end `(?!\n)$` with 2 new envelope fixtures.
+- Found: pydantic `Literal[1]` accepts `True` and `1.0` even in strict mode → version is a bounded strict int.
+- For the planner: F076 says "capability reported in hello_ok", but capabilities now travel in the client's `hello` (F002 handshake direction fix). plan.md § 3 table updated.
+- Self-mutation checks before evaluation: dropping the confirm countdown validator, the refused rule in the schema, the act agent-scope rule, or allowing newlines in `set` text each turn a test red.

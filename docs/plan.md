@@ -95,7 +95,7 @@ Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
 
 | Direction | Type | Purpose |
 |---|---|---|
-| B→C | `hello` / C→B `hello_ok` · `hello_err` | version, token, client capabilities, permission status |
+| C→B | `hello` / B→C `hello_ok` · `hello_err` | client: token, version, types, permissions, capabilities; brain: version, types, gate ticket key (both carry secrets: never logged) |
 | B→C | `observe` | target app, want `ax` and/or `frame`, budget ms, private-mode app |
 | C→B | `observation` | `gen`, app, window, `reach`, `capability`, elements[], optional frame, walk timings, `truncated` |
 | B→C | `act` | `action_id`, `ticket` (gate HMAC), `live` flag, op, args, target `fingerprint`, `gen` |

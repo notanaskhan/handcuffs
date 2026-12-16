@@ -1,0 +1,148 @@
+"""Action bodies: act, its result, and bring-forward (plan.md sections 3, 4.3, 5.1, 5.2)."""
+
+from typing import Annotated, Literal, Self, get_args
+
+from pydantic import Field, StringConstraints, model_validator
+
+from hc.wire.common import (
+    ActionId,
+    AppTarget,
+    AxError,
+    BundleId,
+    Combo,
+    Count,
+    DecisionId,
+    ElementRef,
+    FailureReason,
+    Fingerprint,
+    Hex64,
+    Label,
+    RefusalReason,
+    Wire,
+)
+
+TargetText = Annotated[str, StringConstraints(max_length=2000)]
+Utf16Offset = Annotated[int, Field(ge=0, le=2147483647)]
+
+
+class Press(Wire):
+    op: Literal["press"]
+
+
+class Insert(Wire):
+    op: Literal["insert"]
+    text: TargetText
+    at: Literal["end", "start", "selection"]
+
+
+class ReplaceRange(Wire):
+    """Replace `length` UTF-16 units at `location` (undo restores old text this way, plan 4.5)."""
+
+    op: Literal["replace_range"]
+    text: TargetText
+    location: Utf16Offset
+    length: Utf16Offset
+
+
+class SetText(Wire):
+    """Whole-value set: plain single-line fields only."""
+
+    op: Literal["set"]
+    text: Annotated[str, StringConstraints(max_length=2000, pattern=r"^[^\n]*$")]
+
+
+class Keys(Wire):
+    op: Literal["keys"]
+    combo: Combo
+
+
+class Scroll(Wire):
+    op: Literal["scroll"]
+    direction: Literal["up", "down", "left", "right"]
+    amount: Annotated[int, Field(ge=1, le=50)]
+
+
+class Pick(Wire):
+    op: Literal["pick"]
+    item: Label
+
+
+class Launch(Wire):
+    op: Literal["launch"]
+    bundle_id: BundleId
+
+
+Args = Annotated[
+    Press | Insert | ReplaceRange | SetText | Keys | Scroll | Pick | Launch, Field(discriminator="op")
+]
+TARGETED_OPS = frozenset({"press", "insert", "replace_range", "set", "pick"})
+
+
+class Target(Wire):
+    ref: ElementRef
+    fingerprint: Fingerprint
+
+
+class ActBody(Wire):
+    action_id: ActionId
+    decision_id: DecisionId
+    ticket: Hex64
+    live: bool
+    app: AppTarget
+    gen: Count
+    target: Target | None
+    args: Args
+
+    @model_validator(mode="after")
+    def _target_rules(self) -> Self:
+        if self.args.op != "launch" and self.app.pid is None:
+            raise ValueError("pid is required unless launching")
+        if self.args.op in TARGETED_OPS and self.target is None:
+            raise ValueError(f"op {self.args.op} needs a target")
+        return self
+
+
+class ActResultBody(Wire):
+    action_id: ActionId
+    status: Literal["verified", "failed", "unverifiable", "refused"]
+    reason: RefusalReason | FailureReason | None
+    ax_error: AxError | None
+    readback: Label | None
+    act_us: Count | None
+    verify_us: Count | None
+
+    @model_validator(mode="after")
+    def _status_rules(self) -> Self:
+        if self.status in ("verified", "unverifiable") and self.reason is not None:
+            raise ValueError(f"{self.status} carries no reason")
+        if self.status == "refused":
+            if self.reason not in get_args(RefusalReason):
+                raise ValueError("refused needs a refusal reason")
+            if self.act_us is not None or self.verify_us is not None:
+                raise ValueError("refused actions have no timings")
+        if self.status == "failed" and self.reason not in get_args(FailureReason):
+            raise ValueError("failed needs a failure reason")
+        return self
+
+
+class BringForwardBody(Wire):
+    action_id: ActionId
+    decision_id: DecisionId
+    ticket: Hex64
+    app: AppTarget
+    wait_ms: Annotated[int, Field(ge=1, le=2000)]
+
+
+class BringForwardDoneBody(Wire):
+    action_id: ActionId
+    status: Literal["ok", "timeout", "refused", "failed"]
+    reason: RefusalReason | None
+    home_bundle_id: BundleId | None
+    reach_us: Count | None
+    return_us: Count | None
+
+    @model_validator(mode="after")
+    def _reason_only_when_refused(self) -> Self:
+        if (self.status == "refused") != (self.reason is not None):
+            raise ValueError("reason is required when refused and only then")
+        return self

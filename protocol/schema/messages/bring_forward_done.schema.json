@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/bring_forward_done.schema.json",
+  "title": "handcuffs protocol v1 bring_forward_done message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "bring_forward_done"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/bring_forward_done"
+        },
+        "agent": {
+          "not": {
+            "const": "agt_session"
+          }
+        }
+      }
+    }
+  ]
+}

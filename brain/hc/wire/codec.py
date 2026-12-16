@@ -1,0 +1,193 @@
+"""Wire codec: one strict model per message type, parse with duplicate-key rejection, canonical dump."""
+
+import json
+from typing import Annotated, Any, ClassVar, Literal, Self
+
+from pydantic import Field, TypeAdapter, model_validator
+
+from hc.wire.act import ActBody, ActResultBody, BringForwardBody, BringForwardDoneBody
+from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
+from hc.wire.observe import ObservationBody, ObserveBody
+from hc.wire.session import (
+    ArmBody,
+    DisarmBody,
+    HeartbeatBody,
+    HelloBody,
+    HelloErrBody,
+    HelloOkBody,
+    StopBody,
+    StoppedBody,
+    TranscriptBody,
+)
+from hc.wire.ui import ConfirmReplyBody, ConfirmShowBody, FocusChangedBody, OverlayBody, UserActivityBody
+
+Scope = Literal["agent", "session", "any"]
+
+
+class Envelope(Wire):
+    """Fields every message carries (protocol/schema/envelope.schema.json)."""
+
+    scope: ClassVar[Scope] = "any"
+
+    v: ProtocolMajor
+    id: MessageId
+    agent: AgentId
+    ts_ns: Count
+
+    @model_validator(mode="after")
+    def _agent_scope(self) -> Self:
+        if self.scope == "agent" and self.agent == SESSION_AGENT:
+            raise ValueError(f"{SESSION_AGENT} may not send agent-scoped messages")
+        if self.scope == "session" and self.agent != SESSION_AGENT:
+            raise ValueError(f"session-level messages must use {SESSION_AGENT}")
+        return self
+
+
+class Hello(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["hello"]
+    body: HelloBody
+
+
+class HelloOk(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["hello_ok"]
+    body: HelloOkBody
+
+
+class HelloErr(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["hello_err"]
+    body: HelloErrBody
+
+
+class Observe(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["observe"]
+    body: ObserveBody
+
+
+class Observation(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["observation"]
+    body: ObservationBody
+
+
+class Act(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["act"]
+    body: ActBody
+
+
+class ActResult(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["act_result"]
+    body: ActResultBody
+
+
+class BringForward(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["bring_forward"]
+    body: BringForwardBody
+
+
+class BringForwardDone(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["bring_forward_done"]
+    body: BringForwardDoneBody
+
+
+class Arm(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["arm"]
+    body: ArmBody
+
+
+class Disarm(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["disarm"]
+    body: DisarmBody
+
+
+class Stop(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["stop"]
+    body: StopBody
+
+
+class Stopped(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["stopped"]
+    body: StoppedBody
+
+
+class FocusChanged(Envelope):
+    type: Literal["focus_changed"]
+    body: FocusChangedBody
+
+
+class UserActivity(Envelope):
+    type: Literal["user_activity"]
+    body: UserActivityBody
+
+
+class Overlay(Envelope):
+    type: Literal["overlay"]
+    body: OverlayBody
+
+
+class ConfirmShow(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["confirm_show"]
+    body: ConfirmShowBody
+
+
+class ConfirmReply(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["confirm_reply"]
+    body: ConfirmReplyBody
+
+
+class Transcript(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["transcript"]
+    body: TranscriptBody
+
+
+class Heartbeat(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["heartbeat"]
+    body: HeartbeatBody
+
+
+Message = Annotated[
+    Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
+    | Arm | Disarm | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow | ConfirmReply
+    | Transcript | Heartbeat,
+    Field(discriminator="type"),
+]  # fmt: skip
+_ADAPTER: TypeAdapter[Message] = TypeAdapter(Message)
+
+
+class DuplicateKeyError(ValueError):
+    pass
+
+
+def _reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    seen: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in seen:
+            raise DuplicateKeyError(f"duplicate JSON key {key!r}")
+        seen[key] = value
+    return seen
+
+
+def parse(text: str | bytes) -> Message:
+    """Parse one wire message. Raises DuplicateKeyError, json.JSONDecodeError or pydantic.ValidationError."""
+    return _ADAPTER.validate_python(json.loads(text, object_pairs_hook=_reject_duplicates), strict=True)
+
+
+def dump(message: Message) -> str:
+    """Canonical JSON (docs/sprints/F001.md): sorted keys, no spaces, UTF-8, trailing newline."""
+    obj = _ADAPTER.dump_python(message, mode="json")
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"

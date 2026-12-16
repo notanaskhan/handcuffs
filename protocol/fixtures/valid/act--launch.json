@@ -1,0 +1,1 @@
+{"agent":"agt_fixture","body":{"action_id":"act_1","app":{"bundle_id":"com.apple.Safari","pid":null},"args":{"bundle_id":"com.apple.Safari","op":"launch"},"decision_id":"dec_1","gen":41,"live":true,"target":null,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},"id":"msg_0026actx","ts_ns":402077651757526,"type":"act","v":1}

@@ -1,0 +1,1 @@
+{"agent":"agt_fixture","body":{"action_id":"act_3","agent_name":"Agent","app_name":"Mail","confirm_id":"cnf_1","countdown_ms":null,"target_label":"Send","text":"See you at 6","tier":"must","timeout_ms":30000},"id":"msg_0035confirmshow","ts_ns":402077651757535,"type":"confirm_show","v":1}

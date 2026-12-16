@@ -36,6 +36,8 @@ EXPECTED_ERRORS: dict[str, set[tuple[str, str]]] = {
     "envelope-agent-no-prefix.json": {("pattern", "agent")},
     "envelope-agent-illegal-chars.json": {("pattern", "agent")},
     "envelope-empty-object.json": {("required", "")},
+    "envelope-id-trailing-newline.json": {("pattern", "id")},
+    "envelope-agent-trailing-newline.json": {("pattern", "agent")},
 }
 
 
@@ -117,7 +119,7 @@ def test_type_enum_matches_plan_message_table() -> None:
 
 def test_fixture_counts_guard_against_empty_parametrisation() -> None:
     assert len(fixtures(ENVELOPE_VALID)) >= 4
-    assert len(fixtures(ENVELOPE_INVALID)) == len(EXPECTED_ERRORS) == 19
+    assert len(fixtures(ENVELOPE_INVALID)) == len(EXPECTED_ERRORS) == 21
 
 
 @pytest.mark.parametrize("path", fixtures(ENVELOPE_VALID, TYPED_VALID), ids=lambda p: p.name)

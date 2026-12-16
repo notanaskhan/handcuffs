@@ -13,9 +13,9 @@
       "const": 1
     },
     "id": {
-      "description": "Unique message id.",
+      "description": "Unique message id. Patterns end with (?!\\n)$ because Python re lets $ match before a trailing newline.",
       "type": "string",
-      "pattern": "^msg_[A-Za-z0-9_-]{8,64}$"
+      "pattern": "^msg_[A-Za-z0-9_-]{8,64}(?!\\n)$"
     },
     "type": {
       "description": "Message type. Closed set: a new type needs the hello capability exchange or a major bump (protocol/CHANGELOG.md).",
@@ -37,7 +37,7 @@
     "agent": {
       "description": "Agent id. Session-level messages (hello, heartbeat, arm, stop...) use the reserved id agt_session; action-bearing types may not (F002).",
       "type": "string",
-      "pattern": "^agt_[A-Za-z0-9_-]{1,64}$"
+      "pattern": "^agt_[A-Za-z0-9_-]{1,64}(?!\\n)$"
     },
     "ts_ns": {
       "description": "Sender's timestamp: nanoseconds of mach_absolute_time uptime (stops during sleep). Python time.monotonic_ns(), Swift DispatchTime.now().uptimeNanoseconds. Max is Int64 so Swift never overflows.",

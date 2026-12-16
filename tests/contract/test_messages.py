@@ -1,0 +1,256 @@
+"""F002: per-type message schemas, golden fixtures and strict pydantic wire models (docs/sprints/F002.md)."""
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from jsonschema import Draft202012Validator, ValidationError
+from pydantic import ValidationError as ModelError
+from referencing import Registry, Resource
+
+from hc.wire import codec
+
+ROOT = Path(__file__).parents[2]
+SCHEMA = ROOT / "protocol/schema"
+VALID = ROOT / "protocol/fixtures/valid"
+INVALID = ROOT / "protocol/fixtures/invalid"
+ENVELOPE_INVALID = ROOT / "protocol/fixtures/envelope/invalid"
+BASE = "https://handcuffs.local/protocol/v1/"
+
+# Each invalid fixture: a (jsonschema keyword, JSON path) that must be among the schema errors, and the
+# pydantic error location (without the leading message-type tag) that must be among the model errors.
+# () = envelope-level rule (agent scope); ("body",) = cross-field rule on the body.
+EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
+    "act--missing-ticket": (("required", "body"), ("body", "ticket")),
+    "act--agt-session": (("not", "agent"), ()),
+    "act--ticket-trailing-newline": (("pattern", "body/ticket"), ("body", "ticket")),
+    "act--unknown-op": (("oneOf", "body/args"), ("body", "args")),
+    "act--press-null-target": (("type", "body/target"), ("body",)),
+    "act--press-null-pid": (("type", "body/app/pid"), ("body",)),
+    "act--set-with-newline": (("pattern", "body/args/text"), ("body", "args", "set", "text")),
+    "act_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "act_result--refused-with-timing": (("type", "body/act_us"), ("body",)),
+    "act_result--verified-with-reason": (("type", "body/reason"), ("body",)),
+    "act_result--failed-refusal-reason": (("enum", "body/reason"), ("body",)),
+    "act_result--readback-too-long": (("maxLength", "body/readback"), ("body", "readback")),
+    "bring_forward--agt-session": (("not", "agent"), ()),
+    "bring_forward_done--ok-with-reason": (("type", "body/reason"), ("body",)),
+    "hello--not-session": (("const", "agent"), ()),
+    "hello--duplicate-types": (("uniqueItems", "body/types"), ("body", "types")),
+    "hello_ok--short-key": (("pattern", "body/ticket_key"), ("body", "ticket_key")),
+    "hello_err--unknown-code": (("enum", "body/code"), ("body", "code")),
+    "heartbeat--bool-seq": (("type", "body/seq"), ("body", "seq")),
+    "heartbeat--seq-over-int64": (("maximum", "body/seq"), ("body", "seq")),
+    "arm--non-empty-body": (("additionalProperties", "body"), ("body", "extra")),
+    "disarm--missing-reason": (("required", "body"), ("body", "reason")),
+    "stop--not-session": (("const", "agent"), ()),
+    "stopped--negative": (("minimum", "body/cancelled"), ("body", "cancelled")),
+    "transcript--float-confidence": (("type", "body/confidence_pct"), ("body", "confidence_pct")),
+    "transcript--agent-scoped": (("const", "agent"), ()),
+    "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
+    "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
+    "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
+    "observation--secure-with-value": (("type", "body/elements/2/value"), ("body", "elements", 2)),
+    "observation--elements-when-off-space": (("maxItems", "body/elements"), ("body",)),
+    "observation--not-running-with-pid": (("type", "body/app/pid"), ("body",)),
+    "observation--duplicate-flags": (
+        ("uniqueItems", "body/elements/0/flags"),
+        ("body", "elements", 0, "flags"),
+    ),
+    "confirm_show--heads-up-no-countdown": (("type", "body/countdown_ms"), ("body",)),
+    "confirm_show--must-with-countdown": (("type", "body/countdown_ms"), ("body",)),
+    "confirm_reply--timeout-answer": (("enum", "body/answer"), ("body", "answer")),
+    "focus_changed--null-to": (("type", "body/to_bundle_id"), ("body", "to_bundle_id")),
+    "user_activity--unknown-kind": (("enum", "body/kind"), ("body", "kind")),
+    "overlay--bad-colour": (("pattern", "body/colour"), ("body", "colour")),
+    "overlay--nested-extra": (("additionalProperties", "body/cursor"), ("body", "cursor", "z")),
+}
+
+# Coverage: values every valid fixture set must exercise, read from the schema itself.
+COVERAGE = {
+    ("act", "args", "op"): ("args", None),
+    ("act_result", "status"): ("act_result", "status"),
+    ("observation", "reach"): ("observation", "reach"),
+    ("observation", "capability"): ("observation", "capability"),
+    ("confirm_show", "tier"): ("confirm_show", "tier"),
+    ("confirm_reply", "answer"): ("confirm_reply", "answer"),
+    ("stop", "source"): ("stop", "source"),
+}
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def registry() -> Registry:
+    resources = [
+        (BASE + p.relative_to(SCHEMA).as_posix(), Resource.from_contents(load(p)))
+        for p in SCHEMA.rglob("*.json")
+    ]
+    return Registry().with_resources(resources)
+
+
+def validator(type_name: str) -> Draft202012Validator:
+    return Draft202012Validator(load(SCHEMA / f"messages/{type_name}.schema.json"), registry=registry())
+
+
+def defs() -> dict[str, Any]:
+    result: dict[str, Any] = load(SCHEMA / "defs.schema.json")["$defs"]
+    return result
+
+
+def type_of(path: Path) -> str:
+    """Schema is chosen by the filename prefix, not the fixture's own `type` field."""
+    return path.stem.split("--")[0]
+
+
+def flat(errors: Any) -> list[ValidationError]:
+    out: list[ValidationError] = []
+    for e in errors:
+        out.append(e)
+        out.extend(flat(e.context))
+    return out
+
+
+def schema_errors(path: Path) -> set[tuple[str, str]]:
+    found = flat(validator(type_of(path)).iter_errors(load(path)))
+    return {(str(e.validator), "/".join(str(p) for p in e.absolute_path)) for e in found}
+
+
+def model_error_locs(text: str) -> list[tuple[str | int, ...]]:
+    with pytest.raises(ModelError) as info:
+        codec.parse(text)
+    return [tuple(e["loc"][1:]) for e in info.value.errors()]
+
+
+def types() -> list[str]:
+    enum: list[str] = load(SCHEMA / "envelope.schema.json")["properties"]["type"]["enum"]
+    return enum
+
+
+def valid() -> list[Path]:
+    return sorted(VALID.glob("*.json"))
+
+
+def invalid() -> list[Path]:
+    return sorted(INVALID.glob("*.json"))
+
+
+@pytest.mark.parametrize("type_name", types())
+def test_every_type_has_schema_and_fixtures(type_name: str) -> None:
+    assert (SCHEMA / f"messages/{type_name}.schema.json").is_file()
+    assert any(type_of(p) == type_name for p in valid()), f"no valid fixture for {type_name}"
+    assert any(type_of(p) == type_name for p in invalid()), f"no invalid fixture for {type_name}"
+
+
+def test_all_schemas_are_valid_2020_12() -> None:
+    for path in SCHEMA.rglob("*.json"):
+        Draft202012Validator.check_schema(load(path))
+
+
+def test_count_guards() -> None:
+    assert len(valid()) >= 30
+    assert len(invalid()) >= 25
+
+
+@pytest.mark.parametrize("path", valid(), ids=lambda p: p.stem)
+def test_valid_fixture_passes_schema_and_round_trips(path: Path) -> None:
+    assert schema_errors(path) == set()
+    assert load(path)["type"] == type_of(path)
+    text = path.read_text(encoding="utf-8")
+    assert codec.dump(codec.parse(text)) == text
+
+
+@pytest.mark.parametrize("path", valid() + invalid(), ids=lambda p: p.stem)
+def test_any_message_schema_agrees(path: Path) -> None:
+    any_message = Draft202012Validator(load(SCHEMA / "message.schema.json"), registry=registry())
+    assert any_message.is_valid(load(path)) == (path.parent == VALID)
+
+
+@pytest.mark.parametrize("path", invalid(), ids=lambda p: p.stem)
+def test_invalid_fixture_rejected_by_both_for_its_reason(path: Path) -> None:
+    assert path.stem in EXPECTED, f"add {path.stem} to EXPECTED with its reason"
+    keyword_path, loc = EXPECTED[path.stem]
+    assert keyword_path in schema_errors(path)
+    assert loc in model_error_locs(path.read_text(encoding="utf-8"))
+
+
+def test_every_expectation_has_a_fixture() -> None:
+    assert set(EXPECTED) == {p.stem for p in invalid()}
+
+
+@pytest.mark.parametrize("path", sorted(ENVELOPE_INVALID.glob("*.json")), ids=lambda p: p.stem)
+def test_envelope_invalid_fixtures_rejected_by_models(path: Path) -> None:
+    with pytest.raises(ModelError):
+        codec.parse(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("key", sorted(COVERAGE), ids=lambda k: ".".join(k))
+def test_valid_fixtures_cover_every_enum_value(key: tuple[str, ...]) -> None:
+    type_name, *field = key
+    def_name, prop = COVERAGE[key]
+    if def_name == "args":
+        expected = {variant["properties"]["op"]["const"] for variant in defs()["args"]["oneOf"]}
+    else:
+        expected = set(defs()[def_name]["properties"][prop]["enum"])
+    seen = set()
+    for path in valid():
+        if type_of(path) == type_name:
+            value: Any = load(path)["body"]
+            for name in field:
+                value = value[name]
+            seen.add(value)
+    assert seen == expected
+
+
+def test_act_without_ticket_is_invalid() -> None:
+    assert ("required", "body") in schema_errors(INVALID / "act--missing-ticket.json")
+    assert ("body", "ticket") in model_error_locs((INVALID / "act--missing-ticket.json").read_text())
+
+
+def test_parse_rejects_duplicate_keys() -> None:
+    text = (
+        (VALID / "heartbeat--client.json").read_text().replace('{"agent"', '{"id":"msg_zzzzzzzz","agent"', 1)
+    )
+    with pytest.raises(codec.DuplicateKeyError):
+        codec.parse(text)
+
+
+@pytest.mark.parametrize("bad", [True, "5", 5.0])
+def test_strict_mode_rejects_coercible_values_for_ints(bad: Any) -> None:
+    msg = load(VALID / "heartbeat--client.json")
+    msg["body"]["seq"] = bad
+    with pytest.raises(ModelError):
+        codec.parse(json.dumps(msg))
+
+
+def test_valid_insert_text_survives_escaping() -> None:
+    text = (VALID / "act--insert-special-chars.json").read_text(encoding="utf-8")
+    message = codec.parse(text)
+    assert isinstance(message, codec.Act)
+    assert message.body.args.op == "insert"
+    assert message.body.args.text == 'line one\nsaid "hi" \\ a/b café 🙂'
+
+
+def test_all_keys_are_lowercase_snake_case() -> None:
+    pattern = re.compile(r"^[a-z][a-z0-9_]*$")
+
+    def keys(obj: Any) -> set[str]:
+        if isinstance(obj, dict):
+            return set(obj) | {k for v in obj.values() for k in keys(v)}
+        if isinstance(obj, list):
+            return {k for v in obj for k in keys(v)}
+        return set()
+
+    for path in valid():
+        assert all(pattern.match(k) for k in keys(load(path))), path.name
+
+
+@pytest.mark.parametrize("value", ["msg_abcdefgh\n", "agt_session\n"])
+def test_trailing_newline_rejected_by_models_too(value: str) -> None:
+    msg = load(VALID / "heartbeat--client.json")
+    msg["id" if value.startswith("msg_") else "agent"] = value
+    with pytest.raises(ModelError):
+        codec.parse(json.dumps(msg))

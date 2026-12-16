@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/message.schema.json",
+  "title": "Any handcuffs protocol v1 message",
+  "oneOf": [
+    {
+      "$ref": "messages/hello.schema.json"
+    },
+    {
+      "$ref": "messages/hello_ok.schema.json"
+    },
+    {
+      "$ref": "messages/hello_err.schema.json"
+    },
+    {
+      "$ref": "messages/observe.schema.json"
+    },
+    {
+      "$ref": "messages/observation.schema.json"
+    },
+    {
+      "$ref": "messages/act.schema.json"
+    },
+    {
+      "$ref": "messages/act_result.schema.json"
+    },
+    {
+      "$ref": "messages/bring_forward.schema.json"
+    },
+    {
+      "$ref": "messages/bring_forward_done.schema.json"
+    },
+    {
+      "$ref": "messages/arm.schema.json"
+    },
+    {
+      "$ref": "messages/disarm.schema.json"
+    },
+    {
+      "$ref": "messages/stop.schema.json"
+    },
+    {
+      "$ref": "messages/stopped.schema.json"
+    },
+    {
+      "$ref": "messages/focus_changed.schema.json"
+    },
+    {
+      "$ref": "messages/user_activity.schema.json"
+    },
+    {
+      "$ref": "messages/overlay.schema.json"
+    },
+    {
+      "$ref": "messages/confirm_show.schema.json"
+    },
+    {
+      "$ref": "messages/confirm_reply.schema.json"
+    },
+    {
+      "$ref": "messages/transcript.schema.json"
+    },
+    {
+      "$ref": "messages/heartbeat.schema.json"
+    }
+  ]
+}
