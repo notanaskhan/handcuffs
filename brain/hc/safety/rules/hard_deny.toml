@@ -1,0 +1,50 @@
+# Hard-deny rules v1 (spec S-3): never allowed, not even with the user's confirmation.
+# Loaded once at start by hc.safety.hard_deny and never written. Bundle ids compare case-insensitively.
+version = 1
+
+[secure_field]
+id = "deny.secure_field"
+# The only keys allowed while focus is on a secure field (or unknown): none of them edits text.
+safe_keys = ["tab", "shift+tab", "escape", "up", "down", "left", "right"]
+
+[self]
+id = "deny.self"
+# Our own apps; matched on a dot boundary. Placeholder until the product bundle id is fixed (Phase 4).
+prefixes = ["dev.handcuffs"]
+
+[system_security]
+id = "deny.system_security"
+# Read from this Mac's Info.plists (macOS 27.2.1). All of System Settings: pane titles are localised and
+# spoofable, so v1 doesn't try to tell panes apart. Ids also match anything nested under them on a dot
+# boundary (com.apple.systempreferences.<extension>).
+bundles = [
+  "com.apple.systempreferences",
+  "com.apple.Passwords",
+  "com.apple.keychainaccess",
+  "com.apple.SecurityAgent",
+  "com.apple.LocalAuthentication.UIAgent",
+  "com.apple.tcc.AuthorizationPromptService",
+  "com.apple.EscrowSecurityAlert",
+  "com.apple.security.Keychain-Circle-Notification",
+  "com.apple.coreservices.uiagent",
+  "com.apple.NetAuthAgent",
+  "com.apple.DirectoryUtility",
+  "com.apple.loginwindow",
+  "com.apple.UserNotificationCenter",
+  "com.apple.CoreLocationAgent",
+  "com.apple.CertificateAssistant",
+  "com.apple.AccessibilityUIServer",
+  "com.apple.UniversalAccessControl",
+  "com.apple.AppSSOAgent",
+  "com.apple.authkit.AuthKitHeadlessUIHelper",
+  "com.apple.ManagedClient",
+  "com.apple.mcx.ProfileHelper",
+  "com.apple.devicemanagementclient.alertagent",
+  "com.apple.wifi.WiFiAgent",
+  "com.apple.BluetoothUIServer",
+  "com.apple.SetupAssistant",
+  "com.apple.SoftwareUpdate",
+]
+
+[not_allowed]
+id = "deny.not_allowed"

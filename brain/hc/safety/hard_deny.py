@@ -1,0 +1,192 @@
+"""Hard-deny stage (spec S-3, F018): never allowed, not even with the user's confirmation.
+
+Rules are data (`safety/rules/hard_deny.toml`), validated strictly and loaded once into frozen objects;
+nothing writes them. First match wins, in this order: secure field, our own app, system security apps,
+apps outside the agent's allowed list. Bundle ids compare casefolded. Anything that can't be told
+(resolver errors, malformed data, unparseable keys, an ambiguous launch name) is denied.
+"""
+
+import functools
+import importlib.resources
+import re
+import tomllib
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from hc.core.action import Action, Verb
+from hc.safety.gate import GateContext, Outcome, StageResult
+from hc.safety.intent import is_secure, lookup, normalise_combo
+
+SECURE, SELF, SYSTEM, NOT_ALLOWED = (
+    "deny.secure_field",
+    "deny.self",
+    "deny.system_security",
+    "deny.not_allowed",
+)
+_TABLES = {"secure_field": SECURE, "self": SELF, "system_security": SYSTEM, "not_allowed": NOT_ALLOWED}
+_KEYS = {
+    "secure_field": {"id", "safe_keys"},
+    "self": {"id", "prefixes"},
+    "system_security": {"id", "bundles"},
+    "not_allowed": {"id"},
+}
+_BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+# Verbs that never touch an app. Everything else, including any verb added later, gets every rule.
+EXEMPT = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT})
+APP_TOUCHING = frozenset(Verb) - EXEMPT
+# The only keys hard-deny may ever let through on a secure or unknown focus; the rules file may list fewer,
+# never more (an edit adding a typing key is refused at load).
+NON_EDITING = frozenset(
+    k
+    for k in (normalise_combo(c) for c in ("tab", "shift+tab", "escape", "up", "down", "left", "right"))
+    if k
+)
+_TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
+
+
+class RulesError(ValueError):
+    """The rules file is missing a rule, has unknown keys or bad values. Raised at start, never later."""
+
+
+@dataclass(frozen=True, slots=True)
+class HardDenyRules:
+    safe_keys: frozenset[frozenset[str]]
+    self_prefixes: tuple[str, ...]
+    system_bundles: frozenset[str]
+
+
+def _strings(table: dict[str, Any], key: str, where: str) -> list[str]:
+    values = table[key]
+    if not isinstance(values, list) or not values or not all(isinstance(v, str) and v for v in values):
+        raise RulesError(f"{where}.{key} must be a non-empty list of strings")
+    return values
+
+
+def _bundles(values: list[str], where: str) -> list[str]:
+    if not all(_BUNDLE.fullmatch(v) for v in values):
+        raise RulesError(f"{where} holds something that is not a bundle id")
+    return [v.casefold() for v in values]
+
+
+def parse_rules(text: str) -> HardDenyRules:
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise RulesError("rules file is not valid TOML") from None
+    if set(data) != {"version", *_TABLES} or type(data["version"]) is not int or data["version"] != 1:
+        raise RulesError("rules file must have version = 1 and exactly the v1 rule tables")
+    for name, rule_id in _TABLES.items():
+        table = data[name]
+        if not isinstance(table, dict) or set(table) != _KEYS[name] or table["id"] != rule_id:
+            raise RulesError(f"[{name}] must have exactly {sorted(_KEYS[name])} and id = {rule_id!r}")
+    safe = [normalise_combo(k) for k in _strings(data["secure_field"], "safe_keys", "secure_field")]
+    if any(k is None for k in safe):
+        raise RulesError("secure_field.safe_keys holds a key combo that doesn't parse")
+    if not set(k for k in safe if k is not None) <= NON_EDITING:
+        raise RulesError("secure_field.safe_keys may only list non-editing keys (tab, escape, arrows)")
+    return HardDenyRules(
+        safe_keys=frozenset(k for k in safe if k is not None),
+        self_prefixes=tuple(_bundles(_strings(data["self"], "prefixes", "self"), "self.prefixes")),
+        system_bundles=frozenset(
+            _bundles(_strings(data["system_security"], "bundles", "system_security"), "system_security")
+        ),
+    )
+
+
+def load_rules(path: Path) -> HardDenyRules:
+    """Test hook: parse a rules file at an explicit path."""
+    return parse_rules(Path(path).read_text(encoding="utf-8"))
+
+
+def _read_default() -> str:
+    return importlib.resources.files("hc.safety.rules").joinpath("hard_deny.toml").read_text(encoding="utf-8")
+
+
+@functools.cache
+def default_rules() -> HardDenyRules:
+    """The shipped rules, read once per process."""
+    return parse_rules(_read_default())
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+class HardDenyStage:
+    name = "hard_deny"
+
+    def __init__(self, rules: HardDenyRules) -> None:
+        if type(rules) is not HardDenyRules:
+            raise TypeError("HardDenyStage needs HardDenyRules")
+        self._rules = rules
+
+    def __call__(self, action: Action, ctx: GateContext) -> StageResult:
+        if action.verb in EXEMPT:
+            return StageResult(Outcome.ALLOW)
+        why = self._secure(action, ctx)
+        if why is not None:
+            return StageResult(Outcome.DENY, (SECURE,), (why,))
+        apps = [action.app.bundle_id.casefold()]
+        launched: str | None = None
+        if action.verb is Verb.LAUNCH:
+            launched, why = self._launch_target(action, ctx)
+            if launched is not None:
+                apps.append(launched)
+        if any(self._is_self(app, ctx) for app in apps):
+            return StageResult(Outcome.DENY, (SELF,), ("own-app",))
+        if any(_under(app, self._rules.system_bundles) for app in apps):
+            return StageResult(Outcome.DENY, (SYSTEM,), ("system-security-app",))
+        allowed = {a.bundle_id.casefold() for a in ctx.allowed_apps}
+        if apps[0] not in allowed:
+            return StageResult(Outcome.DENY, (NOT_ALLOWED,), ("app-not-allowed",))
+        if action.verb is Verb.LAUNCH and launched is None:
+            return StageResult(Outcome.DENY, (NOT_ALLOWED,), (why or "launch-not-allowed",))
+        return StageResult(Outcome.ALLOW)
+
+    def _secure(self, action: Action, ctx: GateContext) -> str | None:
+        if action.verb in _TARGETED:
+            target, ok = lookup(ctx.resolver, "resolve", action.target) if action.target else (None, False)
+            if not ok or target is None:
+                return "secure-unknown"
+            return "secure-target" if is_secure(target) else None
+        if action.verb is Verb.KEYS:
+            focused, ok = lookup(ctx.resolver, "focused")
+            if ok and focused is not None and not is_secure(focused):
+                return None  # a focused element we know isn't secure; no reported focus counts as unknown
+            combo = action.args.get("combo")
+            keys = normalise_combo(combo) if isinstance(combo, str) else None
+            if keys is not None and keys in self._rules.safe_keys:
+                return None
+            return "secure-target" if ok and focused is not None else "secure-unknown"
+        return None
+
+    def _is_self(self, bundle: str, ctx: GateContext) -> bool:
+        if bundle in {b.casefold() for b in ctx.self_bundle_ids}:
+            return True
+        return _under(bundle, self._rules.self_prefixes)
+
+    def _launch_target(self, action: Action, ctx: GateContext) -> tuple[str | None, str | None]:
+        return launch_target(action, ctx)
+
+
+def _under(bundle: str, ids: tuple[str, ...] | frozenset[str]) -> bool:
+    """bundle is one of ids, or nested under one on a dot boundary (com.apple.systempreferences.x)."""
+    return any(bundle == i or bundle.startswith(i + ".") for i in ids)
+
+
+def launch_target(action: Action, ctx: GateContext) -> tuple[str | None, str | None]:
+    """(bundle id of the one allowed app a `launch` name means, or None and why).
+
+    The dispatcher must launch exactly this bundle id (and refuse if it differs), never re-resolve the name:
+    the gate checked this id, and display names are untrusted.
+    """
+    name = action.args.get("app")
+    if not isinstance(name, str) or not name.strip():
+        return None, "launch-not-allowed"
+    wanted = _fold(name.strip())
+    hits = {a.bundle_id.casefold() for a in ctx.allowed_apps if wanted in (_fold(a.name), _fold(a.bundle_id))}
+    if len(hits) > 1:
+        return None, "launch-ambiguous"
+    return (hits.pop(), None) if hits else (None, "launch-not-allowed")

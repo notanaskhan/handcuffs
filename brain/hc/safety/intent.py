@@ -129,6 +129,16 @@ def _secure(t: TargetInfo) -> bool:
     return bool(t.secure) or t.role in SECURE_ROLES
 
 
+def is_secure(t: TargetInfo) -> bool:
+    """The one secureness test (secure flag or secure role), shared with hard-deny (F018)."""
+    return _secure(t)
+
+
+def lookup(resolver: Any, method: str, *args: object) -> tuple[TargetInfo | None, bool]:
+    """Public form of the resolver call: (target, ok); errors and malformed data are (None, False)."""
+    return _ask(resolver, method, *args)
+
+
 def _words(t: TargetInfo, *, with_value: bool, extra: str = "") -> tuple[str, bool]:
     """(normalised text, oversized). Each field is capped before normalising."""
     parts = [t.label, t.near, t.role, extra] + ([t.value] if with_value else [])

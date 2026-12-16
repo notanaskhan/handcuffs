@@ -63,6 +63,8 @@ class GateContext:
     resolver: Any
     mode: Mode = Mode.REHEARSAL
     ui_language: str | None = None
+    allowed_apps: tuple[AppRef, ...] = ()  # empty: no app may be touched (fail closed); F030 --app fills it
+    self_bundle_ids: frozenset[str] = frozenset()  # our client's bundle id, the CLI's host terminal/editor
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -71,6 +73,12 @@ class GateContext:
             raise TypeError("GateContext.resolver must have resolve()")
         if self.ui_language is not None and not isinstance(self.ui_language, str):
             raise TypeError("GateContext.ui_language must be a str or None")
+        if type(self.allowed_apps) is not tuple or not all(type(a) is AppRef for a in self.allowed_apps):
+            raise TypeError("GateContext.allowed_apps must be a tuple of AppRef")
+        if type(self.self_bundle_ids) is not frozenset:
+            raise TypeError("GateContext.self_bundle_ids must be a frozenset of bundle ids")
+        for bundle in self.self_bundle_ids:
+            AppRef(bundle_id=bundle, pid=None, name="self")  # same bundle-id validation as everywhere else
 
 
 @dataclass(frozen=True, slots=True)

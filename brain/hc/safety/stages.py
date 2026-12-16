@@ -46,7 +46,10 @@ class AlwaysConfirmStage:
 
 
 def default_stages() -> list[Any]:
-    return [AlwaysConfirmStage()]
+    """Spec S-2 order: hard-deny first. The rules are read once per process (shared object)."""
+    from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
+
+    return [HardDenyStage(default_rules()), AlwaysConfirmStage()]
 
 
 __all__ = ["AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]
