@@ -275,3 +275,22 @@ def test_body_is_json_with_sorted_keys(tmp_path: Path, monkeypatch: Any) -> None
     asyncio.run(collect(env.provider(server).stream(request())))
     content = server.requests[0].content
     assert list(json.loads(content)) == ["contents", "generationConfig", "systemInstruction"]
+
+
+@pytest.mark.parametrize("thought", [1, 0, "true", "false", [], {}, 1.0])
+def test_non_bool_thought_is_a_shape_error(tmp_path: Path, monkeypatch: Any, thought: object) -> None:
+    env = env_for(tmp_path, monkeypatch)
+    piece = gemini_candidate([{"text": "maybe hidden", "thought": thought}])
+    for err in errors(env, stream_server(Body([gemini_text("tap"), piece, gemini_finish()]))):
+        assert str(err) == SHAPE
+        assert_clean(err, GEMINI_KEY, "maybe hidden")
+
+
+@pytest.mark.parametrize(
+    ("thought", "texts"), [(None, ["a", "shown"]), (False, ["a", "shown"]), (True, ["a"])]
+)
+def test_bool_or_null_thought(tmp_path: Path, monkeypatch: Any, thought: object, texts: list[str]) -> None:
+    env = env_for(tmp_path, monkeypatch)
+    piece = gemini_candidate([{"text": "shown", "thought": thought}])
+    got = run_pieces(env, [gemini_text("a"), piece, gemini_finish()])
+    assert [t for t, _ in got] == texts
