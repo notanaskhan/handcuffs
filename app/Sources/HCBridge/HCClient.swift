@@ -7,7 +7,8 @@ import Synchronization
 public enum HCClient {
     public static let missingTokenText =
         "handcuffs client: HC_SESSION_TOKEN is missing; the brain must start the client\n"
-    public static let badTokenText = "handcuffs client: HC_SESSION_TOKEN is invalid; the brain must start the client\n"
+    public static let badTokenText =
+        "handcuffs client: HC_SESSION_TOKEN is invalid; the brain must start the client\n"
 
     private static let session = Mutex<Bridge?>(nil)
 

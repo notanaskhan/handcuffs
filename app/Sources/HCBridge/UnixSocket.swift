@@ -19,7 +19,8 @@ enum UnixSocket {
         var length = socklen_t(MemoryLayout<Int32>.size)
         if getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, &length) != 0 || on == 0 {
             on = 1
-            guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+            guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0
+            else {
                 throw .connectFailed(errno: errno)
             }
         }

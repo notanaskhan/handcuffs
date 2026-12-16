@@ -83,7 +83,7 @@ final class FakeClock: BridgeClock {
             state.sleepers.removeAll { $0.deadline <= now }
             return due
         }
-        due.forEach { $0.continuation.resume() }
+        for sleeper in due { sleeper.continuation.resume() }
     }
 
     func waitForSleepers(_ count: Int) async throws {
@@ -91,7 +91,7 @@ final class FakeClock: BridgeClock {
     }
 
     deinit {
-        state.withLock { $0.sleepers }.forEach { $0.continuation.resume() }
+        for sleeper in state.withLock({ $0.sleepers }) { sleeper.continuation.resume() }
     }
 }
 

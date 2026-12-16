@@ -53,7 +53,7 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
 
     deinit {
         if case .handshaking(let continuation) = state { continuation.resume(returning: .failure(.closed)) }
-        timers.forEach { $0.cancel() }
+        for timer in timers { timer.cancel() }
         if case .closed = state { return }
         releaseIO()
     }
@@ -159,7 +159,9 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
             startHeartbeat()
             continuation.resume(returning: .success(()))
         case .helloErr(let body):
-            fail(.localClose, body.code == .versionMismatch ? .versionMismatch : .helloRejected(body.code.rawValue))
+            fail(
+                .localClose,
+                body.code == .versionMismatch ? .versionMismatch : .helloRejected(body.code.rawValue))
         default:
             fail(.localClose, .unexpectedFirstMessage)
         }
@@ -176,7 +178,8 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
     }
 
     private func handleSessionLine(_ line: Data) {
-        guard let message = try? HCMessage.decode(line: line), Self.brainToClient.contains(message.type) else {
+        guard let message = try? HCMessage.decode(line: line), Self.brainToClient.contains(message.type)
+        else {
             badLines += 1  // dropped and counted; nothing from the line is kept or logged
             if badLines >= Self.maxBadLines { fail(.badLines, .closed) }
             return
@@ -211,7 +214,7 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
     }
 
     private func cancelTimers() {
-        timers.forEach { $0.cancel() }
+        for timer in timers { timer.cancel() }
         timers.removeAll()
     }
 
