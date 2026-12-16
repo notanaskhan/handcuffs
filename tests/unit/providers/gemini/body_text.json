@@ -1,0 +1,22 @@
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "click save\n<<<UNTRUSTED SCREEN DATA BEGIN 0123abcd4567>>>\nbutton: Save\n<<<UNTRUSTED SCREEN DATA END 0123abcd4567>>>\n"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 256
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "You are a fake planner."
+      }
+    ]
+  }
+}

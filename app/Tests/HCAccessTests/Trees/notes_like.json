@@ -1,0 +1,68 @@
+{
+  "windows": [
+    {
+      "id": "window", "role": "AXWindow", "title": "Sample Notes", "frame": [0, 0, 1200, 800],
+      "focused": true,
+      "children": [
+        {
+          "id": "toolbar", "role": "AXToolbar", "frame": [0, 0, 1200, 52],
+          "children": [
+            { "id": "new", "role": "AXButton", "description": "New Note", "frame": [612, 48, 28, 28], "enabled": true },
+            { "id": "share", "role": "AXButton", "title": "   ", "description": "", "help": "Share note",
+              "frame": [650, 48, 28, 28], "enabled": true },
+            {
+              "id": "format", "role": "AXGroup", "description": "Formatting", "frame": [700, 48, 100, 28],
+              "children": [
+                { "id": "bold", "role": "AXButton", "frame": [700, 48, 28, 28], "enabled": true },
+                { "id": "italic", "role": "AXButton", "frame": [730, 48, 28, 28], "enabled": false }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "split", "role": "AXSplitGroup", "frame": [0, 52, 1200, 748],
+          "children": [
+            {
+              "id": "sidebar", "role": "AXScrollArea", "frame": [0, 52, 200, 748],
+              "children": [
+                {
+                  "id": "folders", "role": "AXOutline", "description": "Folders", "frame": [0, 52, 200, 748],
+                  "children": [
+                    { "id": "row1", "role": "AXRow", "frame": [0, 52, 200, 30], "selected": true, "expanded": true,
+                      "children": [ { "id": "text1", "role": "AXStaticText", "value": "Recipes", "frame": [8, 56, 150, 22] } ] },
+                    { "id": "row2", "role": "AXRow", "frame": [0, 82, 200, 30], "selected": false, "expanded": false,
+                      "children": [ { "id": "text2", "role": "AXStaticText", "value": "Ideas", "frame": [8, 86, 150, 22] } ] }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "listScroll", "role": "AXScrollArea", "frame": [200, 52, 300, 748],
+              "children": [
+                {
+                  "id": "list", "role": "AXTable", "description": "Notes list", "frame": [200, 52, 300, 748],
+                  "children": [
+                    { "id": "noteRow", "role": "AXRow", "frame": [200, 52, 300, 44], "selected": true,
+                      "children": [
+                        { "id": "noteCell", "role": "AXCell", "frame": [200, 52, 300, 44],
+                          "children": [ { "id": "noteTitle", "role": "AXStaticText", "value": "Sample list", "frame": [208, 56, 280, 20] } ] }
+                      ] }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "editorScroll", "role": "AXScrollArea", "frame": [500, 52, 700, 748],
+              "children": [
+                { "id": "editor", "role": "AXTextArea", "value": "alpha\nbeta", "frame": [700, 120, 600, 400],
+                  "enabled": true, "focused": true, "settable": true }
+              ]
+            }
+          ]
+        },
+        { "id": "pin", "role": "AXCheckBox", "title": "Pin", "value": 1, "frame": [10, 770, 60, 20], "enabled": true },
+        { "id": "zoom", "role": "AXSlider", "description": "Zoom", "value": 3.7, "frame": [80, 770, 100, 20], "enabled": true }
+      ]
+    }
+  ]
+}

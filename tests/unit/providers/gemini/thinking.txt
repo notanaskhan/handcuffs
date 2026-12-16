@@ -1,0 +1,24 @@
+: made-up stream (F086); shapes from https://aistudio.google.com/api-reference/generate-content
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "The user wants to save; secret plan", "thought": true}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"thoughtSignature": "ZmFrZS1zaWduYXR1cmU="}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "click", "thoughtSignature": "ZmFrZS1zaWcy"}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": ""}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"inlineData": {"mimeType": "image/png", "data": "iVBORw0KGgo="}}, {"functionCall": {"name": "fake_tool", "args": {}}}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 4, "thoughtsTokenCount": 12, "totalTokenCount": 25}, "modelVersion": "fake-gemini-model", "responseId": "fake-resp-1"}
+
+data: {"candidates": [{"index": 0}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": []}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": " Save"}, {"text": "ignored thought", "thought": true}, {"text": " now"}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": []}, "finishReason": "STOP"}], "modelVersion": "fake-gemini-model"}
+
+data: {"usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 4, "thoughtsTokenCount": 12, "totalTokenCount": 25}, "modelVersion": "fake-gemini-model", "responseId": "fake-resp-1"}
+

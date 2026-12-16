@@ -1,0 +1,43 @@
+# Risk heuristics v1 (spec S-2, F045): offline, no model call. Loaded once at start by hc.safety.risk and
+# never written. Weakening edits (an empty list, a dropped high-risk app, a keyword holding a name-floor
+# word) are refused at load. Bundle ids were read from this Mac's Info.plists (macOS 27.2.1) and compare
+# case-insensitively, also matching anything nested under them on a dot boundary.
+# Keep each table free of blank lines: the loader tests cut whole tables at the next blank line.
+version = 1
+
+# Easy-to-undo changes in mail and productivity apps: a heads-up, never lower than other stages say.
+# Keywords are lowercase whole words; `near` text is read only when a control has no label.
+[reversible_change]
+id = "risk.reversible_change"
+words = ["archive", "move", "mark", "flag", "snooze"]
+# Toggles. AXSwitch and AXToggle are AX subroles some resolvers report in place of the role.
+toggle_roles = ["AXCheckBox", "AXSwitch", "AXToggle"]
+mail_apps = ["com.apple.mail"]
+productivity_apps = ["com.apple.Notes", "com.apple.reminders", "com.apple.iCal", "notion.id"]
+
+# A selection (keys cmd+a, shift with a navigation key, or a tap or pick on a select_words item) and then,
+# in the same turn, a put, an erasing key, or a tap or pick on an erase_menu_words item. The erasing and
+# selecting keys are fixed in code. The loader requires "select all", "cut" and "paste".
+[select_all_erase]
+id = "risk.select_all_erase"
+select_words = ["select all"]
+erase_menu_words = ["cut", "paste", "clear", "paste and match style"]
+
+# Any app-touching action in these apps asks first. The loader also requires each of these five.
+[high_risk_app]
+id = "risk.high_risk_app"
+bundles = [
+  "com.apple.installer",
+  "com.apple.ScriptEditor2",
+  "com.apple.Automator",
+  "com.apple.shortcuts",
+  "com.apple.Terminal",
+]
+
+# Anything the heuristics can't classify (unknown verb, unresolved target).
+[unsure]
+id = "risk.unsure"
+
+# The stage itself failed: it soft-fails to confirm_must instead of the gate's deny fallback.
+[error]
+id = "risk.error"

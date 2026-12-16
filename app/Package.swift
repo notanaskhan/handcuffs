@@ -16,11 +16,18 @@ let package = Package(
         .executableTarget(name: "hc-client", dependencies: ["HCBridge"]),
         // Depends on hc-client so the binary is built for the subprocess test.
         .testTarget(name: "HCBridgeTests", dependencies: ["HCBridge", "HCProtocol", "hc-client"]),
+        // F022 accessibility walk. Tests use FakeAXBackend only; RealAXBackend is compiled, never called.
+        .target(name: "HCAccess"),
+        .testTarget(name: "HCAccessTests", dependencies: ["HCAccess"], exclude: ["Trees"]),
         // F027 fixture app: test-only, never depends on or is depended on by HC* targets.
         .target(name: "FixtureKit"),
         .executableTarget(
             name: "FixtureApp", dependencies: ["FixtureKit"], exclude: ["ELEMENTS.md"],
             resources: [.copy("form.html")]),
         .testTarget(name: "FixtureAppTests", dependencies: ["FixtureKit"]),
+        // F026 reachability. HCProtocol only (never HCAccess); fakes live in a test-only support target.
+        .target(name: "HCReach", dependencies: ["HCProtocol"]),
+        .target(name: "HCReachTestSupport", dependencies: ["HCReach", "HCProtocol"]),
+        .testTarget(name: "HCReachTests", dependencies: ["HCReach", "HCReachTestSupport", "HCProtocol"]),
     ]
 )

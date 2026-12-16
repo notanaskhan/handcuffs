@@ -1,0 +1,357 @@
+"""Risk stage v1 (spec S-2, F045): offline heuristics, no model call. Runs after always-confirm and right
+before the name floor.
+
+Outcomes (rule ids pinned in `safety/rules/risk.toml`, which holds the keyword lists and app table):
+- `risk.reversible_change` (heads-up): a tap or pick on an easy-to-undo control (archive, move, mark, flag,
+  snooze; or a toggle) in a mail or productivity app. Heads-up never lowers: the gate keeps the strictest.
+- `risk.select_all_erase` (must): a selection earlier in the agent's turn, then a `put`, an erasing key
+  or an erasing menu item. Selections: `keys cmd+a` in any spelling, shift with a navigation key (arrows,
+  home, end, pageup, pagedown, any other modifiers: shift+left, cmd+shift+up), or a tap or pick on a
+  "Select All" item. Found by keys and names, not by the classifier's intent (which calls backspace in a
+  text area typing). Erasing keys: delete/forwarddelete with any modifiers, cmd+x, cmd+v, and keys that
+  type over a selection (printable, space, return, with no cmd/ctrl/alt); an unparseable combo counts
+  too. Erasing menu items: a tap or pick named by `erase_menu_words` (cut, paste, clear, ...).
+- `risk.high_risk_app` (must): any app-touching verb (hard_deny.APP_TOUCHING, so look/find/scroll too) in
+  a high-risk app, or launching one (by `launch_target()`'s bundle). Bundle ids casefolded, dot boundary.
+- `risk.unsure` (must): an unknown verb, an unresolved or missing target for tap/put/pick, or a
+  classification that couldn't read the resolver. Exempt verbs (hard_deny.EXEMPT) allow.
+- `risk.error` (must): anything inside the stage raised. Soft-fails here instead of the gate's deny
+  fallback; CancelledError, KeyboardInterrupt and SystemExit propagate.
+
+Ids and reasons are this module's own constants (REASONS), never label text, keywords or classifier
+reasons, and none contains a name-floor word (F039: the floor's words are never re-emitted here).
+
+Sequence memory (risk_memory.py) lives on the stage instance, so one Gate must be reused for a session
+(F030 builds `Gate(default_stages())` once). Every action is recorded, as flags only, before any heuristic
+that can raise. An unresolved tap or pick, or a failure while reading the flags, counts as both a
+selection and an erase (over-confirming is the safe direction). A control's name is its label, or its
+label plus `near` when the label doesn't name it (intent.is_named: blank, "Button", an SF Symbol name).
+
+F046 seam: `check` (a RiskCheck) runs after the heuristics and is combined as the most restrictive of the
+two, so it can never lower a heuristic result. Its rule ids must be RISK_RULES and its reasons
+REASONS; anything else or anything malformed is `risk.error`. v1 is sync and
+sub-millisecond. The model-backed check must record memory before any await and keep its own time limit
+(MODEL_TIMEOUT_S) under the gate's stage limit, so a slow model soft-fails to confirm_must.
+"""
+
+import contextlib
+import functools
+import importlib.resources
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from hc.core.action import Action, Verb
+from hc.core.match import FIELD_CAP, has_phrase, normalise
+from hc.safety.gate import REASON, RULE_ID, STRICTNESS, GateContext, Outcome, StageResult
+from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError, launch_target
+from hc.safety.intent import MODIFIERS, TargetInfo, classify, is_named, lookup, normalise_combo
+from hc.safety.name_floor import FLOOR_WORDS
+from hc.safety.risk_memory import MEMORY_ACTIONS, MEMORY_AGENTS, RiskMemory, Seen
+
+REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR = (
+    "risk.reversible_change",
+    "risk.select_all_erase",
+    "risk.high_risk_app",
+    "risk.unsure",
+    "risk.error",
+)
+RISK_RULES = frozenset({REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR})
+REASONS = ("risk:keyword", "risk:toggle", "risk:select_all_erase", "risk:high_risk_app",
+           "risk:launch_high_risk", "risk:unresolved", "risk:unknown_verb", "risk:unclassified",
+           "risk:error")  # fmt: skip
+# The code-side floor: a rules file that drops any of these is refused (read from this Mac's Info.plists).
+MIN_SELECT_WORDS = frozenset({"select all"})
+MIN_ERASE_MENU_WORDS = frozenset({"cut", "paste"})
+MIN_HIGH_RISK = frozenset(
+    b.casefold()
+    for b in ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
+              "com.apple.Terminal")
+)  # fmt: skip
+MODEL_TIMEOUT_S = 0.4  # F046's model call; below gate.STAGE_TIMEOUT_S
+_TABLES = {
+    "reversible_change": (REVERSIBLE, {"id", "words", "toggle_roles", "mail_apps", "productivity_apps"}),
+    "select_all_erase": (SELECT_ALL_ERASE, {"id", "select_words", "erase_menu_words"}),
+    "high_risk_app": (HIGH_RISK_APP, {"id", "bundles"}),
+    "unsure": (UNSURE, {"id"}),
+    "error": (ERROR, {"id"}),
+}
+_BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+_KEYWORD = re.compile(r"[a-z]{2,32}(?: [a-z]{2,32}){0,3}")
+_ROLE = re.compile(r"AX[A-Za-z]{1,64}")
+_TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
+_PRESSED = frozenset({Verb.TAP, Verb.PICK})
+_SELECT_ALL = frozenset({"cmd", "a"})
+_ERASE_KEYS = frozenset({"delete", "forwarddelete"})
+_SELECT_NAV = frozenset({"up", "down", "left", "right", "home", "end", "pageup", "pagedown"})
+_ERROR = StageResult(Outcome.CONFIRM_MUST, (ERROR,), ("risk:error",))
+_UNKNOWN_SEEN = Seen(select_all=True, erase=True)
+
+
+@dataclass(frozen=True, slots=True)
+class RiskRules:
+    heads_up_words: tuple[str, ...]
+    toggle_roles: frozenset[str]
+    mail_apps: frozenset[str]
+    productivity_apps: frozenset[str]
+    select_words: tuple[str, ...]
+    erase_menu_words: tuple[str, ...]
+    high_risk: frozenset[str]
+
+
+def _strings(table: dict[str, Any], key: str) -> list[str]:
+    values = table[key]
+    if not isinstance(values, list) or not values or not all(isinstance(v, str) and v for v in values):
+        raise RulesError(f"{key} must be a non-empty list of strings")
+    return values
+
+
+def _keywords(table: dict[str, Any], key: str) -> tuple[str, ...]:
+    words = _strings(table, key)
+    if not all(_KEYWORD.fullmatch(w) for w in words):
+        raise RulesError(f"{key} must be lowercase words")
+    if any(f in w for w in words for f in FLOOR_WORDS):
+        raise RulesError(f"{key} may not hold a name-floor word (the floor's words are its own)")
+    return tuple(words)
+
+
+def _bundles(table: dict[str, Any], key: str) -> frozenset[str]:
+    values = _strings(table, key)
+    if not all(_BUNDLE.fullmatch(v) for v in values):
+        raise RulesError(f"{key} holds something that is not a bundle id")
+    return frozenset(v.casefold() for v in values)
+
+
+def parse_rules(text: str) -> RiskRules:
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise RulesError("risk rules file is not valid TOML") from None
+    if set(data) != {"version", *_TABLES} or type(data["version"]) is not int or data["version"] != 1:
+        raise RulesError("risk rules file must have version = 1 and exactly the v1 rule tables")
+    for name, (rule_id, keys) in _TABLES.items():
+        table = data[name]
+        if not isinstance(table, dict) or set(table) != keys or table["id"] != rule_id:
+            raise RulesError(f"[{name}] must have exactly {sorted(keys)} and id = {rule_id!r}")
+    rev, sel = data["reversible_change"], data["select_all_erase"]
+    roles = _strings(rev, "toggle_roles")
+    if not all(_ROLE.fullmatch(r) for r in roles):
+        raise RulesError("toggle_roles must be AX role names")
+    high = _bundles(data["high_risk_app"], "bundles")
+    if not high >= MIN_HIGH_RISK:
+        raise RulesError("high_risk_app.bundles must keep every built-in high-risk app")
+    select, erase = _keywords(sel, "select_words"), _keywords(sel, "erase_menu_words")
+    if not set(select) >= MIN_SELECT_WORDS or not set(erase) >= MIN_ERASE_MENU_WORDS:
+        raise RulesError("select_all_erase must keep its built-in select and erase words")
+    return RiskRules(
+        heads_up_words=_keywords(rev, "words"),
+        toggle_roles=frozenset(roles),
+        mail_apps=_bundles(rev, "mail_apps"),
+        productivity_apps=_bundles(rev, "productivity_apps"),
+        select_words=select,
+        erase_menu_words=erase,
+        high_risk=high,
+    )
+
+
+def load_rules(path: Path) -> RiskRules:
+    """Test hook: parse a rules file at an explicit path."""
+    return parse_rules(Path(path).read_text(encoding="utf-8"))
+
+
+def _read_default() -> str:
+    return importlib.resources.files("hc.safety.rules").joinpath("risk.toml").read_text(encoding="utf-8")
+
+
+@functools.cache
+def default_rules() -> RiskRules:
+    """The shipped rules, read once per process."""
+    return parse_rules(_read_default())
+
+
+class RiskCheck(Protocol):
+    """F046's hook: sees the action and the heuristic result; its answer can only raise the outcome."""
+
+    def __call__(self, action: Action, ctx: GateContext, heuristic: StageResult) -> StageResult: ...
+
+
+def _under(bundle: str, ids: frozenset[str]) -> bool:
+    return any(bundle == i or bundle.startswith(i + ".") for i in ids)
+
+
+def _name(target: TargetInfo | None, item: str) -> str:
+    """The control's name and the picked item, normalised: the label, plus `near` when the label doesn't
+    name the control (blank, a placeholder like "Button", an SF Symbol name)."""
+    if target is None:
+        return normalise(item[:FIELD_CAP])
+    parts = (target.label, item) if is_named(target) else (target.label, target.near, item)
+    return normalise(" ".join(p[:FIELD_CAP] for p in parts if p))
+
+
+def _item(action: Action) -> str:
+    item = action.args.get("item", "")
+    return str(item) if isinstance(item, (str, int)) and not isinstance(item, bool) else ""
+
+
+def _erases(combo: object) -> bool:
+    if not isinstance(combo, str) or len(combo) > 200:
+        return True
+    pressed = normalise_combo(combo)
+    if pressed is None:
+        return True
+    mods, main = pressed & MODIFIERS, pressed - MODIFIERS
+    if main & _ERASE_KEYS or (len(main) == 1 and "cmd" in mods and main & {"x", "v"}):
+        return True
+    if len(main) == 1 and not mods & {"cmd", "ctrl", "alt"}:
+        key = next(iter(main))
+        return len(key) == 1 or key in ("space", "return")  # typing over the selection replaces it
+    return False
+
+
+def _selects(pressed: frozenset[str] | None) -> bool:
+    """cmd+a, or shift with one navigation key (extending a selection), whatever other modifiers."""
+    if pressed is None:
+        return False
+    main = pressed - MODIFIERS
+    return pressed == _SELECT_ALL or ("shift" in pressed and len(main) == 1 and main <= _SELECT_NAV)
+
+
+class RiskStage:
+    name = "risk"
+
+    def __init__(self, rules: RiskRules, check: RiskCheck | None = None) -> None:
+        if type(rules) is not RiskRules:
+            raise TypeError("RiskStage needs RiskRules")
+        if check is not None and not callable(check):
+            raise TypeError("RiskStage.check must be callable")
+        self.rules, self.check, self.memory = rules, check, RiskMemory()
+
+    def __call__(self, action: Action, ctx: GateContext) -> StageResult:
+        try:
+            agent, turn = action.agent.id, action.turn
+        except Exception:
+            return _ERROR
+        try:
+            seen, target, ok = self._seen(action, ctx)
+        except Exception:
+            with contextlib.suppress(Exception):
+                self.memory.record(agent, turn, _UNKNOWN_SEEN)
+            return _ERROR
+        try:
+            prior = self.memory.record(agent, turn, seen)
+            result = self._heuristics(action, ctx, target, ok, prior and seen.erase)
+            if self.check is not None and result is not _ALLOW_EXEMPT:
+                result = _combine(result, self.check(action, ctx, result))
+            return result
+        except Exception:
+            return _ERROR
+
+    def _seen(self, action: Action, ctx: GateContext) -> tuple[Seen, TargetInfo | None, bool]:
+        """Flags for the memory, plus the resolved target (read once, shared with the heuristics)."""
+        verb, target, ok = action.verb, None, True
+        if type(verb) is Verb and verb in _TARGETED:
+            ref = action.target
+            target, ok = (
+                lookup(ctx.resolver, "resolve", ref) if isinstance(ref, str) and ref else (None, False)
+            )
+        if verb is Verb.KEYS:
+            combo = action.args.get("combo")
+            pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
+            return Seen(select_all=_selects(pressed), erase=_erases(combo)), target, ok
+        if verb is Verb.PUT:
+            return Seen(select_all=False, erase=True), target, ok
+        if verb in _PRESSED:
+            if not ok or target is None:
+                return _UNKNOWN_SEEN, target, ok  # can't tell what was pressed: assume the worst
+            words = _name(target, _item(action))
+            selects = any(has_phrase(words, w) for w in self.rules.select_words)
+            erases = any(has_phrase(words, w) for w in self.rules.erase_menu_words)
+            return Seen(select_all=selects, erase=erases), target, ok
+        return Seen(select_all=False, erase=False), target, ok
+
+    def _heuristics(
+        self, action: Action, ctx: GateContext, target: TargetInfo | None, ok: bool, erase_after_select: bool
+    ) -> StageResult:
+        verb = action.verb
+        known = type(verb) is Verb
+        if known and verb in EXEMPT:
+            return _ALLOW_EXEMPT
+        hits: list[tuple[Outcome, str, str]] = []
+        if not known:
+            hits.append((Outcome.CONFIRM_MUST, UNSURE, "risk:unknown_verb"))
+        must = Outcome.CONFIRM_MUST
+        if erase_after_select:
+            hits.append((must, SELECT_ALL_ERASE, "risk:select_all_erase"))
+        bundle = action.app.bundle_id.casefold()
+        if (not known or verb in APP_TOUCHING) and _under(bundle, self.rules.high_risk):
+            hits.append((must, HIGH_RISK_APP, "risk:high_risk_app"))
+        if verb is Verb.LAUNCH:
+            launched, _ = launch_target(action, ctx)
+            if launched is not None and _under(launched, self.rules.high_risk):
+                hits.append((must, HIGH_RISK_APP, "risk:launch_high_risk"))
+        if known and verb in _TARGETED and (not ok or target is None):
+            hits.append((must, UNSURE, "risk:unresolved"))
+        reasons = classify(action, ctx.resolver).reasons
+        if "unknown-verb" in reasons or "resolver-error" in reasons:
+            hits.append((must, UNSURE, "risk:unclassified"))
+        if verb in _PRESSED and target is not None:
+            hits += self._heads_up(action, bundle, target)
+        return _result(hits)
+
+    def _heads_up(self, action: Action, bundle: str, target: TargetInfo) -> list[tuple[Outcome, str, str]]:
+        rules = self.rules
+        if not _under(bundle, rules.mail_apps | rules.productivity_apps):
+            return []
+        if target.role in rules.toggle_roles:
+            return [(Outcome.CONFIRM_HEADS_UP, REVERSIBLE, "risk:toggle")]
+        words = _name(target, _item(action) if action.verb is Verb.PICK else "")
+        if any(has_phrase(words, w) for w in rules.heads_up_words):
+            return [(Outcome.CONFIRM_HEADS_UP, REVERSIBLE, "risk:keyword")]
+        return []
+
+
+_ALLOW_EXEMPT = StageResult(Outcome.ALLOW)
+
+
+def _result(hits: list[tuple[Outcome, str, str]]) -> StageResult:
+    if not hits:
+        return StageResult(Outcome.ALLOW)
+    hits.sort(key=lambda h: -STRICTNESS[h[0]])  # stable: strictest first, then in the order found
+    outcome = hits[0][0]
+    rule_ids = tuple(dict.fromkeys(h[1] for h in hits))
+    return StageResult(outcome, rule_ids, tuple(dict.fromkeys(h[2] for h in hits)))
+
+
+def _ours(text: object, pattern: re.Pattern[str]) -> bool:
+    return (
+        type(text) is str and pattern.fullmatch(text) is not None and not any(w in text for w in FLOOR_WORDS)
+    )
+
+
+def _combine(heuristic: StageResult, other: object) -> StageResult:
+    """The most restrictive of the two. Anything malformed from the check raises (caught: risk.error)."""
+    if (
+        type(other) is not StageResult
+        or type(other.outcome) is not Outcome
+        or other.outcome not in STRICTNESS
+    ):
+        raise TypeError("risk check returned something that isn't a StageResult")
+    if type(other.rule_ids) is not tuple or type(other.reasons) is not tuple:
+        raise TypeError("risk check returned malformed ids")
+    if not all(_ours(r, RULE_ID) and r in RISK_RULES for r in other.rule_ids):
+        raise ValueError("risk check returned a rule id that isn't the risk stage's")
+    if not all(_ours(r, REASON) and r in REASONS for r in other.reasons):
+        raise ValueError("risk check returned a reason that isn't the risk stage's")
+    if other.outcome is not Outcome.ALLOW and not other.rule_ids:
+        raise ValueError("risk check raised the outcome without a rule id")
+    outcome = max(heuristic.outcome, other.outcome, key=STRICTNESS.__getitem__)
+    rule_ids = tuple(dict.fromkeys((*heuristic.rule_ids, *other.rule_ids)))
+    return StageResult(outcome, rule_ids, tuple(dict.fromkeys((*heuristic.reasons, *other.reasons))))
+
+
+__all__ = ["ERROR", "EXEMPT", "HIGH_RISK_APP", "MEMORY_ACTIONS", "MEMORY_AGENTS", "MIN_ERASE_MENU_WORDS",
+           "MIN_HIGH_RISK", "MIN_SELECT_WORDS",
+           "MODEL_TIMEOUT_S", "REASONS", "REVERSIBLE", "RISK_RULES", "SELECT_ALL_ERASE", "UNSURE",
+           "RiskCheck", "RiskRules", "RiskStage", "default_rules", "load_rules", "parse_rules"]  # fmt: skip

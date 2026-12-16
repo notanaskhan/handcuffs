@@ -11,6 +11,7 @@ from hc.safety.gate import REASON, RULE_ID, Gate, GateContext, GateDecision, Mod
 from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
 from hc.safety.name_floor import NameFloorStage
+from hc.safety.risk import RiskStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
 from unit.safety.gate_support import AGENT, APP, Fixed, Stub, action
@@ -46,7 +47,7 @@ def forced(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 
 
 def test_default_stage_order_ends_with_the_floor() -> None:
-    order = [HardDenyStage, ScopeStage, AlwaysConfirmStage, NameFloorStage]
+    order = [HardDenyStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
     assert [type(s) for s in default_stages()] == order
 
 
