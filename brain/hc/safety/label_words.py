@@ -1,12 +1,18 @@
 """Word lists for the permission-label stage (F040 security review). Hard-coded on purpose, like the floor.
 
 Read over normalised text (core.match.normalise) split into ASCII letter/digit tokens.
-- money(): a currency symbol (Unicode Sc), a currency code next to a number, a price with two decimals,
-  or a commit-to-pay word ("Place bid", "Book now", "Get", "Install", "1-Click").
-- editing(): editing menu items (paste, cut, undo, redo, autofill, emoji & symbols, delete).
+- money(): a currency symbol (Unicode Sc), a currency code next to a number, a price (two decimals, or
+  thousands separators: "1,299", "1.299,00", the Arabic separators U+066B/U+066C), any other symbol
+  (Unicode Po/So except "." and ",") next to a digit ("💲50", "50%"), a field that is all digits, 3 or
+  more ("499"), or a commit-to-pay word ("Place bid", "Book now", "Get", "Install", "1-Click").
+- editing(): editing menu items (paste, cut, undo, redo, autofill, emoji & symbols, delete, clear, insert,
+  transformations and case changes, substitutions, replace, bold, format).
 - unfamiliar(): a word outside a small English UI allowlist. With sends or spends off the stage can't read
   it ("Envoyer", "Absenden"), so it fails closed. Known over-reach, accepted: harmless unlisted words deny
   too while those labels are off.
+Known gaps: spelling-suggestion menu items (the suggested word itself replaces text, and it is any word)
+are not editing() hits; generic button words (Continue, OK, Next, Done) can commit a purchase on the
+next step and are not money() hits unless the control's label, item or value shows a price.
 """
 
 import re
@@ -19,13 +25,22 @@ SPEND_WORDS = frozenset({
     "pay", "payment", "renew", "preorder", "pledge",
 })  # fmt: skip
 SPEND_PHRASES = ("1 click", "one click", "oneclick", "check out", "pre order")
-EDIT_WORDS = frozenset({"paste", "cut", "undo", "redo", "autofill", "emoji", "delete"})
+EDIT_WORDS = frozenset({
+    "paste", "cut", "undo", "redo", "autofill", "emoji", "delete", "clear", "insert", "transform",
+    "transformations", "upper", "lower", "uppercase", "lowercase", "capitalize", "substitutions", "replace",
+    "bold", "format",
+})  # fmt: skip
 CURRENCY_CODES = ("usd", "eur", "gbp", "jpy", "cny", "inr", "cad", "aud", "nzd", "chf", "sek", "nok", "dkk",
                   "pln", "czk", "huf", "brl", "mxn", "krw", "sgd", "hkd", "zar", "try", "rub", "aed", "btc",
                   "eth")  # fmt: skip
 _CODES = "|".join(CURRENCY_CODES)
 _CODE_NUMBER = re.compile(rf"(?<![a-z])(?:{_CODES})\s?\d|\d\s?(?:{_CODES})(?![a-z])")
-_PRICE = re.compile(r"(?<![\d.,])\d{1,9}[.,]\d{2}(?![\d.,])")
+_SEP = ".,\u066b\u066c"  # decimal and thousands separators, Latin and Arabic
+_PRICE = re.compile(
+    rf"(?<![\d{_SEP}])(?:\d{{1,3}}(?:[.,\u066c]\d{{3}})+(?:[.,\u066b]\d{{1,2}})?|\d{{1,9}}[.,\u066b]\d{{2}})(?![\d{_SEP}])"
+)
+_SYMBOLS = frozenset({"Po", "So"})
+_SKIP = frozenset({"Zs", "Mn", "Me", "Cf"})  # spaces, variation selectors, joiners between symbol and digit
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 _ENGLISH_UI_TEXT = """
@@ -66,11 +81,27 @@ def _phrase(words: list[str], phrase: str) -> bool:
     return f" {phrase} " in f" {' '.join(words)} "
 
 
+def _symbol_by_digit(text: str) -> bool:
+    """A Po/So symbol (not "." or ",") right before or after a digit, spaces and joiners skipped."""
+    chars = [c for c in text if unicodedata.category(c) not in _SKIP]
+    for i, c in enumerate(chars):
+        if unicodedata.category(c) not in _SYMBOLS or c in ".,":
+            continue
+        if (i > 0 and chars[i - 1].isdigit()) or (i + 1 < len(chars) and chars[i + 1].isdigit()):
+            return True
+    return False
+
+
 def money(raw: Iterable[str], normalised: str) -> bool:
-    if any(unicodedata.category(c) == "Sc" for text in (*raw, normalised) for c in text):
+    fields = [*raw, normalised]
+    if any(unicodedata.category(c) == "Sc" for text in fields for c in text):
         return True
-    if _CODE_NUMBER.search(normalised) or _PRICE.search(normalised):
+    if _CODE_NUMBER.search(normalised) or any(_PRICE.search(text) for text in fields):
         return True
+    if any(_symbol_by_digit(text) for text in fields):
+        return True
+    if any(len(f.strip()) >= 3 and f.strip().isdigit() for f in fields):
+        return True  # a bare amount like "499"
     words = tokens(normalised)
     return any(w in SPEND_WORDS for w in words) or any(_phrase(words, p) for p in SPEND_PHRASES)
 
