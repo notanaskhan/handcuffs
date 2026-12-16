@@ -267,14 +267,20 @@ def test_command_args_are_read_only() -> None:
 def test_long_line_parses_fast() -> None:
     import time
 
-    best = float("inf")
-    for _ in range(5):  # best run: robust to machine load (parallel builds)
-        start = time.perf_counter()
-        parse_line('say "' + "x" * 65_000 + '"', 1)
-        parse_line("x" * 65_536, 1)
-        parse_line("tap " + "e" * 65_000, 1)
-        best = min(best, time.perf_counter() - start)
-    assert best < 0.05
+    def best(n: int) -> float:
+        out = float("inf")
+        for _ in range(5):  # best run: robust to machine load (parallel builds)
+            start = time.perf_counter()
+            parse_line('say "' + "x" * n + '"', 1)
+            parse_line("x" * n, 1)
+            parse_line("tap " + "e" * n, 1)
+            out = min(out, time.perf_counter() - start)
+        return out
+
+    # Linear scaling is the real check; the absolute bound is only a load-tolerant backstop.
+    small, large = best(16_000), best(64_000)
+    assert large < 8 * max(small, 1e-4)
+    assert large < 0.5
 
 
 def _corpus() -> list[str]:
