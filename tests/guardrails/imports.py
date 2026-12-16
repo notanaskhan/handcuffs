@@ -7,7 +7,8 @@ any name bound by `import hc...`; `getattr`/`vars` with a string literal; builti
 network modules and asyncio helpers in any import or attribute form; dynamic loading and process spawning.
 Module aliases (`import sys as s`, `import os as o`) are tracked like the names themselves; `__dict__`,
 `globals()`, `locals()`, `pickle` and `marshal` are banned.
-Known limits (an AST check can't see them): getattr with a computed string, reaching a module through
+Known limits (an AST check can't see them): getattr with a computed string, copying a module into a
+plain variable (`x = os; x.system(...)`), reaching a module through
 another module's attribute (`some_module.hc`), C extensions, and code the checked files read from disk at
 runtime. Review catches those.
 """
