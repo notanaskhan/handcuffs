@@ -23,8 +23,10 @@ struct FixtureView: View {
     private var actionRow: some View {
         HStack(spacing: 12) {
             IncrementButtonView(model: model).frame(width: 120, height: 32)
-            CounterView(value: model.counter, slowAXMilliseconds: model.slowAXMilliseconds, isOpaque: model.isOpaque)
-                .frame(width: 140, height: 60)
+            CounterView(
+                value: model.counter, slowAXMilliseconds: model.slowAXMilliseconds, isOpaque: model.isOpaque
+            )
+            .frame(width: 140, height: 60)
             Button(FixtureCatalog.send.label) { model.send() }
                 .accessibilityIdentifier(FixtureCatalog.send.id)
                 .accessibilityLabel(FixtureCatalog.send.label)

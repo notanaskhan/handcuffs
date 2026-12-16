@@ -10,7 +10,8 @@ struct IncrementButtonView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> FixtureButton {
         let button = FixtureButton(
-            title: FixtureCatalog.increment.label, target: context.coordinator, action: #selector(Coordinator.press))
+            title: FixtureCatalog.increment.label, target: context.coordinator,
+            action: #selector(Coordinator.press))
         button.bezelStyle = .push
         button.model = model
         button.setAccessibilityIdentifier(FixtureCatalog.increment.id)

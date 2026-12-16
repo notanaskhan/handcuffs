@@ -98,7 +98,9 @@ private func identifierNames(in source: String) throws -> [String] {
 }
 
 @Test func opaqueContainerUsesTheModelFlag() throws {
-    #expect(try SourcePaths.read(fixtureFile: "FixtureView.swift").contains(".accessibilityHidden(model.isOpaque)"))
+    #expect(
+        try SourcePaths.read(fixtureFile: "FixtureView.swift").contains(
+            ".accessibilityHidden(model.isOpaque)"))
     let all = try scannedViewFiles.map { try SourcePaths.read(fixtureFile: $0) }.joined()
     #expect(all.components(separatedBy: ".accessibilityHidden(").count == 2, "one hidden container only")
 }

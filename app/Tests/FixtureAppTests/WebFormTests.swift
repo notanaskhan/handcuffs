@@ -6,7 +6,9 @@ func captures(_ pattern: String, in text: String) throws -> [[String]] {
     let regex = try NSRegularExpression(pattern: pattern)
     let range = NSRange(text.startIndex..., in: text)
     return regex.matches(in: text, range: range).map { match in
-        (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: text).map { String(text[$0]) } }
+        (1..<match.numberOfRanges).compactMap {
+            Range(match.range(at: $0), in: text).map { String(text[$0]) }
+        }
     }
 }
 

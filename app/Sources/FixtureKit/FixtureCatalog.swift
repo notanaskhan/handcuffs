@@ -7,18 +7,23 @@ public enum FixtureCatalog {
     public static let counter = FixtureElement(
         id: "fx.counter", role: "AXStaticText", label: "Counter", kind: .staticText)
     public static let send = FixtureElement(id: "fx.send", role: "AXButton", label: "Send", kind: .button)
-    public static let delete = FixtureElement(id: "fx.delete", role: "AXButton", label: "Delete", kind: .button)
-    public static let rename = FixtureElement(id: "fx.rename", role: "AXButton", label: "Rename", kind: .button)
+    public static let delete = FixtureElement(
+        id: "fx.delete", role: "AXButton", label: "Delete", kind: .button)
+    public static let rename = FixtureElement(
+        id: "fx.rename", role: "AXButton", label: "Rename", kind: .button)
     public static let renamed = FixtureElement(
         id: "fx.rename.renamed", role: "AXButton", label: "Renamed", kind: .button)
     public static let status = FixtureElement(
         id: "fx.status", role: "AXStaticText", label: "Status", kind: .staticText)
-    public static let title = FixtureElement(id: "fx.title", role: "AXTextField", label: "Title", kind: .textField)
+    public static let title = FixtureElement(
+        id: "fx.title", role: "AXTextField", label: "Title", kind: .textField)
     public static let password = FixtureElement(
         id: "fx.password", role: "AXTextField", subrole: "AXSecureTextField", label: "Password",
         kind: .secureField)
-    public static let notes = FixtureElement(id: "fx.notes", role: "AXTextArea", label: "Notes", kind: .textArea)
-    public static let size = FixtureElement(id: "fx.size", role: "AXPopUpButton", label: "Size", kind: .popUpButton)
+    public static let notes = FixtureElement(
+        id: "fx.notes", role: "AXTextArea", label: "Notes", kind: .textArea)
+    public static let size = FixtureElement(
+        id: "fx.size", role: "AXPopUpButton", label: "Size", kind: .popUpButton)
     public static let rows = FixtureElement(id: "fx.rows", role: "AXOutline", label: "Rows", kind: .list)
     public static let web = FixtureElement(id: "fx.web", role: "AXWebArea", label: "Web form", kind: .webArea)
     public static let webName = FixtureElement(

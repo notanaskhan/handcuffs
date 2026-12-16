@@ -26,8 +26,10 @@ public struct FixtureOptions: Equatable, Sendable {
     public var slowAXMilliseconds: Int?
     public var printElements: Bool
 
-    public init(lyingSet: Bool = false, opaque: Bool = false, slowAXMilliseconds: Int? = nil, printElements: Bool = false)
-    {
+    public init(
+        lyingSet: Bool = false, opaque: Bool = false, slowAXMilliseconds: Int? = nil,
+        printElements: Bool = false
+    ) {
         self.lyingSet = lyingSet
         self.opaque = opaque
         self.slowAXMilliseconds = slowAXMilliseconds

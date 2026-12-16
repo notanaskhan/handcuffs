@@ -8,3 +8,4 @@ __pycache__/
 app/.build/
 app/.swiftpm/
 bench/results/*.jsonl
+.claude/worktrees/
