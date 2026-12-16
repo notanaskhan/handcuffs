@@ -190,3 +190,6 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F003 Swift HCProtocol** (built by a delegated agent): strict parser (dup keys, floats, surrogates, BOM, depth 64, 4 MiB lines), schema validator over bundled `Schema/` (drift test vs `protocol/schema`), typed Codable models with `@Nullable`, canonical writer shared with Python; errors carry stage/pointer/keyword only; secrets redacted in descriptions. Timing (400-row observation, release): decode 10.1 ms, encode 8.4 ms (debug ~50–64 / ~45–53 ms).
 - `make test-client` regenerates the corpus (~14 s) before `swift test`.
 - Caveat: a reintroduced O(n²) uniqueness check would hang the test run rather than fail it; consider a per-test time limit.
+
+## 2026-12-16 — F084 closed
+- **F084 OpenAI-compatible adapter** (`providers/openai_compat.py`, shared `providers/http_common.py` for F085/F086): body goldens per token field, images, HC_* env keys (never to local URLs unless opted in), https-only except exact local hosts, no redirects/proxies/.netrc, bounded reads (unbuffered aiter_bytes sliced to 64 KiB; non-identity Content-Encoding refused unread), total deadline, fixed no-echo errors raised fresh at the boundary. `ttft` now fires on the first non-empty chunk. `lmstudio`/`vllm` added to PROVIDERS. Built test-first by a delegated agent.
