@@ -4,7 +4,8 @@ No module under brain/hc may reference Observe or ObserveBody except the produce
 the two wire modules that define and decode them (wire/codec.py, wire/observe.py). Exemptions are exact
 paths, never patterns. Mirrors F019's act_producer: caught are `from hc.wire[.codec|.observe] import
 Observe/ObserveBody` (aliased, relative or star), any `.Observe` / `.ObserveBody` attribute, and
-`getattr(x, "Observe")` / `getattr(x, "ObserveBody")` with a string literal.
+`getattr(x, "Observe")` / `getattr(x, "ObserveBody")` with a string literal, and the literal "observe" as a
+message type: a dict key `"type": "observe"` or a keyword `type="observe"` (a raw payload for parse).
 Known limits (as F019): computed names, importlib tricks and eval are not traced (the import guardrail
 forbids those), and `codec.parse(...)` or a TypeAdapter over `Message` can decode an observe payload without
 naming it. Those are read paths; F030's review must check no producer uses them.
@@ -36,6 +37,18 @@ def _getattr_literal(node: ast.Call) -> object:
     return None
 
 
+def _observe_type(node: ast.AST) -> bool:
+    def observe(v: ast.AST | None) -> bool:
+        return isinstance(v, ast.Constant) and v.value == "observe"
+
+    if isinstance(node, ast.Dict):
+        return any(isinstance(k, ast.Constant) and k.value == "type" and observe(v)
+                   for k, v in zip(node.keys, node.values, strict=True))  # fmt: skip
+    if isinstance(node, ast.Call):
+        return any(kw.arg == "type" and observe(kw.value) for kw in node.keywords)
+    return False
+
+
 def violations(hc_root: Path) -> list[str]:
     found: list[str] = []
     for path in sorted(hc_root.rglob("*.py")):
@@ -53,4 +66,6 @@ def violations(hc_root: Path) -> list[str]:
                 found.append(f"{where} references .{node.attr}: only {PRODUCER} may build one")
             elif isinstance(node, ast.Call) and _getattr_literal(node) in NAMES:
                 found.append(f"{where} getattr(..., {_getattr_literal(node)!r}): only {PRODUCER} may")
+            if _observe_type(node):
+                found.append(f"{where} builds a message of type 'observe': only {PRODUCER} may")
     return found

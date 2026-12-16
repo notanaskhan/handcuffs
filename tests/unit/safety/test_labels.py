@@ -124,8 +124,8 @@ def test_spends_off_denies_pay() -> None:
 @pytest.mark.parametrize("verb", [Verb.LOOK, Verb.FIND])
 def test_reads_off_denies_look_and_find(verb: Verb) -> None:
     assert denied(gate(action(verb, target=None), gctx(off("reads"))), "label.reads")
-    assert may_observe(off("reads")) is False
-    assert may_observe(ALL_ON) is True
+    assert may_observe(off("reads"), AGENT) is False
+    assert may_observe(ALL_ON, AGENT) is True
 
 
 @pytest.mark.parametrize("verb", sorted(APP_TOUCHING))
