@@ -9,6 +9,7 @@ import pytest
 
 from hc.act.dispatcher import Dispatched, Dispatcher
 from hc.core.action import Action, Verb
+from hc.core.claims import ClaimRegistry
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.printable import safe_text
 from hc.core.refs import AgentRef, AppRef
@@ -52,8 +53,21 @@ class FakeClient:
         self.sent.append(message)
 
 
-def ctx(mode: Mode = Mode.REHEARSAL, **targets: Any) -> GateContext:
-    return GateContext(resolver=Stub(**targets), mode=mode, ui_language="en", allowed_apps=(NOTES, SAFARI))
+def held(*apps: AppRef, agent: AgentRef = AGENT) -> ClaimRegistry:
+    claims = ClaimRegistry()
+    for app in apps:
+        claims.claim(agent, app)
+    return claims
+
+
+def ctx(mode: Mode = Mode.REHEARSAL, claims: ClaimRegistry | None = None, **targets: Any) -> GateContext:
+    return GateContext(
+        resolver=Stub(**targets),
+        mode=mode,
+        ui_language="en",
+        allowed_apps=(NOTES, SAFARI),
+        claims=claims or held(NOTES),
+    )
 
 
 def harness() -> tuple[Dispatcher, list[str]]:
@@ -209,7 +223,9 @@ def test_resolver_failure_shows_a_question_mark() -> None:
             raise RuntimeError("down")
 
     d, lines = harness()
-    c = GateContext(resolver=Broken(), mode=Mode.REHEARSAL, ui_language="en", allowed_apps=(NOTES,))
+    c = GateContext(
+        resolver=Broken(), mode=Mode.REHEARSAL, ui_language="en", allowed_apps=(NOTES,), claims=held(NOTES)
+    )
     run(d, action_for("tap e1"), c)
     assert 'tap e1 "?"' in lines[0]
 
@@ -338,3 +354,21 @@ def test_non_decision_results_are_denied() -> None:
     lines: list[str] = []
     run(Dispatcher(FixedGate("allow"), emit=lines.append), action_for("tap e1"), ctx())  # type: ignore[arg-type]
     assert lines[0].startswith("denied: gate.internal_error")
+
+
+# --- F041: claims through the dispatcher ----------------------------------------------------------------
+
+
+def test_claimed_by_other_is_denied_without_naming_the_holder() -> None:
+    kit = AgentRef(id=AgentId("agt_kitzq"), name="Kitzq")
+    d, lines = harness()
+    result = run(d, action_for("tap e1"), ctx(claims=held(NOTES, agent=kit)))
+    assert result.event == "denied" and lines[0].startswith("denied: deny.claim ")
+    assert json.loads(lines[1])["rule_ids"][0] == "deny.claim"
+    assert all("Kitzq" not in line and "agt_kitzq" not in line for line in lines)
+
+
+def test_unclaimed_app_is_denied() -> None:
+    d, lines = harness()
+    run(d, action_for("tap e1", app=SAFARI), ctx())
+    assert lines[0].startswith("denied: deny.unclaimed ")

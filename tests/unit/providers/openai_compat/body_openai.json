@@ -1,0 +1,15 @@
+{
+  "max_completion_tokens": 256,
+  "messages": [
+    {
+      "content": "You are a fake planner.",
+      "role": "system"
+    },
+    {
+      "content": "click save\n<<<UNTRUSTED SCREEN DATA BEGIN 0123abcd4567>>>\nbutton: Save\n<<<UNTRUSTED SCREEN DATA END 0123abcd4567>>>\n",
+      "role": "user"
+    }
+  ],
+  "model": "fake-chat-model",
+  "stream": true
+}

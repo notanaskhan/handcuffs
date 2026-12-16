@@ -10,6 +10,7 @@ import pytest
 
 import hc.safety.hard_deny as hd
 from hc.core.action import Action, Verb
+from hc.core.claims import ClaimRegistry
 from hc.core.ids import ActionId, AgentId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
@@ -203,7 +204,11 @@ def test_full_gate_hard_deny_wins_and_rehearsal_still_denies() -> None:
     c = GateContext(resolver=Stub(e1=SECRET), mode=Mode.REHEARSAL, allowed_apps=(NOTES,), ui_language="en")
     d = asyncio.run(Gate(default_stages()).decide(act(Verb.PUT, text="hunter2"), c))
     assert (d.outcome, d.rule_ids[0], d.would) == (Outcome.DENY, hd.SECURE, None)
-    ok = GateContext(resolver=Stub(e1=BUTTON), mode=Mode.REHEARSAL, allowed_apps=(NOTES,), ui_language="en")
+    claims = ClaimRegistry()
+    claims.claim(AGENT, NOTES)
+    ok = GateContext(
+        resolver=Stub(e1=BUTTON), mode=Mode.REHEARSAL, allowed_apps=(NOTES,), ui_language="en", claims=claims
+    )
     assert asyncio.run(Gate(default_stages()).decide(act(), ok)).outcome is Outcome.REHEARSE
 
 

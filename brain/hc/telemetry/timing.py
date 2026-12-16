@@ -26,8 +26,8 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop"}
 )  # fmt: skip
-PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "whisper_cpp", "apple",
-                       "fake"})  # fmt: skip
+PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
+                       "whisper_cpp", "apple", "fake"})  # fmt: skip
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
                       "ok", "timeout", "cancelled", "error", "stopped"})  # fmt: skip
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")

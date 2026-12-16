@@ -16,6 +16,7 @@ from importlib.resources import files
 _DROP_CATEGORIES = frozenset({"Mn", "Me", "Cf", "Cc", "Cs"})
 # Default-ignorable or blank-rendering characters that are not in the categories above.
 _BLANKS = frozenset("\u115f\u1160\u17b4\u17b5\u3164\uffa0\u2800")
+BLANKS = _BLANKS  # public: the name floor (F039) also reads them as a word gap
 # Thin, hair and other narrow spaces. They are read both ways: removed ("Se<thin>nd" -> "send") and as a
 # space ("x<thin>Delete" -> "x delete"). Both readings go into the match form, so a keyword found in
 # either one counts (over-confirming is the safe direction).

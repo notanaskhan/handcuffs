@@ -8,7 +8,9 @@ public enum StrictJSON {
     public static let defaultMaxDepth = 64
 
     /// Parses exactly one JSON value, optionally surrounded by JSON whitespace (space, tab, LF, CR).
-    public static func parse(_ data: Data, maxDepth: Int = defaultMaxDepth) throws(HCProtocolError) -> JSONValue {
+    public static func parse(_ data: Data, maxDepth: Int = defaultMaxDepth) throws(HCProtocolError)
+        -> JSONValue
+    {
         try parse(data, maxDepth: maxDepth, numbers: .strict)
     }
 
@@ -66,9 +68,15 @@ private struct Parser {
         case UInt8(ascii: "{"): return try object()
         case UInt8(ascii: "["): return try array()
         case UInt8(ascii: "\""): return .string(try string())
-        case UInt8(ascii: "t"): try literal("true"); return .bool(true)
-        case UInt8(ascii: "f"): try literal("false"); return .bool(false)
-        case UInt8(ascii: "n"): try literal("null"); return .null
+        case UInt8(ascii: "t"):
+            try literal("true")
+            return .bool(true)
+        case UInt8(ascii: "f"):
+            try literal("false")
+            return .bool(false)
+        case UInt8(ascii: "n"):
+            try literal("null")
+            return .null
         case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"): return try number()
         default: throw fail("syntax")
         }
@@ -163,7 +171,9 @@ private struct Parser {
         }
         if pos < bytes.count, bytes[pos] == UInt8(ascii: "e") || bytes[pos] == UInt8(ascii: "E") {
             pos += 1
-            if pos < bytes.count, bytes[pos] == UInt8(ascii: "+") || bytes[pos] == UInt8(ascii: "-") { pos += 1 }
+            if pos < bytes.count, bytes[pos] == UInt8(ascii: "+") || bytes[pos] == UInt8(ascii: "-") {
+                pos += 1
+            }
             try digits()
             fractional = true
         }
@@ -183,7 +193,8 @@ private struct Parser {
             let (shifted, overflow1) = value.multipliedReportingOverflow(by: 10)
             let delta = Int64(digit - UInt8(ascii: "0"))
             let (next, overflow2) =
-                negative ? shifted.subtractingReportingOverflow(delta) : shifted.addingReportingOverflow(delta)
+                negative
+                ? shifted.subtractingReportingOverflow(delta) : shifted.addingReportingOverflow(delta)
             if overflow1 || overflow2 { return nil }
             value = next
         }
@@ -266,12 +277,20 @@ private struct Parser {
         var range: ClosedRange<UInt8> = 0x80...0xBF  // allowed range of the second byte
         switch lead {
         case 0xC2...0xDF: length = 2
-        case 0xE0: length = 3; range = 0xA0...0xBF
-        case 0xED: length = 3; range = 0x80...0x9F  // excludes encoded surrogates
+        case 0xE0:
+            length = 3
+            range = 0xA0...0xBF
+        case 0xED:
+            length = 3
+            range = 0x80...0x9F  // excludes encoded surrogates
         case 0xE1...0xEC, 0xEE...0xEF: length = 3
-        case 0xF0: length = 4; range = 0x90...0xBF
+        case 0xF0:
+            length = 4
+            range = 0x90...0xBF
         case 0xF1...0xF3: length = 4
-        case 0xF4: length = 4; range = 0x80...0x8F
+        case 0xF4:
+            length = 4
+            range = 0x80...0x8F
         default: throw fail("utf8")
         }
         guard pos + length <= bytes.count, range.contains(bytes[pos + 1]) else { throw fail("utf8") }

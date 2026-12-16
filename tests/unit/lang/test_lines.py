@@ -142,10 +142,11 @@ def test_flush_resets_for_reuse() -> None:
 
 
 def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
-    short = min(_timed_feed("x" * 30_000) for _ in range(3))
-    long = min(_timed_feed("x" * 60_000) for _ in range(3))
+    # 4x the input: linear ~4x the time, quadratic ~16x; 8 separates them even under parallel-build load.
+    short = min(_timed_feed("x" * 15_000) for _ in range(5))
+    long = min(_timed_feed("x" * 60_000) for _ in range(5))
     assert long < 2.0
-    assert long / max(short, 1e-6) < 3
+    assert long / max(short, 1e-6) < 8
 
 
 def test_one_megabyte_of_lines_one_char_at_a_time_is_fast() -> None:

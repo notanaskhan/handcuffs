@@ -13,7 +13,10 @@ import Testing
     @Test func sortsKeysByCodePoint() throws {
         // Python: sorted(["b", "B", "a", "_", "1", "é", "Z", "aa", "\U0001f600", "\u2028"]).
         let input = #"{"b":1,"B":2,"a":3,"_":4,"1":5,"\u00e9":6,"Z":7,"aa":8,"\ud83d\ude00":9,"\u2028":10}"#
-        #expect(try canonical(input) == "{\"1\":5,\"B\":2,\"Z\":7,\"_\":4,\"a\":3,\"aa\":8,\"b\":1,\"é\":6,\"\u{2028}\":10,\"😀\":9}")
+        #expect(
+            try canonical(input)
+                == "{\"1\":5,\"B\":2,\"Z\":7,\"_\":4,\"a\":3,\"aa\":8,\"b\":1,\"é\":6,\"\u{2028}\":10,\"😀\":9}"
+        )
     }
 
     @Test func sortsNonNFCKeysByCodePointNotSwiftStringOrder() throws {
@@ -25,7 +28,9 @@ import Testing
     }
 
     @Test func sortsNestedObjectsAndKeepsArrayOrder() throws {
-        #expect(try canonical(#"{ "z": [3, 1, {"y": 1, "x": 2}], "a": null }"#) == #"{"a":null,"z":[3,1,{"x":2,"y":1}]}"#)
+        #expect(
+            try canonical(#"{ "z": [3, 1, {"y": 1, "x": 2}], "a": null }"#)
+                == #"{"a":null,"z":[3,1,{"x":2,"y":1}]}"#)
     }
 
     @Test func escapesLikePython() throws {
@@ -34,7 +39,9 @@ import Testing
     }
 
     @Test func writesEveryOtherCharacterRaw() throws {
-        #expect(try canonical(#""\u007f\u0080\u00e9\u2028\u2029\ufeff\ud83d\ude00""#) == "\"\u{7F}\u{80}é\u{2028}\u{2029}\u{FEFF}😀\"")
+        #expect(
+            try canonical(#""\u007f\u0080\u00e9\u2028\u2029\ufeff\ud83d\ude00""#)
+                == "\"\u{7F}\u{80}é\u{2028}\u{2029}\u{FEFF}😀\"")
         #expect(try canonical(#""a/b <tag> &amp; '""#) == #""a/b <tag> &amp; '""#)
     }
 
@@ -48,8 +55,9 @@ import Testing
     }
 
     @Test func writesIntegersAndLiterals() throws {
-        #expect(try canonical("[0, -0, -1, 9223372036854775807, -9223372036854775808, true, false, null]")
-            == "[0,0,-1,9223372036854775807,-9223372036854775808,true,false,null]")
+        #expect(
+            try canonical("[0, -0, -1, 9223372036854775807, -9223372036854775808, true, false, null]")
+                == "[0,0,-1,9223372036854775807,-9223372036854775808,true,false,null]")
         #expect(try canonical("{}") == "{}")
         #expect(try canonical("[]") == "[]")
     }

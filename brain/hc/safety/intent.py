@@ -147,9 +147,10 @@ def _words(t: TargetInfo, *, with_value: bool, extra: str = "") -> tuple[str, bo
     return normalise(" ".join(p[:FIELD_CAP] for p in fields)), oversized
 
 
-def _named(t: TargetInfo, item: str = "") -> bool:
+def is_named(t: TargetInfo, item: str = "") -> bool:
     """Whether the control's own label (or the picked item) names it. Near text and values don't: the table
-    fills `near` in exactly for unlabelled controls, so an icon-only Send button would look named."""
+    fills `near` in exactly for unlabelled controls, so an icon-only Send button would look named.
+    Shared with the name floor (F039), which reads `near` only when this is False."""
     text = normalise(" ".join(p[:FIELD_CAP] for p in (t.label, item) if p)).strip()
     if text in PLACEHOLDER_LABELS or SYMBOL_NAME.fullmatch(text):
         return False  # "Button", "icon", or an SF Symbol name like "paperplane.fill"
@@ -261,7 +262,7 @@ def _plain_key(key: str, tag: str, resolver: Any) -> Classification:
         found = _stems(words, [f"{PRESS_KEYS}{tag}"])
         if found is not None:
             return found
-        if not _named(focused):
+        if not is_named(focused):
             return _done(IC.NAVIGATE, [f"{PRESS_KEYS}{tag}", "unlabelled-target"], confirm=True)
         return _done(IC.NAVIGATE, [f"{PRESS_KEYS}{tag}"], confirm=oversized or _unreadable(words))
     return _done(IC.NAVIGATE, [f"keys:shortcut:{tag}"], confirm=True)  # app shortcuts can delete or report
@@ -294,7 +295,7 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
     found = _stems(words, base)  # near text and values may raise the class, never lower it
     if found is not None:
         return found
-    if not _named(target, item):  # icon-only control: we can't tell what it does
+    if not is_named(target, item):  # icon-only control: we can't tell what it does
         return _done(IC.NAVIGATE, [*base, "unlabelled-target"], confirm=True)
     if _unreadable(words):
         return _done(IC.NAVIGATE, [*base, "unknown-language"], confirm=True)

@@ -20,7 +20,8 @@ lint-brain:
 
 lint-client:
 	cd app && swift build -Xswiftc -warnings-as-errors
-	swift format lint --strict --recursive app/Sources app/Tests
+	# Explicit file list: --recursive silently checks nothing inside .claude/worktrees/* (agent worktrees).
+	swift format lint --strict $$(find app/Sources app/Tests -name '*.swift' -not -path '*/.build/*')
 
 bench:
 	@echo "No benchmarks yet: the harness arrives with its features (plan.md section 10)."

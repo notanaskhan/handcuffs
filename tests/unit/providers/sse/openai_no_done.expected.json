@@ -1,0 +1,12 @@
+[
+  {
+    "event": null,
+    "data": "{\"id\": \"chatcmpl-fake002\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"fake-chat-model\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"logprobs\": null, \"finish_reason\": null}]}",
+    "is_done": false
+  },
+  {
+    "event": null,
+    "data": "{\"id\": \"chatcmpl-fake002\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"fake-chat-model\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"scroll down\"}, \"logprobs\": null, \"finish_reason\": null}]}",
+    "is_done": false
+  }
+]
