@@ -101,26 +101,40 @@ def test_date_change_rotates_to_a_new_file_and_closes_the_old_one(tmp_path: Path
 
 
 def test_permissions_are_tight_even_with_loose_umask_and_existing_files(tmp_path: Path) -> None:
-    logs = tmp_path / "logs"
+    logs = tmp_path / "handcuffs"  # our own log dir name: an existing loose one is tightened
     logs.mkdir(mode=0o755)
     existing = logs / "timing-20261216.jsonl"
     existing.write_text("")
     existing.chmod(0o644)
     old = os.umask(0o022)
     try:
-        log, _, path = make(tmp_path)
+        log = TimingLog(logs, FakeClock(date=DAY))
         log.span(agent=AGENT, span="observe", ms=1)
         log.close()
+        fresh = tmp_path / "new" / "logs"
+        TimingLog(fresh, FakeClock(date=DAY)).span(agent=AGENT, span="observe", ms=1)
     finally:
         os.umask(old)
     assert stat.S_IMODE(logs.stat().st_mode) == 0o700
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(existing.stat().st_mode) == 0o600
+    assert stat.S_IMODE(fresh.stat().st_mode) == 0o700
+
+
+def test_a_foreign_loose_directory_is_refused_and_left_unchanged(tmp_path: Path) -> None:
+    shared = tmp_path / "Public"
+    shared.mkdir(mode=0o755)
+    shared.chmod(0o755)
+    errors: list[OSError] = []
+    TimingLog(shared, FakeClock(date=DAY), on_error=errors.append).span(agent=AGENT, span="observe", ms=1)
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+    assert list(shared.iterdir()) == [] and len(errors) == 1
 
 
 def test_symlinked_file_is_refused_and_target_untouched(tmp_path: Path) -> None:
     errors: list[OSError] = []
     log, _, path = make(tmp_path, errors)
     path.parent.mkdir()
+    path.parent.chmod(0o700)
     target = tmp_path / "elsewhere.txt"
     target.write_text("keep")
     path.symlink_to(target)
@@ -144,7 +158,8 @@ def test_write_failures_drop_spans_report_once_per_streak_and_recover(tmp_path: 
     # (A read-only log dir isn't a failure here: the log owns its dir and tightens it to 0700 itself.)
     errors: list[OSError] = []
     log, _, path = make(tmp_path, errors)
-    path.mkdir(parents=True)
+    path.parent.mkdir(mode=0o700)
+    path.mkdir()
     for _ in range(5):
         log.span(agent=AGENT, span="observe", ms=1)  # never raises
     assert len(errors) == 1
@@ -178,7 +193,8 @@ def test_a_raising_error_callback_never_reaches_the_caller(tmp_path: Path) -> No
         raise RuntimeError("reporting failed")
 
     log = TimingLog(tmp_path / "logs", FakeClock(date=DAY), on_error=explode)
-    (tmp_path / "logs" / "timing-20261216.jsonl").mkdir(parents=True)
+    (tmp_path / "logs").mkdir(mode=0o700)
+    (tmp_path / "logs" / "timing-20261216.jsonl").mkdir()
     log.span(agent=AGENT, span="observe", ms=1)  # must not raise
 
 
@@ -208,3 +224,85 @@ def test_threads_write_whole_lines_in_time_order(tmp_path: Path) -> None:
     assert len(got) == 2000
     stamps = [x["ts_ns"] for x in got]
     assert stamps == sorted(stamps)
+
+
+# --- security review hardening ---------------------------------------------------------------------------
+
+
+def _private_dir(tmp_path: Path) -> Path:
+    logs = tmp_path / "logs"
+    logs.mkdir(mode=0o700)
+    logs.chmod(0o700)
+    return logs
+
+
+def test_fifo_at_the_log_path_fails_fast_instead_of_blocking(tmp_path: Path) -> None:
+    logs = _private_dir(tmp_path)
+    os.mkfifo(logs / "timing-20261216.jsonl")
+    errors: list[OSError] = []
+    start = time.perf_counter()
+    TimingLog(logs, FakeClock(date=DAY), on_error=errors.append).span(agent=AGENT, span="stop", ms=1)
+    assert time.perf_counter() - start < 0.5 and len(errors) == 1
+
+
+def test_hard_link_at_the_log_path_is_refused(tmp_path: Path) -> None:
+    logs = _private_dir(tmp_path)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    victim.chmod(0o644)
+    os.link(victim, logs / "timing-20261216.jsonl")
+    errors: list[OSError] = []
+    TimingLog(logs, FakeClock(date=DAY), on_error=errors.append).span(agent=AGENT, span="observe", ms=1)
+    assert victim.read_text() == "keep" and stat.S_IMODE(victim.stat().st_mode) == 0o644
+    assert len(errors) == 1
+
+
+def test_daily_cap_drops_spans_and_reports_once(tmp_path: Path) -> None:
+    errors: list[OSError] = []
+    log = TimingLog(tmp_path / "logs", FakeClock(date=DAY), on_error=errors.append, cap_bytes=1000)
+    for _ in range(50):
+        log.span(agent=AGENT, span="dispatch", ms=1)
+    written = (tmp_path / "logs" / "timing-20261216.jsonl").read_bytes()
+    assert len(written) <= 1000 and written.endswith(b"\n")
+    assert len(errors) == 1
+
+
+def test_old_logs_are_pruned_on_open(tmp_path: Path) -> None:
+    logs = _private_dir(tmp_path)
+    for name in ("timing-20261101.jsonl", "timing-20261120.jsonl", "notes.txt", "timing-garbage.jsonl"):
+        (logs / name).write_text("x")
+    TimingLog(logs, FakeClock(date=DAY), keep_days=30).span(agent=AGENT, span="observe", ms=1)
+    assert sorted(p.name for p in logs.iterdir()) == [
+        "notes.txt", "timing-20261120.jsonl", "timing-20261216.jsonl", "timing-garbage.jsonl",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "model",
+    ["https://user:sk-ant-api03-SECRET@api.example.com/v1", "sk-proj-AbCdEf0123456789", "AIzaSyD12345",
+     "a" * 40, "user@host", "claude//x"],
+)  # fmt: skip
+def test_key_and_url_shaped_model_names_are_rejected(tmp_path: Path, model: str) -> None:
+    log, _, path = make(tmp_path)
+    with pytest.raises(ValueError) as info:
+        log.span(agent=AGENT, span="inference", ms=1, model=model)
+    assert model not in str(info.value)
+    assert not path.exists()
+
+
+def test_provider_and_outcome_are_closed_sets(tmp_path: Path) -> None:
+    log, _, path = make(tmp_path)
+    log.span(
+        agent=AGENT, span="inference", ms=1, model="claude-sonnet-5-5", provider="anthropic", outcome="ok"
+    )
+    for bad in ({"provider": "evil.example.com"}, {"outcome": "password_is_hunter"}):
+        with pytest.raises(ValueError):
+            log.span(agent=AGENT, span="inference", ms=1, **bad)
+    assert len(lines(path)) == 1
+
+
+def test_rejected_span_name_is_not_echoed(tmp_path: Path) -> None:
+    log, _, _ = make(tmp_path)
+    with pytest.raises(ValueError) as info:
+        log.span(agent=AGENT, span="my password is hunter2", ms=1)
+    assert "hunter2" not in str(info.value)
