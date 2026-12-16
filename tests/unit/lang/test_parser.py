@@ -141,7 +141,8 @@ def test_parse_error_excerpt_is_short_for_huge_lines() -> None:
 
 
 def _random_line(rng: random.Random) -> str:
-    alphabet = ['"', "\\", "n", " ", "e", "1", "#", "\t", "\x00", "🙂", "\u2028", "at", "end", "x"]
+    alphabet = ['"', "\\", "n", " ", "e", "1", "#", "\t", "\x00", "🙂", "\u2028", "at", "end", "x",
+                "\x9b", "\x85", "\u202e", "\r", "9" * 12, "\ud800", "\u200d"]  # fmt: skip
     words = [rng.choice([v.value for v in Verb] + ["click", "", "e9", "window", "replace"])]
     words += [
         "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 12))) for _ in range(rng.randint(0, 5))
@@ -313,3 +314,47 @@ def test_every_command_fits_core_action_and_wire_args() -> None:
         else:
             continue
         wire_args.validate_python(op, strict=True)
+
+
+# --- evaluator round 1 -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("line", ['say "\x9b31m"', 'put e7 "a\x85b" replace', "\x9b2J tap", "tap e1\x85"])
+def test_c1_controls_are_parse_errors(line: str) -> None:
+    e = err(line)
+    assert "\x9b" not in e.excerpt and "\x85" not in e.excerpt
+
+
+@pytest.mark.parametrize("char", ["\u202e", "\u202a", "\u2066", "\u2069"])
+def test_bidi_overrides_inside_strings_are_parse_errors(char: str) -> None:
+    e = err(f'say "abc{char}def"')
+    assert char not in e.excerpt
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029"])
+def test_unicode_line_separators_inside_strings_are_parse_errors(char: str) -> None:
+    err(f'put e7 "a{char}b" replace')
+    err(f'say "a{char}b"')
+
+
+def test_zero_width_joiner_emoji_is_still_allowed() -> None:
+    assert ok('say "👩\u200d💻"').args["text"] == "👩\u200d💻"
+
+
+def test_excerpt_escapes_format_characters() -> None:
+    e = err("\u202eunknown")
+    assert "\u202e" not in e.excerpt and "\\u202e" in e.excerpt
+
+
+def test_command_is_explicitly_unhashable() -> None:
+    with pytest.raises(TypeError):
+        hash(ok("tap e1"))
+
+
+def test_huge_number_warning_is_honest() -> None:
+    assert ok("wait " + HUGE).warnings == ("wait more than 999999999 ms clamped to 2000",)
+
+
+@pytest.mark.parametrize("line", ['launch "a\\nb"', 'find "a\\nb"'])
+def test_launch_and_find_are_single_line(line: str) -> None:
+    err(line)

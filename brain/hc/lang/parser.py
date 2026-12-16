@@ -5,6 +5,7 @@ Text limits match the wire (protocol/schema/defs) so a parsed command always fit
 """
 
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -19,11 +20,23 @@ _COMBO = re.compile(r"[a-z0-9+]{1,40}")
 _INT = re.compile(r"(-?)([0-9]+)")
 _INT_DIGITS_MAX = 9  # never hand int() a huge string (Python raises past 4,300 digits)
 _OVER_MAX = 10**_INT_DIGITS_MAX
+# Bidi embedding/override/isolate controls: they reorder printed text ("Trojan Source" spoofing).
+_BIDI = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+_LINE_SEPARATORS = frozenset("\u2028\u2029")
+
+
+def _is_control(c: str) -> bool:
+    """C0 and C1 controls and DEL (Unicode category Cc)."""
+    return unicodedata.category(c) == "Cc"
+
+
 _ESCAPES = {'"': '"', "\\": "\\", "n": "\n"}
 
 
 @dataclass(frozen=True, slots=True)
 class Command:
+    __hash__ = None  # type: ignore[assignment]  # args mapping is not hashable
+
     verb: Verb
     line_no: int
     target: str | None = None
@@ -72,8 +85,10 @@ def _tokenize(line: str) -> list[_Tok]:
                     out.append(_ESCAPES[line[i + 1]])
                     i += 2
                     continue
-                if ord(c) < 32 or ord(c) == 127:
-                    raise _Bad("control character inside a string (use \\n for a newline)")
+                if _is_control(c) or c in _LINE_SEPARATORS:
+                    raise _Bad("control or line-separator character inside a string (use \\n for a newline)")
+                if c in _BIDI:
+                    raise _Bad("bidirectional override character inside a string")
                 if 0xD800 <= ord(c) <= 0xDFFF:
                     raise _Bad("lone surrogate inside a string")
                 out.append(c)
@@ -85,7 +100,7 @@ def _tokenize(line: str) -> list[_Tok]:
         else:
             start = i
             while i < n and line[i] not in ' \t#"':
-                if ord(line[i]) < 32 or ord(line[i]) == 127:
+                if _is_control(line[i]):
                     raise _Bad("control character in line")
                 i += 1
             if i < n and line[i] == '"':
@@ -126,6 +141,10 @@ def _int(tok: _Tok, what: str) -> int:
     sign, digits = match.groups()
     value = _OVER_MAX if len(digits) > _INT_DIGITS_MAX else int(digits)
     return -value if sign else value
+
+
+def _shown(value: int) -> str:
+    return f"more than {_OVER_MAX - 1}" if value >= _OVER_MAX else str(value)
 
 
 def _arity(toks: list[_Tok], low: int, high: int) -> None:
@@ -177,7 +196,7 @@ def _scroll(t: list[_Tok]) -> Parsed:
         raise _Bad("amount must be at least 1")
     warnings = []
     if amount > SCROLL_MAX:
-        warnings.append(f"scroll amount {amount} clamped to {SCROLL_MAX}")
+        warnings.append(f"scroll amount {_shown(amount)} clamped to {SCROLL_MAX}")
         amount = SCROLL_MAX
     return target, {"direction": direction, "amount": amount}, warnings
 
@@ -187,10 +206,13 @@ def _pick(t: list[_Tok]) -> Parsed:
     return _ref(t[0]), {"item": _string(t[1], "item", TEXT_MAX)}, []
 
 
-def _one_string(key: str, limit: int) -> Callable[[list[_Tok]], Parsed]:
+def _one_string(key: str, limit: int, single_line: bool = False) -> Callable[[list[_Tok]], Parsed]:
     def parse(t: list[_Tok]) -> Parsed:
         _arity(t, 1, 1)
-        return None, {key: _string(t[0], key, limit)}, []
+        value = _string(t[0], key, limit)
+        if single_line and "\n" in value:
+            raise _Bad(f"{key} must be a single line")
+        return None, {key: value}, []
 
     return parse
 
@@ -201,7 +223,7 @@ def _wait(t: list[_Tok]) -> Parsed:
     if ms < 0:
         raise _Bad("wait time must not be negative")
     if ms > WAIT_MAX_MS:
-        return None, {"ms": WAIT_MAX_MS}, [f"wait {ms} ms clamped to {WAIT_MAX_MS}"]
+        return None, {"ms": WAIT_MAX_MS}, [f"wait {_shown(ms)} ms clamped to {WAIT_MAX_MS}"]
     return None, {"ms": ms}, []
 
 
@@ -216,8 +238,8 @@ _VERBS: dict[Verb, Callable[[list[_Tok]], Parsed]] = {
     Verb.KEYS: _keys,
     Verb.SCROLL: _scroll,
     Verb.PICK: _pick,
-    Verb.FIND: _one_string("text", FIND_MAX),
-    Verb.LAUNCH: _one_string("app", APP_MAX),
+    Verb.FIND: _one_string("text", FIND_MAX, single_line=True),
+    Verb.LAUNCH: _one_string("app", APP_MAX, single_line=True),
     Verb.WAIT: _wait,
     Verb.LOOK: _look,
     Verb.ASK: _one_string("text", TEXT_MAX),
@@ -232,9 +254,9 @@ def safe_excerpt(text: str) -> str:
     out = []
     for c in text[: EXCERPT_MAX * 2]:
         code = ord(c)
-        if code < 32 or code == 127:
-            out.append(f"\\x{code:02x}")
-        elif 0xD800 <= code <= 0xDFFF:
+        if _is_control(c):
+            out.append(f"\\x{code:02x}" if code < 256 else f"\\u{code:04x}")
+        elif 0xD800 <= code <= 0xDFFF or unicodedata.category(c) == "Cf" or c in _LINE_SEPARATORS:
             out.append(f"\\u{code:04x}")
         else:
             out.append(c)
