@@ -42,3 +42,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — Stage 0 approved
 - Human approved spec + plan: product name **handcuffs**, agent name placeholder, all recommendations accepted (incl. Q5 Unix socket, Q6 confirm tiers, Q8 on-device STT in client, Q12 raise floor to macOS 26, Q14 dependencies). Recorded at the top of plan.md § 13; spec/plan status set to approved.
 - Next: Stage 0 step 3 — skeleton (repo layout, Makefile, init.sh, lint/type/test CI, docs/decisions/), then commit "initializer: spec, plan, features, skeleton".
+
+## 2026-12-16 — Stage 0 skeleton
+- Added: `pyproject.toml` + `uv.lock` (pinned, ADR 0002), `brain/hc` (package + `hc` CLI stub), `tests/` (3 smoke tests), `app/` SwiftPM package (HCProtocol + Swift Testing), `protocol/CHANGELOG.md`, `bench/`, `Makefile`, `init.sh`, `.github/workflows/ci.yml` (macos-26, SHA-pinned actions), `.swift-format`.
+- `./init.sh` green locally: ruff, mypy, swift build -warnings-as-errors, swift format lint, pytest 3 passed, swift test 1 passed.
+- Needs the human (not blocking Phase 1): install Command Line Tools 27.3 (Software Update) before macOS 26-only APIs (speech, capture). Also: no LICENSE yet — pick one before going public.
+- Next: sprint loop, F001 (protocol envelope schema).

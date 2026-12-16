@@ -36,4 +36,4 @@ This file is a short map. Details live in `docs/`. Read the doc you need before 
 - When stuck twice on the same thing, stop and write what's missing (tool, doc, test, guardrail) in `progress.md` instead of retrying the same approach.
 
 ## Commands
-(Fill in as they exist.) `make test` · `make lint` · `make bench` · `./init.sh` (sets up and runs the dev loop)
+`./init.sh` (sync pinned deps, lint, test) · `make test` (pytest + swift test, offline) · `make lint` (ruff, mypy, swift build -warnings-as-errors, swift format) · `make bench` (placeholder until the harness lands) · `uv run hc` (CLI)
