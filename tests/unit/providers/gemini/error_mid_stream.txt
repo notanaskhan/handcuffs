@@ -1,0 +1,6 @@
+: made-up stream (F086); shapes from https://aistudio.google.com/api-reference/generate-content
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "tap the"}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"error": {"code": 503, "message": "upstream text: overloaded AIza-test-FAKE0000notarealkey00000000", "status": "UNAVAILABLE"}}
+

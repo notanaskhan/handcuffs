@@ -1,0 +1,6 @@
+: made-up stream (F086); shapes from https://aistudio.google.com/api-reference/generate-content
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "tap the"}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "safetyRatings": [{"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "probability": "HIGH"}], "content": {"role": "model", "parts": [{"text": " unsafe words"}]}, "finishReason": "SAFETY"}], "modelVersion": "fake-gemini-model"}
+

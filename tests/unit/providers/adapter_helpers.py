@@ -1,7 +1,7 @@
 """Per-adapter specs so the shared HTTP rules (F085 rev 2, shared item 3) run against every adapter.
 
 Each `Adapter` knows how to build its provider against a MockTransport server, what a good stream looks
-like, how one text event and one no-text event are spelled, and where the key travels. F086 adds Gemini.
+like, how one text event and one no-text event are spelled, and where the key travels. Gemini joined in F086.
 httpx MockTransport only: no sockets.
 """
 
@@ -17,6 +17,7 @@ import httpx
 from hc.core.clock import FakeClock
 from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
 from hc.providers.base import Chunk, ProviderRequest
+from hc.providers.gemini import GeminiConfig, GeminiProvider
 from hc.providers.openai_compat import OpenAICompatConfig, OpenAICompatProvider
 from hc.providers.run import stream_turn
 from hc.telemetry.timing import TimingLog
@@ -57,6 +58,43 @@ def anthropic_fixture(name: str) -> bytes:
     return (ANTHROPIC_DIR / name).read_bytes()
 
 
+GEMINI_KEY = "AIza-test-FAKE0000notarealkey00000000"
+GEMINI_ENV = "HC_TEST_GEMINI_KEY"
+GEMINI_DIR = Path(__file__).parent / "gemini"
+GEMINI_PATH = "/v1beta/models/fake-chat-model:streamGenerateContent"
+
+
+def gemini_event(obj: object) -> bytes:
+    """One data-only event holding one `GenerateContentResponse`."""
+    return b"data: " + json.dumps(obj).encode() + b"\n\n"
+
+
+def gemini_candidate(parts: list[dict[str, Any]] | None = None, finish: object = None,
+                     **extra: Any) -> bytes:  # fmt: skip
+    candidate: dict[str, Any] = {"index": 0, **extra}
+    if parts is not None:
+        candidate["content"] = {"role": "model", "parts": parts}
+    if finish is not None:
+        candidate["finishReason"] = finish
+    return gemini_event({"candidates": [candidate], "modelVersion": "fake-gemini-model"})
+
+
+def gemini_text(text: str) -> bytes:
+    return gemini_candidate([{"text": text}])
+
+
+def gemini_finish(reason: object = "STOP") -> bytes:
+    return gemini_candidate(finish=reason)
+
+
+GEMINI_USAGE = gemini_event({"usageMetadata": {"promptTokenCount": 9, "totalTokenCount": 9},
+                             "modelVersion": "fake-gemini-model"})  # fmt: skip
+
+
+def gemini_fixture(name: str) -> bytes:
+    return (GEMINI_DIR / name).read_bytes()
+
+
 @dataclass(frozen=True)
 class Adapter:
     name: str
@@ -86,6 +124,12 @@ def _anthropic(base_url: str, key_env: str, clock: FakeClock, client: httpx.Asyn
     return AnthropicProvider(config, clock=clock, client=client)
 
 
+def _gemini(base_url: str, key_env: str, clock: FakeClock, client: httpx.AsyncClient | None,
+            **cfg: Any) -> GeminiProvider:  # fmt: skip
+    config = GeminiConfig(**{"base_url": base_url, "key_env": key_env, **cfg})
+    return GeminiProvider(config, clock=clock, client=client)
+
+
 def _bearer(req: httpx.Request) -> str | None:
     value = req.headers.get("authorization")
     return value.removeprefix("Bearer ") if value is not None else None
@@ -103,7 +147,13 @@ ANTHROPIC = Adapter(
     end=stop_reason("end_turn") + STOP, endpoint="/v1/messages",
     sent_key=lambda req: req.headers.get("x-api-key"), build=_anthropic, module="hc.providers.anthropic",
 )  # fmt: skip
-ADAPTERS = [OPENAI, ANTHROPIC]
+GEMINI = Adapter(
+    name="gemini", env_var=GEMINI_ENV, key=GEMINI_KEY, ok_body=compat.sse("gemini_crlf.txt"),
+    ok_texts=["Type ", "hello into", " the search field"], prefix=b"", text=gemini_text, filler=GEMINI_USAGE,
+    end=gemini_finish("STOP"), endpoint=GEMINI_PATH,
+    sent_key=lambda req: req.headers.get("x-goog-api-key"), build=_gemini, module="hc.providers.gemini",
+)  # fmt: skip
+ADAPTERS = [OPENAI, ANTHROPIC, GEMINI]
 IDS = [a.name for a in ADAPTERS]
 HTTPS = "https://api.example.test"
 LOCAL = "http://localhost:8080"

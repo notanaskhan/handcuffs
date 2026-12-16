@@ -1,0 +1,8 @@
+: made-up stream (F086); shapes from https://aistudio.google.com/api-reference/generate-content
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "tap the"}]}}], "modelVersion": "fake-gemini-model"}
+
+data: {"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": ""}]}, "finishReason": "MAX_TOKENS"}], "modelVersion": "fake-gemini-model"}
+
+data: {"usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 4, "thoughtsTokenCount": 12, "totalTokenCount": 25}, "modelVersion": "fake-gemini-model", "responseId": "fake-resp-1"}
+
