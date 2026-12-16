@@ -17,7 +17,13 @@ extension HCAccessSecureTests {
         var description: String { name }
     }
 
-    static let variants: [Variant] = [
+    static let variants: [Variant] =
+        baseVariants
+        + HCAccessSecureTests.obfuscated.enumerated().map {
+            Variant(name: "obfuscated subrole \($0.offset)", role: "AXTextField", subrole: $0.element)
+        }
+
+    static let baseVariants: [Variant] = [
         Variant(name: "role", role: "AXSecureTextField"),
         Variant(name: "subrole only", role: "AXTextField", subrole: "AXSecureTextField"),
         Variant(

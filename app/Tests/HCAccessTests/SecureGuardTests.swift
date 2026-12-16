@@ -57,13 +57,22 @@ extension HCAccessSecureTests {
         }
     }
 
+    /// Inner invisible or format characters, emoji variation selector, fullwidth, combining accents and
+    /// dotted capital I (security re-check): all fold to the secure role.
+    static let obfuscated = [
+        "AXSecure\u{200B}TextField", "AXSecure\u{200D}TextField", "AXSecure\u{00AD}TextField",
+        "AXSecure TextField", "AXSecure\u{0}TextField", "AXSecureTextField\u{FE0F}",
+        "\u{FF21}XSecureTextField", "\u{FF21}\u{FF38}\u{FF33}ecureTextField", "AXSe\u{0301}cureTextField",
+        "AXSécureTextField", "AXSecureTextF\u{0130}eld",
+    ]
+
     /// Fails closed on variants (security review): whitespace/control characters are trimmed and the
     /// comparison ignores case, for role and subrole alike.
     @Test func caseAndWhitespaceVariantsAreSecure() {
         for variant in [
             "axsecuretextfield", "AXSECURETEXTFIELD", " AXSecureTextField", "AXSecureTextField\n",
             "\tAXSecureTextField\u{0}", "\u{7F}axSecureTextField ",
-        ] {
+        ] + Self.obfuscated + ["AX SecureTextField", "AX-Secure-TextField"] {
             #expect(SecureGuard.isSecure(role: variant, subrole: nil), "\(variant)")
             #expect(SecureGuard.isSecure(role: "AXTextField", subrole: variant), "\(variant)")
             #expect(
@@ -74,7 +83,7 @@ extension HCAccessSecureTests {
                     role: .string("AXTextField"), subrole: .string(variant), roleError: false,
                     subroleError: false))
         }
-        for other in ["AXSecureTextFieldX", "AX SecureTextField", "AXTextField", ""] {
+        for other in ["AXSecureTextFieldX", "XAXSecureTextField", "AXSecureText", "AXTextField", ""] {
             #expect(!SecureGuard.isSecure(role: other, subrole: other), "\(other)")
         }
     }
