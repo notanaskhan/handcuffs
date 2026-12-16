@@ -98,3 +98,6 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — F028 app resolution closed
 - Contract rev 1 → evaluation FAILED (untrusted names unescaped in messages; same-bundle instances indistinguishable) → rev 2 PASS. 10 features passing.
 - In flight: F011 (rev 2 built, in evaluation), F013 (rev 2 next), F012 and F014 (contracts drafted).
+
+## 2026-12-16 — F011 dedupe closed
+- Contract rev 1 REVISE (close aborted turns, line digests, eviction semantics, gap flush, end-of-stream rules, buffered conflicts, mixed test) → rev 2 AGREE → PASS first time. 11 features passing.

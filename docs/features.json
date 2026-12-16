@@ -53,7 +53,7 @@
    "description": "Dedupe: each (turn_id, line_no) is dispatched at most once even when chunks are resent, duplicated or reordered",
    "depends_on": ["F009", "F010"],
    "test_steps": ["FakeProvider resends the full stream twice -> each line dispatched once", "Chunks delivered out of order with sequence numbers -> lines dispatched in line_no order, once each", "Same line text on two different line numbers -> both dispatched", "New turn_id resets numbering without suppressing new lines"],
-   "passes": false, "evidence": "", "notes": "From F009: the splitter emits unnumbered lines; number them by emission index starting at 1. LineTooLongError drops the whole chunk: abort the turn."},
+   "passes": true, "evidence": "Evaluator PASS 2026-12-16 at ca73526 (contract rev 2). 12/13 mutants killed (survivor unobservable); resend/shuffle/duplicate/mixed seeded tests, conflicting resend and line text, gaps, caps, closed turns refused after 1,200 later turns, negative control without ledger. Follow-up d6c61cf: last_seq and window validated.", "notes": "From F009: the splitter emits unnumbered lines; number them by emission index starting at 1. LineTooLongError drops the whole chunk: abort the turn."},
   {"id": "F012", "phase": 1, "priority": 1, "category": "safety",
    "description": "Intent classification: each parsed Action gets an intent class (read, navigate, type, send, delete, quit, spend, credential, launch) derived from verb + target label/role (via a target-resolver interface; tests use a stub) + content, never from model-supplied claims",
    "depends_on": ["F010"],
