@@ -440,7 +440,7 @@
    "description": "Per-job model routing (planner, decisions, stt) from config, with human-readable labels like 'decisions: local, speech: local'",
    "depends_on": ["F084"],
    "test_steps": ["Config with cloud planner + local decisions routes each job to the right adapter (fakes)", "Label string golden", "Unknown provider -> config error at start, not mid-task"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (993e2c8; hardening delta dfe6fd6 tests-first, re-evaluated PASS); security CLEAR (incl. delta). brain/hc/providers/routing{,_config,_file}.py + fs_acl.py: routing.toml (~/Library/Application Support/handcuffs) read once via O_NOFOLLOW/dir_fd with fstat owner/mode/ACL/size checks; strict job x provider table (planner required, decisions optional -> heuristics, stt on_device); cloud planner + local decisions route to the right adapters (MockTransport); label goldens incl. custom-host and punycode; unknown provider/job/bad model/key env -> RoutingError at load with no values echoed; adapters cached, provider_for never raises config errors after load. 206 routing tests.", "notes": ""},
   {"id": "F089", "phase": 3, "priority": 1, "category": "providers",
    "description": "Capability checks: image support and a latency probe per configured model; refuse vision jobs on text-only models; warn when time per step would exceed a threshold",
    "depends_on": ["F088"],

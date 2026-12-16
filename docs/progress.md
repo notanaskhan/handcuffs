@@ -217,3 +217,12 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F021 HCBridge + hc-client** (Swift): a POSIX Unix-socket client (ADR 0004). Peer pid and parent pid are verified before any write; the token arrives over an inherited pipe, never the environment (ADR 0003 addendum 2; plan § 3 updated). The handshake, framing, backpressure, backlog and heartbeat paths are all mutation-tested.
 - **Lesson:** the evaluator caught nondeterministic test harnesses (closed-fd number reuse across parallel tests, a stale accept thread, no SO_NOSIGPIPE on test fds). Socket and fd tests must never use closed descriptor numbers, and test-side fds always get F_SETNOSIGPIPE.
 - **For F029:** write the token plus `\n` and close the write end; more than 256 messages in one read trips `.backlog`, which fails safe.
+
+## 2026-12-17 — F088 closed
+- **F088 per-job model routing:** a strict config file decides which provider handles each job (planner / decisions / speech).
+  - The file is read once through descriptors, refused if it's group- or world-writable, has an ACL, or is owned by someone else.
+  - A cloud key never goes to a local or custom host unless that is labelled, and labels show "custom host" and punycode hosts.
+  - Errors never echo config values.
+- **Guardrail exception:** `ctypes` is allowed only in `providers/fs_acl.py`, which reads ACLs. It's tested so it can't spread.
+- **Makefile:** pytest now gets a per-run `--basetemp`, which fixes flakes from parallel sessions pruning each other's temp dirs.
+- **For F090:** build every client with `http_common.new_client`, and refuse a failing `acl_get_entry` (note).
