@@ -3,6 +3,8 @@
 Only `\\n` and `\\r\\n` end a line (never the other characters `str.splitlines` splits on), so quotes and
 escapes split across chunks never matter. Lines carry no numbers: F011 numbers them by emission index,
 starting at 1. Output is deterministic for a given chunk sequence.
+An overflow raises before returning anything, so lines completed earlier in the same chunk are dropped too:
+callers treat LineTooLongError as "abort the turn".
 """
 
 DEFAULT_MAX_LINE = 64 * 1024
@@ -14,6 +16,8 @@ class LineTooLongError(ValueError):
 
 class LineSplitter:
     def __init__(self, max_line: int = DEFAULT_MAX_LINE) -> None:
+        if max_line < 1:
+            raise ValueError("max_line must be at least 1")
         self._max_line = max_line
         self._parts: list[str] = []
         self._pending = 0

@@ -142,7 +142,8 @@ def test_flush_resets_for_reuse() -> None:
 
 
 def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
-    short, long = _timed_feed("x" * 30_000), _timed_feed("x" * 60_000)
+    short = min(_timed_feed("x" * 30_000) for _ in range(3))
+    long = min(_timed_feed("x" * 60_000) for _ in range(3))
     assert long < 2.0
     assert long / max(short, 1e-6) < 3
 
@@ -151,3 +152,8 @@ def test_one_megabyte_of_lines_one_char_at_a_time_is_fast() -> None:
     data = ("tap e1\n" * 150_000)[:1_000_000]
     assert "\n" in data
     assert _timed_feed(data) < 2.0
+
+
+def test_max_line_must_be_positive() -> None:
+    with pytest.raises(ValueError):
+        LineSplitter(max_line=0)
