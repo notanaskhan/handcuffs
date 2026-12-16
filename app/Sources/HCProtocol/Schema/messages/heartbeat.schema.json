@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/heartbeat.schema.json",
+  "title": "handcuffs protocol v1 heartbeat message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "heartbeat"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/heartbeat"
+        },
+        "agent": {
+          "const": "agt_session"
+        }
+      }
+    }
+  ]
+}

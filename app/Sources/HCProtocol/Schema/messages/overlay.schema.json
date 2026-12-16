@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/overlay.schema.json",
+  "title": "handcuffs protocol v1 overlay message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "overlay"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/overlay"
+        }
+      }
+    }
+  ]
+}

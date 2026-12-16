@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/stop.schema.json",
+  "title": "handcuffs protocol v1 stop message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "stop"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/stop"
+        },
+        "agent": {
+          "const": "agt_session"
+        }
+      }
+    }
+  ]
+}

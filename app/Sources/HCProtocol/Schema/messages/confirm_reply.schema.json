@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/confirm_reply.schema.json",
+  "title": "handcuffs protocol v1 confirm_reply message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "confirm_reply"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/confirm_reply"
+        },
+        "agent": {
+          "not": {
+            "const": "agt_session"
+          }
+        }
+      }
+    }
+  ]
+}

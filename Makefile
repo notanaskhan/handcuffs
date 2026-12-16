@@ -6,7 +6,9 @@ test: test-brain test-client
 test-brain:
 	uv run --locked pytest
 
+# The differential corpus is generated into app/.build (never the repo), then both Swift test targets run.
 test-client:
+	uv run --locked python tools/gen_protocol_corpus.py
 	cd app && swift test
 
 lint: lint-brain lint-client

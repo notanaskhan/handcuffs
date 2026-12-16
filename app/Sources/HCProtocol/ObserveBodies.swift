@@ -1,0 +1,99 @@
+// Observation bodies and shared geometry/app types (defs.schema.json): observe, observation.
+
+public struct AppTarget: Codable, Sendable, Equatable {
+    public var bundleId: String
+    @Nullable public var pid: Int?
+}
+
+public struct AppRef: Codable, Sendable, Equatable {
+    public var bundleId: String
+    @Nullable public var pid: Int?
+    public var name: String
+}
+
+public struct Point: Codable, Sendable, Equatable {
+    public var x: Int
+    public var y: Int
+}
+
+public struct Rect: Codable, Sendable, Equatable {
+    public var x: Int
+    public var y: Int
+    public var w: Int
+    public var h: Int
+
+    public init(x: Int, y: Int, w: Int, h: Int) {
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+}
+
+public struct ObserveBody: Codable, Sendable, Equatable {
+    public var app: AppTarget
+    public var budgetMs: Int
+    @Nullable public var privateApp: String?
+    @Nullable public var find: String?
+}
+
+public enum ElementFlag: String, Codable, Sendable {
+    case enabled, focused, editable, selected, expanded, offscreen
+}
+
+public struct Element: Codable, Sendable, Equatable {
+    public var ref: String
+    public var role: String
+    @Nullable public var label: String?
+    /// Always null when `secure` (schema rule).
+    @Nullable public var value: String?
+    @Nullable public var near: String?
+    public var frame: Rect
+    public var flags: [ElementFlag]
+    public var fingerprint: String
+    public var secure: Bool
+
+    public init(
+        ref: String, role: String, label: String?, value: String?, near: String?, frame: Rect,
+        flags: [ElementFlag], fingerprint: String, secure: Bool
+    ) {
+        self.ref = ref
+        self.role = role
+        self.label = label
+        self.value = value
+        self.near = near
+        self.frame = frame
+        self.flags = flags
+        self.fingerprint = fingerprint
+        self.secure = secure
+    }
+}
+
+public struct WindowInfo: Codable, Sendable, Equatable {
+    @Nullable public var title: String?
+    public var frame: Rect
+}
+
+public enum Reach: String, Codable, Sendable {
+    case ok, minimized, fullscreen
+    case offSpace = "off_space"
+    case offStage = "off_stage"
+    case notRunning = "not_running"
+}
+
+public enum ObservationCapability: String, Codable, Sendable {
+    case axRich = "ax_rich"
+    case axPartial = "ax_partial"
+    case opaque
+}
+
+public struct ObservationBody: Codable, Sendable, Equatable {
+    public var gen: Int64
+    public var app: AppRef
+    @Nullable public var window: WindowInfo?
+    public var reach: Reach
+    public var capability: ObservationCapability
+    public var elements: [Element]
+    public var truncated: Bool
+    public var walkUs: Int64
+}
