@@ -26,4 +26,5 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Ran `probe_act.swift` (added `--undo`, `--strict`) on Mail, TextEdit, Notes, Safari, Finder: all actions ran without stealing focus; Safari web-input set silently failed; AX edits are not undoable; Stage Manager hides background-opened windows. Findings 8–14 in `docs/spikes/background.md`.
 - Cursor live test not run: blocked by the auto-mode guard (it's the user's working app). Left the scratch tab `handcuffs-spike.txt` open in Cursor.
 - Cleanup: TextEdit/Safari/Finder windows closed, Mail draft moved to iCloud Deleted Messages, note in Notes "Recently Deleted".
-- Next: decide Stage Manager policy; test range insertion; then Stage 0 with the planner.
+- Next: test range insertion and bring-forward timing; then Stage 0 with the planner.
+- Decisions: ADR 0001 (Stage Manager: never change settings; act in background when reachable, otherwise disclosed brief bring-forward). Electron live test deferred (Cursor off-limits; Antigravity stand-in stuck on first-run screen).
