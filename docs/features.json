@@ -133,7 +133,7 @@
    "description": "FixtureApp (SwiftUI) with known controls listed in plan.md section 9 and launch flags --lying-set, --opaque, --slow-ax; its expected element list is documented in app/Sources/FixtureApp/ELEMENTS.md",
    "depends_on": [],
    "test_steps": ["swift build --product FixtureApp succeeds with Command Line Tools", "ELEMENTS.md lists every control with label and role", "swift test --filter FixtureAppTests asserts the accessibility labels/identifiers declared in the views match ELEMENTS.md (static, no AX calls)", "Launch flags are parsed and documented; --opaque hides child controls from accessibility (asserted on the view model); live comparison via the observe CLI is covered by F029"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (c916dd1; formatting fix 9bd462a+). app/Sources/FixtureApp + FixtureKit; ELEMENTS.md (17 elements + row pattern); swift test --filter FixtureAppTests 39 tests: catalog<->ELEMENTS.md both ways, two-way source scan (no literal ids/labels), options parser edge cases, model (lying-set accept, opaque, 1000 rows), web form ids/labels + no external URLs; make fixture builds dev.hcfixture.FixtureApp.app with resources, ad-hoc signed; --print-elements smoke.", "notes": ""},
   {"id": "F028", "phase": 1, "priority": 2, "category": "core",
    "description": "Target app resolution: name or bundle id -> running app (bundle id, pid); ambiguous or not running produce clear messages with candidates",
    "depends_on": ["F004"],

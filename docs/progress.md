@@ -147,3 +147,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F019 dispatcher in Rehearsal** (`hc/act/dispatcher.py`, `hc/lang/actions.py`; `safe_text` moved to `hc/core/printable.py`): gate decides every action; `planned:` / `denied: <rule>` / `held:` (Live, until F037) as a human line + one ASCII JSON line; never sends. Typed text redacted whenever secure-field, credential, internal-error or bad-input rules appear anywhere.
 - Guardrail `tests/guardrails/act_producer.py`: zero modules reference wire `Act`/`ActBody` (F037 widens to the dispatcher only, with GateTicket); hc.act imports no server, no dump, calls no send/write/drain.
 - LOW follow-ups (not blocking): guardrail misses `getattr(codec, "dump")` under hc/act; redaction covers only the `text` arg — any new free-text arg must join it; cap JSON arg key length before MCP/replay/instant commands produce Actions; F037 review must check no producer builds an Act via `parse`/`Message`.
+
+## 2026-12-16 — F027 closed
+- **F027 FixtureApp** (`app/Sources/FixtureApp`, `FixtureKit`; `make fixture` → `app/.build/FixtureApp.app`, bundle id `dev.hcfixture.FixtureApp`, ad-hoc signed): plan § 9 controls (AppKit-backed where AX behaviour must be faked), `--lying-set`, `--opaque`, `--slow-ax[=ms]`, `--print-elements`, Rename, ⌘N Add row. Built by a delegated agent, evaluator PASS.
+- Must be proven live in F029/verify-outcome (offline tests can't): lying-set AX set leaves Title unchanged *and* without the flag `super.setAccessibilityValue` really changes it; opaque tree empty (menu bar stays visible); menu item id/label take effect; List role (AXOutline vs AXTable).
+- Minor: `FormResource.html()` falls back to `Bundle.module`, which fatalErrors if the resource bundle is missing (only for hand-assembled apps).
+- Process note: lint results were reported green with a masked exit code (`| head`); always check `make lint; echo $?` without a pipe. Clean `swift test` +~18 s.
