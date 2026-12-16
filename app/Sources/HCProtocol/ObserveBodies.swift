@@ -9,6 +9,12 @@ public struct AppRef: Codable, Sendable, Equatable {
     public var bundleId: String
     @Nullable public var pid: Int?
     public var name: String
+
+    public init(bundleId: String, pid: Int?, name: String) {
+        self.bundleId = bundleId
+        self.pid = pid
+        self.name = name
+    }
 }
 
 public struct Point: Codable, Sendable, Equatable {
@@ -72,6 +78,11 @@ public struct Element: Codable, Sendable, Equatable {
 public struct WindowInfo: Codable, Sendable, Equatable {
     @Nullable public var title: String?
     public var frame: Rect
+
+    public init(title: String?, frame: Rect) {
+        self.title = title
+        self.frame = frame
+    }
 }
 
 public enum Reach: String, Codable, Sendable {
@@ -96,4 +107,18 @@ public struct ObservationBody: Codable, Sendable, Equatable {
     public var elements: [Element]
     public var truncated: Bool
     public var walkUs: Int64
+
+    public init(
+        gen: Int64, app: AppRef, window: WindowInfo?, reach: Reach, capability: ObservationCapability,
+        elements: [Element], truncated: Bool, walkUs: Int64
+    ) {
+        self.gen = gen
+        self.app = app
+        self.window = window
+        self.reach = reach
+        self.capability = capability
+        self.elements = elements
+        self.truncated = truncated
+        self.walkUs = walkUs
+    }
 }

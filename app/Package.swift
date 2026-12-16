@@ -24,5 +24,9 @@ let package = Package(
             name: "FixtureApp", dependencies: ["FixtureKit"], exclude: ["ELEMENTS.md"],
             resources: [.copy("form.html")]),
         .testTarget(name: "FixtureAppTests", dependencies: ["FixtureKit"]),
+        // F026 reachability. HCProtocol only (never HCAccess); fakes live in a test-only support target.
+        .target(name: "HCReach", dependencies: ["HCProtocol"]),
+        .target(name: "HCReachTestSupport", dependencies: ["HCReach", "HCProtocol"]),
+        .testTarget(name: "HCReachTests", dependencies: ["HCReach", "HCReachTestSupport", "HCProtocol"]),
     ]
 )

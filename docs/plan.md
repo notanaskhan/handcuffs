@@ -81,7 +81,7 @@ Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
 
 ## 3. Protocol
 
-**Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/handcuffs/run/brain.sock`, directory mode 0700, socket 0600. Python: `asyncio.start_unix_server` (stdlib). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child in its environment; the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
+**Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/handcuffs/run/brain.sock`, directory mode 0700, socket 0600. Python: `asyncio.start_unix_server` (stdlib). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child over an inherited pipe (descriptor number in `HC_SESSION_TOKEN_FD`; never the token itself in the environment — ADR 0003 addendum 2); the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
 
 **Envelope** (every message, `additionalProperties: false`):
 ```json
