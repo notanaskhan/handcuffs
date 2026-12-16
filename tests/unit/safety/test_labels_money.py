@@ -66,3 +66,11 @@ def test_more_editing_items_deny_with_types_off(label: str, how: str) -> None:
     else:
         r = run(pick(label), gctx(off("types"), e1=TargetInfo(POPUP, "Edit")))
     assert (r.outcome, r.rule_ids) == (DENY, ("label.types",))
+
+
+@pytest.mark.parametrize("label", ["USD 5", "4.99 USD", "1,299", "499", "5 eur", "EUR 1.299,00"])
+def test_code_and_price_paths_give_label_spends_on_their_own(label: str) -> None:
+    """Not label.unknown: the money reading, not the unfamiliar-word fallback, must decide these."""
+    r = run(action(), gctx(off("spends"), e1=TargetInfo(BUTTON, label)))
+    assert (r.outcome, r.rule_ids) == (DENY, ("label.spends",))
+    assert r.reasons == ("label:spends",)
