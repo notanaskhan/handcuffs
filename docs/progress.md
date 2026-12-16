@@ -226,3 +226,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Guardrail exception:** `ctypes` is allowed only in `providers/fs_acl.py`, which reads ACLs. It's tested so it can't spread.
 - **Makefile:** pytest now gets a per-run `--basetemp`, which fixes flakes from parallel sessions pruning each other's temp dirs.
 - **For F090:** build every client with `http_common.new_client`, and refuse a failing `acl_get_entry` (note).
+
+## Proposals for the planner (2026-12-17)
+- **F012 classifier SPEND stems** (from the F040 security review): add bid, book/booking, reserv, rent/rental, tip, upgrad, trial, get, install, 1 click/one click, renew, preorder, pledg. Also treat a currency symbol (Unicode Sc), a currency code next to a number, or a two-decimal price as SPEND. Today these only trigger when the Spends label is off, so with labels on, such presses are not confirmed as spends.
+- **Plan § 4.4** (from F046): add the `decision` timing span with outcomes no_risk/ask/deny/timeout/malformed/error (implemented in telemetry; ADR 0007).
