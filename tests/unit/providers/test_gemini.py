@@ -83,11 +83,23 @@ def test_url_is_built_from_parts(tmp_path: Path, monkeypatch: Any, base: str, ur
 
 
 @pytest.mark.parametrize("base", ["https://api.example.test/v1beta", "https://api.example.test/v1beta/",
-                                  "https://gw.example.test/x/V1BETA"])  # fmt: skip
-def test_base_url_with_v1beta_is_refused(base: str) -> None:
+                                  "https://gw.example.test/x/V1BETA", "https://api.example.test/v1beta/models",
+                                  "https://api.example.test/V1Beta/models/x/", "https://h.example.test/a/v1beta/b",
+                                  "https://h.example.test/%761beta/models"])  # fmt: skip
+def test_base_url_with_a_v1beta_segment_is_refused(tmp_path: Path, monkeypatch: Any, base: str) -> None:
     with pytest.raises(ProviderError) as info:
         GeminiConfig(base_url=base, key_env=GEMINI_ENV)
-    assert str(info.value).startswith("base URL")
+    assert str(info.value) == "base URL must not contain a /v1beta segment (the adapter adds it)"
+    env = env_for(tmp_path, monkeypatch)
+    server = ok_server()
+    with pytest.raises(ProviderError):
+        env.provider(server, base_url=base)
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("base", ["https://h.example.test/v1beta2", "https://h.example.test/xv1beta/y"])
+def test_base_url_with_v1beta_inside_a_segment_is_allowed(base: str) -> None:
+    assert GeminiConfig(base_url=base, key_env=GEMINI_ENV).base_url == base
 
 
 def bad_model_request(model: str) -> ProviderRequest:

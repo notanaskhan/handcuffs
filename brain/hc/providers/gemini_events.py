@@ -13,6 +13,7 @@ Rules:
 - an `{"error": ...}` object (after a 200) is "provider reported an error mid-stream", naming only an int
   `code`, never the message or status text;
 - `promptFeedback.blockReason` is "provider blocked the prompt", naming the reason only from BLOCK_NAMED;
+- `thought` must be a bool (or absent/null), else a shape error;
 - text is the concatenation of `candidates[0].content.parts[*].text`; parts with `thought: true`, parts
   with no text (`thoughtSignature` only, `inlineData`, `functionCall`) and empty text are skipped, as are
   chunks with no candidates (usage only) and candidates with no `content`/`parts`;
@@ -119,7 +120,10 @@ def _text(candidate: dict[str, Any]) -> str:
     for part in parts:
         if not isinstance(part, dict):
             raise ProviderError(SHAPE)
-        if part.get("thought") is True:
+        thought = part.get("thought")
+        if thought is not None and type(thought) is not bool:
+            raise ProviderError(SHAPE)  # a truthy non-bool must not turn hidden reasoning into answer text
+        if thought:
             continue
         text = part.get("text")
         if text is None:

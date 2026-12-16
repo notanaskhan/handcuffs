@@ -18,7 +18,8 @@ lives here, once:
   every network read, so keep-alives or ignored events can't hold a turn open;
 - the end: when the reader says `done`, nothing more is read; at EOF a stream cut inside an event (the
   parser's `ended_mid_event`) is "stream ended early", otherwise the reader's `end()` decides (an error
-  for OpenAI and Anthropic, a truncated marker after `finishReason` for Gemini, F086).
+  for OpenAI and Anthropic, a truncated marker after `finishReason` for Gemini, F086). This is strict and
+  fail-safe: even a final comment line (`: keep-alive`) without a line end counts as ending mid-event.
 
 httpx 0.29.0: https://www.python-httpx.org/api/ and https://www.python-httpx.org/advanced/transports/
 """

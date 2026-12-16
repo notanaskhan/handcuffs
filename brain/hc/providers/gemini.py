@@ -19,7 +19,7 @@ Docs checked 2026-12-16:
 
 Configuration notes:
 - `base_url` is the host root (e.g. `https://generativelanguage.googleapis.com`); the adapter adds
-  `/v1beta`, so a base URL already ending in `/v1beta` is refused;
+  `/v1beta`, so a base URL with a `v1beta` path segment anywhere (any case) is refused;
 - the model is the bare id (`gemini-2.5-flash`), without the `models/` prefix: the path segment must
   fullmatch `[A-Za-z0-9._-]+` and not be `.` or `..`, checked before any request.
 
@@ -49,7 +49,7 @@ __all__ = ["BAD_MODEL", "MAX_REQUEST_BYTES", "REQUEST_TOO_LARGE", "GeminiConfig"
 MAX_REQUEST_BYTES = 20_000_000  # the documented 20 MB cap on a request carrying inline data
 REQUEST_TOO_LARGE = "request too large for the provider"
 BAD_MODEL = "model name must be letters, digits, '.', '_' or '-'"
-BASE_VERSIONED = "base URL must not end in /v1beta (the adapter adds it)"
+BASE_VERSIONED = "base URL must not contain a /v1beta segment (the adapter adds it)"
 _MODEL = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -66,7 +66,7 @@ class GeminiConfig:
         http.check_connection(self.base_url, self.key_env, self.connect_s, self.read_s, self.total_s,
                               self.send_key_locally)  # fmt: skip
         url, _ = http.check_base_url(self.base_url)
-        if url.path.rstrip("/").lower().endswith("/v1beta"):
+        if "v1beta" in url.path.lower().split("/"):  # decoded path: %76 is "v" too
             raise ProviderError(BASE_VERSIONED)
 
 
