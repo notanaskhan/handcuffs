@@ -224,7 +224,7 @@
    "description": "Risk check stage v1 with offline heuristics (intent class, target keywords, app category); unsure -> confirm_must",
    "depends_on": ["F017", "F012"],
    "test_steps": ["tap 'Archive' in Mail -> heads-up", "keys cmd+a then delete sequence in a document -> confirm_must", "Unknown app category and type intent -> allow", "Heuristic raising -> confirm_must"],
-   "passes": false, "evidence": "", "notes": "From F017: the risk stage must catch its own errors (soft-fail to confirm_must) and run model calls async inside the per-stage time limit; never swallow CancelledError. From F018: treat Installer (com.apple.installer), Script Editor (com.apple.ScriptEditor2), Automator, Shortcuts (com.apple.shortcuts) and Terminal as a high-risk category."},
+   "passes": false, "evidence": "", "notes": "From F017: the risk stage must catch its own errors (soft-fail to confirm_must) and run model calls async inside the per-stage time limit; never swallow CancelledError. From F018: treat Installer (com.apple.installer), Script Editor (com.apple.ScriptEditor2), Automator, Shortcuts (com.apple.shortcuts) and Terminal as a high-risk category. From F039 review: the name floor (name_floor.send/delete/pay/submit) is the last stage; risk heuristics must not re-emit those words under another rule id, and F045 is inserted before NameFloorStage in default_stages()."},
   {"id": "F046", "phase": 2, "priority": 1, "category": "decide",
    "description": "Decision-check interface with fail-closed behaviour: malformed, timed-out or contradictory answers map to 'ask the user'",
    "depends_on": ["F016"],
