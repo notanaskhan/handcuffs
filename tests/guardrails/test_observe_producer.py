@@ -44,6 +44,10 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
         ("wire/__init__.py", "from .observe import ObserveBody\n"),
         ("act/observe_copy.py", "from hc.wire.codec import Observe\n"),
         ("observe.py", "from hc.wire.codec import Observe\n"),
+        ("session/m.py", "msg = {'v': 1, 'type': 'observe', 'body': {}}\n"),
+        ("session/n.py", "from hc.wire.codec import parse\nparse(dict(type='observe'))\n"),
+        ("server/o.py", 'def f(Message):\n    return Message(type="observe")\n'),
+        ("act/dispatcher.py", 'x = {"type": "observe"}\n'),
     ],
 )
 def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) -> None:
@@ -59,5 +63,8 @@ def test_negative_control(tmp_path: Path) -> None:
         plant(tmp_path, "wire/codec.py", "from hc.wire.observe import ObserveBody\nclass Observe: ...\n")
         == []
     )
+    assert plant(tmp_path, "act/observe.py", "x = dict(type='observe')\n") == []
+    kinds = "a = {'type': 'observation'}\nb = {'kind': 'observe'}\nc = dict(type='act')\nd = 'observe'\n"
+    assert plant(tmp_path, "telemetry/t.py", kinds) == []
     other = "from hc.wire.codec import Observation\nfrom hc.wire.observe import ObservationBody, Element\n"
     assert plant(tmp_path, "observe/table2.py", other) == []

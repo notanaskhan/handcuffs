@@ -92,8 +92,10 @@ def test_refused_ids_are_label_rules() -> None:
 
 
 def test_may_observe() -> None:
-    assert may_observe(READS) is True
     assert may_observe(READS, AGENT) is True
     assert may_observe(READS, OTHER) is False
+    assert may_observe(READS, "agt_1") is False  # type: ignore[arg-type]
     for bad in (None, Labels(), Labels(reads=True), {"reads": True}, "reads", True):
-        assert may_observe(bad) is False
+        assert may_observe(bad, AGENT) is False
+    with pytest.raises(TypeError):
+        may_observe(READS)  # type: ignore[call-arg]  # the agent is required
