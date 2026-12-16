@@ -210,3 +210,24 @@ def test_network_routes(tree: Path, source: str) -> None:
 def test_subprocess_is_allowed_in_cli_only(tree: Path) -> None:
     assert check(tree, "cli.py", "import subprocess") == []
     assert check(tree, "session/x.py", "import subprocess")
+
+
+# --- evaluator round 2 ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import sys as s\ns.modules['x']",
+        "import os as o\no.system('x')",
+        "import os as o\no.popen('x')",
+        "import os as o\no.execv('x', [])",
+        "import sys\nsys.__dict__['modules']",
+        "globals()['__builtins__']",
+        "locals()",
+        "import pickle",
+        "import marshal",
+    ],
+)
+def test_aliased_modules_and_dict_access(tree: Path, source: str) -> None:
+    assert check(tree, "lang/bad.py", source), source

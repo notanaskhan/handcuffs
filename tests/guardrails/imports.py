@@ -5,8 +5,11 @@
 Covered: plain, relative, aliased, star and `from hc import pkg` imports; `hc.<pkg>` attribute chains on
 any name bound by `import hc...`; `getattr`/`vars` with a string literal; builtins and `__builtins__`;
 network modules and asyncio helpers in any import or attribute form; dynamic loading and process spawning.
-Known limits (an AST check can't see them): getattr with a computed string, C extensions, code that the
-checked files read from disk at runtime. Review catches those.
+Module aliases (`import sys as s`, `import os as o`) are tracked like the names themselves; `__dict__`,
+`globals()`, `locals()`, `pickle` and `marshal` are banned.
+Known limits (an AST check can't see them): getattr with a computed string, reaching a module through
+another module's attribute (`some_module.hc`), C extensions, and code the checked files read from disk at
+runtime. Review catches those.
 """
 
 import ast
@@ -32,10 +35,10 @@ NETWORK_ALLOWED = {"urllib.parse"}
 ASYNC_NET = {"open_connection", "start_server", "open_unix_connection", "start_unix_server",
              "create_connection", "create_unix_connection", "create_server", "create_unix_server",
              "create_datagram_endpoint", "sock_connect"}  # fmt: skip
-DYNAMIC_MODULES = {"runpy", "pkgutil", "builtins", "ctypes", "code", "codeop"}
+DYNAMIC_MODULES = {"runpy", "pkgutil", "builtins", "ctypes", "code", "codeop", "pickle", "marshal", "shelve"}
 IMPORTLIB_ALLOWED = {"importlib.resources", "importlib.metadata"}
-DYNAMIC_NAMES = {"__import__", "exec", "eval", "compile", "__builtins__", "entry_points"}
-DYNAMIC_ATTRS = {"__import__", "__builtins__", "entry_points"}  # x.compile (re.compile) is fine
+DYNAMIC_NAMES = {"__import__", "exec", "eval", "compile", "__builtins__", "entry_points", "globals", "locals"}
+DYNAMIC_ATTRS = {"__import__", "__builtins__", "entry_points", "__dict__"}  # x.compile (re.compile) is fine
 OS_SPAWN = {"system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp"} | {
     f"{kind}{suffix}"
     for kind in ("exec", "spawn")
@@ -105,14 +108,14 @@ def _imports(tree: ast.AST, module: str, is_package: bool) -> Iterator[tuple[int
                 yield node.lineno, f"{target}.{alias.name}", False
 
 
-def _hc_names(tree: ast.AST) -> set[str]:
-    """Local names bound to the hc root package by `import hc`, `import hc.x` or `import hc as h`."""
+def _bound_names(tree: ast.AST, module: str) -> set[str]:
+    """Local names bound to a top-level module by `import m`, `import m.x` or `import m as alias`."""
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name == "hc" or alias.name.startswith("hc."):
-                    names.add(alias.asname if alias.asname and alias.name == "hc" else "hc")
+                if alias.name == module or alias.name.startswith(module + "."):
+                    names.add(alias.asname if alias.asname and alias.name == module else module)
     return names
 
 
@@ -193,15 +196,17 @@ class _File:
 def _check_tree(tree: ast.AST, f: _File, module: str, is_package: bool) -> None:
     for line, name, from_base in _imports(tree, module, is_package):
         f.module(line, name, from_base)
-    hc_names = _hc_names(tree)
+    hc_names = _bound_names(tree, "hc")
+    sys_names = _bound_names(tree, "sys") | {"sys"}
+    os_names = _bound_names(tree, "os") | {"os"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
             owner, attr = node.value.id, node.attr
             if owner in hc_names:
                 f.hc_target(node.lineno, attr)
-            elif owner == "sys" and attr == "modules":
+            elif owner in sys_names and attr == "modules":
                 f.bad(node.lineno, "sys.modules access can load or swap modules. " + STATIC_FIX)
-            elif owner == "os" and attr in OS_SPAWN:
+            elif owner in os_names and attr in OS_SPAWN:
                 f.bad(node.lineno, f"os.{attr} runs other programs. Fix: use subprocess from hc.cli")
         if isinstance(node, ast.Attribute) and node.attr in ASYNC_NET and f.pkg != "server":
             f.bad(node.lineno, f".{node.attr}() opens network connections; only hc.server may. {SERVER_FIX}")
