@@ -208,3 +208,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-17 — F026 closed
 - **F026 HCReach**: read-only reachability check before each walk. `ok` needs AX windows plus an on-screen layer-0 window larger than 1×1 of a verified pid/bundle. Anything undecidable → `off_space`. Accessibility not granted is its own error. The assembler enforces the schema's cross-field rules and takes the pid only from the verified result (with bundleID + launchDate for later pid-reuse checks). Per-window AX timeouts and a budget.
 - **Deferred:** the latency target and live signal checks go to F029 (notes). The ~1.35 s worst case for a hung app goes to F023 (note).
+
+## 2026-12-17 — F024 closed
+- **F024 secure fields (client):** one guard decides whether a value may be read, and the walker has a single gated read site, enforced by a source scan. Secure matching folds case, width, diacritics and invisible characters and fails closed. A role-less node seals its subtree. That changed one F022 regression on purpose: unlabelled children of role-less nodes no longer appear.
+- **On the wire:** secure rows keep their label but never carry a value, near text or `editable`. ADR 0006 records this. Cross-script homoglyphs remain a documented residual. Showing secure labels to the planner later needs its own security review.
