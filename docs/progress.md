@@ -33,3 +33,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - New probe `probe_bring.swift`; `probe_act.swift` gained `--insert` and `--focus`. Agent-created targets in TextEdit, Safari, Notes, Mail; all cleaned up (note in Recently Deleted, draft in iCloud Deleted Messages).
 - Bring-forward ~210 ms round trip; range insertion keeps Notes formatting; Safari web inputs work with AXFocused first (and become undoable); native text edits are never undoable via the menu. Corrected finding 12. Findings 15–19 in `docs/spikes/background.md`; ADR 0001 updated.
 - Next: Stage 0 — planner turns the brief + spike into spec, plan and features for human approval.
+
+## 2026-12-16 — Stage 0 draft: spec, plan, features (awaiting approval)
+- Planner wrote `docs/spec.md`, `docs/plan.md`, `docs/features.json` (135 features, 5 phases: 30/43/27/21/14). JSON validated: unique ids, deps only point backwards, all `passes: false`.
+- 21 open questions in `docs/plan.md` § 13; Q5, Q6, Q8 depart from the brief's wording.
+- Blocked on: human approval of spec + plan (workflow Stage 0 step 2) before skeleton or any implementation.
