@@ -62,7 +62,7 @@ The window is "handcuffs fixture", fixed at 900×700 content points (not resizab
 | flag | effect |
 |---|---|
 | `--lying-set` | AX lies about writes: the **Title** field's `setAccessibilityValue(_:)` and the **Increment** button's `accessibilityPerformPress()` return without changing anything, so AX reports success but the read-back is unchanged. Keyboard typing and mouse clicks still work. |
-| `--opaque` | The SwiftUI content container is `.accessibilityHidden(true)`, every AppKit control hides itself and its children from AX, and the web view is not created. Only the window, its title and the standard window buttons stay visible to AX. |
+| `--opaque` | The SwiftUI content container is `.accessibilityHidden(true)`, every AppKit control hides itself and its children from AX, and the web view is not created. Only the window, its title, the standard window buttons and the menu bar (including "Add row" ⌘N) stay visible to AX. |
 | `--slow-ax[=<ms>]` | The **Counter** and **Title** (only those two) sleep on the main thread for `<ms>` before answering `accessibilityValue()`. Default 300 ms, deliberately above the 150 ms per-call walk timeout (plan.md section 4.1); clamped to 1–5000. `--slow-ax 50` (space-separated) is an error; use `--slow-ax=50`. |
 | `--print-elements` | Prints this catalog as JSON to stdout and exits 0 without opening a window. |
 
