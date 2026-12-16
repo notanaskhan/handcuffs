@@ -8,6 +8,7 @@ import Foundation
 // double-Esc silently does nothing. The backstops are the menu-bar Stop and Ctrl-C; F035
 // checks `IsSecureEventInputEnabled()` (Carbon/HIToolbox) as part of tap health. HCStop
 // itself imports CoreGraphics only, so it does not call that API.
+// https://developer.apple.com/library/archive/technotes/tn2150/_index.html
 // https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)
 
 /// How a key-down tap is created. HCStop only ever asks for a listen-only tap: it observes keys,
