@@ -25,13 +25,9 @@ REMOVED = "[fence-like text removed]"
 _TAG = re.compile(r"[0-9a-f]{8,32}")
 _OPEN = frozenset("<＜﹤‹〈⟨˂❮≪«⦉ᐸ〈❬❰⧼⟪≺ᐊ")
 _CLOSE = frozenset(">＞﹥›〉⟩˃❯≫»⦊ᐳ〉❭❱⧽⟫≻ᐅ")
+_BRACKETS = _OPEN | _CLOSE
 _BRACKET_RUN = re.compile("[" + re.escape("".join(sorted(_OPEN | _CLOSE))) + "]{2,}")
 # Combining marks right after a bracket are dropped, so brackets split by marks still form a run.
-_MARK_AFTER_BRACKET = re.compile(
-    "(["
-    + re.escape("".join(sorted(_OPEN | _CLOSE)))
-    + "])[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+"
-)
 _WORD = "untrusted"
 
 
@@ -65,8 +61,20 @@ def _escape_invisible(line: str) -> str:
     return "".join(out)
 
 
+def _drop_marks_after_brackets(text: str) -> str:
+    out: list[str] = []
+    after_bracket = False
+    for c in text:
+        if after_bracket and unicodedata.category(c) in ("Mn", "Me"):
+            continue
+        after_bracket = c in _BRACKETS
+        out.append(c)
+    return "".join(out)
+
+
 def _flatten_brackets(text: str) -> str:
-    text = _MARK_AFTER_BRACKET.sub(r"\1", text)
+    if any(c in _BRACKETS for c in text):
+        text = _drop_marks_after_brackets(text)
     return _BRACKET_RUN.sub(lambda m: "".join("‹" if c in _OPEN else "›" for c in m.group()), text)
 
 

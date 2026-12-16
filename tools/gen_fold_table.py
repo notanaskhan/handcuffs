@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "brain"))
-from hc.core.match import normalise  # noqa: E402
+from hc.core.match import normalise
 
 OUT = Path(__file__).parents[1] / "brain/hc/core/data/fold.json"
 _NOT_ALNUM = re.compile(r"[^a-z0-9]+")

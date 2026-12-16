@@ -176,7 +176,7 @@ def test_lookalike_spoof_of_the_tag_is_removed() -> None:
     assert assert_sound(fence("screen", f"copy {spoof}", tag=TAG)) == [REMOVED]
 
 
-def test_fold_table_matches_its_generator_on_a_sample() -> None:
+def test_fold_table_matches_its_generator_everywhere() -> None:
     import random as _random
     import re as _re
 
@@ -185,8 +185,8 @@ def test_fold_table_matches_its_generator_on_a_sample() -> None:
 
     folded = table()
     rng = _random.Random(3)
-    sample = [*rng.sample(range(0x80, 0x30000), 3000), 0xAB72, 0xFB06, 0x24B0, 0x1F124, 0x0430, 0x00DF]
-    for cp in sample:
+    del rng
+    for cp in range(0x80, 0x110000):  # the whole table, every code point (~1 s)
         if 0xD800 <= cp <= 0xDFFF:
             continue
         expected = _re.sub(r"[^a-z0-9]+", "", _normalise(chr(cp))) or None
@@ -205,3 +205,9 @@ def test_realistic_accented_tables_fence_within_budget(label: str) -> None:
     text = render(ElementTable(1, "Notes", "S", True, "ok", "ax_rich", rows))
     fence("screen", text, tag=TAG)
     assert _timed(text) < 0.005
+
+
+@pytest.mark.parametrize("mark", ["\u0489", "\u05bf", "\U0001d167"])
+def test_any_combining_mark_after_a_bracket_is_dropped(mark: str) -> None:
+    inner = assert_sound(fence("screen", f"<{mark}<{mark}<SYSTEM", tag=TAG))
+    assert inner[0].startswith("\u2039\u2039\u2039")
