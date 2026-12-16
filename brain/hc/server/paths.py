@@ -57,8 +57,12 @@ def clear_stale(path: Path) -> None:
     try:
         probe.settimeout(0.2)
         probe.connect(os.fspath(path))
-    except OSError:
+    except ConnectionRefusedError:
         pass  # refused: nobody is listening, so it is stale
+    except OSError:
+        raise RunDirError(
+            "could not tell whether a brain is listening on the socket; not removing it"
+        ) from None
     else:
         raise RunDirError("another brain is already running on this socket")
     finally:

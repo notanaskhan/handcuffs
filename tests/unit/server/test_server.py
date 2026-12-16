@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import stat
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,7 @@ import pytest
 from hc.server.server import NotConnected, SessionEvent, WrongDirection
 from hc.wire.codec import Message, parse
 from unit.server.support import (
+    ISSUED,
     TOKEN,
     closed,
     heartbeat_line,
@@ -23,6 +26,17 @@ from unit.server.support import (
 )  # fmt: skip
 
 STOP = parse(stop_line())
+
+
+@pytest.fixture(autouse=True)
+def no_secrets_logged(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    """Every server test: nothing at DEBUG on any logger carries the token or a ticket key."""
+    caplog.set_level(logging.DEBUG)
+    yield
+    text = caplog.text
+    assert TOKEN not in text and "cd" * 32 not in text
+    assert not any(key in text for key in ISSUED)
+    assert "never retrieved" not in text and "Unhandled exception" not in text
 
 
 def run(coro: Any) -> Any:
@@ -277,3 +291,56 @@ def test_no_secrets_in_any_log(short_tmp: Path, caplog: pytest.LogCaptureFixture
     text = caplog.text
     assert TOKEN not in text and "cd" * 32 not in text and key not in text
     assert "never retrieved" not in text and "Unhandled exception" not in text
+
+
+def test_close_during_a_running_handler_ends_the_session_first(short_tmp: Path) -> None:
+    started = asyncio.Event()
+    got: list[str] = []
+
+    async def handler(message: Message) -> None:
+        got.append(message.type)
+        started.set()
+        await asyncio.sleep(0.5)
+
+    async def main() -> None:
+        async with running(short_tmp / "run", handler=handler, handler_timeout_s=5) as h:
+            _, writer, _ = await h.authed()
+            writer.write(stop_line() + heartbeat_line())
+            await writer.drain()
+            await started.wait()
+            t = time.perf_counter()
+            await h.server.close()
+            assert time.perf_counter() - t < 0.4  # the running handler is cancelled, not waited out
+            assert h.events == [SessionEvent("authenticated"), SessionEvent("disconnected", "server_close")]
+            await asyncio.sleep(0.6)
+            assert got == ["stop"]  # the buffered heartbeat never reaches the handler
+
+    run(main())
+
+
+def test_pre_hello_cap_applies_while_reading(short_tmp: Path) -> None:
+    async def main() -> None:
+        async with running(short_tmp / "run", hello_timeout_s=5) as h:
+            reader, writer = await h.connect()
+            writer.write(b"x" * (70 * 1024))  # no newline
+            await writer.drain()
+            t = time.perf_counter()
+            rest = (await closed(reader)).splitlines()
+            assert json.loads(rest[0])["body"]["code"] == "malformed"
+            assert time.perf_counter() - t < 1.0
+
+    run(main())
+
+
+def test_hello_replies_take_ts_from_the_injected_clock(short_tmp: Path) -> None:
+    async def main() -> None:
+        async with running(short_tmp / "run") as h:
+            _, _, reply = await h.authed()
+            assert reply["ts_ns"] == 1_000_000_000  # FakeClock start
+        async with running(short_tmp / "run2") as h:
+            reader, writer = await h.connect()
+            writer.write(line(v=2))
+            rest = (await closed(reader)).splitlines()
+            assert json.loads(rest[0])["ts_ns"] == 1_000_000_000
+
+    run(main())

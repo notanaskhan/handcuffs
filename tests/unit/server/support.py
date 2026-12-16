@@ -15,6 +15,7 @@ from hc.wire.codec import Message
 from unit.server.test_hello import HELLO, TOKEN, line
 
 KEY = "9f" * 32
+ISSUED: list[str] = []  # every ticket key handed out, so a log check can look for all of them
 
 
 def stop_line() -> bytes:
@@ -46,6 +47,7 @@ class Harness:
     def new_key(self) -> str:
         key = secrets.token_hex(32)
         self.keys_issued.append(key)
+        ISSUED.append(key)
         return key
 
     async def connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
@@ -89,5 +91,16 @@ async def closed(reader: asyncio.StreamReader, timeout: float = 2.0) -> bytes:
         return await reader.read()
 
 
-__all__ = ["HELLO", "KEY", "TOKEN", "Harness", "closed", "heartbeat_line", "line", "running", "stop_line",
-           "until"]  # fmt: skip
+__all__ = [
+    "HELLO",
+    "ISSUED",
+    "KEY",
+    "TOKEN",
+    "Harness",
+    "closed",
+    "heartbeat_line",
+    "line",
+    "running",
+    "stop_line",
+    "until",
+]

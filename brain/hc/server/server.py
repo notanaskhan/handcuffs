@@ -70,6 +70,7 @@ class BrainServer:
         self._path: Path | None = None
         self._inode: tuple[int, int] | None = None
         self._conn: asyncio.StreamWriter | None = None  # the one connection, authenticated or not
+        self._task: asyncio.Task[None] | None = None
         self._authed = False
         self._closing = False
 
@@ -82,10 +83,13 @@ class BrainServer:
         clear_stale(path)
         old = os.umask(0o177)  # the socket is born 0600; start() runs before any threads exist
         try:
-            self._server = await asyncio.start_unix_server(self._accept, path=os.fspath(path), limit=MAX_LINE)
+            # Small limit until hello is done (a pre-auth client can't make us buffer 4 MiB); raised after.
+            self._server = await asyncio.start_unix_server(
+                self._accept, path=os.fspath(path), limit=PRE_HELLO_MAX
+            )
         finally:
             os.umask(old)
-        os.chmod(path, 0o600)
+        os.chmod(path, 0o600, follow_symlinks=os.chmod not in os.supports_follow_symlinks)
         info = os.lstat(path)
         if stat.S_IMODE(info.st_mode) != 0o600:
             raise RunDirError("socket mode could not be set to 0600")
@@ -102,6 +106,10 @@ class BrainServer:
             self._server.close_clients()  # 3.13+: also connections accepted but not yet handed to _accept
         if self._conn is not None:
             self._conn.close()
+        task = self._task
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()  # ends the session now: nothing buffered is dispatched after close()
+            await asyncio.wait({task}, timeout=1.0)
         if self._server is not None:
             with contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(1.0):
@@ -127,6 +135,7 @@ class BrainServer:
             await _shut(writer)  # one client at a time; nothing is read from the second
             return
         self._conn = writer
+        self._task = asyncio.current_task()
         reason: DisconnectReason = "peer_error"
         try:
             if self._peer_uid(writer.get_extra_info("socket")) != os.getuid():
@@ -134,6 +143,7 @@ class BrainServer:
             if not await self._hello(reader, writer):
                 return
             self._authed = True
+            _raise_limit(reader, MAX_LINE)
             self._emit(SessionEvent("authenticated"))
             reason = await self._serve(reader)
         except asyncio.CancelledError:
@@ -146,6 +156,7 @@ class BrainServer:
                 self._emit(SessionEvent("disconnected", "server_close" if self._closing else reason))
             self._authed = False
             self._conn = None
+            self._task = None
             await _shut(writer)
 
     async def _hello(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> bool:
@@ -194,6 +205,8 @@ class BrainServer:
                     return "bad_lines"
                 continue
             bad = 0
+            if self._closing:
+                return "server_close"
             await self._dispatch(message)
 
     async def _dispatch(self, message: Message) -> None:
@@ -238,6 +251,11 @@ async def _read_line(reader: asyncio.StreamReader, cap: int) -> bytes | None:
     if len(line) > cap:
         raise _Oversize
     return line
+
+
+def _raise_limit(reader: asyncio.StreamReader, limit: int) -> None:
+    """StreamReader has no public setter for its line limit; the attribute is stable across 3.8-3.14."""
+    setattr(reader, "_limit", limit)  # noqa: B010
 
 
 async def _shut(writer: asyncio.StreamWriter) -> None:

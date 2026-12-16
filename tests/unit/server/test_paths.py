@@ -110,3 +110,32 @@ def test_peer_uid_fails_closed_on_odd_buffers(buf: object) -> None:
     if os.uname().sysname != "Darwin" and isinstance(buf, bytes) and len(buf) > 12:
         pytest.skip("xucred version check is macOS-only")
     assert peer_uid(FakeSock(buf)) is None
+
+
+class Saturated:
+    """A socket whose connect times out (a live but busy brain)."""
+
+    def __init__(self, *args: object) -> None:
+        pass
+
+    def settimeout(self, value: float) -> None:
+        pass
+
+    def connect(self, address: object) -> None:
+        raise TimeoutError
+
+    def close(self) -> None:
+        pass
+
+
+def test_unclear_probe_never_removes_the_socket(short_tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hc.server.paths as paths
+
+    path = short_tmp / "brain.sock"
+    live = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    live.bind(os.fspath(path))
+    live.close()
+    monkeypatch.setattr(paths.socket, "socket", Saturated)
+    with pytest.raises(RunDirError):
+        clear_stale(path)
+    assert path.exists()
