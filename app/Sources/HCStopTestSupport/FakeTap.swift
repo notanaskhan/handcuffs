@@ -16,6 +16,7 @@ public final class FakeTap: TapBackend, @unchecked Sendable {
     private var _calls: [Call] = []
     private var handlers: [TapHandle: @Sendable (TapEvent) -> Void] = [:]
     private var enabled: [TapHandle: Bool] = [:]
+    private var threadDead: Set<TapHandle> = []
     private var nextID = 1
 
     /// What `preflightListenAccess()` reports.
@@ -24,6 +25,9 @@ public final class FakeTap: TapBackend, @unchecked Sendable {
     public var createFails = false
     /// When false, `enable` leaves the tap disabled (a re-enable that does not take).
     public var enableTakes = true
+    /// When true, the run-loop thread fails to start: like the real backend, the port is
+    /// invalidated and `createKeyDownTap` throws `StopError.tapUnavailable`.
+    public var threadFailsOnCreate = false
 
     public init() {}
 
@@ -45,6 +49,10 @@ public final class FakeTap: TapBackend, @unchecked Sendable {
             if createFails { throw StopError.tapUnavailable }
             let handle = TapHandle(id: nextID)
             nextID += 1
+            if threadFailsOnCreate {
+                _calls.append(.invalidate(handle))
+                throw StopError.tapUnavailable
+            }
             handlers[handle] = handler
             enabled[handle] = true
             return handle
@@ -54,14 +62,14 @@ public final class FakeTap: TapBackend, @unchecked Sendable {
     public func enable(_ handle: TapHandle) {
         lock.withLock {
             _calls.append(.enable(handle))
-            if enableTakes, handlers[handle] != nil { enabled[handle] = true }
+            if enableTakes, handlers[handle] != nil, !threadDead.contains(handle) { enabled[handle] = true }
         }
     }
 
     public func isEnabled(_ handle: TapHandle) -> Bool {
         lock.withLock {
             _calls.append(.isEnabled(handle))
-            return enabled[handle] ?? false
+            return !threadDead.contains(handle) && (enabled[handle] ?? false)
         }
     }
 
@@ -70,6 +78,15 @@ public final class FakeTap: TapBackend, @unchecked Sendable {
             _calls.append(.invalidate(handle))
             handlers[handle] = nil
             enabled[handle] = false
+        }
+    }
+
+    /// The run-loop thread exited on its own: the port still says enabled, but nothing is delivered
+    /// and `isEnabled` must report false. A re-enable cannot revive it.
+    public func endRunLoopThread() {
+        lock.withLock {
+            for key in handlers.keys { threadDead.insert(key) }
+            handlers = [:]
         }
     }
 
@@ -121,12 +138,14 @@ public final class ManualTimer: HealthTimer, @unchecked Sendable {
     private var tick: (@Sendable () -> Void)?
     public private(set) var interval: TimeInterval?
     public private(set) var cancelled = false
+    public private(set) var startCount = 0
 
     public init() {}
 
     public func start(every interval: TimeInterval, _ tick: @escaping @Sendable () -> Void) {
         lock.withLock {
             self.interval = interval
+            startCount += 1
             self.tick = tick
             cancelled = false
         }

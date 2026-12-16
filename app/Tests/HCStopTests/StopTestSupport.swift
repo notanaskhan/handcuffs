@@ -63,7 +63,10 @@ struct Rig {
     let lostSignal = DispatchSemaphore(value: 0)
     let controller: StopController
 
-    init(onStop extra: @escaping @Sendable (StopLatch) -> Void = { _ in }) {
+    init(
+        onStop extra: @escaping @Sendable (StopLatch) -> Void = { _ in },
+        onTapLost extraLost: @escaping @Sendable () -> Void = {}
+    ) {
         let latch = StopLatch()
         let (stops, losses, stopSignal, lostSignal) = (stops, losses, stopSignal, lostSignal)
         controller = StopController(
@@ -74,6 +77,7 @@ struct Rig {
                 stopSignal.signal()
             },
             onTapLost: {
+                extraLost()
                 losses.append(latch.isStopped)
                 lostSignal.signal()
             })
