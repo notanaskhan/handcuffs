@@ -81,3 +81,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Suite after merge: 848 brain tests + Swift in ~10 s (schema↔model differential test is ~6.5 s of that).
 - Next: F002 re-evaluation; then F005 (claims), F006 (timing log), F008 (import matrix), F010 (parser).
 - Re-evaluation PASS on main c595a0a (46/46 mutants killed). F002 `passes: true`; hand-on notes written to F003, F020, F037.
+
+## 2026-12-16 — F005 claims, F010 parser closed
+- F005: contract rev 1 REVISE (placement, race test that can't fail, keep claimed pid, error hierarchy) → rev 2 AGREE; PASS (9/9 mutants). Claims registry moved from `agents` to `core` in plan § 2.1 so the gate can read it.
+- F010: contract rev 1 REVISE (10 items: huge numbers, ASCII digits, comments, fit to core/wire, surrogates, safe excerpts, caps, empty strings, examples, whitespace) → rev 2 AGREE; first evaluation FAILED on C1 controls → fixed (all Cc, bidi and line separators rejected in strings) → PASS.
+- Notes handed to F012 (only `\n` reaches text) and F019 (escape Cf when printing).
+- In flight: F006 (rev 2 built in worktree), F008 (rev 2 next).
