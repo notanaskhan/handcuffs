@@ -105,3 +105,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — F013 element table closed
 - Contract rev 1 REVISE (10 items) → rev 2 AGREE; first evaluation FAILED (hostile render 400 ms, unvalidated rows) → fixed → PASS. plan.md 4.1 example corrected (no near on labelled rows). 12 features passing.
 - Process slip: one F013 commit (5770505) was made with a failing test because the shell chain piped pytest into tail; now using pipefail / direct exit codes.
+
+## 2026-12-16 — F012 intent classification, F014 fencing (in review)
+- F012 contract rev 1 REVISE (9 items: key-combo normalisation, focus-dependent keys, pick items, per-verb fields, secure by role, confusables-based normaliser, more credential words, gate calls classify itself, broken resolvers) → rev 2 built (`safety/intent.py`, `safety/text.py`); evaluator + security review running.
+- F014 contract rev 1 REVISE (5 items: neutralise fake markers in match form, F013 escape categories, exact format, security review, fence whole render) → rev 2 built (`observe/fence.py`); the shared normaliser moved to `core/match.py` because observe may not import safety. After both merge, `safety/text.py` will re-export it.
+- Added `tools/features.py` for safe passes/evidence/notes edits after two close-out slips.
