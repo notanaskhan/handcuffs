@@ -55,6 +55,12 @@ def _model(value: str | None) -> None:
         raise ValueError("model must be a plain model name (no URLs, no key-like strings)")
 
 
+def check_model(value: str) -> None:
+    """Public check for a model name, so callers can validate before work starts (F016)."""
+    require(value, str, "model")
+    _model(value)
+
+
 def _choice(value: str | None, allowed: frozenset[str], field: str) -> None:
     if value is not None:
         require(value, str, field)
