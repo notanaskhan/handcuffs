@@ -5,6 +5,8 @@ earlier chunk has arrived; identical resends are ignored; lines are numbered by 
 must also pass a session-wide ledger, so a second stream for the same turn can't re-emit anything.
 Anything inconsistent (conflicting resend, conflicting line text, missing chunk, runaway line, too much
 buffered) aborts the turn and closes it in the ledger: nothing more is emitted, and the caller re-plans.
+An abort raised inside a feed() call also drops lines that call had already accepted (at most once beats
+at least once).
 Single-threaded: call from the event loop only.
 """
 
@@ -46,6 +48,8 @@ class DispatchLedger:
     that was closed or evicted from the live window of `max_turns` can never be reopened."""
 
     def __init__(self, max_turns: int = 256) -> None:
+        if not isinstance(max_turns, int) or isinstance(max_turns, bool) or max_turns < 1:
+            raise ValueError("max_turns must be an int >= 1")
         self._max_turns = max_turns
         self._live: OrderedDict[TurnId, dict[int, bytes]] = OrderedDict()
         self._ever: set[TurnId] = set()
@@ -75,6 +79,13 @@ class DispatchLedger:
         self._live.pop(turn, None)
 
 
+def _check_seq(seq: object) -> None:
+    if not isinstance(seq, int) or isinstance(seq, bool):
+        raise TypeError("seq must be an int")
+    if seq < 0:
+        raise ValueError("seq must be >= 0")
+
+
 class TurnStream:
     def __init__(
         self,
@@ -100,10 +111,7 @@ class TurnStream:
 
     def feed(self, seq: int, chunk: str) -> list[NumberedLine]:
         self._check_open()
-        if not isinstance(seq, int) or isinstance(seq, bool):
-            raise TypeError("seq must be an int")
-        if seq < 0:
-            raise ValueError("seq must be >= 0")
+        _check_seq(seq)
         require(chunk, str, "chunk")
         digest = _digest(chunk)
         if seq in self._seen:
@@ -131,6 +139,8 @@ class TurnStream:
         """End of stream. A gap (missing chunk up to last_seq, anything still buffered, or a chunk beyond
         last_seq) aborts without flushing the partial last line, which may continue in the missing chunk."""
         self._check_open()
+        if last_seq is not None:
+            _check_seq(last_seq)
         if last_seq is not None and self._max_seq_seen > last_seq:
             self._abort(TurnAborted(f"chunk {self._max_seq_seen} arrived after last chunk {last_seq}"))
         expected_end = self._next_seq if last_seq is None else last_seq + 1

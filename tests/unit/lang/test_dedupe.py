@@ -205,3 +205,17 @@ def test_mixed_shuffle_duplicates_and_full_resend(seed: int) -> None:
     rng.shuffle(items)
     lines = run(TurnStream(T1, DispatchLedger()), items)
     assert texts(lines) == EXPECTED and [line.line_no for line in lines] == list(range(1, 31))
+
+
+@pytest.mark.parametrize(("last_seq", "error"), [(True, TypeError), (-3, ValueError), ("2", TypeError)])
+def test_finish_validates_last_seq(last_seq: Any, error: type[Exception]) -> None:
+    stream = TurnStream(T1, DispatchLedger())
+    stream.feed(0, "tap e1\n")
+    with pytest.raises(error):
+        stream.finish(last_seq)
+
+
+@pytest.mark.parametrize("bad", [0, -1, True])
+def test_ledger_window_must_be_positive(bad: Any) -> None:
+    with pytest.raises(ValueError):
+        DispatchLedger(max_turns=bad)
