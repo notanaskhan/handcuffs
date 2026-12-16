@@ -1,0 +1,129 @@
+"""Element table: the compact, one-line-per-element view of a window the planner sees (plan.md 4.1).
+
+Every piece of screen text is made printable and single-line here (newline -> ⏎, other control, format,
+surrogate and line-separator characters -> \\uXXXX, quotes and backslashes escaped) and cut to 80 chars.
+Secure elements never show anything but their frame. Fencing the table as untrusted data is F014.
+"""
+
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from hc.wire.observe import ObservationBody
+
+MAX_ROWS = 400
+TEXT_MAX = 80
+FLAG_ORDER = ("editable", "focused", "selected", "expanded", "offscreen")
+ROLE_ALIASES = {
+    "AXButton": "button", "AXTextArea": "text", "AXTextField": "field", "AXSearchField": "search",
+    "AXStaticText": "label", "AXRow": "row", "AXCell": "cell", "AXCheckBox": "checkbox",
+    "AXRadioButton": "radio", "AXPopUpButton": "popup", "AXMenuItem": "menuitem", "AXLink": "link",
+    "AXImage": "image", "AXGroup": "group", "AXList": "list", "AXTable": "table", "AXOutline": "outline",
+    "AXTabGroup": "tabs", "AXSlider": "slider", "AXComboBox": "combo", "AXWebArea": "web",
+}  # fmt: skip
+CAPABILITY = {"ax_rich": "rich", "ax_partial": "partial", "opaque": "opaque"}
+
+
+@dataclass(frozen=True, slots=True)
+class Row:
+    ref: str
+    role: str
+    label: str | None = None
+    value: str | None = None
+    near: str | None = None
+    frame: tuple[int, int, int, int] = (0, 0, 0, 0)
+    flags: frozenset[str] = frozenset({"enabled"})
+    secure: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ElementTable:
+    gen: int
+    app_name: str
+    window_title: str | None
+    has_window: bool
+    reach: str
+    capability: str
+    rows: tuple[Row, ...] = field(default_factory=tuple)
+    truncated: bool = False
+
+    @classmethod
+    def from_observation(cls, body: ObservationBody) -> ElementTable:
+        rows = tuple(
+            Row(e.ref, e.role, e.label, e.value, e.near, (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
+                frozenset(e.flags), e.secure)
+            for e in body.elements
+        )  # fmt: skip
+        title = body.window.title if body.window else None
+        return cls(body.gen, body.app.name, title, body.window is not None, body.reach, body.capability, rows,
+                   body.truncated)  # fmt: skip
+
+
+def safe_text(text: str, limit: int = TEXT_MAX) -> str:
+    """One printable line: ⏎ for newlines, \\uXXXX for invisible/control characters, escaped quotes."""
+    if text.isprintable() and '"' not in text and "\\" not in text:  # fast path: most labels
+        return text if len(text) <= limit else text[: limit - 1] + "…"
+    out: list[str] = []
+    for c in text:
+        if c == "\n":
+            out.append("⏎")
+        elif c in ('"', "\\"):
+            out.append("\\" + c)
+        elif unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp"):
+            out.append(f"\\u{ord(c):04x}")
+        else:
+            out.append(c)
+    joined = "".join(out)
+    return joined if len(joined) <= limit else joined[: limit - 1] + "…"
+
+
+def _quoted(text: str) -> str:
+    return f'"{safe_text(text)}"'
+
+
+def _role(role: str) -> str:
+    alias = ROLE_ALIASES.get(role) or (role[2:] if role.startswith("AX") else role).lower()
+    return safe_text(alias, 20)
+
+
+def _frame(frame: tuple[int, int, int, int]) -> str:
+    x, y, w, h = frame
+    return f"[{x},{y} {w}x{h}]"
+
+
+def render_row(row: Row) -> str:
+    if row.secure:
+        return f"{row.ref}  secure  (redacted)  {_frame(row.frame)}"
+    parts = [row.ref, _role(row.role)]
+    if row.label:
+        parts.append(_quoted(row.label))
+    if row.value:
+        parts.append(f"value:{_quoted(row.value)}")
+    if row.near and not row.label:
+        parts.append(f"near:{_quoted(row.near)}")
+    parts.append(_frame(row.frame))
+    flags = [f for f in FLAG_ORDER if f in row.flags]
+    if "enabled" not in row.flags:
+        flags.append("disabled")
+    if flags:
+        parts.append(" ".join(flags))
+    return "  ".join(parts)
+
+
+def _header(table: ElementTable, shown: int, total: int) -> str:
+    window = f"window {_quoted(table.window_title or '')}" if table.has_window else "window none"
+    ax = CAPABILITY.get(table.capability, safe_text(table.capability, 20))
+    reach = safe_text(table.reach, 20)
+    head = (f"app {safe_text(table.app_name)} · {window} · gen {table.gen} · reach {reach} · ax {ax}"
+            f" · {shown} shown (list rows: visible only)")  # fmt: skip
+    if total > MAX_ROWS:
+        head += f" · truncated ({total} elements, showing {MAX_ROWS})"
+    elif table.truncated:
+        head += " · truncated (walk stopped early)"
+    return head
+
+
+def render(table: ElementTable) -> str:
+    rows: Iterable[Row] = table.rows[:MAX_ROWS]
+    lines = [render_row(row) for row in rows]
+    return "\n".join([_header(table, len(lines), len(table.rows)), *lines]) + "\n"

@@ -1,0 +1,4 @@
+app Notes · window "Shopping" · gen 41 · reach ok · ax rich · 3 shown (list rows: visible only)
+e1  button  "New Note"  [612,48 28x28]
+e7  text  value:"handcuffs-spike note"  near:"Shopping"  [700,120 600x400]  editable focused
+e19  secure  (redacted)  [700,560 200x24]
