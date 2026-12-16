@@ -111,6 +111,36 @@ extension HCAccessWalkTests {
         #expect(rows.last?.near?.unicodeScalars.count == 2_000)
     }
 
+    /// Combining marks: 1500 × "e\u{301}" is 3000 scalars but 1500 Characters. A scalar cap keeps
+    /// exactly 2000 scalars (1000 Characters); a Character cap would keep 4000 scalars.
+    @Test func textCapCountsScalarsNotCharactersWithCombiningMarks() throws {
+        let marked = String(repeating: "e\u{301}", count: 1_500)
+        let (fake, _) = groupOf([
+            element("AXStaticText", title: marked, value: .string(marked)), element("AXButton"),
+        ])
+        let rows = walk(fake).rows
+        let text = rows[rows.count - 2]
+        for field in [text.label, text.value, rows.last?.near] {
+            let capped = try #require(field)
+            #expect(capped.unicodeScalars.count == 2_000)
+            #expect(capped.count == 1_000)
+        }
+    }
+
+    /// ZWJ family emoji: 7 scalars per Character. 400 of them (2800 scalars) cap to 2000 scalars,
+    /// which splits a sequence; a grapheme-based cap could not produce that count.
+    @Test func textCapCountsScalarsWithZWJSequences() throws {
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
+        let long = String(repeating: family, count: 400)
+        let (fake, _) = groupOf([element("AXTextField", title: long, value: .string(long))])
+        let row = try #require(walk(fake).rows.last)
+        for field in [row.label, row.value] {
+            let capped = try #require(field)
+            #expect(capped.unicodeScalars.count == 2_000)
+            #expect(Array(capped.unicodeScalars.prefix(14)) == Array((family + family).unicodeScalars))
+        }
+    }
+
     @Test func textCapLeavesExactlyTwoThousandAlone() throws {
         let (fake, _) = groupOf([element("AXTextField", title: emoji(2_000), value: .string(emoji(2_000)))])
         let row = try #require(walk(fake).rows.last)

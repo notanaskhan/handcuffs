@@ -3,16 +3,20 @@ import HCAccess
 import Testing
 
 extension HCAccessWalkTests {
-    @Test func errorOnRoleSkipsRowButWalksSubtree() throws {
+    /// Security carve-out to contract Rev 2 item 3: a node whose role can't be read might be a secure
+    /// field, so its row is skipped and its subtree is sealed (counted, never read), not walked.
+    @Test func errorOnRoleSkipsRowAndSealsSubtree() throws {
         let fake = FakeAXBackend()
         let window = fake.add(element("AXWindow"))
         let broken = fake.add(element("AXToolbar", title: "Broken"), under: window)
         fake.inject(.throw, .role, at: broken)
-        fake.add(element("AXButton", title: "Inside"), under: broken)
+        let inside = fake.add(element("AXButton", title: "Inside"), under: broken)
         fake.add(element("AXButton", title: "After"), under: window)
         let result = walk(fake)
-        #expect(result.rows.map(\.label) == [nil, "Inside", "After"])
+        #expect(result.rows.map(\.label) == [nil, "After"])
         #expect(result.errors == 1)
+        #expect(result.secureChildrenSkipped == 1)
+        #expect(!fake.requests.contains { $0.index == inside })
         #expect(!result.truncated)
     }
 

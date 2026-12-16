@@ -71,11 +71,11 @@ extension HCAccessWalkTests {
         fake.inject(.throw, .role, at: parent)
         let child = fake.add(element("AXSecureTextField", value: .string("SENTINEL")), under: parent)
         let result = walk(fake)
-        let row = try #require(result.rows.last)
-        #expect(row.role == "AXSecureTextField")
-        #expect(row.value == nil)
-        #expect(row.secure)
-        #expect(!fake.requested(.value, at: child))
+        // The role-failed parent's subtree is sealed, so the secure child is never even visited.
+        #expect(result.rows.map(\.role) == ["AXWindow"])
+        #expect(!result.rows.contains { $0.value == "SENTINEL" })
+        #expect(!fake.requests.contains { $0.index == child })
+        #expect(result.secureChildrenSkipped == 1)
         #expect(result.errors == 1)
     }
 

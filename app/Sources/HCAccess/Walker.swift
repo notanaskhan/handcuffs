@@ -57,20 +57,16 @@ struct WalkSession<Backend: AXBackend> {
         guard visited.insert(node).inserted else { return }
         visits += 1
 
-        // Role and subrole are both read before anything else. A subrole that is secure, or that
-        // can't be read, seals the subtree: a secure field's children may hold its text.
-        let role = read(node, .role)
-        let subrole = read(node, .subrole)
-        let subroleUnsafe = subrole == nil || subrole == .string(AXRoles.secure)
-        guard let role else {
-            // Role failed: skip the row; walk the subtree unless sealed (Rev 2 item 3 + security carve-out).
-            if subroleUnsafe {
-                sealChildren(of: node)
-            } else {
-                walkChildren(of: node, label: nil, depth: depth)
-            }
+        // Role and subrole are both read before anything else. A secure role or subrole, or either
+        // read failing, seals the subtree: a secure field's children may hold its text.
+        guard let role = read(node, .role) else {
+            // Role failed: the node might be a secure field, so skip the row and seal the subtree
+            // (security carve-out to contract Rev 2 item 3, which walked it). Fail closed.
+            sealChildren(of: node)
             return
         }
+        let subrole = read(node, .subrole)
+        let subroleUnsafe = subrole == nil || subrole == .string(AXRoles.secure)
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
         let secure = subroleUnsafe || rawRole == AXRoles.secure
         let label = resolveLabel(node)

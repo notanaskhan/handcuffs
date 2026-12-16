@@ -55,7 +55,9 @@ extension HCAccessWalkTests {
         fake.inject(.throw, .subrole, at: parent)
         let result = walk(fake)
         expectSubtreeSealed(fake, child: child, result: result)
-        #expect(result.errors == 2)
+        // Once the role read fails nothing else is read from the node, so only one error.
+        #expect(!fake.requested(.subrole, at: parent))
+        #expect(result.errors == 1)
     }
 
     @Test func throwingSubroleOnStructuralNodeSealsSubtree() {
@@ -66,8 +68,25 @@ extension HCAccessWalkTests {
         #expect(result.errors == 1)
     }
 
-    @Test func roleFailedNonSecureParentStillWalksSubtree() {
+    /// Fails closed: any role failure seals the subtree, even with a readable, non-secure subrole.
+    @Test func roleThrowsWithMissingSubroleSealsSubtree() {
+        let (fake, _, child) = secureParentTree(role: "AXSecureTextField", fault: (.role, .throw))
+        let result = walk(fake)
+        expectSubtreeSealed(fake, child: child, result: result)
+        #expect(!fake.requests.contains { $0.index == child })
+        #expect(result.rows.map(\.role) == ["AXWindow", "AXButton"])
+        #expect(result.rows.last?.near == nil)
+        #expect(result.errors == 1)
+    }
+
+    @Test func roleThrowsOnNonSecureGroupStillSealsSubtree() {
         let (fake, _, child) = secureParentTree(role: "AXGroup", fault: (.role, .throw))
+        let result = walk(fake)
+        expectSubtreeSealed(fake, child: child, result: result)
+    }
+
+    @Test func nonSecureParentSubtreeIsWalked() {
+        let (fake, _, child) = secureParentTree(role: "AXGroup")
         let result = walk(fake)
         #expect(fake.requested(.value, at: child))
         #expect(result.rows.contains { $0.value == "SENTINEL-child" })
