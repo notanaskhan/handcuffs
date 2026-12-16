@@ -48,3 +48,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - `./init.sh` green locally: ruff, mypy, swift build -warnings-as-errors, swift format lint, pytest 3 passed, swift test 1 passed.
 - Needs the human (not blocking Phase 1): install Command Line Tools 27.3 (Software Update) before macOS 26-only APIs (speech, capture). Also: no LICENSE yet — pick one before going public.
 - Next: sprint loop, F001 (protocol envelope schema).
+
+## 2026-12-16 — F001 protocol envelope schema
+- Sprint contract `docs/sprints/F001.md`: evaluator asked for a revision (fixture layout, canonical JSON, exact rejection reasons, number edge cases, docs); agreed rev 2.
+- Built `protocol/schema/envelope.schema.json`, 4 valid + 19 invalid canonical envelope fixtures, `tests/contract/test_envelope.py`. plan.md § 3 gained the envelope-fields paragraph, and the message table now gives `stopped` its own row (it was only mentioned in the `stop` row's purpose text; needed for the enum-equals-plan test). CHANGELOG records the closed-enum tension.
+- First evaluation FAILED: whole numbers written as floats (`"v":1.0`) passed every test. Fixed with an integral-float check in the canonical test plus explicit int checks on `v`/`ts_ns`, with negative tests.
+- Also fixed my own slip: the notes edit had reformatted all of features.json; restored the original formatting (only F002/F003/F020 notes changed).

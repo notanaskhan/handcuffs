@@ -56,6 +56,29 @@ def canonical(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
 
 
+def integral_floats(obj: Any, path: str = "") -> list[str]:
+    """Paths of numbers written with a fraction or exponent but holding a whole value (e.g. 1.0, 5e0).
+
+    Canonical JSON writes integers without a fraction. JSON Schema counts 1.0 as an integer and
+    Python round-trips it as "1.0", so neither the schema nor the byte comparison catches it.
+    """
+    if isinstance(obj, float) and obj.is_integer():
+        return [path or "<root>"]
+    if isinstance(obj, dict):
+        return [p for k, v in obj.items() for p in integral_floats(v, f"{path}/{k}")]
+    if isinstance(obj, list):
+        return [p for i, v in enumerate(obj) for p in integral_floats(v, f"{path}/{i}")]
+    return []
+
+
+def canonical_problems(text: str) -> list[str]:
+    obj = json.loads(text, object_pairs_hook=_no_duplicate_keys)
+    problems = [f"whole number written as a float at {p}" for p in integral_floats(obj)]
+    if text != canonical(obj):
+        problems.append("not byte-identical to canonical form")
+    return problems
+
+
 def validator() -> Draft202012Validator:
     return Draft202012Validator(load(SCHEMA_PATH))
 
@@ -72,7 +95,9 @@ def fixtures(*dirs: Path) -> list[Path]:
 def plan_message_types() -> set[str]:
     """Message types from the Type column of the table in plan.md section 3."""
     text = PLAN.read_text(encoding="utf-8")
-    table = text.split("**Message types (v1).**", 1)[1].split("\n\n", 2)[1]
+    heading = "**Message types (v1).**"
+    assert heading in text, f"plan.md section 3 must keep the {heading!r} heading followed by the table"
+    table = text.split(heading, 1)[1].split("\n\n", 2)[1]
     types: set[str] = set()
     for row in table.splitlines()[2:]:
         type_cell = row.split("|")[2]
@@ -102,7 +127,31 @@ def test_valid_fixture_passes(path: Path) -> None:
 
 @pytest.mark.parametrize("path", fixtures(ENVELOPE_VALID, TYPED_VALID), ids=lambda p: p.name)
 def test_valid_fixture_is_canonical(path: Path) -> None:
-    assert path.read_text(encoding="utf-8") == canonical(load(path))
+    assert canonical_problems(path.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("path", fixtures(ENVELOPE_VALID, TYPED_VALID), ids=lambda p: p.name)
+def test_valid_fixture_envelope_integers_are_ints(path: Path) -> None:
+    obj = load(path)
+    assert type(obj["v"]) is int
+    assert type(obj["ts_ns"]) is int
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"agent":"agt_x","body":{},"id":"msg_abcdefgh","ts_ns":5,"type":"act","v":1.0}\n',
+        '{"agent":"agt_x","body":{},"id":"msg_abcdefgh","ts_ns":5.0,"type":"act","v":1}\n',
+        '{"agent":"agt_x","body":{"n":2e0},"id":"msg_abcdefgh","ts_ns":5,"type":"act","v":1}\n',
+    ],
+)
+def test_whole_numbers_written_as_floats_are_not_canonical(text: str) -> None:
+    assert any("whole number written as a float" in p for p in canonical_problems(text))
+
+
+def test_real_fractions_in_bodies_stay_canonical() -> None:
+    text = '{"agent":"agt_x","body":{"conf":0.5},"id":"msg_abcdefgh","ts_ns":5,"type":"act","v":1}\n'
+    assert canonical_problems(text) == []
 
 
 @pytest.mark.parametrize("path", fixtures(ENVELOPE_INVALID), ids=lambda p: p.name)
