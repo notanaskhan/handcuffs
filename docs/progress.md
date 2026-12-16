@@ -105,3 +105,14 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — F013 element table closed
 - Contract rev 1 REVISE (10 items) → rev 2 AGREE; first evaluation FAILED (hostile render 400 ms, unvalidated rows) → fixed → PASS. plan.md 4.1 example corrected (no near on labelled rows). 12 features passing.
 - Process slip: one F013 commit (5770505) was made with a failing test because the shell chain piped pytest into tail; now using pipefail / direct exit codes.
+
+## 2026-12-16 — F012 intent classification, F014 fencing (in review)
+- F012 contract rev 1 REVISE (9 items: key-combo normalisation, focus-dependent keys, pick items, per-verb fields, secure by role, confusables-based normaliser, more credential words, gate calls classify itself, broken resolvers) → rev 2 built (`safety/intent.py`, `safety/text.py`); evaluator + security review running.
+- F014 contract rev 1 REVISE (5 items: neutralise fake markers in match form, F013 escape categories, exact format, security review, fence whole render) → rev 2 built (`observe/fence.py`); the shared normaliser moved to `core/match.py` because observe may not import safety. After both merge, `safety/text.py` will re-export it.
+- Added `tools/features.py` for safe passes/evidence/notes edits after two close-out slips.
+
+## 2026-12-16 — Proposed new feature (for the planner)
+- **Localised intent keywords**: F012's consequential-action stems (send/delete/spend/quit/credential) are English-only, so Latin-script labels in other languages ("Supprimer", "Senden", "Envoyer", "Eliminar", "Löschen") classify as navigate without confirmation. Proposal: per-language stem sets for at least fr, de, es, it, pt, nl, ja, zh, ru, chosen by the app's or system's UI language, plus a test corpus of real localized macOS button titles (Mail, Finder, Safari, Messages). Until then F017 confirms every tap on a pressable role when the UI language isn't English (note added to F017). Dependencies: F012, F017.
+
+## 2026-12-16 — F012 intent classification closed
+- Contract rev 1 → rev 2 → rev 3 (allowlist-first after evaluation FAIL + security BLOCKED); three evaluation rounds and three security rounds, ending PASS + CLEAR. Shared normaliser in `hc/core/match.py` with a look-alike table generated from Unicode confusables.txt 16.0.0 (`tools/gen_confusables.py`). Localisation gap tracked (proposal above, F017 note). 13 features passing.
