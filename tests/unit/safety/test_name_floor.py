@@ -67,7 +67,7 @@ def test_floor_words_and_variants_trigger(label: str, word: str) -> None:
 @pytest.mark.parametrize(
     "label",
     ["Sender", "Paywall settings", "Submitted items", "Deleted Items", "Open", "Payment", "Display",
-     "Spend", "Legend", "SENDNOW"],  # SENDNOW: all caps isn't split, a documented known gap
+     "Spend", "Legend", "Senders", "Paywalls", "Deletes"],
 )  # fmt: skip
 def test_word_starts_and_other_words_do_not_trigger(label: str) -> None:
     assert floor(label) == (Outcome.ALLOW, ())
@@ -172,11 +172,11 @@ def test_tap_without_target_is_unknown() -> None:
 
 
 def test_every_verb_is_exempt_or_floor_checked() -> None:
-    exempt = {"say", "ask", "done", "fail", "wait", "put", "scroll", "find", "look", "launch"}
+    exempt = {"say", "ask", "done", "fail", "wait", "scroll", "find", "look", "launch"}
     assert frozenset(exempt) == EXEMPT
     send = TargetInfo(BUTTON, "Send")
     for verb in Verb:
-        args = {"combo": "return"} if verb is Verb.KEYS else {"item": "Send"} if verb is Verb.PICK else {}
+        args: dict[str, str | int] = {"combo": "return", "item": "Send", "text": " "}
         if verb in EXEMPT:  # no resolver call at all: a broken one still allows
             r = NameFloorStage()(action(verb, args=args), bare(Broken("raise")))
             assert (r.outcome, r.rule_ids) == (Outcome.ALLOW, ()), verb
