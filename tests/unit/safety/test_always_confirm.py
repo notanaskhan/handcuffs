@@ -89,8 +89,15 @@ def test_single_line_put_in_a_plain_field_is_allowed() -> None:
 
 
 def test_int_text_is_treated_as_text() -> None:
-    assert stage(act(Verb.PUT, "e5", text=12345, at="end"))[0] in (Outcome.ALLOW, Outcome.CONFIRM_MUST)
-    assert stage(act(Verb.PUT, "e5", text=12345, at="end"))[1] in ((), ("always_confirm.uncertain",))
+    assert stage(act(Verb.PUT, "e5", text=12345, at="end")) == (Outcome.ALLOW, ())
+
+
+def test_non_english_field_text_is_redacted_by_the_dispatcher() -> None:
+    lines: list[str] = []
+    french = GateContext(resolver=Stub(), mode=Mode.REHEARSAL, ui_language="fr", allowed_apps=(APP,))
+    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append).dispatch(
+        act(Verb.PUT, "e5", text="motdepasse1", at="end"), french))  # fmt: skip
+    assert "motdepasse1" not in "".join(lines) and "<redacted 11 chars>" in lines[0]
 
 
 def test_combinations_are_pinned() -> None:
