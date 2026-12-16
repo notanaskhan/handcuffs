@@ -11,5 +11,11 @@ let package = Package(
         .testTarget(name: "HCProtocolTests", dependencies: ["HCProtocol"]),
         // Needs app/.build/protocol-corpus.jsonl from tools/gen_protocol_corpus.py (make test-client).
         .testTarget(name: "HCProtocolCorpusTests", dependencies: ["HCProtocol"]),
+        // F027 fixture app: test-only, never depends on or is depended on by HC* targets.
+        .target(name: "FixtureKit"),
+        .executableTarget(
+            name: "FixtureApp", dependencies: ["FixtureKit"], exclude: ["ELEMENTS.md"],
+            resources: [.copy("form.html")]),
+        .testTarget(name: "FixtureAppTests", dependencies: ["FixtureKit"]),
     ]
 )
