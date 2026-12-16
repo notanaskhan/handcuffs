@@ -54,7 +54,9 @@ public struct WalkResult: Equatable, Sendable {
     public var errors: Int
     public var secureChildrenSkipped: Int
 
-    public init(rows: [WalkRow] = [], truncated: Bool = false, errors: Int = 0, secureChildrenSkipped: Int = 0) {
+    public init(
+        rows: [WalkRow] = [], truncated: Bool = false, errors: Int = 0, secureChildrenSkipped: Int = 0
+    ) {
         self.rows = rows
         self.truncated = truncated
         self.errors = errors
