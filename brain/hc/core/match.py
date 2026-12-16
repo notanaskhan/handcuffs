@@ -1,10 +1,10 @@
 """Match form for untrusted text: what keyword rules (F012, F039, F045) and fence checks (F014) compare.
 
-normalise(): drop narrow spaces inside words; fold look-alikes; NFKD; drop combining marks, format, control,
-surrogate and blank-looking filler characters; dashes become "-", typographic apostrophes "'"; fold
-look-alikes to ASCII with the table generated from confusables.txt (data/confusables.json, see
-tools/gen_confusables.py for the pinned version); casefold; fold once more (lowercase look-alikes of
-capitals). It can't catch every spoof; callers confirm when unsure.
+normalise(): read narrow spaces both ways (removed, and as a space); fold look-alikes; NFKD; drop combining
+marks, format, control, surrogate and blank-looking filler characters; dashes become "-", typographic
+apostrophes "'"; fold look-alikes to ASCII with the table generated from confusables.txt
+(data/confusables.json, see tools/gen_confusables.py for the pinned version); casefold; fold once more
+(lowercase look-alikes of capitals). It can't catch every spoof; callers confirm when unsure.
 """
 
 import json
@@ -16,10 +16,10 @@ from importlib.resources import files
 _DROP_CATEGORIES = frozenset({"Mn", "Me", "Cf", "Cc", "Cs"})
 # Default-ignorable or blank-rendering characters that are not in the categories above.
 _BLANKS = frozenset("\u115f\u1160\u17b4\u17b5\u3164\uffa0\u2800")
-# Thin, hair and other narrow spaces that NFKD would turn into an ordinary space inside a word.
-_NARROW = dict.fromkeys(
-    map(ord, "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f")
-)
+# Thin, hair and other narrow spaces. They are read both ways: removed ("Se<thin>nd" -> "send") and as a
+# space ("x<thin>Delete" -> "x delete"). Both readings go into the match form, so a keyword found in
+# either one counts (over-confirming is the safe direction).
+_NARROW = re.compile("[\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f]+")
 _APOSTROPHES = frozenset("\u2018\u2019\u02bc\uff07\u2032")
 FIELD_CAP = 4096
 
@@ -48,9 +48,15 @@ def version() -> str:
 
 
 def normalise(text: str) -> str:
+    if _NARROW.search(text):
+        return _fold(_NARROW.sub("", text)) + " " + _fold(_NARROW.sub(" ", text))
+    return _fold(text)
+
+
+def _fold(text: str) -> str:
     table = _table()
     # Fold once before NFKD too: NFKD turns some look-alikes into other letters (lunate sigma -> final sigma).
-    decomposed = unicodedata.normalize("NFKD", text.translate(_NARROW).translate(table))
+    decomposed = unicodedata.normalize("NFKD", text.translate(table))
     kept = []
     for c in decomposed:
         category = unicodedata.category(c)
@@ -61,7 +67,8 @@ def normalise(text: str) -> str:
 
 
 def has_phrase(normalised_text: str, phrase: str, prefix: bool = False) -> bool:
-    """Whole-word match (or word-start match when prefix=True); words may be joined by space, '-' or '_'."""
+    """Whole-word match (or word-start match when prefix=True). The words of a phrase may be joined by any run
+    of space, '-' or '_', or by nothing ("sign out", "sign-out" and "signout" all match)."""
     words = [re.escape(w) for w in re.split(r"[\s\-_]+", phrase) if w]
     tail = "" if prefix else r"(?![a-z0-9])"
-    return re.search(r"(?<![a-z0-9])" + r"[\s\-_]+".join(words) + tail, normalised_text) is not None
+    return re.search(r"(?<![a-z0-9])" + r"[\s\-_]*".join(words) + tail, normalised_text) is not None
