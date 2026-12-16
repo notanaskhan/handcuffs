@@ -83,7 +83,7 @@
    "description": "Safety gate pipeline skeleton: ordered stages (hard-deny, scope, always-confirm, risk, name floor) combined by most-restrictive-wins; every call returns a GateDecision with decision_id, rule_ids, agent and app; in Rehearsal 'allow' becomes 'rehearse'",
    "depends_on": ["F004", "F012"],
    "test_steps": ["Stage results allow+confirm_must+allow -> confirm_must", "deny anywhere -> deny regardless of other stages", "Mode=Rehearsal, all allow -> outcome rehearse", "Every GateDecision has non-empty decision_id, agent, app", "A stage raising an exception -> deny with rule_id 'gate.internal_error' (fail closed)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F012 (security review): keyword sets are English-only; Latin-script non-English labels (Supprimer, Senden) read as plain words. Until the proposed localisation feature exists, the gate must confirm every tap/pick on a pressable role when the app or system UI language isn't English, before live mode is enabled. The gate calls classify() itself for every action and never trusts Action.intent."},
   {"id": "F018", "phase": 1, "priority": 1, "category": "safety",
    "description": "Hard-deny rules v1 as data (safety/rules/*.toml with stable rule_ids): secure fields, our own app's windows, system privacy/security/accessibility settings panes, apps outside the agent's allowed list",
    "depends_on": ["F017"],
