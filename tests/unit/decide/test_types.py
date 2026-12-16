@@ -20,7 +20,7 @@ from unit.decide.support import Spans, question
 
 
 def test_three_answers_exactly() -> None:
-    assert ANSWERS == {a.value for a in DecisionAnswer}
+    assert sorted(ANSWERS) == sorted(a.value for a in DecisionAnswer)
     assert {a.value for a in DecisionAnswer} == ANSWERS
 
 

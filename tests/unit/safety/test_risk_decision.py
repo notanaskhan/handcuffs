@@ -116,11 +116,16 @@ def test_a_verdict_for_another_action_is_risk_error() -> None:
 
 
 def test_a_stale_verdict_is_risk_error_even_for_an_exempt_verb() -> None:
-    a = act(Verb.LOOK, target=None, app=CALC)
+    a = act(Verb.WAIT, target=None, app=CALC, ms=100)
     c = ctx(CALC)
     assert new_stage()(a, c) == StageResult(ALLOW)
     r = new_stage()(a, with_decision(c, Verdict(action_id=ActionId.new(), answer=NO_RISK)))
     assert (r.outcome, r.rule_ids) == (MUST, (ERROR,))
+
+
+def test_a_verdict_still_raises_an_exempt_verb() -> None:
+    a = act(Verb.WAIT, target=None, app=CALC, ms=100)
+    assert new_stage()(a, with_decision(ctx(CALC), verdict(a, NO))).outcome is DENY
 
 
 @pytest.mark.parametrize("bad", ["ask", "no_risk", NO_RISK, 1, object()])
@@ -181,7 +186,8 @@ CASES: dict[str, Case] = {
     "terminal": lambda: (new_stage(), [act(app=TERMINAL)], ctx(TERMINAL), MUST, (HIGH_RISK_APP,)),
     "unresolved": lambda: (new_stage(), [act(target="e9")], ctx(), MUST, (UNSURE,)),
     "plain put": lambda: (new_stage(), [act(Verb.PUT, app=CALC, text="x")], ctx(CALC), ALLOW, ()),
-    "exempt look": lambda: (new_stage(), [act(Verb.LOOK, target=None)], ctx(), ALLOW, ()),
+    "plain look": lambda: (new_stage(), [act(Verb.LOOK, target=None)], ctx(), ALLOW, ()),
+    "exempt wait": lambda: (new_stage(), [act(Verb.WAIT, target=None, ms=100)], ctx(), ALLOW, ()),
 }
 
 

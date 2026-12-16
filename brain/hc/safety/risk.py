@@ -27,11 +27,12 @@ that can raise. An unresolved tap or pick, or a failure while reading the flags,
 selection and an erase (over-confirming is the safe direction). A control's name is its label, or its
 label plus `near` when the label doesn't name it (intent.is_named: blank, "Button", an SF Symbol name).
 
-F046 seam: `check` (a RiskCheck) runs after the heuristics and is combined as the most restrictive of the
-two, so it can never lower a heuristic result. Its rule ids must be RISK_RULES and its reasons
-REASONS; anything else or anything malformed is `risk.error`. v1 is sync and
-sub-millisecond. The model-backed check must record memory before any await and keep its own time limit
-(MODEL_TIMEOUT_S) under the gate's stage limit, so a slow model soft-fails to confirm_must.
+Model decisions (F046, ADR 0007): session code awaits decide.check_decision before the gate and passes the
+Verdict in `GateContext.decision`; this stage never awaits. The verdict is combined most-restrictive with
+the heuristics, so it can only raise them: `ask` adds `risk.model_ask` (must), `deny` adds `risk.model_deny`
+(deny), `no_risk` adds nothing. `None` means heuristics only. A verdict for another action (stale), or
+anything that isn't exactly a Verdict holding an ActionId and a DecisionAnswer, is `risk.error`. The older
+`check` hook (a RiskCheck, F045) is combined the same way; its ids must be RISK_RULES and its reasons REASONS.
 """
 
 import contextlib
@@ -44,24 +45,28 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from hc.core.action import Action, Verb
+from hc.core.ids import ActionId
 from hc.core.match import FIELD_CAP, has_phrase, normalise
+from hc.decide.verdict import DecisionAnswer, Verdict
 from hc.safety.gate import REASON, RULE_ID, STRICTNESS, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError, launch_target
 from hc.safety.intent import MODIFIERS, TargetInfo, classify, is_named, lookup, normalise_combo
 from hc.safety.name_floor import FLOOR_WORDS
 from hc.safety.risk_memory import MEMORY_ACTIONS, MEMORY_AGENTS, RiskMemory, Seen
 
-REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR = (
+REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR, MODEL_ASK, MODEL_DENY = (
     "risk.reversible_change",
     "risk.select_all_erase",
     "risk.high_risk_app",
     "risk.unsure",
     "risk.error",
+    "risk.model_ask",
+    "risk.model_deny",
 )
-RISK_RULES = frozenset({REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR})
+RISK_RULES = frozenset({REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR, MODEL_ASK, MODEL_DENY})
 REASONS = ("risk:keyword", "risk:toggle", "risk:select_all_erase", "risk:high_risk_app",
            "risk:launch_high_risk", "risk:unresolved", "risk:unknown_verb", "risk:unclassified",
-           "risk:error")  # fmt: skip
+           "risk:error", "risk:model_ask", "risk:model_deny")  # fmt: skip
 # The code-side floor: a rules file that drops any of these is refused (read from this Mac's Info.plists).
 MIN_SELECT_WORDS = frozenset({"select all"})
 MIN_ERASE_MENU_WORDS = frozenset({"cut", "paste"})
@@ -70,13 +75,15 @@ MIN_HIGH_RISK = frozenset(
     for b in ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
               "com.apple.Terminal")
 )  # fmt: skip
-MODEL_TIMEOUT_S = 0.4  # F046's model call; below gate.STAGE_TIMEOUT_S
+MODEL_TIMEOUT_S = 0.4  # F046's decision call (decide.check_decision's default), awaited before the gate
 _TABLES = {
     "reversible_change": (REVERSIBLE, {"id", "words", "toggle_roles", "mail_apps", "productivity_apps"}),
     "select_all_erase": (SELECT_ALL_ERASE, {"id", "select_words", "erase_menu_words"}),
     "high_risk_app": (HIGH_RISK_APP, {"id", "bundles"}),
     "unsure": (UNSURE, {"id"}),
     "error": (ERROR, {"id"}),
+    "model_ask": (MODEL_ASK, {"id"}),
+    "model_deny": (MODEL_DENY, {"id"}),
 }
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
 _KEYWORD = re.compile(r"[a-z]{2,32}(?: [a-z]{2,32}){0,3}")
@@ -244,6 +251,8 @@ class RiskStage:
             result = self._heuristics(action, ctx, target, ok, prior and seen.erase)
             if self.check is not None and result is not _ALLOW_EXEMPT:
                 result = _combine(result, self.check(action, ctx, result))
+            if ctx.decision is not None:
+                result = _combine(result, _from_verdict(ctx.decision, action.id))
             return result
         except Exception:
             return _ERROR
@@ -313,6 +322,21 @@ class RiskStage:
 
 
 _ALLOW_EXEMPT = StageResult(Outcome.ALLOW)
+_FROM_ANSWER = {
+    DecisionAnswer.NO_RISK: StageResult(Outcome.ALLOW),
+    DecisionAnswer.ASK: StageResult(Outcome.CONFIRM_MUST, (MODEL_ASK,), ("risk:model_ask",)),
+    DecisionAnswer.DENY: StageResult(Outcome.DENY, (MODEL_DENY,), ("risk:model_deny",)),
+}
+
+
+def _from_verdict(verdict: object, action_id: object) -> StageResult:
+    """The verdict as a stage result. Raises (caught: risk.error) unless it is this action's exact Verdict."""
+    if type(verdict) is not Verdict:
+        raise TypeError("GateContext.decision is not a Verdict")
+    bound, answer = verdict.action_id, verdict.answer
+    if type(bound) is not ActionId or type(answer) is not DecisionAnswer or bound != action_id:
+        raise ValueError("the verdict is for another action or is malformed")
+    return _FROM_ANSWER[answer]
 
 
 def _result(hits: list[tuple[Outcome, str, str]]) -> StageResult:
@@ -352,6 +376,6 @@ def _combine(heuristic: StageResult, other: object) -> StageResult:
 
 
 __all__ = ["ERROR", "EXEMPT", "HIGH_RISK_APP", "MEMORY_ACTIONS", "MEMORY_AGENTS", "MIN_ERASE_MENU_WORDS",
-           "MIN_HIGH_RISK", "MIN_SELECT_WORDS",
+           "MIN_HIGH_RISK", "MIN_SELECT_WORDS", "MODEL_ASK", "MODEL_DENY",
            "MODEL_TIMEOUT_S", "REASONS", "REVERSIBLE", "RISK_RULES", "SELECT_ALL_ERASE", "UNSURE",
            "RiskCheck", "RiskRules", "RiskStage", "default_rules", "load_rules", "parse_rules"]  # fmt: skip

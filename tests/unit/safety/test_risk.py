@@ -212,7 +212,8 @@ def test_cancellation_and_exit_propagate(monkeypatch: pytest.MonkeyPatch, exc: t
 
 def test_rule_ids_and_reasons_never_hold_a_floor_word() -> None:
     texts = set(RISK_RULES) | set(risk.REASONS)
-    assert {REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR} == RISK_RULES
+    model = {"risk.model_ask", "risk.model_deny"}  # F046
+    assert {REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR} | model == RISK_RULES
     assert not [t for t in texts for w in FLOOR_WORDS if w in t]
 
 

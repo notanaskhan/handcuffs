@@ -13,6 +13,7 @@ import contextlib
 from collections.abc import AsyncGenerator
 
 from hc.core.clock import Clock
+from hc.core.spans import SpanRecorder
 from hc.providers.base import (
     Chunk,
     Provider,
@@ -24,7 +25,6 @@ from hc.providers.base import (
     valid_chunk,
 )
 from hc.providers.scrub import scrub
-from hc.telemetry.timing import TimingLog
 
 _PASS_THROUGH = (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit)
 CLOSE_TIMEOUT_S = 0.1
@@ -34,7 +34,7 @@ async def stream_turn(
     provider: Provider,
     request: ProviderRequest,
     *,
-    timing: TimingLog,
+    timing: SpanRecorder,
     clock: Clock,
     first_chunk_timeout_s: float,
     idle_timeout_s: float,
