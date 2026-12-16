@@ -1,0 +1,17 @@
+[
+  {
+    "event": null,
+    "data": "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Type \"}], \"role\": \"model\"}, \"index\": 0}], \"modelVersion\": \"fake-gemini-model\"}",
+    "is_done": false
+  },
+  {
+    "event": null,
+    "data": "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"hello into\"}], \"role\": \"model\"}, \"index\": 0}], \"modelVersion\": \"fake-gemini-model\"}",
+    "is_done": false
+  },
+  {
+    "event": null,
+    "data": "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": \" the search field\"}], \"role\": \"model\"}, \"index\": 0, \"finishReason\": \"STOP\"}], \"modelVersion\": \"fake-gemini-model\", \"usageMetadata\": {\"promptTokenCount\": 9, \"candidatesTokenCount\": 5, \"totalTokenCount\": 14}}",
+    "is_done": false
+  }
+]
