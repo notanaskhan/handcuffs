@@ -23,6 +23,8 @@ let package = Package(
         .testTarget(
             name: "HCAccessTests", dependencies: ["HCAccess", "HCAccessTestSupport", "HCProtocol"],
             exclude: ["Trees"]),
+        // F025 phase A: pure fingerprint and gen counter tests (no fakes, no Walker).
+        .testTarget(name: "HCAccessFingerprintTests", dependencies: ["HCAccess", "HCProtocol"]),
         // F027 fixture app: test-only, never depends on or is depended on by HC* targets.
         .target(name: "FixtureKit"),
         .executableTarget(
