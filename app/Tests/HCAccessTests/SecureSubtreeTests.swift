@@ -1,4 +1,5 @@
 import HCAccess
+import HCAccessTestSupport
 import Testing
 
 /// A secure field's subtree may hold its text (e.g. a static-text child); it is never walked.

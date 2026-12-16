@@ -12,8 +12,12 @@ let package = Package(
         // Needs app/.build/protocol-corpus.jsonl from tools/gen_protocol_corpus.py (make test-client).
         .testTarget(name: "HCProtocolCorpusTests", dependencies: ["HCProtocol"]),
         // F022 accessibility walk. Tests use FakeAXBackend only; RealAXBackend is compiled, never called.
-        .target(name: "HCAccess"),
-        .testTarget(name: "HCAccessTests", dependencies: ["HCAccess"], exclude: ["Trees"]),
+        .target(name: "HCAccess", dependencies: ["HCProtocol"]),
+        // F024: the fakes live here; only test targets may depend on it and no product exports it.
+        .target(name: "HCAccessTestSupport", dependencies: ["HCAccess"]),
+        .testTarget(
+            name: "HCAccessTests", dependencies: ["HCAccess", "HCAccessTestSupport", "HCProtocol"],
+            exclude: ["Trees"]),
         // F027 fixture app: test-only, never depends on or is depended on by HC* targets.
         .target(name: "FixtureKit"),
         .executableTarget(

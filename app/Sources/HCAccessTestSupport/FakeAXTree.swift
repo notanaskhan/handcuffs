@@ -1,4 +1,5 @@
 import Foundation
+import HCAccess
 
 /// JSON form of a synthetic tree for `FakeAXBackend`:
 /// `{"windows": [node, ...]}`, where a node is
