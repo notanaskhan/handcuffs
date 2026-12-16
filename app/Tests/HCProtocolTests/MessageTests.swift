@@ -37,7 +37,9 @@ import Testing
             try HCMessage.decode(line: Data(json: " ") + Self.heartbeat)
         }
         let split = Data(json: "{\"agent\":\n\"agt_session\"}\n")
-        #expect(throws: HCProtocolError(stage: .parse, keyword: "framing")) { try HCMessage.decode(line: split) }
+        #expect(throws: HCProtocolError(stage: .parse, keyword: "framing")) {
+            try HCMessage.decode(line: split)
+        }
         #expect(throws: HCProtocolError.self) { try HCMessage.decode(line: Data()) }
         #expect(throws: HCProtocolError.self) { try HCMessage.decode(line: Data(json: "[]\n")) }
     }
@@ -54,7 +56,8 @@ import Testing
     @Test func int64MaxRoundTripsInTsNsAndSeq() throws {
         let message = HCMessage.heartbeat(id: "msg_maxvalue1", tsNs: .max, seq: .max, tap: nil)
         let line = try message.encodeCanonical()
-        let text = #"{"agent":"agt_session","body":{"seq":9223372036854775807,"tap":null},"#
+        let text =
+            #"{"agent":"agt_session","body":{"seq":9223372036854775807,"tap":null},"#
             + #""id":"msg_maxvalue1","ts_ns":9223372036854775807,"type":"heartbeat","v":1}"# + "\n"
         #expect(String(decoding: line, as: UTF8.self) == text)
         #expect(try HCMessage.decode(line: line) == message)
@@ -74,7 +77,9 @@ import Testing
         let line = try message.encodeCanonical()
         #expect(try HCMessage.decode(line: line) == message)
         let text = String(decoding: line, as: UTF8.self)
-        #expect(text.contains(#""screen_recording":"denied""#) && text.contains(#""input_monitoring":"not_determined""#))
+        #expect(
+            text.contains(#""screen_recording":"denied""#)
+                && text.contains(#""input_monitoring":"not_determined""#))
         #expect(text.contains(#""capabilities":["ax","stop_tap","on_device_stt"]"#))
     }
 
@@ -105,14 +110,17 @@ import Testing
         let validSecret = try fixtureLine(fixture, setting: path, to: .string(hexSentinel))
         let parsed = try StrictJSON.parse(validSecret)
         lines.append(try CanonicalJSON.write(replacing(parsed, ["agent"], with: .string("agt_\(sentinel)"))))
-        lines.append(try CanonicalJSON.write(replacing(parsed, ["body", "minor"], with: .string(hexSentinel))))
+        lines.append(
+            try CanonicalJSON.write(replacing(parsed, ["body", "minor"], with: .string(hexSentinel))))
         lines.append(validSecret.dropLast(1) + Data(json: ",\"\(hexSentinel)\":1}"))
         lines.append(Data(json: "{\"token\":\"\(hexSentinel)\",\"token\":\"\(hexSentinel)\"}"))
         lines.append(Data(json: "{\"token\":\"\(hexSentinel)\u{1}\"}"))
         for line in lines {
             let error = schemaError { _ = try HCMessage.decode(line: line) }
             #expect(error != nil)
-            for text in [String(describing: error), error?.localizedDescription ?? "", "\(error.debugDescription)"] {
+            for text in [
+                String(describing: error), error?.localizedDescription ?? "", "\(error.debugDescription)",
+            ] {
                 #expect(!text.contains(sentinel) && !text.contains(hexSentinel) && !text.contains("c0ffee"))
             }
         }
@@ -120,7 +128,8 @@ import Testing
 
     @Test func observationWith400ElementsTiming() throws {
         let url = Repo.fixtures.appendingPathComponent("valid/observation.json")
-        guard case .object(let root) = try StrictJSON.parse(Repo.data(url)), case .object(let body)? = root["body"],
+        guard case .object(let root) = try StrictJSON.parse(Repo.data(url)),
+            case .object(let body)? = root["body"],
             case .array(let elements)? = body["elements"], case .object(let element) = elements[0]
         else { return #expect(Bool(false)) }
         let many: [JSONValue] = (1...400).map { index in
@@ -133,7 +142,8 @@ import Testing
             }
             return .object(JSONObject(pairs)!)
         }
-        let line = try CanonicalJSON.write(replacing(.object(root), ["body", "elements"], with: .array(many)))
+        let line =
+            try CanonicalJSON.write(replacing(.object(root), ["body", "elements"], with: .array(many)))
             + Data(json: "\n")
         let clock = ContinuousClock()
         let rounds = 20
@@ -142,7 +152,8 @@ import Testing
         var encoded = Data()
         let encode = try clock.measure { for _ in 0..<rounds { encoded = try message!.encodeCanonical() } }
         #expect(encoded == line)
-        print("observation 400 rows, \(line.count) bytes: decode \(decode / rounds), encode \(encode / rounds)")
+        print(
+            "observation 400 rows, \(line.count) bytes: decode \(decode / rounds), encode \(encode / rounds)")
         #expect(decode / rounds < .seconds(1) && encode / rounds < .seconds(1))
     }
 }

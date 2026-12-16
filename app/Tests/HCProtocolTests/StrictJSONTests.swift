@@ -8,7 +8,8 @@ import Testing
         try StrictJSON.parse(Data(json: text))
     }
 
-    func rejects(_ text: String, _ keyword: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
+    func rejects(_ text: String, _ keyword: String? = nil, sourceLocation: SourceLocation = #_sourceLocation)
+    {
         do {
             let value = try parse(text)
             Issue.record("accepted \(value)", sourceLocation: sourceLocation)
@@ -77,7 +78,9 @@ import Testing
     }
 
     @Test func rejectsInvalidUTF8() {
-        for bytes: [UInt8] in [[0xFF], [0xC0, 0x80], [0xE0, 0x80, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xC3], [0x80]] {
+        for bytes: [UInt8] in [
+            [0xFF], [0xC0, 0x80], [0xE0, 0x80, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xC3], [0x80],
+        ] {
             var data = Data(json: "\"")
             data.append(contentsOf: bytes + [0x22])
             #expect(throws: HCProtocolError.self) { try StrictJSON.parse(data) }
@@ -104,7 +107,9 @@ import Testing
     }
 
     @Test func rejectsRawControlCharactersInStrings() {
-        for scalar in 0..<0x20 { rejects("\"a\(Character(Unicode.Scalar(UInt8(scalar))))\"", "control_character") }
+        for scalar in 0..<0x20 {
+            rejects("\"a\(Character(Unicode.Scalar(UInt8(scalar))))\"", "control_character")
+        }
     }
 
     @Test func rejectsBadEscapes() {
@@ -133,7 +138,8 @@ import Testing
     }
 
     @Test func decodesEscapes() throws {
-        #expect(try parse(#""\"\\\/\b\f\n\r\t\u00e9\u2028""#) == .string("\"\\/\u{8}\u{C}\n\r\t\u{E9}\u{2028}"))
+        #expect(
+            try parse(#""\"\\\/\b\f\n\r\t\u00e9\u2028""#) == .string("\"\\/\u{8}\u{C}\n\r\t\u{E9}\u{2028}"))
     }
 
     @Test func passesUnusualCharactersThroughUnchanged() throws {

@@ -27,7 +27,8 @@ func schemaError(_ body: () throws -> Void) -> HCProtocolError? {
     static let dialect = "\"$schema\":\"https://json-schema.org/draft/2020-12/schema\""
 
     func mini(_ body: String) throws -> SchemaValidator {
-        let document = try StrictJSON.parse(Data(json: "{\(Self.dialect),\"$id\":\"https://t.local/m.json\",\(body)}"))
+        let document = try StrictJSON.parse(
+            Data(json: "{\(Self.dialect),\"$id\":\"https://t.local/m.json\",\(body)}"))
         return SchemaValidator(registry: try SchemaCompiler.compile([document]))
     }
 
@@ -44,8 +45,14 @@ func schemaError(_ body: () throws -> Void) -> HCProtocolError? {
     @Test(arguments: ["format", "minProperties", "patternProperties", "$anchor"])
     func unknownKeywordIsALoadError(_ keyword: String) throws {
         let document = try StrictJSON.parse(
-            Data(json: "{\(Self.dialect),\"$id\":\"https://t.local/m.json\",\"type\":\"object\",\"\(keyword)\":1}"))
-        #expect(throws: HCSchemaLoadError(document: "https://t.local/m.json", reason: "unsupported keyword \(keyword)")) {
+            Data(
+                json:
+                    "{\(Self.dialect),\"$id\":\"https://t.local/m.json\",\"type\":\"object\",\"\(keyword)\":1}"
+            ))
+        #expect(
+            throws: HCSchemaLoadError(
+                document: "https://t.local/m.json", reason: "unsupported keyword \(keyword)")
+        ) {
             try SchemaCompiler.compile([document])
         }
     }
@@ -62,7 +69,8 @@ func schemaError(_ body: () throws -> Void) -> HCProtocolError? {
     }
 
     @Test func unresolvedRefIsALoadError() throws {
-        let document = try StrictJSON.parse(Data(json: "{\(Self.dialect),\"$id\":\"https://t.local/m.json\",\"$ref\":\"#/$defs/nope\"}"))
+        let document = try StrictJSON.parse(
+            Data(json: "{\(Self.dialect),\"$id\":\"https://t.local/m.json\",\"$ref\":\"#/$defs/nope\"}"))
         #expect(throws: HCSchemaLoadError.self) { try SchemaCompiler.compile([document]) }
     }
 
@@ -104,7 +112,10 @@ func schemaError(_ body: () throws -> Void) -> HCProtocolError? {
         #expect(try check(validator, "\"e\u{301}e\"")?.keyword == "maxLength")  // 2 characters, 3 code points
     }
 
-    @Test(arguments: ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show", "confirm_reply"])
+    @Test(arguments: [
+        "observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
+        "confirm_reply",
+    ])
     func actionBearingTypesRefuseTheSessionAgent(_ type: String) throws {
         let name = Repo.fixtures("valid").map(Repo.stem).first { $0 == type || $0.hasPrefix(type + "--") }!
         let line = try fixtureLine(name, setting: ["agent"], to: .string("agt_session"))
@@ -131,7 +142,9 @@ func schemaError(_ body: () throws -> Void) -> HCProtocolError? {
 
     @Test func unknownTypeIsReportedByTheEnvelope() throws {
         let line = try fixtureLine("heartbeat--client", setting: ["type"], to: .string("teleport"))
-        #expect(schemaError { _ = try HCMessage.decode(line: line) } == .init(stage: .schema, pointer: "/type", keyword: "enum"))
+        #expect(
+            schemaError { _ = try HCMessage.decode(line: line) }
+                == .init(stage: .schema, pointer: "/type", keyword: "enum"))
         let missing = Data(json: #"{"v":1}"#)
         #expect(schemaError { _ = try HCMessage.decode(line: missing) }?.keyword == "required")
     }

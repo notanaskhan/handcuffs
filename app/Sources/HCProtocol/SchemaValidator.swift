@@ -42,7 +42,9 @@ struct SchemaValidator: Sendable {
         }
     }
 
-    private func checkNumber(_ node: SchemaNode, _ value: JSONValue, _ path: [PathComponent]) -> HCProtocolError? {
+    private func checkNumber(_ node: SchemaNode, _ value: JSONValue, _ path: [PathComponent])
+        -> HCProtocolError?
+    {
         switch value {
         case .int(let number):
             if let minimum = node.minimum, number < minimum { return error("minimum", path) }
@@ -57,7 +59,9 @@ struct SchemaValidator: Sendable {
         return nil
     }
 
-    private func checkString(_ node: SchemaNode, _ value: JSONValue, _ path: [PathComponent]) -> HCProtocolError? {
+    private func checkString(_ node: SchemaNode, _ value: JSONValue, _ path: [PathComponent])
+        -> HCProtocolError?
+    {
         guard case .string(let text) = value else { return nil }
         if node.minLength != nil || node.maxLength != nil {
             let length = text.unicodeScalars.count  // JSON Schema counts code points
@@ -68,7 +72,8 @@ struct SchemaValidator: Sendable {
             // Whole-string match: anchored at the start, and the match must cover every UTF-16 unit, so
             // ICU's `$` matching before a final \r, U+0085 or U+2028 can't pass a prefix.
             let units = text.utf16.count
-            let match = regex.firstMatch(in: text, options: .anchored, range: NSRange(location: 0, length: units))
+            let match = regex.firstMatch(
+                in: text, options: .anchored, range: NSRange(location: 0, length: units))
             if match?.range.location != 0 || match?.range.length != units { return error("pattern", path) }
         }
         return nil

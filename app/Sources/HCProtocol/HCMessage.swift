@@ -28,7 +28,9 @@ public struct HCMessage: Sendable, Equatable {
 
     /// Decodes one line: exactly one JSON object, then at most one `\n`. No leading or trailing whitespace,
     /// no `\r`, no other raw newline. `maxBytes` counts the whole line and is checked before parsing.
-    public static func decode(line: Data, maxBytes: Int = defaultMaxBytes) throws(HCProtocolError) -> HCMessage {
+    public static func decode(line: Data, maxBytes: Int = defaultMaxBytes) throws(HCProtocolError)
+        -> HCMessage
+    {
         guard line.count <= maxBytes else { throw HCProtocolError(stage: .parse, keyword: "too_large") }
         let json = line.last == 0x0A ? line.dropLast() : line[...]
         guard json.first == UInt8(ascii: "{"), json.last == UInt8(ascii: "}"), !json.contains(0x0A),
@@ -36,7 +38,8 @@ public struct HCMessage: Sendable, Equatable {
         else {
             throw HCProtocolError(stage: .parse, keyword: "framing")
         }
-        let value = try StrictJSON.parse(Data(json), maxDepth: StrictJSON.defaultMaxDepth, numbers: .diagnostic)
+        let value = try StrictJSON.parse(
+            Data(json), maxDepth: StrictJSON.defaultMaxDepth, numbers: .diagnostic)
         let type = try HCSchema.sharedForValidation().validateMessage(value)
         return try HCMessageCoder.model(type, from: CanonicalJSON.write(value))
     }
@@ -59,7 +62,9 @@ extension HCMessage {
     }
 
     /// Liveness ping (F021), sent by either side.
-    public static func heartbeat(id: String = makeID(), tsNs: Int64, seq: Int64, tap: TapState?) -> HCMessage {
-        HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .heartbeat(HeartbeatBody(seq: seq, tap: tap)))
+    public static func heartbeat(id: String = makeID(), tsNs: Int64, seq: Int64, tap: TapState?) -> HCMessage
+    {
+        HCMessage(
+            id: id, agent: sessionAgent, tsNs: tsNs, body: .heartbeat(HeartbeatBody(seq: seq, tap: tap)))
     }
 }
