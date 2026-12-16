@@ -1,20 +1,41 @@
+# Brain (Python) on Linux for every push; client (Swift) on macOS for pull requests and nightly.
+# Disabled during the initial speedrun (`gh workflow disable ci`); local `make lint test` is the gate.
+# Re-enable with `gh workflow enable ci`.
 name: ci
 on:
   push:
-    branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    runs-on: macos-26
+  brain:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - run: uv sync --locked
-      - run: make lint
-      - run: make test
+      - run: make lint-brain
+      - run: make test-brain
+
+  client:
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.build
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
+          restore-keys: swiftpm-${{ runner.os }}-
+      - run: make lint-client
+      - run: make test-client

@@ -1,5 +1,5 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
-.PHONY: test test-brain test-client lint bench
+.PHONY: test test-brain test-client lint lint-brain lint-client bench
 
 test: test-brain test-client
 
@@ -9,10 +9,14 @@ test-brain:
 test-client:
 	cd app && swift test
 
-lint:
+lint: lint-brain lint-client
+
+lint-brain:
 	uv run --locked ruff check brain tests
 	uv run --locked ruff format --check brain tests
 	uv run --locked mypy
+
+lint-client:
 	cd app && swift build -Xswiftc -warnings-as-errors
 	swift format lint --strict --recursive app/Sources app/Tests
 

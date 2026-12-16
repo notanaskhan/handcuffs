@@ -27,7 +27,7 @@ Test the riskiest assumption with throwaway code in `spikes/`: can one agent act
 2. **Pick** one failing feature.
 3. **Sprint contract**: write `docs/sprints/<feature-id>.md` — what will be built, files touched, how it will be verified (exact tests, commands, expected outputs, measured numbers). Ask the `evaluator` subagent to review the contract; revise until it agrees the checks would prove the feature works.
 4. **Build test-first**: failing test → implementation → green. Small commits.
-5. **Self-check**: full test suite, lint, types. Nothing red.
+5. **Self-check**: full test suite, lint, types (`make lint test`) after every change. Nothing red. The full local suite must stay under 2 minutes. Don't wait for CI between features; push after each completed feature (CI layout and speedrun pause: ADR 0002).
 6. **Evaluate**: hand the `evaluator` the contract and the diff. It runs the checks itself, tries to break the feature, and returns PASS or FAIL with reasons. FAIL → fix and re-evaluate. Never argue an evaluator FAIL away; fix it or escalate to me.
 7. **Security review** (required if the change touches input posting, capture, permissions, the safety gate, model I/O, network, secrets, MCP, or file writes): `security-reviewer` subagent. Any HIGH finding blocks.
 8. **Close**: set `passes: true` + `evidence` in `features.json`, append to `progress.md`, commit.

@@ -56,3 +56,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Also fixed my own slip: the notes edit had reformatted all of features.json; restored the original formatting (only F002/F003/F020 notes changed).
 - Re-evaluation PASS at 73f3b31. F001 `passes: true`.
 - Next: F002 (per-type schemas + strict pydantic models), then F004/F007 in parallel-safe order.
+
+## 2026-12-16 — CI and loop speed (human direction)
+- Local `make lint test` after every change is the gate; push after each completed feature; don't wait for CI. Full local suite budget < 2 min (now ~2 s warm).
+- CI rewritten: brain on ubuntu-24.04 every push (uv cache), Swift on macos-26 for PRs/nightly/manual (SwiftPM cache). Makefile split into lint-brain/lint-client and test-brain/test-client. Workflow **disabled** for the initial speedrun (`gh workflow enable ci` to restore). ADR 0002 and workflow.md step 5 updated.
