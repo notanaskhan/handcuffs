@@ -25,6 +25,8 @@ extension HCAccessWalkTests {
                 switch file.lastPathComponent {
                 case "\(Self.realBackendName).swift": ["import ApplicationServices", "import Foundation"]
                 case "ObservationRows.swift": ["import Foundation", "import HCProtocol"]
+                // F025: SHA-256 for fingerprints (ADR 0008); CryptoKit is a system framework.
+                case "Fingerprint.swift": ["import CryptoKit", "import Foundation"]
                 default: ["import Foundation"]
                 }
             #expect(imports.allSatisfy(allowed.contains), "\(file.lastPathComponent): \(imports)")
