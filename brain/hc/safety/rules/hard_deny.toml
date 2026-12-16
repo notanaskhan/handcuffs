@@ -15,7 +15,8 @@ prefixes = ["dev.handcuffs"]
 [system_security]
 id = "deny.system_security"
 # Read from this Mac's Info.plists (macOS 27.2.1). All of System Settings: pane titles are localised and
-# spoofable, so v1 doesn't try to tell panes apart.
+# spoofable, so v1 doesn't try to tell panes apart. Ids also match anything nested under them on a dot
+# boundary (com.apple.systempreferences.<extension>).
 bundles = [
   "com.apple.systempreferences",
   "com.apple.Passwords",
@@ -29,6 +30,20 @@ bundles = [
   "com.apple.NetAuthAgent",
   "com.apple.DirectoryUtility",
   "com.apple.loginwindow",
+  "com.apple.UserNotificationCenter",
+  "com.apple.CoreLocationAgent",
+  "com.apple.CertificateAssistant",
+  "com.apple.AccessibilityUIServer",
+  "com.apple.UniversalAccessControl",
+  "com.apple.AppSSOAgent",
+  "com.apple.authkit.AuthKitHeadlessUIHelper",
+  "com.apple.ManagedClient",
+  "com.apple.mcx.ProfileHelper",
+  "com.apple.devicemanagementclient.alertagent",
+  "com.apple.wifi.WiFiAgent",
+  "com.apple.BluetoothUIServer",
+  "com.apple.SetupAssistant",
+  "com.apple.SoftwareUpdate",
 ]
 
 [not_allowed]

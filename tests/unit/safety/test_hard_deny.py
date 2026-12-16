@@ -118,9 +118,11 @@ def test_navigation_keys_pass_even_on_a_secure_field(combo: str) -> None:
     assert run(act(Verb.KEYS, target=None, combo=combo), ctx(resolver=Stub(focus=SECRET))) == ALLOW
 
 
-def test_keys_on_a_normal_field_or_no_focus_pass_hard_deny() -> None:
-    for focus in (FIELD, None):
-        assert run(act(Verb.KEYS, target=None, combo="cmd+v"), ctx(resolver=Stub(focus=focus))) == ALLOW
+def test_keys_on_a_normal_field_pass_but_no_reported_focus_counts_as_unknown() -> None:
+    assert run(act(Verb.KEYS, target=None, combo="cmd+v"), ctx(resolver=Stub(focus=FIELD))) == ALLOW
+    nothing = ctx(resolver=Stub(focus=None))
+    assert run(act(Verb.KEYS, target=None, combo="cmd+v"), nothing) == deny(hd.SECURE, "secure-unknown")
+    assert run(act(Verb.KEYS, target=None, combo="tab"), nothing) == ALLOW
 
 
 SECURITY_APPS = [
@@ -211,23 +213,19 @@ def test_full_gate_hard_deny_wins_and_rehearsal_still_denies() -> None:
 def test_shipped_rules_are_pinned() -> None:
     rules = default_rules()
     assert rules.self_prefixes == ("dev.handcuffs",)
-    assert rules.system_bundles == frozenset(
-        b.casefold()
-        for b in [
-            "com.apple.systempreferences",
-            "com.apple.Passwords",
-            "com.apple.keychainaccess",
-            "com.apple.SecurityAgent",
-            "com.apple.LocalAuthentication.UIAgent",
-            "com.apple.tcc.AuthorizationPromptService",
-            "com.apple.EscrowSecurityAlert",
-            "com.apple.security.Keychain-Circle-Notification",
-            "com.apple.coreservices.uiagent",
-            "com.apple.NetAuthAgent",
-            "com.apple.DirectoryUtility",
-            "com.apple.loginwindow",
-        ]
-    )
+    shipped = [
+        line.strip().strip('",') for line in RULES_FILE.read_text().splitlines() if line.startswith('  "')
+    ]
+    assert len(shipped) == 26 and rules.system_bundles == frozenset(b.casefold() for b in shipped)
+    for must in (
+        "com.apple.systempreferences",
+        "com.apple.Passwords",
+        "com.apple.SecurityAgent",
+        "com.apple.LocalAuthentication.UIAgent",
+        "com.apple.loginwindow",
+        "com.apple.wifi.WiFiAgent",
+    ):
+        assert must.casefold() in rules.system_bundles
     assert len(rules.safe_keys) == 7
 
 
@@ -323,3 +321,30 @@ def test_only_the_loader_touches_rules_and_nothing_writes() -> None:
 def test_context_fields_are_validated(kw: dict[str, Any]) -> None:
     with pytest.raises((TypeError, ValueError)):
         GateContext(resolver=Stub(), **kw)
+
+
+def test_every_verb_is_either_exempt_or_checked() -> None:
+    assert frozenset(Verb) == hd.EXEMPT | hd.APP_TOUCHING and not hd.EXEMPT & hd.APP_TOUCHING
+    assert {Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT} == hd.EXEMPT
+
+
+@pytest.mark.parametrize("bundle", ["com.apple.systempreferences.extension", "COM.APPLE.PASSWORDS.helper"])
+def test_security_bundles_match_nested_ids(bundle: str) -> None:
+    app = AppRef(bundle_id=bundle, pid=5, name="X")
+    assert run(act(app=app), ctx(allowed=(app,))) == deny(hd.SYSTEM, "system-security-app")
+    near = AppRef(bundle_id="com.apple.systempreferencesx", pid=6, name="X")
+    assert run(act(app=near), ctx(allowed=(near,))) == ALLOW
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [("version = 1", "version = true"), ('"escape",', '"escape", "cmd+v",'), ('"escape",', '"escape", "a",')],
+)
+def test_policy_weakening_edits_are_refused_at_load(old: str, new: str) -> None:
+    with pytest.raises(RulesError):
+        parse_rules(_broken(old, new))
+
+
+def test_launch_target_is_public_for_the_dispatcher() -> None:
+    launch = Action(id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.LAUNCH, args={"app": "safari"})
+    assert hd.launch_target(launch, ctx((NOTES, SAFARI))) == ("com.apple.safari", None)
