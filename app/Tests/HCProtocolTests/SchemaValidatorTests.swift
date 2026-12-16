@@ -90,6 +90,14 @@ func schemaError(_ body: () throws -> Void) -> HCProtocolError? {
         #expect(try check(validator, #"{"k":"b","t":1}"#)?.keyword == "required")
     }
 
+    @Test func oneOfRejectsWhenTwoBranchesMatch() throws {
+        let validator = try mini(#""oneOf":[{"type":"integer"},{"minimum":0}]"#)
+        #expect(try check(validator, "5")?.keyword == "oneOf")  // both match
+        #expect(try check(validator, "-5") == nil)  // only the first
+        #expect(try check(validator, "\"x\"") == nil)  // only the second (minimum ignores strings)
+        #expect(try check(try mini(#""oneOf":[{"type":"string"},{"type":"null"}]"#), "1")?.keyword == "oneOf")
+    }
+
     @Test func maxLengthCountsCodePoints() throws {
         let validator = try mini("\"maxLength\":2")
         #expect(try check(validator, "\"😀😀\"") == nil)  // 4 UTF-16 units, 2 code points

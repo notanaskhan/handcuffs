@@ -42,6 +42,15 @@ import Testing
         #expect(throws: HCProtocolError.self) { try HCMessage.decode(line: Data(json: "[]\n")) }
     }
 
+    @Test func rawCarriageReturnInsideTheLineIsAFramingError() {
+        let text = String(decoding: Self.heartbeat, as: UTF8.self)
+            .replacingOccurrences(of: "\"agent\":", with: "\"agent\":\r")
+        #expect(text.contains("\r"))
+        #expect(throws: HCProtocolError(stage: .parse, keyword: "framing")) {
+            try HCMessage.decode(line: Data(json: text))
+        }
+    }
+
     @Test func int64MaxRoundTripsInTsNsAndSeq() throws {
         let message = HCMessage.heartbeat(id: "msg_maxvalue1", tsNs: .max, seq: .max, tap: nil)
         let line = try message.encodeCanonical()

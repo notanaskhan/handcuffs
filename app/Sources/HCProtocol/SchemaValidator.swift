@@ -80,11 +80,7 @@ struct SchemaValidator: Sendable {
         guard case .array(let items) = value else { return nil }
         if let minimum = node.minItems, items.count < minimum { return error("minItems", path) }
         if let maximum = node.maxItems, items.count > maximum { return error("maxItems", path) }
-        if node.uniqueItems {
-            for index in items.indices.dropFirst() where items[..<index].contains(items[index]) {
-                return error("uniqueItems", path)
-            }
-        }
+        // Items first: a cheap per-item failure ends a huge hostile array before the uniqueness pass.
         if let schema = node.items {
             for (index, item) in items.enumerated() {
                 path.append(.index(index))
@@ -92,7 +88,19 @@ struct SchemaValidator: Sendable {
                 if let failure = check(schema, item, &path) { return failure }
             }
         }
+        if node.uniqueItems, !Self.allUnique(items) { return error("uniqueItems", path) }
         return nil
+    }
+
+    /// O(n): JSON equality is canonical-bytes equality (sorted keys, code point strings, exact ints).
+    /// An unrepresentable number has no canonical form and equals nothing, so it never duplicates.
+    static func allUnique(_ items: [JSONValue]) -> Bool {
+        var seen = Set<Data>(minimumCapacity: items.count)
+        for item in items {
+            guard let bytes = try? CanonicalJSON.write(item) else { continue }
+            if !seen.insert(bytes).inserted { return false }
+        }
+        return true
     }
 
     private func checkObject(_ node: SchemaNode, _ value: JSONValue, _ path: inout [PathComponent])

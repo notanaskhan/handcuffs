@@ -16,6 +16,14 @@ import Testing
         #expect(try canonical(input) == "{\"1\":5,\"B\":2,\"Z\":7,\"_\":4,\"a\":3,\"aa\":8,\"b\":1,\"é\":6,\"\u{2028}\":10,\"😀\":9}")
     }
 
+    @Test func sortsNonNFCKeysByCodePointNotSwiftStringOrder() throws {
+        // Python: sorted(["\u00e9", "e\u0301", "f", "\u212a", "K", "Z"]) == ["K", "Z", "e\u0301", "f", "\u00e9", "\u212a"].
+        // Swift's String `<` treats U+00E9/e+U+0301 and K/U+212A as equal (canonical equivalence); bytes don't.
+        let input = #"{"\u00e9":1,"e\u0301":2,"f":3,"\u212a":4,"K":5,"Z":6}"#
+        let expected = "{\"K\":5,\"Z\":6,\"e\u{301}\":2,\"f\":3,\"\u{E9}\":1,\"\u{212A}\":4}"
+        #expect(Array(try canonical(input).utf8) == Array(expected.utf8))
+    }
+
     @Test func sortsNestedObjectsAndKeepsArrayOrder() throws {
         #expect(try canonical(#"{ "z": [3, 1, {"y": 1, "x": 2}], "a": null }"#) == #"{"a":null,"z":[3,1,{"x":2,"y":1}]}"#)
     }
