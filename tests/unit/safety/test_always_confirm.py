@@ -8,6 +8,7 @@ import pytest
 
 from hc.act.dispatcher import Dispatcher
 from hc.core.action import Action, Verb
+from hc.core.claims import ClaimRegistry
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
@@ -43,8 +44,15 @@ def act(verb: Verb, target: str | None = None, **args: Any) -> Action:
                   turn=TurnId("trn_1"), line_no=1)  # fmt: skip
 
 
+def held() -> ClaimRegistry:
+    """Gate-level rows need the agent to hold the app's claim, or scope denies first (F041)."""
+    claims = ClaimRegistry()
+    claims.claim(AGENT, APP)
+    return claims
+
+
 def ctx(mode: Mode = Mode.LIVE, lang: str = "en") -> GateContext:
-    return GateContext(resolver=Stub(), mode=mode, ui_language=lang, allowed_apps=(APP,))
+    return GateContext(resolver=Stub(), mode=mode, ui_language=lang, allowed_apps=(APP,), claims=held())
 
 
 def stage(a: Action, lang: str = "en") -> tuple[Outcome, tuple[str, ...]]:
@@ -94,7 +102,7 @@ def test_int_text_is_treated_as_text() -> None:
 
 def test_non_english_field_text_is_redacted_by_the_dispatcher() -> None:
     lines: list[str] = []
-    french = GateContext(resolver=Stub(), mode=Mode.REHEARSAL, ui_language="fr", allowed_apps=(APP,))
+    french = ctx(Mode.REHEARSAL, lang="fr")
     asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append).dispatch(
         act(Verb.PUT, "e5", text="motdepasse1", at="end"), french))  # fmt: skip
     assert "motdepasse1" not in "".join(lines) and "<redacted 11 chars>" in lines[0]

@@ -69,8 +69,9 @@ def _has_line_break(action: Action) -> bool:
 def default_stages() -> list[Any]:
     """Spec S-2 order: hard-deny first. The rules are read once per process (shared object)."""
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
+    from hc.safety.scope import ScopeStage
 
-    return [HardDenyStage(default_rules()), AlwaysConfirmStage()]
+    return [HardDenyStage(default_rules()), ScopeStage(), AlwaysConfirmStage()]
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]

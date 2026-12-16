@@ -25,6 +25,7 @@ from enum import StrEnum
 from typing import Any
 
 from hc.core.action import Action
+from hc.core.claims import ClaimRegistry
 from hc.core.clock import Clock, SystemClock
 from hc.core.ids import ActionId
 from hc.core.refs import AgentRef, AppRef
@@ -65,6 +66,7 @@ class GateContext:
     ui_language: str | None = None
     allowed_apps: tuple[AppRef, ...] = ()  # empty: no app may be touched (fail closed); F030 --app fills it
     self_bundle_ids: frozenset[str] = frozenset()  # our client's bundle id, the CLI's host terminal/editor
+    claims: ClaimRegistry | None = None  # None: scope denies (F041); F030 passes the session's
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -77,6 +79,8 @@ class GateContext:
             raise TypeError("GateContext.allowed_apps must be a tuple of AppRef")
         if type(self.self_bundle_ids) is not frozenset:
             raise TypeError("GateContext.self_bundle_ids must be a frozenset of bundle ids")
+        if self.claims is not None and type(self.claims) is not ClaimRegistry:
+            raise TypeError("GateContext.claims must be a ClaimRegistry or None")
         for bundle in self.self_bundle_ids:
             AppRef(bundle_id=bundle, pid=None, name="self")  # same bundle-id validation as everywhere else
 
