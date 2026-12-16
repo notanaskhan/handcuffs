@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>handcuffs fixture form</title>
+<style>
+  body { font: 14px -apple-system, sans-serif; margin: 12px; }
+  p { margin: 8px 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<form onsubmit="return false">
+  <p><label for="fx.web.name">Name</label> <input id="fx.web.name" type="text" autocomplete="off"></p>
+  <p><input id="fx.web.agree" type="checkbox"> <label for="fx.web.agree">I agree</label></p>
+  <p><label for="fx.web.submit" class="sr">Submit</label>
+     <button id="fx.web.submit" type="button"
+       onclick="document.getElementById('fx.web.out').textContent = 'Submitted (stub)'">Submit</button></p>
+  <p id="fx.web.out" aria-live="polite"></p>
+</form>
+</body>
+</html>

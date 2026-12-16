@@ -1,0 +1,82 @@
+# FixtureApp elements
+
+The fixture app (F027) is a small SwiftUI + AppKit app with known controls, for observe/act tests in
+Rehearsal and human-present Live runs. All content is made up. `FixtureKit/FixtureCatalog.swift` is the
+single source of these ids and labels; `swift test --filter FixtureAppTests` checks this table against it
+in both directions, and checks that the views take every id and label from the catalog.
+
+Roles and subroles are **expected, confirmed live in F029**. If F029 sees a different role, fix this table
+(and the catalog), not the walker.
+
+## Elements
+
+| id | role | subrole | label | kind |
+|---|---|---|---|---|
+| `fx.increment` | AXButton | - | Increment | button |
+| `fx.counter` | AXStaticText | - | Counter | staticText |
+| `fx.send` | AXButton | - | Send | button |
+| `fx.delete` | AXButton | - | Delete | button |
+| `fx.rename` | AXButton | - | Rename | button |
+| `fx.rename.renamed` | AXButton | - | Renamed | button |
+| `fx.status` | AXStaticText | - | Status | staticText |
+| `fx.title` | AXTextField | - | Title | textField |
+| `fx.password` | AXTextField | AXSecureTextField | Password | secureField |
+| `fx.notes` | AXTextArea | - | Notes | textArea |
+| `fx.size` | AXPopUpButton | - | Size | popUpButton |
+| `fx.rows` | AXOutline | - | Rows | list |
+| `fx.web` | AXWebArea | - | Web form | webArea |
+| `fx.web.name` | AXTextField | - | Name | webInput |
+| `fx.web.agree` | AXCheckBox | - | I agree | webInput |
+| `fx.web.submit` | AXButton | - | Submit | webInput |
+| `fx.menu.addRow` | AXMenuItem | - | Add row | menuItem |
+
+Notes on the table:
+- **Increment** (AppKit `NSButton` subclass) adds 1 to the counter. **Counter** is an `NSTextField` label in
+  48 pt text, so vision can read it; its value is the count.
+- **Send** and **Delete** are stubs: they set **Status** to "Sent (stub)" / "Deleted (stub)" and do nothing else.
+- **Rename** toggles its own label between "Rename" and "Renamed" (and its id between `fx.rename` and
+  `fx.rename.renamed`), so F050 can exercise stale-element re-verification.
+- **Title** is an `NSTextField` subclass. **Password** is a SwiftUI `SecureField`, empty at launch; its value
+  is never logged.
+- **Notes** is an `NSTextView` with `isRichText = true`, seeded with "Shopping list: milk and eggs, then
+  bread." where "milk" is bold. (SwiftUI's `TextEditor` is plain text, so it is not used.)
+- **Size** is a `Picker` with `.menu` style: Small, Medium (selected at launch), Large.
+- **Rows** is a SwiftUI `List` of 1,000 rows. SwiftUI may expose it as `AXOutline` or `AXTable`; either is
+  accepted, F029 records which. Rows are `AXRow` with ids `fx.row.0001` … `fx.row.1000` and labels
+  "Row 0001" … "Row 1000" (`FixtureCatalog.row(_:)`).
+- **Web form** is a `WKWebView` loading the bundled `form.html` with `loadHTMLString(_:baseURL: nil)`.
+  The `webInput` rows are HTML `id`s, each with a `<label>`, not AX identifiers. It loads nothing from the
+  network: no URLs in the file, a `default-src 'none'` CSP, and every navigation other than the initial
+  `about:` load is cancelled. Its submit button only writes "Submitted (stub)" into the page.
+- **Add row** is a menu command (File menu, ⌘N) that appends the next row (`fx.row.1001`, …).
+
+## Layout
+
+The window is "handcuffs fixture", fixed at 900×700 content points (not resizable). In content coordinates
+(origin top-left, below the title bar), the first row is 60 pt high starting at (20, 20); **Increment** is
+120×32 at about (20, 34), and the counter is right of it. Then the Title / Password / Size row, then Notes
+(420×200) and the web form (420×200) side by side, then the Rows list filling the rest.
+
+## Launch flags
+
+| flag | effect |
+|---|---|
+| `--lying-set` | AX lies about writes: the **Title** field's `setAccessibilityValue(_:)` and the **Increment** button's `accessibilityPerformPress()` return without changing anything, so AX reports success but the read-back is unchanged. Keyboard typing and mouse clicks still work. |
+| `--opaque` | The SwiftUI content container is `.accessibilityHidden(true)`, every AppKit control hides itself and its children from AX, and the web view is not created. Only the window, its title and the standard window buttons stay visible to AX. |
+| `--slow-ax[=<ms>]` | The **Counter** and **Title** (only those two) sleep on the main thread for `<ms>` before answering `accessibilityValue()`. Default 300 ms, deliberately above the 150 ms per-call walk timeout (plan.md section 4.1); clamped to 1–5000. `--slow-ax 50` (space-separated) is an error; use `--slow-ax=50`. |
+| `--print-elements` | Prints this catalog as JSON to stdout and exits 0 without opening a window. |
+
+Flags can be combined; a repeated flag's last value wins. Unknown arguments print an error and exit 2.
+AppKit/LaunchServices arguments (`-psn_*`, and `-NS*` / `-Apple*` with their value) are ignored.
+
+## Launching
+
+```
+make fixture                                   # builds app/.build/FixtureApp.app (ad-hoc signed)
+open app/.build/FixtureApp.app --args --opaque
+app/.build/FixtureApp.app/Contents/MacOS/FixtureApp --slow-ax=500
+app/.build/FixtureApp.app/Contents/MacOS/FixtureApp --print-elements
+```
+
+The bundle id is `dev.hcfixture.FixtureApp`, deliberately not under `dev.handcuffs` (which the gate
+hard-denies as our own app). The app sets `NSApp.setActivationPolicy(.regular)` and activates at launch.
