@@ -69,7 +69,14 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Self-mutation checks before evaluation: dropping the confirm countdown validator, the refused rule in the schema, the act agent-scope rule, or allowing newlines in `set` text each turn a test red.
 - First evaluation FAILED (no model/schema disagreement found in 62k fuzz cases, but tests missed half of two cross-field rules, the agent-scope rule on 12 of 17 types, and `codec.parse` leaked RecursionError/ValueError). Fixed: 6 new invalid fixtures, a scope test over all 20 types × both agent kinds, `WireDecodeError` for every decode failure, envelope fixtures now carry a valid heartbeat body so model errors land on the envelope field, overlay-based trailing-newline test, standalone strictness test, 400-element cap test, and a committed schema↔model differential test over every leaf of every valid fixture (~6.5 s; turns red when a model bound drifts).
 
-## 2026-12-16 — F007 offline guard + file-size guardrail (in evaluation)
+## 2026-12-16 — F007 offline guard + file-size guardrail
 - Contract rev 1 → REVISE (inner session must load real wiring with a negative control; AF_UNIX 104-byte path limit; realpath/commonpath/abstract-address rules; guard scope from pytest_configure; scan details) → rev 2 AGREE.
 - Built `tests/offline_guard.py` (plugin via `-p offline_guard`, patches from configure to unconfigure, restores exactly what it replaced, `short_tmp` fixture) and `tests/guardrails/{test_offline_guard,test_file_size}.py`; pytester loaded via `-p pytester`. Built in a git worktree while F002 was being evaluated.
 - Full suite: 456 brain tests in ~2 s; lint+test ~3 s warm.
+
+## 2026-12-16 — F004 core types, F009 line splitter; F004/F007/F009 closed
+- Worked in git worktrees (f004, f007, f009) in parallel with the F002 evaluation; merged into main after PASS.
+- F004 and F009 contracts: rev 1 REVISE (F004: args contents, bool-as-int, wire-equal bounds, strict id tests, target pattern; F009: explicit reference instead of splitlines, held-CR cases, cap on any line, poisoned state, real quadratic check) → rev 2 AGREE; implementations PASS.
+- F007 PASS; afterwards also blocked the remaining DNS helpers the evaluator found open.
+- Suite after merge: 848 brain tests + Swift in ~10 s (schema↔model differential test is ~6.5 s of that).
+- Next: F002 re-evaluation; then F005 (claims), F006 (timing log), F008 (import matrix), F010 (parser).

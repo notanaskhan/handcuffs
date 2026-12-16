@@ -23,10 +23,15 @@ ROOT = Path(__file__).parents[2]
         lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendmsg([b"x"], [], 0, ("127.0.0.1", 9)),
         lambda: socket.getaddrinfo("example.com", 80),
         lambda: socket.gethostbyname("example.com"),
+        lambda: socket.gethostbyname_ex("example.com"),
+        lambda: socket.gethostbyaddr("93.184.216.34"),
+        lambda: socket.getnameinfo(("93.184.216.34", 80), 0),
+        lambda: socket.getfqdn("example.com"),
         lambda: socket.create_connection(("127.0.0.1", 9)),
         lambda: asyncio.run(asyncio.open_connection("127.0.0.1", 9)),
     ],
     ids=["connect", "connect_ex", "udp_sendto", "udp_sendmsg", "getaddrinfo", "gethostbyname",
+         "gethostbyname_ex", "gethostbyaddr", "getnameinfo", "getfqdn",
          "create_connection", "asyncio_open_connection"],
 )  # fmt: skip
 def test_network_attempts_raise_offline_error(attempt: object) -> None:

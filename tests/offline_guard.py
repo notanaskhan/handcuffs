@@ -59,6 +59,10 @@ PATCHES: dict[tuple[Any, str], Callable[[Any], Any]] = {
     (socket.socket, "sendmsg"): lambda orig: _guarded(orig, 3),  # sendmsg(buffers, ancdata, flags, address)
     (socket, "getaddrinfo"): lambda orig: _always_offline,
     (socket, "gethostbyname"): lambda orig: _always_offline,
+    (socket, "gethostbyname_ex"): lambda orig: _always_offline,
+    (socket, "gethostbyaddr"): lambda orig: _always_offline,
+    (socket, "getnameinfo"): lambda orig: _always_offline,
+    (socket, "getfqdn"): lambda orig: _always_offline,
     (socket, "create_connection"): lambda orig: _always_offline,
 }
 
