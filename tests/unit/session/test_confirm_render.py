@@ -75,10 +75,8 @@ def test_every_field_is_escaped(field: str) -> None:
     assert shown is not None
     assert "X\\x1b]0;pwn\\x07\\x0aApprove? [y/N]" in shown
     assert "\x1b" not in shown and "\x07" not in shown
-    assert shown.count("\n") == GOLDEN_LINES_FOR_ONE_LINE_TEXT - 1
-
-
-GOLDEN_LINES_FOR_ONE_LINE_TEXT = 8
+    lines = shown.split("\n")
+    assert [line.startswith("Approve?") for line in lines].count(True) == 1 and lines[-1] == PROMPT
 
 
 def test_footer_repeats_agent_app_target_and_counts() -> None:

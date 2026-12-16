@@ -5,7 +5,7 @@ import pytest
 from hc.session.confirm_render import HEADER, MARKS, PROMPT, escape_field, escape_text, render
 from unit.session.support import request
 
-TEXT = "short\n" + "A" * 28 + "BBBBB\n" + "日本語" * 5 + "\n" + "z" * 25 + "\x1bend\n" + "e" + "́" * 6
+TEXT = "short\n" + "A" * 28 + "BBBBB\n" + "日本語" * 5 + "\n" + "z" * 25 + "\x1bend\n" + "e" + "\u0301" * 6
 
 GOLDEN_30 = "\n".join(
     [
@@ -22,7 +22,7 @@ GOLDEN_30 = "\n".join(
         "│ 語",
         "│ " + "z" * 25,
         "│ \\x1bend",
-        "│ e" + "́" * 4 + MARKS,
+        "│ e" + "\u0301" * 4 + MARKS,
         "── Ada · TextEdit · Message bo",
         "│ dy · 5 lines · 93 chars",
         PROMPT,

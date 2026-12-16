@@ -5,7 +5,9 @@ exact action_id + decision_id, so F037 issues a ticket for nothing else) or Canc
 the planner hears back is a fixed string per outcome, never screen text.
 """
 
+import asyncio
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import Final, Protocol
@@ -42,8 +44,9 @@ Answer = bytes | NoAnswer  # bytes: the raw line as read, with its trailing b"\n
 
 
 class Prompter(Protocol):
-    async def ask(self, rendered: str) -> Answer:
-        """Show `rendered` (already escaped) and return the one line typed for it. Must be cancellable."""
+    async def ask(self, show: Callable[[int], str]) -> Answer:
+        """Show `show(columns)` (already escaped, fitted to the terminal width) and return the one line
+        typed for it. Must be cancellable."""
         ...
 
     def notice(self, line: str) -> None:
@@ -53,6 +56,11 @@ class Prompter(Protocol):
 
 class AsyncClock(Protocol):
     async def sleep(self, seconds: float) -> None: ...
+
+
+class LoopClock:
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
 
 
 _FEEDBACK = {

@@ -15,7 +15,7 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 
-from hc.session.confirm_render import NOTICES, TOO_LARGE, render
+from hc.session.confirm_render import NOTICES, TOO_LARGE, render, too_large
 from hc.session.confirm_types import (
     TIMEOUT_S,
     Answer,
@@ -25,6 +25,7 @@ from hc.session.confirm_types import (
     CancelReason,
     ConfirmRequest,
     ConfirmResult,
+    LoopClock,
     NoAnswer,
     Prompter,
     TurnOutcome,
@@ -46,11 +47,6 @@ __all__ = [
     "Prompter",
     "TurnOutcome",
 ]
-
-
-class LoopClock:
-    async def sleep(self, seconds: float) -> None:
-        await asyncio.sleep(seconds)
 
 
 @dataclass(eq=False)
@@ -137,11 +133,16 @@ class ConfirmQueue:
 
     async def _prompt(self, entry: _Entry) -> ConfirmResult:
         request = entry.request
-        rendered = render(request)
-        if rendered is None:
+        if too_large(request):
             self._prompter.notice(TOO_LARGE)
             return Cancelled(CancelReason.OTHER)
-        ask: asyncio.Task[Answer] = asyncio.create_task(self._prompter.ask(rendered))
+
+        def show(width: int) -> str:
+            shown = render(request, width)
+            assert shown is not None  # size was checked above
+            return shown
+
+        ask: asyncio.Task[Answer] = asyncio.create_task(self._prompter.ask(show))
         timer = asyncio.create_task(self._clock.sleep(TIMEOUT_S))
         entry.ask = ask
         try:

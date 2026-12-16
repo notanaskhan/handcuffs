@@ -247,3 +247,14 @@ async def test_no_dev_tty_cancels_and_never_falls_back_to_stderr(
     assert await ConfirmQueue(prompter).submit(request(2, text="x" * (64 * 1024 + 1))) == OTHER
     await settle()
     assert capsys.readouterr() == ("", "")
+
+
+async def test_a_prompt_bigger_than_the_terminal_buffer_is_written_in_full(pty: Pty) -> None:
+    text = "\n".join(
+        f"line {i:05d}" for i in range(5000)
+    )  # ~55 KB: the non-blocking write must wait for room
+    task = asyncio.create_task(pty.queue().submit(request(text=text)))
+    await pty.shown()
+    assert "line 04999" in pty.text() and pty.text().count("│ line ") == 5000
+    pty.type(b"y\n")
+    assert isinstance(await asyncio.wait_for(task, 2), Approved)
