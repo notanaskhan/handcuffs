@@ -1,0 +1,17 @@
+[
+  {
+    "event": null,
+    "data": "{\"id\": \"gen-fake0003\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"fake/router-model\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"logprobs\": null, \"finish_reason\": null}]}",
+    "is_done": false
+  },
+  {
+    "event": null,
+    "data": "{\"id\": \"gen-fake0003\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"fake/router-model\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"press return\"}, \"logprobs\": null, \"finish_reason\": null}]}",
+    "is_done": false
+  },
+  {
+    "event": null,
+    "data": "{\"id\": \"gen-fake0003\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"fake/router-model\", \"provider\": \"FakeUpstream\", \"error\": {\"code\": 502, \"message\": \"Provider disconnected unexpectedly\"}, \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"\"}, \"finish_reason\": \"error\"}]}",
+    "is_done": false
+  }
+]

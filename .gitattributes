@@ -1,0 +1,2 @@
+# SSE golden transcripts are exact bytes (CRLF, CR, BOM): never normalise line endings.
+tests/unit/providers/sse/* -text

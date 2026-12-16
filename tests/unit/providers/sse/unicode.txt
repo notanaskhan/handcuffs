@@ -1,0 +1,11 @@
+: source: https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream
+
+event: note
+data: 你好，世界
+data: 🎉 done 🧪
+
+data: こんにちはdata: ✅ Ünïcødé
+
+event: tail
+data: 🙂
+
