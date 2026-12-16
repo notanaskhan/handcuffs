@@ -10,8 +10,9 @@ Docs checked 2026-12-16:
   https://platform.claude.com/docs/en/api/versioning
 - Stop reasons (`end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn`, `refusal`,
   `model_context_window_exceeded`): https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-- Error types (`invalid_request_error` 400 … `overloaded_error` 529, plus `timeout_error`; the body is
-  `{"type": "error", "error": {"type", "message"}, "request_id"}`): https://platform.claude.com/docs/en/api/errors
+- Error types (`invalid_request_error` 400 … `conflict_error` 409 … `overloaded_error` 529, plus
+  `timeout_error`; the body is `{"type": "error", "error": {"type", "message"}, "request_id"}`):
+  https://platform.claude.com/docs/en/api/errors
 - Citations stream as `citations_delta`: https://platform.claude.com/docs/en/build-with-claude/citations
 
 Rules:
@@ -37,8 +38,8 @@ from hc.providers.sse import SSEEvent
 KNOWN_EVENTS = frozenset({"message_start", "content_block_start", "content_block_delta", "content_block_stop",
                           "message_delta", "message_stop", "ping", "error"})  # fmt: skip
 ERROR_TYPES = frozenset({"invalid_request_error", "authentication_error", "permission_error",
-                         "not_found_error", "request_too_large", "rate_limit_error", "api_error",
-                         "overloaded_error", "billing_error", "timeout_error"})  # fmt: skip
+                         "not_found_error", "conflict_error", "request_too_large", "rate_limit_error",
+                         "api_error", "overloaded_error", "billing_error", "timeout_error"})  # fmt: skip
 OK_STOPS = frozenset({"end_turn", "stop_sequence"})
 TRUNCATING_STOPS = frozenset({"max_tokens", "model_context_window_exceeded"})
 END_EVENTS = frozenset({"message_stop"})
