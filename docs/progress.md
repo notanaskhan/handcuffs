@@ -61,7 +61,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Local `make lint test` after every change is the gate; push after each completed feature; don't wait for CI. Full local suite budget < 2 min (now ~2 s warm).
 - CI rewritten: brain on ubuntu-24.04 every push (uv cache), Swift on macos-26 for PRs/nightly/manual (SwiftPM cache). Makefile split into lint-brain/lint-client and test-brain/test-client. Workflow **disabled** for the initial speedrun (`gh workflow enable ci` to restore). ADR 0002 and workflow.md step 5 updated.
 
-## 2026-12-16 — F002 per-type schemas + strict wire models (in evaluation)
+## 2026-12-16 — F002 per-type schemas + strict wire models
 - Contract rev 1 → REVISE (12 items: trailing-newline patterns incl. F001 envelope, integer maxima, duplicate keys, handshake direction, decision_id for tickets, nullable pid, missing fields, undo range, stronger invalid checks, coverage, maxLength, F003 notes) → rev 2 AGREE.
 - Built `protocol/schema/{defs,message}.schema.json` + 20 message schemas, 50 valid / 40 invalid canonical fixtures, `brain/hc/wire/{common,session,observe,act,ui,codec}.py`, `tests/contract/test_messages.py`. F001 envelope patterns now end `(?!\n)$` with 2 new envelope fixtures.
 - Found: pydantic `Literal[1]` accepts `True` and `1.0` even in strict mode → version is a bounded strict int.
@@ -80,3 +80,4 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - F007 PASS; afterwards also blocked the remaining DNS helpers the evaluator found open.
 - Suite after merge: 848 brain tests + Swift in ~10 s (schema↔model differential test is ~6.5 s of that).
 - Next: F002 re-evaluation; then F005 (claims), F006 (timing log), F008 (import matrix), F010 (parser).
+- Re-evaluation PASS on main c595a0a (46/46 mutants killed). F002 `passes: true`; hand-on notes written to F003, F020, F037.
