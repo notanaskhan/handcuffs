@@ -12,3 +12,7 @@
 **Consequences.**
 - A leaked token stays usable until the brain exits. This is mitigated by the 0700 run directory, the 0600 socket and the same-uid peer check, so only the user's own processes can reach the socket at all.
 - Tickets can't be replayed across reconnects.
+
+**Addendum (F020 security review).**
+- A same-uid process could bind `brain.sock` first and pose as the brain to the client, which holds the Accessibility/Input grants. The client (F021) must therefore verify that the socket peer is the brain that spawned it (`LOCAL_PEERPID` equals its parent pid), or connect over an inherited descriptor.
+- The client removes the token from its environment after reading it, and never passes it on to subprocesses.
