@@ -12,6 +12,7 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.hard_deny import EXEMPT, HardDenyStage, default_rules
 from hc.safety.intent import TargetInfo
+from hc.safety.name_floor import NameFloorStage
 from hc.safety.scope import CLAIM, UNCLAIMED, ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
 
@@ -192,7 +193,7 @@ def test_launch_is_checked_against_the_claim_on_the_acting_app() -> None:
 
 def test_default_stage_order() -> None:
     stages = default_stages()
-    assert [type(s) for s in stages] == [HardDenyStage, ScopeStage, AlwaysConfirmStage]
+    assert [type(s) for s in stages] == [HardDenyStage, ScopeStage, AlwaysConfirmStage, NameFloorStage]
     assert stages[0]._rules is default_rules()
 
 
