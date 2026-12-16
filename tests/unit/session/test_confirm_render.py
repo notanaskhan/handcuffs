@@ -32,7 +32,7 @@ GOLDEN = (
 
 def test_golden_hostile_text_is_inert() -> None:
     assert len(HOSTILE) == 104
-    shown = render(request(text=HOSTILE))
+    shown = render(request(text=HOSTILE), width=200)
     assert shown == GOLDEN
     data = shown.encode("utf-8")
     assert b"\x1b" not in data and b"\r" not in data and b"\t" not in data
@@ -93,7 +93,7 @@ def test_footer_repeats_agent_app_target_and_counts() -> None:
 
 def test_size_limit_is_64_kib_of_utf8_and_never_truncates() -> None:
     assert TEXT_LIMIT == 64 * 1024
-    full = render(request(text="a" * TEXT_LIMIT))
+    full = render(request(text="a" * TEXT_LIMIT), width=TEXT_LIMIT + 2)
     assert full is not None and "a" * TEXT_LIMIT in full
     assert render(request(text="a" * (TEXT_LIMIT + 1))) is None
     assert render(request(text="é" * (TEXT_LIMIT // 2 + 1))) is None  # 2 bytes each in UTF-8

@@ -42,8 +42,8 @@ class ScriptedPrompter:
         self.cancelled = 0
         self.active = 0
 
-    async def ask(self, rendered: str) -> Answer:
-        self.shown.append(rendered)
+    async def ask(self, show: Callable[[int], str]) -> Answer:
+        self.shown.append(show(80))
         self.active += 1
         try:
             answer = self.answers.pop(0)
