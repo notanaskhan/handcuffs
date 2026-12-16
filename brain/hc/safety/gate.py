@@ -9,12 +9,14 @@ are ids only (enforced by pattern), never screen text or exception messages.
 
 Stages are trusted code but are still handled defensively: mode and action ids are read before any stage
 runs, results must be exact StageResult/tuple types and are copied before use, async stages get a time
-limit, and a sync stage must never block (it would hold the event loop and delay stop handling).
+limit, and a sync stage must never block (it would hold the event loop and delay stop handling). Stages
+share the context, so a stage could change what later stages see; stages are our own reviewed code.
 Only `allowed_live()` may let a dispatcher post input without a confirmation ticket.
 """
 
 import asyncio
 import inspect
+import math
 import re
 import secrets
 from collections.abc import Sequence
@@ -133,8 +135,10 @@ async def _run(stage: Any, action: Action, ctx: GateContext, timeout_s: float) -
     try:
         result = stage(action, ctx)
         if inspect.isawaitable(result):
-            async with asyncio.timeout(timeout_s):
+            async with asyncio.timeout(timeout_s) as limit:
                 result = await result
+            if limit.expired():  # the stage swallowed the timeout's cancellation: still too late
+                return _internal(name, ":timeout")
         if inspect.iscoroutine(result):
             result.close()  # a coroutine returning a coroutine: never awaited, and denied below
     except _PROPAGATE:
@@ -159,9 +163,11 @@ class Gate:
     def __init__(
         self, stages: Sequence[Any], clock: Clock | None = None, stage_timeout_s: float = STAGE_TIMEOUT_S
     ) -> None:
+        if type(stage_timeout_s) not in (int, float) or not 0 < stage_timeout_s < math.inf:
+            raise ValueError("stage_timeout_s must be a finite number > 0")
         self._stages = tuple(stages)
         self._clock = clock or SystemClock()
-        self._timeout_s = stage_timeout_s
+        self._timeout_s = float(stage_timeout_s)
 
     async def decide(self, action: Action, ctx: GateContext) -> GateDecision:
         if not isinstance(action, Action) or not isinstance(ctx, GateContext):

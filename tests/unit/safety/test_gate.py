@@ -1,6 +1,7 @@
 """F017: safety gate pipeline skeleton (docs/sprints/F017.md, rev 2)."""
 
 import asyncio
+import contextlib
 import json
 import re
 from pathlib import Path
@@ -342,12 +343,42 @@ def test_space_on_a_focused_button_in_a_non_english_ui_confirms(lang: str | None
     assert run_stage(action(Verb.KEYS, None, args={"combo": "space"}), english).outcome is OC.ALLOW
 
 
-@pytest.mark.parametrize("label", ["Mot de passe", "Kennwort", "Code de vérification", "Пароль"])
-def test_typing_in_a_non_english_ui_confirms(label: str) -> None:
+@pytest.mark.parametrize(
+    ("label", "rule"),
+    [
+        ("Mot de passe", "always_confirm.non_english_field"),
+        ("Kennwort", "always_confirm.non_english_field"),
+        ("Code de vérification", "always_confirm.non_english_field"),
+        ("Пароль", "always_confirm.uncertain"),  # unreadable to the keyword sets in any UI language
+    ],
+)
+def test_typing_in_a_non_english_ui_confirms(label: str, rule: str) -> None:
     field = TargetInfo("AXTextField", label)
     d = run_stage(action(Verb.PUT, args={"text": "123456"}), ctx(lang="fr", e1=field))
-    assert d.rule_ids == ("always_confirm.non_english_field",)
+    assert d.rule_ids == (rule,)
     keys = run_stage(action(Verb.KEYS, None, args={"combo": "1"}), ctx(lang=None, focus=field))
-    assert keys.rule_ids == ("always_confirm.non_english_field",)
+    assert keys.rule_ids == (rule,)
+
+
+@pytest.mark.parametrize("combo", ["a", "1", "cmd+v"])
+@pytest.mark.parametrize("label", ["Password", "Verification code", "Card number"])
+def test_typing_by_keys_into_a_credential_field_confirms_in_english(combo: str, label: str) -> None:
+    c = ctx(focus=TargetInfo("AXTextField", label))
+    d = run_stage(action(Verb.KEYS, None, args={"combo": combo}), c)
+    assert (d.outcome, d.rule_ids) == (OC.CONFIRM_MUST, ("always_confirm.credential",))
+
+
+def test_gate_timeout_is_validated_and_a_swallowed_timeout_still_denies() -> None:
+    for bad in (None, float("inf"), float("nan"), 0, -1, True):
+        with pytest.raises(ValueError):
+            Gate([], stage_timeout_s=bad)  # type: ignore[arg-type]
+
+    async def stubborn(a: Action, c: GateContext) -> StageResult:
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.sleep(1)
+        return StageResult(OC.ALLOW)
+
+    d = asyncio.run(Gate([stubborn], stage_timeout_s=0.01).decide(action(), ctx()))
+    assert d.outcome is OC.DENY and d.reasons == ("stage:function:timeout",)
     note = TargetInfo("AXTextField", "Title")
     assert run_stage(action(Verb.PUT, args={"text": "hi"}), ctx(e1=note)).outcome is OC.ALLOW

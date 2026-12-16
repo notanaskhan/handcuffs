@@ -8,7 +8,7 @@ from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.safety.gate import REASON, GateContext, Outcome, StageResult
-from hc.safety.intent import ALWAYS_CONFIRM, classify
+from hc.safety.intent import ALWAYS_CONFIRM, PRESS_KEYS, TYPE_KEYS, classify
 
 _ENGLISH = re.compile(r"en(?:[-_][a-z0-9]{2,8})*", re.IGNORECASE)
 
@@ -18,15 +18,11 @@ def is_english(language: str | None) -> bool:
     return isinstance(language, str) and _ENGLISH.fullmatch(language) is not None
 
 
-_PRESSING_KEYS = "keys:press:"  # space on a focused pressable: a press like tap
-_TYPING_KEYS = "keys:type:"  # characters into the focused field: typing like put
-
-
 def _non_english_rule(action: Action, reasons: tuple[str, ...]) -> str | None:
     """English-only keyword sets (F012) can't read other languages, so presses and typing always ask."""
-    if action.verb in (Verb.TAP, Verb.PICK) or any(r.startswith(_PRESSING_KEYS) for r in reasons):
+    if action.verb in (Verb.TAP, Verb.PICK) or any(r.startswith(PRESS_KEYS) for r in reasons):
         return "always_confirm.non_english_ui"
-    if action.verb is Verb.PUT or any(r.startswith(_TYPING_KEYS) for r in reasons):
+    if action.verb is Verb.PUT or any(r.startswith(TYPE_KEYS) for r in reasons):
         return "always_confirm.non_english_field"  # e.g. a "Mot de passe" field that isn't a secure field
     return None
 
