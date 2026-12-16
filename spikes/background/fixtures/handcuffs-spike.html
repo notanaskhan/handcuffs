@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- Spike fixture (throwaway): a local page for probe_act.swift to press and type into. -->
+<meta charset="utf-8">
+<title>handcuffs-spike</title>
+<h1>handcuffs-spike</h1>
+<button id="b" onclick="n.textContent = +n.textContent + 1">Press me</button>
+<p>Pressed: <span id="n">0</span></p>
+<label>Field <input id="f" value="handcuffs-spike field"></label>
+<p>Echo: <span id="e"></span></p>
+<script>f.oninput = () => e.textContent = f.value</script>

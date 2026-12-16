@@ -4,7 +4,9 @@
 // elements, text fields, and how long the walk takes.
 // Prints counts and roles only — never titles or values — so no personal
 // content from the user's apps ends up in logs. Secure fields are never read.
-// Posts no input. Run: swift spikes/background/probe_read.swift [AppName ...]
+// Posts no input. Run: swift spikes/background/probe_read.swift [--roles] [AppName ...]
+// --roles also prints the top roles per app (counts only).
+// --visible walks only on-screen rows of tables/outlines (kAXVisibleRows).
 
 import AppKit
 import ApplicationServices
@@ -42,7 +44,9 @@ func walk(_ el: AXUIElement, depth: Int, _ s: inout Stats) {
     for key in [kAXTitleAttribute, kAXDescriptionAttribute] {
         if let t = attr(el, key) as? String, !t.isEmpty { s.withName += 1; break }
     }
-    guard depth < maxDepth, let kids = attr(el, kAXChildrenAttribute) as? [AXUIElement] else { return }
+    let isTable = role == kAXTableRole || role == kAXOutlineRole
+    let key = visibleOnly && isTable ? kAXVisibleRowsAttribute : kAXChildrenAttribute
+    guard depth < maxDepth, let kids = attr(el, key) as? [AXUIElement] else { return }
     for k in kids { walk(k, depth: depth + 1, &s) }
 }
 
@@ -51,7 +55,9 @@ guard AXIsProcessTrusted() else {
     exit(2)
 }
 
-let wanted = Set(CommandLine.arguments.dropFirst())
+let showRoles = CommandLine.arguments.contains("--roles")
+let visibleOnly = CommandLine.arguments.contains("--visible")
+let wanted = Set(CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("--") })
 let apps = NSWorkspace.shared.runningApplications.filter {
     $0.activationPolicy == .regular && (wanted.isEmpty || wanted.contains($0.localizedName ?? ""))
 }
@@ -72,6 +78,10 @@ for app in apps.sorted(by: { ($0.localizedName ?? "") < ($1.localizedName ?? "")
     let name = (app.localizedName ?? "?") + (s.truncated ? "*" : "")
     print(String(format: "%-24@ %6d %8d %6d %6d %5d%% %5d %9.1f", name as NSString, s.elements, s.pressable,
                  s.textFields, s.secure, named, s.maxDepthSeen, ms))
+    if showRoles {
+        let top = s.roles.sorted { $0.value > $1.value }.prefix(6).map { "\($0.key)=\($0.value)" }
+        print("    roles: " + top.joined(separator: " "))
+    }
 }
 print("frontmost after:  \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
 print("(* = truncated at \(maxElements) elements)")

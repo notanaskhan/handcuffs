@@ -15,3 +15,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Ran `spikes/background/probe_read.swift` + `probe_enable.swift` on WhatsApp, Granola, Cursor. Results in `docs/spikes/background.md`.
 - Key findings: only current-Space windows are reachable; reading never steals focus; Electron apps need `AXManualAccessibility` (Cursor 24→500 elements) and some (Granola) stay opaque → need a vision fallback.
 - Next: spike part 2 — live AXPress / AXValue on throwaway docs (Notes, Safari, Finder, Mail draft, one Electron app) with the human present.
+
+## 2026-12-16 — Spike part 1b + part 2 prep
+- Probed native apps (Notes, Finder, System Settings, Activity Monitor). Full AX walks of list-heavy apps take seconds (Notes ~8–10 s); walking only visible table/outline rows brings every app under 300 ms. Recorded as findings 5 and 7 in `docs/spikes/background.md`. `probe_read.swift` gained `--roles` and `--visible`.
+- Wrote `spikes/background/probe_act.swift` (AXPress / AXValue set, dry-run default, `handcuffs-spike` marker required) and a Safari fixture page. Not run live yet.
+- Next: human sets up throwaway targets and confirms; run part 2 live on Safari fixture, TextEdit, Notes, Finder, Mail draft, Cursor.
