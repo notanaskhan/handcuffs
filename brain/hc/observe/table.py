@@ -6,16 +6,16 @@ cut to 80 characters without splitting an escape. Secure elements (flag or AXSec
 anything but their frame. Fencing the table as untrusted data is F014.
 """
 
-import functools
 import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from hc.core.printable import ESCAPED_CATEGORIES, TEXT_MAX, safe_text
 from hc.wire.observe import ObservationBody
 
+__all__ = ["ESCAPED_CATEGORIES", "TEXT_MAX", "ElementTable", "Row", "render", "render_row", "safe_text"]
+
 MAX_ROWS = 400
-TEXT_MAX = 80
 FLAG_ORDER = ("editable", "focused", "selected", "expanded", "offscreen")
 ROLE_ALIASES = {
     "AXButton": "button", "AXTextArea": "text", "AXTextField": "field", "AXSearchField": "search",
@@ -27,7 +27,6 @@ ROLE_ALIASES = {
 CAPABILITY = {"ax_rich": "rich", "ax_partial": "partial", "opaque": "opaque"}
 SECURE_ROLES = frozenset({"AXSecureTextField"})
 _REF = re.compile(r"e[0-9]{1,6}")
-ESCAPED_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,40 +70,6 @@ class ElementTable:
         title = body.window.title if body.window else None
         return cls(body.gen, body.app.name, title, body.window is not None, body.reach, body.capability, rows,
                    body.truncated)  # fmt: skip
-
-
-@functools.lru_cache(maxsize=8192)
-def _escape(c: str) -> str:
-    if c == "\n":
-        return "⏎"
-    if c in ('"', "\\"):
-        return "\\" + c
-    if unicodedata.category(c) in ESCAPED_CATEGORIES:
-        code = ord(c)
-        return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
-    return c
-
-
-def safe_text(text: str, limit: int = TEXT_MAX) -> str:
-    """One printable line, at most `limit` characters; an escape sequence is never cut in half.
-
-    Only the first `limit` characters are ever escaped (each yields at least one output character), so long
-    hostile text costs no more than short text.
-    """
-    if limit < 1:
-        raise ValueError("limit must be >= 1")
-    if text.isprintable() and '"' not in text and "\\" not in text:  # fast path: most labels
-        return text if len(text) <= limit else text[: limit - 1] + "…"
-    pieces = [_escape(c) for c in text[:limit]]
-    if len(text) <= limit and sum(map(len, pieces)) <= limit:
-        return "".join(pieces)
-    out, used = [], 0
-    for piece in pieces:
-        if used + len(piece) > limit - 1:
-            break
-        out.append(piece)
-        used += len(piece)
-    return "".join(out) + "…"
 
 
 def _quoted(text: str) -> str:
