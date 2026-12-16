@@ -128,7 +128,7 @@
    "description": "HCReach read-only reachability report per observation: ok, off_space, minimized, fullscreen, off_stage, not_running (spike finding 2, 12)",
    "depends_on": ["F022"],
    "test_steps": ["FakeAXBackend + FakeWorkspace scenarios map to each reason code", "App with zero AX windows and window not on screen -> off_space or off_stage (not ok)", "Not running -> not_running without calling AX", "Observation includes reach code and no elements when not ok"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (67061ff; fix delta 2cac033 tests-first, re-evaluated PASS); security CLEAR (incl. delta). app/Sources/HCReach (depends only on HCProtocol): Reach.check with FakeWorkspace + fake AX window counter (stands in for 'FakeAXBackend' — HCReach must not import HCAccess) — one scenario per code (ok/off_space/minimized/fullscreen/off_stage/not_running); zero AX windows + not on screen never ok; not_running makes zero AX calls; identity (pid reuse, multiple instances) fails closed; accessibilityNotTrusted thrown not mapped; assembler drops elements/nulls pid; per-window 150 ms timeouts + 300 ms budget; 57 HCReachTests. Timing target and live FixtureApp checks deferred to F029.", "notes": ""},
   {"id": "F027", "phase": 1, "priority": 1, "category": "fixture",
    "description": "FixtureApp (SwiftUI) with known controls listed in plan.md section 9 and launch flags --lying-set, --opaque, --slow-ax; its expected element list is documented in app/Sources/FixtureApp/ELEMENTS.md",
    "depends_on": [],

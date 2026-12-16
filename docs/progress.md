@@ -204,3 +204,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-17 — F086 closed
 - **F086 Gemini adapter** on the shared core: header-only key, exact URL, STOP/MAX_TOKENS/other finish handling with an allowlist, thought parts skipped, EOF after finishReason as the only clean end (shared core now fails any stream cut mid-event, for all adapters), 20 MB request cap, strict model segment and base URL checks. All three adapters (OpenAI-compatible, Anthropic, Gemini) are now in; routing (F088) and warm connections (F090) remain.
+
+## 2026-12-17 — F026 closed
+- **F026 HCReach**: read-only reachability check before each walk. `ok` needs AX windows plus an on-screen layer-0 window larger than 1×1 of a verified pid/bundle. Anything undecidable → `off_space`. Accessibility not granted is its own error. The assembler enforces the schema's cross-field rules and takes the pid only from the verified result (with bundleID + launchDate for later pid-reuse checks). Per-window AX timeouts and a budget.
+- **Deferred:** the latency target and live signal checks go to F029 (notes). The ~1.35 s worst case for a hung app goes to F023 (note).
