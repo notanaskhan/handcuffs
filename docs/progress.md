@@ -180,3 +180,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Provider config must stay user-writable only (never by the planner, MCP or imported settings): `key_env` + `base_url` together decide where a key is sent. Consider pinning known providers to known hosts and showing the punycode host in the model picker (S-14).
 - Local providers: whatever process owns the port (11434, 1234, 8000) receives prompts with screen data and controls planner output; say so in the S-14 disclosure; later check the server identity.
 - The planner should cap accumulated model output per turn (bounded today only by the total deadline).
+
+## 2026-12-16 — F039 closed
+- **F039 name floor** (`hc/safety/name_floor.py`): last gate stage; confirm_must for presses/puts on targets named send/delete/pay/submit (whole word or word ending; run-on suffix list; camelCase/digit splits; confusables, blank fillers; bidi → unknown), independent of the classifier. Return on a non-editable focus and `put` on a non-editable target are floor-checked.
+- Known (LOW): all-caps run-ons with unlisted tails ("SENDTOBOB") rely on the classifier; `TargetInfo.value` isn't read by the floor.
+- **Tooling bug found (F022 evaluation):** `swift format lint --recursive app/Sources app/Tests` checks no files inside `.claude/worktrees/*`, so worktree lint showed false greens (explains F027's and F003's format slips). Fixed: `make lint-client` passes an explicit file list.

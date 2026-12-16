@@ -194,7 +194,7 @@
    "description": "Name floor: targets whose label matches Send/Delete/Pay/Submit (case-insensitive, with variants like 'Send now', 'Delete...', 'Pay $5') always ask, even if the intent classifier said navigate",
    "depends_on": ["F017"],
    "test_steps": ["tap on 'Send now' classified navigate by a forced classifier stub -> confirm_must via name_floor", "'Sender' and 'Paywall settings' do not trigger (word-boundary test)", "Label in near text only (unlabelled button next to 'Send') -> confirm_must"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (3d8a180, delta 42e4ca7 PASS); security CLEAR after 4 MEDIUM fixes. brain/hc/safety/name_floor.py; tests/unit/safety/test_name_floor*.py: forced-navigate classifier + 'Send now' -> confirm_must via name_floor.send only; word-boundary/end-of-word rules (Resend triggers; Sender/Paywall don't); near used for unlabelled targets; confusables, blank fillers, camelCase, run-on suffixes, bidi -> unknown; return on non-editable focus and put on non-editable targets checked; last in default_stages.", "notes": ""},
   {"id": "F040", "phase": 2, "priority": 1, "category": "safety",
    "description": "Permission labels Reads / Types / Sends / Spends per agent wired to the gate: a label off denies the matching intent classes",
    "depends_on": ["F017", "F012"],
