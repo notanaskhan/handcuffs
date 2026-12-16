@@ -62,6 +62,7 @@ async def stream_turn(
     outcome = "error"
     error: BaseException | None = None
     first = True
+    timed = False
     chunks = provider.stream(request)
     try:
         while True:
@@ -77,10 +78,11 @@ async def stream_turn(
             if not valid_chunk(chunk):
                 error = ProviderError("provider yielded something that is not a valid chunk")
                 break
-            if first:
-                first = False
-                span("ttft")
-            yield chunk  # type: ignore[misc]
+            first = False
+            if not timed and chunk.text:
+                timed = True
+                span("ttft")  # the first chunk with text; an empty truncated marker never counts
+            yield chunk
     except BaseException as err:
         if isinstance(err, _PASS_THROUGH):
             outcome = "cancelled"
