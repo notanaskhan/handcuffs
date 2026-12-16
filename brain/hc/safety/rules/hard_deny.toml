@@ -1,0 +1,35 @@
+# Hard-deny rules v1 (spec S-3): never allowed, not even with the user's confirmation.
+# Loaded once at start by hc.safety.hard_deny and never written. Bundle ids compare case-insensitively.
+version = 1
+
+[secure_field]
+id = "deny.secure_field"
+# The only keys allowed while focus is on a secure field (or unknown): none of them edits text.
+safe_keys = ["tab", "shift+tab", "escape", "up", "down", "left", "right"]
+
+[self]
+id = "deny.self"
+# Our own apps; matched on a dot boundary. Placeholder until the product bundle id is fixed (Phase 4).
+prefixes = ["dev.handcuffs"]
+
+[system_security]
+id = "deny.system_security"
+# Read from this Mac's Info.plists (macOS 27.2.1). All of System Settings: pane titles are localised and
+# spoofable, so v1 doesn't try to tell panes apart.
+bundles = [
+  "com.apple.systempreferences",
+  "com.apple.Passwords",
+  "com.apple.keychainaccess",
+  "com.apple.SecurityAgent",
+  "com.apple.LocalAuthentication.UIAgent",
+  "com.apple.tcc.AuthorizationPromptService",
+  "com.apple.EscrowSecurityAlert",
+  "com.apple.security.Keychain-Circle-Notification",
+  "com.apple.coreservices.uiagent",
+  "com.apple.NetAuthAgent",
+  "com.apple.DirectoryUtility",
+  "com.apple.loginwindow",
+]
+
+[not_allowed]
+id = "deny.not_allowed"
