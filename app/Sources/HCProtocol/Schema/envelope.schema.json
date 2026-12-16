@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/envelope.schema.json",
+  "title": "handcuffs protocol v1 message envelope",
+  "description": "Every brain<->client message (docs/plan.md section 3). Per-type body schemas live beside this file (F002). The $id is an identifier only and is never fetched.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "id", "type", "agent", "ts_ns", "body"],
+  "properties": {
+    "v": {
+      "description": "Protocol major version. A different major is a hello_err and both sides exit.",
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "description": "Unique message id. Patterns end with (?!\\n)$ because Python re lets $ match before a trailing newline.",
+      "type": "string",
+      "pattern": "^msg_[A-Za-z0-9_-]{8,64}(?!\\n)$"
+    },
+    "type": {
+      "description": "Message type. Closed set: a new type needs the hello capability exchange or a major bump (protocol/CHANGELOG.md).",
+      "type": "string",
+      "enum": [
+        "hello", "hello_ok", "hello_err",
+        "observe", "observation",
+        "act", "act_result",
+        "bring_forward", "bring_forward_done",
+        "arm", "disarm",
+        "stop", "stopped",
+        "focus_changed", "user_activity",
+        "overlay",
+        "confirm_show", "confirm_reply",
+        "transcript",
+        "heartbeat"
+      ]
+    },
+    "agent": {
+      "description": "Agent id. Session-level messages (hello, heartbeat, arm, stop...) use the reserved id agt_session; action-bearing types may not (F002).",
+      "type": "string",
+      "pattern": "^agt_[A-Za-z0-9_-]{1,64}(?!\\n)$"
+    },
+    "ts_ns": {
+      "description": "Sender's timestamp: nanoseconds of mach_absolute_time uptime (stops during sleep). Python time.monotonic_ns(), Swift DispatchTime.now().uptimeNanoseconds. Max is Int64 so Swift never overflows.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "body": {
+      "description": "Per-type payload (F002).",
+      "type": "object"
+    }
+  }
+}

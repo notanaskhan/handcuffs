@@ -6,7 +6,10 @@ let package = Package(
     name: "handcuffs",
     platforms: [.macOS("26.0")],
     targets: [
-        .target(name: "HCProtocol"),
+        // Schema/ is a byte-for-byte copy of protocol/schema (tests/contract/test_swift_schema_copy.py).
+        .target(name: "HCProtocol", resources: [.copy("Schema")]),
         .testTarget(name: "HCProtocolTests", dependencies: ["HCProtocol"]),
+        // Needs app/.build/protocol-corpus.jsonl from tools/gen_protocol_corpus.py (make test-client).
+        .testTarget(name: "HCProtocolCorpusTests", dependencies: ["HCProtocol"]),
     ]
 )

@@ -1,0 +1,73 @@
+/// The 20 v1 message types (envelope `type` enum). Each has a schema `messages/<type>.schema.json` and a
+/// case in `HCBody`; tests check both directions.
+public enum HCMessageType: String, Codable, Sendable, CaseIterable {
+    case hello
+    case helloOk = "hello_ok"
+    case helloErr = "hello_err"
+    case observe
+    case observation
+    case act
+    case actResult = "act_result"
+    case bringForward = "bring_forward"
+    case bringForwardDone = "bring_forward_done"
+    case arm
+    case disarm
+    case stop
+    case stopped
+    case focusChanged = "focus_changed"
+    case userActivity = "user_activity"
+    case overlay
+    case confirmShow = "confirm_show"
+    case confirmReply = "confirm_reply"
+    case transcript
+    case heartbeat
+}
+
+/// A message body, one case per type.
+public enum HCBody: Sendable, Equatable {
+    case hello(HelloBody)
+    case helloOk(HelloOkBody)
+    case helloErr(HelloErrBody)
+    case observe(ObserveBody)
+    case observation(ObservationBody)
+    case act(ActBody)
+    case actResult(ActResultBody)
+    case bringForward(BringForwardBody)
+    case bringForwardDone(BringForwardDoneBody)
+    case arm(ArmBody)
+    case disarm(DisarmBody)
+    case stop(StopBody)
+    case stopped(StoppedBody)
+    case focusChanged(FocusChangedBody)
+    case userActivity(UserActivityBody)
+    case overlay(OverlayBody)
+    case confirmShow(ConfirmShowBody)
+    case confirmReply(ConfirmReplyBody)
+    case transcript(TranscriptBody)
+    case heartbeat(HeartbeatBody)
+
+    public var type: HCMessageType {
+        switch self {
+        case .hello: .hello
+        case .helloOk: .helloOk
+        case .helloErr: .helloErr
+        case .observe: .observe
+        case .observation: .observation
+        case .act: .act
+        case .actResult: .actResult
+        case .bringForward: .bringForward
+        case .bringForwardDone: .bringForwardDone
+        case .arm: .arm
+        case .disarm: .disarm
+        case .stop: .stop
+        case .stopped: .stopped
+        case .focusChanged: .focusChanged
+        case .userActivity: .userActivity
+        case .overlay: .overlay
+        case .confirmShow: .confirmShow
+        case .confirmReply: .confirmReply
+        case .transcript: .transcript
+        case .heartbeat: .heartbeat
+        }
+    }
+}
