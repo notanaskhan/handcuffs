@@ -87,6 +87,8 @@ Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
 ```json
 {"v": 1, "id": "msg_…", "type": "act", "agent": "agt_…", "ts_ns": 0, "body": {}}
 ```
+**Envelope fields (F001, `protocol/schema/envelope.schema.json`).** `id` = `msg_` + 8–64 of `[A-Za-z0-9_-]`. `agent` = `agt_` + 1–64 of the same; session-level messages (hello, heartbeat, arm, stop…) use the reserved `agt_session`, which action-bearing types may not use. `type` is the closed set in the table below. `ts_ns` = nanoseconds of `mach_absolute_time` uptime (stops during sleep), read as Python `time.monotonic_ns()` ([docs](https://docs.python.org/3.14/library/time.html#time.monotonic_ns)) and Swift `DispatchTime.now().uptimeNanoseconds` ([docs](https://developer.apple.com/documentation/dispatch/dispatchtime/uptimenanoseconds)); bounded to Int64. Fixtures use canonical JSON (sorted keys, no spaces, UTF-8 unescaped, integers without fractions, trailing newline; defined in `docs/sprints/F001.md`).
+
 `v` is the protocol major version; mismatched major → `hello_err` and both sides exit. Minor, additive changes bump `protocol/CHANGELOG.md` and require new golden fixtures. Schema dialect: JSON Schema 2020-12.
 
 **Message types (v1).**
@@ -100,7 +102,8 @@ Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
 | C→B | `act_result` | `status`: verified / failed / unverifiable / refused, `reason`, `readback` (redacted), timings |
 | B→C | `bring_forward` / C→B `bring_forward_done` | ADR 0001 flow with measured times |
 | B→C | `arm` / `disarm` | Live session on/off (client also tracks it) |
-| C→B | `stop` | source: gesture / button / signal; brain acks with `stopped` after cancelling |
+| C→B | `stop` | source: gesture / button / signal |
+| B→C | `stopped` | brain's ack after cancelling everything |
 | C→B | `focus_changed`, `user_activity` | unexpected frontmost change, user input in target app |
 | B→C | `overlay` | cursor move, avatar, colour, notice text |
 | B→C | `confirm_show` / C→B `confirm_reply` | Phase 4 pill UI (CLI handles confirms itself before that) |
