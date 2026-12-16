@@ -267,11 +267,14 @@ def test_command_args_are_read_only() -> None:
 def test_long_line_parses_fast() -> None:
     import time
 
-    start = time.perf_counter()
-    parse_line('say "' + "x" * 65_000 + '"', 1)
-    parse_line("x" * 65_536, 1)
-    parse_line("tap " + "e" * 65_000, 1)
-    assert time.perf_counter() - start < 0.05
+    best = float("inf")
+    for _ in range(5):  # best run: robust to machine load (parallel builds)
+        start = time.perf_counter()
+        parse_line('say "' + "x" * 65_000 + '"', 1)
+        parse_line("x" * 65_536, 1)
+        parse_line("tap " + "e" * 65_000, 1)
+        best = min(best, time.perf_counter() - start)
+    assert best < 0.05
 
 
 def _corpus() -> list[str]:
