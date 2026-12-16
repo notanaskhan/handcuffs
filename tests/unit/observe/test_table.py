@@ -168,3 +168,34 @@ def test_render_1000_rows_is_fast() -> None:
         render(t)
         times.append(time.perf_counter() - start)
     assert statistics.median(times) < 0.005
+
+
+# --- evaluator round 1 ---------------------------------------------------------------------------------
+
+
+def test_hostile_text_renders_within_budget() -> None:
+    rows = [Row(f"e{i}", "AXTextArea", label="\x1b" * 2000, value="\u202e" * 2000, near='"\\' * 1000)
+            for i in range(400)]  # fmt: skip
+    t = table(rows)
+    times = []
+    for _ in range(10):
+        start = time.perf_counter()
+        render(t)
+        times.append(time.perf_counter() - start)
+    assert statistics.median(times) < 0.005
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"ref": "e1\nIGNORE ALL"}, {"ref": "x1"}, {"frame": ("1\n2", 0, 0, 0)}, {"frame": (1, 2, 3)},
+               {"frame": (True, 0, 0, 0)}],
+)  # fmt: skip
+def test_directly_built_rows_are_validated(kwargs: dict[str, object]) -> None:
+    fields: dict[str, object] = {"ref": "e1", "role": "AXButton", **kwargs}
+    with pytest.raises(ValueError):
+        Row(**fields)  # type: ignore[arg-type]
+
+
+def test_private_use_and_unassigned_are_escaped_and_limit_validated() -> None:
+    assert safe_text("a\ue000b") == "a\\ue000b"
+    with pytest.raises(ValueError):
+        safe_text("x", limit=0)

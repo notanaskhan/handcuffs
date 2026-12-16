@@ -6,6 +6,7 @@ cut to 80 characters without splitting an escape. Secure elements (flag or AXSec
 anything but their frame. Fencing the table as untrusted data is F014.
 """
 
+import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ ROLE_ALIASES = {
 }  # fmt: skip
 CAPABILITY = {"ax_rich": "rich", "ax_partial": "partial", "opaque": "opaque"}
 SECURE_ROLES = frozenset({"AXSecureTextField"})
+_REF = re.compile(r"e[0-9]{1,6}")
+_ESCAPED = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +40,13 @@ class Row:
     flags: frozenset[str] = frozenset({"enabled"})
     secure: bool = False
     fingerprint: str = ""  # echoed back in act (plan 4.1); never rendered
+
+    def __post_init__(self) -> None:
+        """Rows may be built directly (tests, fakes), so the parts rendered unescaped are validated here."""
+        if not isinstance(self.ref, str) or not _REF.fullmatch(self.ref):
+            raise ValueError("Row.ref must be e<1-6 digits>")
+        if len(self.frame) != 4 or any(not isinstance(v, int) or isinstance(v, bool) for v in self.frame):
+            raise ValueError("Row.frame must be four ints")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,18 +77,24 @@ def _escape(c: str) -> str:
         return "⏎"
     if c in ('"', "\\"):
         return "\\" + c
-    if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp"):
+    if unicodedata.category(c) in _ESCAPED:
         code = ord(c)
         return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
     return c
 
 
 def safe_text(text: str, limit: int = TEXT_MAX) -> str:
-    """One printable line, at most `limit` characters; an escape sequence is never cut in half."""
+    """One printable line, at most `limit` characters; an escape sequence is never cut in half.
+
+    Only the first `limit` characters are ever escaped (each yields at least one output character), so long
+    hostile text costs no more than short text.
+    """
+    if limit < 1:
+        raise ValueError("limit must be >= 1")
     if text.isprintable() and '"' not in text and "\\" not in text:  # fast path: most labels
         return text if len(text) <= limit else text[: limit - 1] + "…"
-    pieces = [_escape(c) for c in text]
-    if sum(map(len, pieces)) <= limit:
+    pieces = [_escape(c) for c in text[:limit]]
+    if len(text) <= limit and sum(map(len, pieces)) <= limit:
         return "".join(pieces)
     out, used = [], 0
     for piece in pieces:
