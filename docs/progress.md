@@ -26,5 +26,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Ran `probe_act.swift` (added `--undo`, `--strict`) on Mail, TextEdit, Notes, Safari, Finder: all actions ran without stealing focus; Safari web-input set silently failed; AX edits are not undoable; Stage Manager hides background-opened windows. Findings 8–14 in `docs/spikes/background.md`.
 - Cursor live test not run: blocked by the auto-mode guard (it's the user's working app). Left the scratch tab `handcuffs-spike.txt` open in Cursor.
 - Cleanup: TextEdit/Safari/Finder windows closed, Mail draft moved to iCloud Deleted Messages, note in Notes "Recently Deleted".
-- Next: test range insertion and bring-forward timing; then Stage 0 with the planner.
+- Next: Stage 0 with the planner.
 - Decisions: ADR 0001 (Stage Manager: never change settings; act in background when reachable, otherwise disclosed brief bring-forward). Electron live test deferred (Cursor off-limits; Antigravity stand-in stuck on first-run screen).
+
+## 2026-12-16 — Spike part 3: insertion, focus-first, bring-forward (spike complete)
+- New probe `probe_bring.swift`; `probe_act.swift` gained `--insert` and `--focus`. Agent-created targets in TextEdit, Safari, Notes, Mail; all cleaned up (note in Recently Deleted, draft in iCloud Deleted Messages).
+- Bring-forward ~210 ms round trip; range insertion keeps Notes formatting; Safari web inputs work with AXFocused first (and become undoable); native text edits are never undoable via the menu. Corrected finding 12. Findings 15–19 in `docs/spikes/background.md`; ADR 0001 updated.
+- Next: Stage 0 — planner turns the brief + spike into spec, plan and features for human approval.

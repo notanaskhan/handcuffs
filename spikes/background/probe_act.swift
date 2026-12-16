@@ -10,6 +10,10 @@
 //
 // Run: swift spikes/background/probe_act.swift App --press "Button label" [--live]
 //      swift spikes/background/probe_act.swift App --set "new text" [--live] [--undo]
+//      swift spikes/background/probe_act.swift App --insert " more" [--live] [--undo]
+// --insert puts the caret at the end (AXSelectedTextRange) and inserts there
+// (AXSelectedText) instead of replacing the whole value.
+// --focus sets AXFocused on the field first (inside the app; doesn't activate it).
 // --strict ignores the window title and requires the field's own text to start
 // with the marker (use for apps whose marked window also holds real work).
 // --undo presses the app's Edit > Undo menu item (AX, no keystroke) after the
@@ -63,9 +67,11 @@ func opt(_ name: String) -> String? {
 let live = args.contains("--live")
 let undo = args.contains("--undo")
 let strict = args.contains("--strict")
-let pressLabel = opt("--press"), newText = opt("--set")
-guard let appName = args.first, !appName.hasPrefix("--"), (pressLabel == nil) != (newText == nil) else {
-    print("usage: probe_act.swift App (--press LABEL | --set TEXT) [--live]"); exit(64)
+let focusFirst = args.contains("--focus")
+let pressLabel = opt("--press"), insertText = opt("--insert")
+let newText = opt("--set") ?? insertText
+guard let appName = args.first, !appName.hasPrefix("--"), (pressLabel == nil) != (newText == nil), opt("--set") == nil || insertText == nil else {
+    print("usage: probe_act.swift App (--press LABEL | --set TEXT | --insert TEXT) [--strict] [--undo] [--live]"); exit(64)
 }
 guard AXIsProcessTrusted() else { print("NOT TRUSTED"); exit(2) }
 guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == appName }) else {
@@ -106,15 +112,25 @@ print("app: \(appName)  role: \(str(el, kAXRoleAttribute))  desc: '\(str(el, kAX
 print("target is frontmost: \(frontBefore == appName)  (frontmost: \(frontBefore))")
 
 if !live {
-    print("DRY RUN: would \(pressLabel != nil ? "press '\(pressLabel!)'" : "set text to '\(newText!)'"). Add --live to act.")
+    let verb = pressLabel != nil ? "press '\(pressLabel!)'" : insertText != nil ? "insert '\(insertText!)' at end" : "set text to '\(newText!)'"
+    print("DRY RUN: would \(verb). Add --live to act.")
     exit(0)
 }
 
 let oldValue = str(el, kAXValueAttribute)
 let t0 = DispatchTime.now()
+if focusFirst, newText != nil {
+    print("focus AX result: \(AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue).rawValue)")
+}
 let err: AXError
 if let _ = pressLabel {
     err = AXUIElementPerformAction(el, kAXPressAction as CFString)
+} else if let ins = insertText {
+    var range = CFRange(location: oldValue.utf16.count, length: 0)
+    let rangeErr = AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString,
+                                                AXValueCreate(.cfRange, &range)!)
+    err = AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, ins as CFString)
+    print("set caret AX result: \(rangeErr.rawValue)")
 } else {
     err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, newText! as CFString)
 }
@@ -122,7 +138,8 @@ let actMs = ms(since: t0)
 Thread.sleep(forTimeInterval: 0.5) // let the app react before reading back
 let frontAfter = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
 print(String(format: "AX result: %d  call ms: %.1f", err.rawValue, actMs))
-if let t = newText { print("read-back matches: \(str(el, kAXValueAttribute) == t)") }
+if let t = insertText { print("read-back matches: \(str(el, kAXValueAttribute) == oldValue + t)") }
+else if let t = newText { print("read-back matches: \(str(el, kAXValueAttribute) == t)") }
 if pressLabel != nil, let w = targetWindow {
     // Marked window only: print short static texts so the effect of the press is visible.
     var texts: [String] = []
@@ -137,7 +154,7 @@ if undo, newText != nil {
         find(mb) { e, role in role == kAXMenuItemRole && str(e, kAXTitleAttribute).hasPrefix("Undo") }
     }
     if let item = edit {
-        print("undo item enabled: \((attr(item, kAXEnabledAttribute) as? Bool) ?? false)")
+        print("undo item: '\(str(item, kAXTitleAttribute))'  enabled: \((attr(item, kAXEnabledAttribute) as? Bool) ?? false)")
         let u0 = DispatchTime.now()
         let uerr = AXUIElementPerformAction(item, kAXPressAction as CFString)
         let uMs = ms(since: u0)

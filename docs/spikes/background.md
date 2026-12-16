@@ -1,7 +1,7 @@
 # Spike: background mode (Stage −1)
 
 Question: can ONE agent act reliably in the background across common real apps?
-Status: **part 1 (read-only) done 2026-12-16, incl. native apps + visible-only walk. Part 2 (live actions) run 2026-12-16 on agent-created throwaway targets in 5 apps; Cursor live test not run (blocked by auto-mode guard — it is the user's working app).**
+Status: **part 1 (read-only) done 2026-12-16, incl. native apps + visible-only walk. Part 2 (live actions) run 2026-12-16 on agent-created throwaway targets in 5 apps; Cursor live test not run (blocked by auto-mode guard — it is the user's working app). Part 3 (insertion, focus-first, bring-forward timing) run the same day. Spike complete.**
 
 Probes (throwaway, never promoted): `spikes/background/probe_read.swift` (walks AX tree, prints counts/roles only, skips secure fields, posts no input) and `spikes/background/probe_enable.swift` (sets `AXManualAccessibility` on Electron apps).
 Machine: macOS (Darwin 27.2), one 1800×1169 display, Stage Manager on. Probe host: Cursor 3.34.23 (which reports its app name as "Grok Build").
@@ -65,14 +65,34 @@ Targets created by the agent (files opened with `open -g`, note and draft via Ap
 9. **Success codes lie.** Safari returned 0 for setting a web input but nothing changed. Every action must be verified by reading the target back; if the effect isn't there, the step failed (and needs a fallback, e.g. focus + typed input, which is a foreground action).
 10. **AX text edits bypass the app's undo stack.** Edit > Undo stayed disabled after every AXValue set. We must keep our own undo journal (old value → restore via AX) for anything we change; we cannot rely on the user's ⌘Z.
 11. **AXValue replaces the whole value.** In Notes this dropped the title line and formatting. Prefer inserting at a range (`AXSelectedTextRange` + `AXSelectedText`) over replacing the full value; measure this next.
-12. **Stage Manager is the main blocker for "background".** Windows opened in the background (`open -g`) go straight to the strip and expose zero AX windows. An app becomes reachable only after being activated once; it then stays reachable behind the frontmost app, but only the last few activated apps do (after activating 4 others, Mail dropped out again). Practical options: ask users to turn Stage Manager off for background mode, or accept a brief activation to bring the app onto the stage (focus change, must be disclosed). Not yet tested with Stage Manager off (would change the user's settings).
+12. **Stage Manager is the main blocker for "background".** Windows opened in the background (`open -g`) go straight to the strip and expose zero AX windows. An app becomes reachable after being activated once, then stays reachable behind the frontmost app. *(Corrected in part 3: the earlier claim that only the last few activated apps stay reachable is not supported — reachability also flips with the user's own Space/stage switching, which we can't see or control.)* Practical options: ask users to turn Stage Manager off for background mode, or accept a brief activation to bring the app onto the stage (focus change, must be disclosed). Not yet tested with Stage Manager off (would change the user's settings).
 13. **Automation (AppleScript) needs its own per-app permission prompt** (Cursor → Notes/Mail/TextEdit/Safari/Finder) and blocks until the user clicks. Onboarding must account for this if we use AppleScript anywhere; AX alone needed no extra prompts.
 14. **Electron editors don't expose their text.** Cursor's editor AXTextArea reports an empty value even with the file open, so read-back verification is impossible there; opaque/partial apps need the vision path for verification too.
+
+## Results — part 3
+
+| Test | Result |
+|---|---|
+| Bring forward (`open -b`, wait for AX window, return home) | reachable after ~145 ms; total round trip ~210 ms; focus returned to the user's app |
+| Reachable after bring-forward | yes at 0.5 / 2 / 5 / 15 / 30 s, and after 4 other apps were brought forward |
+| Passive watch, no agent actions, 60 s | all 5 target apps flipped 0 → reachable at ~10 s with the frontmost app unchanged (user's own Space/stage switching) |
+| Insert at end (`AXSelectedTextRange` + `AXSelectedText`): TextEdit / Mail / Notes | works, 8–55 ms, no focus change; **Notes keeps title + bold** (whole-value set lost them) |
+| Insert or set on Safari web input, no focus | AX returns 0, value unchanged |
+| Safari web input with `AXFocused=true` first | value changes, page receives an `input` event, no focus change over 3 s, Edit menu shows **"Undo Typing" enabled** |
+| `--focus` first on TextEdit / Mail / Notes | still works; Undo still disabled |
+
+## Findings — part 3
+
+15. **Bring-forward is cheap (~210 ms round trip)**, so ADR 0001's fallback is affordable. But reachability changes under us with the user's own window/Space switching, so check it per step, right before acting, never cache it.
+16. **Insert at a range, don't replace the whole value.** Range insertion preserves formatting in rich text (Notes) and is no slower in practice. Whole-value replace stays only for plain single-line fields.
+17. **Web inputs need focus first.** Setting `AXFocused` on the field inside a background Safari window makes the set take effect, fires the page's input event, and does not activate Safari. This replaces the "type in the foreground" fallback for web fields.
+18. **Undo is per-app and mostly unavailable.** Only Safari (focus-first) registered an undoable edit. Native AppKit text views (TextEdit, Mail, Notes) never did. Caveat: the Edit menu reflects the key window's first responder, so the edit may sit on an undo stack the menu can't reach while the app is in the background. Either way, the agent keeps its own undo journal (old text + range → restore via AX) and never promises ⌘Z.
+19. Observed once: Safari became frontmost between scripts. Not reproduced over a 3 s watch after the same web-focus action, so it's attributed to user activity; the product should still watch for unexpected focus changes and pause typing if one happens.
 
 ## Not yet measured
 
 - Cursor/Electron live set and press (needs the user's go-ahead; it's the app they work in).
-- Range insertion (`AXSelectedText`) vs whole-value replace; whether it is undoable.
 - Background behaviour with Stage Manager off.
+- Web fields in Chrome/Chromium (Safari only so far).
 - Screen capture of occluded windows (needs Screen Recording; ScreenCaptureKit) — also needed to read window titles via CGWindowList.
 - Cost of `AXManualAccessibility` on renderer memory/CPU (only main-process RSS checked).

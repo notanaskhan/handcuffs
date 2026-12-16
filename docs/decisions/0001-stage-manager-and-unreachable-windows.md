@@ -3,7 +3,7 @@
 Date: 2026-12-16 · Status: accepted (spike-level; planner may refine)
 
 ## Context
-Spike part 2 (`docs/spikes/background.md`, finding 12): with Stage Manager on, windows that are not on the current stage expose no AX windows, so the agent can neither read nor act on them. An app becomes reachable after it has been frontmost once, and stays reachable behind the frontmost app for a while (only the few most recently used apps).
+Spike part 2 (`docs/spikes/background.md`, finding 12): with Stage Manager on, windows that are not on the current stage expose no AX windows, so the agent can neither read nor act on them. An app becomes reachable after it has been frontmost once, and stays reachable behind the frontmost app for a while (until the user's own window/Space switching moves it off the stage).
 
 ## Decision
 1. We never change the user's Stage Manager or other system settings.
@@ -14,7 +14,7 @@ Spike part 2 (`docs/spikes/background.md`, finding 12): with Stage Manager on, w
 
 ## Consequences
 - Background mode is "best effort, honest about it": the self-test and benchmarks report how many steps needed a bring-forward.
-- Still to measure: how long a bring-forward takes and how long the app stays reachable afterwards.
+- Measured (spike part 3): bring-forward round trip ~210 ms; the app stayed reachable for 30 s+ afterwards. Reachability can still flip with the user's own Space/stage switching, so it's checked per step, right before acting.
 
 ## Electron editors (related)
 The live Cursor test was skipped: it's the user's working app and the auto-mode guard blocked it. A stand-in (Antigravity) opened to a first-run screen. Finding 14 already shows Electron editors don't expose their text via AX, so we can't verify edits there by read-back; those apps use the vision path for verification. A live Electron press/set test moves to a later spike on a throwaway Electron app.
