@@ -1,0 +1,39 @@
+{
+  "windows": [
+    {
+      "id": "window", "role": "AXWindow", "title": "Sample Page", "frame": [100, 100, 1000, 700],
+      "children": [
+        {
+          "id": "scroll", "role": "AXScrollArea", "frame": [100, 160, 1000, 640],
+          "children": [
+            {
+              "id": "web", "role": "AXWebArea", "title": "Sample Form", "frame": [100, 160, 1000, 640],
+              "children": [
+                { "id": "home", "role": "AXLink", "title": "Home", "frame": [120, 170, 40, 16], "enabled": true },
+                { "id": "about", "role": "AXLink", "title": "About", "frame": [170, 170, 45, 16], "enabled": true },
+                {
+                  "id": "form", "role": "AXGroup", "description": "Sign up", "frame": [120, 200, 400, 200],
+                  "children": [
+                    { "id": "emailText", "role": "AXStaticText", "value": "Email", "frame": [120, 210, 50, 16] },
+                    { "id": "email", "role": "AXTextField", "value": "", "frame": [180, 206, 200, 24],
+                      "enabled": true, "settable": true },
+                    { "id": "codeText", "role": "AXStaticText", "value": "Passcode", "frame": [120, 240, 60, 16] },
+                    { "id": "code", "role": "AXSecureTextField", "value": "SENTINEL-not-a-real-value",
+                      "frame": [180, 236, 200, 24], "enabled": true, "settable": true },
+                    { "id": "submit", "role": "AXButton", "title": "Submit", "frame": [180, 270, 80, 24], "enabled": true }
+                  ]
+                },
+                {
+                  "id": "shareGroup", "role": "AXGroup", "description": "Share", "frame": [120, 420, 100, 30],
+                  "children": [
+                    { "id": "shareIcon", "role": "AXButton", "frame": [120, 420, 30, 30], "enabled": true }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

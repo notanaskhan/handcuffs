@@ -1,0 +1,60 @@
+import Foundation
+import HCAccess
+import Testing
+
+extension HCAccessWalkTests {
+    /// Spelled in pieces so this file does not match its own scan.
+    private static let realBackendName = "Real" + "AXBackend"
+
+    @Test func noTestFileReferencesTheRealBackend() throws {
+        let files = try AccessPaths.swiftFiles(in: AccessPaths.tests)
+        #expect(files.count >= 5)
+        for file in files {
+            #expect(!(try AccessPaths.read(file)).contains(Self.realBackendName), "\(file.lastPathComponent)")
+        }
+    }
+
+    @Test func onlyTheRealBackendImportsApplicationServices() throws {
+        let files = try AccessPaths.swiftFiles(in: AccessPaths.sources)
+        #expect(files.map(\.lastPathComponent).contains("\(Self.realBackendName).swift"))
+        for file in files {
+            let imports = try AccessPaths.read(file).split(separator: "\n")
+                .filter { $0.hasPrefix("import ") || $0.contains("@_exported") }.map(String.init)
+            let allowed =
+                file.lastPathComponent == "\(Self.realBackendName).swift"
+                ? ["import ApplicationServices", "import Foundation"] : ["import Foundation"]
+            #expect(imports.allSatisfy(allowed.contains), "\(file.lastPathComponent): \(imports)")
+        }
+    }
+
+    @Test func accessTargetDependsOnNothing() throws {
+        let manifest = try AccessPaths.read(AccessPaths.app.appendingPathComponent("Package.swift"))
+        let line = try #require(manifest.split(separator: "\n").first { $0.contains("name: \"HCAccess\"") })
+        #expect(line.trimmingCharacters(in: .whitespaces) == ".target(name: \"HCAccess\"),")
+    }
+
+    @Test func attributeSetIsClosedAndHasNoTextContent() {
+        let names = Set(AXAttr.allCases.map(\.rawValue))
+        #expect(
+            names == [
+                "role", "subrole", "title", "description", "help", "value", "frame", "enabled", "focused",
+                "selected", "expanded", "children", "visibleRows",
+            ])
+        #expect(
+            names.allSatisfy {
+                !$0.lowercased().contains("selectedtext") && !$0.lowercased().contains("range")
+            })
+    }
+
+    @Test func handlesAreSendableAndHashable() {
+        func requireSendable<T: Sendable>(_: T.Type) {}
+        requireSendable(AXNode.self)
+        requireSendable(AXAttrValue.self)
+        requireSendable(WalkResult.self)
+        let fake = FakeAXBackend()
+        let one = fake.add(element("AXWindow"))
+        #expect(fake.node(one) == fake.node(one))
+        #expect(Set([fake.node(one), fake.node(one)]).count == 1)
+        #expect(fake.node(one) != fake.node(one + 1))
+    }
+}
