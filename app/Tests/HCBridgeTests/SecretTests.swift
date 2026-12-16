@@ -67,7 +67,8 @@ import Testing
 
     @Test func everyErrorDescriptionIsFixedText() {
         let all: [BridgeError] = [
-            .missingToken, .badToken, .peerNotParent, .socketPathTooLong, .connectFailed(errno: 2),
+            .missingToken, .badTokenFD, .badToken, .parentGone, .peerNotParent, .socketPathTooLong,
+            .connectFailed(errno: 2),
             .connectTimeout, .closedBeforeHello, .helloRejected("bad_token"), .versionMismatch, .helloTimeout,
             .malformedReply, .unexpectedFirstMessage, .notConnected, .closed, .writeOverflow,
             .socketError(errno: 32), .wrongDirection, .encodeFailed,

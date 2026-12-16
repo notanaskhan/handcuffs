@@ -6,6 +6,8 @@ import HCProtocol
 /// runs (production passes `getppid()`).
 public struct BridgeOptions: Sendable {
     public var expectedPID: pid_t
+    /// Our current parent, read at check time. Must still equal `expectedPID`. Injected only by tests.
+    public var parentPID: @Sendable () -> pid_t = { getppid() }
     public var token: SessionToken
     public var clock: any BridgeClock
     /// `onMessage` and `onPeerLost` run here, never on the bridge's own queue.
@@ -46,4 +48,6 @@ extension Bridge {
     ]
     public static let maxOutputBytes = 8 * 1024 * 1024
     public static let maxBadLines = 16
+    /// Undelivered `onMessage` callbacks allowed before the session closes with `.backlog`.
+    public static let maxInFlightCallbacks = 256
 }

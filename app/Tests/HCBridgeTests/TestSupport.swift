@@ -105,12 +105,17 @@ final class Recorder: Sendable {
     var lost: [PeerLostReason] { losses.withLock { $0 } }
 
     func options(
-        token: SessionToken = Fixture.token, clock: any BridgeClock, expectedPID: pid_t = getpid()
+        token: SessionToken = Fixture.token, clock: any BridgeClock, expectedPID: pid_t = getpid(),
+        parentPID: pid_t? = nil
     ) -> BridgeOptions {
-        BridgeOptions(
+        var options = BridgeOptions(
             expectedPID: expectedPID, token: token, clock: clock, callbackQueue: queue,
             onMessage: { [self] message in messages.withLock { $0.append(message) } },
             onPeerLost: { [self] reason in losses.withLock { $0.append(reason) } })
+        // In tests the "brain" is this process, so the parent is whatever the test says it is.
+        let parent = parentPID ?? expectedPID
+        options.parentPID = { parent }
+        return options
     }
 
     /// Waits a little, then checks `onPeerLost` fired exactly once.

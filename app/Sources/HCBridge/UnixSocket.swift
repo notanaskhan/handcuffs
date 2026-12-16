@@ -84,9 +84,11 @@ enum UnixSocket {
 
 /// Before anything is written, the socket's peer must be the expected process: the brain that spawned
 /// us (`getppid()`), so a same-uid process that bound `brain.sock` first never sees the token
-/// (ADR 0003 addendum, ADR 0004).
+/// (ADR 0003 addendum, ADR 0004). Our parent must also still be that process: an orphaned client is
+/// reparented to launchd (pid 1), whose sockets must never pass.
 enum PeerCheck {
-    static func verify(_ fd: Int32, expectedPID: pid_t) throws(BridgeError) {
+    static func verify(_ fd: Int32, expectedPID: pid_t, parentPID: pid_t) throws(BridgeError) {
+        guard expectedPID > 1, parentPID == expectedPID else { throw .parentGone }
         switch UnixSocket.peerPID(fd) {
         case .success(let pid):
             guard pid == expectedPID, pid > 0 else { throw .peerNotParent }

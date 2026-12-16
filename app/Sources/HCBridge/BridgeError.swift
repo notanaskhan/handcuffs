@@ -1,10 +1,15 @@
 /// Why the bridge could not start or send. Cases carry only fixed codes and errno values: never a raw
 /// line, the session token or the ticket key, so errors are safe to print and log.
 public enum BridgeError: Error, Sendable, Equatable, CustomStringConvertible {
-    /// `HC_SESSION_TOKEN` was not set: the brain did not start this client.
+    /// `HC_SESSION_TOKEN_FD` was not set: the brain did not start this client.
     case missingToken
-    /// `HC_SESSION_TOKEN` was not 64 lowercase hex characters.
+    /// `HC_SESSION_TOKEN_FD` is not a descriptor number of 3 or more, or it can't be read.
+    case badTokenFD
+    /// The descriptor didn't hold 64 lowercase hex characters (plus an optional `\n`).
     case badToken
+    /// `expectedPID` is 1 or less, or our parent is no longer `expectedPID` (the brain exited and we
+    /// were orphaned). Fatal, never retried.
+    case parentGone
     /// `LOCAL_PEERPID` did not match the expected (parent) pid, or could not be read. Nothing was sent.
     case peerNotParent
     /// The socket path is empty, contains NUL, or is 104 bytes or more (`sun_path`); never truncated.
@@ -40,8 +45,10 @@ public enum BridgeError: Error, Sendable, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .missingToken: "HC_SESSION_TOKEN is missing"
-        case .badToken: "HC_SESSION_TOKEN is not 64 lowercase hex characters"
+        case .missingToken: "HC_SESSION_TOKEN_FD is missing"
+        case .badTokenFD: "HC_SESSION_TOKEN_FD does not name a readable descriptor"
+        case .badToken: "session token is not 64 lowercase hex characters"
+        case .parentGone: "the brain that started this client is gone"
         case .peerNotParent: "socket peer is not the brain that started this client"
         case .socketPathTooLong: "socket path is empty, contains NUL or is too long for AF_UNIX"
         case .connectFailed(let code): "could not connect to the brain (errno \(code))"
@@ -74,6 +81,8 @@ public enum PeerLostReason: Sendable, Equatable, CustomStringConvertible {
     case writeOverflow
     /// `close()` was called.
     case localClose
+    /// More than 256 `onMessage` callbacks were waiting: the consumer can't keep up.
+    case backlog
 
     public var description: String {
         switch self {
@@ -83,6 +92,7 @@ public enum PeerLostReason: Sendable, Equatable, CustomStringConvertible {
         case .badLines: "too many bad lines in a row"
         case .writeOverflow: "outgoing buffer overflow"
         case .localClose: "closed locally"
+        case .backlog: "message consumer fell too far behind"
         }
     }
 }

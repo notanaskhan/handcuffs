@@ -6,9 +6,9 @@ import Synchronization
 /// goes away. Later features add the tap, capture and the action executor.
 public enum HCClient {
     public static let missingTokenText =
-        "handcuffs client: HC_SESSION_TOKEN is missing; the brain must start the client\n"
+        "handcuffs client: HC_SESSION_TOKEN_FD is missing; the brain must start the client\n"
     public static let badTokenText =
-        "handcuffs client: HC_SESSION_TOKEN is invalid; the brain must start the client\n"
+        "handcuffs client: no valid session token on HC_SESSION_TOKEN_FD; the brain must start the client\n"
 
     private static let session = Mutex<Bridge?>(nil)
 

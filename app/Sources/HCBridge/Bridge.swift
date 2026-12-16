@@ -35,6 +35,8 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
     var output: [UInt8] = []
     var outputOffset = 0
     private var badLines = 0
+    /// `onMessage` calls handed to the callback queue and not yet returned.
+    private var inFlight = 0
     private var ticket: RedactedSecret?
     private var heartbeatSeq: Int64 = 0
     private var timers: [Task<Void, Never>] = []
@@ -113,7 +115,8 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
         guard case .idle = state else { return continuation.resume(returning: .failure(.closed)) }
         do throws(BridgeError) {
             if let setupError { throw setupError }
-            try PeerCheck.verify(fd, expectedPID: options.expectedPID)  // before a single byte is written
+            // Before a single byte is written.
+            try PeerCheck.verify(fd, expectedPID: options.expectedPID, parentPID: options.parentPID())
         } catch {
             state = .closed
             releaseIO()
@@ -185,8 +188,14 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
             return
         }
         badLines = 0
+        guard inFlight < Self.maxInFlightCallbacks else { return fail(.backlog, .closed) }
+        inFlight += 1
         let onMessage = options.onMessage
-        options.callbackQueue.async { onMessage(message) }
+        options.callbackQueue.async { [weak self] in
+            onMessage(message)
+            guard let self else { return }
+            self.queue.async { self.inFlight -= 1 }
+        }
     }
 
     private func startHeartbeat() {

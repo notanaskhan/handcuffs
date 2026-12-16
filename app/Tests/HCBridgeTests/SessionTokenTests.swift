@@ -8,39 +8,96 @@ import Testing
 private final class ProductsAnchor {}
 
 @Suite struct SessionTokenTests {
-    @Test func missingTokenIsUnsetAnywayAndFails() {
+    static let variable = "HC_SESSION_TOKEN_FD"
+
+    /// A pipe holding `contents`. Returns the read end; the write end is closed unless `keepWriter`.
+    static func tokenPipe(_ contents: String, keepWriter: Bool = false) -> (read: Int32, write: Int32) {
+        var fds: [Int32] = [0, 0]
+        precondition(pipe(&fds) == 0)
+        _ = fcntl(fds[1], F_SETNOSIGPIPE, 1)  // a write after the reader closed returns EPIPE
+        let bytes = Array(contents.utf8)
+        precondition(bytes.isEmpty || Darwin.write(fds[1], bytes, bytes.count) == bytes.count)
+        if !keepWriter { Darwin.close(fds[1]) }
+        return (fds[0], fds[1])
+    }
+
+    static func take(_ environment: [String: String]) -> (Result<SessionToken, BridgeError>, [String]) {
         var unset: [String] = []
-        #expect(throws: BridgeError.missingToken) {
-            try SessionToken.take(environment: [:], unset: { unset.append($0) })
+        do throws(BridgeError) {
+            let token = try SessionToken.take(environment: environment, unset: { unset.append($0) })
+            return (.success(token), unset)
+        } catch {
+            return (.failure(error), unset)
         }
-        #expect(unset == ["HC_SESSION_TOKEN"])
+    }
+
+    @Test(arguments: [Fixture.tokenValue, Fixture.tokenValue + "\n"])
+    func validTokenIsReadFromTheFD(contents: String) throws {
+        let fds = Self.tokenPipe(contents)
+        let (result, unset) = Self.take([Self.variable: "\(fds.read)"])
+        #expect(try result.get() == Fixture.token)
+        #expect(unset == [Self.variable])
+    }
+
+    @Test func missingVariableFailsAndTheOldTokenVariableIsIgnored() {
+        let (result, unset) = Self.take(["HC_SESSION_TOKEN": Fixture.tokenValue])
+        #expect(result.failure == .missingToken)
+        #expect(unset == [Self.variable])
+    }
+
+    @Test(arguments: ["", "abc", "-1", "+5", "0", "1", "2", "3x", "99999999999", " 7"])
+    func invalidFDNumberFails(value: String) {
+        let (result, unset) = Self.take([Self.variable: value])
+        #expect(result.failure == .badTokenFD)
+        #expect(unset == [Self.variable])
+    }
+
+    @Test func closedFDFails() {
+        let fds = Self.tokenPipe(Fixture.tokenValue)
+        Darwin.close(fds.read)
+        let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+        #expect(result.failure == .badTokenFD || result.failure == .badToken)
     }
 
     @Test(arguments: [
-        "", "abc", String(repeating: "A", count: 64), String(repeating: "g", count: 64),
-        String(repeating: "a", count: 63), String(repeating: "a", count: 65),
+        "", "abc", String(repeating: "a", count: 63), String(repeating: "a", count: 65),
+        String(repeating: "A", count: 64), String(repeating: "g", count: 64),
         String(repeating: "é", count: 32),
+        Fixture.tokenValue + "\r", "\n" + Fixture.tokenValue,
     ])
-    func badTokenIsUnsetAnywayAndFails(value: String) {
-        var unset: [String] = []
-        #expect(throws: BridgeError.badToken) {
-            try SessionToken.take(environment: ["HC_SESSION_TOKEN": value], unset: { unset.append($0) })
-        }
-        #expect(unset == ["HC_SESSION_TOKEN"])
+    func badTokenContentsFail(contents: String) {
+        let fds = Self.tokenPipe(contents)
+        let (result, unset) = Self.take([Self.variable: "\(fds.read)"])
+        #expect(result.failure == .badToken)
+        #expect(unset == [Self.variable])
     }
 
-    @Test func validTokenIsTaken() throws {
-        var unset: [String] = []
-        let token = try SessionToken.take(
-            environment: ["HC_SESSION_TOKEN": Fixture.tokenValue], unset: { unset.append($0) })
-        #expect(token.secret.withValue { $0 } == Fixture.tokenValue)
-        #expect(unset == ["HC_SESSION_TOKEN"])
+    @Test func fdIsClosedAfterReading() {
+        // 65 bytes, so the read stops without needing EOF; the writer stays open to probe the reader.
+        let fds = Self.tokenPipe(Fixture.tokenValue + "\n", keepWriter: true)
+        defer { Darwin.close(fds.write) }
+        let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+        #expect(result.failure == nil)
+        let probe: [UInt8] = [0x61]
+        #expect(Darwin.write(fds.write, probe, 1) == -1)
+        #expect(errno == EPIPE)  // no reader left: take closed it
+    }
+
+    @Test func fdIsClosedAfterABadToken() {
+        let fds = Self.tokenPipe(String(repeating: "Z", count: 65), keepWriter: true)
+        defer { Darwin.close(fds.write) }
+        let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+        #expect(result.failure == .badToken)
+        let probe: [UInt8] = [0x61]
+        #expect(Darwin.write(fds.write, probe, 1) == -1)
+        #expect(errno == EPIPE)
     }
 
     @Test func realTakeRemovesTheVariable() throws {
-        setenv("HC_SESSION_TOKEN", Fixture.tokenValue, 1)
+        let fds = Self.tokenPipe(Fixture.tokenValue)
+        setenv(Self.variable, "\(fds.read)", 1)
         let token = try SessionToken.take()
-        #expect(getenv("HC_SESSION_TOKEN") == nil)
+        #expect(getenv(Self.variable) == nil)
         #expect(token == Fixture.token)
     }
 
@@ -85,19 +142,26 @@ private final class ProductsAnchor {}
         return (process.terminationStatus, text)
     }
 
-    @Test func clientWithoutTokenExits2() throws {
-        let result = try Self.runClient(environment: [:])
+    @Test func clientWithoutTokenFDExits2() throws {
+        let result = try Self.runClient(environment: ["HC_SESSION_TOKEN": Fixture.tokenValue])
         #expect(result.status == 2)
         #expect(
             result.stderr
-                == "handcuffs client: HC_SESSION_TOKEN is missing; the brain must start the client\n")
+                == "handcuffs client: HC_SESSION_TOKEN_FD is missing; the brain must start the client\n")
+        #expect(!result.stderr.contains(Fixture.tokenValue))
     }
 
-    @Test func clientWithBadTokenExits2WithoutEchoingIt() throws {
-        let bad = String(repeating: "Z", count: 64)
-        let result = try Self.runClient(environment: ["HC_SESSION_TOKEN": bad])
+    @Test(arguments: ["abc", "999"])  // not a number; a number that isn't open in the child
+    func clientWithBadTokenFDExits2(value: String) throws {
+        let result = try Self.runClient(environment: [Self.variable: value])
         #expect(result.status == 2)
         #expect(result.stderr == HCClient.badTokenText)
-        #expect(!result.stderr.contains(bad))
+    }
+}
+
+extension Result {
+    var failure: Failure? {
+        if case .failure(let error) = self { return error }
+        return nil
     }
 }
