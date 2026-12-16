@@ -142,3 +142,71 @@ def test_socket_is_fine_in_server_and_httpx_in_providers(tree: Path) -> None:
 def test_unknown_package_and_syntax_error(tree: Path) -> None:
     assert any("not in plan.md 2.1" in v for v in check(tree, "foo/__init__.py", "x = 1"))
     assert any("syntax error" in v for v in check(tree, "lang/broken.py", "def (:"))
+
+
+# --- evaluator round 1 bypasses ------------------------------------------------------------------------
+
+
+def test_namespace_package_without_init_still_counts(tree: Path) -> None:
+    (tree / "agents" / "__init__.py").unlink()
+    (tree / "agents" / "persona.py").write_text("X = 1\n")
+    found = check(tree, "prompts/builder.py", "import hc.agents.persona")
+    assert any("personality must not reach" in v for v in found), found
+    assert any("without __init__.py" in v for v in violations(tree, PLAN))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import hc\nhc.agents.persona",
+        "import hc.core\nhc.agents",
+        "import hc as h\nh.agents",
+        "import hc\ngetattr(hc, 'agents')",
+        "import hc\nvars(hc)['agents']",
+    ],
+)
+def test_attribute_and_getattr_routes_to_agents(tree: Path, source: str) -> None:
+    found = check(tree, "prompts/builder.py", source)
+    assert any("personality must not reach" in v for v in found), found
+
+
+def test_star_import_from_hc_is_a_violation(tree: Path) -> None:
+    assert any("star import" in v for v in check(tree, "lang/x.py", "from hc.core import *"))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import builtins\nbuiltins.__import__('socket')",
+        "from builtins import exec as run",
+        "__builtins__['__import__']('socket')",
+        "import builtins\nbuiltins.compile('1', 'x', 'eval')",
+        "from sys import modules",
+        "import sys\ngetattr(sys, 'modules')",
+        "from importlib.metadata import entry_points",
+        "import ctypes",
+        "import os\nos.system('curl x')",
+        "from os import popen",
+        "import subprocess",
+    ],
+)
+def test_dynamic_loading_and_spawning_routes(tree: Path, source: str) -> None:
+    assert check(tree, "lang/bad.py", source), source
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from asyncio.streams import open_connection",
+        "import asyncio\ngetattr(asyncio, 'open_connection')",
+        "import multiprocessing.connection",
+        "from multiprocessing import connection",
+    ],
+)
+def test_network_routes(tree: Path, source: str) -> None:
+    assert any("only hc.server may" in v for v in check(tree, "lang/bad.py", source)), source
+
+
+def test_subprocess_is_allowed_in_cli_only(tree: Path) -> None:
+    assert check(tree, "cli.py", "import subprocess") == []
+    assert check(tree, "session/x.py", "import subprocess")
