@@ -166,15 +166,23 @@ def test_feed_after_close_raises() -> None:
     check_error(err, CLOSED)
 
 
-def test_one_mib_one_byte_at_a_time_is_fast() -> None:
-    blob = (b'data: {"t": "hello \xe4\xbd\xa0\xe5\xa5\xbd"}\r\n\r\n' * 40_000)[:MIB]
+def _byte_at_a_time(size: int) -> tuple[int, float]:
+    blob = (b'data: {"t": "hello \xe4\xbd\xa0\xe5\xa5\xbd"}\r\n\r\n' * 40_000)[:size]
     pieces = [blob[i : i + 1] for i in range(len(blob))]
     parser = SSEParser()
     start = time.perf_counter()
     count = sum(len(parser.feed(p)) for p in pieces)
-    elapsed = time.perf_counter() - start
+    return count, time.perf_counter() - start
+
+
+def test_one_mib_one_byte_at_a_time_is_linear() -> None:
+    """No quadratic rescan: 4x the input takes well under 16x the time. A wall-clock budget alone flakes
+    under parallel-build load, so the ratio is the real check and 5 s is only a backstop."""
+    _, small = _byte_at_a_time(MIB // 4)
+    count, full = _byte_at_a_time(MIB)
     assert count > 20_000
-    assert elapsed < 1.0
+    assert full < 8 * max(small, 1e-3)
+    assert full < 5.0
 
 
 TOKENS = [b"data:", b"data: ", b"event: ", b"id: 1", b"retry: 9", b":", b"\r", b"\n", b"\r\n", b"[DONE]",
