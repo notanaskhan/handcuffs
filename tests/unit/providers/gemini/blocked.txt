@@ -1,0 +1,4 @@
+: made-up stream (F086); shapes from https://aistudio.google.com/api-reference/generate-content
+
+data: {"promptFeedback": {"blockReason": "SAFETY", "safetyRatings": [{"category": "HARM_CATEGORY_HARASSMENT", "probability": "HIGH"}]}, "usageMetadata": {"promptTokenCount": 9, "totalTokenCount": 9}, "modelVersion": "fake-gemini-model"}
+
