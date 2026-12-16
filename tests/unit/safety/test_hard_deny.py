@@ -300,14 +300,20 @@ def test_only_the_loader_touches_rules_and_nothing_writes() -> None:
     users = [
         p for p in brain.rglob("*.py") if "safety.rules" in p.read_text() or "safety/rules" in p.read_text()
     ]
-    assert [p.name for p in users] == ["hard_deny.py"]
-    tree = ast.parse((brain / "hc/safety/hard_deny.py").read_text())
-    calls = {
-        n.func.attr for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-    }
-    assert not calls & {"write_text", "write_bytes", "open", "unlink", "rename", "replace", "mkdir", "touch"}
-    names = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-    assert "open" not in names
+    assert sorted(p.name for p in users) == ["hard_deny.py", "risk.py"]  # risk.toml's loader (F045)
+    writers = {"write_text", "write_bytes", "open", "unlink", "rename", "replace", "mkdir", "touch"}
+    for loader in ("hard_deny.py", "risk.py"):
+        tree = ast.parse((brain / "hc/safety" / loader).read_text())
+        calls = {
+            n.func.attr
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        }
+        assert not calls & writers
+        names = {
+            n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        }
+        assert "open" not in names
 
 
 # --- GateContext fields -------------------------------------------------------------------------------

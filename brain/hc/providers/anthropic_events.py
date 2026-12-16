@@ -58,7 +58,7 @@ def error_type(obj: object) -> str | None:
 def describe_error_body(body: bytes) -> str | None:
     """The `HTTP <status>` detail for an error body: the allowlisted error type, or nothing."""
     obj: object = None
-    with contextlib.suppress(ProviderError, UnicodeDecodeError):  # not JSON, or cut off: no detail
+    with contextlib.suppress(ProviderError, UnicodeDecodeError, RecursionError):  # not JSON, cut, too deep
         obj = decode_object(body.decode("utf-8"))
     return error_type(obj)
 

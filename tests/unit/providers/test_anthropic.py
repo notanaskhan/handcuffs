@@ -21,11 +21,11 @@ from unit.providers.adapter_helpers import (
     STOP,
     AdapterEnv,
     anthropic_fixture,
+    assert_clean,
     stop_reason,
     text_delta,
 )
 from unit.providers.compat_helpers import PNG, Body, collect, failure, request, sse, stream_server
-from unit.providers.test_openai_compat_errors import assert_clean
 
 
 def env_for(tmp: Path, monkeypatch: Any, **kw: Any) -> AdapterEnv:

@@ -70,10 +70,15 @@ def default_stages() -> list[Any]:
     """Spec S-2 order: hard-deny first. The rules are read once per process (shared object)."""
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.name_floor import NameFloorStage
+    from hc.safety.risk import RiskStage
+    from hc.safety.risk import default_rules as risk_rules
     from hc.safety.scope import ScopeStage
 
-    # Risk (F045/F046) goes in before the floor: the floor stays last.
-    return [HardDenyStage(default_rules()), ScopeStage(), AlwaysConfirmStage(), NameFloorStage()]
+    # Risk (F045/F046) sits right after always-confirm and right before the floor; the floor stays last.
+    # Permission labels (F040) go in earlier. The risk stage keeps per-turn memory, so build one Gate from
+    # this list per session and reuse it (F030).
+    return [HardDenyStage(default_rules()), ScopeStage(), AlwaysConfirmStage(), RiskStage(risk_rules()),
+            NameFloorStage()]  # fmt: skip
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]

@@ -19,11 +19,11 @@ from unit.providers.adapter_helpers import (
     AdapterEnv,
     anthropic_event,
     anthropic_fixture,
+    assert_clean,
     stop_reason,
     text_delta,
 )
 from unit.providers.compat_helpers import Body, Server, collect, failure, request, stream_server
-from unit.providers.test_openai_compat_errors import assert_clean
 
 ALLOWED = ["invalid_request_error", "authentication_error", "permission_error", "not_found_error",
            "conflict_error", "request_too_large", "rate_limit_error", "api_error", "overloaded_error",

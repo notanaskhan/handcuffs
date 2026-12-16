@@ -9,9 +9,8 @@ import httpx
 import pytest
 
 from hc.providers.base import ProviderError
-from unit.providers.adapter_helpers import ADAPTERS, IDS, LOCAL, Adapter, AdapterEnv
+from unit.providers.adapter_helpers import ADAPTERS, IDS, LOCAL, Adapter, AdapterEnv, assert_clean
 from unit.providers.compat_helpers import Body, Server, collect, failure, request, stream_server
-from unit.providers.test_openai_compat_errors import assert_clean
 
 pytestmark = pytest.mark.parametrize("adapter", ADAPTERS, ids=IDS)
 
@@ -111,9 +110,11 @@ def test_redirect_is_not_followed_even_by_an_injected_client(tmp_path: Path, mon
     server = stream_server(Body([b""]), status=307, ctype="text/html", headers=redirect)
     err = asyncio.run(failure(env.provider(server).stream(request())))[1]
     assert str(err) == "HTTP 307" and len(server.requests) == 1
+    assert_clean(err)
     injected = server.client(follow_redirects=True)
     err = asyncio.run(failure(env.provider(server, client=injected).stream(request())))[1]
     assert str(err) == "HTTP 307" and len(server.requests) == 2
+    assert_clean(err)
     assert not injected.is_closed
 
 

@@ -170,7 +170,7 @@ def error_code(body: bytes | object) -> int | None:
     if isinstance(body, bytes):
         try:
             obj = json.loads(body)
-        except ValueError:
+        except ValueError, RecursionError:
             return None
     error = obj.get("error") if isinstance(obj, dict) else None
     code = error.get("code") if isinstance(error, dict) else None
