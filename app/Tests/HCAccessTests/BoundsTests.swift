@@ -3,12 +3,15 @@ import HCAccessTestSupport
 import Testing
 
 extension HCAccessWalkTests {
-    /// A window (one row) plus `buttons` labelled buttons.
+    /// A window (one row) plus `buttons` labelled buttons. F023: the buttons sit in unlabelled groups of
+    /// 100 (no rows of their own) so no node passes the 200-child cap and only the row cap is tested.
     private func wide(_ buttons: Int) -> FakeAXBackend {
         let fake = FakeAXBackend()
         let window = fake.add(element("AXWindow"))
+        var group = window
         for index in 0..<buttons {
-            fake.add(element("AXButton", title: "b\(index)"), under: window)
+            if index % 100 == 0 { group = fake.add(element("AXGroup"), under: window) }
+            fake.add(element("AXButton", title: "b\(index)"), under: group)
         }
         return fake
     }
@@ -36,7 +39,8 @@ extension HCAccessWalkTests {
         let fake = wide(499)
         _ = walk(fake)
         let touched = Set(fake.requests.map(\.index))
-        #expect(touched.count <= 402)
+        // F023: plus the 4 unlabelled groups the first 400 buttons sit in (see `wide`).
+        #expect(touched.count <= 402 + 4)
     }
 
     @Test func deepChainOfTenThousandStopsAtDepthLimit() {
@@ -72,10 +76,14 @@ extension HCAccessWalkTests {
 
     @Test func visitLimitTruncates() {
         // 6,000 unlabelled groups are visited but not emitted; the visit bound stops the walk.
+        // F023: spread over 30 groups of 200 so no node passes the 200-child cap.
         let fake = FakeAXBackend()
         let window = fake.add(element("AXWindow"))
-        for _ in 0..<6_000 {
-            fake.add(element("AXGroup"), under: window)
+        for _ in 0..<30 {
+            let outer = fake.add(element("AXGroup"), under: window)
+            for _ in 0..<200 {
+                fake.add(element("AXGroup"), under: outer)
+            }
         }
         fake.add(element("AXButton", title: "Late"), under: window)
         let result = walk(fake)
