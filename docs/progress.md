@@ -196,3 +196,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-16 — F022 closed
 - **F022 HCAccess walk** (built by a delegated agent): AXBackend seam, FakeAXBackend (JSON trees), RealAXBackend (read-only calls only), walk rows with `secure`; role+subrole read first; secure subtrees and any failed role read seal the subtree (Rev 3); frames clamped; bounded visits/depth/cycles. Carried to F023 (per-node child caps, huge strings), F024 (labels on secure rows; move the fake to a test target).
+
+## 2026-12-16 — F045 and F085 closed
+- **F045 risk stage v1** (`safety/risk.py`, `risk_memory.py`, `rules/risk.toml`): heads-up for reversible changes in mail/productivity apps (whole-word); confirm_must for select-all (cmd+a, shift+navigation, Select All item) followed by erase/put/menu Cut/Paste in the same (agent, turn) — separate no-turn slot; high-risk apps; `risk.unsure`; soft-fail `risk.error`. Bounded memory (64 agents LRU), lock, one Gate per session (F030 note). Proposed for later: iTerm2, Console, Disk Utility as high-risk; split risk.py's loader before F046.
+- **F085 Anthropic adapter** + shared `providers/http_stream.py` (all F084 rules now enforced in one place for every adapter). Decisions: `anthropic-version` default 2023-06-01 (2026-10-21 configurable); 5 MB base64 image cap; unknown events and delta types ignored (ADR 0005). The F084 missing-key message is now "API key missing (set HC_X)" — the old "missing API key: set …" (quoted in F084's contract and evidence) was mangled by stream_turn's scrubber.
+- Known LOWs: a second `message_delta` can't clear an earlier truncation; `[DONE]` inside an unknown event ends the turn (fails closed).
