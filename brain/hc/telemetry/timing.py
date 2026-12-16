@@ -31,7 +31,7 @@ PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", 
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
                       "ok", "timeout", "cancelled", "error", "stopped"})  # fmt: skip
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
-_KEY_LIKE = re.compile(r"(?:sk-|AIza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
+_KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
 DAILY_CAP_BYTES = 50 * 1024 * 1024
 KEEP_DAYS = 30

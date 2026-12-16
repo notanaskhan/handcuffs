@@ -280,7 +280,7 @@ def test_old_logs_are_pruned_on_open(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "model",
     ["https://user:sk-ant-api03-SECRET@api.example.com/v1", "sk-proj-AbCdEf0123456789", "AIzaSyD12345",
-     "a" * 40, "user@host", "claude//x"],
+     "Sk-ant-x", "a" * 40, "user@host", "claude//x"],
 )  # fmt: skip
 def test_key_and_url_shaped_model_names_are_rejected(tmp_path: Path, model: str) -> None:
     log, _, path = make(tmp_path)
