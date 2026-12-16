@@ -1,11 +1,12 @@
 """F005: app claims registry (docs/sprints/F005.md)."""
 
 import threading
+import time
 from typing import Any
 
 import pytest
 
-from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
+from hc.core.claims import Claim, ClaimConflict, ClaimError, ClaimRegistry
 from hc.core.ids import AgentId
 from hc.core.refs import AgentRef, AppRef
 
@@ -59,7 +60,8 @@ def test_no_stealing_and_free_release_is_noop() -> None:
     with pytest.raises(ClaimError):
         reg.release(B, "com.apple.Notes")
     assert reg.holder("com.apple.Notes") == A
-    reg.release(A, "com.apple.Safari")
+    assert reg.release(A, "com.apple.Safari") is False
+    assert reg.release(A, "com.apple.Notes") is True
 
 
 def test_release_agent_frees_only_that_agent() -> None:
@@ -68,7 +70,7 @@ def test_release_agent_frees_only_that_agent() -> None:
     reg.claim(A, SAFARI)
     reg.claim(B, OTHER_NOTES)
     assert sorted(reg.release_agent(A)) == ["com.apple.Notes", "com.apple.Safari"]
-    assert reg.claims() == {"com.example.Notes": B}
+    assert reg.claims() == {"com.example.Notes": Claim(B, OTHER_NOTES)}
 
 
 def test_claims_returns_a_copy() -> None:
@@ -84,29 +86,90 @@ def test_type_checks(agent: Any, app: Any) -> None:
         ClaimRegistry().claim(agent, app)
 
 
-def test_concurrent_claims_never_double_hold() -> None:
-    reg = ClaimRegistry()
-    agents = [AgentRef(id=AgentId(f"agt_{i}"), name=str(i)) for i in range(8)]
-    wins = [0] * 8
-    errors: list[str] = []
+def test_conflict_is_a_claim_error() -> None:
+    assert issubclass(ClaimConflict, ClaimError)
 
-    def worker(i: int) -> None:
+
+def test_relaunched_app_updates_claimed_pid() -> None:
+    reg = ClaimRegistry()
+    reg.claim(A, NOTES)
+    relaunched = AppRef(bundle_id="com.apple.Notes", pid=99, name="Notes")
+    reg.claim(A, relaunched)
+    assert reg.claimed_app("com.apple.Notes") == relaunched
+    assert reg.claimed_app("com.apple.Safari") is None
+
+
+@pytest.mark.parametrize("bad", ["Notes app", "", "com.apple.Notes\n"])
+def test_display_names_are_rejected_not_ignored(bad: str) -> None:
+    reg = ClaimRegistry()
+    for call in (lambda: reg.release(A, bad), lambda: reg.holder(bad), lambda: reg.claimed_app(bad)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_conflict_message_escapes_control_characters() -> None:
+    reg = ClaimRegistry()
+    reg.claim(AgentRef(id=AgentId("agt_evil"), name="Evil\x1b[2J"), NOTES)
+    with pytest.raises(ClaimConflict) as info:
+        reg.claim(B, NOTES)
+    assert "\x1b" not in str(info.value)
+
+
+def _hammer(reg: ClaimRegistry) -> tuple[list[str], int, int]:
+    agents = [AgentRef(id=AgentId(f"agt_{i}"), name=str(i)) for i in range(8)]
+    inside, inside_lock = [0], threading.Lock()
+    errors: list[str] = []
+    wins, conflicts = [0], [0]
+    start = threading.Barrier(len(agents))
+
+    def worker(agent: AgentRef) -> None:
+        start.wait()
         for _ in range(1000):
             try:
-                reg.claim(agents[i], NOTES)
+                reg.claim(agent, NOTES)
             except ClaimConflict:
+                with inside_lock:
+                    conflicts[0] += 1
                 continue
-            holder = reg.holder("com.apple.Notes")
-            if holder is None or holder.id != agents[i].id:
-                errors.append(f"agent {i} claimed but holder is {holder}")
-            wins[i] += 1
-            reg.release(agents[i], "com.apple.Notes")
+            with inside_lock:
+                inside[0] += 1
+                if inside[0] != 1:
+                    errors.append(f"{inside[0]} agents inside at once")
+                wins[0] += 1
+            time.sleep(1e-5)  # hold the claim across a thread switch so others really contend
+            with inside_lock:
+                inside[0] -= 1
+            reg.release(agent, "com.apple.Notes")
 
-    threads = [threading.Thread(target=worker, args=(i,)) for i in range(8)]
+    threads = [threading.Thread(target=worker, args=(a,)) for a in agents]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
+    return errors, wins[0], conflicts[0]
+
+
+def test_concurrent_claims_never_double_hold() -> None:
+    errors, wins, conflicts = _hammer(ClaimRegistry())
     assert errors == []
-    assert sum(wins) > 0
-    assert reg.claims() == {}
+    assert wins > 0 and conflicts > 0, "the race didn't happen; the test proves nothing"
+
+
+class _NonAtomicRegistry(ClaimRegistry):
+    """Check-then-set split by a thread switch: what the lock prevents."""
+
+    def claim(self, agent: AgentRef, app: AppRef) -> None:
+        current = self._held.get(app.bundle_id)
+        if current is not None and current.agent.id != agent.id:
+            raise ClaimConflict(app.bundle_id, current.agent)
+        time.sleep(1e-5)
+        self._held[app.bundle_id] = Claim(agent, app)
+
+    def release(self, agent: AgentRef, bundle_id: str) -> bool:
+        self._held.pop(bundle_id, None)
+        return True
+
+
+def test_race_test_catches_a_non_atomic_registry() -> None:
+    errors, _, _ = _hammer(_NonAtomicRegistry())
+    assert errors, "the race test must fail for a registry without an atomic check-and-set"

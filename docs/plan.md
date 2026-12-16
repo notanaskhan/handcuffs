@@ -52,7 +52,7 @@ spikes/              throwaway (never imported)
 
 | Module | Purpose | May import |
 |---|---|---|
-| `core` | IDs (`AgentId`, `TurnId`, `ActionId`), `AgentRef`, `AppRef`, `Action` intents, errors, clock interface | stdlib only |
+| `core` | IDs (`AgentId`, `TurnId`, `ActionId`), `AgentRef`, `AppRef`, `Action` intents, app claims registry (here so `safety` can read it), errors, clock interface | stdlib only |
 | `wire` | pydantic models mirroring `protocol/schema`, codec, version check | core |
 | `telemetry` | timing spans → local JSONL | core |
 | `lang` | command language: streaming line splitter, parser, dedupe | core |
@@ -62,7 +62,7 @@ spikes/              throwaway (never imported)
 | `safety` | gate pipeline, rules, confirmation tiers, gate tickets (HMAC) | core, lang, observe, decide (interface) |
 | `act` | dispatcher (only producer of `act` wire messages), verify policy, undo journal | core, wire, safety, telemetry |
 | `instant` | local matcher for simple requests → `Action`s | core, lang |
-| `agents` | profiles, claims registry, persona wording (speech/chat/confirm text) | core |
+| `agents` | profiles, persona wording (speech/chat/confirm text) | core |
 | `prompts` | planner + decision prompt builders (strict, persona-free) | core, observe, lang |
 | `audio` | STT job routing, endpointing policy | core, providers, wire |
 | `session` | orchestration: turn loop, streaming dispatch, stop, confirmations | everything above |
