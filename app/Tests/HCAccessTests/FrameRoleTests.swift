@@ -65,14 +65,16 @@ extension HCAccessWalkTests {
         }
     }
 
-    @Test func noRoleIsNotEmittedButChildrenAre() throws {
+    /// F024 security review: a missing role seals the subtree like a thrown role read (F022 walked it).
+    @Test func noRoleIsNotEmittedAndChildrenAreSealed() throws {
         let fake = FakeAXBackend()
         let window = fake.add(element("AXWindow"))
         let anonymous = fake.add(element(nil, title: "Anon"), under: window)
-        fake.add(element("AXButton"), under: anonymous)
-        let rows = walk(fake).rows
-        #expect(rows.map(\.role) == ["AXWindow", "AXButton"])
-        #expect(rows.last?.near == "Anon")
+        let button = fake.add(element("AXButton"), under: anonymous)
+        let result = walk(fake)
+        #expect(result.rows.map(\.role) == ["AXWindow"])
+        #expect(result.secureChildrenSkipped == 1)
+        #expect(!fake.requests.contains { $0.index == button })
     }
 
     @Test func labelledStructuralRolesAreEmitted() throws {

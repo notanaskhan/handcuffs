@@ -57,17 +57,37 @@ extension HCAccessSecureTests {
         }
     }
 
-    /// AX roles are exact constants, so case and whitespace variants are not the secure role (documented on
-    /// `SecureGuard`). They are safe anyway: they are not value-carrying roles, so the walk never reads a value.
-    @Test func caseAndWhitespaceVariantsAreNotTheSecureRole() {
+    /// Fails closed on variants (security review): whitespace/control characters are trimmed and the
+    /// comparison ignores case, for role and subrole alike.
+    @Test func caseAndWhitespaceVariantsAreSecure() {
         for variant in [
             "axsecuretextfield", "AXSECURETEXTFIELD", " AXSecureTextField", "AXSecureTextField\n",
+            "\tAXSecureTextField\u{0}", "\u{7F}axSecureTextField ",
         ] {
-            #expect(!SecureGuard.isSecure(role: variant, subrole: nil), "\(variant)")
-            #expect(!SecureGuard.isSecure(role: "AXTextField", subrole: variant), "\(variant)")
+            #expect(SecureGuard.isSecure(role: variant, subrole: nil), "\(variant)")
+            #expect(SecureGuard.isSecure(role: "AXTextField", subrole: variant), "\(variant)")
             #expect(
-                SecureGuard.mayRequestValue(
+                !SecureGuard.mayRequestValue(
                     role: .string(variant), subrole: .missing, roleError: false, subroleError: false))
+            #expect(
+                !SecureGuard.mayRequestValue(
+                    role: .string("AXTextField"), subrole: .string(variant), roleError: false,
+                    subroleError: false))
         }
+        for other in ["AXSecureTextFieldX", "AX SecureTextField", "AXTextField", ""] {
+            #expect(!SecureGuard.isSecure(role: other, subrole: other), "\(other)")
+        }
+    }
+
+    /// A role that is `.missing` or not a string seals the node like a thrown role read (security review).
+    @Test func missingOrNonStringRoleIsTreatedAsSecure() {
+        for role: AXAttrValue in [.missing, .bool(true), .number(1), .nodes([])] {
+            #expect(
+                SecureGuard.treatAsSecure(
+                    role: role, subrole: .missing, roleError: false, subroleError: false), "\(role)")
+        }
+        #expect(
+            !SecureGuard.treatAsSecure(
+                role: .string("AXGroup"), subrole: .missing, roleError: false, subroleError: false))
     }
 }

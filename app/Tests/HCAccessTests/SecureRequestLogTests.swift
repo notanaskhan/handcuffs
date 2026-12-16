@@ -31,6 +31,16 @@ extension HCAccessSecureTests {
             name: "role not a string, secure subrole", role: "AXTextField", subrole: "AXSecureTextField",
             raw: [.role: .number(7)], emitsRow: false),
         Variant(name: "subrole not a string", role: "AXTextField", raw: [.subrole: .bool(true)]),
+        Variant(name: "subrole lowercase", role: "AXTextField", subrole: "axsecuretextfield"),
+        Variant(name: "subrole leading space", role: "AXTextField", subrole: " AXSecureTextField"),
+        Variant(name: "subrole trailing newline", role: "AXTextField", subrole: "AXSecureTextField\n"),
+        Variant(name: "role uppercase", role: "AXSECURETEXTFIELD"),
+        Variant(
+            name: "role missing, plain subrole", role: "AXTextField", faults: [.role: .missing],
+            emitsRow: false),
+        Variant(
+            name: "role not a string, no subrole", role: "AXTextField", raw: [.role: .bool(true)],
+            emitsRow: false),
     ]
 
     /// Window > web area > group > [static "Before", variant (settable, SENTINEL value) > static child >
