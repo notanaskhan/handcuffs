@@ -88,7 +88,7 @@
    "description": "Hard-deny rules v1 as data (safety/rules/*.toml with stable rule_ids): secure fields, our own app's windows, system privacy/security/accessibility settings panes, apps outside the agent's allowed list",
    "depends_on": ["F017"],
    "test_steps": ["Action targeting a secure element -> deny, rule_id deny.secure_field", "Action targeting bundle id of our own app -> deny.self", "Action in System Settings privacy/security pane -> deny.system_security", "App not in allowed_apps -> deny.not_allowed", "Rules file edited at runtime by an Action is impossible: rules are loaded read-only at start (test that no code path writes rules)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (979f844, delta 9b6c634 PASS); security CLEAR (MEDIUMs fixed). tests/unit/safety/test_hard_deny.py: deny.secure_field (secure/unknown target; keys under secure/unknown focus except tab/escape/arrows), deny.self (dot-boundary prefix + context ids), deny.system_security (26 pinned Apple ids, nested ids), deny.not_allowed (empty default, launch by unambiguous allowed name), first match wins, Rehearsal still denies, rules frozen/read once/never written, malformed or weakening rules files refused.", "notes": ""},
   {"id": "F019", "phase": 1, "priority": 1, "category": "act",
    "description": "Dispatcher in Rehearsal: prints each planned event (human line + JSON) with its gate outcome and sends nothing to the client; guardrail: only act.dispatcher constructs wire Act messages",
    "depends_on": ["F017", "F002"],

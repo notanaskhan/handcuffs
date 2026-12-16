@@ -137,3 +137,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Watch on Python upgrades: the post-hello limit is raised via the private `StreamReader._limit` (no test covers the raised limit; a rename would silently reject >64 KiB lines after hello).
 - Impostor-brain risk (same-uid process squatting brain.sock) is for the client: F021 must verify the peer pid is its parent brain (ADR 0003 addendum).
 - Next: F003 (Swift codec), F018 (hard-deny rules), F019 (dry-run dispatcher).
+
+## 2026-12-16 — F018 closed
+- **F018 hard-deny rules v1** (`hc/safety/hard_deny.py`, `safety/rules/hard_deny.toml`): secure field, own app, 26 Apple security/permission agents (all of System Settings; ids read from this Mac, nested ids too), apps outside `allowed_apps` (empty = nothing). Unknown focus/target denies; only tab/escape/arrows pass on a secure or unknown focus. Rules parsed once into frozen objects; weakening edits refused at load. `default_stages()` = [hard_deny, always_confirm].
+- Carried: F019 must launch exactly `launch_target()`'s bundle id; F030 calls `default_stages()` at startup and fills `allowed_apps`/`self_bundle_ids`; F049/F064 post only to `Action.app.pid` and re-check secureness and focus pid at post time; Phase 4 replaces the `dev.handcuffs` placeholder prefix.
+- Behaviour to expect in Rehearsal output: shortcuts like cmd+q are denied (`deny.secure_field`, `secure-unknown`) whenever the client can't report focus.
