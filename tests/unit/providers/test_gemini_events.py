@@ -13,6 +13,7 @@ from unit.providers.adapter_helpers import (
     GEMINI_KEY,
     GEMINI_USAGE,
     AdapterEnv,
+    assert_clean,
     gemini_candidate,
     gemini_event,
     gemini_finish,
@@ -20,7 +21,6 @@ from unit.providers.adapter_helpers import (
     gemini_text,
 )
 from unit.providers.compat_helpers import Body, Server, collect, failure, request, stream_server
-from unit.providers.test_openai_compat_errors import assert_clean
 
 STOPPED = "provider stopped the response"
 BLOCKED = "provider blocked the prompt"

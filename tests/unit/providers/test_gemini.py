@@ -17,11 +17,11 @@ from unit.providers.adapter_helpers import (
     GEMINI_KEY,
     HTTPS,
     AdapterEnv,
+    assert_clean,
     gemini_finish,
     gemini_text,
 )
 from unit.providers.compat_helpers import PNG, Body, collect, failure, request, sse, stream_server
-from unit.providers.test_openai_compat_errors import assert_clean
 
 GOLDEN_URL = "https://api.example.test/v1beta/models/fake-chat-model:streamGenerateContent?alt=sse"
 BAD_MODEL = "model name must be letters, digits, '.', '_' or '-'"
