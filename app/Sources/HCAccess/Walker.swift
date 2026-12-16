@@ -63,8 +63,9 @@ struct WalkSession<Backend: AXBackend> {
         guard visited.insert(node).inserted else { return }
         visits += 1
 
-        // Role and subrole are both read before anything else. A secure role or subrole, or either
-        // read failing, seals the subtree: a secure field's children may hold its text.
+        // Role and subrole are both read before anything else. A secure role or subrole (any case or
+        // padding), either read failing, or a role that is missing or not a string seals the subtree:
+        // a secure field's children may hold its text (F024, SecureGuard).
         guard let role = read(node, .role) else {
             // Role failed: the node might be a secure field, so skip the row and seal the subtree
             // (security carve-out to contract Rev 2 item 3, which walked it). Fail closed.

@@ -1,23 +1,30 @@
+import Foundation
+
 /// The one place that decides whether a node is secure and whether its value may be requested (F024).
 ///
 /// Secure rows keep their label (title > description > help, e.g. "Password"): the planner needs to know a
 /// password field exists. They never carry a value or near text, never act as near text for other rows, and
 /// never get `editable`; their subtree is never walked (ADR 0006).
 ///
-/// Matching is exact: AX roles and subroles are fixed constants, so case or whitespace variants of
-/// `AXSecureTextField` are not secure. Such variants are not value-carrying roles either, so the walk never
-/// reads their value.
+/// Matching fails closed on variants: whitespace and control characters are trimmed and case is ignored,
+/// for role and subrole alike, so `axsecuretextfield` or ` AXSecureTextField\n` is secure too.
 public enum SecureGuard {
     public static let secureRole = "AXSecureTextField"
 
-    /// Role or subrole is exactly `AXSecureTextField`.
+    /// Role or subrole is `AXSecureTextField`, ignoring case and surrounding whitespace/control characters.
     public static func isSecure(role: String?, subrole: String?) -> Bool {
-        role == secureRole || subrole == secureRole
+        matches(role) || matches(subrole)
+    }
+
+    private static func matches(_ text: String?) -> Bool {
+        guard let text else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        return trimmed.caseInsensitiveCompare(secureRole) == .orderedSame
     }
 
     /// Whether the node must be handled as secure: a secure role or subrole, or anything that could hide one
-    /// (a read that threw, a value that was not read, a subrole that is not a string). Fails closed.
-    /// A role that is `.missing` or not a string is not secure by itself (the node gets no row anyway).
+    /// (a read that threw, a value that was not read, a role that is `.missing` or not a string, a subrole
+    /// that is not a string). Fails closed: such a node gets no value and its subtree is sealed.
     public static func treatAsSecure(
         role: AXAttrValue?, subrole: AXAttrValue?, roleError: Bool, subroleError: Bool
     ) -> Bool {
@@ -29,7 +36,7 @@ public enum SecureGuard {
         case .string(let text): subroleText = text
         default: return true
         }
-        let roleText: String? = if case .string(let text) = role { text } else { nil }
+        guard case .string(let roleText) = role else { return true }
         return isSecure(role: roleText, subrole: subroleText)
     }
 
