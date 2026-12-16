@@ -16,7 +16,10 @@ File shape (one table per job; only `planner` is required):
 Every adapter config is built here, by the adapter's own config class, so a bad value fails at start-up
 and never mid-task. Rules that limit where a planted file can send a key: the key env must be named for
 the provider (`HC_OPENAI_*` can't point at the Anthropic key), and a host other than the provider's usual
-one (a local host for ollama, lmstudio and vllm) needs `allow_custom_host = true` in that job's table.
+one (a local host for ollama, lmstudio and vllm) needs `allow_custom_host = true` in that job's table and
+is marked `custom_host` (labelled "custom host", and listed by `Router.destinations()` even when local).
+`send_key_locally = true` is allowed only for ollama, lmstudio or vllm on a local host, so a cloud key is
+never sent to a local stand-in for a cloud provider.
 
 "Local" is exactly `http_common.check_base_url`'s flag (host is localhost, 127.0.0.1 or ::1). A local
 proxy may still forward prompts to the cloud; routing can't see past it.
@@ -68,6 +71,7 @@ UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt
 NO_PLANNER = "routing config needs a [planner] job"
 MODEL_PROVIDERS = ", ".join(sorted(CONFIG_CLASSES))
 BAD_URL = "must be https://, or http:// to a local host, with no credentials, query or fragment"
+SEND_KEY_LOCALLY = "only for ollama, lmstudio or vllm on a local host"
 CUSTOM_HOST = "not the provider's usual host; set allow_custom_host = true in this job to use it"
 
 
@@ -80,9 +84,14 @@ class OnDeviceSTT:
 
 @dataclass(frozen=True, slots=True)
 class JobRoute:
+    """One job's route. The repr leaves out the adapter config, so no URL or key env name is shown."""
+
     provider_name: str
     model: str | None  # None only for on-device speech
-    adapter_config: AdapterConfig | None  # None only for on-device speech
+    adapter_config: AdapterConfig | None = dataclasses.field(
+        default=None, repr=False
+    )  # None only for on-device speech
+    custom_host: bool = False  # not the provider's usual host (allow_custom_host = true)
 
     @property
     def local(self) -> bool:
@@ -92,9 +101,10 @@ class JobRoute:
 
     @property
     def host(self) -> str | None:
+        """The host in ASCII (punycode for an IDN host), never decoded Unicode."""
         if self.adapter_config is None:
             return None
-        return http.check_base_url(self.adapter_config.base_url)[0].host
+        return http.check_base_url(self.adapter_config.base_url)[0].raw_host.decode("ascii")
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,11 +162,14 @@ def _model_route(job: str, value: object) -> JobRoute:
     if set(table) - COMMON - options:
         raise RoutingError(f"[{job}] has an unknown setting")
     model = _model(job, provider, _string(job, table, "model"))
-    base_url = _base_url(job, provider, table)
+    base_url, custom = _base_url(job, provider, table)
     key_env = _key_env(job, provider, _string(job, table, "key_env"))
     settings = {k: v for k, v in table.items() if k in options}
+    if settings.get("send_key_locally") is True and (provider not in LOCAL_PROVIDERS or custom):
+        raise RoutingError(f"[{job}] send_key_locally: {SEND_KEY_LOCALLY}")
     extra = {"name": provider} if cls is OpenAICompatConfig else {}
-    return JobRoute(provider, model, _build(job, provider, cls, base_url, key_env, extra | settings))
+    config = _build(job, provider, cls, base_url, key_env, extra | settings)
+    return JobRoute(provider, model, config, custom)
 
 
 def _model(job: str, provider: str, model: str | None) -> str:
@@ -172,7 +185,8 @@ def _model(job: str, provider: str, model: str | None) -> str:
     return model
 
 
-def _base_url(job: str, provider: str, table: Mapping[str, Any]) -> str:
+def _base_url(job: str, provider: str, table: Mapping[str, Any]) -> tuple[str, bool]:
+    """The base URL and whether its host is a custom one (allowed only with allow_custom_host = true)."""
     given = _string(job, table, "base_url")
     base_url = DEFAULT_URLS[provider] if given is None else given
     custom = table.get("allow_custom_host", False)
@@ -185,9 +199,10 @@ def _base_url(job: str, provider: str, table: Mapping[str, Any]) -> str:
         parsed = None
     if parsed is None:
         raise RoutingError(f"[{job}] base_url: {BAD_URL}")
-    if not custom and not _usual_host(provider, *parsed):
+    unusual = not _usual_host(provider, *parsed)
+    if unusual and not custom:
         raise RoutingError(f"[{job}] base_url: {CUSTOM_HOST}")
-    return base_url
+    return base_url, unusual
 
 
 def _usual_host(provider: str, url: httpx.URL, local: bool) -> bool:

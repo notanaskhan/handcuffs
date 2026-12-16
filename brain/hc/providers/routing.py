@@ -7,7 +7,8 @@ can't raise a config error and F090 can keep each job's connection warm.
 
 `labels()` is the human-readable summary ("planner: cloud (anthropic), decisions: local (ollama),
 speech: local") and `destinations()` the cloud hosts for the start-up disclosure line (US-15). Neither
-ever holds a URL, path, port, key or key env name: only job names, provider names and bare hosts.
+ever holds a URL, path, port, key or key env name: only job names, provider names and bare hosts. A host
+other than the provider's usual one is labelled "custom host" and always listed as a destination.
 """
 
 from collections.abc import Callable
@@ -65,6 +66,8 @@ class Router:
             route = config.route(job)
             if route is not None and route.adapter_config is not None:
                 client = client_factory(job, route) if client_factory is not None else None
+                if client is not None and client.follow_redirects:
+                    raise ValueError("a routed client must not follow redirects")
                 self._providers[job] = _adapter(route.adapter_config, clock, client)
 
     @property
@@ -96,12 +99,15 @@ class Router:
                 parts.append(f"{label}: local")
             else:
                 where = "local" if route.local else "cloud"
-                parts.append(f"{label}: {where} ({route.provider_name})")
+                custom = ", custom host" if route.custom_host else ""
+                parts.append(f"{label}: {where} ({route.provider_name}{custom})")
         return ", ".join(parts)
 
     def destinations(self) -> tuple[str, ...]:
-        """Sorted, distinct cloud hosts that prompts (and keys) may be sent to. Hosts only."""
-        hosts = {route.host for route in self._config.routes.values() if not route.local}
+        """Sorted, distinct hosts that prompts (and keys) may be sent to: every cloud host, plus any custom
+        host (local included). Bare ASCII hosts only (punycode for IDN), no scheme, port, path or key."""
+        routes = self._config.routes.values()
+        hosts = {route.host for route in routes if not route.local or route.custom_host}
         return tuple(sorted(host for host in hosts if host))
 
 
