@@ -116,3 +116,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-16 — F012 intent classification closed
 - Contract rev 1 → rev 2 → rev 3 (allowlist-first after evaluation FAIL + security BLOCKED); three evaluation rounds and three security rounds, ending PASS + CLEAR. Shared normaliser in `hc/core/match.py` with a look-alike table generated from Unicode confusables.txt 16.0.0 (`tools/gen_confusables.py`). Localisation gap tracked (proposal above, F017 note). 13 features passing.
+
+## 2026-12-16 — F014 untrusted-data fencing closed
+- Contract rev 1 → rev 2 → rev 3; evaluation FAIL (rev 2) then PASS; security CLEAR with MEDIUMs twice, all fixed. Final design: per-session random tag in the markers, whole-line removal via a generated whole-Unicode fold table (`hc/core/fold.py`, `tools/gen_fold_table.py`), escaped invisibles, flattened brackets. 14 features passing.
+- Next: F015 (strict planner prompt; notes carry the end-marker rule), F016 (provider interface + FakeProvider), F017 (gate skeleton), F020 (socket server), F003 (Swift codec).
