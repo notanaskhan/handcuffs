@@ -14,17 +14,24 @@ doesn't depend on always-confirm details):
 - sends: the classifier's SEND class; the floor words send/submit (hc.safety.name_floor) in the label, the
   picked item, or `near` when the label doesn't name the control; any key combo with return (the default
   button, or a submit in a single-line field); `put` text with any line break.
-- spends: the classifier's SPEND class and the floor word pay.
-Delete, quit and credential are always-confirm's (F038), not labels.
+- spends: the classifier's SPEND class, the floor word pay, and money on the control (hc.safety.label_words:
+  a currency symbol or code, a price, a commit-to-pay word like bid, book, rent, tip, get, install).
+- types also: pressing an editing menu item (paste, cut, undo, redo, autofill, emoji, delete), keys the
+  classifier can't place (or can't parse) while the focus is editable or unknown, and return in a text
+  area or with an unknown focus; sends also: `put` text with a control or format character (tab, escape,
+  zero-width, bidi).
+Otherwise delete, quit and credential are always-confirm's (F038), not labels.
 
 Fails closed (`label.unknown`): with any label off, a classifier error, a resolver error, an unparseable
 combo or an unknown verb. With sends or spends off, a press the stage can't read: no or unresolved target
 or focus, a control named only by near text (`intent.is_named`), bidi controls, a field over FIELD_CAP,
-letters the English words can't read (another script), app shortcuts the classifier can't place, and
+letters the English words can't read (another script, a non-English UI language, or a word outside the
+English UI allowlist), app shortcuts the classifier can't place, and
 return with spends off (the default button may pay). A specific label id wins over `label.unknown`.
 Reasons are our own ids, never screen text.
 """
 
+import unicodedata
 from collections.abc import Iterable
 
 from hc.core.action import Action, IntentClass, Verb
@@ -42,11 +49,13 @@ from hc.safety.intent import (
     lookup,
     normalise_combo,
 )
+from hc.safety.label_words import editing, money, unfamiliar
 from hc.safety.labels import READS, SENDS, SPENDS, TYPES, UNKNOWN, granted
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, floor_words
+from hc.safety.stages import is_english
 
 # Findings: what the action would do, before the labels are looked at.
-T, S, P, UNSURE, ERROR = "types", "sends", "spends", "unsure", "error"
+T, S, P, UNSURE, ERROR, UNPLACED = "types", "sends", "spends", "unsure", "error", "unplaced"
 _ALLOW = StageResult(Outcome.ALLOW)
 _INTENT = {IntentClass.TYPE: T, IntentClass.SEND: S, IntentClass.SPEND: P}
 _FLOOR = {"send": S, "submit": S, "pay": P}
@@ -62,7 +71,7 @@ def _deny(rule: str, *reasons: str) -> StageResult:
     return StageResult(Outcome.DENY, (rule,), reasons)
 
 
-def _press(target: TargetInfo | None, item: str = "") -> set[str]:
+def _press(ctx: GateContext, target: TargetInfo | None, item: str = "") -> set[str]:
     """Reading a control that would be pressed, independent of the classifier."""
     if target is None:
         return {UNSURE}
@@ -73,10 +82,23 @@ def _press(target: TargetInfo | None, item: str = "") -> set[str]:
     found: set[str] = set()
     for text in (target.label, item, None if named else target.near):
         found |= {_FLOOR[w] for w in floor_words(text) if w in _FLOOR} if text else set()
-    words = normalise(" ".join(f for f in (target.label, item, None if named else target.near) if f))
-    if not named or any(c.isalpha() and not c.isascii() for c in words):
+    read = [f for f in (target.label, item, None if named else target.near) if f]
+    words = normalise(" ".join(read))
+    if money(read, words):
+        found.add(P)
+    if editing(words):
+        found.add(T)  # paste, cut, undo, autofill... change the text in a field
+    # The English word lists can't read another UI language, a word they don't hold, or another script.
+    if not is_english(ctx.ui_language) or not named or unfamiliar(words):
+        found.add(UNSURE)
+    if any(c.isalpha() and not c.isascii() for c in words):
         found.add(UNSURE)
     return found
+
+
+def _breaks(text: str) -> bool:
+    """Line breaks submit; control and format characters (tab, escape, zero-width, bidi) can too."""
+    return not LINE_BREAKS.isdisjoint(text) or any(unicodedata.category(c) in ("Cc", "Cf") for c in text)
 
 
 def _focus(ctx: GateContext) -> tuple[TargetInfo | None, bool]:
@@ -100,12 +122,12 @@ def _keys(action: Action, ctx: GateContext) -> set[str]:
         if not ok:
             return found | {ERROR}
         editable = focus is not None and focus.role in EDITABLE_ROLES
-        if key == "tab" and (focus is None or focus.role == "AXTextArea"):
-            found.add(T)
+        if key in ("tab", "return") and (focus is None or focus.role == "AXTextArea"):
+            found.add(T)  # a tab or a newline typed into the text
         if key == "return":
             found |= {S, UNSURE}  # a submit in a field, or the default button, which may pay
         elif key == "space" and not editable:
-            found |= _press(focus)
+            found |= _press(ctx, focus)
     return found
 
 
@@ -135,12 +157,12 @@ def _verb(action: Action, ctx: GateContext) -> set[str]:
         return {ERROR}
     if verb is Verb.PUT:
         text = action.args.get("text", "")
-        found = {T} | ({S} if isinstance(text, str) and not LINE_BREAKS.isdisjoint(text) else set())
+        found = {T} | ({S} if isinstance(text, str) and _breaks(text) else set())
         if target is None or target.role not in EDITABLE_ROLES:
-            found |= _press(target)  # a typed space can press a focused button
+            found |= _press(ctx, target)  # a typed space can press a focused button
         return found
     item = _item(action) if verb is Verb.PICK else ""
-    return {ERROR} if item is None else _press(target, item)
+    return {ERROR} if item is None else _press(ctx, target, item)
 
 
 def _classified(action: Action, ctx: GateContext) -> set[str]:
@@ -155,7 +177,7 @@ def _classified(action: Action, ctx: GateContext) -> set[str]:
     if any(r.startswith(TYPE_KEYS) for r in reasons):
         found.add(T)
     if any(r.startswith(_UNPLACED) for r in reasons):
-        found.add(UNSURE)
+        found |= {UNSURE, UNPLACED}
     return found
 
 
@@ -165,7 +187,12 @@ def findings(action: Action, ctx: GateContext) -> frozenset[str]:
         own = _verb(action, ctx)
     except Exception:
         own = {ERROR}
-    return frozenset(own | _classified(action, ctx))
+    found = own | _classified(action, ctx)
+    if action.verb is Verb.KEYS and found & {ERROR, UNPLACED}:
+        focus, ok = _focus(ctx)  # a key we can't place may edit the text it lands in
+        if not ok or focus is None or focus.role in EDITABLE_ROLES:
+            found.add(T)
+    return frozenset(found)
 
 
 def _ids(found: Iterable[str], off: frozenset[str]) -> list[str]:

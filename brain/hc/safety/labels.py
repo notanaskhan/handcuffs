@@ -48,12 +48,11 @@ def granted(labels: object, agent: AgentRef) -> Labels | None:
     return labels if labels.agent.id == agent.id else None
 
 
-def may_observe(labels: object, agent: AgentRef | None = None) -> bool:
-    """Whether an observe request may be sent. Reads must be on, the labels must name an agent, and when
-    `agent` is given it must be that agent."""
+def may_observe(labels: object, agent: AgentRef) -> bool:
+    """Whether `agent` may send an observe request: reads on, in labels that name that same agent."""
     if type(labels) is not Labels or labels.agent is None or labels.reads is not True:
         return False
-    return agent is None or (type(agent) is AgentRef and agent.id == labels.agent.id)
+    return type(agent) is AgentRef and agent.id == labels.agent.id
 
 
 __all__ = ["LABEL_RULES", "Labels", "granted", "may_observe"]
