@@ -289,7 +289,7 @@
    "description": "Text insert at a range: set selected text range to the insertion point, then set selected text; read back value at that range (findings 11, 16)",
    "depends_on": ["F049", "F050"],
    "test_steps": ["Fake rich text 'Title\\nbody' insert at end -> value 'Title\\nbody more', other runs untouched in fake attributed model", "at start / at selection modes tested", "Read-back mismatch -> failed", "Manual Live: insert into FixtureApp rich text area preserves bold run"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F039 security review: the put executor must refuse targets whose role is not editable (AXTextField/AXTextArea/AXSearchField/AXComboBox) — typing ' ' into a focused button would press it; never fall back to posting keys at a non-editable target."},
   {"id": "F059", "phase": 2, "priority": 2, "category": "client-ax",
    "description": "Whole-value replace allowed only for plain single-line fields; planner 'replace' on multi-line or rich text is converted to select-all-range insert or refused",
    "depends_on": ["F058"],
