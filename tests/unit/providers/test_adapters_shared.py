@@ -55,10 +55,8 @@ def test_bad_key_env_is_refused(tmp_path: Path, monkeypatch: Any, adapter: Adapt
 def test_missing_or_blank_key(tmp_path: Path, monkeypatch: Any, adapter: Adapter, value: str | None) -> None:
     env = AdapterEnv(tmp_path, monkeypatch, adapter, key=value)
     server = ok_server(adapter)
-    direct, wrapped = errors(env, server)
-    assert str(direct) == f"missing API key: set {adapter.env_var}"
-    assert str(wrapped).startswith("missing API")  # stream_turn's scrubber masks "key: ..." (F016)
-    for err in (direct, wrapped):
+    for err in errors(env, server):  # straight from the adapter and through stream_turn's scrubber
+        assert str(err) == f"API key missing (set {adapter.env_var})"
         assert_clean(err, adapter.key)
     assert server.requests == []
 
