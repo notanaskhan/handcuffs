@@ -6,6 +6,7 @@ cut to 80 characters without splitting an escape. Secure elements (flag or AXSec
 anything but their frame. Fencing the table as untrusted data is F014.
 """
 
+import functools
 import re
 import unicodedata
 from collections.abc import Iterable
@@ -72,6 +73,7 @@ class ElementTable:
                    body.truncated)  # fmt: skip
 
 
+@functools.lru_cache(maxsize=8192)
 def _escape(c: str) -> str:
     if c == "\n":
         return "⏎"
