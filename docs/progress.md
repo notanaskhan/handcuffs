@@ -9,3 +9,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Freefall: reference only, copy no code or product surface. Reviewed its history to 2026-12-16 (v0.2.0; already has saved-task replay and opt-in local models, single acting turn per session).
 - Added Stage −1 (background-mode spike) to `docs/workflow.md`.
 - Next: run the spike → `docs/spikes/background.md`, then Stage 0 with the planner.
+
+## 2026-12-16 — Spike part 1: read-only background probe
+- Granted Accessibility to Cursor (Full Disk Access is not needed; the human can revoke it).
+- Ran `spikes/background/probe_read.swift` + `probe_enable.swift` on WhatsApp, Granola, Cursor. Results in `docs/spikes/background.md`.
+- Key findings: only current-Space windows are reachable; reading never steals focus; Electron apps need `AXManualAccessibility` (Cursor 24→500 elements) and some (Granola) stay opaque → need a vision fallback.
+- Next: spike part 2 — live AXPress / AXValue on throwaway docs (Notes, Safari, Finder, Mail draft, one Electron app) with the human present.
