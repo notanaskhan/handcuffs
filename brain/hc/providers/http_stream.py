@@ -139,7 +139,7 @@ def decode_object(data: str) -> dict[str, Any]:
     bad = False
     try:
         obj = json.loads(data)
-    except ValueError:
+    except ValueError, RecursionError:  # also: too deep for a recursive decoder
         bad = True  # raised outside the handler: no context holding the data
     if bad:
         raise ProviderError(MALFORMED)
