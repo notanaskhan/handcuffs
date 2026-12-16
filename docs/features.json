@@ -138,7 +138,7 @@
    "description": "Target app resolution: name or bundle id -> running app (bundle id, pid); ambiguous or not running produce clear messages with candidates",
    "depends_on": ["F004"],
    "test_steps": ["'notes' resolves case-insensitively to com.apple.Notes via fake running-app list", "Two apps matching 'code' -> AmbiguousApp listing both", "Not running -> NotRunning with suggestion to use launch", "Resolution result carries bundle id used for claims"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS 2026-12-16 at 002e2f1 (second round; first FAILED on unescaped untrusted app names in messages and indistinguishable same-bundle instances). Tiers: bundle id, name, exact last bundle component, substring; NFKC+casefold; names shown with !r and pid; 997 tests in worktree, 1118 merged.", "notes": ""},
   {"id": "F029", "phase": 1, "priority": 1, "category": "cli",
    "description": "CLI 'observe --app <name>': brain spawns client, requests one observation, prints the rendered element table and walk timings",
    "depends_on": ["F013", "F020", "F021", "F023", "F026", "F028"],

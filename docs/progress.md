@@ -94,3 +94,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Merge slip: the F005/F010 close-out commit had swept in first-draft contracts for F006/F008, causing add/add conflicts; resolved by taking the branch versions (verified identical). Rule for myself: stage only named paths in close-out commits, never `git add -A` in main while drafts are untracked.
 - F004 follow-up: rejected id values no longer echoed in errors (security review LOW).
 - In flight: F028 (built), F011, F013 (contracts written).
+
+## 2026-12-16 — F028 app resolution closed
+- Contract rev 1 → evaluation FAILED (untrusted names unescaped in messages; same-bundle instances indistinguishable) → rev 2 PASS. 10 features passing.
+- In flight: F011 (rev 2 built, in evaluation), F013 (rev 2 next), F012 and F014 (contracts drafted).
