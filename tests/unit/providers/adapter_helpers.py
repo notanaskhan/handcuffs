@@ -7,6 +7,7 @@ httpx MockTransport only: no sockets.
 
 import datetime
 import json
+import traceback
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +17,7 @@ import httpx
 
 from hc.core.clock import FakeClock
 from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
-from hc.providers.base import Chunk, ProviderRequest
+from hc.providers.base import Chunk, ProviderError, ProviderRequest
 from hc.providers.openai_compat import OpenAICompatConfig, OpenAICompatProvider
 from hc.providers.run import stream_turn
 from hc.telemetry.timing import TimingLog
@@ -25,6 +26,18 @@ from unit.providers import compat_helpers as compat
 ANTHROPIC_KEY = "sk-ant-test-FAKE0000notarealkey000000000000"
 ANTHROPIC_ENV = "HC_TEST_ANTHROPIC_KEY"
 ANTHROPIC_DIR = Path(__file__).parent / "anthropic"
+
+
+def assert_clean(err: BaseException, *secrets: str) -> None:
+    """A fresh ProviderError (no __cause__/__context__) whose str, repr, formatted traceback and
+    TracebackException(capture_locals=True) hold no fake key of any adapter and none of `secrets`."""
+    assert isinstance(err, ProviderError)
+    assert err.__cause__ is None and err.__context__ is None
+    with_locals = traceback.TracebackException.from_exception(err, capture_locals=True)
+    texts = [str(err), repr(err), "".join(traceback.format_exception(err)), "".join(with_locals.format())]
+    for text in texts:
+        for secret in (ANTHROPIC_KEY, compat.FAKE_KEY, "sk-", "notarealkey", *secrets):
+            assert secret not in text, secret
 
 
 def anthropic_event(obj: dict[str, Any], name: str | None = None) -> bytes:

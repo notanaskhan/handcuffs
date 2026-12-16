@@ -11,9 +11,8 @@ from typing import Any
 import httpx
 import pytest
 
-from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter, AdapterEnv
+from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter, AdapterEnv, assert_clean
 from unit.providers.compat_helpers import SSE_TYPE, Body, Server, collect, failure, request, stream_server
-from unit.providers.test_openai_compat_errors import assert_clean
 
 pytestmark = pytest.mark.parametrize("adapter", ADAPTERS, ids=IDS)
 
@@ -44,6 +43,36 @@ def test_error_body_read_at_most_4_kib(tmp_path: Path, monkeypatch: Any, adapter
     body = Body(itertools.repeat(b"x" * 1024, 100))
     err = asyncio.run(failure(env.provider(stream_server(body, status=503)).stream(request())))[1]
     assert str(err) == "HTTP 503" and body.pulled <= 5 and body.closed
+    assert_clean(err)
+
+
+@pytest.mark.parametrize("status", [400, 429, 500, 529])
+@pytest.mark.parametrize("nested", [b"[" * 4096, b'{"error": ' + b"[" * 4086, b"[" * 2048 + b"]" * 2048])
+def test_deeply_nested_error_body(tmp_path: Path, monkeypatch: Any, adapter: Adapter, status: int,
+                                  nested: bytes) -> None:  # fmt: skip
+    env = AdapterEnv(tmp_path, monkeypatch, adapter)
+    for err in errors(env, stream_server(Body([nested]), status=status, ctype="application/json")):
+        assert str(err) == f"HTTP {status}"
+        assert_clean(err)
+
+
+def test_recursion_error_while_decoding(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:
+    """This Python's json C scanner doesn't recurse on deep nesting, but another runtime's may: a
+    RecursionError while decoding still gives `HTTP <status>`, and mid-stream a fixed malformed-JSON error."""
+    env = AdapterEnv(tmp_path, monkeypatch, adapter)
+
+    def deep(*_args: object, **_kw: object) -> object:
+        raise RecursionError(f"maximum recursion depth exceeded {adapter.key}")
+
+    monkeypatch.setattr(json, "loads", deep)
+    body = json.dumps({"error": {"type": "overloaded_error", "code": 529}}).encode()
+    for err in errors(env, stream_server(Body([body]), status=529, ctype="application/json")):
+        assert str(err) == "HTTP 529"
+        assert_clean(err, "recursion")
+    named = b"event: message_start\n" if adapter.name == "anthropic" else b""
+    for err in errors(env, stream_server(Body([named + b"data: [[[1]]]\n\n", adapter.end]))):
+        assert str(err) == "malformed JSON in stream"
+        assert_clean(err, "recursion")
 
 
 @pytest.mark.parametrize("ctype", ["application/json", "text/html", "text/plain", ""])
@@ -113,6 +142,7 @@ def test_event_cap_per_feed(tmp_path: Path, monkeypatch: Any, adapter: Adapter) 
     flood = adapter.prefix + adapter.filler * 1001
     for err in errors(env, stream_server(Body([flood, adapter.end]))):
         assert str(err) == "too many events in one read"
+        assert_clean(err)
 
 
 def test_total_deadline_despite_keep_alives(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:
@@ -123,6 +153,7 @@ def test_total_deadline_despite_keep_alives(tmp_path: Path, monkeypatch: Any, ad
     assert [c.text for c in got] == ["tap"] and str(err) == "turn took longer than the total deadline"
     assert 120 <= body.pulled <= 122 and body.closed
     assert env.spans()[-1]["outcome"] == "error"
+    assert_clean(err)
 
 
 def test_stream_cut_without_a_clean_end(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:
@@ -130,6 +161,7 @@ def test_stream_cut_without_a_clean_end(tmp_path: Path, monkeypatch: Any, adapte
     for pieces in ([], [adapter.prefix + adapter.text("tap")]):
         for err in errors(env, stream_server(Body(pieces))):
             assert str(err) == "stream ended early"
+            assert_clean(err)
 
 
 def test_happy_path_spans(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:
