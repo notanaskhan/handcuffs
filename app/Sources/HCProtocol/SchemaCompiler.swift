@@ -54,7 +54,9 @@ struct SchemaCompiler {
         HCSchemaLoadError(document: document, reason: reason)
     }
 
-    private mutating func node(_ value: JSONValue, isRoot: Bool = false) throws(HCSchemaLoadError) -> SchemaNode {
+    private mutating func node(_ value: JSONValue, isRoot: Bool = false) throws(HCSchemaLoadError)
+        -> SchemaNode
+    {
         if case .bool(let flag) = value { return SchemaNode(boolean: flag) }
         guard case .object(let object) = value else { throw fail("subschema is not an object or boolean") }
         var b = SchemaNode.Builder()
@@ -75,7 +77,9 @@ struct SchemaCompiler {
         case "$ref": b.ref = try resolve(value)
         case "properties":
             guard case .object(let props) = value else { throw fail("properties is not an object") }
-            for prop in props.members { b.properties.append(.init(name: prop.key, schema: try node(prop.value))) }
+            for prop in props.members {
+                b.properties.append(.init(name: prop.key, schema: try node(prop.value)))
+            }
         case "required": b.required = try strings(value, key)
         case "additionalProperties":
             guard case .bool(let allowed) = value else { throw fail("additionalProperties must be boolean") }
@@ -102,7 +106,8 @@ struct SchemaCompiler {
             b.uniqueItems = flag
         case "items": b.items = try node(value)
         case "pattern":
-            guard case .string(let source) = value, let regex = try? NSRegularExpression(pattern: source) else {
+            guard case .string(let source) = value, let regex = try? NSRegularExpression(pattern: source)
+            else {
                 throw fail("bad pattern")
             }
             b.pattern = regex
@@ -145,7 +150,9 @@ struct SchemaCompiler {
             }
             target = url.absoluteURL.absoluteString
         }
-        guard fragment.isEmpty || fragment.hasPrefix("/$defs/") else { throw fail("unsupported $ref fragment") }
+        guard fragment.isEmpty || fragment.hasPrefix("/$defs/") else {
+            throw fail("unsupported $ref fragment")
+        }
         let key = "\(target)#\(fragment)"
         refs.append((key, document))
         return key

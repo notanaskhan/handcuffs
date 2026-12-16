@@ -54,7 +54,10 @@ import Testing
     @Test func everySchemaFileHasASwiftTypeAndBack() throws {
         let files = try FileManager.default.contentsOfDirectory(
             atPath: Repo.schema.appendingPathComponent("messages").path)
-        let schemaTypes = Set(files.filter { $0.hasSuffix(".schema.json") }.map { $0.replacingOccurrences(of: ".schema.json", with: "") })
+        let schemaTypes = Set(
+            files.filter { $0.hasSuffix(".schema.json") }.map {
+                $0.replacingOccurrences(of: ".schema.json", with: "")
+            })
         #expect(schemaTypes == Set(HCMessageType.allCases.map(\.rawValue)))
     }
 
@@ -72,7 +75,9 @@ import Testing
     @Test func everyActOpHasAValidFixture() throws {
         var ops: Set<ActArgs.Op> = []
         for url in Self.valid where Repo.typeName(url) == "act" {
-            if case .act(let body) = try HCMessage.decode(line: Repo.data(url)).body { ops.insert(body.args.op) }
+            if case .act(let body) = try HCMessage.decode(line: Repo.data(url)).body {
+                ops.insert(body.args.op)
+            }
         }
         #expect(ops == Set(ActArgs.Op.allCases))
     }

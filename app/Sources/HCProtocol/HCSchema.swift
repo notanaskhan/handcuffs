@@ -24,7 +24,8 @@ public struct HCSchema: Sendable {
         while let url = files?.nextObject() as? URL {
             guard url.pathExtension == "json" else { continue }
             guard let data = try? Data(contentsOf: url), let value = try? StrictJSON.parse(data) else {
-                throw HCSchemaLoadError(document: url.lastPathComponent, reason: "unreadable or not strict JSON")
+                throw HCSchemaLoadError(
+                    document: url.lastPathComponent, reason: "unreadable or not strict JSON")
             }
             documents.append(value)
         }
@@ -57,7 +58,9 @@ public struct HCSchema: Sendable {
     static let envelopeKey = "\(baseID)envelope.schema.json#"
 
     static func sharedForValidation() throws(HCProtocolError) -> HCSchema {
-        do { return try shared() } catch { throw HCProtocolError(stage: .schema, keyword: "schema_unavailable") }
+        do { return try shared() } catch {
+            throw HCProtocolError(stage: .schema, keyword: "schema_unavailable")
+        }
     }
 
     /// Validates one message against `messages/<type>.schema.json`, chosen by its `type`. An unknown or

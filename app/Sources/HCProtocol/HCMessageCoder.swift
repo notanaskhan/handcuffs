@@ -57,7 +57,9 @@ enum HCMessageCoder {
     private static func pointer(of error: DecodingError) -> String {
         let context: DecodingError.Context? =
             switch error {
-            case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c), .dataCorrupted(let c): c
+            case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c),
+                .dataCorrupted(let c):
+                c
             @unknown default: nil
             }
         let path: [PathComponent] = (context?.codingPath ?? []).map {

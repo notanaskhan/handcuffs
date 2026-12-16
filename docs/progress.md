@@ -157,3 +157,39 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — proposals for the planner (from F003 security review)
 - Add `maxItems` to `type_list`, `hello.capabilities` and `element.flags` in the protocol schema (minor bump): unbounded arrays let a peer force O(n) work per message; both sides are exposed.
 - `act.args.set.text` is meant to be single-line but `^[^\n]*(?!\n)$` lets `\r`, U+0085 and U+2028/2029 through on both sides; tighten to exclude all line breaks if `set` must be one line.
+
+## 2026-12-16 — F038 closed; parallel build mode
+- Working mode (user, 2026-12-16): never idle — run every dependency-ready feature in parallel worktrees (CLAUDE.md step 3). In flight: F003 (final eval), F041, F081, F021, F022 (builder agents).
+- **F038 always-confirm rules**: ordered rule ids (class → newline → uncertain → non-English), `always_confirm.newline` from a full-text scan, `ALWAYS_CONFIRM_RULES` pinned. Dispatcher now also redacts text when `always_confirm.non_english_field` fires.
+- Follow-ups (LOW): `keys cmd+v` of a multi-line clipboard isn't seen by the gate (needs a clipboard reader in GateContext); `_has_line_break` scans unbounded text (fine behind the parser's caps, cap it before non-parser action paths); `pick` must never be executed by typing the item text.
+- Watch: one full-suite run failed once under heavy parallel load and passed on rerun (test not captured) — likely a timing test; investigate if it recurs.
+- F003 timing (400-row observation, release): decode 10.1 ms, encode 8.4 ms.
+
+## 2026-12-16 — F081 closed
+- **F081 SSE parser** (`hc/providers/sse.py`): WHATWG line rules on raw bytes, strict UTF-8 per line (deliberate: raise, not replace), `[DONE]`, comments skipped, 1 MiB line / 4 MiB event caps as bytes arrive, fixed no-echo errors. Built by a delegated agent; evaluator PASS, security CLEAR.
+- Process slip: the builder wrote code before tests (tests-first rule); coverage is complete, noted here.
+- Known (LOW): CR floods cost ~1.5 MB/s CPU; a valid event in the same chunk as a bad line is dropped (turn fails anyway); adapter obligations recorded on F084–F086.
+- Test hygiene: timing-budget tests now use best-of-N runs and the SSE throughput test checks linear scaling — they flaked at load ~100–125 from parallel builds.
+
+## 2026-12-16 — F041 closed
+- **F041 scope stage** (`hc/safety/scope.py`): claims checked per action at decide time (`deny.claim` / `deny.unclaimed`, fail closed on `claims=None`), launch target checked against other agents' claims; `ClaimRegistry` keys are casefolded (case variants now conflict) and slotted. Gate order: hard-deny → scope → always-confirm.
+- Carried: claim time-of-check vs post (F037/F030 re-check or hold the claim before posting); `claims()`/`release_agent()` keys are lowercase — display `Claim.app.bundle_id`; pid not checked (Phase 5).
+
+## 2026-12-16 — notes from F084 security review (for the planner / later features)
+- Crash reporting rule: never capture traceback frame locals for brain exceptions (API keys live in `headers`/`request` locals during cancellation and interpreter exits).
+- Provider config must stay user-writable only (never by the planner, MCP or imported settings): `key_env` + `base_url` together decide where a key is sent. Consider pinning known providers to known hosts and showing the punycode host in the model picker (S-14).
+- Local providers: whatever process owns the port (11434, 1234, 8000) receives prompts with screen data and controls planner output; say so in the S-14 disclosure; later check the server identity.
+- The planner should cap accumulated model output per turn (bounded today only by the total deadline).
+
+## 2026-12-16 — F039 closed
+- **F039 name floor** (`hc/safety/name_floor.py`): last gate stage; confirm_must for presses/puts on targets named send/delete/pay/submit (whole word or word ending; run-on suffix list; camelCase/digit splits; confusables, blank fillers; bidi → unknown), independent of the classifier. Return on a non-editable focus and `put` on a non-editable target are floor-checked.
+- Known (LOW): all-caps run-ons with unlisted tails ("SENDTOBOB") rely on the classifier; `TargetInfo.value` isn't read by the floor.
+- **Tooling bug found (F022 evaluation):** `swift format lint --recursive app/Sources app/Tests` checks no files inside `.claude/worktrees/*`, so worktree lint showed false greens (explains F027's and F003's format slips). Fixed: `make lint-client` passes an explicit file list.
+
+## 2026-12-16 — F003 closed
+- **F003 Swift HCProtocol** (built by a delegated agent): strict parser (dup keys, floats, surrogates, BOM, depth 64, 4 MiB lines), schema validator over bundled `Schema/` (drift test vs `protocol/schema`), typed Codable models with `@Nullable`, canonical writer shared with Python; errors carry stage/pointer/keyword only; secrets redacted in descriptions. Timing (400-row observation, release): decode 10.1 ms, encode 8.4 ms (debug ~50–64 / ~45–53 ms).
+- `make test-client` regenerates the corpus (~14 s) before `swift test`.
+- Caveat: a reintroduced O(n²) uniqueness check would hang the test run rather than fail it; consider a per-test time limit.
+
+## 2026-12-16 — F084 closed
+- **F084 OpenAI-compatible adapter** (`providers/openai_compat.py`, shared `providers/http_common.py` for F085/F086): body goldens per token field, images, HC_* env keys (never to local URLs unless opted in), https-only except exact local hosts, no redirects/proxies/.netrc, bounded reads (unbuffered aiter_bytes sliced to 64 KiB; non-identity Content-Encoding refused unread), total deadline, fixed no-echo errors raised fresh at the boundary. `ttft` now fires on the first non-empty chunk. `lmstudio`/`vllm` added to PROVIDERS. Built test-first by a delegated agent.

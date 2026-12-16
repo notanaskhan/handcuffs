@@ -19,7 +19,8 @@ import Testing
     }
 
     @Test(arguments: [
-        ("hello", ["body", "token"]), ("hello_ok", ["body", "ticket_key"]), ("act--press", ["body", "ticket"]),
+        ("hello", ["body", "token"]), ("hello_ok", ["body", "ticket_key"]),
+        ("act--press", ["body", "ticket"]),
         ("bring_forward", ["body", "ticket"]),
     ])
     func secretsAreRedacted(_ fixture: String, _ path: [String]) throws {

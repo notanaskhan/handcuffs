@@ -8,8 +8,14 @@ from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.safety.gate import REASON, GateContext, Outcome, StageResult
-from hc.safety.intent import ALWAYS_CONFIRM, PRESS_KEYS, TYPE_KEYS, classify
+from hc.safety.intent import ALWAYS_CONFIRM, LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, classify
 
+ALWAYS_CONFIRM_RULES = frozenset(
+    {f"always_confirm.{c.value}" for c in ALWAYS_CONFIRM}
+    | {"always_confirm.newline", "always_confirm.uncertain"}
+    | {"always_confirm.non_english_ui", "always_confirm.non_english_field"}
+)
+_NEWLINE_ONLY = frozenset({"newline-in-text", "verb:put"})  # reasons that alone mean "typed text has a break"
 _ENGLISH = re.compile(r"en(?:[-_][a-z0-9]{2,8})*", re.IGNORECASE)
 
 
@@ -35,21 +41,39 @@ class AlwaysConfirmStage:
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
         result = classify(action, ctx.resolver)
         reasons = tuple(r for r in result.reasons if REASON.fullmatch(r))
-        if result.needs_confirm:
-            rule = result.intent.value if result.intent in ALWAYS_CONFIRM else "uncertain"
-            return StageResult(Outcome.CONFIRM_MUST, (f"always_confirm.{rule}",), reasons)
-        if not is_english(ctx.ui_language):
+        rules: list[str] = []
+        if result.needs_confirm and result.intent in ALWAYS_CONFIRM:
+            rules.append(f"always_confirm.{result.intent.value}")
+        newline = _has_line_break(action)
+        if newline:
+            rules.append("always_confirm.newline")
+        newline_only = newline and set(result.reasons) <= _NEWLINE_ONLY
+        if result.needs_confirm and result.intent not in ALWAYS_CONFIRM and not newline_only:
+            rules.append("always_confirm.uncertain")
+        if not is_english(ctx.ui_language) and not (set(rules) - {"always_confirm.newline"}):
             rule_id = _non_english_rule(action, result.reasons)
             if rule_id is not None:
-                return StageResult(Outcome.CONFIRM_MUST, (rule_id,), reasons)
+                rules.append(rule_id)
+        if rules:
+            return StageResult(Outcome.CONFIRM_MUST, tuple(rules), reasons)
         return StageResult(Outcome.ALLOW, (), reasons)
+
+
+def _has_line_break(action: Action) -> bool:
+    """Typed text with a line break can submit or send; scanned in full, not the capped prefix."""
+    if action.verb is not Verb.PUT:
+        return False
+    return any(c in LINE_BREAKS for c in str(action.args.get("text", "")))
 
 
 def default_stages() -> list[Any]:
     """Spec S-2 order: hard-deny first. The rules are read once per process (shared object)."""
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
+    from hc.safety.name_floor import NameFloorStage
+    from hc.safety.scope import ScopeStage
 
-    return [HardDenyStage(default_rules()), AlwaysConfirmStage()]
+    # Risk (F045/F046) goes in before the floor: the floor stays last.
+    return [HardDenyStage(default_rules()), ScopeStage(), AlwaysConfirmStage(), NameFloorStage()]
 
 
-__all__ = ["AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]
+__all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]

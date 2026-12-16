@@ -52,7 +52,8 @@ extension BringForwardBody: RedactingDescription {
         Mirror(
             self,
             children: [
-                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "app": app, "waitMs": waitMs,
+                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "app": app,
+                "waitMs": waitMs,
             ], displayStyle: .struct)
     }
 }

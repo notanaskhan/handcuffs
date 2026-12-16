@@ -49,10 +49,12 @@ extension ActArgs: Codable {
         case .press: self = .press
         case .insert:
             self = .insert(
-                text: try c.decode(String.self, forKey: .text), at: try c.decode(InsertPosition.self, forKey: .at))
+                text: try c.decode(String.self, forKey: .text),
+                at: try c.decode(InsertPosition.self, forKey: .at))
         case .replaceRange:
             self = .replaceRange(
-                text: try c.decode(String.self, forKey: .text), location: try c.decode(Int.self, forKey: .location),
+                text: try c.decode(String.self, forKey: .text),
+                location: try c.decode(Int.self, forKey: .location),
                 length: try c.decode(Int.self, forKey: .length))
         case .set: self = .set(text: try c.decode(String.self, forKey: .text))
         case .keys: self = .keys(combo: try c.decode(String.self, forKey: .combo))
