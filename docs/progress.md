@@ -174,3 +174,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-16 — F041 closed
 - **F041 scope stage** (`hc/safety/scope.py`): claims checked per action at decide time (`deny.claim` / `deny.unclaimed`, fail closed on `claims=None`), launch target checked against other agents' claims; `ClaimRegistry` keys are casefolded (case variants now conflict) and slotted. Gate order: hard-deny → scope → always-confirm.
 - Carried: claim time-of-check vs post (F037/F030 re-check or hold the claim before posting); `claims()`/`release_agent()` keys are lowercase — display `Claim.app.bundle_id`; pid not checked (Phase 5).
+
+## 2026-12-16 — notes from F084 security review (for the planner / later features)
+- Crash reporting rule: never capture traceback frame locals for brain exceptions (API keys live in `headers`/`request` locals during cancellation and interpreter exits).
+- Provider config must stay user-writable only (never by the planner, MCP or imported settings): `key_env` + `base_url` together decide where a key is sent. Consider pinning known providers to known hosts and showing the punycode host in the model picker (S-14).
+- Local providers: whatever process owns the port (11434, 1234, 8000) receives prompts with screen data and controls planner output; say so in the S-14 disclosure; later check the server identity.
+- The planner should cap accumulated model output per turn (bounded today only by the total deadline).

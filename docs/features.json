@@ -450,7 +450,7 @@
    "description": "Warm connections: shared HTTP/2 keep-alive client per provider, pre-warmed when push-to-talk starts or the user starts typing",
    "depends_on": ["F084"],
    "test_steps": ["MockTransport counts connection opens: 5 sequential requests -> 1 connection", "warm() called on PTT-down event (fake) before transcript final", "L1 bench shows ttft reduction with warm vs cold profile"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F084 security review: an injected AsyncClient's settings aren't enforced — build the shared client only via providers.http_common.new_client (trust_env=False, no event hooks, no default auth, no custom mounts) or validate those in the adapter constructor."},
   {"id": "F091", "phase": 3, "priority": 1, "category": "instant",
    "description": "Instant commands: local matcher for scroll, open app, undo, stop, switch target, 'again'; no model call; same gate; ambiguous -> planner",
    "depends_on": ["F048", "F063"],
