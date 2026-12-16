@@ -9,6 +9,8 @@ public enum ObservationGate {
 
     /// Builds an observation body that always satisfies the schema's cross-field rules.
     ///
+    /// - `app.bundleId` comes from `reach` (the bundle it was verified against). If the caller's
+    ///   `app.bundleId` differs, the body is `not_running` with a null pid for the caller's bundle.
     /// - `app.pid` is always `reach.pid` (the verified pid), never the one supplied in `app`; so it is
     ///   null for `not_running` and for a fail-closed ambiguous lookup.
     /// - For any non-ok code the walk is dropped: `elements: []`, `window: null`, `truncated: false`,
@@ -20,8 +22,12 @@ public enum ObservationGate {
         gen: Int64, app: AppRef, reach: ReachResult, window: WindowInfo?, capability: ObservationCapability,
         elements: [Element], truncated: Bool, walkUs: Int64
     ) -> ObservationBody {
+        // A result checked for another bundle verifies nothing about this app: report it not running.
+        let reach =
+            app.bundleId == reach.bundleID
+            ? reach : ReachResult(code: .notRunning, pid: nil, bundleID: app.bundleId, launchDate: nil)
         let verified = AppRef(
-            bundleId: app.bundleId, pid: reach.code == .notRunning ? nil : reach.pid.map(Int.init),
+            bundleId: reach.bundleID, pid: reach.code == .notRunning ? nil : reach.pid.map(Int.init),
             name: app.name)
         guard shouldWalk(reach.code) else {
             return ObservationBody(

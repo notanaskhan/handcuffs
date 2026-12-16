@@ -30,7 +30,7 @@ extension Reach {
     ///
     /// Identity first, with no AX call: a pid owned by another bundle (pid reuse) or no running instance
     /// → `not_running`; no pid and several instances → `off_space` (fail closed). Then `ok` needs AX
-    /// windows ≥ 1 **and** a layer-0 on-screen window owned by the pid. Otherwise the strongest evidence
+    /// windows ≥ 1 **and** a layer-0, on-screen, larger-than-1×1 window owned by the pid. Otherwise the strongest evidence
     /// wins: minimized > fullscreen > off_stage > off_space. `nil` signals are never evidence, and any
     /// failure to read (AX count, window list) is `off_space`: never `ok` without evidence.
     ///
@@ -40,11 +40,13 @@ extension Reach {
         pid: Int32?, bundleID: String, workspace: some WorkspaceBackend, ax: some AXWindowCounter
     ) throws(ReachError) -> ReachResult {
         let target: Int32
+        let launchDate: Date?
         if let pid {
             guard let app = workspace.runningApp(pid: pid), app.pid == pid, app.bundleID == bundleID else {
                 return ReachResult(code: .notRunning, pid: nil, bundleID: bundleID, launchDate: nil)
             }
             target = pid
+            launchDate = app.launchDate
         } else {
             let apps = workspace.runningApps(bundleID: bundleID).filter { $0.bundleID == bundleID }
             guard let first = apps.first else {
@@ -54,6 +56,7 @@ extension Reach {
                 return ReachResult(code: .offSpace, pid: nil, bundleID: bundleID, launchDate: nil)
             }
             target = first.pid
+            launchDate = first.launchDate
         }
         let axCount: Int?
         do {
@@ -65,7 +68,7 @@ extension Reach {
         }
         return ReachResult(
             code: classify(pid: target, axCount: axCount, workspace: workspace), pid: target,
-            bundleID: bundleID, launchDate: nil)
+            bundleID: bundleID, launchDate: launchDate)
     }
 
     /// Downgrades `ok` to `off_space` when the walk saw no root windows; every other code is unchanged.
@@ -73,10 +76,21 @@ extension Reach {
         code == .ok && walkedRootWindows < 1 ? .offSpace : code
     }
 
+    /// `ok` needs AX ≥ 1 and a qualifying window: owned by `pid`, layer 0, on screen, wider and taller than
+    /// 1 pt. Only when that fails are the per-window AX states read (time-boxed), matched to CG windows by
+    /// identical bounds; no unique match, or a window left unread, is unknown.
     private static func classify(pid: Int32, axCount: Int?, workspace: some WorkspaceBackend) -> ReachCode {
         guard let axCount, let all = workspace.windows(pid: pid) else { return .offSpace }
         let own = all.filter { $0.ownerPID == pid && $0.layer == 0 }
-        if axCount >= 1 && own.contains(where: \.onScreen) { return .ok }
+        let qualifying = own.contains { $0.onScreen && $0.bounds.w > 1 && $0.bounds.h > 1 }
+        if axCount >= 1 && qualifying { return .ok }
+        let states = workspace.windowStates(pid: pid, timeout: axMessagingTimeout, budget: windowStateBudget)
+        let matched = own.compactMap { window -> AXWindowState? in
+            let hits = states.filter { $0.bounds == window.bounds }
+            return hits.count == 1 ? hits[0] : nil
+        }
+        if matched.contains(where: { $0.minimized == true }) { return .minimized }
+        if matched.contains(where: { $0.fullscreen == true }) { return .fullscreen }
         if !own.isEmpty && workspace.stageManagerActive() == true { return .offStage }
         return .offSpace
     }

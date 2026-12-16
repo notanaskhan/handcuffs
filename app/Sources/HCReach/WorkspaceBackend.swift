@@ -81,7 +81,13 @@ public enum WindowStateReads {
         _ windows: [Window], timeout: Double, budget: Double, start: Double, now: () -> Double,
         setTimeout: (Window, Double) -> Bool, read: (Window) -> AXWindowState
     ) -> [AXWindowState] {
-        windows.map(read)  // Red stub: implemented in the next commit.
+        var states: [AXWindowState] = []
+        for window in windows {
+            guard now() - start < budget else { break }
+            guard setTimeout(window, timeout) else { continue }
+            states.append(read(window))
+        }
+        return states
     }
 }
 
