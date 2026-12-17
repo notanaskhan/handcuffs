@@ -475,7 +475,7 @@
    "description": "STT adapter for OpenAI-compatible transcription endpoints (whisper.cpp server, cloud)",
    "depends_on": ["F088"],
    "test_steps": ["MockTransport returns transcript JSON -> final transcript", "Audio sent only to configured endpoint (golden request)", "Cloud STT shows privacy disclosure flag"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (ecd4a68..bc5c644, all mutants caught; rebased onto F092 as e2e5d7c, merge resolution only); security CLEAR (two rounds). Brain-side STT adapter for OpenAI-compatible endpoints (openai cloud, whisper.cpp): self-built multipart in-memory WAV, closed path set, same host only, no redirects, keys from env per call, no key to local hosts unless whisper_cpp send_key_locally; strict response parsing (64 KiB, duplicate keys/NaN refused, 4000 code-point cap, control/bidi stripped); 60 s audio and 120 s total caps. Only path is Router.stt() sealed SpeechRoute + transcribe_utterance (refuses on-device, route/adapter mismatch, and any Mac-leaving route in Private mode before any request). S-14 disclosure names model hosts and speech host separately; hc check never contacts the STT host. Guardrails stt_choke and no_audio_io (tripwires). Audio wire path from the client is a separate planner proposal (not built).", "notes": ""},
   {"id": "F096", "phase": 3, "priority": 2, "category": "audio",
    "description": "Name addressing: utterances starting with an agent name route to it; low-confidence name match asks for confirmation; push-to-talk implies addressed",
    "depends_on": ["F093", "F092"],

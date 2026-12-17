@@ -483,3 +483,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **Disclosure:** the start-up disclosure lists exactly what is sent.
   - **The other three checks** are library-only, with hand-off notes for the features that will use them.
 - **Optional, open:** a test for the table_gen-only change in the view check (LOW).
+
+## 2026-12-17 — F095 closed
+- **F095 brain STT adapter** for openai and whisper.cpp.
+  - **The only way in** is a sealed route plus `transcribe_utterance`. That path refuses on-device and mismatched routes, and in Private mode it refuses any route that leaves the Mac, all before any request is sent.
+  - **Requests and responses:** same host only, strict parsing, hard caps, and the audio is never written anywhere.
+  - **Disclosure:** speech and model destinations are disclosed separately.
+- **Not wired yet:** audio from the client to the brain is still a proposal (see earlier).
+- **Watch:** `tests/e2e/test_spawn_stub.py::test_token_only_on_the_pipe_and_nothing_else_inherited` flaked once under load.
