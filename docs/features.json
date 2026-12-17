@@ -758,7 +758,7 @@
    "description": "Decision-check model calls are counted in the running cost estimate (F116) per job, and the decision and prompt span names are listed in plan section 4.4 (planner proposals from the F092 and F098 contracts)",
    "depends_on": ["F092", "F116"],
    "test_steps": ["Fake decisions route with provider usage -> session estimate includes decision tokens, labelled per job", "Heuristic-only decisions add nothing; unknown prices stay 'unknown', never $0", "plan.md 4.4 lists the decision and prompt spans (grep test)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (a3d35a3 with main 35d168b; 6/7 mutants killed, survivor behaviourally identical); security CLEAR. Decision-check model calls recorded via a suppressed on_call sink (ids/counts only, no text) inside ModelDecider; priced only in a session-side flush after the gate (end_turn, before each cost line, aclose); still-running calls stay pending and are booked unknown only at aclose; per-job breakdown in the cost line (planner/decisions), exact unknown strings with planner-first reason order; decision_cost span; custom-host never priced; no decisions route = byte-identical F116 output. plan §4.4 lists all spans.", "notes": ""},
   {"id": "F152", "phase": 4, "priority": 1, "category": "ui",
    "description": "Minimal identity: one built-in agent (name and character per Q1, placeholder until decided) with our own avatar artwork and colour in the built-in profile; the menu-bar status icon is that avatar with distinct Rehearsal, Live, listening and stopped states; the cursor uses the same asset via F111; no persona wording (F110 stays parked)",
    "depends_on": ["F101", "F108", "F111"],

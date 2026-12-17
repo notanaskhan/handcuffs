@@ -514,3 +514,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - a spurious stop span and noise lines at every normal run end (F033 client SIGTERM, then a stop message);
   - F065 classification deviations: rich only at 6 s; inert stays partial, not opaque.
 - **Re-measure Reach.check latency** (87 ms in a debug build under load, against the 20 ms target).
+
+## 2026-12-17: F151 closed
+- **F151:** decision-check model calls are now in the running cost estimate.
+  - The cost line gets a per-job breakdown.
+  - Pricing happens after the gate and can never change a decision.
+  - Unknown costs are never shown as $0.
