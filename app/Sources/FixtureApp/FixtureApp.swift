@@ -30,7 +30,9 @@ enum FixtureMain {
 
 struct FixtureSwiftUIApp: App {
     @NSApplicationDelegateAdaptor(FixtureAppDelegate.self) private var delegate
-    @State private var model = FixtureModel(options: LaunchOptions.current)
+    // Plain stored model, not `@State`: in SDK 27.3 `@State` is a macro whose SwiftUIMacros plugin ships only
+    // with Xcode, not the Command Line Tools. SwiftUI creates the App once, and `@Observable` drives updates.
+    private let model = FixtureModel(options: LaunchOptions.current)
 
     var body: some Scene {
         Window("handcuffs fixture", id: "fixture") {
