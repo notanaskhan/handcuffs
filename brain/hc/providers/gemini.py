@@ -38,7 +38,7 @@ import httpx
 
 from hc.core.clock import Clock
 from hc.providers import http_common as http
-from hc.providers.base import Chunk, ProviderError, ProviderRequest
+from hc.providers.base import Chunk, ProviderError, ProviderRequest, url_hash
 from hc.providers.gemini_events import GeminiReader
 from hc.providers.http_common import new_client
 from hc.providers.http_stream import HTTPStream, Prepared
@@ -99,6 +99,7 @@ class GeminiProvider:
             raise TypeError("GeminiProvider needs a GeminiConfig")
         self._base, self._local = http.check_base_url(config.base_url)
         self._config = config
+        self.url_hash = url_hash(config.base_url)  # F089: a vision verdict must name this route
         timeout = http.request_timeout(config.connect_s, config.read_s)
         # Checks an injected client once (pool-issued, safe settings: F090); each turn re-targets it.
         self._core = HTTPStream(self._base, clock=clock, client=client, new_client=self._new_client,

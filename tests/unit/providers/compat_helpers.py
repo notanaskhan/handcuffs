@@ -12,6 +12,7 @@ import httpx
 from hc.core.clock import FakeClock
 from hc.core.ids import AgentId, TurnId
 from hc.core.refs import AppRef
+from hc.providers import vision
 from hc.providers.base import Chunk, ProviderRequest
 from hc.providers.openai_compat import OpenAICompatConfig, OpenAICompatProvider
 from hc.providers.pool import ClientPool
@@ -127,8 +128,12 @@ class Env:
         return OpenAICompatProvider(config, clock=self.clock, client=client or server.client())
 
     def run(self, provider: Any, req: ProviderRequest | None = None) -> AsyncGenerator[Chunk]:
-        return stream_turn(provider, req or request(), timing=self.log, clock=self.clock,
-                           first_chunk_timeout_s=5, idle_timeout_s=5)  # fmt: skip
+        req = req or request()
+        # F089: these tests exercise the adapter's image encoding, so images come with a supported verdict
+        support = (vision._make("planner", provider.name, req.model, provider.url_hash, True, "config")
+                   if req.images else None)  # fmt: skip
+        return stream_turn(provider, req, timing=self.log, clock=self.clock, first_chunk_timeout_s=5,
+                           idle_timeout_s=5, image_support=support, job="planner")  # fmt: skip
 
     def spans(self) -> list[dict[str, Any]]:
         if not self.path.exists():

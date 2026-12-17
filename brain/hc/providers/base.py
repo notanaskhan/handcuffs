@@ -1,5 +1,6 @@
 """Provider interface: stream a model's text for one planner turn (plan.md 2.1)."""
 
+import hashlib
 import math
 from collections.abc import AsyncGenerator, Iterable
 from dataclasses import dataclass
@@ -125,6 +126,11 @@ def check_provider(provider: object) -> None:
         raise ValueError(f"provider name must be one of {sorted(PROVIDERS)}")
     if not callable(getattr(provider, "stream", None)):
         raise TypeError("provider must have stream()")
+
+
+def url_hash(base_url: str) -> str:
+    """The route's host binding (F089): sha256 of the base URL, 16 hex digits. Never the URL itself."""
+    return hashlib.sha256(base_url.encode("utf-8")).hexdigest()[:16]
 
 
 def check_timeout(value: float, field: str) -> None:

@@ -129,6 +129,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("bench/warm_l1.py", "main", "write"): "the bench's own result-file writer (bench/results/warm.json)",
     ("brain/hc/core/owned_file.py", "_write_temp", "os.write"): "an agent profile's 0600 temp file (F108), "
     "renamed into the agents folder; a local file, never the client socket",
+    ("brain/hc/providers/metadata.py", "_fetch", "client.send"): "F089: the pool-issued httpx client's "
+    "model-info GET/POST to the job's own provider host (no redirects); never the client socket",
 }
 
 # Rev 3 MEDIUM 2: what the gate is fed. Stores to these attributes only in Session.__init__; no stores to
@@ -137,6 +139,8 @@ FED = frozenset({"gate", "ctx", "decide"})
 GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
 SETATTR_SITES: dict[tuple[str, str, str], str] = {
     (SERVER, "_raise_limit", "reader"): "StreamReader's line limit has no public setter (stdlib, 3.8-3.14)",
+    ("brain/hc/providers/vision.py", "_make", "verdict"): "F089: ImageSupport is read-only (its __setattr__ "
+    "raises), so its one factory fills the new object with object.__setattr__; not a gate input",
 }
 
 # Private dispatch attributes and their one owning class (Rev 2 item 1).
@@ -206,6 +210,12 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "profile and builds no Action. Nothing loads disk profiles into a run yet (F109/F123)",
     ("brain/hc/session/profile_labels.py", "labels_for"): "Labels bound to the agent passed in, which must "
     "already be the profile's (F108); propagates, never mints",
+    ("brain/hc/providers/probe.py", "probe_latency"): "F089: the latency probe's fixed text-only "
+    "ProviderRequest carries the caller's agent for its spans; builds no Action",
+    ("brain/hc/providers/probe.py", "_spans"): "F089: a telemetry span field (probe_ttft, probe)",
+    ("brain/hc/session/check_once.py", "_check"): "F089: hc check passes RUN_AGENT's id to the probe and "
+    "warm spans; propagates, builds no Action",
+    ("brain/hc/session/check_once.py", "_warm"): "F089: a warm span field",
 }
 # Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
 AGENT_CALLEES = frozenset({"Session", "build_session"})

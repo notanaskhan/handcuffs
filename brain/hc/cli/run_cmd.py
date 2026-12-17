@@ -17,13 +17,14 @@ import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from hc.cli.host import host_bundle_ids, ui_language
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.core.refs import AppRef
-from hc.session import observe_once
+from hc.session import observe_once, planner_route
 from hc.session import run_text as text
 from hc.session.observe_once import Outcome, Target
 from hc.session.planner_route import PlannerRoute, load_planner
@@ -41,6 +42,7 @@ class RunConfig(LinkConfig):
     language: Callable[[], str | None] = ui_language
     # The session config: tests set settings.provider (a FakeProvider); the CLI never does.
     settings: RunSettings = field(default_factory=RunSettings)
+    cache_dir: Path | None = None  # F089: `hc check` results, for the slow-model warning at start
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +85,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
 def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
     if cfg.settings.provider is not None:  # tests only: injected through the session config
         return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model")
-    return load_planner(cfg.clock)
+    return load_planner(cfg.clock, cache_dir=cfg.cache_dir)
 
 
 async def run_task(args: RunArgs, cfg: RunConfig) -> int:
@@ -121,6 +123,8 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     _line(cfg.stdout, text.header(RUN_AGENT.name, found.name, private=args.private))
     if route.disclosure:
         _line(cfg.stdout, route.disclosure)
+    for warning in route.warnings:
+        _line(cfg.stderr, warning)
     settings = RunSettings(provider=route.provider, model=route.model,
                            budget_tokens=cfg.settings.budget_tokens,
                            reply_grace_s=cfg.settings.reply_grace_s)  # fmt: skip
@@ -148,5 +152,5 @@ def run_main(args: list[str]) -> int:
         print(text.USAGE, file=sys.stderr)
         return text.EXIT_USAGE
     cfg = RunConfig(run_dir=DEFAULT_RUN_DIR, timing_dir=observe_once.default_timing_dir(),
-                    client=client_path(os.environ))  # fmt: skip
+                    client=client_path(os.environ), cache_dir=planner_route.DEFAULT_CACHE_DIR)  # fmt: skip
     return asyncio.run(run_task(parsed, cfg))

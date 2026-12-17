@@ -44,6 +44,7 @@ from hc.observe.table import ElementTable
 from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.run import stream_turn
+from hc.providers.vision import VisionRefused
 from hc.session import observe_text
 from hc.session import run_text as text
 from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
@@ -109,6 +110,8 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     try:
         session.on_input_started(io.timing)
         return await _turn(session, task, io, settings)
+    except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16
+        return text.vision_refused(err)
     except Exception:
         io.err(text.INTERNAL)  # never the exception's text: it could hold the prompt or screen text
         return Outcome(text.EXIT_TURN)
@@ -193,6 +196,9 @@ async def _collect(
                     return text.DISCARD_TRUNCATED
                 lines += stream.feed(chunk.seq, chunk.text)
         lines += stream.finish()
+    except VisionRefused:
+        session.ledger.close(turn)
+        raise
     except ProviderError:
         session.ledger.close(turn)
         return text.DISCARD_PROVIDER

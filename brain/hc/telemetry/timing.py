@@ -25,8 +25,9 @@ from hc.telemetry import files
 
 SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
-     "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm"}
+     "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe"}
 )  # fmt: skip
+# F089: `probe_ttft` and `probe` are the latency check's own spans (`hc check`), kept apart from real turns.
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
                        "whisper_cpp", "apple", "fake"})  # fmt: skip
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",

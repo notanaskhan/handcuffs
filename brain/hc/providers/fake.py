@@ -43,6 +43,7 @@ class FakeProvider:
         *,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         name: str = "fake",
+        url_hash: str | None = None,  # F089: a route to bind vision verdicts to (None: images refused)
     ) -> None:
         sent = 0
         for step in script:
@@ -52,6 +53,7 @@ class FakeProvider:
                 sent += 1
         self.script = tuple(script)
         self.name = name
+        self.url_hash = url_hash
         self.pulls = 0
         self.closed = False
         self._sleep = sleep

@@ -7,9 +7,10 @@ import pytest
 
 from guardrails import secret_scan
 from unit.providers.adapter_helpers import ANTHROPIC_KEY, GEMINI_KEY
+from unit.providers.check_helpers import DUMMY_KEY
 from unit.providers.compat_helpers import FAKE_KEY
 
-FAKE_KEYS = (FAKE_KEY, ANTHROPIC_KEY, GEMINI_KEY)
+FAKE_KEYS = (FAKE_KEY, ANTHROPIC_KEY, GEMINI_KEY, DUMMY_KEY)
 
 
 @pytest.fixture(autouse=True)

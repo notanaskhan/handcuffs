@@ -9,6 +9,7 @@ File shape (one table per job; only `planner` is required):
     # key_env = "HC_ANTHROPIC_KEY"  # default HC_<PROVIDER>_KEY; must start with HC_<PROVIDER>_
     # allow_custom_host = true      # needed for any host other than the provider's usual one
     # connect_s, read_s, total_s, send_key_locally, and the adapter's own options
+    # vision = true | false         # F089: overrides the provider's declared image support
 
     [decisions]                     # optional: absent means heuristics only
     [stt]                           # optional: only provider = "on_device" (the client's Apple speech)
@@ -64,7 +65,7 @@ DEFAULT_URLS = {
     "vllm": "http://localhost:8000/v1",
 }  # fmt: skip
 LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "vllm"})
-COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host"})
+COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host", "vision"})
 _SET_BY_ROUTING = frozenset({"base_url", "key_env", "name"})
 
 UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt)"
@@ -92,6 +93,7 @@ class JobRoute:
         default=None, repr=False
     )  # None only for on-device speech
     custom_host: bool = False  # not the provider's usual host (allow_custom_host = true)
+    vision: bool | None = None  # F089: routing.toml's image-support override; None = not set
 
     @property
     def local(self) -> bool:
@@ -169,7 +171,10 @@ def _model_route(job: str, value: object) -> JobRoute:
         raise RoutingError(f"[{job}] send_key_locally: {SEND_KEY_LOCALLY}")
     extra = {"name": provider} if cls is OpenAICompatConfig else {}
     config = _build(job, provider, cls, base_url, key_env, extra | settings)
-    return JobRoute(provider, model, config, custom)
+    vision = table.get("vision")
+    if vision is not None and type(vision) is not bool:
+        raise RoutingError(f"[{job}] vision: must be true or false")
+    return JobRoute(provider, model, config, custom, vision)
 
 
 def _model(job: str, provider: str, model: str | None) -> str:
