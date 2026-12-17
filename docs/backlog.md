@@ -77,3 +77,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F036 · The silent 50 ms release retry leaves the immediate failure line stale when the retry succeeds · Log the retry outcome.
 - 2026-12-17 · F036 · No test for live_arm._arm where begin fails after an armed reply (disarm{error}); looks unreachable · Test it, or remove the branch.
 - 2026-12-17 · tests · JournalPerfTests.journaledDownCost p95 fails under heavy load · Move it to a bench, or loosen it under load.
+- 2026-12-17 · F101 · sign.sh: HC_SIGN_TEST_ROOT plus a stub HC_CODESIGN still fakes verify in a non-dry run (needs control of the build env) · Always run --verify --strict with /usr/bin/codesign. Do before F158 (notarized release).

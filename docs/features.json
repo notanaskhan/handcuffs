@@ -793,7 +793,7 @@
    "description": "Release signing switchable by config, no code change: a release config (file or env) selects ad-hoc, the stable self-signed dev identity (F106) or Developer ID, the team id, the real bundle id prefix (replacing the dev.handcuffs placeholder in the hard-deny self rule) and notarize on/off; Developer ID mode turns on hardened runtime and secure timestamps; every build states which mode produced it",
    "depends_on": ["F106"],
    "test_steps": ["make release-check prints mode, identity and bundle id for every binary; a test switches modes in a temp copy by editing config only", "Developer ID mode with the identity missing fails with a clear message, never falls back silently", "A build is labelled 'notarized' only if notarytool returned Accepted and stapler validate passes; otherwise 'not notarized'", "The hard-deny own-app rule uses the configured bundle ids (two configs tested)", "No credentials in config or repo: notarization uses a notarytool keychain profile name only (secret scan)", "Entitlements: only audio-input beyond defaults; any hardened-runtime exception needs an ADR"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F101 security re-check: sign.sh must always verify with /usr/bin/codesign --verify --strict regardless of HC_CODESIGN/HC_SIGN_TEST_ROOT before a release build."},
   {"id": "F159", "phase": 4, "priority": 1, "category": "tooling",
    "description": "Bundled brain runtime: the app bundle contains a relocatable CPython (the ADR 0002 version) and the pinned brain dependencies; the app spawns only this interpreter (never a system or uv Python); every nested Mach-O is signed with the configured identity",
    "depends_on": ["F101", "F158"],
