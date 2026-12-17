@@ -58,5 +58,10 @@ let package = Package(
         .target(name: "HCCaptureTestSupport", dependencies: ["HCCapture"]),
         .executableTarget(name: "hc-capture-check", dependencies: ["HCCapture"]),
         .testTarget(name: "HCCaptureTests", dependencies: ["HCCapture", "HCCaptureTestSupport", "hc-capture-check"]),
+        // F093 on-device STT (ADR 0016). HCProtocol only; the real audio and speech backends are compiled, never run in tests.
+        .target(name: "HCAudio", dependencies: ["HCProtocol"]),
+        .target(name: "HCAudioTestSupport", dependencies: ["HCAudio"]),
+        .executableTarget(name: "hc-stt-check", dependencies: ["HCAudio"]),
+        .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
     ]
 )
