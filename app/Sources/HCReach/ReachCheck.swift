@@ -101,4 +101,38 @@ extension Reach {
         if !own.isEmpty && stageManager == true { return .offStage }
         return .offSpace
     }
+
+    /// The CG-only `ok` test F052's poll used before fix-off-stage (replayed as is by the rebase; the next
+    /// commit adds the Stage Manager check).
+    private static func isOK(pid: Int32, axCount: Int, windows: [WindowFacts]) -> Bool {
+        axCount >= 1
+            && windows.contains {
+                $0.ownerPID == pid && $0.layer == 0 && $0.onScreen && $0.bounds.w > 1 && $0.bounds.h > 1
+            }
+    }
+
+    /// F052's poll while bringing an app forward: the identity (a live `pid` with exactly `bundleID` and the
+    /// same launch date) and the `ok` test only. It never reads per-window AX state (too slow for a poll), and
+    /// any failure to read is `notYet`.
+    public static func reachableNow(
+        pid: Int32, bundleID: String, launchDate: Date?, workspace: some WorkspaceBackend,
+        ax: some AXWindowCounter,
+        axTimeout: Double
+    ) -> ReachNow {
+        guard let app = workspace.runningApp(pid: pid), app.pid == pid, app.bundleID == bundleID,
+            app.launchDate == launchDate
+        else { return .gone }
+        guard let count = try? ax.axWindowCount(pid: pid, timeout: axTimeout),
+            let all = workspace.windows(pid: pid)
+        else { return .notYet }
+        return isOK(pid: pid, axCount: count, windows: all) ? .reachable : .notYet
+    }
+}
+
+/// One `Reach.reachableNow` poll.
+public enum ReachNow: Sendable, Equatable {
+    case reachable
+    case notYet
+    /// The process is gone, or its pid now belongs to another bundle or launch.
+    case gone
 }

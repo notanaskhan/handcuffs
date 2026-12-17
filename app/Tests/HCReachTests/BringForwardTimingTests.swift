@@ -32,7 +32,8 @@ extension HCReachTests {
         #expect(replyAt == .milliseconds(310))  // the run returns after settle
         #expect(
             s.activator.activateCalls == [
-                .activate(Scenario.target, from: Scenario.home), .activate(Scenario.home, from: Scenario.target),
+                .activate(Scenario.target, from: Scenario.home),
+                .activate(Scenario.home, from: Scenario.target),
             ])
         #expect(s.front == Scenario.home)
     }
@@ -84,7 +85,8 @@ extension HCReachTests {
             isOwn: { _, _ in false })
         hung.hungAfterStart = true
         let report = engine.run(
-            BringForwardRequest(agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 300))
+            BringForwardRequest(
+                agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 300))
         #expect(report.outcome == .timedOut)
         let wait = report.span.totalUs - (report.span.returnUs ?? 0)
         #expect(wait >= 300_000 && wait <= 350_000)

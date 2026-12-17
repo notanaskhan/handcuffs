@@ -38,7 +38,8 @@ let bfFixture = "dev.hcfixture.FixtureApp"
 
 /// A `bring_forward` as the brain sends it (decoded from wire JSON, so it went through the schema).
 func bringMessage(
-    bundle: String = bfNotes, pid: Int? = 501, action: String = "act_1", agent: String = "agt_main", wait: Int = 300
+    bundle: String = bfNotes, pid: Int? = 501, action: String = "act_1", agent: String = "agt_main",
+    wait: Int = 300
 ) throws -> HCMessage {
     let pidText = pid.map(String.init) ?? "null"
     let json =
@@ -66,14 +67,17 @@ struct BringRig {
     let service: BringForwardService
 
     init(
-        runner: FakeRunner = FakeRunner(), stopped: Bool = false, armed: Bool = true, ticket: RefusalReason? = nil,
-        privacy: [String: String] = [:], own: OwnApps = OwnApps(pids: [999], bundleIDs: ["dev.handcuffs.client"])
+        runner: FakeRunner = FakeRunner(), stopped: Bool = false, armed: Bool = true,
+        ticket: RefusalReason? = nil,
+        privacy: [String: String] = [:],
+        own: OwnApps = OwnApps(pids: [999], bundleIDs: ["dev.handcuffs.client"])
     ) {
         self.runner = runner
         mirror = PrivacyMirror(PrivateLatch(environment: privacy))
         let outbox = self.outbox
         service = BringForwardService(
-            runner: runner, isStopped: { stopped }, isArmed: { armed }, verify: { _ in ticket }, privacy: mirror,
+            runner: runner, isStopped: { stopped }, isArmed: { armed }, verify: { _ in ticket },
+            privacy: mirror,
             own: own, send: { outbox.send($0) })
     }
 
@@ -88,7 +92,8 @@ struct BringRig {
 extension HCClientTests {
     private func refusedBody(_ reason: RefusalReason) -> BringForwardDoneBody {
         BringForwardDoneBody(
-            actionId: "act_1", status: .refused, reason: reason, homeBundleId: nil, reachUs: nil, returnUs: nil)
+            actionID: "act_1", status: .refused, reason: reason, homeBundleId: nil, reachUs: nil,
+            returnUs: nil)
     }
 
     @Test func aGoodRequestRunsTheEngineWithTheAgentAndClaim() throws {
@@ -97,11 +102,13 @@ extension HCClientTests {
         #expect(
             body
                 == BringForwardDoneBody(
-                    actionId: "act_1", status: .ok, reason: nil, homeBundleId: "com.apple.Terminal", reachUs: 145_000,
+                    actionID: "act_1", status: .ok, reason: nil, homeBundleId: "com.apple.Terminal",
+                    reachUs: 145_000,
                     returnUs: 65_000))
         #expect(
             rig.runner.requests == [
-                BringForwardRequest(agent: "agt_main", actionID: "act_1", bundleID: bfNotes, pid: 501, waitMs: 1000)
+                BringForwardRequest(
+                    agent: "agt_main", actionID: "act_1", bundleID: bfNotes, pid: 501, waitMs: 1000)
             ])
     }
 
@@ -142,7 +149,9 @@ extension HCClientTests {
     @Test func privateModeRefusesEveryOtherApp() throws {
         let other = BringRig(privacy: [PrivateLatch.environmentKey: bfFixture])
         #expect(other.reply(try bringMessage(bundle: bfNotes)) == refusedBody(.wrongApp))
-        #expect(other.reply(try bringMessage(bundle: "dev.hcfixture.fixtureapp", action: "a2"))?.reason == .wrongApp)
+        #expect(
+            other.reply(try bringMessage(bundle: "dev.hcfixture.fixtureapp", action: "act_2"))?.reason
+                == .wrongApp)
         let invalid = BringRig(privacy: [PrivateLatch.environmentKey: "bad id!"])
         #expect(invalid.reply(try bringMessage()) == refusedBody(.wrongApp))
         #expect(other.runner.requests.isEmpty && invalid.runner.requests.isEmpty)

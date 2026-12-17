@@ -2,41 +2,46 @@ import Foundation
 import HCProtocol
 import HCReach
 
-// hc-bring-check (F052, ADR 0024): the manual check for bring-forward, run by the human in batch A. It only
-// ever targets the self-made FixtureApp; no flag changes that. Dry-run by default: nothing is activated
-// unless `--live` is given. Never run by `make test`.
+// hc-bring-check (F052, ADR 0024): the manual check for bring-forward, run by the human in batches A and B.
+// It only ever targets the self-made FixtureApp; no flag changes that. Dry-run by default: nothing is
+// activated unless `--live` is given. Never run by `make test`. No signal handling (a run is < 1 s).
 //
-//   hc-bring-check                  reach code, home app, what a bring-forward would do (nothing activated)
-//   hc-bring-check --live --probe   the activation probe: each rung forced on its own, 3 times each, with
-//                                   home restored after every attempt; prints one line per attempt and a
-//                                   verdict
+//   hc-bring-check                    reach code, home app, what a bring-forward would do (nothing activated)
+//   hc-bring-check --live --probe     the activation probe: each rung forced on its own, 3 times each, with
+//                                     home restored after every attempt; one line per attempt and a verdict
+//   hc-bring-check --live [--runs N]  N (1-5, default 1) full bring-forwards through the engine, 2 s apart;
+//                                     FixtureApp is re-resolved before each run; one line per run
 //
-// Exit codes: 0 done (any verdict), 2 usage, 3 Accessibility not granted, 4 FixtureApp not running or more
-// than one instance (or it changed between runs).
+// Exit codes: 0 done (any verdict or outcome), 2 usage, 3 Accessibility not granted, 4 FixtureApp not
+// running, more than one instance, or a different instance between runs.
 
 let fixtureID = "dev.hcfixture.FixtureApp"
-let usage = "usage: hc-bring-check [--live --probe]\n"
+let usage = "usage: hc-bring-check [--live --probe | --live [--runs N]]"
 
 func fail(_ text: String, _ code: Int32) -> Never {
     FileHandle.standardError.write(Data((text + "\n").utf8))
     exit(code)
 }
 
-let args = Array(CommandLine.arguments.dropFirst())
-let live: Bool
-switch args {
-case []: live = false
-case ["--live", "--probe"], ["--probe", "--live"]: live = true
-default: fail(usage.trimmingCharacters(in: .newlines), 2)
+enum Mode {
+    case dryRun
+    case probe
+    case runs(Int)
+}
+
+let mode: Mode
+switch Array(CommandLine.arguments.dropFirst()) {
+case []: mode = .dryRun
+case ["--live", "--probe"], ["--probe", "--live"]: mode = .probe
+case ["--live"]: mode = .runs(1)
+case let args where args.count == 3 && args[0] == "--live" && args[1] == "--runs":
+    guard let count = Int(args[2]), (1...5).contains(count) else { fail(usage, 2) }
+    mode = .runs(count)
+default: fail(usage, 2)
 }
 
 let workspace = RealWorkspace()
-let instances = workspace.runningApps(bundleID: fixtureID)
-guard !instances.isEmpty else { fail("fixture app not running", 4) }
-guard instances.count == 1, let fixture = instances.first else {
-    fail("more than one fixture app running", 4)
-}
-
+let fixture = CheckFixture.resolve(workspace, fixtureID)
 let clock = ContinuousClock()
 let checkStart = clock.now
 let reach: ReachResult
@@ -45,43 +50,45 @@ do {
 } catch {
     fail("accessibility not granted to this terminal", 3)
 }
-let checkElapsed = checkStart.duration(to: clock.now)
-let checkUs =
-    checkElapsed.components.seconds * 1_000_000 + checkElapsed.components.attoseconds / 1_000_000_000_000
-
 let activator = RealActivator()
 let home = activator.frontmost()
 let homeID = home.flatMap { activator.facts(pid: $0)?.bundleID } ?? "unknown"
-print("reach \(reach.code.rawValue) check_us=\(checkUs)")
+print("reach \(reach.code.rawValue) check_us=\(CheckFixture.micros(checkStart.duration(to: clock.now)))")
 print("home \(home == fixture.pid ? "fixture app (already frontmost)" : homeID)")
 
-guard live else {
-    if reach.code == .offStage {
-        print("would bring \(fixtureID) forward")
-    } else if reach.code == .ok {
-        print("already reachable: no bring-forward needed")
-    } else {
-        print("would refuse: \(reach.code.rawValue)")
+switch mode {
+case .dryRun:
+    switch reach.code {
+    case .offStage: print("would bring \(fixtureID) forward")
+    case .ok: print("already reachable: no bring-forward needed")
+    default: print("would refuse: \(reach.code.rawValue)")
     }
-    print("dry run: nothing activated (use --live --probe for the activation probe)")
-    exit(0)
+    print("dry run: nothing activated (--live --probe for the activation probe, --live --runs N for runs)")
+case .probe:
+    let probe = ActivationProbe(backend: activator, clock: clock, pause: { CheckFixture.sleep($0) })
+    print("probe: from_source x3 then plain x3, about 15 s; don't touch the keyboard or mouse")
+    let run = probe.run(target: fixture.pid)
+    for (index, attempt) in run.attempts.enumerated() {
+        print(
+            ActivationProbe<RealActivator, ContinuousClock>.line(
+                attempt, index: index + 1, home: home ?? -1, target: fixture.pid))
+    }
+    print("verdict: \(run.verdict)")
+case .runs(let count):
+    let me = getpid()
+    let engine = BringForward(
+        workspace: workspace, ax: RealAXCounter(), activator: activator, clock: clock,
+        pause: { CheckFixture.sleep($0) }, isStopped: { false }, isOwn: { pid, _ in pid == me })
+    for index in 1...count {
+        if index > 1 { CheckFixture.sleep(.seconds(2)) }
+        CheckFixture.same(fixture, CheckFixture.resolve(workspace, fixtureID))
+        let report = engine.run(
+            BringForwardRequest(
+                agent: "agt_check", actionID: "check_\(index)", bundleID: fixtureID, pid: fixture.pid,
+                waitMs: 300))
+        let after = activator.frontmost()
+        print(
+            CheckFixture.line(report, index: index, frontAfter: after, home: home ?? -1, target: fixture.pid))
+    }
 }
-
-let probe = ActivationProbe(
-    backend: activator, clock: clock, pause: { Thread.sleep(forTimeInterval: $0.seconds) })
-print("probe: from_source x3 then plain x3, about 15 s; don't touch the keyboard or mouse")
-let run = probe.run(target: fixture.pid)
-let homePID = home ?? -1
-for (index, attempt) in run.attempts.enumerated() {
-    print(
-        ActivationProbe<RealActivator, ContinuousClock>.line(
-            attempt, index: index + 1, home: homePID, target: fixture.pid))
-}
-print("verdict: \(run.verdict)")
 exit(0)
-
-extension Duration {
-    var seconds: Double {
-        Double(components.seconds) + Double(components.attoseconds) / 1e18
-    }
-}

@@ -43,7 +43,8 @@ extension HCClientTests {
         let mirror = PrivacyMirror(PrivateLatch())
         let outbox = Outbox()
         let service = ObserveService(
-            workspace: scene.workspace, counter: scene.counter, backend: scene.backend, clock: ContinuousClock(),
+            workspace: scene.workspace, counter: scene.counter, backend: scene.backend,
+            clock: ContinuousClock(),
             send: { outbox.send($0) }, terminate: { outbox.terminate($0) }, privacyMirror: mirror)
         #expect(mirror.state == .off)
         _ = observeResult(service, try privateBody(privateApp: appID))

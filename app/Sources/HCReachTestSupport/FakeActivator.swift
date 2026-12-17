@@ -15,7 +15,8 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
 
     private let lock = NSLock()
     private let clock: ManualReachClock
-    /// (time, frontmost pid) in the order scheduled; the latest entry at or before now wins.
+    /// (time, frontmost pid). The entry with the latest time at or before now wins; for equal times, the one
+    /// scheduled last.
     private var timeline: [(at: Duration, pid: Int32?)]
     private var log: [Call] = []
 
@@ -66,7 +67,10 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
 
     private func current() -> Int32? {
         let now = clock.elapsed
-        return lock.withLock { timeline.filter { $0.at <= now }.last?.pid }
+        return lock.withLock {
+            timeline.enumerated().filter { $0.element.at <= now }
+                .max { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }?.element.pid
+        }
     }
 
     private func record(_ call: Call) {

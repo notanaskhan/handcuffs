@@ -33,14 +33,16 @@ public struct BringForwardLimits: Sendable, Equatable {
 
     public static func valid(_ limits: BringForwardLimits) -> Bool {
         limits.maxWait > .zero && limits.maxWait <= .milliseconds(300) && limits.pollInterval > .zero
-            && limits.pollInterval <= .milliseconds(50) && limits.pollAXTimeout > 0 && limits.pollAXTimeout <= 0.150
-            && limits.returnBudget > .zero && limits.returnBudget <= .milliseconds(500) && limits.settle >= .zero
+            && limits.pollInterval <= .milliseconds(50) && limits.pollAXTimeout > 0
+            && limits.pollAXTimeout <= 0.150
+            && limits.returnBudget > .zero && limits.returnBudget <= .milliseconds(500)
+            && limits.settle >= .zero
             && limits.settle <= .milliseconds(200)
     }
 }
 
 /// Why a bring-forward didn't run (or stopped). Every case before the activate call activates nothing.
-public enum BringForwardRefusal: Sendable, Equatable {
+public enum BringForwardRefusal: Error, Sendable, Equatable {
     case stopped
     case notTrusted
     case notRunning
@@ -126,6 +128,11 @@ public struct BringForwardSpan: Sendable, Equatable {
 public struct BringForwardReport: Sendable, Equatable {
     public var outcome: BringForwardOutcome
     public var span: BringForwardSpan
+
+    public init(outcome: BringForwardOutcome, span: BringForwardSpan) {
+        self.outcome = outcome
+        self.span = span
+    }
 }
 
 /// The engine as the client's handler sees it.

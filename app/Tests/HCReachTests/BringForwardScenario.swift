@@ -30,7 +30,8 @@ final class BringForwardScenario {
             apps: [
                 Self.facts(Self.home, "com.apple.Terminal"),
                 ActivationFacts(
-                    pid: Self.target, bundleID: notesID, launchDate: notesLaunch, terminated: false, hidden: false,
+                    pid: Self.target, bundleID: notesID, launchDate: notesLaunch, terminated: false,
+                    hidden: false,
                     regular: true),
                 Self.facts(Self.safari, "com.apple.Safari"),
                 Self.facts(Self.accessory, "com.example.MenuExtra", regular: false),
@@ -40,7 +41,8 @@ final class BringForwardScenario {
 
     static func facts(_ pid: Int32, _ bundleID: String, regular: Bool = true) -> ActivationFacts {
         ActivationFacts(
-            pid: pid, bundleID: bundleID, launchDate: Date(timeIntervalSince1970: 1_700_000_000 + Double(pid)),
+            pid: pid, bundleID: bundleID,
+            launchDate: Date(timeIntervalSince1970: 1_700_000_000 + Double(pid)),
             terminated: false, hidden: false, regular: regular)
     }
 

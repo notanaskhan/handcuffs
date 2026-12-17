@@ -67,6 +67,8 @@ public final class ObserveService: @unchecked Sendable {
     private var privacy: PrivateLatch
     /// F065: the Electron capability probe; nil leaves every capability native.
     private let probe: ElectronProbe?
+    /// F052: the bring-forward handler's copy of `privacy`, updated whenever the latch changes.
+    private let privacyMirror: PrivacyMirror?
 
     public convenience init<
         Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
@@ -75,12 +77,12 @@ public final class ObserveService: @unchecked Sendable {
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
         isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
-        probe: ElectronProbe? = nil
+        probe: ElectronProbe? = nil, privacyMirror: PrivacyMirror? = nil
     ) {
         self.init(
             workspace: workspace, counter: counter, backend: backend, clock: clock, send: send,
             terminate: terminate, privateMode: privateMode, refused: refused, isStopped: isStopped,
-            stopped: stopped, probe: probe, reachOverride: nil)
+            stopped: stopped, probe: probe, privacyMirror: privacyMirror, reachOverride: nil)
     }
 
     /// `reachOverride` is for tests only (internal): it stands in for `Reach.check`.
@@ -91,7 +93,8 @@ public final class ObserveService: @unchecked Sendable {
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
         isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
-        probe: ElectronProbe? = nil, reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
+        probe: ElectronProbe? = nil, privacyMirror: PrivacyMirror? = nil,
+        reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
     ) {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
         queue.setSpecific(key: Self.queueKey, value: Self.queueLabel)
@@ -116,6 +119,7 @@ public final class ObserveService: @unchecked Sendable {
         self.isStopped = isStopped
         self.stoppedNotice = stopped
         self.probe = probe
+        self.privacyMirror = privacyMirror
     }
 
     /// The bridge's `onMessage`: hands `observe` requests to the observe queue; ignores everything else.
@@ -144,7 +148,9 @@ public final class ObserveService: @unchecked Sendable {
     public func observe(_ request: ObserveBody, agent: String? = nil) -> ObserveResult {
         dispatchPrecondition(condition: .onQueue(queue))
         guard !isStopped() else { return .stopped }
-        guard privacy.admits(request) else { return .refused }
+        let admitted = privacy.admits(request)
+        privacyMirror?.update(privacy.state)
+        guard admitted else { return .refused }
         let bundleID = request.app.bundleId
         probe?.note(agent: agent, bundleID: bundleID)
         var checked: ReachResult

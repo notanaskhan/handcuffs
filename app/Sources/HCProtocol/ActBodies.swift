@@ -77,7 +77,7 @@ public struct BringForwardDoneBody: Codable, Sendable, Equatable {
 extension BringForwardDoneBody {
     /// F052: the client builds its reply with this (no wire change).
     public init(
-        actionId: String, status: BringForwardStatus, reason: RefusalReason?, homeBundleId: String?,
+        actionID actionId: String, status: BringForwardStatus, reason: RefusalReason?, homeBundleId: String?,
         reachUs: Int64?, returnUs: Int64?
     ) {
         self.actionId = actionId

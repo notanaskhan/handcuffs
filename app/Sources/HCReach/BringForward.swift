@@ -1,0 +1,317 @@
+import Foundation
+import HCProtocol
+
+/// The bring-forward engine (F052, ADR 0001, ADR 0024; contract docs/sprints/F052.md and Rev 2): check,
+/// record home, activate the target, wait for it to become reachable (≤ 300 ms), put home back, then watch a
+/// short settle for a late landing. It never fights the user: a third `.regular` app in front is their
+/// choice. Every OS fact comes through the seams; time comes from the injected clock.
+public final class BringForward<
+    Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: ActivationBackend, C: Clock<Duration>
+>: BringForwardRunner, @unchecked Sendable {
+    private let workspace: Workspace
+    private let ax: Counter
+    private let activator: Backend
+    private let clock: C
+    private let pause: (Duration) -> Void
+    private let isStopped: () -> Bool
+    private let isOwn: (Int32, String?) -> Bool
+    let limits: BringForwardLimits
+    private let lock = NSLock()
+    /// The run in flight, shared with `abort()` (under `lock`).
+    private var flight: Flight?
+
+    public init(
+        workspace: Workspace, ax: Counter, activator: Backend, clock: C, pause: @escaping (Duration) -> Void,
+        isStopped: @escaping () -> Bool, isOwn: @escaping (Int32, String?) -> Bool,
+        limits: BringForwardLimits = BringForwardLimits()
+    ) {
+        precondition(BringForwardLimits.valid(limits), "bring-forward limits out of range")
+        self.workspace = workspace
+        self.ax = ax
+        self.activator = activator
+        self.clock = clock
+        self.pause = pause
+        self.isStopped = isStopped
+        self.isOwn = isOwn
+        self.limits = limits
+    }
+
+    public var inProgress: Bool { lock.withLock { flight != nil } }
+
+    public func run(_ request: BringForwardRequest) -> BringForwardReport {
+        let start = clock.now
+        var span = BringForwardSpan(
+            agent: request.agent, actionID: request.actionID, targetBundleID: request.bundleID)
+        let checked = check(request, span: &span)
+        guard case .success(let pair) = checked else {
+            if case .failure(let refusal) = checked { return finish(.refused(refusal), span, start) }
+            return finish(.alreadyReachable, span, start)
+        }
+        span.checkUs = micros(start)
+        lock.withLock { flight = Flight(home: pair.home, target: pair.target) }
+        defer { lock.withLock { flight = nil } }
+        span.focusChange = true
+        span.stage = .activate
+        let t0 = clock.now
+        let rung = activator.activate(pid: pair.target.pid, from: pair.home.pid)
+        span.activateUs = micros(t0)
+        span.rung = rung
+        let aborted = lock.withLock {
+            flight?.activationReturned = true
+            return flight?.aborted ?? false
+        }
+        var outcome: BringForwardOutcome
+        if aborted {
+            outcome = .refused(.stopped)
+        } else if rung == .denied {
+            outcome = .failed(.activationDenied)
+        } else {
+            span.stage = .wait
+            outcome = wait(request, pair, since: t0, span: &span)
+        }
+        span.stage = .restore
+        let restore = restoreAfterReturn(pair, outcome: outcome)
+        span.restore = restore.result
+        span.returnUs = restore.micros
+        if restore.result == .failed, case .ok = outcome { outcome = .failed(.homeNotRestored) }
+        if restore.result == .failed, case .timedOut = outcome { outcome = .failed(.homeNotRestored) }
+        span.totalUs = micros(start)
+        if rung != .denied {
+            span.stage = .settle
+            let settleStart = clock.now
+            settleAfterReturn(pair)
+            span.settleUs = micros(settleStart)
+        }
+        span.stage = .done
+        return BringForwardReport(outcome: outcome, span: span)
+    }
+
+    /// Stop now and put the user back (contract "abort()", Rev 2 item 2). Idempotent; with nothing in
+    /// flight it does nothing. A restore that starts before the activate call returned doesn't count as
+    /// "restored after the last activation", so the run restores again when the call returns.
+    public func abort() {
+        let claim: (pair: Pair, returned: Bool)? = lock.withLock {
+            guard var current = flight else { return nil }
+            current.aborted = true
+            defer { flight = current }
+            if current.restoredAfterReturn { return nil }
+            if current.activationReturned { current.restoredAfterReturn = true }
+            return (Pair(home: current.home, target: current.target), current.activationReturned)
+        }
+        guard let claim else { return }
+        let result = restore(claim.pair)
+        if claim.returned { lock.withLock { flight?.restoreResult = result } }
+        let settleNow = lock.withLock {
+            guard claim.returned else { return true }
+            defer { flight?.settledAfterReturn = true }
+            return flight?.settledAfterReturn == false
+        }
+        if settleNow { settle(claim.pair) }
+    }
+
+    // MARK: - Steps
+
+    /// Steps 1–4: `.success` to go on, `.failure` to refuse, or nil for "already reachable".
+    private func check(_ request: BringForwardRequest, span: inout BringForwardSpan) -> Result<
+        Pair, BringForwardRefusal
+    >? {
+        if isStopped() { return .failure(.stopped) }
+        let reach: ReachResult
+        do {
+            reach = try Reach.check(
+                pid: request.pid, bundleID: request.bundleID, workspace: workspace, ax: ax)
+        } catch {
+            return .failure(.notTrusted)
+        }
+        switch reach.code {
+        case .ok:
+            span.reachUs = 0
+            return nil
+        case .offStage: break
+        case .notRunning: return .failure(.notRunning)
+        default: return .failure(.unreachable(reach.code))
+        }
+        guard let pid = reach.pid, let target = activator.facts(pid: pid), target.pid == pid,
+            !target.terminated,
+            target.bundleID == request.bundleID, target.launchDate == reach.launchDate
+        else { return .failure(.notRunning) }
+        if isOwn(pid, target.bundleID) { return .failure(.ownApp) }
+        if target.hidden { return .failure(.hidden) }
+        if !target.regular { return .failure(.notActivatable) }
+        guard let homePID = activator.frontmost() else { return .failure(.noHome) }
+        if homePID == pid { return .failure(.targetIsFrontmost) }
+        guard let home = activator.facts(pid: homePID), home.pid == homePID, home.isUserApp else {
+            return .failure(.noHome)
+        }
+        span.homeBundleID = home.bundleID
+        if isStopped() { return .failure(.stopped) }
+        return .success(Pair(home: home, target: target))
+    }
+
+    /// Step 6: poll until reachable, the user moves on, a stop, the target quits, or the deadline.
+    private func wait(
+        _ request: BringForwardRequest, _ pair: Pair, since t0: C.Instant, span: inout BringForwardSpan
+    ) -> BringForwardOutcome {
+        let wait = min(.milliseconds(max(request.waitMs, 1)), limits.maxWait)
+        while t0.duration(to: clock.now) < wait {
+            pause(limits.pollInterval)
+            if isStopped() || lock.withLock({ flight?.aborted ?? false }) { return .refused(.stopped) }
+            switch kind(pair) {
+            case .other(let pid):
+                lock.withLock { flight?.userChoice = pid }
+                return .refused(.userSwitched)
+            case .target where span.targetFrontUs == nil: span.targetFrontUs = micros(t0)
+            default: break
+            }
+            let remaining = wait - t0.duration(to: clock.now)
+            guard remaining >= .zero else { break }
+            let timeout = min(limits.pollAXTimeout, max(Self.seconds(remaining), 0.005))
+            switch Reach.reachableNow(
+                pid: pair.target.pid, bundleID: request.bundleID, launchDate: pair.target.launchDate,
+                workspace: workspace, ax: ax, axTimeout: timeout)
+            {
+            case .reachable:
+                span.reachUs = micros(t0)
+                return .ok
+            case .gone: return .failed(.targetQuit)
+            case .notYet: break
+            }
+        }
+        return .timedOut
+    }
+
+    /// Step 7 for the run: skipped when `abort()` already restored after the activate call returned, and
+    /// when the user moved on.
+    private func restoreAfterReturn(_ pair: Pair, outcome: BringForwardOutcome) -> (
+        result: RestoreResult, micros: Int64
+    ) {
+        if case .refused(.userSwitched) = outcome { return (.userMovedOn, 0) }
+        let claimedByAbort = lock.withLock {
+            defer { flight?.restoredAfterReturn = true }
+            return flight?.restoredAfterReturn ?? false
+        }
+        guard claimedByAbort else {
+            let result = restore(pair)
+            lock.withLock { flight?.restoreResult = result }
+            return result
+        }
+        // `abort()` (on another thread) is restoring: wait for its result, bounded.
+        let start = clock.now
+        while true {
+            if let result = lock.withLock({ flight?.restoreResult }) { return result }
+            guard start.duration(to: clock.now) < limits.returnBudget + limits.settle else {
+                return (.failed, micros(start))
+            }
+            pause(limits.pollInterval)
+        }
+    }
+
+    private func settleAfterReturn(_ pair: Pair) {
+        let already = lock.withLock {
+            defer { flight?.settledAfterReturn = true }
+            return flight?.settledAfterReturn ?? false
+        }
+        if !already { settle(pair) }
+    }
+
+    /// Puts home back unless it's already front, gone, or the user moved on; then waits up to the budget.
+    private func restore(_ pair: Pair) -> (RestoreResult, Int64) {
+        let start = clock.now
+        guard homeAlive(pair) else { return (.homeGone, 0) }
+        switch kind(pair) {
+        case .home: return (.notNeeded, 0)
+        case .other(let pid):
+            lock.withLock { flight?.userChoice = pid }
+            return (.userMovedOn, 0)
+        case .target, .unknown: break
+        }
+        _ = activator.activate(pid: pair.home.pid, from: pair.target.pid)
+        while start.duration(to: clock.now) < limits.returnBudget {
+            pause(limits.pollInterval)
+            switch kind(pair) {
+            case .home: return (.restored, micros(start))
+            case .other(let pid):
+                lock.withLock { flight?.userChoice = pid }
+                return (.userMovedOn, micros(start))
+            default: continue
+            }
+        }
+        return (.failed, micros(start))
+    }
+
+    /// For `settle`: if the target comes to the front (a late landing), re-activate the user's choice (or
+    /// home, if it's still running) once per run.
+    private func settle(_ pair: Pair) {
+        let start = clock.now
+        while start.duration(to: clock.now) < limits.settle {
+            pause(limits.pollInterval)
+            guard kind(pair) == .target else { continue }
+            let choice: Int32?? = lock.withLock {
+                guard flight?.reactivated == false else { return nil }
+                flight?.reactivated = true
+                return .some(flight?.userChoice)
+            }
+            guard let choice else { continue }
+            if let user = choice {
+                _ = activator.activate(pid: user, from: pair.target.pid)
+            } else if homeAlive(pair) {
+                _ = activator.activate(pid: pair.home.pid, from: pair.target.pid)
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func kind(_ pair: Pair) -> FrontKind {
+        FrontKind.classify(activator.frontmost(), home: pair.home.pid, target: pair.target.pid) {
+            activator.facts(pid: $0)
+        }
+    }
+
+    /// Home still the same live app (pid, bundle id and launch date).
+    private func homeAlive(_ pair: Pair) -> Bool {
+        guard let now = activator.facts(pid: pair.home.pid) else { return false }
+        return now.pid == pair.home.pid && !now.terminated && now.bundleID == pair.home.bundleID
+            && now.launchDate == pair.home.launchDate
+    }
+
+    private func finish(_ outcome: BringForwardOutcome, _ span: BringForwardSpan, _ start: C.Instant)
+        -> BringForwardReport
+    {
+        var span = span
+        span.checkUs = micros(start)
+        span.totalUs = span.checkUs
+        return BringForwardReport(outcome: outcome, span: span)
+    }
+
+    private func micros(_ since: C.Instant) -> Int64 {
+        let elapsed = since.duration(to: clock.now)
+        return elapsed.components.seconds * 1_000_000 + elapsed.components.attoseconds / 1_000_000_000_000
+    }
+
+    private static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+}
+
+/// The two apps of one run.
+private struct Pair {
+    var home: ActivationFacts
+    var target: ActivationFacts
+}
+
+/// What `run` and `abort()` share while a run is in flight.
+private struct Flight {
+    var home: ActivationFacts
+    var target: ActivationFacts
+    var activationReturned = false
+    var aborted = false
+    /// Set only by a restore that started after the activate call returned.
+    var restoredAfterReturn = false
+    var restoreResult: (RestoreResult, Int64)?
+    var settledAfterReturn = false
+    /// One settle re-activation per run, shared with `abort()`.
+    var reactivated = false
+    /// The third app the user moved to, if any: re-activated instead of home.
+    var userChoice: Int32?
+}
