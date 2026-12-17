@@ -492,3 +492,4 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Not wired yet:** audio from the client to the brain is still a proposal (see earlier).
 - **Watch:** `tests/e2e/test_spawn_stub.py::test_token_only_on_the_pipe_and_nothing_else_inherited` flaked once under load.
 - **F094 parked** (built, branch f094 @ 3f86a36). Security review: CLEAR with one MEDIUM (onStatus under commitLock), which must be fixed before merge. The LOWs are listed in the F094 notes and the backlog.
+- **Human batch A addition (from the F052 contract):** a short activation probe, `hc-bring-check --live` against FixtureApp. It checks whether the background client can bring an app forward under macOS 26 cooperative activation. It visibly takes focus, so it needs a human present. If every attempt is denied, F052 stays open and ADR 0024 is amended (escalation).
