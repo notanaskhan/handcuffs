@@ -339,7 +339,7 @@
    "description": "Planner turn loop: observe -> plan -> act/verify until done / fail / ask; max steps per task (default 30); final summary done / partly / could not, with what changed per app",
    "depends_on": ["F067"],
    "test_steps": ["Scripted 3-turn task ends with done summary listing changes", "Planner never says done -> stops at 30 steps with 'partly done'", "ask -> question shown to user, answer appended as user text (not untrusted)", "say lines shown but not executed"],
-   "passes": false, "evidence": "", "notes": "From F043: act on TurnOutcome.declined and drop that agent's queued confirmations from the same turn. From F043 security review: while a confirm_must is pending, no agent's input may be dispatched (prevents self-answering the prompt)."},
+   "passes": false, "evidence": "", "notes": "From F043: act on TurnOutcome.declined and drop that agent's queued confirmations from the same turn. From F043 security review: while a confirm_must is pending, no agent's input may be dispatched (prevents self-answering the prompt). From F030 evaluation: focus is unknown after any app-touching action in a turn (fail closed), so 'tap a field, then type' in one turn is denied — the loop must re-observe between a focus-changing step and typing. Also read per-app language when available (ui_language is the Mac's)."},
   {"id": "F069", "phase": 2, "priority": 1, "category": "overlay",
    "description": "Minimal character cursor overlay: borderless, click-through, non-activating window that moves the agent's cursor to the target element frame just before each act",
    "depends_on": ["F049"],
