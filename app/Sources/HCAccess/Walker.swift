@@ -44,9 +44,9 @@ struct SiblingContext {
 }
 
 /// The raw role and subrole reads of one node (nil subrole: the read threw), handed to `SecureGuard`.
-/// A role or subrole string at or past the backend's cut (`2 * WalkNormalize.roleCap` UTF-16 units) may
-/// have been cut, hiding a secure role behind padding, so it counts as unverifiable: secure, fail closed
-/// (F023 security review).
+/// A role or subrole string longer than `WalkNormalize.roleCap` scalars or UTF-16 units is not a real role
+/// and may have been cut, hiding a secure role behind padding, so it counts as unverifiable: secure, fail
+/// closed (F023 security review and re-check).
 struct RoleProbe {
     let role: AXAttrValue
     let subrole: AXAttrValue?
