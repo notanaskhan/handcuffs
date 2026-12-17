@@ -32,8 +32,39 @@ enum CaptureScan {
     /// HCCapture never logs or writes files (S-14).
     static let logging = ["print(", "fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager"]
 
+    /// Runtime-name side doors (security review LOW 2): banned in all of app/Sources. No Sources file used
+    /// any of them when this rule was added, so there are no allowances.
+    static let runtimeNames = [
+        "NSClassFromString", "NSSelectorFromString", "CFBundleGetFunctionPointerForName", "objc_getClass",
+        "objc_msgSend", "Process(", "posix_spawn",
+        // Evaluator note: loading code by path at run time (dlopen is already in `banned`).
+        "Bundle(path:", ".load()", "CFBundleLoadExecutable",
+    ]
+    /// Backend methods (security review LOW 3): production code reaches the backend only through
+    /// `CaptureService.capture`. HCCapture itself, its test support and the manual tool are exempt.
+    static let backendCalls = [
+        ".windows()", ".windowsAbove(", ".pointPixelScale(", ".capture(windowID:", ".screenRecordingGranted(",
+    ]
+
     static func isCaptureCode(_ path: String) -> Bool {
         path.hasPrefix("HCCapture/") || path.hasPrefix("hc-capture-check/")
+    }
+
+    static func mayUseBackend(_ path: String) -> Bool {
+        isCaptureCode(path) || path.hasPrefix("HCCaptureTestSupport/")
+    }
+
+    /// `token` not preceded by an identifier character when it starts with one (so `startProcess(` and
+    /// `NSProcess(` don't hit). Tokens starting with `.` match anywhere.
+    static func names(_ code: String, _ token: String) -> Bool {
+        let escaped = NSRegularExpression.escapedPattern(for: token)
+        guard token.first.map({ $0.isLetter || $0 == "_" }) ?? false else { return code.contains(token) }
+        return code.contains(try! Regex("(^|[^A-Za-z0-9_])" + escaped))
+    }
+
+    /// A type that conforms to, or extends, `CaptureBackend` (on squeezed code).
+    static func conformsToBackend(_ code: String) -> Bool {
+        code.contains(try! Regex(#"[:,](HCCapture\.)?CaptureBackend(?![A-Za-z0-9_])"#))
     }
 
     /// Hits in app/Sources (paths relative to app/Sources).
@@ -48,6 +79,11 @@ enum CaptureScan {
             hit(banned)
             if isCaptureCode(file.path) { hit(titles) }
             if file.path.hasPrefix("HCCapture/") { hit(logging) }
+            for token in runtimeNames where names(code, token) { hits.append("\(file.path): \(token)") }
+            if !mayUseBackend(file.path) {
+                hit(backendCalls)
+                if conformsToBackend(code) { hits.append("\(file.path): CaptureBackend conformance") }
+            }
             if code.contains(realName), ![realPath, toolMain, wiringPath].contains(file.path) {
                 hits.append("\(file.path): \(realName)")
             }

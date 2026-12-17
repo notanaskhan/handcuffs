@@ -67,8 +67,7 @@ func coverage(_ backend: RealCaptureBackend, _ frame: CapturedFrame) async -> Do
 
 func write(_ data: Data, to path: String) {
     guard OutPath.isAllowed(path) else { fail("out must be a new relative path", 2) }
-    let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-    guard fd >= 0 else { fail("out must be a new relative path", 6) }
+    guard let fd = OutPath.create(path) else { fail("out must be a new relative path", 6) }
     defer { close(fd) }
     let written = data.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, data.count) }
     guard written == data.count else { fail("could not write the output file", 6) }

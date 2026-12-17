@@ -36,7 +36,10 @@ public final class RealCaptureBackend: CaptureBackend, @unchecked Sendable {
         CGPreflightScreenCaptureAccess()
     }
 
+    /// Preflights itself (security review LOW 3): listing is what can raise the TCC prompt, so it never
+    /// runs without the permission, even if a caller skipped `screenRecordingGranted()`.
     public func windows() async throws(CaptureBackendError) -> [CaptureWindow] {
+        guard CGPreflightScreenCaptureAccess() else { throw .permissionDenied }
         let content: SCShareableContent
         do {
             content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
@@ -88,6 +91,7 @@ public final class RealCaptureBackend: CaptureBackend, @unchecked Sendable {
     /// Frames (points, top-left origin) of the on-screen windows above `windowID`, for the manual
     /// occlusion check. Frames only: no ids, owners or titles.
     public func windowsAbove(windowID: UInt32) async throws(CaptureBackendError) -> [CaptureRect] {
+        guard CGPreflightScreenCaptureAccess() else { throw .permissionDenied }
         guard let window = lock.withLock({ listed[windowID] }) else { throw .windowGone }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(
