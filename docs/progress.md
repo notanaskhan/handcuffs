@@ -243,3 +243,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Single observe-request producer: `act.observe.build_observe`, guarded by a test.
 - **Known gaps:** generic buttons ("Continue", "OK") with no price shown, and spelling-suggestion menu items. Small test follow-ups are in the F040 notes.
 - **Process:** an evaluator mutated a builder's live worktree. Rule now: reviewers mutate only in isolated detached copies (memory saved).
+
+## 2026-12-17 — F031 closed
+- **F031 HCStop:** the kill switch's detection side. It uses a listen-only session key tap, so Esc still reaches apps and the tap can never post or swallow events (scanned). Double-Esc within 1.0 s (inclusive, auto-repeat ignored) sets the stop latch synchronously. `onStop` runs on its own queue. `checkAct()` returns `.stopped`. A dead or disabled tap is reported, never silently healthy, and loss never clears the latch.
+- **Known limit:** Secure Event Input blinds the tap. Menu-bar Stop and Ctrl-C are the backstops; F035 will check `IsSecureEventInputEnabled()`.
+- **Wiring left to F029/F035/F049:** sending `stop`, Live arming from health, and checking `checkAct()` before every act (notes recorded).
+- **Tests:** HCStopTests run serialized (semaphore-blocking tests could starve the shared Swift Testing pool under load). `test_lines` linear check now interleaves runs.
