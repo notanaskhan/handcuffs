@@ -50,7 +50,7 @@ extension HCStopTests {
         #expect(failure.contains("markFailed()"))
         #expect(failure.contains("ready.signal()"))
         let success = try Self.section(thread, from: "CFRunLoopAddSource(", to: "CFRunLoopRun()")
-        #expect(success.contains("markRunning()"))
+        #expect(success.contains("markRunning("))
         #expect(success.contains("ready.signal()"))
         #expect(try Self.section(thread, from: "CFRunLoopRun()", to: "}").contains("markExited()"))
         // After the wait: a failed thread invalidates the port and throws before any handle exists.

@@ -23,6 +23,8 @@ private final class TapBox: @unchecked Sendable {
     private let lock = NSLock()
     private var port: CFMachPort?
     private var runLoop: CFRunLoop?
+    /// True from the moment the source is on the run loop until `CFRunLoopRun()` returns.
+    private var running = false
 
     init(handler: @escaping @Sendable (TapEvent) -> Void) {
         self.handler = handler
@@ -30,7 +32,27 @@ private final class TapBox: @unchecked Sendable {
 
     func set(port: CFMachPort) { lock.withLock { self.port = port } }
 
-    func set(runLoop: CFRunLoop) { lock.withLock { self.runLoop = runLoop } }
+    /// Called on the tap thread once its source is on the run loop, before `ready` is signalled.
+    func markRunning(_ runLoop: CFRunLoop) {
+        lock.withLock {
+            self.runLoop = runLoop
+            running = true
+        }
+    }
+
+    /// Called on the tap thread when it could not attach the tap, before `ready` is signalled.
+    func markFailed() { lock.withLock { running = false } }
+
+    /// Called on the tap thread after `CFRunLoopRun()` returns, for whatever reason.
+    func markExited() {
+        lock.withLock {
+            running = false
+            runLoop = nil
+        }
+    }
+
+    /// Whether the run-loop thread is alive and serving the tap.
+    var isRunning: Bool { lock.withLock { running && runLoop != nil } }
 
     var machPort: CFMachPort? { lock.withLock { port } }
 
@@ -100,20 +122,27 @@ public final class RealTapBackend: TapBackend, @unchecked Sendable {
             guard let port = box.machPort,
                 let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
             else {
+                box.markFailed()
                 ready.signal()
                 return
             }
             let runLoop: CFRunLoop = CFRunLoopGetCurrent()
-            box.set(runLoop: runLoop)
             CFRunLoopAddSource(runLoop, source, .commonModes)
             CGEvent.tapEnable(tap: port, enable: true)
+            box.markRunning(runLoop)
             ready.signal()
             CFRunLoopRun()
+            box.markExited()
         }
         thread.name = "handcuffs.stop.tap"
         thread.qualityOfService = .userInteractive
         thread.start()
         ready.wait()
+        // Fail closed: a tap whose thread could not attach it would look enabled but see nothing.
+        guard box.isRunning else {
+            CFMachPortInvalidate(port)
+            throw StopError.tapUnavailable
+        }
         return lock.withLock {
             let handle = TapHandle(id: nextID)
             nextID += 1
@@ -128,7 +157,8 @@ public final class RealTapBackend: TapBackend, @unchecked Sendable {
     }
 
     public func isEnabled(_ handle: TapHandle) -> Bool {
-        guard let port = box(handle)?.machPort else { return false }
+        // A port can report enabled after its run-loop thread has gone; that tap sees nothing.
+        guard let box = box(handle), box.isRunning, let port = box.machPort else { return false }
         return CGEvent.tapIsEnabled(tap: port)
     }
 
