@@ -1,17 +1,44 @@
 """Provider interface: stream a model's text for one planner turn (plan.md 2.1)."""
 
 import math
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterable
 from dataclasses import dataclass
 from typing import Protocol, TypeIs
 
 from hc.core.ids import AgentId, TurnId
+from hc.core.redact import scrub
 from hc.core.refs import AppRef, require
 from hc.telemetry.timing import PROVIDERS, check_model
 
 
+def _clean(arg: object) -> str:
+    """One scrubbed string per argument; a non-string argument is scrubbed as its repr."""
+    if isinstance(arg, str):
+        return scrub(arg)
+    try:
+        return scrub(repr(arg))
+    except Exception:
+        return "[unprintable]"
+
+
 class ProviderError(Exception):
-    """A provider failed. The message is always scrubbed (no keys, URLs with credentials, or control text)."""
+    """A provider failed. The message is always scrubbed (no keys, URLs with credentials, or control text):
+    the args are scrubbed when the error is made or reassigned, and `str`/`repr` scrub again on the way
+    out (F087). Scrubbing is idempotent, so the fixed messages of the adapters come out byte for byte."""
+
+    def __init__(self, *args: object) -> None:
+        super().__init__(*(_clean(arg) for arg in args))
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name == "args":
+            value = tuple(_clean(arg) for arg in (value if isinstance(value, Iterable) else (value,)))
+        super().__setattr__(name, value)
+
+    def __str__(self) -> str:
+        return scrub(super().__str__())
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({str(self)!r})"
 
 
 class ProviderTimeout(ProviderError):
@@ -60,6 +87,13 @@ class ProviderRequest:
         if self.max_output_tokens < 1:
             raise ValueError("max_output_tokens must be >= 1")
         check_images(self.images)
+
+    def __repr__(self) -> str:
+        """Sizes and counts only: the system text, prompt and images can hold screen text or secrets."""
+        return (f"ProviderRequest(agent={self.agent!r}, turn={self.turn!r}, app={self.app.bundle_id!r}, "
+                f"model={self.model!r}, max_output_tokens={self.max_output_tokens}, "
+                f"system={len(self.system)} chars, prompt={len(self.prompt)} chars, "
+                f"images={len(self.images)})")  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

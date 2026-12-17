@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter, AdapterEnv, assert_clean
+from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter, AdapterEnv, assert_clean, echo_body, logged
 from unit.providers.compat_helpers import SSE_TYPE, Body, Server, collect, failure, request, stream_server
 
 pytestmark = pytest.mark.parametrize("adapter", ADAPTERS, ids=IDS)
@@ -31,11 +31,14 @@ def test_non_200_never_echoes_the_body(
     tmp_path: Path, monkeypatch: Any, adapter: Adapter, status: int
 ) -> None:
     env = AdapterEnv(tmp_path, monkeypatch, adapter)
-    body = json.dumps({"error": {"message": f"Invalid key {adapter.key}", "type": "weird_type",
-                                 "code": "bad"}}).encode()  # fmt: skip
+    body = echo_body(adapter.key)
     for err in errors(env, stream_server(Body([body]), status=status, ctype="application/json")):
         assert str(err) == f"HTTP {status}"
         assert_clean(err, adapter.key, "Invalid", "weird_type")
+        log = logged(err, body.decode())  # F087: even a caller that logs the raw body leaks no key
+        assert f"HTTP {status}" in log and "Traceback" in log
+        for secret in (adapter.key, "FAKE0000", "notarealkey"):
+            assert secret not in log, secret
 
 
 def test_error_body_read_at_most_4_kib(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:

@@ -29,7 +29,7 @@ allowlisted error type.
 import json
 import re
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -53,7 +53,7 @@ _VERSION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 @dataclass(frozen=True, slots=True)
 class AnthropicConfig:
     base_url: str
-    key_env: str
+    key_env: str = field(repr=False)  # F087: no key env name in a repr
     anthropic_version: str = DEFAULT_VERSION
     connect_s: float = 5
     read_s: float = 30
@@ -107,6 +107,9 @@ class AnthropicProvider:
         self._core = HTTPStream(http.endpoint(url, "v1/messages"), clock=clock, client=client,
                                 new_client=self._new_client, total_s=config.total_s,
                                 describe=describe_error_body, end_events=END_EVENTS)  # fmt: skip
+
+    def __repr__(self) -> str:
+        return f"AnthropicProvider(name={self.name!r})"  # no URL, header, key or key env (F087)
 
     def _new_client(self) -> httpx.AsyncClient:
         return new_client(self._config.connect_s, self._config.read_s)  # looked up at call time

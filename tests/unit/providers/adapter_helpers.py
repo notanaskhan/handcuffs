@@ -7,6 +7,7 @@ httpx MockTransport only: no sockets.
 
 import datetime
 import json
+import logging
 import traceback
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from typing import Any
 
 import httpx
 
+from hc.core import redact
 from hc.core.clock import FakeClock
 from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
 from hc.providers.base import Chunk, ProviderError, ProviderRequest
@@ -35,10 +37,33 @@ def assert_clean(err: BaseException, *secrets: str) -> None:
     assert isinstance(err, ProviderError)
     assert err.__cause__ is None and err.__context__ is None
     with_locals = traceback.TracebackException.from_exception(err, capture_locals=True)
-    texts = [str(err), repr(err), "".join(traceback.format_exception(err)), "".join(with_locals.format())]
+    texts = [str(err), repr(err), repr(err.args), "".join(traceback.format_exception(err)),
+             "".join(with_locals.format())]  # fmt: skip
     for text in texts:
         for secret in (ANTHROPIC_KEY, GEMINI_KEY, compat.FAKE_KEY, "sk-", "notarealkey", *secrets):
             assert secret not in text, secret
+
+
+def echo_body(key: str) -> bytes:
+    """An error body that echoes the key three ways: in the message, an Authorization header, ?key=."""
+    message = f"Invalid key {key}; you sent Authorization: Bearer {key} to /v1/x?alt=sse&key={key}"
+    return json.dumps({"error": {"message": message, "type": "weird_type", "code": "bad"}}).encode()
+
+
+def logged(err: BaseException, *extra: object) -> str:
+    """What the `hc` log holds after a caller logs the error (with traceback) and `extra` raw text, through
+    a handler carrying the production scrub filter (F087)."""
+    lines: list[str] = []
+    handler = redact.install(logging.Handler(logging.DEBUG))
+    handler.setFormatter(logging.Formatter("%(name)s %(message)s"))
+    handler.emit = lambda record: lines.append(handler.format(record))  # type: ignore[method-assign]
+    logger = logging.getLogger("hc")
+    logger.addHandler(handler)
+    try:
+        logging.getLogger("hc.providers").error("turn failed: %s %r %s", err, err, extra, exc_info=err)
+    finally:
+        logger.removeHandler(handler)
+    return "\n".join(lines)
 
 
 def anthropic_event(obj: dict[str, Any], name: str | None = None) -> bytes:
