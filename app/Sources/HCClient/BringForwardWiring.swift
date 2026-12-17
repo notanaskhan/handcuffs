@@ -3,50 +3,58 @@ import HCBridge
 import HCProtocol
 import HCReach
 import HCStop
+import HCTicket
 
-/// F052: builds the client's bring-forward handler on the real backends (ADR 0024).
+/// F052/F053: builds the client's bring-forward handler on the real backends (ADR 0024, ADR 0037).
 ///
-/// **Fail closed until Live arming lands.** `isArmed` is the constant false (F036 replaces it with the armed
-/// state) and `verify` is the constant `.badTicket` (F049 wires `TicketVerifier` when HCClient gains
-/// HCTicket). So today every `bring_forward` is answered `refused not_armed` and nothing is activated.
+/// The ladder's gates are the process's own: Live (`LiveArming`), the accepted arm id (`ArmTag`, shared with the
+/// act path), the ticket verifier on the session key, the bring-forward's own replay window, the one focus
+/// lease and hold slot, the sleep gap and Secure Event Input. Built only by `ClientApp`.
 ///
-/// **Stop and exit.** `ClientApp` calls `abort()` in SessionGuard's after-release step, on the guard queue,
-/// so a stop, peer loss, error or signal exit puts the user back before the process goes. That restore
-/// (≤ 200 ms) plus settle (≤ 100 ms) and one 50 ms frontmost read can delay `leave()`'s exit by up to about
-/// 350 ms when a bring-forward is in flight; with nothing in flight `abort()` returns at once.
+/// **Stop, disarm and exit.** `ClientApp` calls `abort()` in SessionGuard's after-release step (stop, peer loss,
+/// error, signal) and its after-disarm step, on the guard queue: a bring step in flight is stopped and restored
+/// (F052: restore ≤ 200 ms, settle ≤ 100 ms, front reads; about 1.1 s worst case per the F052 delta review), or
+/// a hold is restored by the bounded restore step (≤ 650 ms, `ReleaseLimits.cap`). The two are exclusive (a hold
+/// exists only after the bring step ended), so `leave()`'s exit is delayed by at most about 1.1 s; with nothing
+/// in flight or held, `abort()` returns at once.
 enum BringForwardWiring {
+    struct Parts {
+        let workspace: RealWorkspace
+        let latch: StopLatch
+        let arming: LiveArming
+        let armTag: ArmTag
+        let lease: FocusLease
+        let hold: HoldSlot
+        let sleepGap: SleepGap
+        let onSleep: @Sendable () -> Void
+        let privacy: PrivacyMirror
+        let own: OwnApps
+    }
+
     static func live(
-        workspace: RealWorkspace, latch: StopLatch, privacy: PrivacyMirror, own: OwnApps,
-        send: @escaping HCBridge.HCClient.Sender, log: @escaping @Sendable (String) -> Void
+        _ parts: Parts, send: @escaping HCBridge.HCClient.Sender, log: @escaping @Sendable (String) -> Void
     ) -> BringForwardService {
         let clock = ContinuousClock()
+        let latch = parts.latch
+        let own = parts.own
         let engine = BringForward(
-            workspace: workspace, ax: RealAXCounter(), activator: RealActivator(), clock: clock,
+            workspace: parts.workspace, ax: RealAXCounter(), activator: RealActivator(), clock: clock,
             pause: { step in clock.sleepSync(step) }, isStopped: { latch.isStopped },
-            isOwn: { pid, bundleID in own.contains(pid: pid, bundleID: bundleID ?? "") })
-        return make(
-            runner: engine, isStopped: { latch.isStopped }, privacy: privacy, own: own,
+            isOwn: { pid, bundleID in own.contains(pid: pid, bundleID: bundleID ?? "") },
+            secureInput: { RealSecureInput.isOn() })
+        let verifier = TicketVerifier(keySource: { HCBridge.HCClient.ticketKey() })
+        let sleepGap = parts.sleepGap
+        let gates = BringForwardGates(
+            latch: latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
+            lease: parts.lease, hold: parts.hold, verify: { verifier.verify($0) },
+            nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, slept: { sleepGap.slept() },
+            onSleep: parts.onSleep, secureInput: { RealSecureInput.isOn() })
+        return BringForwardService(
+            runner: engine, gates: gates, privacy: parts.privacy, own: own,
             send: { message in
                 if !send(message) { log("handcuffs client: the bring-forward reply could not be sent") }
             })
     }
-
-    /// The service around any engine, with the fail-closed gates. Tests pass a scripted runner.
-    static func make(
-        runner: any BringForwardRunner, isStopped: @escaping @Sendable () -> Bool, privacy: PrivacyMirror,
-        own: OwnApps, send: @escaping @Sendable (HCMessage) -> Void
-    ) -> BringForwardService {
-        BringForwardService(
-            runner: runner, isStopped: isStopped, isArmed: isArmed, verify: verify, privacy: privacy,
-            own: own,
-            send: send)
-    }
-
-    /// Until F036: never armed.
-    @Sendable static func isArmed() -> Bool { false }
-
-    /// Until F049: no ticket verifies.
-    @Sendable static func verify(_ message: HCMessage) -> RefusalReason? { .badTicket }
 }
 
 extension ContinuousClock {

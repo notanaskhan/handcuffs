@@ -108,7 +108,12 @@ public final class RealTapBackend: TapBackend, @unchecked Sendable {
     {
         guard options.listenOnly else { throw StopError.tapUnavailable }
         let box = TapBox(handler: handler)
-        let mask = CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
+        // F053: mouse-downs too (takeover during a held bring-forward). The same listen-only session tap: Apple's
+        // tapCreate docs gate only key up/down events on access, so mouse events need no new grant (ADR 0037).
+        let mask =
+            CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
+            | CGEventMask(1) << CGEventMask(CGEventType.leftMouseDown.rawValue)
+            | CGEventMask(1) << CGEventMask(CGEventType.rightMouseDown.rawValue)
         guard
             let port = CGEvent.tapCreate(
                 tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,

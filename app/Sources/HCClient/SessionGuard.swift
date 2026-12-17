@@ -51,6 +51,9 @@ public final class SessionGuard: @unchecked Sendable {
     private var close: (@Sendable () -> Void)?
     /// F065: runs after the held keys are released, on the guard queue (the AX flag release).
     private var afterRelease: (@Sendable (StopReason) -> Void)?
+    /// F053: runs after `disarmed()`'s release, on the guard queue (a held bring-forward is restored). With
+    /// `afterRelease`, every end of Live reaches the hold: stops of every kind, peer loss, exit, and disarm.
+    private var afterDisarm: (@Sendable () -> Void)?
     /// Set (under `lock`) by whichever path schedules the one release: `stop` when its own trigger wins,
     /// or `latched` for a latch StopController set (F035).
     private var releaseScheduled = false
@@ -85,6 +88,11 @@ public final class SessionGuard: @unchecked Sendable {
     /// ledger's release and retry, before the close and the exit. Held keys first, AX flags second.
     public func attach(afterRelease: @escaping @Sendable (StopReason) -> Void) {
         lock.withLock { self.afterRelease = afterRelease }
+    }
+
+    /// F053: a step after every `disarmed()` release, on the guard queue (skipped once `leave` has exited).
+    public func attach(afterDisarm: @escaping @Sendable () -> Void) {
+        lock.withLock { self.afterDisarm = afterDisarm }
     }
 
     public func stop(_ reason: StopReason) {
@@ -169,6 +177,7 @@ public final class SessionGuard: @unchecked Sendable {
                 self.log(StopRelease.failureLine(count: report.failed.count))
                 self.retryLater()
             }
+            self.lock.withLock { self.afterDisarm }?()
         }
     }
 

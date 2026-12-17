@@ -7,6 +7,8 @@ import Foundation
 ///   counts toward a stop, as does a synthetic Esc (both on the safe side).
 /// - `tapDisabledByTimeout` / `tapDisabledByUserInput` become `.disabled`, never a key, so they go to
 ///   re-enable and never to the detector.
+/// - F053: every key-down also carries its source pid; left and right mouse-downs become `.mouseDown` (the
+///   takeover signal during a held bring-forward, never a stop).
 /// - Every other type is ignored.
 ///
 /// https://developer.apple.com/documentation/coregraphics/cgeventfield/keyboardeventkeycode
@@ -23,7 +25,10 @@ public enum KeyEventDecoder {
         case .keyDown:
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
             let autorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            return .keyDown(KeyDown(keycode: keycode, autorepeat: autorepeat))
+            let source = event.getIntegerValueField(.eventSourceUnixProcessID)
+            return .keyDown(KeyDown(keycode: keycode, autorepeat: autorepeat, sourcePID: source))
+        case .leftMouseDown, .rightMouseDown:
+            return .mouseDown(sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
         default:
             return nil
         }

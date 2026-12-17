@@ -26,7 +26,13 @@ public final class StopController: @unchecked Sendable {
     private let onStop: @Sendable (StopReason) -> Void
     private let onTapLost: @Sendable () -> Void
 
+    /// F053: this process's pid; events it posted itself never count as user input.
+    private let ownPID: Int64
+
     private let lock = NSLock()
+    /// F053: called on the tap thread for every user key down (not auto-repeat) and mouse down whose source
+    /// isn't this process. It must not block (the client's `HoldSlot.noteTakeover` takes one Mutex).
+    private var userInput: (@Sendable () -> Void)?
     private var detector: DoubleEscDetector
     private var handle: TapHandle?
     private var lostReported = false
@@ -36,8 +42,10 @@ public final class StopController: @unchecked Sendable {
         backend: TapBackend, latch: StopLatch = StopLatch(),
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         timer: HealthTimer = DispatchHealthTimer(), healthInterval: TimeInterval = 1.0,
-        onStop: @escaping @Sendable (StopReason) -> Void, onTapLost: @escaping @Sendable () -> Void
+        onStop: @escaping @Sendable (StopReason) -> Void, onTapLost: @escaping @Sendable () -> Void,
+        ownPID: Int64 = Int64(getpid())
     ) {
+        self.ownPID = ownPID
         self.backend = backend
         self.latch = latch
         self.timer = timer
@@ -122,12 +130,21 @@ public final class StopController: @unchecked Sendable {
         if let current { backend.invalidate(current) }
     }
 
+    /// F053: the takeover hook (set once by the client, before or after `start()`).
+    public var onUserInput: (@Sendable () -> Void)? {
+        get { lock.withLock { userInput } }
+        set { lock.withLock { userInput = newValue } }
+    }
+
     /// Runs on the tap thread: decide, set the latch, hand off. Never blocks.
     private func handle(_ event: TapEvent) {
         switch event {
         case .keyDown(let key):
             let fired = lock.withLock { handle != nil && detector.observe(key) }
+            if !key.autorepeat && key.sourcePID != ownPID { lock.withLock { userInput }?() }
             if fired { triggerStop(reason: .doubleEsc) }
+        case .mouseDown(let source):
+            if source != ownPID { lock.withLock { userInput }?() }
         case .disabled:
             guard let current = lock.withLock({ handle }) else { return }
             backend.enable(current)

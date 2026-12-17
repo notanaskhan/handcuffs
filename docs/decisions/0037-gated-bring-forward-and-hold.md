@@ -98,3 +98,29 @@ already made; the rest is the design that implements it.
   - `returnBudget` 200 ms;
   - `settle` 100 ms;
   - one in-flight read past the 500 ms start deadline.
+
+## Takeover sources (F053 build, checked 2026-12-18)
+- **The hook.** `StopController.onUserInput` runs on the existing listen-only session tap (`RealTapBackend`,
+  `.cgSessionEventTap`, `.listenOnly`).
+  - It fires for every non-auto-repeat key down and every left or right mouse down whose
+    `eventSourceUnixProcessID` is not the client's own pid.
+  - The client points it at `HoldSlot.noteTakeover()`, which marks the hold only while one exists.
+- **`eventSourceUnixProcessID`.** Apple's page says "Key to access a field that contains the event source Unix
+  process ID" (macOS, Mac Catalyst).
+  https://developer.apple.com/documentation/coregraphics/cgeventfield/eventsourceunixprocessid
+  - The page doesn't say what a `postToPid` event carries. The client ignores an event only when the field
+    equals its own pid; anything else counts as the user (the safe side: the turn ends).
+  - Batch B step B6 checks that an act's own `keys` step doesn't trip it.
+- **Mouse in the same tap: no new permission, per the docs.**
+  - `CGEvent.tapCreate` says event taps "receive key up and key down events if one of the following
+    conditions is true": the process runs as root, or "access for assistive devices is enabled". Mouse events
+    aren't named as gated.
+    https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)
+  - `CGPreflightListenEventAccess()` has no discussion text on its page.
+    https://developer.apple.com/documentation/coregraphics/cgpreflightlisteneventaccess()
+  - The tap already holds the listen access the key-down mask needs, so adding `leftMouseDown` and
+    `rightMouseDown` to the same mask asks for nothing new.
+  - Batch B confirms no new TCC prompt on the first Live run after this change. If one appears, the mask goes
+    back to keyboard only and the disclosure drops "or mouse".
+- **Residual.** Under Secure Event Input the tap sees no keys (TN2150), so a takeover typed into a password field
+  goes unseen. The restore step refuses to activate under Secure Event Input anyway (`secure_input`).
