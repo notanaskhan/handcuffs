@@ -251,4 +251,5 @@ def check(action: Action, resolver: Any) -> tuple[str, ...]:
 
 
 __all__ = ["CONSENT_CUES", "CONTEXT_WORDS", "GRANT_RULE", "GRANT_WORDS", "NEGATIONS", "RUN_ON_SUFFIXES",
-           "UNREADABLE_MAX_TOKENS", "UNREADABLE_ROLES", "UNSAFE_VERBS", "check", "field_hit", "has_cue"]  # fmt: skip
+           "UNREADABLE_MAX_TOKENS", "UNREADABLE_ROLES", "UNSAFE_VERBS", "check", "field_hit",
+           "has_cue"]  # fmt: skip
