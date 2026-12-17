@@ -21,6 +21,7 @@ CLIENT_ENV_KEEP = ("HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")  # never keys
 _APP_BUILD = Path(__file__).resolve().parents[3] / "app" / ".build"
 CLIENT_CANDIDATES = (_APP_BUILD / "debug" / "hc-client", _APP_BUILD / "release" / "hc-client")
 DEFAULT_RUN_DIR = Path.home() / "Library/Application Support/handcuffs/run"
+APP_STOP_ENV = "HC_APP_STOP_FD"  # F101: the menu-bar app's stop line, passed through to the client only
 REAP_S = 1.0
 CLOSE_GRACE_S = 1.0  # a connected client leaves on the brain's EOF (F033) well within this
 POLL_S = 0.01
@@ -46,12 +47,14 @@ def client_path(env: Mapping[str, str], candidates: tuple[Path, ...] = CLIENT_CA
 
 def client_env(
     token_fd: int, socket: Path, base: Mapping[str, str], private_app: str | None = None,
-    release_replay: bool = True,
+    release_replay: bool = True, app_stop_fd: int | None = None,
 ) -> dict[str, str]:  # fmt: skip
     """The child's whole environment: a few home/locale keys, the token fd number and the socket path, plus
     Private mode's one app (F042) when the run is private, and HC_NO_RELEASE_REPLAY=1 for
     `--no-release-replay` (F033, ADR 0011). HC_PRIVATE_APP and HC_NO_RELEASE_REPLAY are only ever written
-    here, from the session, never copied from (or read out of) the parent's environment."""
+    here, from the session, never copied from (or read out of) the parent's environment.
+    F101 (ADR 0032): in an app tree, HC_APP_STOP_FD names the menu-bar app's stop line, written here only
+    from the fd `hc session` validated (never copied from `base`); `spawn_client` passes that fd on."""
     env = {key: base[key] for key in CLIENT_ENV_KEEP if key in base}
     env["HC_SESSION_TOKEN_FD"] = str(token_fd)
     env["HC_SOCKET"] = str(socket)
@@ -59,7 +62,18 @@ def client_env(
         env["HC_PRIVATE_APP"] = private_app
     if not release_replay:
         env["HC_NO_RELEASE_REPLAY"] = "1"
+    if app_stop_fd is not None:
+        if app_stop_fd < 3 or app_stop_fd == token_fd:
+            raise ValueError("the app stop line must be a separate fd >= 3")
+        env[APP_STOP_ENV] = str(app_stop_fd)
     return env
+
+
+def inherited_fds(env: Mapping[str, str], token_fd: int) -> tuple[int, ...]:
+    """The fds the client inherits: the token's read end, plus the app's stop line in an app tree (F101).
+    Only `client_env` writes APP_STOP_ENV, so this reads back what the session validated."""
+    stop = env.get(APP_STOP_ENV)
+    return (token_fd,) if stop is None else (token_fd, int(stop))
 
 
 def spawn_client(
@@ -67,13 +81,13 @@ def spawn_client(
 ) -> Child:
     if not path.is_absolute():
         raise ValueError("the client path must be absolute")
-    return subprocess.Popen([str(path)], env=env, pass_fds=(token_fd,), close_fds=True, shell=False,
-                            stdin=subprocess.DEVNULL, stdout=stdout)  # fmt: skip
+    return subprocess.Popen([str(path)], env=env, pass_fds=inherited_fds(env, token_fd), close_fds=True,
+                            shell=False, stdin=subprocess.DEVNULL, stdout=stdout)  # fmt: skip
 
 
 def start_client(
     path: Path, token: str, socket: Path, spawn: Spawner, base_env: Mapping[str, str],
-    private_app: str | None = None, release_replay: bool = True,
+    private_app: str | None = None, release_replay: bool = True, app_stop_fd: int | None = None,
 ) -> Child:  # fmt: skip
     """Writes the token + newline into a fresh pipe and closes the write end, then spawns with only the
     read end inherited (named by HC_SESSION_TOKEN_FD, always >= 3) and closes the parent's copy of it."""
@@ -89,7 +103,8 @@ def start_client(
             written += os.write(write_fd, data[written:])
         os.close(write_fd)
         write_fd = -1
-        return spawn(path, client_env(read_fd, socket, base_env, private_app, release_replay), read_fd)
+        env = client_env(read_fd, socket, base_env, private_app, release_replay, app_stop_fd)
+        return spawn(path, env, read_fd)
     finally:
         if write_fd >= 0:
             os.close(write_fd)

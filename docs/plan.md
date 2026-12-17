@@ -67,7 +67,8 @@ spikes/              throwaway (never imported)
 | `audio` | STT job routing, endpointing policy | core, providers, wire |
 | `session` | orchestration: turn loop, streaming dispatch, stop, confirmations | everything above |
 | `server` | Unix-socket transport to client; later loopback MCP with bearer token | core, wire, session |
-| `cli` | entry point, flags, Rehearsal/Live arming prompt | session, server, agents |
+| `app` | the menu-bar app ↔ brain channel codec (F101, ADR 0032; `protocol/app/`) | core |
+| `cli` | entry point, flags, Rehearsal/Live arming prompt, `hc session` for the menu-bar app (F101) | session, server, agents, app |
 | `entry` | the `hc` console script: stdlib-only until it calls `cli.main`, so a Ctrl-C while importing exits 130 (batch A) | cli |
 
 Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
