@@ -29,6 +29,18 @@ enum FlagScan {
         files.filter { SwiftSource.code($0.text, keepStrings: keepStrings).contains(token) }.map(\.path)
     }
 
+    /// The contents of every run of plain string literals joined by `+` (`"a" + "b" +\n "c"` → `abc`), in
+    /// code with comments stripped.
+    static func joinedLiterals(_ text: String) -> [String] {
+        let code = SwiftSource.code(text, keepStrings: true)
+        let run = try! Regex(#""[^"\n]*"(\s*\+\s*"[^"\n]*")+"#)
+        return code.matches(of: run).map { match in
+            code[match.range].matches(of: try! Regex(#""([^"\n]*)""#)).map { piece in
+                String(code[piece.range].dropFirst().dropLast())
+            }.joined()
+        }
+    }
+
     /// Every rule over the Sources tree; empty when clean.
     static func violations(_ files: [SourceFile]) -> [String] {
         var found: [String] = []
@@ -64,6 +76,11 @@ enum FlagScan {
         for file in files
         where file.path != realPath && SwiftSource.code(file.text, keepStrings: true).contains(split) {
             found.append("split attribute name in \(file.path)")
+        }
+        // Evaluator: adjacent literals joined by `+` (across line breaks) are concatenated and checked whole.
+        for file in files
+        where file.path != realPath && joinedLiterals(file.text).contains { $0.contains(attribute) } {
+            found.append("assembled attribute name in \(file.path)")
         }
         let detect = files.filter { $0.path == "HCClient/ElectronDetect.swift" }
         for token in detectBanned where !hits(token, detect).isEmpty { found.append("\(token) in detect") }
