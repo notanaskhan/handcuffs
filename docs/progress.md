@@ -257,3 +257,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - It can only raise an outcome, never lower one. A model deny survives the risk stage's error paths.
   - Verdicts are bound to the action, and a stop during the decision always propagates.
   - ADR 0007: timeout → ask. The decision call is skipped only for exempt verbs or when the outcome is already deny.
+
+## 2026-12-17 — F023 closed
+- **F023 visible-first walk:** tables, outlines and lists contribute only visible rows/children, with a frame fallback. Every AX element reference gets the 150 ms messaging timeout before its first read; the security review found that deduping by CFEqual skipped new references, which was fixed. There is one budget check per IPC call, so the worst case is 250 ms + 150 ms. Row, child and visit caps are flagged `truncated`.
+- **Reading limits:** strings are bounded before bridging. A role or subrole over 64 units is treated as secure, which closes a cut-string bypass of the F024 secure gate.
+- **HCReach:** the window-state budget is now checked per attribute.
