@@ -32,7 +32,7 @@ from hc.core.action import Verb
 from hc.safety.gate import Gate, Outcome, allowed_live
 from hc.safety.tickets import TicketKeys
 from hc.safety.tiers import Tier, tier_for
-from hc.wire.codec import Act
+from hc.wire.codec import Act, dump
 from unit.safety.ticket_support import Fixed, act, live_ctx
 
 ROOT = Path(__file__).parents[2]
@@ -235,3 +235,52 @@ async def test_checker_refuses_an_act_built_outside_submit(monkeypatch: pytest.M
     assert (await d.dispatch(act(Verb.TAP, "e1"), live_ctx())).event == "ready"
     with pytest.raises(AssertionError, match=OUTSIDE):
         assert_every_act_gated(r.log)
+
+
+# --- Rev 3: the client check is not vacuous, and the gate is the real one ---------------------------------
+
+
+async def planner_run(monkeypatch: pytest.MonkeyPatch) -> tuple[Log, Act]:
+    r = rig(monkeypatch, DRIVERS["planner"][0])
+    await play(r)
+    ((_, _, done),) = ready(r.log)
+    assert done.act is not None
+    return r.log, done.act
+
+
+@pytest.mark.asyncio
+async def test_checker_allows_each_produced_act_on_the_client_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    log, produced = await planner_run(monkeypatch)
+    log.client.append(produced)
+    assert_every_act_gated(log)
+
+
+@pytest.mark.asyncio
+async def test_checker_refuses_an_act_sent_three_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    log, produced = await planner_run(monkeypatch)
+    log.client += [produced, produced, produced]
+    with pytest.raises(AssertionError, match=OUTSIDE):
+        assert_every_act_gated(log)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["bytes", "str", "dict"])
+async def test_checker_refuses_a_client_message_that_is_not_a_wire_model(
+    monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    log, produced = await planner_run(monkeypatch)
+    edited = dump(produced).replace('"live":true', '"live":false')
+    log.client.append({"bytes": edited.encode(), "str": edited, "dict": {"type": "act"}}[kind])
+    with pytest.raises(AssertionError, match="not a parsed wire message"):
+        assert_every_act_gated(log)
+
+
+def test_rig_refuses_a_patched_gate_decide(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = Gate.decide
+
+    async def decide(self: Gate, action: object, ctx: object) -> object:
+        return await real(self, action, ctx)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Gate, "decide", decide)
+    with pytest.raises(AssertionError, match="Gate.decide"):
+        rig(monkeypatch, DRIVERS["planner"][0])

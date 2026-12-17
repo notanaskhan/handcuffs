@@ -168,6 +168,8 @@ def test_a_not_path_with_a_reason_is_clean(repo: Path, monkeypatch: pytest.Monke
     plant(repo, rel, "def flush(executor, fn):\n    return executor.submit(fn)\n")
     reason = "concurrent.futures executor: runs a callable, not an Action"
     monkeypatch.setattr(
-        action_path_scan, "NOT_PATHS", {**action_path_scan.NOT_PATHS, (rel, "flush", "submit"): reason}
+        action_path_scan,
+        "NOT_PATHS",
+        {**action_path_scan.NOT_PATHS, (rel, "flush", "executor.submit"): reason},
     )
     assert violations(repo) == []

@@ -290,3 +290,8 @@ def violations(repo: Path) -> list[str]:
             out += file_out
     out += check_chain(dispatcher, found)
     return out + check_private(found) + check_entries(found) + check_c(found)
+
+
+def stray_python(repo: Path) -> list[str]:
+    """Rev 3 LOW d: not built yet (red)."""
+    return []
