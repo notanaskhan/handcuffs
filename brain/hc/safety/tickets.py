@@ -26,16 +26,13 @@ import hashlib
 import hmac
 import json
 import secrets
-import threading
-from collections import OrderedDict
 from collections.abc import Callable, Mapping
-from dataclasses import fields, is_dataclass
 from typing import Any, Final, Literal, NoReturn
 
 from hc.core.action import Action
 from hc.core.canonical import canonical_bytes
 from hc.core.claims import ClaimRegistry
-from hc.safety import ledger
+from hc.safety import ledger, ticket_registry
 from hc.safety.gate import GateDecision, Mode, Outcome, allowed_live
 from hc.safety.ticket_body import action_digest
 
@@ -141,19 +138,6 @@ def _matches(entry: ledger.Record | None, d: GateDecision) -> bool:
     )
 
 
-def _claim_held(claims: object, d: GateDecision) -> bool:
-    if type(claims) is not ClaimRegistry:
-        return False
-    try:
-        holder = claims.holder(d.app.bundle_id)
-    except Exception:
-        return False
-    return holder is not None and holder.id == d.agent.id
-
-
-_APPROVED_FIELDS = ("action_id", "decision_id")
-
-
 def _approval_ids(decision: object, approved: object) -> GateDecision:
     """The decision, if it is a gate-made Live confirm and `approved` is exactly an Approved for it."""
     if (
@@ -165,14 +149,10 @@ def _approval_ids(decision: object, approved: object) -> GateDecision:
     entry = ledger.peek(decision.decision_id)
     if not _matches(entry, decision) or entry is None or entry.epoch != ledger.epoch():
         _fail("not a decision the gate made in this session")
-    kind = type(approved)
-    if kind.__name__ != "Approved" or not is_dataclass(approved):
+    ids = ticket_registry.approval_ids(approved)
+    if ids is None:
         _fail("not an approval")
-    if tuple(f.name for f in fields(approved)) != _APPROVED_FIELDS:
-        _fail("not an approval")
-    action_id, decision_id = getattr(approved, "action_id", None), getattr(approved, "decision_id", None)
-    if not isinstance(action_id, str) or not isinstance(decision_id, str):
-        _fail("not an approval")
+    action_id, decision_id = ids
     if action_id != decision.action_id or decision_id != decision.decision_id:
         _fail("the approval is for another decision")
     return decision
@@ -197,65 +177,14 @@ def confirmed(
     current = ledger.epoch()
     if recorded is None or recorded != (str(d.action_id), current):
         _fail("no approval recorded for this decision in this session")
-    if not _still(still_valid):
+    if not ticket_registry.still(still_valid):
         _fail("stopped since the approval")
-    if not _claim_held(claims, d):
+    if not ticket_registry.claim_held(claims, d):
         _fail("the app claim moved")
     made = ConfirmedDecision(d, claims, current, still_valid, _token=_MINT_TOKEN)
-    _register(made)
+    # issue() reads decision, claims, epoch and the stop check from this entry, never from the object.
+    ticket_registry.register(made, d, claims, current, still_valid)
     return made
-
-
-# Every ConfirmedDecision `confirmed()` made, by (decision_id, epoch, id): the object itself is held, so
-# its id can't be recycled. `issue` accepts only an object found here, and takes it out before minting.
-# An object built with __new__ + object.__setattr__ is never here (security re-check).
-_CONFIRMED_MAX: Final = 1024
-_confirmed_lock = threading.Lock()
-_confirmed: OrderedDict[tuple[str, int, int], ConfirmedDecision] = OrderedDict()
-
-
-def _confirmed_key(made: ConfirmedDecision) -> tuple[str, int, int] | None:
-    try:
-        decision_id, epoch = made.decision.decision_id, made.epoch
-    except AttributeError:
-        return None
-    if type(decision_id) is not str or type(epoch) is not int:
-        return None
-    return (decision_id, epoch, id(made))
-
-
-def _register(made: ConfirmedDecision) -> None:
-    key = _confirmed_key(made)
-    if key is None:
-        _fail("not a confirmed decision")
-    with _confirmed_lock:
-        _confirmed[key] = made
-        while len(_confirmed) > _CONFIRMED_MAX:
-            _confirmed.popitem(last=False)
-
-
-def _registered(made: ConfirmedDecision, *, take: bool) -> bool:
-    key = _confirmed_key(made)
-    if key is None:
-        return False
-    with _confirmed_lock:
-        if _confirmed.get(key) is not made:
-            return False
-        if take:
-            del _confirmed[key]
-        return True
-
-
-def _forget_confirmed() -> None:
-    with _confirmed_lock:
-        _confirmed.clear()
-
-
-def _still(check: object) -> bool:
-    try:
-        return callable(check) and check() is True
-    except Exception:
-        return False
 
 
 class TicketKeys(_Frozen):
@@ -270,7 +199,7 @@ class TicketKeys(_Frozen):
 
     def new_session(self) -> str:
         ledger.advance()  # decisions and approvals from the previous session can never be ticketed
-        _forget_confirmed()
+        ticket_registry.forget()
         key = self._random(KEY_BYTES)
         if type(key) is not bytes or len(key) != KEY_BYTES:
             self._set(_key=None)
@@ -295,7 +224,7 @@ class TicketKeys(_Frozen):
     def drop(self) -> None:
         self._set(_key=None)
         ledger.advance()
-        _forget_confirmed()
+        ticket_registry.forget()
 
     def issuer(self) -> TicketIssuer:
         return TicketIssuer(self, _token=_MINT_TOKEN)
@@ -330,7 +259,7 @@ class TicketIssuer(_Frozen):
         self, decision: GateDecision | ConfirmedDecision, action: Action, *, kind: Kind = "act",
         wait_ms: int | None = None,
     ) -> GateTicket:  # fmt: skip
-        d = _decision(decision)
+        d, confirmed_epoch = _decision(decision)
         if type(action) is not Action or kind not in KINDS:
             _fail("bad request")
         if kind == "bring_forward" and (type(wait_ms) is not int or not 1 <= wait_ms <= WAIT_MS_MAX):
@@ -342,9 +271,7 @@ class TicketIssuer(_Frozen):
         entry = ledger.peek(d.decision_id)
         if entry is None or not _matches(entry, d) or kind in entry.used:
             _fail("not a decision the gate made, or already ticketed")
-        if entry.epoch != ledger.epoch() or (
-            type(decision) is ConfirmedDecision and decision.epoch != entry.epoch
-        ):
+        if entry.epoch != ledger.epoch() or (confirmed_epoch is not None and confirmed_epoch != entry.epoch):
             _fail("decided in another session")
         try:
             digest = action_digest(action)
@@ -352,7 +279,7 @@ class TicketIssuer(_Frozen):
             _fail("the action can't be written canonically")
         if not hmac.compare_digest(digest, entry.digest):
             _fail("not the action the gate decided")
-        if type(decision) is ConfirmedDecision and not _registered(decision, take=True):
+        if confirmed_epoch is not None and ticket_registry.take(decision) is None:
             _fail("not a confirmed decision, or already ticketed")
         if ledger.take(d.decision_id, kind) is not entry:
             _fail("already ticketed")
@@ -373,18 +300,21 @@ class TicketIssuer(_Frozen):
     __str__ = __repr__
 
 
-def _decision(decision: object) -> GateDecision:
+def _decision(decision: object) -> tuple[GateDecision, int | None]:
+    """(the decision, the confirmed epoch or None). A ConfirmedDecision's state comes from its registry
+    entry only, so tampering with the object's attributes changes nothing."""
     if type(decision) is ConfirmedDecision:
-        if not _registered(decision, take=False):
+        found = ticket_registry.lookup(decision)
+        if found is None:
             _fail("not a confirmed decision, or already ticketed")
-        d = decision.decision
-        if decision.epoch != ledger.epoch():
+        d = found.decision
+        if found.epoch != ledger.epoch():
             _fail("confirmed in another session")
-        if not _still(decision.still_valid):
+        if not ticket_registry.still(found.still_valid):
             _fail("stopped since the approval")
-        if d.outcome not in _CONFIRMS or not _claim_held(decision.claims, d):
+        if d.outcome not in _CONFIRMS or not ticket_registry.claim_held(found.claims, d):
             _fail("the app claim moved")
-        return d
+        return d, found.epoch
     if type(decision) is GateDecision and allowed_live(decision):
-        return decision
+        return decision, None
     _fail("only an allowed Live decision or a confirmed one gets a ticket")

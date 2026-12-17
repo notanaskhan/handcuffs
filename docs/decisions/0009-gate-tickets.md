@@ -50,6 +50,14 @@ queue's own approval. Contract: docs/sprints/F037.md rev 2.
 - **Stop epochs.** A ConfirmedDecision carries the queue's stop check; a stop after the Yes (even after
   the queue is re-opened) refuses its ticket. `confirm` also re-checks the stop right after the answer.
 - **No burning.** `issue` checks the record (match, epoch, action digest) before consuming it.
+- **Confirmed decisions are registered and one-shot** (`hc.safety.ticket_registry`, importable only by
+  `tickets.py`). `confirmed()` registers the exact object together with its decision, claims, epoch and
+  stop check; `issue` accepts only a registered object, reads all of that from the registry entry (never
+  from the object, so `object.__setattr__` changes nothing) and takes the entry out before minting. An
+  object built with `__new__` is never registered. The key epoch is read when `Gate.decide` starts.
+- **One ticket per confirmed decision, across message types.** After its act ticket a confirmed decision
+  can't get a bring_forward ticket, so a confirmed action that needs one must request bring_forward
+  before act (recorded on F049).
 - **No copies.** TicketKeys refuses `copy`, `deepcopy` and pickling.
 - **Guardrails.** Only `safety/tickets.py` touches `_MINT_TOKEN` or builds `ConfirmedDecision`,
   `GateTicket` and `TicketIssuer`. Nothing looks up `issue`, `confirmed`, `approve` or the token by string

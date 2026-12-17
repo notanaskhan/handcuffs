@@ -14,6 +14,8 @@ Calls and references:
 - `TicketWiring` and its `rotate_key` handle (= `new_session`): session/tickets_wiring.py and cli.py.
 - In any module that imports hc.safety.tickets (outside it): no `__new__`, `__globals__`,
   `__getattribute__` or `attrgetter` (re-check; the runtime registry is the real fix).
+- Importing hc.safety.ticket_registry (the confirmed-decision registry split out of tickets.py):
+  safety/tickets.py only. It touches no other guarded name, so no other allowlist names it.
 Security review additions:
 - `_MINT_TOKEN` (the private constructor token): safety/tickets.py only, in any form; `_TOKEN` as an
   attribute, import or string lookup likewise (a plain local `_TOKEN` elsewhere is unrelated).
@@ -111,6 +113,10 @@ def violations(hc_root: Path) -> list[str]:
             literal = _string_lookup(node)
             if rel != TICKETS and literal in HIDDEN:
                 found.append(f"{rel}:{node.lineno} looks up {literal!r} by string: call it by name")
+            if _imports_safety_module(node, "ticket_registry") and rel != TICKETS:
+                found.append(
+                    f"{rel}:{node.lineno} imports hc.safety.ticket_registry: only hc.safety.tickets may"
+                )
             if _imports_ledger(node) and not rel.startswith("safety/"):
                 found.append(
                     f"{rel}:{node.lineno} imports hc.safety.ledger: the gate's records stay in hc.safety"
@@ -162,14 +168,19 @@ def _imports_tickets(node: ast.AST) -> bool:
     return False
 
 
-def _imports_ledger(node: ast.AST) -> bool:
-    """`import hc.safety.ledger`, `from hc.safety import ledger`, `from hc.safety.ledger import x`, and the
-    relative forms (`from ..safety import ledger`, `from . import ledger`). Other names `ledger` are fine."""
+def _imports_safety_module(node: ast.AST, name: str) -> bool:
+    """`import hc.safety.<name>`, `from hc.safety import <name>`, `from hc.safety.<name> import x`, and the
+    relative forms (`from ..safety import <name>`, `from . import <name>`). Other uses are fine."""
+    dotted = f"hc.safety.{name}"
     if isinstance(node, ast.Import):
-        return any(a.name == "hc.safety.ledger" or a.name.startswith("hc.safety.ledger.") for a in node.names)
+        return any(a.name == dotted or a.name.startswith(dotted + ".") for a in node.names)
     if isinstance(node, ast.ImportFrom):
         module = node.module or ""
-        if module.endswith("safety.ledger") or module == "ledger":
+        if module.endswith(f"safety.{name}") or module == name:
             return True
-        return (module.endswith("safety") or not module) and any(a.name == "ledger" for a in node.names)
+        return (module.endswith("safety") or not module) and any(a.name == name for a in node.names)
     return False
+
+
+def _imports_ledger(node: ast.AST) -> bool:
+    return _imports_safety_module(node, "ledger")
