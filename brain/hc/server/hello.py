@@ -20,7 +20,7 @@ PROTOCOL_MAJOR = 1
 PROTOCOL_MINOR = 1  # lockstep with the client (F136): brain and client ship together; minors must match
 ErrCode = Literal["version_mismatch", "bad_token", "malformed", "internal"]
 CANNED: dict[ErrCode, str] = {
-    "version_mismatch": "protocol major version not supported",
+    "version_mismatch": "protocol version not supported",
     "bad_token": "token did not match",
     "malformed": "first message must be a valid hello",
     "internal": "brain could not start the session",

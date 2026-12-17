@@ -104,6 +104,7 @@ class FakeChild:
     heartbeats = True  # F033: a behaviour may turn them off (`no_heartbeats`)
     capabilities: tuple[str, ...] = ()  # F035: the hello's capabilities (hc-client sends "stop_tap" when ok)
     tap: str | None = "absent"  # F035: every heartbeat's `tap`
+    types: tuple[str, ...] | None = None  # F036: the hello's `types` (None: HELLO_BODY's, without arm_result)
     leaves_on_eof = True  # batch A: like hc-client; a behaviour may turn it off to test the SIGTERM fallback
 
     def __init__(self, behaviour: Behaviour, path: Path, env: dict[str, str], token_fd: int) -> None:
@@ -130,6 +131,8 @@ class FakeChild:
         reader, writer = await asyncio.open_unix_connection(self.env["HC_SOCKET"])
         self.conn = Conn(reader, writer)
         body = dict(HELLO_BODY, token=self.token, capabilities=list(self.capabilities))
+        if self.types is not None:
+            body["types"] = list(self.types)
         await self.conn.send({"agent": "agt_session", "body": body, "id": "msg_" + secrets.token_hex(8),
                               "ts_ns": 1, "type": "hello", "v": 1})  # fmt: skip
         reply = await self.conn.recv()

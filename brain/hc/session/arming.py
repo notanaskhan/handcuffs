@@ -7,8 +7,9 @@ in the same loop turn: the result). A brain-side refusal after `arm` went out (t
 followed by one best-effort `disarm`, bounded by DISARM_SEND_TIMEOUT_S, on a tracked task (`drain()` awaits
 it); while it is in flight a new request is `busy`, so a stale disarm never lands after a newer arm.
 
-Nothing calls `request` until F036 (tests/guardrails/arm_path.py). An ArmOutcome is a value: this module
-touches no gate, dispatcher, ticket or session.
+F036 is the one caller (`hc.session.live_arm.arm_live`, tests/guardrails/arm_path.py). Any exception after
+`arm` may have gone out, and a failed send (the write may have landed), also owe the `disarm` ("error"). An
+ArmOutcome is a value: this module touches no gate, dispatcher, ticket or session.
 """
 
 import asyncio
@@ -94,6 +95,9 @@ class ArmExchange:
         except asyncio.CancelledError:
             self._disarm_later(send, "stop" if self._stopped() else "error")
             raise
+        except Exception:  # F036 (F136 security review a): the client may have armed; disarm, then re-raise
+            self._disarm_later(send, "stop" if self._stopped() else "error")
+            raise
         finally:
             self._pending = None
             for task in (timer, sender, slot):
@@ -123,7 +127,7 @@ class ArmExchange:
             if sender.done() and (sender.cancelled() or sender.exception() is not None):
                 err = None if sender.cancelled() else sender.exception()
                 log.warning("arm not sent: %s", type(err).__name__)
-                return _refused("send_failed"), None
+                return _refused("send_failed"), "error"  # F036: the write may have reached the client
             if timer.done():
                 return _refused("timeout"), "error"
             waiting.discard(sender)  # sent; keep waiting for the reply or the deadline
@@ -147,6 +151,16 @@ class ArmExchange:
         pending = self._pending
         if pending is not None and not pending[1].done():
             pending[1].set_result(None)
+
+    def disarm(self, send: Send, reason: DisarmReason) -> None:
+        """F036: the one best-effort `disarm` (tracked, bounded by DISARM_SEND_TIMEOUT_S; `drain()` awaits
+        it). Synchronous; needs a running loop. Never raises."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:  # no running loop: nothing can be sent anyway
+            log.warning("disarm not scheduled: no running loop")
+            return
+        self._disarm_later(send, reason)
 
     def _disarm_later(self, send: Send, reason: DisarmReason) -> None:
         task = asyncio.ensure_future(self._disarm(send, reason))

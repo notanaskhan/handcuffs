@@ -28,7 +28,7 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
      "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request",
-     "decision_cost"}
+     "decision_cost", "arm"}
 )  # fmt: skip
 COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls
 # F089: `probe_ttft` and `probe` are the latency check's own spans (`hc check`), kept apart from real turns.
@@ -37,9 +37,10 @@ PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", 
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
                       "ok", "timeout", "cancelled", "error", "stopped",
                       "no_risk", "ask", "malformed", "yes", "no", "unsure", "done", "not_done", "fresh",
-                      "stale", "heuristic", "offline"})  # fmt: skip
+                      "stale", "heuristic", "offline", "armed"})  # fmt: skip
 # F046's decision span: no_risk, ask, deny, timeout, malformed or error (never question or answer text).
 # F092's decision_* spans: the model's answer, timeout, malformed, error, heuristic (no call) or offline.
+# F036's arm span: armed, refused, timeout or stopped (never a client reason's text).
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 _KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")

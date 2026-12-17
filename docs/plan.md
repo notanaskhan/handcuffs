@@ -169,7 +169,7 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
-decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request}`.
+decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
@@ -180,7 +180,8 @@ Each name in backticks:
   route);
 - connections and checks (F089, F090): `warm`, `probe_ttft`, `probe`;
 - cost (F116, F151): `cost` (one per planner call), `decision_cost` (one per decisions-model call);
-- speech (F095): `stt_request`.
+- speech (F095): `stt_request`;
+- Live arming (F036): `arm`, outcome armed / refused / timeout / stopped.
 
 No screen text, no prompts, no answers, no keys: ids, names from closed sets, and numbers only.
 File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.

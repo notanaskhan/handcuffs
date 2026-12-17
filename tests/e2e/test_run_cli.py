@@ -21,7 +21,7 @@ from hc.providers.base import Chunk, ProviderRequest
 from hc.providers.fake import Fail, FakeProvider, Text
 from hc.providers.routing import RoutingError
 from hc.safety import hard_deny, risk
-from hc.session import planner_route
+from hc.session import live_text, planner_route
 from hc.session import run_text as text
 from hc.session.run_once import RunSettings
 
@@ -144,10 +144,12 @@ async def test_every_timing_line_has_agent_and_app(short_tmp: Path, tmp_path: Pa
 
 
 @pytest.mark.asyncio
-async def test_live_is_refused_with_exit_13(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+async def test_live_without_a_terminal_rehearses(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    """F036: exit 13 is retired. --live with no terminal says so and the run rehearses (no arm is sent)."""
     result = await run(short_tmp, tmp_path, client_bin, FakeProvider(THREE), live=True)
-    assert (result.code, result.out, result.err) == (13, "", text.LIVE_REFUSED + "\n")
-    nothing_started(result)
+    assert (result.code, result.err) == (0, live_text.LIVE_NEEDS_TTY + "\n"), result.err
+    assert result.out.splitlines()[0] == text.header("cli", "Notes")
+    assert [m["type"] for m in result.spawner.child.requests] == ["observe"]
 
 
 @pytest.mark.asyncio

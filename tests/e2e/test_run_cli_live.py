@@ -1,0 +1,269 @@
+"""F036 e2e_fake: `hc run --live` with the real BrainServer, a fake spawner and an in-process fake client that
+answers `arm` as scripted. Offline; the phrase reader is a fake; nothing is posted (zero `act` on the
+wire)."""
+
+import asyncio
+import io
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from e2e.support import FakeChild, FakeSpawner, forever, observation_for
+from hc.cli.live_phrase import Answer
+from hc.cli.run_cmd import RunArgs, RunConfig, run_task
+from hc.core.clock import FakeClock
+from hc.providers.fake import FakeProvider, Text
+from hc.session import live_text, tap_watch
+from hc.session import run_text as text
+from hc.session.run_once import RunSettings
+
+THREE = [Text("tap e1\n"), Text('put e7 "bread" at end\n'), Text('say "Added bread."\n')]
+HOSTS = frozenset({"com.apple.Terminal"})
+ARM_TYPES = ("hello", "observe", "observation", "arm", "disarm", "arm_result")
+
+
+def client(answer: str | None = "armed", reason: str | None = None, *, caps: tuple[str, ...] = ("stop_tap",),
+           tap: str = "ok", types: tuple[str, ...] = ARM_TYPES, stop_after_observe: bool = False,
+           lose_tap_after_observe: bool = False) -> Any:  # fmt: skip
+    """A fake hc-client: answers `arm` (or not), answers `observe`, records every non-heartbeat message."""
+
+    async def run(child: FakeChild) -> int | None:
+        child.capabilities, child.tap, child.types = caps, tap, types
+        conn = await child.connect()
+        while True:
+            try:
+                message = await conn.recv(timeout=60)
+            except Exception:  # EOF: the brain closed the session
+                break
+            child.requests.append(message)
+            if message["type"] == "arm" and answer is not None:
+                await conn.send({"agent": "agt_session", "id": "msg_armresult0001", "ts_ns": 1, "v": 1,
+                                 "type": "arm_result", "body": {"reply_to": message["id"], "status": answer,
+                                                                "reason": reason}})  # fmt: skip
+            elif message["type"] == "observe":
+                await conn.send(observation_for(message, "observation"))
+                if lose_tap_after_observe:
+                    await conn.send({"agent": "agt_session", "id": "msg_tapgoesbad01", "ts_ns": 1, "v": 1,
+                                     "type": "heartbeat",
+                                     "body": {"seq": 999, "tap": "unhealthy"}})  # fmt: skip
+                if stop_after_observe:
+                    await conn.send({"agent": "agt_session", "id": "msg_stopgesture01", "ts_ns": 1, "v": 1,
+                                     "type": "stop", "body": {"source": "gesture"}})  # fmt: skip
+        await forever()
+        return None
+
+    return run
+
+
+@dataclass
+class Run:
+    code: int
+    out: str
+    err: str
+    spawner: FakeSpawner
+    asked: list[str]
+
+    @property
+    def types(self) -> list[str]:
+        return [m["type"] for m in self.spawner.child.requests]
+
+
+@pytest.fixture
+def client_bin(tmp_path: Path) -> Path:
+    path = tmp_path / "bin" / "hc-client"
+    path.parent.mkdir()
+    path.write_text("#!/bin/sh\nexit 99\n")
+    path.chmod(0o755)
+    return path
+
+
+async def run(short_tmp: Path, tmp_path: Path, client_bin: Path, behaviour: Any, *, live: bool = True,
+              answer: Answer = "accepted", private: bool = False,
+              on_ask: Callable[[FakeSpawner], None] | None = None) -> Run:  # fmt: skip
+    spawner = FakeSpawner(behaviour)
+    asked: list[str] = []
+
+    def reader(prompt: str) -> Answer:
+        asked.append(prompt)
+        if on_ask is not None:
+            on_ask(spawner)
+        return answer
+
+    cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawner,
+                    clock=FakeClock(), base_env={"HOME": "/Users/nobody"}, stdout=io.StringIO(),
+                    stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS, language=lambda: "en",
+                    settings=RunSettings(provider=FakeProvider(THREE), model="fake-model", reply_grace_s=1.0),
+                    read_phrase=reader)  # fmt: skip
+    code = await asyncio.wait_for(run_task(RunArgs("Add bread", "Notes", live, private), cfg), 20)
+    out, err = cfg.stdout.getvalue(), cfg.stderr.getvalue()  # type: ignore[attr-defined]
+    return Run(code, out, err, spawner, asked)
+
+
+def spans(tmp_path: Path) -> list[dict[str, Any]]:
+    path = tmp_path / "logs" / "timing-20260101.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def records(out: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+
+# --- step 1: no --live --------------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_no_live_flag_no_prompt_no_arm(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(), live=False)
+    assert (result.code, result.err) == (0, ""), result.err
+    assert result.asked == []
+    assert result.out.splitlines()[0] == text.header("cli", "Notes")
+    assert result.types == ["observe"]
+    assert all(r["outcome"] != "allow" or r["event"] == "planned" for r in records(result.out))
+
+
+# --- step 2: wrong phrase / no terminal / Ctrl-C ------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "line"), [("wrong", live_text.LIVE_WRONG_PHRASE),
+                                               ("no_tty", live_text.LIVE_NEEDS_TTY)])  # fmt: skip
+async def test_no_phrase_rehearses_and_says_so(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, answer: Answer, line: str
+) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(), answer=answer)
+    assert (result.code, result.err) == (0, line + "\n"), result.err
+    assert result.asked == [live_text.prompt("cli", "Notes")]
+    assert result.out.splitlines()[0] == text.header("cli", "Notes")
+    assert result.types == ["observe"]  # no arm ever sent
+    assert any(x.startswith("planned:") for x in result.out.splitlines())
+
+
+@pytest.mark.asyncio
+async def test_phrase_is_asked_before_anything_is_spawned(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    seen: list[int] = []
+    await run(short_tmp, tmp_path, client_bin, client(), on_ask=lambda s: seen.append(len(s.children)))
+    assert seen == [0]
+
+
+@pytest.mark.asyncio
+async def test_ctrl_c_at_the_prompt_exits_130_and_spawns_nothing(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(), answer="interrupted")
+    assert (result.code, result.out, result.err) == (130, "", "hc: interrupted.\n")
+    assert result.spawner.children == []
+
+
+# --- step 3: the phrase, then arm ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_correct_phrase_arms_header_live_zero_acts_disarm_quit_before_eof(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client())
+    assert (result.code, result.err) == (0, ""), result.err
+    assert result.out.splitlines()[0] == live_text.header("cli", "Notes")
+    assert result.types == ["arm", "observe", "disarm"]  # arm after hello, before observe; zero acts
+    assert result.spawner.child.requests[-1]["body"] == {"reason": "quit"}
+    rows = records(result.out)
+    assert rows and all(r["outcome"] != "rehearse" for r in rows)
+    assert not any(line.startswith("planned:") for line in result.out.splitlines())
+    assert any(line.startswith("ready:") for line in result.out.splitlines())
+    arm = [s for s in spans(tmp_path) if s["span"] == "arm"]
+    assert [(s["agent"], s["outcome"], s["app"]) for s in arm] == [
+        ("agt_session", "armed", "com.apple.Notes")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_private_live_header(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(), private=True)
+    assert result.out.splitlines()[0] == live_text.header("cli", "Notes", private=True)
+    assert "Private: only Notes" in result.out.splitlines()[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reason", "line"),
+    [("stop_tap_unhealthy", tap_watch.TAP_UNHEALTHY), ("secure_input", live_text.LIVE_SECURE_INPUT),
+     ("not_trusted", live_text.LIVE_NOT_TRUSTED), ("unavailable", live_text.LIVE_UNAVAILABLE),
+     ("stopped", live_text.LIVE_UNAVAILABLE)],
+)  # fmt: skip
+async def test_each_client_refusal_prints_fixed_text_and_rehearses(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, reason: str, line: str
+) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client("refused", reason))
+    assert (result.code, result.err) == (0, line + "\n"), result.err
+    assert result.out.splitlines()[0] == text.header("cli", "Notes")
+    assert result.types == ["arm", "observe"]  # the client refused: no disarm owed
+    assert all(r["outcome"] in ("rehearse", "deny") for r in records(result.out))
+    arm = [s for s in spans(tmp_path) if s["span"] == "arm"]
+    assert [s["outcome"] for s in arm] == ["refused"]
+
+
+@pytest.mark.asyncio
+async def test_no_answer_times_out_and_owes_a_disarm(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(None))
+    assert (result.code, result.err) == (0, live_text.LIVE_NO_ANSWER + "\n"), result.err
+    assert result.out.splitlines()[0] == text.header("cli", "Notes")
+    assert result.types[:1] == ["arm"] and "disarm" in result.types
+    assert next(m for m in result.spawner.child.requests if m["type"] == "disarm")["body"] == {
+        "reason": "error"
+    }
+
+
+@pytest.mark.asyncio
+async def test_peer_without_arm_result_gets_no_arm(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(types=("hello", "observe", "observation")))
+    assert (result.code, result.err) == (0, live_text.LIVE_UNAVAILABLE + "\n"), result.err
+    assert result.types == ["observe"]
+
+
+@pytest.mark.asyncio
+async def test_brain_tap_refusal_sends_no_arm(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    """The hello has no `stop_tap` (absent): TapWatch refuses before anything is sent. The heartbeat-driven
+    unhealthy case is covered in tests/unit/session/test_live_arm.py (no race with the arm here)."""
+    result = await run(short_tmp, tmp_path, client_bin, client(caps=(), tap="absent"))
+    assert (result.code, result.err) == (0, tap_watch.NO_TAP + "\n"), result.err
+    assert "arm" not in result.types
+    assert result.out.splitlines()[0] == text.header("cli", "Notes")
+
+
+# --- stop while Live ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_stop_while_live_disarms_with_stop(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(stop_after_observe=True))
+    assert result.code == text.EXIT_STOPPED, (result.code, result.err)
+    disarms = [m["body"]["reason"] for m in result.spawner.child.requests if m["type"] == "disarm"]
+    assert disarms == ["stop"]
+    assert "act" not in result.types
+
+
+@pytest.mark.asyncio
+async def test_tap_lost_while_live_stops_and_disarms(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    """F035 + F036: TapWatch reads the run's LiveState; a non-ok heartbeat while Live stops the run."""
+    result = await run(short_tmp, tmp_path, client_bin, client(lose_tap_after_observe=True))
+    assert result.code == text.EXIT_STOPPED, (result.code, result.err)
+    disarms = [m["body"]["reason"] for m in result.spawner.child.requests if m["type"] == "disarm"]
+    assert disarms == ["stop"] and "act" not in result.types
+
+
+@pytest.mark.asyncio
+async def test_a_lost_tap_in_rehearsal_only_reports(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    result = await run(short_tmp, tmp_path, client_bin, client(lose_tap_after_observe=True), live=False)
+    assert (result.code, result.err) == (0, ""), result.err
