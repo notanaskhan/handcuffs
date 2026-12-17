@@ -35,6 +35,11 @@ extension HCAccessWalkTests {
         ]
         #expect(result.rows.count == expected.count)
         for (index, (got, want)) in zip(result.rows, expected).enumerated() {
+            // F025 identity fields (path, window origin, child text) are pinned in HCAccessFingerprintTests.
+            var got = got
+            got.axPath = []
+            got.windowOrigin = nil
+            got.childText = nil
             #expect(got == want, "row \(index)")
         }
         #expect(result.errors == 0)
