@@ -11,6 +11,7 @@ from hc.safety.gate import Gate, GateContext, GateDecision, Mode, StageResult
 from hc.safety.intent import TargetInfo
 from hc.safety.risk import RiskStage, default_rules
 from hc.safety.stages import default_stages
+from unit.safety.gate_support import all_on
 
 A = AgentRef(id=AgentId("agt_a"), name="Nova")
 B = AgentRef(id=AgentId("agt_b"), name="Kit")
@@ -75,6 +76,7 @@ def ctx(
         ui_language="en",
         allowed_apps=tuple(apps),
         claims=reg,
+        labels=all_on(agents[0]),
     )
 
 
