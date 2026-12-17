@@ -70,6 +70,8 @@ def _is_real_dir(path: str) -> bool:
 
 def guard_root(root: str, home: str, repo: str) -> RootState:
     """Check `root` before anything reads or writes under it (contract §3.1)."""
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in root):
+        raise unsafe("the demo folder path must not contain control characters")
     if not os.path.isabs(root) or os.path.basename(root) != ROOT_NAME:
         raise unsafe(f"the demo folder must be an absolute path ending in /{ROOT_NAME}")
     if os.path.realpath(root) != root:

@@ -14,9 +14,9 @@ OPEN = "/usr/bin/open"
 PS = "/bin/ps"
 PROGRAMS = frozenset({OPEN, PS})
 PS_ARGV = [PS, "-axww", "-o", "pid=,args="]
-CHROME_EXE = "/Google Chrome.app/Contents/MacOS/Google Chrome"
-TEXTEDIT_EXE = "/TextEdit.app/Contents/MacOS/TextEdit"
-FIXTURE_EXE = "/FixtureApp.app/Contents/MacOS/FixtureApp"
+CHROME_EXE = "Google Chrome.app/Contents/MacOS/Google Chrome"
+TEXTEDIT_EXE = "TextEdit.app/Contents/MacOS/TextEdit"
+FIXTURE_EXE = "FixtureApp.app/Contents/MacOS/FixtureApp"
 CHROME_ID = "com.google.Chrome"
 TEXTEDIT_ID = "com.apple.TextEdit"
 
@@ -74,13 +74,12 @@ def process_lines(runner: Run) -> list[str]:
 
 
 def _is_main(line: str, exe: str) -> bool:
-    """The command starts with an absolute path ending in `exe`, followed by a space or the end."""
-    if not line.startswith("/"):
-        return False
+    """Any command line holding `exe` followed by a space or the end. Helpers end in another name
+    (`Google Chrome Helper`), so they don't match; anything else that does errs toward refusing."""
     at = line.find(exe)
     while at != -1:
         end = at + len(exe)
-        if (end == len(line) or line[end] == " ") and " -" not in line[:at]:
+        if end == len(line) or line[end] == " ":
             return True
         at = line.find(exe, at + 1)
     return False

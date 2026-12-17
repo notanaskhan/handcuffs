@@ -68,7 +68,13 @@ fixture-electron-like:
 # F165 demo state (docs/sprints/F165.md, ADR 0034): a dry run unless LIVE is exactly 1 *on the command line*
 # and DRY is empty. LIVE=0, LIVE=yes, LIVE=1 from the environment and LIVE=1 DRY=1 stay dry runs. A live
 # run still asks for a typed y at a tty. It only touches ~/Library/Application Support/handcuffs/handcuffs-demo.
-DEMO_LIVE := $(if $(DRY),,$(if $(filter command line,$(origin LIVE)),$(if $(filter-out 1,$(LIVE)),,$(if $(filter 1,$(words $(LIVE))),--live))))
+# GNU make counts LIVE=1 inside an inherited MAKEFLAGS (environment, or a parent `make ... LIVE=1`) as
+# "command line", so any LIVE in the MAKEFLAGS this make was started with also forces a dry run. $(shell)
+# sees the starting environment on make 3.81 (macOS); a make that exports MAKEFLAGS to $(shell) (4.4+)
+# stays dry, which is the safe side: run `uv run python -m hc.cli.demo reset --live` there.
+DEMO_ENV_MAKEFLAGS := $(shell printenv MAKEFLAGS)
+DEMO_LIVE := $(if $(DRY)$(findstring LIVE,$(DEMO_ENV_MAKEFLAGS)),,$(if $(filter command line,$(origin LIVE)),$(if \
+	$(filter-out 1,$(LIVE)),,$(if $(filter 1,$(words $(LIVE))),--live))))
 
 demo:
 	uv run --locked python -m hc.cli.demo reset $(DEMO_LIVE)

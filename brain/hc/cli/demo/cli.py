@@ -43,7 +43,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = _Parser(prog="demo", add_help=False)
+    parser = _Parser(prog="demo", add_help=False, allow_abbrev=False)
     parser.add_argument("command", choices=("reset", "clean"))
     parser.add_argument("--root", default=None)
     parser.add_argument("--live", action="store_true")
@@ -93,12 +93,26 @@ def _main(argv: Sequence[str] | None, runner: apps.Run, ask: Ask, home: str | No
     root = args.root if args.root is not None else default_root(home)
     state = guard_root(root, home, repo)
     found = plan.survey(state)
+    try:
+        return _act(args, found, runner, ask, home, repo, out)
+    finally:
+        if found.folder is not None:
+            os.close(found.folder)
+
+
+def _act(args: argparse.Namespace, found: plan.Survey, runner: apps.Run, ask: Ask, home: str, repo: str,
+         out: Callable[[str], None]) -> int:  # fmt: skip
+    root = found.state.root
     fixture_app = os.path.join(repo, FIXTURE_APP)
     if args.live:
         apps.preflight(apps.process_lines(runner), root, clean=args.command == "clean")
         if args.command == "reset" and not os.path.isdir(fixture_app):
             raise Refused(PREFLIGHT, "FixtureApp isn't built; run make fixture first")
-    steps = plan.reset_plan(found, fixture_app) if args.command == "reset" else plan.clean_plan(found)
+    steps = (
+        plan.reset_plan(found, fixture_app)
+        if args.command == "reset"
+        else plan.clean_plan(found, default_root=args.root is None)
+    )
     shown = tilde(root, home)
 
     def describe(step: plan.Step) -> str:

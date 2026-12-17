@@ -34,6 +34,7 @@ class Survey:
     manifest: manifest.Manifest | None
     names: tuple[str, ...]
     doc_changed: bool
+    folder: int | None = None  # the root, opened once by survey and used by execute; cli closes it
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +46,9 @@ class Step:
 
 
 def survey(state: RootState) -> Survey:
-    """Read-only look at the demo folder; refuses (exit 3) on anything that isn't what we made."""
+    """Read-only look at the demo folder; refuses (exit 3) on anything that isn't what we made. The
+    root's descriptor stays open in the result (security review LOW 6: execute works through the same
+    descriptor, so swapping an ancestor after the checks can't redirect the writes)."""
     if not state.exists:
         return Survey(state, None, (), False)
     folder = owned_file.open_folder(state.root, FileAccess(), manifest.WORDING, unsafe)
@@ -59,9 +62,10 @@ def survey(state: RootState) -> Survey:
             if fsops.state(folder, name) != "file":
                 raise unsafe(f"{name} in the demo folder is not a regular file; move it out first")
         changed = found is not None and DOC in found.shas and _doc_sha(folder) not in (None, found.shas[DOC])
-    finally:
+    except BaseException:
         os.close(folder)
-    return Survey(state, found, names, changed)
+        raise
+    return Survey(state, found, names, changed, folder)
 
 
 def _doc_sha(folder: int) -> str | None:
@@ -100,7 +104,9 @@ def reset_plan(found: Survey, fixture_app: str) -> list[Step]:
     return steps
 
 
-def clean_plan(found: Survey) -> list[Step]:
+def clean_plan(found: Survey, *, default_root: bool) -> list[Step]:
+    """`default_root`: the root is the default one under ~/Library/Application Support/handcuffs. Only then
+    may a recorded `created_parent` remove that `handcuffs` folder (a manifest can be forged)."""
     if found.manifest is None:
         if [n for n in found.names if n != TOLERATED]:
             raise unsafe(
@@ -116,7 +122,7 @@ def clean_plan(found: Survey) -> list[Step]:
         if TOLERATED in found.names:
             steps.append(Step("remove-plain", TOLERATED))
         steps.append(Step("rmdir-root"))
-        if found.manifest.created_parent:
+        if found.manifest.created_parent and default_root:
             steps.append(Step("rmdir-parent"))
     return steps
 

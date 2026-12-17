@@ -36,6 +36,23 @@ and Granola all hold the user's real data. F165's own test step 4 forbids AppleS
   the client. The safety gate does not apply. `apps.Runner` allows only `/usr/bin/open` and `/bin/ps`, as
   argv lists with no shell.
 
+**Security review LOWs (folded in, 2026-12-17).**
+- **Process check.** Any `ps` line that holds `Google Chrome.app/Contents/MacOS/Google Chrome` followed by a
+  space or the end counts as a Chrome main process. That includes odd install paths such as `My -Apps`.
+  Helpers end in another name, so they don't match. Anything else that matches errs toward refusing.
+- **`created_parent`.** A recorded `created_parent` removes the parent only for the default root, the
+  `handcuffs` folder. With `--root` it is never removed, because a manifest can be forged.
+- **`--root`.** Control characters (0x00–0x1f, 0x7f) are refused.
+- **Options.** Abbreviated options are refused, so `--l` is not `--live`.
+- **`MAKEFLAGS`.** GNU make counts `LIVE=1` inside an inherited `MAKEFLAGS` as "command line". That covers
+  the environment and a parent `make ... LIVE=1`. So any `LIVE` in the `MAKEFLAGS` that make started with
+  forces a dry run. make 3.81 (macOS) passes the starting environment to `$(shell)`. A make that exports
+  `MAKEFLAGS` to `$(shell)` (4.4+) therefore always stays dry, which is the safe side. The typed `y` blocks
+  a live run in any case.
+- **One descriptor.** The root is opened once by the survey, and every write goes through that
+  descriptor. An ancestor swapped after the checks can't redirect the writes. Known limit: the final
+  `rmdir` of an empty root still goes by path.
+
 **Sources (checked 2026-12-17).**
 - Chromium at main `56f7018e992fb7aab670b926531143a2b1c347ab`:
   `chrome/common/chrome_switches.h` has `kUserDataDir`, `kDiskCacheDir` ("Use a specific disk cache location,

@@ -152,3 +152,25 @@ def test_dry_run_runs_and_writes_nothing(env: Env) -> None:
     assert (
         sum(line.startswith("DRY  ") for line in env.lines) == 12
     )  # parent, root, 6 files/trees, 3 apps, 2 untouched
+
+
+def test_writes_go_through_the_surveyed_descriptor(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Security review LOW 6: an ancestor swapped after the checks can't redirect the writes."""
+    from hc.cli.demo import plan
+
+    assert env.reset() == OK
+    _take(env.root)
+    real = plan.survey
+    moved = env.base / "moved"
+
+    def swap(state: plan.RootState) -> plan.Survey:
+        found = real(state)
+        env.home.rename(moved)  # the checked folder moves away...
+        (env.root).mkdir(parents=True)  # ...and a decoy appears at its old path
+        return found
+
+    monkeypatch.setattr(plan, "survey", swap)
+    assert env.reset() == OK
+    assert list(env.root.iterdir()) == []  # the decoy got nothing
+    doc = moved / env.root.relative_to(env.home) / DOC
+    assert doc.read_text(encoding="utf-8") == DOC_TEXT

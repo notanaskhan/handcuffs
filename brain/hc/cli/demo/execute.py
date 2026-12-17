@@ -24,17 +24,20 @@ def run_steps(
     root = found.state.root
     created_parent = found.manifest.created_parent if found.manifest else found.state.parent_missing
     old = os.umask(0o077)
-    folder: int | None = None
+    opened: int | None = None  # only when the root was made by this run; else the survey's descriptor
     try:
         for step in steps:
             if step.op in ("launch", "none"):
                 continue
-            folder = _fs_step(step, root, folder, created_parent, say)
+            if step.op not in _PATH_OPS and found.folder is None and opened is None:
+                opened = owned_file.open_folder(root, FileAccess(), manifest.WORDING, unsafe)
+            folder = found.folder if found.folder is not None else opened
+            _fs_step(step, root, folder, created_parent, say)
             say(f"DO   {describe(step)}")
     finally:
         os.umask(old)
-        if folder is not None:
-            os.close(folder)
+        if opened is not None:
+            os.close(opened)
     for step in steps:
         if step.op == "launch":
             status, _ = runner(list(step.argv))
@@ -43,28 +46,25 @@ def run_steps(
             say(f"DO   {describe(step)}")
 
 
-def _fs_step(step: Step, root: str, folder: int | None, created_parent: bool, say: Say) -> int | None:
+_PATH_OPS = frozenset({"mkdir-parent", "mkdir-root", "rmdir-root", "rmdir-parent"})
+
+
+def _fs_step(step: Step, root: str, folder: int | None, created_parent: bool, say: Say) -> None:
     if step.op == "mkdir-parent":
         os.mkdir(os.path.dirname(root), 0o700)
-        return folder
+        return
     if step.op == "mkdir-root":
         os.mkdir(root, 0o700)
-        return folder
+        return
     if step.op in ("rmdir-root", "rmdir-parent"):
-        if folder is not None:
-            os.close(folder)
-        target = root if step.op == "rmdir-root" else os.path.dirname(root)
-        _rmdir_if_empty(target, say)
-        return None
-    if folder is None:
-        folder = owned_file.open_folder(root, FileAccess(), manifest.WORDING, unsafe)
+        _rmdir_if_empty(root if step.op == "rmdir-root" else os.path.dirname(root), say)
+        return
+    assert folder is not None
+    pending = manifest.fresh(complete=False, created_parent=created_parent)
+    final = manifest.fresh(complete=True, created_parent=created_parent)
     match step.op:
         case "manifest-pending":
-            fsops.write_atomic(
-                folder,
-                MANIFEST,
-                manifest.encode(manifest.fresh(complete=False, created_parent=created_parent)),
-            )
+            fsops.write_atomic(folder, MANIFEST, manifest.encode(pending))
         case "remove":
             fsops.remove_entry(folder, step.name, ALLOWED[step.name])
         case "remove-plain":
@@ -74,16 +74,11 @@ def _fs_step(step: Step, root: str, folder: int | None, created_parent: bool, sa
         case "doc-write":
             fsops.write_atomic(folder, step.name, DOC_TEXT.encode("utf-8"))
         case "manifest-final":
-            fsops.write_atomic(
-                folder,
-                MANIFEST,
-                manifest.encode(manifest.fresh(complete=True, created_parent=created_parent)),
-            )
+            fsops.write_atomic(folder, MANIFEST, manifest.encode(final))
         case "keep":
             pass
         case _:
             raise ValueError(step.op)
-    return folder
 
 
 def _rmdir_if_empty(path: str, say: Say) -> None:
