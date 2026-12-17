@@ -78,3 +78,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F036 · No test for live_arm._arm where begin fails after an armed reply (disarm{error}); looks unreachable · Test it, or remove the branch.
 - 2026-12-17 · tests · JournalPerfTests.journaledDownCost p95 fails under heavy load · Move it to a bench, or loosen it under load.
 - 2026-12-17 · F101 · sign.sh: HC_SIGN_TEST_ROOT plus a stub HC_CODESIGN still fakes verify in a non-dry run (needs control of the build env) · Always run --verify --strict with /usr/bin/codesign. Do before F158 (notarized release).
+- 2026-12-17 · F179 · The prefs-mtime rule makes most long-running apps read language null (noisy always-confirm), and cfprefsd/backdated mtimes can race · Compare the AppleLanguages value captured at first sight instead of the file time. Priority: before the demo or beta (confirm noise).
+- 2026-12-17 · F179 · Stage evidence ignores content transparency and occlusion; the strip-shape constants are unmeasured for hover/expanded thumbnails and odd displays · Cover in batch B; revise the constants.
+- 2026-12-17 · F179 · Defence in depth: AlwaysConfirmStage could confirm taps/picks whose label words are unfamiliar() whatever ui_language says (catches any wrong-"en") · Weigh against confirm fatigue (see the F137 ENGLISH_UI item); decide with batch B label data.
