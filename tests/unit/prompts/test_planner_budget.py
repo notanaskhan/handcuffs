@@ -66,7 +66,15 @@ def test_system_is_byte_identical_across_turns_and_nothing_moves_into_it() -> No
                                budget_tokens=3000)  # fmt: skip
     assert two.trimmed_rows > 0
     assert one.system.encode() == two.system.encode() == SYSTEM_PROMPT.encode()
-    for text in ("Add bread", "Now send", "Label number", "Prefer shortcuts", "did: tap", " of ", "shown"):
+    for text in (
+        "Add bread",
+        "Now send",
+        "Label number",
+        "Prefer shortcuts",
+        "did: tap",
+        "shown (list rows",
+        "e999",
+    ):
         assert text not in SYSTEM_PROMPT
 
 

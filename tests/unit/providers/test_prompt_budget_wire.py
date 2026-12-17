@@ -46,6 +46,14 @@ def counts(prompt: PlannerPrompt, ms: float = 0.5) -> PromptCounts:
     )
 
 
+def strings(node: object) -> list[str]:
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        node = list(node.values())
+    return [s for item in node for s in strings(item)] if isinstance(node, list) else []
+
+
 def system_of(adapter: Adapter, body: dict[str, Any]) -> str:
     if adapter.name == "openai":
         first = body["messages"][0]
@@ -73,8 +81,12 @@ def test_system_is_fixed_and_first_in_every_adapter_body(tmp_path: Path, monkeyp
         body = json.loads(server.requests[0].content)
         system = system_of(adapter, body)
         assert system == SYSTEM_PROMPT
-        assert prompt.user in server.requests[0].content.decode()
-        systems.append(json.dumps(system).encode())
+        assert prompt.user in strings(body)
+        raw = server.requests[0].content
+        wire = [enc for enc in (json.dumps(SYSTEM_PROMPT, ensure_ascii=a).encode() for a in (True, False))
+                if enc in raw]  # fmt: skip
+        assert wire  # the exact system bytes as sent
+        systems.append(wire[0])
     assert systems[0] == systems[1]
     spans = [s for s in env.spans() if s["span"] == "prompt"]
     assert [s["agent"] for s in spans] == ["agt_one", "agt_two"] and spans[1]["trimmed_rows"] > 0

@@ -112,14 +112,15 @@ def test_inline_header_and_full_row() -> None:
 @pytest.mark.parametrize("count", [0, 1, 399, 400, 401, 1000])
 def test_shown_count_equals_row_lines(count: int) -> None:
     lines = render(table([Row(f"e{i}", "AXRow", label="r") for i in range(count)])).splitlines()
-    assert f" {len(lines) - 1} shown" in lines[0]
+    shown = len(lines) - 1  # F098 rev 2: "N shown", or "N of M shown" when rows were left out
+    assert f" {shown} shown" in lines[0] or f" {shown} of {count} shown" in lines[0]
 
 
 def test_both_truncation_reasons_can_appear() -> None:
     head = render(table([Row(f"e{i}", "AXRow") for i in range(500)], truncated=True)).splitlines()[0]
-    assert "truncated (500 elements, showing 400)" in head and "truncated (walk stopped early)" in head
+    assert "400 of 500 shown" in head and "truncated (walk stopped early)" in head  # F098 rev 2 wording
     head120 = render(table([Row(f"e{i}", "AXRow") for i in range(120)], truncated=True)).splitlines()[0]
-    assert "showing 400" not in head120 and "walk stopped early" in head120
+    assert " of " not in head120 and "walk stopped early" in head120
 
 
 @pytest.mark.parametrize("special", ['"', "\\", "\x1b", "\U000e0041"])

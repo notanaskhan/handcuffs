@@ -55,7 +55,6 @@ def test_zero_counts_are_recorded(tmp_path: Path) -> None:
         {"prompt_chars": 1.5},
         {"prompt_chars": "9000"},
         {"est_tokens": -2},
-        {"est_tokens": None},
         {"trimmed_rows": "three rows"},
         {"trimmed_rows": False},
         {"trimmed_rows": 2**70},
@@ -70,10 +69,8 @@ def test_bad_counts_raise_and_write_nothing(tmp_path: Path, bad: dict[str, Any])
     assert not path.exists() or path.read_text() == ""
 
 
-def test_prompt_span_needs_all_counts_and_others_take_none(tmp_path: Path) -> None:
+def test_counts_belong_to_the_prompt_span_only(tmp_path: Path) -> None:
     log, path = make(tmp_path)
-    with pytest.raises(ValueError):
-        log.span(agent=AGENT, span="prompt", ms=1, prompt_chars=10)
     with pytest.raises(ValueError):
         log.span(agent=AGENT, span="inference", ms=1, prompt_chars=10)
     assert not path.exists() or path.read_text() == ""

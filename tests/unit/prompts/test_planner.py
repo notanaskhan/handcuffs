@@ -146,10 +146,13 @@ def test_budget_arithmetic_and_reporting() -> None:
         task="Add bread", table=fixture_table(), tag=TAG, budget_tokens=prompt.est_tokens
     )
     assert not exact.over_budget
-    one_less = prompt.est_tokens - 1
-    assert build_planner_prompt(
-        task="Add bread", table=fixture_table(), tag=TAG, budget_tokens=one_less
-    ).over_budget
+    one_less = build_planner_prompt(
+        task="Add bread", table=fixture_table(), tag=TAG, budget_tokens=prompt.est_tokens - 1
+    )
+    # F098: one token short now trims a row instead of only being reported over budget.
+    assert one_less.trimmed_rows > 0 and not one_less.over_budget and one_less.est_tokens < prompt.est_tokens
+    tiny = build_planner_prompt(task="Add bread", table=fixture_table(), tag=TAG, budget_tokens=1)
+    assert tiny.over_budget
     big = build_planner_prompt(task="Add bread", table=big_table(), tag=TAG)
     # F098: an over-budget table is now trimmed by priority instead of only being reported.
     assert big.trimmed_rows > 0 and not big.over_budget and big.est_tokens <= PLANNER_BUDGET_TOKENS
