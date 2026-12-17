@@ -102,3 +102,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F180 · Zalgo: stacked combining marks pass both sanitisers and can paint over bar text (cosmetic) · Cap combining marks per base character in AppText.sanitise; clip the line labels.
 - 2026-12-17 · F180 · The import matrix lets all of hc.app import safety/act, but only app/progress.py needs it · Move REDACTING to safety, or add a per-module guardrail.
 - 2026-12-17 · F049 · Insert with an unreadable or over-bound pre-value still writes, then answers unverifiable · Consider refusing before the write.
+- 2026-12-17 · F183 · CLI log records (cli/__init__.py _Stderr) bypass OutputHold and can scroll or split a card · Route the log handler through OutputHold, or hold logging while a card is up.
+- 2026-12-17 · F183 · The live_confirm static guardrail matches call names only (misses aliased imports, LiveConfirm( outside run_cmd, confirm= keyword outside run_cmd/task_body, run_turn from the app tree) · Also check imports/aliases and keyword use.
+- 2026-12-17 · F183 · OutputHold has no size limit (bounded in practice by the 30 s card timeout) · Cap the kept lines and stop the run fail-closed at the cap.
+- 2026-12-17 · F183 · Live turned off without a stop leaves the card up; a Yes then does nothing (held, exit 11) · Cancel the card on disarm, or print a fixed "Live ended; nothing was done".
