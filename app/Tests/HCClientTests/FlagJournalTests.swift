@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import HCAccess
 import HCAccessTestSupport
+import HCInput
 import HCReach
 import Testing
 
@@ -120,7 +121,7 @@ extension HCClientTests {
     func replayContext(
         _ store: HeldInputStore, _ flags: FakeAXFlagBackend, apps: [RunningApp]? = nil,
         fs: FakeBundleFS = FakeBundleFS(),
-        start: @escaping @Sendable (Int32) -> Int64? = { _ in nil },
+        start: @escaping @Sendable (Int32) -> ProcessStart = { _ in .noProcess },
         record: @escaping @Sendable (AXFlagReplayReport) -> Void = { _ in }
     ) -> AXFlagReplay.Context {
         let running = Unchecked(
@@ -206,7 +207,21 @@ extension HCClientTests {
         let flags = FakeAXFlagBackend()
         let store = try seeded(dir, writer: .init(pid: 4321, startMs: 77))
         let report = AXFlagReplay.run(
-            replayContext(store, flags, start: { $0 == 4321 ? 77 : nil }), enabled: true, privateMode: false)
+            replayContext(store, flags, start: { $0 == 4321 ? .started(77) : .noProcess }), enabled: true,
+            privateMode: false)
+        #expect(report.leftAlive == 1)
+        #expect(flags.writes.isEmpty)
+        #expect(dir.names.count == 1)
+    }
+
+    /// F064 security review d: a writer whose start can't be read may still run; its file is left alone.
+    @Test func aWriterWithAnUnknownStartIsLeftUnread() throws {
+        let dir = TempDir()
+        let flags = FakeAXFlagBackend()
+        let store = try seeded(dir, writer: .init(pid: 4321, startMs: 77))
+        let report = AXFlagReplay.run(
+            replayContext(store, flags, start: { $0 == 4321 ? .unknown : .noProcess }), enabled: true,
+            privateMode: false)
         #expect(report.leftAlive == 1)
         #expect(flags.writes.isEmpty)
         #expect(dir.names.count == 1)

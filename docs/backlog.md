@@ -98,7 +98,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F179 · Nothing pins that begin_turn is the only caller of Session._turn_language (only behaviour tests catch a mid-turn call) · Add a begin_callers-style guardrail.
 - 2026-12-17 · env (R14) · iCloud keeps re-hiding .venv/*.pth (Documents is synced), which breaks imports mid-run several times a day · Move the checkout out of iCloud-synced Documents (human), or have make test/lint run chflags nohidden on the .pth first.
 - 2026-12-17 · F049 · Launch trust residuals: kSecCSBasicValidateOnly skips executable/resource hashing; check→open TOCTOU on the path; `anchor apple generic` + identifier accepts any Developer ID team for that id; /Applications is admin-writable, so a same-id copy could resolve · Pin the team ID / designated requirement of the first-seen copy, or drop only kSecCSDoNotValidateResources if batch B timing allows.
-- 2026-12-17 · F049 · Focus re-checked only before the first and the key down, not before middle modifier downs (matches contract) · Consider re-checking before each down.
+- ~~2026-12-17 · F049 · Focus re-checked only before the first and the key down, not before middle modifier downs (matches contract) · Consider re-checking before each down.~~ Done in F064 (H3).
 - 2026-12-17 · F180 · Zalgo: stacked combining marks pass both sanitisers and can paint over bar text (cosmetic) · Cap combining marks per base character in AppText.sanitise; clip the line labels.
 - 2026-12-17 · F180 · The import matrix lets all of hc.app import safety/act, but only app/progress.py needs it · Move REDACTING to safety, or add a per-module guardrail.
 - 2026-12-17 · F049 · Insert with an unreadable or over-bound pre-value still writes, then answers unverifiable · Consider refusing before the write.
@@ -110,3 +110,8 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F183 · M7 equivalent today (submit_confirmed marks the barrier itself); the G2 guardrail only checks waited= is present · F068 (continuing after a decline) must test the barrier is marked after a declined card.
 - 2026-12-17 · F183 · register_queue's stop record bypasses OutputHold (ordering only); the run-level out.release() has no test; test_rehearsal_builds_no_card lacks the TerminalPrompter spy · Add the ordering e2e and the spy.
 - 2026-12-17 · F180 · plan.md §2.1 lets hc.app import all of hc.act, but only dispatcher.REDACTING is used · Pin the import with a guardrail, or move REDACTING into hc.safety.
+- 2026-12-18 · F050 · The inbox drain before each send discards observations for other agents/bundles (harmless with one agent) · Make the drain and GenFloor per agent before multi-agent work.
+- 2026-12-18 · F050 · The row 12 settled read now compares against turn bounds, so moved-window steps pay the extra 50 ms more often · Count it in the batch B latency numbers.
+- 2026-12-18 · F064 · On an .unknown start an up is still posted, and stale entries aren't purged from its flags (accepted in the ADR) · Optionally drop non-matching entries from flags only.
+- 2026-12-18 · tests · make test takes ~363 s in a fresh copy (cold build plus slow plantedFlagBypassesAreCaught 66 s and CorpusTests 25 s) against a 2-min budget · Time main, then speed up those suites or revise the budget.
+- 2026-12-18 · F107 · G-K7 walks only hc.* modules; third-party code in the session closure that spawns with the inherited env isn't scanned · Runtime test patching subprocess/os.posix_spawn during a keyed e2e session, asserting no spawn besides hc-client.

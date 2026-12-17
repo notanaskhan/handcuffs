@@ -21,6 +21,10 @@ import Testing
         let records = Ledgerbook()
         var alive: [Int32: Int64] = [:]
         var running: [Int32: AppIdentity] = [4242: ReplayTests.app]
+        /// F064: app pids' process starts (default: a running app's start, `.noProcess` when not running).
+        let starts = FakeProcessStarts()
+        /// F064: runs inside each identity read (e.g. to reuse a pid between the start and identity reads).
+        var onIdentity: (@Sendable (Int32) -> Void)?
 
         init(_ dir: TempDir) {
             self.dir = dir
@@ -31,9 +35,19 @@ import Testing
         @discardableResult
         func run(enabled: Bool = true) -> ReplayReport {
             let (alive, running, lines, records) = (alive, running, lines, records)
+            let (starts, onIdentity) = (starts, onIdentity)
             return CrashReplay.run(
                 CrashReplay.Context(
-                    store: store, processStart: { alive[$0] }, identity: { running[$0] }, sink: sink,
+                    store: store,
+                    processStart: { pid in
+                        if let ms = alive[pid] { return .started(ms) }
+                        let read = starts.read(pid)
+                        return running[pid] == nil && read == starts.fallback ? .noProcess : read
+                    },
+                    identity: { pid in
+                        onIdentity?(pid)
+                        return running[pid]
+                    }, sink: sink,
                     log: { lines.add($0) },
                     record: { records.add(ClientEventLog.line($0, tsNs: 1)) }),
                 enabled: enabled)
@@ -62,7 +76,8 @@ import Testing
             let journal = HeldInputJournal(
                 store: HeldInputStore(directory: dir.path),
                 writer: Self.deadWriter, isLive: { true }, identity: { _ in Self.app })
-            let ledger = HeldLedger(sink: FakeEventSink(), journal: journal)
+            let ledger = HeldLedger(
+                sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: journal)
             #expect(ledger.down(.modifier(.command), pid: 4242, agent: testAgent) == .posted)
         }
         #expect(dir.names == ["held-input-31337-42.json"])
@@ -112,7 +127,7 @@ import Testing
             store: HeldInputStore(directory: dir.path), writer: Self.deadWriter,
             isLive: { false }, identity: { _ in Self.app })
         let sink = FakeEventSink()
-        let ledger = HeldLedger(sink: sink, journal: journal)
+        let ledger = HeldLedger(sink: sink, processStart: FakeProcessStarts.alwaysRunning, journal: journal)
         #expect(ledger.down(.modifier(.command), pid: 4242, agent: testAgent) == .unjournaled)
         #expect(sink.attempts == 0)
         #expect(dir.names.isEmpty)
@@ -228,7 +243,8 @@ import Testing
         let session = HeldInputJournal(
             store: HeldInputStore(directory: dir.path), writer: .init(pid: 500, startMs: 9), isLive: { true },
             identity: { _ in Self.app })
-        let ledger = HeldLedger(sink: FakeEventSink(), journal: session)
+        let ledger = HeldLedger(
+            sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: session)
         ledger.down(.key(1), pid: 4242, agent: testAgent)
         ledger.up(.key(1), pid: 4242, agent: testAgent)
         ledger.releaseAll()
@@ -251,7 +267,8 @@ import Testing
         let session = HeldInputJournal(
             store: HeldInputStore(directory: dir.path), writer: .init(pid: 500, startMs: 9), isLive: { true },
             identity: { _ in Self.app })
-        let ledger = HeldLedger(sink: FakeEventSink(), journal: session)
+        let ledger = HeldLedger(
+            sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: session)
         ledger.down(.modifier(.shift), pid: 4242, agent: testAgent)
         ledger.releaseAll()
         #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == before)
@@ -364,7 +381,8 @@ import Testing
             store: HeldInputStore(directory: dir.path), writer: .init(pid: me, startMs: 999),
             isLive: { true },
             identity: { _ in Self.app })
-        let ledger = HeldLedger(sink: FakeEventSink(), journal: session)
+        let ledger = HeldLedger(
+            sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: session)
         #expect(ledger.down(.modifier(.shift), pid: 4242, agent: testAgent) == .posted)
         #expect(try Data(contentsOf: URL(fileURLWithPath: dir.file(oldName))) == before)
         #expect(dir.names == [oldName, "held-input-\(me)-999.json"].sorted())

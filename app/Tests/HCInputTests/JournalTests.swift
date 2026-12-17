@@ -40,7 +40,7 @@ extension HCInputTests {
 
     static func journaled(_ journal: SpyJournal, order: Order? = nil) -> (FakeEventSink, HeldLedger) {
         let sink = FakeEventSink(onPost: { event in order?.add(spell(event)) })
-        return (sink, HeldLedger(sink: sink, journal: journal))
+        return (sink, HeldLedger(sink: sink, processStart: FakeProcessStarts.alwaysRunning, journal: journal))
     }
 
     @Test func aDownIsJournaledBeforeItIsPosted() {
@@ -124,8 +124,10 @@ extension HCInputTests {
             HeldEntry(input: .key(0), pid: pidA, agent: agent),
             HeldEntry(input: .button(.left), pid: pidB, agent: agent, location: InputPoint(x: 3, y: 4)),
         ]
-        let ledger = HeldLedger.restoring(entries, sink: sink, journal: journal)
-        #expect(ledger.held == entries)
+        let ledger = HeldLedger.restoring(
+            entries, stamps: [pidA: start, pidB: start], processStart: FakeProcessStarts.alwaysRunning,
+            sink: sink, journal: journal)
+        #expect(ledger.held == entries.map { stamped($0) })
         #expect(sink.attempts == 0)  // restoring posts nothing
         #expect(journal.writes.isEmpty)
         #expect(ledger.down(.key(5), pid: pidA, agent: agent) == .sealed)
@@ -146,8 +148,10 @@ extension HCInputTests {
         entries += (0..<80).map {
             HeldEntry(input: .key(UInt16($0 % 50)), pid: 100 + Int32($0), agent: agent)
         }
-        let ledger = HeldLedger.restoring(entries, sink: FakeEventSink())
+        let stamps = Dictionary(uniqueKeysWithValues: (Set(entries.map(\.pid))).map { ($0, start) })
+        let ledger = HeldLedger.restoring(
+            entries, stamps: stamps, processStart: FakeProcessStarts.alwaysRunning, sink: FakeEventSink())
         #expect(ledger.held.count == HeldLedger.capacity)
-        #expect(ledger.held.first == HeldEntry(input: .key(1), pid: pidA, agent: agent))
+        #expect(ledger.held.first == HeldEntry(input: .key(1), pid: pidA, agent: agent, startMs: start))
     }
 }

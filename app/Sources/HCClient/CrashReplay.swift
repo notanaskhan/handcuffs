@@ -33,10 +33,13 @@ public struct ReplayReport: Equatable, Sendable {
 /// another (counted as skipped). Entries past the total are dropped and counted as skipped.
 ///
 /// For every `held-input-<pid>-<start ms>.json` in the run dir (its name must match the writer inside):
-/// - its writer still runs (that pid's start time equals the file's `start_ms`) → left alone;
+/// - its writer still runs (that pid's start time equals the file's `start_ms`, or can't be read) → left
+///   alone;
 /// - invalid, or `mode` isn't `live` → deleted, one fixed line, nothing posted;
 /// - otherwise each entry is released only when its pid runs now with the same bundle id and the same
-///   launch time in ms (both known); anything else is skipped and counted. The kept entries go to a sealed
+///   launch time in ms (both known), into the process instance whose start was read before that match
+///   (F064); anything else is skipped and counted. An entry whose pid's start can't be read stays in the
+///   file for a later start (counted as failed). The kept entries go to a sealed
 ///   `HeldLedger.restoring(...)` and `releaseAll()`: ups only, last in first out, each retried once.
 ///   Entries that fail twice are written back to the same file under the same (dead) writer, so the next
 ///   start retries them; otherwise the file is deleted.
@@ -59,14 +62,15 @@ public enum CrashReplay {
 
     public struct Context: Sendable {
         public var store: HeldInputStore
-        public var processStart: @Sendable (Int32) -> Int64?
+        /// F064: three-way (ADR 0039); `ProcessFacts.processStart(pid:)` in the client.
+        public var processStart: @Sendable (Int32) -> ProcessStart
         public var identity: @Sendable (Int32) -> AppIdentity?
         public var sink: EventSink
         public var log: @Sendable (String) -> Void
         public var record: @Sendable (ReplayReport) -> Void
 
         public init(
-            store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> Int64?,
+            store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> ProcessStart,
             identity: @escaping @Sendable (Int32) -> AppIdentity?, sink: EventSink,
             log: @escaping @Sendable (String) -> Void, record: @escaping @Sendable (ReplayReport) -> Void
         ) {
@@ -95,7 +99,7 @@ public enum CrashReplay {
             var slots = maxFiles
             for name in names {
                 if let writer = HeldInputStore.writer(fromName: name),
-                    context.processStart(writer.pid) == writer.startMs
+                    mayRun(context.processStart(writer.pid), started: writer.startMs)
                 {
                     report.leftAlive += 1  // a running client's own file: not ours to read or release
                     continue
@@ -127,32 +131,55 @@ public enum CrashReplay {
             report.rejected += 1
             return
         }
-        if context.processStart(contents.writer.pid) == contents.writer.startMs {
+        if mayRun(context.processStart(contents.writer.pid), started: contents.writer.startMs) {
             report.leftAlive += 1
             return
         }
         report.replayed += 1
+        // F064 (Rev 2 R3): each pid's process start is read once, before its identity, and stamps the
+        // release; a start that can't be read keeps the record in the file for a later start (LOW b).
         var kept: [HeldInputContents.Record] = []
+        var deferred: [HeldInputContents.Record] = []
+        var starts: [Int32: ProcessStart] = [:]
+        var stamps: [Int32: Int64] = [:]
         for record in contents.records {
-            guard let now = context.identity(record.entry.pid), matches(recorded: record.identity, now: now),
-                budget.left > 0,
-                budget.seen.insert(Slot(input: record.entry.input, pid: record.entry.pid)).inserted
+            let pid = record.entry.pid
+            let start = starts[pid] ?? context.processStart(pid)
+            starts[pid] = start
+            if start == .unknown {
+                deferred.append(record)
+                continue
+            }
+            guard case .started(let startMs) = start, let now = context.identity(pid),
+                matches(recorded: record.identity, now: now), budget.left > 0,
+                budget.seen.insert(Slot(input: record.entry.input, pid: pid)).inserted
             else { continue }
             budget.left -= 1
             kept.append(record)
+            stamps[pid] = startMs
         }
-        report.skipped += contents.records.count - kept.count
+        report.skipped += contents.records.count - kept.count - deferred.count
+        report.failed += deferred.count
         let recorded = Dictionary(
-            kept.map { ($0.entry.pid, $0.identity) }, uniquingKeysWith: { first, _ in first })
+            (kept + deferred).map { ($0.entry.pid, $0.identity) }, uniquingKeysWith: { first, _ in first })
         let journal = HeldInputJournal(
             store: context.store, writer: contents.writer, isLive: { true },
             identity: { recorded[$0] })
-        let ledger = HeldLedger.restoring(kept.map(\.entry), sink: context.sink, journal: journal)
+        let ledger = HeldLedger.restoring(
+            kept.map(\.entry), stamps: stamps, processStart: context.processStart, sink: context.sink,
+            journal: journal)
         let released = ledger.releaseAll()
         report.released += released.released.count
         report.failed += released.failed.count
         report.skipped += kept.count - released.released.count - released.failed.count
-        try? journal.write(ledger.held)  // the leftovers (or nothing: the file is deleted)
+        // The leftovers and the unread records (or nothing: the file is deleted).
+        try? journal.write(ledger.held + deferred.map(\.entry))
+    }
+
+    /// F064 (LOW a): a writer may still run when its start reads the same or can't be read at all; only a
+    /// known different start (or no process) means it is gone.
+    static func mayRun(_ start: ProcessStart, started: Int64) -> Bool {
+        start == .started(started) || start == .unknown
     }
 
     /// Same app instance: same bundle id, and the launch time in ms known on both sides and equal.

@@ -834,3 +834,50 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
     reach line is printed.
   - Rename a FixtureApp button between observe and act: `refused (stale)`, then a re-plan.
   - Record per-step observe p50 and p95 over 50 steps in ADR 0038 and docs/benchmarks.md.
+
+## 2026-12-18 CHECKPOINT (in-flight state)
+On main and pushed: F036, F138, F174, F052, F179, F101, F165, F049 Slice 1, F183, F180, plus tooling-xdist and fixes. Merged but awaiting batch B (docs/batches/batch-b.md) to close: F049, F179, F183, F101, F165, F180.
+
+| Item | Branch | State | Next |
+|---|---|---|---|
+| F050+F051 | f050 | contract Rev 2 approved; red tests 1462e75; implementing (protocol v1.4 observe.step) | evaluator + security; then F053/F057/F058 rebase |
+| F064 | f064 @ 11ed745 | security CLEAR; evaluator re-checking K21/K25b | merge |
+| F107 | f107 | contract Rev 2 approved; building | evaluator + security |
+| F053 | f053 | contract Rev 3 approved (hold mode; protocol v1.5) | build after F050 |
+| F057 | f057 | contract Rev 2 approved (ADR 0040) | build after F050 |
+| F058 | f058 | contract Rev 2 approved (protocol v1.6, ADR 0041) | build after F050 + F053 |
+| F102 | f102 | contract being written | contract review; build after F101 passes |
+| F109 | f109 | parked per launch.md (contract kept) | post-launch |
+ADRs reserved: 0037 F053, 0038 F050, 0039 F064, 0040 F057, 0041 F058, 0042 F107, 0043 F102, 0044 F109.
+Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choice (1 upgrade uv / 2 chmod); history rewrite decision for the old repo path.
+## 2026-12-18: F064 built (branch f064, on main 50c6c09; pending evaluator + security review)
+- **Contract:** docs/sprints/F064.md, Rev 2 approved, plus build notes. ADR 0039.
+- **Ledger process identity (H1):**
+  - Every `HeldLedger` entry records its pid's process start (three-way `ProcessFacts.processStart`, a required
+    closure).
+  - An up never goes to a reused or gone pid. An unknown read still posts, and a nil start is never posted.
+  - Stale entries are purged before flags and the stuck rule.
+  - A keys combo pins its first down's start (`expecting:`).
+  - The crash replay reads the start before the identity. A writer or record whose start can't be read is left
+    for a later start (approval LOWs a/b).
+  - The journal caches identity by (pid, start).
+- **Reserved shortcuts (H2):** the F180 task-bar presets are refused by keycode at ladder row 17 (`wrong_app`). A
+  drift test pins them to `Hotkey.presets`.
+- **Focus (H3):** focus is re-checked before every down, and ups are never gated (backlog item struck).
+- **Step tests:**
+  - T1: the target pid only, with a second frontmost pid.
+  - T2: 20 combos in a row, the ledger empty after each, downs and ups paired.
+  - T3: a stop at every step and during an up retry, through `StopRelease.handler`.
+- **Guardrails:** G-K1 (only the real process-start read reaches a ledger, with planted constants), the test-seam
+  scan, and G-K2.
+- **Hand-offs:**
+  - F102 adds the push-to-talk key to `ReservedShortcuts` if it is a global hot key.
+  - Any shortcut recorder must deliver the active spec to the client before it ships.
+- **Proposal P1 (for the planner):** a brain hard-deny of system and reserved combos, so no confirm card is shown
+  for a combo the client will refuse.
+- **Batch B (FixtureApp, Live, from Terminal):**
+  1. `keys cmd+n` → a row is added; `lsappinfo front` is Terminal before and after; no stuck ⌘; no
+     `held-input-*.json` left. Record whether postToPid reaches a background app's menu key equivalent.
+  2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
+  3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
+  4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).

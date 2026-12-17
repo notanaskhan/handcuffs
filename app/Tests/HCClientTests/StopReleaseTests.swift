@@ -47,7 +47,8 @@ import Testing
                 order.add("\(event.down ? "down" : "up") \(describe(event.input))")
                 onPost(event, latch)
             })
-            let ledger = StopRelease.ledger(sink: sink, latch: latch)
+            let ledger = StopRelease.ledger(
+                sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning)
             let handler = StopRelease.handler(
                 ledger: ledger, log: { order.add("log \($0)") },
                 acknowledge: { reason in

@@ -34,7 +34,7 @@ final class TapRig: @unchecked Sendable {
         let sink = FakeEventSink(onPost: { event in
             book.add(describeUp(event))
         })
-        ledger = StopRelease.ledger(sink: sink, latch: latch)
+        ledger = StopRelease.ledger(sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning)
         let box = WeakBox()
         weakSelf = box
         guardian = SessionGuard(
