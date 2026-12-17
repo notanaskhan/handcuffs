@@ -219,7 +219,7 @@
    "description": "Heads-up confirmation tier: 3 s countdown with Cancel / Now; expiry proceeds; never used for confirm_must outcomes",
    "depends_on": ["F043"],
    "test_steps": ["confirm_heads_up with no input -> proceeds after 3 s fake time", "Cancel -> cancelled", "Now -> proceeds immediately", "A confirm_must outcome is never rendered as heads-up (property test over rule combinations)"],
-   "passes": false, "evidence": "", "notes": "Depends on Q6 approval"},
+   "passes": true, "evidence": "Evaluator PASS on code (212cdbf/61a1e97; final test gap closed in ed34cb2, mutant verified); security CLEAR (incl. re-check). Heads-up tier: allowlist tier_for (only risk.reversible_change) + ConfirmRequest tier check + confirm() result/tier match + ticket-time tier re-check => no confirm_must ever reaches the countdown (real-gate test over every must rule id). FakeClock: 3 s countdown starts only after the card has drained to the terminal (shown()); expiry with silence proceeds (HeadsUpApproved by=expiry, ticket via one-shot approval); exactly y/Y+Enter = Now; anything else (Enter, n, partial, EOF, raw mode, -icrnl) cancels; stop/withdraw cancels; foreground/tty/line-mode/output-queue/clock-jump re-checked at expiry. Trusted why: lines on both cards. Not wired into the turn loop until the Phase 4 overlay (F068/F112 notes).", "notes": "Depends on Q6 approval"},
   {"id": "F045", "phase": 2, "priority": 1, "category": "safety",
    "description": "Risk check stage v1 with offline heuristics (intent class, target keywords, app category); unsure -> confirm_must",
    "depends_on": ["F017", "F012"],

@@ -347,3 +347,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Limits: a 64-entry cap (`.full`), keys 0...127 only.
 - **Posting is confined to `RealEventSink` via `postToPid`,** enforced by a recursive, string-aware scanner. It bans side doors (`dlsym`, `@_silgen_name`, AppleScript, IOHID, `CGPost*`) and implicit or aliased `post` calls.
 - **Wiring for later features:** F034/F035 wire `StopRelease.handler`; F036 adds a delayed retry and release on disarm; F064 posts only through the ledger and checks process start time.
+
+## 2026-12-17 — F044 closed
+- **F044 heads-up confirmations:** a 3 s countdown where silence proceeds, allowed only for an allowlist of reversible-change rules. Four independent layers keep every must-approve decision off the countdown.
+  - Fail-closed input: only `y`+Enter means Now; any other input, abnormal terminal mode, paused output, background or clock jump cancels.
+  - Both confirm cards gain a trusted `why:` line built from rule ids.
+- **Documented residual:** text typed without Enter is ignored.
+- **Not wired into the turn loop** until the Phase 4 overlay exists (F068/F112 notes).
