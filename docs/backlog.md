@@ -107,3 +107,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F183 · OutputHold has no size limit (bounded in practice by the 30 s card timeout) · Cap the kept lines and stop the run fail-closed at the cap.
 - 2026-12-17 · F183 · Live turned off without a stop leaves the card up; a Yes then does nothing (held, exit 11) · Cancel the card on disarm, or print a fixed "Live ended; nothing was done".
 - 2026-12-17 · F049 · Two M53 mutants survive in real-backend code (default SecCSFlags; Budget.run removed from the ActWiring trust closure) · Add a static scan pinning kSecCSBasicValidateOnly in LaunchTrust.signed and Budget.run in the ActWiring trust closure.
+- 2026-12-17 · F183 · M7 equivalent today (submit_confirmed marks the barrier itself); the G2 guardrail only checks waited= is present · F068 (continuing after a decline) must test the barrier is marked after a declined card.
+- 2026-12-17 · F183 · register_queue's stop record bypasses OutputHold (ordering only); the run-level out.release() has no test; test_rehearsal_builds_no_card lacks the TerminalPrompter spy · Add the ordering e2e and the spy.
+- 2026-12-17 · F180 · plan.md §2.1 lets hc.app import all of hc.act, but only dispatcher.REDACTING is used · Pin the import with a guardrail, or move REDACTING into hc.safety.
