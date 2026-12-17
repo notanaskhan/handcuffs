@@ -182,7 +182,6 @@ public final class SessionHost: @unchecked Sendable {
             scheduler.after(timing.readyTimeout) { [weak self, weak tree] in
                 guard let self, let tree, !tree.ready, !tree.gone, self.tree === tree else { return }
                 self.recordCrash()  // ready never came: counted, then stopped like any other stop
-                tree.stopIssued = true
                 self.stop()
             })
         publish(phase: .starting)
@@ -202,7 +201,9 @@ public final class SessionHost: @unchecked Sendable {
     public func stop() {
         guard let tree, !tree.gone else { return }
         tree.stop.writeStop()
-        if tree.stopIssued && !tree.timers.isEmpty && snapshot.phase == .stopping { return }
+        // Security review MEDIUM: only an armed watchdog makes a repeat Stop a byte-only no-op; never the phase
+        // or other pending timers (a ready timeout during "Stopping…" must still escalate).
+        if tree.stopIssued && termAt[ObjectIdentifier(tree)] != nil { return }
         tree.stopIssued = true
         tree.channel.send(.stop)
         if !quitting { publish(phase: .stopping) }
@@ -246,6 +247,8 @@ public final class SessionHost: @unchecked Sendable {
         case .ended(let reason):
             tree.ended = reason
             if !quitting { publish(phase: .stopping) }
+            // Security review LOW: a brain that says it ended and then hangs is TERMed like a stopped one.
+            armWatchdog(tree, termIn: timing.stopGrace)
         case .state(let state):
             guard state.seq > tree.lastSeq else { return }
             tree.lastSeq = state.seq

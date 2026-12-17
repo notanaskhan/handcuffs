@@ -204,6 +204,57 @@ import Testing
         #expect(rig.phase == .failed(.wontStart) && rig.launcher.specs.count == 3)
     }
 
+    // --- security review MEDIUM: a Stop after a ready timeout while already "Stopping…" still escalates ----
+
+    @Test func aReadyTimeoutAfterEndedStillEscalatesToTermAndKill() {
+        let rig = Rig()
+        rig.host.start()
+        rig.group.obeys = [SIGKILL]
+        rig.launcher.channel.deliver(.ended(.error))  // phase .stopping, never ready
+        rig.scheduler.advance(11)
+        rig.host.stop()
+        rig.host.stop()
+        rig.scheduler.advance(60)
+        // `ended` arms the watchdog itself (TERM at 2.0 s, KILL at 2.5 s), so the tree is gone long before 11 s.
+        #expect(rig.log.all.contains("signal TERM 501") && rig.log.all.contains("signal KILL 501"))
+        #expect(rig.launcher.specs.count >= 2)  // the tree went and a fresh one came
+    }
+
+    @Test func aReadyTimeoutWhileTheBrainSaysStoppingStillEscalates() {
+        let rig = Rig()
+        rig.host.start()
+        rig.group.obeys = [SIGKILL]
+        rig.launcher.channel.state(.stopping, seq: 1)
+        rig.scheduler.advance(10)
+        #expect(rig.launcher.channels[0].sent == [.stop])
+        rig.scheduler.advance(2.0)
+        #expect(rig.log.all.contains("signal TERM 501"))
+        rig.scheduler.advance(0.5)
+        #expect(rig.log.all.contains("signal KILL 501") && rig.launcher.specs.count == 2)
+    }
+
+    @Test func aBrainThatSendsEndedThenHangsIsTermed() {  // security review LOW
+        let rig = Rig()
+        rig.ready()
+        rig.group.obeys = [SIGTERM]
+        rig.launcher.channel.deliver(.ended(.stopped))
+        rig.scheduler.advance(1.99)
+        #expect(!rig.log.all.contains { $0.hasPrefix("signal") })
+        rig.scheduler.advance(0.01)
+        #expect(rig.log.all.contains("signal TERM 501") && rig.launcher.specs.count == 2)
+    }
+
+    @Test func repeatedStopsWriteTheByteEachTimeButArmOneWatchdog() {
+        let rig = Rig()
+        rig.ready()
+        rig.group.obeys = []
+        rig.host.stop()
+        rig.host.stop()
+        rig.scheduler.advance(2.5)
+        #expect(rig.launcher.stop.writes == 2 && rig.launcher.channel.sent == [.stop])
+        #expect(rig.log.all.filter { $0.hasPrefix("signal") } == ["signal TERM 501", "signal KILL 501"])
+    }
+
     @Test func noBrainFailsWithItsOwnTextAndRetryRechecks() {
         let rig = Rig()
         rig.located = .failure(.missing)

@@ -633,3 +633,14 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **M5:** record whether the client's AX trust follows the app's grant (for F103).
   - **M6:** `HC_SIGNING_MODE=self-signed:<missing identity> make app-dev` gives codesign's error and no bundle
     claiming that mode. With the default, `codesign -dv` says adhoc and the menu line says "ad-hoc signed".
+- **F101 security-review delta:**
+  - **MEDIUM fixed:** a Stop after a ready timeout while "Stopping…" never escalated. The cause: the timeout set
+    `stopIssued` itself, and Stop's early return keyed on pending timers. Now a repeat Stop is byte-only only
+    while a watchdog is really armed, and the timeout no longer pre-sets `stopIssued`. Tests: ended(error) then
+    timeout; state(stopping) then timeout; repeated stops arm one watchdog.
+  - **LOWs fixed:**
+    - `ended` arms the watchdog (a brain that ends and then hangs is TERMed at 2 s).
+    - The launcher moves the brain's ends to fds >= 10 before dup2 onto 3/4.
+    - sign.sh deletes only a `*.app` under the build root. It honours HC_CODESIGN only in a dry run or with
+      HC_SIGN_TEST_ROOT, and swaps bundles (old one aside, restored if the move fails).
+    - The Swift task encoder enforces 1–2000 code points and a bundle id.

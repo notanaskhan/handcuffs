@@ -124,11 +124,24 @@ import Testing
     }
 
     @Test func appMessagesEncodeToTheFixtureBytes() throws {
-        #expect(AppChannelCodec.encode(.stop) == (try Self.fixture("valid/stop.json")))
-        #expect(AppChannelCodec.encode(.bye) == (try Self.fixture("valid/bye.json")))
+        #expect(try AppChannelCodec.encode(.stop) == (try Self.fixture("valid/stop.json")))
+        #expect(try AppChannelCodec.encode(.bye) == (try Self.fixture("valid/bye.json")))
         #expect(
-            AppChannelCodec.encode(.task(text: "Add bread to the list", app: "com.apple.Notes"))
+            try AppChannelCodec.encode(.task(text: "Add bread to the list", app: "com.apple.Notes"))
                 == (try Self.fixture("valid/task.json")))
+    }
+
+    @Test func theTaskEncoderEnforcesTheBrainsLimits() throws {  // security review LOW
+        let max = String(repeating: "é", count: 2000)  // 2000 code points, 4000 UTF-8 bytes
+        #expect(throws: Never.self) { try AppChannelCodec.encode(.task(text: max, app: "com.apple.Notes")) }
+        for (text, app) in [
+            (max + "x", "com.apple.Notes"), ("", "com.apple.Notes"), ("hi", "com.apple.Notes\n"), ("hi", ""),
+            (String(repeating: "\u{1F600}", count: 2001), "com.apple.Notes"),
+        ] {
+            #expect(throws: AppChannelCodec.Invalid.self) {
+                try AppChannelCodec.encode(.task(text: text, app: app))
+            }
+        }
     }
 
     @Test func invalidBrainLinesAreRefused() throws {

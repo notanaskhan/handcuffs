@@ -48,6 +48,9 @@ def run(
     if conf is not None:
         conf_path.write_text(conf)
     full = {"PATH": "/usr/bin:/bin", "HC_SIGNING_CONF": str(conf_path), **env}
+    if "HC_CODESIGN" in env and "HC_SIGNING_DRY_RUN" not in env and "no_test_root" not in env:
+        full.setdefault("HC_SIGN_TEST_ROOT", str(tmp_path / "staging"))  # the tests' build root
+    full.pop("no_test_root", None)
     app = tmp_path / "staging/handcuffs-dev.app"
     return subprocess.run(
         ["/bin/bash", str(SIGN), str(app), str(final or tmp_path / "final.app")],
@@ -181,3 +184,41 @@ def test_the_bundle_plist_is_an_accessory_app_with_the_placeholder_id() -> None:
         "HCSigningMode",
     }
     assert info["HCBrainExecutable"] == "" and info["HCSigningMode"] == ""  # filled by the scripts only
+
+
+def test_outside_tests_and_dry_runs_hc_codesign_is_ignored_and_nothing_outside_app_build_is_deleted(
+    tmp_path: Path,
+) -> None:
+    """Security review LOW: a real run uses /usr/bin/codesign whatever HC_CODESIGN says: never the fake;
+    the real one ad-hoc signs this throwaway temp bundle, offline). A refusal outside a test root never
+    deletes a staged bundle that isn't under app/.build."""
+    staged(tmp_path)
+    codesign = fake_codesign(tmp_path)
+    result = run(tmp_path, {"HC_CODESIGN": str(codesign), "no_test_root": "1"})
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "codesign.log").exists()
+    app = staged(tmp_path)
+    refused = run(
+        tmp_path, {"HC_CODESIGN": str(codesign), "HC_SIGNING_MODE": "developer-id", "no_test_root": "1"}
+    )
+    assert refused.returncode == 2 and app.exists()
+
+
+def test_a_refusal_never_deletes_outside_the_build_root(tmp_path: Path) -> None:
+    app = staged(tmp_path)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    env = {"HC_CODESIGN": str(fake_codesign(tmp_path)), "HC_SIGNING_MODE": "developer-id"}
+    result = run(tmp_path, {**env, "HC_SIGN_TEST_ROOT": str(other)})
+    assert result.returncode == 2 and app.exists()
+
+
+def test_a_successful_swap_replaces_the_previous_bundle_and_leaves_nothing_aside(tmp_path: Path) -> None:
+    final = tmp_path / "final.app"
+    (final / "Contents").mkdir(parents=True)
+    (final / "Contents/marker").write_text("previous")
+    staged(tmp_path)
+    result = run(tmp_path, {"HC_CODESIGN": str(fake_codesign(tmp_path))}, final=final)
+    assert result.returncode == 0, result.stderr
+    assert not (final / "Contents/marker").exists()
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("final.app")) == ["final.app"]

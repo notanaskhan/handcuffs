@@ -122,8 +122,19 @@ public enum AppChannelCodec {
 
     // --- encoding (app → brain) -------------------------------------------------------------------------
 
-    /// One canonical line, with its newline.
-    public static func encode(_ message: AppMessage) -> Data {
+    public static let taskTextMax = 2000
+
+    /// One canonical line, with its newline. A `task` must carry 1-2000 code points of text (the brain's limit,
+    /// counted like Python's `len`) and a bundle id; anything else is refused here, never sent.
+    public static func encode(_ message: AppMessage) throws(Invalid) -> Data {
+        if case .task(let text, let app) = message {
+            guard (1...taskTextMax).contains(text.unicodeScalars.count) else {
+                throw Invalid(what: "task.text")
+            }
+            guard (1...255).contains(app.utf8.count), app.utf8.allSatisfy({ isBundleByte($0) }) else {
+                throw Invalid(what: "task.app")
+            }
+        }
         let (type, body): (String, [(String, JSONValue)]) =
             switch message {
             case .task(let text, let app): ("task", [("text", .string(text)), ("app", .string(app))])

@@ -106,7 +106,8 @@ public final class TreeChannel: ChannelWriting, @unchecked Sendable {
                 dropped += 1
                 return false
             }
-            outbox.append(AppChannelCodec.encode(message))
+            guard let line = try? AppChannelCodec.encode(message) else { return false }  // never sent
+            outbox.append(line)
             return true
         }
         if start { flush() }

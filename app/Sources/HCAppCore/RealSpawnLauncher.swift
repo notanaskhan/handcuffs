@@ -32,7 +32,17 @@ public struct RealSpawnLauncher: ProcessLauncher {
             close(pair[1])
             throw LaunchError.descriptors(errno)
         }
-        let (appEnd, brainEnd, stopRead, stopWrite) = (pair[0], pair[1], line[0], line[1])
+        // Security review LOW: the brain's two ends are moved to fds >= 10 first, so the child's dup2 onto 3 and 4
+        // can never clobber one with the other (e.g. a brain end that happened to be fd 4).
+        guard let brainEnd = Self.high(pair[1]) else {  // `high` closed pair[1] either way
+            for fd in [pair[0], line[0], line[1]] { close(fd) }
+            throw LaunchError.descriptors(errno)
+        }
+        guard let stopRead = Self.high(line[0]) else {
+            for fd in [pair[0], brainEnd, line[1]] { close(fd) }
+            throw LaunchError.descriptors(errno)
+        }
+        let (appEnd, stopWrite) = (pair[0], line[1])
         for fd in [appEnd, brainEnd, stopRead, stopWrite] { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
         var on: Int32 = 1
         _ = setsockopt(appEnd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
@@ -48,6 +58,13 @@ public struct RealSpawnLauncher: ProcessLauncher {
         close(brainEnd)
         close(stopRead)
         return Launched(pid: pid, channel: appEnd, stopWrite: stopWrite)
+    }
+
+    /// `fd` duplicated to the lowest free fd >= 10 (close-on-exec), the original closed; nil on failure.
+    static func high(_ fd: Int32) -> Int32? {
+        let moved = fcntl(fd, F_DUPFD_CLOEXEC, 10)
+        close(fd)
+        return moved >= 10 ? moved : nil
     }
 
     func spawn(_ spec: SessionSpec, brainEnd: Int32, stopRead: Int32) throws -> pid_t {
