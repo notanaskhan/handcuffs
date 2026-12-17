@@ -842,3 +842,27 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
   3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
   4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).
+
+## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
+- **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043
+  planned.
+- **Design:**
+  - The app owns the Carbon hold key (press and release), the mic indicator and the one microphone request.
+  - The client captures and transcribes (`HCAudio`; the new `begin(id:)` seam).
+  - The brain relays, then warms a held route.
+  - The final transcript is submitted through the task bar's one submit path.
+- **Deviation from launch.md 4.1b (coordinator decision 2026-12-18):** F102 is not gated on F185 for build or merge.
+  - Until F185 lands, a push-to-talk press while a task runs is refused busy with a clear line.
+  - **F185** owns press-while-working semantics. It changes `PTTModel.press` and `SubmitRule` together.
+- **Protocol:** brain ↔ client goes to v1.7 (after F050 = 4, F053 = 5, F058 = 6). The renumber rule is in the
+  contract (Rev 2 R1).
+- **App channel 1.2, first merge wins:** F102 (`listen`/`mic`/`heard`), F109 (parked, also claims 1.2), F153 and
+  F185. Whichever merges first keeps 1.2; later ones renumber at rebase (CHANGELOG and header only).
+- **Hand-offs:**
+  - **F153:** never accept voice (`heard`) as a confirmation answer.
+  - **F104:** owns the onboarding Microphone step and batch B MB1's TCC-responsibility finding.
+  - **F094:** endpointing and its setting.
+  - **Shortcut recorder:** a future recorder must update both reserved tables, including F064's client
+    `ReservedShortcuts`.
+- **Lanes when built:** app, protocol, brain-session (`router.py`), client-safety (`ClientApp.swift`) and client-act
+  (the `ReservedShortcuts` table only).
