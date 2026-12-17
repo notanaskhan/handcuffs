@@ -1,7 +1,7 @@
-# 0020 — Bring-forward activation and the frontmost-app fact
+# 0024 — Bring-forward activation and the frontmost-app fact
 
 **Status:** proposed (F052, 2026-12-17). Accepted when F052 passes; the activation ladder is confirmed or
-amended by the human batch B run (docs/sprints/F052.md, "Manual check").
+amended by the activation probe in human batch A (docs/sprints/F052.md, "Manual check, part A").
 
 **Context.** ADR 0001 decides *that* an unreachable app may be brought forward briefly. F052 builds the
 client side and has to pick *how*: which activation call, how to know which app is frontmost, and when not
@@ -23,7 +23,7 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
      (we are not an NSApplication), LaunchServices (`NSWorkspace.openApplication`, `open -b`: can launch an
      app that just quit), AppleScript (per-app Automation prompt, spike finding 13), `kAXFrontmostAttribute`
      / `kAXRaiseAction` writes, `unhide()`, un-minimizing, and any private window-server call.
-   - If the batch B run shows neither rung activates from `hc-client`, F052 stays open and this ADR is
+   - If the batch A probe (`hc-bring-check --live --probe`, each rung forced on its own) shows neither rung activates from `hc-client`, F052 stays open and this ADR is
      amended with measured evidence before any other mechanism is used (human decision; LaunchServices
      would need a launch-race guard).
 2. **Frontmost fact from Accessibility, not NSWorkspace.** `hc-client` parks its main thread in
