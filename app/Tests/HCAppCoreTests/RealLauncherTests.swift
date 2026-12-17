@@ -19,6 +19,8 @@ import Testing
         ps -o pgid=,tty=,stat= -p $$ > "$HOME/ps"
         echo $$ > "$HOME/pid"
         case "$mode" in
+          keyed) exec 2>>"$HOME/stderr"; env > "$HOME/env"; echo "$0 $*" > "$HOME/argv"; echo "brain says hi" >&2
+                 sleep 0.05 & wait; exit 0 ;;
           healthy) sleep 0.05 & wait; exit 0 ;;
           grandchild) sleep 60 & echo $! > "$HOME/gc"; exit 0 ;;
           stubborn) trap '' TERM; sleep 60 & echo $! > "$HOME/gc"; while :; do sleep 1; done ;;
