@@ -129,7 +129,9 @@ class Rig:
                                  turn_id=action.turn, tier=tier_for(d))  # type: ignore[arg-type]  # fmt: skip
         self.session.hold()
         try:
-            task = asyncio.create_task(self.queue.confirm(d, request, self.session.claims))
+            task = asyncio.create_task(
+                self.queue.confirm(d, request, self.session.claims, waited=self.session.mark_waited)
+            )
             await settle()
             if self.case.during == "expire":
                 self.clock.advance(COUNTDOWN_S)

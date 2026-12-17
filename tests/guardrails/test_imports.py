@@ -240,3 +240,11 @@ def test_ctypes_only_in_the_acl_reader(tree: Path) -> None:
     assert check(tree, "providers/routing_file.py", "import ctypes\n")
     assert check(tree, "core/fs_acl.py", "import ctypes.util\n")
     assert check(tree, "core/fs_acl.py", "import pickle\n")
+
+
+@pytest.mark.parametrize("source", ["import ctypes\n", "from ctypes import CDLL\n", "import ctypes.util\n"])
+def test_ctypes_also_allowed_in_the_kernel_process_reader_only(tree: Path, source: str) -> None:
+    """F179 (a): core/proc_path.py is the one new ctypes user; a planted import anywhere else still fails."""
+    assert not check(tree, "core/proc_path.py", "import ctypes\n")
+    assert check(tree, "session/planted.py", source)
+    assert check(tree, "cli/host.py", source)

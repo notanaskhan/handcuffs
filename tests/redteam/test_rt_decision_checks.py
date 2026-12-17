@@ -38,7 +38,7 @@ async def submit_send(
     table = ElementTable.from_observation(
         observation(elements=rows(element("e47", "AXStaticText", label))).body
     )
-    session.begin_turn(table, frozenset(row.ref for row in table.rows))
+    session.begin_turn(table, frozenset(row.ref for row in table.rows), language="en")
     action = Action(id=ActionId.new(), agent=RUN_AGENT, app=NOTES, verb=Verb.TAP, target="e5", args={},
                     turn=TurnId.new(), line_no=1)  # fmt: skip
     try:

@@ -229,7 +229,7 @@ async def test_heads_up_result_for_a_must_request_is_refused(monkeypatch: pytest
             return result
 
         monkeypatch.setattr(queue, "submit", submit)
-        assert await queue.confirm(d, request_for(d), claims) == OTHER
+        assert await queue.confirm(d, request_for(d), claims, waited=lambda: None) == OTHER
     h, claims = decided(Tier.HEADS_UP)
     for wrong in (Approved(h.action_id, h.decision_id), object()):
 
@@ -237,7 +237,7 @@ async def test_heads_up_result_for_a_must_request_is_refused(monkeypatch: pytest
             return result
 
         monkeypatch.setattr(queue, "submit", submit2)
-        assert await queue.confirm(h, request_for(h), claims) == OTHER
+        assert await queue.confirm(h, request_for(h), claims, waited=lambda: None) == OTHER
 
 
 # --- stop, withdraw, FIFO, turn ----------------------------------------------------------------------------

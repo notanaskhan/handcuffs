@@ -61,7 +61,7 @@ def decide_now(stages: list[Fixed], claims: ClaimRegistry) -> GateDecision:
 async def run_confirm(d: GateDecision, claims: ClaimRegistry, answers: list[object], until: float) -> object:
     clock = FakeAsyncClock()
     queue = ConfirmQueue(ScriptedPrompter(answers), clock=clock)
-    task = asyncio.create_task(queue.confirm(d, request_for(d), claims))
+    task = asyncio.create_task(queue.confirm(d, request_for(d), claims, waited=lambda: None))
     await settle()
     clock.advance(until)
     await settle()
@@ -149,7 +149,7 @@ def test_claim_moved_during_the_countdown_gives_no_ticket() -> None:
     async def go() -> object:
         clock = FakeAsyncClock()
         queue = ConfirmQueue(ScriptedPrompter([HANG]), clock=clock)
-        task = asyncio.create_task(queue.confirm(d, request_for(d), claims))
+        task = asyncio.create_task(queue.confirm(d, request_for(d), claims, waited=lambda: None))
         await settle()
         claims.release(AGENT, NOTES.bundle_id)
         clock.advance(COUNTDOWN_S)
@@ -169,7 +169,7 @@ def test_stop_between_expiry_and_ticket_gives_no_ticket() -> None:
     async def go() -> object:
         clock = FakeAsyncClock()
         queue = ConfirmQueue(ScriptedPrompter([HANG]), clock=clock)
-        task = asyncio.create_task(queue.confirm(d, request_for(d), claims))
+        task = asyncio.create_task(queue.confirm(d, request_for(d), claims, waited=lambda: None))
         await settle()
         clock.advance(COUNTDOWN_S)
         await settle()
@@ -197,7 +197,7 @@ def test_a_must_decision_is_never_a_heads_up(rule: str) -> None:
         clock = FakeAsyncClock()
         prompter = ScriptedPrompter([HANG])
         queue = ConfirmQueue(prompter, clock=clock)
-        task = asyncio.create_task(queue.confirm(d, request_for(d), claims))
+        task = asyncio.create_task(queue.confirm(d, request_for(d), claims, waited=lambda: None))
         await settle()
         clock.advance(COUNTDOWN_S + 1)
         await settle()
@@ -220,7 +220,9 @@ def test_confirm_refuses_a_heads_up_request_for_a_must_outcome_with_heads_up_rul
     prompter = ScriptedPrompter([b"y\n"])
 
     async def go() -> None:
-        await ConfirmQueue(prompter, clock=FakeAsyncClock()).confirm(d, request_for(d, Tier.HEADS_UP), claims)
+        await ConfirmQueue(prompter, clock=FakeAsyncClock()).confirm(
+            d, request_for(d, Tier.HEADS_UP), claims, waited=lambda: None
+        )
 
     with pytest.raises(ValueError):
         asyncio.run(go())

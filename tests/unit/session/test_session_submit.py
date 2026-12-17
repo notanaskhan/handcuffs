@@ -32,7 +32,7 @@ TABLE = ElementTable(7, "Notes", "Shopping", True, "ok", "ax_rich", ROWS)
 def ready(lines: list[str], shown: frozenset[str] = frozenset({"e1"})) -> Any:
     session = new_session(lines)
     assert session.claim_target() is None
-    session.begin_turn(TABLE, shown)
+    session.begin_turn(TABLE, shown, language="en")
     return session
 
 
@@ -78,8 +78,12 @@ def test_a_browser_target_gets_no_ui_language(bundle: str) -> None:
     assert session.ctx.ui_language is None
 
 
-def test_other_targets_keep_the_macs_ui_language() -> None:
-    assert new_session(language="en-IN").ctx.ui_language == "en-IN"
+def test_other_targets_keep_the_test_seams_language_until_the_first_turn() -> None:
+    # F179 (b): the constructor argument is a test seam only; begin_turn replaces it with the app's own.
+    session = new_session(language="en-IN")
+    assert session.ctx.ui_language == "en-IN"
+    session.begin_turn(TABLE, frozenset({"e1"}), language="de")
+    assert session.ctx.ui_language == "de"
 
 
 def test_new_tag_is_called_exactly_once_per_session(monkeypatch: pytest.MonkeyPatch) -> None:

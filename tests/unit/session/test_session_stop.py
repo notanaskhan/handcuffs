@@ -44,7 +44,7 @@ def live(lines: list[str], issuer: Any = None, switch: StopSwitch | None = None)
     session.ctx = dataclasses.replace(session.ctx, mode=Mode.LIVE)
     session._dispatcher._armed = lambda: True
     assert session.claim_target() is None
-    session.begin_turn(TABLE, frozenset({"e1"}))
+    session.begin_turn(TABLE, frozenset({"e1"}), language="en")
     return session
 
 
@@ -114,7 +114,7 @@ async def test_halt_latches_releases_clears_and_never_holds_again() -> None:
     assert session.stopped and not session.holds_target() and not session.resolver.knows("e1")
     session.hold()
     assert not session.held  # a stopped session never holds: waiters must reach the stop check
-    session.begin_turn(TABLE, frozenset({"e1"}))
+    session.begin_turn(TABLE, frozenset({"e1"}), language="en")
     assert not session.resolver.knows("e1")  # a stopped session loads nothing
 
 

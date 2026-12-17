@@ -63,10 +63,10 @@ def test_rev3_planted_module_fails_with_fix_it_text(repo: Path, rel: str, source
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        ("return await self._dispatcher.dispatch(action, self.ctx)",
-         "return await self._dispatcher.dispatch(action, dataclasses.replace(self.ctx, mode=Mode.LIVE))"),
-        ("return await self._dispatcher.dispatch(action, self.ctx)",
-         "return await self._dispatcher.dispatch(action, ctx=self.ctx)"),
+        ("done = await self._dispatcher.dispatch(action, self.ctx)",
+         "done = await self._dispatcher.dispatch(action, dataclasses.replace(self.ctx, mode=Mode.LIVE))"),
+        ("done = await self._dispatcher.dispatch(action, self.ctx)",
+         "done = await self._dispatcher.dispatch(action, ctx=self.ctx)"),
         ("return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)",
          "return await self._dispatcher.dispatch_confirmed(grant, other, self.ctx)"),
     ],

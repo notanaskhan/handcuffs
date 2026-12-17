@@ -141,6 +141,13 @@ class Dispatcher:
         except Exception:
             return True  # fail closed
 
+    def armed_now(self) -> bool:
+        """F179 (c): whether Live is armed right now (the session's wait barrier asks); fails closed."""
+        try:
+            return self._armed() is True
+        except Exception:
+            return False
+
     def _live_ready(self, action: Action) -> bool:
         if self._tickets is None or action.verb not in INPUT_VERBS:
             return False

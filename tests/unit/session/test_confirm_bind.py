@@ -37,7 +37,9 @@ def setup(action: Action) -> tuple[ClaimRegistry, GateDecision]:
 def run_confirm(d: GateDecision, action: Action, claims: ClaimRegistry, answer: bytes = b"y\n") -> tuple[
         object, ScriptedPrompter]:  # fmt: skip
     prompter = ScriptedPrompter([answer])
-    result = asyncio.run(ConfirmQueue(prompter).confirm(d, request_for(d, action), claims))
+    result = asyncio.run(
+        ConfirmQueue(prompter).confirm(d, request_for(d, action), claims, waited=lambda: None)
+    )
     return result, prompter
 
 
@@ -66,7 +68,7 @@ def test_another_action_with_the_same_id_is_refused_before_any_prompt(other: obj
     assert shows_decided_action(d, wrong) is False
     prompter = ScriptedPrompter([b"y\n"])
     with pytest.raises(ValueError, match="action"):
-        asyncio.run(ConfirmQueue(prompter).confirm(d, request_for(d, wrong), claims))
+        asyncio.run(ConfirmQueue(prompter).confirm(d, request_for(d, wrong), claims, waited=lambda: None))
     assert prompter.shown == []
 
 
@@ -118,7 +120,7 @@ def test_digest_that_raises_is_none() -> None:
     bad = same_id(a, Verb.PUT, "e3", text="\ud800", at="end")  # a lone surrogate can't be made canonical
     assert shows_decided_action(d, bad) is None
     prompter = ScriptedPrompter([b"y\n"])
-    result = asyncio.run(ConfirmQueue(prompter).confirm(d, request_for(d, bad), claims))
+    result = asyncio.run(ConfirmQueue(prompter).confirm(d, request_for(d, bad), claims, waited=lambda: None))
     assert result == Cancelled(CancelReason.OTHER)
     assert prompter.shown == []
 

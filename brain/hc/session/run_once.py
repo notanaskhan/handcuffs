@@ -39,6 +39,7 @@ from typing import Any
 
 from hc.core.clock import Clock
 from hc.core.ids import TurnId
+from hc.core.language import app_language
 from hc.core.refs import AppRef
 from hc.core.spans import SpanRecorder
 from hc.lang.actions import to_action
@@ -49,12 +50,15 @@ from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, b
 from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.run import stream_turn
 from hc.providers.vision import VisionRefused
+from hc.safety.focus_moved import FOCUS_MOVED
 from hc.session import observe_text, run_cost
 from hc.session import run_text as text
 from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
+from hc.session.refocus import Reobserve
 from hc.session.session import Session
 from hc.session.stop import stopped_outcome
 from hc.telemetry.timing import PromptCounts
+from hc.wire.observe import ObservationBody
 
 FIRST_CHUNK_TIMEOUT_S = 15.0
 IDLE_TIMEOUT_S = 10.0
@@ -150,8 +154,11 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         task=task, table=table, tag=session.tag, budget_tokens=settings.budget_tokens
     )
     prompt_ms = _ms(io.clock, start)
-    session.begin_turn(table, prompt.shown_refs, pid=pid)
+    session.begin_turn(table, prompt.shown_refs, pid=pid, language=body.app_language)
+    session.barrier.reobserve = _reobserver(session, target, io, settings)
     io.out(text.observed(tag, len(table.rows), len(prompt.shown_refs)))
+    if app_language(body.app_language) is None:
+        io.out(text.language_unknown(target.name))
     if prompt.over_budget:
         io.err(f"{tag} {text.OVER_BUDGET}")
     app = AppRef(bundle_id=target.bundle_id, pid=pid, name=target.name)
@@ -174,10 +181,25 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
             io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
         elif isinstance(parsed, Command):
             await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
+            if session.replan is not None:  # F179 (c): the app changed during a wait; the rest is stale
+                io.err(f"{tag} {text.FOCUS_MOVED if session.replan == FOCUS_MOVED else text.RECHECK_FAILED}")
+                return Outcome(text.EXIT_TURN)
     io.out(text.timing(tag, observe_ms, prompt_ms, model_ms))
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
+
+
+def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings) -> Reobserve:
+    """F179 (c): one fresh observation for the wait barrier, through the session's Sender (build_observe)."""
+
+    async def reobserve() -> ObservationBody | None:
+        got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost,
+                                      labels=session.labels, clock=io.clock, timing=io.timing,
+                                      grace_s=settings.reply_grace_s, agent=session.agent)  # fmt: skip
+        return None if isinstance(got, Outcome) else got[0].body
+
+    return reobserve
 
 
 def _pid(pid: int | None) -> int | None:

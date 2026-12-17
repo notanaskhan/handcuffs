@@ -138,7 +138,9 @@ class Redteam:
         self.session.hold()
         try:
             self.held_during_confirm.append(self.session.held)
-            outcome = await self.queue.confirm(decision, request, self.session.claims)
+            outcome = await self.queue.confirm(
+                decision, request, self.session.claims, waited=self.session.mark_waited
+            )
         finally:
             self.session.release_hold()
         self.results.append(outcome)

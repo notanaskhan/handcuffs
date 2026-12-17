@@ -38,8 +38,9 @@ ASYNC_NET = {"open_connection", "start_server", "open_unix_connection", "start_u
              "create_datagram_endpoint", "sock_connect"}  # fmt: skip
 DYNAMIC_MODULES = {"runpy", "pkgutil", "builtins", "ctypes", "code", "codeop", "pickle", "marshal", "shelve"}
 IMPORTLIB_ALLOWED = {"importlib.resources", "importlib.metadata"}
-# The one file that may load libSystem to read extended ACLs (F088 security review); plain `ctypes` only.
-CTYPES_ALLOWED = {"brain/hc/core/fs_acl.py"}
+# The files that may load libSystem / libproc: extended ACLs (F088 security review) and the kernel's process
+# path and kinfo_proc for host detection (F179 (a), ADR 0031). Plain `ctypes` only.
+CTYPES_ALLOWED = {"brain/hc/core/fs_acl.py", "brain/hc/core/proc_path.py"}
 DYNAMIC_NAMES = {"__import__", "exec", "eval", "compile", "__builtins__", "entry_points", "globals", "locals"}
 DYNAMIC_ATTRS = {"__import__", "__builtins__", "entry_points", "__dict__"}  # x.compile (re.compile) is fine
 OS_SPAWN = {"system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp"} | {

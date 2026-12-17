@@ -170,7 +170,9 @@ async def test_failure_paths_give_no_extra_act(monkeypatch: pytest.MonkeyPatch, 
         first, second = [done for entry, _, done in r.log.submits if entry == CONFIRMED]
         assert first.event == "ready" and second.event == "denied" and second.act is None
         records = [json.loads(line) for line in r.session.printed if line.startswith("{")]  # type: ignore[attr-defined]
-        assert records[-1]["rule_ids"][0] == "gate.ticket_refused"
+        # F179 (c): the replayed grant has no held judgment left to re-check against, so the wait barrier
+        # refuses it before the ticket issuer (which refuses it too: test_confirm_tickets).
+        assert records[-1]["rule_ids"][0] == "deny.recheck_failed"
 
 
 # --- the checker can fail -----------------------------------------------------------------------------------

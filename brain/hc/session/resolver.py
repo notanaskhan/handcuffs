@@ -11,7 +11,8 @@ every app-touching action in a turn, `focused()` returns None for the rest of th
 only its NON_EDITING keys through and, with Sends off, the label stage denies space or return. Any key can
 move focus (space or return on a button, cmd+l, cmd+f, cmd+n, single-letter app shortcuts), and so can
 tap, put, pick and launch, and `wait` (the app may change while the agent waits). The only actions that
-keep it: `scroll`, `look`, `find` and the exempt verbs that touch no app (say, ask, done, fail). So at
+keep it: `scroll`, `look`, `find` and the exempt verbs that touch no app and wait for nobody (say, done,
+fail); `ask` waits for the user's answer (F179 (c)), so it marks focus stale too. So at
 most ONE keystroke per observation is judged with a known focus (a plain character typed into the focused
 field included): longer text must use `put <ref>`, which names and re-checks its target (F030 security
 re-check). The mark is set whatever the gate decided: in Rehearsal nothing runs, but the plan shows
@@ -26,7 +27,8 @@ from hc.safety.grant import NONE, has_cue
 from hc.safety.hard_deny import EXEMPT
 from hc.safety.intent import TargetInfo
 
-KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | (EXEMPT - {Verb.WAIT})
+# F179 (c): `ask` waits for the user's answer, so it no longer keeps focus (nor does `wait`).
+KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | (EXEMPT - {Verb.WAIT, Verb.ASK})
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +94,18 @@ class ShownResolver:
             return None
         rows = [row for row in self._view.rows.values() if "focused" in row.flags]
         return _info(rows[0], self._view.consent) if len(rows) == 1 else None  # none or several: unknown
+
+    def focused_fingerprint(self) -> str | None:
+        """F179 (c): the fingerprint of the one focused shown row **as observed** (the stale mark doesn't
+        apply: the wait barrier compares the observation's focus with a fresh one); None for none or several.
+        Never used by the gate, whose focus view is `focused()`."""
+        if self._view is None:
+            return None
+        rows = [row for row in self._view.rows.values() if "focused" in row.flags]
+        return rows[0].fingerprint if len(rows) == 1 else None
+
+    def knows_any(self) -> bool:
+        return self._view is not None
 
     def grant_view(self) -> bool:
         """F137: whether the table shows a modal or consent row (Return may press a sheet's default button).

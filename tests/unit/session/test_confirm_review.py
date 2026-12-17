@@ -24,7 +24,7 @@ def request_for(d: GateDecision, **kw: object) -> ConfirmRequest:
 
 
 def ask(queue: ConfirmQueue, d: GateDecision, claims: object, **kw: object) -> object:
-    return asyncio.run(queue.confirm(d, request_for(d, **kw), claims))  # type: ignore[arg-type]
+    return asyncio.run(queue.confirm(d, request_for(d, **kw), claims, waited=lambda: None))  # type: ignore[arg-type]
 
 
 def confirm_must() -> tuple[TicketKeys, object, GateDecision, object]:
