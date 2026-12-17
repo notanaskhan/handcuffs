@@ -79,4 +79,38 @@ extension HCAudioTests {
             #expect(!Self.hits(code, path: "HCClient/A.swift").contains("HCClient/A.swift: \(token)"))
         }
     }
+
+    /// Security re-check LOW: system log, preferences, iCloud, archiving, distributed notifications and a
+    /// raw write(2), in HCAudio and the tool.
+    @Test func plantedLogsPersistenceAndRawWritesAreCaught() {
+        let planted = [
+            ("syslog(", "syslog(LOG_ERR, text)"),
+            ("CFPreferences", "CFPreferencesSetAppValue(key, value, app)"),
+            ("NSUbiquitousKeyValueStore", "NSUbiquitousKeyValueStore.default.set(text, forKey: k)"),
+            (
+                "NSKeyedArchiver",
+                "let d = try NSKeyedArchiver.archivedData(withRootObject: x, requiringSecureCoding: true)"
+            ),
+            (
+                "DistributedNotificationCenter",
+                "DistributedNotificationCenter.default().postNotificationName(n, object: text)"
+            ),
+            ("Darwin.write(", "_ = Darwin.write(2, p, n)"),
+            ("write(", "_ = write(2, p, n)"),
+            ("write(", "f(write(1, p, n))"),
+        ]
+        for (token, code) in planted {
+            for path in ["HCAudio/ListenFlow.swift", AudioScan.toolMain] {
+                #expect(Self.hits(code, path: path).contains("\(path): \(token)"), "\(path) \(code)")
+            }
+            #expect(!Self.hits(code, path: "HCClient/A.swift").contains("HCClient/A.swift: \(token)"))
+        }
+        // A method named write on some value, or another identifier ending in write, is not a raw write(2).
+        #expect(
+            !Self.hits("buffer.write(d)", path: "HCAudio/ListenFlow.swift").contains(
+                "HCAudio/ListenFlow.swift: write("))
+        #expect(
+            !Self.hits("rewrite(x)", path: "HCAudio/ListenFlow.swift").contains(
+                "HCAudio/ListenFlow.swift: write("))
+    }
 }
