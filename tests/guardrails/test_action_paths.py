@@ -64,7 +64,8 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
     entries = {where for where, name in calls if name in {"dispatch", "dispatch_confirmed"}}
     assert entries == {f"{SESSION}:Session.submit", f"{SESSION}:Session.submit_confirmed"}
     callers = {where for where, name in calls if name in {"submit", "submit_confirmed"}}
-    assert callers == {f"{RUN_ONCE}:_turn"} | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
+    registered = {f"{RUN_ONCE}:_turn", "brain/hc/session/live_confirm.py:LiveConfirm.resolve"}  # F183
+    assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
 
 def test_bare_submit_strings_are_data() -> None:

@@ -148,8 +148,8 @@ def test_a_stale_caller_fails(repo: Path) -> None:
     found = edit(
         repo,
         "brain/hc/session/run_once.py",
-        "await session.submit(to_action(",
-        "await session.other(to_action(",
+        "await session.submit(action)",  # F183: the action is kept for the card
+        "await session.other(action)",
     )
     assert any("never calls .submit" in v and REGISTRY in v for v in found), found
 

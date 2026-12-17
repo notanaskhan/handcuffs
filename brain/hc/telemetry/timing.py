@@ -28,7 +28,7 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
      "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request",
-     "decision_cost", "arm"}
+     "decision_cost", "arm", "confirm", "recheck"}
 )  # fmt: skip
 COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls
 # F089: `probe_ttft` and `probe` are the latency check's own spans (`hc check`), kept apart from real turns.

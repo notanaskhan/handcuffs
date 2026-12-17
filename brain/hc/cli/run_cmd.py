@@ -17,6 +17,9 @@ Stop (F034): one StopSwitch per run, shared by the link (signals, lost client), 
 answered with `stopped`) and the session; the turn runs as a task the switch tracks and can cancel. F036: the
 run's LiveRun stop hook is installed first thing in the body; every end of the body disarms (`quit` or
 `error`) and the link drains the disarm before it closes the session.
+F183: once armed (and only then), one ConfirmQueue with the terminal prompter, registered with the switch,
+gives a Live confirm decision its must-approve card (hc.session.live_confirm). Every line the run prints goes
+through one OutputHold, held while a card is up and released before the final outcome is written.
 """
 
 import asyncio
@@ -30,6 +33,7 @@ from typing import Any
 from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.live_phrase import PhraseReader, tty_reader
+from hc.cli.out_hold import OutputHold
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for, run_one, settings_for
 from hc.core.refs import AppRef
@@ -37,8 +41,12 @@ from hc.session import live_text, observe_once, observe_text, planner_route
 from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.arming import ArmExchange
+from hc.session.confirm import ConfirmQueue
+from hc.session.confirm_terminal import TerminalPrompter
+from hc.session.confirm_types import AsyncClock, LoopClock, Prompter
 from hc.session.live import LiveState
 from hc.session.live_arm import LiveRun, arm_live
+from hc.session.live_confirm import LiveConfirm
 from hc.session.observe_once import Outcome, Target
 from hc.session.router import Router
 from hc.session.run_once import RunSettings, check_task
@@ -58,6 +66,9 @@ class RunConfig(LinkConfig):
     # F036: the `--live` phrase prompt (None: the real terminal reader); the arm wait's sleep (tests fake it)
     read_phrase: PhraseReader | None = field(default=None, repr=False)
     arm_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)
+    # F183 test seams (None in production: the real terminal prompter and the loop's clock)
+    prompter: Prompter | None = field(default=None, repr=False)
+    confirm_clock: AsyncClock | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +108,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
     return RunArgs(task, app, live, private, no_replay)
 
 
-def _ask_phrase(cfg: RunConfig, agent: str, app: str) -> Outcome | bool:
+def _ask_phrase(cfg: RunConfig, out: OutputHold, agent: str, app: str) -> Outcome | bool:
     """F036: True when the phrase was typed; False (after its fixed line) to rehearse; Ctrl-C: the outcome."""
     reader = cfg.read_phrase or tty_reader(sys.stdin, cfg.stderr)
     answer = reader(live_text.prompt(agent, app))
@@ -105,7 +116,7 @@ def _ask_phrase(cfg: RunConfig, agent: str, app: str) -> Outcome | bool:
         return Outcome(text.EXIT_INTERRUPTED, stderr=observe_text.INTERRUPTED)
     if answer == "accepted":
         return True
-    _line(cfg.stderr, live_text.LIVE_NEEDS_TTY if answer == "no_tty" else live_text.LIVE_WRONG_PHRASE)
+    out.line(cfg.stderr, live_text.LIVE_NEEDS_TTY if answer == "no_tty" else live_text.LIVE_WRONG_PHRASE)
     return False
 
 
@@ -124,6 +135,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     if isinstance(route, Outcome):
         return emit(cfg, route)
     switch = StopSwitch()
+    out = OutputHold(lambda stream, line: _line(stream, line))  # F183: held while a confirm card is up
     live = LiveState()  # F036: unarmed (Rehearsal) unless arm_live arms it
     tap = TapWatch(switch, live=live)  # F035: the client's stop tap, mirrored; ends Live when it isn't ok
     exchange = ArmExchange(clock=cfg.clock, sleep=cfg.arm_sleep, stopped=switch.is_stopped)
@@ -136,9 +148,9 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     # F049: the one act sender; its outbox is the server's (only dispatcher acts are written, once).
     acts = ActSender(stopped=switch.is_stopped, clock=cfg.clock, outbox=link.outbox, arm_id=live.arm_id,
-                     emit=lambda s: _line(cfg.stdout, s), timing=link.timing)  # fmt: skip
+                     emit=lambda s: out.line(cfg.stdout, s), timing=link.timing)  # fmt: skip
     router.acts = acts.results
-    session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
+    session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: out.line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=args.private, stop=switch, decisions=route.decisions,
                             timing=link.timing, live=live, acts=acts)  # fmt: skip
@@ -149,7 +161,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     ready: Session = session
     wants_live = False
     if args.live:  # F036: after every start refusal, before anything is spawned
-        asked = _ask_phrase(cfg, RUN_AGENT.name, found.name)
+        asked = _ask_phrase(cfg, out, RUN_AGENT.name, found.name)
         if isinstance(asked, Outcome):
             link.close_unstarted()
             await ready.aclose()
@@ -157,11 +169,11 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         wants_live = asked
     rehearsal_header = text.header(RUN_AGENT.name, found.name, private=args.private)
     if not wants_live:  # the header only once nothing can refuse at start
-        _line(cfg.stdout, rehearsal_header)
+        out.line(cfg.stdout, rehearsal_header)
     if route.disclosure:
-        _line(cfg.stdout, route.disclosure)
+        out.line(cfg.stdout, route.disclosure)
     for warning in route.warnings:
-        _line(cfg.stderr, warning)
+        out.line(cfg.stderr, warning)
     settings = settings_for(route, cfg.settings)
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
@@ -169,19 +181,23 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         acts.bind(send)
         run = LiveRun(exchange, live, switch, send)
         run.install()  # first: a stop from here on ends a pending arm wait and disarms
+        confirm: LiveConfirm | None = None
         try:
             if wants_live:
                 verdict = await arm_live(run, link.authed.result(), tap, clock=cfg.clock, timing=link.timing,
                                          app=found.bundle_id)  # fmt: skip
                 if verdict.text is not None:
-                    _line(cfg.stderr, verdict.text)
+                    out.line(cfg.stderr, verdict.text)
                 armed_header = live_text.header(RUN_AGENT.name, found.name, private=args.private)
                 # Live only if still armed: the tap check right after arming may already have stopped the run.
-                _line(cfg.stdout, armed_header if verdict.armed and live.armed else rehearsal_header)
+                armed = verdict.armed and live.armed
+                out.line(cfg.stdout, armed_header if armed else rehearsal_header)
+                if armed:  # F183: the card exists only once the run is armed Live
+                    confirm = _live_confirm(cfg, ready, switch, live, out, link.timing)
             outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
                                     lost=lost, clock=cfg.clock, timing=link.timing,
-                                    out=lambda s: _line(cfg.stdout, s),
-                                    err=lambda s: _line(cfg.stderr, s))  # fmt: skip
+                                    out=lambda s: out.line(cfg.stdout, s),
+                                    err=lambda s: out.line(cfg.stderr, s), card=confirm)  # fmt: skip
         except BaseException:
             run.finish("error")
             raise
@@ -189,9 +205,22 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         return outcome
 
     try:
-        return emit(cfg, await link.main(body))
+        try:
+            outcome = await link.main(body)
+        finally:
+            out.release()  # nothing held is ever lost, whatever ended the run
+        return emit(cfg, outcome)
     finally:
         await ready.aclose()
+
+
+def _live_confirm(cfg: RunConfig, session: Session, switch: StopSwitch, live: LiveState, out: OutputHold,
+                  timing: Any) -> LiveConfirm:  # fmt: skip
+    """F183: the run's one queue on the terminal, registered with the stop switch (F034)."""
+    clock = cfg.confirm_clock or LoopClock()
+    queue = ConfirmQueue(cfg.prompter or TerminalPrompter(), clock=clock)
+    switch.register_queue(queue, lambda s: out.line(cfg.stdout, s))
+    return LiveConfirm(queue, session, armed=lambda: live.armed, out=out, clock=clock, timing=timing)
 
 
 def _line(stream: Any, line: str) -> None:
