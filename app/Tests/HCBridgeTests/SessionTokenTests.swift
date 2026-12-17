@@ -81,21 +81,29 @@ private final class ProductsAnchor {}
         // 65 bytes, so the read stops without needing EOF; the writer stays open to probe the reader.
         let fds = Self.tokenPipe(Fixture.tokenValue + "\n", keepWriter: true)
         defer { Darwin.close(fds.write) }
-        let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+        let (result, written, code) = spawnGate.withLock { _ in
+            let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+            let probe: [UInt8] = [0x61]
+            let written = Darwin.write(fds.write, probe, 1)
+            return (result, written, errno)
+        }
         #expect(result.failure == nil)
-        let probe: [UInt8] = [0x61]
-        #expect(Darwin.write(fds.write, probe, 1) == -1)
-        #expect(errno == EPIPE)  // no reader left: take closed it
+        #expect(written == -1)
+        #expect(code == EPIPE)  // no reader left: take closed it
     }
 
     @Test func fdIsClosedAfterABadToken() {
         let fds = Self.tokenPipe(String(repeating: "Z", count: 65), keepWriter: true)
         defer { Darwin.close(fds.write) }
-        let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+        let (result, written, code) = spawnGate.withLock { _ in
+            let (result, _) = Self.take([Self.variable: "\(fds.read)"])
+            let probe: [UInt8] = [0x61]
+            let written = Darwin.write(fds.write, probe, 1)
+            return (result, written, errno)
+        }
         #expect(result.failure == .badToken)
-        let probe: [UInt8] = [0x61]
-        #expect(Darwin.write(fds.write, probe, 1) == -1)
-        #expect(errno == EPIPE)
+        #expect(written == -1)
+        #expect(code == EPIPE)
     }
 
     @Test func realTakeRemovesTheVariable() throws {
@@ -141,7 +149,7 @@ private final class ProductsAnchor {}
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice
-        try process.run()
+        try spawnGate.withLock { _ in try process.run() }
         process.waitUntilExit()
         let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         return (process.terminationStatus, text)
