@@ -105,7 +105,8 @@ def test_the_begin_turn_site_is_the_only_producer(tree: Path) -> None:
         ("if self._live() is True:", "if self._live():"),
         ("if self._live() is True:", "if True:"),
         ("        self.resolver.load(table, shown_refs)",
-         "        self.ctx = replace(self.ctx, private_app=None)\n        self.resolver.load(table, shown_refs)"),
+         "        self.ctx = replace(self.ctx, private_app=None)\n"
+         "        self.resolver.load(table, shown_refs)"),
     ],
 )  # fmt: skip
 def test_begin_turn_stores_only_the_live_mode(tree: Path, old: str, new: str) -> None:

@@ -108,8 +108,8 @@ def test_an_unrelated_request_call_is_not_flagged(tree: Path) -> None:
 
 def test_arm_is_called_only_by_arm_live(tree: Path) -> None:
     """Evaluator LOW: the one request site `_arm` is reached only through `arm_live`."""
-    plant(tree, "session/live_arm.py", "async def sneaky(run, peer, tap):\n    return await _arm(run, peer, tap)\n",
-          append=True)  # fmt: skip
+    sneaky = "async def sneaky(run, peer, tap):\n    return await _arm(run, peer, tap)\n"
+    plant(tree, "session/live_arm.py", sneaky, append=True)
     assert any("_arm" in p and "arm_live" in p for p in all_problems(tree)), all_problems(tree)
 
 

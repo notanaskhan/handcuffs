@@ -1,5 +1,5 @@
-"""F036 e2e with a real pseudo-terminal and the real phrase reader (contract § 4 step 2): `run_task --live` runs
-in a child Python process whose stdin and stderr are a pty. Ctrl-C (SIGINT) at the prompt exits 130 with
+"""F036 e2e with a real pseudo-terminal and the real phrase reader (contract § 4 step 2): `run_task --live`
+runs in a child Python process whose stdin and stderr are a pty. Ctrl-C (SIGINT) at the prompt exits 130 with
 "hc: interrupted." and spawns nothing; a wrong phrase rehearses. Offline: a fake provider, a spawner that only
 records, no real client."""
 
@@ -51,7 +51,8 @@ class Child:
         env = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/"),
                "PYTHONPATH": os.pathsep.join([str(ROOT / "brain"), str(ROOT / "tests")])}  # fmt: skip
         self.proc = subprocess.Popen([sys.executable, "-c", DRIVER, str(run_dir), str(client)], env=env,
-                                     stdin=slave, stdout=slave, stderr=slave, start_new_session=True)  # fmt: skip
+                                     stdin=slave, stdout=slave, stderr=slave,
+                                     start_new_session=True)  # fmt: skip
         os.close(slave)
         self.screen = b""
 

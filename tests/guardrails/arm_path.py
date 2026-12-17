@@ -160,6 +160,28 @@ def outcome_sites(root: Path) -> list[str]:
     return out
 
 
+ARM_INNER = ("session/live_arm.py", "_arm")
+ARM_OUTER = ("session/live_arm.py", "arm_live")
+
+
+def inner_callers(root: Path) -> list[str]:
+    """Evaluator LOW: `_arm` (the one request site) is reached only through `arm_live` (span, tap check)."""
+    out = []
+    for rel, tree in _modules(root):
+        where = scopes(tree)
+        for node in ast.walk(tree):
+            named = (isinstance(node, ast.Name) and node.id == "_arm") or (
+                isinstance(node, ast.Attribute) and node.attr == "_arm") or (
+                isinstance(node, ast.alias) and node.name == "_arm")  # fmt: skip
+            if not named:
+                continue
+            site = (rel, scope_key(*where.get(id(node), (None, None))))
+            if site != ARM_OUTER:
+                out.append(f"{rel}:{getattr(node, 'lineno', 0)} reaches _arm outside arm_live. Fix: call "
+                           "hc.session.live_arm.arm_live, the one entry (F036)")  # fmt: skip
+    return out
+
+
 def all_problems(root: Path) -> list[str]:
     return (result_namers(root) + message_builders(root) + exchange_isolation(root) + request_callers(root)
-            + outcome_sites(root))  # fmt: skip
+            + outcome_sites(root) + inner_callers(root))  # fmt: skip

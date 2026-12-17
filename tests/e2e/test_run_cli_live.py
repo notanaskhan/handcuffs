@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 
 from e2e.support import FakeChild, FakeSpawner, forever, observation_for
-from hc.cli.live_phrase import Answer
 from hc.cli import run_cmd
+from hc.cli.live_phrase import Answer
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
 from hc.providers.fake import FakeProvider, Text
