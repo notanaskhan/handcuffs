@@ -13,7 +13,16 @@ from dataclasses import dataclass, field
 from hc.core.printable import ESCAPED_CATEGORIES, TEXT_MAX, safe_text
 from hc.wire.observe import ObservationBody
 
-__all__ = ["ESCAPED_CATEGORIES", "TEXT_MAX", "ElementTable", "Row", "render", "render_row", "safe_text"]
+__all__ = [
+    "ESCAPED_CATEGORIES",
+    "TEXT_MAX",
+    "ElementTable",
+    "Row",
+    "header",
+    "render",
+    "render_row",
+    "safe_text",
+]
 
 MAX_ROWS = 400
 FLAG_ORDER = ("editable", "focused", "selected", "expanded", "offscreen")
@@ -59,6 +68,11 @@ class ElementTable:
     capability: str
     rows: tuple[Row, ...] = field(default_factory=tuple)
     truncated: bool = False
+    trimmed: int = 0  # rows left out by the prompt budget (F098); counted in the "N of M shown" header
+
+    def __post_init__(self) -> None:
+        if type(self.trimmed) is not int or self.trimmed < 0:
+            raise ValueError("ElementTable.trimmed must be an int >= 0")
 
     @classmethod
     def from_observation(cls, body: ObservationBody) -> ElementTable:
@@ -105,17 +119,18 @@ def render_row(row: Row) -> str:
     return "  ".join(parts)
 
 
-def _header(table: ElementTable, shown: int, total: int) -> str:
+def header(table: ElementTable, shown: int, total: int) -> str:
+    """The one header line. Fewer rows shown than the window has (MAX_ROWS cut or budget trimming, F098)
+    reads "N of M shown"; counts and fixed words only, so screen text can't change it."""
     if not table.has_window:
         window = "window none"
     else:
         window = f"window {_quoted(table.window_title)}" if table.window_title else "window (untitled)"
     ax = CAPABILITY.get(table.capability, safe_text(table.capability, 20))
     reach = safe_text(table.reach, 20)
+    count = f"{shown} shown" if shown >= total else f"{shown} of {total} shown"
     head = (f"app {safe_text(table.app_name)} · {window} · gen {table.gen} · reach {reach} · ax {ax}"
-            f" · {shown} shown (list rows: visible only)")  # fmt: skip
-    if total > MAX_ROWS:
-        head += f" · truncated ({total} elements, showing {MAX_ROWS})"
+            f" · {count} (list rows: visible only)")  # fmt: skip
     if table.truncated:
         head += " · truncated (walk stopped early)"
     return head
@@ -124,4 +139,4 @@ def _header(table: ElementTable, shown: int, total: int) -> str:
 def render(table: ElementTable) -> str:
     rows: Iterable[Row] = table.rows[:MAX_ROWS]
     lines = [render_row(row) for row in rows]
-    return "\n".join([_header(table, len(lines), len(table.rows)), *lines]) + "\n"
+    return "\n".join([header(table, len(lines), len(table.rows) + table.trimmed), *lines]) + "\n"

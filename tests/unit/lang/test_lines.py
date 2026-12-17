@@ -143,16 +143,25 @@ def test_flush_resets_for_reuse() -> None:
 
 def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
     # 4x the input: linear ~4x the time, quadratic ~16x; 8 separates them even under parallel-build load.
-    short = min(_timed_feed("x" * 15_000) for _ in range(5))
-    long = min(_timed_feed("x" * 60_000) for _ in range(5))
-    assert long < 2.0
+    # Interleave short and long runs so a load spike hits both sizes alike; take the best of each.
+    shorts, longs = [], []
+    for _ in range(9):
+        shorts.append(_timed_feed("x" * 15_000))
+        longs.append(_timed_feed("x" * 60_000))
+    short, long = min(shorts), min(longs)
+    assert long < 10.0  # loose backstop only; latency targets belong to make bench
     assert long / max(short, 1e-6) < 8
 
 
 def test_one_megabyte_of_lines_one_char_at_a_time_is_fast() -> None:
     data = ("tap e1\n" * 150_000)[:1_000_000]
     assert "\n" in data
-    assert _timed_feed(data) < 2.0
+    # Linear scaling is the real check (4x input well under 8x time); the absolute bound is a
+    # load-tolerant backstop because parallel builds push load averages past 100.
+    short = min(_timed_feed(data[:250_000]) for _ in range(3))
+    full = min(_timed_feed(data) for _ in range(3))
+    assert full / max(short, 1e-6) < 8
+    assert full < 20.0
 
 
 def test_max_line_must_be_positive() -> None:

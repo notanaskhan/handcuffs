@@ -4,14 +4,54 @@ import HCAccess
 /// In-memory accessibility tree for tests. Synthetic data only, never real user content. Lives in the
 /// HCAccessTestSupport target, which only test targets depend on (F024).
 /// Nodes live in a flat table so tests can build chains, wide trees and cycles; every
-/// `attribute` / `isSettable` call is logged so tests can assert what was (never) requested.
+/// `attribute` / `attributeValues` / `isSettable` call is logged in `requests` so tests can assert what was
+/// (never) requested, and every backend call (set-timeout included) is logged in order in `calls`.
+/// `onCall` runs before each call so a test can advance a fake clock (F023).
 public final class FakeAXBackend: AXBackend {
     /// A failure injected on one attribute of one node.
     public enum Fault: String, Decodable, Sendable {
-        /// The call throws (a failed AX call).
+        /// The call throws a plain failure (kAXErrorFailure, -25200).
         case `throw`
         /// The call returns `.missing` (unsupported / no value).
         case missing
+        /// The call throws kAXErrorCannotComplete (-25204): the app is hung (or dead).
+        case timeout
+    }
+
+    /// The index the app element has in `calls` (it is not an element of the tree).
+    public static let appIndex = -1
+
+    /// One backend call, in order.
+    public enum Call: Equatable, Sendable {
+        case setTimeout(Int, Double)
+        case windowCount
+        case rootWindows(max: Int)
+        case read(Int, AXAttr)
+        case count(Int, AXAttr)
+        case values(Int, AXAttr, max: Int)
+        case settable(Int, AXAttr)
+
+        /// The node the call touches (the app element for `windowCount` / `rootWindows`).
+        public var index: Int {
+            switch self {
+            case .setTimeout(let index, _), .read(let index, _), .count(let index, _),
+                .values(let index, _, _),
+                .settable(let index, _):
+                index
+            case .windowCount, .rootWindows: FakeAXBackend.appIndex
+            }
+        }
+
+        public var isSetTimeout: Bool {
+            if case .setTimeout = self { true } else { false }
+        }
+    }
+
+    /// One bounded scalar read: which node, which attribute, and the bound the caller asked for.
+    public struct BoundedRead: Equatable, Sendable {
+        public let index: Int
+        public let attr: AXAttr
+        public let maxScalars: Int
     }
 
     public struct Element: Sendable {
@@ -28,12 +68,18 @@ public final class FakeAXBackend: AXBackend {
         public var selected: Bool?
         public var expanded: Bool?
         public var valueSettable = false
-        /// Throws from `isSettable` when set to `.throw`.
+        /// Throws from `isSettable` when set to `.throw` (or `.timeout`).
         public var settableFault: Fault?
         public var faults: [AXAttr: Fault] = [:]
         /// Raw values returned as-is (e.g. a non-string role); checked after faults, before the typed fields.
         public var raw: [AXAttr: AXAttrValue] = [:]
         public var children: [Int] = []
+        /// `AXVisibleRows`; nil reads as `.missing` (unsupported).
+        public var visibleRows: [Int]?
+        /// `AXVisibleChildren`; nil reads as `.missing` (unsupported).
+        public var visibleChildren: [Int]?
+        /// `AXHeader`; nil reads as `.missing`.
+        public var header: Int?
 
         public init(
             id: String? = nil, role: String? = nil, subrole: String? = nil, title: String? = nil,
@@ -56,14 +102,33 @@ public final class FakeAXBackend: AXBackend {
         public let attr: AXAttr
     }
 
+    /// Like an `AXUIElement` reference: handles for the same element are equal (CFEqual), but each one
+    /// the fake hands out is a distinct reference with its own messaging timeout (F023 security review).
     struct Handle: AXNodeHandle {
         let index: Int
+        let instance: Int
+
+        static func == (lhs: Handle, rhs: Handle) -> Bool { lhs.index == rhs.index }
+        func hash(into hasher: inout Hasher) { hasher.combine(index) }
     }
 
     public private(set) var elements: [Element] = []
     public private(set) var requests: [Request] = []
+    public private(set) var calls: [Call] = []
+    /// Indices read through a reference whose own timeout was never set (must stay empty).
+    public private(set) var untimedReads: [Int] = []
+    private var nextInstance = 0
+    private var timedInstances = Set<Int>()
+    public private(set) var boundedReads: [BoundedRead] = []
     public var windows: [Int] = []
     public var windowsFault: Fault?
+    /// Faults on `setTimeout`, by node index (`appIndex` for the app element).
+    public var setTimeoutFaults: [Int: Fault] = [:]
+    /// When false, string reads ignore `maxScalars` and return the whole string (to test the walker's own
+    /// cap). When true (default) they are cut the way the real backend cuts them.
+    public var honorsTextBound = true
+    /// Runs before every backend call; tests advance a fake clock here.
+    public var onCall: ((Call) -> Void)?
 
     public init() {}
 
@@ -97,40 +162,138 @@ public final class FakeAXBackend: AXBackend {
         elements.firstIndex { $0.id == id }
     }
 
+    /// A fresh reference to element `index` (equal to every other reference to it).
     public func node(_ index: Int) -> AXNode {
-        AXNode(Handle(index: index))
+        nextInstance += 1
+        return AXNode(Handle(index: index, instance: nextInstance))
     }
 
     public func requested(_ attr: AXAttr, at index: Int) -> Bool {
         requests.contains(Request(index: index, attr: attr))
     }
 
+    /// Every index that had any read (anything but a set-timeout call).
+    public var readIndices: Set<Int> {
+        Set(calls.filter { !$0.isSetTimeout }.map(\.index))
+    }
+
     // MARK: AXBackend
 
-    public func rootWindows(pid: pid_t) throws -> [AXNode] {
-        switch windowsFault {
-        case .throw?: throw AXBackendError(code: -25204)
-        case .missing?: return []
-        case nil: return windows.map(node)
+    public func application(pid: pid_t) -> AXNode {
+        node(Self.appIndex)
+    }
+
+    public func setTimeout(_ node: AXNode, seconds: Double) throws {
+        guard let handle = node.handle(as: Handle.self) else { throw AXBackendError(code: -25202) }
+        record(.setTimeout(handle.index, seconds))
+        try raise(setTimeoutFaults[handle.index])
+        timedInstances.insert(handle.instance)
+    }
+
+    public func rootWindowCount(of app: AXNode) throws -> Int? {
+        record(.windowCount)
+        checkTimed(app)
+        try requireApp(app)
+        if windowsFault == .missing { return nil }
+        try raise(windowsFault)
+        return windows.count
+    }
+
+    public func rootWindows(of app: AXNode, max: Int) throws -> [AXNode]? {
+        record(.rootWindows(max: max))
+        checkTimed(app)
+        try requireApp(app)
+        if windowsFault == .missing { return nil }
+        try raise(windowsFault)
+        return windows.prefix(Swift.max(0, max)).map(node)
+    }
+
+    public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {
+        let index = try resolve(node)
+        record(.read(index, name))
+        checkTimed(node)
+        requests.append(Request(index: index, attr: name))
+        boundedReads.append(BoundedRead(index: index, attr: name, maxScalars: maxScalars))
+        let element = elements[index]
+        if element.faults[name] == .missing { return .missing }
+        try raise(element.faults[name])
+        let value = element.raw[name] ?? Self.read(element, name, node: self.node)
+        guard honorsTextBound, case .string(let text) = value else { return value }
+        return .string(Self.bounded(text, maxScalars: maxScalars))
+    }
+
+    public func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int? {
+        let index = try resolve(node)
+        record(.count(index, name))
+        checkTimed(node)
+        return try list(index, name)?.count
+    }
+
+    public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> [AXNode]? {
+        let index = try resolve(node)
+        record(.values(index, name, max: max))
+        checkTimed(node)
+        return try list(index, name)?.prefix(Swift.max(0, max)).map(self.node)
+    }
+
+    /// An element-array attribute (logged in `requests`), after faults; nil when unsupported.
+    private func list(_ index: Int, _ name: AXAttr) throws -> [Int]? {
+        requests.append(Request(index: index, attr: name))
+        let element = elements[index]
+        if element.faults[name] == .missing { return nil }
+        try raise(element.faults[name])
+        return switch name {
+        case .children: element.children
+        case .visibleRows: element.visibleRows
+        case .visibleChildren: element.visibleChildren
+        default: nil
         }
     }
 
-    public func attribute(_ node: AXNode, _ name: AXAttr) throws -> AXAttrValue {
-        let index = try resolve(node)
-        requests.append(Request(index: index, attr: name))
-        let element = elements[index]
-        switch element.faults[name] {
-        case .throw?: throw AXBackendError(code: -25204)
-        case .missing?: return .missing
-        case nil: return element.raw[name] ?? Self.read(element, name, node: self.node)
+    private func checkTimed(_ node: AXNode) {
+        guard let handle = node.handle(as: Handle.self), !timedInstances.contains(handle.instance) else {
+            return
         }
+        untimedReads.append(handle.index)
+    }
+
+    private func requireApp(_ app: AXNode) throws {
+        guard app.handle(as: Handle.self)?.index == Self.appIndex else { throw AXBackendError(code: -25202) }
     }
 
     public func isSettable(_ node: AXNode, _ name: AXAttr) throws -> Bool {
         let index = try resolve(node)
+        record(.settable(index, name))
+        checkTimed(node)
         requests.append(Request(index: index, attr: name))
-        if elements[index].settableFault == .throw { throw AXBackendError(code: -25204) }
+        try raise(elements[index].settableFault)
         return name == .value && elements[index].valueSettable
+    }
+
+    private func record(_ call: Call) {
+        onCall?(call)
+        calls.append(call)
+    }
+
+    private func raise(_ fault: Fault?) throws {
+        switch fault {
+        case .throw?: throw AXBackendError(code: -25200)
+        case .timeout?: throw AXBackendError(code: AXBackendError.cannotComplete)
+        case .missing?, nil: return
+        }
+    }
+
+    /// The same cut as the real backend: at most `2 * maxScalars` UTF-16 units, never splitting a pair.
+    static func bounded(_ text: String, maxScalars: Int) -> String {
+        let limit = 2 * maxScalars
+        var units = 0
+        var view = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            units += scalar.utf16.count
+            guard units <= limit else { break }
+            view.append(scalar)
+        }
+        return String(view)
     }
 
     private func resolve(_ node: AXNode) throws -> Int {
@@ -150,13 +313,16 @@ public final class FakeAXBackend: AXBackend {
         case .description: return text(element.description)
         case .help: return text(element.help)
         case .value: return element.value
-        case .frame: return element.frame.map(AXAttrValue.rect) ?? .missing
+        case .position: return element.frame.map { .point($0.x, $0.y) } ?? .missing
+        case .size: return element.frame.map { .size($0.width, $0.height) } ?? .missing
         case .enabled: return flag(element.enabled)
         case .focused: return flag(element.focused)
         case .selected: return flag(element.selected)
         case .expanded: return flag(element.expanded)
         case .children: return .nodes(element.children.map(node))
-        case .visibleRows: return .missing
+        case .visibleRows: return element.visibleRows.map { .nodes($0.map(node)) } ?? .missing
+        case .visibleChildren: return element.visibleChildren.map { .nodes($0.map(node)) } ?? .missing
+        case .header: return element.header.map { .nodes([node($0)]) } ?? .missing
         }
     }
 }

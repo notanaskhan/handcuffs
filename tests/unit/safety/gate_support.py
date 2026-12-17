@@ -9,12 +9,18 @@ from hc.core.ids import ActionId, AgentId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome, StageResult
 from hc.safety.intent import TargetInfo
+from hc.safety.labels import Labels
 from hc.safety.stages import AlwaysConfirmStage
 
 ROOT = Path(__file__).parents[3]
 AGENT = AgentRef(id=AgentId("agt_1"), name="A")
 APP = AppRef(bundle_id="com.apple.Mail", pid=1, name="Mail")
 OC = Outcome
+
+
+def all_on(agent: AgentRef = AGENT) -> Labels:
+    """Every permission label on (F040): for tests about other stages that expect a non-deny outcome."""
+    return Labels(agent=agent, reads=True, types=True, sends=True, spends=True)
 
 
 class Stub:

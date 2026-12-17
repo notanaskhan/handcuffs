@@ -217,3 +217,53 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F021 HCBridge + hc-client** (Swift): a POSIX Unix-socket client (ADR 0004). Peer pid and parent pid are verified before any write; the token arrives over an inherited pipe, never the environment (ADR 0003 addendum 2; plan § 3 updated). The handshake, framing, backpressure, backlog and heartbeat paths are all mutation-tested.
 - **Lesson:** the evaluator caught nondeterministic test harnesses (closed-fd number reuse across parallel tests, a stale accept thread, no SO_NOSIGPIPE on test fds). Socket and fd tests must never use closed descriptor numbers, and test-side fds always get F_SETNOSIGPIPE.
 - **For F029:** write the token plus `\n` and close the write end; more than 256 messages in one read trips `.backlog`, which fails safe.
+
+## 2026-12-17 — F088 closed
+- **F088 per-job model routing:** a strict config file decides which provider handles each job (planner / decisions / speech).
+  - The file is read once through descriptors, refused if it's group- or world-writable, has an ACL, or is owned by someone else.
+  - A cloud key never goes to a local or custom host unless that is labelled, and labels show "custom host" and punycode hosts.
+  - Errors never echo config values.
+- **Guardrail exception:** `ctypes` is allowed only in `providers/fs_acl.py`, which reads ACLs. It's tested so it can't spread.
+- **Makefile:** pytest now gets a per-run `--basetemp`, which fixes flakes from parallel sessions pruning each other's temp dirs.
+- **For F090:** build every client with `http_common.new_client`, and refuse a failing `acl_get_entry` (note).
+
+## Proposals for the planner (2026-12-17)
+- **F012 classifier SPEND stems** (from the F040 security review): add bid, book/booking, reserv, rent/rental, tip, upgrad, trial, get, install, 1 click/one click, renew, preorder, pledg. Also treat a currency symbol (Unicode Sc), a currency code next to a number, or a two-decimal price as SPEND. Today these only trigger when the Spends label is off, so with labels on, such presses are not confirmed as spends.
+- **Plan § 4.4** (from F046): add the `decision` timing span with outcomes no_risk/ask/deny/timeout/malformed/error (implemented in telemetry; ADR 0007).
+
+## 2026-12-17 — Load-robust timing tests
+- **Problem:** at load averages of 30–130 from parallel builds, the fence 5 ms per-table budgets and the parser's 50 ms long-line budget failed. Best-of-N didn't help.
+- **Fix:** these now assert linear scaling (4× input under 8× time) plus a loose backstop (fence 50 ms, parser 0.5 s). The 5 ms fence target becomes a `make bench` item for when the harness lands (F099/F100).
+- **Rule:** unit tests check complexity; benchmarks check absolute latency.
+
+## 2026-12-17 — F040 closed
+- **F040 permission labels:** Reads / Types / Sends / Spends per agent, as a gate stage. A label that is off **denies**; it doesn't ask. Labels are all off until a profile turns them on, and labels belonging to another agent grant nothing.
+  - The security review blocked on money buttons (only "pay" was caught). The fix adds currency, price and commit-to-pay detection, reading the control's value too.
+  - Unrecognised or non-English press words fail closed when Sends or Spends is off.
+  - Single observe-request producer: `act.observe.build_observe`, guarded by a test.
+- **Known gaps:** generic buttons ("Continue", "OK") with no price shown, and spelling-suggestion menu items. Small test follow-ups are in the F040 notes.
+- **Process:** an evaluator mutated a builder's live worktree. Rule now: reviewers mutate only in isolated detached copies (memory saved).
+
+## 2026-12-17 — F031 closed
+- **F031 HCStop:** the kill switch's detection side. It uses a listen-only session key tap, so Esc still reaches apps and the tap can never post or swallow events (scanned). Double-Esc within 1.0 s (inclusive, auto-repeat ignored) sets the stop latch synchronously. `onStop` runs on its own queue. `checkAct()` returns `.stopped`. A dead or disabled tap is reported, never silently healthy, and loss never clears the latch.
+- **Known limit:** Secure Event Input blinds the tap. Menu-bar Stop and Ctrl-C are the backstops; F035 will check `IsSecureEventInputEnabled()`.
+- **Wiring left to F029/F035/F049:** sending `stop`, Live arming from health, and checking `checkAct()` before every act (notes recorded).
+- **Tests:** HCStopTests run serialized (semaphore-blocking tests could starve the shared Swift Testing pool under load). `test_lines` linear check now interleaves runs.
+- **Plan § 4.4 proposal (from F098):** add a `prompt` timing span with optional int fields `prompt_chars`, `est_tokens` and `trimmed_rows` (ms = render/trim time). It's implemented in telemetry.
+
+## 2026-12-17 — F046 closed
+- **F046 decision check:** a model-backed risk decision feeds the gate through `GateContext.decision`.
+  - It fails closed: malformed, timed-out, errored or contradictory answers all become "ask".
+  - It can only raise an outcome, never lower one. A model deny survives the risk stage's error paths.
+  - Verdicts are bound to the action, and a stop during the decision always propagates.
+  - ADR 0007: timeout → ask. The decision call is skipped only for exempt verbs or when the outcome is already deny.
+
+## 2026-12-17 — F023 closed
+- **F023 visible-first walk:** tables, outlines and lists contribute only visible rows/children, with a frame fallback. Every AX element reference gets the 150 ms messaging timeout before its first read; the security review found that deduping by CFEqual skipped new references, which was fixed. There is one budget check per IPC call, so the worst case is 250 ms + 150 ms. Row, child and visit caps are flagged `truncated`.
+- **Reading limits:** strings are bounded before bridging. A role or subrole over 64 units is treated as secure, which closes a cut-string bypass of the F024 secure gate.
+- **HCReach:** the window-state budget is now checked per attribute.
+
+## 2026-12-17 — F098 closed
+- **F098 prompt budget:** the system prompt is a fixed constant, first in every provider body, for caching. The element table is trimmed to fit by priority, from flags never text: focused, then selected/secure/editable, labelled, unlabelled, offscreen. Refs are kept, there's one "N of M shown" header, and the screen fence stays intact. A `prompt` timing span carries counts only.
+- **F030 hard prerequisite:** refuse any ref not in `PlannerPrompt.shown_refs`.
+- **Merge note:** the F046 + F098 telemetry conflict was resolved. `SpanRecorder` gains the optional prompt count fields, and the span count is now asserted as `len(SPANS)`.

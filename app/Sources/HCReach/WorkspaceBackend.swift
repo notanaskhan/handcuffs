@@ -73,21 +73,76 @@ public protocol WorkspaceBackend {
     func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState]
 }
 
+/// One AX attribute `WindowStateReads.collect` reads per window, in this order.
+public enum WindowAttr: CaseIterable, Sendable {
+    case position, size, minimized, fullscreen
+}
+
+/// One attribute read's outcome, as raw facts. `timedOut` is kAXErrorCannotComplete (a hung or dead app).
+public enum WindowRead: Sendable, Equatable {
+    case point(Double, Double)
+    case size(Double, Double)
+    case flag(Bool)
+    /// Unsupported, no value, wrong type or any other failure.
+    case unknown
+    case timedOut
+}
+
 /// The time-boxed per-window read loop shared by real backends, kept free of AX so tests can drive it.
 public enum WindowStateReads {
-    /// For each window in order: stop if `budget` seconds have passed since `start`; apply `timeout` with
-    /// `setTimeout` (skip the window if that fails); then `read` it.
+    /// For each window in order: apply `timeout` with `setTimeout` (skip the window if that fails), then
+    /// read each `WindowAttr`. The budget (`budget` seconds since `start`) is checked before the
+    /// set-timeout call and before **every** attribute read; the first `timedOut` read stops everything.
+    /// A window cut short is kept with the fields it got (the rest nil, i.e. unknown). Worst case:
+    /// `budget` + one call (≤ one `timeout`). F023 Rev 2 item 4.
     public static func collect<Window>(
         _ windows: [Window], timeout: Double, budget: Double, start: Double, now: () -> Double,
-        setTimeout: (Window, Double) -> Bool, read: (Window) -> AXWindowState
+        setTimeout: (Window, Double) -> Bool, read: (Window, WindowAttr) -> WindowRead
     ) -> [AXWindowState] {
         var states: [AXWindowState] = []
         for window in windows {
             guard now() - start < budget else { break }
             guard setTimeout(window, timeout) else { continue }
-            states.append(read(window))
+            var reads: [WindowAttr: WindowRead] = [:]
+            var stop = false
+            for attr in WindowAttr.allCases {
+                guard now() - start < budget else {
+                    stop = true
+                    break
+                }
+                let outcome = read(window, attr)
+                if outcome == .timedOut {
+                    stop = true
+                    break
+                }
+                reads[attr] = outcome
+            }
+            if !reads.isEmpty { states.append(state(reads)) }
+            if stop { break }
         }
         return states
+    }
+
+    /// Bounds need a finite position and a finite, non-negative size within ±1,000,000; else nil.
+    static func state(_ reads: [WindowAttr: WindowRead]) -> AXWindowState {
+        var bounds: Rect?
+        if case .point(let x, let y)? = reads[.position], case .size(let w, let h)? = reads[.size],
+            let rx = coordinate(x), let ry = coordinate(y), let rw = coordinate(w), let rh = coordinate(h),
+            rw >= 0, rh >= 0
+        {
+            bounds = Rect(x: rx, y: ry, w: rw, h: rh)
+        }
+        return AXWindowState(
+            bounds: bounds, minimized: flag(reads[.minimized]), fullscreen: flag(reads[.fullscreen]))
+    }
+
+    private static func coordinate(_ value: Double) -> Int? {
+        guard value.isFinite, abs(value) <= 1_000_000 else { return nil }
+        return Int(value.rounded())
+    }
+
+    private static func flag(_ read: WindowRead?) -> Bool? {
+        if case .flag(let value)? = read { value } else { nil }
     }
 }
 

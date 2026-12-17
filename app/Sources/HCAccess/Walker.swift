@@ -1,22 +1,33 @@
 import Foundation
 
-/// Depth-first accessibility walk of one app's windows into rows (plan.md section 4.1, contract F022).
+/// Depth-first, visible-first accessibility walk of one app's windows into rows (plan.md section 4.1,
+/// contracts F022 and F023).
+///
+/// Bounds (F023): every element gets a `limits.callTimeout` (0.15 s) messaging timeout before its first
+/// read; the whole walk has a `limits.budget` (250 ms) checked on `clock` before every backend call (the
+/// set-timeout calls, the window count and the window list included); the first timed-out call stops the
+/// walk. Every backend call is exactly one IPC call to the app (a frame is two calls, `position` then
+/// `size`; a list is two calls, count then copy), so each IPC call has its own budget check. Only the one
+/// call that starts just before the deadline can still run, for at most one timeout, so the **worst case is
+/// ≤ budget + one call (≤ 250 + 150 ms)**. On any stop the rows built so far are returned with `truncated`
+/// and a `reason`;
+/// a row whose reads were cut short is dropped, never emitted half-read.
+/// Tables, outlines, lists and grids contribute only their visible rows (`VisibleChildren.swift`).
 public enum Walker {
-    public static func walk(pid: pid_t, backend: some AXBackend, limits: WalkLimits = WalkLimits())
-        -> WalkResult
-    {
-        var session = WalkSession(backend: backend, limits: limits)
-        let windows: [AXNode]
-        do {
-            windows = try backend.rootWindows(pid: pid)
-        } catch {
-            return WalkResult(rows: [], truncated: false, errors: 1)
+    /// `clock` is monotonic: `ContinuousClock` in production, a fake in tests.
+    public static func walk(
+        pid: pid_t, backend: some AXBackend, limits: WalkLimits = WalkLimits(),
+        clock: some Clock<Duration> = ContinuousClock()
+    ) -> WalkResult {
+        var session = WalkSession(backend: backend, limits: limits, clock: clock)
+        let app = backend.application(pid: pid)
+        if session.enter(app), let windows = session.windows(of: app) {
+            var siblings = SiblingContext(parentLabel: nil)
+            for window in windows where !session.stopped {
+                session.visit(window, depth: 0, context: &siblings, viewport: nil)
+            }
         }
-        var siblings = SiblingContext(parentLabel: nil)
-        for window in windows where !session.stopped {
-            session.visit(window, depth: 0, context: &siblings)
-        }
-        return session.result
+        return session.finish()
     }
 }
 
@@ -33,94 +44,102 @@ struct SiblingContext {
 }
 
 /// The raw role and subrole reads of one node (nil subrole: the read threw), handed to `SecureGuard`.
+/// A role or subrole string longer than `WalkNormalize.roleCap` scalars or UTF-16 units is not a real role
+/// and may have been cut, hiding a secure role behind padding, so it counts as unverifiable: secure, fail
+/// closed (F023 security review and re-check).
 struct RoleProbe {
     let role: AXAttrValue
     let subrole: AXAttrValue?
+
+    var roleUnverified: Bool { WalkNormalize.mayBeCut(role) }
+    var subroleUnverified: Bool { subrole.map(WalkNormalize.mayBeCut) ?? true }
 }
 
 /// Mutable state of one walk. Recursion depth is bounded by `limits.maxDepth`.
-struct WalkSession<Backend: AXBackend> {
+struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     let backend: Backend
     let limits: WalkLimits
+    let clock: WalkClock
+    let start: WalkClock.Instant
+    let deadline: WalkClock.Instant
     var result = WalkResult()
     var visits = 0
     var visited = Set<AXNode>()
     var stopped = false
 
-    init(backend: Backend, limits: WalkLimits) {
+    init(backend: Backend, limits: WalkLimits, clock: WalkClock) {
         self.backend = backend
         self.limits = limits
+        self.clock = clock
+        start = clock.now
+        deadline = start.advanced(by: limits.budget)
     }
 
-    /// Visits one node and its subtree, then records the text it offers to later siblings.
-    mutating func visit(_ node: AXNode, depth: Int, context: inout SiblingContext) {
-        guard !stopped else { return }
-        guard depth < limits.maxDepth, visits < limits.maxVisits else {
-            result.truncated = true
-            if visits >= limits.maxVisits { stopped = true }
-            return
-        }
-        guard visited.insert(node).inserted else { return }
-        visits += 1
+    /// Visits one node and its subtree, then records the text it offers to later siblings. `viewport` is
+    /// the nearest enclosing scroll area's (else the window's) frame, passed down, never re-read.
+    mutating func visit(_ node: AXNode, depth: Int, context: inout SiblingContext, viewport: WalkFrame?) {
+        guard !stopped, countVisit() else { return }
+        guard depth < limits.maxDepth else { return truncate(.cap) }
+        guard visited.insert(node).inserted, enter(node) else { return }
 
         // Role and subrole are both read before anything else. A secure role or subrole (any case or
         // padding), either read failing, or a role that is missing or not a string seals the subtree:
         // a secure field's children may hold its text (F024, SecureGuard).
-        guard let role = read(node, .role) else {
+        guard let role = read(node, .role, maxScalars: WalkNormalize.roleCap) else {
             // Role failed: the node might be a secure field, so skip the row and seal the subtree
             // (security carve-out to contract Rev 2 item 3, which walked it). Fail closed.
             sealChildren(of: node)
             return
         }
-        let probe = RoleProbe(role: role, subrole: read(node, .subrole))
+        let probe = RoleProbe(role: role, subrole: read(node, .subrole, maxScalars: WalkNormalize.roleCap))
         let secure = SecureGuard.treatAsSecure(
-            role: probe.role, subrole: probe.subrole, roleError: false, subroleError: probe.subrole == nil)
+            role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
+            subroleError: probe.subroleUnverified)
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
+        let roleName = rawRole.map(AXRoles.normalized)
         let label = resolveLabel(node)
-        if let rawRole {
-            let roleName = AXRoles.normalized(rawRole)
-            let emit = !(AXRoles.structural.contains(roleName) && label == nil)
-            if emit {
-                guard result.rows.count < limits.maxRows else {
-                    result.truncated = true
-                    stopped = true
-                    return
-                }
-                let row = makeRow(
-                    node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
-                result.rows.append(row)
-                if let offered = offeredText(row) { context.precedingText = offered }
-            }
+        var ownFrame: WalkFrame??
+        if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
+            guard result.rows.count < limits.maxRows else { return truncate(.cap, stop: true) }
+            let (row, frame) = makeRow(
+                node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
+            guard !stopped else { return }
+            result.rows.append(row)
+            ownFrame = .some(frame)
+            if let offered = offeredText(row) { context.precedingText = offered }
         }
+        guard !stopped else { return }
         if secure {
             sealChildren(of: node)
         } else {
-            walkChildren(of: node, label: label, depth: depth)
+            let inner = innerViewport(node, role: roleName, depth: depth, known: ownFrame, outer: viewport)
+            walkChildren(of: node, role: roleName, label: label, depth: depth, viewport: inner)
         }
     }
 
     /// Counts a secure node's direct children without visiting them (no attribute of theirs is read).
     private mutating func sealChildren(of node: AXNode) {
-        guard !stopped, case .nodes(let children)? = read(node, .children) else { return }
-        result.secureChildrenSkipped += children.count
+        guard let children = count(node, .children) else { return }
+        result.secureChildrenSkipped += max(children, 0)
     }
 
-    private mutating func walkChildren(of node: AXNode, label: String?, depth: Int) {
-        guard !stopped, case .nodes(let children)? = read(node, .children) else { return }
+    private mutating func walkChildren(
+        of node: AXNode, role: String?, label: String?, depth: Int, viewport: WalkFrame?
+    ) {
+        guard let children = childrenToWalk(of: node, role: role, viewport: viewport) else { return }
         var siblings = SiblingContext(parentLabel: label)
         for child in children where !stopped {
-            visit(child, depth: depth + 1, context: &siblings)
+            visit(child, depth: depth + 1, context: &siblings, viewport: viewport)
         }
     }
 
-    /// One attribute read. A thrown failure counts an error and yields nil.
-    private mutating func read(_ node: AXNode, _ attr: AXAttr) -> AXAttrValue? {
-        do {
-            return try backend.attribute(node, attr)
-        } catch {
-            result.errors += 1
-            return nil
-        }
+    /// One attribute read, budgeted and bounded to `WalkNormalize.textCap` scalars. A thrown failure
+    /// counts an error and yields nil; a timeout also stops the walk.
+    mutating func read(_ node: AXNode, _ attr: AXAttr, maxScalars: Int = WalkNormalize.textCap)
+        -> AXAttrValue?
+    {
+        let backend = self.backend
+        return call { try backend.attribute(node, attr, maxScalars: maxScalars) }
     }
 
     /// title > description > help, first non-empty after trimming.
@@ -133,14 +152,16 @@ struct WalkSession<Backend: AXBackend> {
         return nil
     }
 
-    /// Builds the row. `secure` was decided from role and subrole before this; it fails closed.
-    /// The value is requested only here, behind `SecureGuard.mayRequestValue` (F024).
+    /// Builds the row and returns its frame (nil when unreadable). `secure` was decided from role and
+    /// subrole before this; it fails closed. The value is requested only here, behind
+    /// `SecureGuard.mayRequestValue` (F024).
     private mutating func makeRow(
         _ node: AXNode, role: String, probe: RoleProbe, label: String?, secure: Bool, near: String?
-    ) -> WalkRow {
+    ) -> (WalkRow, WalkFrame?) {
         var row = WalkRow(role: role, label: label, secure: secure)
         if SecureGuard.mayRequestValue(
-            role: probe.role, subrole: probe.subrole, roleError: false, subroleError: probe.subrole == nil),
+            role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
+            subroleError: probe.subroleUnverified),
             !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value)
         {
             row.value = WalkNormalize.value(value, role: role)
@@ -148,16 +169,21 @@ struct WalkSession<Backend: AXBackend> {
         if label == nil, AXRoles.wantsNear(role, secure: secure) {
             row.near = near
         }
-        row.frame = readFrame(node)
+        let frame = readFrame(node)
+        row.frame = frame ?? .zero
         row.flags = readFlags(node, role: role, secure: secure)
-        return row
+        return (row, frame)
     }
 
-    private mutating func readFrame(_ node: AXNode) -> WalkFrame {
-        guard case .rect(let rect)? = read(node, .frame) else { return .zero }
-        guard let frame = WalkNormalize.frame(rect) else {
+    /// The clamped frame, or nil when missing, failed or not finite (not finite counts an error). Position
+    /// and size are two reads, each behind its own budget check; size is not read without a position.
+    mutating func readFrame(_ node: AXNode) -> WalkFrame? {
+        guard case .point(let x, let y)? = read(node, .position),
+            case .size(let width, let height)? = read(node, .size)
+        else { return nil }
+        guard let frame = WalkNormalize.frame(AXRect(x: x, y: y, width: width, height: height)) else {
             result.errors += 1
-            return .zero
+            return nil
         }
         return frame
     }
@@ -178,12 +204,8 @@ struct WalkSession<Backend: AXBackend> {
     }
 
     private mutating func settable(_ node: AXNode, _ attr: AXAttr) -> Bool {
-        do {
-            return try backend.isSettable(node, attr)
-        } catch {
-            result.errors += 1
-            return false
-        }
+        let backend = self.backend
+        return call { try backend.isSettable(node, attr) } ?? false
     }
 
     /// Text a row offers as `near` to later siblings: static text value or label, or a labelled group's label.

@@ -46,8 +46,11 @@ extension HCAccessWalkTests {
         let names = Set(AXAttr.allCases.map(\.rawValue))
         #expect(
             names == [
-                "role", "subrole", "title", "description", "help", "value", "frame", "enabled", "focused",
+                "role", "subrole", "title", "description", "help", "value", "position", "size", "enabled",
+                "focused",
                 "selected", "expanded", "children", "visibleRows",
+                // F023: visible-first walk (element lists only, no text content).
+                "visibleChildren", "header",
             ])
         #expect(
             names.allSatisfy {

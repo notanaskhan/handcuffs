@@ -10,11 +10,12 @@ from hc.core.claims import ClaimRegistry
 from hc.safety.gate import REASON, RULE_ID, Gate, GateContext, GateDecision, Mode, Outcome
 from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
+from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
 from hc.safety.risk import RiskStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
-from unit.safety.gate_support import AGENT, APP, Fixed, Stub, action
+from unit.safety.gate_support import AGENT, APP, Fixed, Stub, action, all_on
 
 BUTTON = "AXButton"
 
@@ -25,7 +26,12 @@ def gctx(
     reg = ClaimRegistry()
     reg.claim(AGENT, APP)
     return GateContext(
-        resolver=Stub(focus, **targets), mode=mode, ui_language=lang, allowed_apps=(APP,), claims=reg
+        resolver=Stub(focus, **targets),
+        mode=mode,
+        ui_language=lang,
+        allowed_apps=(APP,),
+        claims=reg,
+        labels=all_on(),
     )
 
 
@@ -47,7 +53,7 @@ def forced(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 
 
 def test_default_stage_order_ends_with_the_floor() -> None:
-    order = [HardDenyStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
+    order = [HardDenyStage, LabelStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
     assert [type(s) for s in default_stages()] == order
 
 

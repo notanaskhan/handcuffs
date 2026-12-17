@@ -35,5 +35,9 @@ let package = Package(
         .target(name: "HCReach", dependencies: ["HCProtocol"]),
         .target(name: "HCReachTestSupport", dependencies: ["HCReach", "HCProtocol"]),
         .testTarget(name: "HCReachTests", dependencies: ["HCReach", "HCReachTestSupport", "HCProtocol"]),
+        // F031 stop gesture. HCProtocol only; RealTapBackend is compiled, never run in tests.
+        .target(name: "HCStop", dependencies: ["HCProtocol"]),
+        .target(name: "HCStopTestSupport", dependencies: ["HCStop"]),
+        .testTarget(name: "HCStopTests", dependencies: ["HCStop", "HCStopTestSupport", "HCProtocol"]),
     ]
 )
