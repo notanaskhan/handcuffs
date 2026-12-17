@@ -41,10 +41,15 @@ let package = Package(
         .target(name: "HCStop", dependencies: ["HCProtocol"]),
         .target(name: "HCStopTestSupport", dependencies: ["HCStop"]),
         .testTarget(name: "HCStopTests", dependencies: ["HCStop", "HCStopTestSupport", "HCProtocol"]),
+        // F032 held key/button ledger. No dependencies; RealEventSink is compiled, never run in tests.
+        .target(name: "HCInput"),
+        .target(name: "HCInputTestSupport", dependencies: ["HCInput"]),
+        .testTarget(name: "HCInputTests", dependencies: ["HCInput", "HCInputTestSupport"]),
         // F029 client session logic. HCAccess and HCReach still never import each other; only HCClient joins them.
-        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol"]),
+        // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol", "HCAccessTestSupport", "HCReachTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),

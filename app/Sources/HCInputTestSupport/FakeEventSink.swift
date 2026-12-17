@@ -1,0 +1,79 @@
+import Foundation
+import HCInput
+
+/// Records every event a `HeldLedger` posts, in order. Builds no `CGEvent`, posts nothing.
+/// Can be scripted to fail chosen events, to advance a clock per post, and to run a hook first.
+public final class FakeEventSink: EventSink, @unchecked Sendable {
+    /// One scripted failure target: an input going up or down.
+    public struct Match: Hashable, Sendable {
+        public var input: HeldInput
+        public var down: Bool
+
+        public init(_ input: HeldInput, down: Bool) {
+            self.input = input
+            self.down = down
+        }
+    }
+
+    private let lock = NSLock()
+    private var recorded: [InputEvent] = []
+    private var failures: [Match: Int] = [:]
+    private var attemptCount = 0
+    private let clock: ManualInputClock?
+    private let step: TimeInterval
+    private let onPost: (@Sendable (InputEvent) -> Void)?
+
+    /// - Parameters:
+    ///   - clock: advanced by `step` on every post attempt, when given.
+    ///   - onPost: runs first on every post attempt (before any scripted failure), on the poster's thread.
+    public init(
+        clock: ManualInputClock? = nil, step: TimeInterval = 0,
+        onPost: (@Sendable (InputEvent) -> Void)? = nil
+    ) {
+        self.clock = clock
+        self.step = step
+        self.onPost = onPost
+    }
+
+    /// The events that posted successfully, in order.
+    public var events: [InputEvent] { lock.withLock { recorded } }
+
+    /// Every call to `post`, including ones that threw.
+    public var attempts: Int { lock.withLock { attemptCount } }
+
+    /// The next `times` posts matching `match` throw `EventSinkError.couldNotCreate`.
+    public func fail(_ match: Match, times: Int = 1) {
+        lock.withLock { failures[match, default: 0] += times }
+    }
+
+    public func post(_ event: InputEvent) throws {
+        onPost?(event)
+        clock?.advance(step)
+        try lock.withLock {
+            attemptCount += 1
+            let match = Match(event.input, down: event.down)
+            if let left = failures[match], left > 0 {
+                failures[match] = left - 1
+                throw EventSinkError.couldNotCreate
+            }
+            recorded.append(event)
+        }
+    }
+}
+
+/// A monotonic clock the test moves by hand (seconds).
+public final class ManualInputClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: TimeInterval
+
+    public init(_ start: TimeInterval = 100) {
+        value = start
+    }
+
+    public var now: TimeInterval { lock.withLock { value } }
+
+    public func advance(_ seconds: TimeInterval) { lock.withLock { value += seconds } }
+
+    /// The closure `HeldLedger` takes as its clock.
+    public var source: @Sendable () -> TimeInterval { { [self] in now } }
+}
