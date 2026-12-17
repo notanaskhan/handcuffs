@@ -3,8 +3,9 @@ left behind can't pre-scrub later records and hide a leak from another test's lo
 
 Before each test, every handler on root, `hc` and the `hc.*` loggers is snapshotted with its filters and
 level; after the test each of those handlers gets them back exactly, the CLI's own handler is removed,
-and the excepthooks and captured warnings are restored. Handler lists themselves are not reset: pytest
-adds and removes its own per-phase root handlers, and those are discarded with their phase."""
+and the excepthooks (the unraisable hook too, F030) and captured warnings are restored. Handler lists
+themselves are not reset: pytest adds and removes its own per-phase root handlers, and those are
+discarded with their phase."""
 
 import logging
 import sys
@@ -28,7 +29,7 @@ def _captured() -> bool:
 def restore_cli_process_state() -> Iterator[None]:
     handlers = {id(h): h for logger in _loggers() for h in logger.handlers}
     saved = {key: (list(h.filters), h.level) for key, h in handlers.items()}
-    hooks = (sys.excepthook, threading.excepthook)
+    hooks = (sys.excepthook, threading.excepthook, sys.unraisablehook)
     captured = _captured()
     yield
     for logger in _loggers():
@@ -41,5 +42,7 @@ def restore_cli_process_state() -> Iterator[None]:
         sys.excepthook = hooks[0]
     if getattr(threading.excepthook, "hc_scrub", False):
         threading.excepthook = hooks[1]
+    if getattr(sys.unraisablehook, "hc_scrub", False):
+        sys.unraisablehook = hooks[2]
     if _captured() and not captured:
         logging.captureWarnings(False)

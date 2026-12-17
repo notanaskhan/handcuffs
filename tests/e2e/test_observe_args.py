@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from hc import cli
+from hc.cli import observe_cmd
 from hc.session import observe_text as text
 
 
@@ -15,7 +16,7 @@ from hc.session import observe_text as text
                                   ["observe", "--ap", "Notes"]])  # fmt: skip
 def test_bad_arguments_exit_2_with_usage(argv: list[str], capsys: pytest.CaptureFixture[str],
                                          monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    monkeypatch.setattr(cli, "run_observe", _never)
+    monkeypatch.setattr(observe_cmd, "run_observe", _never)
     assert cli.main(argv) == 2
     out, err = capsys.readouterr()
     assert out == "" and err == text.USAGE + "\n"
@@ -28,7 +29,7 @@ def test_app_flag_forms_reach_run_observe(monkeypatch: pytest.MonkeyPatch) -> No
         seen.append((app, cfg))
         return 0
 
-    monkeypatch.setattr(cli, "run_observe", fake)
+    monkeypatch.setattr(observe_cmd, "run_observe", fake)
     monkeypatch.setenv("HC_CLIENT_PATH", "/abs/hc-client")
     assert cli.main(["observe", "--app", "TextEdit"]) == 0
     assert cli.main(["observe", "--app=com.apple.Notes"]) == 0
