@@ -112,3 +112,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F180 · plan.md §2.1 lets hc.app import all of hc.act, but only dispatcher.REDACTING is used · Pin the import with a guardrail, or move REDACTING into hc.safety.
 - 2026-12-18 · F050 · The inbox drain before each send discards observations for other agents/bundles (harmless with one agent) · Make the drain and GenFloor per agent before multi-agent work.
 - 2026-12-18 · F050 · The row 12 settled read now compares against turn bounds, so moved-window steps pay the extra 50 ms more often · Count it in the batch B latency numbers.
+- 2026-12-18 · F064 · On an .unknown start an up is still posted, and stale entries aren't purged from its flags (accepted in the ADR) · Optionally drop non-matching entries from flags only.
