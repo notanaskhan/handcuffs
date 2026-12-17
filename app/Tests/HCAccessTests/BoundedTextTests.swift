@@ -15,7 +15,10 @@ extension HCAccessBudgetTests {
         #expect(label.utf8.count <= 2_000)
         #expect(fake.boundedReads.contains { $0.index == indices[0] && $0.attr == .title })
         #expect(!fake.boundedReads.isEmpty)
-        #expect(fake.boundedReads.allSatisfy { $0.maxScalars == 2_000 })
+        // Security review: role and subrole use a 64-scalar bound (a cut fails closed); text uses 2,000.
+        let text = fake.boundedReads.filter { $0.attr != .role && $0.attr != .subrole }
+        #expect(!text.isEmpty)
+        #expect(text.allSatisfy { $0.maxScalars == 2_000 })
     }
 
     @Test func boundedReadKeepsTwoThousandEmojiScalars() throws {

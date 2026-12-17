@@ -102,13 +102,23 @@ public final class FakeAXBackend: AXBackend {
         public let attr: AXAttr
     }
 
+    /// Like an `AXUIElement` reference: handles for the same element are equal (CFEqual), but each one
+    /// the fake hands out is a distinct reference with its own messaging timeout (F023 security review).
     struct Handle: AXNodeHandle {
         let index: Int
+        let instance: Int
+
+        static func == (lhs: Handle, rhs: Handle) -> Bool { lhs.index == rhs.index }
+        func hash(into hasher: inout Hasher) { hasher.combine(index) }
     }
 
     public private(set) var elements: [Element] = []
     public private(set) var requests: [Request] = []
     public private(set) var calls: [Call] = []
+    /// Indices read through a reference whose own timeout was never set (must stay empty).
+    public private(set) var untimedReads: [Int] = []
+    private var nextInstance = 0
+    private var timedInstances = Set<Int>()
     public private(set) var boundedReads: [BoundedRead] = []
     public var windows: [Int] = []
     public var windowsFault: Fault?
@@ -152,8 +162,10 @@ public final class FakeAXBackend: AXBackend {
         elements.firstIndex { $0.id == id }
     }
 
+    /// A fresh reference to element `index` (equal to every other reference to it).
     public func node(_ index: Int) -> AXNode {
-        AXNode(Handle(index: index))
+        nextInstance += 1
+        return AXNode(Handle(index: index, instance: nextInstance))
     }
 
     public func requested(_ attr: AXAttr, at index: Int) -> Bool {
@@ -168,17 +180,19 @@ public final class FakeAXBackend: AXBackend {
     // MARK: AXBackend
 
     public func application(pid: pid_t) -> AXNode {
-        AXNode(Handle(index: Self.appIndex))
+        node(Self.appIndex)
     }
 
     public func setTimeout(_ node: AXNode, seconds: Double) throws {
         guard let handle = node.handle(as: Handle.self) else { throw AXBackendError(code: -25202) }
         record(.setTimeout(handle.index, seconds))
         try raise(setTimeoutFaults[handle.index])
+        timedInstances.insert(handle.instance)
     }
 
     public func rootWindowCount(of app: AXNode) throws -> Int? {
         record(.windowCount)
+        checkTimed(app)
         try requireApp(app)
         if windowsFault == .missing { return nil }
         try raise(windowsFault)
@@ -187,6 +201,7 @@ public final class FakeAXBackend: AXBackend {
 
     public func rootWindows(of app: AXNode, max: Int) throws -> [AXNode]? {
         record(.rootWindows(max: max))
+        checkTimed(app)
         try requireApp(app)
         if windowsFault == .missing { return nil }
         try raise(windowsFault)
@@ -196,6 +211,7 @@ public final class FakeAXBackend: AXBackend {
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {
         let index = try resolve(node)
         record(.read(index, name))
+        checkTimed(node)
         requests.append(Request(index: index, attr: name))
         boundedReads.append(BoundedRead(index: index, attr: name, maxScalars: maxScalars))
         let element = elements[index]
@@ -209,12 +225,14 @@ public final class FakeAXBackend: AXBackend {
     public func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int? {
         let index = try resolve(node)
         record(.count(index, name))
+        checkTimed(node)
         return try list(index, name)?.count
     }
 
     public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> [AXNode]? {
         let index = try resolve(node)
         record(.values(index, name, max: max))
+        checkTimed(node)
         return try list(index, name)?.prefix(Swift.max(0, max)).map(self.node)
     }
 
@@ -232,6 +250,13 @@ public final class FakeAXBackend: AXBackend {
         }
     }
 
+    private func checkTimed(_ node: AXNode) {
+        guard let handle = node.handle(as: Handle.self), !timedInstances.contains(handle.instance) else {
+            return
+        }
+        untimedReads.append(handle.index)
+    }
+
     private func requireApp(_ app: AXNode) throws {
         guard app.handle(as: Handle.self)?.index == Self.appIndex else { throw AXBackendError(code: -25202) }
     }
@@ -239,6 +264,7 @@ public final class FakeAXBackend: AXBackend {
     public func isSettable(_ node: AXNode, _ name: AXAttr) throws -> Bool {
         let index = try resolve(node)
         record(.settable(index, name))
+        checkTimed(node)
         requests.append(Request(index: index, attr: name))
         try raise(elements[index].settableFault)
         return name == .value && elements[index].valueSettable

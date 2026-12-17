@@ -194,9 +194,9 @@ import Testing
             let first = try #require(fake.calls.first { $0.index == index })
             #expect(first == .setTimeout(index, 0.15), "\(index): \(first)")
         }
-        // Once per element.
-        let timeouts = fake.calls.filter(\.isSetTimeout).map(\.index)
-        #expect(timeouts.count == Set(timeouts).count)
+        // Security review: the timeout is per reference, so it is never deduplicated by equality; what
+        // matters is that every reference read was timed first.
+        #expect(fake.untimedReads.isEmpty, "\(fake.untimedReads)")
     }
 
     @Test func aNodeWhoseTimeoutCannotBeSetIsNeverRead() {
