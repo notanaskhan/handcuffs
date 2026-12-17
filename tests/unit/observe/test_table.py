@@ -36,7 +36,8 @@ def test_1000_rows_render_400_and_say_truncated() -> None:
     rows = [Row(f"e{i}", "AXRow", label=f"row {i}") for i in range(1000)]
     lines = render(table(rows)).splitlines()
     assert len(lines) == 401
-    assert "truncated (1000 elements, showing 400)" in lines[0] and "400 shown" in lines[0]
+    # F098 rev 2: one "N of M shown" header for the MAX_ROWS cut and budget trimming alike.
+    assert lines[0].endswith("400 of 1000 shown (list rows: visible only)") and "truncated" not in lines[0]
     assert lines[-1].startswith("e399 ")
 
 
