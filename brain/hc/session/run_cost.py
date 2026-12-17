@@ -31,6 +31,7 @@ class Tally:
     out_chars: int = 0
     seen: set[int] = field(default_factory=set)
     provider_error: bool = False  # the turn ended with a ProviderError
+    not_sent: bool = False  # refused before any request was sent (F089 vision refusal): never priced
 
     @property
     def maybe_unbilled(self) -> bool:
@@ -58,6 +59,8 @@ class Call:
 
 
 def record(session: Session, call: Call, tally: Tally, timing: SpanRecorder, clock: Clock) -> None:
+    if tally.not_sent:
+        return
     got: cost.Estimate | None = None
     with contextlib.suppress(Exception):
         approx = tally.usage is None

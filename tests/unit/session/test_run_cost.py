@@ -275,4 +275,5 @@ async def test_a_vision_refusal_sent_nothing_so_nothing_is_priced(monkeypatch: A
     t = await run(Text(LINE))
     assert t.code == 16
     assert cost_spans(t) == [] and cost_lines(t) == []
-    assert t.session.cost.summary(datetime.date(2026, 1, 1))[0] == "cost estimate (session): no model calls yet"
+    line, _ = t.session.cost.summary(datetime.date(2026, 1, 1))
+    assert line == "cost estimate (session): no model calls yet"

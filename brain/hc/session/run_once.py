@@ -209,6 +209,7 @@ async def _collect(
                 lines += stream.feed(chunk.seq, chunk.text)
         lines += stream.finish()
     except VisionRefused:
+        tally.not_sent = True  # refused before anything was sent (F089): nothing to price
         session.ledger.close(turn)
         raise
     except ProviderError:
