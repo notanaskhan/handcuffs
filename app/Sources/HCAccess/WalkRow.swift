@@ -94,7 +94,8 @@ public struct WalkLimits: Equatable, Sendable {
     public var maxChildren = 200
     /// The whole walk's budget, checked before every backend call.
     public var budget: Duration = .milliseconds(250)
-    /// The per-element messaging timeout in seconds; worst case is `budget` plus one call of this length.
+    /// The per-element messaging timeout in seconds. Each backend call is one IPC call with its own budget
+    /// check, so the walk ends ≤ `budget` + one call of this length (≤ 250 + 150 ms).
     public var callTimeout = 0.15
 
     public init() {}

@@ -215,7 +215,7 @@ public final class FakeAXBackend: AXBackend {
     public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> [AXNode]? {
         let index = try resolve(node)
         record(.values(index, name, max: max))
-        return try list(index, name)?.prefix(Swift.max(0, max)).map(node)
+        return try list(index, name)?.prefix(Swift.max(0, max)).map(self.node)
     }
 
     /// An element-array attribute (logged in `requests`), after faults; nil when unsupported.

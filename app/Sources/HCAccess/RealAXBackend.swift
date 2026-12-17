@@ -46,6 +46,9 @@ struct AXElementHandle: AXNodeHandle, @unchecked Sendable {
 public struct RealAXBackend: AXBackend {
     public init() {}
 
+    // Every method below except `application` makes exactly one IPC call (F023 evaluator fix): the walker
+    // checks its budget before each, so the walk ends by budget + one call.
+
     /// Element lists returned through `attribute` (not used by the walker) are cut at this many.
     static let listCap = 200
 
@@ -58,51 +61,71 @@ public struct RealAXBackend: AXBackend {
         guard error == .success else { throw AXBackendError(code: error.rawValue) }
     }
 
-    public func rootWindows(of app: AXNode, max: Int) throws -> AXNodeList? {
+    public func rootWindowCount(of app: AXNode) throws -> Int? {
+        try count(Self.element(app), kAXWindowsAttribute)
+    }
+
+    public func rootWindows(of app: AXNode, max: Int) throws -> [AXNode]? {
         try values(Self.element(app), kAXWindowsAttribute, max: max)
     }
 
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {
         let element = try Self.element(node)
         switch name {
-        case .frame: return try frame(element)
         case .children, .visibleRows, .visibleChildren:
             let list = try values(element, Self.attributeName(name), max: Self.listCap)
-            return list.map { .nodes($0.nodes) } ?? .missing
+            return list.map { .nodes($0) } ?? .missing
         case .header:
             guard let raw = try copy(element, Self.attributeName(name)) else { return .missing }
             return .nodes(Self.elements(raw))
+        case .position:
+            guard let raw = try copy(element, kAXPositionAttribute),
+                let point: CGPoint = Self.unwrap(raw, .cgPoint, CGPoint.zero)
+            else { return .missing }
+            return .point(Double(point.x), Double(point.y))
+        case .size:
+            guard let raw = try copy(element, kAXSizeAttribute),
+                let extent: CGSize = Self.unwrap(raw, .cgSize, CGSize.zero)
+            else { return .missing }
+            return .size(Double(extent.width), Double(extent.height))
         default:
             guard let raw = try copy(element, Self.attributeName(name)) else { return .missing }
             return Self.scalar(raw, maxScalars: maxScalars)
         }
     }
 
-    public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> AXNodeList? {
+    public func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int? {
+        try count(Self.element(node), Self.attributeName(name))
+    }
+
+    public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> [AXNode]? {
         try values(Self.element(node), Self.attributeName(name), max: max)
     }
 
-    /// Count first, then copy at most `max` elements; nil for unsupported / no value.
-    private func values(_ element: AXUIElement, _ attribute: String, max: Int) throws -> AXNodeList? {
+    /// One AXUIElementGetAttributeValueCount call; nil for unsupported / no value.
+    private func count(_ element: AXUIElement, _ attribute: String) throws -> Int? {
         var count: CFIndex = 0
-        let counted = AXUIElementGetAttributeValueCount(element, attribute as CFString, &count)
-        switch counted {
-        case .success: break
+        let error = AXUIElementGetAttributeValueCount(element, attribute as CFString, &count)
+        switch error {
+        case .success: return Swift.max(count, 0)
         case .attributeUnsupported, .noValue: return nil
-        default: throw AXBackendError(code: counted.rawValue)
+        default: throw AXBackendError(code: error.rawValue)
         }
-        let wanted = Swift.min(Swift.max(count, 0), Swift.max(max, 0))
-        guard wanted > 0 else { return AXNodeList(nodes: [], total: Swift.max(count, 0)) }
+    }
+
+    /// One AXUIElementCopyAttributeValues call for at most `max` elements from index 0; nil for
+    /// unsupported / no value. (`maxValues` "may be more or less than the number of values".)
+    private func values(_ element: AXUIElement, _ attribute: String, max: Int) throws -> [AXNode]? {
+        guard max > 0 else { return [] }
         var raw: CFArray?
-        let error = AXUIElementCopyAttributeValues(element, attribute as CFString, 0, wanted, &raw)
+        let error = AXUIElementCopyAttributeValues(element, attribute as CFString, 0, max, &raw)
         switch error {
         case .success: break
         case .attributeUnsupported, .noValue: return nil
         default: throw AXBackendError(code: error.rawValue)
         }
         guard let raw else { return nil }
-        let nodes = Array(Self.elements(raw).prefix(wanted))
-        return AXNodeList(nodes: nodes, total: Swift.max(count, nodes.count))
+        return Array(Self.elements(raw).prefix(max))
     }
 
     public func isSettable(_ node: AXNode, _ name: AXAttr) throws -> Bool {
@@ -125,19 +148,6 @@ public struct RealAXBackend: AXBackend {
         case .attributeUnsupported, .noValue: return nil
         default: throw AXBackendError(code: error.rawValue)
         }
-    }
-
-    /// AX has no single public frame attribute; position + size together make the frame.
-    private func frame(_ element: AXUIElement) throws -> AXAttrValue {
-        guard let position = try copy(element, kAXPositionAttribute),
-            let size = try copy(element, kAXSizeAttribute),
-            let point: CGPoint = Self.unwrap(position, .cgPoint, CGPoint.zero),
-            let extent: CGSize = Self.unwrap(size, .cgSize, CGSize.zero)
-        else { return .missing }
-        return .rect(
-            AXRect(
-                x: Double(point.x), y: Double(point.y), width: Double(extent.width),
-                height: Double(extent.height)))
     }
 
     private static func unwrap<T: BitwiseCopyable>(_ raw: CFTypeRef, _ type: AXValueType, _ initial: T) -> T?
@@ -208,7 +218,8 @@ public struct RealAXBackend: AXBackend {
         case .description: kAXDescriptionAttribute
         case .help: kAXHelpAttribute
         case .value: kAXValueAttribute
-        case .frame: kAXPositionAttribute
+        case .position: kAXPositionAttribute
+        case .size: kAXSizeAttribute
         case .enabled: kAXEnabledAttribute
         case .focused: kAXFocusedAttribute
         case .selected: kAXSelectedAttribute

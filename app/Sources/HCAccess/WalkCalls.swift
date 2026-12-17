@@ -57,19 +57,41 @@ extension WalkSession {
         return true
     }
 
-    /// The app's windows, cut at `maxChildren` (a cut is flagged `.cap`).
+    /// The app's windows, cut at `maxChildren` (a cut is flagged `.cap`). Count and copy are two calls,
+    /// each behind its own budget check.
     mutating func windows(of app: AXNode) -> [AXNode]? {
         let backend = self.backend
-        let max = limits.maxChildren
-        guard let list = call({ try backend.rootWindows(of: app, max: max) }) else { return nil }
-        return capped(list ?? AXNodeList(nodes: [], total: 0))
+        let list = counted(
+            count: { try backend.rootWindowCount(of: app) },
+            copy: { max in try backend.rootWindows(of: app, max: max) })
+        return list.map { capped($0) }
     }
 
-    /// Up to `maxChildren` elements of an element-array attribute; nil when unsupported, failed or stopped.
+    /// The count of an element-array attribute: one budgeted call; nil when unsupported, failed or stopped.
+    mutating func count(_ node: AXNode, _ attr: AXAttr) -> Int? {
+        let backend = self.backend
+        return call({ try backend.attributeCount(node, attr) }) ?? nil
+    }
+
+    /// Up to `maxChildren` elements of an element-array attribute and its total; nil when unsupported,
+    /// failed or stopped. Count and copy are two calls, each behind its own budget check.
     mutating func values(_ node: AXNode, _ attr: AXAttr) -> AXNodeList? {
         let backend = self.backend
-        let max = limits.maxChildren
-        return call({ try backend.attributeValues(node, attr, max: max) }) ?? nil
+        return counted(
+            count: { try backend.attributeCount(node, attr) },
+            copy: { max in try backend.attributeValues(node, attr, max: max) })
+    }
+
+    /// Count, then (unless empty) copy at most `min(count, maxChildren)` elements.
+    private mutating func counted(
+        count: () throws -> Int?, copy: (Int) throws -> [AXNode]?
+    ) -> AXNodeList? {
+        guard let total = call(count) ?? nil else { return nil }
+        let wanted = min(max(total, 0), limits.maxChildren)
+        guard wanted > 0 else { return AXNodeList(nodes: [], total: max(total, 0)) }
+        guard let nodes = call({ try copy(wanted) }) ?? nil else { return nil }
+        let kept = Array(nodes.prefix(wanted))
+        return AXNodeList(nodes: kept, total: max(total, nodes.count))
     }
 
     /// The list's nodes, never more than `maxChildren`; a cut list is flagged `.cap` (Rev 2.1).

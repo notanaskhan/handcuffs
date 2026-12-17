@@ -5,9 +5,12 @@ import Foundation
 ///
 /// Bounds (F023): every element gets a `limits.callTimeout` (0.15 s) messaging timeout before its first
 /// read; the whole walk has a `limits.budget` (250 ms) checked on `clock` before every backend call (the
-/// set-timeout calls and the window list included); the first timed-out call stops the walk. A call that
-/// starts just before the deadline can still run for one timeout, so the **worst case is budget + one call
-/// (≤ 250 + 150 ms)**. On any stop the rows built so far are returned with `truncated` and a `reason`;
+/// set-timeout calls, the window count and the window list included); the first timed-out call stops the
+/// walk. Every backend call is exactly one IPC call to the app (a frame is two calls, `position` then
+/// `size`; a list is two calls, count then copy), so each IPC call has its own budget check. Only the one
+/// call that starts just before the deadline can still run, for at most one timeout, so the **worst case is
+/// ≤ budget + one call (≤ 250 + 150 ms)**. On any stop the rows built so far are returned with `truncated`
+/// and a `reason`;
 /// a row whose reads were cut short is dropped, never emitted half-read.
 /// Tables, outlines, lists and grids contribute only their visible rows (`VisibleChildren.swift`).
 public enum Walker {
@@ -90,14 +93,14 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
         let roleName = rawRole.map(AXRoles.normalized)
         let label = resolveLabel(node)
-        var ownFrame: WalkFrame?
+        var ownFrame: WalkFrame??
         if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
             guard result.rows.count < limits.maxRows else { return truncate(.cap, stop: true) }
             let (row, frame) = makeRow(
                 node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
             guard !stopped else { return }
             result.rows.append(row)
-            ownFrame = frame
+            ownFrame = .some(frame)
             if let offered = offeredText(row) { context.precedingText = offered }
         }
         guard !stopped else { return }
@@ -111,8 +114,8 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
 
     /// Counts a secure node's direct children without visiting them (no attribute of theirs is read).
     private mutating func sealChildren(of node: AXNode) {
-        guard let children = values(node, .children) else { return }
-        result.secureChildrenSkipped += children.total
+        guard let children = count(node, .children) else { return }
+        result.secureChildrenSkipped += max(children, 0)
     }
 
     private mutating func walkChildren(
@@ -164,10 +167,13 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         return (row, frame)
     }
 
-    /// The clamped frame, or nil when missing, failed or not finite (not finite counts an error).
+    /// The clamped frame, or nil when missing, failed or not finite (not finite counts an error). Position
+    /// and size are two reads, each behind its own budget check; size is not read without a position.
     mutating func readFrame(_ node: AXNode) -> WalkFrame? {
-        guard case .rect(let rect)? = read(node, .frame) else { return nil }
-        guard let frame = WalkNormalize.frame(rect) else {
+        guard case .point(let x, let y)? = read(node, .position),
+            case .size(let width, let height)? = read(node, .size)
+        else { return nil }
+        guard let frame = WalkNormalize.frame(AXRect(x: x, y: y, width: width, height: height)) else {
             result.errors += 1
             return nil
         }

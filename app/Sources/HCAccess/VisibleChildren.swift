@@ -31,12 +31,14 @@ enum ChildPolicy {
 
 extension WalkSession {
     /// The viewport for this node's descendants: its own frame if it is a scroll area or a root window
-    /// (read once here, or taken from its row), else the one inherited from above.
+    /// (taken from its row when it has one, even if that frame was unreadable; else read once here), else
+    /// the one inherited from above.
     mutating func innerViewport(
-        _ node: AXNode, role: String?, depth: Int, known: WalkFrame?, outer: WalkFrame?
+        _ node: AXNode, role: String?, depth: Int, known: WalkFrame??, outer: WalkFrame?
     ) -> WalkFrame? {
         guard role == ChildPolicy.scrollArea || (depth == 0 && outer == nil) else { return outer }
-        return known ?? readFrame(node) ?? outer
+        let own: WalkFrame? = if let known { known } else { readFrame(node) }
+        return own ?? outer
     }
 
     /// The children to visit, or nil when none can be read (or the walk stopped).
