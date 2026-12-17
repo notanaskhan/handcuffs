@@ -63,8 +63,8 @@ import Testing
         let squeezed = app.filter { !$0.isWhitespace }
         #expect(!squeezed.contains("isLive:{false}"))
         #expect(squeezed.contains("letisLive:@Sendable()->Bool={arming.isLive}"))
-        // HeldInputJournal, StopTapMonitor and (F049 security LOW 6) the held ledger.
-        #expect(Self.count(#"isLive:\s*isLive"#, in: app) == 3)
+        // HeldInputJournal, StopTapMonitor, (F049 security LOW 6) the held ledger and (F053) the hold slot.
+        #expect(Self.count(#"isLive:\s*isLive"#, in: app) == 4)
         #expect(squeezed.contains("arming:arming)"))  // SessionGuard
         #expect(squeezed.contains("live.handle(message)"))
     }

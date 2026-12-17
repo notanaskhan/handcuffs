@@ -217,6 +217,9 @@ final class ActRig: @unchecked Sendable {
     var genOverride: Int64?
     var comboOverride: String?
     var slept = 0
+    /// F053: the process's focus lease and hold slot, when a test wires them (nil: the F049 ladder alone).
+    var lease: FocusLease?
+    var hold: HoldSlot?
     let gapUptime = Ticker()
     let gapContinuous = Ticker()
     lazy var sleepGap: SleepGap = {
@@ -249,7 +252,8 @@ final class ActRig: @unchecked Sendable {
 
     var checks: ActChecks {
         ActChecks(
-            latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world)
+            latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world,
+            lease: lease, hold: hold)
     }
 
     var executor: ActExecutor {

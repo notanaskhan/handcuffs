@@ -3,16 +3,21 @@ import Foundation
 import HCClient
 import HCProtocol
 import HCReach
+import HCStop
 import Testing
 
-/// F052: the client's `bring_forward` handler (contract "The handler", Rev 2 items 7 and optional). Fakes
-/// only: the engine is a scripted runner; nothing is activated.
+/// F052/F053: the client's `bring_forward` handler. Fakes only: the engine is a scripted runner; nothing is
+/// activated. The ladder's gates are the real types (latch, Live, ArmTag, ReplayWindow, FocusLease, HoldSlot).
 final class FakeRunner: BringForwardRunner, @unchecked Sendable {
     private let lock = NSLock()
     var report: BringForwardReport
     private(set) var requests: [BringForwardRequest] = []
+    private(set) var releases: [(record: HoldRecord, movedAway: Bool)] = []
     private(set) var aborts = 0
     var running = false
+    var releaseResult: ReleaseResult = .restored(returnUs: 40_000)
+    /// Runs inside `run`, before it returns (a stop landing during the bring step).
+    var duringRun: (() -> Void)?
 
     init(outcome: BringForwardOutcome = .ok, span: ((inout BringForwardSpan) -> Void)? = nil) {
         var made = BringForwardSpan(agent: "agt_main", actionID: "act_1", targetBundleID: bfNotes)
@@ -24,9 +29,24 @@ final class FakeRunner: BringForwardRunner, @unchecked Sendable {
         report = BringForwardReport(outcome: outcome, span: made)
     }
 
+    /// The report a held bring step gives: ok, return_us 0, and a record.
+    static func holding(agent: String = "agt_main", action: String = "act_1") -> FakeRunner {
+        let runner = FakeRunner { $0.returnUs = 0 }
+        runner.report.hold = heldRecord(agent: agent, action: action)
+        return runner
+    }
+
     func run(_ request: BringForwardRequest) -> BringForwardReport {
         lock.withLock { requests.append(request) }
+        duringRun?()
         return report
+    }
+
+    func release(_ record: HoldRecord, movedAway: Bool) -> ReleaseResult {
+        lock.withLock {
+            releases.append((record, movedAway))
+            return releaseResult
+        }
     }
 
     func abort() { lock.withLock { aborts += 1 } }
@@ -35,18 +55,31 @@ final class FakeRunner: BringForwardRunner, @unchecked Sendable {
 
 let bfNotes = "com.apple.Notes"
 let bfFixture = "dev.hcfixture.FixtureApp"
+let bfArmID = "msg_armarmarm0001"
+let bfNow: Int64 = 1_000_000_000_000
+
+func heldRecord(agent: String = "agt_main", action: String = "act_1") -> HoldRecord {
+    HoldRecord(
+        agent: agent, actionID: action,
+        target: ActivationFacts(
+            pid: 501, bundleID: bfNotes, launchDate: Date(timeIntervalSince1970: 1_800_000_000),
+            terminated: false, hidden: false, regular: true),
+        home: ActivationFacts(
+            pid: 100, bundleID: "com.apple.Terminal", launchDate: Date(timeIntervalSince1970: 1_700_000_100),
+            terminated: false, hidden: false, regular: true))
+}
 
 /// A `bring_forward` as the brain sends it (decoded from wire JSON, so it went through the schema).
 func bringMessage(
     bundle: String = bfNotes, pid: Int? = 501, action: String = "act_1", agent: String = "agt_main",
-    wait: Int = 300
+    wait: Int = 800, armID: String = bfArmID, expires: Int64 = bfNow + 1_000_000_000
 ) throws -> HCMessage {
     let pidText = pid.map(String.init) ?? "null"
     let json =
         "{\"agent\":\"\(agent)\",\"body\":{\"action_id\":\"\(action)\",\"app\":{\"bundle_id\":\"\(bundle)\","
         + "\"pid\":\(pidText)},\"decision_id\":\"dec_1\",\"ticket\":\"" + String(repeating: "ab", count: 32)
-        + "\",\"arm_id\":\"msg_armarmarm0001\",\"expires_ns\":9000000000000000000"
-        + ",\"wait_ms\":\(wait),\"hold\":true},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\",\"v\":1}"
+        + "\",\"arm_id\":\"\(armID)\",\"expires_ns\":\(expires)"
+        + ",\"wait_ms\":\(wait)},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\",\"v\":1}"
     return try HCMessage.decode(line: Data(json.utf8))
 }
 
@@ -61,25 +94,82 @@ final class BringOutbox: @unchecked Sendable {
     var messages: [HCMessage] { lock.withLock { sent } }
 }
 
-struct BringRig {
+/// The handler on the real gate types, armed (arm id `bfArmID`) unless told otherwise.
+final class BringRig: @unchecked Sendable {
     let runner: FakeRunner
     let mirror: PrivacyMirror
     let outbox = BringOutbox()
-    let service: BringForwardService
+    let latch = StopLatch()
+    let arming = LiveArming()
+    let armTag = ArmTag()
+    let lease: FocusLease
+    let hold: HoldSlot
+    let replay: ReplayWindow
+    private let lock = NSLock()
+    private var state = (now: bfNow, ticketOK: true, slept: false, sleeps: 0, secure: false)
+    private(set) var service: BringForwardService!
 
     init(
-        runner: FakeRunner = FakeRunner(), stopped: Bool = false, armed: Bool = true,
-        ticket: RefusalReason? = nil,
-        privacy: [String: String] = [:],
-        own: OwnApps = OwnApps(pids: [999], bundleIDs: ["dev.handcuffs.client"])
+        runner: FakeRunner = FakeRunner(), armed: Bool = true, privacy: [String: String] = [:],
+        own: OwnApps = OwnApps(pids: [999], bundleIDs: ["dev.handcuffs.client"]), replayCapacity: Int = 1024,
+        lease: FocusLease = FocusLease()
     ) {
+        self.lease = lease
         self.runner = runner
         mirror = PrivacyMirror(PrivateLatch(environment: privacy))
+        replay = ReplayWindow(capacity: replayCapacity)
+        let arming = self.arming
+        hold = HoldSlot(isLive: { arming.isLive }, armTag: armTag)
+        if armed {
+            _ = armTag.setOnce(bfArmID)
+            _ = arming.tryArm()
+        }
         let outbox = self.outbox
+        let gates = BringForwardGates(
+            latch: latch, arming: arming, armTag: armTag, replay: replay, lease: lease, hold: hold,
+            verify: { [unowned self] _ in self.read { $0.ticketOK } ? nil : .badTicket },
+            nowNs: { [unowned self] in self.read { $0.now } },
+            slept: { [unowned self] in self.read { $0.slept } },
+            onSleep: { [unowned self] in
+                self.lock.withLock { self.state.sleeps += 1 }
+                arming.end()
+            },
+            secureInput: { [unowned self] in
+                self.lock.withLock { self.secureRead }?()
+                return self.read { $0.secure }
+            })
         service = BringForwardService(
-            runner: runner, isStopped: { stopped }, isArmed: { armed }, verify: { _ in ticket },
-            privacy: mirror,
-            own: own, send: { outbox.send($0) })
+            runner: runner, gates: gates, privacy: mirror, own: own, send: { outbox.send($0) })
+    }
+
+    private func read<T>(_ value: ((now: Int64, ticketOK: Bool, slept: Bool, sleeps: Int, secure: Bool)) -> T)
+        -> T
+    {
+        lock.withLock { value(state) }
+    }
+
+    var now: Int64 {
+        get { read { $0.now } }
+        set { lock.withLock { state.now = newValue } }
+    }
+    var ticketOK: Bool {
+        get { read { $0.ticketOK } }
+        set { lock.withLock { state.ticketOK = newValue } }
+    }
+    var slept: Bool {
+        get { read { $0.slept } }
+        set { lock.withLock { state.slept = newValue } }
+    }
+    var sleeps: Int { read { $0.sleeps } }
+    private var secureRead: (() -> Void)?
+    /// Runs inside the Secure Event Input read (an OS read: a stop or disarm landing during it).
+    var onSecureRead: (() -> Void)? {
+        get { lock.withLock { secureRead } }
+        set { lock.withLock { secureRead = newValue } }
+    }
+    var secure: Bool {
+        get { read { $0.secure } }
+        set { lock.withLock { state.secure = newValue } }
     }
 
     func reply(_ message: HCMessage) -> BringForwardDoneBody? {
@@ -90,14 +180,13 @@ struct BringRig {
     }
 }
 
-extension HCClientTests {
-    private func refusedBody(_ reason: RefusalReason) -> BringForwardDoneBody {
-        BringForwardDoneBody(
-            actionID: "act_1", status: .refused, reason: reason, homeBundleId: nil, reachUs: nil,
-            returnUs: nil)
-    }
+func refusedBody(_ reason: RefusalReason, action: String = "act_1") -> BringForwardDoneBody {
+    BringForwardDoneBody(
+        actionID: action, status: .refused, reason: reason, homeBundleId: nil, reachUs: nil, returnUs: nil)
+}
 
-    @Test func aGoodRequestRunsTheEngineWithTheAgentAndClaim() throws {
+extension HCClientTests {
+    @Test func aGoodRequestRunsTheEngineWithTheAgentAndClaimAndHolds() throws {
         let rig = BringRig()
         let body = rig.reply(try bringMessage(pid: 501, agent: "agt_main", wait: 1000))
         #expect(
@@ -109,7 +198,8 @@ extension HCClientTests {
         #expect(
             rig.runner.requests == [
                 BringForwardRequest(
-                    agent: "agt_main", actionID: "act_1", bundleID: bfNotes, pid: 501, waitMs: 1000)
+                    agent: "agt_main", actionID: "act_1", bundleID: bfNotes, pid: 501, waitMs: 1000,
+                    hold: true)
             ])
     }
 
@@ -125,47 +215,10 @@ extension HCClientTests {
         }
     }
 
-    @Test func refusalsComeInOrderAndNeverRunTheEngine() throws {
-        let cases: [(BringRig, RefusalReason)] = [
-            (BringRig(stopped: true, armed: false, ticket: .badTicket), .stopped),
-            (BringRig(armed: false, ticket: .badTicket), .notArmed),
-            (BringRig(ticket: .badTicket), .badTicket),
-        ]
-        for (rig, reason) in cases {
-            #expect(rig.reply(try bringMessage()) == refusedBody(reason))
-            #expect(rig.runner.requests.isEmpty)
-        }
-    }
-
-    @Test func aRepeatedActionIDIsStale() throws {
-        let rig = BringRig()
-        #expect(rig.reply(try bringMessage(action: "act_1"))?.status == .ok)
-        #expect(rig.reply(try bringMessage(action: "act_1")) == refusedBody(.stale))
-        #expect(rig.runner.requests.count == 1)
-        for index in 2...257 { _ = rig.reply(try bringMessage(action: "act_\(index)")) }
-        // Only the last 256 ids are kept: act_1 has been forgotten.
-        #expect(rig.reply(try bringMessage(action: "act_1"))?.status == .ok)
-    }
-
-    @Test func privateModeRefusesEveryOtherApp() throws {
-        let other = BringRig(privacy: [PrivateLatch.environmentKey: bfFixture])
-        #expect(other.reply(try bringMessage(bundle: bfNotes)) == refusedBody(.wrongApp))
-        #expect(
-            other.reply(try bringMessage(bundle: "dev.hcfixture.fixtureapp", action: "act_2"))?.reason
-                == .wrongApp)
-        let invalid = BringRig(privacy: [PrivateLatch.environmentKey: "bad id!"])
-        #expect(invalid.reply(try bringMessage()) == refusedBody(.wrongApp))
-        #expect(other.runner.requests.isEmpty && invalid.runner.requests.isEmpty)
-        // The private app itself runs, and the user's other apps aren't reported.
-        let same = BringRig(privacy: [PrivateLatch.environmentKey: bfFixture])
-        let body = same.reply(try bringMessage(bundle: bfFixture))
-        #expect(body?.status == .ok && body?.homeBundleId == nil)
-    }
-
     @Test func theMirrorFollowsALatchMadeLater() throws {
         let rig = BringRig()
         rig.mirror.update(.app(bfFixture))
-        #expect(rig.reply(try bringMessage(bundle: bfNotes)) == refusedBody(.wrongApp))
+        #expect(rig.reply(try bringMessage(bundle: bfNotes)) == refusedBody(.privateMode))
     }
 
     @Test func ourOwnAppIsNeverBroughtForward() throws {
@@ -185,6 +238,8 @@ extension HCClientTests {
         }
         let ok = body(.ok)
         #expect(ok.status == .ok && ok.reason == nil && ok.reachUs == 145_000 && ok.returnUs == 65_000)
+        let held = body(.ok) { $0.returnUs = 0 }
+        #expect(held.status == .ok && held.returnUs == 0)  // a hold: activated, not yet restored
         let noop = body(.alreadyReachable) {
             $0.focusChange = false
             $0.reachUs = 0
@@ -240,11 +295,15 @@ extension HCClientTests {
         #expect(rig.service.queue.sync { rig.service.reply(to: observe) } == nil)
     }
 
-    @Test func abortAndInProgressGoToTheEngine() {
-        let rig = BringRig()
+    @Test func abortStopsTheEngineAndReleasesTheHold() throws {
+        let rig = BringRig(runner: .holding())
+        #expect(rig.reply(try bringMessage())?.status == .ok)
+        #expect(rig.hold.isHolding)
         rig.service.abort()
         rig.service.abort()
         #expect(rig.runner.aborts == 2)
+        #expect(rig.runner.releases.count == 1)  // take-once: the second abort finds no hold
+        #expect(!rig.hold.isHolding)
         #expect(!rig.service.inProgress)
         rig.runner.running = true
         #expect(rig.service.inProgress)

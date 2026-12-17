@@ -45,6 +45,10 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
     public var systemWideUnknown = false
     /// Rev 7: the per-app `AXFrontmost` reads (`isFrontmost`) answer unknown.
     public var perAppUnknown = false
+    /// F053: what an app answers about itself (`isFrontmost`), whatever the timeline says (an app can lie).
+    public var appSays: [Int32: Bool?] = [:]
+    /// F053: each frontmost read (system-wide or per-app) costs this much fake time (a read at its timeout).
+    public var readCost: Duration = .zero
 
     public init(clock: ManualReachClock, front: Int32?, apps: [ActivationFacts]) {
         self.clock = clock
@@ -81,12 +85,18 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
         }
     }
 
+    private func spend() {
+        let cost = lock.withLock { readCost }
+        if cost > .zero { clock.advance(by: cost) }
+    }
+
     private func record(_ call: Call) {
         lock.withLock { log.append(call) }
     }
 
     public func frontmost() -> Int32? {
         record(.frontmost)
+        spend()
         let scripted: Int32?? = lock.withLock { nextReads.isEmpty ? nil : .some(nextReads.removeFirst()) }
         if let scripted { return scripted }
         if lock.withLock({ systemWideUnknown }) { return nil }
@@ -95,7 +105,9 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
 
     public func isFrontmost(pid: Int32) -> Bool? {
         record(.isFrontmost(pid))
+        spend()
         if lock.withLock({ perAppUnknown }) { return nil }
+        if let said = lock.withLock({ appSays[pid] }) { return said }
         guard lock.withLock({ apps[pid] }) != nil else { return nil }
         return current() == pid
     }
