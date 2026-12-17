@@ -4,7 +4,7 @@
 
 **Context.** A client killed by SIGKILL or a crash can't release the keys and buttons it holds, so the
 target app keeps them held (a stuck ⌘ turns the user's next `q` into ⌘Q). F033 writes the held ledger to
-`<run dir>/held-input.json` before each Live down, and the next client start releases what's in it. That
+`<run dir>/held-input-<pid>.json` (one file per writing client) before each Live down, and the next client start releases what's in it. That
 start may be a Rehearsal session, and CLAUDE.md says nothing posts real input unless the session is Live
 and confirmed.
 
@@ -28,6 +28,17 @@ in effect against the user's will.
    `~/Library/Logs/handcuffs/client-events.jsonl`.
 5. **Kill switch:** `--no-release-replay` (passed to the client as `HC_NO_RELEASE_REPLAY=1`) skips the
    replay and leaves the file in place.
+
+**Threat model (accepted by the user).**
+- A same-uid process, even one without Accessibility, can write a `held-input-<pid>.json` file. At the next
+  start, that gets up to 64 key and button ups delivered to running apps that match the recorded pid,
+  bundle id and launch time in ms.
+- The impact is releases only, to apps already running, under identity checks. A same-uid attacker already
+  has stronger options.
+- Mitigations:
+  - files must be ours, 0600, regular and single-link (`st_nlink == 1`), in a 0700 dir we own;
+  - names must match exactly;
+  - the temp file is created `O_EXCL`, and a stale `.tmp` is unlinked first.
 
 **Consequences.**
 - A down whose launch date can't be read is still released by the live session itself, but never by a
