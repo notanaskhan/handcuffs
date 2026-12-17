@@ -1,0 +1,232 @@
+"""The action-path registry (F048, spec S-1, plan.md § 9 and R6): every path that can produce an act.
+
+Each path that exists today is listed in `PATHS`. Its runtime driver (`action_path_drivers.DRIVERS`) runs
+it end to end with fakes, and the checker then asserts that each act it produces carries a gate decision
+and a valid ticket. Paths that are planned but not built yet are listed in `FUTURE`. Their placeholders
+fail as soon as one of their reserved files appears, or their feature passes, while they are still listed
+there. The AST scans (`action_path_scan`) fail on any module that produces an act, or calls the dispatcher
+or a session entry, without a record here.
+
+Modules are repo-relative paths; scopes are `Class.func`, `func`, `<class X>` or `<module>`. Exact names
+only, never patterns. Adding a path:
+- move its record from FUTURE to PATHS;
+- add a runtime driver;
+- register its callers and Action sources.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOTS = ("brain/hc", "bench", "tools")  # the scanned trees
+SESSION = "brain/hc/session/session.py"
+DISPATCHER = "brain/hc/act/dispatcher.py"
+RUN_ONCE = "brain/hc/session/run_once.py"
+SERVER = "brain/hc/server/server.py"
+HELLO = "brain/hc/server/hello.py"
+GATE = "brain/hc/safety/gate.py"
+SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_info (Rev 4 item 1)
+# Rev 4 item 2: wire validators called on a codec or wire name, allowed only here (and inside hc/wire).
+VALIDATE_SITES: dict[tuple[str, str], str] = {
+    (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
+}
+RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
+CONFIRM = "brain/hc/session/confirm.py"
+FIX = "Fix: register it in tests/guardrails/action_paths.py (docs/sprints/F048.md)"
+
+
+@dataclass(frozen=True)
+class ActionPath:
+    name: str
+    feature: str
+    entry: str  # "module:Class.method", the one function that hands an action to the dispatcher
+    dispatcher_call: str  # "dispatch" or "dispatch_confirmed"
+    callers: frozenset[str]  # "module:scope" production callers of `entry`
+    wired_by: str  # when `callers` is empty: the feature that wires the path into production
+    driver: str  # its key in action_path_drivers.DRIVERS
+
+    @property
+    def method(self) -> str:
+        return self.entry.rsplit(".", 1)[1]
+
+
+PATHS = (
+    ActionPath("planner", "F030", f"{SESSION}:Session.submit", "dispatch",
+               frozenset({f"{RUN_ONCE}:_turn"}), "", "planner"),
+    ActionPath("confirm_yes", "F043", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
+               frozenset(), "F068/F036", "confirm_yes"),
+    ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
+               frozenset(), "F068/F036", "confirm_now"),
+)  # fmt: skip
+
+# Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
+SOURCES: dict[str, frozenset[str]] = {
+    "brain/hc/lang/actions.py:to_action": frozenset({"Action"}),  # planner: the runtime mints the ids
+    f"{RUN_ONCE}:_turn": frozenset({"to_action"}),
+}
+
+# Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
+DEFINERS: dict[str, frozenset[str]] = {
+    DISPATCHER: frozenset({"Act", "ActBody", "_act_from_ticket", "ConfirmedDecision"}),
+    "brain/hc/wire/codec.py": frozenset(
+        {"Act", "ActBody", "BringForward", "BringForwardBody", "parse", "Message"}
+    ),
+    "brain/hc/wire/act.py": frozenset({"ActBody"}),
+    SESSION: frozenset({"Dispatcher", "ConfirmedDecision"}),
+    "brain/hc/safety/tickets.py": frozenset({"ConfirmedDecision"}),
+    "brain/hc/safety/ticket_registry.py": frozenset({"ConfirmedDecision"}),
+    CONFIRM: frozenset({"ConfirmedDecision"}),
+    "brain/hc/core/action.py": frozenset({"Action"}),
+}
+
+# (module, scope, receiver chain) -> "<receiver kind>: <why it is not an act path>". The chain is the exact
+# dotted expression (`self.submit`), so any other receiver in that scope still fails (Rev 3 LOW a). For
+# example, a future `executor.submit` is "concurrent.futures executor: runs a callable, not an Action", and a
+# singledispatch `.dispatch` is "functools.singledispatch: a type-dispatched function, not the Dispatcher".
+NOT_PATHS: dict[tuple[str, str, str], str] = {
+    (CONFIRM, "ConfirmQueue.confirm", "self.submit"): "ConfirmQueue.submit: the prompt queue's own intake of "
+    "a ConfirmRequest, not Session.submit; it returns an answer, never an act",
+    (SERVER, "_parse", "parse"): "codec.parse: the server's one read path for client lines (Rev 3 MEDIUM 1)",
+    (HELLO, "check_hello", "parse"): "codec.parse: the hello handshake's read of the first client line",
+    ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
+    (
+        "brain/hc/lang/parser.py",
+        "_one_string",
+        "parse",
+    ): "the line grammar's own parser closure, not the codec",
+}
+
+# Rev 3 MEDIUM 1: the only scopes that write to or drain a client writer.
+WRITERS = frozenset({(SERVER, "BrainServer.send"), (SERVER, "BrainServer._reply"), (SERVER, "_shut")})
+# (module, scope, receiver chain) -> why a `.write(` there is not a client frame.
+WRITE_SITES: dict[tuple[str, str, str], str] = {
+    ("brain/hc/cli/link.py", "emit", "cfg.stdout.write"): "the CLI's own stdout",
+    ("brain/hc/cli/link.py", "emit", "cfg.stderr.write"): "the CLI's own stderr",
+    ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout",
+    ("brain/hc/cli/__init__.py", "_write_crash", "sys.stderr.write"): "a scrubbed crash line to stderr",
+    ("brain/hc/cli/spawn.py", "start_client", "os.write"): "the one-time session token to the child's pipe",
+    ("brain/hc/telemetry/timing.py", "TimingLog.span", "os.write"): "a timing line to the run's timing file",
+    (
+        "brain/hc/session/confirm_terminal.py",
+        "TerminalPrompter.notice",
+        "os.write",
+    ): "a confirmation card to the tty",
+    (
+        "brain/hc/session/confirm_terminal.py",
+        "TerminalPrompter._write",
+        "os.write",
+    ): "a confirmation card to the tty",
+    ("brain/hc/cli/link.py", "Link._run", "handle.send"): "SessionHandle.send, which is BrainServer.send, "
+    "handed to the observe body",
+    ("brain/hc/providers/pool.py", "ClientPool._head", "client.send"): "the httpx client's warm HEAD to the "
+    "model provider, not the client socket",
+    (SERVER, "BrainServer._accept", "self.send"): "BrainServer.send itself, bound into the SessionHandle",
+    ("brain/hc/session/observe_once.py", "fetch_observation", "sender.send"): "the Sender wrapper, which "
+    "accepts only build_observe outputs (F030 rev 2 item 6)",
+    (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
+    ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
+    ("bench/warm_l1.py", "main", "write"): "the bench's own result-file writer (bench/results/warm.json)",
+}
+
+# Rev 3 MEDIUM 2: what the gate is fed. Stores to these attributes only in Session.__init__; no stores to
+# class attributes of these classes; setattr only on `self` (or a listed site).
+FED = frozenset({"gate", "ctx", "decide"})
+GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
+SETATTR_SITES: dict[tuple[str, str, str], str] = {
+    (SERVER, "_raise_limit", "reader"): "StreamReader's line limit has no public setter (stdlib, 3.8-3.14)",
+}
+
+# Private dispatch attributes and their one owning class (Rev 2 item 1).
+PRIVATE: dict[str, tuple[str, str]] = {
+    "_ready": (DISPATCHER, "Dispatcher"),
+    "_live_ready": (DISPATCHER, "Dispatcher"),
+    "_armed": (DISPATCHER, "Dispatcher"),
+    "_tickets": (DISPATCHER, "Dispatcher"),
+    "_dispatcher": (SESSION, "Session"),
+    "_gate": (DISPATCHER, "Dispatcher"),
+    "_stages": (GATE, "Gate"),  # Rev 4 item 3: gutting the gate
+    "_timeout_s": (GATE, "Gate"),
+    "_clock": (GATE, "Gate"),
+}
+# Private names other classes also define for themselves: `self.<name>` in any class is its own attribute.
+SELF_OK = frozenset({"_clock"})
+# (module, scope, attribute) -> why a same-named attribute of another class is not the dispatcher's.
+PRIVATE_ALIASES: dict[tuple[str, str, str], str] = {
+    ("brain/hc/safety/tickets.py", "TicketIssuer.issue", "_ready"): "TicketKeys._ready: whether the "
+    "session key exists, not Dispatcher._ready",
+}
+NO_SUBCLASS = frozenset({"Dispatcher", "Session"})
+
+# multi_agent (Rev 2 item 4): the one acting agent is agt_cli. Other agent id literals need a reason here.
+AGENT = "agt_cli"
+AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
+    (SESSION, "Session._lock", "agt_unknown"): "the lock key for a non-Action input, which the dispatcher "
+    "denies as bad input; never an acting agent",
+    ("bench/warm_l1.py", "<module>", "agt_bench"): "the F090 warm micro-bench tags warm spans with it; it "
+    "builds no Action",
+}
+
+# Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
+# is an agent the session already holds, propagated; none mints a new one.
+AGENT_SITES: dict[tuple[str, str], str] = {
+    (DISPATCHER, "_act_from_ticket"): "the act's envelope agent is the ticket's, bound by safety",
+    ("brain/hc/act/observe.py", "build_observe"): "the observe envelope carries the requesting agent",
+    ("brain/hc/decide/check.py", "_record"): "a telemetry span field",
+    ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
+    ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
+    ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
+    ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
+    ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",
+    (HELLO, "hello_err"): "the fixed session agent of the hello reply",
+    (HELLO, "hello_ok"): "the fixed session agent of the hello reply",
+    ("brain/hc/session/observe_once.py", "<module>"): "OBSERVE_AGENT, the one agt_cli ref, and its labels",
+    ("brain/hc/session/observe_once.py", "record_span"): "a telemetry span field",
+    (RUN_ONCE, "_collect"): "the provider request's agent, for spans",
+    (RUN_ONCE, "_turn"): "to_action with the session's own agent",
+    (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
+    (SESSION, "Session.on_input_started"): "a warm span field",
+    ("bench/warm_l1.py", "_profile"): "a warm span field in the micro-bench",
+}
+# Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
+AGENT_CALLEES = frozenset({"Session", "build_session"})
+
+
+@dataclass(frozen=True)
+class FuturePath:
+    name: str
+    feature: str | None  # None: no feature yet (proposed in docs/sprints/F048.md)
+    reserved: tuple[str, ...]  # repo-relative files where plan.md puts the path
+    what: str
+
+
+FUTURE = (
+    FuturePath("instant", "F091", ("brain/hc/instant/__init__.py", "brain/hc/instant/matcher.py"),
+               "local matcher -> Action -> same gate (plan.md 5.5)"),
+    FuturePath("undo", "F063", ("brain/hc/act/undo.py", "brain/hc/act/journal.py"),
+               "undo restores old text through the gate (plan.md 4.5)"),
+    FuturePath("bring_forward", "F053",
+               ("brain/hc/act/bring_forward.py", "brain/hc/session/bring_forward.py"),
+               "a gated focus change with a bring_forward ticket (ADR 0001)"),
+    FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
+    FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),
+               "MCP tool calls, each through the gate with its own agent id"),
+    FuturePath("replay", None, ("brain/hc/session/replay.py",), "replaying recorded actions"),
+    FuturePath("multi_agent", "F123", ("brain/hc/session/coordinator.py",),
+               "a second agent acting (also: any agent id other than agt_cli, scanned)"),
+)  # fmt: skip
+
+
+def future_violations(repo: Path, features: list[dict[str, object]]) -> list[str]:
+    """A FUTURE path that appeared (a reserved file exists) or whose feature passes while still listed."""
+    passing = {f.get("id") for f in features if f.get("passes") is True}
+    found: list[str] = []
+    for path in FUTURE:
+        fix = (f"Fix: move `{path.name}` from FUTURE to PATHS in tests/guardrails/action_paths.py and add a "
+               "runtime driver (docs/sprints/F048.md)")  # fmt: skip
+        for rel in path.reserved:
+            if (repo / rel).exists():
+                found.append(f"{rel}: the {path.name} path ({path.feature or 'no feature'}) appeared. {fix}")
+        if path.feature is not None and path.feature in passing:
+            found.append(
+                f"docs/features.json: {path.feature} passes but `{path.name}` is still FUTURE. {fix}"
+            )
+    return found
