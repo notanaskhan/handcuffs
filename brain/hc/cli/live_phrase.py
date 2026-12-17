@@ -1,8 +1,9 @@
 """The `--live` phrase prompt (F036, ADR 0030).
 
-Asked once per run, after every start refusal and before anything is spawned. stdin and stderr must both be
-terminals (so `echo "go live" | hc run --live` never arms, and the prompt is never hidden). Type-ahead is
-flushed (`tcflush(TCIFLUSH)`) right before the prompt is written, so only what is typed after it counts. One
+Asked once per run, after every start refusal and before anything is spawned. stdin and stderr must be the
+same terminal (`os.ttyname`), so `echo "go live" | hc run --live` never arms and the prompt is never hidden.
+Type-ahead is flushed (`tcflush(TCIFLUSH)`) right before the prompt is written, so only what is typed after it
+counts. One
 line is read, at most PHRASE_MAX_BYTES (the rest of an over-long line is discarded and it never matches). hc
 never re-prints, logs or records the typed line. Ctrl-C at the prompt is `Interrupted`.
 
@@ -38,6 +39,11 @@ PhraseReader = Callable[[str], Answer]
 
 def ask(prompt: str, io: PhraseIO) -> Answer:
     if not (os.isatty(io.stdin_fd) and os.isatty(io.stderr_fd)):
+        return "no_tty"
+    try:  # security review LOW: the prompt and the answer are on the same terminal
+        if os.ttyname(io.stdin_fd) != os.ttyname(io.stderr_fd):
+            return "no_tty"
+    except OSError:
         return "no_tty"
     try:
         with _interruptible():

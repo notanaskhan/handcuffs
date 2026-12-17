@@ -43,7 +43,10 @@ public final class LiveHandler: Sendable {
     }
 
     public func handle(_ message: HCMessage) {
+        // Security review LOW (as the brain's Router): `arm` and `disarm` count only from the session agent.
+        let sessionLevel = message.agent == HCMessage.sessionAgent
         switch message.body {
+        case .arm where !sessionLevel, .disarm where !sessionLevel: return
         case .arm: arm(message)
         case .disarm:
             arming.end()
