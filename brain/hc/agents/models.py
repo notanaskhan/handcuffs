@@ -3,7 +3,8 @@ provider, a model and at most one key NAME (`key_env` or `key_keychain`). There 
 can never send prompts or keys somewhere new.
 
 - planner / decisions: `provider` from `core.redact.KEY_PROVIDERS` (the routing providers, tested equal);
-  `model` by telemetry.timing's model rule; `key_env` = `HC_<PROVIDER>_` + `[A-Z0-9_]{1,32}` (routing.toml's
+  `model` by telemetry.timing's model rule, plus no `..`, no leading or trailing `/` and no `:` before a
+  `/` (no path or host:port/path shapes); for gemini one URL path segment, as providers.gemini.model_ok; `key_env` = `HC_<PROVIDER>_` + `[A-Z0-9_]{1,32}` (routing.toml's
   per-provider rule); `key_keychain` = `[a-z0-9][a-z0-9.-]{0,63}`, the name of a Keychain item (F107).
 - stt: exactly `{"provider": "on_device"}`.
 
@@ -56,7 +57,13 @@ def _ref(value: object, path: str) -> ModelRef | None:
         raise e.fail(f"{path}.provider", e.FORMAT)
     if model is None:
         raise e.fail(f"{path}.model", e.MISSING)
-    if not lim.MODEL.fullmatch(model) or "//" in model or lim.MODEL_KEY_LIKE.search(model):
+    if (
+        not lim.MODEL.fullmatch(model)
+        or "//" in model
+        or lim.MODEL_KEY_LIKE.search(model)
+        or lim.MODEL_PATH_LIKE.search(model)
+        or (provider == "gemini" and (not lim.GEMINI_MODEL.fullmatch(model) or model in (".", "..")))
+    ):
         raise e.fail(f"{path}.model", e.FORMAT)
     key_env = _string(value, "key_env", path)
     if key_env is not None:

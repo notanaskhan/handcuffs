@@ -131,16 +131,33 @@ def list_names(folder: int) -> list[str] | None:
 
 
 def ensure_folder(path: Path, access: FileAccess, wording: Wording, error: Raise) -> int:
-    """Open `path` as `open_folder` does, creating it (and a missing parent) with mode 0700 first."""
-    made = False
-    with contextlib.suppress(FileExistsError, FileNotFoundError):
+    """Open `path` as `open_folder` does, creating it (and a missing parent) with mode 0700 first. Any
+    mkdir or fchmod failure other than "exists" is `wording.unwritable` (F108 security review)."""
+    made = failed = False
+    try:
         os.mkdir(path.parent, PRIVATE_DIR)
-    with contextlib.suppress(FileExistsError):
+    except FileExistsError, FileNotFoundError:
+        pass
+    except OSError:
+        failed = True
+    try:
         os.mkdir(path, PRIVATE_DIR)
         made = True
+    except FileExistsError:
+        pass
+    except OSError:
+        failed = True
+    if failed:
+        raise error(wording.unwritable)  # outside the except blocks: no OSError (or path) is chained
     fd = open_folder(path, access, wording, error)
     if made:
-        os.fchmod(fd, PRIVATE_DIR)
+        try:
+            os.fchmod(fd, PRIVATE_DIR)
+        except OSError:
+            failed = True
+    if failed:
+        os.close(fd)
+        raise error(wording.unwritable)
     return fd
 
 

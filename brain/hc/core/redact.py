@@ -139,6 +139,15 @@ def scrub_text(text: str) -> str:
     return _mask(_CONTROL_BUT_NEWLINE.sub(" ", plain))
 
 
+def _bare(text: str) -> str:
+    """For `has_secret` only: NFKD with combining marks (Mn) and format characters removed, so neither can
+    split a key (`s\u0301k-…`). `scrub` keeps `_plain`, so its output never loses accents."""
+    if text.isascii():
+        return text
+    folded = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in folded if c.isascii() or unicodedata.category(c) not in ("Mn", "Cf"))
+
+
 def key_env_values() -> tuple[str, ...]:
     """Current values of set key-shaped `HC_<PROVIDER>_*` variables, 8+ characters, trimmed."""
     values = (v.strip(" \t") for name, v in os.environ.items() if _KEY_ENV_NAME.fullmatch(name))
@@ -149,7 +158,7 @@ def has_secret(text: str, *, long_runs: bool = True, keys: Sequence[str] | None 
     """True if `text` holds anything shaped like a secret, or one of `keys` (default: `key_env_values()`,
     read now; pass them in to check many values against one reading). Linear in the length of `text`;
     callers cap the length first."""
-    plain = _CONTROL_BUT_NEWLINE.sub(" ", _plain(text))
+    plain = _CONTROL_BUT_NEWLINE.sub(" ", _bare(text))
     if (_SECRETS if long_runs else _NO_LONG_RUN).search(plain):
         return True
     return any(value in plain for value in (key_env_values() if keys is None else keys))

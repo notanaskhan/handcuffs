@@ -47,12 +47,12 @@ class Profile:
     avatar: str
     colour: str
     voice: str | None
-    personality: str
+    personality: str = field(repr=False)  # never in a repr (F108 security review)
     specialty_prompt: str
     allowed_apps: tuple[str, ...]
     labels: ProfileLabels = field(default_factory=ProfileLabels)
     models: Models = field(default_factory=Models)
-    notes: str = ""
+    notes: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True, slots=True)

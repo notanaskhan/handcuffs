@@ -4,6 +4,9 @@
 This includes names, model ids and key NAMES. Model ids skip only the generic 32+ `[A-Za-z0-9_-]` run
 rule (ADR 0012); they still meet the model rule's own 32+ alphanumeric check, the vendor shapes and the env
 values. Fields are checked in a fixed order and the first hit's path is reported, never the value.
+The id's tail (after `agt_`) is checked too (F108 security review, MEDIUM). Env values are also looked for
+in the concatenation of all fields in that order, so a value split across two adjacent fields is caught;
+a split across non-adjacent fields, or a key shape split across fields, is not (known limit, ADR 0012).
 """
 
 from collections.abc import Iterator
@@ -15,6 +18,7 @@ from hc.core import redact
 
 def _values(profile: Profile) -> Iterator[tuple[str, str, bool]]:
     """(path, value, long_runs) for every string in the profile, in a fixed order."""
+    yield "id", str(profile.id)[len("agt_") :], True
     yield "name", profile.name, True
     yield "avatar", profile.avatar, True
     yield "colour", profile.colour, True
@@ -39,9 +43,12 @@ def _values(profile: Profile) -> Iterator[tuple[str, str, bool]]:
 
 
 def first_secret(profile: Profile) -> str | None:
-    """The path of the first field that looks like a secret, or None."""
+    """The path of the first field that looks like a secret; "" when an env value is split across
+    adjacent fields (the whole profile); None when there is none."""
     keys = redact.key_env_values()
-    for path, value, long_runs in _values(profile):
+    values = list(_values(profile))
+    for path, value, long_runs in values:
         if redact.has_secret(value, long_runs=long_runs, keys=keys):
             return path
-    return None
+    joined = "".join(value for _path, value, _runs in values)
+    return "" if any(key in joined for key in keys) else None
