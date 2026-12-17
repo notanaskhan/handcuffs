@@ -851,3 +851,8 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
     load.
   - L3 (inject keys only for routed providers) is now an F154 acceptance item; L5 goes to the backlog
     (coordinator files both).
+- **2026-12-18, F107 evaluator FAIL (mutant 14 survived) fixed (red 83ddbe6, then green):** `withEnvp` takes an
+  internal `wipe:` seam that defaults to `BrainEnvironment.wipe`. A new test checks it is called once per envp
+  buffer, with the buffer's full size and while the line is still intact (before free). With the wipe line
+  deleted, that test fails (checked by hand). LOW 2: `theKeychainSourceLoadsOffTheCallersQueue` now dispatches
+  asynchronously and waits with timeouts, so a load that turned synchronous fails instead of hanging.

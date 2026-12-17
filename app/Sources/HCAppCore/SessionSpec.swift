@@ -71,7 +71,7 @@ public struct BrainEnvironment: Sendable, Equatable {
         var buffers: [(UnsafeMutablePointer<CChar>, Int)] = []
         defer {
             for (pointer, count) in buffers {
-                Self.wipe(pointer, count)
+                wipe(pointer, count)
                 free(pointer)
             }
         }
