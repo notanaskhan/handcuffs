@@ -23,11 +23,17 @@ docs/sprints/F095.md.
   normalised (controls → space, `Cf` removed) and capped at the wire's 4000 code points.
 - **Host and key rules are F088's:** same host only, `allow_custom_host` for anything unusual (labelled,
   disclosed, treated as leaving the Mac), no key to a local host unless `send_key_locally` (whisper.cpp
-  only), env keys only, read per call.
+  only), env keys only, read per call. The whisper_cpp "any local host" rule is `[stt]`-only
+  (`LOCAL_PROVIDERS` unchanged). whisper.cpp has no auth, so a remote whisper.cpp (https, behind the user's
+  proxy) needs `HC_WHISPER_CPP_KEY`, sent as a Bearer token.
 - **Private mode keeps speech on this Mac.** `transcribe_utterance` takes `private_app` keyword-only with no
   default and refuses any route that leaves the Mac (cloud or custom host) before the adapter is touched.
   The brain knows from `Session.private_app` (`hc run --private`, fixed for the session). A usual-host local
-  whisper.cpp server stays allowed.
+  whisper.cpp server stays allowed. The check judges the real destination: the Router issues a sealed
+  (route, provider) pair, the adapter derives leaves-the-Mac from its own config, and a pair whose two views
+  disagree is refused in any mode before a request.
+- **Model hosts and the speech host are disclosed separately** (`model_destinations()`,
+  `speech_destination(private=)`); `hc check` lists model hosts only.
 - **Disclosure on choice, not on use:** a cloud `[stt]` adds "Your recorded speech is sent to <host> for
   transcription." to the start-up line even before audio is wired (S-14 is about choosing a cloud model).
 - **Audio never touches disk or logs** on our side (guardrail `no_audio_io`). Server-side handling is the
