@@ -84,7 +84,12 @@ def test_config_false_beats_provider_true_without_a_lookup() -> None:
 
 def test_config_true_on_a_provider_without_metadata() -> None:
     got = verdict(config("gemini", vision=True), Recorder())
-    assert (got.supported, got.source, got.provider, got.model) == (True, "config", "gemini", "fake-gemini-model")
+    assert (got.supported, got.source, got.provider, got.model) == (
+        True,
+        "config",
+        "gemini",
+        "fake-gemini-model",
+    )
 
 
 def test_provider_metadata_decides_when_no_override() -> None:
@@ -185,7 +190,9 @@ def test_config_false_beats_a_fresh_cached_supported(tmp_path: Path) -> None:
     key = key_for(config("anthropic").route("planner"))  # type: ignore[arg-type]
     assert key is not None and cache.save(images={key: True})
     rec = Recorder({ANTHROPIC_PATH: json_reply(anthropic_caps(True))})
-    got = asyncio.run(caps(config("anthropic", vision=False), mock_client(rec), cache).image_support("planner"))
+    got = asyncio.run(
+        caps(config("anthropic", vision=False), mock_client(rec), cache).image_support("planner")
+    )
     assert (got.supported, got.source) == (False, "config") and rec.seen == []
 
 
@@ -209,10 +216,12 @@ def test_lookup_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     assert got.source == "unknown"
 
 
-def ClientPoolClient(handler: Any) -> httpx.AsyncClient:  # noqa: N802 - reads like a constructor
+def ClientPoolClient(handler: Any) -> httpx.AsyncClient:
     from hc.providers.pool import ClientPool
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=False, trust_env=False)
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), follow_redirects=False, trust_env=False
+    )
     return ClientPool.register_for_tests(client)
 
 
@@ -289,7 +298,12 @@ def fake_verdict(supported: bool, model: str = "fake-model", provider: str = "fa
 
 @pytest.mark.parametrize(
     "support",
-    [None, fake_verdict(False), fake_verdict(True, model="other-model"), fake_verdict(True, provider="anthropic")],
+    [
+        None,
+        fake_verdict(False),
+        fake_verdict(True, model="other-model"),
+        fake_verdict(True, provider="anthropic"),
+    ],
 )
 def test_stream_turn_refuses_images_before_the_provider(support: ImageSupport | None) -> None:
     spy, spans = Spy(), Spans()

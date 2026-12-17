@@ -123,7 +123,11 @@ def test_request_is_the_fixed_constants() -> None:
     (sent,) = provider.requests
     assert (sent.system, sent.prompt, sent.max_output_tokens, sent.images) == (
         PROBE_SYSTEM, PROBE_PROMPT, PROBE_MAX_TOKENS, ())  # fmt: skip
-    assert (sent.app.bundle_id, sent.app.pid, sent.app.name) == ("dev.handcuffs.check", None, "handcuffs check")
+    assert (sent.app.bundle_id, sent.app.pid, sent.app.name) == (
+        "dev.handcuffs.check",
+        None,
+        "handcuffs check",
+    )
     assert (PROBE_SYSTEM, PROBE_PROMPT, PROBE_MAX_TOKENS) == ("Reply with the single word ok.", "ok", 8)
 
 

@@ -69,7 +69,8 @@ def setup(tmp: Path, providers: dict[str, Any] | None, clock: FakeClock, rec: Re
 def fakes(clock: FakeClock, planner_s: float, decisions_s: float) -> dict[str, Any]:
     sleep = advancing_sleep(clock)
     return {"planner": FakeProvider([Text("ok", delay_s=planner_s)], sleep=sleep, name="anthropic"),
-            "decisions": FakeProvider([Text("ok", delay_s=decisions_s)], sleep=sleep, name="ollama")}  # fmt: skip
+            "decisions": FakeProvider([Text("ok", delay_s=decisions_s)], sleep=sleep,
+                                      name="ollama")}  # fmt: skip
 
 
 def test_table_warnings_and_cache(tmp_path: Path) -> None:
@@ -80,11 +81,12 @@ def test_table_warnings_and_cache(tmp_path: Path) -> None:
     assert out.lines == [
         "hc check sends a short fixed latency check and a model-info request to api.anthropic.com: no task, "
         "screen text or screenshots.",
-        "planner: anthropic fake-claude-model | images: yes (provider metadata) | first token 5.0 s, total 5.0 s",
+        "planner: anthropic fake-claude-model | images: yes (provider metadata) | first token 5.0 s, "
+        "total 5.0 s",
         "decisions: ollama llama3.2:3b | images: no (provider metadata) | first token 0.2 s, total 0.2 s",
         "speech: on device",
-        "hc: slow model: planner (anthropic fake-claude-model) took 5.0 s to the first token and 5.0 s in total "
-        "on its last check; each step will take at least 5.0 s, over the 3.5 s target.",
+        "hc: slow model: planner (anthropic fake-claude-model) took 5.0 s to the first token and 5.0 s "
+        "in total on its last check; each step will take at least 5.0 s, over the 3.5 s target.",
     ]
     cache = CheckCache(tmp_path / "handcuffs", now=lambda: NOW)
     planner = load_routing(cfg.routing_path).route("planner")
@@ -98,12 +100,13 @@ def test_table_warnings_and_cache(tmp_path: Path) -> None:
 def test_unknown_and_config_verdicts_and_no_decisions(tmp_path: Path) -> None:
     clock = FakeClock()
     routing = '[planner]\nprovider = "gemini"\nmodel = "fake-gemini-model"\n'
-    providers = {"planner": FakeProvider([Text("ok", delay_s=0.3)], sleep=advancing_sleep(clock), name="gemini")}
+    providers = {
+        "planner": FakeProvider([Text("ok", delay_s=0.3)], sleep=advancing_sleep(clock), name="gemini")
+    }
     cfg, out, _ = setup(tmp_path, providers, clock, Recorder(), routing)
     assert asyncio.run(check_models(cfg)) == 0
     assert out.lines[1:] == [
-        "planner: gemini fake-gemini-model | images: unknown, counts as no | first token 0.3 s, "
-        "total 0.3 s",
+        "planner: gemini fake-gemini-model | images: unknown, counts as no | first token 0.3 s, total 0.3 s",
         "decisions: heuristics only (no model)",
         "speech: on device",
     ]
@@ -124,7 +127,7 @@ def test_disclosure_comes_before_any_network(tmp_path: Path, monkeypatch: pytest
     clock = FakeClock()
     order: list[str] = []
     rec = Recorder({k: (lambda r, v=v: (order.append("lookup"), v)[1]) for k, v in REPLIES.items()})
-    cfg, out, _ = setup(tmp_path, fakes(clock, 0.1, 0.1), clock, rec)
+    cfg, _, _ = setup(tmp_path, fakes(clock, 0.1, 0.1), clock, rec)
     real_out = cfg.out
 
     def spy(line: str) -> None:
@@ -164,7 +167,10 @@ def test_interrupt_writes_no_cache_and_leaves_no_temp(tmp_path: Path) -> None:
             raise KeyboardInterrupt
             yield
 
-    providers = {"planner": FakeProvider([Text("ok")], name="anthropic"), "decisions": Interrupt([], name="ollama")}
+    providers = {
+        "planner": FakeProvider([Text("ok")], name="anthropic"),
+        "decisions": Interrupt([], name="ollama"),
+    }
     cfg, _, _ = setup(tmp_path, providers, clock, Recorder(dict(REPLIES)))
     with pytest.raises(KeyboardInterrupt):
         asyncio.run(check_models(cfg))
@@ -172,7 +178,9 @@ def test_interrupt_writes_no_cache_and_leaves_no_temp(tmp_path: Path) -> None:
     assert not cache_dir.exists() or list(cache_dir.iterdir()) == []
 
 
-def test_probe_never_reaches_the_network_offline_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_probe_never_reaches_the_network_offline_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Feature test step 3: a real Router and real pooled clients, no MockTransport. The offline guard's
     resolver refuses every lookup; the probe and the metadata lookup both end without a byte sent."""
     calls: list[tuple[Any, ...]] = []
@@ -189,12 +197,16 @@ def test_probe_never_reaches_the_network_offline_guard(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(socket, "getaddrinfo", recording)
     clock = FakeClock()
-    cfg, out, _ = setup(tmp_path, None, clock, None, '[planner]\nprovider = "anthropic"\nmodel = "fake-claude-model"\n')
+    cfg, out, _ = setup(
+        tmp_path, None, clock, None, '[planner]\nprovider = "anthropic"\nmodel = "fake-claude-model"\n'
+    )
     assert asyncio.run(asyncio.wait_for(check_models(cfg), 20)) == 0
     assert "images: unknown, counts as no | latency check failed" in out.lines[1]
     assert calls and len(refused) == len(calls)
     assert all(type(err).__name__ == "OfflineError" for err in refused)
-    spans = [json.loads(line) for f in (tmp_path / "logs").glob("*.jsonl") for line in f.read_text().splitlines()]
+    spans = [
+        json.loads(line) for f in (tmp_path / "logs").glob("*.jsonl") for line in f.read_text().splitlines()
+    ]
     assert [s["outcome"] for s in spans if s["span"] == "probe"] == ["error"]
 
 

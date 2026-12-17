@@ -9,7 +9,15 @@ from typing import Any
 import pytest
 
 from hc.providers import check_cache
-from hc.providers.check_cache import LATENCY_TTL_S, MAX_BYTES, SKEW_S, VERDICT_TTL_S, CheckCache, RouteKey, key_for
+from hc.providers.check_cache import (
+    LATENCY_TTL_S,
+    MAX_BYTES,
+    SKEW_S,
+    VERDICT_TTL_S,
+    CheckCache,
+    RouteKey,
+    key_for,
+)
 from hc.providers.probe import ProbeResult
 from unit.providers.check_helpers import DUMMY_KEY, KEY_ENVS, URLS, config
 
@@ -94,7 +102,8 @@ def write_raw(tmp: Path, obj: object) -> None:
 
 def valid_entry(**changes: object) -> dict[str, object]:
     entry = {"provider": "anthropic", "model": "fake-claude-model", "url": "0123456789abcdef", "image": True,
-             "checked_at": NOW, "ttft_ms": 5000.0, "total_ms": 5200.0, "outcome": "ok", "probed_at": NOW}  # fmt: skip
+             "checked_at": NOW, "ttft_ms": 5000.0, "total_ms": 5200.0, "outcome": "ok",
+             "probed_at": NOW}  # fmt: skip
     entry.update(changes)
     return entry
 

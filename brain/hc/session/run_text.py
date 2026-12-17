@@ -5,11 +5,13 @@ for `hc observe` (hc.session.observe_text).
 0 ok · 2 bad args or unknown app · 3 not trusted · 4 reach · 5 client failure · 6 no observation or session
 lost · 7 another brain running · 8 host unresolved or self-target · 9 routing config · 10 rules · 11 provider
 error or turn discarded · 12 claim conflict · 13 --live refused · 14 private mode refused · 15 stopped (a
-stop from the client: gesture, button or lost permission; F034. A lost client stays 6) · 130 interrupted.
+stop from the client: gesture, button or lost permission; F034. A lost client stays 6) · 16 vision refused
+(F089: the model can't take images, or hasn't said it can) · 130 interrupted.
 """
 
 from hc.core.printable import safe_text
 from hc.session import observe_text as observe
+from hc.session.observe_once import Outcome
 
 EXIT_OK = observe.EXIT_OK
 EXIT_USAGE = observe.EXIT_USAGE
@@ -21,6 +23,7 @@ EXIT_CLAIM = 12
 EXIT_LIVE = 13
 EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_STOPPED = observe.EXIT_STOPPED
+EXIT_VISION = 16  # F089
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 
 USAGE = (
@@ -79,3 +82,8 @@ def observed(tag: str, rows: int, shown: int) -> str:
 def timing(tag: str, observe_ms: float, prompt_ms: float, model_ms: float) -> str:
     return (f"{tag} timing: observe {observe_ms:.1f} ms · prompt {prompt_ms:.1f} ms · "
             f"planner {model_ms:.1f} ms")  # fmt: skip
+
+
+def vision_refused(err: BaseException) -> Outcome:
+    """F089: a refused vision job (`hc.providers.vision.VisionRefused`, a fixed message) is exit 16."""
+    return Outcome(EXIT_VISION, stderr=f"hc: {err}")

@@ -13,7 +13,10 @@ from pathlib import Path
 ALLOWED: dict[tuple[str, str], str] = {
     ("brain/hc/providers/run.py", "provider"): "stream_turn itself: the choke point (vision check first)",
     ("brain/hc/providers/anthropic.py", "self._core"): "the adapter's HTTP core, reached only via stream()",
-    ("brain/hc/providers/openai_compat.py", "self._core"): "the adapter's HTTP core, reached only via stream()",
+    (
+        "brain/hc/providers/openai_compat.py",
+        "self._core",
+    ): "the adapter's HTTP core, reached only via stream()",
     ("brain/hc/providers/gemini.py", "self._core.at(url)"): "the adapter's HTTP core at its per-model path",
     ("brain/hc/providers/http_stream.py", "client"): "the httpx request inside the HTTP core",
     ("brain/hc/providers/base.py", "provider"): "check_provider: getattr only tests that stream() exists",

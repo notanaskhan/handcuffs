@@ -4,6 +4,9 @@ Everything that could make a span write fail is validated before streaming, so t
 the inference span never masks the real error or a cancellation. Errors leave with a scrubbed message and
 no chained exception (spec S-11). Cancellation and interpreter exits pass through untouched.
 Given `prompt_counts` (F098), the turn's `prompt` span (sizes only, never text) is written first.
+A request with images needs `image_support`, a supported verdict for this provider and model (F089): without
+one it is `VisionRefused` before the provider is asked, with an `inference` span `refused`. This is the one
+way to a provider's stream (guardrail tests/guardrails/stream_choke.py).
 
 Callers wrap the result in `contextlib.aclosing(stream_turn(...))` so an abandoned turn closes the
 provider at once. Adapters must not swallow CancelledError; if one does, a late chunk still times out.
@@ -26,6 +29,7 @@ from hc.providers.base import (
     valid_chunk,
 )
 from hc.providers.scrub import scrub
+from hc.providers.vision import ImageSupport, VisionRefused, check_request
 from hc.telemetry.timing import PromptCounts
 
 _PASS_THROUGH = (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit)
@@ -41,6 +45,7 @@ async def stream_turn(
     first_chunk_timeout_s: float,
     idle_timeout_s: float,
     prompt_counts: PromptCounts | None = None,
+    image_support: ImageSupport | None = None,
 ) -> AsyncGenerator[Chunk]:
     check_provider(provider)
     if not isinstance(request, ProviderRequest):
@@ -69,6 +74,12 @@ async def stream_turn(
                     prompt_chars=prompt_counts.chars, est_tokens=prompt_counts.est_tokens,
                     trimmed_rows=prompt_counts.trimmed_rows)  # fmt: skip
     start = clock.monotonic_ns()
+    try:
+        check_request(request, provider.name, image_support)  # F089: before the provider is asked
+    except VisionRefused:
+        with contextlib.suppress(Exception):
+            span("inference", "refused")
+        raise
     outcome = "error"
     error: BaseException | None = None
     first = True

@@ -18,6 +18,7 @@ import httpx
 
 from hc.core import redact
 from hc.core.clock import FakeClock
+from hc.providers import vision
 from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
 from hc.providers.base import Chunk, ProviderError, ProviderRequest
 from hc.providers.gemini import GeminiConfig, GeminiProvider
@@ -221,8 +222,11 @@ class AdapterEnv:
         return self.adapter.build(base_url, self.adapter.env_var, self.clock, client, **cfg)
 
     def run(self, provider: Any, req: ProviderRequest | None = None) -> AsyncGenerator[Chunk]:
-        return stream_turn(provider, req or compat.request(), timing=self.log, clock=self.clock,
-                           first_chunk_timeout_s=5, idle_timeout_s=5)  # fmt: skip
+        req = req or compat.request()
+        # F089: these tests exercise the adapter's image encoding, so images come with a supported verdict
+        support = vision._make("planner", provider.name, req.model, True, "config") if req.images else None
+        return stream_turn(provider, req, timing=self.log, clock=self.clock, first_chunk_timeout_s=5,
+                           idle_timeout_s=5, image_support=support)  # fmt: skip
 
     def spans(self) -> list[dict[str, Any]]:
         if not self.path.exists():

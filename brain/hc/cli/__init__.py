@@ -11,10 +11,11 @@ add them with `redact.install(handler)`.
 A scrubbing `sys.unraisablehook` is installed too (F087 re-check, F030), so an exception Python can't
 raise (a finaliser, a garbage-collected generator) is dumped scrubbed like any other crash.
 
-Commands (Rev 2 item 7 layout): `hc observe` (F029, cli/observe_cmd.py) and `hc run` (F030,
-cli/run_cmd.py); the client link they share is cli/link.py, spawning and trust cli/spawn.py, the host-app
-lookup cli/host.py and the server with its ticket keys cli/serve.py. This package is the only place
-allowed to spawn processes; it imports only hc.session, hc.server and hc.core (plan.md 2.1).
+Commands (Rev 2 item 7 layout): `hc observe` (F029, cli/observe_cmd.py), `hc run` (F030,
+cli/run_cmd.py) and `hc check` (F089, cli/check_cmd.py); the client link they share is cli/link.py,
+spawning and trust cli/spawn.py, the host-app lookup cli/host.py and the server with its ticket keys
+cli/serve.py. This package is the only place allowed to spawn processes; it imports only hc.session,
+hc.server and hc.core (plan.md 2.1).
 """
 
 import logging
@@ -25,6 +26,7 @@ from types import TracebackType
 from typing import Any
 
 from hc import __version__
+from hc.cli.check_cmd import check_main
 from hc.cli.observe_cmd import ObserveConfig as ObserveConfig
 from hc.cli.observe_cmd import observe_main
 from hc.cli.observe_cmd import run_observe as run_observe
@@ -113,8 +115,10 @@ def main(argv: list[str] | None = None) -> int:
         return observe_main(args[1:])
     if args[:1] == ["run"]:
         return run_main(args[1:])
+    if args[:1] == ["check"]:
+        return check_main(args[1:])
     if args in ([], ["--version"]):
-        print(f"hc {__version__} (handcuffs) — commands: observe, run (Rehearsal: nothing is posted)")
+        print(f"hc {__version__} (handcuffs) — commands: observe, run (Rehearsal: nothing is posted), check")
         return 0
     print(f"hc: unknown command {redact.scrub(args[0])!r}", file=sys.stderr)
     return 2

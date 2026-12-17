@@ -20,8 +20,8 @@ from unit.session.run_support import turn
 NOW = 1_800_000_000.0
 ROUTING = '[planner]\nprovider = "ollama"\nmodel = "llama3.2:3b"\n'
 WARNING = (
-    "hc: slow model: planner (ollama llama3.2:3b) took 5.0 s to the first token and 5.2 s in total on its last "
-    "check; each step will take at least 5.2 s, over the 3.5 s target."
+    "hc: slow model: planner (ollama llama3.2:3b) took 5.0 s to the first token and 5.2 s in total on its "
+    "last check; each step will take at least 5.2 s, over the 3.5 s target."
 )
 
 
@@ -34,7 +34,7 @@ def no_probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def planner(tmp: Path, now: float, saved: ProbeResult | None) -> PlannerRoute:
-    (tmp / "cfg").mkdir(mode=0o700, exist_ok=True)
+    (tmp / "cfg").mkdir(mode=0o700, parents=True, exist_ok=True)
     path = write(tmp / "cfg", ROUTING)
     if saved is not None:
         key = key_for(load_routing(path).route("planner"))  # type: ignore[arg-type]
@@ -72,7 +72,8 @@ def test_exit_code_and_mapping() -> None:
     outcome = run_text.vision_refused(err)
     assert outcome.code == 16
     assert outcome.stderr == (
-        "hc: vision refused: the planner model (ollama llama3.2:3b) is text-only (routing.toml vision = false)."
+        "hc: vision refused: the planner model (ollama llama3.2:3b) is text-only "
+        "(routing.toml vision = false)."
     )
 
 

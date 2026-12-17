@@ -2,6 +2,7 @@
 responses are shaped like the official doc examples. Anything odd is unknown (None), with no echo."""
 
 import asyncio
+import gzip
 import json
 
 import httpx
@@ -98,8 +99,12 @@ def lm(*models: dict[str, object]) -> httpx.Response:
 
 
 def test_lmstudio_capabilities_vision() -> None:
-    yes = Recorder({LMSTUDIO_PATH: lm({"key": "vendor/fake-lm", "type": "llm", "capabilities": {"vision": True}})})
-    no = Recorder({LMSTUDIO_PATH: lm({"key": "vendor/fake-lm", "type": "llm", "capabilities": {"vision": False}})})
+    yes = Recorder(
+        {LMSTUDIO_PATH: lm({"key": "vendor/fake-lm", "type": "llm", "capabilities": {"vision": True}})}
+    )
+    no = Recorder(
+        {LMSTUDIO_PATH: lm({"key": "vendor/fake-lm", "type": "llm", "capabilities": {"vision": False}})}
+    )
     bare = Recorder({LMSTUDIO_PATH: lm({"key": "vendor/fake-lm", "type": "embedding"})})
     assert run("lmstudio", yes) is True
     assert run("lmstudio", no) is False
@@ -127,7 +132,7 @@ def test_no_declared_metadata_means_no_request(provider: str) -> None:
         json_reply([anthropic_caps(True)]),
         httpx.Response(200, content=json.dumps(anthropic_caps(True)).encode(),
                        headers={"content-type": "text/html"}),
-        httpx.Response(200, content=json.dumps(anthropic_caps(True)).encode(),
+        httpx.Response(200, content=gzip.compress(json.dumps(anthropic_caps(True)).encode()),
                        headers={"content-type": "application/json", "content-encoding": "gzip"}),
         httpx.Response(302, headers={"location": "https://evil.example/v1/models/x"}),
     ],
@@ -141,7 +146,9 @@ def test_hostile_or_odd_responses_are_unknown(reply: httpx.Response) -> None:
 def test_body_over_cap_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(metadata, "MAX_BODY_BYTES", 64)
     body = json.dumps({**anthropic_caps(True), "pad": "x" * 200}).encode()
-    rec = Recorder({ANTHROPIC_PATH: httpx.Response(200, content=body, headers={"content-type": "application/json"})})
+    rec = Recorder(
+        {ANTHROPIC_PATH: httpx.Response(200, content=body, headers={"content-type": "application/json"})}
+    )
     assert run("anthropic", rec) is None
 
 

@@ -81,7 +81,8 @@ def advancing_sleep(clock: FakeClock) -> Callable[[float], Any]:
 
 
 ANTHROPIC_CAPS = {"id": "fake-claude-model", "type": "model", "display_name": "Fake",
-                  "capabilities": {"image_input": {"supported": True}, "pdf_input": {"supported": True}}}  # fmt: skip
+                  "capabilities": {"image_input": {"supported": True},
+                                   "pdf_input": {"supported": True}}}  # fmt: skip
 
 
 def anthropic_caps(supported: object) -> dict[str, Any]:

@@ -40,7 +40,8 @@ async def run_with_cache(short_tmp: Path, tmp_path: Path, client_bin: Path, monk
     monkeypatch.setattr(planner_route, "load_router", offline_router)
     monkeypatch.setattr(probe, "probe_latency", never)
     monkeypatch.setattr(run_cmd, "load_planner",
-                        lambda clock, **kw: real(clock, cache_dir=tmp_path / "cache", now=lambda: now))  # fmt: skip
+                        lambda clock, **kw: real(clock, cache_dir=tmp_path / "cache",
+                                                 now=lambda: now))  # fmt: skip
     return await run(short_tmp, tmp_path, client_bin, None, monkeypatch=monkeypatch)
 
 
