@@ -1,0 +1,15 @@
+# `make hygiene` allow-list (F174, ADR 0028).
+# Only intentionally fake test data goes here. Real personal data (emails, names, local paths of real people)
+# is NEVER allow-listed by fp in a public repo: fix it or rewrite history (the human decides).
+# Format: <rule> <path-glob> [fp:<12 hex>]  # reason (required)
+# pii.email, pii.name, path.local and @pseudo-path entries must name one value by its fp.
+secret.assign tests/unit/devtools/test_hygiene_*.py  # F174 tests: made-up assignment values
+secret.key docs/sprints/F174.md  # F174 contract: made-up key example
+secret.assign docs/sprints/F174.md  # F174 contract: made-up password examples
+pii.email docs/sprints/F174.md fp:878126b8d195  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:fa4fa33eed2c  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:b308120b8842  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:66d6f9d61e01  # F174 contract: made-up example address
+path.local docs/sprints/F174.md fp:54568e4e19a9  # F174 contract: the made-up "someone" canary path
+path.local docs/sprints/F174.md fp:b696758542a1  # F174 contract: made-up temp path example
+path.local docs/features.json fp:54568e4e19a9  # F174 test-step text: the made-up "someone" canary path

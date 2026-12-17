@@ -63,15 +63,26 @@ SCAN_LEN = 4096
 LOG_CAP = 65_536
 MIN_ENV_VALUE = 8
 _ENV_NAME = re.compile(r"HC_[A-Z0-9_]+")
-_SECRETS = re.compile(
-    r"(?i)(?:\b(?:sk|rk)\s*[-_]\s*[a-z0-9_\-]+|\baiza[a-z0-9_\-]+|\bxai-[a-z0-9_\-]+|\bgsk_[a-z0-9_\-]+"
+# Named sub-patterns (F174): the hygiene scan searches key shapes, assignments and URL credentials
+# separately. `_SECRETS` joins them in the original order; a test pins its source byte for byte.
+_KEY_SRC = (
+    r"\b(?:sk|rk)\s*[-_]\s*[a-z0-9_\-]+|\baiza[a-z0-9_\-]+|\bxai-[a-z0-9_\-]+|\bgsk_[a-z0-9_\-]+"
     r"|\bxox[a-z]-[a-z0-9\-]+|\bgh[pousr]_[a-z0-9_]+"
-    r"|\bbearer\s*\S+"
-    r"|\b[A-Za-z0-9_\-]{0,24}?(?:x-goog-api-key|x-api-key|authorization|api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd"
+)
+_BEARER_SRC = r"\bbearer\s*\S+"
+_ASSIGN_SRC = (
+    r"\b[A-Za-z0-9_\-]{0,24}?(?:x-goog-api-key|x-api-key|authorization|api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd"
     r"|key)[\"']?\s*[:=]\s*[\"']?(?:(?:basic|bearer|token)\s+)?[^\s\"',}]+"
     r"|(?:key|token|secret|bearer)[\"']?[\s:=\"']{1,6}[A-Za-z0-9._~+/=\-]{32,}"
-    r"|\b[a-z][a-z0-9+.\-]{0,30}://[^\s@]{1,256}@\S*|[A-Za-z0-9_\-]{32,})"
 )
+_URL_CRED_SRC = r"\b[a-z][a-z0-9+.\-]{0,30}://[^\s@]{1,256}@\S*"
+_LONG_RUN_SRC = r"[A-Za-z0-9_\-]{32,}"
+_SECRETS = re.compile(
+    "(?i)(?:" + "|".join((_KEY_SRC, _BEARER_SRC, _ASSIGN_SRC, _URL_CRED_SRC, _LONG_RUN_SRC)) + ")"
+)
+KEY_SHAPE_RE = re.compile(f"(?i){_KEY_SRC}")  # read-only, for the F174 hygiene scan
+ASSIGNMENT_RE = re.compile(f"(?i){_BEARER_SRC}|{_ASSIGN_SRC}")
+URL_CREDENTIAL_RE = re.compile(f"(?i){_URL_CRED_SRC}")
 _TAIL = re.compile(r"\S*$")
 _NO_LONG_RUN = re.compile(_SECRETS.pattern.replace(r"|[A-Za-z0-9_\-]{32,})", ")"))
 KEY_PROVIDERS = ("anthropic", "gemini", "openai", "openrouter", "ollama", "lmstudio", "vllm")

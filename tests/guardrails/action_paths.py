@@ -130,6 +130,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "accepts only build_observe outputs (F030 rev 2 item 6)",
     (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
+    ("brain/hc/devtools/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
+    "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
     ("bench/launchbench/rows_stop.py", "one", "link.send"): "F139: FakeLink.send, the bench's in-memory test "
     "link (records messages, answers observe); never a socket. The turn's send, so the Sender wrapper "
     "applies",
