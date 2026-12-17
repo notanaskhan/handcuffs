@@ -254,7 +254,7 @@ def _is_stop(line: bytes) -> bool:
     it still stops, as `button`, and still counts as a bad line)."""
     try:
         data = json.loads(line)
-    except ValueError:
+    except ValueError, RecursionError:  # nesting too deep to decode: one bad line, never a teardown
         return False
     return isinstance(data, dict) and data.get("type") == "stop"
 

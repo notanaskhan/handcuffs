@@ -141,7 +141,7 @@ class Session:
         self._tickets = tickets
         self._halted = False
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock,
-                                      stopped=lambda: self.stopped)  # fmt: skip
+                                      stopped=self.is_stopped)  # fmt: skip
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
         self._unheld.set()
@@ -231,6 +231,10 @@ class Session:
     @property
     def stopped(self) -> bool:
         return self._halted or self.stop_switch.stopped
+
+    def is_stopped(self) -> bool:
+        """The dispatcher's stop check: this session's latch or the run's switch."""
+        return self.stopped
 
     def halt(self) -> None:
         """The StopSwitch's call (synchronous, never awaits): latch and wake first, then revoke the tickets,
