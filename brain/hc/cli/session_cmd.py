@@ -187,7 +187,7 @@ class Tree:
         elif self.switch.stopped or self.quit.is_set():
             return  # nothing runs after a stop or a bye (M38)
         elif isinstance(message, channel.Task):
-            self.tasks.accept(message)
+            self.tasks.accept(message, blocked=self.voice.blocks_task())  # F102 L2: not while the mic is open
 
     def on_eof(self) -> None:
         self._quit()

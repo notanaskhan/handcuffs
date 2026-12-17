@@ -10,6 +10,10 @@ Between the app channel and the client, for one utterance at a time:
   terminal state per id; `listening`, `finishing` and `max_duration` are not terminal. After a stop nothing
   more is forwarded (the tree is ending; the app turns its indicator off when the tree is gone).
 
+While an utterance is open and the client hasn't reported `finishing` (or `max_duration`), `blocks_task()` is
+true and the tree refuses a `task` as busy (security review LOW L2, V14): no typed task runs while the mic is
+open. A final, which comes after `finishing`, is allowed.
+
 The transcript is the user's own speech, untrusted: it is passed to the app as it came and never logged here.
 The relay holds no task slot: a transcript becomes a task only when the app sends `task`.
 """
@@ -40,6 +44,7 @@ class VoiceRelay:
         self._to_client: ToClient | None = None
         self._client_voice = False
         self.active: str | None = None
+        self._finishing = False
         self._closed: deque[str] = deque(maxlen=SEEN_MAX)
         self._pending: set[asyncio.Task[None]] = set()
 
@@ -62,7 +67,7 @@ class VoiceRelay:
             self._close(utt, "refused", reason)
             self._record("ptt_start", began, "refused")
             return
-        self.active = utt
+        self.active, self._finishing = utt, False
         self._track(self._open(utt, app, began))
 
     def _refusal(self, utt: str) -> str | None:
@@ -106,7 +111,13 @@ class VoiceRelay:
             self.active = None
             self._close(utt, state, reason)
         else:
+            if state in ("finishing", "max_duration"):
+                self._finishing = True
             self._mic(Mic(id=utt, state=state, reason=None))
+
+    def blocks_task(self) -> bool:
+        """An utterance is open and the client hasn't reported finishing: a `task` now is refused as busy."""
+        return self.active is not None and not self._finishing
 
     def client_transcript(self, utt: str, final: bool, text: str) -> None:
         if utt != self.active or self._stopped():

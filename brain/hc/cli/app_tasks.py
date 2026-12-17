@@ -48,12 +48,13 @@ class AppTasks:
     def busy(self) -> bool:
         return self.current is not None
 
-    def accept(self, task: channel.Task) -> None:
+    def accept(self, task: channel.Task, *, blocked: bool = False) -> None:
+        """`blocked` (F102 LOW L2): the mic is open; the task is refused as busy, like a second one."""
         if task.id == self.current or task.id in self._seen:
             self._err(DUPLICATE)
             return
         self._seen.append(task.id)
-        if self.current is not None:
+        if self.current is not None or blocked:
             self._err(BUSY)
             self._send(task.id, "failed", "busy", Counts())
             return

@@ -109,8 +109,8 @@ public final class TaskBarModel {
     /// F102: a final transcript. It replaces the field (the bar shows what is sent, and keeps it if refused),
     /// then goes through the same submit as typing (Rev 3 S2: never refused for the open utterance itself).
     public func submitVoice(_ transcript: String) -> [Effect] {
-        field = transcript
-        return submit(text: transcript)
+        field = TaskInput.clean(transcript)  // security LOW L1: the field shows exactly what is sent
+        return submit(text: field)
     }
 
     /// Whether the current target may get a task now (the full rule, as at submit).
