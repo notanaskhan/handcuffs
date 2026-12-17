@@ -553,3 +553,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - Also: FlagGuardrailTests trailing closure in a `for … where` (warning under `--build-tests
   -warnings-as-errors`) now `contains(where:)`.
 - Live re-check (check 11 in docs/batches/batch-a.md) still owed.
+
+## 2026-12-17: Batch A automated, closing out
+- **Closed with hardware evidence:** F035, F065, F029, F030. Fixes merged: fix-batch-a, fix-off-stage, fix-ax-trust, fix-f065.
+- **F052:** live `--runs 5` passes after Rev 7 (focus is always restored; Stage Manager arrival is extended to 800 ms); it is in final review.
+- **Still needs the human:** F074 capture (Screen Recording for the host), F093 listen evidence (Dictation assets), F035 revoke mid-run (optional).
