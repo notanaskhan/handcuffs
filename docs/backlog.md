@@ -94,3 +94,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F101/F068 · AppTreePrompter isn't wired into any production path · F068 wires it into session_cmd.
 - 2026-12-17 · F101 · The menu header shows the sanitised agent name as its own item; contract §3.3 vs §3.4 contradict · Decide and align.
 - 2026-12-17 · tests · Flakes under heavy load (xdist): test_confirm_terminal_heads_up::test_y_enter_after_the_dwell_goes_ahead_now (asyncio TimeoutError); test_spawn_stub::test_token_only_on_the_pipe_and_nothing_else_inherited (inherited fd 327, possibly an fd-range limit in the test); F036 LiveArmingTests; parser test_long_line_parses_fast · Mark timing, or bound the waits; check the fd scan range.
+- 2026-12-17 · F165 · An unmarked listed tree holding a directory or symlink named ..<16hex>.tmp: the regular-file check in fsops._marker_ok is unasserted · Add a refusal test.
