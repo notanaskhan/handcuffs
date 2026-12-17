@@ -1,0 +1,20 @@
+# `make hygiene` allow-list (F174, ADR 0028).
+# Only intentionally fake test data goes here. Real personal data (emails, names, local paths of real people)
+# is NEVER allow-listed by fp in a public repo: fix it or rewrite history (the human decides).
+# Format: <rule> <path-glob> fp:<12 hex>  # reason (required)
+# Every entry names one value by its fp, so a new real value in the same file is still found.
+# Globs: `*` and `?` stay inside one path segment, `**` crosses `/`; the first segment has no wildcard.
+secret.assign tests/unit/hygiene/test_hygiene_rules.py fp:74d518bd5fa3  # F174 tests: made-up password
+secret.assign tests/unit/hygiene/test_hygiene_rules.py fp:76d6b5d39357  # F174 tests: made-up bearer value
+secret.key docs/sprints/F174.md fp:87f83b4843c4  # F174 contract: made-up key example
+secret.assign docs/sprints/F174.md fp:7fac3a6a7fcb  # F174 contract: made-up password example
+secret.assign docs/sprints/F174.md fp:7f1aaec07cee  # F174 contract: made-up password example
+pii.email docs/sprints/F174.md fp:878126b8d195  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:fa4fa33eed2c  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:b308120b8842  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:66d6f9d61e01  # F174 contract: made-up example address
+path.local docs/sprints/F174.md fp:54568e4e19a9  # F174 contract: the made-up "someone" canary path
+path.local docs/sprints/F174.md fp:b696758542a1  # F174 contract: made-up temp path example
+path.local docs/features.json fp:54568e4e19a9  # F174 test-step text: the made-up "someone" canary path
+secret.assign tests/unit/devtools/test_hygiene_rules.py fp:74d518bd5fa3  # same F174 test, before the move
+secret.assign tests/unit/devtools/test_hygiene_rules.py fp:76d6b5d39357  # same F174 test, before the move
