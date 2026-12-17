@@ -8,6 +8,9 @@ A request with images needs `image_support`, a supported verdict for this `job`,
 route (the adapter's `url_hash`) (F089): without one it is `VisionRefused` before the provider is asked,
 with an `inference` span `refused`. This is the one way to a provider's stream (guardrail
 tests/guardrails/stream_choke.py).
+
+Callers wrap the result in `contextlib.aclosing(stream_turn(...))` so an abandoned turn closes the
+provider at once. Adapters must not swallow CancelledError; if one does, a late chunk still times out.
 """
 
 import asyncio
