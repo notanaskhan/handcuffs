@@ -180,7 +180,9 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         if isinstance(parsed, ParseError):
             io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
         elif isinstance(parsed, Command):
-            await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
+            done = await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
+            if done.status not in (None, "verified"):  # F049: the result line is printed; the rest is stale
+                return _stopped(session) if session.stopped else Outcome(text.EXIT_TURN)
             if session.replan is not None:  # F179 (c): the app changed during a wait; the rest is stale
                 io.err(f"{tag} {text.FOCUS_MOVED if session.replan == FOCUS_MOVED else text.RECHECK_FAILED}")
                 return Outcome(text.EXIT_TURN)

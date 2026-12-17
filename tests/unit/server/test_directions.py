@@ -40,7 +40,10 @@ def test_session_filters_have_the_expected_members() -> None:
 async def test_send_writes_every_brain_session_type(short_tmp: Path, type_name: str) -> None:
     async with running(short_tmp / "run") as h:
         reader, _, _ = await h.authed()
-        await h.server.send(message(type_name))
+        sent = message(type_name)
+        if type_name == "act":
+            h.server.outbox.put(sent)  # F049: the server writes only an act the dispatcher put there
+        await h.server.send(sent)
         got = await asyncio.wait_for(reader.readline(), 2)
         assert got == fixture_line(type_name)  # one canonical line, byte for byte
 
@@ -91,7 +94,7 @@ async def test_handle_carries_the_hello_minor_and_types(short_tmp: Path) -> None
         await until(lambda: len(h.events) == 1)
         handle = h.events[0].handle
         assert handle is not None
-        assert handle.minor == 2
+        assert handle.minor == 3
         assert handle.types == frozenset({"hello", "hello_ok", "hello_err"})
 
 

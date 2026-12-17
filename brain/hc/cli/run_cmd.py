@@ -34,6 +34,7 @@ from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.core.refs import AppRef
 from hc.session import live_text, observe_once, observe_text, planner_route
 from hc.session import run_text as text
+from hc.session.act_send import ActSender
 from hc.session.arming import ArmExchange
 from hc.session.decisions_wiring import DecisionRoute
 from hc.session.live import LiveState
@@ -145,10 +146,14 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     cfg.release_replay = not args.no_release_replay
     link = Link(cfg, found.bundle_id, router.handle, switch, tap=tap, arming=exchange)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
+    # F049: the one act sender; its outbox is the server's (only dispatcher acts are written, once).
+    acts = ActSender(stopped=switch.is_stopped, clock=cfg.clock, outbox=link.outbox, arm_id=live.arm_id,
+                     emit=lambda s: _line(cfg.stdout, s), timing=link.timing)  # fmt: skip
+    router.acts = acts.results
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=args.private, stop=switch, decisions=route.decisions,
-                            timing=link.timing, live=live)  # fmt: skip
+                            timing=link.timing, live=live, acts=acts)  # fmt: skip
     if isinstance(session, Outcome):
         link.close_unstarted()
         await route.aclose()
@@ -176,6 +181,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)  # replies to `stop` go out through the session's send
+        acts.bind(send)
         run = LiveRun(exchange, live, switch, send)
         run.install()  # first: a stop from here on ends a pending arm wait and disarms
         try:

@@ -13,6 +13,7 @@ from hc.safety.gate import Gate, GateDecision, Outcome
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys, confirmed
 from hc.session.confirm import Approved, Cancelled, CancelReason, ConfirmQueue, ConfirmRequest
 from hc.wire.codec import dump, parse
+from unit.safety.binding import BIND
 from unit.safety.ticket_support import (
     AGENT,
     NOTES,
@@ -49,7 +50,7 @@ def test_yes_gives_a_confirmed_decision_that_tickets(outcome: Outcome) -> None:
     d = decide(a, outcome, live_ctx(claims))
     result = confirm(d, b"y\n", claims)
     assert type(result) is ConfirmedDecision
-    ticket = keys.issuer().issue(result, a)
+    ticket = keys.issuer().issue(result, a, binding=BIND)
     assert reference_verify(key, {"type": "act", "agent": ticket.agent,
                                   "body": {**ticket.body(), "ticket": ticket.ticket}})  # fmt: skip
 
@@ -70,6 +71,7 @@ def test_dispatcher_turns_a_confirmed_decision_into_an_act() -> None:
         tickets=keys.issuer(),
         armed=lambda: True,
         stopped=lambda: False,
+        arm_id=lambda: "msg_testarm00001",
     )
     out = asyncio.run(disp.dispatch_confirmed(result, a, ctx))
     assert out.event == "ready" and out.act is not None
@@ -103,7 +105,7 @@ def test_claim_moved_after_the_confirm_but_before_issue_gives_no_ticket() -> Non
     claims.release(AGENT, NOTES.bundle_id)
     claims.claim(OTHER, NOTES)
     with pytest.raises(TicketError):
-        keys.issuer().issue(result, a)
+        keys.issuer().issue(result, a, binding=BIND)
 
 
 def test_request_for_another_decision_is_refused() -> None:

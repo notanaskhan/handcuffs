@@ -16,7 +16,7 @@ import asyncio
 import logging
 import secrets
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from hc.core.clock import Clock
@@ -47,6 +47,9 @@ class PeerHello(Protocol):
 class ArmOutcome:
     armed: bool
     reason: ArmRefusal | BrainRefusal | None
+    # F049: the `arm` the client accepted (its reply_to); armed outcomes only. Not compared: the outcome is
+    # armed/reason; the id is what LiveState binds tickets to.
+    arm_id: str | None = field(default=None, compare=False)
 
 
 def _retrieve(task: asyncio.Future[None]) -> None:
@@ -122,7 +125,7 @@ class ArmExchange:
                 answer = slot.result()
                 assert answer is not None
                 if answer.body.status == "armed":
-                    return ArmOutcome(True, None), None
+                    return ArmOutcome(True, None, answer.body.reply_to), None
                 return _refused(answer.body.reason or "unavailable"), None
             if sender.done() and (sender.cancelled() or sender.exception() is not None):
                 err = None if sender.cancelled() else sender.exception()

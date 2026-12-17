@@ -22,7 +22,7 @@ TypeName = Literal[
     "overlay", "confirm_show", "confirm_reply", "transcript", "heartbeat",
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
-Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt"]
+Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt", "test_harness"]
 Minor = Annotated[int, Field(ge=0, le=2147483647)]
 
 
@@ -54,7 +54,7 @@ class HelloOkBody(Wire):
 
 
 class HelloErrBody(Wire):
-    code: Literal["version_mismatch", "bad_token", "malformed", "internal"]
+    code: Literal["version_mismatch", "bad_token", "malformed", "internal", "test_client"]
     message: ErrorText
 
 

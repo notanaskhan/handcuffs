@@ -20,30 +20,37 @@ assert len(FAKE_KEY) == 32
 
 CANONICAL: list[tuple[str, dict[str, Any]]] = [
     ("nfc-vs-nfd", {"nfc": "café", "nfd": "café"}),
-    ("escapes", {"s": "\" \\ \n \u0001 \t \b \f \r \u001f \u007f /  "}),
-    ("nested-args-null-fingerprint", {"args": {"op": "insert", "deep": {"a": [1, {"b": None}, []]}},
-                                      "fingerprint": None}),  # fmt: skip
+    ("escapes", {"s": '" \\ \n \u0001 \t \b \f \r \u001f \u007f /  '}),
+    (
+        "nested-args-null-fingerprint",
+        {"args": {"op": "insert", "deep": {"a": [1, {"b": None}, []]}}, "fingerprint": None},
+    ),  # fmt: skip
     # U+FF61 sorts before U+1F600 by code point, after it by UTF-16 code unit (0xD83D < 0xFF61).
     ("key-order", {"｡": 1, "\U0001f600": 2, "a": 3, "Z": 4, "é": 5, "é": 6}),
-    ("numbers-and-bools", {"min": -9223372036854775808, "max": 9223372036854775807, "zero": 0, "t": True,
-                           "f": False}),  # fmt: skip
+    (
+        "numbers-and-bools",
+        {"min": -9223372036854775808, "max": 9223372036854775807, "zero": 0, "t": True, "f": False},
+    ),  # fmt: skip
 ]
 
-NFD_TEXT = "Café \"q\" \\ line\nnext \u0001 \U0001f642"
-NFC_TEXT = "Café \"q\" \\ line\nnext \u0001 \U0001f642"
+NFD_TEXT = 'Café "q" \\ line\nnext \u0001 \U0001f642'
+NFC_TEXT = 'Café "q" \\ line\nnext \u0001 \U0001f642'
 
 
 def _act(text: str) -> dict[str, Any]:
     return {"v": 1, "id": "msg_golden0001", "agent": "agt_golden", "ts_ns": 1, "type": "act",
             "body": {"action_id": "act_golden1", "decision_id": "dec_golden1", "live": True,
+                     "arm_id": "msg_goldenarm1", "expires_ns": 2000000001,
                      "app": {"bundle_id": "com.example.Golden", "pid": 4242}, "gen": 41,
                      "target": {"ref": "e7", "fingerprint": "fp_0123456789abcdef"},
+                     "focus_fp": "fp_0123456789abcdef",
                      "args": {"op": "insert", "text": text, "at": "end"}}}  # fmt: skip
 
 
 def _bring_forward() -> dict[str, Any]:
     return {"v": 1, "id": "msg_golden0002", "agent": "agt_golden", "ts_ns": 2, "type": "bring_forward",
             "body": {"action_id": "act_golden2", "decision_id": "dec_golden2",
+                     "arm_id": "msg_goldenarm1", "expires_ns": 2000000002,
                      "app": {"bundle_id": "com.example.Golden", "pid": 4242}, "wait_ms": 300}}  # fmt: skip
 
 

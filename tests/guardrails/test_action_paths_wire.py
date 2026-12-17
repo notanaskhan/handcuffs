@@ -67,8 +67,8 @@ def test_rev3_planted_module_fails_with_fix_it_text(repo: Path, rel: str, source
          "done = await self._dispatcher.dispatch(action, dataclasses.replace(self.ctx, mode=Mode.LIVE))"),
         ("done = await self._dispatcher.dispatch(action, self.ctx)",
          "done = await self._dispatcher.dispatch(action, ctx=self.ctx)"),
-        ("return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)",
-         "return await self._dispatcher.dispatch_confirmed(grant, other, self.ctx)"),
+        ("await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)",
+         "await self._dispatcher.dispatch_confirmed(grant, other, self.ctx)"),
     ],
 )  # fmt: skip
 def test_a_session_entry_feeding_a_replaced_ctx_fails(repo: Path, old: str, new: str) -> None:  # noqa: F811

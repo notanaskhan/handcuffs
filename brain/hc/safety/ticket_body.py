@@ -77,6 +77,15 @@ def _target(action: Action, ctx: GateContext) -> dict[str, str] | bool | None:
     return {"ref": action.target, "fingerprint": fingerprint}
 
 
+def _focus_fp(action: Action, ctx: GateContext) -> str | None:
+    """F049: the focused row the gate judged, for verbs that type at the focus (keys, put); None when the
+    gate saw no single fresh focus (stale, none, several), and for every other verb. Checked per key."""
+    if action.verb not in (Verb.KEYS, Verb.PUT) or _ask(ctx.resolver, "focused") is None:
+        return None
+    fingerprint = _ask(ctx.resolver, "focused_fingerprint")
+    return fingerprint if type(fingerprint) is str and FINGERPRINT.fullmatch(fingerprint) else None
+
+
 def act_body(decision: GateDecision, action: Action, ctx: GateContext) -> dict[str, Any] | None:
     args = _wire_args(action, ctx)
     target = _target(action, ctx)
@@ -90,7 +99,8 @@ def act_body(decision: GateDecision, action: Action, ctx: GateContext) -> dict[s
     else:
         app = {"bundle_id": action.app.bundle_id, "pid": action.app.pid}
     return {"action_id": str(decision.action_id), "decision_id": decision.decision_id, "live": True,
-            "app": app, "gen": gen, "target": target, "args": args}  # fmt: skip
+            "app": app, "gen": gen, "target": target, "focus_fp": _focus_fp(action, ctx),
+            "args": args}  # fmt: skip
 
 
 def remember(decision: GateDecision, action: Action, ctx: GateContext, epoch: int) -> None:

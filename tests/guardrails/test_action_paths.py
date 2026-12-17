@@ -188,6 +188,7 @@ async def foreign() -> tuple[str, object, Dispatched]:
         tickets=keys.issuer(),
         armed=lambda: True,
         stopped=lambda: False,
+        arm_id=lambda: "msg_testarm00001",  # F049: tickets bind the Live period
     )
     a = act(Verb.TAP, "e1")
     done = await d.dispatch(a, live_ctx())
@@ -241,6 +242,7 @@ async def test_checker_refuses_an_act_built_outside_submit(monkeypatch: pytest.M
         tickets=r.keys.issuer(),
         armed=lambda: True,
         stopped=lambda: False,
+        arm_id=lambda: "msg_testarm00001",
     )
     assert (await d.dispatch(act(Verb.TAP, "e1"), live_ctx())).event == "ready"
     with pytest.raises(AssertionError, match=OUTSIDE):

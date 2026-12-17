@@ -16,6 +16,7 @@ import pytest
 import hc.session.run_once as run_once
 from guardrails import action_path_drivers as drivers
 from guardrails.action_path_drivers import NO, YES, Case, Rig, rig
+from hc.act.dispatcher import Dispatched
 from hc.core.action import Verb
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED
 from hc.safety.stopped import STOPPED
@@ -106,8 +107,9 @@ def records(r: Rig) -> list[dict[str, Any]]:
     return [json.loads(line) for line in r.session.printed if line.startswith("{")]  # type: ignore[attr-defined]
 
 
-def readies(run: Turn) -> list[str]:
-    return [line for line in run.out if line.startswith("ready:")]
+def readies(r: Rig) -> list[Dispatched]:
+    """F049: the dispatcher prints nothing for `ready` (act_send prints `acting:` after the write)."""
+    return [result for _, _, result in r.log.submits if result.event == "ready"]
 
 
 CARDS = [
@@ -124,7 +126,7 @@ async def test_focus_moved_while_a_card_waited_refuses_and_replans(monkeypatch: 
     watch = Watch(change=moved)
     watch.install(monkeypatch, r)
     run = await play(r, *case.script, "tap e8")
-    assert readies(run) == [] and r.log.minted == [] and r.log.built == []
+    assert readies(r) == [] and r.log.minted == [] and r.log.built == []
     assert [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"] == [FOCUS_MOVED]
     assert "act" not in run.link.types()
     assert run.link.types().count("observe") == 2  # the turn's, then one re-observe after the answer
@@ -141,7 +143,7 @@ async def test_focus_unchanged_gives_exactly_one_ready(monkeypatch: pytest.Monke
     watch = Watch()
     watch.install(monkeypatch, r)
     run = await play(r, *case.script)
-    assert len(readies(run)) == 1 and len(r.log.minted) == 1
+    assert len(readies(r)) == 1 and len(r.log.minted) == 1
     assert (
         watch.order.index("waited") < watch.order.index("observe") < watch.order.index("dispatch_confirmed")
     )
@@ -153,8 +155,8 @@ async def test_after_an_ask_the_next_tap_re_observes_before_the_gate(monkeypatch
     r = rig(monkeypatch, Case("ask", (), 1))
     watch = Watch()
     watch.install(monkeypatch, r)
-    run = await play(r, 'ask "which one?"', "tap e8")
-    assert len(readies(run)) == 1
+    await play(r, 'ask "which one?"', "tap e8")
+    assert len(readies(r)) == 1
     assert watch.order == ["dispatch", "observe", "dispatch"]  # ask, the re-check, then tap e8 to the gate
 
 
@@ -169,8 +171,8 @@ async def test_after_an_ask_a_changed_app_refuses(monkeypatch: pytest.MonkeyPatc
     r = rig(monkeypatch, Case("ask", (), 0))
     watch = Watch(change=change)
     watch.install(monkeypatch, r)
-    run = await play(r, 'ask "which one?"', "tap e8")
-    assert readies(run) == [] and r.log.minted == []
+    await play(r, 'ask "which one?"', "tap e8")
+    assert readies(r) == [] and r.log.minted == []
     assert watch.order == ["dispatch", "observe"]  # the tap never reached the gate
     assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
 
@@ -179,8 +181,8 @@ async def test_a_no_then_focus_moves_then_the_next_tap_is_refused(monkeypatch: p
     r = rig(monkeypatch, Case("no", ("tap e5",), 0, answers=(NO,)))
     watch = Watch(change=moved)
     watch.install(monkeypatch, r)
-    run = await play(r, "tap e5", "tap e8")
-    assert readies(run) == [] and r.log.minted == []
+    await play(r, "tap e5", "tap e8")
+    assert readies(r) == [] and r.log.minted == []
     assert watch.order.count("waited") == 1 and watch.order.index("waited") < watch.order.index("observe")
     assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
 
@@ -191,8 +193,8 @@ async def test_a_confirm_timeout_marks_the_wait_too(monkeypatch: pytest.MonkeyPa
     r = rig(monkeypatch, Case("timeout", ("tap e5",), 0, answers=(HANG,), during="expire"))
     watch = Watch(change=moved)
     watch.install(monkeypatch, r)
-    run = await play(r, "tap e5", "tap e8")
-    assert r.log.grants == [] and readies(run) == []
+    await play(r, "tap e5", "tap e8")
+    assert r.log.grants == [] and readies(r) == []
     assert watch.order.index("waited") < watch.order.index("observe")
     assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]  # the tap after the timed-out card was re-checked
 
@@ -210,9 +212,9 @@ async def test_a_stop_while_the_card_waits_refuses_without_an_observe(
     monkeypatch.setattr(r.queue, "cancel_all", stop_everything)
     watch = Watch()
     watch.install(monkeypatch, r)
-    run = await play(r, "tap e5", "tap e8")
+    await play(r, "tap e5", "tap e8")
     assert "waited" in watch.order and "observe" not in watch.order
-    assert readies(run) == [] and r.log.minted == []
+    assert readies(r) == [] and r.log.minted == []
 
 
 async def test_a_new_turn_clears_the_barrier(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,8 +224,8 @@ async def test_a_new_turn_clears_the_barrier(monkeypatch: pytest.MonkeyPatch) ->
     r.session.barrier.remember(held, Judged(1, None, None))
     watch = Watch()
     watch.install(monkeypatch, r)
-    run = await play(r, "tap e8")
-    assert "observe" not in watch.order and len(readies(run)) == 1
+    await play(r, "tap e8")
+    assert "observe" not in watch.order and len(readies(r)) == 1
     assert not r.session.barrier.waited and r.session.barrier.take(held) is None
 
 
@@ -243,7 +245,7 @@ async def test_a_re_check_that_cant_be_trusted_refuses(monkeypatch: pytest.Monke
     watch = Watch(change=change)
     watch.install(monkeypatch, r)
     run = await play(r, "tap e5")
-    assert readies(run) == [] and r.log.minted == []
+    assert readies(r) == [] and r.log.minted == []
     assert records(r)[-1]["rule_ids"] == [RECHECK_FAILED]
     assert any(text.RECHECK_FAILED in line for line in run.err)
 
@@ -251,8 +253,8 @@ async def test_a_re_check_that_cant_be_trusted_refuses(monkeypatch: pytest.Monke
 async def test_no_observer_wired_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
     r = rig(monkeypatch, Case("yes", ("tap e5",), 0, answers=(YES,)))
     monkeypatch.setattr(run_once, "_reobserver", lambda *a: None)
-    run = await play(r, "tap e5")
-    assert readies(run) == [] and records(r)[-1]["rule_ids"] == [RECHECK_FAILED]
+    await play(r, "tap e5")
+    assert readies(r) == [] and records(r)[-1]["rule_ids"] == [RECHECK_FAILED]
 
 
 async def test_a_stop_during_the_re_observe_wins(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,8 +265,8 @@ async def test_a_stop_during_the_re_observe_wins(monkeypatch: pytest.MonkeyPatch
         return body
 
     Watch(change=stop_then_same).install(monkeypatch, r)
-    run = await play(r, "tap e5")
-    assert readies(run) == [] and r.log.minted == []
+    await play(r, "tap e5")
+    assert readies(r) == [] and r.log.minted == []
     assert STOPPED in [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"]
 
 

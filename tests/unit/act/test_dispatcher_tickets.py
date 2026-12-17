@@ -10,6 +10,7 @@ from hc.core.canonical import canonical_bytes
 from hc.safety.gate import Gate, Mode, Outcome
 from hc.safety.tickets import TicketKeys
 from hc.wire.codec import Act, dump, parse
+from unit.safety.binding import ARM_ID
 from unit.safety.ticket_support import Fixed, act, live_ctx, reference_verify
 
 
@@ -25,6 +26,7 @@ def harness(
         stopped=lambda: False,
         tickets=keys.issuer(),
         armed=lambda: armed,
+        arm_id=lambda: ARM_ID,
     )
     return d, keys, key, lines
 
@@ -51,8 +53,10 @@ def test_allowed_live_action_carries_a_ticket_that_verifies_on_the_wire_line() -
     assert wire["body"]["ticket"] == result.ticket.ticket
     assert wire["agent"] == "agt_1" and wire["body"]["live"] is True
     assert result.ticket.ticket not in "".join(lines) and key not in "".join(lines)
-    assert lines[0].startswith("ready: [Ada · Notes] put e3")
-    assert json.loads(lines[1])["event"] == "ready"
+    assert lines == []  # F049: nothing is printed until act_send wrote it
+    assert result.acting is not None and result.acting[0].startswith("acting: [Ada · Notes] put e3")
+    assert json.loads(result.acting[1])["event"] == "acting"
+    assert wire["body"]["arm_id"] == ARM_ID and wire["body"]["expires_ns"] > 0
 
 
 def test_not_armed_live_is_still_held() -> None:

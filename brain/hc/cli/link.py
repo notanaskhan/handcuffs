@@ -52,6 +52,7 @@ from hc.session.stop import StopSwitch
 from hc.session.tap_watch import TapWatch
 
 LOST_GRACE_S = 0.5
+TEST_CLIENT_REFUSED = "hc: this app helper is a test build and can't be used by hc run."
 Body = Callable[[Callable[[Any], Awaitable[None]], asyncio.Event, float], Awaitable[Outcome]]
 
 
@@ -95,12 +96,16 @@ class Link:
                                            sleep=cfg.server_sleep,
                                            on_session=self._on_session)  # fmt: skip
         self.issuer = wiring.issuer
+        self.outbox = self.server.outbox  # F049: the act sender's outbox is the server's
 
     def _on_session(self, event: SessionEvent) -> None:
         if event.kind == "authenticated" and event.handle is not None and not self.authed.done():
             if self.tap is not None:
                 self.tap.hello(event.handle.capabilities)
             self.authed.set_result(event.handle)
+        elif event.kind == "refused":  # F049 W1: a test-build client never serves `hc run`
+            self.cfg.stderr.write(TEST_CLIENT_REFUSED + "\n")
+            self.cfg.stderr.flush()
         elif event.kind == "disconnected":
             if event.reason != "server_close":
                 self._stop("peer_lost")

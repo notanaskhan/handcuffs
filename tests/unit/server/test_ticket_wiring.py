@@ -13,6 +13,7 @@ from hc.core.clock import FakeClock
 from hc.safety.tickets import TicketError
 from hc.server import server as server_module
 from hc.server.server import SessionEvent
+from unit.safety.binding import BIND
 from unit.safety.ticket_support import act, adecide, reference_verify, wire_message
 from unit.server.support import until
 from unit.server.test_hello import TOKEN, line
@@ -45,18 +46,18 @@ def test_hello_key_mints_tickets_and_a_reconnect_rotates_it(short_tmp: Path) -> 
         try:
             writer, k1 = await hello(server.path)
             a = act()
-            old = wire_message(wiring.issuer.issue(await adecide(a), a))
+            old = wire_message(wiring.issuer.issue(await adecide(a), a, binding=BIND))
             assert reference_verify(k1, old)
             writer.close()
             await until(lambda: [e.kind for e in events] == ["authenticated", "disconnected"])
             b = act()
             with pytest.raises(TicketError):  # the key went with the session
-                wiring.issuer.issue(await adecide(b), b)
+                wiring.issuer.issue(await adecide(b), b, binding=BIND)
             writer2, k2 = await hello(server.path)
             assert k2 != k1
             assert not reference_verify(k2, old)
             c = act()
-            assert reference_verify(k2, wire_message(wiring.issuer.issue(await adecide(c), c)))
+            assert reference_verify(k2, wire_message(wiring.issuer.issue(await adecide(c), c, binding=BIND)))
             writer2.close()
         finally:
             await server.close()

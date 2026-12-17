@@ -16,6 +16,7 @@ from hc.session.arming import ArmOutcome
 from hc.session.live import LiveState
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
+from unit.safety.binding import ARM_ID
 from unit.session.run_support import action
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
@@ -33,7 +34,7 @@ SHOWN = frozenset({"e1", "e2", "e4", "e5"})
 
 def armed_state() -> LiveState:
     live = LiveState()
-    assert live.begin(ArmOutcome(True, None), stopped=lambda: False)
+    assert live.begin(ArmOutcome(True, None, ARM_ID), stopped=lambda: False)
     return live
 
 

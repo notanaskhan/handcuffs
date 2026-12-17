@@ -114,6 +114,7 @@ def live_with(checks: DecisionChecks, spy: Any, switch: StopSwitch, out: list[st
     session = session_with(None, out=out, switch=switch, tickets=spy)
     session.ctx = dataclasses.replace(session.ctx, mode=Mode.LIVE, checks=checks)
     session._dispatcher._armed = lambda: True
+    session._dispatcher._arm_id = lambda: "msg_testarm00001"  # F049
     assert session.claim_target() is None
     session.begin_turn(TABLE, frozenset({"e1"}), language="en")
     return session

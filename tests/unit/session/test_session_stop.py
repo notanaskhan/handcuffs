@@ -18,6 +18,7 @@ from hc.safety.tickets import TicketError, TicketKeys
 from hc.session import session as session_mod
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
+from unit.safety.binding import BIND
 from unit.session.run_support import NOTES, action, new_session
 from unit.session.test_session_submit import TABLE, spy_decide
 
@@ -43,6 +44,7 @@ def live(lines: list[str], issuer: Any = None, switch: StopSwitch | None = None)
                       ui_language="en", stop=switch or StopSwitch())  # fmt: skip
     session.ctx = dataclasses.replace(session.ctx, mode=Mode.LIVE)
     session._dispatcher._armed = lambda: True
+    session._dispatcher._arm_id = lambda: "msg_testarm00001"  # F049
     assert session.claim_target() is None
     session.begin_turn(TABLE, frozenset({"e1"}), language="en")
     return session
@@ -127,7 +129,7 @@ async def test_a_decision_made_before_the_stop_can_never_be_ticketed_after_it() 
     decision = await session.gate.decide(a, session.ctx)
     session.stop_switch.stop("gesture")
     with pytest.raises(TicketError):
-        keys.issuer().issue(decision, a)
+        keys.issuer().issue(decision, a, binding=BIND)
 
 
 @pytest.mark.asyncio

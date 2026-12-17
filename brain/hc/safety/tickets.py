@@ -25,6 +25,7 @@ Nothing here logs, and no repr, str or error message carries the key, a ticket o
 import hashlib
 import hmac
 import json
+import re
 import secrets
 from collections.abc import Callable, Mapping
 from typing import Any, Final, Literal, NoReturn
@@ -40,6 +41,9 @@ from hc.safety.tiers import Tier, tier_for
 MAC_VERSION: Final = 1
 KEY_BYTES: Final = 32
 WAIT_MS_MAX: Final = 2000
+TICKET_TTL_NS: Final = 2_000_000_000  # F049 / ADR 0033: a ticket is good for 2 s of mach uptime after minting
+_ARM_ID = re.compile(r"msg_[A-Za-z0-9_-]{8,64}")
+_INT64_MAX: Final = 9223372036854775807
 Kind = Literal["act", "bring_forward"]
 KINDS: Final = ("act", "bring_forward")
 _CONFIRMS = (Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP)
@@ -104,6 +108,33 @@ class GateTicket(_Frozen):
         return f"GateTicket({self.kind}, ticket=<redacted>)"
 
     __str__ = __repr__
+
+
+class LiveBinding(_Frozen):
+    """F049 (ADR 0033): the Live period and the mint time a ticket is bound to. Built only by the
+    dispatcher from LiveState's arm id and its clock; the issuer writes `arm_id` and `expires_ns` at mint."""
+
+    __slots__ = ("arm_id", "now_ns")
+    arm_id: str
+    now_ns: int
+
+    def __init__(self, arm_id: str, now_ns: int) -> None:
+        self._set(arm_id=arm_id, now_ns=now_ns)
+
+    def __repr__(self) -> str:
+        return "LiveBinding(<arm>)"
+
+
+def _bound(binding: object) -> LiveBinding:
+    """Validated before any record is consumed (Rev 2 V11): a bad binding never burns a decision."""
+    if type(binding) is not LiveBinding:
+        _fail("no Live binding")
+    arm_id, now_ns = binding.arm_id, binding.now_ns
+    if type(arm_id) is not str or not _ARM_ID.fullmatch(arm_id):
+        _fail("no Live binding")
+    if type(now_ns) is not int or not 0 <= now_ns <= _INT64_MAX - TICKET_TTL_NS:
+        _fail("no Live binding")
+    return binding
 
 
 class ConfirmedDecision(_Frozen):
@@ -288,9 +319,10 @@ class TicketIssuer(_Frozen):
         ticket_registry.forget()
 
     def issue(
-        self, decision: GateDecision | ConfirmedDecision, action: Action, *, kind: Kind = "act",
-        wait_ms: int | None = None,
+        self, decision: GateDecision | ConfirmedDecision, action: Action, *, binding: LiveBinding,
+        kind: Kind = "act", wait_ms: int | None = None,
     ) -> GateTicket:  # fmt: skip
+        live = _bound(binding)
         d, confirmed_epoch = _decision(decision)
         if type(action) is not Action or kind not in KINDS:
             _fail("bad request")
@@ -311,6 +343,8 @@ class TicketIssuer(_Frozen):
             _fail("the action can't be written canonically")
         if not hmac.compare_digest(digest, entry.digest):
             _fail("not the action the gate decided")
+        if kind == "bring_forward" and entry.act_body is None:
+            _fail("no act for this action")  # F037 security note: bring-forward only for a decision that acts
         if confirmed_epoch is not None and ticket_registry.take(decision) is None:
             _fail("not a confirmed decision, or already ticketed")
         if ledger.take(d.decision_id, kind) is not entry:
@@ -322,6 +356,7 @@ class TicketIssuer(_Frozen):
         else:
             body = {"action_id": d.action_id, "decision_id": d.decision_id, "app": dict(entry.app_target),
                     "wait_ms": wait_ms}  # fmt: skip
+        body["arm_id"], body["expires_ns"] = live.arm_id, live.now_ns + TICKET_TTL_NS
         data = mac_input(kind, d.agent.id, body)
         ticket = self._keys._mint(data)
         return GateTicket(kind, str(d.agent.id), canonical_bytes(body), ticket, _token=_MINT_TOKEN)
