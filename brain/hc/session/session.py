@@ -41,6 +41,7 @@ from collections.abc import Callable
 from typing import Any
 
 from hc.act.dispatcher import Dispatched, Dispatcher
+from hc.agents import CLI_PROFILE
 from hc.core.action import Action
 from hc.core.browsers import is_browser
 from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
@@ -55,19 +56,20 @@ from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
 from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import EXEMPT, RulesError
-from hc.safety.labels import Labels
 from hc.safety.private_mode import PRIVATE
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import run_text as text
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
+from hc.session.profile_labels import labels_for
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
 
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
 # The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
 # denies for anything that would send or pay. Live (F036) must not inherit a looser profile.
-CLI_RUN_PROFILE = Labels(agent=RUN_AGENT, reads=True, types=True, sends=False, spends=False)
+# From the built-in profile `agt_cli` (F108): equal in value to Labels(reads, types on; sends, spends off).
+CLI_RUN_PROFILE = labels_for(CLI_PROFILE, RUN_AGENT)
 # The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
 # hard-deny `dev.handcuffs` self prefix) stands for it.
 CLIENT_BUNDLE_ID = "dev.handcuffs.client"

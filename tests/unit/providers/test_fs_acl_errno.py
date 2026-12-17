@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from hc.providers import fs_acl
+from hc.core import fs_acl
 
 
 class FakeLib:

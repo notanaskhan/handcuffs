@@ -162,6 +162,17 @@ Per agent, per session, in memory (+ optional local file, Q21): `{action_id, app
 
 ### 4.6 Agent profile (Phase 4 file format; Phase 1 has the core subset)
 `{id, name, avatar, colour, voice, personality, specialty_prompt, allowed_apps[], labels{reads,types,sends,spends}, models{planner,decisions,stt}, notes}`. `personality` is read only by `agents.persona`. `specialty_prompt` is task guidance (not tone) and goes into the planner prompt as a fenced, size-capped block — reviewed in Q1/Q3 because it's the one profile field that reaches the planner.
+File (F108, ADR 0012):
+- **Location:** `~/Library/Application Support/handcuffs/agents/<id>.json`. It is JSON with a `schema`
+  field: 1 is the Phase 1 core subset, migrated in memory; 2 is the full set and the only one written.
+- **Validation:** strict. Unknown fields are refused, types must be exact, and the limits are in
+  `hc.agents.limits`.
+- **Label defaults:** Reads and Types on, Sends and Spends off.
+- **Secrets:** no secrets anywhere. A model ref names only a key env or Keychain item, never a key or a
+  host.
+- **Storage:** 0600 files in a 0700 folder, written atomically (`core.owned_file`).
+- **Personality:** it is read only in `hc.agents` (guardrail `test_persona_free`). The planner gets
+  `agents.planner_view(profile)`, which carries the specialty prompt only.
 
 ## 5. Key flows
 
