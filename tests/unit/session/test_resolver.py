@@ -108,8 +108,8 @@ def test_second_character_is_judged_with_unknown_focus() -> None:
 def test_wait_makes_focus_stale() -> None:
     # Re-check LOW: anything can happen in the app while the agent waits.
     resolver = loaded()
-    resolver.after(action(Verb.KEYS, combo="a"))
-    resolver.after(action(Verb.WAIT, ms=2))
+    assert resolver.focused() is not None
+    resolver.after(action(Verb.WAIT, ms=2))  # nothing before it: the wait alone makes focus stale
     assert resolver.focused() is None
 
 

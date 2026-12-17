@@ -115,10 +115,17 @@ async def test_only_the_first_letter_is_judged_with_known_focus() -> None:
 
 
 @pytest.mark.asyncio
-async def test_wait_between_letters_makes_the_next_judged_with_unknown_focus() -> None:
-    run = await turn(lines("keys a", "wait 2", "keys b"))
-    assert [e["event"] for e in run.events] == ["planned", "planned", "denied"]
+async def test_wait_makes_the_next_keystroke_judged_with_unknown_focus() -> None:
+    # `look` keeps focus, so only the wait can make `keys b` judged with unknown focus.
+    run = await turn(lines("look", "wait 2", "keys b"))
+    assert [e["event"] for e in run.events][1:] == ["planned", "denied"]
     assert run.events[2]["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_look_alone_keeps_focus_for_the_next_keystroke() -> None:
+    run = await turn(lines("look", "keys b"))
+    assert run.events[1]["event"] == "planned"
 
 
 @pytest.mark.asyncio

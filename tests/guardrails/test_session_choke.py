@@ -44,6 +44,8 @@ def check(tree: Path, rel: str, source: str) -> list[str]:
         ("cli/run_cmd.py", "def f(s):\n    return s._dispatcher.dispatch_confirmed\n"),
         ("session/session.py", "class Session:\n    def leak(self):\n        return self._d.dispatch\n"),
         ("session/other.py", "def f(d, g):\n    d.dispatch = g\n"),
+        ("session/session.py", "class Session:\n    async def submit(self, a):\n"
+                               "        self.raw = self._dispatcher.dispatch\n"),
     ],
 )  # fmt: skip
 def test_other_paths_to_the_dispatcher_are_refused(tree: Path, rel: str, source: str) -> None:

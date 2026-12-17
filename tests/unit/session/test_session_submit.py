@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from e2e.support import TAG
+from hc.core import browsers as browsers_mod
 from hc.core.action import Verb
 from hc.core.ids import AgentId
 from hc.core.refs import AgentRef, AppRef
@@ -211,6 +212,27 @@ def corrupt_rules(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def test_corrupt_rules_fail_at_start_with_exit_10(corrupt_rules: None) -> None:
+    got = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=print, tickets=None)
+    assert not isinstance(got, session_mod.Session)
+    assert (got.code, got.stderr) == (10, text.RULES_BROKEN)
+
+
+@pytest.fixture
+def corrupt_browsers(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    class Broken:
+        def joinpath(self, _: str) -> Broken:
+            return self
+
+        def read_text(self, encoding: str = "") -> str:
+            return "{not json"
+
+    monkeypatch.setattr(browsers_mod, "files", lambda _: Broken())
+    browsers_mod.browsers.cache_clear()
+    yield
+    browsers_mod.browsers.cache_clear()
+
+
+def test_corrupt_browser_data_fails_at_start_with_exit_10(corrupt_browsers: None) -> None:
     got = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=print, tickets=None)
     assert not isinstance(got, session_mod.Session)
     assert (got.code, got.stderr) == (10, text.RULES_BROKEN)
