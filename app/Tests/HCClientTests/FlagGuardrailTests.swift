@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+
+/// F065 static checks (contract "Guardrails", Rev 2 item 9): the one AX write lives in one file.
+/// app/Sources: comments stripped, string text kept (a token in a string counts). app/Tests: comments and
+/// string text stripped; banned tokens are spelled in pieces here, so no allow-list is needed.
+enum FlagScan {
+    static let setCall = "AXUIElement" + "SetAttributeValue"
+    static let attribute = "AXManual" + "Accessibility"
+    static let realName = "Real" + "AXFlagBackend"
+    static let realPath = "HCAccess/\(realName).swift"
+    static let fixturePath = "ElectronLikeFixture/ElectronLike.swift"
+    static let banned = [
+        "AXEnhanced" + "UserInterface", "AXIsProcessTrusted" + "WithOptions",
+        "kAXTrustedCheck" + "OptionPrompt",
+    ]
+    static let bannedInFlagFile = [
+        "AXUIElementCreate" + "SystemWide", "AXUIElement" + "PerformAction", "kAXRaise" + "Action",
+        "CG" + "Event",
+        "pr" + "int(",
+    ]
+    static let detectBanned = [
+        "Bun" + "dle(", "dl" + "open", "Pro" + "cess(", "posix_" + "spawn", "contents" + "Of",
+        "File" + "Handle", "op" + "en(",
+    ]
+
+    /// Paths in `files` (Sources text, strings kept) that mention `token`.
+    static func hits(_ token: String, _ files: [SourceFile], keepStrings: Bool = true) -> [String] {
+        files.filter { SwiftSource.code($0.text, keepStrings: keepStrings).contains(token) }.map(\.path)
+    }
+
+    /// Every rule over the Sources tree; empty when clean.
+    static func violations(_ files: [SourceFile]) -> [String] {
+        var found: [String] = []
+        let set = hits(setCall, files)
+        if set != [realPath] { found.append("set call in \(set)") }
+        let attr = hits(attribute, files)
+        if !Set(attr).isSubset(of: [realPath, fixturePath]) || !attr.contains(realPath) {
+            found.append("attribute in \(attr)")
+        }
+        if hits(setCall, files.filter { $0.path == fixturePath }).count > 0 { found.append("fixture writes") }
+        for token in banned where !hits(token, files).isEmpty {
+            found.append("\(token) in \(hits(token, files))")
+        }
+        let flagFile = files.filter { $0.path == realPath }
+        for token in bannedInFlagFile where !hits(token, flagFile).isEmpty {
+            found.append("\(token) in flag file")
+        }
+        let named = Set(hits(realName, files))
+        let allowed: Set<String> = [realPath, "HCClient/ClientApp.swift", "hc-ax-probe-check/main.swift"]
+        if !named.isSubset(of: allowed) {
+            found.append("real backend named in \(named.subtracting(allowed))")
+        }
+        let detect = files.filter { $0.path == "HCClient/ElectronDetect.swift" }
+        for token in detectBanned where !hits(token, detect).isEmpty { found.append("\(token) in detect") }
+        return found
+    }
+}
+
+extension HCClientTests {
+    static var appSources: URL { ClientPaths.app.appendingPathComponent("Sources") }
+    static var appTests: URL { ClientPaths.app.appendingPathComponent("Tests") }
+
+    @Test func theAXWriteLivesInOneFile() throws {
+        let files = try SwiftSource.files(under: Self.appSources)
+        #expect(files.contains { $0.path == FlagScan.realPath })
+        #expect(FlagScan.violations(files).isEmpty, "\(FlagScan.violations(files))")
+        let tests = try SwiftSource.files(under: Self.appTests)
+        for token in [FlagScan.setCall, FlagScan.realName] {
+            #expect(FlagScan.hits(token, tests, keepStrings: false).isEmpty, "\(token)")
+        }
+    }
+
+    @Test func theRealFlagBackendMakesOnlyTheContractedCalls() throws {
+        let files = try SwiftSource.files(under: Self.appSources)
+        let real = try #require(files.first { $0.path == FlagScan.realPath })
+        let code = SwiftSource.squeezed(real.text, keepStrings: true)
+        for token in [
+            "AXUIElementCreateApplication(", "AXUIElementSetMessagingTimeout(", "kCFBooleanTrue",
+            "kCFBooleanFalse",
+            "AXIsProcessTrusted()",
+        ] {
+            #expect(code.contains(token), "\(token)")
+        }
+        let imports = real.text.split(separator: "\n").filter { $0.hasPrefix("import ") }.map(String.init)
+        #expect(imports == ["import ApplicationServices", "import Foundation"])
+    }
+
+    @Test func theFlagSeamHasExactlyTwoRequirements() throws {
+        let url = Self.appSources.appendingPathComponent("HCAccess/AXFlagBackend.swift")
+        let code = SwiftSource.code(try String(contentsOf: url, encoding: .utf8))
+        let body = try #require(code.components(separatedBy: "protocol AXFlagBackend").last)
+        let funcs = body.components(separatedBy: "func ").dropFirst().map { $0.prefix(while: { $0 != "(" }) }
+        #expect(funcs == ["isTrusted", "setManualAccessibility"])
+    }
+
+    @Test func plantedFlagBypassesAreCaught() throws {
+        let files = try SwiftSource.files(under: Self.appSources)
+        func with(_ path: String, _ text: String) -> [SourceFile] {
+            files.filter { $0.path != path } + [SourceFile(path: path, text: text)]
+        }
+        let real = try #require(files.first { $0.path == FlagScan.realPath })
+        let planted: [[SourceFile]] = [
+            with("HCClient/Planted.swift", "let x = \(FlagScan.setCall)(a, b, c)"),
+            with("HCClient/Nested/Deep/Planted.swift", "let x = \"\(FlagScan.banned[0])\""),
+            with(FlagScan.realPath, real.text + "\nlet r = k" + "AXRaiseAction"),
+            with("HCClient/ElectronDetect.swift", "let b = Bun" + "dle(path: p)"),
+            with("HCClient/Other.swift", "let r = \(FlagScan.realName)()"),
+        ]
+        for tree in planted { #expect(!FlagScan.violations(tree).isEmpty) }
+        let comment = with("HCClient/Commented.swift", "/* \(FlagScan.setCall) */ let ok = 1")
+        #expect(FlagScan.violations(comment).isEmpty)
+    }
+}

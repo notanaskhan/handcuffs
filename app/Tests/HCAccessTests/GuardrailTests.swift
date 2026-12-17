@@ -27,6 +27,9 @@ extension HCAccessWalkTests {
                 case "ObservationRows.swift": ["import Foundation", "import HCProtocol"]
                 // F025: SHA-256 for fingerprints (ADR 0008); CryptoKit is a system framework.
                 case "Fingerprint.swift": ["import CryptoKit", "import Foundation"]
+                // F065: the one AX write (ADR 0017), and the classifier's wire capability type.
+                case "RealAXFlagBackend.swift": ["import ApplicationServices", "import Foundation"]
+                case "ElectronShape.swift": ["import Foundation", "import HCProtocol"]
                 default: ["import Foundation"]
                 }
             #expect(imports.allSatisfy(allowed.contains), "\(file.lastPathComponent): \(imports)")
