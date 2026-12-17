@@ -51,6 +51,8 @@ public struct ActWorld: Sendable {
     public var layout: any KeyLayoutSource
     public var edit: ActEdit
     public var launcher: AppLauncher
+    /// F057: the press and its read-back (`ActPress`); `.unavailable` answers `failed/unsupported`.
+    public var press: ActPressIO
 
     public init(
         nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
@@ -61,7 +63,7 @@ public struct ActWorld: Sendable {
         bounds: @escaping @Sendable (Int32) -> [Rect],
         sleepMs: @escaping @Sendable (Int) -> Void, walk: @escaping @Sendable (Int32) -> [WalkedRow]?,
         focus: @escaping @Sendable (Int32) -> Focus, secureInputOn: @escaping @Sendable () -> Bool,
-        layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher
+        layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher, press: ActPressIO = .unavailable
     ) {
         self.nowNs = nowNs
         self.verify = verify
@@ -78,6 +80,7 @@ public struct ActWorld: Sendable {
         self.layout = layout
         self.edit = edit
         self.launcher = launcher
+        self.press = press
     }
 }
 

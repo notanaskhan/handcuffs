@@ -12,6 +12,7 @@ struct ActGuardrailTests {
     static let wiring: Set<String> = ["HCClient/ClientApp.swift", "HCClient/ActWiring.swift"]
     static let realBuilders = [
         "Real" + "KeyLayoutSource(", "Real" + "AXEditBackend(", "Launch" + "Trust.open(",
+        "Real" + "AXPressBackend(",
     ]
 
     static func hits(_ token: String, _ files: [SourceFile], keepStrings: Bool = false) -> Set<String> {
@@ -81,6 +82,7 @@ struct ActGuardrailTests {
         let token = "AXUIElement" + "CreateSystemWide"
         let files = try SwiftSource.files(under: Self.sources).filter {
             $0.path.hasPrefix("HCClient/Act") || $0.path == "HCAccess/RealAXEditBackend.swift"
+                || $0.path == "HCAccess/RealAXPressBackend.swift"
         }
         #expect(files.count >= 5)
         #expect(Self.hits(token, files, keepStrings: true).isEmpty)
