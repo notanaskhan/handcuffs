@@ -77,7 +77,7 @@ public enum AXFlagReplay {
         var slots = maxFiles
         for name in context.store.rawNames(matching: AXFlagJournal.isName) {
             if let writer = AXFlagJournal.writer(fromName: name),
-                context.processStart(writer.pid) == .started(writer.startMs)
+                CrashReplay.mayRun(context.processStart(writer.pid), started: writer.startMs)
             {
                 report.leftAlive += 1
                 continue

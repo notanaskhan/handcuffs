@@ -168,8 +168,9 @@ public struct ActExecutor: Sendable {
                 stopReason = reason
                 break
             }
-            let result = ledger.down(input, pid: pid, agent: passed.agent, expecting: pinned)
-            if pinned == nil { pinned = ledger.held.first { $0.input == input && $0.pid == pid }?.startMs }
+            var stamp: Int64?
+            let result = ledger.down(input, pid: pid, agent: passed.agent, expecting: pinned, started: &stamp)
+            if pinned == nil { pinned = stamp }  // the start this down recorded (security review a)
             step += 1
             betweenEvents(step)
             if result == .posted {

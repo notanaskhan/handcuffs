@@ -94,25 +94,16 @@ public final class HeldLedger: @unchecked Sendable {
         return ledger
     }
 
-    /// Test seam (F064 R1): holds `entry` exactly as given, posting nothing. Never called from app sources
-    /// (scan).
-    func insertForTesting(_ entry: HeldEntry) {
-        lock.withLock { entries.append(entry) }
-    }
+    #if DEBUG
+        /// Test seam (F064 R1): holds `entry` exactly as given, posting nothing. Debug builds only, never
+        /// called from app sources (scan).
+        func insertForTesting(_ entry: HeldEntry) {
+            lock.withLock { entries.append(entry) }
+        }
+    #endif
 
     /// A snapshot in down order.
     public var held: [HeldEntry] { lock.withLock { entries } }
-
-    /// `down`, also reporting the process start the entry was recorded under (nil when nothing is held for
-    /// it), so a caller pins exactly what this call stamped (F064 security review a).
-    @discardableResult
-    public func down(
-        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil, expecting: Int64? = nil,
-        started: inout Int64?
-    ) -> PostResult {
-        started = nil
-        return down(input, pid: pid, agent: agent, at: location, expecting: expecting)
-    }
 
     /// Records, then posts, a down. A repeat down keeps one entry (a button's point is updated).
     /// F064: the pid's process start is read once; stale entries for the pid (another process) are dropped
@@ -122,45 +113,69 @@ public final class HeldLedger: @unchecked Sendable {
     public func down(
         _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil, expecting: Int64? = nil
     ) -> PostResult {
+        var started: Int64?
+        return down(input, pid: pid, agent: agent, at: location, expecting: expecting, started: &started)
+    }
+
+    /// `down`, also reporting the process start this call recorded the entry under: set for `.posted` and
+    /// `.failed` (the entry is held, its up is owed), nil for every outcome that holds nothing. A caller pins
+    /// exactly this value, never a later `held` snapshot (F064 security review a).
+    @discardableResult
+    public func down(
+        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil,
+        expecting: Int64? = nil,
+        started: inout Int64?
+    ) -> PostResult {
+        started = nil
         guard input.isValid, !Self.isButton(input) || location != nil else { return .invalid }
-        return lock.withLock {
-            guard !sealed, !isStopped() else { return .sealed }
+        let (result, stamp) = lock.withLock { () -> (PostResult, Int64?) in
+            guard !sealed, !isStopped() else { return (.sealed, nil) }
             let now = processStart(pid)
             if !purge(pid, now).isEmpty { _ = persist() }
             guard case .started(let startMs) = now, expecting.map({ $0 == startMs }) ?? true else {
-                return .gone
+                return (.gone, nil)
             }
-            let slot = Slot(input: input, pid: pid)
-            let existing = index(of: slot)
-            if existing == nil, entries.count >= Self.capacity { return .full }
-            if !Self.isModifier(input), hasStuckModifier(pid) { return .stuck }
-            let point = Self.isButton(input) ? location : nil
-            if let existing {
-                if let point, entries[existing].location != point {
-                    // A moved button: the journal must hold the point its up will go to.
-                    let before = entries[existing].location
-                    entries[existing].location = point
-                    guard persist() else {
-                        entries[existing].location = before
-                        return .unjournaled
-                    }
-                }
-            } else {
-                entries.append(
-                    HeldEntry(input: input, pid: pid, agent: agent, location: point, startMs: startMs))
-                do {
-                    try journal.write(entries)
-                } catch {
-                    entries.removeLast()
+            let result = recordAndPost(input, pid: pid, agent: agent, location: location, startMs: startMs)
+            return (result, result == .posted || result == .failed ? startMs : nil)
+        }
+        started = stamp
+        return result
+    }
+
+    /// Under the lock, after the identity checks: the F032/F033 record-then-post of one down.
+    private func recordAndPost(
+        _ input: HeldInput, pid: Int32, agent: String, location: InputPoint?, startMs: Int64
+    ) -> PostResult {
+        let slot = Slot(input: input, pid: pid)
+        let existing = index(of: slot)
+        if existing == nil, entries.count >= Self.capacity { return .full }
+        if !Self.isModifier(input), hasStuckModifier(pid) { return .stuck }
+        let point = Self.isButton(input) ? location : nil
+        if let existing {
+            if let point, entries[existing].location != point {
+                // A moved button: the journal must hold the point its up will go to.
+                let before = entries[existing].location
+                entries[existing].location = point
+                guard persist() else {
+                    entries[existing].location = before
                     return .unjournaled
                 }
             }
-            let event = InputEvent(
-                input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid)
-            let posted = attempt(event)
-            mark(slot, stuck: !posted)
-            return posted ? .posted : .failed
+        } else {
+            entries.append(
+                HeldEntry(input: input, pid: pid, agent: agent, location: point, startMs: startMs))
+            do {
+                try journal.write(entries)
+            } catch {
+                entries.removeLast()
+                return .unjournaled
+            }
         }
+        let event = InputEvent(
+            input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid)
+        let posted = attempt(event)
+        mark(slot, stuck: !posted)
+        return posted ? .posted : .failed
     }
 
     /// Posts an up and, if it posted, removes the entry. Before the seal, an up for an input that is

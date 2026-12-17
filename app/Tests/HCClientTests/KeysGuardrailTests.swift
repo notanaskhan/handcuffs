@@ -146,7 +146,7 @@ struct KeysGuardrailTests {
         let executor = try #require(files.first { $0.path == "HCClient/ActExecutor.swift" })
         let code = SwiftSource.squeezed(executor.text)
         #expect(!code.contains("ledger.held"))
-        #expect(code.contains("started:&pinned"))
+        #expect(code.contains("started:&stamp)") && code.contains("pinned=stamp"))
     }
 
     /// Security review g: the ledger's test seam is compiled only in debug builds.

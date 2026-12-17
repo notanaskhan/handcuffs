@@ -91,6 +91,45 @@ never gated: once a down is posted, its up is always attempted.
 - Keys have no read-back on the client (F061), so `unverifiable` would add nothing.
 - The brain never retries after a stop.
 
+### Security review delta (2026-12-18, review CLEAR)
+
+- **(a) Pin from the down's own stamp.** `down(…, started:)` reports the start that call recorded: set for
+  `.posted` and `.failed`, nil for every outcome that holds nothing. The executor pins that value, never a
+  later `held` snapshot, so an entry released or purged in between can't leave the combo unpinned (scan:
+  `ActExecutor` never reads `ledger.held`).
+- **(d) The AX flag replay uses the same rule as the crash replay.** It reads the three-way start and calls
+  `CrashReplay.mayRun`, so a read error never makes a live writer look dead.
+- **(f) A stop still wins.** A stop that lands during a reserved combo's keycode lookup answers `stopped`, not
+  `wrong_app`.
+- **(g) Debug-only seam.** `insertForTesting` is compiled only under `#if DEBUG`.
+
+### Residuals
+
+- **(b) Read-then-post gap.** The start is read with `sysctl`, then the event goes out with
+  `CGEvent.postToPid(pid)`. macOS has no pid handle (nothing like Linux's `pidfd`) to post through, so a pid could
+  in principle be reused in the microseconds between the read and the post. Both happen under the ledger lock,
+  back to back.
+  - For a pid to be reused, the target must exit and the kernel must hand out the same pid to a new process
+    within that window. Pids are allocated round-robin over a large range, which makes this far less likely than
+    the stuck-entry case this ADR closes.
+  - Accepted, not eliminated.
+- **(e) How stable `p_starttime` is.** Checked against XNU main (xnu-12377.1.9, commit f6217f891ac0, checked
+  2026-12-18):
+  - **Set once, at fork.** `forkproc` in `bsd/kern/kern_fork.c` sets the start once:
+    `microtime_with_abstime(&child_proc->p_start, &child_proc->p_stats->ps_start)`. On the exec path it copies
+    the parent's `p_start`. Nothing else in that file updates it.
+  - **Read as stored.** `fill_user64_externproc` in `bsd/kern/kern_sysctl.c` copies
+    `exp->p_starttime.tv_sec = p->p_start.tv_sec` (and `tv_usec`). The sysctl returns the stored wall-clock value;
+    it isn't recomputed from uptime.
+  - **Consequences.** Sleep/wake and later clock changes don't change a running process's reported start, so the
+    same process reads the same start for its whole life. A clock step backwards could in theory give a new
+    process the same millisecond start as an old one on the same pid. That would make the reuse look like the
+    same process: the old, pre-F064 behaviour, never worse.
+  - **The rule never depends on this.** An up is dropped only when the start is **known and different**, or
+    there is no process. An unknown read still posts the up.
+  - Sources: https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_fork.c and
+    https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_sysctl.c.
+
 ## Consequences
 
 - One extra `sysctl` per pid per ledger call (microseconds; under the lock, never calling back into the ledger).

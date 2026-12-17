@@ -207,7 +207,8 @@ extension HCClientTests {
         let flags = FakeAXFlagBackend()
         let store = try seeded(dir, writer: .init(pid: 4321, startMs: 77))
         let report = AXFlagReplay.run(
-            replayContext(store, flags, start: { $0 == 4321 ? .started(77) : .noProcess }), enabled: true, privateMode: false)
+            replayContext(store, flags, start: { $0 == 4321 ? .started(77) : .noProcess }), enabled: true,
+            privateMode: false)
         #expect(report.leftAlive == 1)
         #expect(flags.writes.isEmpty)
         #expect(dir.names.count == 1)

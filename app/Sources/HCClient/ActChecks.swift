@@ -165,7 +165,9 @@ public struct ActChecks: Sendable {
         guard case .success(let code) = KeyLayout.keycode(for: combo, source: world.layout) else {
             return held().map { .refused($0) } ?? .failed(.unsupported)
         }
-        if ReservedShortcuts.isReserved(combo, keycode: code) { return .refused(.wrongApp) }  // F064 H2
+        if ReservedShortcuts.isReserved(combo, keycode: code) {  // F064 H2; a stop still wins (review f)
+            return held().map { .refused($0) } ?? .refused(.wrongApp)
+        }
         if let refusal = held() { return .refused(refusal) }
         return .passed(
             Passed(

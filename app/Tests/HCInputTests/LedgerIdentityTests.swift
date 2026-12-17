@@ -206,7 +206,8 @@ extension HCInputTests {
         #expect(ledger.down(.key(1), pid: pidA, agent: agent, started: &stamp) == .gone)
         #expect(stamp == nil)
         stamp = 42
-        #expect(ledger.down(.key(1), pid: pidB, agent: agent, expecting: Self.reused, started: &stamp) == .gone)
+        #expect(
+            ledger.down(.key(1), pid: pidB, agent: agent, expecting: Self.reused, started: &stamp) == .gone)
         #expect(stamp == nil)
         stamp = 42
         #expect(ledger.down(.key(56), pid: pidB, agent: agent, started: &stamp) == .invalid)
