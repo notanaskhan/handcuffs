@@ -24,6 +24,14 @@ BASE = "https://handcuffs.local/protocol/v1/"
 # () = envelope-level rule (agent scope); ("body",) = cross-field rule on the body.
 EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "act--missing-ticket": (("required", "body"), ("body", "ticket")),
+    "act--arm-id-missing": (("required", "body"), ("body", "arm_id")),  # F049 v1.3
+    "act--arm-id-bad-pattern": (("pattern", "body/arm_id"), ("body", "arm_id")),
+    "act--expires-negative": (("minimum", "body/expires_ns"), ("body", "expires_ns")),
+    "act--expires-over-int64": (("maximum", "body/expires_ns"), ("body", "expires_ns")),
+    "act--focus-fp-bad": (("pattern", "body/focus_fp"), ("body", "focus_fp")),
+    "act--focus-fp-missing": (("required", "body"), ("body", "focus_fp")),
+    "bring_forward--arm-id-missing": (("required", "body"), ("body", "arm_id")),
+    "bring_forward--expires-missing": (("required", "body"), ("body", "expires_ns")),
     "act--agt-session": (("not", "agent"), ()),
     "act--ticket-trailing-newline": (("pattern", "body/ticket"), ("body", "ticket")),
     "act--unknown-op": (("oneOf", "body/args"), ("body", "args")),

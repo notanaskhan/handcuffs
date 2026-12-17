@@ -171,6 +171,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed
     )
     if armed:
         monkeypatch.setattr(session._dispatcher, "_armed", lambda: True)  # the F036 stand-in
+        monkeypatch.setattr(session._dispatcher, "_arm_id", lambda: "msg_testarm00001")  # F049
     clock = FakeAsyncClock()
     r = Rig(session, keys, log, case, ConfirmQueue(ScriptedPrompter(list(case.answers)), clock=clock), clock)
     _spy(monkeypatch, r)

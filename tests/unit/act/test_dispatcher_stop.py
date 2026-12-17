@@ -13,6 +13,7 @@ from hc.safety.gate import Gate, GateContext, Mode, Outcome, StageResult
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, TicketKeys
 from hc.session.confirm import ConfirmQueue, ConfirmRequest
+from unit.safety.binding import ARM_ID
 from unit.safety.ticket_support import AGENT, NOTES, TURN, Fixed, act, claims_for, live_ctx
 from unit.session.support import ScriptedPrompter
 
@@ -49,7 +50,7 @@ def harness(stages: list[Any]) -> tuple[Dispatcher, SpyIssuer, list[bool], list[
     stopped = [False]
     lines: list[str] = []
     d = Dispatcher(Gate(stages), emit=lines.append, tickets=issuer, armed=lambda: True,  # type: ignore[arg-type]
-                   stopped=lambda: stopped[0])  # fmt: skip
+                   stopped=lambda: stopped[0], arm_id=lambda: ARM_ID)  # fmt: skip
     return d, issuer, stopped, lines
 
 
@@ -139,7 +140,7 @@ async def test_the_confirmed_path_is_ready_when_not_stopped() -> None:
     grant, a, ctx = await confirmed_grant()
     issuer = SpyIssuer(keys)
     d = Dispatcher(Gate([Fixed(Outcome.ALLOW)]), emit=lambda _: None, tickets=issuer,  # type: ignore[arg-type]
-                   armed=lambda: True, stopped=lambda: False)  # fmt: skip
+                   armed=lambda: True, stopped=lambda: False, arm_id=lambda: ARM_ID)  # fmt: skip
     result = await d.dispatch_confirmed(grant, a, ctx)
     assert result.event == "ready" and issuer.calls == 1
 

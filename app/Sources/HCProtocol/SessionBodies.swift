@@ -10,6 +10,8 @@ public enum ClientCapability: String, Codable, Sendable, CaseIterable {
     case ax, image, input, overlay
     case stopTap = "stop_tap"
     case onDeviceStt = "on_device_stt"
+    /// F049 Rev 3 W1: only a client built with -D HC_LIVE_HARNESS says this; production brains refuse it.
+    case testHarness = "test_harness"
 }
 
 public struct Permissions: Codable, Sendable, Equatable {
@@ -63,6 +65,7 @@ public enum HelloErrCode: String, Codable, Sendable {
     case versionMismatch = "version_mismatch"
     case badToken = "bad_token"
     case malformed, `internal`
+    case testClient = "test_client"
 }
 
 public struct HelloErrBody: Codable, Sendable, Equatable {

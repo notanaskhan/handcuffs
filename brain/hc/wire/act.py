@@ -16,6 +16,7 @@ from hc.wire.common import (
     FailureReason,
     Fingerprint,
     Label,
+    MessageId,
     RefusalReason,
     SecretHex64,
     Wire,
@@ -88,9 +89,12 @@ class ActBody(Wire):
     decision_id: DecisionId
     ticket: SecretHex64
     live: bool
+    arm_id: MessageId  # F049: the `arm` this ticket belongs to (one Live period)
+    expires_ns: Count  # F049: mach uptime ns (plan § 3 ts_ns domain); the client refuses after it
     app: AppTarget
     gen: Count
     target: Target | None
+    focus_fp: Fingerprint | None  # F049: the focused row the gate judged (keys/insert); checked per key
     args: Args
 
     @model_validator(mode="after")
@@ -129,6 +133,8 @@ class BringForwardBody(Wire):
     action_id: ActionId
     decision_id: DecisionId
     ticket: SecretHex64
+    arm_id: MessageId
+    expires_ns: Count
     app: AppTarget
     wait_ms: Annotated[int, Field(ge=1, le=2000)]
 

@@ -107,7 +107,11 @@
         "secure_field",
         "unreachable",
         "focus_changed",
-        "wrong_app"
+        "wrong_app",
+        "expired",
+        "replayed",
+        "busy",
+        "private_mode"
       ]
     },
     "failure_reason": {
@@ -318,7 +322,8 @@
               "input",
               "stop_tap",
               "overlay",
-              "on_device_stt"
+              "on_device_stt",
+              "test_harness"
             ]
           },
           "uniqueItems": true
@@ -363,7 +368,8 @@
             "version_mismatch",
             "bad_token",
             "malformed",
-            "internal"
+            "internal",
+            "test_client"
           ]
         },
         "message": {
@@ -1002,9 +1008,12 @@
         "decision_id",
         "ticket",
         "live",
+        "arm_id",
+        "expires_ns",
         "app",
         "gen",
         "target",
+        "focus_fp",
         "args"
       ],
       "properties": {
@@ -1019,6 +1028,12 @@
         },
         "live": {
           "type": "boolean"
+        },
+        "arm_id": {
+          "$ref": "#/$defs/message_id"
+        },
+        "expires_ns": {
+          "$ref": "#/$defs/count"
         },
         "app": {
           "$ref": "#/$defs/app_target"
@@ -1043,6 +1058,16 @@
                   "$ref": "#/$defs/fingerprint"
                 }
               }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "focus_fp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/fingerprint"
             },
             {
               "type": "null"
@@ -1146,6 +1171,10 @@
                 "unreachable",
                 "focus_changed",
                 "wrong_app",
+                "expired",
+                "replayed",
+                "busy",
+                "private_mode",
                 "no_effect",
                 "ax_error",
                 "unsupported",
@@ -1268,6 +1297,8 @@
         "action_id",
         "decision_id",
         "ticket",
+        "arm_id",
+        "expires_ns",
         "app",
         "wait_ms"
       ],
@@ -1280,6 +1311,12 @@
         },
         "ticket": {
           "$ref": "#/$defs/hex64"
+        },
+        "arm_id": {
+          "$ref": "#/$defs/message_id"
+        },
+        "expires_ns": {
+          "$ref": "#/$defs/count"
         },
         "app": {
           "$ref": "#/$defs/app_target"

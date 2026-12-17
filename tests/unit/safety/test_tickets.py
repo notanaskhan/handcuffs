@@ -15,7 +15,8 @@ import pytest
 
 from hc.core.action import Verb
 from hc.safety.gate import GateDecision, Mode, Outcome
-from hc.safety.tickets import GateTicket, TicketError, TicketKeys
+from hc.safety.tickets import TICKET_TTL_NS, GateTicket, TicketError, TicketKeys
+from unit.safety.binding import BIND
 from unit.safety.ticket_support import (
     AGENT,
     FP,
@@ -38,13 +39,14 @@ def test_allowed_live_action_gets_a_ticket_the_reference_verifier_accepts() -> N
     keys, key = session()
     a = act()
     d = decide(a)
-    ticket = keys.issuer().issue(d, a)
+    ticket = keys.issuer().issue(d, a, binding=BIND)
     assert type(ticket) is GateTicket and ticket.kind == "act" and ticket.agent == "agt_1"
     body = ticket.body()
     assert body == {
         "action_id": a.id, "decision_id": d.decision_id, "live": True,
         "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "gen": 7,
         "target": {"ref": "e1", "fingerprint": FP}, "args": {"op": "press"},
+        "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS, "focus_fp": None,
     }  # fmt: skip
     assert reference_verify(key, wire_message(ticket))
 
@@ -64,7 +66,7 @@ def test_body_is_derived_from_the_evaluated_action(
 ) -> None:
     keys, key = session()
     a = act(line, target, **args)
-    ticket = keys.issuer().issue(decide(a), a)
+    ticket = keys.issuer().issue(decide(a), a, binding=BIND)
     op = ticket.body()["args"]
     expected = {Verb.PUT: "set" if args.get("at") == "replace" else "insert", Verb.KEYS: "keys",
                 Verb.SCROLL: "scroll", Verb.PICK: "pick"}[line]  # fmt: skip
@@ -93,7 +95,7 @@ TAMPER = {
 def test_any_field_tampered_after_ticketing_is_refused(field: str) -> None:
     keys, key = session()
     a = act()
-    message = wire_message(keys.issuer().issue(decide(a), a))
+    message = wire_message(keys.issuer().issue(decide(a), a, binding=BIND))
     assert reference_verify(key, message)
     forged = copy.deepcopy(message)
     TAMPER[field](forged)
@@ -103,30 +105,30 @@ def test_any_field_tampered_after_ticketing_is_refused(field: str) -> None:
 def test_previous_session_key_is_refused_and_disconnect_drops_the_key() -> None:
     keys, k1 = session()
     a = act()
-    old = wire_message(keys.issuer().issue(decide(a), a))
+    old = wire_message(keys.issuer().issue(decide(a), a, binding=BIND))
     k2 = keys.new_session()
     assert k1 != k2 and len(bytes.fromhex(k2)) == 32
     assert reference_verify(k1, old) and not reference_verify(k2, old)
     keys.on_session(dataclasses.make_dataclass("E", ["kind"])("disconnected"))
     b = act()
     with pytest.raises(TicketError):
-        keys.issuer().issue(decide(b), b)
+        keys.issuer().issue(decide(b), b, binding=BIND)
     keys.new_session()
     c = act()
-    assert keys.issuer().issue(decide(c), c)
+    assert keys.issuer().issue(decide(c), c, binding=BIND)
 
 
 def test_authenticated_event_does_not_drop_the_key() -> None:
     keys, _ = session()
     keys.on_session(dataclasses.make_dataclass("E", ["kind"])("authenticated"))
     a = act()
-    assert keys.issuer().issue(decide(a), a)
+    assert keys.issuer().issue(decide(a), a, binding=BIND)
 
 
 def test_no_session_yet_raises() -> None:
     a = act()
     with pytest.raises(TicketError):
-        TicketKeys().issuer().issue(decide(a), a)
+        TicketKeys().issuer().issue(decide(a), a, binding=BIND)
 
 
 @pytest.mark.parametrize("outcome", [Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP, Outcome.DENY])
@@ -134,14 +136,14 @@ def test_non_allow_decision_without_confirmation_raises(outcome: Outcome) -> Non
     keys, _ = session()
     a = act()
     with pytest.raises(TicketError):
-        keys.issuer().issue(decide(a, outcome), a)
+        keys.issuer().issue(decide(a, outcome), a, binding=BIND)
 
 
 def test_rehearsal_decision_raises() -> None:
     keys, _ = session()
     a = act()
     with pytest.raises(TicketError):
-        keys.issuer().issue(decide(a, ctx=live_ctx(mode=Mode.REHEARSAL)), a)
+        keys.issuer().issue(decide(a, ctx=live_ctx(mode=Mode.REHEARSAL)), a, binding=BIND)
 
 
 def test_forged_or_altered_decisions_raise() -> None:
@@ -150,21 +152,21 @@ def test_forged_or_altered_decisions_raise() -> None:
     real = decide(a, Outcome.CONFIRM_MUST)
     promoted = dataclasses.replace(real, outcome=Outcome.ALLOW)  # same id, outcome lifted to allow
     with pytest.raises(TicketError):
-        keys.issuer().issue(promoted, a)
+        keys.issuer().issue(promoted, a, binding=BIND)
     invented = dataclasses.replace(decide(act()), decision_id="dec_invented")
     with pytest.raises(TicketError):
-        keys.issuer().issue(invented, a)
+        keys.issuer().issue(invented, a, binding=BIND)
     with pytest.raises(TicketError):
-        keys.issuer().issue(object(), a)  # type: ignore[arg-type]
+        keys.issuer().issue(object(), a, binding=BIND)  # type: ignore[arg-type]
 
 
 def test_each_decision_is_consumed_once() -> None:
     keys, _ = session()
     a = act()
     d = decide(a)
-    keys.issuer().issue(d, a)
+    keys.issuer().issue(d, a, binding=BIND)
     with pytest.raises(TicketError):
-        keys.issuer().issue(d, a)
+        keys.issuer().issue(d, a, binding=BIND)
 
 
 def test_an_action_that_differs_from_the_one_decided_raises() -> None:
@@ -173,7 +175,7 @@ def test_an_action_that_differs_from_the_one_decided_raises() -> None:
     d = decide(a)
     swapped = dataclasses.replace(a, args={"text": "rm -rf ~", "at": "end"})
     with pytest.raises(TicketError):
-        keys.issuer().issue(d, swapped)
+        keys.issuer().issue(d, swapped, binding=BIND)
 
 
 def test_table_seen_at_decide_time_is_what_gets_bound() -> None:
@@ -182,7 +184,7 @@ def test_table_seen_at_decide_time_is_what_gets_bound() -> None:
     a = act()
     d = decide(a, ctx=live_ctx(resolver=table))
     table.fps["e1"], table.gen = "fp_9999999999999999", 99  # the table moves on after the decision
-    body = keys.issuer().issue(d, a).body()
+    body = keys.issuer().issue(d, a, binding=BIND).body()
     assert body["target"]["fingerprint"] == FP and body["gen"] == 7
 
 
@@ -190,20 +192,20 @@ def test_unresolvable_target_or_non_input_verb_gets_no_ticket() -> None:
     keys, _ = session()
     for a in (act(target="e5"), act(Verb.SAY, None, text="hi"), act(Verb.WAIT, None, ms=10)):
         with pytest.raises(TicketError):
-            keys.issuer().issue(decide(a), a)
+            keys.issuer().issue(decide(a), a, binding=BIND)
 
 
 def test_lone_surrogate_in_args_raises() -> None:
     keys, _ = session()
     a = act(Verb.PUT, "e3", text="bad \ud800 text", at="end")
     with pytest.raises(TicketError):
-        keys.issuer().issue(decide(a), a)
+        keys.issuer().issue(decide(a), a, binding=BIND)
 
 
 def test_launch_binds_the_gate_checked_bundle_id() -> None:
     keys, key = session()
     a = act(Verb.LAUNCH, None, app="Notes")
-    ticket = keys.issuer().issue(decide(a), a)
+    ticket = keys.issuer().issue(decide(a), a, binding=BIND)
     body = ticket.body()
     assert body["args"] == {"op": "launch", "bundle_id": "com.apple.notes"}
     assert body["target"] is None and reference_verify(key, wire_message(ticket))
@@ -213,17 +215,18 @@ def test_bring_forward_ticket_is_separate_from_the_act_ticket() -> None:
     keys, key = session()
     a = act()
     d = decide(a)
-    bf = keys.issuer().issue(d, a, kind="bring_forward", wait_ms=500)
+    bf = keys.issuer().issue(d, a, kind="bring_forward", wait_ms=500, binding=BIND)
     assert bf.kind == "bring_forward"
     assert bf.body() == {"action_id": a.id, "decision_id": d.decision_id,
-                         "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "wait_ms": 500}  # fmt: skip
+                         "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "wait_ms": 500,
+                         "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS}  # fmt: skip
     assert reference_verify(key, wire_message(bf))
-    act_ticket = keys.issuer().issue(d, a)
+    act_ticket = keys.issuer().issue(d, a, binding=BIND)
     assert act_ticket.ticket != bf.ticket
     for bad in (0, 2001, None):
         b = act()
         with pytest.raises(TicketError):
-            keys.issuer().issue(decide(b), b, kind="bring_forward", wait_ms=bad)  # type: ignore[arg-type]
+            keys.issuer().issue(decide(b), b, kind="bring_forward", wait_ms=bad, binding=BIND)  # type: ignore[arg-type]
 
 
 def test_gate_ticket_cannot_be_built_outside_safety() -> None:
@@ -237,17 +240,17 @@ def test_key_and_ticket_never_appear_in_repr_str_logs_or_errors(caplog: pytest.L
     a = act()
     d: GateDecision = decide(a)
     issuer = keys.issuer()
-    ticket = issuer.issue(d, a)
+    ticket = issuer.issue(d, a, binding=BIND)
     shown = " ".join(f"{x!r} {x!s}" for x in (keys, issuer, ticket))
     errors = []
     for bad in (d, object()):
         try:
-            issuer.issue(bad, a)  # type: ignore[arg-type]
+            issuer.issue(bad, a, binding=BIND)  # type: ignore[arg-type]
         except TicketError as err:
             errors.append(f"{err!r} {err} {err.__cause__!r}")
     keys.on_session(dataclasses.make_dataclass("E", ["kind"])("disconnected"))
     try:
-        issuer.issue(decide(act()), act())
+        issuer.issue(decide(act()), act(), binding=BIND)
     except TicketError as err:
         errors.append(repr(err))
     everything = shown + " ".join(errors) + caplog.text
@@ -270,7 +273,7 @@ def test_key_bytes_are_32_raw_bytes_from_the_injected_source() -> None:
 def test_ticket_is_lowercase_hex64() -> None:
     keys, _ = session()
     a = act()
-    t = keys.issuer().issue(decide(a), a).ticket
+    t = keys.issuer().issue(decide(a), a, binding=BIND).ticket
     assert len(t) == 64 and t == t.lower() and int(t, 16) >= 0
     assert NOTES.bundle_id and AGENT.id
 

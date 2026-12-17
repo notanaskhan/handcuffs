@@ -29,6 +29,7 @@ from hc.server.token import is_key
 from hc.wire.codec import Hello, Message, Stop, dump, parse
 from hc.wire.common import SESSION_AGENT
 from hc.wire.directions import BRAIN_SESSION, CLIENT_SESSION
+from hc.wire.outbox import ActOutbox
 from hc.wire.session import StopBody
 
 log = logging.getLogger("hc.server")
@@ -54,7 +55,7 @@ class SessionHandle:
 
 @dataclass(frozen=True, slots=True)
 class SessionEvent:
-    kind: Literal["authenticated", "disconnected"]
+    kind: Literal["authenticated", "disconnected", "refused"]  # refused: a test-build client (F049 W1)
     reason: DisconnectReason | None = None
     # Set on `authenticated` only. Not part of equality, so events still compare by kind and reason.
     handle: SessionHandle | None = field(default=None, compare=False, repr=False)
@@ -88,7 +89,11 @@ class BrainServer:
         heartbeat_interval_s: float = HEARTBEAT_INTERVAL_S,
         peer_timeout_s: float = PEER_TIMEOUT_S,
         sleep: Sleep = asyncio.sleep,
+        outbox: ActOutbox | None = None,
+        allow_test_client: bool = False,
     ) -> None:
+        """`outbox` (F049): an `act` is written only if it is taken from it (built by the dispatcher, once).
+        `allow_test_client` is for tools/live_harness only (guardrail): production refuses `test_harness`."""
         if not is_key(token):
             raise ValueError("session token must be 64 lowercase hex characters")
         self._run_dir, self._token, self._keys = Path(run_dir), token, ticket_key_provider
@@ -96,6 +101,8 @@ class BrainServer:
         self._hello_timeout_s, self._handler_timeout_s = hello_timeout_s, handler_timeout_s
         self._peer_uid = peer_uid_reader
         self._interval_s, self._peer_timeout_s, self._sleep = heartbeat_interval_s, peer_timeout_s, sleep
+        self.outbox = outbox if outbox is not None else ActOutbox()  # F049: the dispatcher's acts, sent once
+        self._allow_test_client = allow_test_client is True
         self._live: Liveness | None = None
         self._server: asyncio.Server | None = None
         self._path: Path | None = None
@@ -171,6 +178,8 @@ class BrainServer:
             raise NotConnected("no authenticated client")
         if message.type not in BRAIN_SESSION:  # an allow-list (F136); hello replies go through _reply
             raise WrongDirection(f"the brain does not send {message.type}")
+        if message.type == "act" and not self.outbox.take(message):
+            raise WrongDirection("act not issued")  # F048 security note: only a dispatcher act, once
         self._conn.write(dump(message).encode("utf-8"))
         await self._conn.drain()
 
@@ -212,6 +221,7 @@ class BrainServer:
         finally:
             await cancel(beats, watch)
             self._live = None
+            self.outbox.clear()  # F049: nothing built for this connection is ever sent on a later one
             if self._authed:
                 self._emit(SessionEvent("disconnected", "server_close" if self._closing else reason))
             self._authed = False
@@ -230,9 +240,11 @@ class BrainServer:
             return None
         if line is None:
             return None
-        result = check_hello(line, self._token)
+        result = check_hello(line, self._token, allow_test_client=self._allow_test_client)
         if isinstance(result, str):
             log.info("hello refused: %s", result)
+            if result == "test_client" and self._on_session is not None:
+                self._on_session(SessionEvent("refused"))
             await self._reply(writer, hello_err(result, self._clock.monotonic_ns()))
             return None
         try:

@@ -1,0 +1,170 @@
+import Foundation
+import HCAccess
+import HCInput
+import HCProtocol
+import HCReach
+import Synchronization
+
+/// F049: what the act path reads from the OS, as closures, so the check ladder (`ActChecks`) and the
+/// executor (`ActExecutor`) run on fakes in tests and on the real backends in `ClientApp` only (G2).
+/// Every read is fresh per act: nothing here caches.
+public struct ActWorld: Sendable {
+    /// One row of a fresh walk: the element behind it and what the ladder compares.
+    public struct WalkedRow: Sendable {
+        public var node: AXNode
+        public var fingerprint: String
+        public var role: String
+        public var secure: Bool
+
+        public init(node: AXNode, fingerprint: String, role: String, secure: Bool) {
+            self.node = node
+            self.fingerprint = fingerprint
+            self.role = role
+            self.secure = secure
+        }
+    }
+
+    /// The app's focused element, as AX reports it right now.
+    public enum Focus: Sendable {
+        case none
+        case element(AXNode, owner: Int32?)
+        case unreadable
+    }
+
+    public var nowNs: @Sendable () -> Int64
+    public var verify: @Sendable (HCMessage) -> RefusalReason?
+    public var bringForwardInProgress: @Sendable () -> Bool
+    public var privacy: @Sendable () -> PrivateLatch.State
+    public var isOwn: @Sendable (Int32?, String) -> Bool
+    public var frontmostPID: @Sendable () -> Int32?
+    /// F179's `PreActReach` for the act's app (fresh, on the act queue): the verified pid with the same
+    /// launch date, and window-server stage evidence. The one stage rule; nothing else decides reach.
+    public var preAct: @Sendable (AppTarget) -> Bool
+    /// The pid's on-screen layer-0 window bounds (window server), for the settled read.
+    public var bounds: @Sendable (Int32) -> [Rect]
+    /// Blocks the act queue for that many ms (the settled read, the launch poll); tests advance a fake clock.
+    public var sleepMs: @Sendable (Int) -> Void
+    /// A fresh bounded walk of the app; nil when it failed or was cut by the stop latch.
+    public var walk: @Sendable (Int32) -> [WalkedRow]?
+    public var focus: @Sendable (Int32) -> Focus
+    public var secureInputOn: @Sendable () -> Bool
+    public var layout: any KeyLayoutSource
+    public var edit: ActEdit
+    public var launcher: AppLauncher
+
+    public init(
+        nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
+        bringForwardInProgress: @escaping @Sendable () -> Bool,
+        privacy: @escaping @Sendable () -> PrivateLatch.State,
+        isOwn: @escaping @Sendable (Int32?, String) -> Bool,
+        frontmostPID: @escaping @Sendable () -> Int32?, preAct: @escaping @Sendable (AppTarget) -> Bool,
+        bounds: @escaping @Sendable (Int32) -> [Rect],
+        sleepMs: @escaping @Sendable (Int) -> Void, walk: @escaping @Sendable (Int32) -> [WalkedRow]?,
+        focus: @escaping @Sendable (Int32) -> Focus, secureInputOn: @escaping @Sendable () -> Bool,
+        layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher
+    ) {
+        self.nowNs = nowNs
+        self.verify = verify
+        self.bringForwardInProgress = bringForwardInProgress
+        self.privacy = privacy
+        self.isOwn = isOwn
+        self.frontmostPID = frontmostPID
+        self.preAct = preAct
+        self.bounds = bounds
+        self.sleepMs = sleepMs
+        self.walk = walk
+        self.focus = focus
+        self.secureInputOn = secureInputOn
+        self.layout = layout
+        self.edit = edit
+        self.launcher = launcher
+    }
+}
+
+/// F049: the AX edit calls the insert executor makes (closures over `AXEditBackend`).
+public struct ActEdit: Sendable {
+    public var selectedRange: @Sendable (AXNode) -> (location: Int, length: Int)?
+    public var canSetSelectedText: @Sendable (AXNode) -> Bool
+    /// What the write call reported (never "verified" on its own: the read-back decides).
+    public enum Write: Sendable, Equatable {
+        case written
+        /// The call timed out or couldn't complete (kAXErrorCannotComplete): it may still have written.
+        case timedOut
+        case failed
+    }
+
+    public var setSelectedText: @Sendable (AXNode, String) -> Write
+    public var value: @Sendable (AXNode) -> String?
+
+    public init(
+        selectedRange: @escaping @Sendable (AXNode) -> (location: Int, length: Int)?,
+        canSetSelectedText: @escaping @Sendable (AXNode) -> Bool,
+        setSelectedText: @escaping @Sendable (AXNode, String) -> Write,
+        value: @escaping @Sendable (AXNode) -> String?
+    ) {
+        self.selectedRange = selectedRange
+        self.canSetSelectedText = canSetSelectedText
+        self.setSelectedText = setSelectedText
+        self.value = value
+    }
+}
+
+/// F049 (Rev 2 V8): launching an app in the background.
+public struct AppLauncher: Sendable {
+    /// The location and signature verdict for a bundle id (`LaunchTrust`, within `ActExecutor.trustBudgetMs`).
+    public enum Trust: Sendable, Equatable {
+        case trusted(URL)
+        case untrusted
+        /// The signature check ran past its budget (W2): nothing is opened.
+        case timedOut
+    }
+
+    public var trusted: @Sendable (String) -> Trust
+    /// Some process's kernel executable path lies inside the bundle (never NSWorkspace's cached list).
+    public var isRunning: @Sendable (URL) -> Bool
+    /// Opens the app without activating it; true iff the open call was accepted.
+    public var open: @Sendable (URL) -> Bool
+
+    public init(
+        trusted: @escaping @Sendable (String) -> Trust, isRunning: @escaping @Sendable (URL) -> Bool,
+        open: @escaping @Sendable (URL) -> Bool
+    ) {
+        self.trusted = trusted
+        self.isRunning = isRunning
+        self.open = open
+    }
+}
+
+/// F049: what the client saw at each pid's last `ok` observation (the step start): the frontmost pid then,
+/// the window bounds, and the highest gen it issued. Written by `ObserveService`, read by the act ladder
+/// (rows 11, 12, 13). Pid identity and launch date are F179's `VerifiedApp` (PreActReach). Thread-safe.
+public final class StepRecords: Sendable {
+    public struct Entry: Equatable, Sendable {
+        public var frontmostPID: Int32?
+        public var bounds: [Rect]
+
+        public init(frontmostPID: Int32?, bounds: [Rect]) {
+            self.frontmostPID = frontmostPID
+            self.bounds = bounds
+        }
+    }
+
+    private let store = Mutex<(entries: [Int32: Entry], highestGen: Int64)>(([:], -1))
+
+    public init() {}
+
+    public func note(pid: Int32, _ entry: Entry, gen: Int64) {
+        store.withLock { state in
+            state.entries[pid] = entry
+            state.highestGen = max(state.highestGen, gen)
+        }
+    }
+
+    public func noteGen(_ gen: Int64) {
+        store.withLock { $0.highestGen = max($0.highestGen, gen) }
+    }
+
+    public func entry(pid: Int32) -> Entry? { store.withLock { $0.entries[pid] } }
+
+    public var highestGen: Int64 { store.withLock { $0.highestGen } }
+}

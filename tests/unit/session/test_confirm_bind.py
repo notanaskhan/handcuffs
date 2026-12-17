@@ -13,6 +13,7 @@ from hc.safety import ledger
 from hc.safety.gate import GateDecision, Mode, Outcome
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys, confirmed, shows_decided_action
 from hc.session.confirm import Approved, Cancelled, CancelReason, ConfirmQueue, ConfirmRequest
+from unit.safety.binding import BIND
 from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, live_ctx
 from unit.session.support import ScriptedPrompter
 
@@ -145,7 +146,7 @@ def test_submit_alone_never_makes_a_confirmed_decision_or_a_ticket() -> None:
         confirmed(d, result, claims, still_valid=lambda: True)
     for thing in (result, d):  # and no ticket can be issued from the answer or the confirm decision
         with pytest.raises(TicketError):
-            keys.issuer().issue(thing, a)  # type: ignore[arg-type]
+            keys.issuer().issue(thing, a, binding=BIND)  # type: ignore[arg-type]
 
 
 def test_another_action_id_never_reaches_the_card() -> None:

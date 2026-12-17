@@ -1,0 +1,127 @@
+import Dispatch
+import Foundation
+import HCAccess
+import HCBridge
+import HCInput
+import HCProtocol
+import HCReach
+import HCStop
+import HCTicket
+
+/// F049: the act path on the real backends. Built only by `ClientApp` (G2); compiled, never run by tests.
+enum ActWiring {
+    struct Parts {
+        let latch: StopLatch
+        let arming: LiveArming
+        let ledger: HeldLedger
+        let workspace: RealWorkspace
+        let privacy: PrivacyMirror
+        let own: OwnApps
+        let steps: StepRecords
+        let service: ObserveService
+        let bringForwardInProgress: @Sendable () -> Bool
+        let endLive: @Sendable () -> Void
+        let onSleep: @Sendable () -> Void
+    }
+
+    static func live(_ parts: Parts) -> ActPath {
+        let latch = parts.latch
+        let verifier = TicketVerifier(keySource: { HCBridge.HCClient.ticketKey() })
+        let backend = RealAXBackend()
+        let editor = RealAXEditBackend()
+        let workspace = SendableWorkspace(parts.workspace)
+        let privacy = parts.privacy
+        let own = parts.own
+        let service = parts.service
+        let frontmost = RealFrontmost()
+        let timed: @Sendable (AXNode) -> AXNode = { node in
+            try? backend.setTimeout(node, seconds: WalkLimits.defaultCallTimeout)
+            return node
+        }
+        let world = ActWorld(
+            nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
+            verify: { verifier.verify($0) }, bringForwardInProgress: parts.bringForwardInProgress,
+            privacy: { privacy.state },
+            isOwn: { pid, bundle in own.contains(pid: pid ?? -1, bundleID: bundle) },
+            frontmostPID: { frontmost.ax() },
+            // F179 (d): the act path already runs on the observe queue, so PreActReach is called directly.
+            preAct: { app in service.preAct(app) == .reachable },
+            bounds: { pid in PreActBounds.of(workspace.base.windows(pid: pid)) },
+            sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
+            walk: { pid in
+                let walked = Walker.walk(pid: pid, backend: backend, isCancelled: { latch.isStopped })
+                guard !walked.cancelled, walked.nodes.count == walked.rows.count else { return nil }
+                return zip(walked.rows, walked.nodes).map { row, node in
+                    ActWorld.WalkedRow(
+                        node: node, fingerprint: Fingerprint.make(FingerprintInput(row: row)), role: row.role,
+                        secure: row.secure)
+                }
+            },
+            focus: { pid in
+                let app = timed(backend.application(pid: pid))
+                let focused: AXNode?
+                do {
+                    focused = try editor.focusedElement(of: app)
+                } catch {
+                    return .unreadable
+                }
+                guard let node = focused.map(timed) else { return .none }
+                return .element(node, owner: try? editor.ownerPID(of: node))
+            },
+            secureInputOn: { RealSecureInput.isOn() }, layout: RealKeyLayoutSource(),
+            edit: ActEdit(
+                selectedRange: { try? editor.selectedRange(of: timed($0)) ?? nil },
+                canSetSelectedText: { (try? editor.canSetSelectedText(timed($0))) ?? false },
+                setSelectedText: { node, text in
+                    do {
+                        try editor.setSelectedText(timed(node), text)
+                        return .written
+                    } catch let error as AXBackendError where error.isTimeout {
+                        return .timedOut
+                    } catch {
+                        return .failed
+                    }
+                },
+                value: { try? editor.stringValue(of: timed($0), maxUTF16: ActExecutor.readBackMax) ?? nil }),
+            launcher: AppLauncher(
+                trusted: { id in
+                    switch Budget.run(ms: ActExecutor.trustBudgetMs, { LaunchTrust.trustedURL(bundleID: id) })
+                    {
+                    case .none: .timedOut
+                    case .some(.none): .untrusted
+                    case .some(.some(let url)): .trusted(url)
+                    }
+                }, isRunning: { LaunchTrust.isRunning($0) },
+                open: { LaunchTrust.open($0) }))
+        let armTag = ArmTag()
+        let sleepGap = SleepGap()
+        let checks = ActChecks(
+            latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
+            world: world)
+        return ActPath(
+            queue: parts.service.queue, checks: checks,
+            executor: ActExecutor(
+                checks: checks, ledger: parts.ledger, endLive: parts.endLive, sleepGap: sleepGap,
+                onSleep: parts.onSleep),
+            sleepGap: sleepGap, armTag: armTag, onSleep: parts.onSleep)
+    }
+}
+
+/// F049: a target's on-screen, layer-0 window bounds (window server facts only), sorted, for the settled
+/// read: the same list at the step's observation and right before the act means the window was at rest.
+public enum PreActBounds {
+    public static func of(_ windows: [WindowFacts]?) -> [Rect] {
+        (windows ?? []).filter { $0.onScreen && $0.layer == 0 }.map(\.bounds)
+            .sorted { ($0.x, $0.y, $0.w, $0.h) < ($1.x, $1.y, $1.w, $1.h) }
+    }
+}
+
+/// `RealWorkspace` behind `@unchecked Sendable`: it reads `NSRunningApplication` and the window list, both
+/// safe off the main thread (as `WorkspaceFacts` in ClientApp).
+final class SendableWorkspace: @unchecked Sendable {
+    let base: RealWorkspace
+
+    init(_ base: RealWorkspace) {
+        self.base = base
+    }
+}

@@ -3,6 +3,11 @@
 public struct ActTarget: Codable, Sendable, Equatable {
     public var ref: String
     public var fingerprint: String
+
+    public init(ref: String, fingerprint: String) {
+        self.ref = ref
+        self.fingerprint = fingerprint
+    }
 }
 
 /// Carries the gate ticket the client recomputes (plan § 4.3).
@@ -11,9 +16,15 @@ public struct ActBody: Codable, Sendable, Equatable {
     public var decisionId: String
     public var ticket: String
     public var live: Bool
+    /// F049: the `arm` this ticket belongs to (one Live period); the client compares it with its ArmTag.
+    public var armId: String
+    /// F049: mach uptime ns (the `ts_ns` domain); refused after it, or when more than the TTL ahead.
+    public var expiresNs: Int64
     public var app: AppTarget
     public var gen: Int64
     @Nullable public var target: ActTarget?
+    /// F049: the focused row's fingerprint the gate judged (keys/insert), or nil.
+    @Nullable public var focusFp: String?
     public var args: ActArgs
 }
 
@@ -25,6 +36,9 @@ public enum RefusalReason: String, Codable, Sendable {
     case secureField = "secure_field"
     case focusChanged = "focus_changed"
     case wrongApp = "wrong_app"
+    // F049 (protocol v1.3)
+    case expired, replayed, busy
+    case privateMode = "private_mode"
 }
 
 /// act_result.reason: a refusal reason (status refused) or a failure reason (status failed).
@@ -35,6 +49,8 @@ public enum ActReason: String, Codable, Sendable {
     case secureField = "secure_field"
     case focusChanged = "focus_changed"
     case wrongApp = "wrong_app"
+    case expired, replayed, busy
+    case privateMode = "private_mode"
     case noEffect = "no_effect"
     case axError = "ax_error"
 }
@@ -57,6 +73,8 @@ public struct BringForwardBody: Codable, Sendable, Equatable {
     public var actionId: String
     public var decisionId: String
     public var ticket: String
+    public var armId: String
+    public var expiresNs: Int64
     public var app: AppTarget
     public var waitMs: Int
 }
