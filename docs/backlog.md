@@ -114,3 +114,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · F050 · The row 12 settled read now compares against turn bounds, so moved-window steps pay the extra 50 ms more often · Count it in the batch B latency numbers.
 - 2026-12-18 · F064 · On an .unknown start an up is still posted, and stale entries aren't purged from its flags (accepted in the ADR) · Optionally drop non-matching entries from flags only.
 - 2026-12-18 · tests · make test takes ~363 s in a fresh copy (cold build plus slow plantedFlagBypassesAreCaught 66 s and CorpusTests 25 s) against a 2-min budget · Time main, then speed up those suites or revise the budget.
+- 2026-12-18 · F107 · G-K7 walks only hc.* modules; third-party code in the session closure that spawns with the inherited env isn't scanned · Runtime test patching subprocess/os.posix_spawn during a keyed e2e session, asserting no spawn besides hc-client.
