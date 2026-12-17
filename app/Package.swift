@@ -13,7 +13,8 @@ let package = Package(
         .testTarget(name: "HCProtocolCorpusTests", dependencies: ["HCProtocol"]),
         // F021 client transport (ADR 0004): Foundation/Darwin only.
         .target(name: "HCBridge", dependencies: ["HCProtocol"]),
-        .executableTarget(name: "hc-client", dependencies: ["HCBridge"]),
+        // F029: hc-client's entry is HCClient (observe handler: Reach, then the walk, then the observation).
+        .executableTarget(name: "hc-client", dependencies: ["HCClient"]),
         // Depends on hc-client so the binary is built for the subprocess test.
         .testTarget(name: "HCBridgeTests", dependencies: ["HCBridge", "HCProtocol", "hc-client"]),
         // F022 accessibility walk. Tests use FakeAXBackend only; RealAXBackend is compiled, never called.
@@ -40,5 +41,9 @@ let package = Package(
         .target(name: "HCStop", dependencies: ["HCProtocol"]),
         .target(name: "HCStopTestSupport", dependencies: ["HCStop"]),
         .testTarget(name: "HCStopTests", dependencies: ["HCStop", "HCStopTestSupport", "HCProtocol"]),
+        // F029 client session logic. HCAccess and HCReach still never import each other; only HCClient joins them.
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol"]),
+        // One line: the HCReach guardrail checks every line that names a test-support target.
+        .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol", "HCAccessTestSupport", "HCReachTestSupport"]),
     ]
 )

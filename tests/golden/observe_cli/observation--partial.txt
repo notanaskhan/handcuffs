@@ -1,0 +1,5 @@
+<<<UNTRUSTED SCREEN DATA BEGIN 0123456789ab>>>
+app Notes · window "Shopping" · gen 41 · reach ok · ax partial · 1 shown (list rows: visible only) · truncated (walk stopped early)
+e1  button  "New Note"  [612,48 28x28]
+<<<UNTRUSTED SCREEN DATA END 0123456789ab>>>
+walk 167.9 ms (client) · observe 0.0 ms · transport 0.0 ms
