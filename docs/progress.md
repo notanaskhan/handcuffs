@@ -373,3 +373,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - a release-only client that the brain starts once after an abnormal client exit (`HC_RELEASE_ONLY=1`; from F033);
   - a plan §3/§5.3 note that client heartbeats use a continuous clock, so Mac sleep ends the session (the safe side; from the F033 review).
 - **Planner proposal (from the F108 review):** when F109/F123 wire disk profiles into runs, show the profile's labels. Require explicit user confirmation before a file-sourced profile with Sends or Spends on is used.
+- **Planner note (from the F074 contract):** F075 adds the image to the wire. It is a minor protocol bump:
+  - `observe.want_image` and `observation.image`, sent only when the peer's minor version and the `"image"` capability allow;
+  - schema copies, models, fixtures and the CHANGELOG kept in sync.
+  
+  The "never capture these apps" list beyond the single Private-mode app needs its own feature if wanted. F077 maps PrivateLatch to HCCapture's CapturePrivacy and adds the overlay pid.
