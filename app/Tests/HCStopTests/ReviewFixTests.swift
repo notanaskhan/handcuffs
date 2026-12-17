@@ -144,7 +144,7 @@ extension HCStopTests {
         rig.timer.fire()
         rig.timer.fire()
         #expect(rig.waitForLoss())
-        #expect(!rig.waitForLoss())
+        #expect(!rig.waitForLoss(within: 0.3))
         #expect(rig.losses.values.count == 1)
     }
 }

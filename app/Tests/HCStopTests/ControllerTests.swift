@@ -49,7 +49,7 @@ extension HCStopTests {
         let enable = try #require(calls.lastIndex(of: .enable(handle)))
         #expect(calls[(enable + 1)...].contains(.isEnabled(handle)))
         #expect(rig.tap.isEnabled(handle))
-        #expect(!rig.waitForLoss())
+        #expect(!rig.waitForLoss(within: 0.3))
     }
 
     @Test func tapDisabledByUserInputIsReEnabled() throws {
@@ -83,7 +83,7 @@ extension HCStopTests {
         #expect(rig.waitForLoss())
         rig.tap.disable(.userInput)
         rig.timer.fire()
-        #expect(!rig.waitForLoss())
+        #expect(!rig.waitForLoss(within: 0.3))
         #expect(rig.losses.values.count == 1)
     }
 
@@ -129,7 +129,7 @@ extension HCStopTests {
         #expect(rig.timer.cancelled)
         rig.escs(at: [0, 0.1])
         #expect(!rig.controller.latch.isStopped)
-        #expect(!rig.waitForLoss())
+        #expect(!rig.waitForLoss(within: 0.3))
     }
 
     @Test func shutdownKeepsTheLatch() throws {

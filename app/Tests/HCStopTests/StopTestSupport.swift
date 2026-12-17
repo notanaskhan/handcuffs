@@ -5,7 +5,9 @@ import Testing
 
 /// Every F031 test lives in this suite (extended across files), so `swift test --filter HCStopTests`
 /// runs them all. Fakes only: no event tap, no TCC, no posted input.
-@Suite struct HCStopTests {}
+/// Serialized: the tests block on semaphores, and running them in parallel would tie up the shared
+/// cooperative thread pool and starve other suites' async tests (seen as HCBridge timeouts).
+@Suite(.serialized) struct HCStopTests {}
 
 /// Paths found from this file, so tests need no bundle or working directory.
 enum StopPaths {
@@ -99,8 +101,9 @@ struct Rig {
         return stops.values.count
     }
 
-    func waitForLoss() -> Bool {
-        let got = lostSignal.wait(timeout: .now() + 2) == .success
+    /// Positive checks use the long default; checks that expect no loss pass a short `within`.
+    func waitForLoss(within seconds: Double = 2) -> Bool {
+        let got = lostSignal.wait(timeout: .now() + seconds) == .success
         _ = lostSignal.wait(timeout: .now() + 0.05)
         return got
     }
