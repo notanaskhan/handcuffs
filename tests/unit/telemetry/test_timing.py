@@ -46,12 +46,12 @@ def test_spans_are_json_lines_with_required_fields_before_close(tmp_path: Path) 
 
 def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     log, _, path = make(tmp_path)
-    assert len(SPANS) == 14  # F046 added "decision"
+    assert len(SPANS) == 15  # F046 added "decision", F098 added "prompt"
     for name in sorted(SPANS):
         log.span(agent=AGENT, span=name, ms=1)
     with pytest.raises(ValueError):
         log.span(agent=AGENT, span="screen_text", ms=1)
-    assert len(lines(path)) == 14
+    assert len(lines(path)) == len(SPANS)
 
 
 @pytest.mark.parametrize("field", ["text", "prompt", "key", "screen"])

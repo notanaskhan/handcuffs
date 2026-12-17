@@ -23,4 +23,7 @@ class SpanRecorder(Protocol):
         provider: str | None = None,
         app: str | None = None,
         outcome: str | None = None,
+        prompt_chars: int | None = None,
+        est_tokens: int | None = None,
+        trimmed_rows: int | None = None,
     ) -> None: ...

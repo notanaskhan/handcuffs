@@ -3,6 +3,7 @@
 Everything that could make a span write fail is validated before streaming, so the `finally` that records
 the inference span never masks the real error or a cancellation. Errors leave with a scrubbed message and
 no chained exception (spec S-11). Cancellation and interpreter exits pass through untouched.
+Given `prompt_counts` (F098), the turn's `prompt` span (sizes only, never text) is written first.
 
 Callers wrap the result in `contextlib.aclosing(stream_turn(...))` so an abandoned turn closes the
 provider at once. Adapters must not swallow CancelledError; if one does, a late chunk still times out.
@@ -25,6 +26,7 @@ from hc.providers.base import (
     valid_chunk,
 )
 from hc.providers.scrub import scrub
+from hc.telemetry.timing import PromptCounts
 
 _PASS_THROUGH = (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit)
 CLOSE_TIMEOUT_S = 0.1
@@ -38,12 +40,15 @@ async def stream_turn(
     clock: Clock,
     first_chunk_timeout_s: float,
     idle_timeout_s: float,
+    prompt_counts: PromptCounts | None = None,
 ) -> AsyncGenerator[Chunk]:
     check_provider(provider)
     if not isinstance(request, ProviderRequest):
         raise TypeError("stream_turn needs a ProviderRequest")
     check_timeout(first_chunk_timeout_s, "first_chunk_timeout_s")
     check_timeout(idle_timeout_s, "idle_timeout_s")
+    if prompt_counts is not None and type(prompt_counts) is not PromptCounts:  # no subclasses
+        raise TypeError("prompt_counts must be PromptCounts (counts only, F098)")
 
     def span(name: str, outcome: str | None = None) -> None:
         ms = (clock.monotonic_ns() - start) / 1e6
@@ -58,6 +63,11 @@ async def stream_turn(
             outcome=outcome,
         )
 
+    if prompt_counts is not None:  # counts only, validated by PromptCounts; written before the model is asked
+        timing.span(agent=request.agent, turn=request.turn, span="prompt", ms=prompt_counts.ms,
+                    model=request.model, provider=provider.name, app=request.app.bundle_id,
+                    prompt_chars=prompt_counts.chars, est_tokens=prompt_counts.est_tokens,
+                    trimmed_rows=prompt_counts.trimmed_rows)  # fmt: skip
     start = clock.monotonic_ns()
     outcome = "error"
     error: BaseException | None = None
