@@ -53,10 +53,12 @@ import Testing
         let rig = Rig()
         rig.ready()
         rig.launcher.channel.state(.ready, seq: 2, mode: .live)
+        rig.group.obeys = []  // TERM and KILL change nothing: the leader's exit never fires
         rig.group.alive[rig.launcher.lastPid] = false  // EPERM, but the exit source never fired (M44)
-        rig.scheduler.advance(1.0)
+        rig.scheduler.advance(5.0)  // past TERM (2.0) and KILL (2.5): each probes first
+        #expect(rig.log.all.contains("signal TERM 501") && rig.log.all.contains("signal KILL 501"))
         #expect(rig.mode == .live)
-        #expect(rig.launcher.specs.count == 1)
+        #expect(rig.launcher.specs.count == 1 && rig.group.reaped.isEmpty)
     }
 
     @Test func epermAfterTheLeaderExitIsGoneWithNoSignal() {
