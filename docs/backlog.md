@@ -88,3 +88,5 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F179 · An act waits behind an in-flight observe (service.queue.sync from the bridge callback; no deadlock) · Measure in batch B; consider a separate pre-act queue.
 - 2026-12-17 · F179 · The entitlement read (SecStaticCodeCreateWithPath) runs on every observe · Measure in batch B; cache per (pid, launchDate).
 - 2026-12-17 · F179 · session.py is at exactly 400 lines · Split before the next feature touches it.
+- 2026-12-17 · F165 · The Chrome preflight only recognises processes started by absolute exe path · Note it in ADR 0034.
+- 2026-12-17 · process · Several builds landed tests and code in one commit, so tests-first can't be checked from history · Builders commit red tests separately (remind in every brief).
