@@ -18,14 +18,22 @@
   pending until the timeout cancels it (fails closed).
 The timeout is not here: ConfirmQueue enforces it around every Prompter.
 
-Heads-up (F044, `countdown`): same terminal checks and first flush, then the card, then `shown()`, then the
-dwell. The terminal stays in canonical mode (no mode switching), so an answer counts only once Enter is
-pressed. At the end of the dwell, a complete line already waiting (FIONREAD > 0) means a line was entered
-before the card could be read: NoAnswer.EARLY, which cancels. Then pending input is flushed, which drops a
-partial line typed during the dwell; if it is finished with Enter later, the Enter arrives as an empty line,
-which cancels. Documented residual: input typed during the dwell and never ended with Enter is lost, the
-same "no Enter, no answer" limit as the whole countdown (the card says Enter is needed). `visible()` re-checks
-the open terminal (still a tty, same device as stdin, foreground) for the queue at expiry.
+Heads-up (F044, `countdown`): silence goes ahead, so every check fails toward "not shown" / cancel.
+- The terminal must be in canonical mode with ICRNL (tcgetattr), so Return always ends a line; otherwise
+  UNAVAILABLE. We never change the mode.
+- Same terminal checks and first flush, then the card. `shown()` is called only once the card has left the
+  output queue (TIOCOUTQ == 0, polled every DRAIN_POLL_S): output paused by XOFF (Ctrl-S) keeps it from
+  being shown, and the queue cancels at its show limit.
+- Then the dwell. At its end, a complete line already waiting (FIONREAD > 0) means a line was entered before
+  the card could be read: NoAnswer.EARLY, which cancels. Then pending input is flushed (dropping a partial
+  line typed during the dwell; its later Enter arrives as an empty line, which cancels), and FIONREAD is
+  checked again: anything that arrived around the flush is EARLY too.
+- The answer is the first chunk the terminal hands over, as is: only exactly `y\n` / `Y\n` goes ahead, so
+  `n` handed over by Ctrl-D (no newline) cancels.
+- Documented residual: input typed during the dwell and never ended with Enter is lost, the same "no Enter,
+  no answer" limit as the whole countdown (the card says Enter is needed).
+- `visible()` re-checks at expiry: still a tty, stdin's device, foreground, canonical + ICRNL, and nothing
+  waiting in the output queue.
 """
 
 import asyncio
@@ -41,6 +49,7 @@ from hc.session.confirm_types import Answer, AsyncClock, LoopClock, NoAnswer
 
 READ_LIMIT: Final = 4096
 DWELL_S: Final = 0.4
+DRAIN_POLL_S: Final = 0.01  # real time: how often a heads-up checks that its card left the output queue
 TTY_FLAGS: Final = os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY
 
 
@@ -91,6 +100,9 @@ class TerminalPrompter:
         fd = self._open()
         if fd is None:
             return NoAnswer.UNAVAILABLE
+        if not _line_mode(fd):
+            os.close(fd)
+            return NoAnswer.UNAVAILABLE
         self._active = fd
         try:
             return await self._countdown(fd, show, shown)
@@ -101,7 +113,7 @@ class TerminalPrompter:
     def visible(self) -> bool:
         """The heads-up card's terminal is still open, a tty, stdin's device and in the foreground."""
         fd = self._active
-        return fd is not None and self._usable(fd)
+        return fd is not None and self._usable(fd) and _line_mode(fd) and _drained(fd)
 
     def notice(self, line: str) -> None:
         """Best effort: written only if the terminal is usable now and takes it without waiting."""
@@ -144,16 +156,19 @@ class TerminalPrompter:
         except termios.error:
             return NoAnswer.UNAVAILABLE
         await self._write(fd, show(_columns(fd)).encode("utf-8"))
+        while not _drained(fd):  # paused output (XOFF) never counts as shown; the queue's show limit cancels
+            await asyncio.sleep(DRAIN_POLL_S)
         shown()
         await self._clock.sleep(DWELL_S)
         try:
             early = _pending(fd) > 0  # a complete line entered during the dwell
-            termios.tcflush(fd, termios.TCIFLUSH)  # drops a partial line typed during the dwell
+            _flush_input(fd)  # drops a partial line typed during the dwell
+            early = early or _pending(fd) > 0  # anything that arrived around the flush
         except OSError, termios.error:
             return NoAnswer.UNAVAILABLE
         if early:
             return NoAnswer.EARLY
-        return await self._read_line(fd)
+        return await self._read_line(fd, first_chunk=True)
 
     async def _ask(self, fd: int, show: Callable[[int], str]) -> Answer:
         try:
@@ -169,7 +184,9 @@ class TerminalPrompter:
         return await self._read_line(fd)
 
     @staticmethod
-    async def _read_line(fd: int) -> Answer:
+    async def _read_line(fd: int, *, first_chunk: bool = False) -> Answer:
+        """One answer line. With `first_chunk` (heads-up), the first bytes handed over are the answer as is,
+        newline or not."""
         loop = asyncio.get_running_loop()
         answer: asyncio.Future[Answer] = loop.create_future()
         buffer = bytearray()
@@ -185,6 +202,9 @@ class TerminalPrompter:
                 chunk = b""  # EIO once the terminal is gone: same as end of input
             if not chunk:
                 answer.set_result(NoAnswer.EOF)
+                return
+            if first_chunk:
+                answer.set_result(bytes(chunk))
                 return
             buffer.extend(chunk)
             end = buffer.find(b"\n")
@@ -216,6 +236,27 @@ class TerminalPrompter:
                 await room
             finally:
                 loop.remove_writer(fd)
+
+
+def _line_mode(fd: int) -> bool:
+    """Canonical input with CR mapped to NL: Return always ends a line (False on any error)."""
+    try:
+        attrs = termios.tcgetattr(fd)
+    except termios.error, OSError:
+        return False
+    return bool(attrs[3] & termios.ICANON) and bool(attrs[0] & termios.ICRNL)
+
+
+def _drained(fd: int) -> bool:
+    """Nothing of ours is waiting in the terminal's output queue (False on any error)."""
+    try:
+        return int(struct.unpack("i", fcntl.ioctl(fd, termios.TIOCOUTQ, b"\0\0\0\0"))[0]) == 0
+    except OSError:
+        return False
+
+
+def _flush_input(fd: int) -> None:
+    termios.tcflush(fd, termios.TCIFLUSH)
 
 
 def _pending(fd: int) -> int:

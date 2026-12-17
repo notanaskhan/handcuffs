@@ -81,7 +81,8 @@ async def heads_up(
             slot.timer = timer
             tasks.append(timer)
             await asyncio.wait({ask, timer}, return_when=asyncio.FIRST_COMPLETED)
-            if timer.done() and not ask.done() and not slot.future.done():
+            ran_out = timer.done() and not timer.cancelled()  # a cancelled countdown never goes ahead
+            if ran_out and not ask.done() and not slot.future.done():
                 expiry = _expired(request, shown.at, prompter, clock)  # the card is still up: check it now
     finally:
         shown.live = False

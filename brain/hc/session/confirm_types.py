@@ -192,17 +192,18 @@ def judge(request: ConfirmRequest, answer: object) -> ConfirmResult:
 def judge_heads_up(request: ConfirmRequest, answer: object) -> ConfirmResult:
     """Heads-up answers (F044): only a line that is exactly `y` or `Y` goes ahead now; anything else cancels.
 
-    Enter alone and `n`/`N` are the Cancel answer (declined); any other line, a line entered during the
-    dwell, end of input or an over-long line is other input; no terminal is `other`.
+    The answer is the raw bytes the terminal handed over: only exactly `y\n` / `Y\n` goes ahead, so bytes
+    with no newline (a chunk handed over by Ctrl-D, or raw mode) cancel. Enter alone and `n`/`N` are the
+    Cancel answer (declined); any other bytes, a line entered during the dwell, end of input or an over-long
+    line is other input; no terminal is `other`.
     """
     if type(answer) is NoAnswer:
         reason = CancelReason.OTHER if answer is NoAnswer.UNAVAILABLE else CancelReason.OTHER_INPUT
         return Cancelled(reason)
     if type(answer) is not bytes:
         return Cancelled(CancelReason.OTHER)
-    line = answer[:-1] if answer.endswith(b"\n") else answer
-    if line in (b"y", b"Y"):
+    if answer in (b"y\n", b"Y\n"):
         return HeadsUpApproved(request.action_id, request.decision_id, Proceed.NOW)
-    if line in (b"", b"n", b"N"):
+    if answer in (b"\n", b"n\n", b"N\n"):
         return Cancelled(CancelReason.DECLINED)
     return Cancelled(CancelReason.OTHER_INPUT)

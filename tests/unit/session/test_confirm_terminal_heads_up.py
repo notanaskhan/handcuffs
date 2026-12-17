@@ -51,9 +51,13 @@ def start(p: Pty, prompter: TerminalPrompter | None = None) -> asyncio.Task[Conf
 
 async def on_screen(p: Pty) -> None:
     """The card is written, shown() was called: the dwell and the countdown are both running."""
-    await wait_until(lambda: p.text().count(HEADS_UP_PROMPT) == 1)
-    await settle()  # the queue saw shown(): the show limit is gone and the countdown runs
-    await wait_until(lambda: p.clock.sleepers == 2)
+    start_at = p.clock.now
+
+    def running() -> bool:  # exactly the dwell and the countdown: shown() was called and the queue saw it
+        deadlines = sorted(round(d - start_at, 6) for d, _ in p.clock._sleepers)
+        return deadlines == [DWELL_S, COUNTDOWN_S]
+
+    await wait_until(lambda: p.text().count(HEADS_UP_PROMPT) == 1 and running())
 
 
 async def past_dwell(p: Pty) -> None:
