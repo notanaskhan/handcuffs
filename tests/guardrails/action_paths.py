@@ -31,6 +31,7 @@ VALIDATE_SITES: dict[tuple[str, str], str] = {
 }
 RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
 CONFIRM = "brain/hc/session/confirm.py"
+LIVE_CONFIRM = "brain/hc/session/live_confirm.py"  # F183: the armed-Live card in hc run
 FIX = "Fix: register it in tests/guardrails/action_paths.py (docs/sprints/F048.md)"
 
 
@@ -53,9 +54,9 @@ PATHS = (
     ActionPath("planner", "F030", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{RUN_ONCE}:_turn"}), "", "planner"),
     ActionPath("confirm_yes", "F043", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
-               frozenset(), "F068/F036", "confirm_yes"),
+               frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_yes"),  # F183: hc run --live
     ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
-               frozenset(), "F068/F036", "confirm_now"),
+               frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -75,6 +76,7 @@ DEFINERS: dict[str, frozenset[str]] = {
     "brain/hc/safety/tickets.py": frozenset({"ConfirmedDecision"}),
     "brain/hc/safety/ticket_registry.py": frozenset({"ConfirmedDecision"}),
     CONFIRM: frozenset({"ConfirmedDecision"}),
+    LIVE_CONFIRM: frozenset({"ConfirmedDecision"}),  # F183: type checks of the queue's own result
     "brain/hc/core/action.py": frozenset({"Action"}),
 }
 
@@ -104,6 +106,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
         "_one_string",
         "parse",
     ): "the line grammar's own parser closure, not the codec",
+    ("brain/hc/session/act_send.py", "<module>", "Message"): "F049: ActSender's `Send` type alias; it sends "
+    "only the dispatcher's own `ready` act (from the outbox, which BrainServer.send checks)",
     ("bench/launchbench/rows_stop.py", "stop_message", "parse"): "codec.parse: F139 builds the protocol "
     "fixture's client `stop` message for the stop row; it parses a stop, never makes an act",
 }
@@ -114,7 +118,8 @@ WRITERS = frozenset({(SERVER, "BrainServer.send"), (SERVER, "BrainServer._reply"
 WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/cli/link.py", "emit", "cfg.stdout.write"): "the CLI's own stdout",
     ("brain/hc/cli/link.py", "emit", "cfg.stderr.write"): "the CLI's own stderr",
-    ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout",
+    ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout (through the "
+    "run's OutputHold, F183)",
     ("brain/hc/cli/__init__.py", "_write_crash", "sys.stderr.write"): "a scrubbed crash line to stderr",
     ("brain/hc/cli/spawn.py", "start_client", "os.write"): "the one-time session token to the child's pipe",
     ("brain/hc/cli/app_io.py", "AppIO._flush", "os.write"): "F101: an app-channel `state`/`ended` line "
@@ -158,6 +163,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "model-info GET/POST to the job's own provider host (no redirects); never the client socket",
     ("brain/hc/providers/stt_openai.py", "OpenAISttProvider._send", "client.send"): "F095: the pool-issued "
     "httpx client's transcription POST to the [stt] route's own host (no redirects); never the client socket",
+    ("brain/hc/cli/link.py", "Link._on_session", "self.cfg.stderr.write"): "F049 W1: the fixed refusal "
+    "line for a test-build client, to the CLI's stderr",
     ("brain/hc/cli/live_phrase.py", "ask", "io.stderr.write"): "F036: the --live phrase prompt to the "
     "terminal's stderr",
     ("brain/hc/cli/link.py", "Link._cleanup", "self.arming.drain"): "F036: ArmExchange.drain awaits its own "
@@ -249,6 +256,12 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
     ("brain/hc/session/live_arm.py", "_span"): "F036: the `arm` telemetry span field (agt_session)",
+    ("brain/hc/session/act_send.py", "ActSender._spans"): "F049: the `dispatch`/`app_response` telemetry "
+    "span fields (the sent act's own agent); a span never acts",
+    (LIVE_CONFIRM, "LiveConfirm.resolve"): "F183: the card request names the decided action's own agent "
+    "(ConfirmRequest checks it equals the action's); the card never acts",
+    (LIVE_CONFIRM, "LiveConfirm._span"): "F183: the `confirm` telemetry span field (the carded action's own "
+    "agent); a span never acts",
     ("brain/hc/session/refocus.py", "WaitBarrier.recheck"): "F179: the `recheck` telemetry span field (the "
     "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",

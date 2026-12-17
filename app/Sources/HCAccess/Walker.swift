@@ -141,6 +141,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
                 windowTitle: windowTitle)
             rowIndex = result.rows.count
             result.rows.append(row)
+            result.nodes.append(node)
             ownFrame = .some(frame)
             if let offered = offeredText(row) { context.precedingText = offered }
         }

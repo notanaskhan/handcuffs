@@ -23,6 +23,7 @@ from hc.session.confirm import (
     HeadsUpApproved,
 )
 from hc.session.confirm_render import HEADER, HEADS_UP_HEADER
+from unit.safety.binding import BIND
 from unit.safety.rule_ids import MUST_RULE_IDS
 from unit.safety.ticket_support import AGENT, NOTES, TURN, Fixed, act, claims_for, live_ctx, reference_verify
 from unit.safety.ticket_support import decided as shown_action
@@ -135,11 +136,11 @@ def test_expiry_gives_a_ticket_once() -> None:
     d = asyncio.run(Gate([Fixed(Outcome.CONFIRM_HEADS_UP, REVERSIBLE)]).decide(a, live_ctx(claims)))
     result = asyncio.run(run_confirm(d, claims, [HANG], COUNTDOWN_S))
     assert type(result) is ConfirmedDecision
-    ticket = keys.issuer().issue(result, a)
+    ticket = keys.issuer().issue(result, a, binding=BIND)
     assert reference_verify(key, {"type": "act", "agent": ticket.agent,
                                   "body": {**ticket.body(), "ticket": ticket.ticket}})  # fmt: skip
     with pytest.raises(TicketError):
-        keys.issuer().issue(result, a)
+        keys.issuer().issue(result, a, binding=BIND)
 
 
 def test_claim_moved_during_the_countdown_gives_no_ticket() -> None:
@@ -180,7 +181,7 @@ def test_stop_between_expiry_and_ticket_gives_no_ticket() -> None:
     result = asyncio.run(go())
     assert type(result) is ConfirmedDecision
     with pytest.raises(TicketError):
-        keys.issuer().issue(result, a)
+        keys.issuer().issue(result, a, binding=BIND)
 
 
 # --- never used for confirm_must (feature test step 4, through confirm()) ----------------------------------

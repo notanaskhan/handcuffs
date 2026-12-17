@@ -39,10 +39,17 @@ async def test_n_declines_and_tells_the_planner_only_a_fixed_string() -> None:
     assert result.planner_feedback() == "user declined"
 
 
-@pytest.mark.parametrize("line", [b"y\n", b"Y\n", b"y", b"Y"])
+@pytest.mark.parametrize("line", [b"y\n", b"Y\n"])
 async def test_only_exact_y_approves(line: bytes) -> None:
     result, _ = await asyncio.wait_for(ask_once(line), 2)
     assert isinstance(result, Approved)
+
+
+@pytest.mark.parametrize("line", [b"y", b"Y"])
+async def test_y_without_newline_is_other_input(line: bytes) -> None:
+    """F183 (F138 security review (a)): moved from the approve set; only the exact line `y⏎`/`Y⏎` approves."""
+    result, _ = await asyncio.wait_for(ask_once(line), 2)
+    assert result == Cancelled(CancelReason.OTHER_INPUT)
 
 
 @pytest.mark.parametrize(

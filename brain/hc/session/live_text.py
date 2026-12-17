@@ -47,9 +47,9 @@ def prompt(agent: str, app: str) -> str:
 
 
 def header(agent: str, app: str, private: bool = False) -> str:
-    """The Live run header (only after the client confirmed `armed`). Honest: F049 sends the first act."""
+    """The Live run header (only after the client confirmed `armed`, F036). F049: acts are sent."""
     only = f"Private: only {safe_text(app, 40)} · " if private else ""
-    return (f"hc run · Live (armed): this build still posts nothing, acts wait for F049 · Esc twice stops · "
+    return (f"hc run · Live (armed): posts real input to {safe_text(app, 40)} · Esc twice stops · "
             f"{only}{who(agent, app)}")  # fmt: skip
 
 

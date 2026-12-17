@@ -5,8 +5,9 @@ A driver runs one F030 turn (`unit.session.run_support.turn`):
 - the session's real Gate and shown-view resolver decide, under a real TicketKeys session key;
 - confirm-class decisions go through the real ConfirmQueue, with a ScriptedPrompter and a FakeAsyncClock.
 
-`drive_confirm` is the stand-in for the F068/F036 wiring, as in tests/redteam/support.py. Only a
-ConfirmedDecision returned by `queue.confirm` reaches `Session.submit_confirmed`.
+`drive_confirm` is the stand-in for the F068/F036 wiring, as in tests/redteam/support.py. A `wired` case
+(F183) runs the production wiring instead: `run_once` hands the `held` result to `LiveConfirm.resolve`.
+Either way, only a ConfirmedDecision returned by `queue.confirm` reaches `Session.submit_confirmed`.
 
 Live is set on the session's pre-built GateContext. The session's own dispatcher is armed by replacing its
 `_armed` callable; that is the test stand-in for F036, and production Session stays `_never` (tested).
@@ -27,6 +28,7 @@ import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
 from hc.act.dispatcher import Dispatched
+from hc.cli.out_hold import OutputHold
 from hc.core.action import Action
 from hc.core.clock import FakeClock
 from hc.safety import ledger
@@ -35,6 +37,7 @@ from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketIssuer, TicketKeys
 from hc.safety.tiers import tier_for
 from hc.session.confirm import COUNTDOWN_S, ConfirmQueue, ConfirmRequest
+from hc.session.live_confirm import LiveConfirm
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
 from hc.wire.codec import Act, Envelope, dump, parse
@@ -81,12 +84,14 @@ class Case:
     answers: tuple[object, ...] = ()
     during: str | None = None  # while the prompt is up: "expire" (run out the countdown) or "stop"
     repeat: int = 1  # submit the same ConfirmedDecision this many times
+    wired: bool = False  # F183: the real hc run wiring (LiveConfirm in the turn) instead of drive_confirm
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
     "planner": (Case("allow, confirm, unknown ref, malformed", ("tap e8", "tap e5", "tap e99", "tap ("), 1,
                      answers=(NO,)),),
-    "confirm_yes": (Case("yes", ("tap e5",), 1, answers=(YES,)),),
+    "confirm_yes": (Case("yes", ("tap e5",), 1, answers=(YES,), wired=True),
+                    Case("yes, stand-in", ("tap e5",), 1, answers=(YES,))),
     "confirm_now": (Case("now", ("tap e10",), 1, answers=(YES,)),
                     Case("expiry", ("tap e10",), 1, answers=(HANG,), during="expire")),
 }  # fmt: skip
@@ -120,7 +125,16 @@ class Rig:
     queue: ConfirmQueue
     clock: FakeAsyncClock
 
+    def live_confirm(self) -> LiveConfirm | None:
+        """F183: the production card path for a wired case (the rig's queue, clock and session)."""
+        if not self.case.wired:
+            return None
+        return LiveConfirm(self.queue, self.session, armed=self.session._dispatcher.armed_now,
+                           out=OutputHold(_write), clock=self.clock)  # fmt: skip
+
     async def drive_confirm(self, action: Action, result: Dispatched) -> None:
+        if self.case.wired:  # the real wiring answers instead (run_once → LiveConfirm.resolve)
+            return
         d = result.decision
         if d is None or d.mode is not Mode.LIVE or d.outcome not in CONFIRMS:
             return
@@ -144,6 +158,10 @@ class Rig:
         if type(outcome) is ConfirmedDecision:
             for _ in range(self.case.repeat):
                 await self.session.submit_confirmed(outcome, action)
+
+
+def _write(stream: Any, line: str) -> None:
+    stream.write(line + "\n")
 
 
 def missing_drivers(paths: tuple[ActionPath, ...], drivers: dict[str, tuple[Case, ...]]) -> list[str]:
@@ -171,6 +189,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed
     )
     if armed:
         monkeypatch.setattr(session._dispatcher, "_armed", lambda: True)  # the F036 stand-in
+        monkeypatch.setattr(session._dispatcher, "_arm_id", lambda: "msg_testarm00001")  # F049
     clock = FakeAsyncClock()
     r = Rig(session, keys, log, case, ConfirmQueue(ScriptedPrompter(list(case.answers)), clock=clock), clock)
     _spy(monkeypatch, r)
@@ -226,7 +245,8 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
 
 
 async def play(r: Rig) -> Turn:
-    run = await turn(lines(*r.case.script), session=r.session, reply=observation(elements=ROWS))
+    run = await turn(lines(*r.case.script), session=r.session, reply=observation(elements=ROWS),
+                     confirm=r.live_confirm())  # fmt: skip
     r.log.client = list(run.link.sent)
     if r.log.errors:
         raise r.log.errors[0]

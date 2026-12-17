@@ -1,0 +1,248 @@
+import Foundation
+import HCAccess
+import HCInput
+import HCProtocol
+import HCReach
+import HCStop
+
+/// F049 (docs/sprints/F049.md § 2.1, Rev 2 V1/V9/V14): the client's last-line checks before any act, in a
+/// fixed order, first failure wins. Pure over `ActWorld`; runs on the act queue (never the stop tap's).
+///
+/// Order (rows of the contract): 1 stopped · 2 not armed · 3 ticket MAC · 3b `live` and, for launch,
+/// `args.bundle_id == app.bundle_id` · 4 arm id · 5 expiry (and not far in the future) · 6 replay (recorded
+/// only now) · 7 bring-forward in progress · 8 Private mode · 9 own app — launch stops here — · 10 the pid
+/// was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
+/// same launch, window-server stage evidence; the one stage rule) plus the settled read · 13 gen not from the
+/// future · 14 target unique by fingerprint · 15 secure
+/// · 16 focus (owner pid, judged fingerprint) · 17 keys: parse, system combo, layout.
+/// After every check that reads the OS (10–17) the latch and then `isLive` are read again ("R"): a stop or a
+/// disarm that landed meanwhile wins. Only `run` makes a `Passed`, and only executors take one (G3).
+public struct ActChecks: Sendable {
+    public static let ttlNs: Int64 = 2_000_000_000
+    public static let settleMs = 50
+
+    public enum Verdict: Sendable {
+        case refused(ActReason)
+        case failed(ActReason)
+        case passed(Passed)
+    }
+
+    /// What a passed act may act on. Built only here (fileprivate init).
+    public struct Passed: Sendable {
+        public let body: ActBody
+        public let agent: String
+        public let pid: Int32?
+        public let target: AXNode?
+        /// The focused element the ladder judged (keys, insert); nil when there was none.
+        public let focus: AXNode?
+        /// The resolved target's AX role (insert: only `ActChecks.textRoles`).
+        public let targetRole: String?
+        public let combo: KeyCombo?
+        public let keycode: UInt16?
+
+        fileprivate init(
+            body: ActBody, agent: String, pid: Int32?, target: AXNode?, focus: AXNode?, combo: KeyCombo?,
+            keycode: UInt16?, targetRole: String? = nil
+        ) {
+            self.targetRole = targetRole
+            self.body = body
+            self.agent = agent
+            self.pid = pid
+            self.target = target
+            self.focus = focus
+            self.combo = combo
+            self.keycode = keycode
+        }
+    }
+
+    public static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
+    static let targetedOps: Set<String> = ["press", "insert", "replace_range", "set", "pick"]
+
+    let latch: StopLatch
+    let arming: LiveArming
+    let armTag: ArmTag
+    let replay: ReplayWindow
+    let steps: StepRecords
+    let world: ActWorld
+
+    public init(
+        latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, steps: StepRecords,
+        world: ActWorld
+    ) {
+        self.latch = latch
+        self.arming = arming
+        self.armTag = armTag
+        self.replay = replay
+        self.steps = steps
+        self.world = world
+    }
+
+    /// The latch, then Live: the re-read after every OS-reading check and before every effect.
+    public func held() -> ActReason? {
+        if latch.isStopped { return .stopped }
+        if !arming.isLive { return .notArmed }
+        return nil
+    }
+
+    public func run(_ message: HCMessage, _ body: ActBody) -> Verdict {
+        if latch.checkAct() != nil { return .refused(.stopped) }
+        if !arming.isLive { return .refused(.notArmed) }
+        if world.verify(message) != nil { return .refused(.badTicket) }
+        let op = body.args.op.rawValue
+        if !body.live { return .refused(.badTicket) }
+        if case .launch(let bundleID) = body.args, !Self.same(bundleID, body.app.bundleId) {
+            return .refused(.badTicket)
+        }
+        if !armTag.matches(body.armId) { return .refused(.badTicket) }
+        let now = world.nowNs()
+        if now > body.expiresNs || body.expiresNs - now > Self.ttlNs { return .refused(.expired) }
+        switch replay.record(body.actionId, expiresNs: body.expiresNs, now: now) {
+        case .fresh: break
+        case .replayed: return .refused(.replayed)
+        case .full: return .refused(.busy)
+        }
+        if world.bringForwardInProgress() { return .refused(.busy) }
+        if let refusal = privacy(body.app.bundleId) { return .refused(refusal) }
+        let rawPID = body.app.pid.flatMap { Int32(exactly: $0) }
+        if world.isOwn(rawPID, body.app.bundleId) { return .refused(.wrongApp) }
+        if let refusal = held() { return .refused(refusal) }
+        if op == "launch" {
+            return .passed(
+                Passed(
+                    body: body, agent: message.agent, pid: nil, target: nil, focus: nil, combo: nil,
+                    keycode: nil))
+        }
+        return local(message, body, pid: rawPID)
+    }
+
+    /// Rows 10–17: the checks that read the app and the screen.
+    private func local(_ message: HCMessage, _ body: ActBody, pid rawPID: Int32?) -> Verdict {
+        guard let pid = rawPID, let step = steps.entry(pid: pid) else { return .refused(.unreachable) }
+        guard let front = world.frontmostPID(), front == step.frontmostPID else {
+            return .refused(held() ?? .focusChanged)
+        }
+        if let refusal = held() { return .refused(refusal) }
+        if let refusal = settledReach(body.app, pid: pid, step: step) {
+            return .refused(refusal)
+        }
+        if body.gen > steps.highestGen { return .refused(.stale) }
+        let op = body.args.op.rawValue
+        let typing = op == "keys" || op == "insert"
+        let needsWalk = Self.targetedOps.contains(op) || typing
+        var rows: [ActWorld.WalkedRow] = []
+        if needsWalk {
+            guard let walked = world.walk(pid) else { return .refused(held() ?? .stale) }
+            rows = walked
+            if let refusal = held() { return .refused(refusal) }
+        }
+        var target: ActWorld.WalkedRow?
+        if Self.targetedOps.contains(op) {
+            guard let wanted = body.target?.fingerprint else { return .refused(.stale) }
+            let matches = rows.filter { Self.same($0.fingerprint, wanted) }
+            guard matches.count == 1 else { return .refused(.stale) }
+            target = matches[0]
+        }
+        if target?.secure == true || (typing && world.secureInputOn()) { return .refused(.secureField) }
+        if let refusal = held() { return .refused(refusal) }
+        var focus: AXNode?
+        var combo: KeyCombo?
+        if typing {
+            combo = op == "keys" ? keysCombo(body) : nil
+            switch judgeFocus(body, pid: pid, rows: rows, target: target, combo: combo) {
+            case .failure(let refusal): return .refused(held() ?? refusal.reason)
+            case .success(let node): focus = node
+            }
+            if let refusal = held() { return .refused(refusal) }
+        }
+        guard op == "keys" else {
+            return .passed(
+                Passed(
+                    body: body, agent: message.agent, pid: pid, target: target?.node, focus: focus,
+                    combo: nil, keycode: nil, targetRole: target?.role))
+        }
+        guard let combo else { return .failed(.unsupported) }
+        if SystemCombos.isSystem(combo) { return .refused(.wrongApp) }
+        guard case .success(let code) = KeyLayout.keycode(for: combo, source: world.layout) else {
+            return held().map { .refused($0) } ?? .failed(.unsupported)
+        }
+        if let refusal = held() { return .refused(refusal) }
+        return .passed(
+            Passed(
+                body: body, agent: message.agent, pid: pid, target: nil, focus: focus, combo: combo,
+                keycode: code))
+    }
+
+    private func keysCombo(_ body: ActBody) -> KeyCombo? {
+        guard case .keys(let combo) = body.args else { return nil }
+        return KeyCombo.parse(combo)
+    }
+
+    /// Row 12: F179's PreActReach, fresh. When the window moved since the step's observation, it runs again
+    /// `settleMs` later and the bounds must be unchanged (F179 note (c): animation frames never read
+    /// reachable). The latch and Live are read again after each read (F179 security note for F049).
+    private func settledReach(_ app: AppTarget, pid: Int32, step: StepRecords.Entry) -> ActReason? {
+        let first = world.preAct(app)
+        if let refusal = held() { return refusal }
+        guard first else { return .unreachable }
+        let bounds = world.bounds(pid)
+        if let refusal = held() { return refusal }
+        guard !bounds.isEmpty else { return .unreachable }
+        if bounds == step.bounds { return nil }
+        world.sleepMs(Self.settleMs)
+        if let refusal = held() { return refusal }
+        let second = world.preAct(app)
+        if let refusal = held() { return refusal }
+        let later = world.bounds(pid)
+        if let refusal = held() { return refusal }
+        return second && later == bounds ? nil : .unreachable
+    }
+
+    /// Row 16 (Rev 2 V9). The focused element must belong to the target pid. With a judged `focus_fp` it
+    /// must be the one walked row with that fingerprint. Without one, `keys` is allowed only for a cmd/ctrl
+    /// combo whose focused element is known not to be a text-entry role; `insert` always needs one, and its
+    /// focused element must be the target itself.
+    private func judgeFocus(
+        _ body: ActBody, pid: Int32, rows: [ActWorld.WalkedRow], target: ActWorld.WalkedRow?, combo: KeyCombo?
+    ) -> Result<AXNode?, FocusRefusal> {
+        let shortcut = combo.map { !$0.modifiers.isDisjoint(with: [.command, .control]) } ?? false
+        switch world.focus(pid) {
+        case .unreadable: return .failure(FocusRefusal(.focusChanged))
+        case .none:
+            if body.focusFp != nil || target != nil || !shortcut {
+                return .failure(FocusRefusal(.focusChanged))
+            }
+            return .success(nil)
+        case .element(let node, let owner):
+            guard owner == pid else { return .failure(FocusRefusal(.wrongApp)) }
+            let row = rows.first { $0.node == node }
+            if row?.secure == true { return .failure(FocusRefusal(.secureField)) }
+            if let wanted = body.focusFp {
+                guard let row, Self.same(row.fingerprint, wanted),
+                    rows.filter({ Self.same($0.fingerprint, wanted) }).count == 1
+                else { return .failure(FocusRefusal(.focusChanged)) }
+            } else {
+                guard target == nil, shortcut, let row, !Self.textRoles.contains(row.role) else {
+                    return .failure(FocusRefusal(.focusChanged))
+                }
+            }
+            if let target, target.node != node { return .failure(FocusRefusal(.focusChanged)) }
+            return .success(node)
+        }
+    }
+
+    struct FocusRefusal: Error {
+        let reason: ActReason
+        init(_ reason: ActReason) { self.reason = reason }
+    }
+
+    private func privacy(_ bundleID: String) -> ActReason? {
+        switch world.privacy() {
+        case .off: nil
+        case .invalid: .privateMode
+        case .app(let only): PrivateLatch.same(bundleID, only) ? nil : .privateMode
+        }
+    }
+
+    /// Byte-for-byte equality (never Unicode equivalence), as everywhere ids are compared.
+    static func same(_ lhs: String, _ rhs: String) -> Bool { Array(lhs.utf8) == Array(rhs.utf8) }
+}

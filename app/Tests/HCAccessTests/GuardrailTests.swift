@@ -29,6 +29,8 @@ extension HCAccessWalkTests {
                 case "Fingerprint.swift": ["import CryptoKit", "import Foundation"]
                 // F065: the one AX write (ADR 0017), and the classifier's wire capability type.
                 case "RealAXFlagBackend.swift": ["import ApplicationServices", "import Foundation"]
+                // F049: the act path's AX calls (one write: kAXSelectedText).
+                case "RealAXEditBackend.swift": ["import ApplicationServices", "import Foundation"]
                 case "ElectronShape.swift": ["import Foundation", "import HCProtocol"]
                 default: ["import Foundation"]
                 }

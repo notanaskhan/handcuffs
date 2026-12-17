@@ -12,6 +12,7 @@ from hc.core.refs import AppRef
 from hc.safety.gate import GateDecision, Outcome
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys, approve, confirmed
 from hc.session.confirm import Approved, ConfirmQueue, ConfirmRequest
+from unit.safety.binding import BIND
 from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, decided, live_ctx
 from unit.session.support import ScriptedPrompter
 
@@ -77,7 +78,7 @@ def test_decision_from_an_earlier_session_cannot_be_ticketed() -> None:
     keys.on_session(type("E", (), {"kind": "disconnected"})())
     keys.new_session()
     with pytest.raises(TicketError):
-        keys.issuer().issue(d, a)
+        keys.issuer().issue(d, a, binding=BIND)
 
 
 def test_confirmed_decision_from_an_earlier_session_cannot_be_ticketed() -> None:
@@ -87,7 +88,7 @@ def test_confirmed_decision_from_an_earlier_session_cannot_be_ticketed() -> None
     keys.drop()
     keys.new_session()
     with pytest.raises(TicketError):
-        keys.issuer().issue(result, a)
+        keys.issuer().issue(result, a, binding=BIND)
 
 
 def test_a_stop_after_approval_refuses_the_ticket() -> None:
@@ -98,7 +99,7 @@ def test_a_stop_after_approval_refuses_the_ticket() -> None:
     queue.cancel_all()
     queue.reset()  # even after the stop owner re-opens the queue, the old approval stays dead
     with pytest.raises(TicketError):
-        keys.issuer().issue(result, a)
+        keys.issuer().issue(result, a, binding=BIND)
 
 
 def test_request_must_match_the_decision_app_and_rules() -> None:
@@ -118,10 +119,12 @@ def test_forged_decision_does_not_burn_the_real_one() -> None:
     d = decide(a)
     other_app = AppRef(bundle_id="com.apple.Notes", pid=99, name="Notes")
     with pytest.raises(TicketError):
-        keys.issuer().issue(dataclasses.replace(d, app=other_app), a)
+        keys.issuer().issue(dataclasses.replace(d, app=other_app), a, binding=BIND)
     with pytest.raises(TicketError):
-        keys.issuer().issue(d, act(Verb.TAP, "e1"))  # a different action under the real decision
-    assert keys.issuer().issue(d, a).decision_id == d.decision_id
+        keys.issuer().issue(
+            d, act(Verb.TAP, "e1"), binding=BIND
+        )  # a different action under the real decision
+    assert keys.issuer().issue(d, a, binding=BIND).decision_id == d.decision_id
 
 
 def test_ticket_keys_cannot_be_copied_or_pickled() -> None:

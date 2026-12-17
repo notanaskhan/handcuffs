@@ -30,7 +30,12 @@ extension HCTicketTests {
         for file in try TicketRepo.swiftFiles(in: TicketRepo.sources) {
             let path = file.path.replacingOccurrences(of: TicketRepo.sources.path + "/", with: "")
             guard try Self.code(file).contains(call) else { continue }
-            let allowed = path.hasPrefix("HCTicket/") || path == "HCBridge/Bridge.swift"
+            // F049: HCBridge's `HCClient.ticketKey()` forwards the stored bridge's key to the act path's
+            // TicketVerifier (HCClient/ActWiring.swift builds the verifier with it as its key source).
+            let allowed =
+                path.hasPrefix("HCTicket/") || path == "HCBridge/Bridge.swift"
+                || path == "HCBridge/HCClient.swift"
+                || path == "HCClient/ActWiring.swift"
             #expect(allowed, "\(path) reads the ticket key")
         }
     }

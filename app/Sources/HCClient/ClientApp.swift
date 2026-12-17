@@ -44,7 +44,7 @@ public enum ClientApp {
                 identity: identity)
             let sink = RealEventSink()
             let latch = StopLatch()
-            let ledger = StopRelease.ledger(sink: sink, latch: latch, journal: journal)
+            let ledger = StopRelease.ledger(sink: sink, latch: latch, journal: journal, isLive: isLive)
             let sessionGuard = SessionGuard(
                 latch: latch, ledger: ledger, log: log,
                 tell: StopRelease.acknowledger(send: send, log: log),
@@ -102,11 +102,28 @@ public enum ClientApp {
             // F101 (ADR 0032): in a menu-bar app tree, the app's Stop reaches the gesture's path directly.
             appStopLine(environment: environment, monitor: monitor, sessionGuard: sessionGuard)
             let trust = RealAXFlagBackend()  // AXIsProcessTrusted(), never prompts (F065's one trust read)
+            // F049: the act path (ladder + executor) on the observe queue, fed by each observation's step facts.
+            let steps = StepRecords()
+            let frontmost = RealFrontmost()
+            service.steps = steps
+            let windows = SendableWorkspace(workspace)
+            service.stepFacts = (
+                frontmost: { frontmost.ax() }, bounds: { PreActBounds.of(windows.base.windows(pid: $0)) }
+            )
+            let acts = ActWiring.live(
+                ActWiring.Parts(
+                    latch: latch, arming: arming, ledger: ledger, workspace: workspace,
+                    privacy: privacyMirror,
+                    own: OwnApps.current(), steps: steps, service: service,
+                    bringForwardInProgress: { bringForward.inProgress },
+                    endLive: { sessionGuard.stop(.error) },
+                    onSleep: { sessionGuard.stop(.sleep) }))
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
                 trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },
-                reachable: { body in service.queue.sync { service.preAct(body.app) == .reachable } }, log: log
-            )
+                reachable: { body in service.queue.sync { service.preAct(body.app) == .reachable } },
+                log: log,
+                acts: acts)
             return SessionHandlers(
                 onMessage: sessionGuard.dispatch { message in
                     service.handle(message)
@@ -115,7 +132,10 @@ public enum ClientApp {
                 },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
-                tap: { monitor.state() }, capabilities: { monitor.capabilities() })
+                tap: {
+                    acts.heartbeat()  // F049 V4: the sleep gap, at every heartbeat
+                    return monitor.state()
+                }, capabilities: { monitor.capabilities() })
         })
     }
 

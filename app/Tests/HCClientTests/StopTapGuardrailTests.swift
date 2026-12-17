@@ -37,11 +37,12 @@ import Testing
     @Test func secureInputIsReadInOneFile() throws {
         let all = try Scan.tree()
         let only = ["HCClient/\(Self.realSecure).swift"]
-        // F180 (ADR 0036): the app's task bar shortcut (RegisterEventHotKey) is the one other Carbon user; it
-        // names no secure-input API (checked on the next line) and is pinned by TaskBarGuardrailTests G-T4.
+        // F049: the keyboard-layout source imports Carbon.HIToolbox for TIS/UCKeyTranslate; F180 (ADR 0036): the
+        // app's task bar shortcut (RegisterEventHotKey, pinned by TaskBarGuardrailTests G-T4). Neither reads
+        // Secure Event Input (checked on the next line).
         #expect(
             Scan.hits(#"import\s+Carbon"#, in: all).sorted()
-                == (only + ["HCMenuBar/HotkeyCarbon.swift"]).sorted())
+                == (only + ["HCInput/RealKeyLayoutSource.swift", "HCMenuBar/HotkeyCarbon.swift"]).sorted())
         #expect(Scan.hits("IsSecureEventInputEnabled", in: all) == only)
     }
 

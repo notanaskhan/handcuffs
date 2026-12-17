@@ -41,8 +41,9 @@ extension ActBody: RedactingDescription {
         Mirror(
             self,
             children: [
-                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "live": live, "app": app,
-                "gen": gen, "target": target as Any, "args": args,
+                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "live": live,
+                "armId": armId, "expiresNs": expiresNs, "app": app, "gen": gen, "target": target as Any,
+                "focusFp": focusFp as Any, "args": args,
             ], displayStyle: .struct)
     }
 }
@@ -52,8 +53,8 @@ extension BringForwardBody: RedactingDescription {
         Mirror(
             self,
             children: [
-                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "app": app,
-                "waitMs": waitMs,
+                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "armId": armId,
+                "expiresNs": expiresNs, "app": app, "waitMs": waitMs,
             ], displayStyle: .struct)
     }
 }

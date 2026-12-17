@@ -720,6 +720,39 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   guardrail (one `replace(self.ctx, ...)` whose only keyword is `ui_language`; planted tests for private_app,
   mode and a second store). (2) F036's pty e2e passed `RunConfig(language=...)`, the Mac-language seam F179
   removed (TypeError in the child, not host detection: the test already injects `host=`); the argument is gone.
+## 2026-12-17: F049 Slice 1 built (branch f049, on f179 ebb8332 + f036 fe975de; pending evaluator + security review)
+- **Contract:** docs/sprints/F049.md, Rev 3 approved. ADR 0033. Protocol v1.3 (lockstep minor 3): `act.arm_id`, `expires_ns` and `focus_fp`; `bring_forward.arm_id` and `expires_ns`; refusal reasons `expired`, `replayed`, `busy` and `private_mode`; `test_harness` capability; `hello_err test_client`.
+- **Brain:**
+  - Tickets bind the accepted arm id and a 2 s expiry. A bad binding never burns a decision.
+  - The server writes only an outbox act, once.
+  - `ActSender` checks stop and expiry synchronously before the write, prints `acting:` only after it, waits 4.5 s for `act_result` and prints one fixed result line. `ready:` is gone.
+  - Anything but `verified` ends the turn (exit 11).
+- **Client:**
+  - `ActChecks` is the ordered ladder. Stopped comes first, and the latch and Live state are re-read after every OS read.
+  - `ActExecutor` does keys through the ledger (layout-aware; system combos refused; focus re-checked before every down), insert at the selection (a single `kAXSelectedText` write plus read-back), and launch (trusted location plus basic signature check, background open, running state read from the kernel).
+  - Sleep ends Live.
+- **Not in this slice:**
+  - press, range insert, replace, web fields, scroll and pick answer `failed/unsupported`. Owners: F057–F060 and proposal P1.
+  - Bring-forward stays fail closed. Its replay and liveness checks move to F053.
+  - `tools/live_harness` and `hc-reach-check launch-trust` are for batch B, not built yet. Their guard rules are in place.
+  - Rebased onto F179 87f7458 and main: the ladder's row 12 is now F179's `PreActReach` (verified pid, same launch, window-server stage evidence), run once per act on the observe queue before any effect, again for the settled read; latch and Live are re-read after it and in the effect gate. `StepRecords` keeps only the frontmost pid, window bounds and highest gen.
+- **Proposals for the planner:** P1 scroll/pick executors; P2 a Live confirm card in `hc run` (the demo's "quit Chrome"); P3 keystroke typing for fields AX can't set (Chrome web inputs, Electron), with its own security review.
+- **Carried notes:** F032's mouse-in-Live check stays open: no button posting in v1. F064 keeps "record start time per ledger entry".
+- **Batch B:** see contract § 10 and Rev 3 item 10. FixtureApp only; Chrome and Music only for the read-only signature timing.
+- **Flake seen under load (load avg 60-155):** F036's `LiveArmingTests.isLiveFromInsideArmRefusalDoesNotBlock` (a 1 s wall-clock wait on a global-queue task) failed in 2 of 3 full `make test` runs and passed 3/3 alone. F049 doesn't touch that path. Proposal: give it a longer bound or run it in a serial pass (Swift has no timing pass yet). Also once: `tests/unit/lang/test_parser.py::test_long_line_parses_fast` (timing, serial pass), 94 ms vs an 8x ratio bound.
+## 2026-12-17: F183 built (branch f183, on f049 d0a09eb; pending evaluator + security review)
+- **Contract:** docs/sprints/F183.md, Rev 2 approved, with build notes. ADR 0035. Spec S-5 and plan § 4.4/§ 5.4 updated.
+- **What:** in armed Live `hc run`, a held confirm-class decision for an input verb gets the F043/F138 terminal card (`hc.session.live_confirm`).
+  - Heads-up decisions are shown as must-approve (no countdown in the CLI until F153).
+  - Only exactly `y⏎`/`Y⏎` approves (`judge` tightened).
+  - A Yes goes through F179's re-observe, then exactly one ticket via `submit_confirmed`, then F049's send.
+  - Every other ending sends nothing and ends the turn: `declined:` line and exit 11; stop exits 15; a lost client 6; SIGINT 130.
+  - Input (`Session.hold`) and run output (`hc.cli.out_hold.OutputHold`, no cap) are held while the card is up.
+  - The queue is built only after arming and is registered with the stop switch. `run_one(card=)` is passed by `hc run` only (guardrail).
+- **Bug found and fixed (F179 code):** `refocus.recheck` recorded a `recheck` span that wasn't an allowed span, with rule ids as outcomes. Every Live re-check after a wait raised with a real timing log, so any Yes ended in an internal error. F179's tests used a span fake. Now `recheck` is in `SPANS`, with outcomes ok/stale/error.
+- **Batch B (manual, FixtureApp only):** contract § 10 with Rev 2 R5 (step 6: piped stdin gives `LIVE_NEEDS_TTY` and Rehearsal). The demo's "quit Chrome" is the human's.
+- **Flake seen under `-n 4` load:** `tests/unit/core/test_claims.py::test_race_test_catches_a_non_atomic_registry` failed once and passed alone. It is untouched by F183.
+
 
 
 ## 2026-12-17: F180 menu-bar task input built (branch f180, on f101@dbbb1ac; pending evaluator + security review)

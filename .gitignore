@@ -11,3 +11,6 @@ bench/results/*.jsonl
 .claude/worktrees/
 bench/results/*.json
 bench/results/*.md
+
+# F049 Rev 3 W1: the live harness builds its own hc-client here, never in .build
+.build-harness/

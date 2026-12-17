@@ -9,6 +9,7 @@ from hc.core.action import Action
 from hc.safety.gate import Gate, GateContext, Outcome, StageResult
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys
 from hc.session.confirm import ConfirmQueue, ConfirmRequest
+from unit.safety.binding import BIND
 from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, live_ctx
 from unit.session.support import ScriptedPrompter
 
@@ -34,22 +35,22 @@ def test_an_object_built_without_confirmed_is_refused() -> None:
     for name in ("decision", "claims", "epoch", "still_valid"):
         object.__setattr__(forged, name, getattr(real, name))
     with pytest.raises(TicketError):
-        keys.issuer().issue(forged, a)
-    assert keys.issuer().issue(real, a)  # the forgery didn't use up the real one
+        keys.issuer().issue(forged, a, binding=BIND)
+    assert keys.issuer().issue(real, a, binding=BIND)  # the forgery didn't use up the real one
 
 
 def test_a_confirmed_decision_is_one_shot() -> None:
     keys, real, a = confirmed_pair()
-    keys.issuer().issue(real, a)
+    keys.issuer().issue(real, a, binding=BIND)
     with pytest.raises(TicketError):
-        keys.issuer().issue(real, a, kind="bring_forward", wait_ms=100)
+        keys.issuer().issue(real, a, kind="bring_forward", wait_ms=100, binding=BIND)
 
 
 def test_a_new_session_forgets_confirmed_decisions() -> None:
     keys, real, a = confirmed_pair()
     keys.new_session()
     with pytest.raises(TicketError):
-        keys.issuer().issue(real, a)
+        keys.issuer().issue(real, a, binding=BIND)
 
 
 class Reconnects:
@@ -70,7 +71,7 @@ def test_decision_is_stamped_with_the_epoch_from_the_start_of_decide() -> None:
     a = act()
     d = asyncio.run(Gate([Reconnects(keys)]).decide(a, live_ctx()))
     with pytest.raises(TicketError):  # decided under the old key: never ticketed under the new one
-        keys.issuer().issue(d, a)
+        keys.issuer().issue(d, a, binding=BIND)
 
 
 def test_tampering_with_still_valid_after_a_stop_does_not_revive_it() -> None:
@@ -87,7 +88,7 @@ def test_tampering_with_still_valid_after_a_stop_does_not_revive_it() -> None:
     queue.cancel_all()
     object.__setattr__(real, "still_valid", lambda: True)
     with pytest.raises(TicketError):
-        keys.issuer().issue(real, a)
+        keys.issuer().issue(real, a, binding=BIND)
 
 
 def test_tampering_with_claims_or_decision_is_ignored() -> None:
@@ -97,4 +98,4 @@ def test_tampering_with_claims_or_decision_is_ignored() -> None:
     fresh = claims_for()  # a registry where the agent still holds the app
     object.__setattr__(real, "claims", fresh)
     with pytest.raises(TicketError):
-        keys.issuer().issue(real, a)
+        keys.issuer().issue(real, a, binding=BIND)

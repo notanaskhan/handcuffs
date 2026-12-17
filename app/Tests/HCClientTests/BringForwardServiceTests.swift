@@ -45,7 +45,8 @@ func bringMessage(
     let json =
         "{\"agent\":\"\(agent)\",\"body\":{\"action_id\":\"\(action)\",\"app\":{\"bundle_id\":\"\(bundle)\","
         + "\"pid\":\(pidText)},\"decision_id\":\"dec_1\",\"ticket\":\"" + String(repeating: "ab", count: 32)
-        + "\",\"wait_ms\":\(wait)},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\",\"v\":1}"
+        + "\",\"arm_id\":\"msg_armarmarm0001\",\"expires_ns\":9000000000000000000"
+        + ",\"wait_ms\":\(wait)},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\",\"v\":1}"
     return try HCMessage.decode(line: Data(json.utf8))
 }
 

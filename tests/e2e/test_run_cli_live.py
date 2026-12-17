@@ -54,6 +54,12 @@ def client(answer: str | None = "armed", reason: str | None = None, *, caps: tup
                 await conn.send({"agent": "agt_session", "id": "msg_armresult0001", "ts_ns": 1, "v": 1,
                                  "type": "arm_result", "body": {"reply_to": message["id"], "status": answer,
                                                                 "reason": reason}})  # fmt: skip
+            elif message["type"] == "act":  # F049: the act is sent; this fake answers it verified
+                await conn.send({"agent": message["agent"], "id": "msg_actresult0001", "ts_ns": 1, "v": 1,
+                                 "type": "act_result",
+                                 "body": {"action_id": message["body"]["action_id"], "status": "verified",
+                                          "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
+                                          "verify_us": 300}})  # fmt: skip
             elif message["type"] == "observe":
                 await conn.send(observation_for(message, "observation"))
                 if lose_tap_after_observe:
@@ -177,18 +183,31 @@ async def test_ctrl_c_at_the_prompt_exits_130_and_spawns_nothing(
 
 
 @pytest.mark.asyncio
-async def test_correct_phrase_arms_header_live_zero_acts_disarm_quit_before_eof(
+async def test_correct_phrase_arms_header_live_sends_the_act_disarm_quit_before_eof(
     short_tmp: Path, tmp_path: Path, client_bin: Path
 ) -> None:
     result = await run(short_tmp, tmp_path, client_bin, client())
     assert (result.code, result.err) == (0, ""), result.err
     assert result.out.splitlines()[0] == live_text.header("cli", "Notes")
-    assert result.types == ["arm", "observe", "disarm"]  # arm after hello, before observe; zero acts
-    assert result.spawner.child.requests[-1]["body"] == {"reason": "quit"}
+    # F049: arm after hello, before observe; the allowed act is sent once, then disarm{quit} before EOF.
+    types = result.types
+    assert types[:2] == ["arm", "observe"] and types[-1] == "disarm" and set(types[2:-1]) == {"act"}
+    requests = result.spawner.child.requests
+    arm = next(m for m in requests if m["type"] == "arm")
+    acts = [m for m in requests if m["type"] == "act"]
+    assert len({a["body"]["action_id"] for a in acts}) == len(acts)  # each act once
+    for act in acts:
+        assert act["body"]["arm_id"] == arm["id"] and act["body"]["expires_ns"] > act["ts_ns"]
+    assert requests[-1]["body"] == {"reason": "quit"}
     rows = records(result.out)
-    assert rows and all(r["outcome"] != "rehearse" for r in rows)
-    assert not any(line.startswith("planned:") for line in result.out.splitlines())
-    assert any(line.startswith("ready:") for line in result.out.splitlines())
+    assert rows and all(r["outcome"] != "rehearse" for r in rows if "outcome" in r)
+    lines = result.out.splitlines()
+    assert not any(line.startswith(("planned:", "ready:")) for line in lines)
+    assert (
+        sum(line.startswith("acting:") for line in lines)
+        == len(acts)
+        == lines.count("result: done (checked)")
+    )
     arm = [s for s in spans(tmp_path) if s["span"] == "arm"]
     assert [(s["agent"], s["outcome"], s["app"]) for s in arm] == [
         ("agt_session", "armed", "com.apple.Notes")

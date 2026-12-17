@@ -1,0 +1,295 @@
+import Foundation
+import HCAccess
+import HCClient
+import HCInput
+import HCInputTestSupport
+import HCProtocol
+import HCStop
+import Testing
+
+/// F049: an element handle for the act tests (synthetic; no AX).
+struct TestNode: AXNodeHandle {
+    let id: Int
+}
+
+func node(_ id: Int) -> AXNode { AXNode(TestNode(id: id)) }
+
+/// A layout table: `a`–`z` and `0`–`9` at the ANSI positions, optionally with keys swapped (AZERTY a↔q).
+enum TestLayouts {
+    static let ansi: [UInt16: String] = [
+        0: "a", 11: "b", 8: "c", 2: "d", 14: "e", 3: "f", 5: "g", 4: "h", 34: "i", 38: "j", 40: "k", 37: "l",
+        46: "m", 45: "n", 31: "o", 35: "p", 12: "q", 15: "r", 1: "s", 17: "t", 32: "u", 9: "v", 13: "w",
+        7: "x", 16: "y", 6: "z", 29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7",
+        28: "8", 25: "9",
+    ]
+
+    /// AZERTY's a/q and z/w swap: the physical ANSI `q` key (12) types `a`.
+    static var azerty: [UInt16: String] {
+        var table = ansi
+        table[0] = "q"
+        table[12] = "a"
+        table[6] = "w"
+        table[13] = "z"
+        return table
+    }
+}
+
+final class FakeLayout: KeyLayoutSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var plain: [UInt16: String]?
+    private var held: [UInt16: String]?
+    private(set) var reads = 0
+
+    init(plain: [UInt16: String]? = TestLayouts.ansi, withModifiers: [UInt16: String]? = nil) {
+        self.plain = plain
+        self.held = withModifiers
+    }
+
+    func table(modifiers: Set<Modifier>) -> [UInt16: String]? {
+        lock.withLock {
+            reads += 1
+            return modifiers.isEmpty ? plain : (held ?? plain)
+        }
+    }
+
+    /// The user switches the keyboard layout (security LOW 8: the executor re-reads it before the first down).
+    func switchTo(_ table: [UInt16: String]) {
+        lock.withLock {
+            plain = table
+            held = nil
+        }
+    }
+}
+
+/// Every OS fact the ladder and the executor read, mutable from a test, plus hooks that run inside a read.
+final class FakeWorld: @unchecked Sendable {
+    let lock = NSLock()
+    var now: Int64 = 1_000_000_000
+    var ticketOK = true
+    var bringForwardBusy = false
+    var privacy: PrivateLatch.State = .off
+    var ownPIDs: Set<Int32> = []
+    var ownBundles: Set<String> = []
+    /// The launch signature check ran past its 500 ms budget (W2).
+    var trustTimesOut = false
+    var frontmost: Int32? = 100
+    /// F179's `PreActReach` answer (window-server stage evidence, verified pid and launch date).
+    var preActOK = true
+    var preActApps: [AppTarget] = []
+    var bounds: [Rect] = [Rect(x: 51, y: 207, w: 900, h: 732)]
+    var secondBounds: [Rect]?
+    var rows: [ActWorld.WalkedRow]? = [
+        ActWorld.WalkedRow(
+            node: node(1), fingerprint: "fp_000000000000000a", role: "AXButton", secure: false),
+        ActWorld.WalkedRow(
+            node: node(3), fingerprint: "fp_000000000000000c", role: "AXTextField", secure: false),
+    ]
+    var focus: ActWorld.Focus = .element(node(3), owner: 4242)
+    var secureInput = false
+    var values: [Int: String] = [3: "ab"]
+    var ranges: [Int: (Int, Int)] = [3: (2, 0)]
+    var settable: Set<Int> = [3]
+    var lyingSet = false
+    /// What the AX write reports (security LOW 2: a timeout may still have written).
+    var writeResult: ActEdit.Write = .written
+    var writes: [(Int, String)] = []
+    var trustedApps: [String: URL] = [
+        "com.apple.Notes": URL(fileURLWithPath: "/System/Applications/Notes.app")
+    ]
+    var runningApps: Set<String> = []
+    var opens: [URL] = []
+    var appearAfterMs: Int?
+    var openedAt: Int64?
+    var calls: [String] = []
+    /// Runs when the named read happens (inside it), e.g. to set the latch mid-check.
+    var hooks: [String: @Sendable () -> Void] = [:]
+    let layout = FakeLayout()
+
+    private func hit(_ name: String) {
+        let hook = lock.withLock { () -> (@Sendable () -> Void)? in
+            calls.append(name)
+            return hooks[name]
+        }
+        hook?()
+    }
+
+    func read<T>(_ name: String, _ value: () -> T) -> T {
+        hit(name)
+        return lock.withLock(value)
+    }
+
+    var world: ActWorld {
+        ActWorld(
+            nowNs: { self.read("now") { self.now } },
+            verify: { _ in self.read("verify") { self.ticketOK ? nil : .badTicket } },
+            bringForwardInProgress: { self.read("bring") { self.bringForwardBusy } },
+            privacy: { self.read("privacy") { self.privacy } },
+            isOwn: { pid, bundle in
+                self.read("own") {
+                    pid.map { self.ownPIDs.contains($0) } ?? false || self.ownBundles.contains(bundle)
+                }
+            },
+            frontmostPID: { self.read("frontmost") { self.frontmost } },
+            preAct: { app in
+                self.read("preAct") {
+                    self.preActApps.append(app)
+                    return self.preActOK
+                }
+            },
+            bounds: { _ in
+                self.read("bounds") {
+                    let read = self.bounds
+                    if let next = self.secondBounds { self.bounds = next }
+                    return read
+                }
+            },
+            sleepMs: { ms in self.read("sleep") { self.now += Int64(ms) * 1_000_000 } },
+            walk: { _ in self.read("walk") { self.rows } },
+            focus: { _ in self.read("focus") { self.focus } },
+            secureInputOn: { self.read("secure") { self.secureInput } }, layout: layout,
+            edit: ActEdit(
+                selectedRange: { n in self.read("range") { self.ranges[Self.id(n)].map { ($0.0, $0.1) } } },
+                canSetSelectedText: { n in self.read("settable") { self.settable.contains(Self.id(n)) } },
+                setSelectedText: { n, text in
+                    self.read("set") {
+                        let id = Self.id(n)
+                        self.writes.append((id, text))
+                        if !self.lyingSet, let old = self.values[id] { self.values[id] = old + text }
+                        return self.writeResult
+                    }
+                },
+                value: { n in self.read("value") { self.values[Self.id(n)] } }),
+            launcher: AppLauncher(
+                trusted: { id in
+                    self.read("trusted") {
+                        if self.trustTimesOut { return .timedOut }
+                        return self.trustedApps[id].map { .trusted($0) } ?? .untrusted
+                    }
+                },
+                isRunning: { url in
+                    self.read("isRunning") {
+                        if let after = self.appearAfterMs, let opened = self.openedAt,
+                            self.now - opened >= Int64(after) * 1_000_000
+                        {
+                            return true
+                        }
+                        return self.runningApps.contains(url.path)
+                    }
+                },
+                open: { url in
+                    self.read("open") {
+                        self.opens.append(url)
+                        self.openedAt = self.now
+                        return true
+                    }
+                }))
+    }
+
+    static func id(_ node: AXNode) -> Int { node.handle(as: TestNode.self)?.id ?? -1 }
+}
+
+/// The ladder and executor over a FakeWorld, a FakeEventSink and a real ledger gated on the real latch.
+final class ActRig: @unchecked Sendable {
+    let fake = FakeWorld()
+    let latch = StopLatch()
+    let arming = LiveArming()
+    let armTag = ArmTag()
+    let replay = ReplayWindow()
+    let steps = StepRecords()
+    let sink = FakeEventSink()
+    let ledger: HeldLedger
+    var endedLive = 0
+    var between: @Sendable (Int) -> Void = { _ in }
+    // ActLadderTests: per-rung changes to the act itself.
+    var liveFlag = true
+    var armIDOverride: String?
+    var expiresIn: Int64 = 1_000_000_000
+    var genOverride: Int64?
+    var comboOverride: String?
+    var slept = 0
+    let gapUptime = Ticker()
+    let gapContinuous = Ticker()
+    lazy var sleepGap: SleepGap = {
+        let up = gapUptime
+        let cont = gapContinuous
+        let gap = SleepGap(uptime: { up.value }, continuous: { cont.value })
+        gap.mark()
+        return gap
+    }()
+    static let armID = "msg_armarmarm0001"
+    static let pid: Int32 = 4242
+
+    init(armed: Bool = true) {
+        let latch = latch
+        let arming = arming
+        // As in ClientApp (security LOW 6): the ledger refuses downs once the latch is set or Live ended.
+        ledger = StopRelease.ledger(sink: sink, latch: latch, isLive: { arming.isLive })
+        if armed {
+            _ = armTag.setOnce(Self.armID)
+            _ = arming.tryArm()
+        }
+        steps.note(
+            pid: Self.pid,
+            StepRecords.Entry(frontmostPID: 100, bounds: fake.bounds),
+            gen: 41)
+    }
+
+    var checks: ActChecks {
+        ActChecks(
+            latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world)
+    }
+
+    var executor: ActExecutor {
+        ActExecutor(
+            checks: checks, ledger: ledger, endLive: { [self] in endedLive += 1 }, sleepGap: sleepGap,
+            onSleep: { [self] in slept += 1 }, betweenEvents: { [self] in between($0) })
+    }
+
+    /// An act from the `act--keys` fixture, made valid for this rig (arm id, expiry, pid 4242).
+    func act(
+        _ args: ActArgs = .keys(combo: "cmd+shift+n"), id: String = "act_rig000001", target: String? = nil,
+        focusFp: String? = "fp_000000000000000c", expiresIn: Int64 = 1_000_000_000
+    ) throws -> HCMessage {
+        var message = try WireFixture.message("act--keys")
+        guard case .act(var body) = message.body else { throw LiveRigError.noAct }
+        body.actionId = id
+        body.armId = Self.armID
+        body.expiresNs = fake.now + expiresIn
+        body.app.bundleId = "com.apple.Notes"
+        body.app.pid = Int(Self.pid)
+        body.args = args
+        body.focusFp = focusFp
+        body.target = target.map { ActTarget(ref: "e3", fingerprint: $0) }
+        message.body = .act(body)
+        return message
+    }
+
+    func body(_ message: HCMessage) -> ActBody {
+        guard case .act(let body) = message.body else { fatalError("not an act") }
+        return body
+    }
+
+    /// The ladder, then (if it passed) the executor: what `ActPath.answer` does, minus the sleep check.
+    func answer(_ message: HCMessage) -> ActExecutor.Outcome {
+        switch checks.run(message, body(message)) {
+        case .refused(let reason): ActExecutor.Outcome(status: .refused, reason: reason)
+        case .failed(let reason): ActExecutor.Outcome(status: .failed, reason: reason)
+        case .passed(let passed): executor.execute(passed)
+        }
+    }
+
+    func refused(_ message: HCMessage) -> ActReason? {
+        let outcome = answer(message)
+        return outcome.status == .refused ? outcome.reason : nil
+    }
+}
+
+/// A shareable fake clock reading for SleepGap (a class: `Mutex` can't be captured by closures).
+final class Ticker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ns: Int64 = 0
+
+    var value: Int64 { lock.withLock { ns } }
+
+    func withLock(_ change: (inout Int64) -> Void) { lock.withLock { change(&ns) } }
+}

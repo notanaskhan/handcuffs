@@ -9,6 +9,8 @@ enum FlagScan {
     static let attribute = "AXManual" + "Accessibility"
     static let realName = "Real" + "AXFlagBackend"
     static let realPath = "HCAccess/\(realName).swift"
+    /// F049: the act path's one AX write (`kAXSelectedText`), ADR 0033.
+    static let editPath = "HCAccess/RealAXEditBackend.swift"
     static let fixturePath = "ElectronLikeFixture/ElectronLike.swift"
     static let banned = [
         "AXEnhanced" + "UserInterface", "AXIsProcessTrusted" + "WithOptions",
@@ -45,7 +47,17 @@ enum FlagScan {
     static func violations(_ files: [SourceFile]) -> [String] {
         var found: [String] = []
         let set = hits(setCall, files)
-        if set != [realPath] { found.append("set call in \(set)") }
+        if set.sorted() != [editPath, realPath] { found.append("set call in \(set)") }
+        // F049: the edit backend sets only kAXSelectedText; never the flag attribute (checked below too).
+        for file in files where file.path == editPath {
+            let code = SwiftSource.code(file.text, keepStrings: true)
+            if code.components(separatedBy: setCall).count != 2 {
+                found.append("edit file: more than one set")
+            }
+            if !code.contains("kAXSelectedTextAttribute as CFString, text") {
+                found.append("edit file sets another")
+            }
+        }
         let attr = hits(attribute, files)
         if !Set(attr).isSubset(of: [realPath, fixturePath]) || !attr.contains(realPath) {
             found.append("attribute in \(attr)")

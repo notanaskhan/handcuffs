@@ -64,7 +64,8 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
     entries = {where for where, name in calls if name in {"dispatch", "dispatch_confirmed"}}
     assert entries == {f"{SESSION}:Session.submit", f"{SESSION}:Session.submit_confirmed"}
     callers = {where for where, name in calls if name in {"submit", "submit_confirmed"}}
-    assert callers == {f"{RUN_ONCE}:_turn"} | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
+    registered = {f"{RUN_ONCE}:_turn", "brain/hc/session/live_confirm.py:LiveConfirm.resolve"}  # F183
+    assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
 
 def test_bare_submit_strings_are_data() -> None:
@@ -188,6 +189,7 @@ async def foreign() -> tuple[str, object, Dispatched]:
         tickets=keys.issuer(),
         armed=lambda: True,
         stopped=lambda: False,
+        arm_id=lambda: "msg_testarm00001",  # F049: tickets bind the Live period
     )
     a = act(Verb.TAP, "e1")
     done = await d.dispatch(a, live_ctx())
@@ -241,6 +243,7 @@ async def test_checker_refuses_an_act_built_outside_submit(monkeypatch: pytest.M
         tickets=r.keys.issuer(),
         armed=lambda: True,
         stopped=lambda: False,
+        arm_id=lambda: "msg_testarm00001",
     )
     assert (await d.dispatch(act(Verb.TAP, "e1"), live_ctx())).event == "ready"
     with pytest.raises(AssertionError, match=OUTSIDE):

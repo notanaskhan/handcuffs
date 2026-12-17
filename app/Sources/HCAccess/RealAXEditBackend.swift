@@ -1,0 +1,85 @@
+import ApplicationServices
+import Foundation
+
+// F049 (contract § 2.5, ADR 0033): the act path's AX calls. Compiled and type-checked; never called by tests
+// (it needs the Accessibility permission). Its one write is `kAXSelectedTextAttribute` (guardrails: no other
+// attribute is set here, nothing is performed, never the system-wide element). Docs (checked at build, see
+// ADR 0033 for the versions):
+// https://developer.apple.com/documentation/applicationservices/axuielement_h
+// - AXUIElementCopyAttributeValue with kAXFocusedUIElementAttribute, kAXSelectedTextRangeAttribute (an
+//   AXValue of type CFRange) and kAXValueAttribute; AXUIElementIsAttributeSettable; AXUIElementGetPid;
+//   AXUIElementSetAttributeValue with kAXSelectedTextAttribute (AXAttributeConstants.h).
+
+public struct RealAXEditBackend: AXEditBackend, Sendable {
+    public init() {}
+
+    public func focusedElement(of app: AXNode) throws -> AXNode? {
+        guard let raw = try copy(Self.element(app), kAXFocusedUIElementAttribute),
+            CFGetTypeID(raw) == AXUIElementGetTypeID()
+        else { return nil }
+        return AXNode(AXElementHandle(element: unsafeDowncast(raw, to: AXUIElement.self)))
+    }
+
+    public func ownerPID(of node: AXNode) throws -> Int32? {
+        var pid: pid_t = 0
+        let error = AXUIElementGetPid(try Self.element(node), &pid)
+        guard error == .success else { throw AXBackendError(code: error.rawValue) }
+        return pid > 0 ? pid : nil
+    }
+
+    public func selectedRange(of node: AXNode) throws -> (location: Int, length: Int)? {
+        guard let raw = try copy(Self.element(node), kAXSelectedTextRangeAttribute),
+            CFGetTypeID(raw) == AXValueGetTypeID()
+        else { return nil }
+        let value = unsafeDowncast(raw, to: AXValue.self)
+        var range = CFRange(location: 0, length: 0)
+        guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range),
+            range.location >= 0, range.length >= 0
+        else { return nil }
+        return (range.location, range.length)
+    }
+
+    public func canSetSelectedText(_ node: AXNode) throws -> Bool {
+        var settable = DarwinBoolean(false)
+        let error = AXUIElementIsAttributeSettable(
+            try Self.element(node), kAXSelectedTextAttribute as CFString, &settable)
+        switch error {
+        case .success: return settable.boolValue
+        case .attributeUnsupported, .noValue: return false
+        default: throw AXBackendError(code: error.rawValue)
+        }
+    }
+
+    public func setSelectedText(_ node: AXNode, _ text: String) throws {
+        let error = AXUIElementSetAttributeValue(
+            try Self.element(node), kAXSelectedTextAttribute as CFString, text as CFString)
+        guard error == .success else { throw AXBackendError(code: error.rawValue) }
+    }
+
+    public func stringValue(of node: AXNode, maxUTF16: Int) throws -> String? {
+        guard let raw = try copy(Self.element(node), kAXValueAttribute),
+            CFGetTypeID(raw) == CFStringGetTypeID()
+        else { return nil }
+        let string = unsafeDowncast(raw, to: CFString.self)
+        let length = CFStringGetLength(string)
+        guard length > maxUTF16 else { return string as String }
+        return nil  // longer than the read-back bound: unverifiable, never bridged whole
+    }
+
+    private func copy(_ element: AXUIElement, _ attribute: String) throws -> CFTypeRef? {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        switch error {
+        case .success: return value
+        case .attributeUnsupported, .noValue: return nil
+        default: throw AXBackendError(code: error.rawValue)
+        }
+    }
+
+    private static func element(_ node: AXNode) throws -> AXUIElement {
+        guard let handle = node.handle(as: AXElementHandle.self) else {
+            throw AXBackendError(code: AXError.illegalArgument.rawValue)
+        }
+        return handle.element
+    }
+}

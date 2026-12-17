@@ -17,14 +17,16 @@ from hc.wire.common import SESSION_AGENT
 from hc.wire.session import HelloErrBody, HelloOkBody, TypeName
 
 PROTOCOL_MAJOR = 1
-PROTOCOL_MINOR = 2  # lockstep with the client (F136): brain and client ship together; minors must match
-ErrCode = Literal["version_mismatch", "bad_token", "malformed", "internal"]
+PROTOCOL_MINOR = 3  # lockstep with the client (F136): brain and client ship together; minors must match
+ErrCode = Literal["version_mismatch", "bad_token", "malformed", "internal", "test_client"]
 CANNED: dict[ErrCode, str] = {
     "version_mismatch": "protocol version not supported",
     "bad_token": "token did not match",
     "malformed": "first message must be a valid hello",
     "internal": "brain could not start the session",
+    "test_client": "test build of the client refused",
 }
+TEST_CAPABILITY = "test_harness"  # F049 Rev 3 W1: only tools/live_harness accepts such a client
 
 
 class _Duplicate(ValueError):
@@ -40,7 +42,7 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return seen
 
 
-def check_hello(line: bytes, token: str) -> Hello | ErrCode:
+def check_hello(line: bytes, token: str, *, allow_test_client: bool = False) -> Hello | ErrCode:
     try:
         text = line.decode("utf-8")
         obj = json.loads(text, object_pairs_hook=_no_duplicates)
@@ -63,6 +65,8 @@ def check_hello(line: bytes, token: str) -> Hello | ErrCode:
         return "version_mismatch"
     if not tokens_match(token, message.body.token):
         return "bad_token"
+    if TEST_CAPABILITY in message.body.capabilities and allow_test_client is not True:
+        return "test_client"  # F049 W1: a harness-built client never serves a production brain
     return message
 
 

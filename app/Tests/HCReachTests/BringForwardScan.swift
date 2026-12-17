@@ -17,6 +17,9 @@ enum BringForwardScan {
     static let toolMain = "hc-bring-check/main.swift"
     /// Slice 2's production wiring (contract "Where it lives").
     static let wiringPath = "HCClient/BringForwardWiring.swift"
+    /// F049: the act path's real wiring and ClientApp read the frontmost pid through the real reader's `ax()`.
+    static let actWiringPath = "HCClient/ActWiring.swift"
+    static let clientAppPath = "HCClient/ClientApp.swift"
     /// F180: the task bar's read-only workspace adapter (one frontmost read).
     static let taskBarWorkspacePath = "HCMenuBar/NSTaskWorkspace.swift"
 
@@ -132,8 +135,10 @@ enum BringForwardScan {
             {
                 hit(activator)
             }
+            // F049: the act path reads the frontmost pid (row 11) and each observation's step start.
             if code.contains(frontmost),
-                ![frontmostPath, activatorPath, wiringPath].contains(file.path) && !isTool(file.path)
+                ![frontmostPath, activatorPath, wiringPath, actWiringPath, clientAppPath].contains(file.path)
+                    && !isTool(file.path)
             {
                 hit(frontmost)
             }

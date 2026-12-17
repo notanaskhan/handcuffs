@@ -2,8 +2,11 @@
 
 Each event is emitted as two lines: a human line, then one JSON line. Rehearsal prints `planned:` with what
 Live would do; any deny prints `denied: <rule id>`. In Live, an allowed input action (or one the user
-confirmed, `dispatch_confirmed`) becomes `ready`: the dispatcher asks safety for a gate ticket and builds
-the wire act from that GateTicket only (the act producer guardrail). Sending it is F049's. Until F036 arms
+confirmed, `dispatch_confirmed`) becomes `ready`: the dispatcher asks safety for a gate ticket bound to the
+Live period and a 2 s expiry (F049: `arm_id`, LiveBinding), builds the wire act from that GateTicket only (the
+act producer guardrail) and puts it in the session's ActOutbox, the only Acts the server will write. The
+dispatcher prints nothing for `ready`: hc.session.act_send sends it and prints `acting:` once the write
+succeeded (F036 security review: no `ready:` line for an act that may never go out). Until F036 arms
 Live (`armed`), and for every other Live outcome, the event is `held`. A ticket or wire failure denies
 (`gate.ticket_refused`). The ticket itself is never printed. Every piece of
 screen or model text is escaped and capped (core.printable). Typed text is redacted whenever the gate saw a
@@ -29,11 +32,12 @@ from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
 from hc.safety.stopped import STOPPED
-from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketError, TicketIssuer
+from hc.safety.tickets import ConfirmedDecision, GateTicket, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
 from hc.wire.codec import Act
+from hc.wire.outbox import ActOutbox
 
-Event = Literal["planned", "denied", "held", "ready"]
+Event = Literal["planned", "denied", "held", "ready", "acting"]
 BAD_INPUT, INTERNAL, TICKET = "gate.bad_input", "gate.internal_error", "gate.ticket_refused"
 INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH})
 CREDENTIAL = "always_confirm.credential"
@@ -54,9 +58,15 @@ LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 class Dispatched:
     decision: GateDecision | None
     event: Event
-    sent: Literal[False] = False
-    act: Act | None = None  # `ready` only: the wire act, built from `ticket`, not yet sent (F049)
+    sent: bool = False  # F049: True only once hc.session.act_send wrote the act
+    act: Act | None = None  # `ready` only: the wire act, built from `ticket`, in the outbox
     ticket: GateTicket | None = None
+    acting: tuple[str, str] | None = None  # `ready`: the human and JSON lines act_send prints after the write
+    status: str | None = None  # F049: the act_result status (or a local "no_answer"), once sent
+
+
+def _no_arm() -> str | None:
+    return None
 
 
 def _never() -> bool:
@@ -73,6 +83,8 @@ class Dispatcher:
         armed: Callable[[], bool] = _never,
         clock: Clock | None = None,
         stopped: Callable[[], bool],
+        outbox: ActOutbox | None = None,
+        arm_id: Callable[[], str | None] = _no_arm,
     ) -> None:
         """`armed` says whether Live input is armed (F036); until then every Live decision is held.
         `stopped` (F034) is the session's stop state: checked right after `decide` returns and again as
@@ -80,6 +92,9 @@ class Dispatcher:
         self._gate, self._emit, self._tickets, self._armed = gate, emit, tickets, armed
         self._stopped = stopped
         self._clock = clock or SystemClock()
+        # F049: where acts go (the server's outbox in a run; a private one otherwise, which nothing sends) and
+        # the Live period every ticket binds.
+        self._outbox, self._arm_id = outbox if outbox is not None else ActOutbox(), arm_id
 
     async def dispatch(self, action: Action, ctx: GateContext) -> Dispatched:
         if not _keyed(action) or not isinstance(ctx, GateContext):
@@ -164,13 +179,23 @@ class Dispatcher:
         if self._is_stopped():
             return self._denied(action, ctx, decision, STOPPED)
         try:
-            ticket = self._tickets.issue(grant, action)
-            message = _act_from_ticket(ticket, f"msg_{secrets.token_hex(12)}", self._clock.monotonic_ns())
+            now = self._clock.monotonic_ns()
+            binding = LiveBinding(self._live_arm_id() or "", now)
+            ticket = self._tickets.issue(grant, action, binding=binding)
+            message = _act_from_ticket(ticket, f"msg_{secrets.token_hex(12)}", now)
+            self._outbox.put(message)
         except TicketError, ValueError, TypeError:  # pydantic's ValidationError is a ValueError
             return self._denied(action, ctx, decision, TICKET)
-        record = _record("ready", action, ctx, decision, redact=redact)
-        self._out(f"ready: {_human(action, ctx, redact)}", record)
-        return Dispatched(decision, "ready", act=message, ticket=ticket)
+        record = _record("acting", action, ctx, decision, redact=redact)
+        acting = (f"acting: {_human(action, ctx, redact)}", _json(record))
+        return Dispatched(decision, "ready", act=message, ticket=ticket, acting=acting)
+
+    def _live_arm_id(self) -> str | None:
+        try:
+            arm = self._arm_id()
+        except Exception:
+            return None
+        return arm if type(arm) is str else None
 
     def _denied(
         self, action: Action | None, ctx: Any, decision: GateDecision | None, rule: str
@@ -186,7 +211,11 @@ class Dispatcher:
 
     def _out(self, human: str, record: dict[str, Any]) -> None:
         self._emit(human)
-        self._emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
+        self._emit(_json(record))
+
+
+def _json(record: dict[str, Any]) -> str:
+    return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
 def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:

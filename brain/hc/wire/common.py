@@ -70,7 +70,18 @@ LongText = Annotated[str, _text(4000)]
 ErrorText = Annotated[str, _text(500)]
 
 RefusalReason = Literal[
-    "stale", "not_armed", "stopped", "bad_ticket", "secure_field", "unreachable", "focus_changed", "wrong_app"
+    "stale",
+    "not_armed",
+    "stopped",
+    "bad_ticket",
+    "secure_field",
+    "unreachable",
+    "focus_changed",
+    "wrong_app",
+    "expired",
+    "replayed",
+    "busy",
+    "private_mode",
 ]
 FailureReason = Literal["no_effect", "ax_error", "unsupported", "timeout"]
 

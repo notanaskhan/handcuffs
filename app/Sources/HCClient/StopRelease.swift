@@ -23,9 +23,13 @@ public enum StopRelease {
     public static func ledger(
         sink: EventSink, latch: StopLatch,
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        journal: LedgerJournal = NoJournal()
+        journal: LedgerJournal = NoJournal(), isLive: (@Sendable () -> Bool)? = nil
     ) -> HeldLedger {
-        HeldLedger(sink: sink, clock: clock, isStopped: { latch.isStopped }, journal: journal)
+        // F049 security review LOW 6: with `isLive`, a down after Live ended is refused too (a disarm that lands
+        // between the act path's last check and the post).
+        HeldLedger(
+            sink: sink, clock: clock, isStopped: { latch.isStopped || isLive.map { !$0() } == true },
+            journal: journal)
     }
 
     /// The `onStop` to give `StopController`.
@@ -60,7 +64,7 @@ public enum StopRelease {
         case .manual: .button
         case .signal: .signal
         case .tapLost: .permissionLost
-        case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit: nil
+        case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit, .sleep: nil
         }
     }
 

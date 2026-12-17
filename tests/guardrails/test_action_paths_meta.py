@@ -118,8 +118,9 @@ def test_session_replay_reaching_ready_fails(repo: Path) -> None:
         ("return self._ready(decision, grant, action, ctx, redact)",
          "return self._ready(decision, decision, action, ctx, redact)", "ConfirmedDecision"),
         ("def _act_from_ticket(ticket: GateTicket,", "def _act_from_ticket(ticket: object,", "GateTicket"),
-        ("            ticket = self._tickets.issue(grant, action)\n",
-         "            ticket = self._tickets.issue(grant, action)\n            ticket = grant\n",
+        ("            ticket = self._tickets.issue(grant, action, binding=binding)\n",
+         "            ticket = self._tickets.issue(grant, action, binding=binding)\n"
+         "            ticket = grant\n",
          "bound once"),
     ],
 )  # fmt: skip
@@ -147,8 +148,8 @@ def test_a_stale_caller_fails(repo: Path) -> None:
     found = edit(
         repo,
         "brain/hc/session/run_once.py",
-        "await session.submit(to_action(",
-        "await session.other(to_action(",
+        "await session.submit(action)",  # F183: the action is kept for the card
+        "await session.other(action)",
     )
     assert any("never calls .submit" in v and REGISTRY in v for v in found), found
 

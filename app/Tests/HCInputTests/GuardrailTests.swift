@@ -148,9 +148,13 @@ extension HCInputTests {
             let imports = file.text.split(separator: "\n")
                 .filter { $0.hasPrefix("import ") || $0.contains("@_exported") || $0.contains("@testable") }
                 .map(String.init)
+            // F049: the real keyboard-layout source reads Text Input Sources (Carbon HIToolbox).
             let allowed =
                 file.path == ScanRules.realPath
-                ? ["import CoreGraphics", "import Foundation"] : ["import Foundation"]
+                ? ["import CoreGraphics", "import Foundation"]
+                : file.path == "HCInput/RealKeyLayoutSource.swift"
+                    ? ["import Carbon.HIToolbox", "import Dispatch", "import Foundation"]
+                    : ["import Foundation"]
             #expect(imports.allSatisfy(allowed.contains), "\(file.path): \(imports)")
             let code = SwiftSource.code(file.text)
             #expect(!code.contains("Fake"), "\(file.path)")

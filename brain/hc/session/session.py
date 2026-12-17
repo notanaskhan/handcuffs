@@ -2,29 +2,20 @@
 
 Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
 to exit 10, F018 eval). It holds:
-- one `Gate(default_stages())`: the risk stage keeps per-turn memory on its instance, so every action of
-  every path uses this one (F045). No other `Gate(` is built under hc/session (guardrail);
-- one `ClaimRegistry`; the target app is claimed before the first decide and released at the end (F041);
-- `fence.new_tag()`, called exactly once per session (F015), never a test tag;
-- the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads and Types on, Sends and Spends off: documented here,
-  never a silent default; F040, Rev 2 item 4). Live (F036) must not inherit a looser profile;
-- a pre-built `GateContext`: Rehearsal, `allowed_apps` = the target, `self_bundle_ids` = the client plus
-  the host terminal/editor (F018, F043), the claims, the labels, the shown-view resolver and the fence tag
-  (typed text holding it is denied, `deny.fence_text`, F047 Rev 4). `ui_language` (F179 (b)): the app's own,
-  per turn (`_turn_language`); None is non-English; never the Mac's (the init argument is a test seam).
-  `checks` is the DecisionChecks (F092), awaited by the gate's `risk_model` stage on every path.
-
-Private mode (F042): `private_app` is set once and never cleared; the GateContext carries it, `sender()`
-puts it in every observe, and both action paths refuse, before the gate, another bundle or a pid this
-turn's observation didn't verify. No warm-up while private (a warm HEAD leaks IP and timing early). F090:
-`on_input_started()` warms the model connections, never waits or fails; `aclose()` closes the pool.
-`submit()` / `submit_confirmed()` are the only callers of `dispatch` / `dispatch_confirmed` under hc/
-(guardrail). Both refuse unshown or unknown refs before the gate (`deny.unknown_ref`, F098), run one action
-at a time per agent (an asyncio.Lock, so the risk stage sees execution order) and wait while a confirm_must
-prompt holds input (`hold()` / `release_hold()`, F043).
-Stop (F034): `halt()` latches the session (no reset), releases its claim, clears the resolver and the wait
-barrier, wakes hold waiters and revokes every decision for tickets; both paths check it after the hold wait
-(`deny.stopped`), the dispatcher again after `decide`. Other agents get `CLI_RUN_PROFILE` rebound to them.
+- one `Gate(default_stages())` (the risk stage keeps per-turn memory; no other `Gate(` under hc/session,
+  F045); one `ClaimRegistry` (target claimed before the first decide, F041); one `fence.new_tag()` (F015);
+- the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads/Types on, Sends/Spends off; F040; Live never looser);
+- a pre-built `GateContext`: Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus
+  host (F018, F043), claims, labels, the shown-view resolver, the fence tag (`deny.fence_text`, F047).
+  `ui_language` (F179 (b)): the target app's own, per turn (`_turn_language`), None = non-English, never the
+  Mac's (the init argument is a test seam). `checks`: the DecisionChecks (F092).
+Private mode (F042): one app, no warm-up. F049: `acts` (act_send) sends a `ready` act inside the lock.
+`submit()` / `submit_confirmed()` alone call `dispatch` / `dispatch_confirmed` (guardrail): unknown refs are
+refused first (`deny.unknown_ref`, F098), one action at a time per agent (an asyncio.Lock), and they wait
+while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
+Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
+waiters and revokes all tickets; both paths and the dispatcher re-check it. Other agents get the rebound
+`CLI_RUN_PROFILE`.
 After a wait (F179 (c), refocus.py: `ask`, `wait`, any confirm via `mark_waited`, `submit_confirmed`) the
 next app-touching action in armed Live re-observes first (`deny.focus_moved`/`recheck_failed`, `replan`).
 """
@@ -59,6 +50,7 @@ from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import decision_cost
 from hc.session import run_text as text
+from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.profile_labels import labels_for
@@ -110,9 +102,9 @@ class Session:
         decisions: DecisionRoute | None = None,
         timing: SpanRecorder | None = None,
         live: Callable[[], bool] = _never,
+        acts: ActSender | None = None,
     ) -> None:
-        """`live` (F036): the run's LiveState reader. It picks the gate's mode at each turn start and is the
-        dispatcher's `armed`, re-read per action; the default is never Live (Rehearsal)."""
+        """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`)."""
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
         if type(stop) is not StopSwitch:
@@ -147,12 +139,13 @@ class Session:
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
                                private_app=self._private_app, checks=self.checks)  # fmt: skip
         self._emit = emit
-        self._live = live
+        self._live, self._acts = live, acts
         self._halted = False
         self.barrier = WaitBarrier()  # F179 (c); the run wires `barrier.reobserve` (run_once)
         self.replan: str | None = None  # F179 (c): the refusal rule that ended the turn
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
-                                      stopped=self.is_stopped)  # fmt: skip
+                                      stopped=self.is_stopped, outbox=acts.outbox if acts else None,
+                                      arm_id=getattr(acts or live, "arm_id", lambda: None))  # fmt: skip
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
         self._unheld.set()
@@ -205,6 +198,8 @@ class Session:
         self.resolver.clear()
         self._turn_pid = None
         self.barrier.reset()
+        if self._acts is not None:
+            self._acts.outbox.clear()  # F049: nothing built this turn and not sent can go out later
         self.flush_costs()
 
     def mark_waited(self) -> None:
@@ -288,6 +283,7 @@ class Session:
             self.release_target,
             self.resolver.clear,
             self.barrier.reset,
+            *((self._acts.halt,) if self._acts is not None else ()),  # F049: unsent acts dropped, waits end
         )
         for step in steps:
             try:
@@ -313,7 +309,7 @@ class Session:
                     self.barrier.mark()  # an answer or a pause: the app ran on (F179 (c))
             if done.event == "held" and judged is not None:
                 self.barrier.remember(action, judged)  # what a later confirm is checked against
-            return done
+            return await self._deliver(done)
 
     async def submit_confirmed(self, grant: ConfirmedDecision, action: Action) -> Dispatched:
         """The confirmed path (F037): same ref checks, lock and hold as `submit`. A ConfirmedDecision exists
@@ -326,7 +322,7 @@ class Session:
             if refused is not None:
                 return refused
             try:
-                return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
+                return await self._deliver(await self._dispatcher.dispatch_confirmed(grant, action, self.ctx))
             finally:
                 self.resolver.after(action)
 
@@ -353,6 +349,9 @@ class Session:
             return None
         self.replan = rule
         return self._refuse(action, rule, text.FOCUS_MOVED_WHY if rule == FOCUS_MOVED else text.RECHECK_WHY)
+
+    async def _deliver(self, done: Dispatched) -> Dispatched:
+        return done if self._acts is None else await self._acts.deliver(done)  # F049: send a `ready` act
 
     def _refuse_stopped(self, action: Action) -> Dispatched:
         if not isinstance(action, Action):
@@ -387,6 +386,7 @@ def build_session(
     decisions: DecisionRoute | None = None,
     timing: SpanRecorder | None = None,
     live: Callable[[], bool] = _never,
+    acts: ActSender | None = None,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -395,6 +395,6 @@ def build_session(
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool, private=private,
-                       stop=stop, decisions=decisions, timing=timing, live=live)  # fmt: skip
+                       stop=stop, decisions=decisions, timing=timing, live=live, acts=acts)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)
