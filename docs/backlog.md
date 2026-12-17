@@ -58,3 +58,5 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · fix-ax-trust · realCounterUsesTheTrustFlow checks the wiring only as text · Make the trust closure injectable in RealAXCounter.
 - 2026-12-17 · F052 · The restore can override a user's switch to a non-regular app (Spotlight, auth dialog) or to a regular third app while the system-wide read hangs, within about 1 s · When both per-app reads are positively not-front, watch for the target to return instead of activating home; skip activation while secure event input is on. Do before F053 goes live.
 - 2026-12-17 · F052 · hc-bring-check --trace overruns the poll deadline; the tool passes isStopped { false } · Read the trace columns before the deadline check; wire the stop latch.
+- 2026-12-17 · F138 · Free-text type check (pick item, launch app, say/ask/find/done/fail text) has no refusal test; mutant X12 survives (no ticket possible today: _wire_args refuses) · Add refusal tests.
+- 2026-12-17 · F138 · RT24's hostile-label variant puts the label on a row keys never targets · Add an RT case with a hostile label on the target of a must-approve tap.
