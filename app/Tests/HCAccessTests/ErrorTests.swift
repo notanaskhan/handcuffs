@@ -51,7 +51,8 @@ extension HCAccessWalkTests {
         let cases: [(AXAttr, (WalkRow) -> Bool)] = [
             (.title, { $0.label == "Desc" }),
             (.value, { $0.value == nil }),
-            (.frame, { $0.frame == .zero }),
+            (.position, { $0.frame == .zero }),
+            (.size, { $0.frame == .zero }),
             (.enabled, { !$0.flags.contains(.enabled) }),
             (.focused, { !$0.flags.contains(.focused) }),
         ]

@@ -118,7 +118,7 @@ extension HCAccessBudgetTests {
         // Rows 3...9 overlap y 100..<300 (row 3 spans 90..<120, row 9 spans 270..<300).
         #expect(list.values(result) == (3...9).map { "r\($0)" })
         #expect(list.fake.readIndices.isDisjoint(with: Set(list.texts[10...])))
-        #expect(list.fake.calls.filter { $0 == .read(list.scroll, .frame) }.count == 1)
+        #expect(list.fake.calls.filter { $0 == .read(list.scroll, .position) }.count == 1)
         #expect(!result.truncated)
     }
 
@@ -133,7 +133,7 @@ extension HCAccessBudgetTests {
         let list = ScrolledList(
             role: "AXList", count: 10, viewport: AXRect(x: 0, y: 0, width: 300, height: 600))
         list.fake.update(list.rows[1]) { $0.frame = nil }
-        list.fake.inject(.throw, .frame, at: list.rows[2])
+        list.fake.inject(.throw, .position, at: list.rows[2])
         let result = walk(list.fake)
         #expect(list.values(result) == ["r0"] + (3..<10).map { "r\($0)" })
         #expect(result.unframedSkipped == 2)

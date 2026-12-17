@@ -84,6 +84,56 @@ import Testing
         #expect(result.rows.isEmpty)
     }
 
+    /// Evaluator FAIL on 5de49bc: one budget check must cover exactly one IPC call. A frame is two calls
+    /// (position, size) and a list is two calls (count, copy); the budget is checked before each.
+    @Test func budgetIsCheckedBetweenPositionAndSize() {
+        let clock = FakeClock()
+        let fake = Self.buttons(3)
+        let (result, _) = Self.timed(fake, clock: clock) { call, _ in
+            if case .read(_, .position) = call { ms(300) } else { .zero }
+        }
+        #expect(result.reason == .budget)
+        #expect(fake.calls.last == .read(0, .position))
+        #expect(clock.elapsed == ms(300))
+    }
+
+    @Test func budgetIsCheckedBetweenCountAndCopy() {
+        let clock = FakeClock()
+        let fake = Self.buttons(3)
+        let (result, _) = Self.timed(fake, clock: clock) { call, _ in
+            if case .count(0, .children) = call { ms(300) } else { .zero }
+        }
+        #expect(result.reason == .budget)
+        #expect(fake.calls.last == .count(0, .children))
+        #expect(!fake.calls.contains { if case .values = $0 { true } else { false } })
+        let windows = Self.buttons(3)
+        let (stopped, _) = Self.timed(windows, clock: FakeClock()) { call, _ in
+            call == .windowCount ? ms(300) : .zero
+        }
+        #expect(stopped.reason == .budget)
+        #expect(windows.calls == [.setTimeout(FakeAXBackend.appIndex, 0.15), .windowCount])
+    }
+
+    /// Every backend call is one IPC call behind its own check, so with every call taking the full 150 ms
+    /// timeout the walk still ends by budget + one call.
+    @Test(arguments: ["notes_like", "web_like"])
+    func everyCallTakingTheFullTimeoutEndsByBudgetPlusOneCall(_ tree: String) throws {
+        let clock = FakeClock()
+        let (result, starts) = Self.timed(try loadTree(tree), clock: clock) { _, _ in ms(150) }
+        #expect(result.reason == .budget)
+        #expect(starts.allSatisfy { $0 < ms(250) })
+        #expect(clock.elapsed <= ms(400))
+    }
+
+    @Test func emptyListsSkipTheCopy() {
+        let fake = FakeAXBackend()
+        let window = fake.add(element("AXWindow", title: "W"))
+        let result = walk(fake)
+        #expect(result.rows.count == 1)
+        #expect(fake.calls.contains(.count(window, .children)))
+        #expect(!fake.calls.contains { if case .values = $0 { true } else { false } })
+    }
+
     @Test func firstTimeoutStopsTheWalkWithNoFurtherReads() {
         let fake = Self.buttons(5)
         fake.inject(.timeout, .role, at: 0)

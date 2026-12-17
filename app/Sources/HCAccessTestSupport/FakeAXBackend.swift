@@ -24,18 +24,21 @@ public final class FakeAXBackend: AXBackend {
     /// One backend call, in order.
     public enum Call: Equatable, Sendable {
         case setTimeout(Int, Double)
+        case windowCount
         case rootWindows(max: Int)
         case read(Int, AXAttr)
+        case count(Int, AXAttr)
         case values(Int, AXAttr, max: Int)
         case settable(Int, AXAttr)
 
-        /// The node the call touches (the app element for `rootWindows`).
+        /// The node the call touches (the app element for `windowCount` / `rootWindows`).
         public var index: Int {
             switch self {
-            case .setTimeout(let index, _), .read(let index, _), .values(let index, _, _),
+            case .setTimeout(let index, _), .read(let index, _), .count(let index, _),
+                .values(let index, _, _),
                 .settable(let index, _):
                 index
-            case .rootWindows: FakeAXBackend.appIndex
+            case .windowCount, .rootWindows: FakeAXBackend.appIndex
             }
         }
 
@@ -174,12 +177,20 @@ public final class FakeAXBackend: AXBackend {
         try raise(setTimeoutFaults[handle.index])
     }
 
-    public func rootWindows(of app: AXNode, max: Int) throws -> AXNodeList? {
-        record(.rootWindows(max: max))
-        guard app.handle(as: Handle.self)?.index == Self.appIndex else { throw AXBackendError(code: -25202) }
+    public func rootWindowCount(of app: AXNode) throws -> Int? {
+        record(.windowCount)
+        try requireApp(app)
         if windowsFault == .missing { return nil }
         try raise(windowsFault)
-        return list(windows, max: max)
+        return windows.count
+    }
+
+    public func rootWindows(of app: AXNode, max: Int) throws -> [AXNode]? {
+        record(.rootWindows(max: max))
+        try requireApp(app)
+        if windowsFault == .missing { return nil }
+        try raise(windowsFault)
+        return windows.prefix(Swift.max(0, max)).map(node)
     }
 
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {
@@ -195,21 +206,34 @@ public final class FakeAXBackend: AXBackend {
         return .string(Self.bounded(text, maxScalars: maxScalars))
     }
 
-    public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> AXNodeList? {
+    public func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int? {
+        let index = try resolve(node)
+        record(.count(index, name))
+        return try list(index, name)?.count
+    }
+
+    public func attributeValues(_ node: AXNode, _ name: AXAttr, max: Int) throws -> [AXNode]? {
         let index = try resolve(node)
         record(.values(index, name, max: max))
+        return try list(index, name)?.prefix(Swift.max(0, max)).map(node)
+    }
+
+    /// An element-array attribute (logged in `requests`), after faults; nil when unsupported.
+    private func list(_ index: Int, _ name: AXAttr) throws -> [Int]? {
         requests.append(Request(index: index, attr: name))
         let element = elements[index]
         if element.faults[name] == .missing { return nil }
         try raise(element.faults[name])
-        let all: [Int]? =
-            switch name {
-            case .children: element.children
-            case .visibleRows: element.visibleRows
-            case .visibleChildren: element.visibleChildren
-            default: nil
-            }
-        return all.map { list($0, max: max) }
+        return switch name {
+        case .children: element.children
+        case .visibleRows: element.visibleRows
+        case .visibleChildren: element.visibleChildren
+        default: nil
+        }
+    }
+
+    private func requireApp(_ app: AXNode) throws {
+        guard app.handle(as: Handle.self)?.index == Self.appIndex else { throw AXBackendError(code: -25202) }
     }
 
     public func isSettable(_ node: AXNode, _ name: AXAttr) throws -> Bool {
@@ -231,10 +255,6 @@ public final class FakeAXBackend: AXBackend {
         case .timeout?: throw AXBackendError(code: AXBackendError.cannotComplete)
         case .missing?, nil: return
         }
-    }
-
-    private func list(_ indices: [Int], max: Int) -> AXNodeList {
-        AXNodeList(nodes: indices.prefix(Swift.max(0, max)).map(node), total: indices.count)
     }
 
     /// The same cut as the real backend: at most `2 * maxScalars` UTF-16 units, never splitting a pair.
@@ -267,7 +287,8 @@ public final class FakeAXBackend: AXBackend {
         case .description: return text(element.description)
         case .help: return text(element.help)
         case .value: return element.value
-        case .frame: return element.frame.map(AXAttrValue.rect) ?? .missing
+        case .position: return element.frame.map { .point($0.x, $0.y) } ?? .missing
+        case .size: return element.frame.map { .size($0.width, $0.height) } ?? .missing
         case .enabled: return flag(element.enabled)
         case .focused: return flag(element.focused)
         case .selected: return flag(element.selected)
