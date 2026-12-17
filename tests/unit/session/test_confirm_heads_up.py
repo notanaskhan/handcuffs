@@ -91,6 +91,7 @@ async def test_no_input_proceeds_after_three_seconds_fake_time() -> None:
      (b"now\n", CancelReason.OTHER_INPUT), (b" y\n", CancelReason.OTHER_INPUT),
      (b"yes\n", CancelReason.OTHER_INPUT), (b"y\r", CancelReason.OTHER_INPUT),
      (b"y y\n", CancelReason.OTHER_INPUT), (NoAnswer.EOF, CancelReason.OTHER_INPUT),
+     (b"y", CancelReason.OTHER_INPUT), (b"n", CancelReason.OTHER_INPUT), (b"", CancelReason.OTHER_INPUT),
      (NoAnswer.TOO_LONG, CancelReason.OTHER_INPUT), (NoAnswer.EARLY, CancelReason.OTHER_INPUT),
      (NoAnswer.UNAVAILABLE, CancelReason.OTHER)],
 )  # fmt: skip
@@ -105,7 +106,7 @@ async def test_cancel_cancels_and_nothing_proceeds_later(line: object, reason: C
     assert all("went ahead" not in n for n in prompter.notices)
 
 
-@pytest.mark.parametrize("line", [b"y\n", b"Y\n", b"y"])
+@pytest.mark.parametrize("line", [b"y\n", b"Y\n"])
 async def test_now_proceeds_immediately(line: bytes) -> None:
     answer: asyncio.Future[object] = asyncio.get_running_loop().create_future()
     queue, prompter, clock = setup([answer])
@@ -347,3 +348,17 @@ async def test_clocks_have_monotonic() -> None:
     assert fake.monotonic() == 0.0
     fake.advance(1.5)
     assert fake.monotonic() == 1.5
+
+
+async def test_a_cancelled_countdown_timer_never_goes_ahead() -> None:
+    """Security review LOW: only a countdown that ran out (not one that was cancelled) may go ahead."""
+    queue, prompter, clock = setup([HANG])
+    task = asyncio.create_task(queue.submit(heads_up()))
+    await at(clock, 1.0)
+    active = queue._active
+    assert active is not None and active.timer is not None
+    active.timer.cancel()
+    await settle()
+    assert task.result() == OTHER and prompter.cancelled == 1
+    await at(clock, 10.0)
+    assert task.result() == OTHER

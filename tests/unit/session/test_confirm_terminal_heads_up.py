@@ -5,11 +5,14 @@ partial line typed during the dwell is flushed, and its later Enter arrives as a
 """
 
 import asyncio
+import os
+import termios
 from collections.abc import AsyncIterator
 
 import pytest
 import pytest_asyncio
 
+import hc.session.confirm_terminal as confirm_terminal
 from hc.safety.tiers import Proceed
 from hc.session.confirm import (
     COUNTDOWN_S,
@@ -33,6 +36,7 @@ OTHER = Cancelled(CancelReason.OTHER)
 @pytest_asyncio.fixture
 async def pty() -> AsyncIterator[Pty]:
     p = open_pty()
+    p.set_mode(icrnl=True)  # a real terminal's default: canonical, CR becomes NL
     try:
         yield p
     finally:
@@ -55,6 +59,14 @@ async def on_screen(p: Pty) -> None:
 async def past_dwell(p: Pty) -> None:
     p.clock.advance(DWELL_S - p.clock.now)
     await wait_until(lambda: p.clock.sleepers <= 1)  # the countdown is left (reading), or the prompt ended
+
+
+async def run_out(p: Pty) -> None:
+    """Let the whole countdown pass in ordinary steps (never one big jump, which cancels on its own)."""
+    for t in (DWELL_S, 1.0, 2.0, COUNTDOWN_S):
+        await asyncio.sleep(0.05)
+        p.clock.advance(t - p.clock.now)
+    await asyncio.sleep(0.05)
 
 
 async def typed(p: Pty, data: bytes) -> None:
@@ -190,3 +202,73 @@ async def test_shown_comes_only_after_the_whole_card_is_written(pty: Pty) -> Non
     await past_dwell(pty)
     pty.type(b"y\n")
     assert await asyncio.wait_for(task, 2) == NOW
+
+
+# --- security review MEDIUM 1: no newline must never mean "no cancel" ---------------------------------------
+
+
+async def test_raw_mode_n_cr_cancels(pty: Pty) -> None:
+    pty.set_mode(canonical=False, icrnl=True)
+    task = start(pty)
+    await asyncio.sleep(0.05)
+    await typed(pty, b"n\r")
+    await run_out(pty)
+    assert await asyncio.wait_for(task, 2) == OTHER
+
+
+async def test_no_icrnl_cr_cancels(pty: Pty) -> None:
+    pty.set_mode(canonical=True, icrnl=False)
+    task = start(pty)
+    await asyncio.sleep(0.05)
+    await typed(pty, b"\r")
+    await run_out(pty)
+    assert await asyncio.wait_for(task, 2) == OTHER
+
+
+async def test_canonical_n_then_ctrl_d_cancels(pty: Pty) -> None:
+    task = start(pty)
+    await on_screen(pty)
+    await past_dwell(pty)
+    pty.type(b"n\x04")  # VEOF hands over `n` with no newline
+    assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.OTHER_INPUT)
+
+
+async def test_terminal_switched_to_raw_during_the_countdown_cancels_at_expiry(pty: Pty) -> None:
+    task = start(pty)
+    await on_screen(pty)
+    await past_dwell(pty)
+    pty.set_mode(canonical=False, icrnl=True)
+    pty.clock.advance(COUNTDOWN_S - pty.clock.now)
+    assert await asyncio.wait_for(task, 2) == OTHER
+
+
+# --- security review MEDIUM 2: output paused with XOFF -----------------------------------------------------
+
+
+async def test_output_paused_by_xoff_never_goes_ahead(pty: Pty) -> None:
+    attrs = termios.tcgetattr(pty.slave)
+    assert attrs[0] & termios.IXON
+    await typed(pty, b"\x13")  # XOFF: the card sits in the output queue, never on screen
+    task = start(pty)
+    await asyncio.sleep(0.1)
+    assert HEADS_UP_PROMPT not in pty.text()
+    await run_out(pty)
+    assert await asyncio.wait_for(task, 2) == OTHER
+    os.write(pty.master, b"\x11")  # XON, so the pty closes cleanly
+
+
+# --- security review LOW: a line arriving between the FIONREAD check and the flush -------------------------
+
+
+async def test_a_line_arriving_around_the_flush_cancels(pty: Pty, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = confirm_terminal._flush_input
+
+    def flush_then_line(fd: int) -> None:
+        real(fd)
+        os.write(pty.master, b"y\n")  # typed just after the flush
+
+    monkeypatch.setattr(confirm_terminal, "_flush_input", flush_then_line)
+    task = start(pty)
+    await on_screen(pty)
+    await past_dwell(pty)
+    assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.OTHER_INPUT)

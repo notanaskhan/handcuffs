@@ -49,9 +49,10 @@ class Pty:
         os.close(self.master)
         self.master = -1
 
-    def set_mode(self, *, canonical: bool = True) -> None:
+    def set_mode(self, *, canonical: bool = True, icrnl: bool = False) -> None:
         attrs = termios.tcgetattr(self.slave)
-        attrs[0] &= ~termios.ICRNL  # CR stays CR, so `y\r` is testable
+        # CR stays CR (F043: `y\r` is testable) unless icrnl (F044: a heads-up needs ICRNL, the usual default)
+        attrs[0] = attrs[0] | termios.ICRNL if icrnl else attrs[0] & ~termios.ICRNL
         attrs[3] &= ~termios.ECHO
         attrs[3] = attrs[3] | termios.ICANON if canonical else attrs[3] & ~termios.ICANON
         termios.tcsetattr(self.slave, termios.TCSANOW, attrs)
