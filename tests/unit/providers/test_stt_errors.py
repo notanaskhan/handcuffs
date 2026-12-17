@@ -174,3 +174,26 @@ def test_request_validates_its_fields() -> None:
         SttRequest(AGENT, "https://evil.example/model", SpeechAudio(b""))
     with pytest.raises(TypeError):
         SttRequest(AGENT, "whisper-1", b"raw")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("settings", "ok"), [
+    ({"name": "whisper_cpp", "base_url": "http://127.0.0.1:8080"}, True),
+    ({"name": "whisper_cpp", "base_url": "http://localhost:9000/v1"}, True),
+    ({"name": "whisper_cpp", "base_url": "https://stt.example.com"}, False),
+    ({"name": "openai", "base_url": OPENAI}, False),
+    ({"name": "openai", "base_url": "http://localhost:9000/v1"}, False),
+])  # fmt: skip
+def test_config_send_key_locally_only_for_local_whisper(settings: dict[str, Any], ok: bool) -> None:
+    """Security LOW 3: the adapter's own config refuses it too, not only routing."""
+    make = lambda: SttConfig(key_env=ENV, send_key_locally=True, **settings)  # noqa: E731
+    if ok:
+        assert make().send_key_locally is True
+    else:
+        with pytest.raises(ValueError, match="send_key_locally"):
+            make()
+
+
+def test_config_total_s_is_capped() -> None:
+    assert SttConfig(base_url=OPENAI, key_env=ENV, name="openai", total_s=120).total_s == 120
+    with pytest.raises(ValueError, match="total_s"):
+        SttConfig(base_url=OPENAI, key_env=ENV, name="openai", total_s=121)

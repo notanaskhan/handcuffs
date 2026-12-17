@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from guardrails.stt_choke import ALLOWED, stale, violations
+from guardrails.stt_choke import ALLOWED, private_violations, stale, violations
 
 ROOT = Path(__file__).parents[2]
 
@@ -50,3 +50,26 @@ def test_removed_allowed_call_is_stale(tree: Path) -> None:
     stt = tree / "brain/hc/audio/stt.py"
     stt.write_text(stt.read_text().replace("provider.transcribe(", "provider.other("))
     assert any("brain/hc/audio/stt.py" in s for s in stale(tree))
+
+
+# Security review MEDIUM: an adapter's private methods skip transcribe_utterance's checks.
+@pytest.mark.parametrize(
+    ("rel", "source"),
+    [
+        ("brain/hc/session/x.py", "async def f(p, req):\n    return await p._call(req)\n"),
+        ("brain/hc/session/x.py", "async def f(route, req):\n    return await route.provider._call(req)\n"),
+        ("brain/hc/audio/x.py", "async def f(stt, c, h, b):\n    return await stt.provider._send(c, h, b)\n"),
+        ("brain/hc/audio/stt.py", "def f(p):\n    return getattr(p, '_call')\n"),
+        ("bench/x.py", "def f(p):\n    return getattr(p, '_send', None)\n"),
+        ("brain/hc/providers/x.py", "def f(p):\n    c = p._call\n    return c\n"),
+    ],
+)
+def test_planted_private_method_loads_are_found(tree: Path, rel: str, source: str) -> None:
+    path = tree / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(path.read_text() + "\n" + source if path.exists() else source)
+    assert any(v.startswith(f"{rel}:") for v in private_violations(tree))
+
+
+def test_private_methods_clean_tree() -> None:
+    assert private_violations(ROOT) == []

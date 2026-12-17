@@ -127,7 +127,7 @@ def test_speech_labels(tmp_path: Path, text: str, label: str) -> None:
 
 def test_private_label_and_destinations(tmp_path: Path) -> None:
     router = load_router(write(tmp_path, LOCAL_PLANNER + OPENAI_STT), clock=FakeClock())
-    assert router.labels(private=True).endswith("speech: local (Private mode)")
+    assert router.labels(private=True).endswith("speech: off (Private mode)")  # security LOW 4
     assert router.model_destinations() == ()
     assert router.speech_destination(private=False) == "api.openai.com"
     assert router.speech_destination(private=True) is None
@@ -162,7 +162,7 @@ def test_router_issues_a_sealed_speech_route_with_a_pool_client(tmp_path: Path) 
     )
     stt = router.stt()
     assert isinstance(stt, SpeechRoute) and isinstance(stt.provider, OpenAISttProvider)
-    assert router.provider_for("stt") is stt.provider and stt.route is router.config.route("stt")
+    assert stt.route is router.config.route("stt")
     assert seen == ["planner", "stt"] and len(pool.clients()) == 2
     assert stt.provider._client is pool.clients()[1]
     assert repr(stt) == "SpeechRoute(provider='openai', model='whisper-1')"
@@ -197,3 +197,28 @@ def test_errors_echo_no_values(tmp_path: Path) -> None:
         tmp_path, PLANNER + job("stt", "openai", model="w", base_url="https://secret-host.example/v1")
     )
     assert_no_values(err, "secret-host")
+
+
+# --- security review (F095) ---
+
+
+def test_provider_for_stt_never_hands_out_the_adapter(tmp_path: Path) -> None:
+    """MEDIUM: the sealed pair from `stt()` is the only way to the adapter, so nothing can skip the checks."""
+    router = load_router(write(tmp_path, LOCAL_PLANNER + OPENAI_STT), clock=FakeClock())
+    with pytest.raises(ValueError, match=r"Router.stt\(\)"):
+        router.provider_for("stt")
+
+
+def test_whisper_private_label_stays_local(tmp_path: Path) -> None:
+    router = load_router(write(tmp_path, LOCAL_PLANNER + WHISPER_STT), clock=FakeClock())
+    assert router.labels(private=True).endswith("speech: local (whisper_cpp)")
+
+
+@pytest.mark.parametrize(("value", "ok"), [(120, True), (120.5, False), (121, False), (600, False)])
+def test_stt_total_s_is_capped_at_120(tmp_path: Path, value: float, ok: bool) -> None:
+    """LOW 5: a planted file can't hold a speech request open for longer than two minutes."""
+    text = PLANNER + job("stt", "openai", model="whisper-1", total_s=value)
+    if ok:
+        assert stt_of(tmp_path, text).total_s == value
+    else:
+        refused(tmp_path, text, r"\[stt\] total_s: must be at most 120")

@@ -37,6 +37,13 @@ PLANTED = [
     "def f(p, b):\n    p.write_bytes(b)\n", "def f(p, b):\n    p.write_text(b)\n",
     "def f(c, u, b):\n    return c.post(u, files={'file': b})\n",
     "def f(m):\n    return getattr(m, 'getLogger')('x')\n",
+    # Security LOW 2: names imported from os/sys, module aliases, more os writers, __import__.
+    "from os import write\n", "from os import fdopen as fd\n", "from sys import stderr\n",
+    "import os as _o\ndef f(b):\n    _o.write(1, b)\n",
+    "import sys as _s\ndef f(b):\n    _s.stdout.write(b)\n",
+    "import os\ndef f(b):\n    os.pwrite(3, b, 0)\n", "import os\ndef f(b):\n    os.writev(3, [b])\n",
+    "import os\ndef f():\n    os.sendfile(3, 4, 0, 1)\n", "def f():\n    return __import__('pickle')\n",
+    "import os as _o\ndef f():\n    return getattr(_o, 'pwrite')\n",
 ]  # fmt: skip
 
 

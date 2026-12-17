@@ -46,7 +46,7 @@ def shown(tmp: Path, text: str, private: bool = False) -> str | None:
     (LOCAL + CUSTOM_STT, False, L + "speech: cloud (openai, custom host). " + CUSTOM_SPEECH),
     (LOCAL + REMOTE_WHISPER, False, L + "speech: cloud (whisper_cpp, custom host). " + CUSTOM_SPEECH),
     (LOCAL + OPENAI_STT, True, None),
-    (CLOUD + OPENAI_STT, True, C + "speech: local (Private mode). " + MODELS),
+    (CLOUD + OPENAI_STT, True, C + "speech: off (Private mode). " + MODELS),
 ])  # fmt: skip
 def test_disclosure_goldens(tmp_path: Path, text: str, private: bool, golden: str | None) -> None:
     got = shown(tmp_path, text, private)
