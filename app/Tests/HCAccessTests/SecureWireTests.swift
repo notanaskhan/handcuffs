@@ -24,7 +24,8 @@ extension HCAccessSecureTests {
     /// Window holding the three secure variants of the fixture, in its order, with its labels and frames.
     private func fixtureTree() -> FakeAXBackend {
         let fake = FakeAXBackend()
-        let window = fake.add(element("AXWindow", title: "Sign in"))
+        // A standard window: the fixture's rows carry container "none" (F137).
+        let window = fake.add(element("AXWindow", title: "Sign in", subrole: "AXStandardWindow"))
         let password = fake.add(
             element(
                 "AXSecureTextField", title: "Password", value: .string("SENTINEL"),
