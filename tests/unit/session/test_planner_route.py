@@ -16,17 +16,19 @@ from hc.session.planner_route import PlannerRoute, load_planner
 @dataclass
 class Route:
     model: str | None = "claude-x"
+    custom_host: bool = False
 
 
 class Router:
-    def __init__(self, hosts: tuple[str, ...]) -> None:
+    def __init__(self, hosts: tuple[str, ...], custom_host: bool = False) -> None:
         self.hosts = hosts
+        self.custom_host = custom_host
         self.config = self
         self.provider = object()
 
     def route(self, job: str) -> Route:
         assert job == "planner"
-        return Route()
+        return Route(custom_host=self.custom_host)
 
     def provider_for(self, job: str) -> Any:
         return self.provider
@@ -81,3 +83,12 @@ def test_the_router_gets_its_clients_from_a_fresh_pool(monkeypatch: pytest.Monke
     asyncio.run(got.aclose())
     assert got.pool.closed
     assert "ClientPool" not in repr(got)
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_custom_host_flag_reaches_the_route_for_the_cost_estimate(monkeypatch: pytest.MonkeyPatch,
+                                                                  custom: bool) -> None:  # fmt: skip
+    """F116 rev 2 item 6: a custom-host planner is never priced from the table."""
+    monkeypatch.setattr(planner_route, "load_router", lambda **_: Router(("x.example",), custom_host=custom))
+    got = load_planner(FakeClock())
+    assert isinstance(got, PlannerRoute) and got.custom_host is custom

@@ -12,6 +12,7 @@ import pytest
 
 from hc.core.clock import FakeClock
 from hc.core.ids import ActionId, AgentId, TurnId
+from hc.core.spans import CostCounts
 from hc.telemetry.timing import SPANS, TimingLog, default_dir
 
 AGENT = AgentId("agt_t")
@@ -46,9 +47,12 @@ def test_spans_are_json_lines_with_required_fields_before_close(tmp_path: Path) 
 
 def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     log, _, path = make(tmp_path)
-    assert len(SPANS) == 18  # F046 "decision", F098 "prompt", F090 "warm", F089 "probe_ttft" and "probe"
+    assert len(SPANS) == 19  # F046 "decision", F098 "prompt", F090 "warm", F089 "probe_ttft"/"probe", F116 "cost"
     for name in sorted(SPANS):
-        log.span(agent=AGENT, span=name, ms=1)
+        if name == "cost":  # an event with counts, never a duration (F116)
+            log.span(agent=AGENT, span=name, ms=0, cost=CostCounts(in_tokens=1, out_tokens=1, approx=True))
+        else:
+            log.span(agent=AGENT, span=name, ms=1)
     with pytest.raises(ValueError):
         log.span(agent=AGENT, span="screen_text", ms=1)
     assert len(lines(path)) == len(SPANS)
