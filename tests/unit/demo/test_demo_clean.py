@@ -218,3 +218,29 @@ def test_rmtree_without_symlink_safety_refuses(env: Env, monkeypatch: pytest.Mon
     monkeypatch.setattr(shutil.rmtree, "avoids_symlink_attacks", False)
     assert env.clean() == UNSAFE
     assert (env.root / "chrome-profile" / MARKER).exists()
+
+
+def test_forged_created_parent_with_root_option_keeps_parent(env: Env) -> None:
+    parent = env.base / "pre"
+    parent.mkdir(mode=0o700)
+    root = parent / "handcuffs-demo"
+    assert env.run("reset", "--live", "--root", str(root)) == OK
+    body = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8"))
+    assert body["created_parent"] is False
+    body["created_parent"] = True
+    _write_manifest_at(root, body)
+    assert env.run("clean", "--live", "--root", str(root)) == OK
+    assert parent.is_dir() and not root.exists()
+
+
+def test_created_parent_with_root_option_is_never_removed(env: Env) -> None:
+    root = env.base / "made" / "handcuffs-demo"
+    assert env.run("reset", "--live", "--root", str(root)) == OK
+    assert env.run("clean", "--live", "--root", str(root)) == OK
+    assert root.parent.is_dir() and not root.exists()
+
+
+def _write_manifest_at(root: Path, body: object) -> None:
+    path = root / "MANIFEST.json"
+    path.write_text(json.dumps(body), encoding="utf-8")
+    path.chmod(0o600)

@@ -134,3 +134,17 @@ def test_runner_never_uses_a_shell(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_refused_carries_code() -> None:
     assert Refused(PREFLIGHT, "x").code == PREFLIGHT
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "/Users/x/My -Apps/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Users/x/My -Apps/Google Chrome.app/Contents/MacOS/Google Chrome --flag",
+        "Google Chrome.app/Contents/MacOS/Google Chrome",
+    ],
+)
+def test_chrome_with_unusual_install_path_is_detected(
+    env: Env, line: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "quit your own Chrome" in _reset_refused(env, _ps(line), capsys)

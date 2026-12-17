@@ -152,3 +152,12 @@ def test_make_stays_dry_unless_live_is_exactly_1_on_the_command_line(
 @pytest.mark.parametrize("target,command", [("demo", "reset"), ("demo-clean", "clean")])
 def test_make_live_1_passes_live(target: str, command: str) -> None:
     assert f"python -m hc.cli.demo {command} --live" in _make_n(target, "LIVE=1")
+
+
+@pytest.mark.parametrize("target", ["demo", "demo-clean"])
+@pytest.mark.parametrize("makeflags", ["LIVE=1", "-k LIVE=1", "-- LIVE=1"])
+def test_makeflags_from_the_environment_never_goes_live(target: str, makeflags: str) -> None:
+    out = _make_n(target, MAKEFLAGS=makeflags)
+    assert "hc.cli.demo" in out and "--live" not in out
+    out = _make_n(target, "LIVE=1", MAKEFLAGS=makeflags)
+    assert "--live" not in out

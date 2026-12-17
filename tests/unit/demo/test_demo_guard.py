@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from hc.cli.demo.layout import BAD_ARGS, OK, UNSAFE
+from hc.cli.demo.layout import BAD_ARGS, OK, UNSAFE, Refused, guard_root
 from unit.demo.kit import Env, make_env, snapshot
 
 
@@ -95,3 +95,20 @@ def test_bad_arguments_exit_2_without_echo(
     assert env.run(*argv) == BAD_ARGS
     err = capsys.readouterr().err
     assert "bad arguments" in err and "wipe" not in err and "--force" not in err
+
+
+@pytest.mark.parametrize("bad", ["\n", "\x00", "\x1f", "\x7f", "\t"])
+def test_control_characters_in_root_refused(env: Env, bad: str) -> None:
+    with pytest.raises(Refused) as caught:
+        guard_root(f"{env.base}/a{bad}b/handcuffs-demo", str(env.home), str(env.repo))
+    assert caught.value.code == UNSAFE and "control" in caught.value.message
+
+
+def test_control_character_root_via_cli_refused(env: Env) -> None:
+    _refused(env, f"{env.base}/a\nb/handcuffs-demo")
+
+
+@pytest.mark.parametrize("abbrev", ["--l", "--li", "--r"])
+def test_abbreviated_options_refused(env: Env, abbrev: str) -> None:
+    assert env.run("reset", abbrev) == BAD_ARGS
+    assert not env.root.exists()
