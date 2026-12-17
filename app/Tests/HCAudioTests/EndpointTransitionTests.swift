@@ -79,13 +79,11 @@ extension HCAudioTests {
         }
     }
 
-    /// Finals per utterance ≤ 1, and (once settled) never more finals than commits. The commit status of
-    /// an endpoint or the cap is reported from the audio queue, so a final the recognizer ends early can
-    /// overtake it: the commit itself (the phase change) happened first, under the lock.
-    static func checkFinals(_ rig: Rig, _ note: String, settled: Bool = true) {
+    /// Finals per utterance ≤ 1, and never more finals than commit statuses, at any instant: a commit
+    /// status is always reported before its final is sent (finals are read first, then statuses).
+    static func checkFinals(_ rig: Rig, _ note: String) {
         let byID = Dictionary(grouping: rig.finals, by: \.utteranceId)
         #expect(byID.values.allSatisfy { $0.count == 1 }, "\(note)")
-        guard settled else { return }
         let commits = rig.statuses.all.filter { Self.commits.contains($0) }.count
         #expect(rig.finals.count <= commits, "\(note)")
     }

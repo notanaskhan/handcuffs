@@ -65,6 +65,8 @@ final class Rig: @unchecked Sendable {
     var sendSucceeds = true
     var privacy: ListenPrivacy = .off
     var config = ListenConfig.standard
+    /// The controller's audio queue; a test may suspend it to hold queued work (F094 race test).
+    let audioQueue = ListenQueue.make()
     private var built: ListenController<ManualAudioClock>?
 
     init() {
@@ -76,6 +78,7 @@ final class Rig: @unchecked Sendable {
         if let built { return built }
         let made = ListenController(
             audio: audio, speech: speech, clock: clock, config: config, privacy: privacy,
+            audioQueue: audioQueue,
             ids: UtteranceIDs(random: { 0xABCD_EF01_2345 }),
             isStopped: { [latch] in latch.isSet }, uptimeNs: { [clock] in clock.nowNs },
             send: { [sent, weak self] message in

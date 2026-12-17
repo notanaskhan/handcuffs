@@ -39,7 +39,7 @@ extension HCAudioTests {
             }
             await Task.yield()
             #expect(controller.invariantHolds)
-            Self.checkFinals(rig, "seed \(start)", settled: false)
+            Self.checkFinals(rig, "seed \(start)")
             for session in rig.speech.sessions {
                 #expect(session.finalizeCalls.allSatisfy { $0.throughUs <= $0.fedUs })
             }
