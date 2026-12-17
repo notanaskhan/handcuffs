@@ -80,6 +80,7 @@ def test_unknown_role_and_no_window() -> None:
     assert "window none" in render(table([], has_window=False, window_title=None))
 
 
+@pytest.mark.timing
 def test_render_400_rows_is_fast() -> None:
     rows = [
         Row(f"e{i}", "AXRow", label=f"row {i} " * 5, value="v" * 50, frame=(i, i, 10, 10)) for i in range(400)
@@ -90,7 +91,7 @@ def test_render_400_rows_is_fast() -> None:
         start = time.perf_counter()
         render(t)
         times.append(time.perf_counter() - start)
-    assert min(times)  # best run: robust to machine load (parallel builds) < 0.005
+    assert min(times) < 0.005  # best run: robust to machine load (parallel builds)
 
 
 # --- rev 2 ---------------------------------------------------------------------------------------------
@@ -178,6 +179,7 @@ def test_secure_rows_fixture_renders_redacted() -> None:
     assert not any("value:" in line or "near:" in line for line in lines)
 
 
+@pytest.mark.timing
 def test_render_1000_rows_is_fast() -> None:
     rows = [Row(f"e{i}", "AXRow", label=f"row {i}", value="v" * 50) for i in range(1000)]
     t = table(rows)
@@ -186,12 +188,13 @@ def test_render_1000_rows_is_fast() -> None:
         start = time.perf_counter()
         render(t)
         times.append(time.perf_counter() - start)
-    assert min(times)  # best run: robust to machine load (parallel builds) < 0.005
+    assert min(times) < 0.005  # best run: robust to machine load (parallel builds)
 
 
 # --- evaluator round 1 ---------------------------------------------------------------------------------
 
 
+@pytest.mark.timing
 def test_hostile_text_renders_within_budget() -> None:
     rows = [Row(f"e{i}", "AXTextArea", label="\x1b" * 2000, value="\u202e" * 2000, near='"\\' * 1000)
             for i in range(400)]  # fmt: skip
@@ -201,7 +204,9 @@ def test_hostile_text_renders_within_budget() -> None:
         start = time.perf_counter()
         render(t)
         times.append(time.perf_counter() - start)
-    assert min(times)  # best run: robust to machine load (parallel builds) < 0.005
+    # ~4.4 ms on a quiet dev Mac, so 5 ms has no headroom: 50 ms is a load-tolerant backstop that still
+    # catches a quadratic blow-up, as in test_fence. The 5 ms target is a benchmark number (ADR 0029).
+    assert min(times) < 0.05  # best run: robust to machine load (parallel builds)
 
 
 @pytest.mark.parametrize(

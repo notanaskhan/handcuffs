@@ -180,6 +180,7 @@ def test_write_failures_drop_spans_report_once_per_streak_and_recover(tmp_path: 
     assert len(errors) == 2  # a new failure streak is reported again
 
 
+@pytest.mark.timing
 def test_ten_thousand_spans_under_a_second(tmp_path: Path) -> None:
     log, _, path = make(tmp_path)
     start = time.perf_counter()
@@ -243,6 +244,7 @@ def _private_dir(tmp_path: Path) -> Path:
     return logs
 
 
+@pytest.mark.timing
 def test_fifo_at_the_log_path_fails_fast_instead_of_blocking(tmp_path: Path) -> None:
     logs = _private_dir(tmp_path)
     os.mkfifo(logs / "timing-20261216.jsonl")

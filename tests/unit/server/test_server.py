@@ -293,6 +293,7 @@ def test_no_secrets_in_any_log(short_tmp: Path, caplog: pytest.LogCaptureFixture
     assert "never retrieved" not in text and "Unhandled exception" not in text
 
 
+@pytest.mark.timing
 def test_close_during_a_running_handler_ends_the_session_first(short_tmp: Path) -> None:
     started = asyncio.Event()
     got: list[str] = []
@@ -318,6 +319,7 @@ def test_close_during_a_running_handler_ends_the_session_first(short_tmp: Path) 
     run(main())
 
 
+@pytest.mark.timing
 def test_pre_hello_cap_applies_while_reading(short_tmp: Path) -> None:
     async def main() -> None:
         async with running(short_tmp / "run", hello_timeout_s=5) as h:

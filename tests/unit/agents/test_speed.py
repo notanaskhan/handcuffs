@@ -11,10 +11,14 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
+
 from hc.agents import ProfileStore, loads, parse_profile, to_json
 from hc.agents.limits import NOTES_MAX, PERSONALITY_MAX, SPECIALTY_MAX
 from hc.agents.store import MAX_PROFILES
 from unit.agents.support import AID, full
+
+pytestmark = pytest.mark.timing
 
 WARMUP, RUNS = 3, 20
 PARSE_BUDGET_MS, LOAD_ALL_BUDGET_MS = 2.5, 40.0  # revised at build from 2 and 30 (ADR 0012)

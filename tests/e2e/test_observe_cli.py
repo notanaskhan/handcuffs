@@ -228,6 +228,7 @@ async def test_child_exiting_before_hello_exits_5(short_tmp: Path, tmp_path: Pat
     cleaned_up(run)
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_no_hello_in_time_exits_5(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
     started = time.monotonic()
@@ -266,6 +267,7 @@ async def test_wrong_agent_or_app_is_discarded_then_times_out(
     assert (run.code, run.out, run.err) == (6, "", text.NO_OBSERVATION + "\n")
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_disconnect_while_waiting_exits_6_promptly(
     short_tmp: Path, tmp_path: Path, client_bin: Path

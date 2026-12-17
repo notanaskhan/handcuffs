@@ -558,3 +558,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Closed with hardware evidence:** F035, F065, F029, F030. Fixes merged: fix-batch-a, fix-off-stage, fix-ax-trust, fix-f065.
 - **F052:** live `--runs 5` passes after Rev 7 (focus is always restored; Stage Manager arrival is extended to 800 ms); it is in final review.
 - **Still needs the human:** F074 capture (Screen Recording for the host), F093 listen evidence (Dictation assets), F035 revoke mid-run (optional).
+## 2026-12-17: tooling-xdist (parallel pytest, launch R2)
+- `make test` runs pytest on pytest-xdist 3.9.0 workers (`-n auto --dist worksteal -m "not timing"`), then the 45 `timing` tests (wall-clock budgets) in a serial pass. `make test-serial` runs everything in one process. ADR 0029 has the measurements: best 52.6 s vs 208.6 s serial on the same loaded machine. Collected node ids are identical (9,670), and there were no failures or skips over 3+ runs each (final code).
+- New guardrails: every wall-clock test must be marked `timing` (AST scan), and the offline guard is active in every xdist worker (`--dist each` inner run).
+- **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 50 ms backstop like test_fence's.
+- No isolation bugs showed up under xdist.

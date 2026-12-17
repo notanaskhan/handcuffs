@@ -141,6 +141,7 @@ def test_flush_resets_for_reuse() -> None:
     assert s.feed("b\n") == ["b"]
 
 
+@pytest.mark.timing
 def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
     # 4x the input: linear ~4x the time, quadratic ~16x; 8 separates them even under parallel-build load.
     # Interleave short and long runs so a load spike hits both sizes alike; take the best of each.
@@ -153,6 +154,7 @@ def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
     assert long / max(short, 1e-6) < 8
 
 
+@pytest.mark.timing
 def test_one_megabyte_of_lines_one_char_at_a_time_is_fast() -> None:
     data = ("tap e1\n" * 150_000)[:1_000_000]
     assert "\n" in data

@@ -18,6 +18,7 @@ dev = [
     "jsonschema==4.26.0",
     "ruff==0.17.7",
     "mypy==2.4.1",
+    "pytest-xdist==3.9.0",
 ]
 
 [build-system]
@@ -33,6 +34,11 @@ pythonpath = ["brain", "tests"]
 addopts = "-q --strict-markers -p offline_guard -p pytester"
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+# `make test` runs the suite on pytest-xdist workers with `-m "not timing"`, then the `timing` tests in a
+# second, serial pass so their wall-clock budgets never share the CPU with the parallel workers (ADR 0029).
+markers = [
+    "timing: asserts a wall-clock budget or bound; run in the serial pass after the parallel one (ADR 0029)",
+]
 
 [tool.ruff]
 line-length = 110
