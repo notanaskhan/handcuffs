@@ -505,3 +505,12 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-17: F139 and F090 closed
 - **F139 `make bench`:** offline and keyless, Rehearsal only. Fake-clock first-reply rows: warm 20 ms vs cold 50 ms. Wall-clock rows are labelled synthetic. Replay and step placeholders stay until F150/F068.
 - **F090 warm connections:** its bench step is now evidenced by F139. `warm_l1.py` and `warm.json` are retired.
+
+## 2026-12-17: Batch A, automated part
+- See docs/batches/batch-a-record.md.
+- **F052 probe: plain `activate(options:)` works; `activate(from:)` is refused.** The AX focused app is the only reliable frontmost source; NSWorkspace stays stale.
+- **Bugs found:**
+  - concurrent-run FileExistsError: exit 1 instead of 7 (blocks F029);
+  - a spurious stop span and noise lines at every normal run end (F033 client SIGTERM, then a stop message);
+  - F065 classification deviations: rich only at 6 s; inert stays partial, not opaque.
+- **Re-measure Reach.check latency** (87 ms in a debug build under load, against the 20 ms target).
