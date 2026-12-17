@@ -84,3 +84,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F179 · AppLanguage trusts a sandboxed app's own domain; a stale non-container plist or a value written before launch can say "en" · For sandboxed/unknown apps report nil unless batch B shows the container is read; better, decide sandboxing for the running pid via the kernel (sandbox_check) rather than on-disk entitlements.
 - 2026-12-17 · F179 · The per-app language location (AnyHost vs ByHost) is unverified · Batch B: confirm where System Settings stores the per-app language.
 - 2026-12-17 · hygiene · The two '/Users/test' placeholder paths in F101's HCAppCoreTests (Fakes.swift, SessionHostTests.swift) are fake · Allow-list by fp after F101 merges. Also: add a commit author/committer email check before going public; create the names deny list.
+- 2026-12-17 · F179 · The planned open-spy on a Mac prefs file was replaced by structural asserts (undeclared) · Add it, or declare the deviation.
+- 2026-12-17 · F179 · An act waits behind an in-flight observe (service.queue.sync from the bridge callback; no deadlock) · Measure in batch B; consider a separate pre-act queue.
+- 2026-12-17 · F179 · The entitlement read (SecStaticCodeCreateWithPath) runs on every observe · Measure in batch B; cache per (pid, launchDate).
+- 2026-12-17 · F179 · session.py is at exactly 400 lines · Split before the next feature touches it.
