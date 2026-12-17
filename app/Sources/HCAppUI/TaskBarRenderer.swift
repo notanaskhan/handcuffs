@@ -20,10 +20,10 @@ public final class TaskBarActions: NSObject, NSTextFieldDelegate {
     @objc public func submitButton(_ sender: Any?) { handle(.submit) }
     @objc public func stopButton(_ sender: Any?) { handle(.stop) }
     @objc public func targetChosen(_ sender: NSPopUpButton) {
-        handle(.chooseTarget(sender.indexOfSelectedItem))
+        if let item = sender.selectedItem, item.tag >= 0 { handle(.chooseTarget(item.tag)) }
     }
     @objc public func historyChosen(_ sender: NSPopUpButton) {
-        handle(.chooseHistory(sender.indexOfSelectedItem - 1))  // item 0 is the pull-down's title
+        if let item = sender.selectedItem, item.tag >= 0 { handle(.chooseHistory(item.tag)) }
     }
 
     public func controlTextDidChange(_ notification: Notification) {
@@ -102,16 +102,30 @@ public final class TaskBarRenderer {
         return label
     }
 
+    /// Items built one by one, each tagged with its model index (addItems(withTitles:) drops duplicate titles,
+    /// which would shift indexes). A pull-down's title item has tag -1.
+    static func fill(_ popUp: NSPopUpButton, _ titles: [String], title: String? = nil) {
+        popUp.removeAllItems()
+        let menu = popUp.menu ?? NSMenu()
+        if let title { menu.addItem(Self.item(title, tag: -1)) }
+        for (index, text) in titles.enumerated() { menu.addItem(Self.item(text, tag: index)) }
+        popUp.menu = menu
+    }
+
+    static func item(_ title: String, tag: Int) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.tag = tag
+        return item
+    }
+
     public func render(_ model: TaskBarViewModel) {
         modeLabel.stringValue = model.modeLine
         targetLabel.stringValue = model.targetLine
         field.placeholderString = model.placeholder
         if field.stringValue != model.field { field.stringValue = model.field }
-        targetPopUp.removeAllItems()
-        targetPopUp.addItems(withTitles: model.targetChoices)
-        if let selected = model.selectedTarget { targetPopUp.selectItem(at: selected) }
-        historyPopUp.removeAllItems()
-        historyPopUp.addItems(withTitles: [AppText.recentTasks] + model.history)
+        Self.fill(targetPopUp, model.targetChoices)
+        if let selected = model.selectedTarget { targetPopUp.selectItem(withTag: selected) }
+        Self.fill(historyPopUp, model.history, title: AppText.recentTasks)
         historyPopUp.isEnabled = !model.history.isEmpty
         submitButton.title = model.submitTitle
         submitButton.isEnabled = model.submitEnabled

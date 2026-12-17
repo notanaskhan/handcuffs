@@ -26,13 +26,15 @@ public final class HotkeyController {
         self.onPress = onPress
     }
 
-    /// At launch: the stored choice, or the default.
+    /// At launch: the stored choice, or the default. Until a shortcut recorder exists, only a preset (or "none")
+    /// is accepted from storage, so a tampered setting can't register ⌘Q, ⌘C or ⌘⇧3 (security review LOW).
     public func start() {
         var spec: HotkeySpec? = Hotkey.defaultSpec
         if let stored = store.string(forKey: Hotkey.defaultsKey) {
             switch Hotkey.decode(stored) {
             case .success(let decoded):
-                if let decoded, Hotkey.validate(decoded, reserved: reserved) != .ok {
+                let preset = Hotkey.presets.contains { $0.spec == decoded }
+                if !preset || decoded.map({ Hotkey.validate($0, reserved: reserved) != .ok }) == true {
                     notice = AppText.shortcutReset
                 } else {
                     spec = decoded

@@ -29,7 +29,7 @@ public struct TaskBarViewModel: Sendable, Equatable {
         placeholder = AppText.placeholder(agent: model.agentName)
         field = model.field
         targetLine = model.target.map { AppText.target($0.name) } ?? AppText.noTarget
-        targetChoices = model.targets.map { AppText.sanitise($0.name) }
+        targetChoices = Self.choices(model.targets)
         selectedTarget = model.target.flatMap { model.targets.firstIndex(of: $0) }
         modeLine = model.mode == .live ? AppText.liveLine : AppText.rehearsalLine
         submitTitle = AppText.submit
@@ -45,6 +45,17 @@ public struct TaskBarViewModel: Sendable, Equatable {
         lines = model.lines
         history = model.history.entries.map(TaskHistory.row)
         stopTitle = AppText.stop
+    }
+
+    /// One title per target, in order. Two apps whose shown names collide are told apart by bundle id (the
+    /// renderer tags items by index, but the user must still see which is which).
+    static func choices(_ targets: [TaskApp]) -> [String] {
+        let names = targets.map { AppText.sanitise($0.name) }
+        var counts: [String: Int] = [:]
+        for name in names { counts[name, default: 0] += 1 }
+        return zip(names, targets).map { name, app in
+            (counts[name] ?? 0) > 1 ? "\(name) (\(app.bundleID))" : name
+        }
     }
 }
 
