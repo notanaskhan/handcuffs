@@ -60,3 +60,5 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F052 · hc-bring-check --trace overruns the poll deadline; the tool passes isStopped { false } · Read the trace columns before the deadline check; wire the stop latch.
 - 2026-12-17 · F138 · Free-text type check (pick item, launch app, say/ask/find/done/fail text) has no refusal test; mutant X12 survives (no ticket possible today: _wire_args refuses) · Add refusal tests.
 - 2026-12-17 · F138 · RT24's hostile-label variant puts the label on a row keys never targets · Add an RT case with a hostile label on the target of a must-approve tap.
+- 2026-12-17 · tooling-xdist · The 5 ms table-render target (400 rows, hostile text) is no longer asserted anywhere; the unit test is a 50 ms backstop · Add table-render rows (normal and hostile) to make bench with the 5 ms target.
+- 2026-12-17 · tooling-xdist · test_allowed_unix_path_rules fails when --basetemp is outside $TMPDIR · Derive the path from tempfile.gettempdir(), or note it in ADR 0029.
