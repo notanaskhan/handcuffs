@@ -14,9 +14,19 @@ from dataclasses import dataclass
 from typing import Final, Literal, get_args
 
 from hc.app.channel import UTT_ID, encode_line
-from hc.wire.session import ListenRefusal, ListenState
 
 HEARD_MAX: Final = 4000  # the v1 transcript cap
+# The client's states and reasons, as hc.wire.session has them (hc.app may not import wire, plan § 2.1);
+# tests/unit/app/test_voice_messages.py holds the two equal.
+ListenState = Literal[
+    "listening", "finishing", "max_duration", "finished", "cancelled", "stopped", "timed_out",
+    "speech_failed", "audio_failed", "refused",
+]  # fmt: skip
+ListenRefusal = Literal[
+    "stopped", "private_mode_invalid", "busy", "microphone_denied", "microphone_not_determined",
+    "stt_assets_not_installed", "stt_assets_downloading", "stt_locale_unsupported", "stt_device_unsupported",
+    "speech_failed", "audio_failed",
+]  # fmt: skip
 BrainReason = Literal["stt_not_on_device", "routing_unavailable", "no_client_voice"]
 MicReason = ListenRefusal | BrainReason
 STATES: Final = get_args(ListenState)

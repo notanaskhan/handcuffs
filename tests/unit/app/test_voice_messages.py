@@ -108,7 +108,9 @@ def test_terminal_states() -> None:
 def test_the_reason_enums_cover_the_client_wire_and_the_brain_reasons() -> None:
     from typing import get_args
 
-    from hc.wire.session import ListenRefusal
+    from hc.wire.session import ListenRefusal, ListenState
 
     brain = {"stt_not_on_device", "routing_unavailable", "no_client_voice"}
     assert set(get_args(ListenRefusal)) | brain == set(vm.REASONS)
+    assert get_args(ListenState) == vm.STATES  # hc.app keeps its own copy (it may not import wire)
+    assert get_args(ListenRefusal) == get_args(vm.ListenRefusal)
