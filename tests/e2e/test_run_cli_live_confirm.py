@@ -49,6 +49,7 @@ class Client:
     conn: Any = None
     observes: int = 0
     change: Callable[[dict[str, Any]], None] | None = None  # edits re-observations (focus moved, quit, ...)
+    change_from: int = 1  # F051: the first observe `change` edits (0 the turn's, 1 the first step observe)
     app: str = CHROME  # the target the observations report
     send_button: bool = False  # adds a `Delete` button e5 (always_confirm.delete) to every observation
 
@@ -75,7 +76,7 @@ class Client:
                     send = {**reply["body"]["elements"][0], "ref": "e5", "label": "Delete",
                             "fingerprint": "fp_00000000000000e5"}  # fmt: skip
                     reply["body"]["elements"].append(send)
-                if self.observes and self.change is not None:
+                if self.observes >= self.change_from and self.change is not None:
                     self.change(reply["body"])
                 self.observes += 1
                 await conn.send(reply)
@@ -205,7 +206,8 @@ async def silence(pty: Pty, _: Client) -> None:
 async def test_cancels(short_tmp: Path, tmp_path: Path, client_bin: Path, at_card: Action, why: str) -> None:
     run = await live(short_tmp, tmp_path, client_bin, at_card)
     assert run.code == text.EXIT_TURN, run.err
-    assert run.acts() == [] and run.client.types().count("observe") == 1  # cmd+t never gated or re-observed
+    # F051: the turn's and the declined step's own observe; never re-checked, cmd+t never reached
+    assert run.acts() == [] and run.client.types().count("observe") == 2
     assert sum("declined: " + why in x for x in run.out.splitlines()) == 1
     assert [r["event"] for r in run.records()].count("declined") == 1
     assert "cost estimate" not in run.out and run.leaks == []
@@ -313,9 +315,18 @@ def relaunched(body: dict[str, Any]) -> None:
 async def test_app_changed_during_card(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                        change: Callable[[dict[str, Any]], None],
                                        line: str) -> None:  # fmt: skip
-    run = await live(short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change))
+    # F051: observe 1 is the step's own (before the card); the change starts at the re-check after the answer
+    run = await live(short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=2))
     assert run.code == text.EXIT_TURN and run.acts() == []
-    assert run.client.types().count("observe") == 2 and run.err.count(line) == 1
+    assert run.client.types().count("observe") == 3 and run.err.count(line) == 1
+
+
+async def test_a_relaunch_before_the_card_is_refused_by_the_step_observe(short_tmp: Path, tmp_path: Path,
+                                                                        client_bin: Path) -> None:  # fmt: skip
+    """F051: the step's own observe sees another process: refused before any card, no act, exit 11."""
+    run = await live(short_tmp, tmp_path, client_bin, None, client=Client(change=relaunched, change_from=1))
+    assert run.code == text.EXIT_TURN and run.acts() == [] and "\u2502" not in run.screen
+    assert run.client.types().count("observe") == 2 and run.err.count(text.STEP_RECHECK_FAILED) == 1
 
 
 # --- R6 d: pasted `y⏎y⏎` at card 1 never approves card 2 ----------------------------------------------------

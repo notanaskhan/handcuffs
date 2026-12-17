@@ -72,7 +72,7 @@ let service = ObserveService(
 
 let json =
     "{\"agent\":\"\(agent)\",\"body\":{\"app\":{\"bundle_id\":\"\(fixtureBundleID)\",\"pid\":\(target.processIdentifier)},"
-    + "\"budget_ms\":250,\"find\":null,\"private_app\":null},\"id\":\"msg_0001probecheck\","
+    + "\"budget_ms\":250,\"find\":null,\"private_app\":null,\"step\":false},\"id\":\"msg_0001probecheck\","
     + "\"ts_ns\":1,\"type\":\"observe\",\"v\":1}"
 guard case .observe(let body) = try HCMessage.decode(line: Data(json.utf8)).body else { exit(5) }
 

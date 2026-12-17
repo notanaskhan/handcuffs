@@ -84,6 +84,8 @@ final class FakeWorld: @unchecked Sendable {
         ActWorld.WalkedRow(
             node: node(3), fingerprint: "fp_000000000000000c", role: "AXTextField", secure: false),
     ]
+    /// F050: when set, the walk runs this (e.g. `ActWalk.rows` over a FakeAXBackend) instead of `rows`.
+    var walkOverride: (@Sendable (Int32) -> [ActWorld.WalkedRow]?)?
     var focus: ActWorld.Focus = .element(node(3), owner: 4242)
     var secureInput = false
     var values: [Int: String] = [3: "ab"]
@@ -144,7 +146,10 @@ final class FakeWorld: @unchecked Sendable {
                 }
             },
             sleepMs: { ms in self.read("sleep") { self.now += Int64(ms) * 1_000_000 } },
-            walk: { _ in self.read("walk") { self.rows } },
+            walk: { pid in
+                let (override, rows) = self.read("walk") { (self.walkOverride, self.rows) }
+                return override.map { $0(pid) } ?? rows
+            },
             focus: { _ in self.read("focus") { self.focus } },
             secureInputOn: { self.read("secure") { self.secureInput } }, layout: layout,
             edit: ActEdit(

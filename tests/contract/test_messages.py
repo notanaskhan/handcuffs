@@ -67,6 +67,8 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
+    "observe--step-missing": (("required", "body"), ("body", "step")),  # F050/F051 v1.4
+    "observe--step-string": (("type", "body/step"), ("body", "step")),
     "observation--secure-with-value": (("type", "body/elements/2/value"), ("body", "elements", 2)),
     "observation--elements-when-off-space": (("maxItems", "body/elements"), ("body",)),
     "observation--not-running-with-pid": (("type", "body/app/pid"), ("body",)),

@@ -235,19 +235,22 @@ struct Scene {
 }
 
 /// An `observe` request as the brain sends it (decoded from wire JSON, so it went through the schema).
-func observeMessage(bundle: String = appID, pid: Int? = nil, budget: Int = 250, agent: String = "agt_cli")
-    throws -> HCMessage
-{
+func observeMessage(
+    bundle: String = appID, pid: Int? = nil, budget: Int = 250, agent: String = "agt_cli", step: Bool = false
+) throws -> HCMessage {
     let pidText = pid.map(String.init) ?? "null"
     let json =
         "{\"agent\":\"\(agent)\",\"body\":{\"app\":{\"bundle_id\":\"\(bundle)\",\"pid\":\(pidText)},"
-        + "\"budget_ms\":\(budget),\"find\":null,\"private_app\":null},\"id\":\"msg_0001observe\","
+        + "\"budget_ms\":\(budget),\"find\":null,\"private_app\":null,\"step\":\(step)},\"id\":\"msg_0001observe\","
         + "\"ts_ns\":1,\"type\":\"observe\",\"v\":1}"
     return try HCMessage.decode(line: Data(json.utf8))
 }
 
-func observeBody(bundle: String = appID, pid: Int? = nil, budget: Int = 250) throws -> ObserveBody {
-    guard case .observe(let body) = try observeMessage(bundle: bundle, pid: pid, budget: budget).body else {
+func observeBody(bundle: String = appID, pid: Int? = nil, budget: Int = 250, step: Bool = false) throws
+    -> ObserveBody
+{
+    guard case .observe(let body) = try observeMessage(bundle: bundle, pid: pid, budget: budget, step: step).body
+    else {
         throw ClientTestError.notObserve
     }
     return body

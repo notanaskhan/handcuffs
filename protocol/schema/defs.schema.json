@@ -558,7 +558,8 @@
         "app",
         "budget_ms",
         "private_app",
-        "find"
+        "find",
+        "step"
       ],
       "properties": {
         "app": {
@@ -589,6 +590,9 @@
               "type": "null"
             }
           ]
+        },
+        "step": {
+          "type": "boolean"
         }
       }
     },

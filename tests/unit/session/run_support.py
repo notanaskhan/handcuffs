@@ -115,7 +115,7 @@ async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the no
                reply: Any = "default", session: Session | None = None, budget: int | None = None,
                grace: float = 0.2, model: str = "fake-model", custom_host: bool = False,
                spans: Any = None, confirm: Any = None, link: FakeLink | None = None,
-               limit_s: float = 10) -> Turn:  # fmt: skip
+               limit_s: float = 10, floor: Any = None) -> Turn:  # fmt: skip
     session = session or new_session()
     out: list[str] = session.printed  # type: ignore[attr-defined]  # events and turn lines, in order
     err: list[str] = []
@@ -127,6 +127,8 @@ async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the no
         settings.budget_tokens = budget
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
                 out=out.append, err=err.append, confirm=confirm)  # fmt: skip
+    if floor is not None:
+        io.floor = floor  # F050/F051 Rev 2 § 11.1: the run's one gen floor, for tests that inspect it
     outcome = await asyncio.wait_for(run_turn(session, task, io, settings), limit_s)
     if outcome.stderr:
         err.append(outcome.stderr)

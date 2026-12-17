@@ -37,6 +37,21 @@ async def test_a_result_other_than_verified_ends_the_turn_with_exit_11(status: s
     assert seen == ["tap"]  # the second line was never submitted
 
 
+async def test_a_client_unreachable_is_exit_4_and_other_refusals_stay_11() -> None:
+    """F051 (docs/sprints/F050.md § 11.9): F049 ended every refusal with 11; `unreachable` is now exit 4."""
+    for reason, code in (("unreachable", 4), ("secure_field", text.EXIT_TURN), (None, text.EXIT_TURN)):
+        session = new_session()
+        seen: list[str] = []
+
+        async def submit(action: Any, reason: str | None = reason) -> Dispatched:
+            seen.append(action.verb.value)
+            return Dispatched(None, "ready", sent=True, status="refused", reason=reason)
+
+        session.submit = submit  # type: ignore[method-assign]
+        result = await turn(lines("tap e1", "tap e3"), session=session)
+        assert result.code == code and seen == ["tap"]
+
+
 async def test_verified_results_run_the_whole_turn() -> None:
     session = new_session()
     seen = scripted(session, "verified")

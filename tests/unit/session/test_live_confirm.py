@@ -14,7 +14,8 @@ import pytest
 
 from guardrails.action_path_drivers import CONFIRMED, NO, SUBMIT, YES, Case
 from hc.core.action import Verb
-from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED
+from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, UNREACHABLE
+from hc.session import observe_text
 from hc.safety.gate import Outcome
 from hc.session import run_text as text
 from hc.session.confirm import COUNTDOWN_S, TIMEOUT_S
@@ -44,7 +45,8 @@ async def test_yes_goes_through_submit_confirmed(monkeypatch: pytest.MonkeyPatch
         confirmed.ticket is r.log.minted[0]
         and r.log.grants[0].decision.decision_id == confirmed.ticket.decision_id
     )
-    assert run.link.types().count("observe") == 2  # the turn's, then the F179 re-observe after the Yes
+    # F051: the turn's, the step observe for e5, the F179 re-check after the Yes, the step observe for e8
+    assert run.link.types().count("observe") == 4
     assert "estimate" in "".join(run.out)  # a finished turn prints its cost line as before
     (card,) = r.queue._prompter.shown  # type: ignore[attr-defined]
     assert HEADER in card and "action: tap e5" in card
@@ -224,12 +226,13 @@ def not_ok(body: ObservationBody) -> ObservationBody:
     return body.model_copy(update={"reach": "not_running"})
 
 
-@pytest.mark.parametrize(("change", "line"), [(focus_moved, text.FOCUS_MOVED),
-                                              (other_pid, text.RECHECK_FAILED),
-                                              (not_ok, text.RECHECK_FAILED)],
-                         ids=["focus-moved", "relaunched", "quit"])  # fmt: skip
+@pytest.mark.parametrize(("change", "line", "code"), [
+    (focus_moved, text.FOCUS_MOVED, text.EXIT_TURN),
+    (other_pid, text.RECHECK_FAILED, text.EXIT_TURN),
+    (not_ok, observe_text.reach_line("not_running", "Notes"), observe_text.EXIT_UNREACHABLE),  # F051: exit 4
+], ids=["focus-moved", "relaunched", "quit"])  # fmt: skip
 async def test_app_changed_during_card(monkeypatch: pytest.MonkeyPatch, change: Callable[..., Any],
-                                       line: str) -> None:  # fmt: skip
+                                       line: str, code: int) -> None:  # fmt: skip
     answer: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
     rec = Rec(monkeypatch, Case("moved", ("tap e5", "tap e8"), 0, answers=(answer,), wired=True))
     task = rec.task("tap e5", "tap e8")
@@ -239,10 +242,11 @@ async def test_app_changed_during_card(monkeypatch: pytest.MonkeyPatch, change: 
     rec.link.reply = reply.model_copy(update={"body": change(reply.body)})
     answer.set_result(YES)
     run = await task
-    assert run.code == text.EXIT_TURN and rec.r.log.minted == [] and rec.r.log.built == []
-    assert run.link.types().count("observe") == 2 and "act" not in run.link.types()
+    assert run.code == code and rec.r.log.minted == [] and rec.r.log.built == []
+    # F051: the turn's, the step observe for e5 (before the card), the F179 re-check after the Yes
+    assert run.link.types().count("observe") == 3 and "act" not in run.link.types()
     assert sum(line in x for x in run.err) == 1
-    assert rec.r.session.replan in (FOCUS_MOVED, RECHECK_FAILED) and len(rec.decided()) == 1
+    assert rec.r.session.replan in (FOCUS_MOVED, RECHECK_FAILED, UNREACHABLE) and len(rec.decided()) == 1
 
 
 # --- step 7: single use -------------------------------------------------------------------------------------

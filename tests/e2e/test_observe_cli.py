@@ -116,7 +116,7 @@ async def test_sends_one_observe_for_the_bundle_with_null_pid(short_tmp: Path, t
     assert request["type"] == "observe"
     assert request["agent"] == "agt_cli"
     assert request["body"] == {"app": {"bundle_id": "com.apple.Notes", "pid": None}, "budget_ms": 250,
-                               "find": None, "private_app": None}  # fmt: skip
+                               "find": None, "private_app": None, "step": False}  # fmt: skip
 
 
 @pytest.mark.asyncio
