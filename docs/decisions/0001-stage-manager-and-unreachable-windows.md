@@ -18,3 +18,9 @@ Spike part 2 (`docs/spikes/background.md`, finding 12): with Stage Manager on, w
 
 ## Electron editors (related)
 The live Cursor test was skipped: it's the user's working app and the auto-mode guard blocked it. A stand-in (Antigravity) opened to a first-run screen. Finding 14 already shows Electron editors don't expose their text via AX, so we can't verify edits there by read-back; those apps use the vision path for verification. A live Electron press/set test moves to a later spike on a throwaway Electron app.
+
+## Update 2026-12-17: strip windows still expose AX windows (human batch A, macOS 27.2)
+With Stage Manager on and FixtureApp parked in the strip, `hc observe --app FixtureApp` said `reach ok`, walked the window and exited 0, so F052's bring-check saw nothing to bring forward. Evidence: AX (and AppleScript) report one normal window at (51,207) 900×732; `CGWindowListCopyWindowInfo(.optionOnScreenOnly)` lists one layer-0, on-screen, alpha-1 window at (−177,238) 95×115 (the strip thumbnail, partly off the left edge); `.optionAll` adds off-screen 64×64 and 1800×39 helpers. On stage the on-screen CG bounds equal the AX frame. So finding 2's "zero AX windows in the strip" no longer always holds, and "an on-screen layer-0 window" is not enough.
+
+Rule (`Reach.onStage`, `app/Sources/HCReach/StageMatch.swift`): with Stage Manager on **or unknown**, `ok` also needs an on-screen layer-0 window whose overlap with one of the app's AX window frames is ≥ 50% of that frame and ≥ 50% of the CG window. The AX frames come from the per-window state read that already exists (150 ms per element, 300 ms budget), done once per check; no extra CG list call. No readable frame means no evidence: on → `off_stage`, unknown → `off_space`. Stage Manager off keeps the old fast path with no AX state read. Minimized / fullscreen / another Space are unchanged.
+

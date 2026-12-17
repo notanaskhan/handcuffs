@@ -520,3 +520,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - The cost line gets a per-job breakdown.
   - Pricing happens after the gate and can never change a decision.
   - Unknown costs are never shown as $0.
+
+## 2026-12-17: fix-off-stage (Stage Manager strip reported `ok`)
+- **Bug (batch A, macOS 27.2):** FixtureApp parked in the Stage Manager strip got `reach ok`. AX still reports its normal window (900×732); the only on-screen layer-0 CG window is the 95×115 strip thumbnail, which passed the old "any on-screen layer-0 window" test. F052's bring-check therefore saw nothing to bring forward.
+- **Fix:** with Stage Manager on or unknown, `ok` also needs an on-screen window covering an AX window frame (`Reach.onStage`, ≥ 50% overlap both ways), using the existing time-boxed AX state read once per check. Stage Manager off keeps the old fast path. ADR 0001 update and plan.md § 5.1 carry the evidence.
+- **F052 merge note:** `Reach.reachableNow` (branch f052) uses the old CG-only `isOK` test, so a strip thumbnail would read as `reachable` before the bring-forward. Whoever merges second should make the poll use `onStage` when Stage Manager is on/unknown (one time-boxed AX state read per poll).
+- Needs a live re-check in the next human batch: strip → `off_stage` exit 4; on stage → `ok`.

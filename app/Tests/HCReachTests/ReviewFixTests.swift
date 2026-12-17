@@ -10,9 +10,16 @@ extension HCReachTests {
     // MARK: Window-state reads (MEDIUM)
 
     @Test func okSkipsWindowStateReads() throws {
-        let ws = workspace([window(onScreen: true, minimized: true)], stageManager: true)
+        let ws = workspace([window(onScreen: true, minimized: true)], stageManager: false)
         #expect(try code(ws, ax: 1) == .ok)
         #expect(ws.windowStateCalls.isEmpty)
+    }
+
+    /// With Stage Manager on (or unknown) `ok` needs the AX frames (strip check), read once, time-boxed.
+    @Test func okWithStageManagerReadsWindowStatesOnce() throws {
+        let ws = workspace([window(onScreen: true)], stageManager: true)
+        #expect(try code(ws, ax: 1) == .ok)
+        #expect(ws.windowStateCalls == [.windowStates(pid: notesPID, timeout: 0.150, budget: 0.300)])
     }
 
     @Test func undecidedReadsWindowStatesOnceWithTimeoutAndBudget() throws {
