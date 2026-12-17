@@ -439,3 +439,5 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Fixes: a SILGen-crash workaround in ObserveService, and FixtureApp without `@State` (SwiftUIMacros isn't in CLT).
   - Test-only fd-inheritance fixes in the HCBridge tests.
   - ADR 0002 marks the SpeechAnalyzer gap closed.
+- **Planner proposal (from the F095 contract): audio wire path for brain-side STT.** When the `[stt]` route isn't `on_device`, the client sends the utterance's 16 kHz mono 16-bit audio to the brain in new, size-capped client-to-brain `audio` messages. The audio is never logged. In Private mode the client refuses unless the route stays on this Mac. The brain answers via `hc.audio.stt.transcribe_utterance`. Depends on F093, F095 and F102.
+- **Planner proposals (from the F092 contract):** feed decision-model calls to the F116 cost meter, and add the new decision span names to plan §4.4.
