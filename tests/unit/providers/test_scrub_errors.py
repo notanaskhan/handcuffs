@@ -83,3 +83,14 @@ def test_fixed_messages_are_unchanged(monkeypatch: Any, message: str) -> None:
         err = kind(message)
         assert str(err) == message and err.args == (message,)
         assert repr(err) == f"{kind.__name__}({message!r})"
+
+
+@pytest.mark.parametrize("kind", [ProviderError, ProviderTimeout, HTTPErr])
+def test_raw_args_set_behind_its_back_are_scrubbed_on_the_way_out(kind: type[ProviderError]) -> None:
+    """Pins the `__str__`/`__repr__` re-scrub: args set below `ProviderError.__setattr__` stay raw."""
+    err = kind.__new__(kind)
+    BaseException.__setattr__(err, "args", (f"x-api-key: {FAKE}",))
+    assert "FAKE" in BaseException.__str__(err)  # the args really are raw
+    for text in (str(err), repr(err)):
+        assert "FAKE" not in text and "notreal" not in text, text
+    assert repr(err) == f"{kind.__name__}({str(err)!r})"

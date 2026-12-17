@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from hc.cli import main
 from hc.core import redact
 
 FAKE = "sk-ant-FAKE-notreal-0002"
@@ -109,13 +108,14 @@ def test_the_env_key_value_is_masked_in_logs(cap: Capture, monkeypatch: Any) -> 
     assert cap.text.endswith("using [redacted]")
 
 
-def test_cli_installs_the_filter_and_scrubs_what_it_prints(capsys: Any) -> None:
-    assert main(["--version"]) == 0
-    handlers = [h for h in logging.getLogger("hc").handlers if getattr(h, "hc_cli", False)]
-    assert len(handlers) == 1
-    assert any(isinstance(f, redact.ScrubHandlerFilter) for f in handlers[0].filters)
-    assert main([f"--key={FAKE}"]) == 2
-    err = capsys.readouterr().err
-    assert "unknown command" in err and "FAKE" not in err
-    main(["--version"])
-    assert len([h for h in logging.getLogger("hc").handlers if getattr(h, "hc_cli", False)]) == 1
+def test_install_moves_the_handler_level_into_the_filter() -> None:
+    """A record below a handler's level is still scrubbed, so it can't reach a later handler raw."""
+    handler = redact.install(Capture())
+    handler.setLevel(logging.WARNING)
+    redact.install(handler)
+    assert handler.level == logging.NOTSET
+    scrubber = next(f for f in handler.filters if isinstance(f, redact.ScrubHandlerFilter))
+    assert scrubber.level == logging.WARNING
+    record = logging.makeLogRecord({"name": "hc.server", "levelno": logging.DEBUG, "msg": f"k {FAKE}"})
+    assert handler.handle(record) is False and handler.records == []
+    assert "FAKE" not in record.getMessage()

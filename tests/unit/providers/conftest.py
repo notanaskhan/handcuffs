@@ -13,9 +13,13 @@ FAKE_KEYS = (FAKE_KEY, ANTHROPIC_KEY, GEMINI_KEY)
 
 
 @pytest.fixture(autouse=True)
-def secret_scan_logs(request: pytest.FixtureRequest) -> Iterator[None]:
+def secret_scan_outputs(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """`hc` log lines, what the test read from capsys, and every pytest.raises ExceptionInfo."""
     with secret_scan.capture() as lines:
         request.node.stash[secret_scan.LOGS] = lines
+        request.node.stash[secret_scan.RAISED] = raised = []
+        secret_scan.record_capsys(monkeypatch, lines)
+        secret_scan.record_raises(monkeypatch, raised)
         yield
 
 

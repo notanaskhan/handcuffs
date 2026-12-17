@@ -18,6 +18,9 @@ PLANTED = [
     "hc INFO header Authorization: Bearer FAKEtok0007",
     "hc INFO header x-goog-api-key: FAKEnotreal0007",
     "hc INFO url /v1/m?alt=sse&key=FAKEnotreal0007",
+    "hc INFO got ghp_FAKEnotreal0007",
+    "hc INFO got xoxb-FAKE-notreal0007",
+    "hc INFO base https://user:FAKEpw0007@h.test/v1",
 ]
 
 
@@ -77,3 +80,41 @@ def test_surfaced_follows_the_chain() -> None:
     outer = RuntimeError("outer")
     outer.__cause__ = inner
     assert secret_scan.surfaced(outer) == ["inner", "ProviderError('inner')"]
+
+
+class Dirty(ProviderError):
+    """Stands in for a scrubbing regression: its str shows the fake key."""
+
+    def __str__(self) -> str:
+        return f"leaked {FAKE}"
+
+
+def test_check_scans_captured_sections_and_errors_caught_by_raises() -> None:
+    for stash, sections in (
+        ({secret_scan.LOGS: [], secret_scan.RAISED: []}, [("Captured stdout call", f"print {FAKE}")]),
+        ({secret_scan.LOGS: [f"capsys err {FAKE}"]}, []),
+        ({secret_scan.RAISED: [SimpleNamespace(value=Dirty("x"))]}, []),
+    ):
+        report = SimpleNamespace(outcome="passed", longrepr=None, sections=sections)
+        call = SimpleNamespace(when="call", excinfo=None)
+        secret_scan.check(SimpleNamespace(stash=stash), call, report, [FAKE])  # type: ignore[arg-type]
+        assert report.outcome == "failed", stash
+
+
+def test_record_raises_keeps_every_exception_info(monkeypatch: Any) -> None:
+    raised: list[Any] = []
+    secret_scan.record_raises(monkeypatch, raised)
+    with pytest.raises(ProviderError, match="one"):
+        raise ProviderError("one")
+    with pytest.raises(ValueError):
+        int("x")
+    assert [type(info.value) for info in raised] == [ProviderError, ValueError]
+    assert secret_scan.raised_texts([*raised, SimpleNamespace()]) == ["one", "ProviderError('one')"]
+
+
+def test_record_capsys_keeps_what_the_test_read(monkeypatch: Any, capsys: Any) -> None:
+    outputs: list[str] = []
+    secret_scan.record_capsys(monkeypatch, outputs)
+    print("to stdout")
+    assert capsys.readouterr().out == "to stdout\n"
+    assert outputs == ["to stdout\n", ""]

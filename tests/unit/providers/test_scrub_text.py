@@ -109,6 +109,21 @@ def test_short_env_values_are_not_masked_elsewhere(monkeypatch: Any, value: str)
     assert scrub_text("a cabbage and abcdefgh") == "a cabbage and abcdefgh"
 
 
+def test_overlapping_env_values_are_masked_as_one_union(monkeypatch: Any) -> None:
+    monkeypatch.setenv("HC_SCRUBTEST_A", "abcdFAKEwxyz")
+    monkeypatch.setenv("HC_SCRUBTEST_B", "wxyz12345678")
+    assert scrub_text("<abcdFAKEwxyz12345678>") == "<[redacted]>"
+    assert scrub("<abcdFAKEwxyz12345678>") == "<[redacted]>"
+
+
+def test_an_env_value_overlapping_a_pattern_does_not_hide_it(monkeypatch: Any) -> None:
+    monkeypatch.setenv("HC_SCRUBTEST_KEY", "x-api-key")
+    for fn in (scrub_text, scrub):
+        out = fn("sent x-api-key: FAKEnotreal0010 ok")
+        assert "FAKEnotreal" not in out and "x-api-key" not in out, out
+        assert out == "sent [redacted] ok"
+
+
 def test_only_hc_prefixed_env_names(monkeypatch: Any) -> None:
     monkeypatch.setenv("OTHER_SCRUBTEST_KEY", "plainFAKEvalue44")
     assert scrub_text("plainFAKEvalue44") == "plainFAKEvalue44"
@@ -124,6 +139,11 @@ def test_scrub_text_keeps_lines_and_length() -> None:
 def test_a_key_past_the_scan_length_is_masked() -> None:
     out = scrub_text("x " * 5000 + "token=FAKEnotreal0001 tail")
     assert "FAKEnotreal0001" not in out and out.endswith("[redacted] tail")
+
+
+def test_one_token_longer_than_the_scan_is_a_fixed_mask() -> None:
+    assert scrub("Q" + "w.x" * SCAN_LEN) == "[redacted]"
+    assert scrub(" " * (SCAN_LEN + 5)) == "[redacted]"
 
 
 def test_a_key_across_the_short_scan_length_is_masked() -> None:
