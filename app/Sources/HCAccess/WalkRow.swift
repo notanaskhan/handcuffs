@@ -48,6 +48,9 @@ public struct WalkRow: Equatable, Sendable {
     public var axPath: [AXPathStep] = []
     /// The root window's origin, when its frame was readable.
     public var windowOrigin: WalkPoint?
+    /// The root window's label (title > description > help, from the window's own label reads); nil when
+    /// it has none. The fingerprint's window discriminator (ADR 0008).
+    public var windowTitle: String?
     /// For an unlabelled, valueless, non-secure `AXRow`/`AXCell`: the text of the first non-secure static
     /// text row walked inside it (already capped by that row's own read). Its fingerprint content input.
     public var childText: String?

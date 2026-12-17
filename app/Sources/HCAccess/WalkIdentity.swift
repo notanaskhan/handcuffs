@@ -21,10 +21,13 @@ extension WalkFrame {
 }
 
 extension WalkRow {
-    mutating func identify(path: [AXPathStep], frame: WalkFrame?, windowOrigin: WalkPoint?) {
+    mutating func identify(
+        path: [AXPathStep], frame: WalkFrame?, windowOrigin: WalkPoint?, windowTitle: String?
+    ) {
         axPath = path
         framePresent = frame != nil
         self.windowOrigin = windowOrigin
+        self.windowTitle = windowTitle
     }
 }
 
@@ -54,6 +57,7 @@ extension FingerprintInput {
         self = .row(
             role: row.role, label: row.label, value: row.secure ? nil : row.value,
             near: row.secure ? nil : row.near, childText: row.secure ? nil : row.childText, frame: frame,
-            path: row.axPath, editable: row.flags.contains(.editable), secure: row.secure)
+            path: row.axPath, editable: row.flags.contains(.editable), secure: row.secure,
+            window: row.windowTitle)
     }
 }

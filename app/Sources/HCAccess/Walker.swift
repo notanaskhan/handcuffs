@@ -36,16 +36,21 @@ public enum Walker {
 struct SiblingContext {
     let parentLabel: String?
     var precedingText: String?
-    /// The parent's AX path (empty under a window) and the root window's origin.
+    /// The parent's AX path (empty under a window), the root window's origin and title.
     let parentPath: [AXPathStep]
     let windowOrigin: WalkPoint?
+    let windowTitle: String?
     /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
     var roleCounts: [String: Int] = [:]
 
-    init(parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil) {
+    init(
+        parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil,
+        windowTitle: String? = nil
+    ) {
         self.parentLabel = parentLabel
         self.parentPath = parentPath
         self.windowOrigin = windowOrigin
+        self.windowTitle = windowTitle
     }
 
     var near: String? { precedingText ?? parentLabel }
@@ -111,6 +116,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         pathRole = roleName
         let path = context.path(for: roleName, depth: depth)
         let label = resolveLabel(node)
+        let windowTitle = depth == 0 ? label : context.windowTitle
         var ownFrame: WalkFrame??
         var rowIndex: Int?
         if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
@@ -119,7 +125,8 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
                 node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
             guard !stopped else { return }
             row.identify(
-                path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin)
+                path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin,
+                windowTitle: windowTitle)
             rowIndex = result.rows.count
             result.rows.append(row)
             ownFrame = .some(frame)
@@ -132,7 +139,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             let inner = innerViewport(node, role: roleName, depth: depth, known: ownFrame, outer: viewport)
             var siblings = SiblingContext(
                 parentLabel: label, parentPath: path,
-                windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin)
+                windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle)
             walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
             if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }

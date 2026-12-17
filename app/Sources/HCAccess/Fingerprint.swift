@@ -11,14 +11,15 @@ public struct AXPathStep: Equatable, Hashable, Sendable {
     public var index: Int
 
     public init(role: String, index: Int) {
-        self.role = role
+        self.role = Self.normalizedRole(role)
         self.index = index
     }
 
-    /// The raw wire role, or `"?"` when it is unknown or empty.
+    /// `"?"` when unknown or empty; else the wire role through `AXRoles.normalized` (`^[A-Za-z]{1,64}$`,
+    /// else `AXUnknown`), so no caller (replay, MCP) can put `#` or `/` into a path and alias another.
     public static func normalizedRole(_ role: String?) -> String {
         guard let role, !role.isEmpty else { return unknownRole }
-        return role
+        return role == unknownRole ? unknownRole : AXRoles.normalized(role)
     }
 
     /// The step for the sibling at `position` in `roles`, the list the walker iterated at that level.
@@ -31,7 +32,10 @@ public struct AXPathStep: Equatable, Hashable, Sendable {
 
 /// Everything a fingerprint is made from (ADR 0008). Never holds an editable or secure row's value.
 public struct FingerprintInput: Equatable, Sendable {
-    /// The wire role (raw AX role), `"?"` when unknown.
+    /// The root window's title (its label: title > description > help), capped; empty when none. It tells
+    /// same-layout windows apart without depending on z-order; a rename changes every fingerprint in it.
+    public var window: String
+    /// The normalized wire role, `"?"` when unknown.
     public var role: String
     /// Capped to 2,000 scalars; empty when the row has none.
     public var label: String
@@ -42,7 +46,11 @@ public struct FingerprintInput: Equatable, Sendable {
     /// From the window's first child down to the row.
     public var path: [AXPathStep]
 
-    public init(role: String, label: String?, frame: WalkFrame?, content: String?, path: [AXPathStep]) {
+    public init(
+        role: String, label: String?, frame: WalkFrame?, content: String?, path: [AXPathStep],
+        window: String? = nil
+    ) {
+        self.window = WalkNormalize.cap(window ?? "")
         self.role = AXPathStep.normalizedRole(role)
         self.label = WalkNormalize.cap(label ?? "")
         self.frame = frame
@@ -53,12 +61,13 @@ public struct FingerprintInput: Equatable, Sendable {
     /// The input for one row, applying the content rule. `frame` must already be window-relative.
     public static func row(
         role: String, label: String?, value: String?, near: String?, childText: String?, frame: WalkFrame?,
-        path: [AXPathStep], editable: Bool, secure: Bool
+        path: [AXPathStep], editable: Bool, secure: Bool, window: String? = nil
     ) -> FingerprintInput {
         let content = contentInput(
             role: role, label: label, value: value, near: near, childText: childText, editable: editable,
             secure: secure)
-        return FingerprintInput(role: role, label: label, frame: frame, content: content, path: path)
+        return FingerprintInput(
+            role: role, label: label, frame: frame, content: content, path: path, window: window)
     }
 
     /// The content rule (F025 Rev 2 item 7, Rev 2.1). Editable or secure rows have none, whatever else
@@ -92,7 +101,7 @@ public struct FingerprintInput: Equatable, Sendable {
 /// https://developer.apple.com/documentation/cryptokit/sha256
 public enum Fingerprint {
     /// Domain tag, the first canonical field.
-    public static let tag = "hcfp1"
+    public static let tag = "hcfp2"
     /// Frame bucket size in points.
     public static let bucketSize = 8
 
@@ -101,11 +110,17 @@ public enum Fingerprint {
         return "fp_" + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// UTF-8 fields, each after a 4-byte big-endian length: tag, role, label, frame bucket, content, path.
+    /// UTF-8 fields, each after a 4-byte big-endian length: tag, window, role, label, frame bucket, content,
+    /// path. Roles are normalized and text capped again here, since the input's fields are mutable.
     public static func canonical(_ input: FingerprintInput) -> Data {
-        let path = input.path.map { "\($0.role)#\($0.index)" }.joined(separator: "/")
+        let path = input.path.map { "\(AXPathStep.normalizedRole($0.role))#\($0.index)" }
+            .joined(separator: "/")
+        let fields = [
+            tag, WalkNormalize.cap(input.window), AXPathStep.normalizedRole(input.role),
+            WalkNormalize.cap(input.label), bucketField(input.frame), WalkNormalize.cap(input.content), path,
+        ]
         var data = Data()
-        for field in [tag, input.role, input.label, bucketField(input.frame), input.content, path] {
+        for field in fields {
             let bytes = Data(field.utf8)
             withUnsafeBytes(of: UInt32(bytes.count).bigEndian) { data.append(contentsOf: $0) }
             data.append(bytes)

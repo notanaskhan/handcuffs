@@ -39,6 +39,7 @@ extension HCAccessWalkTests {
             var got = got
             got.axPath = []
             got.windowOrigin = nil
+            got.windowTitle = nil
             got.childText = nil
             #expect(got == want, "row \(index)")
         }
