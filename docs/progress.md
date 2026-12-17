@@ -235,3 +235,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Problem:** at load averages of 30–130 from parallel builds, the fence 5 ms per-table budgets and the parser's 50 ms long-line budget failed. Best-of-N didn't help.
 - **Fix:** these now assert linear scaling (4× input under 8× time) plus a loose backstop (fence 50 ms, parser 0.5 s). The 5 ms fence target becomes a `make bench` item for when the harness lands (F099/F100).
 - **Rule:** unit tests check complexity; benchmarks check absolute latency.
+
+## 2026-12-17 — F040 closed
+- **F040 permission labels:** Reads / Types / Sends / Spends per agent, as a gate stage. A label that is off **denies**; it doesn't ask. Labels are all off until a profile turns them on, and labels belonging to another agent grant nothing.
+  - The security review blocked on money buttons (only "pay" was caught). The fix adds currency, price and commit-to-pay detection, reading the control's value too.
+  - Unrecognised or non-English press words fail closed when Sends or Spends is off.
+  - Single observe-request producer: `act.observe.build_observe`, guarded by a test.
+- **Known gaps:** generic buttons ("Continue", "OK") with no price shown, and spelling-suggestion menu items. Small test follow-ups are in the F040 notes.
+- **Process:** an evaluator mutated a builder's live worktree. Rule now: reviewers mutate only in isolated detached copies (memory saved).
