@@ -13,6 +13,7 @@ from hc.core.clock import FakeClock
 from hc.safety.labels import Labels
 from hc.session import observe_once as once
 from hc.session import observe_text as text
+from hc.session import sender as sender_mod
 from hc.wire.codec import Message, Observation, Observe, parse
 
 NOTES = once.Target(name="Notes", bundle_id="com.apple.Notes")
@@ -60,13 +61,13 @@ async def test_request_comes_from_build_observe_with_the_profile_labels(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[tuple[Any, ...]] = []
-    real = once.build_observe
+    real = sender_mod.build_observe  # F030: observe_once builds through session.sender.Sender
 
     def spy(agent: Any, app: Any, labels: Any, **kw: Any) -> Any:
         calls.append((agent, app, labels, kw))
         return real(agent, app, labels, **kw)
 
-    monkeypatch.setattr(once, "build_observe", spy)
+    monkeypatch.setattr(sender_mod, "build_observe", spy)
     outcome, link = await run(observation())
     assert outcome.code == 0
     ((agent, app, labels, kw),) = calls

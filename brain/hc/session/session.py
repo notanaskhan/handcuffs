@@ -1,0 +1,210 @@
+"""One `Session` per run (F030): the single Gate, the claims, the fence tag, the one path to the dispatcher.
+
+Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
+to exit 10, F018 eval). It holds:
+- one `Gate(default_stages())`: the risk stage keeps per-turn memory on its instance, so every action of
+  every path uses this one (F045). No other `Gate(` is built under hc/session (guardrail);
+- one `ClaimRegistry`; the target app is claimed before the first decide and released at the end (F041);
+- `fence.new_tag()`, called exactly once per session (F015), never a test tag;
+- the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads and Types on, Sends and Spends off: documented here,
+  never a silent default; F040, Rev 2 item 4). Live (F036) must not inherit a looser profile;
+- a pre-built `GateContext`: Rehearsal, `allowed_apps` = the target, `self_bundle_ids` = the client plus
+  the host terminal/editor (F018, F043), the claims, the labels and the shown-view resolver.
+  `ui_language` is the Mac's first preferred language, read by the CLI (the client doesn't report the
+  app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed). A
+  known browser target (core/data/browsers.json) always gets None: web pages carry their own language.
+  `decision` stays None in Phase 1 (F046 interface only).
+
+`submit()` is the only caller of `Dispatcher.dispatch` and `submit_confirmed()` of `dispatch_confirmed`
+under hc/ (guardrail). Both refuse, before the gate, a ref the model wasn't shown or the table doesn't have
+(`deny.unknown_ref`, F098 hard prerequisite), run one action at a time per agent (an asyncio.Lock per
+agent, so the risk stage sees actions in execution order) and wait while a confirm_must prompt holds input
+(`hold()` / `release_hold()`, F043; wiring it to prompts is F068/F036).
+"""
+
+import asyncio
+import contextlib
+import json
+from collections.abc import Callable
+from typing import Any
+
+from hc.act.dispatcher import Dispatched, Dispatcher
+from hc.core.action import Action
+from hc.core.browsers import is_browser
+from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
+from hc.core.clock import Clock
+from hc.core.ids import AgentId, TurnId
+from hc.core.printable import safe_text
+from hc.core.refs import AppRef
+from hc.lang.dedupe import DispatchLedger
+from hc.observe.fence import new_tag
+from hc.observe.table import ElementTable
+from hc.safety.gate import Gate, GateContext, Mode
+from hc.safety.hard_deny import RulesError
+from hc.safety.labels import Labels
+from hc.safety.stages import default_stages
+from hc.safety.tickets import ConfirmedDecision, TicketIssuer
+from hc.session import run_text as text
+from hc.session.observe_once import OBSERVE_AGENT, Outcome
+from hc.session.resolver import ShownResolver
+
+RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
+# The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
+# denies for anything that would send or pay. Live (F036) must not inherit a looser profile.
+CLI_RUN_PROFILE = Labels(agent=RUN_AGENT, reads=True, types=True, sends=False, spends=False)
+# The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
+# hard-deny `dev.handcuffs` self prefix) stands for it.
+CLIENT_BUNDLE_ID = "dev.handcuffs.client"
+UNKNOWN_REF = "deny.unknown_ref"
+SELF_PREFIX = "dev.handcuffs"
+
+
+def _never() -> bool:
+    return False
+
+
+def is_self(bundle_id: str, self_ids: frozenset[str]) -> bool:
+    folded = bundle_id.casefold()
+    if folded == SELF_PREFIX or folded.startswith(SELF_PREFIX + "."):
+        return True
+    return folded in {b.casefold() for b in self_ids}
+
+
+class Session:
+    def __init__(
+        self,
+        *,
+        target: AppRef,
+        self_bundle_ids: frozenset[str],
+        emit: Callable[[str], None],
+        tickets: TicketIssuer | None = None,
+        clock: Clock | None = None,
+        ui_language: str | None = None,
+    ) -> None:
+        self.agent = RUN_AGENT
+        self.labels = CLI_RUN_PROFILE
+        self.target = target
+        self.gate = Gate(default_stages(), clock=clock)  # the one Gate of this session
+        self.claims = ClaimRegistry()
+        self.tag = new_tag()  # once per session (F015)
+        self.ledger = DispatchLedger()
+        self.resolver = ShownResolver()
+        self.self_bundle_ids = frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})
+        if is_browser(target.bundle_id):
+            ui_language = None  # web pages carry their own language: treated as non-English
+        self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
+                               allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
+                               claims=self.claims, labels=self.labels)  # fmt: skip
+        self._emit = emit
+        self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock)
+        self._locks: dict[AgentId, asyncio.Lock] = {}
+        self._unheld = asyncio.Event()
+        self._unheld.set()
+
+    # --- claims (F041) -------------------------------------------------------------------------------------
+
+    def claim_target(self) -> Outcome | None:
+        """Claim the target before the first decide; a conflict is a fixed message with no ids."""
+        try:
+            self.claims.claim(self.agent, self.target)
+        except ClaimConflict:
+            return Outcome(text.EXIT_CLAIM, stderr=text.CLAIM_CONFLICT)
+        return None
+
+    def release_target(self) -> None:
+        with contextlib.suppress(ClaimError):  # held by someone else: not ours to release
+            self.claims.release(self.agent, self.target.bundle_id)
+
+    def holds_target(self) -> bool:
+        holder = self.claims.holder(self.target.bundle_id)
+        return holder is not None and holder.id == self.agent.id
+
+    # --- turns ---------------------------------------------------------------------------------------------
+
+    def begin_turn(self, table: ElementTable, shown_refs: frozenset[str]) -> None:
+        self.resolver.load(table, shown_refs)
+
+    def end_turn(self) -> None:
+        self.resolver.clear()
+
+    # --- confirm_must hold (F043) --------------------------------------------------------------------------
+
+    def hold(self) -> None:
+        """While held, no input is dispatched for any agent (a confirm_must prompt is pending)."""
+        self._unheld.clear()
+
+    def release_hold(self) -> None:
+        self._unheld.set()
+
+    @property
+    def held(self) -> bool:
+        return not self._unheld.is_set()
+
+    # --- the one path to the dispatcher --------------------------------------------------------------------
+
+    async def submit(self, action: Action) -> Dispatched:
+        async with self._lock(action):
+            await self._unheld.wait()
+            if not self._known(action):
+                return self._unknown_ref(action)
+            try:
+                return await self._dispatcher.dispatch(action, self.ctx)
+            finally:
+                self.resolver.after(action)
+
+    async def submit_confirmed(self, grant: ConfirmedDecision, action: Action) -> Dispatched:
+        """The confirmed path (F037): same ref checks, lock and hold as `submit`."""
+        async with self._lock(action):
+            await self._unheld.wait()
+            if not self._known(action):
+                return self._unknown_ref(action)
+            try:
+                return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
+            finally:
+                self.resolver.after(action)
+
+    def _lock(self, action: Action) -> asyncio.Lock:
+        key = action.agent.id if isinstance(action, Action) else AgentId("agt_unknown")
+        return self._locks.setdefault(key, asyncio.Lock())
+
+    def _known(self, action: Action) -> bool:
+        if not isinstance(action, Action) or action.target is None:
+            return True  # not a ref problem; the dispatcher refuses bad input itself
+        return self.resolver.knows(action.target)
+
+    def _unknown_ref(self, action: Action) -> Dispatched:
+        who = f"[{safe_text(action.agent.name, 40)} · {safe_text(action.app.name, 40)}]"
+        target = safe_text(action.target or "", 16)
+        self._emit(f"denied: {UNKNOWN_REF}  {who} {action.verb.value} {target}  (not in the shown table)")
+        record: dict[str, Any] = {
+            "event": "denied", "turn": _str(action.turn), "line_no": action.line_no, "action_id": None,
+            "decision_id": None, "agent": str(action.agent.id), "app": action.app.bundle_id,
+            "verb": action.verb.value, "target": target, "args": {}, "outcome": "deny", "would": None,
+            "rule_ids": [UNKNOWN_REF],
+        }  # fmt: skip
+        self._emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
+        return Dispatched(None, "denied")
+
+
+def _str(turn: TurnId | None) -> str | None:
+    return None if turn is None else str(turn)
+
+
+def build_session(
+    *,
+    target: AppRef,
+    self_bundle_ids: frozenset[str],
+    emit: Callable[[str], None],
+    tickets: TicketIssuer | None,
+    clock: Clock | None = None,
+    ui_language: str | None = None,
+) -> Session | Outcome:
+    """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
+    any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
+    if is_self(target.bundle_id, frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})):
+        return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
+    try:
+        return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
+                       clock=clock, ui_language=ui_language)  # fmt: skip
+    except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
+        return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

@@ -89,7 +89,7 @@ def test_spawn_execs_an_absolute_path_without_a_shell(monkeypatch: pytest.Monkey
         def __init__(self, args: Any, **kw: Any) -> None:
             seen.append((args, kw))
 
-    monkeypatch.setattr(cli.subprocess, "Popen", Popen)
+    monkeypatch.setattr(cli.spawn.subprocess, "Popen", Popen)  # F030: spawning moved to cli/spawn.py
     cli.spawn_client(Path("/opt/hc/hc-client"), {"HC_SESSION_TOKEN_FD": "9"}, 9)
     ((args, kw),) = seen
     assert args == ["/opt/hc/hc-client"]

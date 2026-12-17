@@ -1,0 +1,178 @@
+"""One planner turn of `hc run` in Rehearsal (F030): observe, prompt, stream, parse, gate, print.
+Posts nothing.
+
+The CLI owns the listener, the client and the signals; this module owns the turn:
+1. claim the target before the first decide (a conflict is a fixed message, exit 12);
+2. observe through the session's Sender with `CLI_RUN_PROFILE` (`may_observe` inside `build_observe`);
+   reach not ok is a fixed line and exit 4, with no prompt built and no provider call;
+3. build the PlannerPrompt with the session's fence tag; the shown refs load the session's resolver.
+   over_budget is only reported, never "fixed" by dropping the SCREEN fence or moving text into the
+   system prompt (F015);
+4. stream the turn (`stream_turn` with the prompt counts, F098) and buffer it whole (B-14 deviation: F066
+   streams dispatch). A ProviderError, a truncated answer, TurnAborted or LineConflict discards the whole
+   turn with a fixed line, exit 11: partial turns are never dispatched (F085 decision);
+5. parse each line (a parse error prints escaped, with agent and app; the other lines still plan); the
+   runtime mints the TurnId and every ActionId (to_action), never the model;
+6. `Session.submit` each action: unknown refs are refused before the gate, the rest go through the one
+   Gate one at a time, and the dispatcher prints Rehearsal events;
+7. release the claim, also on error, stop or cancel.
+`PlannerPrompt.user` and the task are never logged, printed or put in a span; an unexpected error prints
+a fixed line (its type and message never), so nothing from them can reach crash output.
+"""
+
+import asyncio
+import contextlib
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Any
+
+from hc.core.clock import Clock
+from hc.core.ids import TurnId
+from hc.core.refs import AppRef
+from hc.core.spans import SpanRecorder
+from hc.lang.actions import to_action
+from hc.lang.dedupe import NumberedLine, TurnAborted, TurnStream
+from hc.lang.parser import Command, ParseError, parse_line
+from hc.observe.table import ElementTable
+from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
+from hc.providers.base import ProviderError, ProviderRequest
+from hc.providers.run import stream_turn
+from hc.session import observe_text
+from hc.session import run_text as text
+from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
+from hc.session.sender import Sender
+from hc.session.session import Session
+from hc.telemetry.timing import PromptCounts
+
+FIRST_CHUNK_TIMEOUT_S = 15.0
+IDLE_TIMEOUT_S = 10.0
+MAX_OUTPUT_TOKENS = 1024
+
+
+@dataclass(kw_only=True)
+class RunSettings:
+    """The session config of one run. `provider`/`model` are set only by tests (a FakeProvider); the CLI
+    leaves them None and the planner comes from routing.toml (hc.session.planner_route)."""
+
+    provider: Any = None
+    model: str | None = None
+    budget_tokens: int = PLANNER_BUDGET_TOKENS
+    reply_grace_s: float = REPLY_GRACE_S
+
+
+@dataclass(kw_only=True)
+class TurnIO:
+    send: Callable[[Any], Any]
+    inbox: Inbox
+    lost: asyncio.Event
+    clock: Clock
+    timing: SpanRecorder | None
+    out: Callable[[str], None]
+    err: Callable[[str], None]
+
+
+class _NoSpans:
+    def span(self, **_: object) -> None:
+        return None
+
+
+def check_task(task: str) -> Outcome | None:
+    """A task over its raw cap is refused (exit 2), never silently cut (F015 note)."""
+    if not task.strip():
+        return Outcome(text.EXIT_USAGE, stderr=text.TASK_EMPTY)
+    if len(task) > TASK_MAX:
+        return Outcome(text.EXIT_USAGE, stderr=text.task_too_long(TASK_MAX))
+    return None
+
+
+def _ms(clock: Clock, start_ns: int) -> float:
+    return max(0, clock.monotonic_ns() - start_ns) / 1e6
+
+
+async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
+    refused = session.claim_target()
+    if refused is not None:
+        return refused
+    try:
+        return await _turn(session, task, io, settings)
+    except Exception:
+        io.err(text.INTERNAL)  # never the exception's text: it could hold the prompt or screen text
+        return Outcome(text.EXIT_TURN)
+    finally:
+        session.end_turn()
+        session.release_target()
+
+
+async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
+    target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
+    tag = text.who(session.agent.name, target.name)
+    got = await fetch_observation(Sender(io.send), target, io.inbox, io.lost, labels=session.labels,
+                                  clock=io.clock, timing=io.timing,
+                                  grace_s=settings.reply_grace_s)  # fmt: skip
+    if isinstance(got, Outcome):
+        return got
+    observation, observe_ms = got
+    body = observation.body
+    if body.reach != "ok":
+        return Outcome(observe_text.EXIT_UNREACHABLE, stderr=observe_text.reach_line(body.reach, target.name))
+    table = replace(ElementTable.from_observation(body), app_name=target.name)
+    start = io.clock.monotonic_ns()
+    prompt = build_planner_prompt(
+        task=task, table=table, tag=session.tag, budget_tokens=settings.budget_tokens
+    )
+    prompt_ms = _ms(io.clock, start)
+    session.begin_turn(table, prompt.shown_refs)
+    io.out(text.observed(tag, len(table.rows), len(prompt.shown_refs)))
+    if prompt.over_budget:
+        io.err(f"{tag} {text.OVER_BUDGET}")
+    app = AppRef(bundle_id=target.bundle_id, pid=_pid(body.app.pid), name=target.name)
+    turn = TurnId.new()  # minted here, never parsed from model output (F045)
+    start = io.clock.monotonic_ns()
+    lines = await _collect(session, settings, io, prompt, app, turn, prompt_ms)
+    model_ms = _ms(io.clock, start)
+    if isinstance(lines, str):
+        io.err(f"{tag} {lines}")
+        return Outcome(text.EXIT_TURN)
+    for line in lines:
+        parsed = parse_line(line.text, line.line_no)
+        if isinstance(parsed, ParseError):
+            io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
+        elif isinstance(parsed, Command):
+            await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
+    io.out(text.timing(tag, observe_ms, prompt_ms, model_ms))
+    return Outcome(text.EXIT_OK)
+
+
+def _pid(pid: int | None) -> int | None:
+    return pid if type(pid) is int and 1 <= pid <= 2147483647 else None
+
+
+async def _collect(
+    session: Session, settings: RunSettings, io: TurnIO, prompt: PlannerPrompt, app: AppRef, turn: TurnId,
+    prompt_ms: float,
+) -> list[NumberedLine] | str:  # fmt: skip
+    """Every line of the turn, or the fixed discard line. Nothing is dispatched until the turn is whole."""
+    request = ProviderRequest(agent=session.agent.id, turn=turn, app=app, model=settings.model or "",
+                              system=prompt.system, prompt=prompt.user,
+                              max_output_tokens=MAX_OUTPUT_TOKENS)  # fmt: skip
+    counts = PromptCounts(chars=prompt.chars, est_tokens=prompt.est_tokens, trimmed_rows=prompt.trimmed_rows,
+                          ms=prompt_ms)  # fmt: skip
+    stream = TurnStream(turn, session.ledger)
+    lines: list[NumberedLine] = []
+    try:
+        chunks = stream_turn(settings.provider, request, timing=io.timing or _NoSpans(), clock=io.clock,
+                             first_chunk_timeout_s=FIRST_CHUNK_TIMEOUT_S, idle_timeout_s=IDLE_TIMEOUT_S,
+                             prompt_counts=counts)  # fmt: skip
+        async with contextlib.aclosing(chunks):
+            async for chunk in chunks:
+                if chunk.truncated:
+                    session.ledger.close(turn)
+                    return text.DISCARD_TRUNCATED
+                lines += stream.feed(chunk.seq, chunk.text)
+        lines += stream.finish()
+    except ProviderError:
+        session.ledger.close(turn)
+        return text.DISCARD_PROVIDER
+    except TurnAborted:  # LineConflict included; the stream already closed the turn in the ledger
+        return text.DISCARD_STREAM
+    return lines

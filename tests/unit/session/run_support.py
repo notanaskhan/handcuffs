@@ -1,0 +1,130 @@
+"""Fakes for the F030 run tests: a fake client link (send + inbox), a span recorder, sessions and turns.
+
+Offline: no socket, no client, no model. The link answers every observe with an observation built from the
+protocol fixtures; the provider is the scripted FakeProvider.
+"""
+
+import asyncio
+import copy
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from e2e.support import fixture
+from hc.core.action import Action, Verb
+from hc.core.clock import FakeClock
+from hc.core.ids import ActionId, TurnId
+from hc.core.refs import AppRef
+from hc.providers.fake import FakeProvider, Step, Text
+from hc.session import observe_once as once
+from hc.session.run_once import RunSettings, TurnIO, run_turn
+from hc.session.session import RUN_AGENT, Session
+from hc.wire.codec import Observation, parse
+
+NOTES = AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes")
+CANARY = "CANARY-7f3a9e-do-not-log"
+
+
+def element(ref: str, role: str, label: str | None = None, *, flags: Sequence[str] = ("enabled",),
+            value: str | None = None, near: str | None = None, secure: bool = False,
+            fp: str | None = None) -> dict[str, Any]:  # fmt: skip
+    digits = "".join(c for c in ref if c.isdigit())
+    return {"ref": ref, "role": role, "label": label, "value": value, "near": near, "secure": secure,
+            "frame": {"x": 1, "y": 1, "w": 10, "h": 10}, "flags": list(flags),
+            "fingerprint": fp or f"fp_{int(digits):016x}"}  # fmt: skip
+
+
+def observation(agent: str = "agt_cli", name: str = "observation", **body: Any) -> Observation:
+    message = copy.deepcopy(fixture(name))
+    message["agent"] = agent
+    message["body"].update(body)
+    parsed = parse(json.dumps(message))
+    assert isinstance(parsed, Observation)
+    return parsed
+
+
+class FakeLink:
+    """Records every message sent; answers each observe with `reply` (None: never answers)."""
+
+    def __init__(self, reply: Observation | None) -> None:
+        self.sent: list[Any] = []
+        self.inbox = once.Inbox()
+        self.lost = asyncio.Event()
+        self.reply = reply
+
+    async def send(self, message: Any) -> None:
+        self.sent.append(message)
+        if self.reply is not None and getattr(message, "type", None) == "observe":
+            await self.inbox.handle(self.reply)
+
+    def types(self) -> list[str]:
+        return [getattr(m, "type", "?") for m in self.sent]
+
+
+class Spans:
+    def __init__(self) -> None:
+        self.rows: list[dict[str, Any]] = []
+
+    def span(self, **fields: Any) -> None:
+        self.rows.append(fields)
+
+
+def new_session(lines: list[str] | None = None, hosts: frozenset[str] = frozenset(),
+                target: AppRef = NOTES, language: str | None = "en") -> Session:  # fmt: skip
+    """A session whose printed events go to `lines` (kept as `session.printed` for `turn()`)."""
+    sink: list[str] = [] if lines is None else lines
+    session = Session(target=target, self_bundle_ids=hosts, emit=sink.append, clock=FakeClock(),
+                      ui_language=language)  # fmt: skip
+    session.printed = sink  # type: ignore[attr-defined]
+    return session
+
+
+@dataclass
+class Turn:
+    code: int
+    out: list[str]
+    err: list[str]
+    link: FakeLink
+    session: Session
+    spans: Spans
+    provider: Any
+    outcome: once.Outcome
+    events: list[dict[str, Any]] = field(default_factory=list)
+
+    def humans(self) -> list[str]:
+        return [line for line in self.out if not line.startswith("{")]
+
+    def text(self) -> str:
+        return "\n".join(self.out + self.err)
+
+
+async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the note",
+               reply: Any = "default", session: Session | None = None, budget: int | None = None,
+               grace: float = 0.2) -> Turn:  # fmt: skip
+    session = session or new_session()
+    out: list[str] = session.printed  # type: ignore[attr-defined]  # events and turn lines, in order
+    err: list[str] = []
+    link = FakeLink(observation() if reply == "default" else reply)
+    spans = Spans()
+    provider = script if hasattr(script, "stream") else FakeProvider(list(script))
+    settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=grace)
+    if budget is not None:
+        settings.budget_tokens = budget
+    io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
+                out=out.append, err=err.append)  # fmt: skip
+    outcome = await asyncio.wait_for(run_turn(session, task, io, settings), 10)
+    if outcome.stderr:
+        err.append(outcome.stderr)
+    events = [json.loads(line) for line in out if line.startswith("{")]
+    return Turn(outcome.code, out, err, link, session, spans, provider, outcome, events)
+
+
+def lines(*texts: str) -> list[Step]:
+    return [Text(t + "\n") for t in texts]
+
+
+def action(verb: Verb, target: str | None = None, *, n: int = 1, turn_id: str = "trn_t", app: AppRef = NOTES,
+           **args: str | int) -> Action:  # fmt: skip
+    return Action(id=ActionId.new(), agent=RUN_AGENT, app=app, verb=verb, target=target, args=args,
+                  turn=TurnId(turn_id), line_no=n)  # fmt: skip

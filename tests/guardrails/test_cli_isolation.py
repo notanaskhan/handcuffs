@@ -26,4 +26,5 @@ def test_2_the_next_test_sees_no_scrub_filter_and_no_cli_state() -> None:
         assert not any(isinstance(f, redact.ScrubHandlerFilter) for f in handler.filters), handler
         assert not getattr(handler, "hc_cli", False)
     assert not getattr(sys.excepthook, "hc_scrub", False)
+    assert not getattr(sys.unraisablehook, "hc_scrub", False)
     assert getattr(logging, "_warnings_showwarning", None) is None

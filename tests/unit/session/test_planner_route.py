@@ -1,0 +1,63 @@
+"""F030 Rev 2 item 8: the planner comes from routing.toml; a cloud host prints the S-14 disclosure line."""
+
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from hc.core.clock import FakeClock
+from hc.providers.routing import RoutingError
+from hc.session import planner_route
+from hc.session.planner_route import PlannerRoute, load_planner
+
+
+@dataclass
+class Route:
+    model: str | None = "claude-x"
+
+
+class Router:
+    def __init__(self, hosts: tuple[str, ...]) -> None:
+        self.hosts = hosts
+        self.config = self
+        self.provider = object()
+
+    def route(self, job: str) -> Route:
+        assert job == "planner"
+        return Route()
+
+    def provider_for(self, job: str) -> Any:
+        return self.provider
+
+    def labels(self) -> str:
+        return "planner: cloud (anthropic), decisions: local (heuristics), speech: local"
+
+    def destinations(self) -> tuple[str, ...]:
+        return self.hosts
+
+
+def test_cloud_route_carries_the_disclosure(monkeypatch: pytest.MonkeyPatch) -> None:
+    router = Router(("api.anthropic.com",))
+    monkeypatch.setattr(planner_route, "load_router", lambda **_: router)
+    got = load_planner(FakeClock())
+    assert isinstance(got, PlannerRoute) and got.provider is router.provider and got.model == "claude-x"
+    assert got.disclosure is not None
+    assert "api.anthropic.com" in got.disclosure and "planner: cloud (anthropic)" in got.disclosure
+    assert "task text" in got.disclosure and "element text" in got.disclosure
+
+
+def test_local_route_has_no_disclosure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(planner_route, "load_router", lambda **_: Router(()))
+    got = load_planner(FakeClock())
+    assert isinstance(got, PlannerRoute) and got.disclosure is None
+    assert "claude-x" in repr(got) and "object" not in repr(got)
+
+
+def test_routing_error_is_its_fixed_message_and_exit_9(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(**_: Any) -> Any:
+        raise RoutingError("routing config is not valid TOML")
+
+    monkeypatch.setattr(planner_route, "load_router", broken)
+    got = load_planner(FakeClock())
+    assert not isinstance(got, PlannerRoute)
+    assert (got.code, got.stderr) == (9, "hc: routing config is not valid TOML")

@@ -1,0 +1,126 @@
+"""`hc run "<task>" --app <name|bundle id> [--live]` (F030): one planner turn in Rehearsal. Posts nothing.
+
+Start order, so every refusal comes before anything is spawned or claimed: arguments (`--live` is refused
+with exit 13 until F036), the task's size, the target app, the host app (exit 8 if unknown or if it is the
+target), the planner route (routing.toml, exit 9), then the session with its one Gate (rules, exit 10).
+Only then the link starts the listener and the client; `hc.session.run_once` owns the turn and releases
+its claim on every exit. The header always says Rehearsal. The task is never echoed.
+"""
+
+import asyncio
+import os
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from hc.cli.host import host_bundle_ids, ui_language
+from hc.cli.link import Link, LinkConfig, emit
+from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
+from hc.core.refs import AppRef
+from hc.session import observe_once
+from hc.session import run_text as text
+from hc.session.observe_once import Outcome, Target
+from hc.session.planner_route import PlannerRoute, load_planner
+from hc.session.run_once import RunSettings, TurnIO, check_task, run_turn
+from hc.session.session import RUN_AGENT, Session, build_session
+
+HostReader = Callable[[], frozenset[str] | None]
+
+
+@dataclass(kw_only=True)
+class RunConfig(LinkConfig):
+    host: HostReader = host_bundle_ids
+    language: Callable[[], str | None] = ui_language
+    # The session config: tests set settings.provider (a FakeProvider); the CLI never does.
+    settings: RunSettings = field(default_factory=RunSettings)
+
+
+@dataclass(frozen=True, slots=True)
+class RunArgs:
+    task: str
+    app: str
+    live: bool = False
+
+
+def parse_args(args: list[str]) -> RunArgs | None:
+    task: str | None = None
+    app: str | None = None
+    live = False
+    rest = list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--live":
+            live = True
+        elif arg == "--app" and rest and app is None:
+            app = rest.pop(0)
+        elif arg.startswith("--app=") and app is None:
+            app = arg.removeprefix("--app=")
+        elif arg.startswith("-") or task is not None:
+            return None
+        else:
+            task = arg
+    if task is None or not app:
+        return None
+    return RunArgs(task, app, live)
+
+
+def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
+    if cfg.settings.provider is not None:  # tests only: injected through the session config
+        return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model")
+    return load_planner(cfg.clock)
+
+
+async def run_task(args: RunArgs, cfg: RunConfig) -> int:
+    if args.live:
+        return emit(cfg, Outcome(text.EXIT_LIVE, stderr=text.LIVE_REFUSED))
+    refused = check_task(args.task)
+    if refused is not None:
+        return emit(cfg, refused)
+    target = observe_once.resolve_target(args.app)
+    if isinstance(target, Outcome):
+        return emit(cfg, target)
+    found: Target = target
+    hosts = cfg.host()
+    if hosts is None:
+        return emit(cfg, Outcome(text.EXIT_SELF, stderr=text.HOST_UNKNOWN))
+    route = _route(cfg)
+    if isinstance(route, Outcome):
+        return emit(cfg, route)
+    inbox = observe_once.Inbox()
+    link = Link(cfg, found.bundle_id, inbox.handle)
+    app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
+    session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
+                            tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language())  # fmt: skip
+    if isinstance(session, Outcome):
+        link.close_unstarted()
+        return emit(cfg, session)
+    ready: Session = session
+    _line(cfg.stdout, text.header(RUN_AGENT.name, found.name))  # only once nothing can refuse at start
+    if route.disclosure:
+        _line(cfg.stdout, route.disclosure)
+    settings = RunSettings(provider=route.provider, model=route.model,
+                           budget_tokens=cfg.settings.budget_tokens,
+                           reply_grace_s=cfg.settings.reply_grace_s)  # fmt: skip
+
+    async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
+        io = TurnIO(send=send, inbox=inbox, lost=lost, clock=cfg.clock, timing=link.timing,
+                    out=lambda s: _line(cfg.stdout, s), err=lambda s: _line(cfg.stderr, s))  # fmt: skip
+        return await run_turn(ready, args.task, io, settings)
+
+    return emit(cfg, await link.main(body))
+
+
+def _line(stream: Any, line: str) -> None:
+    stream.write(line + "\n")
+    stream.flush()
+
+
+def run_main(args: list[str]) -> int:
+    parsed = parse_args(args)
+    if parsed is None:
+        print(text.USAGE, file=sys.stderr)
+        return text.EXIT_USAGE
+    cfg = RunConfig(run_dir=DEFAULT_RUN_DIR, timing_dir=observe_once.default_timing_dir(),
+                    client=client_path(os.environ))  # fmt: skip
+    return asyncio.run(run_task(parsed, cfg))

@@ -1,0 +1,120 @@
+"""The client helper: where it is, whether to trust it, and how it is spawned with its token (F029).
+
+Spawning (docs checked 2026-12-17, Python 3.14): subprocess.Popen with an argument list, shell=False, an
+absolute path (so no PATH search), close_fds=True and pass_fds=(token read end,), no preexec_fn: CPython's
+_posixsubprocess forks and execs in C, so no Python runs between fork and exec while we hold the listener.
+https://docs.python.org/3.14/library/subprocess.html#subprocess.Popen
+os.pipe() fds are non-inheritable (PEP 446); pass_fds re-enables only the read end, in the child only.
+os.pipe2 is not available on macOS. https://docs.python.org/3.14/library/os.html#os.pipe
+"""
+
+import asyncio
+import fcntl
+import os
+import stat
+import subprocess
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any, Protocol
+
+CLIENT_ENV_KEEP = ("HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")  # never keys, PATH or DYLD_*
+_APP_BUILD = Path(__file__).resolve().parents[3] / "app" / ".build"
+CLIENT_CANDIDATES = (_APP_BUILD / "debug" / "hc-client", _APP_BUILD / "release" / "hc-client")
+DEFAULT_RUN_DIR = Path.home() / "Library/Application Support/handcuffs/run"
+REAP_S = 1.0
+POLL_S = 0.01
+
+
+class Child(Protocol):
+    def poll(self) -> int | None: ...
+    def terminate(self) -> None: ...
+    def kill(self) -> None: ...
+
+
+Spawner = Callable[[Path, dict[str, str], int], Child]
+
+
+def client_path(env: Mapping[str, str], candidates: tuple[Path, ...] = CLIENT_CANDIDATES) -> Path | None:
+    """HC_CLIENT_PATH (absolute only), else the package build next to this checkout. Never a PATH lookup."""
+    override = env.get("HC_CLIENT_PATH")
+    if override is not None:
+        path = Path(override)
+        return path if path.is_absolute() else None
+    return next((p for p in candidates if p.is_absolute() and p.is_file()), None)
+
+
+def client_env(token_fd: int, socket: Path, base: Mapping[str, str]) -> dict[str, str]:
+    """The child's whole environment: a few home/locale keys, the token fd number and the socket path."""
+    env = {key: base[key] for key in CLIENT_ENV_KEEP if key in base}
+    env["HC_SESSION_TOKEN_FD"] = str(token_fd)
+    env["HC_SOCKET"] = str(socket)
+    return env
+
+
+def spawn_client(
+    path: Path, env: dict[str, str], token_fd: int, *, stdout: Any = subprocess.DEVNULL
+) -> Child:
+    if not path.is_absolute():
+        raise ValueError("the client path must be absolute")
+    return subprocess.Popen([str(path)], env=env, pass_fds=(token_fd,), close_fds=True, shell=False,
+                            stdin=subprocess.DEVNULL, stdout=stdout)  # fmt: skip
+
+
+def start_client(path: Path, token: str, socket: Path, spawn: Spawner, base_env: Mapping[str, str]) -> Child:
+    """Writes the token + newline into a fresh pipe and closes the write end, then spawns with only the
+    read end inherited (named by HC_SESSION_TOKEN_FD, always >= 3) and closes the parent's copy of it."""
+    read_fd, write_fd = os.pipe()
+    try:
+        if read_fd < 3:  # stdin/stdout/stderr were closed: never hand the client one of 0-2
+            moved = fcntl.fcntl(read_fd, fcntl.F_DUPFD_CLOEXEC, 3)
+            os.close(read_fd)
+            read_fd = moved
+        data = (token + "\n").encode("ascii")
+        written = 0
+        while written < len(data):
+            written += os.write(write_fd, data[written:])
+        os.close(write_fd)
+        write_fd = -1
+        return spawn(path, client_env(read_fd, socket, base_env), read_fd)
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        os.close(read_fd)
+
+
+async def exit_within(child: Child, seconds: float | None) -> int | None:
+    loop = asyncio.get_running_loop()
+    deadline = None if seconds is None else loop.time() + seconds
+    while (code := child.poll()) is None:
+        if deadline is not None and loop.time() >= deadline:
+            return None
+        await asyncio.sleep(POLL_S)
+    return code
+
+
+async def reap(child: Child) -> None:
+    if child.poll() is not None:
+        return
+    child.terminate()
+    if await exit_within(child, REAP_S) is None:
+        child.kill()
+        await exit_within(child, REAP_S)
+
+
+def usable(path: Path) -> bool:
+    return path.is_absolute() and path.is_file() and os.access(path, os.X_OK)
+
+
+def trusted_client(path: Path) -> bool:
+    """The binary and its directory are ours and not group- or world-writable, whether the path came from
+    HC_CLIENT_PATH or the default build path (security review LOW). It inherits the terminal's
+    Accessibility trust, so nobody else may be able to swap it. HC_CLIENT_PATH should move to user config
+    (with the same check) when config lands."""
+    for item in (path, path.parent):
+        try:
+            info = os.stat(item)
+        except OSError:
+            return False
+        if info.st_uid != os.getuid() or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            return False
+    return True
