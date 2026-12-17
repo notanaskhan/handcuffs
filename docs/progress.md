@@ -795,3 +795,19 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   - **MC7:** with the bar key over FixtureApp, record what the tree's client reports as frontmost and focused
     (`RealFrontmost.report()`, from the dev timing line), then again after submit. `hc observe` can't run beside
     the app's tree: it exits 7 on the run-dir lock.
+
+## 2026-12-18 CHECKPOINT (in-flight state)
+On main and pushed: F036, F138, F174, F052, F179, F101, F165, F049 Slice 1, F183, F180, plus tooling-xdist and fixes. Merged but awaiting batch B (docs/batches/batch-b.md) to close: F049, F179, F183, F101, F165, F180.
+
+| Item | Branch | State | Next |
+|---|---|---|---|
+| F050+F051 | f050 | contract Rev 2 approved; red tests 1462e75; implementing (protocol v1.4 observe.step) | evaluator + security; then F053/F057/F058 rebase |
+| F064 | f064 @ 11ed745 | security CLEAR; evaluator re-checking K21/K25b | merge |
+| F107 | f107 | contract Rev 2 approved; building | evaluator + security |
+| F053 | f053 | contract Rev 3 approved (hold mode; protocol v1.5) | build after F050 |
+| F057 | f057 | contract Rev 2 approved (ADR 0040) | build after F050 |
+| F058 | f058 | contract Rev 2 approved (protocol v1.6, ADR 0041) | build after F050 + F053 |
+| F102 | f102 | contract being written | contract review; build after F101 passes |
+| F109 | f109 | parked per launch.md (contract kept) | post-launch |
+ADRs reserved: 0037 F053, 0038 F050, 0039 F064, 0040 F057, 0041 F058, 0042 F107, 0043 F102, 0044 F109.
+Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choice (1 upgrade uv / 2 chmod); history rewrite decision for the old repo path.
