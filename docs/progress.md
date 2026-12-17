@@ -411,3 +411,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
     - Ctrl-C works even if logging fails.
 - **Rebased onto F048:** Session no longer reaches the ticket issuer; it goes through `Dispatcher.revoke_tickets()`. Six AGENT_SITES and NOT_PATHS entries were added, each scoped exactly.
 - **Known gap:** a `stop` arriving between the hello and the start of the body still stops the run, but gets no `stopped` reply.
+
+## 2026-12-17 — F108 closed
+- **F108 agent profiles (`hc.agents`).** Profiles are stored as JSON with a versioned schema (v1 migrates to v2) and strict validation. Label defaults are R/T on and S/Sp off, and labels never remove a confirmation.
+- **Secrets:** profiles have no key field. `has_secret` refuses keys, including env values and the id tail. Known limits are in ADR 0012.
+- **Personality** can never reach the planner. Two guardrails enforce this, along with `repr=False` and an invariance test.
+- **New `core/owned_file`:** checked reads and O_EXCL atomic writes. `routing.toml` now uses it. The evaluator's test found and fixed a bug: a failed temp-file create used to delete the planted file.
+- **`hc run` still uses only the built-in profile.** F109/F123 must show the labels and confirm a file-sourced profile with Sends/Spends on.
