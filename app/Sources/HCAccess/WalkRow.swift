@@ -31,6 +31,11 @@ public enum WalkFlag: String, CaseIterable, Sendable {
     case enabled, focused, editable, selected, expanded
 }
 
+/// F137 (ADR 0025): the nearest modal container above a row (the row itself included).
+public enum WalkContainer: String, Sendable {
+    case none, sheet, dialog, popover
+}
+
 /// One emitted element. Roles are raw AX roles; the brain applies short aliases.
 /// Refs and fingerprints come from `ObservationRows.elements(from:)` (F025, ADR 0008).
 public struct WalkRow: Equatable, Sendable {
@@ -54,6 +59,9 @@ public struct WalkRow: Equatable, Sendable {
     /// For an unlabelled, valueless, non-secure `AXRow`/`AXCell`: the text of the first non-secure static
     /// text row walked inside it (already capped by that row's own read). Its fingerprint content input.
     public var childText: String?
+    /// The nearest modal container (F137). The walker always sets it; a row built elsewhere is modal (fail
+    /// closed), never `none`.
+    public var container: WalkContainer = .dialog
 
     public init(
         role: String, label: String? = nil, value: String? = nil, near: String? = nil,

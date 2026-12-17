@@ -29,6 +29,24 @@ enum AXRoles {
     /// Roles whose value is read. Anything else never has `value` requested.
     static let carriesValue: Set<String> = text.union(toggles).union([slider, staticText])
 
+    /// Web-content dialog subroles (ARIA `dialog` / `alertdialog`), as WebKit and Chromium report them.
+    static let webDialogSubroles: Set<String> = ["AXApplicationDialog", "AXApplicationAlertDialog"]
+
+    /// F137 (ADR 0025): a node's nearest modal container, from the role and subrole reads the walk already
+    /// made. A root (depth 0) is `none` only when it is an `AXWindow` whose subrole is exactly
+    /// `AXStandardWindow`; any other root is a dialog (fail closed). Deeper nodes inherit unless they are a
+    /// sheet, a popover or a web dialog themselves.
+    static func container(
+        role: String?, subrole: AXAttrValue?, depth: Int, inherited: WalkContainer
+    ) -> WalkContainer {
+        let sub: String? = if case .string(let text)? = subrole { text } else { nil }
+        if role == "AXSheet" { return .sheet }
+        if role == "AXPopover" { return .popover }
+        if let sub, webDialogSubroles.contains(sub) { return .dialog }
+        if depth == 0 { return role == "AXWindow" && sub == "AXStandardWindow" ? .none : .dialog }
+        return inherited
+    }
+
     /// `^[A-Za-z]{1,64}$`, else `AXUnknown`.
     static func normalized(_ role: String) -> String {
         let scalars = role.unicodeScalars

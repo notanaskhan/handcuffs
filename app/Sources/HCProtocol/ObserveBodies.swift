@@ -47,6 +47,11 @@ public enum ElementFlag: String, Codable, Sendable {
     case enabled, focused, editable, selected, expanded, offscreen
 }
 
+/// F137 (ADR 0025): an element's nearest modal container. `none` only under a verified standard window.
+public enum ElementContainer: String, Codable, Sendable {
+    case none, sheet, dialog, popover
+}
+
 public struct Element: Codable, Sendable, Equatable {
     public var ref: String
     public var role: String
@@ -58,10 +63,11 @@ public struct Element: Codable, Sendable, Equatable {
     public var flags: [ElementFlag]
     public var fingerprint: String
     public var secure: Bool
+    public var container: ElementContainer
 
     public init(
         ref: String, role: String, label: String?, value: String?, near: String?, frame: Rect,
-        flags: [ElementFlag], fingerprint: String, secure: Bool
+        flags: [ElementFlag], fingerprint: String, secure: Bool, container: ElementContainer
     ) {
         self.ref = ref
         self.role = role
@@ -72,6 +78,7 @@ public struct Element: Codable, Sendable, Equatable {
         self.flags = flags
         self.fingerprint = fingerprint
         self.secure = secure
+        self.container = container
     }
 }
 

@@ -49,6 +49,8 @@ class Row:
     flags: frozenset[str] = frozenset({"enabled"})
     secure: bool = False
     fingerprint: str = ""  # echoed back in act (plan 4.1); never rendered
+    # F137: the wire `container` (never rendered). None (a row built directly) means unknown: modal.
+    container: str | None = None
 
     def __post_init__(self) -> None:
         """Rows may be built directly (tests, fakes), so the parts rendered unescaped are validated here."""
@@ -78,7 +80,7 @@ class ElementTable:
     def from_observation(cls, body: ObservationBody) -> ElementTable:
         rows = tuple(
             Row(e.ref, e.role, e.label, e.value, e.near, (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
-                frozenset(e.flags), e.secure, e.fingerprint)
+                frozenset(e.flags), e.secure, e.fingerprint, e.container)
             for e in body.elements
         )  # fmt: skip
         title = body.window.title if body.window else None

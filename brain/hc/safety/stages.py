@@ -1,5 +1,6 @@
 """Gate stages that exist so far. Order and owners: hard-deny (F018), fence text (F047), permission labels
-(F040), scope / allowed apps (F041), private mode (F042), always-confirm (F038, this file), risk
+(F040), scope / allowed apps (F041), private mode (F042), always-confirm (F038, this file; F137 adds the
+grant class from hc.safety.grant), risk
 (F045/F046), risk_model (F092: the decisions-model part of the risk check), name floor (F039).
 default_stages() grows with them.
 """
@@ -8,6 +9,7 @@ import re
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
+from hc.safety import grant
 from hc.safety.gate import REASON, GateContext, Outcome, StageResult
 from hc.safety.intent import ALWAYS_CONFIRM, LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, classify
 
@@ -15,6 +17,7 @@ ALWAYS_CONFIRM_RULES = frozenset(
     {f"always_confirm.{c.value}" for c in ALWAYS_CONFIRM}
     | {"always_confirm.newline", "always_confirm.uncertain"}
     | {"always_confirm.non_english_ui", "always_confirm.non_english_field"}
+    | {grant.GRANT_RULE}  # F137: consent and execute controls (Allow, Run, Install, Open on a sheet...)
 )
 _NEWLINE_ONLY = frozenset({"newline-in-text", "verb:put"})  # reasons that alone mean "typed text has a break"
 _ENGLISH = re.compile(r"en(?:[-_][a-z0-9]{2,8})*", re.IGNORECASE)
@@ -51,6 +54,10 @@ class AlwaysConfirmStage:
         newline_only = newline and set(result.reasons) <= _NEWLINE_ONLY
         if result.needs_confirm and result.intent not in ALWAYS_CONFIRM and not newline_only:
             rules.append("always_confirm.uncertain")
+        granted = grant.check(action, ctx.resolver)  # independent of the classifier's single class
+        if granted:
+            rules.append(grant.GRANT_RULE)
+            reasons += tuple(r for r in granted if REASON.fullmatch(r))
         if not is_english(ctx.ui_language) and not (set(rules) - {"always_confirm.newline"}):
             rule_id = _non_english_rule(action, result.reasons)
             if rule_id is not None:

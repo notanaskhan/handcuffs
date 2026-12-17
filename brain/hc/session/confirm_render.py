@@ -64,6 +64,7 @@ WHY: Final = {
     "always_confirm.uncertain": "not sure what this does",
     "always_confirm.non_english_ui": "button language not checked",
     "always_confirm.non_english_field": "field language not checked",
+    "always_confirm.grant": "grants access or runs something",
     "name_floor.send": "target is named Send",
     "name_floor.delete": "target is named Delete",
     "name_floor.pay": "target is named Pay",

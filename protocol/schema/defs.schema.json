@@ -531,7 +531,8 @@
         "frame",
         "flags",
         "fingerprint",
-        "secure"
+        "secure",
+        "container"
       ],
       "properties": {
         "ref": {
@@ -596,6 +597,15 @@
         },
         "secure": {
           "type": "boolean"
+        },
+        "container": {
+          "type": "string",
+          "enum": [
+            "none",
+            "sheet",
+            "dialog",
+            "popover"
+          ]
         }
       },
       "if": {
