@@ -473,3 +473,5 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **Refusals:** stop, private mode, our own app, untrusted, the cap, pid reuse, and the off switch.
 - **Rehearsal write decision:** ADR 0017. The human may reverse it.
 - **For the human:** a manual check on the ElectronLike fixture, opened on stage.
+- **Decision (main session; the human may reverse): F035 Secure Input ends Live.** While Secure Event Input is on (a password field is focused, or Secure Keyboard Entry is enabled), the double-Esc tap is blind. The stop tap therefore counts as unhealthy, and any Live session ends with `stop{permission_lost}`. Revisit when the menu-bar Stop ships (ADR 0020).
+- **Planner proposal (from the F035 contract) for F036:** `arm`/`disarm` direction is inconsistent. Plan §3 says brain→client, while `CLIENT_TO_BRAIN`/`Bridge.clientToBrain` list them as client→brain. There is also no client message for "arm refused". Fix the protocol direction and add an arm-refusal reply.
