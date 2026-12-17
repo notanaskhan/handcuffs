@@ -175,6 +175,16 @@ async def test_after_an_ask_a_changed_app_refuses(monkeypatch: pytest.MonkeyPatc
     assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
 
 
+async def test_after_a_wait_verb_the_next_tap_re_observes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Security review LOW: `wait` lets the app change too, so it marks the barrier like `ask`."""
+    r = rig(monkeypatch, Case("wait", (), 0))
+    watch = Watch(change=moved)
+    watch.install(monkeypatch, r)
+    run = await play(r, "wait 1", "tap e8")
+    assert readies(run) == [] and watch.order == ["dispatch", "observe"]
+    assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
+
+
 async def test_a_no_then_focus_moves_then_the_next_tap_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     r = rig(monkeypatch, Case("no", ("tap e5",), 0, answers=(NO,)))
     watch = Watch(change=moved)

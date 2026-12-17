@@ -82,3 +82,30 @@ v1.0 asks for no Screen Recording (launch.md § 5).
   proposed for F049/F051.
 - **No production caller of `confirm` yet**: F068 wires the confirm loop; the barrier stands at both Session
   entries and guardrails make any new call site go through it.
+
+## Update 2026-12-17: security review fixes (F179 delta on 598d820)
+- **Interpreter apps never make a host** (MEDIUM 1). `org.python.python` and the bundle around the running
+  interpreter (`kernel_path(os.getpid())`) stay in the self ids when found, but a chain whose only apps are
+  interpreters is `host_none` (exit 8): hc started from ipython or Jupyter inside tmux would otherwise have
+  passed with only Python.app and left the real terminal unprotected. Each parent must also have started no
+  later than its child (else `host_unreadable`).
+- **No silent global fallback for sandboxed apps** (MEDIUM 2). The per-app language is read with
+  `CFPreferencesCopyValue(…, appID, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)`, which reads that one
+  domain only (https://developer.apple.com/documentation/corefoundation/cfpreferencescopyvalue(_:_:_:_:);
+  `CFPreferencesCopyAppValue`, used before, falls back to the global domain). The global list is used only for
+  an app known not to be sandboxed. Sandboxing comes from the app's signed entitlements on disk:
+  `SecStaticCodeCreateWithPath` + `SecCodeCopySigningInformation(…, kSecCSRequirementInformation, …)` →
+  `kSecCodeInfoEntitlementsDict` → `com.apple.security.app-sandbox`
+  (https://developer.apple.com/documentation/security/seccodecopysigninginformation(_:_:_:),
+  https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.app-sandbox).
+  This reads the code signature only: no TCC prompt, nothing loaded or run, the signature not validated (an
+  unreadable or missing one counts as sandboxed). Checked read-only on this Mac: Notes, Safari, TextEdit →
+  sandboxed, Finder → not.
+- **Self-localizing toolkits are null** like Electron: a bundle with `Contents/jbr`, `Contents/Java`,
+  `Contents/runtime/Contents/Home` (Java/JetBrains), `QtCore.framework`, `FlutterMacOS.framework` or
+  `Chromium Embedded Framework.framework`. Residual: any other toolkit that picks its own UI language reports
+  its bundle's resolution.
+- LOWs: `wait` marks the wait barrier like `ask`; the pre-act check treats an unknown launch date as
+  unverified; the language lookup must be for the launch Reach verified.
+- Backlog (coordinator): compare the `AppleLanguages` value captured at first sight (also the noise fix for
+  null languages), stage-evidence transparency and occlusion, the unfamiliar-label confirm defence.

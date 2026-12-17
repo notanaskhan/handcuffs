@@ -11,9 +11,12 @@ called (Cursor can report as another bundle).
 Fail closed: any hop that can't be read exactly (path or kinfo_proc unreadable, the two reads differ, a loop,
 more than 64 hops) makes the host unknown (`host_unreadable`), and so does a chain with no `.app` at all
 (`host_none`: ssh, tmux, a launchd job). `hc run` refuses both with exit 8; `host_lookup` keeps the reason
-apart for tests and diagnostics. The interpreter's own `.app` (e.g. `…/Python.framework/…/Python.app`,
-`org.python.python`) is the first hop and lands in the self ids too: harmless (nobody targets Python.app),
-documented so nobody "fixes" it.
+apart for tests and diagnostics. Each parent must have started no later than its child (a reused parent pid
+is not the real parent): otherwise `host_unreadable`.
+Interpreter apps (security review MEDIUM 1): `org.python.python` and the bundle of the interpreter running
+hc (`kernel_path(os.getpid())`, e.g. `…/Python.framework/…/Python.app`) stay in the self ids when found, but
+never make a chain `ok` alone: hc started from ipython or Jupyter inside tmux has only Python.app in its
+chain, and that says nothing about the terminal the user types into (`host_none`, exit 8).
 
 Docs checked 2026-12-17: https://docs.python.org/3.14/library/plistlib.html (stdlib); macOS 27.2 SDK
 <libproc.h> and <sys/sysctl.h> for the kernel reads (core/proc_path.py).
@@ -37,6 +40,7 @@ ProcReader = Callable[[int], ProcInfo | None]  # pid -> kernel parent pid and st
 PathReader = Callable[[int], str | None]  # pid -> kernel path of the running image
 PlistReader = Callable[[Path], str | None]  # .app folder -> CFBundleIdentifier
 Reason = Literal["ok", "host_none", "host_unreadable"]
+PYTHON_BUNDLE = "org.python.python"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,18 +65,34 @@ def app_folders(executable: str) -> list[Path]:
     return [Path(*path.parts[: i + 1]) for i, part in enumerate(path.parts) if part.endswith(".app")]
 
 
+def interpreter_bundles(
+    *, path: PathReader = kernel_path, plist: PlistReader = read_bundle_id
+) -> frozenset[str]:
+    """`org.python.python` plus every app bundle around the interpreter running hc (kernel path)."""
+    own = path(os.getpid())
+    found = {PYTHON_BUNDLE}
+    for folder in app_folders(own) if own is not None else []:
+        bundle = plist(folder)
+        if bundle is not None and _BUNDLE.fullmatch(bundle):
+            found.add(bundle)
+    return frozenset(found)
+
+
 def host_lookup(
     start: int | None = None, *, proc: ProcReader = bsd_info, path: PathReader = kernel_path,
-    plist: PlistReader = read_bundle_id,
+    plist: PlistReader = read_bundle_id, interpreters: frozenset[str] | None = None,
 ) -> HostLookup:  # fmt: skip
-    """Bundle ids of every app in our parent chain, with why there are none."""
+    """Bundle ids of every app in our parent chain, with why there are none. Interpreter bundles never make
+    a chain `ok` on their own."""
     pid = os.getppid() if start is None else start
+    skip = interpreter_bundles(path=path, plist=plist) if interpreters is None else interpreters
     unreadable = HostLookup(None, "host_unreadable")
     found: set[str] = set()
     seen: set[int] = set()
+    child: ProcInfo | None = None
     for _ in range(MAX_DEPTH):
         if pid == 1:
-            return HostLookup(frozenset(found), "ok") if found else HostLookup(None, "host_none")
+            return HostLookup(frozenset(found), "ok") if found - skip else HostLookup(None, "host_none")
         if pid <= 0 or pid in seen:
             return unreadable
         seen.add(pid)
@@ -81,6 +101,9 @@ def host_lookup(
         after = proc(pid)
         if before is None or executable is None or after != before:
             return unreadable
+        if child is not None and (before.start_sec, before.start_usec) > (child.start_sec, child.start_usec):
+            return unreadable  # started after its child: a reused pid, not the real parent
+        child = before
         for folder in app_folders(executable):
             bundle = plist(folder)
             if bundle is not None and _BUNDLE.fullmatch(bundle):
@@ -91,7 +114,7 @@ def host_lookup(
 
 def host_bundle_ids(
     start: int | None = None, *, proc: ProcReader = bsd_info, path: PathReader = kernel_path,
-    plist: PlistReader = read_bundle_id,
+    plist: PlistReader = read_bundle_id, interpreters: frozenset[str] | None = None,
 ) -> frozenset[str] | None:  # fmt: skip
     """Bundle ids of every app in our parent chain, or None when unknown (refuse the run)."""
-    return host_lookup(start, proc=proc, path=path, plist=plist).bundles
+    return host_lookup(start, proc=proc, path=path, plist=plist, interpreters=interpreters).bundles

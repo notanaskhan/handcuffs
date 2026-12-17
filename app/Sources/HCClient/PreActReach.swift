@@ -39,9 +39,9 @@ public enum PreActReach {
         app: AppTarget, verified: VerifiedApp?, check: (Int32?, String) throws(ReachError) -> ReachResult
     ) -> Outcome {
         guard let raw = app.pid, let pid = Int32(exactly: raw) else { return .unreachable("no_pid") }
-        guard let verified, verified.pid == pid, verified.bundleID == app.bundleId else {
-            return .unreachable("unverified")
-        }
+        // An unknown launch date can't rule out pid reuse (security review LOW): unverified too.
+        guard let verified, verified.pid == pid, verified.bundleID == app.bundleId, verified.launchDate != nil
+        else { return .unreachable("unverified") }
         let result: ReachResult
         do {
             result = try check(pid, app.bundleId)

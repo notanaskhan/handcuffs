@@ -214,7 +214,11 @@ public final class ObserveService: @unchecked Sendable {
             truncated: walked.truncated, walkUs: Int64(walked.walkMicros))
         if body.reach == .ok {
             verified = VerifiedApp(pid: pid, bundleID: checked.bundleID, launchDate: checked.launchDate)
-            body.appLanguage = appFacts(pid).flatMap { running in language?(running) }
+            // Security review LOW: only for the very launch Reach verified (a reused pid is another app).
+            body.appLanguage = appFacts(pid).flatMap { running in
+                running.launchDate != nil && running.launchDate == checked.launchDate
+                    ? language?(running) : nil
+            }
         } else {
             verified = nil
         }

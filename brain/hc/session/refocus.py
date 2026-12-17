@@ -4,7 +4,7 @@ Any wait for the user lets the app change underneath: a confirm card (Yes, No, t
 heads-up (Now or expiry) or an `ask` and its answer. After one, the session's view of focus and targets is
 stale, so the next app-touching action in armed Live re-observes **before** anything is decided or ticketed:
 
-- `mark()` sets the barrier. The session calls it for every `ask` it submits and on every
+- `mark()` sets the barrier. The session calls it for every `ask` and `wait` it submits and on every
   `submit_confirmed`; `ConfirmQueue.confirm(..., waited=)` calls it on every resolution. `reset()` clears it
   (a new turn with a fresh observation, the turn's end, a stop).
 - `snapshot()` records what the gate judges against: the table gen, the target's fingerprint and the focused

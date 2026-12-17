@@ -11,6 +11,12 @@ import Testing
 /// meaningful assertion is the `refused/unreachable` reply).
 extension HCClientTests {
     static let forgedThumbnail = Rect(x: -177, y: 238, w: 95, h: 115)
+    static let launch = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// The Scene with a known launch date (PreActReach treats an unknown one as unverified).
+    static func launchedScene() -> Scene {
+        Scene(apps: [RunningApp(pid: appPID, bundleID: appID, name: "Sample", launchDate: launch)])
+    }
     static let honestFrame = Rect(x: 100, y: 100, w: 800, h: 600)
 
     /// The act fixture, retargeted at the Scene's app (bundle `appID`, pid `appPID`).
@@ -59,24 +65,24 @@ extension HCClientTests {
 
     @Test func decideNeedsAVerifiedPidAndAFreshOK() throws {
         let app = try Self.sceneAct()
-        let verified = VerifiedApp(pid: appPID, bundleID: appID, launchDate: nil)
+        let verified = VerifiedApp(pid: appPID, bundleID: appID, launchDate: Self.launch)
         func check(_ scene: Scene) -> (Int32?, String) throws(ReachError) -> ReachResult {
             { pid, bundle throws(ReachError) in
                 try Reach.check(pid: pid, bundleID: bundle, workspace: scene.workspace, ax: scene.counter)
             }
         }
-        let honest = Scene()
+        let honest = Self.launchedScene()
         #expect(PreActReach.decide(app: app, verified: verified, check: check(honest)) == .reachable)
         #expect(
             PreActReach.decide(app: app, verified: nil, check: check(honest)) == .unreachable("unverified"))
-        let other = VerifiedApp(pid: appPID + 1, bundleID: appID, launchDate: nil)
+        let other = VerifiedApp(pid: appPID + 1, bundleID: appID, launchDate: Self.launch)
         #expect(
             PreActReach.decide(app: app, verified: other, check: check(honest)) == .unreachable("unverified"))
-        let otherBundle = VerifiedApp(pid: appPID, bundleID: "com.example.Other", launchDate: nil)
+        let otherBundle = VerifiedApp(pid: appPID, bundleID: "com.example.Other", launchDate: Self.launch)
         #expect(
             PreActReach.decide(app: app, verified: otherBundle, check: check(honest))
                 == .unreachable("unverified"))
-        let strip = Scene()
+        let strip = Self.launchedScene()
         Self.forgeStrip(strip)
         #expect(
             PreActReach.decide(app: app, verified: verified, check: check(strip)) == .unreachable("off_stage")
@@ -99,10 +105,32 @@ extension HCClientTests {
         )
     }
 
+    /// Security review LOW: an unknown launch date can't rule out pid reuse.
+    @Test func anUnknownLaunchDateIsUnverified() throws {
+        let app = try Self.sceneAct()
+        let unknown = VerifiedApp(pid: appPID, bundleID: appID, launchDate: nil)
+        let scene = Scene()  // RunningApp without a launch date
+        let check: (Int32?, String) throws(ReachError) -> ReachResult = { pid, bundle throws(ReachError) in
+            try Reach.check(pid: pid, bundleID: bundle, workspace: scene.workspace, ax: scene.counter)
+        }
+        #expect(PreActReach.decide(app: app, verified: unknown, check: check) == .unreachable("unverified"))
+    }
+
+    /// Security review LOW: the language lookup must be about the very process Reach verified.
+    @Test func aLanguageLookupForAnotherLaunchIsNull() throws {
+        let scene = Self.launchedScene()
+        let relaunched = RelaunchedWorkspace(inner: scene.workspace)
+        let service = ObserveService(
+            workspace: relaunched, counter: scene.counter, backend: scene.backend, clock: ContinuousClock(),
+            send: { _ in }, terminate: { _ in }, language: { _ in "de" })
+        let body = try #require(observeNow(service, try observeBody()))
+        #expect(body.reach == .ok && body.appLanguage == nil)
+    }
+
     // MARK: ObserveService.preAct (fresh, per act, on the observe queue)
 
     @Test func aForgedStripThumbnailIsUnreachableBeforeTheAct() throws {
-        let scene = Scene()
+        let scene = Self.launchedScene()
         let spans = Spans()
         let service = Self.preActService(scene, spans: spans)
         #expect(observeNow(service, try observeBody())?.reach == .ok)  // verifies the pid
@@ -113,7 +141,7 @@ extension HCClientTests {
     }
 
     @Test func everyActChecksFreshWithNoCache() throws {
-        let scene = Scene()
+        let scene = Self.launchedScene()
         let spans = Spans()
         let service = Self.preActService(scene, spans: spans)
         #expect(observeNow(service, try observeBody())?.reach == .ok)
@@ -131,7 +159,7 @@ extension HCClientTests {
     }
 
     @Test func aRelaunchedProcessUnderTheSamePidIsUnreachable() throws {
-        let scene = Scene()
+        let scene = Self.launchedScene()
         let spans = Spans()
         let service = Self.preActService(scene, spans: spans)
         #expect(observeNow(service, try observeBody())?.reach == .ok)
@@ -143,7 +171,7 @@ extension HCClientTests {
     }
 
     @Test func withNoObservationYetTheActIsUnreachable() throws {
-        let scene = Scene()
+        let scene = Self.launchedScene()
         let service = Self.preActService(scene, spans: Spans())
         #expect(service.queue.sync { service.preAct(try! Self.sceneAct()) } == .unreachable("unverified"))
     }
@@ -189,7 +217,7 @@ extension HCClientTests {
     // MARK: the app's language in the observation (F179 (b))
 
     @Test func aReachableObservationCarriesTheAppsLanguage() throws {
-        let scene = Scene()
+        let scene = Self.launchedScene()
         let service = Self.preActService(scene, spans: Spans(), language: { _ in "de" })
         let body = try #require(observeNow(service, try observeBody()))
         #expect(body.reach == .ok && body.appLanguage == "de")
@@ -210,5 +238,24 @@ extension HCClientTests {
         )
         .encodeCanonical()
         #expect(String(decoding: encoded, as: UTF8.self).contains("\"app_language\":null"))
+    }
+}
+
+/// Reach (by bundle id) sees the scene's process; a later lookup by pid sees another launch of that pid.
+final class RelaunchedWorkspace: WorkspaceBackend {
+    let inner: FakeWorkspace
+    init(inner: FakeWorkspace) { self.inner = inner }
+    func runningApp(pid: Int32) -> RunningApp? {
+        inner.runningApp(pid: pid).map {
+            RunningApp(
+                pid: $0.pid, bundleID: $0.bundleID, name: $0.name, launchDate: Date(timeIntervalSince1970: 7))
+        }
+    }
+    func runningApps(bundleID: String) -> [RunningApp] { inner.runningApps(bundleID: bundleID) }
+    func windows(pid: Int32) -> [WindowFacts]? { inner.windows(pid: pid) }
+    func stageManagerActive() -> Bool? { inner.stageManagerActive() }
+    func displays() -> [Rect]? { inner.displays() }
+    func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
+        inner.windowStates(pid: pid, timeout: timeout, budget: budget)
     }
 }

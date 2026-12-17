@@ -600,3 +600,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   global plist changes often). Fail closed, but noisy: batch B measures; a follow-up could compare values.
 - **Batch B (manual):** docs/sprints/F179.md § 10 + R6 + S1/S2 (Stage Manager strip and thumbnails, armed pre-act
   refusal, `exec -a` and the login hop, ssh, TextEdit per-app language and TCC, one Electron app).
+- **Security review delta (2 MEDIUM + 4 LOW fixed):** interpreter apps (Python.app) alone are no host (exit 8);
+  sandboxed apps report null unless their own `AppleLanguages` domain is read (entitlements via Security
+  framework, no TCC); Java/JetBrains/Qt/Flutter/CEF bundles null; parent start ≤ child; `wait` marks the
+  barrier; unknown launch date unverified; language only for the verified launch. Backlog per coordinator:
+  first-sight AppleLanguages value, stage-evidence transparency/occlusion, unfamiliar-label confirm defence.

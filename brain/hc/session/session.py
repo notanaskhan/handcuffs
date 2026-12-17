@@ -28,7 +28,7 @@ prompt holds input (`hold()` / `release_hold()`, F043).
 Stop (F034): `halt()` latches the session (no reset), releases its claim, clears the resolver and the wait
 barrier, wakes hold waiters and revokes every decision for tickets; both paths check it after the hold wait
 (`deny.stopped`), the dispatcher again after `decide`. Other agents get `CLI_RUN_PROFILE` rebound to them.
-After a wait (F179 (c), refocus.py: an `ask`, any confirm via `mark_waited`, every `submit_confirmed`) the
+After a wait (F179 (c), refocus.py: `ask`, `wait`, any confirm via `mark_waited`, `submit_confirmed`) the
 next app-touching action in armed Live re-observes first (`deny.focus_moved`/`recheck_failed`, `replan`).
 """
 
@@ -309,8 +309,8 @@ class Session:
                 done = await self._dispatcher.dispatch(action, self.ctx)
             finally:
                 self.resolver.after(action)
-                if isinstance(action, Action) and action.verb is Verb.ASK:
-                    self.barrier.mark()  # the user's answer is a wait (F179 (c))
+                if isinstance(action, Action) and action.verb in (Verb.ASK, Verb.WAIT):
+                    self.barrier.mark()  # an answer or a pause: the app ran on (F179 (c))
             if done.event == "held" and judged is not None:
                 self.barrier.remember(action, judged)  # what a later confirm is checked against
             return done

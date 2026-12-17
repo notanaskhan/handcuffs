@@ -1,5 +1,6 @@
 import Foundation
 import HCReach
+import Security
 
 /// When a preferences file last changed, as far as the client can tell (F179 R1).
 public enum FileTime: Sendable, Equatable {
@@ -16,9 +17,16 @@ public protocol LanguageFacts: Sendable {
     func localizations(bundlePath: String) -> [String]?
     /// `Bundle.developmentLocalization` (CFBundleDevelopmentRegion), nil when unknown.
     func developmentRegion(bundlePath: String) -> String?
-    /// The app's own `AppleLanguages` (System Settings → per-app language), else the global one; nil when
-    /// neither is a non-empty list of strings.
-    func preferences(bundleID: String) -> [String]?
+    /// The app's own `AppleLanguages` (System Settings → per-app language), read from the app's domain only,
+    /// with no global fallback; nil when it isn't a list of strings.
+    func appPreferences(bundleID: String) -> [String]?
+    /// The global `AppleLanguages`; nil when it isn't a list of strings.
+    func globalPreferences() -> [String]?
+    /// Whether the app is sandboxed (`com.apple.security.app-sandbox` in its signed entitlements); nil when
+    /// that can't be read.
+    func sandboxed(bundlePath: String) -> Bool?
+    /// True when `path` is a directory (the self-localizing framework markers).
+    func isDirectory(_ path: String) -> Bool
     /// Modification times of every preferences file that can set the app's language: the app's own plist
     /// (and its sandbox container copy) and the global one.
     func prefsModified(bundleID: String) -> [FileTime]
@@ -29,7 +37,12 @@ public protocol LanguageFacts: Sendable {
 /// An app reads its language once, at launch, so a preference changed afterwards says nothing about what the
 /// running app shows: any preferences file newer than the app's launch, or one that can't be stat'ed, or an
 /// unknown launch date, reports nil until the app relaunches. Electron apps localize themselves (their bundle
-/// lists Chromium's languages): nil. Otherwise the bundle's localizations (minus `Base`, else its
+/// lists Chromium's languages): nil; so do the other frameworks detectable from the bundle (`ownLanguage`:
+/// Java/JetBrains, Qt, Flutter, CEF). Residual: any other toolkit that picks its own language reports its
+/// bundle's resolution (ADR 0031). The preference list is the app's own domain when it holds a list; else,
+/// only for an app known **not** to be sandboxed, the global one. A sandboxed app (or one whose entitlements
+/// can't be read) keeps its per-app language in its container, which may be unreadable here, so without its
+/// own domain it reports nil (security review MEDIUM 2). Otherwise the bundle's localizations (minus `Base`, else its
 /// development region) are matched against the explicit preference list with
 /// `Bundle.preferredLocalizations(from:forPreferences:)` (macOS 10.0+,
 /// https://developer.apple.com/documentation/foundation/bundle/preferredlocalizations(from:forpreferences:)).
@@ -42,11 +55,20 @@ public enum AppLanguage {
         Bundle.preferredLocalizations(from: localizations, forPreferences: preferences)
     }
 
+    /// Bundle-relative directories of frameworks that choose their own UI language: the JetBrains runtime,
+    /// a Java app's runtime, Qt, Flutter, the Chromium Embedded Framework.
+    public static let ownLanguage = [
+        "/Contents/jbr", "/Contents/Java", "/Contents/runtime/Contents/Home",
+        "/Contents/Frameworks/QtCore.framework", "/Contents/Frameworks/FlutterMacOS.framework",
+        "/Contents/Frameworks/Chromium Embedded Framework.framework",
+    ]
+
     public static func resolve(
         app: RunningApp, electron: Bool, facts: some LanguageFacts, preferred: Preferred = systemPreferred
     ) -> String? {
         guard !electron, let path = app.bundlePath, let bundleID = app.bundleID, let launched = app.launchDate
         else { return nil }
+        if ownLanguage.contains(where: { facts.isDirectory(path + $0) }) { return nil }
         for time in facts.prefsModified(bundleID: bundleID) {
             switch time {
             case .missing: continue
@@ -59,10 +81,19 @@ public enum AppLanguage {
         if localizations.isEmpty, let region = facts.developmentRegion(bundlePath: path) {
             localizations = [region]
         }
-        guard !localizations.isEmpty, let preferences = facts.preferences(bundleID: bundleID),
-            !preferences.isEmpty, let first = preferred(localizations, preferences).first
+        guard !localizations.isEmpty, let preferences = preferenceList(facts, bundleID: bundleID, path: path),
+            let first = preferred(localizations, preferences).first
         else { return nil }
         return valid(first) ? first : nil
+    }
+
+    /// The app's own non-empty list; else the global one, only when the app is known not to be sandboxed.
+    static func preferenceList(_ facts: some LanguageFacts, bundleID: String, path: String) -> [String]? {
+        if let own = facts.appPreferences(bundleID: bundleID), !own.isEmpty { return own }
+        guard facts.sandboxed(bundlePath: path) == false, let global = facts.globalPreferences(),
+            !global.isEmpty
+        else { return nil }
+        return global
     }
 
     /// The same shape the brain accepts (hc/core/language.py): 2–8 letters, up to four `-`/`_` subtags.
@@ -116,12 +147,47 @@ public struct RealLanguageFacts: LanguageFacts {
         return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
     }
 
-    public func preferences(bundleID: String) -> [String]? {
-        let key = "AppleLanguages" as CFString
-        for domain in [bundleID as CFString, kCFPreferencesAnyApplication] {
-            if let list = CFPreferencesCopyAppValue(key, domain) as? [String], !list.isEmpty { return list }
+    /// `CFPreferencesCopyValue` on exactly one domain for the current user (unlike `CopyAppValue`, it never
+    /// falls back to the global domain): https://developer.apple.com/documentation/corefoundation/cfpreferencescopyvalue(_:_:_:_:)
+    public func appPreferences(bundleID: String) -> [String]? {
+        CFPreferencesCopyValue(
+            "AppleLanguages" as CFString, bundleID as CFString, kCFPreferencesCurrentUser,
+            kCFPreferencesAnyHost)
+            as? [String]
+    }
+
+    public func globalPreferences() -> [String]? {
+        CFPreferencesCopyValue(
+            "AppleLanguages" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser,
+            kCFPreferencesAnyHost) as? [String]
+    }
+
+    /// The signed entitlements on disk (`SecStaticCodeCreateWithPath` + `SecCodeCopySigningInformation` with
+    /// `kSecCSRequirementInformation`, whose result holds `kSecCodeInfoEntitlementsDict`; macOS 10.5+/10.0+).
+    /// Reads the bundle's code signature only: no TCC prompt, nothing is loaded or run, the signature is not
+    /// validated (the app's own claim; a missing or unreadable one is nil, which counts as sandboxed).
+    /// https://developer.apple.com/documentation/security/seccodecopysigninginformation(_:_:_:),
+    /// https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.app-sandbox
+    public func sandboxed(bundlePath: String) -> Bool? {
+        var code: SecStaticCode?
+        guard
+            SecStaticCodeCreateWithPath(URL(fileURLWithPath: bundlePath) as CFURL, [], &code)
+                == errSecSuccess,
+            let code
+        else { return nil }
+        var info: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSRequirementInformation)
+        guard SecCodeCopySigningInformation(code, flags, &info) == errSecSuccess,
+            let dict = info as? [String: Any]
+        else { return nil }
+        guard let entitlements = dict[kSecCodeInfoEntitlementsDict as String] as? [String: Any] else {
+            return false  // signed with no entitlements: not sandboxed
         }
-        return nil
+        return (entitlements["com.apple.security.app-sandbox"] as? Bool) == true
+    }
+
+    public func isDirectory(_ path: String) -> Bool {
+        RealBundleFS().isDirectory(path)
     }
 
     public func prefsModified(bundleID: String) -> [FileTime] {

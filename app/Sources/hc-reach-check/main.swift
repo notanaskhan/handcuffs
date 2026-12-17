@@ -8,7 +8,7 @@ import HCReach
 //
 //   hc-reach-check <bundle id> [--repeat N]   one line per check (N 1-200, default 1):
 //     code=<reach code> evidence=<stage evidence windows> stage_manager=<on|off|unknown> displays=<n>
-//     language=<code|null> us=<check µs> thumbs=<w×h@x,y …>
+//     language=<code|null> sandboxed=<true|false|unknown> us=<check µs> thumbs=<w×h@x,y …>
 // (Screen Recording stays off for batch B: check it in System Settings; capture APIs live only in HCCapture.)
 //
 // `thumbs` lists the app's on-screen layer-0 window bounds as the window server reports them (numbers only),
@@ -35,6 +35,8 @@ if args.count == 2, args[0] == "--repeat", let n = Int(args[1]), (1...200).conta
 let workspace = RealWorkspace()
 let instances = workspace.runningApps(bundleID: bundleID)
 guard instances.count == 1, let app = instances.first else { fail("not running, or several instances", 4) }
+let sandboxed =
+    app.bundlePath.flatMap { RealLanguageFacts().sandboxed(bundlePath: $0) }.map(String.init) ?? "unknown"
 let language =
     AppLanguage.resolve(
         app: app, electron: ElectronDetect.isElectron(bundlePath: app.bundlePath, fs: RealBundleFS()),
@@ -57,5 +59,5 @@ for _ in 0..<repeats {
     let stage = workspace.stageManagerActive().map { $0 ? "on" : "off" } ?? "unknown"
     print(
         "code=\(result.code.rawValue) evidence=\(evidence.count) stage_manager=\(stage) displays=\(displays.count)"
-            + " language=\(language) us=\(micros) thumbs=\(thumbs)")
+            + " language=\(language) sandboxed=\(sandboxed) us=\(micros) thumbs=\(thumbs)")
 }

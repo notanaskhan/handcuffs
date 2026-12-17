@@ -11,7 +11,12 @@ import Testing
     final class Facts: LanguageFacts, @unchecked Sendable {
         var localizations: [String]? = ["de"]
         var region: String? = "en"
+        /// The global `AppleLanguages`.
         var preferences: [String]? = ["en", "de"]
+        /// The app's own domain (per-app language), read with no global fallback.
+        var appPreferences: [String]?
+        var sandboxed: Bool? = false
+        var directories: Set<String> = []
         var times: [FileTime] = [.missing, .missing, .modified(launched.addingTimeInterval(-60))]
         private(set) var calls = 0
 
@@ -21,8 +26,49 @@ import Testing
         }
 
         func developmentRegion(bundlePath: String) -> String? { region }
-        func preferences(bundleID: String) -> [String]? { preferences }
+        func appPreferences(bundleID: String) -> [String]? { appPreferences }
+        func globalPreferences() -> [String]? { preferences }
+        func sandboxed(bundlePath: String) -> Bool? { sandboxed }
+        func isDirectory(_ path: String) -> Bool { directories.contains(path) }
         func prefsModified(bundleID: String) -> [FileTime] { times }
+    }
+
+    // Security review MEDIUM 2: a sandboxed app's per-app language may live where we can't read it, so the
+    // global list is no evidence for it.
+
+    @Test func aSandboxedAppNeedsItsOwnDomainPositivelyRead() {
+        for sandboxed: Bool? in [true, nil] {
+            let facts = Facts()
+            facts.sandboxed = sandboxed
+            #expect(
+                Self.resolve(facts) == nil, "global fallback for sandboxed=\(String(describing: sandboxed))")
+            facts.appPreferences = ["de"]
+            facts.localizations = ["en", "de"]
+            #expect(Self.resolve(facts) == "de")
+        }
+    }
+
+    @Test func theAppsOwnDomainWinsOverTheGlobalList() {
+        let facts = Facts()
+        facts.localizations = ["en", "de"]
+        facts.preferences = ["en"]
+        facts.appPreferences = ["de"]
+        #expect(Self.resolve(facts) == "de")
+        facts.appPreferences = []
+        #expect(Self.resolve(facts) == "en")  // not sandboxed: an empty own domain falls back to global
+    }
+
+    @Test(arguments: [
+        "/Applications/Sample.app/Contents/jbr", "/Applications/Sample.app/Contents/Java",
+        "/Applications/Sample.app/Contents/runtime/Contents/Home",
+        "/Applications/Sample.app/Contents/Frameworks/QtCore.framework",
+        "/Applications/Sample.app/Contents/Frameworks/FlutterMacOS.framework",
+        "/Applications/Sample.app/Contents/Frameworks/Chromium Embedded Framework.framework",
+    ])
+    func appsThatPickTheirOwnLanguageAreNil(marker: String) {
+        let facts = Facts()
+        facts.directories = [marker]
+        #expect(Self.resolve(facts) == nil)
     }
 
     static func app(launch: Date? = launched, path: String? = "/Applications/Sample.app") -> RunningApp {
