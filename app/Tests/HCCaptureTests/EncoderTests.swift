@@ -98,7 +98,9 @@ extension HCCaptureTests {
             _ = try? FrameEncoder.encode(image, limits: limits)
             best = min(best, start.duration(to: clock.now))
         }
-        #expect(best <= .milliseconds(150), "\(best)")
+        // Security review LOW 4: 139 ms was seen under load against the old 150 ms bound. 400 ms still
+        // catches a runaway ladder (unbounded retries, repeated redraws) while tolerating a busy machine.
+        #expect(best <= .milliseconds(400), "\(best)")
         print("F074 evidence: full-ladder encode of 2880x1800 noise, min of 3: \(best)")
     }
 
