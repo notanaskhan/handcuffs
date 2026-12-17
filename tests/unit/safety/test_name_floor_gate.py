@@ -7,6 +7,7 @@ import pytest
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.claims import ClaimRegistry
+from hc.safety.fence_text import FenceTextStage
 from hc.safety.gate import REASON, RULE_ID, Gate, GateContext, GateDecision, Mode, Outcome
 from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
@@ -56,6 +57,7 @@ def forced(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 def test_default_stage_order_ends_with_the_floor() -> None:
     order = [
         HardDenyStage,
+        FenceTextStage,
         LabelStage,
         ScopeStage,
         PrivateModeStage,
