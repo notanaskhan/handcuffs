@@ -520,3 +520,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - The cost line gets a per-job breakdown.
   - Pricing happens after the gate and can never change a decision.
   - Unknown costs are never shown as $0.
+
+## 2026-12-17: F136 and F137 closed
+- **F136** (arm/disarm directions; arm_result through the fail-closed ArmExchange; protocol v1.1 lockstep) is merged.
+- **F137** (always-confirm for grant buttons; element `container`) is merged.
+- Owed by F036 (recorded in its notes): the on_stop/drain wiring, a disarm on any error after `arm`, a stop re-check after `request`, and a fresh bring-forward engine on re-arm.
