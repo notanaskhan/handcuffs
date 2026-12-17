@@ -490,7 +490,7 @@
    "description": "Prompt budget: measure prompt size per turn, keep the system prompt fixed and first for provider caching, report tokens (estimate) per turn in the timing log",
    "depends_on": ["F015", "F006"],
    "test_steps": ["Timing log has prompt_chars per turn", "System prompt bytes identical across turns (test)", "Budget exceeded -> table trimmed by priority (focused, visible, labelled first)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (b923ae6, after lint FAIL at 176d0b3 fixed); security CLEAR (incl. delta). brain/hc/prompts/budget.py + planner.py + telemetry prompt span: timing log 'prompt' span has prompt_chars/est_tokens/trimmed_rows (ints only, written by stream_turn from PromptCounts); system prompt byte-identical across turns, tables and agents and first in OpenAI/Anthropic/Gemini request bodies; over budget -> table trimmed by priority from flags only (focused, then selected/secure/editable, labelled, unlabelled, offscreen), refs never renumbered, single 'N of M shown' header, fence intact, shown_refs returned (F030 must refuse unseen refs — hard prerequisite).", "notes": ""},
   {"id": "F099", "phase": 3, "priority": 1, "category": "bench",
    "description": "Benchmark harness: L0 micro and L1 fake e2e with cloud-like and local-like latency profiles, 1 and 2 agents, p50/p95 + success rate report; 'make bench'",
    "depends_on": ["F068", "F091"],

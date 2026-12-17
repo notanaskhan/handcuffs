@@ -262,3 +262,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F023 visible-first walk:** tables, outlines and lists contribute only visible rows/children, with a frame fallback. Every AX element reference gets the 150 ms messaging timeout before its first read; the security review found that deduping by CFEqual skipped new references, which was fixed. There is one budget check per IPC call, so the worst case is 250 ms + 150 ms. Row, child and visit caps are flagged `truncated`.
 - **Reading limits:** strings are bounded before bridging. A role or subrole over 64 units is treated as secure, which closes a cut-string bypass of the F024 secure gate.
 - **HCReach:** the window-state budget is now checked per attribute.
+
+## 2026-12-17 — F098 closed
+- **F098 prompt budget:** the system prompt is a fixed constant, first in every provider body, for caching. The element table is trimmed to fit by priority, from flags never text: focused, then selected/secure/editable, labelled, unlabelled, offscreen. Refs are kept, there's one "N of M shown" header, and the screen fence stays intact. A `prompt` timing span carries counts only.
+- **F030 hard prerequisite:** refuse any ref not in `PlannerPrompt.shown_refs`.
+- **Merge note:** the F046 + F098 telemetry conflict was resolved. `SpanRecorder` gains the optional prompt count fields, and the span count is now asserted as `len(SPANS)`.
