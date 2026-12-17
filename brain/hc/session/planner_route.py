@@ -9,6 +9,9 @@ session can warm it and close it (`aclose`). When loading fails the pool is drop
 any were made, never opened a connection. Tests inject a FakeProvider through
 `hc.session.run_once.RunSettings`, never through here.
 
+F092: the route also carries the decisions job (`decisions`: a DecisionRoute, or None for heuristics only);
+when its host leaves this Mac (cloud, or a custom host) the disclosure says what decision checks send.
+
 F089: given a cache dir, the start-up reads the last `hc check` results and returns a slow-model warning for
 each routed model job whose fresh (at most 1 h old) latency is over its target. Nothing is probed here: no
 start-up cost and no tokens spent unasked; a stale or missing entry means no warning.
@@ -28,6 +31,7 @@ from hc.providers.latency import slow_warning
 from hc.providers.pool import ClientPool
 from hc.providers.routing import Router, RoutingError, load_router
 from hc.session import run_text as text
+from hc.session.decisions_wiring import DecisionRoute
 from hc.session.observe_once import Outcome
 
 
@@ -39,6 +43,7 @@ class PlannerRoute:
     pool: Any = None  # the run's ClientPool (Any, like provider: the CLI may not import providers)
     warnings: tuple[str, ...] = ()  # F089: slow-model lines from a fresh cache entry
     custom_host: bool = False  # F116: a custom-host planner is never priced from the table
+    decisions: DecisionRoute | None = None  # F092: the decisions job; None: heuristics only
 
     def __repr__(self) -> str:
         return f"PlannerRoute(model={self.model!r})"
@@ -59,6 +64,7 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
         router = load_router(path=routing_path, clock=clock, client_factory=pool.client_factory)
         route = router.config.route("planner")
         provider = router.provider_for("planner")
+        decisions = _decisions(router)
     except RoutingError as err:
         return Outcome(text.EXIT_ROUTING, stderr=f"hc: {scrub(str(err))}")
     except ValueError, TypeError, OSError:
@@ -66,10 +72,26 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
     if route is None or route.model is None:
         return Outcome(text.EXIT_ROUTING, stderr="hc: the routing config needs a [planner] job")
     hosts = router.destinations()
-    shown = text.disclosure(router.labels(), hosts) if hosts else None
+    shown = text.disclosure(router.labels(), hosts, _decisions_host(router)) if hosts else None
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
-                        custom_host=route.custom_host is True)  # fmt: skip
+                        custom_host=route.custom_host is True, decisions=decisions)  # fmt: skip
+
+
+def _decisions(router: Router) -> DecisionRoute | None:
+    route = router.config.route("decisions")
+    provider = router.provider_for("decisions")
+    if route is None or route.model is None or provider is None:
+        return None
+    return DecisionRoute(provider=provider, model=route.model)
+
+
+def _decisions_host(router: Router) -> str | None:
+    """The decisions job's host when prompts to it may leave this Mac (as Router.destinations() decides)."""
+    route = router.config.route("decisions")
+    if route is None or (route.local and not route.custom_host):
+        return None
+    return route.host
 
 
 def cached_warnings(router: Router, cache: CheckCache) -> tuple[str, ...]:

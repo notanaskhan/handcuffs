@@ -27,12 +27,13 @@ that can raise. An unresolved tap or pick, or a failure while reading the flags,
 selection and an erase (over-confirming is the safe direction). A control's name is its label, or its
 label plus `near` when the label doesn't name it (intent.is_named: blank, "Button", an SF Symbol name).
 
-Model decisions (F046, ADR 0007): session code awaits decide.check_decision before the gate and passes the
-Verdict in `GateContext.decision`; this stage never awaits. The verdict is combined most-restrictive with
-the heuristics, so it can only raise them: `ask` adds `risk.model_ask` (must), `deny` adds `risk.model_deny`
-(deny), `no_risk` adds nothing. `None` means heuristics only. A verdict for another action (stale), or
-anything that isn't exactly a Verdict holding an ActionId and a DecisionAnswer, is `risk.error`. The verdict
-is validated first, so a matching `deny` stays `deny` on every error return (risk.error + risk.model_deny).
+Model decisions (F046, ADR 0007; F092, ADR 0018): this stage stays sync and reads the F046 seam
+`GateContext.decision` (a Verdict, None in production). The live model call is awaited by the next stage,
+`risk_model` (risk_model.py, through `GateContext.checks`), which maps its Verdict with `verdict_result`.
+Either way the verdict is combined most-restrictive, so it can only raise: `ask` adds `risk.model_ask` (must),
+`deny` adds `risk.model_deny` (deny), `no_risk` adds nothing. `None` means heuristics only. A verdict for
+another action (stale), or anything that isn't exactly a Verdict holding an ActionId and a DecisionAnswer, is
+`risk.error`. The verdict is validated first, so a matching `deny` stays `deny` on every error return.
 The older `check` hook (a RiskCheck, F045) is combined the same way; its ids must be RISK_RULES and
 its reasons REASONS.
 """
@@ -337,12 +338,12 @@ def _model_result(action: Action, ctx: GateContext) -> StageResult | None:
     """ctx.decision as a stage result: None if absent, _ERROR unless it is exactly this action's Verdict."""
     try:
         decision = ctx.decision
-        return None if decision is None else _from_verdict(decision, action.id)
+        return None if decision is None else verdict_result(decision, action.id)
     except Exception:
         return _ERROR
 
 
-def _from_verdict(verdict: object, action_id: object) -> StageResult:
+def verdict_result(verdict: object, action_id: object) -> StageResult:
     """The verdict as a stage result. Raises (caught: risk.error) unless it is this action's exact Verdict."""
     if type(verdict) is not Verdict:
         raise TypeError("GateContext.decision is not a Verdict")
@@ -391,4 +392,5 @@ def _combine(heuristic: StageResult, other: object) -> StageResult:
 __all__ = ["ERROR", "EXEMPT", "HIGH_RISK_APP", "MEMORY_ACTIONS", "MEMORY_AGENTS", "MIN_ERASE_MENU_WORDS",
            "MIN_HIGH_RISK", "MIN_SELECT_WORDS", "MODEL_ASK", "MODEL_DENY",
            "MODEL_TIMEOUT_S", "REASONS", "REVERSIBLE", "RISK_RULES", "SELECT_ALL_ERASE", "UNSURE",
-           "RiskCheck", "RiskRules", "RiskStage", "default_rules", "load_rules", "parse_rules"]  # fmt: skip
+           "RiskCheck", "RiskRules", "RiskStage", "default_rules", "load_rules", "parse_rules",
+           "verdict_result"]  # fmt: skip

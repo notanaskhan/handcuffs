@@ -18,6 +18,7 @@ from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
 from hc.safety.private_mode import PRIVATE, PrivateModeStage, may_observe_private
 from hc.safety.risk import RiskStage
+from hc.safety.risk_model import RiskModelStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
 from unit.safety.gate_support import all_on
@@ -134,7 +135,7 @@ def test_may_observe_private_is_exact() -> None:
 def test_default_stages_order() -> None:
     kinds = [type(s) for s in default_stages()]
     assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage, PrivateModeStage,
-                     AlwaysConfirmStage, RiskStage, NameFloorStage]  # fmt: skip
+                     AlwaysConfirmStage, RiskStage, RiskModelStage, NameFloorStage]  # fmt: skip
 
 
 @pytest.mark.parametrize("mode", list(Mode))

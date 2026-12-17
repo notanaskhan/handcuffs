@@ -17,6 +17,7 @@ from hc.core.refs import AppRef
 from hc.observe.fence import check_tag, fence
 
 TEMPLATE_RISK = "risk.v1"  # must match decide.question.TEMPLATES (tested; prompts may not import decide)
+# The other three templates (F092) are in prompts/decision_checks.py.
 SUMMARY_MAX = 300
 TARGET_MAX = 200
 DECISION_MAX_OUTPUT_TOKENS = 8  # for the request factory; `no_risk` is several tokens in common tokenizers
@@ -53,8 +54,8 @@ def _cap(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _line(text: str, limit: int) -> str:
-    """Capped, then every newline, control and format character replaced by a space."""
+def one_line(text: str, limit: int) -> str:
+    """Capped, then every newline, control and format character replaced by a space (all decision prompts)."""
     return "".join(" " if unicodedata.category(c) in _BREAKING else c for c in _cap(text, limit))
 
 
@@ -80,9 +81,9 @@ def build_decision_prompt(
     if not isinstance(summary, str) or not isinstance(target, str):
         raise TypeError("summary and target must be strings")
     data = (
-        f"app: {_line(app.name, TARGET_MAX)} ({app.bundle_id})\n"
-        f"target: {_line(target, TARGET_MAX)}\n"
-        f"action: {_line(summary, SUMMARY_MAX)}"
+        f"app: {one_line(app.name, TARGET_MAX)} ({app.bundle_id})\n"
+        f"target: {one_line(target, TARGET_MAX)}\n"
+        f"action: {one_line(summary, SUMMARY_MAX)}"
     )
     head = f"template: {template}\nverb: {verb.value}\nintent: {intent.value if intent else 'unknown'}\n"
     return DecisionPrompt(TEMPLATE_IDS[template], head + fence("screen", data, tag=tag))

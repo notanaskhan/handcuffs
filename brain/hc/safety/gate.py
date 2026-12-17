@@ -8,9 +8,17 @@ non-deny outcome becomes `rehearse`, and `would` says what Live would have done.
 are ids only (enforced by pattern), never screen text or exception messages.
 
 Stages are trusted code but are still handled defensively: mode and action ids are read before any stage
-runs, results must be exact StageResult/tuple types and are copied before use, async stages get a time
-limit, and a sync stage must never block (it would hold the event loop and delay stop handling). Stages
-share the context, so a stage could change what later stages see; stages are our own reviewed code.
+runs, results must be exact StageResult/tuple types and are copied before use, async stages are awaited
+under STAGE_TIMEOUT_S, and a sync stage must never block (it would hold the event loop and delay stop
+handling). The one async stage is `risk_model` (F092, ADR 0018): it awaits the decisions model through
+`GateContext.checks` (the decide interface; safety never imports providers). A stage whose
+`skip_after_deny` reads exactly True is not run once an earlier stage already denied: DENY is the strictest
+outcome, so skipping can't change any outcome, it only saves the model call (ADR 0007's skip rule). A
+missing, raising or non-bool flag runs the stage. The shown view (the resolver's table gen, the action's
+target and the focused element) is read right before and right after each await of a stage (never around a
+sync stage, so a stateful resolver sees no extra reads); if it changed under the await, the action is denied
+(`gate.view_changed`): no stage's verdict may be about a view other than the one the action will run on.
+Stages share the context, so a stage could change what later stages see; stages are our own reviewed code.
 Input is only ever sent with a gate ticket (hc.safety.tickets, F037): a Live decision that may lead to
 input is recorded in hc.safety.ledger, and only recorded decisions can be ticketed.
 """
@@ -30,6 +38,7 @@ from hc.core.claims import ClaimRegistry
 from hc.core.clock import Clock, SystemClock
 from hc.core.ids import ActionId
 from hc.core.refs import AgentRef, AppRef
+from hc.decide.checks import DecisionChecks
 from hc.decide.verdict import Verdict
 from hc.safety import ledger
 from hc.safety.labels import Labels
@@ -48,6 +57,8 @@ FENCE_TAG = re.compile(r"[0-9a-f]{8,32}")  # the same shape as hc.observe.fence.
 RULE_ID = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 REASON = re.compile(r"[a-z0-9_:.+\-]{1,96}")
 INTERNAL_ERROR = "gate.internal_error"
+VIEW_CHANGED = "gate.view_changed"  # the shown view changed while a stage was awaited (F092 security LOW 1)
+VIEW_CHANGED_RESULT_REASON = "gate:view_changed"
 STAGE_TIMEOUT_S = 1.0
 _PROPAGATE = (KeyboardInterrupt, SystemExit, asyncio.CancelledError)
 _NAME = re.compile(r"[^a-z0-9_]")
@@ -76,6 +87,7 @@ class GateContext:
     decision: Verdict | None = None  # F046: awaited before the gate, for this action only; None: heuristics
     fence_tag: str | None = None  # the session's fence tag (F047 Rev 4): typed text holding it is denied
     private_app: str | None = None  # F042: Private mode's one app (exact bundle id); None: off
+    checks: DecisionChecks | None = None  # F092: the session's decision checks (risk_model); None: heuristics
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -94,6 +106,8 @@ class GateContext:
             raise TypeError("GateContext.labels must be Labels or None")
         if self.decision is not None and type(self.decision) is not Verdict:
             raise TypeError("GateContext.decision must be a Verdict or None")
+        if self.checks is not None and type(self.checks) is not DecisionChecks:
+            raise TypeError("GateContext.checks must be DecisionChecks or None")
         if self.fence_tag is not None and (
             type(self.fence_tag) is not str or not FENCE_TAG.fullmatch(self.fence_tag)
         ):
@@ -161,19 +175,58 @@ def _stage_name(stage: object) -> str:
     return _NAME.sub("_", raw.lower())[:48] or "unnamed"
 
 
+def _skips_after_deny(stage: object) -> bool:
+    """Only an exact bool True skips; a missing, raising or non-bool flag means the stage runs."""
+    try:
+        flag = getattr(stage, "skip_after_deny", False)
+    except Exception:
+        return False
+    return type(flag) is bool and flag
+
+
 def _internal(name: str, detail: str = "") -> StageResult:
     return StageResult(Outcome.DENY, (INTERNAL_ERROR,), (f"stage:{name}{detail}",))
 
 
-async def _run(stage: Any, action: Action, ctx: GateContext, timeout_s: float) -> StageResult:
-    name = _stage_name(stage)
+_UNREADABLE = object()
+
+
+def _view(action: Action, ctx: GateContext) -> tuple[object, ...]:
+    """What the stages saw of the shown view: table gen, the target and the focused element (or markers)."""
+    resolver, out = ctx.resolver, []
+    for read in ("table_gen", "resolve", "focused"):
+        try:
+            if read == "resolve":
+                out.append(resolver.resolve(action.target) if isinstance(action.target, str) else None)
+            else:
+                out.append(getattr(resolver, read)())
+        except Exception:
+            out.append(_UNREADABLE)
+    return tuple(out)
+
+
+def _same_view(before: tuple[object, ...], after: tuple[object, ...]) -> bool:
+    try:
+        return all(a is b or (a is not _UNREADABLE and b is not _UNREADABLE and a == b)
+                   for a, b in zip(before, after, strict=True))  # fmt: skip
+    except Exception:
+        return False
+
+
+async def _run(stage: Any, action: Action, ctx: GateContext, timeout_s: float) -> tuple[StageResult, bool]:
+    """The stage's result, and whether the shown view changed while it was awaited."""
+    name, changed = _stage_name(stage), False
     try:
         result = stage(action, ctx)
         if inspect.isawaitable(result):
-            async with asyncio.timeout(timeout_s) as limit:
-                result = await result
+            before = _view(action, ctx)
+            try:
+                async with asyncio.timeout(timeout_s) as limit:
+                    result = await result
+            finally:
+                changed = not _same_view(before, _view(action, ctx))
             if limit.expired():  # the stage swallowed the timeout's cancellation: still too late
-                return _internal(name, ":timeout")
+                return _internal(name, ":timeout"), changed
         if inspect.iscoroutine(result):
             result.close()  # a coroutine returning a coroutine: never awaited, and denied below
     except _PROPAGATE:
@@ -181,12 +234,12 @@ async def _run(stage: Any, action: Action, ctx: GateContext, timeout_s: float) -
     except BaseExceptionGroup as group:  # a stage using a TaskGroup: cancellation still propagates
         if group.subgroup(_PROPAGATE) is not None:
             raise
-        return _internal(name)
+        return _internal(name), changed
     except TimeoutError:
-        return _internal(name, ":timeout")
+        return _internal(name, ":timeout"), changed
     except BaseException:  # fail closed; the message may hold anything, so it is never recorded
-        return _internal(name)
-    return _copy(result) or _internal(name, ":bad-result")
+        return _internal(name), changed
+    return _copy(result) or _internal(name, ":bad-result"), changed
 
 
 def allowed_live(decision: GateDecision) -> bool:
@@ -211,7 +264,15 @@ class Gate:
         mode, action_id, agent, app = ctx.mode, action.id, action.agent, action.app
         epoch = ledger.epoch()  # the key epoch this decision belongs to, even if a stage awaits a reconnect
         start = self._clock.monotonic_ns()
-        results = [await _run(stage, action, ctx, self._timeout_s) for stage in self._stages]
+        results: list[StageResult] = []
+        for stage in self._stages:
+            if _skips_after_deny(stage) and any(r.outcome is Outcome.DENY for r in results):
+                continue  # already deny, the strictest outcome: nothing this stage says can change it
+            result, changed = await _run(stage, action, ctx, self._timeout_s)
+            results.append(result)
+            if changed:
+                results.insert(0, StageResult(Outcome.DENY, (VIEW_CHANGED,), (VIEW_CHANGED_RESULT_REASON,)))
+                break  # the verdicts so far were about another view
         if not results:
             results = [StageResult(Outcome.DENY, ("gate.no_stages",))]
         outcome = max((r.outcome for r in results), key=STRICTNESS.__getitem__)

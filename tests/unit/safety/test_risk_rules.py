@@ -13,6 +13,7 @@ from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import MIN_HIGH_RISK, RiskRules, RiskStage, default_rules, load_rules, parse_rules
+from hc.safety.risk_model import RiskModelStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
 from unit.safety.risk_support import HIGH_RISK
@@ -172,7 +173,7 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
     names = [type(s) for s in default_stages()]
     i = names.index(RiskStage)
     assert names[i - 1] is AlwaysConfirmStage
-    assert names[i + 1] is NameFloorStage and names[-1] is NameFloorStage
+    assert names[i + 1] is RiskModelStage and names[i + 2] is NameFloorStage and names[-1] is NameFloorStage
     assert names == [
         HardDenyStage,
         FenceTextStage,
@@ -181,5 +182,6 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
         PrivateModeStage,
         AlwaysConfirmStage,
         RiskStage,
+        RiskModelStage,
         NameFloorStage,
     ]

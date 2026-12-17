@@ -70,6 +70,8 @@ class RunSettings:
     budget_tokens: int = PLANNER_BUDGET_TOKENS
     reply_grace_s: float = REPLY_GRACE_S
     custom_host: bool = False  # F116: from the planner route; a custom host is never priced
+    decisions_provider: Any = None  # F092: tests only (a FakeProvider for the decisions job), like `provider`
+    decisions_model: str | None = None
 
 
 @dataclass(kw_only=True)
