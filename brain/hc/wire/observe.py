@@ -33,6 +33,9 @@ class ObserveBody(Wire):
     budget_ms: Annotated[int, Field(ge=1, le=5000)]
     private_app: BundleId | None
     find: Annotated[str, StringConstraints(max_length=200)] | None
+    # F051 (protocol v1.4): a step observe (true) leaves the client's act records of the turn's observation
+    # (frontmost app, window bounds, verified launch) as they are; the turn's own observe sends false.
+    step: bool
 
 
 class Window(Wire):

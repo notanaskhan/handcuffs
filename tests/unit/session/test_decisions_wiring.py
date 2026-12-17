@@ -25,7 +25,7 @@ from hc.session.stop import StopSwitch
 from unit.decide.check_support import CountingProvider, FakeTimer, addressed_q, answering, stale_q, step_q
 from unit.decide.support import Spans as DecideSpans
 from unit.decide.support import question
-from unit.session.run_support import NOTES, Spans, action, lines, turn
+from unit.session.run_support import NOTES, Spans, action, lines, steady, turn
 from unit.session.test_session_stop import LIVE_NOTES, issuer, records
 from unit.session.test_session_submit import TABLE
 
@@ -117,6 +117,7 @@ def live_with(checks: DecisionChecks, spy: Any, switch: StopSwitch, out: list[st
     session._dispatcher._arm_id = lambda: "msg_testarm00001"  # F049
     assert session.claim_target() is None
     session.begin_turn(TABLE, frozenset({"e1"}), language="en")
+    steady(session, TABLE)  # F051: the step observe before each Live act sees the same screen
     return session
 
 

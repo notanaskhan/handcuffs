@@ -13,7 +13,10 @@ server's message `Inbox`, and an event that is set when the session is lost (dis
   neutral off_space line covers several instances: the wire has no field to report them);
   `capability` is never looked at unless reach is `ok`.
 - Spans: `observe` runs from sending the request to receiving the observation (`transport` is recorded
-  by the CLI through `record_span`). Ids, numbers and the bundle id only.
+  by the CLI through `record_span`). Ids, numbers and the bundle id only; a step observe names its action.
+- No stale reuse (F050/F051 Rev 2 § 11.1): the inbox is drained before each request, and only an
+  observation whose gen is above the run's `GenFloor` is taken (the client's gens only grow), so a late or
+  duplicated observation never answers a later request.
 """
 
 import asyncio
@@ -24,7 +27,7 @@ from pathlib import Path
 
 from hc.core.apps import known_target
 from hc.core.clock import Clock
-from hc.core.ids import AgentId
+from hc.core.ids import ActionId, AgentId
 from hc.core.refs import AgentRef, AppRef
 from hc.core.spans import SpanRecorder
 from hc.observe.fence import fence, new_tag
@@ -75,8 +78,33 @@ class Inbox:
     async def get(self) -> Observation:
         return await self._queue.get()
 
+    def discard_queued(self) -> int:
+        """Drops everything queued (F050/F051 § 11.1); returns how many."""
+        dropped = 0
+        while not self._queue.empty():
+            self._queue.get_nowait()
+            dropped += 1
+        return dropped
+
     def size(self) -> int:
         return self._queue.qsize()
+
+
+class GenFloor:
+    """The highest observation gen this run has taken (an int, never an observation or a reach result).
+    One per run: the turn's observe, every step observe, the re-check after a wait and every re-plan."""
+
+    def __init__(self) -> None:
+        self.floor = -1
+        self.drained = 0  # observations dropped from the inbox before a request (counts only)
+        self.skipped = 0  # observations not above the floor (counts only)
+
+    def accept(self, gen: int) -> bool:
+        if gen <= self.floor:
+            self.skipped += 1
+            return False
+        self.floor = gen
+        return True
 
 
 def resolve_target(arg: str) -> Target | Outcome:
@@ -100,9 +128,13 @@ def open_timing(directory: Path | None, clock: Clock) -> TimingLog | None:
 
 
 def record_span(timing: SpanRecorder | None, span: str, ms: float, *, app: str, outcome: str,
-                agent: AgentRef = OBSERVE_AGENT) -> None:  # fmt: skip
-    if timing is not None:
+                agent: AgentRef = OBSERVE_AGENT, action: ActionId | None = None) -> None:  # fmt: skip
+    if timing is None:
+        return
+    if action is None:
         timing.span(agent=agent.id, span=span, ms=ms, app=app, outcome=outcome)
+    else:
+        timing.span(agent=agent.id, span=span, ms=ms, app=app, outcome=outcome, action=action)
 
 
 def _ms(clock: Clock, start_ns: int) -> float:
@@ -110,9 +142,10 @@ def _ms(clock: Clock, start_ns: int) -> float:
 
 
 async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s: float,
-                   agent: AgentRef = OBSERVE_AGENT) -> Observation | None:  # fmt: skip
-    """The first observation for our agent and bundle; None when the session is lost. TimeoutError past
-    the deadline."""
+                   agent: AgentRef = OBSERVE_AGENT,
+                   floor: GenFloor | None = None) -> Observation | None:  # fmt: skip
+    """The first observation for our agent and bundle above the floor; None when the session is lost.
+    TimeoutError past the deadline."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout_s
     gone = asyncio.ensure_future(lost.wait())
@@ -130,7 +163,11 @@ async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s:
                     return None
                 raise TimeoutError
             message = got.result()
-            if message.agent == str(agent.id) and message.body.app.bundle_id == target.bundle_id:
+            if (
+                message.agent == str(agent.id)
+                and message.body.app.bundle_id == target.bundle_id
+                and (floor is None or floor.accept(message.body.gen))
+            ):
                 return message
     finally:
         gone.cancel()
@@ -150,33 +187,41 @@ async def fetch_observation(
     budget_ms: int = BUDGET_MS,
     grace_s: float = REPLY_GRACE_S,
     agent: AgentRef = OBSERVE_AGENT,
+    floor: GenFloor | None = None,
+    step: bool = False,
+    action: ActionId | None = None,
 ) -> tuple[Observation, float] | Outcome:
     """Send one observe (built through the sender only) and wait for its observation: (observation, ms),
     or the fixed outcome for Reads off, Private mode (exit 14), a timeout or a lost session. Reach is the
-    caller's to check."""
+    caller's to check. With the run's `floor` (`hc run`), the inbox is drained first and only a gen above the
+    floor is taken; `hc observe` asks once and passes none. `step` and `action` (F051): a step observe, and
+    the action its span names."""
     app = AppRef(bundle_id=target.bundle_id, pid=None, name=target.name)
-    request = sender.build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=clock.monotonic_ns())
+    request = sender.build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=clock.monotonic_ns(),
+                                   step=step)  # fmt: skip
     if isinstance(request, Refused):
         if request.rule_id == PRIVATE:  # nothing built, nothing sent (F042)
             private = sender.private_app or ""
             return Outcome(text.EXIT_PRIVATE, stderr=text.private_refused(private, target.name))
         return Outcome(text.EXIT_USAGE, stderr=text.READS_OFF)
+    if floor is not None:
+        floor.drained += inbox.discard_queued()
     start = clock.monotonic_ns()
     try:
         await sender.send(request)
-        observation = await _receive(inbox, target, lost, budget_ms / 1000 + grace_s, agent)
+        observation = await _receive(inbox, target, lost, budget_ms / 1000 + grace_s, agent, floor)
     except TimeoutError:
-        record_span(
-            timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="timeout", agent=agent
-        )
+        record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="timeout",
+                    agent=agent, action=action)  # fmt: skip
         return Outcome(text.EXIT_NO_OBSERVATION, stderr=text.NO_OBSERVATION)
     except Exception:  # NotConnected or a closed transport: the session is gone
         observation = None
     if observation is None:
-        record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="error", agent=agent)
+        record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="error", agent=agent,
+                    action=action)  # fmt: skip
         return Outcome(text.EXIT_NO_OBSERVATION, stderr=text.DISCONNECTED, lost=True)
     observe_ms = _ms(clock, start)
-    record_span(timing, "observe", observe_ms, app=target.bundle_id, outcome="ok", agent=agent)
+    record_span(timing, "observe", observe_ms, app=target.bundle_id, outcome="ok", agent=agent, action=action)
     return observation, observe_ms
 
 

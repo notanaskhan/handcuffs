@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCANNED = [ROOT / "brain/hc/session", ROOT / "brain/hc/act"]
 ALLOWED_ATTRS = frozenset({"unreachable"})
 BANNED = frozenset({"cache", "lru_cache", "cached_property"})
+# Pure text helpers of the confirm card (F043): per-character escapes and column widths, keyed only by their
+# argument. Nothing about the app or a step can be cached there.
+ALLOWED_CACHE = {"confirm_render.py": 2}
 FIX = "Fix: every step observes afresh (F051, ADR 0038); keep no reach result or observation between steps"
 
 
@@ -32,9 +35,9 @@ def reach_violations(source: str, name: str) -> list[str]:
     found: list[str] = []
     for node in ast.walk(tree):
         for target in _targets(node):
-            if isinstance(target, ast.Attribute) and "reach" in target.attr.lower():
-                if target.attr not in ALLOWED_ATTRS:
-                    found.append(f"{name}:{node.lineno} self.{target.attr}")
+            attr = target.attr if isinstance(target, ast.Attribute) else ""
+            if "reach" in attr.lower() and attr not in ALLOWED_ATTRS:
+                found.append(f"{name}:{node.lineno} self.{attr}")
     for node in tree.body:
         for target in _targets(node):
             if isinstance(target, ast.Name) and "reach" in target.id.lower() and not target.id.isupper():
@@ -88,7 +91,11 @@ def test_step_check_keeps_nothing() -> None:
 
 
 def test_no_functools_cache() -> None:
-    found = [v for p in _files() for v in cache_violations(p.read_text(encoding="utf-8"), p.name)]
+    found: list[str] = []
+    for path in _files():
+        hits = cache_violations(path.read_text(encoding="utf-8"), path.name)
+        if len(hits) != ALLOWED_CACHE.get(path.name, 0):
+            found += hits or [f"{path.name}: expected {ALLOWED_CACHE[path.name]} allow-listed caches"]
     assert found == [], f"{found}. {FIX}"
 
 
@@ -96,8 +103,8 @@ def test_planted_violations_are_caught() -> None:
     assert reach_violations("class S:\n    def f(self):\n        self.last_reach = 1\n", "s.py")
     assert reach_violations("reach_cache = {}\n", "s.py")
     assert reach_violations("class S:\n    reachable: bool = True\n", "s.py")
-    assert not reach_violations("REACH_CODES = ()\nclass S:\n    def f(self):\n        self.unreachable = 'x'\n",
-                                "s.py")  # fmt: skip
+    allowed = "REACH_CODES = ()\nclass S:\n    def f(self):\n        self.unreachable = 'x'\n"
+    assert not reach_violations(allowed, "s.py")
     planted = "class StepCheck:\n    def __init__(self):\n        self.observe = None\n" \
               "    async def run(self, body):\n        self.last = body\n"  # fmt: skip
     assert step_check_violations(planted) == ["StepCheck.run assigns self.last"]

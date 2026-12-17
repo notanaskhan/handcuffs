@@ -795,3 +795,42 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   - **MC7:** with the bar key over FixtureApp, record what the tree's client reports as frontmost and focused
     (`RealFrontmost.report()`, from the dev timing line), then again after submit. `hc observe` can't run beside
     the app's tree: it exits 7 on the run-dir lock.
+
+## 2026-12-18: F050 + F051 built (branch f050, on main 50c6c09; pending evaluator + security review)
+
+- **Contract:** docs/sprints/F050.md, Rev 1 + Rev 2 (approved). ADR 0038 (per-step observe, exact re-verify,
+  stale re-plan); ADR 0008's tolerance paragraph is marked superseded. Protocol v1.4: `observe.step`.
+- **Client:**
+  - `ActWalk.rows` is now the act path's one walk (`ActWiring` calls it; guardrail ReverifyGuardrailTests).
+  - ReverifyTests (C1–C5, C9) drive the real observe and act walks on one FakeAXBackend.
+  - A step observe leaves the turn's `StepRecords` entry and `verified` alone, so rows 10–12 still compare
+    against the turn (StepObserveTests C6–C8; coordinator decision, F051 note).
+- **Brain:**
+  - `hc.session.step_check` observes before every armed act step (tap/put/keys/scroll/pick) and, after a
+    wait, before every app-touching action. Outcomes:
+    - `deny.unreachable`: the reach line, exit 4. The client's own `unreachable` is now exit 4 too (was 11).
+    - `deny.stale_target`: re-plan.
+    - `deny.recheck_failed`: exit 11, or exit 6 when the client is lost.
+  - `session.unreachable` holds the reach code for F053.
+  - Re-plan on stale: at most 2 per run, with a fixed note carrying only n and m (`hc.session.replan`).
+  - One `GenFloor` per run, and the inbox is emptied before each request: no stale observation reuse.
+  - Observe spans name their action.
+- **Test changes (§ 11.2), all listed in the contract:**
+  - Observe counts: `test_live_confirm` 2→4 and 2→3; e2e `test_cancels` 1→2; e2e `test_app_changed_during_card`
+    2→3, plus a new `change_from=1` case.
+  - `off stage` after a wait is now exit 4.
+  - Refocus `Watch` labels plain step observes `step`; `change` applies only to the re-check.
+  - The "equal gen" param names gen 41.
+  - Armed-Live unit tests that call `submit` directly get `run_support.steady()`, a same-screen step observer.
+    Without one, an armed step fails closed (`recheck_failed`).
+  - The fake e2e clients count gens up.
+- **Proposals for the planner:**
+  - **P1:** a reach-only observe (protocol minor) if batch B shows the per-step observe over p50 150 ms.
+  - **P2:** F067 should also re-plan after `deny.focus_moved`.
+  - **P3:** an `hcfp3` fingerprint without the "— Edited" title suffix (an edit-driven re-plan driver,
+    ADR 0038).
+- **Batch B (manual, FixtureApp, Live):**
+  - Two-step task. Move FixtureApp to the Stage Manager strip between the steps: step 2 is not acted, and the
+    reach line is printed.
+  - Rename a FixtureApp button between observe and act: `refused (stale)`, then a re-plan.
+  - Record per-step observe p50 and p95 over 50 steps in ADR 0038 and docs/benchmarks.md.

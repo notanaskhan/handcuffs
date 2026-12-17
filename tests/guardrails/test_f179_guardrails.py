@@ -95,13 +95,14 @@ def _call_lines(fn: ast.AST, attr: str) -> list[int]:
 
 
 def barrier_order(source: str) -> list[str]:
-    """Both Session entries re-check after a wait before they reach the dispatcher (F179 (c))."""
+    """Both Session entries re-check after a wait before they reach the dispatcher (F179 (c)); since F051 the
+    same call is the step check before every armed act step (`_before_step`, step_check.py)."""
     problems = []
     for entry, dispatch in (("submit", "dispatch"), ("submit_confirmed", "dispatch_confirmed")):
         fn = _method(source, entry)
-        checks, sends = _call_lines(fn, "_after_wait"), _call_lines(fn, dispatch)
+        checks, sends = _call_lines(fn, "_before_step"), _call_lines(fn, dispatch)
         if not checks or not sends or max(checks) > min(sends):
-            problems.append(f"Session.{entry} must call _after_wait before {dispatch}")
+            problems.append(f"Session.{entry} must call _before_step before {dispatch}")
     if not _call_lines(_method(source, "submit_confirmed"), "mark"):
         problems.append("Session.submit_confirmed must mark the barrier (a ConfirmedDecision means a wait)")
     return problems
@@ -165,7 +166,7 @@ def test_planted_confirm_without_waited_fails(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("old", "new"), [
-    ("refused = self._refused_first(action) or await self._after_wait(action, judged)",
+    ("refused = self._refused_first(action) or await self._before_step(action, judged)",
      "refused = self._refused_first(action)"),
     ("        async with self._lock(action):\n            self.barrier.mark()\n",
      "        async with self._lock(action):\n"),

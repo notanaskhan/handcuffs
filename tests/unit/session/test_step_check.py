@@ -1,5 +1,5 @@
-"""F050/F051 (docs/sprints/F050.md § 1 G3, § 11.6, § 11.10): the step check's verdict on one fresh observation,
-and the run's gen floor (§ 11.1). Pure: no link, no session."""
+"""F050/F051 (docs/sprints/F050.md § 1 G3, § 11.6, § 11.10): the step check's verdict on one fresh
+observation, and the run's gen floor (§ 11.1). Pure: no link, no session."""
 
 from typing import Any, get_args
 
@@ -30,8 +30,8 @@ def body(**update: Any) -> ObservationBody:
     return fresh.model_copy(update=update)
 
 
-def check(got: ObservationBody | None, *, judged: Judged | None = JUDGED, act: Any = TAP, pid: int | None = 4242,
-          waited: bool = False) -> StepVerdict:  # fmt: skip
+def check(got: ObservationBody | None, *, judged: Judged | None = JUDGED, act: Any = TAP,
+          pid: int | None = 4242, waited: bool = False) -> StepVerdict:  # fmt: skip
     return verdict(got, judged, act, bundle="com.apple.Notes", pid=pid, waited=waited)
 
 
@@ -56,7 +56,7 @@ def test_reach_not_ok_is_unreachable_with_its_code(code: str) -> None:
     if code == "not_running":
         app = app.model_copy(update={"pid": None})
     got = check(body(reach=code, elements=[], app=app, window=None, app_language=None))
-    assert got == StepVerdict(UNREACHABLE, code)
+    assert got == StepVerdict(UNREACHABLE, code)  # carried in the verdict, never kept
 
 
 def test_unreachable_wins_after_a_wait_too() -> None:
@@ -74,7 +74,10 @@ def test_another_process_or_bundle_is_recheck_failed_and_never_adopted() -> None
     other = observation().body.app.model_copy(update={"pid": 5151})
     assert check(body(app=other)).rule == RECHECK_FAILED
     assert check(body(), pid=None).rule == RECHECK_FAILED
-    assert verdict(body(), JUDGED, TAP, bundle="com.apple.TextEdit", pid=4242, waited=False).rule == RECHECK_FAILED
+    assert (
+        verdict(body(), JUDGED, TAP, bundle="com.apple.TextEdit", pid=4242, waited=False).rule
+        == RECHECK_FAILED
+    )
 
 
 def test_the_target_gone_is_stale_target_and_after_a_wait_focus_moved() -> None:
@@ -84,8 +87,8 @@ def test_the_target_gone_is_stale_target_and_after_a_wait_focus_moved() -> None:
 
 
 def test_a_twin_is_stale_target() -> None:
-    twin = element("e9", "AXButton", "Bold", fp=E8)
-    assert check(body(elements=[*body().elements, twin])).rule == STALE_TARGET
+    twin = observation(elements=[element("e9", "AXButton", "Bold", fp=E8)]).body.elements
+    assert check(body(elements=[*body().elements, *twin])).rule == STALE_TARGET
 
 
 def test_matched_by_fingerprint_never_by_ref() -> None:  # mutant M19
@@ -99,8 +102,8 @@ def test_matched_by_fingerprint_never_by_ref() -> None:  # mutant M19
 def test_truncated_walks() -> None:  # § 11.6, mutant M31
     gone = [e for e in body().elements if e.ref != "e8"]
     assert check(body(elements=gone, truncated=True)).rule == RECHECK_FAILED  # absence not proven
-    twin = element("e9", "AXButton", "Bold", fp=E8)
-    assert check(body(elements=[*body().elements, twin], truncated=True)).rule == STALE_TARGET
+    twin = observation(elements=[element("e9", "AXButton", "Bold", fp=E8)]).body.elements
+    assert check(body(elements=[*body().elements, *twin], truncated=True)).rule == STALE_TARGET
     assert check(body(truncated=True)) == StepVerdict(None, None)
 
 
@@ -112,7 +115,9 @@ def test_focus_is_only_judged_after_a_wait() -> None:
 
 def test_an_untargeted_step_needs_no_fingerprint() -> None:
     keys = action(Verb.KEYS, None, combo="cmd+b")
-    assert check(body(elements=[]), act=keys, judged=Judged(TURN_GEN, None, FOCUSED)) == StepVerdict(None, None)
+    assert check(body(elements=[]), act=keys, judged=Judged(TURN_GEN, None, FOCUSED)) == StepVerdict(
+        None, None
+    )
 
 
 def test_a_judged_snapshot_without_a_gen_or_target_is_recheck_failed() -> None:

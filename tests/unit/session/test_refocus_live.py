@@ -19,8 +19,8 @@ from guardrails.action_path_drivers import NO, YES, Case, Rig, rig
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Verb
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, UNREACHABLE
-from hc.session import observe_text
 from hc.safety.stopped import STOPPED
+from hc.session import observe_text
 from hc.session import run_text as text
 from hc.session.confirm_types import TIMEOUT_S
 from hc.session.refocus import Judged
@@ -251,8 +251,9 @@ FAILURES = [
         lambda b: b.model_copy(update={"app": b.app.model_copy(update={"pid": 9999})}), id="other pid"
     ),
     pytest.param(lambda b: b.model_copy(update={"gen": 0}), id="not newer"),
-    # FakeLink answers the re-observe with the turn's gen + 1: minus one is exactly the judged gen.
-    pytest.param(lambda b: b.model_copy(update={"gen": b.gen - 1}), id="equal gen"),
+    # The turn's observation (the fixture) is gen 41: the judged gen. F051: the step observe before the card
+    # now comes first, so "the re-observe's gen minus one" is no longer the judged gen; name it.
+    pytest.param(lambda b: b.model_copy(update={"gen": 41}), id="equal gen"),
 ]
 
 

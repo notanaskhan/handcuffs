@@ -56,7 +56,8 @@ import Testing
         #expect(observeNow(service, try observeBody())?.reach == .ok)
         let turnVerified = service.queue.sync { service.verified }
         scene.workspace.apps = [
-            RunningApp(pid: appPID, bundleID: appID, name: "Sample", launchDate: Date(timeIntervalSince1970: 9))
+            RunningApp(
+                pid: appPID, bundleID: appID, name: "Sample", launchDate: Date(timeIntervalSince1970: 9))
         ]
         #expect(observeNow(service, try observeBody(step: true))?.reach == .ok)
         #expect(service.queue.sync { service.verified } == turnVerified)

@@ -35,11 +35,12 @@ class Sender:
         return self._private_app
 
     def build_observe(
-        self, agent: AgentRef, app: AppRef, labels: Labels, *, budget_ms: int, ts_ns: int
+        self, agent: AgentRef, app: AppRef, labels: Labels, *, budget_ms: int, ts_ns: int, step: bool = False
     ) -> object:
-        """The request (remembered for one send), or `Refused` from the producer."""
+        """The request (remembered for one send), or `Refused` from the producer. `step` (F051): a step
+        observe, which leaves the client's records of the turn's observation alone."""
         request = build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=ts_ns,
-                                private_app=self._private_app)  # fmt: skip
+                                private_app=self._private_app, step=step)  # fmt: skip
         if not isinstance(request, Refused):
             self._issued.append(request)
         return request

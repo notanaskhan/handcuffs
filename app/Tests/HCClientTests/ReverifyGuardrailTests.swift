@@ -11,7 +11,9 @@ struct ReverifyGuardrailTests {
         var found: [String] = []
         let client = files.filter { $0.path.hasPrefix("HCClient/") }
         let walking = ActGuardrailTests.hits("Walker" + ".walk(", client)
-        if !walking.isSubset(of: walkers) { found.append("walks in \(walking.subtracting(walkers).sorted())") }
+        if !walking.isSubset(of: walkers) {
+            found.append("walks in \(walking.subtracting(walkers).sorted())")
+        }
         let wiring = client.first { $0.path == "HCClient/ActWiring.swift" }
         if let wiring, !SwiftSource.code(wiring.text).contains("ActWalk" + ".rows(") {
             found.append("ActWiring.swift doesn't use ActWalk.rows")
@@ -27,7 +29,8 @@ struct ReverifyGuardrailTests {
     @Test func anInlineWalkInTheWiringIsCaught() {
         let planted = [
             SourceFile(
-                path: "HCClient/ActWiring.swift", text: "let w = Walker" + ".walk(pid: pid, backend: backend)\n"),
+                path: "HCClient/ActWiring.swift",
+                text: "let w = Walker" + ".walk(pid: pid, backend: backend)\n"),
             SourceFile(path: "HCClient/ActWalk.swift", text: "Walker" + ".walk(pid: pid, backend: b)\n"),
         ]
         #expect(Self.violations(planted).count == 2)

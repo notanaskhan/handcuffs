@@ -15,8 +15,8 @@ import pytest
 from guardrails.action_path_drivers import CONFIRMED, NO, SUBMIT, YES, Case
 from hc.core.action import Verb
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, UNREACHABLE
-from hc.session import observe_text
 from hc.safety.gate import Outcome
+from hc.session import observe_text
 from hc.session import run_text as text
 from hc.session.confirm import COUNTDOWN_S, TIMEOUT_S
 from hc.session.confirm_render import HEADER, HEADS_UP_HEADER

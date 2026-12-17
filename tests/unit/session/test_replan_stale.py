@@ -1,4 +1,4 @@
-"""F050-2 (docs/sprints/F050.md § 1 G4, § 3 B9–B15; Rev 2 § 11.1, 11.4): a `stale` step re-plans from a fresh
+"""F050-2 (docs/sprints/F050.md § 1 G4, § 3 B9-B15; Rev 2 § 11.1, 11.4): a `stale` step re-plans from a fresh
 look, at most twice per run; nothing else re-plans; the planner's note carries only two integers.
 
 step_support rig (real ActSender, Gate, Dispatcher, tickets; fake client; a multi-turn fake planner).
@@ -21,7 +21,9 @@ from unit.session.step_support import NO_REPLY, ROWS, Turns, at, live_rig, play,
 
 pytestmark = pytest.mark.asyncio
 STALE = ("refused", "stale")
-NOTE = re.compile(r"Your previous plan stopped before its step (\d+) because the screen changed\. (\d+) step\(s\)")
+NOTE = re.compile(
+    r"Your previous plan stopped before its step (\d+) because the screen changed\. (\d+) step\(s\)"
+)
 
 
 def notes(planner: Turns) -> list[tuple[int, int]]:
@@ -33,10 +35,10 @@ def notes(planner: Turns) -> list[tuple[int, int]]:
     return found
 
 
-def test_the_note_is_fixed_text_and_two_integers() -> None:
-    assert note(2, 1) == ("Your previous plan stopped before its step 2 because the screen changed. 1 step(s) "
-                          "of this task are done so far; the screen below shows the result. Plan only what "
-                          "is left.")  # fmt: skip
+async def test_the_note_is_fixed_text_and_two_integers() -> None:
+    assert note(2, 1) == ("Your previous plan stopped before its step 2 because the screen changed. "
+                          "1 step(s) of this task are done so far; the screen below shows the result. Plan "
+                          "only what is left.")  # fmt: skip
     assert MAX_STALE_REPLANS == 2
 
 
@@ -88,7 +90,7 @@ async def test_brain_side_stale_target_re_plans_with_no_ticket() -> None:
     assert len(planner.requests) == 2 and notes(planner) == [(1, 0)]
 
 
-# --- B11, B12: bounded, and only stale re-plans --------------------------------------------------------------
+# --- B11, B12: bounded, and only stale re-plans -------------------------------------------------------------
 
 
 async def test_re_plan_is_bounded() -> None:  # mutant M8
@@ -112,7 +114,7 @@ async def test_only_stale_re_plans(answer: tuple[str, str | None]) -> None:  # m
         assert any(NO_ANSWER in line or "no answer" in line for line in run.printed)
 
 
-# --- B13: the note carries no screen text --------------------------------------------------------------------
+# --- B13: the note carries no screen text -------------------------------------------------------------------
 
 
 async def test_the_note_carries_no_screen_text() -> None:
@@ -123,11 +125,11 @@ async def test_the_note_carries_no_screen_text() -> None:
     first, second = (r.prompt for r in planner.requests)
     assert first.count(CANARY) == second.count(CANARY) > 0  # only the SCREEN fence has it (mutant M10)
     match = NOTE.search(second)
-    assert match is not None and CANARY not in second[match.start(): match.start() + 300]
+    assert match is not None and CANARY not in second[match.start() : match.start() + 300]
     assert CANARY not in "\n".join(done.out + done.err)
 
 
-# --- B14, B15: stop during a re-plan; lines and costs per run ------------------------------------------------
+# --- B14, B15: stop during a re-plan; lines and costs per run -----------------------------------------------
 
 
 async def test_stop_during_re_plan() -> None:
@@ -151,7 +153,7 @@ async def test_re_plan_lines_and_costs() -> None:
     assert len(costs) == 2  # each planner call priced once
 
 
-# --- B20: the re-plan's observe never plans from a stale copy -------------------------------------------------
+# --- B20: the re-plan's observe never plans from a stale copy -----------------------------------------------
 
 
 async def test_the_re_plan_observe_skips_a_stale_copy() -> None:
@@ -172,7 +174,7 @@ async def test_the_re_plan_observe_with_only_a_stale_copy_exits_6() -> None:
     assert done.code == observe_text.EXIT_NO_OBSERVATION and len(planner.requests) == 1
 
 
-# --- B17 (I4): a confirm action after a re-plan gets a new card ----------------------------------------------
+# --- B17 (I4): a confirm action after a re-plan gets a new card ---------------------------------------------
 
 
 class ChangingLink(FakeLink):
@@ -197,7 +199,8 @@ class ChangingLink(FakeLink):
 async def test_a_confirm_action_after_a_re_plan_gets_a_new_card(monkeypatch: pytest.MonkeyPatch) -> None:
     r = rig(monkeypatch, Case("yes twice", ("tap e5", "tap e8"), 2, answers=(YES, YES), wired=True))
     rows = [element("e5", "AXButton", "Send"), element("e8", "AXButton", "Bold")]
-    # observes: 0 turn 1 · 1 step e5 · 2 re-check e5 · 3 step e8 (e8 gone: stale) · 4 turn 2 · 5 step · 6 re-check
+    # observes: 0 turn 1 · 1 step e5 · 2 re-check e5 · 3 step e8 (e8 gone: stale) · 4 turn 2 · 5 step e5
+    # · 6 re-check e5
     link = ChangingLink(observation(elements=rows), drop_at=3)
     planner = Turns(["tap e5", "tap e8"], ["tap e5"])
     done = await turn(planner, session=r.session, link=link, confirm=r.live_confirm())  # type: ignore[arg-type]

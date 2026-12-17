@@ -144,3 +144,19 @@ def action(verb: Verb, target: str | None = None, *, n: int = 1, turn_id: str = 
            **args: str | int) -> Action:  # fmt: skip
     return Action(id=ActionId.new(), agent=RUN_AGENT, app=app, verb=verb, target=target, args=args,
                   turn=TurnId(turn_id), line_no=n)  # fmt: skip
+
+
+def steady(session: Session, table: Any, pid: int = 42) -> None:
+    """F051: an armed-Live unit test that calls `Session.submit` directly (no run_once) gets a step observer
+    that sees the turn's own screen again (gen + 1, + 2, ... for `pid`), and the turn's verified pid."""
+    rows = [element(r.ref, r.role, r.label, flags=sorted(r.flags), fp=r.fingerprint,
+                    container=r.container or "none") for r in table.rows]  # fmt: skip
+    later = iter(range(1, 10_000))
+    session._turn_pid = pid
+
+    async def observe(_action: Any = None) -> Any:
+        body = observation(elements=rows).body
+        return body.model_copy(update={"gen": table.gen + next(later),
+                                       "app": body.app.model_copy(update={"pid": pid})})  # fmt: skip
+
+    session.steps.observe = observe

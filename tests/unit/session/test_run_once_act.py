@@ -43,7 +43,7 @@ async def test_a_client_unreachable_is_exit_4_and_other_refusals_stay_11() -> No
         session = new_session()
         seen: list[str] = []
 
-        async def submit(action: Any, reason: str | None = reason) -> Dispatched:
+        async def submit(action: Any, reason: str | None = reason, seen: list[str] = seen) -> Dispatched:
             seen.append(action.verb.value)
             return Dispatched(None, "ready", sent=True, status="refused", reason=reason)
 

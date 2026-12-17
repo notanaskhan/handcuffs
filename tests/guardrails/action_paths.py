@@ -262,7 +262,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "(ConfirmRequest checks it equals the action's); the card never acts",
     (LIVE_CONFIRM, "LiveConfirm._span"): "F183: the `confirm` telemetry span field (the carded action's own "
     "agent); a span never acts",
-    ("brain/hc/session/refocus.py", "WaitBarrier.recheck"): "F179: the `recheck` telemetry span field (the "
+    ("brain/hc/session/step_check.py", "StepCheck.run"): "F179/F051: the `recheck` telemetry span field (the "
     "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
     ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",

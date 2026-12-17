@@ -59,7 +59,7 @@ def test_other_major_versions(v: int) -> None:
     assert check_hello(broken, TOKEN) == "version_mismatch"
 
 
-@pytest.mark.parametrize("minor", [0, 1, 2, 4, 2147483647])
+@pytest.mark.parametrize("minor", [0, 1, 2, 3, 5, 2147483647])
 def test_other_minor_versions_are_a_version_mismatch(minor: int) -> None:
     """F136 Rev 2 item 2: versions are lockstep (brain and client ship together); a v1.0 client is refused."""
     assert check_hello(line(minor=minor), TOKEN) == "version_mismatch"

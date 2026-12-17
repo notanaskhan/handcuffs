@@ -316,13 +316,16 @@ async def test_app_changed_during_card(short_tmp: Path, tmp_path: Path, client_b
                                        change: Callable[[dict[str, Any]], None],
                                        line: str) -> None:  # fmt: skip
     # F051: observe 1 is the step's own (before the card); the change starts at the re-check after the answer
-    run = await live(short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=2))
+    run = await live(
+        short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=2)
+    )
     assert run.code == text.EXIT_TURN and run.acts() == []
     assert run.client.types().count("observe") == 3 and run.err.count(line) == 1
 
 
-async def test_a_relaunch_before_the_card_is_refused_by_the_step_observe(short_tmp: Path, tmp_path: Path,
-                                                                        client_bin: Path) -> None:  # fmt: skip
+async def test_a_relaunch_before_the_card_is_refused_by_the_step_observe(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
     """F051: the step's own observe sees another process: refused before any card, no act, exit 11."""
     run = await live(short_tmp, tmp_path, client_bin, None, client=Client(change=relaunched, change_from=1))
     assert run.code == text.EXIT_TURN and run.acts() == [] and "\u2502" not in run.screen

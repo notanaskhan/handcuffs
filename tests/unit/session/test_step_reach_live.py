@@ -1,6 +1,6 @@
-"""F051 (docs/sprints/F050.md § 3 B1–B8, B16; Rev 2 § 11.1, 11.3, 11.5, 11.9, 11.10): in armed Live every act step
-observes the app right before it is gated, never from a cache; a step that isn't reachable is not acted and
-ends the run with the reach line (exit 4).
+"""F051 (docs/sprints/F050.md § 3 B1-B8, B16; Rev 2 § 11.1, 11.3, 11.5, 11.9, 11.10): in armed Live every
+act step observes the app right before it is gated, never from a cache; a step that isn't reachable is not
+acted and ends the run with the reach line (exit 4).
 
 The step_support rig: a real ActSender, Gate, Dispatcher and ticket issuer; a fake client answering observes
 (gen 41 + i) and acts by script; FakeClock; no socket, no model.
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.asyncio
 REACH = [code for code in get_args(ObservationBody.model_fields["reach"].annotation) if code != "ok"]
 
 
-def test_the_reach_list_has_a_line_for_every_code() -> None:
+async def test_the_reach_list_has_a_line_for_every_code() -> None:
     for code in REACH:
         assert observe_text.reach_line(code, "Notes")
 
@@ -151,7 +151,7 @@ async def test_a_stop_during_the_step_observe_wins() -> None:
     assert run.link.act_messages() == [] and UNREACHABLE not in run.denied_rules()
 
 
-# --- B7, B8: launch, Rehearsal and unarmed Live ---------------------------------------------------------------
+# --- B7, B8: launch, Rehearsal and unarmed Live -------------------------------------------------------------
 
 
 async def test_launch_is_not_step_checked() -> None:
@@ -174,7 +174,7 @@ async def test_unarmed_live_has_no_step_observe(monkeypatch: pytest.MonkeyPatch)
     assert run.link.types() == ["observe"]
 
 
-# --- B16, B30: Private mode and unknown refs ------------------------------------------------------------------
+# --- B16, B30: Private mode and unknown refs ----------------------------------------------------------------
 
 
 async def test_private_mode_step_observes_carry_the_private_app() -> None:
@@ -190,11 +190,14 @@ async def test_an_unknown_ref_sends_no_step_observe() -> None:  # mutant M25
     assert run.link.types() == ["observe"]
 
 
-# --- B19, B21: no stale observation reuse (§ 11.1) -----------------------------------------------------------
+# --- B19, B21: no stale observation reuse (§ 11.1) ----------------------------------------------------------
 
 
 def stale_copy(run: Any) -> Observation:
-    return run.link.reply  # the turn's own observation, gen 41
+    """Step 1's own observation again (gen 42): newer than the judged gen 41, so only the run's gen floor (42
+    already taken) keeps it from passing step 2's check (mutant M17: no floor, or `>=`)."""
+    reply = run.link.reply
+    return reply.model_copy(update={"body": reply.body.model_copy(update={"gen": reply.body.gen + 1})})
 
 
 async def test_a_duplicated_observation_before_step_2_never_passes() -> None:
@@ -303,7 +306,9 @@ async def test_a_step_observation_changes_neither_language_nor_pid() -> None:  #
     run = live_rig(change=at(1, lambda b: b.model_copy(update={"app_language": "de"})))
     await play(run, ["tap e8"])
     assert run.session.ctx.ui_language == "en" and len(run.link.act_messages()) == 1
-    other = live_rig(change=at(1, lambda b: b.model_copy(update={"app": b.app.model_copy(update={"pid": 5151})})))
+    other = live_rig(
+        change=at(1, lambda b: b.model_copy(update={"app": b.app.model_copy(update={"pid": 5151})}))
+    )
     pids: list[Any] = []
     submit = other.session._dispatcher.dispatch
 
@@ -316,7 +321,7 @@ async def test_a_step_observation_changes_neither_language_nor_pid() -> None:  #
     assert done.code == text.EXIT_TURN and other.denied_rules() == [RECHECK_FAILED] and pids == []
 
 
-# --- B32: nothing from a step observation is kept ------------------------------------------------------------
+# --- B32: nothing from a step observation is kept -----------------------------------------------------------
 
 
 def _held(obj: Any, depth: int, seen: set[int]) -> list[Any]:

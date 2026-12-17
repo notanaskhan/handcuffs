@@ -249,7 +249,9 @@ func observeMessage(
 func observeBody(bundle: String = appID, pid: Int? = nil, budget: Int = 250, step: Bool = false) throws
     -> ObserveBody
 {
-    guard case .observe(let body) = try observeMessage(bundle: bundle, pid: pid, budget: budget, step: step).body
+    guard
+        case .observe(let body) = try observeMessage(bundle: bundle, pid: pid, budget: budget, step: step)
+            .body
     else {
         throw ClientTestError.notObserve
     }

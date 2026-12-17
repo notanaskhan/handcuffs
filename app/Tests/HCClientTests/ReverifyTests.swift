@@ -157,7 +157,9 @@ import Testing
         bench.noEffects()
         let failed = ActRig()
         failed.fake.rows = nil
-        #expect(failed.refused(try failed.act(.insert(text: "x", at: .selection), target: "fp_000000000000000c")) == .stale)
+        #expect(
+            failed.refused(try failed.act(.insert(text: "x", at: .selection), target: "fp_000000000000000c"))
+                == .stale)
         #expect(failed.sink.attempts == 0 && failed.fake.writes.isEmpty)
     }
 }
