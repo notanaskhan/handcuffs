@@ -475,3 +475,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **For the human:** a manual check on the ElectronLike fixture, opened on stage.
 - **Decision (main session; the human may reverse): F035 Secure Input ends Live.** While Secure Event Input is on (a password field is focused, or Secure Keyboard Entry is enabled), the double-Esc tap is blind. The stop tap therefore counts as unhealthy, and any Live session ends with `stop{permission_lost}`. Revisit when the menu-bar Stop ships (ADR 0020).
 - **Planner proposal (from the F035 contract) for F036:** `arm`/`disarm` direction is inconsistent. Plan §3 says brain→client, while `CLIENT_TO_BRAIN`/`Bridge.clientToBrain` list them as client→brain. There is also no client message for "arm refused". Fix the protocol direction and add an arm-refusal reply.
+
+## 2026-12-17 — F092 closed
+- **F092 decision checks.**
+  - **How each check runs:** the heuristic goes first. If it isn't sure, a model gets 400 ms, and if that fails the check falls back to its fail-closed default.
+  - **"Risky" sits inside the gate** as an async stage. It can only make results stricter. It never runs after an earlier deny. It denies if the view changes while it waits.
+  - **Disclosure:** the start-up disclosure lists exactly what is sent.
+  - **The other three checks** are library-only, with hand-off notes for the features that will use them.
+- **Optional, open:** a test for the table_gen-only change in the view check (LOW).
