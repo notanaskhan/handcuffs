@@ -60,4 +60,23 @@ extension HCAudioTests {
         #expect(Self.hits("let b = \(name)()") == ["HCClient/A.swift: \(name)"])
         #expect(Self.hits("let b = \(name)()", path: AudioScan.toolMain).isEmpty)
     }
+
+    /// Security review MEDIUM: more ways to log or write, in HCAudio and the tool.
+    @Test func plantedWritesAndSideChannelsInAudioCodeAreCaught() {
+        let planted = [
+            ("debugPrint(", "debugPrint(text)"), ("dump(", "dump(result)"),
+            ("write(toFile:", "try text.write(toFile: path, atomically: true, encoding: .utf8)"),
+            ("contentsOf:", "let d = try Data(contentsOf: url)"),
+            ("UserDefaults", "UserDefaults.standard.set(text, forKey: k)"),
+            ("NSPasteboard", "NSPasteboard.general.setString(text, forType: .string)"),
+            ("open(", "let fd = open(path, O_WRONLY)"), ("fwrite", "fwrite(p, 1, n, f)"),
+            ("FileHandle", "FileHandle.standardError.write(d)"),
+        ]
+        for (token, code) in planted {
+            for path in ["HCAudio/ListenFlow.swift", AudioScan.toolMain] {
+                #expect(Self.hits(code, path: path).contains("\(path): \(token)"), "\(path) \(token)")
+            }
+            #expect(!Self.hits(code, path: "HCClient/A.swift").contains("HCClient/A.swift: \(token)"))
+        }
+    }
 }

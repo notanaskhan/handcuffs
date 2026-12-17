@@ -17,6 +17,11 @@ public final class FakeAudioBackend: AudioBackend, @unchecked Sendable {
     public var startError: AudioBackendError?
     /// Breaks the backend contract on purpose: chunks are still delivered after `stop()`.
     public var lateChunks = false
+    /// Fires `onInterrupt` with this error from inside `start`, after the mic is running (a device change
+    /// during start-up).
+    public var interruptDuringStart: AudioBackendError?
+    /// Runs inside `start`, after the mic is running (e.g. a test sets the stop latch there).
+    public var duringStart: (@Sendable () -> Void)?
 
     public init(log: CallLog) {
         self.log = log
@@ -44,6 +49,8 @@ public final class FakeAudioBackend: AudioBackend, @unchecked Sendable {
             nextFrame = 0
             formats.append(format)
         }
+        duringStart?()
+        if let interruptDuringStart { onInterrupt(interruptDuringStart) }
     }
 
     public func stop() {

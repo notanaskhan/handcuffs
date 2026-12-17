@@ -33,13 +33,18 @@ final class Flag: @unchecked Sendable {
     /// Flips to true on the Nth read (0 = never by itself).
     var flipOnRead = 0
     private var reads = 0
+    /// Runs (outside the flag's lock) on the read whose number is `hookOnRead`.
+    var hookOnRead = 0
+    var hook: (@Sendable () -> Void)?
 
     var isSet: Bool {
-        lock.withLock {
+        let (result, fire): (Bool, (@Sendable () -> Void)?) = lock.withLock {
             reads += 1
             if flipOnRead > 0, reads >= flipOnRead { value = true }
-            return value
+            return (value, reads == hookOnRead ? hook : nil)
         }
+        fire?()
+        return result
     }
 
     var readCount: Int { lock.withLock { reads } }

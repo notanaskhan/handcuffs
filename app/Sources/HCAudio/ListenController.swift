@@ -106,6 +106,11 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     /// Results processed so far (all utterances): a diagnostic counter tests synchronise on.
     public var resultsHandled: Int { lock.withLock { handled } }
 
+    /// The state invariant tests check: listening or finishing always has an utterance.
+    public var invariantHolds: Bool {
+        lock.withLock { !(phase == .listening || phase == .finishing) || current != nil }
+    }
+
     /// Forget the cached probe, so the next `begin` asks the recognizer again.
     public func refreshCapability() {
         lock.withLock { cachedProbe = nil }
