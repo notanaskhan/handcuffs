@@ -55,11 +55,11 @@ class LinkConfig:
 class Link:
     def __init__(
         self, cfg: LinkConfig, app_bundle_id: str, handler: Callable[[Any], Awaitable[None]],
-        switch: StopSwitch | None = None,
+        switch: StopSwitch,
     ) -> None:  # fmt: skip
         """No I/O here: the server is built, not started, so the caller can still refuse to run."""
         self.cfg, self.app = cfg, app_bundle_id
-        self.switch = switch if switch is not None else StopSwitch()
+        self.switch = switch  # the run's one switch (required: the Router and the session share it)
         self._body_running = False
         self.token = new_session_token()
         self.lost = asyncio.Event()
@@ -89,8 +89,8 @@ class Link:
         if not self._body_running and source == "peer_lost":
             return
         start = self.cfg.clock.monotonic_ns()
-        self.switch.stop(source)
-        self.switch.record_spans(self.timing, max(0, self.cfg.clock.monotonic_ns() - start) / 1e6)
+        if self.switch.stop(source).first:
+            self.switch.record_spans(self.timing, max(0, self.cfg.clock.monotonic_ns() - start) / 1e6)
 
     def close_unstarted(self) -> None:
         if self.timing is not None:
@@ -104,8 +104,10 @@ class Link:
         def stop() -> None:
             if not interrupted:
                 interrupted.append(1)
-                self._stop("signal")  # every agent stops first (F034), then the run is cancelled
-                task.cancel()
+                try:
+                    self._stop("signal")  # every agent stops first (F034), then the run is cancelled
+                finally:
+                    task.cancel()  # even if the stop raised: Ctrl-C always ends the run
 
         signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # a closed terminal cleans up too
         previous = {sig: signal.getsignal(sig) for sig in signals}

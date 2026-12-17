@@ -105,7 +105,7 @@ def test_int_text_is_treated_as_text() -> None:
 def test_non_english_field_text_is_redacted_by_the_dispatcher() -> None:
     lines: list[str] = []
     french = ctx(Mode.REHEARSAL, lang="fr")
-    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append).dispatch(
+    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False).dispatch(
         act(Verb.PUT, "e5", text="motdepasse1", at="end"), french))  # fmt: skip
     assert "motdepasse1" not in "".join(lines) and "<redacted 11 chars>" in lines[0]
 
@@ -124,7 +124,7 @@ def test_combinations_are_pinned() -> None:
 
 def test_credential_with_newline_is_still_redacted_by_the_dispatcher() -> None:
     lines: list[str] = []
-    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append).dispatch(
+    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False).dispatch(
         act(Verb.PUT, "e6", text="s3cret\nline", at="end"), ctx(Mode.REHEARSAL)))  # fmt: skip
     assert "s3cret" not in "".join(lines) and "<redacted 11 chars>" in lines[0]
     assert json.loads(lines[1])["rule_ids"][:2] == ["always_confirm.credential", "always_confirm.newline"]
@@ -135,7 +135,11 @@ def test_rehearsal_reports_would_ask(action: Action, rule: str) -> None:
     d = asyncio.run(Gate(default_stages()).decide(action, ctx(Mode.REHEARSAL)))
     assert (d.outcome, d.would) == (Outcome.REHEARSE, Outcome.CONFIRM_MUST)
     lines: list[str] = []
-    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append).dispatch(action, ctx(Mode.REHEARSAL)))
+    asyncio.run(
+        Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False).dispatch(
+            action, ctx(Mode.REHEARSAL)
+        )
+    )
     assert lines[0].endswith("(would ask you first)")
 
 

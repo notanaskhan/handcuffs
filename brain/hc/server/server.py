@@ -6,8 +6,10 @@ input). Log records carry type names and reason codes only.
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
+import secrets
 import stat
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -19,8 +21,9 @@ from hc.server.hello import CLIENT_TO_BRAIN, check_hello, hello_err, hello_ok
 from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_path
 from hc.server.peer import peer_uid
 from hc.server.token import is_key
-from hc.wire.codec import Message, dump, parse
+from hc.wire.codec import Message, Stop, dump, parse
 from hc.wire.common import SESSION_AGENT
+from hc.wire.session import StopBody
 
 log = logging.getLogger("hc.server")
 DisconnectReason = Literal["eof", "bad_lines", "oversize", "server_close", "peer_error"]
@@ -212,6 +215,8 @@ class BrainServer:
                 return "eof"
             message = _parse(line)
             if message is None:
+                if _is_stop(line) and not self._closing:  # F034: the kill switch never needs a valid body
+                    await self._dispatch(_fallback_stop(self._clock.monotonic_ns()))
                 bad += 1
                 if bad >= MAX_BAD_LINES:
                     return "bad_lines"
@@ -242,6 +247,21 @@ class BrainServer:
             self._on_session(event)
         except Exception as err:
             log.warning("session hook raised %s", type(err).__name__)
+
+
+def _is_stop(line: bytes) -> bool:
+    """A line that failed validation but is a JSON object whose type is exactly "stop" (F034 security review:
+    it still stops, as `button`, and still counts as a bad line)."""
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("type") == "stop"
+
+
+def _fallback_stop(ts_ns: int) -> Stop:
+    return Stop(v=1, id=f"msg_{secrets.token_hex(12)}", agent=SESSION_AGENT, ts_ns=ts_ns, type="stop",
+                body=StopBody(source="button"))  # fmt: skip
 
 
 def _parse(line: bytes) -> Message | None:

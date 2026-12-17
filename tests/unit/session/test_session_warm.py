@@ -10,6 +10,7 @@ import pytest
 from hc.core.clock import FakeClock
 from hc.providers.pool import ClientPool
 from hc.session.session import Session, build_session
+from hc.session.stop import StopSwitch
 from unit.providers.pool_helpers import LMSTUDIO, router, sse_reply, table, text_of
 from unit.providers.uds_server import Reply, Seen, UDSServer
 from unit.session.run_support import NOTES, Spans
@@ -17,7 +18,7 @@ from unit.session.run_support import NOTES, Spans
 
 def session_with(pool: ClientPool | None) -> Session:
     built = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=lambda _s: None, tickets=None,
-                          clock=FakeClock(), ui_language="en", pool=pool)  # fmt: skip
+                          stop=StopSwitch(), clock=FakeClock(), ui_language="en", pool=pool)  # fmt: skip
     assert isinstance(built, Session)
     return built
 

@@ -59,15 +59,11 @@ class Outcome:
     lost: bool = False  # the session ended while waiting (the CLI then checks the child's exit code)
 
 
-def _never() -> bool:
-    return False
-
-
 class Inbox:
     """The server's message handler: keeps observations only, at most INBOX_MAX (the rest are dropped).
     Once `stopped()` (the run's StopSwitch, F034) says so, every new observation is dropped."""
 
-    def __init__(self, stopped: Callable[[], bool] = _never) -> None:
+    def __init__(self, stopped: Callable[[], bool]) -> None:
         self._queue: asyncio.Queue[Observation] = asyncio.Queue(INBOX_MAX)
         self._stopped = stopped
 

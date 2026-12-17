@@ -2,9 +2,12 @@
 
 A `stop` (agent agt_session only; any other agent is ignored) runs `StopSwitch.stop(source)`, which is
 synchronous, then replies `stopped{cancelled}` through the server's send: that send is the handler's only
-await, so the reply goes out with no clock wait (spec S-7). Every stop is answered, a repeat with
-`cancelled: 0`, so the client always gets its acknowledgement. A failed reply is logged by type name only.
-After the reply, one `stop` span per registered agent records the time from receipt to the sent reply.
+await, so the reply goes out with no clock wait (spec S-7). A client may only claim the sources it can see
+(gesture, button, permission_lost); anything else (peer_lost, signal: brain-side sources with their own exit
+codes) is taken as `button` (security review). A repeat stop is answered with `cancelled: 0`, up to
+MAX_REPEAT_REPLIES times, then no more (a client can't make the brain write without bound). A failed reply
+is logged by type name only. After the first stop's reply, one `stop` span per registered agent records the
+time from receipt to the sent reply; repeats write none.
 Observations go to the Inbox, which drops them once the switch is stopped. Other types are ignored.
 """
 
@@ -23,6 +26,8 @@ from hc.wire.session import StoppedBody
 log = logging.getLogger("hc.session.router")
 WIRE_MAJOR = 1  # ProtocolMajor accepts exactly 1
 COUNT_MAX = 2**31 - 1
+MAX_REPEAT_REPLIES = 8
+CLIENT_SOURCES = frozenset({"gesture", "button", "permission_lost"})
 Send = Callable[[Message], Awaitable[None]]
 
 
@@ -37,6 +42,7 @@ class Router:
         self.inbox, self.switch, self._clock = inbox, switch, clock
         self._send: Send | None = None
         self._timing: SpanRecorder | None = None
+        self._repeats = 0
 
     def bind(self, send: Send, timing: SpanRecorder | None = None) -> None:
         """The server's send (it refuses once the session is gone) and the run's timing log."""
@@ -47,9 +53,15 @@ class Router:
             await self.inbox.handle(message)
         elif isinstance(message, Stop) and message.agent == SESSION_AGENT:
             start = self._clock.monotonic_ns()
-            report = self.switch.stop(message.body.source)
+            source = message.body.source if message.body.source in CLIENT_SOURCES else "button"
+            report = self.switch.stop(source)
+            if not report.first:
+                self._repeats += 1
+                if self._repeats > MAX_REPEAT_REPLIES:
+                    return
             await self._reply(report.cancelled)
-            self.switch.record_spans(self._timing, max(0, self._clock.monotonic_ns() - start) / 1e6)
+            if report.first:
+                self.switch.record_spans(self._timing, max(0, self._clock.monotonic_ns() - start) / 1e6)
 
     async def _reply(self, cancelled: int) -> None:
         if self._send is None:

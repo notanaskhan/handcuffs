@@ -93,7 +93,7 @@ async def test_a_stop_from_any_agent_but_agt_session_is_ignored() -> None:
 async def test_a_failed_reply_is_swallowed_and_the_stop_still_holds() -> None:
     clock = FakeClock()
     switch = StopSwitch()
-    r = Router(Inbox(), switch, clock=clock)
+    r = Router(Inbox(stopped=switch.is_stopped), switch, clock=clock)
     await r.handle(stop_message())  # unbound: no reply, still stopped
     assert switch.stopped
 

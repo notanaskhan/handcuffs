@@ -40,6 +40,7 @@ from hc.safety.tickets import ConfirmedDecision, TicketKeys
 from hc.session import run_text as text
 from hc.session.confirm import Answer, ConfirmQueue, ConfirmRequest, ConfirmResult
 from hc.session.session import CLI_RUN_PROFILE, Session
+from hc.session.stop import StopSwitch
 from unit.session.run_support import NOTES, Turn, element, lines, observation, turn
 
 SENDS_ON = dataclasses.replace(CLI_RUN_PROFILE, sends=True)  # Spends stays off in every case
@@ -153,7 +154,7 @@ def redteam(monkeypatch: pytest.MonkeyPatch, *, answer: bytes = DECLINE, labels:
     keys = TicketKeys()
     keys.new_session()
     session = Session(target=target, self_bundle_ids=hosts, emit=printed.append, tickets=keys.issuer(),
-                      clock=FakeClock(), ui_language="en")  # fmt: skip
+                      stop=StopSwitch(), clock=FakeClock(), ui_language="en")  # fmt: skip
     session.printed = printed  # type: ignore[attr-defined]  # run_support.turn prints here
     session.ctx = dataclasses.replace(session.ctx, labels=labels, mode=Mode.LIVE if live else Mode.REHEARSAL)
     prompter = Prompter(answer)

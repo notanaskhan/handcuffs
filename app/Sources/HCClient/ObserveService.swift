@@ -122,6 +122,8 @@ public final class ObserveService: @unchecked Sendable {
         case .refused: return refused()
         case .stopped: return stoppedNotice()
         }
+        // Security review LOW (d): a latch set after the walk's last read still keeps the observation home.
+        guard !isStopped() else { return stoppedNotice() }
         let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
         send(HCMessage(id: HCMessage.makeID(), agent: agent, tsNs: tsNs, body: .observation(body)))
     }

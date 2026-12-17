@@ -39,7 +39,7 @@ def observation(name: str = "observation", agent: str = "agt_cli", **body: Any) 
 
 async def run(*replies: Observation, lost: bool = False, timing: Any = None, grace: float = 0.2,
               target: once.Target = NOTES) -> tuple[once.Outcome, Link]:  # fmt: skip
-    link, inbox, gone = Link(), once.Inbox(), asyncio.Event()
+    link, inbox, gone = Link(), once.Inbox(stopped=lambda: False), asyncio.Event()
     for message in replies:
         await inbox.handle(message)
     if lost:
@@ -190,7 +190,7 @@ async def test_lost_session_ends_the_wait() -> None:
 
 @pytest.mark.asyncio
 async def test_inbox_keeps_observations_only_and_is_bounded() -> None:
-    inbox = once.Inbox()
+    inbox = once.Inbox(stopped=lambda: False)
     beat = {"agent": "agt_session", "body": {"seq": 1, "tap": "ok"}, "id": "msg_0000beat", "ts_ns": 1}
     heartbeat = parse(json.dumps(beat | {"type": "heartbeat", "v": 1}))
     await inbox.handle(heartbeat)

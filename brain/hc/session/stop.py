@@ -5,7 +5,7 @@ a wire `stop` from the client (gesture, button, permission_lost; hc.session.rout
 in the CLI (signal) and a lost client (peer_lost; hc.cli.link). The menu-bar Stop (Phase 4) will too.
 
 `stop()` is synchronous: it never awaits, so nothing interleaves with it. In order:
-1. the flag is set and the epoch moves, first, so any code that runs afterwards sees it;
+1. the flag is set, first, so any code that runs afterwards sees it;
 2. every registered Session halts: latched stopped (no reset: only a new session clears it), claims
    released, the shown resolver cleared, hold waiters woken (they are then refused), tickets revoked;
 3. every registered ConfirmQueue cancels its active and queued prompts (CancelReason.STOPPED);
@@ -62,7 +62,6 @@ class StopSwitch:
     def __init__(self, *, drain_s: float = STOP_DRAIN_S) -> None:
         self._stopped = False
         self._source: str | None = None
-        self.epoch = 0
         self._drain_s = drain_s
         self._sessions: list[Halting] = []
         self._queues: list[tuple[ConfirmQueue, Callable[[str], None]]] = []
@@ -83,7 +82,9 @@ class StopSwitch:
     # --- registration --------------------------------------------------------------------------------------
 
     def register(self, session: Halting) -> None:
-        """An agent's Session. Registered after the stop, it halts at once."""
+        """An agent's Session (once; a repeat is ignored). Registered after the stop, it halts at once."""
+        if any(known is session for known in self._sessions):
+            return
         self._sessions.append(session)
         if self._stopped:
             _halt(session)
@@ -111,7 +112,6 @@ class StopSwitch:
             return StopReport(0, first=False)
         self._stopped = True
         self._source = source if source in SOURCES else "signal"
-        self.epoch += 1
         for session in list(self._sessions):
             _halt(session)
         cancelled_requests: list[tuple[list[ConfirmRequest], Callable[[str], None]]] = []
@@ -173,20 +173,20 @@ def _halt(session: Halting) -> None:
 
 
 def _log_cancelled(requests: list[ConfirmRequest], emit: Callable[[str], None]) -> None:
-    """One human line and one JSON record per cancelled confirmation: ids, agent, app and tier only."""
+    """One human line and one JSON record per cancelled confirmation: ids, agent, app and tier only. Building
+    and writing them is all inside the try: nothing here can escape into the stop (security review)."""
     for request in requests:
-        who = f"[{safe_text(request.agent.name, 40)} · {safe_text(request.app.name, 40)}]"
-        record = {
-            "event": "cancelled_by_stop", "kind": "confirmation", "agent": str(request.agent.id),
-            "app": request.app.bundle_id, "action_id": str(request.action_id),
-            "decision_id": request.decision_id, "turn": str(request.turn_id), "tier": request.tier.value,
-        }  # fmt: skip
-        human = f"cancelled_by_stop: {who} confirmation ({request.tier.value})"
-        for line in (human, json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))):
-            try:
-                emit(line)
-            except Exception as err:
-                log.warning("stop: log write failed: %s", type(err).__name__)
+        try:
+            who = f"[{safe_text(request.agent.name, 40)} · {safe_text(request.app.name, 40)}]"
+            record = {
+                "event": "cancelled_by_stop", "kind": "confirmation", "agent": str(request.agent.id),
+                "app": request.app.bundle_id, "action_id": str(request.action_id),
+                "decision_id": request.decision_id, "turn": str(request.turn_id), "tier": request.tier.value,
+            }  # fmt: skip
+            emit(f"cancelled_by_stop: {who} confirmation ({request.tier.value})")
+            emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
+        except Exception as err:
+            log.warning("stop: log write failed: %s", type(err).__name__)
 
 
 def stopped_outcome(source: str | None) -> Outcome:

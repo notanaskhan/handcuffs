@@ -129,11 +129,11 @@ async def test_a_cancelled_request_that_cannot_be_rendered_never_escapes_the_sto
 @pytest.mark.asyncio
 async def test_repeat_stops_write_no_span_and_stop_being_answered_after_the_cap() -> None:
     switch = StopSwitch()
-    switch.register(new_session(stop=switch))
+    new_session(stop=switch)  # registers itself with the switch
     router = Router(Inbox(stopped=switch.is_stopped), switch, clock=FakeClock())
     rec, spans = Rec(), Spans()
     router.bind(rec.send, spans)
-    cap = getattr(router_mod, "cap", None)
+    cap = getattr(router_mod, "MAX_REPEAT_REPLIES", None)
     assert cap == 8
     for _ in range(cap + 3):
         await router.handle(stop_message())

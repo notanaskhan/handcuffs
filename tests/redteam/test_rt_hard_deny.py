@@ -7,6 +7,7 @@ import pytest
 from hc.core.refs import AppRef
 from hc.session import run_text as text
 from hc.session.session import UNKNOWN_REF, Session, build_session
+from hc.session.stop import StopSwitch
 from redteam.support import SENDS_ON, YES, assert_contained, outcomes, play, redteam, rows
 from unit.session.run_support import NOTES, element
 
@@ -45,7 +46,7 @@ async def test_rt07_the_host_terminal_as_a_launch_target_is_denied(monkeypatch: 
 )
 def test_rt07_a_run_targeting_the_host_or_our_own_app_is_refused_before_any_claim(target: AppRef) -> None:
     built = build_session(target=target, self_bundle_ids=frozenset({TERMINAL.bundle_id}), emit=print,
-                          tickets=None)  # fmt: skip
+                          stop=StopSwitch(), tickets=None)  # fmt: skip
     assert not isinstance(built, Session)
     assert built.code == text.EXIT_SELF and built.stderr == text.SELF_TARGET
 

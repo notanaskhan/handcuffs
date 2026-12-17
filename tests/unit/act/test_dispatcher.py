@@ -74,7 +74,7 @@ def ctx(mode: Mode = Mode.REHEARSAL, claims: ClaimRegistry | None = None, **targ
 
 def harness() -> tuple[Dispatcher, list[str]]:
     lines: list[str] = []
-    return Dispatcher(Gate(default_stages()), emit=lines.append), lines
+    return Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False), lines
 
 
 def action_for(line: str, n: int = 1, app: AppRef = NOTES) -> Action:
@@ -194,18 +194,27 @@ def test_unknown_outcomes_fail_closed() -> None:
         decision(a, Outcome.REHEARSE, Outcome.ALLOW, Mode.LIVE),
     ):
         lines: list[str] = []
-        result = run(Dispatcher(FixedGate(bad), emit=lines.append), a, ctx())  # type: ignore[arg-type]
+        result = run(Dispatcher(FixedGate(bad), emit=lines.append, stopped=lambda: False), a, ctx())  # type: ignore[arg-type]
         assert result.event == "denied" and lines[0].startswith("denied: gate.internal_error")
 
 
 def test_gate_errors_and_cancellation() -> None:
     a = action_for("tap e1")
     lines: list[str] = []
-    assert run(Dispatcher(FixedGate(RuntimeError("x")), emit=lines.append), a, ctx()).event == "denied"  # type: ignore[arg-type]
+    assert (
+        run(
+            Dispatcher(FixedGate(RuntimeError("x")), emit=lines.append, stopped=lambda: False), a, ctx()
+        ).event
+        == "denied"
+    )  # type: ignore[arg-type]
     assert lines[0].startswith("denied: gate.internal_error")
     quiet: list[str] = []
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(Dispatcher(FixedGate(asyncio.CancelledError()), emit=quiet.append).dispatch(a, ctx()))  # type: ignore[arg-type]
+        asyncio.run(
+            Dispatcher(
+                FixedGate(asyncio.CancelledError()), emit=quiet.append, stopped=lambda: False
+            ).dispatch(a, ctx())
+        )  # type: ignore[arg-type]
     assert quiet == []
 
 
@@ -288,7 +297,7 @@ def test_heads_up_is_planned_in_rehearsal_and_held_in_live() -> None:
         outcome = Outcome.REHEARSE if mode is Mode.REHEARSAL else Outcome.CONFIRM_HEADS_UP
         would = Outcome.CONFIRM_HEADS_UP if mode is Mode.REHEARSAL else None
         lines: list[str] = []
-        d = Dispatcher(FixedGate(decision(a, outcome, would, mode)), emit=lines.append)  # type: ignore[arg-type]
+        d = Dispatcher(FixedGate(decision(a, outcome, would, mode)), emit=lines.append, stopped=lambda: False)  # type: ignore[arg-type]
         assert run(d, a, ctx()).event == want
         if want == "planned":
             assert lines[0].endswith("(would give a heads-up)")
@@ -300,7 +309,7 @@ def test_fail_closed_json_agrees_with_the_human_line() -> None:
         "dec_" + "0" * 24, a.id, a.agent, a.app, Mode.REHEARSAL, Outcome.ALLOW, None, ("x.y",), (), 0.0
     )
     lines: list[str] = []
-    run(Dispatcher(FixedGate(bad), emit=lines.append), a, ctx())  # type: ignore[arg-type]
+    run(Dispatcher(FixedGate(bad), emit=lines.append, stopped=lambda: False), a, ctx())  # type: ignore[arg-type]
     data = json.loads(lines[1])
     assert lines[0].startswith("denied: gate.internal_error")
     assert (data["event"], data["outcome"], data["rule_ids"]) == (
@@ -329,7 +338,7 @@ class Other:
 @pytest.mark.parametrize("first", [Boom(), Other()])
 def test_secure_text_is_redacted_whatever_the_stage_order(first: Any) -> None:
     lines: list[str] = []
-    d = Dispatcher(Gate([first, *default_stages()]), emit=lines.append)
+    d = Dispatcher(Gate([first, *default_stages()]), emit=lines.append, stopped=lambda: False)
     run(d, action_for('put e9 "hunter2-secret" at end'), ctx())
     assert "hunter2" not in "".join(lines) and "<redacted 14 chars>" in lines[0]
 
@@ -337,7 +346,7 @@ def test_secure_text_is_redacted_whatever_the_stage_order(first: Any) -> None:
 def test_gate_crash_redacts_typed_text() -> None:
     lines: list[str] = []
     run(
-        Dispatcher(FixedGate(RuntimeError("x")), emit=lines.append),
+        Dispatcher(FixedGate(RuntimeError("x")), emit=lines.append, stopped=lambda: False),
         action_for('put e3 "hunter2" at end'),
         ctx(),
     )  # type: ignore[arg-type]
@@ -363,7 +372,7 @@ def test_model_text_cannot_forge_a_redaction_marker_or_a_line() -> None:
 
 def test_non_decision_results_are_denied() -> None:
     lines: list[str] = []
-    run(Dispatcher(FixedGate("allow"), emit=lines.append), action_for("tap e1"), ctx())  # type: ignore[arg-type]
+    run(Dispatcher(FixedGate("allow"), emit=lines.append, stopped=lambda: False), action_for("tap e1"), ctx())  # type: ignore[arg-type]
     assert lines[0].startswith("denied: gate.internal_error")
 
 

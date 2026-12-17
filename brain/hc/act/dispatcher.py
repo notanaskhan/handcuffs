@@ -71,7 +71,7 @@ class Dispatcher:
         tickets: TicketIssuer | None = None,
         armed: Callable[[], bool] = _never,
         clock: Clock | None = None,
-        stopped: Callable[[], bool] = _never,
+        stopped: Callable[[], bool],
     ) -> None:
         """`armed` says whether Live input is armed (F036); until then every Live decision is held.
         `stopped` (F034) is the session's stop state: checked right after `decide` returns and again as

@@ -40,7 +40,7 @@ class SpyIssuer:
 def live(lines: list[str], issuer: Any = None, switch: StopSwitch | None = None) -> Session:
     """A session in Live, armed, with a real ticket issuer (the stop checks must hold there)."""
     session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=lines.append, tickets=issuer,
-                      ui_language="en", stop=switch)  # fmt: skip
+                      ui_language="en", stop=switch or StopSwitch())  # fmt: skip
     session.ctx = dataclasses.replace(session.ctx, mode=Mode.LIVE)
     session._dispatcher._armed = lambda: True
     assert session.claim_target() is None
@@ -163,7 +163,7 @@ async def test_two_agents_share_one_switch_with_the_same_profile_rebound() -> No
     switch.stop("button")
     assert b.stopped and not a.stopped
     with pytest.raises(TypeError):
-        Session(target=NOTES, self_bundle_ids=frozenset(), emit=lambda _: None, agent="agt_x")  # type: ignore[arg-type]
+        Session(target=NOTES, self_bundle_ids=frozenset(), emit=lambda _: None, agent="agt_x", stop=switch)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio

@@ -18,6 +18,7 @@ from hc.safety.gate import Mode
 from hc.session import run_text as text
 from hc.session import session as session_mod
 from hc.session.session import CLI_RUN_PROFILE, CLIENT_BUNDLE_ID, RUN_AGENT, UNKNOWN_REF, build_session
+from hc.session.stop import StopSwitch
 from unit.session.run_support import NOTES, action, new_session
 
 ROWS = (
@@ -197,7 +198,7 @@ def test_claim_is_taken_and_released() -> None:
 def test_self_target_is_refused_at_start(bundle: str) -> None:
     target = AppRef(bundle_id=bundle, pid=None, name="Host")
     got = build_session(target=target, self_bundle_ids=frozenset({"com.apple.Terminal"}), emit=print,
-                        tickets=None)  # fmt: skip
+                        stop=StopSwitch(), tickets=None)  # fmt: skip
     assert not isinstance(got, session_mod.Session)
     assert (got.code, got.stderr) == (8, text.SELF_TARGET)
 
@@ -212,7 +213,9 @@ def corrupt_rules(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def test_corrupt_rules_fail_at_start_with_exit_10(corrupt_rules: None) -> None:
-    got = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=print, tickets=None)
+    got = build_session(
+        target=NOTES, self_bundle_ids=frozenset(), emit=print, stop=StopSwitch(), tickets=None
+    )
     assert not isinstance(got, session_mod.Session)
     assert (got.code, got.stderr) == (10, text.RULES_BROKEN)
 
@@ -233,11 +236,15 @@ def corrupt_browsers(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def test_corrupt_browser_data_fails_at_start_with_exit_10(corrupt_browsers: None) -> None:
-    got = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=print, tickets=None)
+    got = build_session(
+        target=NOTES, self_bundle_ids=frozenset(), emit=print, stop=StopSwitch(), tickets=None
+    )
     assert not isinstance(got, session_mod.Session)
     assert (got.code, got.stderr) == (10, text.RULES_BROKEN)
 
 
 def test_session_builds_with_the_shipped_rules() -> None:
-    got = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=print, tickets=None)
+    got = build_session(
+        target=NOTES, self_bundle_ids=frozenset(), emit=print, stop=StopSwitch(), tickets=None
+    )
     assert isinstance(got, session_mod.Session)

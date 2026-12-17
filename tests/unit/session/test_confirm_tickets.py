@@ -63,7 +63,11 @@ def test_dispatcher_turns_a_confirmed_decision_into_an_act() -> None:
     assert type(result) is ConfirmedDecision
     lines: list[str] = []
     disp = Dispatcher(
-        Gate([Fixed(Outcome.ALLOW)]), emit=lines.append, tickets=keys.issuer(), armed=lambda: True
+        Gate([Fixed(Outcome.ALLOW)]),
+        emit=lines.append,
+        tickets=keys.issuer(),
+        armed=lambda: True,
+        stopped=lambda: False,
     )
     out = asyncio.run(disp.dispatch_confirmed(result, a, ctx))
     assert out.event == "ready" and out.act is not None

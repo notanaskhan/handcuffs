@@ -44,6 +44,7 @@ gets the same `CLI_RUN_PROFILE`, rebound to it (never a looser one).
 import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -74,6 +75,7 @@ from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
 from hc.session.stop import StopSwitch
 
+log = logging.getLogger("hc.session")
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
 # The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
 # denies for anything that would send or pay. Live (F036) must not inherit a looser profile.
@@ -109,10 +111,12 @@ class Session:
         pool: ClientPool | None = None,
         private: bool = False,
         agent: AgentRef = RUN_AGENT,
-        stop: StopSwitch | None = None,
+        stop: StopSwitch,
     ) -> None:
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
+        if type(stop) is not StopSwitch:
+            raise TypeError("Session needs the run's StopSwitch (stop=)")
         if type(agent) is not AgentRef:
             raise TypeError("Session agent must be an AgentRef")
         self.agent = agent
@@ -141,7 +145,7 @@ class Session:
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
         self._unheld.set()
-        self.stop_switch = stop if stop is not None else StopSwitch()
+        self.stop_switch = stop  # the run's one switch, shared by every agent (required: no private default)
         self.stop_switch.register(self)  # last: a switch already stopped halts this session at once
 
     # --- claims (F041) -------------------------------------------------------------------------------------
@@ -229,12 +233,20 @@ class Session:
         return self._halted or self.stop_switch.stopped
 
     def halt(self) -> None:
-        """The StopSwitch's call (synchronous, never awaits): latch, release, clear, wake, revoke."""
+        """The StopSwitch's call (synchronous, never awaits): latch and wake first, then revoke the tickets,
+        then release and clear. Each step after the latch runs on its own: one failing never skips the next
+        (F034 security review)."""
         self._halted = True
         self._unheld.set()  # hold waiters wake, see the stop and are refused
-        self.release_target()
-        self.resolver.clear()
+        steps = (self._revoke, self.release_target, self.resolver.clear)
+        for step in steps:
+            try:
+                step()
+            except Exception as err:
+                log.warning("halt: a step raised %s", type(err).__name__)
         self._turn_pid = None
+
+    def _revoke(self) -> None:
         if self._tickets is not None:
             self._tickets.revoke_on_stop()
 
@@ -312,7 +324,7 @@ def build_session(
     ui_language: str | None = None,
     pool: ClientPool | None = None,
     private: bool = False,
-    stop: StopSwitch | None = None,
+    stop: StopSwitch,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""

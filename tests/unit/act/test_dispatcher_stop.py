@@ -144,5 +144,5 @@ async def test_the_confirmed_path_is_ready_when_not_stopped() -> None:
 
 @pytest.mark.asyncio
 async def test_default_is_never_stopped() -> None:
-    d = Dispatcher(Gate([Fixed(Outcome.ALLOW)]), emit=lambda _: None)
+    d = Dispatcher(Gate([Fixed(Outcome.ALLOW)]), emit=lambda _: None, stopped=lambda: False)
     assert d._is_stopped() is False
