@@ -343,3 +343,8 @@ These add to `docs/workflow.md`; they don't replace it.
 - Keep a Changelog 1.1.0: https://keepachangelog.com/en/1.1.0/
 
 Re-check every version at build time, and pin the exact version in the feature's ADR (CLAUDE.md).
+
+
+## Decisions recorded 2026-12-17 (evening)
+- L18: Live survives a task replacement (F185); double-Esc and Stop still end Live.
+- L19: the first demo runs typed in `hc run --live`; voice in the app follows after F102, F153 and F185.
