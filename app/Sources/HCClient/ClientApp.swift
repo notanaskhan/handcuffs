@@ -16,6 +16,9 @@ import HCStop
 /// `StopRelease.handler`, which hands the gesture to `SessionGuard.latched`: release, line, the acknowledger's
 /// wire `stop`, then the AX flags. The heartbeat polls the monitor; a lost tap during Live ends it.
 ///
+/// F036: one `LiveArming` per process feeds the journal, the stop tap and the guard; `LiveHandler` answers
+/// `arm` (after the latch, Accessibility trust and the tap's `armRefusal()`), `disarm` and `act`.
+///
 /// F033, in this order, before the bridge connects: the one latch, ledger (journaled to this client's
 /// held-input file, Live only) and `SessionGuard`; the exit signals; then the release replay of any held
 /// keys an earlier client left. Every session end then goes through the guard: the brain's `onPeerLost`,
@@ -32,9 +35,10 @@ public enum ClientApp {
                 directory: (SocketPath.resolve() as NSString).deletingLastPathComponent)
             let me = getpid()
             let writer = HeldInputContents.Writer(pid: me, startMs: ProcessFacts.startMillis(pid: me) ?? 0)
-            // Live is armed by F036; until then no down can be journaled, so none is posted, and a lost tap
-            // only reports. F036 replaces this one closure (journal and stop tap) with its armed state.
-            let isLive: @Sendable () -> Bool = { false }
+            // F036 (ADR 0030): the one Live state of this process (idle → armed → ended). The journal and the
+            // stop tap read it lock-free; SessionGuard ends it on every stop; LiveHandler answers arm/disarm/act.
+            let arming = LiveArming()
+            let isLive: @Sendable () -> Bool = { arming.isLive }
             let journal = HeldInputJournal(
                 store: store, writer: writer, isLive: isLive,
                 identity: identity)
@@ -44,7 +48,7 @@ public enum ClientApp {
             let sessionGuard = SessionGuard(
                 latch: latch, ledger: ledger, log: log,
                 tell: StopRelease.acknowledger(send: send, log: log),
-                exit: { code in Darwin.exit(code) })
+                exit: { code in Darwin.exit(code) }, arming: arming)
             ExitSignals.install { signal in
                 sessionGuard.leave(ExitSignals.exitCode(signal), reason: .signal)
             }
@@ -85,8 +89,15 @@ public enum ClientApp {
                 endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
                 secureInput: { RealSecureInput.isOn() })
             monitor.start()
+            let trust = RealAXFlagBackend()  // AXIsProcessTrusted(), never prompts (F065's one trust read)
+            let live = LiveHandler(
+                latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
+                trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() }, log: log)
             return SessionHandlers(
-                onMessage: sessionGuard.dispatch { message in service.handle(message) },
+                onMessage: sessionGuard.dispatch { message in
+                    service.handle(message)
+                    live.handle(message)
+                },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
                 tap: { monitor.state() }, capabilities: { monitor.capabilities() })

@@ -558,3 +558,17 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Closed with hardware evidence:** F035, F065, F029, F030. Fixes merged: fix-batch-a, fix-off-stage, fix-ax-trust, fix-f065.
 - **F052:** live `--runs 5` passes after Rev 7 (focus is always restored; Stage Manager arrival is extended to 800 ms); it is in final review.
 - **Still needs the human:** F074 capture (Screen Recording for the host), F093 listen evidence (Dictation assets), F035 revoke mid-run (optional).
+
+## 2026-12-17: F036 Live arming built (branch f036, pending evaluator + security review)
+- **Contract:** docs/sprints/F036.md Rev 2 (+ Rev 2.1 build notes); ADR 0030. The pre-act obligations live in F179.
+- **Brain/CLI:** `hc run --live` asks for `go live` at a terminal (stdin and stderr TTYs, type-ahead flushed) before
+  spawning; otherwise it rehearses with a fixed line (exit 13 retired). `arm_live` is the one `ArmExchange.request`
+  site; `LiveState` drives TapWatch, the gate mode (`Session.begin_turn` only) and the dispatcher. Every end disarms
+  (stop hook → `disarm{stop}`, `quit`, `error`), drained before close. Armed runs print `ready:` lines; zero acts.
+- **Client:** `LiveArming` (atomic, one Live period per process), `LiveHandler` (arm/disarm/act; act while not armed →
+  `refused/not_armed`), `SessionGuard` ends Live on every stop and retries a failed release 50 ms later.
+- **Merge order:** after F138; F052 also edits ClientApp.swift (rebase whichever lands second).
+- **Batch B (manual, FixtureApp):** wrong phrase → Rehearsal line; `go live` → Live header, counter unchanged; Esc Esc
+  → stopped + `disarm{stop}`; Secure Keyboard Entry → refusal text; `echo "go live" | hc run … --live` → needs a
+  terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
+  next start replays held input.
