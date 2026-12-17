@@ -456,3 +456,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **Totals:** exact Decimal amounts per agent and per session.
   - **Unknown is never shown as $0.** That covers local and OpenRouter models, custom hosts, requests that may not have been billed, and image requests that were refused.
   - **Output:** a cost line in the summary and a typed `cost` span.
+
+## 2026-12-17 — F093 closed
+- **F093 on-device speech recognition (HCAudio).** Uses SpeechAnalyzer only, with installed assets only; nothing ever leaves the Mac. The mic permission is read as status only.
+  - **Stop:** the stop latch and stopNow switch the mic off on every path. A HIGH found in security review (an interrupt during start left the mic running) is fixed, and transition-table and random-walk tests now cover it.
+  - **Wire:** partials and finals go over the existing `transcript` message.
+- **Pending, human:** `hc-stt-check listen` once the speech assets are installed. Wiring into the app and hello comes with F102; see the F102 notes.
