@@ -101,3 +101,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F049 · Focus re-checked only before the first and the key down, not before middle modifier downs (matches contract) · Consider re-checking before each down.
 - 2026-12-17 · F180 · Zalgo: stacked combining marks pass both sanitisers and can paint over bar text (cosmetic) · Cap combining marks per base character in AppText.sanitise; clip the line labels.
 - 2026-12-17 · F180 · The import matrix lets all of hc.app import safety/act, but only app/progress.py needs it · Move REDACTING to safety, or add a per-module guardrail.
+- 2026-12-17 · F049 · Insert with an unreadable or over-bound pre-value still writes, then answers unverifiable · Consider refusing before the write.
