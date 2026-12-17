@@ -126,3 +126,9 @@ docs/sprints/F108.md (Rev 1 and Rev 2).
 - F110 adds `agents.persona`, the only other reader of `personality`.
 - F107 resolves `key_keychain` names.
 - Wiring disk profiles into runs needs the confirmation rule above.
+
+## Amendment 2026-12-18 (F053): schema 3
+Schema 3 adds `ask_before_bring_forward` (exact bool, required in a v3 file). `MIGRATIONS[2]` adds `false`
+(Q11: bring-forward is on by default and always disclosed). A v2 file carrying the field is refused (unknown
+field); a newer-than-3 file is refused, never guessed. `hc run` still uses the built-in `agt_cli` profile;
+`--ask-before-bring-forward` can only turn the toggle on.

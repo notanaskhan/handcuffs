@@ -141,3 +141,12 @@ SDK 27.3 headers NSRunningApplication.h, NSApplication.h and AXUIElement.h):
 - https://developer.apple.com/documentation/applicationservices/1462095-axuielementcreatesystemwide
 - https://developer.apple.com/documentation/applicationservices/kaxfocusedapplicationattribute
 - https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout
+
+## Amendment 2026-12-18 (F053, ADR 0037): decision 4 under the human's R1 decision
+Human decision (2026-12-18, recorded in F053's features.json notes): the target is held in front until the turn
+ends. The engine gains a bring step that writes one hold record (`hold: true`) and a separate, bounded restore
+step (hard cap 650 ms; one activation; no settle re-activation). Home is activated at release only if both
+per-app reads and the system-wide read show the target in front, home is the same live instance, Secure Event
+Input is off and no switch away or user takeover was seen during the hold; otherwise everything is left alone
+with a closed reason. Every other outcome of the bring step restores at once, as before. `hc-bring-check` keeps
+the original combined path (`hold: false`).

@@ -893,3 +893,37 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
 - **R4, for F054:** while the target is held in front, the user's own keystrokes land in it. It is disclosed.
   F053 ends the turn on a user key down during the hold. F054/F056 own the full typing hold, and mouse handling
   if the mouse isn't watched.
+## 2026-12-18: F053 bring-forward through the gate built (branch f053; pending evaluator + security review)
+- **Contract:** docs/sprints/F053.md Rev 3 (approved), ADR 0037 (proposed). Base main 3102b01 (F050/F051, v1.4).
+- **Commits:** session.py split 40bb953; brain phase 1 red a8b27ed / green eb82180; protocol v1.5 red 6100985 /
+  green bc3dfd8; brain phase 2 red ebe7817 / green 917c825; client phase 1 red 7f97010 / green fbce6e7; client
+  phase 2 red 392f05e / green aebd507; docs (this entry, ADR amendments).
+- **Brain:** runtime-only verb `bring_forward` (intent `focus_change`, never parseable); `FocusChangeStage`
+  (no verified pid denies, toggle -> confirm_must `focus_change.ask_first`); one ticket kind per decision
+  (`safety/ticket_kinds.py`); profile schema 3 (`ask_before_bring_forward`, Q11 off) and `hc run
+  --ask-before-bring-forward` (stricter only); `hc.session.bring_forward.step` at the turn's first off_stage
+  observation, once per task; F183 card first with the toggle and the post-card re-check
+  (`step_check.focus_verdict`); disclosure before the write; outbox-only bring_forward writes; BringResults apart
+  from act results; `bring_forward` / `bring_back` spans with `focus_change`; FocusCount and `brought forward: N`;
+  hold recorded on ok and `bring_back` from run_turn's finally on every exit (bounded, shielded, also when stopped).
+- **Protocol v1.5 (lockstep minor 5):** `bring_forward.hold`, `bring_back`, `bring_back_done` (closed reasons, no
+  bundle ids).
+- **Client:** bring step with hold + bounded release (650 ms cap; system-wide + per-app agreement; sticky moved-away;
+  home launch date; Secure Event Input); live bf ladder (sleep gap, latch, Live, MAC, arm id, expiry, own replay
+  window, FocusLease, private_mode, own app, secure input); HoldSlot (take-once, Live- and arm-bound); release on
+  stop, disarm, every Live end, peer loss and signal exit; takeover via the stop tap (key and mouse down, own posted
+  events excluded by source pid).
+- **Deviations (for the evaluator):**
+  - The re-observe after a bring-forward is a turn observe (not F050's step observe): the client must record the
+    held target as the step's frontmost for row 11 (Rev 2 R2.2 said "StepCheck observe path").
+  - `focus_verdict` lives in step_check.py (Rev 3 said session_focus.py): a session_focus <-> step_check import
+    cycle otherwise.
+  - The F048 "bound once" mutant anchor moved (the dispatcher now issues both kinds from one `issue(...)` call).
+  - Client: no separate connection epoch (Live + arm tag cover it: peer loss ends Live); no settle watch in the
+    restore step; an unconfirmed home activation reports `left_alone unknown_front`; the service honours the
+    body's `hold` (the brain only sends true); a release never waits for the act's lease.
+  - Mutants H1-H22 / M18-M23 are killed by the named tests; the evaluator runs them in an isolated copy.
+- **Checks:** `make lint` 0; `make test` 0 (pytest 11676 + timing 69; every swift suite passed).
+- **Batch B:** docs/sprints/F053.md Rev 3 § 3.14 (B1-B9, record held_ms) plus: no new TCC prompt from the tap's
+  mouse mask; an act's own `keys` step does not count as a takeover (eventSourceUnixProcessID for postToPid is
+  not documented by Apple; ADR 0037 "Takeover sources").
