@@ -236,6 +236,7 @@ def test_emitted_ids_are_our_own_never_label_or_classifier_text() -> None:
 # --- shape: sync, fast, F046 seam -----------------------------------------------------------------------
 
 
+@pytest.mark.timing
 def test_stage_is_sync_and_sub_millisecond() -> None:
     s = stage()
     assert s.name == "risk" and not inspect.iscoroutinefunction(s.__call__)

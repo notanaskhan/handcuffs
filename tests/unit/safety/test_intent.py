@@ -217,6 +217,7 @@ def test_oversized_and_unlabelled_fields_confirm() -> None:
     assert run("tap e1", e1=TargetInfo(BUTTON, "Open " + "x" * 5000)).needs_confirm
 
 
+@pytest.mark.timing
 def test_huge_fields_stay_fast() -> None:
     import time
 

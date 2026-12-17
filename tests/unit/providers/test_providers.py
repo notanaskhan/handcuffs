@@ -245,6 +245,7 @@ def test_unknown_provider_name_rejected(tmp_path: Path) -> None:
         asyncio.run(collect(Env(tmp_path).run(FakeProvider([Text("a")], name="evil.example"))))
 
 
+@pytest.mark.timing
 def test_scrub_is_linear_on_huge_input() -> None:
     import time
 
@@ -336,6 +337,7 @@ class SlowClose:
             await asyncio.sleep(2.0)
 
 
+@pytest.mark.timing
 def test_a_slow_close_cannot_hold_cancellation(tmp_path: Path) -> None:
     import time
 
@@ -363,6 +365,7 @@ class SlowFinally:
             await asyncio.sleep(2.0)
 
 
+@pytest.mark.timing
 def test_cancel_while_waiting_is_bounded_even_with_a_slow_provider_cleanup(tmp_path: Path) -> None:
     import time
 

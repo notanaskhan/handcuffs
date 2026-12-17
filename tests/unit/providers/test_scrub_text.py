@@ -156,6 +156,7 @@ def test_over_the_cap_is_dropped_whole() -> None:
     assert out == "[log record too large]"
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize(
     "body",
     ["a." * 32_000, ("x" * 31 + ".") * 2_000, "https://" * 8_000, "sk" + " " * 60_000, "key" * 20_000,

@@ -215,6 +215,7 @@ def _best(t: ElementTable, budget: int) -> float:
     return best
 
 
+@pytest.mark.timing
 def test_fit_table_scales_linearly() -> None:
     small = table([labelled(i) for i in range(1, 101)])
     large = table([labelled(i) for i in range(1, 401)])

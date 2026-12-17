@@ -128,6 +128,7 @@ def test_stopped_message_clamps_the_count() -> None:
     assert stopped_message(2**40, 1).body.cancelled == 2**31 - 1
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_wall_clock_guard_for_the_stop_path() -> None:
     """Real time from receipt to the sent reply, with a session, a queue-less turn task and two spans.

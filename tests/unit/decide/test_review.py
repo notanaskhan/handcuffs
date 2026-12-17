@@ -139,6 +139,7 @@ def test_output_budget_fits_no_risk() -> None:
 # --- 3. a decider that ignores cancellation can't hold the check -----------------------------------------
 
 
+@pytest.mark.timing
 def test_a_decider_that_keeps_waiting_after_cancel_is_abandoned() -> None:
     release = asyncio.Event()
     cancels: list[int] = []

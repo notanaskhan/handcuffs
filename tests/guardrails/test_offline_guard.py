@@ -119,3 +119,31 @@ def test_negative_control_without_the_plugin_socket_is_unpatched(pytester: pytes
     """
     _inner(pytester, source, "-p", "no:offline_guard").assert_outcomes(passed=1)
     _inner(pytester, source).assert_outcomes(failed=1)
+
+
+def test_every_xdist_worker_has_the_guard(pytester: pytest.Pytester) -> None:
+    """ADR 0029: `make test` runs on pytest-xdist workers. `--dist each` sends the test to every worker, so
+    each of the two workers must report the guard installed before collection and refusing TCP."""
+    result = _inner(pytester, """
+        import os, socket
+        import pytest
+        import offline_guard
+        def test_guard_in_this_worker():
+            print("guarded worker", os.environ["PYTEST_XDIST_WORKER"])
+            assert offline_guard.active()
+            with pytest.raises(offline_guard.OfflineError):
+                socket.socket().connect(("127.0.0.1", 9))
+    """, "-n", "2", "--dist", "each", "-rP")  # fmt: skip
+    result.assert_outcomes(passed=2)
+    result.stdout.fnmatch_lines_random(["*guarded worker gw0*", "*guarded worker gw1*"])
+
+
+def test_xdist_workers_cover_import_time(pytester: pytest.Pytester) -> None:
+    result = _inner(pytester, """
+        import socket
+        socket.socket().connect(("127.0.0.1", 9))
+        def test_never_runs():
+            pass
+    """, "-n", "2")  # fmt: skip
+    assert result.ret != 0
+    result.stdout.fnmatch_lines([f"*{MESSAGE}*"])

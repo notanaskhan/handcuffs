@@ -36,4 +36,4 @@ This file is a short map. Details live in `docs/`. Read the doc you need before 
 - When stuck twice on the same thing, stop and write what's missing (tool, doc, test, guardrail) in `progress.md` instead of retrying the same approach.
 
 ## Commands
-`./init.sh` (sync pinned deps, lint, test) · `make test` (pytest + swift test, offline) · `make lint` (ruff, mypy, swift build -warnings-as-errors, swift format) · `make bench` (placeholder until the harness lands) · `uv run hc` (CLI)
+`./init.sh` (sync pinned deps, lint, test) · `make test` (pytest on xdist workers + a serial `timing` pass + swift test, offline; ADR 0029) · `make test-serial` (same suite, one process) · `make lint` (ruff, mypy, swift build -warnings-as-errors, swift format) · `make bench` (placeholder until the harness lands) · `uv run hc` (CLI)
