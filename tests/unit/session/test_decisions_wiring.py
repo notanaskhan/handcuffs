@@ -197,9 +197,16 @@ def test_the_disclosure_names_what_decision_checks_send_only_for_a_leaving_host(
     with_decisions = run_text.disclosure("planner: cloud", ("api.anthropic.com",), "api.openai.com")
     assert plain == ("models: planner: cloud. Sent to api.anthropic.com: your task text and the app's "
                      "element text (labels and values; no screenshots).")  # fmt: skip
-    assert with_decisions == plain + (" Decision checks send api.openai.com, for each action: the app, the "
-                                      "target's label and up to 120 characters of typed text (also in "
-                                      "Rehearsal).")  # fmt: skip
+    assert with_decisions == plain + DECISIONS_SENTENCE.format(host="api.openai.com")
+
+
+# Security review LOW 2: every field the risk summary carries is disclosed (label, near, typed text, combo,
+# menu item, scroll direction, launch arg).
+DECISIONS_SENTENCE = (
+    " Decision checks send {host}, for each action: the app, the target's label (and nearby text when the "
+    "control has none), and what the action does: up to 120 characters of typed text, a key combo, a menu "
+    "item, a scroll direction or an app to launch (also in Rehearsal)."
+)
 
 
 def test_text_constants_unchanged_for_stop() -> None:
@@ -242,7 +249,7 @@ def test_a_cloud_decisions_route_is_disclosed(tmp_path: Any, monkeypatch: pytest
     got = _load(tmp_path, monkeypatch, ALL_CLOUD_CUSTOM)
     assert got.decisions is not None and got.decisions.model == "fake-gemini-model"
     assert "Decision checks send generativelanguage.googleapis.com" in got.disclosure
-    assert "up to 120 characters of typed text (also in Rehearsal)" in got.disclosure
+    assert got.disclosure.endswith(DECISIONS_SENTENCE.format(host="generativelanguage.googleapis.com"))
 
 
 def test_no_decisions_job_means_heuristics_only(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -290,3 +297,48 @@ async def test_decision_checks_never_produce_an_act() -> None:
     session = live_with(fake_checks(timer, model.decider), spy, StopSwitch(), out)
     done = await session.submit(action(Verb.TAP, "e1", app=LIVE_NOTES))
     assert done.event == "ready" and done.act is not None and spy.calls == 1
+
+
+# --- security review LOW 1: the shown view can't change under an awaited stage -----------------------------
+
+
+class SwappingDecider:
+    """A decider that, while the gate awaits it, reloads the session's view so e1 reads "Send", then says
+    no_risk. The gate must notice the view changed under the await and deny."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    async def decide(self, question: Any) -> str:
+        from hc.observe.table import ElementTable, Row
+
+        rows = tuple(dataclasses.replace(r, label="Send") if r.ref == "e1" else r for r in TABLE.rows)
+        swapped: ElementTable = dataclasses.replace(TABLE, rows=rows)
+        assert isinstance(swapped.rows[0], Row)
+        self.session.resolver.load(swapped, frozenset({"e1"}))
+        return "no_risk"
+
+
+@pytest.mark.asyncio
+async def test_a_view_swapped_during_the_decision_await_is_denied_without_a_ticket() -> None:
+    from hc.safety.gate import VIEW_CHANGED
+
+    out: list[str] = []
+    spy = issuer()
+    timer = FakeTimer()
+    session = live_with(fake_checks(timer, None), spy, StopSwitch(), out)
+    session.ctx = dataclasses.replace(session.ctx, checks=fake_checks(timer, SwappingDecider(session)))
+    done = await session.submit(action(Verb.TAP, "e1", app=LIVE_NOTES))
+    assert done.event == "denied" and done.act is None and spy.calls == 0
+    assert done.decision is not None and VIEW_CHANGED in done.decision.rule_ids
+    assert done.decision.rule_ids[0] == VIEW_CHANGED
+
+
+@pytest.mark.asyncio
+async def test_an_unchanged_view_across_the_await_is_still_ready() -> None:
+    out: list[str] = []
+    spy = issuer()
+    timer = FakeTimer()
+    session = live_with(fake_checks(timer, FakeDecider(["no_risk"])), spy, StopSwitch(), out)
+    done = await session.submit(action(Verb.TAP, "e1", app=LIVE_NOTES))
+    assert done.event == "ready" and spy.calls == 1

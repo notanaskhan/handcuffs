@@ -296,3 +296,50 @@ def test_a_hanging_check_times_out_to_ask_inside_the_gate_limit() -> None:
 
     d = asyncio.run(go())
     assert d.outcome is Outcome.CONFIRM_MUST and MODEL_ASK in d.rule_ids
+
+
+def test_a_put_whose_target_lookup_fails_is_ask_without_a_call() -> None:
+    """Security review LOW 3: typed text for a target the resolver can't confirm is treated as secure."""
+    provider = answering("no_risk")
+    chk = checks(provider)
+    stage = RiskModelStage()
+    for resolver in (Stub(), Stub(broken=True)):  # unknown ref, and a resolver that raises
+        c = with_checks(ctx(resolver=resolver), chk)
+        assert stage(act(Verb.PUT, "e9", text="hunter2"), c) == StageResult(
+            Outcome.CONFIRM_MUST, (MODEL_ASK,), ("risk:model_ask",)
+        )
+    assert provider.calls == 0
+
+
+def test_view_changed_is_a_known_deny_rule() -> None:
+    from hc.safety.gate import VIEW_CHANGED
+    from unit.safety.rule_ids import DENY_RULES, KNOWN_RULE_IDS
+
+    assert (
+        VIEW_CHANGED == "gate.view_changed" and VIEW_CHANGED in DENY_RULES and VIEW_CHANGED in KNOWN_RULE_IDS
+    )
+
+
+class _Reloading:
+    """An async stage that changes what the resolver says about e1 while it is awaited."""
+
+    name = "reloading"
+
+    def __init__(self, stub: Stub) -> None:
+        self.stub = stub
+
+    async def __call__(self, a: Action, c: GateContext) -> StageResult:
+        await asyncio.sleep(0)
+        self.stub.targets["e1"] = SEND
+        return StageResult(Outcome.ALLOW)
+
+
+@pytest.mark.parametrize("changes", [True, False])
+def test_the_gate_denies_when_the_view_changes_under_an_awaited_stage(changes: bool) -> None:
+    from hc.safety.gate import VIEW_CHANGED
+
+    stub = Stub(e1=BUTTON)
+    stage: Any = _Reloading(stub) if changes else _Counted(False)
+    d = asyncio.run(Gate([stage]).decide(act(Verb.TAP, "e1"), ctx(resolver=stub)))
+    assert (VIEW_CHANGED in d.rule_ids) is changes
+    assert (d.outcome is Outcome.DENY) is changes
