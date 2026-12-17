@@ -11,8 +11,8 @@ extension HCInputTests {
         #expect(rig.ledger.down(.key(45), pid: pidA, agent: "agt_two") == .posted)
         #expect(
             rig.ledger.held == [
-                HeldEntry(input: .modifier(.command), pid: pidA, agent: agent),
-                HeldEntry(input: .key(45), pid: pidA, agent: "agt_two"),
+                HeldEntry(input: .modifier(.command), pid: pidA, agent: agent, startMs: start),
+                HeldEntry(input: .key(45), pid: pidA, agent: "agt_two", startMs: start),
             ])
         #expect(rig.sink.events.map(spell) == ["cmd↓{cmd}@4242", "k45↓{cmd}@4242"])
     }

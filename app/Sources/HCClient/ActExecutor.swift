@@ -9,9 +9,11 @@ import HCStop
 /// - `launch`: trusted location and signature → kernel "already running" → gate → open without activating →
 ///   wait ≤ 1.5 s (latch and Live on every poll; a stop after the open is `unverifiable`).
 /// - `keys`: modifier downs (cmd, shift, opt, ctrl, fn), key down, key up, modifier ups in reverse, all
-///   through `HeldLedger` to the act's pid only. Before every down: latch, Live and the judged focus.
-///   Any failure posts the ups for what is held. A `.sealed` up was already released by `releaseAll`. An up
-///   that fails twice ends Live (`endLive`).
+///   through `HeldLedger` to the act's pid only. Before every down (F064 H3): latch, Live, secure input and
+///   the judged focus. Every down after the first and every up expect the first down's process start, so a
+///   reused pid never gets the rest of the combo (F064 H1). Any failure posts the ups for what is held. A
+///   `.sealed` up was already released by `releaseAll`, a `.gone` one has no process left to release it in.
+///   An up that fails twice ends Live (`endLive`). Reporting order: docs/sprints/F064.md Rev 2 R8.
 /// - `insert at:"selection"`: an empty selection on the focused, editable target, then one
 ///   `kAXSelectedText` write and a read-back. Never keys as a fallback.
 /// Everything else answers `failed/unsupported` without an effect (§ 0: F057–F060 own them).
@@ -152,60 +154,74 @@ public struct ActExecutor: Sendable {
         func beforeDown(index: Int) -> ActReason? {
             if let refusal = checks.held() { return refusal }
             if world.secureInputOn() { return .secureField }  // security review LOW 5
-            let checkFocus = index == 0 || index == sequence.count - 1
-            if checkFocus, let refusal = focusHolds(passed) { return refusal }
+            if let refusal = focusHolds(passed) { return refusal }  // F064 H3: before every down
             if index == 0, KeyLayout.keycode(for: combo, source: world.layout) != .success(code) {
                 return .unsupported  // security review LOW 8: the layout changed since the ladder
             }
             return checks.held()
         }
         var stopReason: ActReason?
-        var postFailed = false
+        var (postFailed, sealedDown, goneDown, keyPosted) = (false, false, false, false)
+        var pinned: Int64?
         for (index, input) in sequence.enumerated() {
             if let reason = beforeDown(index: index) {
                 stopReason = reason
                 break
             }
-            let result = ledger.down(input, pid: pid, agent: passed.agent)
+            let result = ledger.down(input, pid: pid, agent: passed.agent, expecting: pinned)
+            if pinned == nil { pinned = ledger.held.first { $0.input == input && $0.pid == pid }?.startMs }
             step += 1
             betweenEvents(step)
             if result == .posted {
                 held.append(input)
-            } else {
-                if result == .sealed { stopReason = checks.held() ?? .stopped } else { postFailed = true }
-                if result == .failed { held.append(input) }  // security review LOW 3: its up is posted too
-                break
+                keyPosted = index == sequence.count - 1
+                continue
             }
+            switch result {
+            case .sealed: sealedDown = true
+            case .gone: goneDown = true  // nothing recorded: no up for it (K21)
+            default: postFailed = true
+            }
+            if result == .failed { held.append(input) }  // security review LOW 3: its up is posted too
+            break
         }
-        let upsFailed = releaseHeld(held.reversed(), pid: pid, agent: passed.agent, step: &step)
+        let ups = releaseHeld(held.reversed(), pid: pid, agent: passed.agent, expecting: pinned, step: &step)
         let act = Self.micros(since: start, world)
-        if upsFailed {
+        // Rev 2 R8: the first matching rule answers.
+        if ups.failed {
             endLive()
             return Outcome(status: .failed, reason: .axError, actUs: act)
         }
+        if let after = checks.held() { return .refused(after) }
+        if sealedDown { return .refused(.stopped) }
+        if goneDown { return .refused(.unreachable) }
+        if keyPosted, ups.gone { return Outcome(status: .unverifiable, reason: nil, actUs: act) }
         if stopReason == .unsupported { return .failed(.unsupported) }
         if let stopReason { return .refused(stopReason) }
-        if let after = checks.held() { return .refused(after) }
         if postFailed { return Outcome(status: .failed, reason: .axError, actUs: act) }
         return Outcome(status: .verified, reason: nil, actUs: act, verifyUs: 0)
     }
 
-    /// Ups for everything this combo holds, in reverse. `.sealed` means `releaseAll` already posted it.
-    /// A failed up is retried once; true when one still failed.
-    private func releaseHeld(_ inputs: [HeldInput], pid: Int32, agent: String, step: inout Int) -> Bool {
-        var failed = false
+    /// Ups for everything this combo holds, in reverse, to the process instance that got the downs.
+    /// `.sealed` means `releaseAll` already posted it; `.gone` means that process is gone (nothing to
+    /// release). A failed up is retried once; `failed` when one still failed.
+    private func releaseHeld(
+        _ inputs: [HeldInput], pid: Int32, agent: String, expecting: Int64?, step: inout Int
+    ) -> (failed: Bool, gone: Bool) {
+        var (failed, gone) = (false, false)
         for input in inputs {
-            var result = ledger.up(input, pid: pid, agent: agent)
+            var result = ledger.up(input, pid: pid, agent: agent, expecting: expecting)
             step += 1
             betweenEvents(step)
             if result == .failed {
-                result = ledger.up(input, pid: pid, agent: agent)
+                result = ledger.up(input, pid: pid, agent: agent, expecting: expecting)
                 step += 1
                 betweenEvents(step)
             }
             if result == .failed || result == .invalid { failed = true }
+            if result == .gone { gone = true }
         }
-        return failed
+        return (failed, gone)
     }
 
     // MARK: insert

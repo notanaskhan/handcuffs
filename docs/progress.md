@@ -795,3 +795,35 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   - **MC7:** with the bar key over FixtureApp, record what the tree's client reports as frontmost and focused
     (`RealFrontmost.report()`, from the dev timing line), then again after submit. `hc observe` can't run beside
     the app's tree: it exits 7 on the run-dir lock.
+
+## 2026-12-18: F064 built (branch f064, on main 50c6c09; pending evaluator + security review)
+- **Contract:** docs/sprints/F064.md, Rev 2 approved, plus build notes. ADR 0039.
+- **Ledger process identity (H1):**
+  - Every `HeldLedger` entry records its pid's process start (three-way `ProcessFacts.processStart`, a required
+    closure).
+  - An up never goes to a reused or gone pid. An unknown read still posts, and a nil start is never posted.
+  - Stale entries are purged before flags and the stuck rule.
+  - A keys combo pins its first down's start (`expecting:`).
+  - The crash replay reads the start before the identity. A writer or record whose start can't be read is left
+    for a later start (approval LOWs a/b).
+  - The journal caches identity by (pid, start).
+- **Reserved shortcuts (H2):** the F180 task-bar presets are refused by keycode at ladder row 17 (`wrong_app`). A
+  drift test pins them to `Hotkey.presets`.
+- **Focus (H3):** focus is re-checked before every down, and ups are never gated (backlog item struck).
+- **Step tests:**
+  - T1: the target pid only, with a second frontmost pid.
+  - T2: 20 combos in a row, the ledger empty after each, downs and ups paired.
+  - T3: a stop at every step and during an up retry, through `StopRelease.handler`.
+- **Guardrails:** G-K1 (only the real process-start read reaches a ledger, with planted constants), the test-seam
+  scan, and G-K2.
+- **Hand-offs:**
+  - F102 adds the push-to-talk key to `ReservedShortcuts` if it is a global hot key.
+  - Any shortcut recorder must deliver the active spec to the client before it ships.
+- **Proposal P1 (for the planner):** a brain hard-deny of system and reserved combos, so no confirm card is shown
+  for a combo the client will refuse.
+- **Batch B (FixtureApp, Live, from Terminal):**
+  1. `keys cmd+n` → a row is added; `lsappinfo front` is Terminal before and after; no stuck ⌘; no
+     `held-input-*.json` left. Record whether postToPid reaches a background app's menu key equivalent.
+  2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
+  3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
+  4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).

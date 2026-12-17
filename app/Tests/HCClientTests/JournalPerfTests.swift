@@ -27,7 +27,8 @@ import Testing
             let journal = HeldInputJournal(
                 store: store, writer: .init(pid: 1, startMs: 1), isLive: { true },
                 identity: identity)
-            let ledger = HeldLedger(sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: journal)
+            let ledger = HeldLedger(
+                sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: journal)
             cold.append(Self.timed { #expect(ledger.down(.key(0), pid: me, agent: testAgent) == .posted) })
             ledger.releaseAll()
         }
@@ -37,7 +38,8 @@ import Testing
             store: store, writer: .init(pid: 1, startMs: 1), isLive: { true },
             identity: identity)
         for _ in 0..<4 {
-            let ledger = HeldLedger(sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: journal)
+            let ledger = HeldLedger(
+                sink: FakeEventSink(), processStart: FakeProcessStarts.alwaysRunning, journal: journal)
             for key in 0..<60 where !HeldInput.modifierKeycodes.contains(UInt16(key)) {
                 warm.append(Self.timed { ledger.down(.key(UInt16(key)), pid: me, agent: testAgent) })
             }

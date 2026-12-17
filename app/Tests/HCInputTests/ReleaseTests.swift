@@ -197,7 +197,8 @@ extension HCInputTests {
         rig.ledger.down(.modifier(.shift), pid: pidA, agent: agent)
         rig.sink.fail(.init(.modifier(.shift), down: false), times: 2)
         let report = rig.ledger.releaseAll()
-        #expect(report.failed == [HeldEntry(input: .modifier(.shift), pid: pidA, agent: agent)])
+        #expect(
+            report.failed == [HeldEntry(input: .modifier(.shift), pid: pidA, agent: agent, startMs: start)])
         #expect(report.released.map(\.input) == [.modifier(.command)])
         #expect(rig.ledger.held.map(\.input) == [.modifier(.shift)])
         let retry = rig.ledger.releaseAll()

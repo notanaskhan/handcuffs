@@ -161,7 +161,13 @@ public final class HeldInputJournal: LedgerJournal, @unchecked Sendable {
     private let isLive: @Sendable () -> Bool
     private let identity: @Sendable (Int32) -> AppIdentity?
     private let lock = NSLock()
-    private var known: [Int32: AppIdentity] = [:]
+    /// F064: keyed by pid **and** process start, so a reused pid gets its new app's identity.
+    private var known: [Key: AppIdentity] = [:]
+
+    private struct Key: Hashable {
+        var pid: Int32
+        var startMs: Int64?
+    }
 
     public init(
         store: HeldInputStore, writer: HeldInputContents.Writer,
@@ -176,17 +182,18 @@ public final class HeldInputJournal: LedgerJournal, @unchecked Sendable {
     public func write(_ entries: [HeldEntry]) throws {
         if !entries.isEmpty, !isLive() { throw NotLive() }
         let records = entries.map { entry in
-            HeldInputContents.Record(entry: entry, identity: lookup(entry.pid))
+            HeldInputContents.Record(entry: entry, identity: lookup(entry))
         }
         try store.write(
             HeldInputStore.name(writer: writer),
             HeldInputContents(mode: HeldInputContents.live, writer: writer, records: records))
     }
 
-    private func lookup(_ pid: Int32) -> AppIdentity {
-        if let cached = lock.withLock({ known[pid] }) { return cached }
-        let found = identity(pid) ?? AppIdentity(bundle: nil, launchMs: nil)
-        lock.withLock { known[pid] = found }
+    private func lookup(_ entry: HeldEntry) -> AppIdentity {
+        let key = Key(pid: entry.pid, startMs: entry.startMs)
+        if let cached = lock.withLock({ known[key] }) { return cached }
+        let found = identity(entry.pid) ?? AppIdentity(bundle: nil, launchMs: nil)
+        lock.withLock { known[key] = found }
         return found
     }
 }

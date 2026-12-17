@@ -84,8 +84,10 @@ struct KeysGuardrailTests {
         #expect(Self.violations(files) == [])
         let app = try #require(files.first { $0.path == "HCClient/ClientApp.swift" })
         #expect(
-            SwiftSource.squeezed(app.text).components(separatedBy: "processStart:ProcessFacts.processStart(pid:)")
-                .count == 3)
+            SwiftSource.squeezed(app.text).components(
+                separatedBy: "processStart:ProcessFacts.processStart(pid:)"
+            )
+            .count == 3)
     }
 
     @Test func plantedConstantStartsAreCaught() {  // K15
@@ -120,7 +122,8 @@ struct KeysGuardrailTests {
         let files = try SwiftSource.files(under: Self.sources)
         let callers = files.filter { file in
             let code = SwiftSource.squeezed(file.text)
-            return code.replacingOccurrences(of: "funcinsertForTesting(", with: "").contains("insertForTesting(")
+            return code.replacingOccurrences(of: "funcinsertForTesting(", with: "").contains(
+                "insertForTesting(")
         }
         #expect(callers.map(\.path) == [])
     }

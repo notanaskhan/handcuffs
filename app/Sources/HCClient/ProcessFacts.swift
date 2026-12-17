@@ -36,7 +36,9 @@ public enum ProcessFacts {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return errno == ESRCH ? .noProcess : .unknown }
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else {
+            return errno == ESRCH ? .noProcess : .unknown
+        }
         guard size > 0, info.kp_proc.p_pid == pid else { return .noProcess }
         let start = info.kp_proc.p_un.__p_starttime
         return .started(Int64(start.tv_sec) * 1000 + Int64(start.tv_usec) / 1000)

@@ -40,7 +40,8 @@ final class LiveRig: @unchecked Sendable {
         let journal = HeldInputJournal(
             store: store, writer: Self.writer, isLive: { arming.isLive },
             identity: { _ in AppIdentity(bundle: "com.example.Sample", launchMs: 5) })
-        ledger = StopRelease.ledger(sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning, journal: journal)
+        ledger = StopRelease.ledger(
+            sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning, journal: journal)
         let timers = timers
         guardian = SessionGuard(
             latch: latch, ledger: ledger, log: { book.add("log \($0)") },

@@ -9,7 +9,9 @@ import Testing
 extension HCInputTests {
     static let reused: Int64 = FakeProcessStarts.defaultStart + 5_000
 
-    func identityLedger(journal: LedgerJournal = NoJournal()) -> (FakeEventSink, FakeProcessStarts, HeldLedger) {
+    func identityLedger(journal: LedgerJournal = NoJournal()) -> (
+        FakeEventSink, FakeProcessStarts, HeldLedger
+    ) {
         let sink = FakeEventSink()
         let starts = FakeProcessStarts()
         return (sink, starts, HeldLedger(sink: sink, processStart: starts.source, journal: journal))
@@ -157,5 +159,28 @@ extension HCInputTests {
         #expect(ledger.held == [stamped(entries[0], Self.reused)])
         let report = ledger.releaseAll()  // pidA reads defaultStart now, not the stamp: reused since
         #expect(report.skipped.count == 1 && sink.attempts == 0)
+    }
+
+    // MARK: one combo, one process (the executor pins the first down's start)
+
+    @Test func aDownExpectingAnotherStartIsGone() {
+        let (sink, starts, ledger) = identityLedger()
+        ledger.down(.modifier(.command), pid: pidA, agent: agent)
+        starts.set(pidA, .started(Self.reused))
+        #expect(ledger.down(.modifier(.shift), pid: pidA, agent: agent, expecting: start) == .gone)
+        #expect(sink.events.count == 1 && ledger.held.isEmpty)  // the stale cmd was dropped, not released
+    }
+
+    @Test func anUnheldUpExpectingAnotherStartIsNotPosted() {
+        let (sink, starts, ledger) = identityLedger()
+        starts.set(pidA, .started(Self.reused))
+        #expect(ledger.up(.key(0), pid: pidA, agent: agent, expecting: start) == .gone)
+        starts.set(pidA, .noProcess)
+        #expect(ledger.up(.key(0), pid: pidA, agent: agent, expecting: start) == .gone)
+        #expect(sink.attempts == 0)
+        starts.set(pidA, .unknown)
+        #expect(ledger.up(.key(0), pid: pidA, agent: agent, expecting: start) == .posted)
+        starts.set(pidA, .started(start))
+        #expect(ledger.up(.key(0), pid: pidA, agent: agent, expecting: start) == .posted)
     }
 }

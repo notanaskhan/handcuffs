@@ -70,11 +70,11 @@ import Testing
             #expect(!ReservedShortcuts.isReserved(combo, keycode: code), "\(text)")
         }
         for (index, text) in Self.twenty.enumerated() {
-            let before = rig.sink.events.filter{ $0.down }.count
+            let before = rig.sink.events.filter { $0.down }.count
             let id = "act_rig" + String(format: "%06d", 100 + index)
             let outcome = rig.answer(try rig.act(.keys(combo: text), id: id))
             #expect(outcome.status == .verified, "\(text): \(String(describing: outcome.reason))")
-            #expect(rig.sink.events.filter{ $0.down }.count > before, "\(text)")
+            #expect(rig.sink.events.filter { $0.down }.count > before, "\(text)")
             #expect(rig.ledger.held.isEmpty, "\(text)")
             rig.fake.lock.withLock { rig.fake.now += 1_000_000 }
         }
@@ -104,7 +104,7 @@ import Testing
         }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
         #expect(outcome.status == .refused && outcome.reason == .stopped)
-        let downs = rig.sink.events.filter{ $0.down }.map(\.input)
+        let downs = rig.sink.events.filter { $0.down }.map(\.input)
         #expect(downs == Array(Self.cmdShiftN.prefix(min(step, 3))))
         #expect(Self.paired(rig.sink.events) && rig.sink.events.allSatisfy { $0.pid == ActRig.pid })
         #expect(rig.ledger.held.isEmpty && rig.endedLive == 0 && log.get.isEmpty && acks.get == 1)
@@ -137,7 +137,7 @@ import Testing
         let (log, acks) = (Box<[String]>([]), Box(0))
         stopHandler(rig, log: log, acks: acks)(.manual)
         #expect(log.get.isEmpty && acks.get == 1 && rig.ledger.held.isEmpty)
-        #expect(rig.sink.events.allSatisfy{ $0.down })
+        #expect(rig.sink.events.allSatisfy { $0.down })
         let other = ActRig()
         other.ledger.down(.modifier(.command), pid: ActRig.pid, agent: "agt_session")
         other.ledger.down(.modifier(.shift), pid: ActRig.pid, agent: "agt_session")
@@ -156,7 +156,7 @@ import Testing
         }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
         #expect(outcome.status == .refused && outcome.reason == .focusChanged)
-        #expect(rig.sink.events.filter{ $0.down }.map(\.input) == [.modifier(.command)])
+        #expect(rig.sink.events.filter { $0.down }.map(\.input) == [.modifier(.command)])
         #expect(Self.paired(rig.sink.events) && rig.ledger.held.isEmpty)
     }
 
@@ -219,7 +219,8 @@ import Testing
         rig.between = { step in if step == 1 { starts.set(ActRig.pid, .started(Self.reused)) } }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
         #expect(outcome.status == .refused && outcome.reason == .unreachable)
-        #expect(rig.sink.events.map(\.input) == [.modifier(.command)])  // no shift down, no up to the new process
+        // No shift down, and no up to the new process.
+        #expect(rig.sink.events.map(\.input) == [.modifier(.command)])
         #expect(rig.ledger.held.isEmpty && rig.endedLive == 0)
     }
 
@@ -229,7 +230,7 @@ import Testing
         rig.between = { step in if step == 3 { starts.set(ActRig.pid, .noProcess) } }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
         #expect(outcome.status == .unverifiable && outcome.actUs != nil)
-        #expect(rig.sink.events.allSatisfy{ $0.down } && rig.sink.events.count == 3)
+        #expect(rig.sink.events.allSatisfy { $0.down } && rig.sink.events.count == 3)
         #expect(rig.ledger.held.isEmpty && rig.endedLive == 0)
     }
 

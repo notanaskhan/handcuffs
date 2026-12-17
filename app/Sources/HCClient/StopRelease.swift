@@ -30,7 +30,8 @@ public enum StopRelease {
         // F049 security review LOW 6: with `isLive`, a down after Live ended is refused too (a disarm that lands
         // between the act path's last check and the post).
         HeldLedger(
-            sink: sink, processStart: processStart, clock: clock, isStopped: { latch.isStopped || isLive.map { !$0() } == true },
+            sink: sink, processStart: processStart, clock: clock,
+            isStopped: { latch.isStopped || isLive.map { !$0() } == true },
             journal: journal)
     }
 

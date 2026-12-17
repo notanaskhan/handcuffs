@@ -79,7 +79,8 @@ final class GuardRig: @unchecked Sendable {
         let journal = HeldInputJournal(
             store: store, writer: Self.writer, isLive: { true },
             identity: { _ in AppIdentity(bundle: "com.example.Sample", launchMs: 5) })
-        ledger = StopRelease.ledger(sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning, journal: journal)
+        ledger = StopRelease.ledger(
+            sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning, journal: journal)
         let exited = exited
         guardian = SessionGuard(
             latch: latch, ledger: ledger, log: { book.add("log \($0)") },

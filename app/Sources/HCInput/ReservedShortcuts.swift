@@ -20,9 +20,13 @@ public enum ReservedShortcuts {
     }
 
     /// kVK_Space 49, kVK_ANSI_T 17.
-    public static let entries: [Entry] = []
+    public static let entries: [Entry] = [
+        Entry(keycode: 49, modifiers: [.control, .option]),  // ⌃⌥Space (the default)
+        Entry(keycode: 49, modifiers: [.control, .option, .command]),  // ⌃⌥⌘Space
+        Entry(keycode: 17, modifiers: [.control, .option, .command]),  // ⌃⌥⌘T
+    ]
 
     public static func isReserved(_ combo: KeyCombo, keycode: UInt16) -> Bool {
-        false
+        entries.contains { $0.keycode == keycode && $0.modifiers.isSubset(of: combo.modifiers) }
     }
 }

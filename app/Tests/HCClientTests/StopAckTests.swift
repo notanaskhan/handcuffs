@@ -32,7 +32,8 @@ import Testing
             let (order, sent, done) = (order, sent, done)
             let latch = StopLatch()
             let sink = FakeEventSink(onPost: { event in order.add(event.down ? "down" : "up") })
-            ledger = StopRelease.ledger(sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning)
+            ledger = StopRelease.ledger(
+                sink: sink, latch: latch, processStart: FakeProcessStarts.alwaysRunning)
             let acknowledge = StopRelease.acknowledger(
                 send: { message in
                     sent.add(message)

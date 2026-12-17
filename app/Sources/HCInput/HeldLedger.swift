@@ -26,9 +26,15 @@ import Foundation
 ///   spare up at the next start).
 /// - `restoring(_:)` builds an already-sealed ledger over entries read back from a journal: it can only
 ///   release them, never press anything.
+/// - Process identity (F064, ADR 0039): every entry records its pid's process start (`processStart`, read
+///   once per pid per call). An up goes only to that process instance: entries of a process that is gone
+///   (another start, or no process) are dropped without an up (`.gone`, `ReleaseReport.skipped`) and never
+///   count for flags or the stuck rule. A start that can't be read (`.unknown`) still gets its up; a down
+///   needs a known start.
 /// - Thread-safe with one `NSLock`, held across the whole of `down`, `up` and `releaseAll`, including
-///   the sink posts, the journal writes and the `isStopped` and `clock` calls. NSLock is not recursive: a
-///   sink, journal, `isStopped` or `clock` must never call back into this ledger, or it deadlocks.
+///   the sink posts, the journal writes and the `isStopped`, `processStart` and `clock` calls. NSLock is not recursive: a
+///   sink, journal, `isStopped`, `processStart` or `clock` must never call back into this ledger, or it
+///   deadlocks.
 public final class HeldLedger: @unchecked Sendable {
     /// The most entries the ledger holds.
     public static let capacity = 64
@@ -63,8 +69,11 @@ public final class HeldLedger: @unchecked Sendable {
 
     /// A sealed ledger holding `entries` (in down order), posting nothing. Invalid entries (bad input, a
     /// button without a point), repeats and anything past `capacity` are dropped. It can only release.
+    /// F064: each entry takes its pid's start from `stamps` (read by the caller before it matched the app);
+    /// an entry whose pid has no stamp is dropped. `releaseAll` compares the stamp with a fresh read.
     public static func restoring(
-        _ entries: [HeldEntry], stamps: [Int32: Int64], processStart: @escaping @Sendable (Int32) -> ProcessStart,
+        _ entries: [HeldEntry], stamps: [Int32: Int64],
+        processStart: @escaping @Sendable (Int32) -> ProcessStart,
         sink: EventSink, journal: LedgerJournal = NoJournal(),
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) -> HeldLedger {
@@ -75,7 +84,9 @@ public final class HeldLedger: @unchecked Sendable {
                 guard entry.input.isValid, !isButton(entry.input) || entry.location != nil,
                     ledger.index(of: Slot(input: entry.input, pid: entry.pid)) == nil
                 else { continue }
+                guard let stamp = stamps[entry.pid] else { continue }
                 var kept = entry
+                kept.startMs = stamp
                 if !isButton(entry.input) { kept.location = nil }
                 ledger.entries.append(kept)
             }
@@ -93,13 +104,21 @@ public final class HeldLedger: @unchecked Sendable {
     public var held: [HeldEntry] { lock.withLock { entries } }
 
     /// Records, then posts, a down. A repeat down keeps one entry (a button's point is updated).
+    /// F064: the pid's process start is read once; stale entries for the pid (another process) are dropped
+    /// without an up first. Without a known start, or with a start other than `expecting` (the start of an
+    /// earlier down of the same combo), the down is `.gone` and nothing is recorded or posted.
     @discardableResult
-    public func down(_ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil)
-        -> PostResult
-    {
+    public func down(
+        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil, expecting: Int64? = nil
+    ) -> PostResult {
         guard input.isValid, !Self.isButton(input) || location != nil else { return .invalid }
         return lock.withLock {
             guard !sealed, !isStopped() else { return .sealed }
+            let now = processStart(pid)
+            if !purge(pid, now).isEmpty { _ = persist() }
+            guard case .started(let startMs) = now, expecting.map({ $0 == startMs }) ?? true else {
+                return .gone
+            }
             let slot = Slot(input: input, pid: pid)
             let existing = index(of: slot)
             if existing == nil, entries.count >= Self.capacity { return .full }
@@ -116,7 +135,8 @@ public final class HeldLedger: @unchecked Sendable {
                     }
                 }
             } else {
-                entries.append(HeldEntry(input: input, pid: pid, agent: agent, location: point))
+                entries.append(
+                    HeldEntry(input: input, pid: pid, agent: agent, location: point, startMs: startMs))
                 do {
                     try journal.write(entries)
                 } catch {
@@ -134,14 +154,29 @@ public final class HeldLedger: @unchecked Sendable {
 
     /// Posts an up and, if it posted, removes the entry. Before the seal, an up for an input that is
     /// not held is still posted. After the seal (or the stop latch), only held entries are released.
+    /// F064 (ADR 0039): a held entry whose process is gone (another start, or no process) or that has no
+    /// recorded start is removed without posting: `.gone`. A start that can't be read still posts. An up for
+    /// an input that isn't held is `.gone` when the pid's start isn't `expecting`.
     @discardableResult
-    public func up(_ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil)
-        -> PostResult
-    {
+    public func up(
+        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil, expecting: Int64? = nil
+    ) -> PostResult {
         guard input.isValid else { return .invalid }
         return lock.withLock {
-            let held = index(of: Slot(input: input, pid: pid))
+            let slot = Slot(input: input, pid: pid)
+            let now = processStart(pid)
+            let wasHeld = index(of: slot) != nil
+            if !purge(pid, now).isEmpty { _ = persist() }
+            let held = index(of: slot)
+            if wasHeld, held == nil { return .gone }
+            if let index = held, entries[index].startMs == nil {  // never posted on trust (R1)
+                entries.remove(at: index)
+                mark(slot, stuck: false)
+                _ = persist()
+                return .gone
+            }
             if sealed || isStopped(), held == nil { return .sealed }
+            if held == nil, let expecting, now != .started(expecting), now != .unknown { return .gone }
             let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
             if Self.isButton(input), point == nil { return .invalid }
             guard releaseLocked(input: input, pid: pid, location: point) else { return .failed }
@@ -156,6 +191,14 @@ public final class HeldLedger: @unchecked Sendable {
         lock.withLock {
             sealed = true
             let start = clock()
+            var skipped: [HeldEntry] = []
+            var pids: [Int32] = []
+            for entry in entries where !pids.contains(entry.pid) { pids.append(entry.pid) }
+            for pid in pids { skipped += purge(pid, processStart(pid)) }
+            let unstamped = entries.filter { $0.startMs == nil }
+            entries.removeAll { $0.startMs == nil }
+            for entry in unstamped { mark(Slot(input: entry.input, pid: entry.pid), stuck: false) }
+            skipped += unstamped
             var released: [HeldEntry] = []
             var retry: [HeldEntry] = []
             for entry in entries.reversed() {
@@ -165,13 +208,30 @@ public final class HeldLedger: @unchecked Sendable {
             for entry in retry {
                 if releaseLocked(entry) { released.append(entry) } else { failed.append(entry) }
             }
-            let journalFailed = released.isEmpty ? false : !persist()
+            let journalFailed = released.isEmpty && skipped.isEmpty ? false : !persist()
             return ReleaseReport(
-                released: released, failed: failed, elapsed: clock() - start, journalFailed: journalFailed)
+                released: released, failed: failed, elapsed: clock() - start, journalFailed: journalFailed,
+                skipped: skipped)
         }
     }
 
     // MARK: - Under the lock
+
+    /// F064: removes, without an up, every entry for `pid` that belongs to another process instance (a
+    /// different start, or no process now), clearing its stuck mark. A start that can't be read removes nothing.
+    private func purge(_ pid: Int32, _ now: ProcessStart) -> [HeldEntry] {
+        let stale: (HeldEntry) -> Bool
+        switch now {
+        case .started(let ms): stale = { $0.pid == pid && $0.startMs != ms }
+        case .noProcess: stale = { $0.pid == pid }
+        case .unknown: return []
+        }
+        let removed = entries.filter(stale)
+        guard !removed.isEmpty else { return [] }
+        entries.removeAll(where: stale)
+        for entry in removed { mark(Slot(input: entry.input, pid: entry.pid), stuck: false) }
+        return removed
+    }
 
     /// Rewrites the journal with what is held now. False when the write failed.
     private func persist() -> Bool {
