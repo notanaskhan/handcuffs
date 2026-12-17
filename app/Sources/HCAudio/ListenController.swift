@@ -19,8 +19,11 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case idle, starting, listening, finishing
     }
 
-    enum Abort {
+    /// Why a utterance that is still `starting` must not start (begin() acts on it after its next await).
+    enum Abort: Equatable {
         case cancelled, stopped
+        case audioFailed(Int)
+        case speechFailed(Int)
     }
 
     /// What to do after the lock is released (decided under it).
@@ -31,8 +34,16 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case final(HCMessage)
     }
 
+    /// What `abortOrClose` found under the lock.
+    enum Found {
+        case none, marked
+        case close(Int)
+    }
+
     enum Due {
         case none
+        /// The latch is set (or the state was inconsistent) with no utterance to close: stop the mic anyway.
+        case orphan
         case stop(Int)
         case timeout(Int)
         case maxDuration(any SpeechSession, Int)
@@ -167,7 +178,10 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             return abandon(utterance, refusal)
         }
         let running: Bool = lock.withLock {
-            guard utterance.abort == nil, !isStopped() else { return false }
+            // Security review HIGH: only the utterance this begin owns, still starting, may go live.
+            guard current === utterance, phase == .starting, utterance.abort == nil, !isStopped() else {
+                return false
+            }
             phase = .listening
             let now = clock.now
             utterance.audioStarted = now
@@ -176,7 +190,15 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         }
         guard running else {
             audio.stop()
-            return await abortIfNeeded(utterance, session: session) ?? .cancelled
+            if let aborted = await abortIfNeeded(utterance, session: session) { return aborted }
+            await session.cancel()
+            lock.withLock {
+                if current === utterance {
+                    current = nil
+                    phase = .idle
+                }
+            }
+            return .cancelled
         }
         consume(session.results, gen)
         onStatus(.listening)
@@ -199,20 +221,27 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     public func cancel() { terminate(.cancelled, gen: nil) }
 
     /// The stop path (StopController's onStop calls this when wired): same as seeing the latch.
-    public func stopNow() { terminate(.stopped, gen: nil) }
+    public func stopNow() {
+        if !abortOrClose(.stopped) { audio.stop() }
+    }
 
     /// Checks the latch and the deadlines against the clock.
     public func tick() {
+        let latched = isStopped()
         let due: Due = lock.withLock {
-            guard let utterance = current else { return .none }
+            if phase != .idle && phase != .starting && current == nil {
+                phase = .idle  // defence in depth: never "live" without an utterance
+                return .orphan
+            }
+            guard let utterance = current else { return latched ? .orphan : .none }
             let now = clock.now
             switch phase {
-            case .idle: return .none
+            case .idle: return latched ? .orphan : .none
             case .starting:
-                if isStopped() { utterance.abort = .stopped }
+                if latched { utterance.abort = .stopped }
                 return .none
             case .listening:
-                if isStopped() { return .stop(utterance.generation) }
+                if latched { return .stop(utterance.generation) }
                 if let started = utterance.audioStarted, started.duration(to: now) >= config.backstop,
                     let action = beginFinishingLocked()
                 {
@@ -220,7 +249,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
                 }
                 return .none
             case .finishing:
-                if isStopped() { return .stop(utterance.generation) }
+                if latched { return .stop(utterance.generation) }
                 if let ended = utterance.ended, ended.duration(to: now) >= config.finalizeTimeout {
                     return .timeout(utterance.generation)
                 }
@@ -229,6 +258,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         }
         switch due {
         case .none: break
+        case .orphan: audio.stop()
         case .stop(let gen): terminate(.stopped, gen: gen)
         case .maxDuration(let session, let gen): finishStarted(session, gen, status: .maxDuration)
         case .timeout(let gen): close(gen, status: .timedOut, outcome: .timedOut)

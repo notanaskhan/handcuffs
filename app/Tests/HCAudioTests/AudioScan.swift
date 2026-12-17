@@ -47,6 +47,8 @@ enum AudioScan {
     /// HCAudio never logs or writes; the tool may only print to its terminal.
     static let writing = [
         "fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager", "FileHandle", "fopen",
+        "debugPrint(", "dump(", "write(toFile:", "contentsOf:", "UserDefaults", "NSPasteboard", "open(",
+        "fwrite",
     ]
 
     static func isAudioCode(_ path: String) -> Bool {

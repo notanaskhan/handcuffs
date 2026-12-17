@@ -35,10 +35,24 @@ extension ListenController {
         }
         guard let abort else { return nil }
         if let session { await session.cancel() }
-        let status: ListenStatus = abort == .stopped ? .stopped : .cancelled
+        let (status, outcome) = Self.closing(abort)
         onStatus(status)
-        onSpan(span(utterance, abort == .stopped ? .stopped : .cancelled))
+        onSpan(span(utterance, outcome))
         return status
+    }
+
+    static func closing(_ abort: Abort) -> (ListenStatus, ListenOutcome) {
+        switch abort {
+        case .cancelled: (.cancelled, .cancelled)
+        case .stopped: (.stopped, .stopped)
+        case .audioFailed(let code): (.audioFailed(code: code), .audioFailed)
+        case .speechFailed(let code): (.speechFailed(code: code), .speechFailed)
+        }
+    }
+
+    /// Under the lock, for an utterance still `starting`: record why it must not start (a stop wins).
+    func markAbortLocked(_ utterance: Utterance, _ abort: Abort) {
+        if utterance.abort != .stopped { utterance.abort = abort }
     }
 
     // MARK: - Finishing and closing
@@ -66,21 +80,34 @@ extension ListenController {
     }
 
     func terminate(_ abort: Abort, gen: Int?) {
-        let closeGen: Int? = lock.withLock {
-            guard let utterance = current, gen == nil || gen == utterance.generation else { return nil }
+        _ = abortOrClose(abort, gen: gen)
+    }
+
+    /// Starting → mark the abort; listening/finishing → close. Returns false when there was no utterance
+    /// (or the state was inconsistent and has been reset), so the caller may stop the mic itself.
+    @discardableResult
+    func abortOrClose(_ abort: Abort, gen: Int? = nil) -> Bool {
+        let found: Found = lock.withLock {
+            guard let utterance = current else {
+                if phase != .idle && phase != .starting { phase = .idle }
+                return .none
+            }
+            guard gen == nil || gen == utterance.generation else { return .marked }
             switch phase {
-            case .idle: return nil
+            case .idle: return .none
             case .starting:
-                utterance.abort = utterance.abort == .stopped ? .stopped : abort
-                return nil
-            case .listening, .finishing: return utterance.generation
+                markAbortLocked(utterance, abort)
+                return .marked
+            case .listening, .finishing: return .close(utterance.generation)
             }
         }
-        guard let closeGen else { return }
-        if abort == .stopped {
-            close(closeGen, status: .stopped, outcome: .stopped)
-        } else {
-            close(closeGen, status: .cancelled, outcome: .cancelled)
+        switch found {
+        case .none: return false
+        case .marked: return true
+        case .close(let closeGen):
+            let (status, outcome) = Self.closing(abort)
+            close(closeGen, status: status, outcome: outcome)
+            return true
         }
     }
 
@@ -88,6 +115,11 @@ extension ListenController {
     func close(_ gen: Int, status: ListenStatus, outcome: ListenOutcome) {
         let closing: Utterance? = lock.withLock {
             guard phase != .idle, let utterance = current, utterance.generation == gen else { return nil }
+            // Security review HIGH: while starting, begin() owns the utterance; mark it, never go idle here.
+            if phase == .starting {
+                markAbortLocked(utterance, Self.abort(for: status))
+                return nil
+            }
             current = nil
             phase = .idle
             return utterance
@@ -97,6 +129,15 @@ extension ListenController {
         if let session = closing.session { Task { await session.cancel() } }
         onStatus(status)
         onSpan(span(closing, outcome))
+    }
+
+    static func abort(for status: ListenStatus) -> Abort {
+        switch status {
+        case .stopped: .stopped
+        case .audioFailed(let code): .audioFailed(code)
+        case .speechFailed(let code): .speechFailed(code)
+        default: .cancelled
+        }
     }
 
     func failed(_ gen: Int, code: Int) {
@@ -215,11 +256,13 @@ extension ListenController {
                 confidencePct: utterance.assembler.confidencePct, audioEndUs: utterance.assembler.audioEndUs))
     }
 
+    /// A partial: sent only if its utterance is still current and listening, checked and sent under the
+    /// lock, so a cancel or close can't land in between (security review LOW).
     func deliver(_ message: HCMessage, _ gen: Int) {
         if isStopped() { return terminate(.stopped, gen: gen) }
-        let sent = send(message)
         lock.withLock {
-            guard let utterance = current, utterance.generation == gen else { return }
+            guard phase == .listening, let utterance = current, utterance.generation == gen else { return }
+            let sent = send(message)
             if sent {
                 utterance.partialsSent += 1
                 if utterance.firstPartialUs == nil {
