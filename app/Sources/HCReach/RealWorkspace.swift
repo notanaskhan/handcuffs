@@ -64,10 +64,24 @@ public struct RealWorkspace: WorkspaceBackend {
                 let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
             else { continue }
             let onScreen = (entry[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false
+            let alpha = (entry[kCGWindowAlpha as String] as? NSNumber)?.doubleValue
             facts.append(
-                WindowFacts(ownerPID: owner, onScreen: onScreen, layer: layer, bounds: Self.rect(bounds)))
+                WindowFacts(
+                    ownerPID: owner, onScreen: onScreen, layer: layer, bounds: Self.rect(bounds),
+                    alpha: alpha.flatMap { $0.isFinite ? $0 : nil }))
         }
         return facts
+    }
+
+    /// F179 (d): active display frames (CGGetActiveDisplayList + CGDisplayBounds, macOS 10.0+, not
+    /// deprecated, no permission; https://developer.apple.com/documentation/coregraphics/cggetactivedisplaylist(_:_:_:)).
+    /// Same global top-left space as kCGWindowBounds. Any error or no display: nil (no stage evidence).
+    public func displays() -> [Rect]? {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0, count <= 64 else { return nil }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success, count > 0 else { return nil }
+        return ids.prefix(Int(count)).map { Self.rect(CGDisplayBounds($0)) }
     }
 
     public func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {

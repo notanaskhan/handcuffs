@@ -78,7 +78,7 @@ extension HCClientTests {
                 FakeWindow(
                     facts: WindowFacts(
                         ownerPID: editorPID + 1, onScreen: true, layer: 0,
-                        bounds: Rect(x: 100, y: 100, w: 800, h: 600)))
+                        bounds: Rect(x: 100, y: 100, w: 800, h: 600), alpha: 1.0))
             ]
         ]
         rig.fake.windows = [rig.first]

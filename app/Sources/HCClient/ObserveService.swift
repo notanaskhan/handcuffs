@@ -43,7 +43,9 @@ public enum ObserveResult: Sendable, Equatable {
 /// the walk, before every backend call (the budget's points). A stopped observe sends nothing and only calls
 /// `stopped` (a fixed line in the real client).
 ///
-/// Deferred: re-running Reach before acting (launchDate + bundle id) is F049.
+/// F179: a reachable observation carries the target app's own language (`language`, `AppLanguage`), and the
+/// verified pid with its launch date is kept (`verified`) for the pre-act check (`preAct`, on this queue),
+/// which re-runs `Reach.check` fresh for every act and records one `pre_act_reach` span.
 public final class ObserveService: @unchecked Sendable {
     public static let queueLabel = "handcuffs.observe"
     /// Set on the observe queue, so tests (and assertions) can tell they run there.
@@ -69,6 +71,14 @@ public final class ObserveService: @unchecked Sendable {
     private let probe: ElectronProbe?
     /// F052: the bring-forward handler's copy of `privacy`, updated whenever the latch changes.
     private let privacyMirror: PrivacyMirror?
+    /// F179 (b): the app's own language for a verified process; nil (the default) reports null.
+    private let language: (@Sendable (RunningApp) -> String?)?
+    private let appFacts: (Int32) -> RunningApp?
+    /// F179 (d): one span per pre-act check (code, µs), and the clock that times it.
+    private let preActSpan: @Sendable (String, Int64) -> Void
+    private let nowNs: @Sendable () -> UInt64
+    /// The process the last reachable observation verified. Touched only on `queue`.
+    public private(set) var verified: VerifiedApp?
 
     public convenience init<
         Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
@@ -77,12 +87,15 @@ public final class ObserveService: @unchecked Sendable {
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
         isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
-        probe: ElectronProbe? = nil, privacyMirror: PrivacyMirror? = nil
+        probe: ElectronProbe? = nil, privacyMirror: PrivacyMirror? = nil,
+        language: (@Sendable (RunningApp) -> String?)? = nil,
+        preActSpan: @escaping @Sendable (String, Int64) -> Void = { _, _ in }
     ) {
         self.init(
             workspace: workspace, counter: counter, backend: backend, clock: clock, send: send,
             terminate: terminate, privateMode: privateMode, refused: refused, isStopped: isStopped,
-            stopped: stopped, probe: probe, privacyMirror: privacyMirror, reachOverride: nil)
+            stopped: stopped, probe: probe, privacyMirror: privacyMirror, language: language,
+            preActSpan: preActSpan, reachOverride: nil)
     }
 
     /// `reachOverride` is for tests only (internal): it stands in for `Reach.check`.
@@ -94,6 +107,9 @@ public final class ObserveService: @unchecked Sendable {
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
         isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
         probe: ElectronProbe? = nil, privacyMirror: PrivacyMirror? = nil,
+        language: (@Sendable (RunningApp) -> String?)? = nil,
+        preActSpan: @escaping @Sendable (String, Int64) -> Void = { _, _ in },
+        nowNs: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
         reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
     ) {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
@@ -112,6 +128,10 @@ public final class ObserveService: @unchecked Sendable {
             Walker.walk(pid: pid, backend: backend, limits: limits, clock: clock, isCancelled: isStopped)
         }
         appName = { pid in workspace.runningApp(pid: pid)?.name }
+        appFacts = { pid in workspace.runningApp(pid: pid) }
+        self.language = language
+        self.preActSpan = preActSpan
+        self.nowNs = nowNs
         self.send = send
         self.terminate = terminate
         self.privacy = privateMode
@@ -169,6 +189,7 @@ public final class ObserveService: @unchecked Sendable {
         let name = checked.pid.flatMap(appName).map { Self.capped($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let app = AppRef(bundleId: bundleID, pid: nil, name: name ?? Self.capped(bundleID))
         guard ObservationGate.shouldWalk(checked.code), let pid = checked.pid else {
+            verified = nil
             return .observed(
                 ObservationGate.assemble(
                     gen: gen, app: app, reach: checked, window: nil, capability: .axPartial, elements: [],
@@ -186,12 +207,28 @@ public final class ObserveService: @unchecked Sendable {
                 title: $0.label.map { Self.capped($0) },
                 frame: Rect(x: $0.frame.x, y: $0.frame.y, w: $0.frame.w, h: $0.frame.h))
         }
-        return .observed(
-            ObservationGate.assemble(
-                gen: gen, app: app, reach: checked.reconciled(walkedRootWindows: roots.count), window: window,
-                capability: capability(walked, pid: pid, agent: agent),
-                elements: ObservationRows.elements(from: walked.rows),
-                truncated: walked.truncated, walkUs: Int64(walked.walkMicros)))
+        var body = ObservationGate.assemble(
+            gen: gen, app: app, reach: checked.reconciled(walkedRootWindows: roots.count), window: window,
+            capability: capability(walked, pid: pid, agent: agent),
+            elements: ObservationRows.elements(from: walked.rows),
+            truncated: walked.truncated, walkUs: Int64(walked.walkMicros))
+        if body.reach == .ok {
+            verified = VerifiedApp(pid: pid, bundleID: checked.bundleID, launchDate: checked.launchDate)
+            body.appLanguage = appFacts(pid).flatMap { running in language?(running) }
+        } else {
+            verified = nil
+        }
+        return .observed(body)
+    }
+
+    /// F179 (d): the reach check right before one act, on this queue, fresh every time; one span each.
+    public func preAct(_ app: AppTarget) -> PreActReach.Outcome {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let start = nowNs()
+        let outcome = PreActReach.decide(app: app, verified: verified, check: reach)
+        let micros = Int64(clamping: (nowNs() &- start) / 1_000)
+        preActSpan(outcome.code, micros)
+        return outcome
     }
 
     /// The probe's class for an Electron app, else the native one.

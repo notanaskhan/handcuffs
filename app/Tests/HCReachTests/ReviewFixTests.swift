@@ -107,7 +107,8 @@ extension HCReachTests {
         #expect(try code(workspace([window(onScreen: true, w: 1, h: 1)]), ax: 1) == .offSpace)
         #expect(try code(workspace([window(onScreen: true, w: 1, h: 600)]), ax: 1) == .offSpace)
         #expect(try code(workspace([window(onScreen: true, w: 800, h: 0)]), ax: 1) == .offSpace)
-        #expect(try code(workspace([window(onScreen: true, w: 2, h: 2)]), ax: 1) == .ok)
+        // Mid-screen (F179 (d): a 2×2 window in the 240 pt edge band is strip-shaped).
+        #expect(try code(workspace([window(onScreen: true, x: 600, w: 2, h: 2)]), ax: 1) == .ok)
         let mixed = [window(onScreen: true, w: 1, h: 1), window(onScreen: false, x: 900)]
         #expect(try code(workspace(mixed), ax: 1) == .offSpace)
     }

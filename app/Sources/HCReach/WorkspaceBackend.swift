@@ -39,12 +39,15 @@ public struct WindowFacts: Sendable, Equatable {
     /// Window-server layer; 0 is the normal application window layer.
     public var layer: Int
     public var bounds: Rect
+    /// `kCGWindowAlpha` (0...1), nil when absent or unreadable; nil is never stage evidence (F179 (d)).
+    public var alpha: Double?
 
-    public init(ownerPID: Int32, onScreen: Bool, layer: Int, bounds: Rect) {
+    public init(ownerPID: Int32, onScreen: Bool, layer: Int, bounds: Rect, alpha: Double?) {
         self.ownerPID = ownerPID
         self.onScreen = onScreen
         self.layer = layer
         self.bounds = bounds
+        self.alpha = alpha
     }
 }
 
@@ -70,8 +73,12 @@ public protocol WorkspaceBackend {
     func runningApps(bundleID: String) -> [RunningApp]
     /// Windows owned by `pid`, or nil when the window list is unavailable.
     func windows(pid: Int32) -> [WindowFacts]?
-    /// Whether Stage Manager is on, or nil when unknown.
+    /// Whether Stage Manager is on, or nil when unknown. A preference any same-user process can write: never
+    /// the only reason for `ok` (F179 (d): the strip test runs whatever it says).
     func stageManagerActive() -> Bool?
+    /// Frames of the active displays in the same global top-left space as window bounds, or nil when they
+    /// can't be read (then nothing is stage evidence).
+    func displays() -> [Rect]?
     /// AX state of the app's windows. Must apply `timeout` (seconds) as the messaging timeout on the app
     /// element and on **each** window element before reading it (the timeout is per element), and stop
     /// reading once `budget` seconds have passed: windows not read are left out (unknown). Only called

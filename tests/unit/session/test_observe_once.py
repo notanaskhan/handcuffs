@@ -108,7 +108,8 @@ def test_reach_lines_are_fixed_and_off_stage_never_says_unpark() -> None:
     assert lines["not_running"] == "TextEdit is not running."
     assert (
         lines["off_space"]
-        == "TextEdit isn't reachable right now (another Space, minimized, or several instances)."
+        == "TextEdit isn't reachable right now (another Space, minimized, several instances, or too small to "
+        "tell)."
     )
     assert len(set(lines.values())) == len(NON_OK)
     lowered = lines["off_stage"].lower()
