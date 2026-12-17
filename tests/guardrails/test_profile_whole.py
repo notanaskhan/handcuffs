@@ -1,0 +1,115 @@
+"""F108 security review (LOW 2): under prompts/, safety/ and session/, a whole Profile is never converted to
+text or a dict: that would carry personality (and notes) without naming them, so test_persona_free alone
+couldn't see it. Only the listed names may be imported from hc.agents there; session needs the Profile
+type and the built-in profile for `labels_for`. `Profile.personality` and `Profile.notes` are also
+`repr=False` (backstop for a profile held under a name this scan doesn't recognise).
+
+Known limit (AST): a profile held in a variable whose name doesn't contain "profile" is not recognised in
+an f-string or str()/repr() call; repr=False keeps personality and notes out of those anyway."""
+
+import ast
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[2]
+HC = ROOT / "brain/hc"
+GUARDED = {
+    "prompts": {"planner_view"},
+    "safety": {"planner_view"},
+    "session": {"planner_view", "Profile", "CLI_PROFILE"},
+}
+CONVERTERS = {"to_dict", "to_json", "asdict", "astuple"}
+TEXT_CALLS = {"str", "repr", "format", "print", "ascii"}
+FIX = (
+    "a whole Profile must not be converted or formatted here (it carries personality, spec B-20). Fix: "
+    "pass only agents.planner_view(profile) or the single fields you need (labels via labels_for)"
+)
+
+
+def _is_profile(node: ast.expr) -> bool:
+    """A name or attribute that holds a profile (`profile`, `self.profile`, `CLI_PROFILE`)."""
+    if isinstance(node, ast.Name):
+        return "profile" in node.id.lower()
+    return isinstance(node, ast.Attribute) and "profile" in node.attr.lower()
+
+
+def _called(node: ast.Call) -> str:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id
+    return func.attr if isinstance(func, ast.Attribute) else ""
+
+
+def violations(source: str, rel: str, package: str) -> list[str]:
+    allowed = GUARDED[package]
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("hc.agents"):
+            found += [
+                (node.lineno, f"imports {a.name} from hc.agents") for a in node.names if a.name not in allowed
+            ]
+        elif isinstance(node, ast.Import):
+            found += [
+                (node.lineno, "imports hc.agents") for a in node.names if a.name.startswith("hc.agents")
+            ]
+        elif isinstance(node, ast.Call):
+            called = _called(node)
+            if called in CONVERTERS:
+                found.append((node.lineno, f"calls {called}"))
+            elif called in TEXT_CALLS and any(_is_profile(arg) for arg in node.args):
+                found.append((node.lineno, f"{called}() of a profile"))
+            elif (
+                called == "format"
+                and isinstance(node.func, ast.Attribute)
+                and any(_is_profile(k.value) for k in node.keywords)
+            ):
+                found.append((node.lineno, "format() of a profile"))
+        elif isinstance(node, ast.FormattedValue) and _is_profile(node.value):
+            found.append((node.lineno, "formats a profile in an f-string"))
+    return [f"{rel}:{line}: {what}. {FIX}" for line, what in sorted(found)]
+
+
+def scan(root: Path = HC) -> list[str]:
+    out: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root)
+        if rel.parts[0] in GUARDED:
+            out += violations(path.read_text(encoding="utf-8"), f"brain/hc/{rel.as_posix()}", rel.parts[0])
+    return out
+
+
+def test_clean_tree_never_converts_a_whole_profile() -> None:
+    assert scan() == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'line = f"Agent: {profile}"\n',
+        "body = json.dumps(to_dict(p))\n",
+        "from hc.agents import to_json\n",
+        "from hc.agents.schema import to_dict\n",
+        "import hc.agents.schema\n",
+        "x = dataclasses.asdict(self.profile)\n",
+        "x = str(profile)\n",
+        "x = repr(CLI_PROFILE)\n",
+        'x = "{}".format(profile)\n',
+        'x = "{p}".format(p=profile)\n',
+    ],
+)
+@pytest.mark.parametrize("package", ["prompts", "safety", "session"])
+def test_whole_profile_mutations_fail_with_the_fix_it(source: str, package: str) -> None:
+    found = violations(source, f"brain/hc/{package}/x.py", package)
+    assert found and all(FIX in line for line in found)
+
+
+def test_session_may_use_the_profile_type_and_its_fields() -> None:
+    source = (
+        "from hc.agents import CLI_PROFILE, Profile, planner_view\n"
+        "def f(profile: Profile) -> str:\n"
+        "    return f'{profile.id} {planner_view(profile).specialty}'\n"
+        "x = labels_for(CLI_PROFILE, agent)\n"
+    )
+    assert violations(source, "brain/hc/session/x.py", "session") == []
+    assert violations("from hc.agents import Profile\n", "brain/hc/prompts/x.py", "prompts")
