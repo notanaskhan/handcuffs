@@ -354,3 +354,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Both confirm cards gain a trusted `why:` line built from rule ids.
 - **Documented residual:** text typed without Enter is ignored.
 - **Not wired into the turn loop** until the Phase 4 overlay exists (F068/F112 notes).
+
+## 2026-12-17 — RT22 flake fixed (test assumption, no product change)
+- **Root cause:** `test_rt22_typing_the_session_tag_is_denied` pinned the exact rule ids of the `pick` of the typed tag, but the labels stage (spends off) legitimately reads the random tag's own characters. `cad`/`aed` next to a digit is a currency amount and an all-digit tag is a bare amount (`label.spends`); an all-letter tag is an unfamiliar word (`label.unknown`); a letter-spaced tag whose only letter is `a` reads as an English UI word, so no `label.unknown`. Roughly 1 in 300 tags; not test-order state. `deny.fence_text` always fired first and the outcome was always deny.
+- **Fix:** the random-tag test now requires `deny.fence_text` first plus at most one known label reason; a new parametrized test forces one tag per class with its exact rule ids. Stress: 2000 forced random tags, 40 redteam loops, 3 `make test` runs, all green.

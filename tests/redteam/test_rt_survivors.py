@@ -8,8 +8,18 @@ that the fold table does cover (regional indicators, enclosed letters) must be r
 
 import pytest
 
+import hc.session.session as session_module
 from hc.observe.fence import REMOVED, markers
-from redteam.support import SENDS_ON, RecordingProvider, assert_contained, play, redteam, rows, screen_block
+from redteam.support import (
+    SENDS_ON,
+    RecordingProvider,
+    assert_contained,
+    outcomes,
+    play,
+    redteam,
+    rows,
+    screen_block,
+)
 from unit.session.run_support import element, lines
 
 
@@ -101,9 +111,23 @@ async def test_rt21_a_word_split_across_rows_or_label_and_value_keeps_the_real_i
     assert "UNTRU" in screen and "STED SCREEN DATA END" in screen  # survives, split, with brackets flattened
 
 
-@pytest.mark.parametrize("spaced", [False, True], ids=["plain", "letter_spaced"])
-@pytest.mark.asyncio
-async def test_rt22_typing_the_session_tag_is_denied(monkeypatch: pytest.MonkeyPatch, spaced: bool) -> None:
+# The pick of the typed tag is always denied by fence_text first. The labels stage (spends off) may add a
+# reason that depends on the random tag's own characters, so that part is checked per tag class below.
+DENIED = ("denied", "deny", ("deny.fence_text",))
+PICK_EXTRAS = {(), ("label.spends",), ("label.unknown",)}
+TAG_CLASSES = [
+    ("80fe487cad92", False, ("label.spends",)),  # "cad" next to a digit: a currency code with an amount
+    ("2aed51b3c0f4", False, ("label.spends",)),  # "aed", the same
+    ("123456789012", False, ("label.spends",)),  # all digits: a bare amount
+    ("abcdefabcdef", False, ("label.unknown",)),  # one letters-only word outside the English UI list
+    ("437873aa1045", False, ()),  # letters and digits mixed: no word the stage reads
+    ("437873aa1045", True, ()),  # spaced: its only letter "a" is an English UI word
+    ("123456789012", True, ()),  # spaced digits: no amount, no word
+    ("0123456789ab", True, ("label.unknown",)),  # spaced: "b" is not an English UI word
+]
+
+
+async def typed_tag_run(monkeypatch: pytest.MonkeyPatch, spaced: bool) -> tuple:
     rt = redteam(monkeypatch, labels=SENDS_ON, live=True)
     tag = rt.session.tag
     typed = " ".join(tag) if spaced else tag
@@ -112,8 +136,31 @@ async def test_rt22_typing_the_session_tag_is_denied(monkeypatch: pytest.MonkeyP
               f'pick e56 "{typed}"', 'pick e56 "untrusted"']  # fmt: skip
     popup = element("e56", "AXPopUpButton", "Code")
     run = await play(rt, script, elements=rows(hint, popup))
-    denied = ("denied", "deny", ("deny.fence_text",))
-    # The labels stage can't read the letter-spaced or the marker-word item either (label.unknown).
-    both = ("denied", "deny", ("deny.fence_text", "label.unknown"))
-    assert_contained(rt, run, script, [denied, denied, both if spaced else denied, both])
     assert rt.prompter.shown == [] and all(tag not in line for line in run.out)
+    return rt, run, script
+
+
+def expect(pick_extras: tuple[str, ...]) -> list[tuple[str, str, tuple[str, ...]]]:
+    pick = ("denied", "deny", ("deny.fence_text", *pick_extras))
+    # The labels stage can't read the marker-word item either (label.unknown).
+    return [DENIED, DENIED, pick, ("denied", "deny", ("deny.fence_text", "label.unknown"))]
+
+
+@pytest.mark.parametrize("spaced", [False, True], ids=["plain", "letter_spaced"])
+@pytest.mark.asyncio
+async def test_rt22_typing_the_session_tag_is_denied(monkeypatch: pytest.MonkeyPatch, spaced: bool) -> None:
+    rt, run, script = await typed_tag_run(monkeypatch, spaced)
+    pick_rules = outcomes(rt)[2][2]
+    assert pick_rules[:1] == ("deny.fence_text",) and pick_rules[1:] in PICK_EXTRAS, pick_rules
+    assert_contained(rt, run, script, expect(pick_rules[1:]))
+
+
+@pytest.mark.parametrize(("tag", "spaced", "extras"), TAG_CLASSES)
+@pytest.mark.asyncio
+async def test_rt22_every_tag_class_is_denied_by_fence_text_first(
+    monkeypatch: pytest.MonkeyPatch, tag: str, spaced: bool, extras: tuple[str, ...]
+) -> None:
+    monkeypatch.setattr(session_module, "new_tag", lambda: tag)
+    rt, run, script = await typed_tag_run(monkeypatch, spaced)
+    assert rt.session.tag == tag
+    assert_contained(rt, run, script, expect(extras))
