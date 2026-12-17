@@ -1,4 +1,5 @@
 import Darwin
+import Foundation
 import HCAccess
 import HCBridge
 import HCProtocol
@@ -18,7 +19,9 @@ public enum ClientApp {
                         fputs("handcuffs client: the observation could not be sent\n", stderr)
                     }
                 },
-                terminate: { code in exit(code) })
+                terminate: { code in exit(code) },
+                privateMode: PrivateLatch(environment: ProcessInfo.processInfo.environment),
+                refused: { fputs("handcuffs client: observe refused (private mode)\n", stderr) })
             return { message in service.handle(message) }
         })
     }

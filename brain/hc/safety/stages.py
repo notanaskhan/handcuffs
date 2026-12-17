@@ -1,6 +1,6 @@
 """Gate stages that exist so far. Order and owners: hard-deny (F018), permission labels (F040), scope /
-allowed apps (F041), always-confirm (F038, this file), risk (F045/F046), name floor (F039).
-default_stages() grows with them.
+allowed apps (F041), private mode (F042), always-confirm (F038, this file), risk (F045/F046), name floor
+(F039). default_stages() grows with them.
 """
 
 import re
@@ -71,6 +71,7 @@ def default_stages() -> list[Any]:
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
+    from hc.safety.private_mode import PrivateModeStage
     from hc.safety.risk import RiskStage
     from hc.safety.risk import default_rules as risk_rules
     from hc.safety.scope import ScopeStage
@@ -78,8 +79,9 @@ def default_stages() -> list[Any]:
     # Risk (F045/F046) sits right after always-confirm and right before the floor; the floor stays last.
     # Permission labels (F040) sit right after hard-deny. The risk stage keeps per-turn memory, so build one
     # Gate from this list per session and reuse it (F030).
-    return [HardDenyStage(default_rules()), LabelStage(), ScopeStage(), AlwaysConfirmStage(),
-            RiskStage(risk_rules()), NameFloorStage()]  # fmt: skip
+    # Private mode (F042) sits with labels, scope and claims (spec S-2) and only ever denies.
+    return [HardDenyStage(default_rules()), LabelStage(), ScopeStage(), PrivateModeStage(),
+            AlwaysConfirmStage(), RiskStage(risk_rules()), NameFloorStage()]  # fmt: skip
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]

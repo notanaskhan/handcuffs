@@ -4,7 +4,7 @@ for `hc observe` (hc.session.observe_text).
 
 0 ok · 2 bad args or unknown app · 3 not trusted · 4 reach · 5 client failure · 6 no observation or session
 lost · 7 another brain running · 8 host unresolved or self-target · 9 routing config · 10 rules · 11 provider
-error or turn discarded · 12 claim conflict · 13 --live refused · 130 interrupted.
+error or turn discarded · 12 claim conflict · 13 --live refused · 14 private mode refused · 130 interrupted.
 """
 
 from hc.core.printable import safe_text
@@ -18,9 +18,10 @@ EXIT_RULES = 10
 EXIT_TURN = 11
 EXIT_CLAIM = 12
 EXIT_LIVE = 13
+EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 
-USAGE = 'usage: hc run "<task>" --app <name or bundle id>   (Rehearsal: nothing is posted)'
+USAGE = 'usage: hc run "<task>" --app <name or bundle id> [--private]   (Rehearsal: nothing is posted)'
 LIVE_REFUSED = "hc: --live isn't available yet; hc run only rehearses (it plans and posts nothing)."
 TASK_EMPTY = "hc: the task is empty."
 TASK_TOO_LONG = "hc: the task is too long (at most {limit} characters)."
@@ -44,8 +45,10 @@ def who(agent: str, app: str) -> str:
     return f"[{safe_text(agent, 40)} · {safe_text(app, 40)}]"
 
 
-def header(agent: str, app: str) -> str:
-    return f"hc run · Rehearsal: nothing is posted · {who(agent, app)}"
+def header(agent: str, app: str, private: bool = False) -> str:
+    """The run header; Private mode (F042) says so and names the one app."""
+    only = f"Private: only {safe_text(app, 40)} · " if private else ""
+    return f"hc run · Rehearsal: nothing is posted · {only}{who(agent, app)}"
 
 
 def task_too_long(limit: int) -> str:

@@ -42,6 +42,7 @@ class LinkConfig:
     stdout: TextIO = field(default_factory=lambda: sys.stdout)
     stderr: TextIO = field(default_factory=lambda: sys.stderr)
     hello_timeout_s: float = 5.0
+    private_app: str | None = None  # F042: Private mode's one app, handed to the client as HC_PRIVATE_APP
 
 
 class Link:
@@ -114,7 +115,8 @@ class Link:
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_UNTRUSTED)
         start = self.cfg.clock.monotonic_ns()
         try:
-            self.child = start_client(path, self.token, socket, self.cfg.spawn, self.cfg.base_env)
+            self.child = start_client(path, self.token, socket, self.cfg.spawn, self.cfg.base_env,
+                                      self.cfg.private_app)  # fmt: skip
         except OSError:
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_MISSING)
         exited = asyncio.ensure_future(exit_within(self.child, None))

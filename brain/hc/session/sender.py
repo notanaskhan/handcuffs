@@ -3,8 +3,10 @@
 `build_observe()` here is the only way a request reaches `send()`: it calls `act.observe.build_observe`
 (which asks `may_observe` first) and remembers the exact object it got back. `send()` accepts only an
 object it handed out, by identity, and only once. A hand-built observe, a copy, any act and anything else
-raise `NotSendable` and nothing is written. Acts are F049's (sent from dispatcher outputs, through here),
-so in this build no act can be sent at all.
+raise `NotSendable` and nothing is written.
+Private mode (F042): the sender is built with the session's `private_app` and puts it in every request;
+callers can't leave it out or change it per call (`Session.sender()` builds the run's sender).
+Acts are F049's (sent from dispatcher outputs, through here), so in this build no act can be sent at all.
 """
 
 from collections.abc import Awaitable, Callable
@@ -22,15 +24,17 @@ class NotSendable(TypeError):
 
 
 class Sender:
-    def __init__(self, send: Send) -> None:
+    def __init__(self, send: Send, *, private_app: str | None = None) -> None:
         self._send = send
+        self.private_app = private_app
         self._issued: list[object] = []
 
     def build_observe(
         self, agent: AgentRef, app: AppRef, labels: Labels, *, budget_ms: int, ts_ns: int
     ) -> object:
         """The request (remembered for one send), or `Refused` from the producer."""
-        request = build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=ts_ns)
+        request = build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=ts_ns,
+                                private_app=self.private_app)  # fmt: skip
         if not isinstance(request, Refused):
             self._issued.append(request)
         return request

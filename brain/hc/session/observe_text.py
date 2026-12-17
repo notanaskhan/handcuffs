@@ -17,6 +17,7 @@ EXIT_UNREACHABLE = 4
 EXIT_NO_CLIENT = 5
 EXIT_NO_OBSERVATION = 6
 EXIT_BRAIN_RUNNING = 7
+EXIT_PRIVATE = 14  # Private mode refused a target or couldn't confirm its identity (F042)
 EXIT_INTERRUPTED = 130
 
 # The client exits with this code, printing nothing, when it is not trusted for Accessibility
@@ -60,6 +61,18 @@ def reach_line(code: str, app: str) -> str:
     if code not in _REACH:
         raise ValueError("no line for this reach code")
     return _REACH[code].format(app=safe_text(app))
+
+
+def private_refused(private: str, other: str) -> str:
+    """Private mode (F042): an observe of any app but the private one; brain-side names, escaped."""
+    return (f"hc: private mode: only {safe_text(private, 255)} may be read; {safe_text(other, 80)} was "
+            "refused. Nothing was read.")  # fmt: skip
+
+
+def private_unverified(app: str) -> str:
+    """Private mode (F042): an observation whose process the client didn't verify (no pid) is never used."""
+    return (f"hc: private mode: the client couldn't confirm which {safe_text(app, 80)} process it read, so "
+            "nothing from it was used. Nothing was posted.")  # fmt: skip
 
 
 def unknown_app(text: str) -> str:
