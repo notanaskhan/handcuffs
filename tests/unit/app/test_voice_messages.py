@@ -1,5 +1,5 @@
-"""F102 app channel v1.2, brain side (ADR 0043): `listen` decodes strictly; `mic` and `heard` encode to the shared
-fixture bytes; anything out of range is refused, never sent or truncated; no live/confirm field anywhere."""
+"""F102 app channel v1.2, brain side (ADR 0043): `listen` decodes strictly; `mic` and `heard` encode to the
+shared fixture bytes; anything out of range is refused, never sent or truncated; no live or confirm field."""
 
 import json
 from pathlib import Path
@@ -23,10 +23,15 @@ def body(name: str) -> dict[str, object]:
 
 @pytest.mark.parametrize(
     ("name", "op", "app"),
-    [("listen_start", "start", "com.apple.Notes"), ("listen_end", "end", None), ("listen_cancel", "cancel", None)],
+    [
+        ("listen_start", "start", "com.apple.Notes"),
+        ("listen_end", "end", None),
+        ("listen_cancel", "cancel", None),
+    ],
 )
 def test_listen_decodes(name: str, op: str, app: str | None) -> None:
-    assert channel.decode(raw(f"valid/{name}.json").rstrip(b"\n")) == channel.Listen(id=UTT, op=op, app=app)  # type: ignore[arg-type]
+    message = channel.decode(raw(f"valid/{name}.json").rstrip(b"\n"))
+    assert message == channel.Listen(id=UTT, op=op, app=app)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -96,9 +101,8 @@ def test_bad_heard_is_refused(heard: vm.Heard) -> None:
 
 def test_terminal_states() -> None:
     assert {"listening", "finishing", "max_duration"}.isdisjoint(vm.TERMINAL)
-    assert {"finished", "cancelled", "stopped", "timed_out", "speech_failed", "audio_failed", "refused"} == set(
-        vm.TERMINAL
-    )
+    terminal = {"finished", "cancelled", "stopped", "timed_out", "speech_failed", "audio_failed", "refused"}
+    assert set(vm.TERMINAL) == terminal
 
 
 def test_the_reason_enums_cover_the_client_wire_and_the_brain_reasons() -> None:
@@ -106,6 +110,5 @@ def test_the_reason_enums_cover_the_client_wire_and_the_brain_reasons() -> None:
 
     from hc.wire.session import ListenRefusal
 
-    assert set(get_args(ListenRefusal)) | {"stt_not_on_device", "routing_unavailable", "no_client_voice"} == set(
-        vm.REASONS
-    )
+    brain = {"stt_not_on_device", "routing_unavailable", "no_client_voice"}
+    assert set(get_args(ListenRefusal)) | brain == set(vm.REASONS)

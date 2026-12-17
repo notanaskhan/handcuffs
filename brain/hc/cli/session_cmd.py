@@ -126,7 +126,7 @@ class Tree:
             self._quit()
         elif self.switch.stopped or self.quit.is_set():
             return  # nothing runs after a stop or a bye (M38)
-        else:
+        elif isinstance(message, channel.Task):
             self.tasks.accept(message)
 
     def on_eof(self) -> None:

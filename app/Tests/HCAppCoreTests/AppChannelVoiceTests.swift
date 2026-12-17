@@ -94,7 +94,8 @@ import Testing
             #expect(throws: AppChannelCodec.Invalid.self) { try AppChannelCodec.decode(Data(line.utf8)) }
         }
         let long = String(repeating: "x", count: 4001)
-        let line = #"{"v":1,"type":"heard","body":{"id":"utt_K3m9Q2x7Z1b5N8c4V6d0","final":true,"text":""#
+        let line =
+            #"{"v":1,"type":"heard","body":{"id":"utt_K3m9Q2x7Z1b5N8c4V6d0","final":true,"text":""#
             + long + #""}}"#
         #expect(throws: AppChannelCodec.Invalid.self) { try AppChannelCodec.decode(Data(line.utf8)) }
     }

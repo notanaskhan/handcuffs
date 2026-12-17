@@ -116,6 +116,8 @@ public final class SessionHost: @unchecked Sendable {
     private var reply: ((Bool) -> Void)?
     /// F180: per-task messages and tree ends, for the task bar (TaskRouter.swift). Called on `queue`.
     public var onTask: ((TaskEvent) -> Void)?
+    /// F102: `mic` and `heard`, for push-to-talk (SessionHostVoice.swift). Called on `queue`.
+    public var onVoice: ((AppChannelCodec.BrainMessage) -> Void)?
     /// Every brain spawned so far (tests and the fd-count check read it).
     public private(set) var spawned = 0
 
@@ -273,6 +275,7 @@ public final class SessionHost: @unchecked Sendable {
             case .stopping: publish(phase: .stopping)
             }
         case .progress, .result: onTask?(.brain(message))  // F180: to the task bar (TaskRouter.swift)
+        case .mic, .heard: onVoice?(message)  // F102: to push-to-talk (SessionHostVoice.swift)
         }
     }
 

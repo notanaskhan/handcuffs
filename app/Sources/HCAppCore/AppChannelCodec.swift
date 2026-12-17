@@ -1,7 +1,8 @@
 import Foundation
 import HCProtocol
 
-/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.1; brain: hc/app/channel.py).
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.2; brain: hc/app/channel.py).
+/// F102 adds `listen` (app → brain) and `mic` / `heard` (brain → app), in AppChannelVoice.swift.
 /// Strict decoding of the brain's messages (`state`, `ended`; F180 adds `progress` and `result`, decoded in
 /// AppChannelTask.swift) with HCProtocol's StrictJSON (duplicate keys, floats, bools-as-ints, extra or missing
 /// keys all refused); canonical encoding of the app's three (`task`, `stop`, `bye`), byte for byte what the
@@ -39,12 +40,15 @@ public enum AppChannelCodec {
         case ended(EndReason)
         case progress(Progress)
         case result(TaskResult)
+        case mic(Mic)
+        case heard(Heard)
     }
 
     public enum AppMessage: Sendable, Equatable {
         case task(id: String, text: String, app: String)
         case stop
         case bye
+        case listen(id: String, op: ListenOp, app: String?)
     }
 
     public struct Invalid: Error, Equatable {
@@ -76,6 +80,8 @@ public enum AppChannelCodec {
             return .ended(reason)
         case "progress": return .progress(try progress(body))
         case "result": return .result(try result(body))
+        case "mic": return .mic(try mic(body))
+        case "heard": return .heard(try heard(body))
         default: throw Invalid(what: "unknown type")
         }
     }
@@ -141,10 +147,19 @@ public enum AppChannelCodec {
                 throw Invalid(what: "task.app")
             }
         }
+        if case .listen(let id, let op, let app) = message { try checkListen(id: id, op: op, app: app) }
         let (type, body): (String, [(String, JSONValue)]) =
             switch message {
             case .task(let id, let text, let app):
                 ("task", [("id", .string(id)), ("text", .string(text)), ("app", .string(app))])
+            case .listen(let id, let op, let app):
+                (
+                    "listen",
+                    [
+                        ("id", .string(id)), ("op", .string(op.rawValue)),
+                        ("app", app.map { .string($0) } ?? .null),
+                    ]
+                )
             case .stop: ("stop", [])
             case .bye: ("bye", [])
             }
