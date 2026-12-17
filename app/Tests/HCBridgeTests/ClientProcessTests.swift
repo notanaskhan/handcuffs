@@ -87,7 +87,10 @@ import Testing
         Darwin.close(fds[1])
         defer { Darwin.close(fds[0]) }
         let path = try SessionTokenTests.clientBinary().path
-        let environment = ["HC_SESSION_TOKEN_FD=\(fds[0])", "HC_SOCKET=\(socket)", "HOME=\(home)"]
+        // F035: HC_STOP_TAP=off, so this real client never creates a real tap (fails closed: tap absent).
+        let environment = [
+            "HC_SESSION_TOKEN_FD=\(fds[0])", "HC_SOCKET=\(socket)", "HOME=\(home)", "HC_STOP_TAP=off",
+        ]
         var argv: [UnsafeMutablePointer<CChar>?] = [strdup(path), nil]
         var envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup($0) } + [nil]
         defer {

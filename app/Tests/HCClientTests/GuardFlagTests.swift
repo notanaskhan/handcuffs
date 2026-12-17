@@ -62,7 +62,8 @@ import Testing
         let (rig, leases) = Self.rig()
         rig.guardian.stop(.manual)
         rig.guardian.queue.sync {}
-        #expect(rig.afterDowns == GuardTests.ups + ["log hc-client: stopped"] + Self.falses)
+        // F035: the guard's wire sources are the acknowledger's table, so a manual stop is told (`button`).
+        #expect(rig.afterDowns == GuardTests.ups + ["log hc-client: stopped", "tell manual"] + Self.falses)
         #expect(leases.recorded.isEmpty)
         #expect(leases.flags.balanced)
     }

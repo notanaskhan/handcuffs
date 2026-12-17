@@ -66,12 +66,12 @@ class Conn:
         self.writer.write((json.dumps(message) + "\n").encode())
         await self.writer.drain()
 
-    def start_heartbeats(self) -> None:
+    def start_heartbeats(self, tap: str | None = "absent") -> None:
         async def beat() -> None:
             seq = 0
             with contextlib.suppress(ConnectionError, OSError):
                 while not self.writer.is_closing():
-                    await self.send({"agent": "agt_session", "body": {"seq": seq, "tap": "absent"},
+                    await self.send({"agent": "agt_session", "body": {"seq": seq, "tap": tap},
                                      "id": "msg_" + secrets.token_hex(8), "ts_ns": 1, "type": "heartbeat",
                                      "v": 1})  # fmt: skip
                     seq += 1
@@ -102,6 +102,8 @@ class FakeChild:
     _next_pid = 70000
 
     heartbeats = True  # F033: a behaviour may turn them off (`no_heartbeats`)
+    capabilities: tuple[str, ...] = ()  # F035: the hello's capabilities (hc-client sends "stop_tap" when ok)
+    tap: str | None = "absent"  # F035: every heartbeat's `tap`
 
     def __init__(self, behaviour: Behaviour, path: Path, env: dict[str, str], token_fd: int) -> None:
         FakeChild._next_pid += 1
@@ -126,13 +128,13 @@ class FakeChild:
     async def connect(self) -> Conn:
         reader, writer = await asyncio.open_unix_connection(self.env["HC_SOCKET"])
         self.conn = Conn(reader, writer)
-        body = dict(HELLO_BODY, token=self.token)
+        body = dict(HELLO_BODY, token=self.token, capabilities=list(self.capabilities))
         await self.conn.send({"agent": "agt_session", "body": body, "id": "msg_" + secrets.token_hex(8),
                               "ts_ns": 1, "type": "hello", "v": 1})  # fmt: skip
         reply = await self.conn.recv()
         assert reply["type"] == "hello_ok", reply["type"]
         if self.heartbeats:
-            self.conn.start_heartbeats()
+            self.conn.start_heartbeats(self.tap)
         return self.conn
 
     async def observe_request(self) -> dict[str, Any]:
