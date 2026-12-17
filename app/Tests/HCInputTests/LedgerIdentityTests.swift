@@ -223,4 +223,17 @@ extension HCInputTests {
         #expect(ledger.down(.key(3), pid: pidB, agent: agent, started: &stamp) == .sealed)
         #expect(stamp == nil)
     }
+
+    /// K25b: a release that only skips still rewrites the journal, once, to empty.
+    @Test func aReleaseThatOnlySkipsRewritesTheJournal() {
+        let journal = SpyJournal()
+        let (sink, starts, ledger) = identityLedger(journal: journal)
+        ledger.down(.modifier(.command), pid: pidA, agent: agent)
+        #expect(journal.writes.count == 1)
+        starts.set(pidA, .noProcess)
+        let report = ledger.releaseAll()
+        #expect(report.skipped.count == 1 && report.released.isEmpty && report.failed.isEmpty)
+        #expect(journal.writes.count == 2 && journal.last == [])
+        #expect(sink.events.count == 1 && ledger.held.isEmpty)
+    }
 }

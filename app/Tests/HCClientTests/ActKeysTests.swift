@@ -257,4 +257,24 @@ import Testing
         #expect(outcome.status == .refused && outcome.reason == .stopped)
         #expect(rig.sink.attempts == 0)
     }
+
+    /// K21: a first down whose start can't be read holds nothing, so no up follows it.
+    @Test func aFirstDownWithAnUnknownStartPostsNothing() throws {
+        let rig = ActRig()
+        rig.starts.set(ActRig.pid, .unknown)
+        let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
+        #expect(outcome.status == .refused && outcome.reason == .unreachable)
+        #expect(rig.sink.attempts == 0 && rig.ledger.held.isEmpty && rig.endedLive == 0)
+    }
+
+    /// K23 variant: the pid is reused (a known other start) after the key down.
+    @Test func aPidReusedAfterTheKeyDownIsUnverifiable() throws {
+        let rig = ActRig()
+        let starts = rig.starts
+        rig.between = { step in if step == 3 { starts.set(ActRig.pid, .started(Self.reused)) } }
+        let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
+        #expect(outcome.status == .unverifiable && outcome.actUs != nil)
+        #expect(rig.sink.events.allSatisfy { $0.down } && rig.sink.events.count == 3)
+        #expect(rig.ledger.held.isEmpty && rig.endedLive == 0)
+    }
 }
