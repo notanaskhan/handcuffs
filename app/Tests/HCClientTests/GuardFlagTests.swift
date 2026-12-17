@@ -67,6 +67,18 @@ import Testing
         #expect(leases.flags.balanced)
     }
 
+    /// Evaluator FAIL: a latch set outside the guard (the F031 tap's `.doubleEsc`) makes `stop` a no-op, so
+    /// only `leave`'s own after-release step can send the `false`s.
+    @Test func aLatchSetOutsideTheGuardStillReleasesTheFlagsOnLeave() {
+        let (rig, leases) = Self.rig()
+        #expect(rig.latch.trigger(reason: .doubleEsc))
+        rig.guardian.leave(0)
+        #expect(rig.afterDowns == GuardTests.ups + Self.falses + ["close", "exit 0"])
+        #expect(leases.flags.falses(501) == 1 && leases.flags.falses(502) == 1)
+        #expect(leases.recorded.isEmpty)
+        #expect(leases.flags.balanced)
+    }
+
     @Test func aLeaveAfterAStopStillSendsOneFalsePerApp() {
         let (rig, leases) = Self.rig()
         rig.guardian.stop(.manual)
