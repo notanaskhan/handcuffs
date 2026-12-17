@@ -200,11 +200,11 @@ def build_session(
     ui_language: str | None = None,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
-    any claim), exit 10 when the rules don't load."""
+    any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
     if is_self(target.bundle_id, frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})):
         return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language)  # fmt: skip
-    except RulesError, OSError, UnicodeError:
+    except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)
