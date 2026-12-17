@@ -59,7 +59,8 @@ What Apple documents (checked 2026-12-17, macOS 26 SDK headers in CLT 27.3 and d
 - **Secure Event Input counts as unhealthy**, including during Live. Cost: a Live session ends if the user
   focuses a password field or turns on Secure Keyboard Entry anywhere. Accepted: the gesture really is blind
   then, the menu-bar Stop doesn't exist until Phase 4, and Ctrl-C only works if the terminal is frontmost.
-  Revisit when the menu-bar Stop ships (it can't be blinded).
+  Revisit when the menu-bar Stop ships (it can't be blinded). A Secure Input loss during Live goes out as
+  the same `stop{source: permission_lost}` as any other tap loss; there is no separate wire source.
 - **The gesture takes the session-end path.** A double-Esc stop goes through `SessionGuard` (latch → release
   → line → wire `stop{gesture}` → AX flag release) instead of a separate release on StopController's queue
   only, so held keys and Electron flags are released at once on a gesture (F065 note).
