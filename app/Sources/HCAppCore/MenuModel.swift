@@ -10,6 +10,7 @@ public struct MenuModel: Sendable, Equatable {
         case quit
         case openTaskBar  // F180
         case shortcut(Int)  // F180: an index into `Hotkey.presets`
+        case pushToTalkKey(Int)  // F102: an index into `PushToTalk.presets`
     }
 
     public struct Item: Sendable, Equatable {
@@ -38,7 +39,10 @@ public struct MenuModel: Sendable, Equatable {
     public let mode: Mode
     public let phase: SessionHost.Phase
 
-    public init(_ snapshot: SessionHost.Snapshot, build: String, shortcuts: [ShortcutRow] = []) {
+    public init(
+        _ snapshot: SessionHost.Snapshot, build: String, shortcuts: [ShortcutRow] = [],
+        pushToTalk: [ShortcutRow] = []
+    ) {
         mode = snapshot.mode
         phase = snapshot.phase
         var items: [Item] = [
@@ -69,20 +73,26 @@ public struct MenuModel: Sendable, Equatable {
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))
         if !shortcuts.isEmpty {
-            var submenu = Item(
-                title: AppText.shortcutMenu, action: .none, enabled: true, separatorBefore: false)
-            submenu.children = shortcuts.enumerated().map { index, row in
-                var item = Item(
-                    title: row.title, action: .shortcut(index), enabled: row.enabled, separatorBefore: false)
-                item.checked = row.checked
-                return item
-            }
-            items.append(submenu)
+            items.append(Self.submenu(AppText.shortcutMenu, shortcuts, MenuModel.Action.shortcut))
+        }
+        if !pushToTalk.isEmpty {
+            items.append(Self.submenu(AppText.pushToTalkMenu, pushToTalk, MenuModel.Action.pushToTalkKey))
         }
         items.append(
             Item(title: AppText.build(signing: build), action: .none, enabled: false, separatorBefore: true))
         items.append(Item(title: AppText.quit, action: .quit, enabled: true, separatorBefore: false))
         self.items = items
+    }
+
+    static func submenu(_ title: String, _ rows: [ShortcutRow], _ action: (Int) -> Action) -> Item {
+        var submenu = Item(title: title, action: .none, enabled: true, separatorBefore: false)
+        submenu.children = rows.enumerated().map { index, row in
+            var item = Item(
+                title: row.title, action: action(index), enabled: row.enabled, separatorBefore: false)
+            item.checked = row.checked
+            return item
+        }
+        return submenu
     }
 }
 

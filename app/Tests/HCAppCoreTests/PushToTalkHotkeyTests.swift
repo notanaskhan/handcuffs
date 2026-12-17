@@ -127,7 +127,8 @@ import Testing
         let taskBarOnV = HotkeySpec(keyCode: Self.vKey, modifiers: [.control, .option, .command])
         let pair = Pair(fakeTaskBar: taskBarOnV)
         pair.bar.start()
-        pair.ptt.start()  // the default ⌃⌥V conflicts with the (fake) task bar key: none, never a reserved key
+        // The default ⌃⌥V conflicts with the (fake) task bar key: none, never a reserved key.
+        pair.ptt.start()
         #expect(pair.ptt.status == .off && pair.registrar.active[.pushToTalk] == nil)
         #expect(pair.ptt.choose(PushToTalk.presets[1].spec) == AppText.isTaskBarKey)
         #expect(!pair.registrar.log.contains("register ptt \(Hotkey.encode(PushToTalk.presets[1].spec))"))

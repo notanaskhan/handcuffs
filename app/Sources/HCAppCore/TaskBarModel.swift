@@ -9,6 +9,9 @@
 /// - A tree that ends with a task pending shows "Stopped." or "ended before the task finished", never a plan.
 /// - Esc and losing focus only close the bar. Stop is an effect the driver routes to the menu's own Stop.
 /// - There is no Live, arm or consent anything here: the mode is read-only, from the host's snapshot.
+/// - F102: push-to-talk (PTTModel) submits a final transcript through `submitVoice`, the same private submit
+///   as typing; a typed submit while the mic is open is refused ("Already listening."). Closing the bar tells
+///   push-to-talk (`onClose`), which cancels an utterance in progress.
 public final class TaskBarModel {
     public enum Effect: Sendable, Equatable {
         case show
@@ -34,7 +37,13 @@ public final class TaskBarModel {
     public private(set) var pending: SubmitRule.Pending?
     public private(set) var lines: [String] = []
     public private(set) var history = TaskHistory()
-    public private(set) var notice: String?
+    public internal(set) var notice: String?
+    /// F102: the mic indicator and the latest partial transcript (untrusted; shown sanitised), set by PTTModel.
+    public internal(set) var voice: MicIndicator.State = .off
+    public internal(set) var heard: String?
+    /// F102: whether an utterance is open (PTTModel), and what closing the bar adds (its cancel).
+    var voiceActive: () -> Bool = { false }
+    var onClose: (() -> [Effect])?
 
     public init(workspace: TaskWorkspace, ids: TaskIDSource, selfIDs: Set<String>) {
         self.workspace = workspace
@@ -67,7 +76,7 @@ public final class TaskBarModel {
     public func close() -> [Effect] {
         guard isOpen else { return [] }
         isOpen = false
-        return [.hide]
+        return [.hide] + (onClose?() ?? [])
     }
 
     // --- editing ------------------------------------------------------------------------------------------
@@ -88,13 +97,32 @@ public final class TaskBarModel {
 
     public var decision: SubmitRule.Decision { SubmitRule.decide(phase: phase, pending: pending) }
 
+    /// Typed: the field. Refused while push-to-talk has an utterance open (Rev 2 R11a).
     public func submit() -> [Effect] {
+        if voiceActive() {
+            notice = AppText.alreadyListening
+            return []
+        }
+        return submit(text: field)
+    }
+
+    /// F102: a final transcript. It replaces the field (the bar shows what is sent, and keeps it if refused),
+    /// then goes through the same submit as typing (Rev 3 S2: never refused for the open utterance itself).
+    public func submitVoice(_ transcript: String) -> [Effect] {
+        field = transcript
+        return submit(text: transcript)
+    }
+
+    /// Whether the current target may get a task now (the full rule, as at submit).
+    var targetUsable: Bool { TaskTarget.refusal(target, selfIDs: selfIDs, workspace: workspace) == nil }
+
+    private func submit(text raw: String) -> [Effect] {
         if case .refuse(let line) = decision {
             notice = line
             return []
         }
         let text: String
-        switch TaskInput.check(field) {
+        switch TaskInput.check(raw) {
         case .empty: return []
         case .tooLong:
             notice = AppText.tooLong

@@ -16,7 +16,11 @@ public protocol TaskSubmitting: AnyObject {
 
 extension SessionHost: TaskSubmitting {
     public func submit(_ message: AppChannelCodec.AppMessage) -> Bool {
-        guard case .task = message, snapshot.phase == .ready else { return false }
+        switch message {
+        case .task: guard snapshot.phase == .ready else { return false }
+        case .listen: break  // F102: the press already asked SubmitRule; end/cancel go whatever the phase
+        case .stop, .bye: return false
+        }
         guard let tree, !tree.gone, !tree.stopIssued, !tree.quitIssued, tree.ended == nil else {
             return false
         }
