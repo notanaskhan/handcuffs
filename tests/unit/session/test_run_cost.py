@@ -242,3 +242,21 @@ async def test_a_failed_estimate_makes_the_session_total_unknown(monkeypatch: An
     assert "unknown (priced part < $0.001)" in line  # 10 in + 1 out tokens at 2/10 per 1M
     assert "the estimate failed for a turn" in line
     assert cost_spans(t) == []  # no made-up counts in the timing log
+
+
+@pytest.mark.asyncio
+async def test_provider_error_before_any_chunk_is_unknown_not_approximate() -> None:
+    """Evaluator note: a refused connection may not have been billed, so it gets no approximate price."""
+    t = await run(Fail("connection refused"))
+    assert t.code == text.EXIT_TURN
+    (line,) = cost_lines(t)
+    assert line == f"{WHO} cost estimate (session): unknown — the request may not have been billed"
+    (span,) = cost_spans(t)
+    assert span["cost"].cost_musd is None and span["cost"].prices_date is None
+    assert t.session.cost.total() is None
+
+
+@pytest.mark.asyncio
+async def test_provider_error_after_a_chunk_is_still_priced() -> None:
+    t = await run(Text(LINE), Fail("boom"))
+    assert cost_spans(t)[0]["cost"].cost_musd is not None
