@@ -33,7 +33,9 @@ Heads-up (F044, `countdown`): silence goes ahead, so every check fails toward "n
 - Documented residual: input typed during the dwell and never ended with Enter is lost, the same "no Enter,
   no answer" limit as the whole countdown (the card says Enter is needed).
 - `visible()` re-checks at expiry: still a tty, stdin's device, foreground, canonical + ICRNL, and nothing
-  waiting in the output queue.
+  waiting in the output queue. The output-queue part is defence in depth: the drain wait before `shown()`
+  is the real guard (tested), and we write nothing between `shown()` and expiry, so the queue can only be
+  non-empty then if something else writes to the terminal while output is paused.
 """
 
 import asyncio

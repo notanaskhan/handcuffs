@@ -261,6 +261,31 @@ async def test_output_paused_by_xoff_never_goes_ahead(pty: Pty) -> None:
     os.write(pty.master, b"\x11")  # XON, so the pty closes cleanly
 
 
+async def test_countdown_starts_only_once_paused_output_drains(pty: Pty) -> None:
+    """XOFF before the card, XON at t=1.0: the countdown starts at 1.0 (when the card left the output queue),
+    so the heads-up is still pending at 3.99 and goes ahead at 4.0, not at 3.0."""
+    clock = pty.clock
+    await typed(pty, b"\x13")  # XOFF
+    task = start(pty)
+    await asyncio.sleep(0.1)
+    assert HEADS_UP_PROMPT not in pty.text() and not task.done()
+    clock.advance(1.0)
+    await asyncio.sleep(0.05)
+    assert not task.done()
+    os.write(pty.master, b"\x11")  # XON at t=1.0: the card drains
+
+    def countdown_from_1() -> bool:
+        return sorted(round(d, 6) for d, _ in clock._sleepers) == [1.0 + DWELL_S, 1.0 + COUNTDOWN_S]
+
+    await wait_until(lambda: HEADS_UP_PROMPT in pty.text() and countdown_from_1())
+    for t in (1.0 + DWELL_S, 2.0, 3.0, 3.99):
+        clock.advance(t - clock.now)
+        await asyncio.sleep(0.05)
+    assert not task.done()  # a countdown started at t=0 would have gone ahead at 3.0
+    clock.advance(4.0 - clock.now)
+    assert await asyncio.wait_for(task, 2) == EXPIRY
+
+
 # --- security review LOW: a line arriving between the FIONREAD check and the flush -------------------------
 
 
