@@ -12,6 +12,7 @@ public final class FakeAudioBackend: AudioBackend, @unchecked Sendable {
     private var nextFrame: Int64 = 0
     private var formats: [AudioFormatSpec] = []
     private var allSinks: [@Sendable (AudioChunk) -> Void] = []
+    private var stoppedOn: [String?] = []
 
     public var permission: MicPermission = .granted
     public var startError: AudioBackendError?
@@ -53,9 +54,14 @@ public final class FakeAudioBackend: AudioBackend, @unchecked Sendable {
         if let interruptDuringStart { onInterrupt(interruptDuringStart) }
     }
 
+    /// For each `stop()`, the `ListenQueue` label if it ran on that queue, else nil (the caller's thread).
+    public var stopQueues: [String?] { lock.withLock { stoppedOn } }
+
     public func stop() {
         log.record("stop")
+        let queue = DispatchQueue.getSpecific(key: ListenQueue.key)
         lock.withLock {
+            stoppedOn.append(queue)
             running = false
             if !lateChunks {
                 chunkSink = nil
