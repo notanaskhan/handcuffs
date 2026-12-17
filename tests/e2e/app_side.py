@@ -89,7 +89,7 @@ class AppSide:
         return SessionConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client,
                              spawn=spawner, clock=FakeClock(), base_env=base_env,
                              stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=5.0,
-                             host=lambda: HOSTS, language=lambda: "en", settings=settings,
+                             host=lambda: HOSTS, settings=settings,
                              app_fd=self.brain.fileno(), app_stop_fd=self.stop_read,
                              exit_now=self.exits.append, lifeline_grace_s=0.0, **extra)  # fmt: skip
 
