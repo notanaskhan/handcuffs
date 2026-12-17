@@ -190,3 +190,88 @@ public final class HeldInputJournal: LedgerJournal, @unchecked Sendable {
         return found
     }
 }
+
+/// F065 (ADR 0017): the same hardened run-dir file I/O for other files of the client, with the name rule as
+/// a parameter. It reuses `openDirectory()` (ours, 0700, no symlink) and the same read checks (regular
+/// file, ours, 0600, one link, bounded size). Writes also `fsync` before the rename.
+extension HeldInputStore {
+    public enum RawRead: Equatable, Sendable {
+        case missing
+        case invalid
+        case data(Data)
+    }
+
+    /// The names in the directory that pass `isName`, sorted; empty when the directory is missing or unsafe.
+    public func rawNames(matching isName: (String) -> Bool) -> [String] {
+        guard let dirFD = try? openDirectory() else { return [] }
+        defer { close(dirFD) }
+        guard let all = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return [] }
+        return all.filter(isName).sorted()
+    }
+
+    public func rawRead(_ name: String, maxBytes: Int, isName: (String) -> Bool) -> RawRead {
+        guard isName(name), let dirFD = try? openDirectory() else { return .invalid }
+        defer { close(dirFD) }
+        let fd = openat(dirFD, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        if fd < 0 { return errno == ENOENT ? .missing : .invalid }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+            info.st_mode & 0o7777 == 0o600, info.st_nlink == 1, info.st_size <= maxBytes
+        else { return .invalid }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = Darwin.read(fd, &buffer, buffer.count)
+            if count < 0 {
+                if errno == EINTR { continue }
+                return .invalid
+            }
+            if count == 0 { break }
+            data.append(contentsOf: buffer[0..<count])
+            if data.count > maxBytes { return .invalid }
+        }
+        return .data(data)
+    }
+
+    /// Writes `data` to `name` atomically: stale temp unlinked, `O_EXCL`, 0600, `fsync`, `renameat`.
+    public func rawWrite(_ name: String, _ data: Data, isName: (String) -> Bool) throws(StoreError) {
+        guard isName(name) else { throw .unsafeDirectory }
+        let dirFD = try openDirectory()
+        defer { close(dirFD) }
+        let temp = name + ".tmp"
+        unlinkat(dirFD, temp, 0)
+        let fd = openat(dirFD, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw .io(errno: errno) }
+        var failure: Int32 = fchmod(fd, 0o600) == 0 ? 0 : errno
+        if failure == 0 {
+            failure = data.withUnsafeBytes { raw -> Int32 in
+                var offset = 0
+                while offset < raw.count {
+                    let written = Darwin.write(fd, raw.baseAddress! + offset, raw.count - offset)
+                    if written < 0 {
+                        if errno == EINTR { continue }
+                        return errno
+                    }
+                    offset += written
+                }
+                return 0
+            }
+        }
+        if failure == 0, fsync(fd) != 0 { failure = errno }
+        close(fd)
+        if failure == 0, renameat(dirFD, temp, dirFD, name) != 0 { failure = errno }
+        if failure != 0 {
+            unlinkat(dirFD, temp, 0)
+            throw .io(errno: failure)
+        }
+    }
+
+    /// Removes `name` (a missing file is fine).
+    public func rawDelete(_ name: String, isName: (String) -> Bool) throws(StoreError) {
+        guard isName(name) else { throw .unsafeDirectory }
+        let dirFD = try openDirectory()
+        defer { close(dirFD) }
+        if unlinkat(dirFD, name, 0) != 0, errno != ENOENT { throw .io(errno: errno) }
+    }
+}

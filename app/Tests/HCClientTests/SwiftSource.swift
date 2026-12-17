@@ -1,0 +1,1 @@
+../HCInputTests/SwiftSource.swift

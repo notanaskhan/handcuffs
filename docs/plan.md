@@ -130,7 +130,7 @@ Row fields: `ref` (e + int, valid only for this `gen`), role (short alias), labe
 
 Walk rules (findings 5, 7): tables/outlines contribute `kAXVisibleRows` only; per-call messaging timeout 150 ms (proposal; finding 7 says 1 s is too generous); overall walk budget 250 ms → return partial with `truncated: true` rather than waiting; element cap 400 per observation. Off-screen content via the `find` verb (targeted search) or `scroll`.
 
-Capability per app launch (`capability`): `ax_rich`, `ax_partial` (few labels or editor text not exposed, finding 14), `opaque` (finding 4). For Electron apps (detected by bundle framework check) the client sets `AXManualAccessibility` once and re-measures.
+Capability per app launch (`capability`): `ax_rich`, `ax_partial` (few labels or editor text not exposed, finding 14), `opaque` (finding 4). For Electron apps (detected by bundle framework check) the client sets `AXManualAccessibility` once and re-measures. F065: the set is non-blocking (re-measured by later observes' walks, verdict at 2.5 s / 6.0 s), balanced (one `false` per `true`), held only while an agent targets the app, released through F033's `SessionGuard`, and recorded for crash replay; thresholds and rules in ADR 0017.
 
 ### 4.2 Command language (Q3 — our own design, proposal)
 The planner emits one action per line. Lines are plain text so any model (including local ones without tool calling) can produce them, and so each line can run the moment it is complete.

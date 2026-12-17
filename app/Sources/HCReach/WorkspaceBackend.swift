@@ -17,12 +17,18 @@ public struct RunningApp: Sendable, Equatable {
     /// When the process launched (NSRunningApplication.launchDate), nil when unknown. Carried in
     /// `ReachResult` so later steps can detect pid reuse.
     public var launchDate: Date?
+    /// The app bundle's path (NSRunningApplication.bundleURL), nil when unknown. F065 looks inside it for
+    /// the Electron framework, read-only.
+    public var bundlePath: String?
 
-    public init(pid: Int32, bundleID: String?, name: String, launchDate: Date? = nil) {
+    public init(
+        pid: Int32, bundleID: String?, name: String, launchDate: Date? = nil, bundlePath: String? = nil
+    ) {
         self.pid = pid
         self.bundleID = bundleID
         self.name = name
         self.launchDate = launchDate
+        self.bundlePath = bundlePath
     }
 }
 

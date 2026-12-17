@@ -38,6 +38,8 @@ public final class SessionGuard: @unchecked Sendable {
     private let pause: @Sendable (TimeInterval) -> Void
     private let lock = NSLock()
     private var close: (@Sendable () -> Void)?
+    /// F065: runs after the held keys are released, on the guard queue (the AX flag release).
+    private var afterRelease: (@Sendable (StopReason) -> Void)?
     /// Touched only on `queue`.
     private var exited = false
 
@@ -59,6 +61,12 @@ public final class SessionGuard: @unchecked Sendable {
         lock.withLock { self.close = close }
     }
 
+    /// F065: a step after every release, on the guard queue: last in `release`, and in `leave` after the
+    /// ledger's release and retry, before the close and the exit. Held keys first, AX flags second.
+    public func attach(afterRelease: @escaping @Sendable (StopReason) -> Void) {
+        lock.withLock { self.afterRelease = afterRelease }
+    }
+
     public func stop(_ reason: StopReason) {
         dispatchPrecondition(condition: .notOnQueue(queue))
         guard latch.trigger(reason: reason) else { return }
@@ -77,6 +85,7 @@ public final class SessionGuard: @unchecked Sendable {
                 report = ledger.releaseAll()
                 if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
             }
+            lock.withLock { afterRelease }?(reason)
             lock.withLock { close }?()
             exit(code)
         }
@@ -107,6 +116,7 @@ public final class SessionGuard: @unchecked Sendable {
         log(Self.line(for: reason))
         if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
         if Self.wireSource(for: reason) != nil { tell(reason) }
+        lock.withLock { afterRelease }?(reason)
     }
 
     public static func reason(for lost: PeerLostReason) -> StopReason {

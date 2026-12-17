@@ -1,5 +1,5 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
-.PHONY: test test-brain test-client lint lint-brain lint-client bench fixture
+.PHONY: test test-brain test-client lint lint-brain lint-client bench fixture fixture-electron-like
 
 test: test-brain test-client
 
@@ -34,3 +34,7 @@ bench:
 
 fixture:
 	app/Support/make-fixture-app.sh
+
+# F065 manual check target: a self-made AppKit app that keeps Electron's AXManualAccessibility contract.
+fixture-electron-like:
+	app/Support/make-electron-like-app.sh

@@ -83,7 +83,7 @@ public struct RealWorkspace: WorkspaceBackend {
     private static func fact(_ app: NSRunningApplication) -> RunningApp {
         RunningApp(
             pid: app.processIdentifier, bundleID: app.bundleIdentifier, name: app.localizedName ?? "",
-            launchDate: app.launchDate)
+            launchDate: app.launchDate, bundlePath: app.bundleURL?.path)
     }
 
     static func rect(_ r: CGRect) -> Rect {
