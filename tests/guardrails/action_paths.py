@@ -119,6 +119,11 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout",
     ("brain/hc/cli/__init__.py", "_write_crash", "sys.stderr.write"): "a scrubbed crash line to stderr",
     ("brain/hc/cli/spawn.py", "start_client", "os.write"): "the one-time session token to the child's pipe",
+    ("brain/hc/cli/app_io.py", "AppIO._flush", "os.write"): "F101: an app-channel `state`/`ended` line to "
+    "the menu-bar app's inherited fd (hc.app.channel encodes only those two), never the client socket",
+    ("brain/hc/cli/session_cmd.py", "_line", "stream.write"): "F101: a fixed line to the session's stderr",
+    ("brain/hc/cli/session_cmd.py", "_end", "tree.io.drain"): "F101: AppIO.drain, flushing the app channel's "
+    "last `ended` line; not a client writer",
     ("brain/hc/telemetry/timing.py", "TimingLog.span", "os.write"): "a timing line to the run's timing file",
     (
         "brain/hc/session/confirm_terminal.py",
@@ -185,6 +190,8 @@ FED = frozenset({"gate", "ctx", "decide"})
 FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     (SESSION, "Session.begin_turn", "ctx"): "F036: the one producer of Mode.LIVE, from the run's LiveState "
     "at turn start (only `replace(self.ctx, mode=Mode.LIVE)`; labels and everything else unchanged)",
+    (SESSION, "Session._turn_language", "ctx"): "F179 (b): the turn's ui_language from the observation "
+    "(only `replace(self.ctx, ui_language=...)`; pinned by tests/guardrails/live_path.py language_store)",
 }
 GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
 SETATTR_SITES: dict[tuple[str, str, str], str] = {

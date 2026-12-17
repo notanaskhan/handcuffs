@@ -8,19 +8,16 @@ to exit 10, F018 eval). It holds:
   never inherits a looser profile;
 - a pre-built `GateContext`: Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus
   host (F018, F043), claims, labels, the shown-view resolver, the fence tag (`deny.fence_text`, F047).
-  `ui_language` (F179 (b)) is the target app's own, per observation (`begin_turn`); None is non-English.
-  Never the Mac's (the constructor argument is a test seam). `checks`: the DecisionChecks (F092).
-
-Private mode (F042): `private_app` is set once, carried by the GateContext and every observe (`sender()`);
-both action paths refuse another bundle or an unverified pid before the gate. No warm-up while private.
-F049: with `acts` (hc.session.act_send), a `ready` act is sent and its result awaited inside the lock.
-`submit()` / `submit_confirmed()` are the only callers of `dispatch` / `dispatch_confirmed` under hc/
-(guardrail). Both refuse unshown or unknown refs before the gate (`deny.unknown_ref`, F098), run one action
-at a time per agent (an asyncio.Lock, so the risk stage sees execution order) and wait while a confirm_must
-prompt holds input (`hold()` / `release_hold()`, F043).
-Stop (F034): `halt()` latches the session (no reset), releases its claim, clears the resolver and the wait
-barrier, wakes hold waiters and revokes every decision for tickets; both paths check it after the hold wait
-(`deny.stopped`), the dispatcher again after `decide`. Other agents get `CLI_RUN_PROFILE` rebound to them.
+  `ui_language` (F179 (b)): the target app's own, per turn (`_turn_language`), None = non-English, never the
+  Mac's (the init argument is a test seam). `checks`: the DecisionChecks (F092).
+Private mode (F042): `private_app` is set once; both paths refuse another bundle or unverified pid; no
+warm-up. F049: with `acts` (hc.session.act_send), a `ready` act is sent and awaited inside the lock.
+`submit()` / `submit_confirmed()` alone call `dispatch` / `dispatch_confirmed` (guardrail): unknown refs are
+refused first (`deny.unknown_ref`, F098), one action at a time per agent (an asyncio.Lock), and they wait
+while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
+Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
+waiters and revokes all tickets; both paths and the dispatcher re-check it. Other agents get the rebound
+`CLI_RUN_PROFILE`.
 After a wait (F179 (c), refocus.py: `ask`, `wait`, any confirm via `mark_waited`, `submit_confirmed`) the
 next app-touching action in armed Live re-observes first (`deny.focus_moved`/`recheck_failed`, `replan`).
 """
@@ -189,12 +186,15 @@ class Session:
         # Never lowered here: a run stops or ends when it disarms; the dispatcher re-reads `armed` per action.
         if self._live() is True:
             self.ctx = replace(self.ctx, mode=Mode.LIVE)
-        language = None if is_browser(self.target.bundle_id) else app_language(language)
-        self.ctx = replace(self.ctx, ui_language=language)  # F179: the only per-turn ui_language
+        self._turn_language(language)
         self.resolver.load(table, shown_refs)
         self._turn_pid = pid
         self.barrier.reset()
         self.replan = None
+
+    def _turn_language(self, language: object) -> None:
+        code = None if is_browser(self.target.bundle_id) else app_language(language)
+        self.ctx = replace(self.ctx, ui_language=code)  # F179 (b): live_path.language_store pins it
 
     def end_turn(self) -> None:
         self.resolver.clear()

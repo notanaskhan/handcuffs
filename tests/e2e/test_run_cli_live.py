@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from e2e.support import FakeChild, FakeSpawner, forever, observation_for
-from hc.cli import run_cmd
+from hc.cli import task_body
 from hc.cli.live_phrase import Answer
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
@@ -329,7 +329,7 @@ async def test_a_crash_in_the_body_while_live_disarms_with_error(
     async def boom(*_: Any, **__: Any) -> Any:
         raise RuntimeError("turn crashed")
 
-    monkeypatch.setattr(run_cmd, "run_turn", boom)
+    monkeypatch.setattr(task_body, "run_turn", boom)  # F101: the turn runs through task_body.run_one
     spawners: list[FakeSpawner] = []
     with pytest.raises(RuntimeError, match="turn crashed"):
         await run(short_tmp, tmp_path, client_bin, client(), on_ask=spawners.append)

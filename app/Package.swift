@@ -50,7 +50,7 @@ let package = Package(
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
         .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),
@@ -67,6 +67,14 @@ let package = Package(
         // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
         .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
         .executableTarget(name: "ElectronLikeFixture"),
+        // F101 menu-bar app (ADR 0032): a supervisor of one session tree; never HCClient/HCStop/HCInput/HCAccess
+        // (G-A1). HCAppCore: logic, no AppKit; HCAppUI: AppKit renderers only; HCMenuBar: the app's entry.
+        // HCClientTests also depends on HCAppCore: the app's Stop → client stop-path test joins them (test-only).
+        .target(name: "HCAppCore", dependencies: ["HCProtocol"]),
+        .target(name: "HCAppUI", dependencies: ["HCAppCore"]),
+        .executableTarget(name: "HCMenuBar", dependencies: ["HCAppCore", "HCAppUI"]),
+        .testTarget(name: "HCAppCoreTests", dependencies: ["HCAppCore", "HCProtocol"]),
+        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore"]),
         // F035 manual check only: the real listen-only stop tap through StopTapMonitor; holds and posts nothing.
         .executableTarget(name: "hc-stop-check", dependencies: ["HCClient", "HCStop"]),
         // F052 bring-forward (ADR 0024): the batch A activation probe and manual check; never run by `make test`.

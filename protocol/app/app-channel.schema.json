@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.dev/protocol/app/app-channel.schema.json",
+  "title": "handcuffs app channel v1 (menu-bar app <-> brain, F101, ADR 0032)",
+  "description": "One JSON object per line. app->brain: task, stop, bye. brain->app: state, ended. No live/arm/consent field in v1.",
+  "oneOf": [
+    {"$ref": "#/$defs/task"},
+    {"$ref": "#/$defs/stop"},
+    {"$ref": "#/$defs/bye"},
+    {"$ref": "#/$defs/state"},
+    {"$ref": "#/$defs/ended"}
+  ],
+  "$defs": {
+    "bundle_id": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,255}(?!\\n)$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 255},
+    "empty": {"type": "object", "additionalProperties": false, "properties": {}},
+    "task": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "task"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["text", "app"],
+          "properties": {
+            "text": {"type": "string", "minLength": 1, "maxLength": 2000},
+            "app": {"$ref": "#/$defs/bundle_id"}
+          }
+        }
+      }
+    },
+    "stop": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {"v": {"const": 1}, "type": {"const": "stop"}, "body": {"$ref": "#/$defs/empty"}}
+    },
+    "bye": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {"v": {"const": 1}, "type": {"const": "bye"}, "body": {"$ref": "#/$defs/empty"}}
+    },
+    "state": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "state"},
+        "body": {
+          "type": "object", "additionalProperties": false,
+          "required": ["seq", "phase", "mode", "agent", "app"],
+          "properties": {
+            "seq": {"type": "integer", "minimum": 0},
+            "phase": {"enum": ["starting", "ready", "working", "stopping"]},
+            "mode": {"enum": ["rehearsal", "live"]},
+            "agent": {
+              "type": "object", "additionalProperties": false, "required": ["id", "name"],
+              "properties": {
+                "id": {"type": "string", "pattern": "^agt_[A-Za-z0-9_-]{1,64}(?!\\n)$"},
+                "name": {"$ref": "#/$defs/name"}
+              }
+            },
+            "app": {
+              "oneOf": [
+                {"type": "null"},
+                {
+                  "type": "object", "additionalProperties": false, "required": ["bundle_id", "name"],
+                  "properties": {"bundle_id": {"$ref": "#/$defs/bundle_id"}, "name": {"$ref": "#/$defs/name"}}
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ended": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "ended"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["reason"],
+          "properties": {"reason": {"enum": ["stopped", "quit", "peer_lost", "error"]}}
+        }
+      }
+    }
+  }
+}

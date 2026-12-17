@@ -136,7 +136,8 @@ def test_the_wiring_guardrail_catches_a_missing_or_none_switch(tmp_path: Path) -
 
 
 # Security re-check LOW 1: one switch per run, built only by the commands; `stopped=` is always real.
-SWITCH_BUILDERS = {"cli/run_cmd.py", "cli/observe_cmd.py"}
+# F101: `hc session` is the menu-bar app tree's run command (one switch per tree, ADR 0032).
+SWITCH_BUILDERS = {"cli/run_cmd.py", "cli/observe_cmd.py", "cli/session_cmd.py"}
 
 
 def _constant_functions(tree: ast.Module) -> set[str]:

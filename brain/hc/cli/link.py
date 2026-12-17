@@ -20,6 +20,7 @@ the server closes, so an owed `disarm` reaches the client before its EOF (each i
 """
 
 import asyncio
+import contextlib
 import os
 import signal
 import sys
@@ -71,6 +72,10 @@ class LinkConfig:
     private_app: str | None = None  # F042: Private mode's one app, handed to the client as HC_PRIVATE_APP
     # F033: False for --no-release-replay (the client then leaves held-input files from earlier sessions)
     release_replay: bool = True
+    # F101 (ADR 0032): an app tree's stop line (validated by `hc session`). It goes only to the client, and
+    # the link closes its own copy right after the spawn, so the app holds the only write end and the client
+    # the only read end. The brain never reads it.
+    app_stop_fd: int | None = None
     # F033: the server's liveness sleep (heartbeats, watchdog); tests pair it with their FakeClock
     server_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)
 
@@ -123,7 +128,15 @@ class Link:
         if self.switch.stop(source).first:
             self.switch.record_spans(self.timing, max(0, self.cfg.clock.monotonic_ns() - start) / 1e6)
 
+    def _close_stop_line(self) -> None:
+        """F101: the brain's copy of the app's stop line is closed once the client has it (or couldn't)."""
+        fd, self.cfg.app_stop_fd = self.cfg.app_stop_fd, None
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+
     def close_unstarted(self) -> None:
+        self._close_stop_line()
         if self.timing is not None:
             self.timing.close()
 
@@ -176,9 +189,12 @@ class Link:
         start = self.cfg.clock.monotonic_ns()
         try:
             self.child = start_client(path, self.token, socket, self.cfg.spawn, self.cfg.base_env,
-                                      self.cfg.private_app, self.cfg.release_replay)  # fmt: skip
+                                      self.cfg.private_app, self.cfg.release_replay,
+                                      self.cfg.app_stop_fd)  # fmt: skip
         except OSError:
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_MISSING)
+        finally:
+            self._close_stop_line()
         exited = asyncio.ensure_future(exit_within(self.child, None))
         try:
             handle = await self._hello(exited)
@@ -223,6 +239,7 @@ class Link:
             await self._cleanup()
 
     async def _cleanup(self) -> None:
+        self._close_stop_line()  # F101: also when the run ended before the spawn
         await self.switch.drained()  # bounded: the stopped tasks unwind before the server closes
         if self.arming is not None:
             await self.arming.drain()  # F036: the owed disarm goes out before the client's EOF (bounded)

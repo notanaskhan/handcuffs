@@ -31,20 +31,19 @@ from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.live_phrase import PhraseReader, tty_reader
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
+from hc.cli.task_body import route_for, run_one, settings_for
 from hc.core.refs import AppRef
 from hc.session import live_text, observe_once, observe_text, planner_route
 from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.arming import ArmExchange
-from hc.session.decisions_wiring import DecisionRoute
 from hc.session.live import LiveState
 from hc.session.live_arm import LiveRun, arm_live
 from hc.session.observe_once import Outcome, Target
-from hc.session.planner_route import PlannerRoute, load_planner
 from hc.session.router import Router
-from hc.session.run_once import RunSettings, TurnIO, check_task, run_turn
+from hc.session.run_once import RunSettings, check_task
 from hc.session.session import RUN_AGENT, Session, build_session
-from hc.session.stop import StopSwitch, run_tracked
+from hc.session.stop import StopSwitch
 from hc.session.tap_watch import TapWatch
 
 HostReader = Callable[[], frozenset[str] | None]
@@ -98,17 +97,6 @@ def parse_args(args: list[str]) -> RunArgs | None:
     return RunArgs(task, app, live, private, no_replay)
 
 
-def _route(cfg: RunConfig, private: bool) -> PlannerRoute | Outcome:
-    if cfg.settings.provider is not None:  # tests only: injected through the session config
-        decisions = cfg.settings.decisions_provider
-        route = (
-            None if decisions is None else DecisionRoute(decisions, cfg.settings.decisions_model or "fake")
-        )
-        return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model",
-                            custom_host=cfg.settings.custom_host, decisions=route)  # fmt: skip
-    return load_planner(cfg.clock, cache_dir=cfg.cache_dir, private=private)
-
-
 def _ask_phrase(cfg: RunConfig, agent: str, app: str) -> Outcome | bool:
     """F036: True when the phrase was typed; False (after its fixed line) to rehearse; Ctrl-C: the outcome."""
     reader = cfg.read_phrase or tty_reader(sys.stdin, cfg.stderr)
@@ -132,7 +120,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     hosts = cfg.host()
     if hosts is None:
         return emit(cfg, Outcome(text.EXIT_SELF, stderr=text.HOST_UNKNOWN))
-    route = _route(cfg, args.private)
+    route = route_for(cfg.settings, cfg.clock, cfg.cache_dir, args.private)
     if isinstance(route, Outcome):
         return emit(cfg, route)
     switch = StopSwitch()
@@ -174,10 +162,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         _line(cfg.stdout, route.disclosure)
     for warning in route.warnings:
         _line(cfg.stderr, warning)
-    settings = RunSettings(provider=route.provider, model=route.model,
-                           budget_tokens=cfg.settings.budget_tokens,
-                           reply_grace_s=cfg.settings.reply_grace_s,
-                           custom_host=route.custom_host)  # fmt: skip
+    settings = settings_for(route, cfg.settings)
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)  # replies to `stop` go out through the session's send
@@ -193,9 +178,10 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                 armed_header = live_text.header(RUN_AGENT.name, found.name, private=args.private)
                 # Live only if still armed: the tap check right after arming may already have stopped the run.
                 _line(cfg.stdout, armed_header if verdict.armed and live.armed else rehearsal_header)
-            io = TurnIO(send=send, inbox=inbox, lost=lost, clock=cfg.clock, timing=link.timing,
-                        out=lambda s: _line(cfg.stdout, s), err=lambda s: _line(cfg.stderr, s))  # fmt: skip
-            outcome = await run_tracked(switch, ready.agent.id, run_turn(ready, args.task, io, settings))
+            outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
+                                    lost=lost, clock=cfg.clock, timing=link.timing,
+                                    out=lambda s: _line(cfg.stdout, s),
+                                    err=lambda s: _line(cfg.stderr, s))  # fmt: skip
         except BaseException:
             run.finish("error")
             raise
