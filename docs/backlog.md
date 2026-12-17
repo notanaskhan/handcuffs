@@ -16,3 +16,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · fixture build · `make fixture` intermittently fails codesign ("resource fork … detritus") despite `xattr -cr` (iCloud re-adds `com.apple.provenance`) · Retry once inside the script, or build outside iCloud (R14: move the repo).
 - 2026-12-17 · F034/F029 · `hc run` against an app that isn't running prints a stray `stopped reply not sent: ConnectionResetError` · Suppress it when the peer already closed.
 - 2026-12-17 · F151/F116 · CostMeter keeps every unpriced Estimate (per agent and per job), so memory grows linearly on long sessions with an unpriced decisions model · Keep the first unpriced Estimate per slot plus a count.
+- 2026-12-17 · F137 · Inflected or plural grant words ("Allows", "Accepted", "Installing") and lowercase run-ons with unlisted suffixes get a plain allow outside modals · Add end-of-word matching (already proposed).
+- 2026-12-17 · F137 · A named control with an innocuous label ("Go", "Sign in with Google") ignores grant-ish near text, so a hostile app can mislabel a granting button · Inherent to label-based gating; documented; revisit with vision.
+- 2026-12-17 · F137 · Chrome's permission bubble and the "Open <app>?" external-protocol prompt may report AXStandardWindow · Add both to the batch B root-subrole check.
