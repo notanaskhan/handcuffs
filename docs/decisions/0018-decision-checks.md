@@ -66,10 +66,12 @@ Each question has a timeout, and a malformed or late answer must fail closed. F0
 - **What leaves the Mac.** With a cloud or custom-host decisions route, each non-exempt action sends that host:
   - the verb and intent class;
   - the app's name and bundle id;
-  - the target's label (and `near` for an unnamed control);
-  - up to 120 characters of typed text. Never secure-field text, never element values.
+  - the target's label, and its `near` text when the control's label doesn't name it;
+  - what the action does, from its args: up to 120 characters of typed text, the key combo, the menu item (`pick`), the scroll direction, or the app to launch.
 
-  This happens in Rehearsal too. The S-14 start-up disclosure says so in a second sentence, which is shown only when the decisions host leaves the Mac.
+  It never sends secure-field text, typed text for a target the resolver can't confirm (that is `ask` with no call), or element values. This happens in Rehearsal too. The S-14 start-up disclosure lists exactly these fields in a second sentence, shown only when the decisions host leaves the Mac.
+- **The view can't change under the await.** The gate reads the shown view (table gen, the action's target, the focused element) before the stages and again after every awaited stage. If it changed, the action is denied with `gate.view_changed`, so no verdict is applied to a view it wasn't about.
+- **Later checks.** `step_done` sends readback values and window titles, and `addressed` sends the utterance and agents' names. Neither may go to a cloud route until this ADR and the disclosure are extended for them.
 - **Speed.** With a routed model, each non-exempt action can take up to 400 ms longer, and a slow model costs a confirmation (ADR 0007). With the default (no decisions route) the cost is zero. F089's `hc check` warns when the decisions model is slower than 0.4 s. A parallel start of the risk call alongside earlier stages is deferred to F066.
 - **Consumers.** Addressed (F096), step done (F061/F067/F068) and plan stale (F066/F067) ship as tested checks. Their callers apply the defaults above. A model `done` is "judged done", never "verified".
 - **No new dependencies.** `asyncio` is stdlib (Python 3.14; https://docs.python.org/3/library/asyncio-task.html).

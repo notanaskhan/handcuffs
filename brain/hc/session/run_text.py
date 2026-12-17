@@ -72,7 +72,9 @@ def disclosure(labels: str, hosts: tuple[str, ...], decisions_host: str | None =
             "(labels and values; no screenshots).")  # fmt: skip
     if decisions_host:
         line += (f" Decision checks send {safe_text(decisions_host, 255)}, for each action: the app, the "
-                 "target's label and up to 120 characters of typed text (also in Rehearsal).")  # fmt: skip
+                 "target's label (and nearby text when the control has none), and what the action does: up "
+                 "to 120 characters of typed text, a key combo, a menu item, a scroll direction or an app to "
+                 "launch (also in Rehearsal).")  # fmt: skip
     return line
 
 
