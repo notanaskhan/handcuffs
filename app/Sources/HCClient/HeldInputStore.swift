@@ -35,6 +35,15 @@ public final class HeldInputStore: Sendable {
         "held-input-\(writer.pid)-\(writer.startMs).json"
     }
 
+    /// The writer a well-formed name claims (pid, start ms); nil for any other name. Only a hint for
+    /// skipping a running writer's file unread: a file that is read must still name its own writer.
+    public static func writer(fromName name: String) -> HeldInputContents.Writer? {
+        guard isName(name) else { return nil }
+        let parts = name.dropFirst("held-input-".count).dropLast(".json".count).split(separator: "-")
+        guard let pid = Int32(parts[0]), pid > 0, let start = Int64(parts[1]) else { return nil }
+        return HeldInputContents.Writer(pid: pid, startMs: start)
+    }
+
     /// True for exactly `held-input-<1 to 10 digits>-<1 to 16 digits>.json`.
     public static func isName(_ name: String) -> Bool {
         guard name.hasPrefix("held-input-"), name.hasSuffix(".json") else { return false }

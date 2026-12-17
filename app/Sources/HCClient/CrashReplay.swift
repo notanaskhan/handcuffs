@@ -12,20 +12,23 @@ public struct ReplayReport: Equatable, Sendable {
     public var leftAlive = 0
     /// Files left in place by `--no-release-replay`.
     public var leftByFlag = 0
+    /// Files of dead writers past the per-start file limit, left for a later start.
+    public var leftForLater = 0
     /// Files whose entries were looked at (a released or skipped line is printed for them).
     public var replayed = 0
 
     public init() {}
 
     /// True when the replay touched or reported anything, so a line and an event record are due.
-    public var isEmpty: Bool { replayed == 0 && rejected == 0 && leftByFlag == 0 }
+    public var isEmpty: Bool { replayed == 0 && rejected == 0 && leftByFlag == 0 && leftForLater == 0 }
 }
 
 /// Releases keys and buttons that an earlier client left held (F033, ADR 0011). Runs once at client start,
 /// after the token is taken and before the bridge connects.
 ///
-/// One bound for the whole start (security review MEDIUM, ADR 0011): at most `maxFiles` files are read
-/// (the rest stay for a later start and count as `rejected`), at most `HeldLedger.capacity` entries are
+/// One bound for the whole start (security review MEDIUM, ADR 0011): at most `maxFiles` files of dead
+/// writers are read (the rest stay for a later start, `leftForLater`; a live writer's file, judged from its
+/// name before it is opened, takes no slot and is never read), at most `HeldLedger.capacity` entries are
 /// released in total, and an (input, pid) already released from one file is not released again from
 /// another (counted as skipped). Entries past the total are dropped and counted as skipped.
 ///
@@ -89,8 +92,21 @@ public enum CrashReplay {
             report.leftByFlag = names.count
         } else {
             var budget = Budget()
-            for name in names.prefix(maxFiles) { replay(name, context, &budget, &report) }
-            report.rejected += max(0, names.count - maxFiles)
+            var slots = maxFiles
+            for name in names {
+                if let writer = HeldInputStore.writer(fromName: name),
+                    context.processStart(writer.pid) == writer.startMs
+                {
+                    report.leftAlive += 1  // a running client's own file: not ours to read or release
+                    continue
+                }
+                guard slots > 0 else {
+                    report.leftForLater += 1
+                    continue
+                }
+                slots -= 1
+                replay(name, context, &budget, &report)
+            }
         }
         if !report.isEmpty {
             for line in lines(report) { context.log(line) }
@@ -149,6 +165,7 @@ public enum CrashReplay {
         var lines: [String] = []
         if report.leftByFlag > 0 { lines.append(disabledLine) }
         if report.rejected > 0 { lines.append(rejectedLine) }
+        if report.leftForLater > 0 { lines.append(leftForLaterLine(report.leftForLater)) }
         if report.replayed > 0 { lines.append(releasedLine(report.released)) }
         if report.skipped > 0 { lines.append(skippedLine(report.skipped)) }
         if report.failed > 0 { lines.append(failedLine(report.failed)) }
@@ -158,6 +175,10 @@ public enum CrashReplay {
     public static let disabledLine =
         "hc-client: held keys from an earlier session were not released (--no-release-replay)"
     public static let rejectedLine = "hc-client: held-input file was invalid; nothing released"
+
+    public static func leftForLaterLine(_ count: Int) -> String {
+        "hc-client: \(count) held-input files left for a later start"
+    }
 
     public static func releasedLine(_ count: Int) -> String {
         "hc-client: released \(count) held keys left by an earlier session"
