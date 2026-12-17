@@ -17,10 +17,13 @@ trust at that moment. Contract: docs/sprints/F136.md.
   1 s and its stop switch is still clear. Anything else (no reply, a late reply, a wrong `reply_to`, a send
   failure, a stop during the wait, a peer that didn't advertise `arm_result`) is refused. A refusal decided on the
   brain side after `arm` was sent is followed by a best-effort `disarm`, so a client that armed late disarms.
-- **Allow-lists both ways:** the brain's `send` refuses any type not in `BRAIN_TO_CLIENT` (it was a deny-list);
-  the client's `send` already used `clientToBrain`. Both sets are tested against plan.md § 3 and each other.
-- **Versioning:** additive minor v1.1. The closed `type` enum means a v1.0 peer would reject `arm_result`, so
-  the brain sends `arm` only to a client whose hello has `minor ≥ 1` and lists `arm_result`.
+- **Allow-lists both ways:** wire directions (all 21 types) are kept apart from the post-handshake filters
+  (the 18 non-handshake types). The brain's `send` refuses any type not in `BRAIN_SESSION` (it was a deny-list);
+  the client's `send` uses `Bridge.clientToBrain`. Both are tested against plan.md § 3 and each other.
+- **Versioning is lockstep:** brain and client ship together in one app, so the minor moves to 1 on both sides
+  and each side requires an exact match in the handshake (brain `hello_err version_mismatch`, client
+  `.versionMismatch`). There is no compatibility path for other minors. The exchange still checks that the
+  peer's hello has `minor ≥ 1` and lists `arm_result` (defence in depth).
 - **Scope:** F136 builds the wire change and the brain's `ArmExchange` (one place for the fail-closed rule);
   nothing calls it until F036, which owns the armed state on both sides.
 
