@@ -33,3 +33,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F052 · The bring-forward forbidden-API scan can be dodged (unapplied `activate` method reference, `Selector(`, `class_getInstanceMethod`/`method_getImplementation`/`unsafeBitCast`, `hideOtherApplications`, aliased `ws.open(`) · Add these tokens with planted cases.
 - 2026-12-17 · F052 · RealActivator.pair() re-resolves the pid without re-checking bundle id and launch date · Pass the expected identity and compare.
 - 2026-12-17 · F052 · `hc-bring-check --live` has no y/N prompt · Optional prompt (dev tool, fixture-only).
+- 2026-12-17 · fix-batch-a · A brain crash now looks like a clean EOF to the client, so "lost the brain connection" is no longer printed (release still happens) · Brain sends a goodbye frame before a clean close; the client stays quiet only after it.
+- 2026-12-17 · fix-batch-a · lock_run_dir doesn't fstat the locked fd for owner and mode (pre-existing gap; token and peer-uid still stop a takeover) · Require st_uid == getuid() and mode 0700 on the locked fd.
+- 2026-12-17 · fix-batch-a · A brain started between the previous brain's rmdir and unlock gets exit 7 instead of retrying · On BlockingIOError, retry if the dir is gone or its inode changed.
+- 2026-12-17 · F029 · FixtureApp is reported "isn't reachable" now and then while visible (twice in batch A, under load) · Check whether an AX timeout in Reach.check maps to off_space; distinguish timeout from not-reachable.

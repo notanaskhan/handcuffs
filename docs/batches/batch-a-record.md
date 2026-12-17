@@ -10,7 +10,7 @@ Environment: macOS 27.2, CLT 27.3. Stage Manager turned off by the human before 
 | 3 Reach.check | `reach ok`, 87 / 82 / 83 / 91 ms (debug build, loaded) vs < 20 ms target. **Re-measure** on a release build with a quiet machine. |
 | 4 concurrent | **BUG:** the losing run crashes with an unhandled `FileExistsError` traceback at socket bind (server.py `start`), exit 1, instead of exit 7 "another brain is already running". 4 of 4 tries. Fails safe (no second brain). |
 | 4 Ctrl-C observe | Too fast at 50 ms. A SIGINT at 30 ms (during imports) prints a raw KeyboardInterrupt traceback, exit −2 (LOW). |
-| 5 reach lines | Not run (window arrangements, human). FixtureApp not running → "FixtureApp is not running.", exit 4 ✓. One transient "isn't reachable" while visible, cleared on recheck. |
+| 5 reach lines | Minimized → "FixtureApp's window is minimized.", exit 4 ✓ (2/2). Full screen: n/a (FixtureApp has no full-screen button). Other Space → "isn't reachable right now (another Space, minimized, or several instances).", exit 4 ✓ (2/2). Stage Manager strip: pending. FixtureApp not running → "FixtureApp is not running.", exit 4 ✓. One transient "isn't reachable" while visible, cleared on recheck. |
 | 6.0 no routing | Exit 9 ✓ |
 | 6.2 planning | Header ✓, disclosure ✓ (api.anthropic.com; decisions local; speech local), `[cli · FixtureApp]` on every line ✓, zero acts ✓, exit 0 ✓, canary count 0 ✓, timing lines carry agt_cli and app ✓. Cost ~$0.007. |
 | 6.3 refusals | `--live` 13 ✓; self-target (Cursor) 8 ✓; no routing 9 ✓ |
