@@ -7,7 +7,8 @@ import HCStop
 /// - `start()` creates the tap through `StopController` (listen-only key-down, F031): up to
 ///   `createAttempts` tries, `createRetryDelay` apart, before the hello. All fail → `absent` for the process.
 ///   Nothing ever calls `shutdown()` on the controller (F031 LOW: no shutdown racing a start).
-/// - `health()` polls, in order: never created → absent; `checkHealth()`; if it reads disabled, one
+/// - `health()` polls, in order: never created → absent; listen access (preflight) gone → unhealthy;
+///   `checkHealth()`; if it reads disabled, one
 ///   `reenable()` per poll, at most `maxFailedReenables` failed polls in a row, then given up for good
 ///   (unhealthy, no more enables); then Secure Event Input → unhealthy; else ok. The heartbeat (every 500 ms),
 ///   StopController's 1 s timer (through `onTapLost`) and `armRefusal()` all poll.
@@ -93,9 +94,12 @@ public final class StopTapMonitor: @unchecked Sendable {
 
     /// The current health (polls; may end Live, see the type's notes).
     public func health() -> StopTapHealth {
+        // Security review LOW: `isLive` is read before the lock, so a closure that takes its own lock can
+        // never order against a poller that holds it.
+        let live = isLive()
         let (health, end) = lock.withLock { () -> (StopTapHealth, Bool) in
             let health = poll()
-            let end = health != .ok && !endedLive && isLive()
+            let end = health != .ok && !endedLive && live
             if end { endedLive = true }
             return (health, end)
         }
@@ -123,7 +127,14 @@ public final class StopTapMonitor: @unchecked Sendable {
 
     /// Under `lock`.
     private func poll() -> StopTapHealth {
-        guard let controller, created else { return .absent(controller == nil ? .off : absentCause) }
+        guard let controller, created, let access else {
+            return .absent(controller == nil ? .off : absentCause)
+        }
+        // Security review MEDIUM: Input Monitoring revoked mid-session. The tap may still read enabled while
+        // it no longer receives keys. `CGPreflightListenEventAccess` only checks ("whether the current
+        // process already has event listening access", CGEvent.h); it never prompts (that is
+        // `CGRequestListenEventAccess`). No re-enable is spent on it.
+        if !access.preflightListenAccess() { return .unhealthy(.noListenAccess) }
         if givenUp { return .unhealthy(.disabled) }
         if !controller.checkHealth() {
             failedReenables += 1
@@ -142,6 +153,7 @@ public final class StopTapMonitor: @unchecked Sendable {
         case .ok: nil
         case .absent(let cause): StopTapRefusal(cause: cause, message: absentText)
         case .unhealthy(.secureInput): StopTapRefusal(cause: .secureInput, message: secureText)
+        case .unhealthy(.noListenAccess): StopTapRefusal(cause: .noListenAccess, message: absentText)
         case .unhealthy(let cause): StopTapRefusal(cause: cause, message: disabledText)
         }
     }

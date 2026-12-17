@@ -35,7 +35,11 @@ What Apple documents (checked 2026-12-17, macOS 26 SDK headers in CLT 27.3 and d
   `ok` (tap created, enabled, its run-loop thread alive, and Secure Event Input off), `unhealthy` (tap exists
   but is disabled and the re-enable didn't take, or its thread died, or Secure Event Input is on), `absent`
   (never created: no listen access, `tapCreate` returned NULL, the thread didn't attach, or the test off
-  switch). Health is polled (`StopController.checkHealth()` plus the secure-input check), never inferred from
+  switch). Listen access revoked mid-session (Input Monitoring turned off) is `unhealthy` too: every poll
+  calls `CGPreflightListenEventAccess()`, which only checks ("Checks whether the current process already has
+  event listening access", CGEvent.h) and never prompts (prompting is `CGRequestListenEventAccess`, "potentially
+  prompting"); Apple documents no cost for it, and it runs at most every 500 ms plus once a second (security
+  review MEDIUM). Health is polled (`StopController.checkHealth()` plus the secure-input check), never inferred from
   `start()` having returned.
 - **No wire change.** The client reports through what v1 already has: `hello.capabilities` contains
   `stop_tap` iff the state is `ok` when the hello is built, and every client heartbeat (every 500 ms) carries

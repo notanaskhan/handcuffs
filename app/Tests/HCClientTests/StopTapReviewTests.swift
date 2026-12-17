@@ -54,7 +54,8 @@ import Testing
     // MARK: - LOW: isLive() is read before the monitor lock
 
     @Test func anIsLiveThatTakesAnotherLockCannotDeadlockAPoll() {
-        let outer = NSLock()
+        // Recursive, so the second thread may poll while holding it (an NSLock would deadlock on itself).
+        let outer = NSRecursiveLock()
         let tap = FakeTap()
         let monitor = StopTapMonitor(
             backend: tap, latch: StopLatch(), onStop: { _ in }, endLive: {},
