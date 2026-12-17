@@ -154,7 +154,8 @@ public enum WindowStateReads {
 
 /// Why an AX window count failed.
 public enum AXCountError: Error, Equatable, Sendable {
-    /// `kAXErrorAPIDisabled`: this process is not trusted for Accessibility.
+    /// This process is not trusted for Accessibility: `kAXErrorAPIDisabled`, or any failure while the trust
+    /// check says untrusted (macOS 27.2 returns other codes to an untrusted caller).
     case apiDisabled
     /// Any other `AXError` raw value.
     case failed(Int32)
