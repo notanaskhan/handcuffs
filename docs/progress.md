@@ -339,3 +339,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - regional-indicator and enclosed letters are now folded;
   - new gate stage `deny.fence_text` blocks typing the session tag or "untrusted". It is best-effort per action and over-matches; the user-facing explanation is noted for F036/F068.
 - **Open MEDIUMs moved to F036 as Live prerequisites:** the confirm card must show trusted action and why fields; consent/execute buttons need an always-confirm class (planner proposal).
+
+## 2026-12-17 — F032 closed
+- **F032 held-key ledger** (new `HCInput` target): every down is recorded before it's posted. Downs are refused after the stop latch or the seal; on stop the release runs LIFO per pid with correct modifier flags, off the tap thread.
+  - Failures are kept and retried. A stuck modifier blocks later downs.
+  - After the seal, only held entries can be released, at their recorded point.
+  - Limits: a 64-entry cap (`.full`), keys 0...127 only.
+- **Posting is confined to `RealEventSink` via `postToPid`,** enforced by a recursive, string-aware scanner. It bans side doors (`dlsym`, `@_silgen_name`, AppleScript, IOHID, `CGPost*`) and implicit or aliased `post` calls.
+- **Wiring for later features:** F034/F035 wire `StopRelease.handler`; F036 adds a delayed retry and release on disarm; F064 posts only through the ledger and checks process start time.

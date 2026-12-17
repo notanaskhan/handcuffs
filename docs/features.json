@@ -159,7 +159,7 @@
    "description": "Held key/button ledger: every key-down or button-down the client posts is recorded; on stop all are released with matching up events within 100 ms",
    "depends_on": ["F031"],
    "test_steps": ["FakeEventSink: post cmd down + shift down, then stop -> shift up and cmd up posted", "Ledger empty after release", "Release completes within 100 ms on fake clock (and measured in L2 bench later)", "Stop with empty ledger posts nothing"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (83e6ead and security delta b513f00; final scanner delta ef92cbf tests-first, verified on main); security CLEAR (incl. re-check). New HCInput target: HeldLedger records every down (key/modifier/button + pid) before posting under one lock, gated on the HCStop latch (isStopped) and a seal; StopRelease.handler releases on stop off the tap thread: FakeTap/FakeEventSink cmd down, shift down, then double-Esc -> shift up {cmd} then cmd up {} to the same pid, then acknowledge; ledger empty after release; release 2 ms on fake clock and 32 held < 100 ms wall clock (L2 bench owed); stop with nothing held posts nothing. Failed ups kept and retried; stuck modifiers block later downs (no Cmd+Q); after seal only held entries can be released; posting confined to RealEventSink via postToPid only (recursive, string-aware scanner with planted bypasses).", "notes": ""},
   {"id": "F033", "phase": 2, "priority": 1, "category": "safety",
    "description": "Release and stop on error, brain disconnect, two missed heartbeats, and client restart after a crash (ledger persisted to a run file and replayed as releases at startup)",
    "depends_on": ["F032", "F021"],
