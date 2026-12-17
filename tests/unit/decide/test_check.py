@@ -114,10 +114,10 @@ def test_cancellation_propagates() -> None:
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("exc", [asyncio.CancelledError(), KeyboardInterrupt()])
-def test_cancellation_raised_by_the_decider_propagates(exc: BaseException) -> None:
-    with pytest.raises(type(exc)):
-        run(FakeDecider([Raise(exc)]))
+def test_an_interrupt_raised_by_the_decider_propagates() -> None:
+    # A CancelledError the decider raises on its own (no caller cancel) is an error -> ask: test_review.py.
+    with pytest.raises(KeyboardInterrupt):
+        run(FakeDecider([Raise(KeyboardInterrupt())]))
 
 
 def test_cancellation_inside_an_exception_group_propagates() -> None:

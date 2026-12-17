@@ -2,6 +2,7 @@
 one line, and check_decision stops waiting for a decider that ignores cancellation."""
 
 import asyncio
+import contextlib
 import gc
 import time
 from typing import Any
@@ -203,3 +204,41 @@ def test_malformed_output_closes_the_stream_before_decide_returns(make: Any) -> 
 def test_spaces_inside_the_word_are_malformed(text: str) -> None:
     with pytest.raises(MalformedAnswer):
         parse_answer(text)
+
+
+# --- re-check: a caller cancel during the abandon window still propagates --------------------------------
+
+
+def test_a_cancel_during_the_abandon_window_propagates() -> None:
+    release = asyncio.Event()
+
+    class Deaf:
+        async def decide(self, q: Any) -> object:
+            while not release.is_set():
+                with contextlib.suppress(asyncio.CancelledError):  # swallowed: keeps waiting
+                    await release.wait()
+            return "no_risk"
+
+    async def go() -> BaseException | None:
+        check = asyncio.ensure_future(
+            check_decision(Deaf(), question(), clock=FakeClock(), timing=Spans(), timeout_s=0.02)
+        )
+        await asyncio.sleep(0.04)  # past the 20 ms timeout, inside the 50 ms abandon window
+        check.cancel()
+        await asyncio.wait({check}, timeout=2.0)
+        release.set()
+        await asyncio.sleep(0.01)
+        assert check.done()
+        return None if check.cancelled() else check.exception() or AssertionError("returned a verdict")
+
+    assert asyncio.run(go()) is None  # None: the check ended cancelled
+
+
+def test_a_decider_that_ends_cancelled_on_its_own_asks_with_an_error_span() -> None:
+    class SelfCancelling:
+        async def decide(self, q: Any) -> object:
+            raise asyncio.CancelledError
+
+    spans = Spans()
+    v = asyncio.run(check_decision(SelfCancelling(), question(), clock=FakeClock(), timing=spans))
+    assert v.answer is DecisionAnswer.ASK and spans.calls[0]["outcome"] == "error"
