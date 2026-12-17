@@ -13,9 +13,11 @@ import Testing
         let whisper = Canary.make()
         let app = [
             "HOME": "/Users/t", "LANG": "en_US.UTF-8", "PATH": "/evil", "DYLD_INSERT_LIBRARIES": "/x",
-            "PYTHONPATH": "/y", "HC_ANTHROPIC_KEY": "from-the-apps-own-env", "HC_OPENAI_KEY": "also-not-copied",
+            "PYTHONPATH": "/y", "HC_ANTHROPIC_KEY": "from-the-apps-own-env",
+            "HC_OPENAI_KEY": "also-not-copied",
         ]
-        let env = BrainEnvironment(from: app, keys: Canary.keys([.anthropic: anthropic, .whisperCpp: whisper]))
+        let env = BrainEnvironment(
+            from: app, keys: Canary.keys([.anthropic: anthropic, .whisperCpp: whisper]))
         let spec = SessionSpec(brain: Self.brain, env: env)
         let seen = spawnedEnv(spec)
         #expect(
@@ -83,7 +85,11 @@ import Testing
     static func mirrorHolds(_ subject: Any, _ needle: String, depth: Int) -> Bool {
         if depth == 0 { return false }
         if let text = subject as? String, text.contains(needle) { return true }
-        if let bytes = subject as? [UInt8], String(decoding: bytes, as: UTF8.self).contains(needle) { return true }
-        return Mirror(reflecting: subject).children.contains { mirrorHolds($0.value, needle, depth: depth - 1) }
+        if let bytes = subject as? [UInt8], String(decoding: bytes, as: UTF8.self).contains(needle) {
+            return true
+        }
+        return Mirror(reflecting: subject).children.contains {
+            mirrorHolds($0.value, needle, depth: depth - 1)
+        }
     }
 }

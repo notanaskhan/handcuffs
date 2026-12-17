@@ -1,5 +1,6 @@
-"""F107 G-K4 (docs/sprints/F107.md § 5.3): the app's Keychain providers are exactly the brain's key providers, and
-the env name the app injects for each is the routing default the brain reads and the name its redactor masks."""
+"""F107 G-K4 (docs/sprints/F107.md § 5.3): the app's Keychain providers are exactly the brain's key
+providers, and the env name the app injects for each is the routing default the brain reads and the name
+its redactor masks."""
 
 import re
 from pathlib import Path
@@ -12,7 +13,7 @@ SWIFT = Path(__file__).parents[2] / "app/Sources/HCAppCore/ProviderKeys.swift"
 
 def swift_providers() -> list[str]:
     text = SWIFT.read_text()
-    body = text[text.index("public enum KeyProvider"):]
+    body = text[text.index("public enum KeyProvider") :]
     body = body[: body.index("\n}\n")]
     return re.findall(r'^\s*case \w+ = "([a-z_]+)"$', body, re.MULTILINE)
 

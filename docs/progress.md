@@ -795,3 +795,50 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   - **MC7:** with the bar key over FixtureApp, record what the tree's client reports as frontmost and focused
     (`RealFrontmost.report()`, from the dev timing line), then again after submit. `hc observe` can't run beside
     the app's tree: it exits 7 on the run-dir lock.
+
+## 2026-12-18: F107 Keychain provider keys built (branch f107, on main 4265ed3; pending evaluator + security review)
+- **Contract:** docs/sprints/F107.md, Rev 1 + Rev 2. The evaluator approved Rev 2 (REVISE items 1–11 and the ADR
+  notes). **ADR 0042.**
+- **App (HCAppCore):**
+  - **`ProviderKeys`:** the eight brain providers; the service is `handcuffs-<provider>` and the env name is
+    `HC_<PROVIDER>_KEY`. `ProviderKey` is redacted everywhere and compares in constant time.
+  - **`KeyStore`:** a serial queue that refuses main. A read counts the items by service, then reads the one item's
+    data by service and its account. If more than one item matches, it returns `ambiguous`. `set` deletes, then
+    adds. The denial memo is value-free and has `resetDenials`.
+  - **`RealKeychain`:** the only Security importer. It uses the file-based login keychain with the default ACL:
+    no data protection, no sync, no access group or access object.
+  - **`KeychainKeySource`:** loads keys off-main at every spawn.
+  - **`SessionHostSpawn`:**
+    - the key load happens before each spawn, with a generation counter;
+    - `.starting` is published at load start;
+    - the ready timeout is armed only after the spawn;
+    - stale or post-Quit completions are dropped;
+    - the host keeps `spec.withoutKeys()`.
+  - **`BrainEnvironment`:** carries the keys. `strings` is redacted; `withEnvp` builds the real envp and wipes it
+    with `memset_s`.
+  - **`RealSpawnLauncher`:** uses `withEnvp` only.
+  - **AppDelegate:** wires `KeychainKeySource(store: KeyStore(backend: RealKeychain()))`.
+  - No brain production change.
+- **Tests (offline; no test touches the real keychain, G-K5):**
+  - **Swift:** KeyStoreTests (round trip per provider), KeychainQueryTests (exact SecItem dictionaries via the raw
+    CFString values), KeyEnvTests, KeySpawnTests (R5 states), RealLauncherKeyTests (a stand-in brain gets the
+    canary in env, not in argv, and no file holds it), and KeyGuardrailTests (G-K1/2/3/5/6 plus planted meta
+    tests).
+  - **Python:** `test_key_providers_parity` (G-K4); `test_key_env_spawn` (G-K7: only `cli/spawn.py`'s Popen, with
+    an explicit filtered env, is reachable from `hc session`); `e2e/test_app_session_keys`. The e2e test runs
+    `hc session` with the real Anthropic adapter over a MockTransport, under 401 and 200 answers. It confirms the
+    key was sent, then scans the app-channel lines, the brain's stderr, the timing log and every file under
+    HOME/TMPDIR, and finds no key. It also checks that the client env holds no `HC_*_KEY` and that a planted leak
+    is caught.
+- **Setting a key until F154:**
+  - set with `security add-generic-password -U -s handcuffs-<provider> -a "$USER" -w`;
+  - delete with `security delete-generic-password -s handcuffs-<provider>`;
+  - then Stop or relaunch.
+- **Batch B:** new checks 4.8 K1–K5 cover which prompt appears (possibly the login password, because of the
+  partition list), whether it returns after a rebuild, the launch delay, the ACL dump, and rotation/deletion. MC2
+  should now plan.
+- **For the planner (F154):**
+  - narrow the injected keys to the routed providers;
+  - add UI calling `KeyStore.set/delete/status/resetDenials` off-main;
+  - keep the entered value in the field if delete-then-add fails;
+  - custom `key_env` names get nothing from the app.

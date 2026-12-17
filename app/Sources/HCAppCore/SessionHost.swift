@@ -77,7 +77,8 @@ public final class SessionHost: @unchecked Sendable {
         let stop: StopWriting
         let channel: ChannelEnd
         var facts: TreeFacts
-        var spec = SessionSpec(brain: BrainLocation(path: ""), env: BrainEnvironment(from: [:]))
+        /// F107 (K4): what was spawned, without its keys.
+        let spec: SessionSpec
         var lastSeq: Int64 = -1
         var ready = false
         var ended: AppChannelCodec.EndReason?
@@ -89,11 +90,12 @@ public final class SessionHost: @unchecked Sendable {
         var timers: [Cancellable] = []
         var exitWatch: Cancellable?
 
-        init(pid: pid_t, stop: StopWriting, channel: ChannelEnd, facts: TreeFacts) {
+        init(pid: pid_t, stop: StopWriting, channel: ChannelEnd, spec: SessionSpec) {
             self.pid = pid
             self.stop = stop
             self.channel = channel
-            self.facts = facts
+            self.spec = spec
+            facts = TreeFacts(spec: spec)
         }
     }
 
@@ -109,17 +111,20 @@ public final class SessionHost: @unchecked Sendable {
     let timing: Timing
     let onChange: (Snapshot) -> Void
 
-    private(set) var tree: Tree?
+    var tree: Tree?
     private(set) var snapshot: Snapshot
     private var crashes: [Double] = []
     private var backoffIndex = 0
-    private var pending: Cancellable?
-    private var quitting = false
+    var pending: Cancellable?
+    var quitting = false
     private var reply: ((Bool) -> Void)?
     /// F180: per-task messages and tree ends, for the task bar (TaskRouter.swift). Called on `queue`.
     public var onTask: ((TaskEvent) -> Void)?
     /// Every brain spawned so far (tests and the fd-count check read it).
-    public private(set) var spawned = 0
+    public internal(set) var spawned = 0
+    /// F107 (R5): one key load per generation; a completion from an older one is ignored.
+    var generation = 0
+    var loadPending = false
 
     public init(
         queue: DispatchQueue, launcher: ProcessLauncher, group: GroupControl,
@@ -144,54 +149,7 @@ public final class SessionHost: @unchecked Sendable {
         snapshot = .initial
     }
 
-    // --- spawning -----------------------------------------------------------------------------------------
-
-    /// Spawns a tree if there is none, none is pending and the host isn't quitting or failed.
-    public func start() {
-        guard tree == nil, !quitting else { return }
-        pending?.cancel()
-        pending = nil
-        let brain: BrainLocation
-        switch locate() {
-        case .failure:
-            return publish(phase: .failed(.noBrain))
-        case .success(let found):
-            brain = found
-        }
-        let spec = SessionSpec(brain: brain, env: BrainEnvironment(from: appEnvironment))
-        let launched: Launched
-        do {
-            launched = try launcher.launch(spec)
-        } catch {
-            return unexplainedExit()
-        }
-        spawned += 1
-        let tree = Tree(
-            pid: launched.pid, stop: makeStop(launched.stopWrite), channel: makeChannel(launched.channel),
-            facts: TreeFacts(spec: spec))
-        self.tree = tree
-        tree.channel.start(
-            onMessage: { [weak self, weak tree] message in
-                guard let self, let tree else { return }
-                self.received(message, from: tree)
-            },
-            onInvalid: { [weak self, weak tree] in
-                guard let self, let tree, self.tree === tree else { return }
-                self.stop()
-            },
-            onClosed: {})
-        tree.exitWatch = launcher.watchExit(launched.pid, queue: queue) { [weak self, weak tree] in
-            guard let self, let tree else { return }
-            self.leaderExited(tree)
-        }
-        tree.timers.append(
-            scheduler.after(timing.readyTimeout) { [weak self, weak tree] in
-                guard let self, let tree, !tree.ready, !tree.gone, self.tree === tree else { return }
-                self.recordCrash()  // ready never came: counted, then stopped like any other stop
-                self.stop()
-            })
-        publish(phase: .starting)
-    }
+    // --- spawning: SessionHostSpawn.swift (F107: keys are loaded before each spawn) ---------------------
 
     /// The menu's Try again: clears the crash-loop guard and the no-brain state, then spawns.
     public func retry() {
@@ -247,7 +205,7 @@ public final class SessionHost: @unchecked Sendable {
 
     // --- the tree ending ----------------------------------------------------------------------------------
 
-    private func received(_ message: AppChannelCodec.BrainMessage, from tree: Tree) {
+    func received(_ message: AppChannelCodec.BrainMessage, from tree: Tree) {
         guard self.tree === tree, !tree.gone else { return }
         switch message {
         case .ended(let reason):
@@ -280,7 +238,7 @@ public final class SessionHost: @unchecked Sendable {
         }
     }
 
-    private func leaderExited(_ tree: Tree) {
+    func leaderExited(_ tree: Tree) {
         guard !tree.leaderExited else { return }
         tree.leaderExited = true
         tree.exitedAt = scheduler.now
@@ -333,12 +291,12 @@ public final class SessionHost: @unchecked Sendable {
         start()
     }
 
-    private func recordCrash() {
+    func recordCrash() {
         let now = scheduler.now
         crashes = crashes.filter { now - $0 < timing.crashWindow } + [now]
     }
 
-    private func unexplainedExit() {
+    func unexplainedExit() {
         recordCrash()
         if crashes.count >= timing.crashLimit { return publish(phase: .failed(.wontStart)) }
         start()
@@ -384,7 +342,7 @@ public final class SessionHost: @unchecked Sendable {
 
     // --- snapshot -----------------------------------------------------------------------------------------
 
-    private func publish(phase: Phase) {
+    func publish(phase: Phase) {
         snapshot.phase = phase
         snapshot.mode = ModeIndicator.mode(tree?.facts, confirmedGone: tree == nil)
         onChange(snapshot)

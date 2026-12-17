@@ -1,10 +1,10 @@
-"""F107 test-only parts of the app-session wrapper (docs/sprints/F107.md step 3, Rev 2 R8/R9): the planner is the
-REAL Anthropic adapter, reading its key from this process's environment as `hc session` does, over an
-`httpx.MockTransport` (offline). The transport records only whether the key it was sent equals the env value,
-never the value. Modes:
+"""F107 test-only parts of the app-session wrapper (docs/sprints/F107.md step 3, Rev 2 R8/R9): the
+planner is the REAL Anthropic adapter, reading its key from this process's environment as `hc session`
+does, over an `httpx.MockTransport` (offline). The transport records only whether the key it was sent
+equals the env value, never the value. Modes:
   keyed-401  - the provider answers 401 and echoes the key in its body (F087's worst case)
   keyed-200  - the provider answers a one-step plan
-  keyed-leak - like keyed-401, but the wrapper writes the key to the brain's stderr (the scan's negative control)
+  keyed-leak - like keyed-401, but the wrapper writes the key to the brain's stderr (negative control)
 """
 
 import os
@@ -53,7 +53,8 @@ def provider(mode: str, report: dict[str, Any]) -> AnthropicProvider:
         return httpx.Response(401, headers={"content-type": "application/json", "x-echo": key}, content=body)
 
     client = ClientPool.register_for_tests(
-        httpx.AsyncClient(transport=httpx.MockTransport(respond), trust_env=False))
+        httpx.AsyncClient(transport=httpx.MockTransport(respond), trust_env=False)
+    )
     config = AnthropicConfig(base_url="https://api.anthropic.com", key_env=ENV)
     return AnthropicProvider(config, clock=FakeClock(), client=client)
 

@@ -87,7 +87,8 @@ def main() -> int:
         hello_timeout_s=10.0,
         host=lambda: frozenset({"dev.handcuffs.app"}),
         settings=RunSettings(
-            provider=app_session_keyed.provider(mode, report) if keyed
+            provider=app_session_keyed.provider(mode, report)
+            if keyed
             else FakeProvider([Text("tap e1\n"), Text("keys cmd+backspace\n")]),
             model="claude-test" if keyed else "fake-model",
             reply_grace_s=1.0,

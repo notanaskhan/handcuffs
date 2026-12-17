@@ -66,7 +66,8 @@ final class FakeKeychain: KeychainBackend, @unchecked Sendable {
                 return .failure(KeychainFailure(status: status))
             }
             let found = items.filter { $0.service == service }.map(\.account)
-            return found.isEmpty ? .failure(KeychainFailure(status: KeychainCode.itemNotFound)) : .success(found)
+            return found.isEmpty
+                ? .failure(KeychainFailure(status: KeychainCode.itemNotFound)) : .success(found)
         }
     }
 

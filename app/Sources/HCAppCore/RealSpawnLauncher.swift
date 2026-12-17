@@ -83,10 +83,13 @@ public struct RealSpawnLauncher: ProcessLauncher {
         posix_spawn_file_actions_addinherit_np(&actions, BrainEnvironment.channelFD)
         posix_spawn_file_actions_addinherit_np(&actions, BrainEnvironment.stopFD)
         let argv = spec.arguments.map { strdup($0) } + [nil]
-        let envp = spec.env.strings.map { strdup($0) } + [nil]
-        defer { for pointer in argv + envp { free(pointer) } }
+        defer { for pointer in argv { free(pointer) } }
         var pid: pid_t = 0
-        let result = posix_spawn(&pid, spec.brain.path, &actions, &attr, argv, envp)
+        // F107 (K1, R7): the envp holds the real keys and is wiped when the spawn returns; never the redacted
+        // `BrainEnvironment` description.
+        let result = spec.env.withEnvp { envp in
+            posix_spawn(&pid, spec.brain.path, &actions, &attr, argv, envp)
+        }
         guard result == 0 else { throw LaunchError.spawn(result) }
         return pid
     }

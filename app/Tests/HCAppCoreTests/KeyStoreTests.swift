@@ -39,11 +39,15 @@ import Testing
             ("anthropic", "handcuffs-anthropic", "HC_ANTHROPIC_KEY"),
             ("gemini", "handcuffs-gemini", "HC_GEMINI_KEY"), ("openai", "handcuffs-openai", "HC_OPENAI_KEY"),
             ("openrouter", "handcuffs-openrouter", "HC_OPENROUTER_KEY"),
-            ("ollama", "handcuffs-ollama", "HC_OLLAMA_KEY"), ("lmstudio", "handcuffs-lmstudio", "HC_LMSTUDIO_KEY"),
+            ("ollama", "handcuffs-ollama", "HC_OLLAMA_KEY"),
+            ("lmstudio", "handcuffs-lmstudio", "HC_LMSTUDIO_KEY"),
             ("vllm", "handcuffs-vllm", "HC_VLLM_KEY"),
             ("whisper_cpp", "handcuffs-whisper_cpp", "HC_WHISPER_CPP_KEY"),
         ]
-        #expect(KeyProvider.allCases.map { ($0.rawValue, $0.service, $0.envName) }.elementsEqual(expected) { $0 == $1 })
+        #expect(
+            KeyProvider.allCases.map { ($0.rawValue, $0.service, $0.envName) }.elementsEqual(expected) {
+                $0 == $1
+            })
     }
 
     @Test func setIsDeleteThenAddNeverUpdate() {
@@ -88,7 +92,8 @@ import Testing
     // --- validation (§ 0.4, K8) ----------------------------------------------------------------------------
 
     @Test(arguments: [
-        "1234567", "abc def-ghij", "abcdefgh\0ij", "abcd\nefghij", String(repeating: "k", count: 4097), "kéy-123456",
+        "1234567", "abc def-ghij", "abcdefgh\0ij", "abcd\nefghij", String(repeating: "k", count: 4097),
+        "kéy-123456",
     ])
     func invalidValuesAreRefused(_ bad: String) {
         let keychain = FakeKeychain()
@@ -185,9 +190,12 @@ import Testing
             default:
                 let loaded = store.loadAll()
                 if loaded.keys.providers.contains(.anthropic) {
-                    seen.add(spawnedEnv(SessionSpec(
-                        brain: BrainLocation(path: "/x"), env: BrainEnvironment(from: [:], keys: loaded.keys)))[
-                            "HC_ANTHROPIC_KEY"] ?? "")
+                    seen.add(
+                        spawnedEnv(
+                            SessionSpec(
+                                brain: BrainLocation(path: "/x"),
+                                env: BrainEnvironment(from: [:], keys: loaded.keys)))[
+                                "HC_ANTHROPIC_KEY"] ?? "")
                 }
             }
         }

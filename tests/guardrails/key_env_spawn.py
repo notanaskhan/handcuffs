@@ -1,12 +1,14 @@
-"""F107 G-K7 (docs/sprints/F107.md Rev 2 R9): the session tree spawns only hc-client, with a filtered env.
+"""F107 G-K7 (docs/sprints/F107.md Rev 2 R9): the session tree spawns only hc-client, with a filtered
+env.
 
-The menu-bar app gives `hc session` the provider keys in its environment (ADR 0042). So every process the brain
-could start from that environment must get an explicit, filtered env. `violations(hc_root)` walks the import
-closure of `hc.cli.session_cmd` (absolute `hc.*` imports, resolved to files under `hc_root`; the brain uses no
-relative imports) and returns one `<path>:<line>: G-K7 <rule>. Fix: <what to do>` string per problem:
+The menu-bar app gives `hc session` the provider keys in its environment (ADR 0042). So every process the
+brain could start from that environment must get an explicit, filtered env. `violations(hc_root)` walks the
+import closure of `hc.cli.session_cmd` (absolute `hc.*` imports, resolved to files under `hc_root`; the brain
+uses no relative imports) and returns one `<path>:<line>: G-K7 <rule>. Fix: <what to do>` string per problem:
 - any process-starting call in the closure other than `cli/spawn.py`'s `subprocess.Popen`;
 - that `Popen` without `env=`, or with `env=os.environ` (or `dict(os.environ)`);
-- `cli/demo/apps.py` or `cli/hygiene/gitproc.py` (which run `open` and `git` with the inherited env) in the closure.
+- `cli/demo/apps.py` or `cli/hygiene/gitproc.py` (which run `open` and `git` with the inherited env) in the
+  closure.
 """
 
 import ast
@@ -39,15 +41,16 @@ def _imports(tree: ast.AST) -> set[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             out |= {a.name for a in node.names if a.name == "hc" or a.name.startswith("hc.")}
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            if node.module == "hc" or node.module.startswith("hc."):
-                out.add(node.module)
-                out |= {f"{node.module}.{a.name}" for a in node.names}  # `from hc.x import module`
+        elif (isinstance(node, ast.ImportFrom) and node.module and node.level == 0
+              and (node.module == "hc" or node.module.startswith("hc."))):  # fmt: skip
+            out.add(node.module)
+            out |= {f"{node.module}.{a.name}" for a in node.names}  # `from hc.x import module`
     return out
 
 
 def closure(hc_root: Path) -> dict[str, ast.AST]:
-    """rel path -> parsed module, for every hc module reachable from ROOT_MODULE (package __init__s included)."""
+    """rel path -> parsed module, for every hc module reachable from ROOT_MODULE (package __init__s
+    included)."""
     seen: dict[str, ast.AST] = {}
     todo = [ROOT_MODULE]
     while todo:

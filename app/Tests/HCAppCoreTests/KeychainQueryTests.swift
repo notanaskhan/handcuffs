@@ -34,7 +34,8 @@ import Testing
     }
 
     @Test func addSetsNoAccessNoSyncNoDataProtection() {
-        let query = KeychainQuery.add(service: "handcuffs-gemini", account: "tester", data: Array("abcdefgh".utf8))
+        let query = KeychainQuery.add(
+            service: "handcuffs-gemini", account: "tester", data: Array("abcdefgh".utf8))
         #expect(Self.keys(query) == ["class", "svce", "acct", "v_Data"])
         #expect((KeychainDictionaries.build(query)["v_Data"] as? Data) == Data("abcdefgh".utf8))
     }
@@ -44,7 +45,8 @@ import Testing
     }
 
     @Test func aQueryNeverDescribesItsData() {
-        let query = KeychainQuery.add(service: "handcuffs-gemini", account: "tester", data: Array("sekrit-123".utf8))
+        let query = KeychainQuery.add(
+            service: "handcuffs-gemini", account: "tester", data: Array("sekrit-123".utf8))
         for text in [String(describing: query), String(reflecting: query), "\(query)"] {
             #expect(!text.contains("sekrit"))
         }

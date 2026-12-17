@@ -1,9 +1,9 @@
-"""F107 test steps 2 and 3 with `hc session` in a real subprocess (docs/sprints/F107.md, Rev 2 R8/R9): the brain
-gets its key from the environment only, as the menu-bar app gives it. The planner is the real Anthropic adapter
-over a mock transport (offline; tests/e2e/app_session_keyed.py). After a task, nothing the tree leaves behind
-holds the key: the app-channel lines, the brain's stderr, the timing log, the run dir and every other file under
-the per-test HOME and TMPDIR. The client's env never holds a provider key. A planted leak is caught (negative
-control)."""
+"""F107 test steps 2 and 3 with `hc session` in a real subprocess (docs/sprints/F107.md, Rev 2 R8/R9):
+the brain gets its key from the environment only, as the menu-bar app gives it. The planner is the real
+Anthropic adapter over a mock transport (offline; tests/e2e/app_session_keyed.py). After a task, nothing
+the tree leaves behind holds the key: the app-channel lines, the brain's stderr, the timing log, the run
+dir and every other file under the per-test HOME and TMPDIR. The client's env never holds a provider key.
+A planted leak is caught (negative control)."""
 
 import json
 import os
@@ -83,7 +83,7 @@ class KeyedTree:
     def run_one_task(self) -> dict[str, Any]:
         self.until("state")
         self.send("task", id="tsk_0000000000000001", text="press it", app="com.apple.Notes")
-        result = self.until("result")
+        self.until("result")
         self.send("bye")
         self.until("ended")
         assert self.proc.wait(timeout=30) == 0
@@ -116,7 +116,6 @@ def run_keyed(mode: str, root: Path, key: str) -> tuple[KeyedTree, dict[str, Any
         report = tree.run_one_task()
     finally:
         tree.close()
-    texts = [*tree.lines, *everything_under(root)]
     return tree, report, [key, *others.values()]
 
 
@@ -128,7 +127,7 @@ def test_the_key_reaches_the_provider_and_nothing_left_behind_holds_it(short_tmp
     assert report["requests"] >= 1 and report["key_matched"] == report["requests"]  # positive control
     assert tree.report.exists() and (tree.home / "brain-stderr.txt").exists()
     assert any(tree.home.joinpath("Library/Logs/handcuffs").glob("timing-*.jsonl"))
-    assert tree.run_dir.exists()
+    # the run dir is removed when the tree ends; whatever is left of it is under short_tmp and scanned
     texts = [*tree.lines, *everything_under(short_tmp)]
     assert secret_scan.scan(texts, fakes=all_keys) == []
     assert all(key not in text for text in texts)

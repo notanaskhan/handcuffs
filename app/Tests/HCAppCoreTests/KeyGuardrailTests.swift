@@ -35,17 +35,25 @@ import Testing
         for file in files {
             let reveals = file.code.components(separatedBy: ".with" + "CString").count - 1
             if reveals > 0 && file.path != "HCAppCore/SessionSpec.swift" {
-                out.append("\(file.path): reveals a key. Fix: a key leaves ProviderKey only into the brain's envp (F107 K1)")
+                out.append(
+                    "\(file.path): reveals a key. Fix: a key leaves ProviderKey only into the brain's envp (F107 K1)"
+                )
             }
             let envp = file.code.components(separatedBy: ".with" + "Envp").count - 1
             if envp > 0 && file.path != "HCAppCore/RealSpawnLauncher.swift" {
-                out.append("\(file.path): builds envp. Fix: only RealSpawnLauncher builds the brain's envp (F107 K1)")
+                out.append(
+                    "\(file.path): builds envp. Fix: only RealSpawnLauncher builds the brain's envp (F107 K1)"
+                )
             }
             if file.path == "HCAppCore/RealSpawnLauncher.swift" {
                 if file.code.contains(".str" + "ings") {
-                    out.append("\(file.path): uses the redacted strings. Fix: envp comes from withEnvp only (F107 R7)")
+                    out.append(
+                        "\(file.path): uses the redacted strings. Fix: envp comes from withEnvp only (F107 R7)"
+                    )
                 }
-                if envp == 0 { out.append("\(file.path): no withEnvp. Fix: envp comes from withEnvp only (F107 R7)") }
+                if envp == 0 {
+                    out.append("\(file.path): no withEnvp. Fix: envp comes from withEnvp only (F107 R7)")
+                }
             }
         }
         return out
@@ -57,7 +65,9 @@ import Testing
         "print(", "debugPrint(", "dump(", "fputs(", "FileHandle", "NSLog", "os_log", "Logger(", "os.Logger",
         "FileManager", "write(to", "UserDefaults", "AppText", "String(describing:", "String(reflecting:",
     ]
-    static let checks = ["assert(", "assertionFailure(", "precondition(", "preconditionFailure(", "fatalError("]
+    static let checks = [
+        "assert(", "assertionFailure(", "precondition(", "preconditionFailure(", "fatalError(",
+    ]
 
     static func gk3(_ files: [File]) -> [String] {
         var out: [String] = []
@@ -66,9 +76,12 @@ import Testing
                 out.append("\(file.path): \(token). Fix: keys are never logged, written or shown (S-11)")
             }
             for line in file.code.split(separator: "\n") {
-                let hasCheck = checks.contains { line.contains($0) && !line.contains("dispatchP" + "recondition(") }
+                let hasCheck = checks.contains {
+                    line.contains($0) && !line.contains("dispatchP" + "recondition(")
+                }
                 if hasCheck && line.contains("\\(") {
-                    out.append("\(file.path): interpolated check message. Fix: use a string literal (F107 R10)")
+                    out.append(
+                        "\(file.path): interpolated check message. Fix: use a string literal (F107 R10)")
                 }
             }
         }
@@ -81,14 +94,20 @@ import Testing
         var out: [String] = []
         for file in tests {
             for symbol in keychainSymbols + [realBackend] where file.code.contains(symbol) {
-                out.append("\(file.path): \(symbol). Fix: tests use FakeKeychain; only AppDelegate builds RealKeychain (F107 R1)")
+                out.append(
+                    "\(file.path): \(symbol). Fix: tests use FakeKeychain; only AppDelegate builds RealKeychain (F107 R1)"
+                )
             }
         }
-        for file in sources where file.code.contains(realBackend) && file.path != "HCMenuBar/AppDelegate.swift" {
-            out.append("\(file.path): builds RealKeychain. Fix: only AppDelegate builds RealKeychain (F107 R1)")
+        for file in sources
+        where file.code.contains(realBackend) && file.path != "HCMenuBar/AppDelegate.swift" {
+            out.append(
+                "\(file.path): builds RealKeychain. Fix: only AppDelegate builds RealKeychain (F107 R1)")
         }
         let builds = sources.map { $0.code.components(separatedBy: realBackend).count - 1 }.reduce(0, +)
-        if builds > 1 { out.append("RealKeychain built \(builds) times. Fix: once, in AppDelegate (F107 R1)") }
+        if builds > 1 {
+            out.append("RealKeychain built \(builds) times. Fix: once, in AppDelegate (F107 R1)")
+        }
         return out
     }
 
@@ -98,11 +117,14 @@ import Testing
         var out: [String] = []
         let delegate = sources.first { $0.path == "HCMenuBar/AppDelegate.swift" }
         if !(delegate?.code.contains(wiring) ?? false) {
-            out.append("AppDelegate: no Keychain key source. Fix: the app's SessionHost must read keys from the Keychain (F107 R2)")
+            out.append(
+                "AppDelegate: no Keychain key source. Fix: the app's SessionHost must read keys from the Keychain (F107 R2)"
+            )
         }
         for file in sources {
             for call in calls(of: "SessionHost(", in: file.code) where !call.contains("keys:") {
-                out.append("\(file.path): SessionHost without keys:. Fix: pass the Keychain key source (F107 R2)")
+                out.append(
+                    "\(file.path): SessionHost without keys:. Fix: pass the Keychain key source (F107 R2)")
             }
             if file.path == "HCMenuBar/AppDelegate.swift" {
                 let hosts = calls(of: "SessionHost(", in: file.code)
@@ -151,7 +173,9 @@ import Testing
         let tests = try Self.testFiles()
         #expect(tests.count >= 20)
         #expect(Self.keyFiles.isSubset(of: Set(sources.map(\.path))))
-        let found = Self.gk1(sources) + Self.gk2(sources) + Self.gk3(sources) + Self.gk5(tests: tests, sources: sources)
+        let found =
+            Self.gk1(sources) + Self.gk2(sources) + Self.gk3(sources)
+            + Self.gk5(tests: tests, sources: sources)
             + Self.gk6(sources)
         #expect(found.isEmpty, "\(found)")
     }
@@ -162,32 +186,47 @@ import Testing
         let launcher = File(path: "HCAppCore/RealSpawnLauncher.swift", code: "x.withEnvp { }")
         let spec = File(path: "HCAppCore/SessionSpec.swift", code: "key.withCString { }")
         #expect(Self.gk1([launcher, spec]).isEmpty && Self.gk2([launcher, spec]).isEmpty)
-        #expect(!Self.gk1([File(path: "HCAppCore/KeyStore.swift", code: "Sec" + "ItemCopyMatching(q, &r)")]).isEmpty)
+        #expect(
+            !Self.gk1([File(path: "HCAppCore/KeyStore.swift", code: "Sec" + "ItemCopyMatching(q, &r)")])
+                .isEmpty)
         #expect(!Self.gk2([File(path: "HCAppCore/TaskBarModel.swift", code: "k.withCString { }")]).isEmpty)
         #expect(!Self.gk2([File(path: "HCAppCore/SessionHost.swift", code: "spec.env.withEnvp { }")]).isEmpty)
         // mutant 20: the launcher builds envp from the redacted strings
-        #expect(!Self.gk2([File(path: "HCAppCore/RealSpawnLauncher.swift", code: "spec.env.str" + "ings.map")]).isEmpty)
+        #expect(
+            !Self.gk2([File(path: "HCAppCore/RealSpawnLauncher.swift", code: "spec.env.str" + "ings.map")])
+                .isEmpty)
         #expect(!Self.gk3([File(path: "HCAppCore/KeyStore.swift", code: "print(key)")]).isEmpty)  // mutant 17
         #expect(!Self.gk3([File(path: "HCAppCore/KeySource.swift", code: "debugPrint(keys)")]).isEmpty)
-        #expect(!Self.gk3([File(path: "HCAppCore/KeyStore.swift", code: "precondition(ok, \"bad \\(key)\")")]).isEmpty)
+        #expect(
+            !Self.gk3([File(path: "HCAppCore/KeyStore.swift", code: "precondition(ok, \"bad \\(key)\")")])
+                .isEmpty)
         #expect(Self.gk3([File(path: "HCAppCore/KeyStore.swift", code: "precondition(ok, \"bad\")")]).isEmpty)
-        #expect(Self.gk3([File(path: "HCAppCore/TaskBarModel.swift", code: "print(x)")]).isEmpty)  // not a key file
+        // Not a key file:
+        #expect(Self.gk3([File(path: "HCAppCore/TaskBarModel.swift", code: "print(x)")]).isEmpty)
     }
 
     @Test func aTestThatBuildsTheRealKeychainIsCaught() {  // mutant 29
         let real = File(path: "HCAppCore/RealKeychain.swift", code: "public struct RealKeychain {}")
         let delegate = File(path: "HCMenuBar/AppDelegate.swift", code: Self.wiring)
         #expect(Self.gk5(tests: [], sources: [real, delegate]).isEmpty)
-        #expect(!Self.gk5(tests: [File(path: "X/T.swift", code: "let k = " + Self.realBackend + ")")], sources: []).isEmpty)
-        #expect(!Self.gk5(tests: [File(path: "X/T.swift", code: "Sec" + "ItemCopyMatching(q, &r)")], sources: []).isEmpty)
+        #expect(
+            !Self.gk5(
+                tests: [File(path: "X/T.swift", code: "let k = " + Self.realBackend + ")")], sources: []
+            ).isEmpty)
+        #expect(
+            !Self.gk5(tests: [File(path: "X/T.swift", code: "Sec" + "ItemCopyMatching(q, &r)")], sources: [])
+                .isEmpty)
         let second = File(path: "HCAppCore/Other.swift", code: "let k = " + Self.realBackend + ")")
         #expect(!Self.gk5(tests: [], sources: [real, delegate, second]).isEmpty)
     }
 
     @Test func anAppWithoutTheKeychainSourceIsCaught() {  // mutant 19
-        let good = File(path: "HCMenuBar/AppDelegate.swift", code: "let host = SessionHost(queue: .main, " + Self.wiring + ", x: 1)")
+        let good = File(
+            path: "HCMenuBar/AppDelegate.swift",
+            code: "let host = SessionHost(queue: .main, " + Self.wiring + ", x: 1)")
         #expect(Self.gk6([good]).isEmpty)
-        let empty = File(path: "HCMenuBar/AppDelegate.swift", code: "let host = SessionHost(queue: .main, keys: NoKeys())")
+        let empty = File(
+            path: "HCMenuBar/AppDelegate.swift", code: "let host = SessionHost(queue: .main, keys: NoKeys())")
         #expect(!Self.gk6([empty]).isEmpty)
         let omitted = File(path: "HCMenuBar/AppDelegate.swift", code: "let host = SessionHost(queue: .main)")
         #expect(!Self.gk6([omitted]).isEmpty)

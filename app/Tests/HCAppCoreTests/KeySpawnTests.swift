@@ -205,7 +205,9 @@ import Testing
 extension KeySet {
     /// The env names and values (tests only).
     var env: [String: String] {
-        spawnedEnv(SessionSpec(brain: BrainLocation(path: "/x"), env: BrainEnvironment(from: [:], keys: self)))
-            .filter { $0.key.hasSuffix("_KEY") }
+        spawnedEnv(
+            SessionSpec(brain: BrainLocation(path: "/x"), env: BrainEnvironment(from: [:], keys: self))
+        )
+        .filter { $0.key.hasSuffix("_KEY") }
     }
 }
