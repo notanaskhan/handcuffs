@@ -18,6 +18,7 @@ import fcntl
 import logging
 import os
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -186,7 +187,8 @@ class ObserveConfig:
     spawn: Spawner = spawn_client
     clock: Clock = field(default_factory=SystemClock)
     tag: str | None = None  # the fence tag; fresh per run unless a test injects one
-    base_env: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
+    # Never shown in repr: it may hold provider keys (only CLIENT_ENV_KEEP reaches the child).
+    base_env: Mapping[str, str] = field(default_factory=lambda: dict(os.environ), repr=False)
     stdout: TextIO = field(default_factory=lambda: sys.stdout)
     stderr: TextIO = field(default_factory=lambda: sys.stderr)
     hello_timeout_s: float = 5.0
@@ -216,6 +218,21 @@ def _usable(path: Path) -> bool:
     return path.is_absolute() and path.is_file() and os.access(path, os.X_OK)
 
 
+def trusted_client(path: Path) -> bool:
+    """The binary and its directory are ours and not group- or world-writable, whether the path came from
+    HC_CLIENT_PATH or the default build path (security review LOW). It inherits the terminal's
+    Accessibility trust, so nobody else may be able to swap it. HC_CLIENT_PATH should move to user config
+    (with the same check) when config lands."""
+    for item in (path, path.parent):
+        try:
+            info = os.stat(item)
+        except OSError:
+            return False
+        if info.st_uid != os.getuid() or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            return False
+    return True
+
+
 class _ObserveRun:
     def __init__(self, target: Target, cfg: ObserveConfig) -> None:
         self.target, self.cfg = target, cfg
@@ -236,7 +253,7 @@ class _ObserveRun:
             self.lost.set()
 
     async def main(self) -> Outcome:
-        """Runs with SIGINT/SIGTERM turned into a cancel; cleanup always runs before the outcome returns."""
+        """SIGINT, SIGTERM and SIGHUP become a cancel; cleanup always runs before the outcome returns."""
         loop, task = asyncio.get_running_loop(), asyncio.current_task()
         assert task is not None
         interrupted: list[int] = []
@@ -246,7 +263,7 @@ class _ObserveRun:
                 interrupted.append(1)
                 task.cancel()
 
-        signals = (signal.SIGINT, signal.SIGTERM)
+        signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # a closed terminal cleans up too
         previous = {sig: signal.getsignal(sig) for sig in signals}
         for sig in signals:
             loop.add_signal_handler(sig, stop)
@@ -275,6 +292,8 @@ class _ObserveRun:
         path, socket = self.cfg.client, self.server.path
         if path is None or socket is None or not _usable(path):
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_MISSING)
+        if not trusted_client(path):
+            return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_UNTRUSTED)
         start = self.cfg.clock.monotonic_ns()
         try:
             self.child = start_client(path, self.token, socket, self.cfg.spawn, self.cfg.base_env)

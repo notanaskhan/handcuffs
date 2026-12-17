@@ -41,6 +41,10 @@ BRAIN_RUNNING = (
     "hc: another brain is already running (or its run directory isn't safe to use). Stop it and try again."
 )
 INTERRUPTED = "hc: interrupted."
+CLIENT_UNTRUSTED = (
+    "hc: the client helper (hc-client) or its folder is not owned by you or can be changed by other users; "
+    "fix its permissions (chmod go-w) before running hc again."
+)
 
 _REACH = {
     "not_running": "{app} is not running.",
@@ -56,10 +60,6 @@ def reach_line(code: str, app: str) -> str:
     if code not in _REACH:
         raise ValueError("no line for this reach code")
     return _REACH[code].format(app=safe_text(app))
-
-
-def several_line(app: str) -> str:
-    return f"{safe_text(app)} may have several instances running; observe needs exactly one."
 
 
 def unknown_app(text: str) -> str:

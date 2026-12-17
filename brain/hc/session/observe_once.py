@@ -8,8 +8,10 @@ server's message `Inbox`, and an event that is set when the session is lost (dis
   nothing else. `pid` is null: the client resolves the bundle id itself and fails closed on several
   instances.
 - Observations for another agent or another bundle id are discarded; the wait ends at budget + grace.
-- Reach `ok` prints the element table, fenced as untrusted screen data, plus the walk timings. Any other
-  reach prints one fixed line and exits 4; `capability` is never looked at unless reach is `ok`.
+- Reach `ok` prints the element table, fenced as untrusted screen data, plus the walk timings; its header
+  names our target, not the client's app name. Any other reach prints one fixed line and exits 4 (the
+  neutral off_space line covers several instances: the wire has no field to report them);
+  `capability` is never looked at unless reach is `ok`.
 - Spans: `observe` runs from sending the request to receiving the observation (`transport` is recorded
   by the CLI through `record_span`). Ids, numbers and the bundle id only.
 """
@@ -18,7 +20,7 @@ import asyncio
 import contextlib
 import secrets
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hc.act.observe import Refused, build_observe
@@ -32,7 +34,6 @@ from hc.safety.labels import Labels
 from hc.session import observe_text as text
 from hc.telemetry.timing import TimingLog, default_dir
 from hc.wire.codec import Message, Observation
-from hc.wire.observe import ObservationBody
 
 OBSERVE_AGENT = AgentRef(id=AgentId("agt_cli"), name="cli")
 OBSERVE_LABELS = Labels(agent=OBSERVE_AGENT, reads=True)  # the CLI default profile for observe: Reads only
@@ -138,13 +139,6 @@ async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s:
             got.cancel()  # a cancelled wait (e.g. Ctrl-C) must not leave a pending get behind
 
 
-def _unreachable(body: ObservationBody, target: Target) -> str:
-    line = text.reach_line(body.reach, target.name)
-    if body.reach == "off_space" and body.app.pid is None:
-        line += "\n" + text.several_line(target.name)
-    return line
-
-
 async def observe_once(
     send: Send,
     target: Target,
@@ -180,8 +174,10 @@ async def observe_once(
     record_span(timing, "observe", observe_ms, app=target.bundle_id, outcome="ok")
     body = observation.body
     if body.reach != "ok":
-        return Outcome(text.EXIT_UNREACHABLE, stderr=_unreachable(body, target))
-    table = fence("screen", render(ElementTable.from_observation(body)), tag=tag)
+        return Outcome(text.EXIT_UNREACHABLE, stderr=text.reach_line(body.reach, target.name))
+    # The header names the brain's own target, never the client-supplied app name.
+    table = replace(ElementTable.from_observation(body), app_name=target.name)
+    table_text = fence("screen", render(table), tag=tag)
     timings = (f"walk {body.walk_us / 1000:.1f} ms (client) · observe {observe_ms:.1f} ms · "
                f"transport {transport_ms:.1f} ms\n")  # fmt: skip
-    return Outcome(text.EXIT_OK, stdout=table + timings)
+    return Outcome(text.EXIT_OK, stdout=table_text + timings)
