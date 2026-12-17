@@ -90,7 +90,8 @@ extension HCAudioTests {
         #expect(rig.tagged.all.map(\.1) == [.listening, .maxDuration, .finished])
     }
 
-    @Test func aQuickTapWhileStartingReturnsCancelled() async {  // R4: the silent path, reported by VoiceWiring
+    /// R4: the silent path, reported by VoiceWiring.
+    @Test func aQuickTapWhileStartingReturnsCancelled() async {
         let rig = Rig()
         rig.speech.startTakes = .milliseconds(50)
         let begin = Task { await rig.controller.begin(id: Self.appID) }

@@ -1,0 +1,26 @@
+import Dispatch
+import HCAudio
+import HCProtocol
+import HCStop
+
+/// F102: the real push-to-talk wiring for `hc-client`: the real mic (status-only permission) and on-device
+/// recognizer, the process's one stop latch, Private mode as HCAudio sees it, the probe and the ticker started.
+extension VoiceWiring where C == ContinuousClock {
+    static func live(
+        latch: StopLatch, privacy: PrivateLatch.State, send: @escaping @Sendable (HCMessage) -> Bool
+    ) -> VoiceWiring<ContinuousClock> {
+        let listenPrivacy: ListenPrivacy =
+            switch privacy {
+            case .off: .off
+            case .app(let only): .app(only)
+            case .invalid: .invalid
+            }
+        let voice = VoiceWiring(
+            audio: RealAudioBackend(), speech: RealSpeechBackend(), clock: ContinuousClock(),
+            privacy: listenPrivacy, isStopped: { latch.isStopped },
+            uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, send: send)
+        voice.startProbe()
+        voice.startTicker()
+        return voice
+    }
+}

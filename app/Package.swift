@@ -48,9 +48,9 @@ let package = Package(
         // F029 client session logic. HCAccess and HCReach still never import each other; only HCClient joins them.
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
-        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket"]),
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport"]),
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),

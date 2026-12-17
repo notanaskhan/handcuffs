@@ -15,8 +15,8 @@ enum AudioScan {
     static let speechPath = "HCAudio/\(realSpeech).swift"
     static let probePath = "HCAudio/\(realProbe).swift"
     static let toolMain = "hc-stt-check/main.swift"
-    /// The future production wiring file (F102) may construct the real backends.
-    static let wiringPath = "HCClient/ClientApp.swift"
+    /// The production wiring file (F102, `VoiceWiring.live`) may construct the real backends.
+    static let wiringPath = "HCClient/VoiceLive.swift"
     static let speechFiles: Set<String> = [speechPath, probePath]
     static let realFiles: Set<String> = [audioPath, speechPath, probePath]
 

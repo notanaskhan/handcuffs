@@ -44,7 +44,7 @@ import Testing
     }
 
     struct Rig {
-        let log = CallLog()
+        let log = HCAudioTestSupport.CallLog()
         let clock = ManualAudioClock()
         let audio: FakeAudioBackend
         let speech: FakeSpeechBackend
@@ -269,7 +269,8 @@ import Testing
         #expect(none.wiring.capabilities == [])
     }
 
-    @Test func theTranscriptNeverReachesStderr() async throws {  // R14 (files and the event log: the scan below)
+    /// R14 (files and the event log: the source scan below).
+    @Test func theTranscriptNeverReachesStderr() async throws {
         let canary = "CANARYVOICE_SWIFT_3b9c"
         let pipe = Pipe()
         let saved = dup(STDERR_FILENO)
