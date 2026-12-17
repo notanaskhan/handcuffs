@@ -470,7 +470,7 @@
    "description": "Endpointing and early transcription: start finalising during the trailing pause; record stt_tail span (end of speech -> final transcript)",
    "depends_on": ["F093"],
    "test_steps": ["Fake audio with 600 ms trailing silence -> final emitted before silence ends", "stt_tail span recorded", "Speech resumes during pause -> transcript continues, no premature dispatch"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "PARKED (human launch decision 2026-12-17; post-launch follow-up). Branch f094 at 3f86a36 is built; security review CLEAR with one MEDIUM that MUST be fixed before merge: onStatus runs while commitLock is held, so a blocking consumer stalls the next end() (mic stays on until stopNow/tick timeout) — report statuses outside commitLock (serial delivery queue). LOW backlog: stop the mic before publishing idle in deliverFinal; µs floors and range checks in EndpointConfig.validated(); hasText must require non-whitespace; make the audioQueue init parameter internal/SPI. Final evaluator verdict pending at park time."},
   {"id": "F095", "phase": 3, "priority": 3, "category": "audio",
    "description": "STT adapter for OpenAI-compatible transcription endpoints (whisper.cpp server, cloud)",
    "depends_on": ["F088"],

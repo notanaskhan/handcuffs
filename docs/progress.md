@@ -491,3 +491,4 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **Disclosure:** speech and model destinations are disclosed separately.
 - **Not wired yet:** audio from the client to the brain is still a proposal (see earlier).
 - **Watch:** `tests/e2e/test_spawn_stub.py::test_token_only_on_the_pipe_and_nothing_else_inherited` flaked once under load.
+- **F094 parked** (built, branch f094 @ 3f86a36). Security review: CLEAR with one MEDIUM (onStatus under commitLock), which must be fixed before merge. The LOWs are listed in the F094 notes and the backlog.
