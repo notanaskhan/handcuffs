@@ -39,6 +39,7 @@ def build_observe(
     ts_ns: int,
     private_app: str | None = None,
     find: str | None = None,
+    step: bool = False,
 ) -> Observe | Refused:
     """An Observe for `agent` on `app`, or Refused. Bad budgets or text raise ValueError (pydantic)."""
     if type(agent) is not AgentRef or type(app) is not AppRef:
@@ -50,7 +51,7 @@ def build_observe(
     if not may_observe_private(private_app, app.bundle_id):
         return Refused(PRIVATE)
     body = ObserveBody(app=AppTarget(bundle_id=app.bundle_id, pid=app.pid), budget_ms=budget_ms,
-                       private_app=private_app, find=find)  # fmt: skip
+                       private_app=private_app, find=find, step=step)  # fmt: skip
     return Observe(v=WIRE_MAJOR, id=f"msg_{secrets.token_hex(12)}", agent=str(agent.id), ts_ns=ts_ns,
                    type="observe", body=body)  # fmt: skip
 

@@ -46,6 +46,10 @@ public enum ObserveResult: Sendable, Equatable {
 /// F179: a reachable observation carries the target app's own language (`language`, `AppLanguage`), and the
 /// verified pid with its launch date is kept (`verified`) for the pre-act check (`preAct`, on this queue),
 /// which re-runs `Reach.check` fresh for every act and records one `pre_act_reach` span.
+///
+/// F051 (protocol v1.4 `observe.step`): a step observe (the brain's fresh look right before an act) answers
+/// like any other but leaves `verified` and the `StepRecords` entry as the turn's observation set them; only
+/// its gen counts toward the highest gen issued.
 public final class ObserveService: @unchecked Sendable {
     public static let queueLabel = "handcuffs.observe"
     /// Set on the observe queue, so tests (and assertions) can tell they run there.
@@ -193,8 +197,11 @@ public final class ObserveService: @unchecked Sendable {
         steps?.noteGen(gen)
         let name = checked.pid.flatMap(appName).map { Self.capped($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let app = AppRef(bundleId: bundleID, pid: nil, name: name ?? Self.capped(bundleID))
+        // F051 (protocol v1.4): a step observe reads and answers, but never replaces what the turn's observation
+        // recorded for the act ladder (rows 10-12 keep comparing against the turn).
+        let turn = !request.step
         guard ObservationGate.shouldWalk(checked.code), let pid = checked.pid else {
-            verified = nil
+            if turn { verified = nil }
             return .observed(
                 ObservationGate.assemble(
                     gen: gen, app: app, reach: checked, window: nil, capability: .axPartial, elements: [],
@@ -204,7 +211,7 @@ public final class ObserveService: @unchecked Sendable {
         limits.budget = .milliseconds(min(max(request.budgetMs, 1), Self.maxWalkBudgetMs))
         let walked = walk(pid, limits)
         if walked.cancelled { return .stopped }
-        if let steps, let stepFacts {
+        if turn, let steps, let stepFacts {
             steps.note(
                 pid: pid,
                 StepRecords.Entry(frontmostPID: stepFacts.frontmost(), bounds: stepFacts.bounds(pid)),
@@ -224,13 +231,15 @@ public final class ObserveService: @unchecked Sendable {
             elements: ObservationRows.elements(from: walked.rows),
             truncated: walked.truncated, walkUs: Int64(walked.walkMicros))
         if body.reach == .ok {
-            verified = VerifiedApp(pid: pid, bundleID: checked.bundleID, launchDate: checked.launchDate)
+            if turn {
+                verified = VerifiedApp(pid: pid, bundleID: checked.bundleID, launchDate: checked.launchDate)
+            }
             // Security review LOW: only for the very launch Reach verified (a reused pid is another app).
             body.appLanguage = appFacts(pid).flatMap { running in
                 running.launchDate != nil && running.launchDate == checked.launchDate
                     ? language?(running) : nil
             }
-        } else {
+        } else if turn {
             verified = nil
         }
         return .observed(body)

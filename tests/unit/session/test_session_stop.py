@@ -19,7 +19,7 @@ from hc.session import session as session_mod
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
 from unit.safety.binding import BIND
-from unit.session.run_support import NOTES, action, new_session
+from unit.session.run_support import NOTES, action, new_session, steady
 from unit.session.test_session_submit import TABLE, spy_decide
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
@@ -47,6 +47,7 @@ def live(lines: list[str], issuer: Any = None, switch: StopSwitch | None = None)
     session._dispatcher._arm_id = lambda: "msg_testarm00001"  # F049
     assert session.claim_target() is None
     session.begin_turn(TABLE, frozenset({"e1"}), language="en")
+    steady(session, TABLE)  # F051: the step observe before each Live act sees the same screen
     return session
 
 

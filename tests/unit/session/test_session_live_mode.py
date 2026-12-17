@@ -17,7 +17,7 @@ from hc.session.live import LiveState
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
 from unit.safety.binding import ARM_ID
-from unit.session.run_support import action
+from unit.session.run_support import action, steady
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
 NOTES = AppRef(bundle_id="com.apple.Notes", pid=42, name="Notes")  # a verified pid: ticketable
@@ -79,6 +79,7 @@ def test_armed_live_state_makes_the_turn_live_with_the_run_profile() -> None:
 async def test_live_send_press_is_never_plain_allowed() -> None:
     s = session_with(armed_state())
     s.begin_turn(TABLE, SHOWN, language="en")
+    steady(s, TABLE)  # F051: the step observe sees the same screen
     done = await s.submit(action(Verb.TAP, "e2", app=NOTES))
     assert done.decision is not None and done.decision.mode is Mode.LIVE
     assert (
@@ -91,6 +92,7 @@ async def test_grant_press_confirms_in_live() -> None:
     """F137 (F047 prerequisite 2) under Live: `Allow` in a sheet is confirm_must."""
     s = session_with(armed_state())
     s.begin_turn(TABLE, SHOWN, language="en")
+    steady(s, TABLE)  # F051: the step observe sees the same screen
     done = await s.submit(action(Verb.TAP, "e4", app=NOTES))
     assert done.decision is not None and done.decision.outcome in (Outcome.CONFIRM_MUST, Outcome.DENY)
     assert "always_confirm.grant" in done.decision.rule_ids or done.decision.outcome is Outcome.DENY
@@ -102,6 +104,7 @@ async def test_focus_stale_after_action_in_live() -> None:
     too."""
     s = session_with(armed_state())
     s.begin_turn(TABLE, SHOWN, language="en")
+    steady(s, TABLE)  # F051: the step observe sees the same screen
     assert s.resolver.focused() is not None
     await s.submit(action(Verb.TAP, "e1", app=NOTES))
     assert s.resolver.focus_stale and s.resolver.focused() is None
@@ -113,6 +116,7 @@ async def test_the_dispatcher_rereads_armed_per_action() -> None:
     lines: list[str] = []
     s = session_with(live, lines)
     s.begin_turn(TABLE, SHOWN, language="en")
+    steady(s, TABLE)  # F051: the step observe sees the same screen
     first = await s.submit(action(Verb.TAP, "e1", app=NOTES, n=1))
     live.end()  # disarmed mid-turn (a stop would also cancel the turn)
     second = await s.submit(action(Verb.TAP, "e1", app=NOTES, n=2))

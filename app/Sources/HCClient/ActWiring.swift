@@ -48,15 +48,7 @@ enum ActWiring {
             preAct: { app in service.preAct(app) == .reachable },
             bounds: { pid in PreActBounds.of(workspace.base.windows(pid: pid)) },
             sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
-            walk: { pid in
-                let walked = Walker.walk(pid: pid, backend: backend, isCancelled: { latch.isStopped })
-                guard !walked.cancelled, walked.nodes.count == walked.rows.count else { return nil }
-                return zip(walked.rows, walked.nodes).map { row, node in
-                    ActWorld.WalkedRow(
-                        node: node, fingerprint: Fingerprint.make(FingerprintInput(row: row)), role: row.role,
-                        secure: row.secure)
-                }
-            },
+            walk: { pid in ActWalk.rows(pid: pid, backend: backend, isCancelled: { latch.isStopped }) },
             focus: { pid in
                 let app = timed(backend.application(pid: pid))
                 let focused: AXNode?

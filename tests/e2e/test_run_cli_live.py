@@ -35,6 +35,7 @@ def client(answer: str | None = "armed", reason: str | None = None, *, caps: tup
     async def run(child: FakeChild) -> int | None:
         child.capabilities, child.tap, child.types = caps, tap, types
         conn = await child.connect()
+        observes = 0  # F051: like a real client, every observation gets a newer gen (the brain's gen floor)
         while True:
             try:
                 message = await conn.recv(timeout=60)
@@ -61,7 +62,8 @@ def client(answer: str | None = "armed", reason: str | None = None, *, caps: tup
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
                                           "verify_us": 300}})  # fmt: skip
             elif message["type"] == "observe":
-                await conn.send(observation_for(message, "observation"))
+                await conn.send(observation_for(message, "observation", gen=41 + observes))
+                observes += 1
                 if lose_tap_after_observe:
                     await conn.send({"agent": "agt_session", "id": "msg_tapgoesbad01", "ts_ns": 1, "v": 1,
                                      "type": "heartbeat",
@@ -190,8 +192,11 @@ async def test_correct_phrase_arms_header_live_sends_the_act_disarm_quit_before_
     assert (result.code, result.err) == (0, ""), result.err
     assert result.out.splitlines()[0] == live_text.header("cli", "Notes")
     # F049: arm after hello, before observe; the allowed act is sent once, then disarm{quit} before EOF.
+    # F051: every act comes right after its own step observe.
     types = result.types
-    assert types[:2] == ["arm", "observe"] and types[-1] == "disarm" and set(types[2:-1]) == {"act"}
+    steps = types[2:-1]
+    assert types[:2] == ["arm", "observe"] and types[-1] == "disarm" and steps
+    assert steps == ["observe", "act"] * (len(steps) // 2)
     requests = result.spawner.child.requests
     arm = next(m for m in requests if m["type"] == "arm")
     acts = [m for m in requests if m["type"] == "act"]

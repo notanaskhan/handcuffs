@@ -63,6 +63,7 @@ class Dispatched:
     ticket: GateTicket | None = None
     acting: tuple[str, str] | None = None  # `ready`: the human and JSON lines act_send prints after the write
     status: str | None = None  # F049: the act_result status (or a local "no_answer"), once sent
+    reason: str | None = None  # F050: the act_result reason (a closed enum value), once sent
 
 
 def _no_arm() -> str | None:

@@ -1,6 +1,6 @@
 # 0008 — Element fingerprint: canonical encoding, AX path, window, content rule
 
-**Status:** accepted (F025, 2026-12-17; format `hcfp2` after the security review and evaluator review)
+**Status:** accepted (F025, 2026-12-17; format `hcfp2` after the security review and evaluator review). The "Re-verify tolerance" paragraph is superseded by ADR 0038 (re-verify is exact and unique).
 
 **Context.** Every observed element carries a `fingerprint` (schema `^fp_[0-9a-f]{16}$`). The brain echoes it back with an action so the client can check that the target is still the element the planner saw. It must:
 - stay the same across identical walks;
@@ -54,7 +54,7 @@ Swift computes it today, and any later reimplementation must agree byte for byte
   - flags (focus, selection and expansion change without the element changing);
   - window z-order and window position;
   - the gen and the ref.
-- **Re-verify tolerance.** The fingerprint is an exact identity token for the brain's echo, nothing more. For tolerance (a neighbouring bucket after a 1-point move, a scrolled list), the client keeps the current gen's rows as `ref → FingerprintInput`. F037/F058 re-verify by comparing those fields with tolerance (bucket ±1, same window, role, label and path), not by hashing again. Later features build on this design.
+- **Re-verify tolerance.** *Superseded by ADR 0038: re-verify is exact and unique (no ±1 bucket tolerance); a changed fingerprint is `stale` and the run re-plans.* The fingerprint is an exact identity token for the brain's echo, nothing more. For tolerance (a neighbouring bucket after a 1-point move, a scrolled list), the client keeps the current gen's rows as `ref → FingerprintInput`. F037/F058 re-verify by comparing those fields with tolerance (bucket ±1, same window, role, label and path), not by hashing again. Later features build on this design.
 - **Gen.** `GenCounter` (`Int64`, owned by HCClient): the first `next()` is 1, and each observation, reachable or not, adds exactly 1. It is a value type used only from the client's observation queue, so it is not thread-safe by design. Overflow traps, which is unreachable in practice. Refs `e1…eN` are assigned in walk order within one gen.
 - **Walker hook.** It adds no backend call and no new `.value` read site.
   - `WalkRow.axPath` is the path above, empty for a window row.

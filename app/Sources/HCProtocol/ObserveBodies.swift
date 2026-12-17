@@ -41,6 +41,9 @@ public struct ObserveBody: Codable, Sendable, Equatable {
     public var budgetMs: Int
     @Nullable public var privateApp: String?
     @Nullable public var find: String?
+    /// F051 (protocol v1.4): a step observe. The client answers as usual but keeps its act records of the
+    /// turn's observation (frontmost app, window bounds, verified launch) as they are.
+    public var step: Bool
 }
 
 public enum ElementFlag: String, Codable, Sendable {

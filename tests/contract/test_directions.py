@@ -84,9 +84,9 @@ def test_swift_wire_sets_match_the_brain() -> None:
     assert swift["handshake"] == directions.HANDSHAKE
 
 
-def test_lockstep_minor_is_three_on_both_sides() -> None:
-    assert hello.PROTOCOL_MINOR == 3  # F049: act liveness binding (v1.3)
-    assert re.search(r"public static let minor = 3\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_four_on_both_sides() -> None:
+    assert hello.PROTOCOL_MINOR == 4  # F051: observe.step (v1.4)
+    assert re.search(r"public static let minor = 4\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:

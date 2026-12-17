@@ -27,6 +27,13 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    (hc.session.live_confirm). Anything but a confirmed act that was sent ends the turn: a decline prints its
    fixed `declined:` line (exit 11, no cost line), a stop is the stop outcome, a re-check refusal prints its
    line (exit 11).
+10. F050/F051 (ADR 0038): in armed Live every act step observes afresh before the gate (session.step_check),
+   as a step observe through `_reobserver`. A step that isn't reachable ends with the reach line, exit 4 (the
+   client's own `unreachable` too, with a fixed line); a stale step (the client's `stale` or the brain's
+   `deny.stale_target`) drops the rest of the turn and re-plans from a fresh observation, at most
+   MAX_STALE_REPLANS times per run, with a fixed integers-only note (session.replan). Every observe of the
+   run shares one `GenFloor` (TurnIO.floor): a late or duplicated observation never answers a later request.
+   The timing line prints once per planner turn that runs to its end; the cost line once per run.
 Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
 prompt or provider call), when the stream ends and before every line; a stop returns `stopped_outcome`
 (exit 15; a lost client keeps exit 6). When the turn runs tracked (`hc.session.stop.run_tracked`), the
@@ -39,12 +46,12 @@ import asyncio
 import contextlib
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from hc.act.dispatcher import Dispatched
+from hc.act.dispatcher import INPUT_VERBS, Dispatched
 from hc.core.clock import Clock
-from hc.core.ids import TurnId
+from hc.core.ids import ActionId, TurnId
 from hc.core.language import app_language
 from hc.core.refs import AppRef
 from hc.core.spans import SpanRecorder
@@ -56,13 +63,14 @@ from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, b
 from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.run import stream_turn
 from hc.providers.vision import VisionRefused
-from hc.safety.focus_moved import FOCUS_MOVED
+from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
 from hc.session import observe_text, run_cost
 from hc.session import run_text as text
 from hc.session.live_confirm import Declined, Halted, LiveConfirm
-from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
-from hc.session.refocus import Reobserve
+from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
+from hc.session.replan import MAX_STALE_REPLANS, Progress, Stale, note
 from hc.session.session import Session
+from hc.session.step_check import StepObserve
 from hc.session.stop import stopped_outcome
 from hc.telemetry.timing import PromptCounts
 from hc.wire.observe import ObservationBody
@@ -97,6 +105,7 @@ class TurnIO:
     out: Callable[[str], None]
     err: Callable[[str], None]
     confirm: LiveConfirm | None = None  # F183: armed Live `hc run` only
+    floor: GenFloor = field(default_factory=GenFloor)  # F050/F051 § 11.1: every observe of this run
 
 
 class _NoSpans:
@@ -129,7 +138,7 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         return refused
     try:
         session.on_input_started(io.timing)
-        return await _turn(session, task, io, settings)
+        return await _turns(session, task, io, settings)
     except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16
         return text.vision_refused(err)
     except Exception:
@@ -140,12 +149,41 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         session.release_target()
 
 
-async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
+async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
+    """F050: planner turns until one ends other than stale; at most MAX_STALE_REPLANS re-plans."""
+    progress = Progress()
+    notes: tuple[str, ...] = ()
+    tag = text.who(session.agent.name, session.target.name)
+    while True:
+        got = await _turn(session, task, io, settings, notes=notes, progress=progress)
+        if not isinstance(got, Stale):
+            return got
+        if progress.replans >= MAX_STALE_REPLANS:
+            io.err(f"{tag} {text.REPLAN_CAP}")
+            return Outcome(text.EXIT_TURN)
+        session.end_turn()  # nothing of the stale turn (tickets, outbox, resolver, barrier) reaches the next
+        if session.stopped:
+            return _stopped(session)
+        progress.replans += 1
+        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
+        notes = (note(got.step, progress.verified),)
+
+
+async def _turn(
+    session: Session,
+    task: str,
+    io: TurnIO,
+    settings: RunSettings,
+    *,
+    notes: tuple[str, ...] = (),
+    progress: Progress | None = None,
+) -> Outcome | Stale:
+    progress = progress if progress is not None else Progress()
     target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
     tag = text.who(session.agent.name, target.name)
     got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost, labels=session.labels,
-                                  clock=io.clock, timing=io.timing,
-                                  grace_s=settings.reply_grace_s, agent=session.agent)  # fmt: skip
+                                  clock=io.clock, timing=io.timing, grace_s=settings.reply_grace_s,
+                                  agent=session.agent, floor=io.floor)  # fmt: skip
     if isinstance(got, Outcome):
         return got
     if session.stopped:  # stopped while the observation was on its way: no prompt, no provider call
@@ -160,11 +198,11 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
     table = replace(ElementTable.from_observation(body), app_name=target.name)
     start = io.clock.monotonic_ns()
     prompt = build_planner_prompt(
-        task=task, table=table, tag=session.tag, budget_tokens=settings.budget_tokens
+        task=task, table=table, tag=session.tag, notes=notes, budget_tokens=settings.budget_tokens
     )
     prompt_ms = _ms(io.clock, start)
     session.begin_turn(table, prompt.shown_refs, pid=pid, language=body.app_language)
-    session.barrier.reobserve = _reobserver(session, target, io, settings)
+    session.steps.observe = _reobserver(session, target, io, settings)
     io.out(text.observed(tag, len(table.rows), len(prompt.shown_refs)))
     if app_language(body.app_language) is None:
         io.out(text.language_unknown(target.name))
@@ -182,6 +220,7 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         session.flush_costs()
         run_cost.print_line(session, tag, io.clock, io.out, io.err)
         return Outcome(text.EXIT_TURN)
+    step = 0
     for line in lines:
         if session.stopped:  # checked before every queued line: nothing after the stop is parsed or submitted
             return _stopped(session)
@@ -190,25 +229,55 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
             io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
         elif isinstance(parsed, Command):
             action = to_action(parsed, agent=session.agent, app=app, turn=turn)
+            step += action.verb in INPUT_VERBS
             done = await session.submit(action)
             if io.confirm is not None and io.confirm.wants(done, action):
-                after = await _after_card(session, io, io.confirm, tag, action, done)
-                if isinstance(after, Outcome):
+                after = await _after_card(session, io, io.confirm, tag, action, done, step)
+                if not isinstance(after, Dispatched):
                     return after
                 done = after
-            if done.status not in (None, "verified"):  # F049: the result line is printed; the rest is stale
-                return _stopped(session) if session.stopped else Outcome(text.EXIT_TURN)
-            if session.replan is not None:  # F179 (c): the app changed during a wait; the rest is stale
-                io.err(f"{tag} {text.FOCUS_MOVED if session.replan == FOCUS_MOVED else text.RECHECK_FAILED}")
-                return Outcome(text.EXIT_TURN)
+            progress.verified += done.status == "verified"
+            ended = _ended(session, io, tag, done, step)
+            if ended is not None:
+                return ended
     io.out(text.timing(tag, observe_ms, prompt_ms, model_ms))
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
 
 
+def _ended(session: Session, io: TurnIO, tag: str, done: Dispatched, step: int) -> Outcome | Stale | None:
+    """After one submitted action: None (the turn goes on), the run's outcome, or Stale (re-plan)."""
+    if done.status not in (None, "verified"):  # F049: the result line is printed; the rest is stale
+        if session.stopped:
+            return _stopped(session)
+        if done.status == "refused" and done.reason == "stale":
+            return Stale(step)  # F050: the client's re-verify found the target changed
+        if done.status == "refused" and done.reason == "unreachable":  # F051: the client's own pre-act check
+            return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.client_unreachable(session.target.name))
+        return Outcome(text.EXIT_TURN)
+    return None if session.replan is None else _refused_step(session, io, tag, step)
+
+
+def _refused_step(session: Session, io: TurnIO, tag: str, step: int) -> Outcome | Stale:
+    """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11."""
+    rule = session.replan
+    if rule == STALE_TARGET:
+        return Stale(step)
+    if rule == UNREACHABLE and session.unreachable is not None:
+        return Outcome(observe_text.EXIT_UNREACHABLE,
+                       stderr=observe_text.reach_line(session.unreachable, session.target.name))  # fmt: skip
+    if rule == RECHECK_FAILED and io.lost.is_set():  # the client went away mid-step (§ 11.5): exit 6
+        return Outcome(observe_text.EXIT_NO_OBSERVATION, stderr=observe_text.DISCONNECTED, lost=True)
+    if rule == FOCUS_MOVED:
+        io.err(f"{tag} {text.FOCUS_MOVED}")
+    else:  # the barrier stays set after a failed re-check: it tells a wait's re-check from a plain step's
+        io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
+    return Outcome(text.EXIT_TURN)
+
+
 async def _after_card(session: Session, io: TurnIO, confirm: LiveConfirm, tag: str, action: Any,
-                     done: Dispatched) -> Dispatched | Outcome:  # fmt: skip
+                     done: Dispatched, step: int) -> Dispatched | Outcome | Stale:  # fmt: skip
     """F183: the card, then the confirmed path; only a confirmed act that went out lets the turn go on."""
     got = await confirm.resolve(action, done)
     if isinstance(got, Halted) or session.stopped:
@@ -220,7 +289,7 @@ async def _after_card(session: Session, io: TurnIO, confirm: LiveConfirm, tag: s
     if got.event == "ready":  # sent (F049's sender makes an unsent act `denied`); its status decides next
         return got
     if session.replan is not None:  # F179 (c): the re-check after the card refused
-        io.err(f"{tag} {text.FOCUS_MOVED if session.replan == FOCUS_MOVED else text.RECHECK_FAILED}")
+        return _refused_step(session, io, tag, step)
     return Outcome(text.EXIT_TURN)
 
 
@@ -232,13 +301,15 @@ def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
     return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
-def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings) -> Reobserve:
-    """F179 (c): one fresh observation for the wait barrier, through the session's Sender (build_observe)."""
+def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings) -> StepObserve:
+    """F050/F051 + F179 (c): one fresh step observation, through the session's Sender (build_observe), on the
+    run's gen floor; its `observe` span names the action."""
 
-    async def reobserve() -> ObservationBody | None:
+    async def reobserve(action: ActionId | None = None) -> ObservationBody | None:
         got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost,
                                       labels=session.labels, clock=io.clock, timing=io.timing,
-                                      grace_s=settings.reply_grace_s, agent=session.agent)  # fmt: skip
+                                      grace_s=settings.reply_grace_s, agent=session.agent, floor=io.floor,
+                                      step=True, action=action)  # fmt: skip
         return None if isinstance(got, Outcome) else got[0].body
 
     return reobserve

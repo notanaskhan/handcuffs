@@ -18,8 +18,9 @@ from guardrails import action_path_drivers as drivers
 from guardrails.action_path_drivers import NO, YES, Case, Rig, rig
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Verb
-from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED
+from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, UNREACHABLE
 from hc.safety.stopped import STOPPED
+from hc.session import observe_text
 from hc.session import run_text as text
 from hc.session.confirm_types import TIMEOUT_S
 from hc.session.refocus import Judged
@@ -51,7 +52,9 @@ def moved(body: ObservationBody) -> ObservationBody:
 
 @dataclass
 class Watch:
-    """Event order across the wait, and how the re-observe answers."""
+    """Event order across the wait, and how the re-observe answers. F051: every armed act step now observes;
+    a step observe while the barrier is set is the F179 re-check (`observe`, `change` applies), any other is
+    a plain step observe (`step`, answered unchanged)."""
 
     order: list[str] = field(default_factory=list)
     change: Callable[[ObservationBody], ObservationBody | None] | None = None
@@ -63,10 +66,11 @@ class Watch:
         def reobserver(*args: Any) -> Any:
             inner = real(*args)
 
-            async def reobserve() -> ObservationBody | None:
-                self.order.append("observe")
-                body = await inner()
-                return body if self.change is None or body is None else self.change(body)
+            async def reobserve(*a: Any, **k: Any) -> ObservationBody | None:
+                waited = session.barrier.waited
+                self.order.append("observe" if waited else "step")
+                body = await inner(*a, **k)
+                return body if not waited or self.change is None or body is None else self.change(body)
 
             return reobserve
 
@@ -129,7 +133,8 @@ async def test_focus_moved_while_a_card_waited_refuses_and_replans(monkeypatch: 
     assert readies(r) == [] and r.log.minted == [] and r.log.built == []
     assert [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"] == [FOCUS_MOVED]
     assert "act" not in run.link.types()
-    assert run.link.types().count("observe") == 2  # the turn's, then one re-observe after the answer
+    # F051: the turn's, the step observe before the card, then one re-observe after the answer
+    assert run.link.types().count("observe") == 3
     assert watch.order.index("waited") < watch.order.index("observe")
     assert "dispatch_confirmed" not in watch.order
     assert r.session.replan == FOCUS_MOVED
@@ -223,7 +228,8 @@ async def test_a_stop_while_the_card_waits_refuses_without_an_observe(
     watch = Watch()
     watch.install(monkeypatch, r)
     await play(r, "tap e5", "tap e8")
-    assert "waited" in watch.order and "observe" not in watch.order
+    assert "waited" in watch.order and "observe" not in watch.order  # no re-check after the wait
+    assert watch.order.count("step") == 1 and watch.order.index("step") < watch.order.index("waited")
     assert readies(r) == [] and r.log.minted == []
 
 
@@ -235,19 +241,19 @@ async def test_a_new_turn_clears_the_barrier(monkeypatch: pytest.MonkeyPatch) ->
     watch = Watch()
     watch.install(monkeypatch, r)
     await play(r, "tap e8")
-    assert "observe" not in watch.order and len(readies(r)) == 1
+    assert "observe" not in watch.order and watch.order.count("step") == 1 and len(readies(r)) == 1
     assert not r.session.barrier.waited and r.session.barrier.take(held) is None
 
 
 FAILURES = [
     pytest.param(lambda b: None, id="no observation"),
-    pytest.param(lambda b: b.model_copy(update={"reach": "off_stage", "elements": []}), id="off stage"),
     pytest.param(
         lambda b: b.model_copy(update={"app": b.app.model_copy(update={"pid": 9999})}), id="other pid"
     ),
     pytest.param(lambda b: b.model_copy(update={"gen": 0}), id="not newer"),
-    # FakeLink answers the re-observe with the turn's gen + 1: minus one is exactly the judged gen.
-    pytest.param(lambda b: b.model_copy(update={"gen": b.gen - 1}), id="equal gen"),
+    # The turn's observation (the fixture) is gen 41: the judged gen. F051: the step observe before the card
+    # now comes first, so "the re-observe's gen minus one" is no longer the judged gen; name it.
+    pytest.param(lambda b: b.model_copy(update={"gen": 41}), id="equal gen"),
 ]
 
 
@@ -260,6 +266,19 @@ async def test_a_re_check_that_cant_be_trusted_refuses(monkeypatch: pytest.Monke
     assert readies(r) == [] and r.log.minted == []
     assert records(r)[-1]["rule_ids"] == [RECHECK_FAILED]
     assert any(text.RECHECK_FAILED in line for line in run.err)
+
+
+async def test_an_off_stage_re_check_is_the_unreachable_flow(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F051 (docs/sprints/F050.md § 11.2): reach not ok after a wait is `deny.unreachable` and exit 4 (was
+    `deny.recheck_failed`, exit 11). Still no ticket and no act."""
+    r = rig(monkeypatch, Case("yes", ("tap e5",), 0, answers=(YES,)))
+    watch = Watch(change=lambda b: b.model_copy(update={"reach": "off_stage", "elements": []}))
+    watch.install(monkeypatch, r)
+    run = await play(r, "tap e5")
+    assert readies(r) == [] and r.log.minted == []
+    assert records(r)[-1]["rule_ids"] == [UNREACHABLE]
+    assert run.code == observe_text.EXIT_UNREACHABLE
+    assert run.err[-1] == observe_text.reach_line("off_stage", "Notes")
 
 
 async def test_no_observer_wired_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -306,7 +325,8 @@ async def test_rehearsal_and_unarmed_live_never_re_observe(
     watch = Watch(change=moved)
     watch.install(monkeypatch, r)
     run = await play(r, 'ask "which?"', "tap e5", "tap e8")
-    assert "observe" not in watch.order and run.link.types().count("observe") == 1
+    assert "observe" not in watch.order and "step" not in watch.order
+    assert run.link.types().count("observe") == 1
 
 
 async def test_the_re_check_records_one_span(monkeypatch: pytest.MonkeyPatch) -> None:

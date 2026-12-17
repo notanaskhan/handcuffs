@@ -100,3 +100,11 @@ def test_may_observe() -> None:
         assert may_observe(bad, AGENT) is False
     with pytest.raises(TypeError):
         may_observe(READS)  # type: ignore[call-arg]  # the agent is required
+
+
+def test_step_passes_through_and_defaults_to_false() -> None:
+    # F051 (protocol v1.4): a step observe tells the client to keep the turn's act records as they are.
+    plain = build_observe(AGENT, NOTES, READS, budget_ms=5, ts_ns=2)
+    step = build_observe(AGENT, NOTES, READS, budget_ms=5, ts_ns=2, step=True)
+    assert type(plain) is Observe and type(step) is Observe
+    assert plain.body.step is False and step.body.step is True
