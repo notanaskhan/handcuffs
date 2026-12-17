@@ -30,6 +30,7 @@
         "focus_changed", "user_activity",
         "overlay",
         "confirm_show", "confirm_reply",
+        "listen", "listen_status",
         "transcript",
         "heartbeat"
       ]

@@ -33,6 +33,8 @@ enum HCMessageCoder {
         case .overlay: try decode(data, OverlayBody.self, HCBody.overlay)
         case .confirmShow: try decode(data, ConfirmShowBody.self, HCBody.confirmShow)
         case .confirmReply: try decode(data, ConfirmReplyBody.self, HCBody.confirmReply)
+        case .listen: try decode(data, ListenBody.self, HCBody.listen)
+        case .listenStatus: try decode(data, ListenStatusBody.self, HCBody.listenStatus)
         case .transcript: try decode(data, TranscriptBody.self, HCBody.transcript)
         case .heartbeat: try decode(data, HeartbeatBody.self, HCBody.heartbeat)
         }
@@ -110,6 +112,8 @@ extension HCBody: Encodable {
         case .overlay(let body): try container.encode(body)
         case .confirmShow(let body): try container.encode(body)
         case .confirmReply(let body): try container.encode(body)
+        case .listen(let body): try container.encode(body)
+        case .listenStatus(let body): try container.encode(body)
         case .transcript(let body): try container.encode(body)
         case .heartbeat(let body): try container.encode(body)
         }

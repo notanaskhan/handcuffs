@@ -1,6 +1,6 @@
 """Message directions (plan.md section 3, F136). Two concepts, kept apart:
 
-- wire directions, all 21 types: who may ever send each type. `heartbeat` is the only type in both. These are
+- wire directions, every type: who may ever send each type. `heartbeat` is the only type in both. These are
   what the plan table states; tests/contract/test_directions.py holds them equal to the plan and to Swift's
   `HCMessageType.clientToBrain` / `.brainToClient`.
 - post-handshake filters: the wire sets minus the hello trio. `BrainServer.send` allows only BRAIN_SESSION
@@ -12,13 +12,13 @@ HANDSHAKE = frozenset({"hello", "hello_ok", "hello_err"})
 CLIENT_TO_BRAIN = frozenset(
     {
         "hello", "observation", "act_result", "bring_forward_done", "arm_result", "stop", "focus_changed",
-        "user_activity", "confirm_reply", "transcript", "heartbeat",
+        "user_activity", "confirm_reply", "listen_status", "transcript", "heartbeat",
     }
 )  # fmt: skip
 BRAIN_TO_CLIENT = frozenset(
     {
         "hello_ok", "hello_err", "observe", "act", "bring_forward", "arm", "disarm", "stopped", "overlay",
-        "confirm_show", "heartbeat",
+        "confirm_show", "listen", "heartbeat",
     }
 )  # fmt: skip
 CLIENT_SESSION = CLIENT_TO_BRAIN - HANDSHAKE

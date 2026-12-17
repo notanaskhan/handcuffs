@@ -10,8 +10,12 @@ import Testing
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
         #expect(all.contains(.listen) && all.contains(.listenStatus))  // F102 (v1.7)
-        #expect(HCMessageType.brainToClient.contains(.listen) && HCMessageType.clientToBrain.contains(.listenStatus))
-        #expect(!HCMessageType.clientToBrain.contains(.listen) && !HCMessageType.brainToClient.contains(.listenStatus))
+        #expect(
+            HCMessageType.brainToClient.contains(.listen)
+                && HCMessageType.clientToBrain.contains(.listenStatus))
+        #expect(
+            !HCMessageType.clientToBrain.contains(.listen)
+                && !HCMessageType.brainToClient.contains(.listenStatus))
         #expect(HCMessageType.clientToBrain.union(HCMessageType.brainToClient) == all)
         #expect(HCMessageType.clientToBrain.intersection(HCMessageType.brainToClient) == [.heartbeat])
         #expect(HCMessageType.handshake == [.hello, .helloOk, .helloErr])

@@ -19,7 +19,7 @@ from hc.wire.common import (
 TypeName = Literal[
     "hello", "hello_ok", "hello_err", "observe", "observation", "act", "act_result", "bring_forward",
     "bring_forward_done", "arm", "disarm", "arm_result", "stop", "stopped", "focus_changed", "user_activity",
-    "overlay", "confirm_show", "confirm_reply", "transcript", "heartbeat",
+    "overlay", "confirm_show", "confirm_reply", "listen", "listen_status", "transcript", "heartbeat",
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
 Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt", "test_harness"]
@@ -96,6 +96,40 @@ class StopBody(Wire):
 
 class StoppedBody(Wire):
     cancelled: Count
+
+
+ListenOp = Literal["start", "end", "cancel"]
+# F102 (v1.7, ADR 0043): `max_duration` and `finishing` are not terminal; a final transcript still follows.
+ListenState = Literal[
+    "listening", "finishing", "max_duration", "finished", "cancelled", "stopped", "timed_out",
+    "speech_failed", "audio_failed", "refused",
+]  # fmt: skip
+ListenRefusal = Literal[
+    "stopped", "private_mode_invalid", "busy", "microphone_denied", "microphone_not_determined",
+    "stt_assets_not_installed", "stt_assets_downloading", "stt_locale_unsupported", "stt_device_unsupported",
+    "speech_failed", "audio_failed",
+]  # fmt: skip
+
+
+class ListenBody(Wire):
+    """Brain -> client (F102): start, end or cancel the push-to-talk utterance with this (app-minted) id."""
+
+    utterance_id: UtteranceId
+    op: ListenOp
+
+
+class ListenStatusBody(Wire):
+    """Client -> brain (F102): where the utterance is; a closed reason iff refused, never text."""
+
+    utterance_id: UtteranceId
+    state: ListenState
+    reason: ListenRefusal | None
+
+    @model_validator(mode="after")
+    def _reason_only_when_refused(self) -> Self:
+        if (self.state == "refused") != (self.reason is not None):
+            raise ValueError("reason is required when refused and only then")
+        return self
 
 
 class TranscriptBody(Wire):

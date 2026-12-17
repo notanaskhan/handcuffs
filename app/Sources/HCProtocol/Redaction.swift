@@ -82,6 +82,8 @@ extension HCBody: RedactingDescription {
         case .overlay(let body): body
         case .confirmShow(let body): body
         case .confirmReply(let body): body
+        case .listen(let body): body
+        case .listenStatus(let body): body
         case .transcript(let body): body
         case .heartbeat(let body): body
         }

@@ -57,7 +57,7 @@ def swift_wire_sets() -> dict[str, frozenset[str]]:
 def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
-    assert ALL == plan_types()  # F102: the count follows the plan table, never a hard-coded number
+    assert plan_types() == ALL  # F102: the count follows the plan table, never a hard-coded number
     assert "listen_status" in directions.CLIENT_TO_BRAIN and "listen" in directions.BRAIN_TO_CLIENT
     assert "listen" not in directions.CLIENT_TO_BRAIN and "listen_status" not in directions.BRAIN_TO_CLIENT
     assert "arm_result" in directions.CLIENT_TO_BRAIN
