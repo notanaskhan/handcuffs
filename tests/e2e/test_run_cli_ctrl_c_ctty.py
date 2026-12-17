@@ -67,6 +67,7 @@ def _wait(predicate: object, what: str, master: int, screen: bytearray, timeout:
             time.sleep(0.02)
 
 
+@pytest.mark.timing  # real processes, waited on with bounded timeouts
 def test_ctrl_c_reaches_the_brain_only_and_the_brain_ends_the_client(
     short_tmp: Path, stub: tuple[Path, Path]
 ) -> None:

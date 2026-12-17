@@ -10,7 +10,7 @@ from guardrails.child_session import violations
 HC = Path(__file__).parents[2] / "brain/hc"
 FORMAT = re.compile(r"^brain/hc/\S+\.py:\d+: G-S1 .+ Fix: .+")
 CLIENT = "import subprocess\ndef s(env):\n    return subprocess.Popen(['c'], start_new_session={})\n"
-CLIENT_OK = CLIENT.format("new_session(env)")
+CLIENT_OK = CLIENT.format("own_session(env)")
 
 
 def test_real_tree_is_clean() -> None:
@@ -21,10 +21,10 @@ SITES = ("cli/spawn.py", "cli/hygiene/gitproc.py", "cli/demo/apps.py")  # every 
 
 
 @pytest.mark.parametrize("rel", SITES)
-def test_each_real_spawn_site_without_its_new_session_fails(tmp_path: Path, rel: str) -> None:
+def test_each_real_spawn_site_without_its_own_session_fails(tmp_path: Path, rel: str) -> None:
     """The scan sees each real call: the real file with its start_new_session keyword removed is caught."""
     source = (HC / rel).read_text()
-    stripped = re.sub(r"start_new_session=(True|new_session\(env\)),?\s*", "", source)
+    stripped = re.sub(r"start_new_session=(True|own_session\(env\)),?\s*", "", source)
     assert stripped != source, f"{rel} lost its start_new_session"
     (tmp_path / rel).parent.mkdir(parents=True)
     (tmp_path / rel).write_text(stripped)
@@ -56,9 +56,9 @@ def test_each_real_spawn_site_without_its_new_session_fails(tmp_path: Path, rel:
         ("x.py", "import functools, subprocess\nrun = functools.partial(subprocess.Popen, x=1)\n"),
         ("x.py", "import subprocess\nspawn = subprocess.Popen\n"),
         ("cli/other.py", CLIENT_OK),  # the client exception lives in cli/spawn.py only
-        ("cli/spawn.py", "import subprocess\nsubprocess.run(['c'], start_new_session=new_session(env))\n"),
-        ("cli/spawn.py", CLIENT.format("new_session(e)")),  # only that exact predicate call
-        ("cli/spawn.py", CLIENT.format("not new_session(env)")),
+        ("cli/spawn.py", "import subprocess\nsubprocess.run(['c'], start_new_session=own_session(env))\n"),
+        ("cli/spawn.py", CLIENT.format("own_session(e)")),  # only that exact predicate call
+        ("cli/spawn.py", CLIENT.format("not own_session(env)")),
     ],
 )  # fmt: skip
 def test_planted_violations_fail(tmp_path: Path, rel: str, source: str) -> None:

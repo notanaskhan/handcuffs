@@ -56,7 +56,7 @@ def test_allowed_forms_pass(tmp_path: Path) -> None:
     (tmp_path / "cli/session_cmd.py").write_text('import os\nX = "HC_APP_FD"\nos.read(app_fd, 1)\n')
     (tmp_path / "cli/spawn.py").write_text(
         'import subprocess\nY = "HC_APP_STOP_FD"\nsubprocess.Popen(["x"], close_fds=True)\n'
-        'subprocess.Popen(["x"], start_new_session=new_session(env))\n'  # ADR 0046: off only in an app tree
+        'subprocess.Popen(["x"], start_new_session=own_session(env))\n'  # ADR 0046: off only in an app tree
     )
     (tmp_path / "cli/run_cmd.py").write_text("from hc.session.live_arm import arm_live\n")  # F036's home
     assert violations(tmp_path) == []

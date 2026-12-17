@@ -6,7 +6,7 @@ controlling terminal, so its TIOCSTI fails (EACCES). `violations(hc_root)` scans
 `hc_root` and returns one `<path>:<line>: G-S1 <rule>. Fix: <what to do>` string per problem:
 - a subprocess starter (`subprocess.Popen/run/call/check_call/check_output`, `asyncio.create_subprocess_*`)
   without `start_new_session=True` (a literal), or with a `**kwargs` splat that hides it;
-- the one exception: `cli/spawn.py`'s client `Popen` passes `start_new_session=new_session(env)`, which keeps
+- the one exception: `cli/spawn.py`'s client `Popen` passes `start_new_session=own_session(env)`, which keeps
   the client in an app tree's process group (ADR 0032; the app signals the group, the tree has no terminal);
 - `os.posix_spawn`/`os.posix_spawnp` without `setsid=True`;
 - any starter that can't start a new session (`os.system`, `os.popen`, `os.fork`, `os.forkpty`, `os.exec*`,
@@ -27,7 +27,7 @@ TAKES_SESSION = {
 }  # fmt: skip
 TAKES_SETSID = {"os.posix_spawn", "os.posix_spawnp"}
 LOOP_STARTERS = {"subprocess_exec", "subprocess_shell"}
-CLIENT = ("cli/spawn.py", "new_session(env)")
+CLIENT = ("cli/spawn.py", "own_session(env)")
 FIX = "Fix: start every child in its own session (start_new_session=True; ADR 0046)"
 
 

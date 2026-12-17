@@ -6,6 +6,9 @@ _posixsubprocess forks and execs in C, so no Python runs between fork and exec w
 https://docs.python.org/3.14/library/subprocess.html#subprocess.Popen
 os.pipe() fds are non-inheritable (PEP 446); pass_fds re-enables only the read end, in the child only.
 os.pipe2 is not available on macOS. https://docs.python.org/3.14/library/os.html#os.pipe
+start_new_session=True makes the child call setsid() before exec (in C, like the rest of the spawn), so it has
+no controlling terminal and can't TIOCSTI an answer into a Live confirm card (ADR 0046 addendum). An app
+tree's client keeps the tree's session and process group instead (`own_session`; ADR 0032).
 """
 
 import asyncio
@@ -76,13 +79,22 @@ def inherited_fds(env: Mapping[str, str], token_fd: int) -> tuple[int, ...]:
     return (token_fd,) if stop is None else (token_fd, int(stop))
 
 
+def own_session(env: Mapping[str, str]) -> bool:
+    """Whether the client leads its own session: always, except in an app tree (APP_STOP_ENV, written only by
+    `client_env` from the fd `hc session` validated). There the app signals the tree's process group to stop
+    it (ADR 0032), and the brain was spawned with POSIX_SPAWN_SETSID, so the tree has no controlling terminal
+    to type into and no terminal prompt to answer (AppTreePrompter)."""
+    return APP_STOP_ENV not in env
+
+
 def spawn_client(
     path: Path, env: dict[str, str], token_fd: int, *, stdout: Any = subprocess.DEVNULL
 ) -> Child:
     if not path.is_absolute():
         raise ValueError("the client path must be absolute")
     return subprocess.Popen([str(path)], env=env, pass_fds=inherited_fds(env, token_fd), close_fds=True,
-                            shell=False, stdin=subprocess.DEVNULL, stdout=stdout)  # fmt: skip
+                            shell=False, stdin=subprocess.DEVNULL, stdout=stdout,
+                            start_new_session=own_session(env))  # fmt: skip
 
 
 def start_client(

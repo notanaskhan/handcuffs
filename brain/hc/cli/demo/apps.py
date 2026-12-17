@@ -34,9 +34,10 @@ def check_argv(argv: object) -> list[str]:
 def run(argv: list[str]) -> tuple[int, str]:
     """The real runner: exit status and stdout. No shell, no stdin, absolute program only."""
     checked = check_argv(argv)
-    proc = subprocess.run(
-        checked, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=30
-    )
+    proc = subprocess.run(  # its own session: no controlling terminal (ADR 0046 addendum)
+        checked, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=30,
+        start_new_session=True,
+    )  # fmt: skip
     return proc.returncode, proc.stdout
 
 

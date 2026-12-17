@@ -45,3 +45,7 @@ is now an allowed span with outcomes ok / stale / error (`refocus.RECHECK_CODES`
 - The heads-up action path `confirm_now` stays unwired (`wired_by="F153"` in the action-path registry).
 - Residual: the card goes to the controlling terminal (stdin's device, ADR 0046) and the run's output to stdout; other processes writing to the same
   terminal are not held (the client writes nothing there today).
+- Residual closed (fix-child-session, 2026-12-18; ADR 0046 addendum): on macOS a process in hc's session could
+  TIOCSTI `y⏎` into the card's terminal. Every child hc starts now leads its own session (no controlling
+  terminal, TIOCSTI → EACCES); guardrail G-S1. Processes the user starts in that terminal's session are outside
+  hc's control (the same as for any terminal prompt).

@@ -30,10 +30,10 @@ class Recorder:
         return b"", b""
 
 
-def test_new_session_is_false_only_in_an_app_tree() -> None:
-    assert spawn.new_session(spawn.client_env(9, Path("/s"), {})) is True
-    assert spawn.new_session(spawn.client_env(9, Path("/s"), {}, app_stop_fd=12)) is False
-    assert spawn.new_session({}) is True
+def test_own_session_is_false_only_in_an_app_tree() -> None:
+    assert spawn.own_session(spawn.client_env(9, Path("/s"), {})) is True
+    assert spawn.own_session(spawn.client_env(9, Path("/s"), {}, app_stop_fd=12)) is False
+    assert spawn.own_session({}) is True
 
 
 def test_hc_run_spawns_the_client_in_a_new_session(monkeypatch: pytest.MonkeyPatch) -> None:

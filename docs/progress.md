@@ -957,3 +957,20 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     unaffected.
   - Lesson: in-process pty fakes can't stand in for the controlling terminal. Any terminal check needs a
     real-ctty child test.
+- **2026-12-18, fix-child-session (security LOW from the fix-confirm-tty review; ADR 0046 addendum, ADR 0035 residual).**
+  - Finding: on macOS, TIOCSTI lets any process in hc's session push `y⏎` into the terminal the Live confirm card
+    reads. hc started its children in its own session.
+  - Fix: every child leads its own session (`start_new_session=True`, so no controlling terminal and TIOCSTI gets
+    EACCES). Sites: the client (`cli/spawn.py`), git for hygiene (`cli/hygiene/gitproc.py`), and `open`/`ps` for the
+    demo (`cli/demo/apps.py`). Exception: an app tree's client stays in the tree's group (`spawn.own_session(env)`
+    is False only when the app's stop line is set). The app signals that group (ADR 0032), and the tree has no
+    terminal.
+  - Tests: G-S1 guardrail (every starter under brain/hc; planted metas; each real site with its keyword
+    stripped). G-B3 now allows only `start_new_session=own_session(env)`. A real-pty test shows an `hc run`-shaped
+    client gets EACCES, an app-tree client gets EACCES, and the control (same session) injects `y\n`. An e2e on a
+    real controlling terminal: Ctrl-C reaches only the brain, which exits 130 with `hc: interrupted.`, the client
+    never sees SIGINT and none is left.
+  - Behaviour change: terminal Ctrl-C/Ctrl-Z/hangup no longer reach the client. The brain's own teardown ends it
+    (EOF, then SIGTERM, then SIGKILL). Batch B should confirm live that the client keeps its Accessibility trust and
+    that `pgrep -fl hc-client || echo none` prints `none` after Ctrl-C.
+  - `new_session` was taken by the ticket-keys guardrail (G ticket_keys), so the predicate is `own_session`.
