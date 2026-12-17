@@ -1,0 +1,13 @@
+Synthetic offline bench on fakes. Not a real-world benchmark: no real model, network or app. Real-model numbers come from F100/F073.
+row                   clock     n     p50 ms     p95 ms  spec §7 target (real-world)   note
+ttft_cold_fake        fake     20      50.00      50.00  —                             = first_byte_ms + connect_ms × new connections; not measured latency
+ttft_warm_fake        fake     20      20.00      20.00  —                             = first_byte_ms + connect_ms × new connections; not measured latency
+ttft_cold_wall        wall     20      32.81      33.30  —                             connect_ms slept, first_byte_ms not slept
+ttft_warm_wall        wall     20       0.90       1.80  —                             connect_ms slept, first_byte_ms not slept
+stop_handled          wall     20       0.05       0.07  30 / 50 (stop → no input)     router's own stop span; brain side only
+stop_drained          wall     20       0.20       0.80  30 / 50 (stop → no input)     stop received → turn unwound; brain side only
+dispatch_per_action   wall     20       0.50       0.60  40 / 80 (overhead per step)   (t10 - t0) / 10; gate + dispatch only, not the F068 loop
+step_overhead         —         —          —          —  40 / 80 (overhead per step)   not available yet (needs F068)
+replay_first_run      —         —          —          —  —                             not available yet (needs F150)
+replay_run            —         —          —          —  —                             not available yet (needs F150)
+replay_model_calls    —         —          —          —  —                             not available yet (needs F147 + F150)

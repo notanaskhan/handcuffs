@@ -1,7 +1,9 @@
 """Pytest plugin: tests run offline (CLAUDE.md). Loaded for every run via `-p offline_guard` in pyproject.
 
 Patches are installed in pytest_configure (before collection) and restored in pytest_unconfigure, so
-import time and session/module fixtures are covered too. There is no opt-out. Only AF_UNIX sockets inside
+import time and session/module fixtures are covered too. There is no opt-out. `make bench` (F139) installs the
+same patches through `install()`/`uninstall(token)`, which nest: only the last token restores the originals.
+Only AF_UNIX sockets inside
 the system temp dir may connect; DNS and other socket helpers always fail. Inner pytest sessions must run
 as subprocesses (`runpytest_subprocess`); an in-process inner session would unconfigure this guard.
 """
@@ -52,6 +54,9 @@ def _always_offline(*args: Any, **kwargs: Any) -> Any:
 
 
 _saved: dict[tuple[Any, str], Any] = {}
+_installed: dict[tuple[Any, str], Any] = {}
+_tokens: list[object] = []
+_pytest_token: list[object] = []
 PATCHES: dict[tuple[Any, str], Callable[[Any], Any]] = {
     (socket.socket, "connect"): lambda orig: _guarded(orig, 0),
     (socket.socket, "connect_ex"): lambda orig: _guarded(orig, 0),
@@ -67,17 +72,52 @@ PATCHES: dict[tuple[Any, str], Callable[[Any], Any]] = {
 }
 
 
+def install() -> object:
+    """Patch the socket layer (the first install) and return a token for `uninstall`. Nesting-safe (F139):
+    the originals come back only when the last token is returned, so the bench's own install never takes
+    down an outer one (pytest's)."""
+    if not _tokens:
+        for (owner, name), make in PATCHES.items():
+            original = getattr(owner, name)
+            _saved[(owner, name)] = original
+            _installed[(owner, name)] = make(original)
+            setattr(owner, name, _installed[(owner, name)])
+    token = object()
+    _tokens.append(token)
+    return token
+
+
+def uninstall(token: object) -> None:
+    """Undo one `install`. An unknown or already returned token is a ValueError."""
+    if not any(known is token for known in _tokens):
+        raise ValueError("not an active offline guard token")
+    _tokens[:] = [known for known in _tokens if known is not token]
+    if not _tokens:
+        for (owner, name), original in _saved.items():
+            setattr(owner, name, original)
+        _saved.clear()
+        _installed.clear()
+
+
+def patched(installed: dict[tuple[Any, str], Any]) -> bool:
+    """True if every target in `installed` is currently its guard wrapper (by identity)."""
+    return bool(installed) and all(
+        getattr(owner, name) is wrapper for (owner, name), wrapper in installed.items()
+    )
+
+
+def active() -> bool:
+    """The guard is installed and every PATCHES target is still its wrapper."""
+    return bool(_tokens) and set(_installed) == set(PATCHES) and patched(_installed)
+
+
 def pytest_configure(config: pytest.Config) -> None:
-    for (owner, name), make in PATCHES.items():
-        original = getattr(owner, name)
-        _saved[(owner, name)] = original
-        setattr(owner, name, make(original))
+    _pytest_token.append(install())
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
-    for (owner, name), original in _saved.items():
-        setattr(owner, name, original)
-    _saved.clear()
+    while _pytest_token:
+        uninstall(_pytest_token.pop())
 
 
 @pytest.fixture

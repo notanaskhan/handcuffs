@@ -27,10 +27,11 @@ lint-client:
 	# Explicit file list: --recursive silently checks nothing inside .claude/worktrees/* (agent worktrees).
 	swift format lint --strict $$(find app/Sources app/Tests -name '*.swift' -not -path '*/.build/*')
 
-# The full harness arrives with its features (plan.md section 10, F099/F100). Until then: the F090 L1
-# micro-bench, warm vs cold ttft over an in-process Unix-socket server (offline), recorded, not asserted.
+# F139 minimal launch bench (docs/sprints/F139.md, ADR 0026): synthetic, offline, on fakes; not a real-world
+# benchmark. Installs the offline guard itself. Writes bench/results/launch.{json,md} (gitignored); the
+# committed record is docs/benchmarks.md. The full harness (1 and 2 agents, profiles) stays F099.
 bench:
-	uv run --locked python bench/warm_l1.py
+	uv run --locked python bench/launch.py
 
 fixture:
 	app/Support/make-fixture-app.sh

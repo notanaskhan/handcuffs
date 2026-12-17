@@ -95,6 +95,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
         "_one_string",
         "parse",
     ): "the line grammar's own parser closure, not the codec",
+    ("bench/launchbench/rows_stop.py", "stop_message", "parse"): "codec.parse: F139 builds the protocol "
+    "fixture's client `stop` message for the stop row; it parses a stop, never makes an act",
 }
 
 # Rev 3 MEDIUM 1: the only scopes that write to or drain a client writer.
@@ -126,7 +128,9 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "accepts only build_observe outputs (F030 rev 2 item 6)",
     (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
-    ("bench/warm_l1.py", "main", "write"): "the bench's own result-file writer (bench/results/warm.json)",
+    ("bench/launchbench/rows_stop.py", "one", "link.send"): "F139: FakeLink.send, the bench's in-memory test "
+    "link (records messages, answers observe); never a socket. The turn's send, so the Sender wrapper "
+    "applies",
     ("brain/hc/core/owned_file.py", "_write_temp", "os.write"): "an agent profile's 0600 temp file (F108), "
     "renamed into the agents folder; a local file, never the client socket",
     ("brain/hc/providers/metadata.py", "_fetch", "client.send"): "F089: the pool-issued httpx client's "
@@ -171,8 +175,8 @@ AGENT = "agt_cli"
 AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
     (SESSION, "Session._lock", "agt_unknown"): "the lock key for a non-Action input, which the dispatcher "
     "denies as bad input; never an acting agent",
-    ("bench/warm_l1.py", "<module>", "agt_bench"): "the F090 warm micro-bench tags warm spans with it; it "
-    "builds no Action",
+    ("bench/launchbench/rows_warm.py", "<module>", "agt_bench"): "the F139 bench's warm-up span agent (F090 "
+    "rows); it builds no Action",
 }
 
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
@@ -205,7 +209,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",
     ("brain/hc/audio/stt.py", "transcribe_utterance"): "F095: the caller's agent (agt_session for speech), "
     "passed into the STT request and its stt_request span; never minted here",
-    ("bench/warm_l1.py", "_profile"): "a warm span field in the micro-bench",
+    ("bench/launchbench/rows_warm.py", "sample"): "F139: a warm span field in the launch bench",
     (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
     "schema-invalid client `stop` line",
     ("brain/hc/session/router.py", "stopped_message"): "F034: the fixed session agent of the `stopped` reply",
