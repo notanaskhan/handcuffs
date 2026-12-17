@@ -46,8 +46,7 @@ import Testing
         identity: AppIdentity = app
     ) throws {
         let journal = HeldInputJournal(
-            store: HeldInputStore(directory: dir.path), name: HeldInputStore.name(pid: writer.pid),
-            writer: writer,
+            store: HeldInputStore(directory: dir.path), writer: writer,
             isLive: { true }, identity: { _ in identity })
         try journal.write(entries)
     }
@@ -62,12 +61,11 @@ import Testing
         do {  // the "crash": a Live ledger journals cmd and is dropped without a release
             let journal = HeldInputJournal(
                 store: HeldInputStore(directory: dir.path),
-                name: HeldInputStore.name(pid: Self.deadWriter.pid),
                 writer: Self.deadWriter, isLive: { true }, identity: { _ in Self.app })
             let ledger = HeldLedger(sink: FakeEventSink(), journal: journal)
             #expect(ledger.down(.modifier(.command), pid: 4242, agent: testAgent) == .posted)
         }
-        #expect(dir.names == ["held-input-31337.json"])
+        #expect(dir.names == ["held-input-31337-42.json"])
         let replay = Replay(dir)
         let report = replay.run()
         #expect(replay.sink.events.map(describeUp) == ["up command 4242"])
@@ -86,7 +84,7 @@ import Testing
         let contents = HeldInputContents(
             mode: "rehearsal", writer: Self.deadWriter,
             records: [.init(entry: Self.cmd, identity: Self.app)])
-        try HeldInputStore(directory: dir.path).write(HeldInputStore.name(pid: 31337), contents)
+        try HeldInputStore(directory: dir.path).write(HeldInputStore.name(writer: Self.deadWriter), contents)
         let replay = Replay(dir)
         let report = replay.run()
         #expect(replay.sink.attempts == 0)
@@ -99,7 +97,7 @@ import Testing
     @Test func anEntryThatIsNotAReleaseRejectsTheWholeFile() throws {
         let dir = TempDir()
         try Self.leave([Self.cmd], in: dir)
-        let path = dir.file("held-input-31337.json")
+        let path = dir.file("held-input-31337-42.json")
         let text = try String(contentsOfFile: path, encoding: .utf8).replacingOccurrences(
             of: "\"release\"", with: "\"press\"")
         try Self.overwrite(path, text)
@@ -111,7 +109,7 @@ import Testing
     @Test func aNonLiveDownIsUnjournaledAndPostsNothing() {
         let dir = TempDir()
         let journal = HeldInputJournal(
-            store: HeldInputStore(directory: dir.path), name: "held-input-1.json", writer: Self.deadWriter,
+            store: HeldInputStore(directory: dir.path), writer: Self.deadWriter,
             isLive: { false }, identity: { _ in Self.app })
         let sink = FakeEventSink()
         let ledger = HeldLedger(sink: sink, journal: journal)
@@ -164,11 +162,11 @@ import Testing
     @Test func theKillSwitchLeavesTheFileAndPostsNothing() throws {
         let dir = TempDir()
         try Self.leave([Self.cmd], in: dir)
-        let before = try Data(contentsOf: URL(fileURLWithPath: dir.file("held-input-31337.json")))
+        let before = try Data(contentsOf: URL(fileURLWithPath: dir.file("held-input-31337-42.json")))
         let replay = Replay(dir)
         replay.run(enabled: false)
         #expect(replay.sink.attempts == 0)
-        #expect(try Data(contentsOf: URL(fileURLWithPath: dir.file("held-input-31337.json"))) == before)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: dir.file("held-input-31337-42.json"))) == before)
         #expect(replay.lines.values == [CrashReplay.disabledLine])
         #expect(CrashReplay.enabled(environment: ["HC_NO_RELEASE_REPLAY": "1"]) == false)
         #expect(CrashReplay.enabled(environment: ["HC_NO_RELEASE_REPLAY": "yes"]) == true)
@@ -194,7 +192,7 @@ import Testing
         let report = replay.run()
         #expect(report.leftAlive == 1)
         #expect(replay.sink.attempts == 0)
-        #expect(dir.names == ["held-input-31337.json"])
+        #expect(dir.names == ["held-input-31337-42.json"])
         #expect(replay.lines.values.isEmpty)
     }
 
@@ -218,13 +216,14 @@ import Testing
         #expect(replay.lines.values.contains(CrashReplay.failedLine(1)))
         // A new Live session journals its own file; its downs and ups never touch the old one.
         let session = HeldInputJournal(
-            store: HeldInputStore(directory: dir.path), name: "held-input-500.json",
-            writer: .init(pid: 500, startMs: 9), isLive: { true }, identity: { _ in Self.app })
+            store: HeldInputStore(directory: dir.path), writer: .init(pid: 500, startMs: 9), isLive: { true },
+            identity: { _ in Self.app })
         let ledger = HeldLedger(sink: FakeEventSink(), journal: session)
         ledger.down(.key(1), pid: 4242, agent: testAgent)
         ledger.up(.key(1), pid: 4242, agent: testAgent)
         ledger.releaseAll()
-        guard case .file(let left) = HeldInputStore(directory: dir.path).read("held-input-31337.json") else {
+        guard case .file(let left) = HeldInputStore(directory: dir.path).read("held-input-31337-42.json")
+        else {
             Issue.record("the old file should still hold cmd")
             return
         }
@@ -236,17 +235,17 @@ import Testing
     @Test func aKillSwitchFileSurvivesALiveSession() throws {
         let dir = TempDir()
         try Self.leave([Self.cmd], in: dir)
-        let path = dir.file("held-input-31337.json")
+        let path = dir.file("held-input-31337-42.json")
         let before = try Data(contentsOf: URL(fileURLWithPath: path))
         Replay(dir).run(enabled: false)
         let session = HeldInputJournal(
-            store: HeldInputStore(directory: dir.path), name: "held-input-500.json",
-            writer: .init(pid: 500, startMs: 9), isLive: { true }, identity: { _ in Self.app })
+            store: HeldInputStore(directory: dir.path), writer: .init(pid: 500, startMs: 9), isLive: { true },
+            identity: { _ in Self.app })
         let ledger = HeldLedger(sink: FakeEventSink(), journal: session)
         ledger.down(.modifier(.shift), pid: 4242, agent: testAgent)
         ledger.releaseAll()
         #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == before)
-        #expect(dir.names == ["held-input-31337.json"])
+        #expect(dir.names == ["held-input-31337-42.json"])
     }
 
     @Test func malformedNamesAreIgnored() throws {
@@ -261,6 +260,85 @@ import Testing
         #expect(replay.sink.attempts == 0)
         #expect(replay.lines.values.isEmpty)
         #expect(dir.names.count == 4)
+    }
+
+    // MARK: - Security review MEDIUM: one bound for the whole replay
+
+    /// `count` files from distinct dead writers, each holding `entries(file)`, every pid running as `app`.
+    static func forge(_ count: Int, in dir: TempDir, _ entries: (Int) -> [HeldEntry]) throws -> Replay {
+        let replay = Replay(dir)
+        for file in 0..<count {
+            let held = entries(file)
+            try leave(held, in: dir, writer: .init(pid: 40_000 + Int32(file), startMs: 7))
+            for entry in held { replay.running[entry.pid] = app }
+        }
+        return replay
+    }
+
+    @Test func manyForgedFilesReleaseAtMostTheLedgerCapacityInTotal() throws {
+        let dir = TempDir()
+        let replay = try Self.forge(10, in: dir) { file in
+            (0..<50).map { HeldEntry(input: .key(UInt16($0)), pid: 1_000 + Int32(file), agent: testAgent) }
+        }
+        let report = replay.run()
+        #expect(replay.sink.events.count <= HeldLedger.capacity)
+        #expect(replay.sink.events.count == HeldLedger.capacity)
+        #expect(replay.sink.events.allSatisfy { !$0.down })
+        #expect(report.rejected == 2)  // files 9 and 10 are not read this start
+        #expect(dir.names.count == 2)  // ...and are left in place
+    }
+
+    @Test func theSameKeyInTwoFilesIsReleasedOnce() throws {
+        let dir = TempDir()
+        let replay = try Self.forge(2, in: dir) { _ in [Self.cmd] }
+        let report = replay.run()
+        #expect(replay.sink.events.map(describeUp) == ["up command 4242"])
+        #expect(report.released == 1 && report.skipped == 1)
+        #expect(dir.names.isEmpty)
+    }
+
+    @Test func atMostEightFilesAreReadPerStart() throws {
+        let dir = TempDir()
+        let replay = try Self.forge(9, in: dir) { file in
+            [HeldEntry(input: .key(1), pid: 2_000 + Int32(file), agent: testAgent)]
+        }
+        let report = replay.run()
+        #expect(report.released == 8)
+        #expect(report.rejected == 1)
+        #expect(replay.sink.events.count == 8)
+        #expect(dir.names.count == 1)
+    }
+
+    @Test func aFileWhoseNameDoesNotMatchItsWriterIsRejected() throws {
+        let dir = TempDir()
+        try Self.leave([Self.cmd], in: dir)
+        try FileManager.default.moveItem(
+            atPath: dir.file("held-input-31337-42.json"), toPath: dir.file("held-input-31337-43.json"))
+        let replay = Replay(dir)
+        #expect(replay.run().rejected == 1)
+        #expect(replay.sink.attempts == 0)
+    }
+
+    // MARK: - Security review LOW: a dead writer that had our pid keeps its own file
+
+    @Test func aDeadWriterWithOurPidKeepsItsFileUnderTheKillSwitchAndAfterALiveDown() throws {
+        let dir = TempDir()
+        let me = getpid()
+        let old = HeldInputContents.Writer(pid: me, startMs: 1)
+        try Self.leave([Self.cmd], in: dir, writer: old)
+        let oldName = HeldInputStore.name(writer: old)
+        let before = try Data(contentsOf: URL(fileURLWithPath: dir.file(oldName)))
+        let replay = Replay(dir)
+        replay.alive = [me: 999]
+        replay.run(enabled: false)
+        let session = HeldInputJournal(
+            store: HeldInputStore(directory: dir.path), writer: .init(pid: me, startMs: 999),
+            isLive: { true },
+            identity: { _ in Self.app })
+        let ledger = HeldLedger(sink: FakeEventSink(), journal: session)
+        #expect(ledger.down(.modifier(.shift), pid: 4242, agent: testAgent) == .posted)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: dir.file(oldName))) == before)
+        #expect(dir.names == [oldName, "held-input-\(me)-999.json"].sorted())
     }
 
     static func overwrite(_ path: String, _ text: String) throws {

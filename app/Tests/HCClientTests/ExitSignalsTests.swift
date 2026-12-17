@@ -17,11 +17,16 @@ import Testing
             installer.calls == [
                 "ignore \(SIGTERM)", "watch \(SIGTERM)", "ignore \(SIGINT)", "watch \(SIGINT)",
                 "ignore \(SIGHUP)",
-                "watch \(SIGHUP)",
+                "watch \(SIGHUP)", "ignore \(SIGQUIT)", "watch \(SIGQUIT)", "ignore \(SIGUSR1)",
+                "watch \(SIGUSR1)",
+                "ignore \(SIGUSR2)", "watch \(SIGUSR2)",
             ])
     }
 
-    @Test(arguments: [(SIGTERM, Int32(143)), (SIGINT, Int32(130)), (SIGHUP, Int32(129))])
+    @Test(arguments: [
+        (SIGTERM, Int32(143)), (SIGINT, Int32(130)), (SIGHUP, Int32(129)), (SIGQUIT, Int32(131)),
+        (SIGUSR1, Int32(158)), (SIGUSR2, Int32(159)),
+    ])
     func eachSignalExitsWith128PlusItsNumber(_ signal: Int32, _ code: Int32) {
         let rig = GuardRig()
         rig.holdCmdShift()

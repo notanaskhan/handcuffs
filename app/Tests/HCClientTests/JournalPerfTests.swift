@@ -25,7 +25,7 @@ import Testing
         var cold: [Double] = []
         for _ in 0..<200 {
             let journal = HeldInputJournal(
-                store: store, name: "held-input-1.json", writer: .init(pid: 1, startMs: 1), isLive: { true },
+                store: store, writer: .init(pid: 1, startMs: 1), isLive: { true },
                 identity: identity)
             let ledger = HeldLedger(sink: FakeEventSink(), journal: journal)
             cold.append(Self.timed { #expect(ledger.down(.key(0), pid: me, agent: testAgent) == .posted) })
@@ -34,7 +34,7 @@ import Testing
         // Warm: one journal, a growing snapshot (up to 50 held), the identity cached.
         var warm: [Double] = []
         let journal = HeldInputJournal(
-            store: store, name: "held-input-1.json", writer: .init(pid: 1, startMs: 1), isLive: { true },
+            store: store, writer: .init(pid: 1, startMs: 1), isLive: { true },
             identity: identity)
         for _ in 0..<4 {
             let ledger = HeldLedger(sink: FakeEventSink(), journal: journal)

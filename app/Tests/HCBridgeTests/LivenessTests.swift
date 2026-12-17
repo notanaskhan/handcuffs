@@ -102,6 +102,30 @@ import Testing
         session.bridge.close()
     }
 
+    @Test func aFloodingPeerWithoutHeartbeatsStillEndsAsHeartbeatMissed() async throws {
+        let session = try await Self.session()
+        let flooding = StopFlag()
+        let peer = session.peer
+        let line = Fixture.line("overlay")
+        Thread.detachNewThread {  // a brain that never stops talking but never beats
+            let chunk = String(repeating: line, count: 5)
+            while !flooding.isSet {
+                peer.write(chunk)
+                usleep(1000)
+            }
+        }
+        defer { flooding.set() }
+        // Stall the bridge queue so data piles up, then let the watchdog wake behind the stall.
+        let held = Self.block(session.bridge.queue)
+        session.clock.advance(by: .milliseconds(1100))
+        try await Task.sleep(for: .milliseconds(50))
+        held.signal()
+        try await eventually(5) { !session.recorder.lost.isEmpty }
+        flooding.set()
+        #expect(session.recorder.lost.first == .heartbeatMissed)
+        #expect(Bridge.maxDrainReads > 0)
+    }
+
     /// Blocks `queue` until the returned semaphore is signalled; returns once the block is running.
     static func block(_ queue: DispatchQueue) -> DispatchSemaphore {
         let held = DispatchSemaphore(value: 0)

@@ -10,7 +10,7 @@ import Testing
 /// back only when it is exactly what we wrote. Temp dirs only.
 @Suite(.serialized) struct HeldInputFileTests {
     static let writer = HeldInputContents.Writer(pid: 31337, startMs: 42)
-    static let name = "held-input-31337.json"
+    static let name = "held-input-31337-42.json"
     static let app = AppIdentity(bundle: "com.example.Sample", launchMs: 7)
 
     static func contents(_ entries: [HeldEntry]) -> HeldInputContents {
@@ -125,11 +125,13 @@ import Testing
     }
 
     @Test func namesMatchExactly() {
-        #expect(HeldInputStore.isName("held-input-1.json"))
-        #expect(HeldInputStore.isName("held-input-2147483647.json"))
+        #expect(HeldInputStore.name(writer: .init(pid: 31337, startMs: 42)) == "held-input-31337-42.json")
+        #expect(HeldInputStore.isName("held-input-1-0.json"))
+        #expect(HeldInputStore.isName("held-input-2147483647-1734000000123.json"))
         for bad in [
-            "held-input-.json", "held-input-12345678901.json", "held-input--1.json", "held-input-1.jsonx",
-            "held-input-١.json", "held-input-1.json.tmp",
+            "held-input-1.json", "held-input-.json", "held-input-1-.json", "held-input--1-2.json",
+            "held-input-12345678901-1.json", "held-input-1-12345678901234567.json", "held-input-1-2.jsonx",
+            "held-input-١-2.json", "held-input-1-2.json.tmp", "held-input-1-2-3.json",
         ] {
             #expect(!HeldInputStore.isName(bad), "\(bad)")
         }

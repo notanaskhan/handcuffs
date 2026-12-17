@@ -68,7 +68,7 @@ final class GuardRig: @unchecked Sendable {
     /// Keeps the test's bridge alive for the whole test (a released Bridge closes without `onPeerLost`).
     var bridge: Bridge?
     static let writer = HeldInputContents.Writer(pid: 777, startMs: 1_000)
-    static let fileName = HeldInputStore.name(pid: 777)
+    static let fileName = HeldInputStore.name(writer: writer)
 
     init() {
         let (book, latch) = (book, latch)
@@ -77,7 +77,7 @@ final class GuardRig: @unchecked Sendable {
         })
         store = HeldInputStore(directory: dir.path)
         let journal = HeldInputJournal(
-            store: store, name: Self.fileName, writer: Self.writer, isLive: { true },
+            store: store, writer: Self.writer, isLive: { true },
             identity: { _ in AppIdentity(bundle: "com.example.Sample", launchMs: 5) })
         ledger = StopRelease.ledger(sink: sink, latch: latch, journal: journal)
         let exited = exited

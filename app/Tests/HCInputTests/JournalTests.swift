@@ -72,6 +72,24 @@ extension HCInputTests {
         #expect(journal.writes.count == 1)
     }
 
+    @Test func movingAHeldButtonRewritesTheJournalOrRefusesTheDown() {
+        let journal = SpyJournal()
+        let (sink, ledger) = Self.journaled(journal)
+        let first = InputPoint(x: 1, y: 2)
+        let moved = InputPoint(x: 30, y: 40)
+        #expect(ledger.down(.button(.left), pid: pidA, agent: agent, at: first) == .posted)
+        #expect(ledger.down(.button(.left), pid: pidA, agent: agent, at: first) == .posted)
+        #expect(journal.writes.count == 1)  // same point: no rewrite
+        #expect(ledger.down(.button(.left), pid: pidA, agent: agent, at: moved) == .posted)
+        #expect(journal.writes.count == 2)
+        #expect(journal.last?.first?.location == moved)
+        journal.fail(true)
+        let posts = sink.attempts
+        #expect(ledger.down(.button(.left), pid: pidA, agent: agent, at: first) == .unjournaled)
+        #expect(sink.attempts == posts)  // nothing posted
+        #expect(ledger.held.first?.location == moved)  // the point the journal has is kept
+    }
+
     @Test func anUpAndAReleaseRewriteWhatIsStillHeld() {
         let journal = SpyJournal()
         let (_, ledger) = Self.journaled(journal)
