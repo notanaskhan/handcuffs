@@ -276,7 +276,15 @@ async def test_a_task_and_a_bye_in_one_read_never_runs_the_task(
             b'{"v":1,"type":"bye","body":{}}\n',
         ]
         side.send_raw(b"".join(lines if order == "task_then_bye" else lines[::-1]))
-        assert (await side.until("ended"))["body"] == {"reason": "quit"}
+        seen: list[dict[str, Any]] = []
+        while (message := await side.recv())["type"] != "ended":
+            seen.append(message)
+        assert message["body"] == {"reason": "quit"}
+        results = [m["body"] for m in seen if m["type"] == "result"]
+        if order == "task_then_bye":  # F180: the queued task still gets its one result, before `ended`
+            assert [(r["task"], r["outcome"]) for r in results] == [("tsk_0000000000000001", "stopped")]
+        else:  # a task after the bye is never accepted: no result
+            assert results == []
         assert await asyncio.wait_for(task, 10) == 0
         assert "observe" not in types(spawn) and prov.pulls == 0
     finally:

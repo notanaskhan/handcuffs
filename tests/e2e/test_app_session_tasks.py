@@ -4,6 +4,7 @@ then `state{ready}`; stops, busy tasks, unknown apps, lost clients and give-up/a
 result. Labels follow ADR 0036 (own label only; never near, never a secure field's). Nothing is posted."""
 
 import asyncio
+import contextlib
 import copy
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ import pytest
 
 from e2e.app_side import AppSide, spawner, task_id
 from e2e.support import FakeSpawner, fixture, observation_for
+from hc.cli import app_tasks
 from hc.cli.session_cmd import run_session
 from hc.providers.fake import FakeProvider, Stall, Text
 from hc.safety.gate import Gate
@@ -320,3 +322,31 @@ async def test_privacy_canaries(short_tmp: Path, tmp_path: Path, client_bin: Pat
     assert "CANARYTASK_9f2c" not in brain_text + repr(seen)
     assert "CANARYLABEL_51ab" not in brain_text
     assert "CANARYLABEL_51ab" in repr(seen)  # the label is shown to the user (ADR 0036)
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_raises_after_a_planned_step_is_never_done(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Evaluator finding: the outcome code must come only from run_one's return. A probe runs the real turn
+    (one planned tap reaches the feed) and then raises: the result is failed/internal, never done."""
+    real = app_tasks.run_one
+
+    async def raising(*args: Any, **kwargs: Any) -> Any:
+        await real(*args, **kwargs)
+        raise RuntimeError("probe: after the planned step")
+
+    monkeypatch.setattr(app_tasks, "run_one", raising)
+    side = AppSide()
+    cfg = side.config(short_tmp, tmp_path, client_bin, spawner(), FakeProvider([Text("tap e1\n")]))
+    try:
+        task = await started(side, cfg)
+        side.send("task", text="Add bread", app="com.apple.Notes")
+        progress, result, _ = await task_messages(side, task_id(1))
+        assert [p["kind"] for p in progress] == ["would_do"] and result["planned"] == 1
+        assert (result["outcome"], result["reason"]) == ("failed", "internal")
+        side.close_app()
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(task, 10)
+    finally:
+        await side.close(cfg)

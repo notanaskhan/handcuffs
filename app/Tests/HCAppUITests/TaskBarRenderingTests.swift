@@ -107,12 +107,16 @@ final class UIIDs: TaskIDSource {
         #expect(renderer.stopButton.isEnabled)
     }
 
-    @Test func theStopButtonWritesTheStopByteLikeTheMenu() throws {  // test step 8: one stop route
+    /// The read end is non-blocking (and the test time-limited), so a Stop that writes nothing (mutant M19)
+    /// fails at once instead of hanging the run.
+    @Test(.timeLimit(.minutes(1)))
+    func theStopButtonWritesTheStopByteLikeTheMenu() throws {  // test step 8: one stop route
         for phase: SessionHost.Phase in [
             .starting, .ready, .working(app: "Notes"), .stopping, .failed(.noBrain),
         ] {
             var fds: [Int32] = [0, 0]
             #expect(pipe(&fds) == 0)
+            #expect(fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK) == 0)
             defer {
                 close(fds[0])
                 close(fds[1])
