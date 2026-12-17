@@ -72,14 +72,23 @@ func heldRecord(agent: String = "agt_main", action: String = "act_1") -> HoldRec
 /// A `bring_forward` as the brain sends it (decoded from wire JSON, so it went through the schema).
 func bringMessage(
     bundle: String = bfNotes, pid: Int? = 501, action: String = "act_1", agent: String = "agt_main",
-    wait: Int = 800, armID: String = bfArmID, expires: Int64 = bfNow + 1_000_000_000
+    wait: Int = 800, armID: String = bfArmID, expires: Int64 = bfNow + 1_000_000_000, hold: Bool = true
 ) throws -> HCMessage {
     let pidText = pid.map(String.init) ?? "null"
     let json =
         "{\"agent\":\"\(agent)\",\"body\":{\"action_id\":\"\(action)\",\"app\":{\"bundle_id\":\"\(bundle)\","
         + "\"pid\":\(pidText)},\"decision_id\":\"dec_1\",\"ticket\":\"" + String(repeating: "ab", count: 32)
         + "\",\"arm_id\":\"\(armID)\",\"expires_ns\":\(expires)"
-        + ",\"wait_ms\":\(wait)},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\",\"v\":1}"
+        + ",\"wait_ms\":\(wait),\"hold\":\(hold)},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\""
+        + ",\"v\":1}"
+    return try HCMessage.decode(line: Data(json.utf8))
+}
+
+/// A `bring_back` as the brain sends it (protocol v1.5), decoded from wire JSON.
+func bringBackMessage(action: String = "act_1", agent: String = "agt_main") throws -> HCMessage {
+    let json =
+        "{\"agent\":\"\(agent)\",\"body\":{\"action_id\":\"\(action)\"},\"id\":\"msg_0002back\",\"ts_ns\":2,"
+        + "\"type\":\"bring_back\",\"v\":1}"
     return try HCMessage.decode(line: Data(json.utf8))
 }
 
