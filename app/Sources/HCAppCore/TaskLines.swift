@@ -41,11 +41,11 @@ public enum TaskLines {
     public static func result(_ r: AppChannelCodec.TaskResult, mode: Mode) -> String {
         switch r.outcome {
         case .done:
-            return mode == .rehearsal ? AppText.planned(r.planned) : "Finished."
+            return mode == .rehearsal ? AppText.planned(r.planned) : AppText.finished
         case .partial:
             return mode == .rehearsal
                 ? AppText.partlyPlanned(r.planned, denied: r.denied)
-                : "Partly finished: \(r.denied) not allowed."
+                : AppText.partlyFinished(denied: r.denied)
         case .stopped:
             return AppText.stopped
         case .cancelled:

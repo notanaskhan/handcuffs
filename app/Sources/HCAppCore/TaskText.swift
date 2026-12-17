@@ -18,6 +18,7 @@ extension AppText {
     public static let brainNotRunning = "The brain isn't running"
     public static let quitting = "Quitting…"
     public static let hidden = "(hidden)"
+    public static let recentTasks = "Recent tasks"
 
     public static func placeholder(agent: String?) -> String { "What should \(header(agent: agent)) do?" }
 
@@ -38,6 +39,10 @@ extension AppText {
     public static func partlyPlanned(_ steps: Int, denied: Int) -> String {
         "Planned \(steps) \(steps == 1 ? "step" : "steps"), \(denied) not allowed. Nothing was sent."
     }
+
+    public static let finished = "Finished."  // Live (F120 later)
+
+    public static func partlyFinished(denied: Int) -> String { "Partly finished: \(denied) not allowed." }
 
     public static func couldNotDo(_ why: String) -> String { "Could not do it: \(why)" }
 

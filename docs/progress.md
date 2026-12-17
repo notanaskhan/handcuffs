@@ -644,3 +644,44 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
     - sign.sh deletes only a `*.app` under the build root. It honours HC_CODESIGN only in a dry run or with
       HC_SIGN_TEST_ROOT, and swaps bundles (old one aside, restored if the move fails).
     - The Swift task encoder enforces 1–2000 code points and a bundle id.
+
+## 2026-12-17: F180 menu-bar task input built (branch f180, on f101@dbbb1ac; pending evaluator + security review)
+- **Contract:** docs/sprints/F180.md (Rev 1, Rev 2 approved, Rev 2.1 build notes). ADR 0036.
+- **Slices:**
+  - protocol/app v1.1: task `id`, `progress`, `result`;
+  - brain: `hc/app/{progress,result,task_messages}.py`, `hc/cli/app_tasks.py`, and the AppIO FIFO;
+  - app: TaskBar model/panel/renderer, the Carbon hot key, the stop route.
+- **No edits to `hc/session/*` or `hc/act/*`.** `hc.app` may now import `safety` and `act` (plan § 2.1).
+- **Base:** merging current `main` into `f101` conflicts (F036 final vs the F036 copy f101 carries). F101's rebase
+  resolves that, and F180 rebases after it.
+- **For the security review (ADR 0036 § 3):** progress lines carry `TargetInfo.label`, and only that. It is never
+  `near` or a value. It is withheld for secure fields, redacting rules, redacted args, launch and unresolved refs.
+  It is display-only and never logged. Fallback if refused: always `null`.
+- **Hand-offs** (also in ADR 0036):
+  - **F102:** submit transcripts through the bar's submit path, and set `ReservedKeys.pushToTalk` + call
+    `Hotkey.validate` for the PTT key.
+  - **F185:** change `SubmitRule.decide` (app) and `AppTasks.accept` (brain), and add a `replaced` reason.
+  - **F153:** replaces the `confirm_unavailable` and `needs_answer` results.
+  - **F157:** builds on the result line.
+  - **F120:** no Live control in the bar. Before any Live act from a bar task, either hide the panel (or give up
+    key) on submit, or add the panel's frame to the self-window check. The floating panel over the target counts
+    as our own window.
+  - **F179/F049:** AX focused-app reads may report handcuffs while the bar is key (MC7 records it).
+- **Batch B manual checks (FixtureApp only, Rehearsal, after `make app-dev`):**
+  - **MC1:** ⌃⌥Space over FixtureApp. Check:
+    - the bar shows "In FixtureApp";
+    - `lsappinfo front` is still FixtureApp before, during and after typing;
+    - typing lands in the bar;
+    - record whether ⌃⌥Space registered (the menu shows it checked, not disabled).
+  - **MC2:** "click Increment" gives progress lines, then "Planned … Nothing was sent (Rehearsal)."; the counter is
+    unchanged.
+  - **MC3:** Stop in the bar during a task gives "Stopped." and a fresh tree reaches Ready. Single Esc closes the
+    bar only. Esc Esc is still the gesture stop.
+  - **MC4:** `tccutil reset Accessibility dev.handcuffs.app` and `tccutil reset ListenEvent dev.handcuffs.app`,
+    launch with the brain path broken (no tree), and use the shortcut: no system prompt.
+  - **MC5:** open from the menu while Safari is frontmost: "In Safari". Pick FixtureApp in the pop-up: neither app
+    is activated (`lsappinfo front` unchanged).
+  - **MC6:** relaunch: the history is empty, and `defaults read dev.handcuffs.app` shows only `HCTaskBarHotkey`.
+  - **MC7:** with the bar key over FixtureApp, record what the tree's client reports as frontmost and focused
+    (`RealFrontmost.report()`, from the dev timing line), then again after submit. `hc observe` can't run beside
+    the app's tree: it exits 7 on the run-dir lock.

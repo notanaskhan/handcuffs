@@ -111,7 +111,7 @@ public final class TaskBarRenderer {
         targetPopUp.addItems(withTitles: model.targetChoices)
         if let selected = model.selectedTarget { targetPopUp.selectItem(at: selected) }
         historyPopUp.removeAllItems()
-        historyPopUp.addItems(withTitles: ["Recent tasks"] + model.history)
+        historyPopUp.addItems(withTitles: [AppText.recentTasks] + model.history)
         historyPopUp.isEnabled = !model.history.isEmpty
         submitButton.title = model.submitTitle
         submitButton.isEnabled = model.submitEnabled
