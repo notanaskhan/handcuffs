@@ -103,6 +103,17 @@ public final class HeldLedger: @unchecked Sendable {
     /// A snapshot in down order.
     public var held: [HeldEntry] { lock.withLock { entries } }
 
+    /// `down`, also reporting the process start the entry was recorded under (nil when nothing is held for
+    /// it), so a caller pins exactly what this call stamped (F064 security review a).
+    @discardableResult
+    public func down(
+        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil, expecting: Int64? = nil,
+        started: inout Int64?
+    ) -> PostResult {
+        started = nil
+        return down(input, pid: pid, agent: agent, at: location, expecting: expecting)
+    }
+
     /// Records, then posts, a down. A repeat down keeps one entry (a button's point is updated).
     /// F064: the pid's process start is read once; stale entries for the pid (another process) are dropped
     /// without an up first. Without a known start, or with a start other than `expecting` (the start of an

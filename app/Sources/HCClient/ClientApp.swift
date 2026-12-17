@@ -181,7 +181,7 @@ public enum ClientApp {
         let own = OwnApps.current()
         AXFlagReplay.run(
             AXFlagReplay.Context(
-                store: store, processStart: { ProcessFacts.startMillis(pid: $0) },
+                store: store, processStart: ProcessFacts.processStart(pid:),
                 appFacts: { facts.app($0) }, fs: RealBundleFS(), backend: backend, own: own, log: log,
                 record: {
                     ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))

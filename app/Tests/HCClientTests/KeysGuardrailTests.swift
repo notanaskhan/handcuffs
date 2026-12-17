@@ -8,7 +8,9 @@ import Testing
 /// - G-K2: the ladder consults both combo lists, and only `ReservedShortcuts.swift` builds entries.
 struct KeysGuardrailTests {
     static var sources: URL { ClientPaths.app.appendingPathComponent("Sources") }
-    static let calls = ["StopRelease.ledger(", "HeldLedger(", ".restoring(", "CrashReplay.Context("]
+    static let calls = [
+        "StopRelease.ledger(", "HeldLedger(", ".restoring(", "CrashReplay.Context(", "AXFlagReplay.Context(",
+    ]
     static let allowed = ["ProcessFacts.processStart(pid:)", "{ProcessFacts.processStart(pid:$0)}"]
     /// Plain forwarding of the parameter, only where the parameter is declared.
     static let forwarding: [String: String] = [
@@ -87,7 +89,7 @@ struct KeysGuardrailTests {
             SwiftSource.squeezed(app.text).components(
                 separatedBy: "processStart:ProcessFacts.processStart(pid:)"
             )
-            .count == 3)
+            .count == 4)  // the stop ledger, the crash replay and the AX flag replay (security review d)
     }
 
     @Test func plantedConstantStartsAreCaught() {  // K15
@@ -135,5 +137,23 @@ struct KeysGuardrailTests {
         #expect(code.contains("SystemCombos.isSystem(") && code.contains("ReservedShortcuts.isReserved("))
         let builders = files.filter { SwiftSource.squeezed($0.text).contains("Entry(keycode:") }
         #expect(builders.map(\.path) == ["HCInput/ReservedShortcuts.swift"])
+    }
+
+    /// Security review a: the executor pins the start a down returned, never a later `ledger.held` snapshot
+    /// (an entry released or purged in between would pin nothing).
+    @Test func theExecutorNeverPinsFromALedgerSnapshot() throws {
+        let files = try SwiftSource.files(under: Self.sources)
+        let executor = try #require(files.first { $0.path == "HCClient/ActExecutor.swift" })
+        let code = SwiftSource.squeezed(executor.text)
+        #expect(!code.contains("ledger.held"))
+        #expect(code.contains("started:&pinned"))
+    }
+
+    /// Security review g: the ledger's test seam is compiled only in debug builds.
+    @Test func theLedgerTestSeamIsDebugOnly() throws {
+        let files = try SwiftSource.files(under: Self.sources)
+        let ledger = try #require(files.first { $0.path == "HCInput/HeldLedger.swift" })
+        let code = SwiftSource.squeezed(ledger.text)
+        #expect(code.contains("#ifDEBUGfuncinsertForTesting("))
     }
 }

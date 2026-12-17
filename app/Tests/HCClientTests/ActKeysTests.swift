@@ -247,4 +247,14 @@ import Testing
         #expect(outcome.status == .refused && outcome.reason == .stopped)
         #expect(rig.sink.events.map(\.input) == [.modifier(.command)] && rig.ledger.held.isEmpty)
     }
+
+    /// Security review f: a stop that lands during the keycode lookup answers `stopped`, not `wrong_app`.
+    @Test func aStopDuringTheLookupOfAReservedComboIsStopped() throws {
+        let rig = ActRig()
+        let latch = rig.latch
+        rig.fake.layout.onRead = { latch.trigger(reason: .doubleEsc) }
+        let outcome = rig.answer(try rig.act(.keys(combo: "ctrl+opt+cmd+t")))
+        #expect(outcome.status == .refused && outcome.reason == .stopped)
+        #expect(rig.sink.attempts == 0)
+    }
 }

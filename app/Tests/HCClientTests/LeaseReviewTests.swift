@@ -21,7 +21,7 @@ extension HCClientTests {
         }
         let running = Unchecked(value: apps)
         let context = AXFlagReplay.Context(
-            store: rig.journal.store, processStart: { _ in nil },
+            store: rig.journal.store, processStart: { _ in .noProcess },
             appFacts: { pid in running.value.first { $0.pid == pid } },
             fs: FakeBundleFS(electron: Set(apps.compactMap(\.bundlePath))), backend: flags,
             own: OwnApps(pids: [], bundleIDs: []), log: { _ in }, record: { _ in })

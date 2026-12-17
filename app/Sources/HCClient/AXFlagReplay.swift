@@ -1,5 +1,6 @@
 import Foundation
 import HCAccess
+import HCInput
 import HCReach
 
 /// What one AX flag replay did (counts only).
@@ -38,7 +39,8 @@ public enum AXFlagReplay {
 
     public struct Context: Sendable {
         public var store: HeldInputStore
-        public var processStart: @Sendable (Int32) -> Int64?
+        /// F064 (security review d): three-way, `ProcessFacts.processStart(pid:)` in the client.
+        public var processStart: @Sendable (Int32) -> ProcessStart
         public var appFacts: @Sendable (Int32) -> RunningApp?
         public var fs: any BundleFS
         public var backend: any AXFlagBackend
@@ -47,7 +49,7 @@ public enum AXFlagReplay {
         public var record: @Sendable (AXFlagReplayReport) -> Void
 
         public init(
-            store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> Int64?,
+            store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> ProcessStart,
             appFacts: @escaping @Sendable (Int32) -> RunningApp?, fs: any BundleFS,
             backend: any AXFlagBackend,
             own: OwnApps, log: @escaping @Sendable (String) -> Void,
@@ -75,7 +77,7 @@ public enum AXFlagReplay {
         var slots = maxFiles
         for name in context.store.rawNames(matching: AXFlagJournal.isName) {
             if let writer = AXFlagJournal.writer(fromName: name),
-                context.processStart(writer.pid) == writer.startMs
+                context.processStart(writer.pid) == .started(writer.startMs)
             {
                 report.leftAlive += 1
                 continue

@@ -39,6 +39,8 @@ final class FakeLayout: KeyLayoutSource, @unchecked Sendable {
     private var plain: [UInt16: String]?
     private var held: [UInt16: String]?
     private(set) var reads = 0
+    /// F064: runs on every table read, outside the lock (e.g. to stop mid-lookup).
+    var onRead: (@Sendable () -> Void)?
 
     init(plain: [UInt16: String]? = TestLayouts.ansi, withModifiers: [UInt16: String]? = nil) {
         self.plain = plain
@@ -46,7 +48,8 @@ final class FakeLayout: KeyLayoutSource, @unchecked Sendable {
     }
 
     func table(modifiers: Set<Modifier>) -> [UInt16: String]? {
-        lock.withLock {
+        onRead?()
+        return lock.withLock {
             reads += 1
             return modifiers.isEmpty ? plain : (held ?? plain)
         }

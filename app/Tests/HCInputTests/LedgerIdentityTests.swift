@@ -183,4 +183,43 @@ extension HCInputTests {
         starts.set(pidA, .started(start))
         #expect(ledger.up(.key(0), pid: pidA, agent: agent, expecting: start) == .posted)
     }
+
+    // MARK: security review a: the stamp comes from the down itself
+
+    @Test func aDownReportsTheStartItRecorded() {
+        let (sink, starts, ledger) = identityLedger()
+        var stamp: Int64?
+        #expect(ledger.down(.modifier(.command), pid: pidA, agent: agent, started: &stamp) == .posted)
+        #expect(stamp == start)
+        sink.fail(.init(.modifier(.shift), down: true))
+        #expect(ledger.down(.modifier(.shift), pid: pidA, agent: agent, started: &stamp) == .failed)
+        #expect(stamp == start)  // the failed down is held, so its up is owed under this start
+        starts.set(pidB, .started(Self.reused))
+        #expect(ledger.down(.key(1), pid: pidB, agent: agent, started: &stamp) == .posted)
+        #expect(stamp == Self.reused)
+    }
+
+    @Test func aDownThatHoldsNothingReportsNoStart() {
+        let (sink, starts, ledger) = identityLedger()
+        var stamp: Int64? = 42
+        starts.set(pidA, .unknown)
+        #expect(ledger.down(.key(1), pid: pidA, agent: agent, started: &stamp) == .gone)
+        #expect(stamp == nil)
+        stamp = 42
+        #expect(ledger.down(.key(1), pid: pidB, agent: agent, expecting: Self.reused, started: &stamp) == .gone)
+        #expect(stamp == nil)
+        stamp = 42
+        #expect(ledger.down(.key(56), pid: pidB, agent: agent, started: &stamp) == .invalid)
+        #expect(stamp == nil)
+        sink.fail(.init(.modifier(.command), down: false), times: 2)
+        ledger.down(.modifier(.command), pid: pidB, agent: agent)
+        ledger.up(.modifier(.command), pid: pidB, agent: agent)
+        stamp = 42
+        #expect(ledger.down(.key(2), pid: pidB, agent: agent, started: &stamp) == .stuck)
+        #expect(stamp == nil)
+        _ = ledger.releaseAll()
+        stamp = 42
+        #expect(ledger.down(.key(3), pid: pidB, agent: agent, started: &stamp) == .sealed)
+        #expect(stamp == nil)
+    }
 }
