@@ -44,6 +44,12 @@ def test_put_text_with_the_tag_or_the_marker_word_is_denied(text: str) -> None:
     assert d.outcome is Outcome.DENY and d.rule_ids == (FENCE_TEXT,)
 
 
+@pytest.mark.parametrize("item", [TAG, "untrusted", "0 1 2 3 4 5 6 7 8 9 a b"])
+def test_pick_item_with_the_tag_or_the_marker_word_is_denied(item: str) -> None:
+    d = decide([FenceTextStage()], with_tag(ctx()), action(Verb.PICK, target="e7", args={"item": item}))
+    assert d.outcome is Outcome.DENY and d.rule_ids == (FENCE_TEXT,)
+
+
 def test_keys_combo_with_the_tag_is_denied() -> None:
     d = decide([FenceTextStage()], with_tag(ctx()), action(Verb.KEYS, target=None, args={"combo": TAG}))
     assert d.outcome is Outcome.DENY and d.rule_ids == (FENCE_TEXT,)

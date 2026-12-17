@@ -8,7 +8,8 @@ Live (`armed`), and for every other Live outcome, the event is `held`. A ticket 
 (`gate.ticket_refused`). The ticket itself is never printed. Every piece of
 screen or model text is escaped and capped (core.printable). Typed text is redacted whenever the gate saw a
 secure field or a credential anywhere in its rule ids, or when the outcome can't be trusted (gate error, bad
-input); redaction is decided from the decision, never from the text. Element values are never printed.
+input); a fence-text deny (F047) also hides the pick item and keys combo. Redaction is decided from the
+decision, never from the text. Element values are never printed.
 The dispatcher does not dedupe: callers pass lines through the F011 ledger first.
 """
 
@@ -43,6 +44,7 @@ WOULD = {
     Outcome.CONFIRM_HEADS_UP: "would give a heads-up",
 }
 HELD = "held: live input needs gate tickets (F037)"
+Redact = frozenset[str]  # the arg keys whose values are never printed for one decision
 LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 
 
@@ -129,7 +131,7 @@ class Dispatcher:
 
     def _ready(
         self, decision: GateDecision, grant: GateDecision | ConfirmedDecision, action: Action,
-        ctx: GateContext, redact: bool,
+        ctx: GateContext, redact: Redact,
     ) -> Dispatched:  # fmt: skip
         assert self._tickets is not None
         try:
@@ -173,19 +175,26 @@ def _keyed(action: object) -> bool:
     return type(action.line_no) is int and action.line_no >= 1
 
 
-def _redacting(rule_ids: tuple[str, ...]) -> bool:
-    return any(r in REDACTING for r in rule_ids)
+def _redacting(rule_ids: tuple[str, ...]) -> Redact:
+    """The arg keys to redact: typed text for REDACTING rules; a fence-text deny also hides the pick item
+    and the keys combo it checked (they may hold the session's fence tag, F047)."""
+    keys: set[str] = set()
+    if any(r in REDACTING for r in rule_ids):
+        keys.add("text")
+    if FENCE_TEXT in rule_ids:
+        keys |= {"item", "combo"}
+    return frozenset(keys)
 
 
-def _redacted(key: str, value: str | int, redact: bool) -> bool:
-    return redact and key == "text" and isinstance(value, str)
+def _redacted(key: str, value: str | int, redact: Redact) -> bool:
+    return key in redact and isinstance(value, str)
 
 
 def _cap(value: str, limit: int) -> str:
     return value if len(value) <= limit else value[: limit - 1] + "…"
 
 
-def _human(action: Action, ctx: GateContext, redact: bool) -> str:
+def _human(action: Action, ctx: GateContext, redact: Redact) -> str:
     who = f"[{safe_text(action.agent.name, NAME_MAX)} · {safe_text(action.app.name, NAME_MAX)}]"
     parts = [who, action.verb.value]
     if action.verb is Verb.LAUNCH:
@@ -209,7 +218,7 @@ def _human(action: Action, ctx: GateContext, redact: bool) -> str:
     return " ".join(parts)
 
 
-def _json_args(action: Action, redact: bool) -> dict[str, str | int]:
+def _json_args(action: Action, redact: Redact) -> dict[str, str | int]:
     out: dict[str, str | int] = {}
     for key, value in action.args.items():
         if _redacted(key, value, redact):
@@ -220,7 +229,7 @@ def _json_args(action: Action, redact: bool) -> dict[str, str | int]:
 
 
 def _record(
-    event: Event, action: Action | None, ctx: Any, decision: GateDecision | None, *, redact: bool
+    event: Event, action: Action | None, ctx: Any, decision: GateDecision | None, *, redact: Redact
 ) -> dict[str, Any]:
     record: dict[str, Any] = {
         "event": event,

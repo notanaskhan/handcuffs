@@ -1,9 +1,11 @@
 """Fence-text stage (F047 Rev 4, spec S-10): typed text may not carry the fence tag or the marker word.
 
-What the agent types can show up on screen and come back in a later observation. A `put` text or a `keys`
-combo whose ASCII skeleton (core.fold: look-alikes folded, case, spacing and punctuation removed) holds the
-session's fence tag or the word "untrusted" could help forge a fence END line, so it is denied, never
-confirmed: `deny.fence_text`. The skeleton is read as written and with literal \\uXXXX / \\U000XXXXX
+What the agent types can show up on screen and come back in a later observation. A `put` text, `keys`
+combo or `pick` item whose ASCII skeleton (core.fold: look-alikes folded, case, spacing and punctuation
+removed) holds the session's fence tag or the word "untrusted" could help forge a fence END line, so it is
+denied, never confirmed: `deny.fence_text`. Best effort, per action: text split across actions, or
+transformed (reversed, spelled out), is not caught; the fence and its bracket flattening are the real
+defence. The skeleton is read as written and with literal \\uXXXX / \\U000XXXXX
 escapes dropped, as the fence itself does. Without a tag in the context (`GateContext.fence_tag` is None)
 only the word is checked. Over-matching ("run trusted" folds to "...untrusted...") is accepted: it only
 ever denies. Runs right after hard-deny; the reason never carries the text.
@@ -18,7 +20,7 @@ from hc.safety.gate import GateContext, Outcome, StageResult
 FENCE_TEXT = "deny.fence_text"
 _WORD = "untrusted"
 _ESCAPE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
-_FIELDS = {Verb.PUT: "text", Verb.KEYS: "combo"}
+_FIELDS = {Verb.PUT: "text", Verb.KEYS: "combo", Verb.PICK: "item"}
 _ALLOW = StageResult(Outcome.ALLOW)
 
 
