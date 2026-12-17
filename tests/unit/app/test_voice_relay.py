@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hc.app.voice import VoiceRelay
 
 from hc.app import channel
 from hc.app import voice as voice_mod
+from hc.app.voice import VoiceRelay
 from hc.app.voice_messages import Heard, Mic
 
 UTT = "utt_K3m9Q2x7Z1b5N8c4V6d0"
@@ -171,6 +171,35 @@ async def test_after_a_terminal_a_new_start_works() -> None:
     w.relay.client_status(UTT, "refused", "microphone_denied")
     await w.listen("start", UTT2)
     assert w.calls[-2:] == [("client", UTT2, "start"), ("warm", APP)]
+
+
+@pytest.mark.asyncio
+async def test_a_task_is_blocked_while_the_mic_is_open_until_finishing() -> None:  # security LOW L2, V14
+    w = World()
+    assert not w.relay.blocks_task()
+    await w.listen("start")
+    assert w.relay.blocks_task()  # opening: the client hasn't reported anything yet
+    w.relay.client_status(UTT, "listening", None)
+    assert w.relay.blocks_task()
+    w.relay.client_status(UTT, "finishing", None)
+    assert not w.relay.blocks_task()  # the final comes now, then `finished`
+    w.relay.client_status(UTT, "finished", None)
+    assert not w.relay.blocks_task()
+
+
+@pytest.mark.asyncio
+async def test_max_duration_counts_as_finishing_and_a_refusal_unblocks() -> None:
+    w = World()
+    await w.listen("start")
+    w.relay.client_status(UTT, "max_duration", None)
+    assert not w.relay.blocks_task()
+    refused = World()
+    await refused.listen("start")
+    refused.relay.client_status(UTT, "refused", "microphone_denied")
+    assert not refused.relay.blocks_task()
+    early = World(route="not_on_device")
+    await early.listen("start")
+    assert not early.relay.blocks_task()
 
 
 @pytest.mark.asyncio

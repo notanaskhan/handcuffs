@@ -159,6 +159,34 @@ async def test_press_relays_warms_and_the_task_takes_the_warmed_route(
 
 
 @pytest.mark.asyncio
+async def test_a_task_while_the_mic_is_open_is_refused_busy_until_finishing(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:  # security LOW L2 (V14 brain side)
+    side = AppSide()
+    factory = Factory(None, FakeProvider(PLAN))
+    spawn = voice_child([])
+    cfg = side.config(short_tmp, tmp_path, client_bin, spawn, route_factory=factory,
+                      routing_loader=stt("on_device"))  # fmt: skip
+    try:
+        task = await started(side, cfg)
+        side.send("listen", id=UTT, op="start", app="com.apple.Notes")
+        assert (await side.until("mic"))["body"]["state"] == "listening"
+        side.send("task", text="Add bread", app="com.apple.Notes")
+        refused = (await side.until("result", task=task_id(1)))["body"]
+        assert (refused["outcome"], refused["reason"]) == ("failed", "busy")
+        assert "observe" not in [m["type"] for m in spawn.child.requests]
+        side.send("listen", id=UTT, op="end", app=None)
+        assert (await side.until("mic"))["body"]["state"] == "finishing"
+        final = (await side.until("heard", final=True))["body"]
+        side.send("task", text=final["text"], app="com.apple.Notes")  # a final while finishing: allowed
+        assert (await side.until("result", task=task_id(2)))["body"]["outcome"] == "done"
+        side.send("bye")
+        await asyncio.wait_for(task, 10)
+    finally:
+        await side.close(cfg)
+
+
+@pytest.mark.asyncio
 async def test_a_press_while_a_task_runs_is_refused_busy(
     short_tmp: Path, tmp_path: Path, client_bin: Path
 ) -> None:  # R11b, mutant 25

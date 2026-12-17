@@ -243,6 +243,17 @@ import Testing
         #expect(rig.tasks.isEmpty)
     }
 
+    @Test func theFieldShowsTheCleanedTranscriptThatIsSent() {  // security LOW L1
+        let rig = Rig()
+        rig.press()
+        rig.release()
+        rig.bar.model.snapshot(BarRig.snap(.working(app: "Notes")))  // refused: the field keeps it
+        rig.heard("click\u{202E} In\u{200B}crement\u{2066}\nnow", final: true)
+        #expect(rig.bar.model.field == "click Increment now")
+        #expect(rig.bar.model.field == TaskInput.clean("click\u{202E} In\u{200B}crement\u{2066}\nnow"))
+        #expect(rig.tasks.isEmpty)
+    }
+
     @Test func aFinalThatArrivesWhileATaskRunsIsKeptNotSent() {  // R10
         let rig = Rig()
         rig.press()
