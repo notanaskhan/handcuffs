@@ -7,6 +7,11 @@ with dataclasses.replace, can't be ticketed. Each body kind is consumed once.
 
 Only hc.safety may import this module (tests/guardrails/ticket_keys.py). The store is bounded: the oldest
 records are dropped first, and a dropped record simply can't be ticketed (fail closed).
+
+Session epoch (security review): each record and approval carries the key epoch it was made in. A new
+ticket key or a dropped one (`advance()`) moves the epoch and clears both stores, so nothing decided or
+approved in one client session can be ticketed in the next. Approvals are one-shot: the ConfirmQueue
+records one (`record_approval`, via tickets.approve) and `tickets.confirmed` consumes it (`take_approval`).
 """
 
 import threading
@@ -26,6 +31,7 @@ class Record:
     pid: int | None
     mode: str
     outcome: str
+    epoch: int
     act_body: dict[str, Any] | None  # None: no wire act for this verb, or the target didn't resolve
     app_target: dict[str, Any] = field(default_factory=dict)  # for bring_forward
     used: set[str] = field(default_factory=set)
@@ -33,6 +39,34 @@ class Record:
 
 _lock = threading.Lock()
 _records: OrderedDict[str, Record] = OrderedDict()
+_approvals: OrderedDict[str, tuple[str, int]] = OrderedDict()
+_epoch = [0]  # a one-element list, so it changes without a `global` statement
+
+
+def epoch() -> int:
+    with _lock:
+        return _epoch[0]
+
+
+def advance() -> None:
+    """A new key epoch: forget every decision record and approval."""
+    with _lock:
+        _epoch[0] += 1
+        _records.clear()
+        _approvals.clear()
+
+
+def record_approval(decision_id: str, action_id: str) -> None:
+    with _lock:
+        _approvals[decision_id] = (action_id, _epoch[0])
+        while len(_approvals) > MAX_RECORDS:
+            _approvals.popitem(last=False)
+
+
+def take_approval(decision_id: str) -> tuple[str, int] | None:
+    """(action_id, epoch) of the recorded approval, once; None if there is none."""
+    with _lock:
+        return _approvals.pop(decision_id, None)
 
 
 def record(decision_id: str, entry: Record) -> None:

@@ -39,6 +39,24 @@ queue's own approval. Contract: docs/sprints/F037.md rev 2.
 - **Redaction.** `ticket`, `ticket_key` and `token` wire fields are `repr=False`, and wire models never
   echo input in ValidationError text (`hide_input_in_errors`). Ticket types redact their repr.
 
+**Addendum (F037 security and evaluator review).**
+- **Approvals are one-shot and owned by safety.** `ConfirmQueue.confirm` calls `tickets.approve` with its
+  own `Approved` (exact type name and fields), and `confirmed` consumes that recorded approval. A
+  well-shaped `Approved` alone gets nothing. The request must match the decision's ids, agent, app and
+  rule ids; F030 must build the shown text from the decided action.
+- **Key epochs.** Every decision record, approval and ConfirmedDecision carries the ledger epoch.
+  `new_session()` and `drop()` advance it and clear both stores, so nothing from an earlier client session
+  can be ticketed.
+- **Stop epochs.** A ConfirmedDecision carries the queue's stop check; a stop after the Yes (even after
+  the queue is re-opened) refuses its ticket. `confirm` also re-checks the stop right after the answer.
+- **No burning.** `issue` checks the record (match, epoch, action digest) before consuming it.
+- **No copies.** TicketKeys refuses `copy`, `deepcopy` and pickling.
+- **Guardrails.** Only `safety/tickets.py` touches `_MINT_TOKEN` or builds `ConfirmedDecision`,
+  `GateTicket` and `TicketIssuer`. Nothing looks up `issue`, `confirmed`, `approve` or the token by string
+  (`getattr`, `vars()[...]`, `methodcaller`). `Act`/`ActBody` may only be built inside the dispatcher's
+  module-level `_act_from_ticket`. The wiring's key-rotation handle is named `rotate_key` and, with
+  `TicketWiring`, is reachable only from `session/tickets_wiring.py` and `cli.py`.
+
 **Docs and versions checked (2026-12-17).**
 - Python 3.14.3 (pinned interpreter), `hmac.new` / `hmac.compare_digest`:
   https://docs.python.org/3.14/library/hmac.html (doc for 3.14.11). `secrets.token_bytes`:

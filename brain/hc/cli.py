@@ -32,7 +32,7 @@ def build_server(
             on_session(event)
 
     server = BrainServer(
-        run_dir, token, wiring.provider, handler=handler, clock=clock, on_session=session_event
+        run_dir, token, wiring.rotate_key, handler=handler, clock=clock, on_session=session_event
     )
     return server, wiring
 

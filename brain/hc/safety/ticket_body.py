@@ -107,7 +107,7 @@ def remember(decision: GateDecision, action: Action, ctx: GateContext) -> None:
     entry = ledger.Record(
         digest=digest, action_id=str(decision.action_id), agent_id=str(decision.agent.id),
         bundle_id=decision.app.bundle_id, pid=decision.app.pid, mode=decision.mode.value,
-        outcome=decision.outcome.value, act_body=body,
+        outcome=decision.outcome.value, epoch=ledger.epoch(), act_body=body,
         app_target={"bundle_id": decision.app.bundle_id, "pid": decision.app.pid},
     )  # fmt: skip
     ledger.record(decision.decision_id, entry)

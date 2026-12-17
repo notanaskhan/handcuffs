@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 from hc.core.claims import ClaimRegistry
 from hc.safety.gate import GateDecision
-from hc.safety.tickets import ConfirmedDecision, TicketError, confirmed
+from hc.safety.tickets import ConfirmedDecision, TicketError, approve, confirmed
 from hc.session.confirm_render import NOTICES, TOO_LARGE, render, too_large
 from hc.session.confirm_types import (
     TIMEOUT_S,
@@ -70,6 +70,7 @@ class ConfirmQueue:
         self._active: _Entry | None = None
         self._worker: asyncio.Task[None] | None = None
         self._stopped = False
+        self._stop_epoch = 0  # moves on every stop; an approval from before a stop is never ticketed
         self._closed_turns: dict[tuple[str, str], CancelReason] = {}
 
     @property
@@ -100,8 +101,13 @@ class ConfirmQueue:
     ) -> ConfirmedDecision | Cancelled:
         """Ask about one gate decision; on Yes, turn this queue's own approval into a ConfirmedDecision.
 
-        The approval is never taken from the caller: it is what `submit` resolved for this request. The app
-        claim is re-checked after the wait (F041 note); a moved claim or any other refusal cancels.
+        The approval is never taken from the caller: it is what `submit` resolved for this request, recorded
+        in safety as a one-shot approval and consumed by `confirmed`. The app claim is re-checked after the
+        wait (F041 note); a moved claim or any other refusal cancels. A stop after the Yes (even once the
+        queue is re-opened) kills the ConfirmedDecision before its ticket is issued.
+
+        The request must be about exactly this decision: same ids, agent, app and rule ids. The text and
+        target label it shows must come from the decided action itself; F030 wires that.
         """
         if type(decision) is not GateDecision or type(request) is not ConfirmRequest:
             raise TypeError("confirm takes a GateDecision and its ConfirmRequest")
@@ -109,17 +115,28 @@ class ConfirmQueue:
             raise ValueError("the request is not about this decision")
         if request.agent.id != decision.agent.id:
             raise ValueError("the request is not from this decision's agent")
+        if request.app != decision.app or request.rule_ids != decision.rule_ids:
+            raise ValueError("the request does not show this decision's app and rules")
+        epoch = self._stop_epoch
         result = await self.submit(request)
         if not isinstance(result, Approved):
             return result
+        if self._stopped or self._stop_epoch != epoch:
+            return Cancelled(CancelReason.STOPPED)
+
+        def still_valid() -> bool:
+            return not self._stopped and self._stop_epoch == epoch
+
         try:
-            return confirmed(decision, result, claims)
+            approve(decision, result)
+            return confirmed(decision, result, claims, still_valid=still_valid)
         except TicketError:
             return Cancelled(CancelReason.OTHER)
 
     def cancel_all(self, reason: CancelReason = CancelReason.STOPPED) -> None:
         """Stop path: cancel the active prompt and every queued request; refuse new ones until re-opened."""
         self._stopped = True
+        self._stop_epoch += 1
         while self._pending:
             _resolve(self._pending.popleft(), Cancelled(reason))
         active = self._active

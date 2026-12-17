@@ -12,6 +12,12 @@ from the ConfirmQueue's own approval (hc.session.confirm). The decision record i
 type; the Action must be the one the gate evaluated (digest); the body is the one safety derived at decide
 time (hc.safety.ticket_body), never caller wire args; a confirmed decision re-checks the app claim.
 
+Security review: decisions, approvals and confirmed decisions belong to one key epoch (hc.safety.ledger);
+a new or dropped key ends them. A confirm needs a one-shot approval recorded by the ConfirmQueue
+(`approve`) and consumed by `confirmed`, and a ConfirmedDecision dies with a stop (`still_valid`). Checks
+run against the record before it is consumed, so a forged decision can't burn the real one. TicketKeys
+can't be copied or pickled.
+
 Nothing here logs, and no repr, str or error message carries the key, a ticket or ids.
 """
 
@@ -20,6 +26,7 @@ import hmac
 import json
 import secrets
 from collections.abc import Callable, Mapping
+from dataclasses import fields, is_dataclass
 from typing import Any, Final, Literal, NoReturn
 
 from hc.core.action import Action
@@ -35,7 +42,7 @@ WAIT_MS_MAX: Final = 2000
 Kind = Literal["act", "bring_forward"]
 KINDS: Final = ("act", "bring_forward")
 _CONFIRMS = (Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP)
-_TOKEN: Final = object()
+_MINT_TOKEN: Final = object()
 
 
 class TicketError(Exception):
@@ -81,7 +88,7 @@ class GateTicket(_Frozen):
     def __init__(
         self, kind: Kind, agent: str, body_bytes: bytes, ticket: str, *, _token: object = None
     ) -> None:
-        if _token is not _TOKEN:
+        if _token is not _MINT_TOKEN:
             raise TypeError("GateTicket is minted by hc.safety.tickets only")
         body = json.loads(body_bytes)
         self._set(kind=kind, agent=agent, body_bytes=body_bytes, ticket=ticket,
@@ -101,14 +108,19 @@ class GateTicket(_Frozen):
 class ConfirmedDecision(_Frozen):
     """A gate-issued Live confirm decision the user approved. Only `confirmed()` can make one."""
 
-    __slots__ = ("claims", "decision")
+    __slots__ = ("claims", "decision", "epoch", "still_valid")
     decision: GateDecision
     claims: ClaimRegistry
+    epoch: int
+    still_valid: Callable[[], bool]
 
-    def __init__(self, decision: GateDecision, claims: ClaimRegistry, *, _token: object = None) -> None:
-        if _token is not _TOKEN:
+    def __init__(
+        self, decision: GateDecision, claims: ClaimRegistry, epoch: int, still_valid: Callable[[], bool], *,
+        _token: object = None,
+    ) -> None:  # fmt: skip
+        if _token is not _MINT_TOKEN:
             raise TypeError("ConfirmedDecision is made by hc.safety.tickets.confirmed only")
-        self._set(decision=decision, claims=claims)
+        self._set(decision=decision, claims=claims, epoch=epoch, still_valid=still_valid)
 
     def __repr__(self) -> str:
         return f"ConfirmedDecision({self.decision.outcome.value})"
@@ -136,24 +148,64 @@ def _claim_held(claims: object, d: GateDecision) -> bool:
     return holder is not None and holder.id == d.agent.id
 
 
-def confirmed(decision: GateDecision, approved: object, claims: ClaimRegistry) -> ConfirmedDecision:
-    """Called only by the ConfirmQueue's resolution path (guardrail) with its own approval of `decision`."""
+_APPROVED_FIELDS = ("action_id", "decision_id")
+
+
+def _approval_ids(decision: object, approved: object) -> GateDecision:
+    """The decision, if it is a gate-made Live confirm and `approved` is exactly an Approved for it."""
     if (
         type(decision) is not GateDecision
         or decision.mode is not Mode.LIVE
         or decision.outcome not in _CONFIRMS
     ):
         _fail("not a Live confirm decision")
-    if not _matches(ledger.peek(decision.decision_id), decision):
-        _fail("not a decision the gate made")
+    entry = ledger.peek(decision.decision_id)
+    if not _matches(entry, decision) or entry is None or entry.epoch != ledger.epoch():
+        _fail("not a decision the gate made in this session")
+    kind = type(approved)
+    if kind.__name__ != "Approved" or not is_dataclass(approved):
+        _fail("not an approval")
+    if tuple(f.name for f in fields(approved)) != _APPROVED_FIELDS:
+        _fail("not an approval")
     action_id, decision_id = getattr(approved, "action_id", None), getattr(approved, "decision_id", None)
     if not isinstance(action_id, str) or not isinstance(decision_id, str):
         _fail("not an approval")
     if action_id != decision.action_id or decision_id != decision.decision_id:
         _fail("the approval is for another decision")
-    if not _claim_held(claims, decision):
+    return decision
+
+
+def approve(decision: GateDecision, approved: object) -> None:
+    """The ConfirmQueue records the user's Yes for this decision (only session/confirm.py calls this)."""
+    d = _approval_ids(decision, approved)
+    ledger.record_approval(d.decision_id, str(d.action_id))
+
+
+def confirmed(
+    decision: GateDecision, approved: object, claims: ClaimRegistry, *, still_valid: Callable[[], bool]
+) -> ConfirmedDecision:
+    """Called only by the ConfirmQueue's resolution path (guardrail) with its own approval of `decision`.
+
+    Consumes the one-shot approval `approve` recorded; `still_valid` is the queue's stop check, asked again
+    when the ticket is issued.
+    """
+    d = _approval_ids(decision, approved)
+    recorded = ledger.take_approval(d.decision_id)
+    current = ledger.epoch()
+    if recorded is None or recorded != (str(d.action_id), current):
+        _fail("no approval recorded for this decision in this session")
+    if not _still(still_valid):
+        _fail("stopped since the approval")
+    if not _claim_held(claims, d):
         _fail("the app claim moved")
-    return ConfirmedDecision(decision, claims, _token=_TOKEN)
+    return ConfirmedDecision(d, claims, current, still_valid, _token=_MINT_TOKEN)
+
+
+def _still(check: object) -> bool:
+    try:
+        return callable(check) and check() is True
+    except Exception:
+        return False
 
 
 class TicketKeys(_Frozen):
@@ -167,12 +219,22 @@ class TicketKeys(_Frozen):
         self._set(_key=None, _random=random_bytes)
 
     def new_session(self) -> str:
+        ledger.advance()  # decisions and approvals from the previous session can never be ticketed
         key = self._random(KEY_BYTES)
         if type(key) is not bytes or len(key) != KEY_BYTES:
             self._set(_key=None)
             _fail("no key")
         self._set(_key=key)
         return key.hex()
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("TicketKeys can't be pickled")
+
+    def __copy__(self) -> NoReturn:
+        raise TypeError("TicketKeys can't be copied")
+
+    def __deepcopy__(self, memo: object) -> NoReturn:
+        raise TypeError("TicketKeys can't be copied")
 
     def on_session(self, event: object) -> None:
         """Server session hook: a disconnect forgets the key."""
@@ -181,9 +243,10 @@ class TicketKeys(_Frozen):
 
     def drop(self) -> None:
         self._set(_key=None)
+        ledger.advance()
 
     def issuer(self) -> TicketIssuer:
-        return TicketIssuer(self, _token=_TOKEN)
+        return TicketIssuer(self, _token=_MINT_TOKEN)
 
     def _ready(self) -> bool:
         return self._key is not None
@@ -207,7 +270,7 @@ class TicketIssuer(_Frozen):
     _keys: TicketKeys
 
     def __init__(self, keys: TicketKeys, *, _token: object = None) -> None:
-        if _token is not _TOKEN:
+        if _token is not _MINT_TOKEN:
             raise TypeError("TicketIssuer comes from TicketKeys.issuer()")
         self._set(_keys=keys)
 
@@ -222,15 +285,23 @@ class TicketIssuer(_Frozen):
             _fail("bad wait")
         if not self._keys._ready():
             _fail("no session key")
-        entry = ledger.take(d.decision_id, kind)  # consumed even if a check below fails (fail closed)
-        if entry is None or not _matches(entry, d):
+        # Every check runs against the record before it is consumed: a forged decision or another action
+        # under a real decision_id is refused without burning the real record.
+        entry = ledger.peek(d.decision_id)
+        if entry is None or not _matches(entry, d) or kind in entry.used:
             _fail("not a decision the gate made, or already ticketed")
+        if entry.epoch != ledger.epoch() or (
+            type(decision) is ConfirmedDecision and decision.epoch != entry.epoch
+        ):
+            _fail("decided in another session")
         try:
             digest = action_digest(action)
         except TypeError, ValueError:
             _fail("the action can't be written canonically")
         if not hmac.compare_digest(digest, entry.digest):
             _fail("not the action the gate decided")
+        if ledger.take(d.decision_id, kind) is not entry:
+            _fail("already ticketed")
         if kind == "act":
             if entry.act_body is None:
                 _fail("no act for this action")
@@ -240,7 +311,7 @@ class TicketIssuer(_Frozen):
                     "wait_ms": wait_ms}  # fmt: skip
         data = mac_input(kind, d.agent.id, body)
         ticket = self._keys._mint(data)
-        return GateTicket(kind, str(d.agent.id), canonical_bytes(body), ticket, _token=_TOKEN)
+        return GateTicket(kind, str(d.agent.id), canonical_bytes(body), ticket, _token=_MINT_TOKEN)
 
     def __repr__(self) -> str:
         return "TicketIssuer(<redacted>)"
@@ -251,6 +322,10 @@ class TicketIssuer(_Frozen):
 def _decision(decision: object) -> GateDecision:
     if type(decision) is ConfirmedDecision:
         d = decision.decision
+        if decision.epoch != ledger.epoch():
+            _fail("confirmed in another session")
+        if not _still(decision.still_valid):
+            _fail("stopped since the approval")
         if d.outcome not in _CONFIRMS or not _claim_held(decision.claims, d):
             _fail("the app claim moved")
         return d
