@@ -257,3 +257,26 @@ async def test_an_unknown_host_refuses_before_anything_is_spawned(
 
 def test_answering_is_the_shared_behaviour() -> None:
     assert spawner().behaviour is answering
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("order", ["task_then_bye", "bye_then_task"])
+async def test_a_task_and_a_bye_in_one_read_never_runs_the_task(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, order: str
+) -> None:
+    side = AppSide()
+    spawn = spawner()
+    prov = provider()
+    cfg = side.config(short_tmp, tmp_path, client_bin, spawn, prov)
+    try:
+        task = await started(side, cfg)
+        lines = [
+            b'{"v":1,"type":"task","body":{"text":"Add bread","app":"com.apple.Notes"}}\n',
+            b'{"v":1,"type":"bye","body":{}}\n',
+        ]
+        side.send_raw(b"".join(lines if order == "task_then_bye" else lines[::-1]))
+        assert (await side.until("ended"))["body"] == {"reason": "quit"}
+        assert await asyncio.wait_for(task, 10) == 0
+        assert "observe" not in types(spawn) and prov.pulls == 0
+    finally:
+        await side.close(cfg)

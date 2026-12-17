@@ -21,12 +21,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
         menu.delegate = self
         item.menu = menu
-        actions = MenuActions(
-            stop: { [weak self] in self?.host?.stop() },
-            retry: { [weak self] in self?.host?.retry() },
-            quit: { NSApplication.shared.terminate(nil) })
-        render()
-        AppSignals.install { NSApplication.shared.terminate(nil) }
         let info = info
         let host = SessionHost(
             queue: .main, launcher: RealSpawnLauncher(), group: RealGroupControl(),
@@ -39,6 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             })
         self.host = host
+        actions = MenuActions(control: host, quit: { NSApplication.shared.terminate(nil) })
+        render()  // the status item shows before any tree exists (a host spawns nothing until start())
+        AppSignals.install { NSApplication.shared.terminate(nil) }
         host.start()
     }
 

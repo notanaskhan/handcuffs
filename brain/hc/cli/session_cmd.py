@@ -169,7 +169,7 @@ async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], 
         finally:
             for waiter in (getter, quitter):
                 waiter.cancel()
-        if getter not in done:
+        if getter not in done or tree.quit.is_set():  # a task and a bye in one read: the bye wins (M38)
             return Outcome(0)
         await _task(tree, link, router, hosts, getter.result(), send, lost)
 

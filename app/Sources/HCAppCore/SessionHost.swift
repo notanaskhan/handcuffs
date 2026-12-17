@@ -382,12 +382,3 @@ public final class SessionHost: @unchecked Sendable {
         onChange(snapshot)
     }
 }
-
-/// Time for the host's bookkeeping (the crash window, the watchdog's deadlines).
-public protocol HostClock: Sendable {
-    var now: Double { get }
-}
-
-extension DispatchScheduler: HostClock {
-    public var now: Double { ProcessInfo.processInfo.systemUptime }
-}

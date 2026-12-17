@@ -127,6 +127,7 @@ async def test_writes_never_block_and_the_newest_state_wins(pair: Any) -> None:
     rec = Recorder()
     io = make(brain, rec, asyncio.get_running_loop())
     io.start()
+    assert not os.get_blocking(brain.fileno())  # start() made it non-blocking: the fill below can't hang
     brain.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
     # fill the socket: the app reads nothing
     filler = b"y" * 65536

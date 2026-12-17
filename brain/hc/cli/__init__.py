@@ -121,7 +121,10 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] == ["session"]:  # F101: started by the menu-bar app only (ADR 0032)
         return session_main(args[1:])
     if args in ([], ["--version"]):
-        print(f"hc {__version__} (handcuffs) — commands: observe, run (Rehearsal: nothing is posted), check")
+        print(
+            f"hc {__version__} (handcuffs) — commands: observe, run (Rehearsal: nothing is posted), "
+            "check, session (the menu-bar app's)"
+        )
         return 0
     print(f"hc: unknown command {redact.scrub(args[0])!r}", file=sys.stderr)
     return 2

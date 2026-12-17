@@ -16,6 +16,11 @@ public final class MenuActions: NSObject {
         self.quit = quit
     }
 
+    /// The app's wiring (M35b): Stop and Try again go to the session host; Quit to the app.
+    public convenience init(control: SessionControl, quit: @escaping () -> Void) {
+        self.init(stop: { control.stop() }, retry: { control.retry() }, quit: quit)
+    }
+
     @objc public func stopItem(_ sender: Any?) { stop() }
     @objc public func retryItem(_ sender: Any?) { retry() }
     @objc public func quitItem(_ sender: Any?) { quit() }

@@ -34,9 +34,40 @@ import Testing
             #expect(stop.isEnabled && !menu.autoenablesItems)
             let action = try #require(stop.action)
             #expect(NSApplication.shared.sendAction(action, to: stop.target, from: stop))
-            var byte: UInt8 = 0
-            #expect(read(fds[0], &byte, 1) == 1 && byte == 0x73)
+            #expect(Self.readByte(fds[0]) == 0x73)
         }
+    }
+
+    /// One byte from `fd` within 2 s, or nil: never blocks (a missing write fails, it doesn't hang).
+    static func readByte(_ fd: Int32) -> UInt8? {
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        var poller = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard poll(&poller, 1, 2000) == 1 else { return nil }
+        var byte: UInt8 = 0
+        return read(fd, &byte, 1) == 1 ? byte : nil
+    }
+
+    final class FakeControl: SessionControl {
+        var calls: [String] = []
+        func stop() { calls.append("stop") }
+        func retry() { calls.append("retry") }
+    }
+
+    @Test func theAppsWiringSendsStopAndRetryToTheHost() throws {  // M35b
+        let control = FakeControl()
+        var quits = 0
+        let actions = MenuActions(control: control, quit: { quits += 1 })
+        let menu = NSMenu()
+        let model = MenuModel(
+            SessionHost.Snapshot(
+                phase: .failed(.wontStart), mode: .rehearsal, agentName: nil, unexpectedLive: false),
+            build: "x")
+        MenuRenderer.render(model, into: menu, actions: actions)
+        for title in [AppText.stop, AppText.retry, AppText.quit] {
+            let item = try #require(menu.items.first { $0.title == title })
+            #expect(NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item))
+        }
+        #expect(control.calls == ["stop", "retry"] && quits == 1)
     }
 
     @Test func theMenuMirrorsTheModel() {
