@@ -14,7 +14,8 @@ extension HCReachTests {
         _ pid: Int32, _ bundleID: String, regular: Bool = true, hidden: Bool = false, terminated: Bool = false
     ) -> ActivationFacts {
         ActivationFacts(
-            pid: pid, bundleID: bundleID, launchDate: Date(timeIntervalSince1970: 1_800_000_000 + Double(pid)),
+            pid: pid, bundleID: bundleID,
+            launchDate: Date(timeIntervalSince1970: 1_800_000_000 + Double(pid)),
             terminated: terminated, hidden: hidden, regular: regular)
     }
 

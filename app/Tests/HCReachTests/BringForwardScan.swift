@@ -26,9 +26,11 @@ enum BringForwardScan {
     static let words = ["defaults", "Process", "NSApp"]
     /// Other ways to move focus or windows (contract rule 2).
     static let moves = [
-        "openApplication", "launchApplication", "NSWorkspace.shared.open", "unhide(", ".hide(", "kAXRaiseAction",
+        "openApplication", "launchApplication", "NSWorkspace.shared.open", "unhide(", ".hide(",
+        "kAXRaiseAction",
         "kAXFrontmostAttribute", "AXUIElementSetAttributeValue", "AXUIElementPerformAction",
-        "activateIgnoringOtherApps", "activateAllWindows", "yieldActivation", "CGEvent", "terminate(", "forceTerminate",
+        "activateIgnoringOtherApps", "activateAllWindows", "yieldActivation", "CGEvent", "terminate(",
+        "forceTerminate",
     ]
     static let activateFrom = "activate(" + "from:"
     static let activateOptions = "activate(" + "options:"
@@ -45,9 +47,10 @@ enum BringForwardScan {
     /// `system(`), and, for `whole` words, followed by none either (`ProcessInfo` is not `Process`). Whitespace
     /// and line breaks are allowed between its characters (`system (` and `NSWorkspace.shared\n.open` hit).
     static func names(_ code: String, _ token: String, whole: Bool = false) -> Bool {
-        let escaped = token.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"\s*"#)
+        let escaped = token.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(
+            separator: #"\s*"#)
         let ident: (Character?) -> Bool = { $0.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false }
-        let lead = ident(token.first) ? "(?<![A-Za-z0-9_])" : ""
+        let lead = ident(token.first) ? "(^|[^A-Za-z0-9_])" : ""
         let trail = whole && ident(token.last) ? "(?![A-Za-z0-9_])" : ""
         return code.contains(try! Regex(lead + escaped + trail))
     }
@@ -78,15 +81,19 @@ enum BringForwardScan {
                 if squeezed.contains(setTimeout) { hit("\(setTimeout) with \(systemWide)") }
             }
             if !file.path.hasPrefix("HCReachTestSupport/") {
-                for token in [".probe(pid:", ".report()"] where squeezed.contains(token) && file.path != probePath {
-                    hit(token)
+                // The probe drives the seam; the real activator only forwards `report()` to its reader.
+                if squeezed.contains(".probe(pid:"), file.path != probePath { hit(".probe(pid:") }
+                if squeezed.contains(".report()"), ![probePath, activatorPath].contains(file.path) {
+                    hit(".report()")
                 }
             }
             if squeezed.contains("ActivationProbe("), file.path != toolMain { hit("ActivationProbe(") }
             if code.contains(activator), ![activatorPath, toolMain, wiringPath].contains(file.path) {
                 hit(activator)
             }
-            if code.contains(frontmost), ![frontmostPath, activatorPath, toolMain, wiringPath].contains(file.path) {
+            if code.contains(frontmost),
+                ![frontmostPath, activatorPath, toolMain, wiringPath].contains(file.path)
+            {
                 hit(frontmost)
             }
         }

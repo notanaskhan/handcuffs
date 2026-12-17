@@ -40,7 +40,9 @@ extension HCReachTests {
             let imports = try ReachPaths.read(file).split(separator: "\n")
                 .filter { $0.hasPrefix("import ") || $0.contains("@_exported") || $0.contains("@testable") }
                 .map(String.init)
-            let isReal = (Self.realNames + Self.activationNames).contains { file.lastPathComponent == "\($0).swift" }
+            let isReal = (Self.realNames + Self.activationNames).contains {
+                file.lastPathComponent == "\($0).swift"
+            }
             let allowed =
                 isReal
                 ? [

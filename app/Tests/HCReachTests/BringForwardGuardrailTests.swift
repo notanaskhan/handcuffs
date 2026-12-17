@@ -19,7 +19,7 @@ extension HCReachTests {
         #expect(BringForwardScan.sourceHits(files) == [])
     }
 
-    @Test func theRealActivatorCallsEachRungExactlyOnceWithEmptyOptions() throws {
+    @Test func theActivatorCallsEachRungExactlyOnceWithEmptyOptions() throws {
         let files = try SwiftSource.files(under: Self.allSources)
         let activator = try #require(files.first { $0.path == BringForwardScan.activatorPath })
         let squeezed = SwiftSource.squeezed(activator.text, keepStrings: true)
@@ -43,17 +43,21 @@ extension HCReachTests {
                 "HCReach/Planted.swift: CFPreferencesSet"
             ])
         #expect(Self.hits(#"let tool = "/usr/bin/defaults""#) == ["HCReach/Planted.swift: defaults"])
-        #expect(Self.hits("UserDefaults.standard.set(true, forKey: k)").contains("HCReach/Planted.swift: UserDefaults"))
-        #expect(Self.hits("let p = Process()", path: "hc-bring-check/main.swift") == [
-            "hc-bring-check/main.swift: Process"
-        ])
+        #expect(
+            Self.hits("UserDefaults.standard.set(true, forKey: k)").contains(
+                "HCReach/Planted.swift: UserDefaults"))
+        #expect(
+            Self.hits("let p = Process()", path: "hc-bring-check/main.swift") == [
+                "hc-bring-check/main.swift: Process"
+            ])
         #expect(Self.hits("let n = ProcessInfo.processInfo.systemUptime").isEmpty)
         #expect(Self.hits("/* defaults write */ let x = 1").isEmpty)
         #expect(Self.hits("// defaults write com.apple.WindowManager").isEmpty)
         // A nested folder is still in scope.
-        #expect(Self.hits("_ = system (cmd)", path: "HCReach/Deep/Nested.swift") == [
-            "HCReach/Deep/Nested.swift: system("
-        ])
+        #expect(
+            Self.hits("_ = system (cmd)", path: "HCReach/Deep/Nested.swift") == [
+                "HCReach/Deep/Nested.swift: system("
+            ])
         // Outside the bring-forward scope the settings rule doesn't apply.
         #expect(Self.hits("let d = UserDefaults.standard", path: "HCAudio/X.swift").isEmpty)
     }
@@ -61,12 +65,15 @@ extension HCReachTests {
     @Test func eachSideDoorTokenIsCaught() {
         let planted: [(String, String)] = [
             ("LSOpenCFURLRef(u, nil)", "LSOpen"), ("LSSetDefaultHandlerForURLScheme(s, b)", "LSSet"),
-            ("AESendMessage(e, nil, 0, 0)", "AESend"), ("let d = NSAppleEventDescriptor()", "NSAppleEventDescriptor"),
-            ("let a = SBApplication(bundleIdentifier: b)", "SBApplication"), ("import ScriptingBridge", "ScriptingBridge"),
+            ("AESendMessage(e, nil, 0, 0)", "AESend"),
+            ("let d = NSAppleEventDescriptor()", "NSAppleEventDescriptor"),
+            ("let a = SBApplication(bundleIdentifier: b)", "SBApplication"),
+            ("import ScriptingBridge", "ScriptingBridge"),
             ("execv(path, argv)", "execv"), ("let child = fork ()", "fork("), ("w.openURL(u)", "openURL"),
             ("let s = NSSelectorFromString(n)", "NSSelectorFromString"), ("o.perform(s)", "perform("),
             ("o.setValue(true, forKey: k)", "setValue("), ("let t = NSTask()", "NSTask"),
-            ("posix_spawn(&pid, p, nil, nil, a, e)", "posix_spawn"), ("let s = NSAppleScript(source: x)", "NSAppleScript"),
+            ("posix_spawn(&pid, p, nil, nil, a, e)", "posix_spawn"),
+            ("let s = NSAppleScript(source: x)", "NSAppleScript"),
             ("SMAppService.mainApp", "SMAppService"), ("dlsym(h, n)", "dlsym"),
             ("NSWorkspace.shared\n    .open(u)", "NSWorkspace.shared.open"), ("app.unhide()", "unhide("),
             ("AXUIElementSetAttributeValue(w, a, v)", "AXUIElementSetAttributeValue"),
@@ -93,8 +100,9 @@ extension HCReachTests {
             ])
         // A second call in the activator itself, or non-empty options, is caught too.
         let twice = "_ = t.activate(from: s, options: [])\n_ = t.activate(from: s, options: [])"
-        #expect(Self.hits(twice, path: BringForwardScan.activatorPath).contains(
-            "\(BringForwardScan.activatorPath): activate(from:"))
+        #expect(
+            Self.hits(twice, path: BringForwardScan.activatorPath).contains(
+                "\(BringForwardScan.activatorPath): activate(from:"))
         #expect(
             Self.hits("_ = t.activate(options: [.activateAllWindows])", path: BringForwardScan.activatorPath)
                 .contains("\(BringForwardScan.activatorPath): options: not []"))
@@ -119,20 +127,26 @@ extension HCReachTests {
             Self.hits("_ = backend.probe(pid: 1, from: 2, rung: .plain)", path: "HCClient/X.swift") == [
                 "HCClient/X.swift: .probe(pid:"
             ])
-        #expect(Self.hits("_ = backend.report()", path: "HCReach/BringForward.swift") == [
-            "HCReach/BringForward.swift: .report()"
-        ])
         #expect(
-            Self.hits("let p = ActivationProbe(backend: b, clock: c, pause: p)", path: "HCClient/X.swift") == [
-                "HCClient/X.swift: ActivationProbe("
+            Self.hits("_ = backend.report()", path: "HCReach/BringForward.swift") == [
+                "HCReach/BringForward.swift: .report()"
             ])
+        #expect(
+            Self.hits("let p = ActivationProbe(backend: b, clock: c, pause: p)", path: "HCClient/X.swift")
+                == [
+                    "HCClient/X.swift: ActivationProbe("
+                ])
         let activator = BringForwardScan.activator
         let frontmost = BringForwardScan.frontmost
-        #expect(Self.hits("let a = \(activator)()", path: "HCClient/X.swift") == ["HCClient/X.swift: \(activator)"])
+        #expect(
+            Self.hits("let a = \(activator)()", path: "HCClient/X.swift") == [
+                "HCClient/X.swift: \(activator)"
+            ])
         #expect(Self.hits("let a = \(activator)()", path: BringForwardScan.toolMain).isEmpty)
-        #expect(Self.hits("let f = \(frontmost)()", path: "HCReach/Other.swift") == [
-            "HCReach/Other.swift: \(frontmost)"
-        ])
+        #expect(
+            Self.hits("let f = \(frontmost)()", path: "HCReach/Other.swift") == [
+                "HCReach/Other.swift: \(frontmost)"
+            ])
     }
 
     @Test func noTestOrSupportFileNamesTheRealActivationBackends() throws {
