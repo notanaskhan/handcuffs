@@ -194,6 +194,45 @@ extension HCAccessFingerprintTests {
         #expect(before.count == 7)
     }
 
+    // MARK: Windows
+
+    /// Two windows of one app with the same layout (two Mail drafts), titled `first` and `second`.
+    func twinWindows(_ first: String?, _ second: String?) -> FakeAXBackend {
+        let fake = FakeAXBackend()
+        for title in [first, second] {
+            let window = fake.add(node("AXWindow", title, frame: rect(100, 100, 600, 400)))
+            fake.add(node("AXButton", "Send", frame: rect(110, 110, 60, 24)), under: window)
+        }
+        return fake
+    }
+
+    @Test func twinWindowsWithDifferentTitlesGetDistinctFingerprints() {
+        let elements = run(twinWindows("Draft to Ada", "Draft to Bob"))
+        let sends = elements.filter { $0.label == "Send" }
+        #expect(sends.count == 2)
+        #expect(Set(sends.map(\.fingerprint)).count == 2)
+        #expect(Set(elements.map(\.fingerprint)).count == elements.count)
+        let rows = Walker.walk(pid: 4242, backend: twinWindows("Draft to Ada", "Draft to Bob")).rows
+        #expect(rows.map(\.windowTitle) == ["Draft to Ada", "Draft to Ada", "Draft to Bob", "Draft to Bob"])
+    }
+
+    @Test func renamingAWindowChangesItsFingerprints() {
+        // Fail-safe: a renamed document's elements look stale and are re-observed (ADR 0008).
+        let before = run(twinWindows("Untitled", "Other")).map(\.fingerprint)
+        let after = run(twinWindows("Report", "Other")).map(\.fingerprint)
+        #expect(before[1] != after[1])
+        #expect(before[3] == after[3])
+    }
+
+    @Test func twinWindowsWithIdenticalTitlesAreTheDocumentedResidual() {
+        // ADR 0008 residual: identical title, layout and path give identical fingerprints, so an echoed
+        // fingerprint can't tell them apart; F049/F058 must refuse an ambiguous target.
+        let sends = run(twinWindows("Untitled", "Untitled")).filter { $0.label == "Send" }
+        #expect(sends.count == 2)
+        #expect(sends[0].fingerprint == sends[1].fingerprint)
+        #expect(sends[0].ref != sends[1].ref)
+    }
+
     // MARK: Frames
 
     @Test func rowsRecordFramePresenceAndTheWindowOrigin() {
