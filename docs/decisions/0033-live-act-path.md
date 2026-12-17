@@ -174,8 +174,9 @@ No new dependency: Security, AppKit, Carbon.HIToolbox, ApplicationServices and l
 - **Launch:** an app may activate itself.
 - **Esc:** planner Esc may trip the stop (safe side).
 - **Not built yet:** the live harness (tools/live_harness) and the `hc-reach-check launch-trust` tool are needed
-  only for batch B and are not built in this slice. Their rules (separate scratch path, `test_harness` refusal,
-  env var only under the flag) are in place and guarded.
+  only for batch B and are not built in this slice. No launch override or harness flag exists in app/Sources
+  (guardrail); the brain already refuses a `test_harness` client, and no build path may use the harness flag or
+  `.build-harness` (W1 (d) scan, which fails on an unreadable file).
 - **Bring-forward:** it stays fail closed (`not_armed` / `bad_ticket`) until F053 wires it. Its replay and
   liveness checks therefore move to F053.
 
@@ -188,3 +189,11 @@ No new dependency: Security, AppKit, Carbon.HIToolbox, ApplicationServices and l
   refuses downs once Live ended; the layout is re-read right before the first key down; `f11`, `ctrl+1`…`9` and
   `cmd+shift+6` are system combos; `end_turn` clears the act outbox.
 - Backlogged by the coordinator: launch signature residuals; a focus re-check before every modifier down.
+
+## Evaluator delta (2026-12-17)
+
+- The launch signature check runs under a 500 ms budget (`Budget.run`); past it the act is `failed/timeout`
+  and nothing is opened. `activates` is never true (guardrail).
+- The sleep gap is also read at every client heartbeat (`ActPath.heartbeat()` in ClientApp's `tap`).
+- Clock domain: `hc-clock-check` prints the client's uptime; a contract test checks it lies between two
+  `time.monotonic_ns()` reads around the spawn.

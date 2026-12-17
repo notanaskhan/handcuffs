@@ -10,9 +10,9 @@ import Testing
 /// `stopped`; then the failures are cleared one rung at a time, in table order, and each answer is the next
 /// rung's reason. A latch check moved below any later rung (mutant M1) turns the first rung red.
 @Suite(.serialized) struct ActLadderTests {
-    typealias Breaker = (ActRig) -> Void
+    typealias Breaker = @Sendable (ActRig) -> Void
 
-    struct Rung {
+    struct Rung: Sendable {
         let reason: ActReason
         let name: String
         let breakIt: Breaker

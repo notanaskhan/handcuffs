@@ -16,7 +16,7 @@ test-serial: test-brain-serial test-client
 # Two passes (ADR 0029): everything not marked `timing` on xdist workers, then the `timing` tests (wall-clock
 # budgets) serially so they never share the CPU with the workers. Both always run; either failing fails.
 test-brain:
-	cd app && swift build --product hc-client
+	cd app && swift build --product hc-client && swift build --product hc-clock-check
 	@base=$$(mktemp -d "$${TMPDIR:-/tmp}/hc-pytest.XXXXXX") && \
 	uv run --locked pytest -n $(PYTEST_WORKERS) --dist worksteal -m "not timing" --basetemp="$$base/p"; par=$$?; \
 	uv run --locked pytest -p no:xdist -m timing --basetemp="$$base/s"; ser=$$?; \
@@ -24,7 +24,7 @@ test-brain:
 	if [ $$par -ne 0 ]; then exit $$par; fi; exit $$ser
 
 test-brain-serial:
-	cd app && swift build --product hc-client
+	cd app && swift build --product hc-client && swift build --product hc-clock-check
 	@base=$$(mktemp -d "$${TMPDIR:-/tmp}/hc-pytest.XXXXXX") && \
 	uv run --locked pytest -p no:xdist --basetemp="$$base/t"; status=$$?; \
 	if [ -n "$$base" ]; then chmod -R u+rwx "$$base" 2>/dev/null; rm -rf "$$base"; fi; exit $$status

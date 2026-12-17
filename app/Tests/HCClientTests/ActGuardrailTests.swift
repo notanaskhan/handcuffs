@@ -10,7 +10,9 @@ struct ActGuardrailTests {
     static var tests: URL { ClientPaths.app.appendingPathComponent("Tests") }
     static var repo: URL { ClientPaths.app.deletingLastPathComponent() }
     static let wiring: Set<String> = ["HCClient/ClientApp.swift", "HCClient/ActWiring.swift"]
-    static let realBuilders = ["Real" + "KeyLayoutSource(", "Real" + "AXEditBackend(", "Launch" + "Trust.open("]
+    static let realBuilders = [
+        "Real" + "KeyLayoutSource(", "Real" + "AXEditBackend(", "Launch" + "Trust.open(",
+    ]
 
     static func hits(_ token: String, _ files: [SourceFile], keepStrings: Bool = false) -> Set<String> {
         Set(files.filter { SwiftSource.code($0.text, keepStrings: keepStrings).contains(token) }.map(\.path))
@@ -86,9 +88,10 @@ struct ActGuardrailTests {
 
     /// V4: ClientApp reads the sleep gap at every heartbeat (the `tap` closure).
     @Test func theHeartbeatReadsTheSleepGap() throws {
-        let app = try #require(try SwiftSource.files(under: Self.sources).first {
-            $0.path == "HCClient/ClientApp.swift"
-        })
+        let app = try #require(
+            try SwiftSource.files(under: Self.sources).first {
+                $0.path == "HCClient/ClientApp.swift"
+            })
         #expect(SwiftSource.squeezed(app.text).contains("acts.heartbeat()"))
     }
 
@@ -107,7 +110,10 @@ struct ActGuardrailTests {
             for case let name as String in walker {
                 var isDir: ObjCBool = false
                 fm.fileExists(atPath: dir.appendingPathComponent(name).path, isDirectory: &isDir)
-                if !isDir.boolValue { paths.append("\(folder)/\(name)") }
+                // Build output (bytecode caches) isn't a build path; brain/hc/cli is scanned as Python source.
+                if isDir.boolValue || name.contains("__pycache__") { continue }
+                if folder == "brain/hc/cli", !name.hasSuffix(".py") { continue }
+                paths.append("\(folder)/\(name)")
             }
         }
         var found: [String] = []
@@ -130,8 +136,10 @@ struct ActGuardrailTests {
     @Test func plantedHarnessUsesAndUnreadableFilesAreCaught() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("w1-\(UUID().uuidString)")
         let fm = FileManager.default
-        try fm.createDirectory(at: root.appendingPathComponent("scripts/release"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: root.appendingPathComponent(".github/workflows"), withIntermediateDirectories: true)
+        try fm.createDirectory(
+            at: root.appendingPathComponent("scripts/release"), withIntermediateDirectories: true)
+        try fm.createDirectory(
+            at: root.appendingPathComponent(".github/workflows"), withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         try ("swift build -Xswiftc -D" + "HC_LIVE" + "_HARNESS\n").write(
             to: root.appendingPathComponent("scripts/release/build.sh"), atomically: true, encoding: .utf8)

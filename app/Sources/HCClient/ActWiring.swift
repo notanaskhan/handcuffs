@@ -84,7 +84,14 @@ enum ActWiring {
                 },
                 value: { try? editor.stringValue(of: timed($0), maxUTF16: ActExecutor.readBackMax) ?? nil }),
             launcher: AppLauncher(
-                trusted: { LaunchTrust.trustedURL(bundleID: $0) }, isRunning: { LaunchTrust.isRunning($0) },
+                trusted: { id in
+                    switch Budget.run(ms: ActExecutor.trustBudgetMs, { LaunchTrust.trustedURL(bundleID: id) })
+                    {
+                    case .none: .timedOut
+                    case .some(.none): .untrusted
+                    case .some(.some(let url)): .trusted(url)
+                    }
+                }, isRunning: { LaunchTrust.isRunning($0) },
                 open: { LaunchTrust.open($0) }))
         let armTag = ArmTag()
         let sleepGap = SleepGap()

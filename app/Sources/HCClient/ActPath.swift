@@ -25,6 +25,11 @@ public struct ActPath: Sendable {
         self.onSleep = onSleep
     }
 
+    /// Rev 2 V4: every client heartbeat also reads the sleep gap; a Mac that slept since arm ends Live.
+    public func heartbeat() {
+        if sleepGap.slept() { onSleep() }
+    }
+
     /// The reply body for one act. Call it on `queue`.
     public func answer(_ message: HCMessage, _ body: ActBody) -> ActExecutor.Outcome {
         if sleepGap.slept() {

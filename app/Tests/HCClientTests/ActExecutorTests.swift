@@ -379,7 +379,11 @@ import Testing
     }
 
     @Test func theBudgetCutsASlowCheck() {
-        #expect(Budget.run(ms: 30) { Thread.sleep(forTimeInterval: 0.3); return 1 } == nil)
+        #expect(
+            Budget.run(ms: 30) {
+                Thread.sleep(forTimeInterval: 0.3)
+                return 1
+            } == nil)
         #expect(Budget.run(ms: 500) { 7 } == 7)
     }
 

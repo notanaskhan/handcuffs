@@ -125,7 +125,9 @@ final class FakeWorld: @unchecked Sendable {
             bringForwardInProgress: { self.read("bring") { self.bringForwardBusy } },
             privacy: { self.read("privacy") { self.privacy } },
             isOwn: { pid, bundle in
-                self.read("own") { pid.map { self.ownPIDs.contains($0) } ?? false || self.ownBundles.contains(bundle) }
+                self.read("own") {
+                    pid.map { self.ownPIDs.contains($0) } ?? false || self.ownBundles.contains(bundle)
+                }
             },
             frontmostPID: { self.read("frontmost") { self.frontmost } },
             preAct: { app in

@@ -17,6 +17,8 @@ import HCStop
 /// Everything else answers `failed/unsupported` without an effect (§ 0: F057–F060 own them).
 public struct ActExecutor: Sendable {
     public static let launchWaitMs = 1500
+    /// W2 (Rev 3): the location and signature check's own budget, well under the 2 s ticket TTL.
+    public static let trustBudgetMs = 500
     public static let launchPollMs = 25
     public static let readBackMax = 20_000
 
@@ -83,8 +85,11 @@ public struct ActExecutor: Sendable {
     // MARK: launch
 
     private func launch(_ bundleID: String, _ passed: ActChecks.Passed) -> Outcome {
-        guard let url = world.launcher.trusted(bundleID) else {
-            return checks.held().map(Outcome.refused) ?? .failed(.unsupported)
+        let url: URL
+        switch world.launcher.trusted(bundleID) {
+        case .trusted(let found): url = found
+        case .untrusted: return checks.held().map(Outcome.refused) ?? .failed(.unsupported)
+        case .timedOut: return checks.held().map(Outcome.refused) ?? .failed(.timeout)  // W2
         }
         let start = world.nowNs()
         if world.launcher.isRunning(url) {

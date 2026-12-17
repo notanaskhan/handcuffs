@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from e2e.support import FakeChild, FakeSpawner
-from e2e.test_run_cli_live import HOSTS, Run, client
+from e2e.test_run_cli_live import ARM_TYPES, HOSTS, Run, client
 from hc.cli.link import TEST_CLIENT_REFUSED
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
@@ -99,11 +99,21 @@ async def test_a_test_build_client_is_refused_with_the_fixed_line(
 
 def silent_after_arm() -> Any:
     """Answers `arm` armed, then never heartbeats or answers again (F033: 1 s silence is a lost peer)."""
-    armed = client()
 
     async def run(child: FakeChild) -> int | None:
         child.heartbeats = False
-        return await armed(child)
+        child.capabilities, child.tap, child.types = ("stop_tap",), "ok", ARM_TYPES
+        conn = await child.connect()
+        while True:
+            try:
+                message = await conn.recv(timeout=60)
+            except Exception:  # the brain closed the session
+                return None
+            child.requests.append(message)
+            if message["type"] == "arm":
+                await conn.send({"agent": "agt_session", "id": "msg_armresult0001", "ts_ns": 1, "v": 1,
+                                 "type": "arm_result", "body": {"reply_to": message["id"], "status": "armed",
+                                                                "reason": None}})  # fmt: skip
 
     return run
 

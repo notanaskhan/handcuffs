@@ -132,7 +132,10 @@ public enum ClientApp {
                 },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
-                tap: { monitor.state() }, capabilities: { monitor.capabilities() })
+                tap: {
+                    acts.heartbeat()  // F049 V4: the sleep gap, at every heartbeat
+                    return monitor.state()
+                }, capabilities: { monitor.capabilities() })
         })
     }
 

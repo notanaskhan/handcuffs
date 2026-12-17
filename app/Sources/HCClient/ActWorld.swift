@@ -111,15 +111,22 @@ public struct ActEdit: Sendable {
 
 /// F049 (Rev 2 V8): launching an app in the background.
 public struct AppLauncher: Sendable {
-    /// The app's bundle URL if it passes the location and signature rules (`LaunchTrust`), else nil.
-    public var trusted: @Sendable (String) -> URL?
+    /// The location and signature verdict for a bundle id (`LaunchTrust`, within `ActExecutor.trustBudgetMs`).
+    public enum Trust: Sendable, Equatable {
+        case trusted(URL)
+        case untrusted
+        /// The signature check ran past its budget (W2): nothing is opened.
+        case timedOut
+    }
+
+    public var trusted: @Sendable (String) -> Trust
     /// Some process's kernel executable path lies inside the bundle (never NSWorkspace's cached list).
     public var isRunning: @Sendable (URL) -> Bool
     /// Opens the app without activating it; true iff the open call was accepted.
     public var open: @Sendable (URL) -> Bool
 
     public init(
-        trusted: @escaping @Sendable (String) -> URL?, isRunning: @escaping @Sendable (URL) -> Bool,
+        trusted: @escaping @Sendable (String) -> Trust, isRunning: @escaping @Sendable (URL) -> Bool,
         open: @escaping @Sendable (URL) -> Bool
     ) {
         self.trusted = trusted
