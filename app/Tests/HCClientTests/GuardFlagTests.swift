@@ -38,7 +38,7 @@ import Testing
         #expect(rig.waitForExit())
         #expect(
             rig.afterDowns
-                == GuardTests.ups + ["log hc-client: stopped: lost the brain connection"] + Self.falses + [
+                == GuardTests.ups + side.lines + Self.falses + [
                     "close", "exit 0",
                 ])
         #expect(leases.recorded.isEmpty)

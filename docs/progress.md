@@ -520,3 +520,14 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - The cost line gets a per-job breakdown.
   - Pricing happens after the gate and can never change a decision.
   - Unknown costs are never shown as $0.
+
+## 2026-12-17: Batch A bugs fixed (branch fix-batch-a, not merged)
+- **Concurrent brains (blocks F029).** Root cause: the single-instance check was check-then-bind with no atomicity. `clear_stale` probed the socket, then `asyncio.start_unix_server(path=...)` removed any socket at the path and bound, so two brains could both pass the check. The loser crashed on bind (FileExistsError, exit 1), could unlink the winner's live socket, or removed the run dir under the winner (Link's own rmdir).
+  - Fix: the server takes an exclusive `flock` on the run directory (`paths.lock_run_dir`) before the stale check and holds it until close. It binds the socket itself (`bind_socket`, never unlinking; EADDRINUSE/EEXIST → RunDirError → exit 7) and removes the empty run dir under the lock. Link no longer rmdirs.
+  - Tests: `tests/unit/server/test_run_lock.py` and `tests/e2e/test_concurrent_brains.py` (a seam forces the second brain, a real subprocess, into the check/bind window: one exit 0, one exit 7 with the fixed line and no traceback, run dir gone).
+- **Spurious stop span at every normal end (F033/F034).** Root cause: cleanup SIGTERMed the still-connected client first. SessionGuard treats SIGTERM as a signal stop and sent `stop{signal}` into a run that had already ended.
+  - Fix (option A): Link closes the session first. The client gets EOF, releases and exits 0. `reap` SIGTERMs only if it is still running after `CLOSE_GRACE_S` (1 s), or at once if it never said hello.
+  - The client no longer prints a line for a clean EOF; every other peer loss still prints it.
+  - Real-binary e2e: `tests/e2e/test_session_end_real_client.py` (`make test-brain` now builds hc-client first, and the test passes `HC_STOP_TAP=off`). It checks that a normal end has no stop span and no noise lines, the client exits 0, and a stop from the client gives exactly one stop span.
+- **Ctrl-C during imports (LOW).** The console script is now `hc.entry:main` (stdlib only until it calls `cli.main`), so it exits 130 with "hc: interrupted.". A SIGINT before Python installs its own handler still gets the default action, silently.
+- The full pytest run took 163 s on this loaded machine (149 s before these tests were added). It was over the 2-minute budget before this change too.

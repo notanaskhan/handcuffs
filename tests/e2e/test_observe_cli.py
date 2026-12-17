@@ -19,15 +19,19 @@ import pytest
 
 from e2e.support import (
     TAG,
+    FakeChild,
     FakeSpawner,
     after_observe,
     disconnect_after_observe,
     exit_with,
+    forever,
     golden,
+    observation_for,
     reply,
     silent,
 )
 from hc.cli import ObserveConfig, run_observe
+from hc.cli.spawn import CLOSE_GRACE_S
 from hc.core.clock import FakeClock
 from hc.session import observe_text as text
 
@@ -69,6 +73,7 @@ async def observe(app: str, short_tmp: Path, tmp_path: Path, behaviour: object, 
     spawner = FakeSpawner(behaviour)  # type: ignore[arg-type]
     cfg = config(short_tmp, tmp_path, spawner, client, **kw)
     code = await asyncio.wait_for(run_observe(app, cfg), 15)
+    await asyncio.sleep(0)  # the fake child (in this process) closes its socket on the next loop pass
     out, err = cfg.stdout.getvalue(), cfg.stderr.getvalue()  # type: ignore[attr-defined]
     return Run(code, out, err, spawner, cfg)
 
@@ -289,9 +294,41 @@ async def test_signal_exits_130_after_cleanup(short_tmp: Path, tmp_path: Path, c
     finally:
         signal.signal(sig, original)
     assert (run.code, run.out, run.err) == (130, "", text.INTERRUPTED + "\n")
-    assert run.spawner.child.signals[0] == "TERM"
+    # Batch A: the session is closed first and the connected client leaves on EOF, so no SIGTERM is needed.
+    assert (run.spawner.child.signals, run.spawner.child.returncode) == ([], 0)
     cleaned_up(run)
     assert after == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interrupt", [False, True])
+async def test_a_client_that_ignores_eof_still_gets_sigterm(short_tmp: Path, tmp_path: Path, client_bin: Path,
+                                                           interrupt: bool) -> None:  # fmt: skip
+    """SIGTERM stays the fallback (batch A): a connected client still running CLOSE_GRACE_S after the session
+    closed is terminated, at a normal end and on Ctrl-C."""
+    original = signal.signal(signal.SIGINT, lambda *_: None)
+
+    async def stubborn(child: FakeChild) -> int | None:
+        child.leaves_on_eof = False
+        request = await child.observe_request()
+        assert child.conn is not None
+        if interrupt:
+            os.kill(os.getpid(), signal.SIGINT)
+        else:
+            await child.conn.send(observation_for(request, "observation"))
+        await forever()
+        return None
+
+    try:
+        started = time.monotonic()
+        run = await observe("Notes", short_tmp, tmp_path, stubborn, client_bin, reply_grace_s=2.0)
+        took = time.monotonic() - started
+    finally:
+        signal.signal(signal.SIGINT, original)
+    assert run.code == (130 if interrupt else 0)
+    assert run.spawner.child.signals == ["TERM"]
+    assert took >= CLOSE_GRACE_S
+    cleaned_up(run)
 
 
 @pytest.mark.asyncio

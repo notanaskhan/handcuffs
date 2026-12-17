@@ -5,7 +5,9 @@ test: test-brain test-client
 
 # Each run gets its own basetemp: parallel sessions in other worktrees prune the shared
 # $TMPDIR/pytest-of-$USER, which made tests flaky. Removed afterwards; pytest's exit status is kept.
+# hc-client is built first: the batch A session-end e2e spawns the real binary (offline, HC_STOP_TAP=off).
 test-brain:
+	cd app && swift build --product hc-client
 	@base=$$(mktemp -d "$${TMPDIR:-/tmp}/hc-pytest.XXXXXX") && \
 	uv run --locked pytest --basetemp="$$base/t"; status=$$?; \
 	if [ -n "$$base" ]; then chmod -R u+rwx "$$base" 2>/dev/null; rm -rf "$$base"; fi; exit $$status
