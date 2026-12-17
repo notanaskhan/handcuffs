@@ -258,3 +258,18 @@ async def test_a_prompt_bigger_than_the_terminal_buffer_is_written_in_full(pty: 
     assert "line 04999" in pty.text() and pty.text().count("│ line ") == 5000
     pty.type(b"y\n")
     assert isinstance(await asyncio.wait_for(task, 2), Approved)
+
+
+async def test_raw_mode_two_lines_in_one_read_approve_only_the_first(pty: Pty) -> None:
+    pty.set_mode(canonical=False)  # both lines arrive in one read; bytes after the first newline are dropped
+    queue = pty.queue()
+    a = asyncio.create_task(queue.submit(request(1)))
+    b = asyncio.create_task(queue.submit(request(2, agent="Bob", agent_id="agt_bob")))
+    await pty.shown(1)
+    pty.type(b"y\ny\n")
+    assert isinstance(await asyncio.wait_for(a, 2), Approved)
+    await pty.shown(2)
+    await asyncio.sleep(0.02)
+    assert not b.done()
+    pty.clock.advance(TIMEOUT_S)
+    assert await b == Cancelled(CancelReason.TIMEOUT)

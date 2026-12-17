@@ -125,3 +125,17 @@ async def test_reset_is_only_called_from_the_stop_or_session_path() -> None:
 
     source = Path(module.__file__).read_text(encoding="utf-8")
     assert source.count("reset(") == 1  # the definition only: submit/answer paths never re-open the queue
+
+
+async def test_cancelling_the_worker_from_outside_ends_every_submit_as_stopped() -> None:
+    prompter = ScriptedPrompter([HANG, b"y\n"])
+    queue = ConfirmQueue(prompter, clock=FakeAsyncClock())
+    a = asyncio.create_task(queue.submit(request(1)))
+    b = asyncio.create_task(queue.submit(request(2, agent_id="agt_bob", agent="Bob")))
+    await settle()
+    worker = queue._worker
+    assert worker is not None
+    worker.cancel()
+    assert await asyncio.wait_for(a, 2) == STOPPED
+    assert await asyncio.wait_for(b, 2) == STOPPED
+    assert prompter.active == 0 and len(prompter.shown) == 1
