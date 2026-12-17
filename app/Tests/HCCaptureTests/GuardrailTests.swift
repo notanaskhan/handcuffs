@@ -33,14 +33,18 @@ extension HCCaptureTests {
             #expect(code.contains(token), "\(token)")
         }
         #expect(
-            CaptureScan.imports(real) == ["import CoreGraphics", "import Foundation", "import ScreenCaptureKit"])
+            CaptureScan.imports(real) == [
+                "import CoreGraphics", "import Foundation", "import ScreenCaptureKit",
+            ])
     }
 
     @Test func otherCaptureFilesImportOSFrameworksOnlyAndHoldNoFakes() throws {
         let allowed: Set<String> = [
             "import CoreGraphics", "import Foundation", "import ImageIO", "import UniformTypeIdentifiers",
         ]
-        let files = try Self.sourceFiles.filter { $0.target == "HCCapture" && $0.path != CaptureScan.realPath }
+        let files = try Self.sourceFiles.filter {
+            $0.target == "HCCapture" && $0.path != CaptureScan.realPath
+        }
         #expect(files.count >= 7)
         for file in files {
             #expect(Set(CaptureScan.imports(file)).isSubset(of: allowed), "\(file.path)")

@@ -24,10 +24,12 @@ enum Fixture {
 
     static func window(
         _ id: UInt32, pid: Int32? = Fixture.pid, bundle: String? = Fixture.bundle,
-        frame: CaptureRect = CaptureRect(x: 100, y: 80, w: 1440, h: 900), onScreen: Bool = true, layer: Int = 0
+        frame: CaptureRect = CaptureRect(x: 100, y: 80, w: 1440, h: 900), onScreen: Bool = true,
+        layer: Int = 0
     ) -> CaptureWindow {
         CaptureWindow(
-            windowID: id, ownerPID: pid, ownerBundleID: bundle, frame: frame, isOnScreen: onScreen, layer: layer)
+            windowID: id, ownerPID: pid, ownerBundleID: bundle, frame: frame, isOnScreen: onScreen,
+            layer: layer)
     }
 
     static func request(

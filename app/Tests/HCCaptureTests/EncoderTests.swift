@@ -38,11 +38,19 @@ extension HCCaptureTests {
     ])
     func everyFrameDecodesWithinBounds(source: (Int, Int, Int, Int)) throws {
         let (w, h, ew, eh) = source
-        let jpeg = try Self.encoded(SyntheticFrames.noise(w, h))
+        let jpeg = try Self.encoded(SyntheticFrames.ui(w, h))
         let decoded = try decode(jpeg.data)
         #expect(decoded.width == ew && decoded.height == eh, "\(w)x\(h)")
         #expect(max(decoded.width, decoded.height) <= 1280)
         #expect(jpeg.data.count <= Self.maxBytes, "\(w)x\(h): \(jpeg.data.count)")
+    }
+
+    /// Full-resolution pixel noise is incompressible: 1280×1280 is about 417 KiB even at q 0.2
+    /// (measured 2026-12-17). The cap holds by refusing, never by sending more.
+    @Test func incompressibleNativeNoiseIsRefusedNotSentOverTheCap() {
+        #expect(throws: EncodeError.tooLarge) {
+            try FrameEncoder.encode(SyntheticFrames.noise(1280, 1280), limits: .standard)
+        }
     }
 
     @Test func tinyByteCapRefusesAfterTheWholeLadder() throws {

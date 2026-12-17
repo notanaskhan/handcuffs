@@ -1,3 +1,4 @@
+import Foundation
 import HCCapture
 import HCCaptureTestSupport
 import Testing
@@ -119,7 +120,9 @@ extension HCCaptureTests {
     // MARK: - 5. Selection and claim
 
     @Test func windowIDOfAnotherAppIsNotTheClaimedApp() async {
-        let fake = Fixture.backend([Fixture.window(7), Fixture.window(9, pid: 555, bundle: "com.apple.Notes")])
+        let fake = Fixture.backend([
+            Fixture.window(7), Fixture.window(9, pid: 555, bundle: "com.apple.Notes"),
+        ])
         let outcome = await Self.run(fake, Fixture.request(windowID: 9))
         #expect(outcome.refusal == .notClaimedApp)
         #expect(fake.calls == [.preflight, .list])
@@ -174,7 +177,8 @@ extension HCCaptureTests {
     @Test func windowFrameHintPicksTheWindowTheWalkSaw() async {
         let small = CaptureRect(x: 0, y: 0, w: 400, h: 300)
         let fake = Fixture.backend([Fixture.window(7), Fixture.window(8, frame: small)])
-        let outcome = await Self.run(fake, Fixture.request(windowFrame: CaptureRect(x: 0.2, y: -0.3, w: 400, h: 300)))
+        let outcome = await Self.run(
+            fake, Fixture.request(windowFrame: CaptureRect(x: 0.2, y: -0.3, w: 400, h: 300)))
         #expect(outcome.frame?.windowID == 8)
         #expect(fake.calls == [.preflight, .list, .scale(8), .capture(8, 800, 600)])
     }

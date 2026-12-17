@@ -23,7 +23,8 @@ enum CaptureScan {
     static let banned = [
         "CGRequestScreenCaptureAccess", "CGWindowListCreateImage", "CGDisplayCreateImage", "CGDisplayStream",
         "AVCaptureScreenInput", "screencapture", "SCContentSharingPicker", "captureScreenshot(",
-        "captureSampleBuffer", "SCStreamOutput", "init(display:", "SCContentFilter(display:", "dlsym", "dlopen",
+        "captureSampleBuffer", "SCStreamOutput", "init(display:", "SCContentFilter(display:", "dlsym",
+        "dlopen",
         "@_silgen_name",
     ]
     /// Window titles are never read by capture code (Rev 2 item 6).

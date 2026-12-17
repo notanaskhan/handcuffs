@@ -57,7 +57,8 @@ extension HCCaptureTests {
         let (fake, clock) = Self.timed(list: 100, capture: 149)
         let service = CaptureService(
             backend: fake, clock: clock, privacy: .off, own: OwnProcesses(pids: [1], bundleIDs: []),
-            limits: .standard, encode: { image, limits in
+            limits: .standard,
+            encode: { image, limits in
                 clock.advance(by: .milliseconds(12))
                 return try FrameEncoder.encode(image, limits: limits)
             })

@@ -33,7 +33,8 @@ extension HCCaptureTests {
     }
 
     @Test func plantedDisplayFilterInTheRealBackendIsCaught() {
-        let hits = Self.sourceHits("let f = SCContentFilter(display: d, excludingWindows: [])", path: CaptureScan.realPath)
+        let hits = Self.sourceHits(
+            "let f = SCContentFilter(display: d, excludingWindows: [])", path: CaptureScan.realPath)
         #expect(hits.contains("\(CaptureScan.realPath): SCContentFilter(display:"))
     }
 
@@ -56,9 +57,10 @@ extension HCCaptureTests {
                 "\(CaptureScan.toolMain): kCGWindowName"
             ])
         #expect(
-            Self.sourceHits("let l = CGWindowListCopyWindowInfo(o, 0)", path: "hc-capture-check/Other.swift") == [
-                "hc-capture-check/Other.swift: CGWindowListCopyWindowInfo"
-            ])
+            Self.sourceHits("let l = CGWindowListCopyWindowInfo(o, 0)", path: "hc-capture-check/Other.swift")
+                == [
+                    "hc-capture-check/Other.swift: CGWindowListCopyWindowInfo"
+                ])
         // Titles are only banned in capture code.
         #expect(Self.sourceHits("let t = w.title", path: "FixtureApp/A.swift").isEmpty)
     }
@@ -82,7 +84,8 @@ extension HCCaptureTests {
     }
 
     @Test func recursiveLoaderFindsNestedFiles() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hc-f074-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "hc-f074-\(UUID().uuidString)")
         let deep = root.appendingPathComponent("HCClient/Nested/Deep")
         try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

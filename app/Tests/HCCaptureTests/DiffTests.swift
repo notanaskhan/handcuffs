@@ -43,7 +43,8 @@ extension HCCaptureTests {
 
     @Test func occludedContentCapturedWhenCoveredCellsMatchTheBase() {
         let base = SyntheticFrames.ui(640, 400)
-        let verdict = FrameDiff.occlusion(base: base, occluded: base, region: Self.covered, occluder: Self.magenta)
+        let verdict = FrameDiff.occlusion(
+            base: base, occluded: base, region: Self.covered, occluder: Self.magenta)
         #expect(verdict.outcome == .captured)
         #expect(verdict.cells > 0)
     }
@@ -76,7 +77,8 @@ extension HCCaptureTests {
                 .outcome == .inconclusive)
         #expect(
             FrameDiff.occlusion(
-                base: base, occluded: SyntheticFrames.ui(320, 200), region: Self.covered, occluder: Self.magenta
+                base: base, occluded: SyntheticFrames.ui(320, 200), region: Self.covered,
+                occluder: Self.magenta
             ).outcome == .inconclusive)
     }
 
