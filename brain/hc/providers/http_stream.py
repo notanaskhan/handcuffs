@@ -49,6 +49,7 @@ from hc.providers import http_common as http
 from hc.providers import pool
 from hc.providers.base import Chunk, ProviderError, check_timeout
 from hc.providers.sse import SSEEvent, SSEParser
+from hc.telemetry.usage import Usage
 
 MALFORMED = "malformed JSON in stream"
 SHAPE = "unexpected stream shape"
@@ -207,7 +208,7 @@ class ChunkCounter:
     def __init__(self) -> None:
         self.seq = 0
 
-    def chunk(self, text: str, truncated: bool = False) -> Chunk:
-        chunk = Chunk(self.seq, text, truncated)
+    def chunk(self, text: str, truncated: bool = False, usage: Usage | None = None) -> Chunk:
+        chunk = Chunk(self.seq, text, truncated, usage)
         self.seq += 1
         return chunk

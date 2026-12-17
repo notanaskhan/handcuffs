@@ -18,7 +18,10 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    runtime mints the TurnId and every ActionId (to_action), never the model;
 6. `Session.submit` each action: unknown refs are refused before the gate, the rest go through the one
    Gate one at a time, and the dispatcher prints Rehearsal events;
-7. release the claim, also on error, stop or cancel.
+7. release the claim, also on error, stop or cancel;
+8. F116: every turn that asked the model is priced once (session.run_cost.record, from `_collect`'s
+   `finally`, also when discarded, cancelled or stopped); the running session estimate is printed after the
+   timing line, or after the discard line of a discarded turn, never on cancel/stop or an internal error.
 Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
 prompt or provider call), when the stream ends and before every line; a stop returns `stopped_outcome`
 (exit 15; a lost client keeps exit 6). When the turn runs tracked (`hc.session.stop.run_tracked`), the
@@ -45,7 +48,7 @@ from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, b
 from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.run import stream_turn
 from hc.providers.vision import VisionRefused
-from hc.session import observe_text
+from hc.session import observe_text, run_cost
 from hc.session import run_text as text
 from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
 from hc.session.session import Session
@@ -66,6 +69,7 @@ class RunSettings:
     model: str | None = None
     budget_tokens: int = PLANNER_BUDGET_TOKENS
     reply_grace_s: float = REPLY_GRACE_S
+    custom_host: bool = False  # F116: from the planner route; a custom host is never priced
 
 
 @dataclass(kw_only=True)
@@ -156,6 +160,7 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         return _stopped(session)
     if isinstance(lines, str):
         io.err(f"{tag} {lines}")
+        run_cost.print_line(session, tag, io.clock, io.out, io.err)
         return Outcome(text.EXIT_TURN)
     for line in lines:
         if session.stopped:  # checked before every queued line: nothing after the stop is parsed or submitted
@@ -166,6 +171,7 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         elif isinstance(parsed, Command):
             await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
     io.out(text.timing(tag, observe_ms, prompt_ms, model_ms))
+    run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
 
 
@@ -185,23 +191,33 @@ async def _collect(
                           ms=prompt_ms)  # fmt: skip
     stream = TurnStream(turn, session.ledger)
     lines: list[NumberedLine] = []
+    tally = run_cost.Tally()
+    call = run_cost.Call(provider=str(getattr(settings.provider, "name", "")), model=request.model,
+                         custom_host=settings.custom_host, app=app, turn=turn,
+                         est_tokens=prompt.est_tokens)  # fmt: skip
+    timing = io.timing or _NoSpans()
     try:
-        chunks = stream_turn(settings.provider, request, timing=io.timing or _NoSpans(), clock=io.clock,
+        chunks = stream_turn(settings.provider, request, timing=timing, clock=io.clock,
                              first_chunk_timeout_s=FIRST_CHUNK_TIMEOUT_S, idle_timeout_s=IDLE_TIMEOUT_S,
                              prompt_counts=counts)  # fmt: skip
         async with contextlib.aclosing(chunks):
             async for chunk in chunks:
+                tally.see(chunk)
                 if chunk.truncated:
                     session.ledger.close(turn)
                     return text.DISCARD_TRUNCATED
                 lines += stream.feed(chunk.seq, chunk.text)
         lines += stream.finish()
     except VisionRefused:
+        tally.not_sent = True  # refused before anything was sent (F089): nothing to price
         session.ledger.close(turn)
         raise
     except ProviderError:
+        tally.provider_error = True
         session.ledger.close(turn)
         return text.DISCARD_PROVIDER
     except TurnAborted:  # LineConflict included; the stream already closed the turn in the ledger
         return text.DISCARD_STREAM
+    finally:  # the one recording point: ok, discarded, cancelled or stopped (F116 rev 2 item 9)
+        run_cost.record(session, call, tally, timing, io.clock)
     return lines

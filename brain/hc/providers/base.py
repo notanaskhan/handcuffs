@@ -10,6 +10,7 @@ from hc.core.ids import AgentId, TurnId
 from hc.core.redact import scrub
 from hc.core.refs import AppRef, require
 from hc.telemetry.timing import PROVIDERS, check_model
+from hc.telemetry.usage import Usage
 
 
 def _clean(arg: object) -> str:
@@ -102,6 +103,7 @@ class Chunk:
     seq: int
     text: str
     truncated: bool = False  # set on one final empty chunk when the model hit its output token limit
+    usage: Usage | None = None  # provider-reported tokens, on one final empty chunk (F116)
 
 
 def valid_chunk(chunk: object) -> TypeIs[Chunk]:
@@ -111,6 +113,7 @@ def valid_chunk(chunk: object) -> TypeIs[Chunk]:
         and chunk.seq >= 0
         and isinstance(chunk.text, str)
         and type(chunk.truncated) is bool
+        and (chunk.usage is None or type(chunk.usage) is Usage)
     )
 
 

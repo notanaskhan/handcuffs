@@ -141,8 +141,14 @@ class Env:
         return [json.loads(line) for line in self.path.read_text().splitlines()]
 
 
+def without_usage(chunks: list[Chunk]) -> list[Chunk]:
+    """The chunks minus F116's usage-only chunk (empty text, usage set, not truncated), which these older
+    tests don't expect; usage itself is checked in test_usage_readers. A truncated marker keeps its place."""
+    return [c for c in chunks if not (c.usage is not None and c.text == "" and not c.truncated)]
+
+
 async def collect(gen: AsyncGenerator[Chunk]) -> list[Chunk]:
-    return [c async for c in gen]
+    return without_usage([c async for c in gen])
 
 
 async def failure(gen: AsyncGenerator[Chunk]) -> tuple[list[Chunk], BaseException]:

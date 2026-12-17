@@ -104,14 +104,15 @@ class Turn:
 
 async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the note",
                reply: Any = "default", session: Session | None = None, budget: int | None = None,
-               grace: float = 0.2) -> Turn:  # fmt: skip
+               grace: float = 0.2, model: str = "fake-model", custom_host: bool = False,
+               spans: Any = None) -> Turn:  # fmt: skip
     session = session or new_session()
     out: list[str] = session.printed  # type: ignore[attr-defined]  # events and turn lines, in order
     err: list[str] = []
     link = FakeLink(observation() if reply == "default" else reply)
-    spans = Spans()
+    spans = spans or Spans()
     provider = script if hasattr(script, "stream") else FakeProvider(list(script))
-    settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=grace)
+    settings = RunSettings(provider=provider, model=model, reply_grace_s=grace, custom_host=custom_host)
     if budget is not None:
         settings.budget_tokens = budget
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,

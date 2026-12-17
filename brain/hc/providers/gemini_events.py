@@ -21,7 +21,12 @@ Rules:
   EOF (`end()`); every other value is "provider stopped the response", naming the reason only from
   FINISH_NAMED (an unknown value is not named), and that chunk's text is not yielded;
 - after the finish only usage-only chunks may follow; EOF after the finish is the only clean end (a stream
-  cut inside an event is refused by `http_stream` first).
+  cut inside an event is refused by `http_stream` first);
+- usage (F116; `UsageMetadata` docs checked 2026-12-17, which don't say whether streamed values are
+  cumulative, so the last valid one wins): read first in `read()`, before every early return. input =
+  `promptTokenCount` + `toolUsePromptTokenCount`, output = `candidatesTokenCount` + `thoughtsTokenCount` (the
+  pricing page bills output "including thinking tokens"). Emitted from `end()` on one final empty chunk
+  (with the truncated marker when there is one). A malformed usage object is ignored, never an error.
 """
 
 from typing import Any
@@ -30,6 +35,7 @@ from hc.providers import http_common as http
 from hc.providers.base import Chunk, ProviderError
 from hc.providers.http_stream import ENDED_EARLY, EVENT_TYPE, MID_STREAM, SHAPE, ChunkCounter, decode_object
 from hc.providers.sse import SSEEvent
+from hc.telemetry.usage import Usage, usage_from
 
 FINISH_NAMED = frozenset({
     "SAFETY", "RECITATION", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "LANGUAGE", "IMAGE_SAFETY",
@@ -52,6 +58,7 @@ class GeminiReader:
         self._chunks = ChunkCounter()
         self._finished = False
         self._truncated = False
+        self._usage: Usage | None = None
         self.done = False  # never set: EOF after the finish is the clean end
 
     def read(self, event: SSEEvent) -> list[Chunk]:
@@ -61,6 +68,7 @@ class GeminiReader:
         if obj.get("error") is not None:
             code = http.error_code(obj)
             raise ProviderError(MID_STREAM + (f" (code {code})" if code is not None else ""))
+        self._take_usage(obj.get("usageMetadata"))
         feedback = obj.get("promptFeedback")
         candidates = obj.get("candidates")
         if self._finished:
@@ -87,7 +95,17 @@ class GeminiReader:
     def end(self) -> list[Chunk]:
         if not self._finished:
             raise ProviderError(ENDED_EARLY)
-        return [self._chunks.chunk("", truncated=True)] if self._truncated else []
+        if self._truncated or self._usage is not None:
+            return [self._chunks.chunk("", truncated=self._truncated, usage=self._usage)]
+        return []
+
+    def _take_usage(self, meta: object) -> None:
+        if not isinstance(meta, dict):
+            return
+        prompt = [meta.get("promptTokenCount"), meta.get("toolUsePromptTokenCount", 0)]
+        got = usage_from(prompt, [meta.get("candidatesTokenCount", 0), meta.get("thoughtsTokenCount", 0)])
+        if got is not None:
+            self._usage = got
 
     def _finish(self, reason: object) -> None:
         if reason == "STOP" or reason == "MAX_TOKENS":

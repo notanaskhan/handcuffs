@@ -192,6 +192,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
+    ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",
     ("bench/warm_l1.py", "_profile"): "a warm span field in the micro-bench",
     (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
     "schema-invalid client `stop` line",
