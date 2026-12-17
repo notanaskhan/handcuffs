@@ -7,8 +7,9 @@ inherited descriptors:
   `pass_fds` and the link closes the brain's copy right after the spawn (hc.cli.link).
 Both are validated, taken out of the environment and made non-inheritable first thing.
 
-One tree = this brain + its one client. It runs `task`s one at a time through `hc.cli.task_body.run_one`, the
-same body `hc run` uses (no second action path), and ends on any stop (the client's wire stop from the stop
+One tree = this brain + its one client. It runs `task`s one at a time (hc.cli.app_tasks, F180: one `result`
+per task id, `progress` lines from the dispatcher's records) through `hc.cli.task_body.run_one`, the same
+body `hc run` uses (no second action path), and ends on any stop (the client's wire stop from the stop
 line or the gesture, a channel `stop`, a signal, a lost client), on `bye`/EOF (the app quit or crashed), or on
 a malformed channel line (exit 4). It then sends `ended{reason}` and exits: one stop per tree, like the
 client's one-shot latch; the app spawns a fresh tree.
@@ -16,7 +17,7 @@ client's one-shot latch; the app spawns a fresh tree.
 No Live here: no arguments, no `live` anywhere, no phrase prompt (F036 lives in run_cmd.py only; G-B5/G-B6).
 Confirmations: an app tree has no terminal; `AppTreePrompter` answers UNAVAILABLE (cancel) for every prompt,
 for whoever wires a ConfirmQueue into this path (F068/F153). Run text (planned events carry screen text) is
-discarded here, never sent to the app or written anywhere (S-14).
+discarded here, never written anywhere (S-14); only the F180 progress feed's fields reach the app (ADR 0036).
 """
 
 import asyncio
@@ -32,18 +33,17 @@ from typing import Any, Final
 
 from hc.app import channel
 from hc.cli.app_io import AppIO
+from hc.cli.app_tasks import AppTasks
 from hc.cli.host import host_bundle_ids, ui_language
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
-from hc.cli.task_body import route_for, run_one, settings_for
-from hc.core.refs import AppRef
 from hc.session import observe_once, planner_route
 from hc.session import run_text as text
 from hc.session.confirm_types import Answer, NoAnswer
 from hc.session.observe_once import Outcome
 from hc.session.router import Router
-from hc.session.run_once import RunSettings, check_task
-from hc.session.session import RUN_AGENT, build_session
+from hc.session.run_once import RunSettings
+from hc.session.session import RUN_AGENT
 from hc.session.stop import StopSwitch, run_tracked
 from hc.session.tap_watch import TapWatch
 
@@ -56,7 +56,6 @@ USAGE: Final = "hc: usage: hc session (takes no arguments; the menu-bar app star
 NEEDS_APP: Final = "hc: session needs the app (start it from the menu-bar app)"
 STOP_LINE_BAD: Final = "hc: session: the app's stop line is unusable"
 CHANNEL_BAD: Final = "hc: session: the app sent a malformed message; ending the session"
-BUSY: Final = "hc: session busy"
 _FD = re.compile(r"[0-9]{1,6}")
 
 
@@ -110,8 +109,7 @@ class Tree:
         self.cfg, self.switch = cfg, switch
         self.io: AppIO | None = None
         self.seq = 0
-        self.queue: asyncio.Queue[channel.Task] = asyncio.Queue(maxsize=1)
-        self.busy = False
+        self.tasks = AppTasks(switch, None, lambda line: _line(cfg.stderr, line))
         self.quit = asyncio.Event()
         self.error = False
 
@@ -129,11 +127,8 @@ class Tree:
             self._quit()
         elif self.switch.stopped or self.quit.is_set():
             return  # nothing runs after a stop or a bye (M38)
-        elif self.busy:
-            _line(self.cfg.stderr, BUSY)
         else:
-            self.busy = True
-            self.queue.put_nowait(message)
+            self.tasks.accept(message)
 
     def on_eof(self) -> None:
         self._quit()
@@ -145,7 +140,7 @@ class Tree:
 
     def _quit(self) -> None:
         self.quit.set()
-        if self.busy:
+        if self.tasks.busy:
             self.switch.stop("signal")  # a running task ends with the app; the tree then ends as `quit`
 
     def reason(self) -> channel.EndReason:
@@ -162,7 +157,7 @@ async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], 
                  lost: asyncio.Event) -> Outcome:  # fmt: skip
     """Tasks one at a time until `bye`/EOF (a normal end). A stop cancels this (run_tracked)."""
     while True:
-        getter = asyncio.ensure_future(tree.queue.get())
+        getter = asyncio.ensure_future(tree.tasks.queue.get())
         quitter = asyncio.ensure_future(tree.quit.wait())
         try:
             done, _ = await asyncio.wait({getter, quitter}, return_when=asyncio.FIRST_COMPLETED)
@@ -171,38 +166,7 @@ async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], 
                 waiter.cancel()
         if getter not in done:
             return Outcome(0)
-        await _task(tree, link, router, hosts, getter.result(), send, lost)
-
-
-async def _task(tree: Tree, link: Link, router: Router, hosts: frozenset[str], task: channel.Task,
-                send: Any, lost: asyncio.Event) -> None:  # fmt: skip
-    cfg, discard = tree.cfg, _discard
-    try:
-        target = check_task(task.text) or observe_once.resolve_target(task.app)
-        if isinstance(target, Outcome):
-            return
-        route = route_for(cfg.settings, cfg.clock, cfg.cache_dir, False)
-        if isinstance(route, Outcome):
-            return
-        session = build_session(target=AppRef(bundle_id=target.bundle_id, pid=None, name=target.name),
-                                self_bundle_ids=hosts, emit=discard, tickets=link.issuer, clock=cfg.clock,
-                                ui_language=cfg.language(), pool=route.pool, private=False,
-                                stop=tree.switch, decisions=route.decisions,
-                                timing=link.timing)  # fmt: skip
-        if isinstance(session, Outcome):
-            await route.aclose()
-            return
-        tree.state("working", channel.AppInfo(bundle_id=target.bundle_id, name=target.name))
-        try:
-            await run_one(session, task.text, settings_for(route, cfg.settings), switch=tree.switch,
-                          send=send, inbox=router.inbox, lost=lost, clock=cfg.clock, timing=link.timing,
-                          out=discard, err=discard)  # fmt: skip
-        finally:
-            await session.aclose()
-    finally:
-        tree.busy = False
-        if not tree.switch.stopped:
-            tree.state("ready")
+        await tree.tasks.run(tree, link, router, hosts, getter.result(), send, lost)
 
 
 async def run_session(cfg: SessionConfig) -> int:
@@ -211,7 +175,7 @@ async def run_session(cfg: SessionConfig) -> int:
     loop = asyncio.get_running_loop()
     io = AppIO(cfg.app_fd, loop, on_message=tree.on_message, on_error=tree.on_error, on_eof=tree.on_eof,
                grace_s=cfg.lifeline_grace_s, exit_now=cfg.exit_now)  # fmt: skip
-    tree.io = io
+    tree.io = tree.tasks.io = io
     io.start()
     hosts = cfg.host()
     if hosts is None:
@@ -236,6 +200,7 @@ async def _end(tree: Tree, outcome: Outcome) -> int:
     """`ended{reason}` (drained, bounded), then the exit code: 4 for a bad channel line, 0 for a quit, else
     the run's own outcome (15 stopped, 7 another brain holds the run dir, 5 no client, ...)."""
     reason = tree.reason()
+    tree.tasks.abandon()  # a queued or unfinished task's one result goes out before `ended` (F180)
     if tree.io is not None:
         tree.io.send_ended(reason)
         await tree.io.drain(tree.cfg.drain_s)

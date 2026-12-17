@@ -8,9 +8,12 @@ hung), the thread hard-exits it with `exit_now(EXIT_LIFELINE)`. That timer runs 
 can't stop it (a thread blocked holding the GIL, or a SIGSTOPped process, can; ADR 0032 residual).
 
 Writing: from the loop only, never blocking. The fd is non-blocking; a short or refused write keeps the rest
-and waits for `add_writer`. The outbox is latest-wins: at most one pending `state` (a newer snapshot replaces
-an unsent one) and one `ended`, so an app that stops reading can never block or grow the brain. A write error
-(the app is gone) drops everything pending.
+and waits for `add_writer`. The outbox is latest-wins for snapshots: at most one pending `state` (a newer
+snapshot replaces an unsent one) and one `ended`. F180 adds a FIFO for per-task messages, flushed first: at
+most PROGRESS_LIMIT pending `progress` lines (more are dropped and counted) and every `result` (one per
+task, never dropped). Flush order is FIFO, then `state`, then `ended`, so a task's result goes out before the
+`ready` that follows it and before `ended`. An app that stops reading can never block the brain. A write
+error (the app is gone) drops everything pending.
 """
 
 import asyncio
@@ -19,14 +22,16 @@ import os
 import select
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from typing import Final
 
-from hc.app import channel
+from hc.app import channel, task_messages
 
 EXIT_LIFELINE: Final = 3
 LIFELINE_GRACE_S: Final = 2.0
 READ_CHUNK: Final = 65536
+PROGRESS_LIMIT: Final = 32
 
 
 class AppIO:
@@ -42,6 +47,9 @@ class AppIO:
         self._partial = b""
         self._state: bytes | None = None
         self._ended: bytes | None = None
+        self._fifo: deque[tuple[bool, bytes]] = deque()  # (is_progress, line)
+        self._progress_pending = 0
+        self.dropped = 0  # progress lines dropped because the app wasn't reading
         self._writing = False
         self._dead = False
         self.thread: threading.Thread | None = None
@@ -95,17 +103,39 @@ class AppIO:
         self._state = channel.encode_state(state)
         self._flush()
 
+    def send_progress(self, progress: task_messages.Progress) -> None:
+        line = task_messages.encode_progress(progress)  # ValueError: never queued
+        if self._dead:
+            return
+        if self._progress_pending >= PROGRESS_LIMIT:
+            self.dropped += 1
+            return
+        self._fifo.append((True, line))
+        self._progress_pending += 1
+        self._flush()
+
+    def send_result(self, result: task_messages.Result) -> None:
+        line = task_messages.encode_result(result)
+        if self._dead:
+            return
+        self._fifo.append((False, line))
+        self._flush()
+
     def send_ended(self, reason: channel.EndReason) -> None:
         self._ended = channel.encode_ended(reason)
         self._flush()
 
     @property
     def pending(self) -> bool:
-        return not self._dead and bool(self._partial or self._state or self._ended)
+        return not self._dead and bool(self._partial or self._fifo or self._state or self._ended)
 
     def _next(self) -> bytes | None:
         if self._partial:
             data, self._partial = self._partial, b""
+            return data
+        if self._fifo:
+            is_progress, data = self._fifo.popleft()
+            self._progress_pending -= is_progress
             return data
         if self._state is not None:
             data, self._state = self._state, None
@@ -126,6 +156,8 @@ class AppIO:
             except OSError:  # the app is gone: nothing pending matters any more
                 self._dead = True
                 self._partial = b""
+                self._fifo.clear()
+                self._progress_pending = 0
                 self._state = self._ended = None
                 self._stop_writer()
                 return

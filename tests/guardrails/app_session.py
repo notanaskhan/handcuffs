@@ -7,16 +7,17 @@
 - G-B3: `subprocess.Popen` in cli/spawn.py never gets `start_new_session`, `process_group`, `preexec_fn` or
   `setsid`-like keywords, so the client stays in the tree's process group (the app signals the group).
 - G-B4: no HC_TEST_* environment variable is named anywhere in hc/ (no test seam in production code).
-- G-B5: cli/session_cmd.py and cli/task_body.py import neither hc.session.confirm_terminal (the terminal
-  prompter opens /dev/tty) nor hc.cli.live_phrase (the F036 phrase prompt).
-- G-B6: cli/session_cmd.py and cli/task_body.py name none of arm_live, live_arm, LiveState, LiveRun,
-  add_stop_hook, live_phrase, ArmExchange, Mode.LIVE; `run_one` has no parameter named or annotated `live`.
+- G-B5: the app path (APP_PATH: session_cmd, task_body and, F180, app_tasks, app/progress, app/result)
+  imports neither hc.session.confirm_terminal (the terminal prompter opens /dev/tty) nor hc.cli.live_phrase
+  (the F036 phrase prompt).
+- G-B6: the app path names none of arm_live, live_arm, LiveState, LiveRun, add_stop_hook, live_phrase,
+  ArmExchange, Mode.LIVE; `run_one` has no parameter named or annotated `live`.
 """
 
 import ast
 from pathlib import Path
 
-APP_PATH = ("cli/session_cmd.py", "cli/task_body.py")
+APP_PATH = ("cli/session_cmd.py", "cli/task_body.py", "cli/app_tasks.py", "app/progress.py", "app/result.py")
 FD_NAMES = ("HC_APP_FD", "HC_APP_STOP_FD")
 FD_HOLDERS = {"cli/session_cmd.py", "cli/spawn.py"}
 NO_PROMPTS = ("hc.session.confirm_terminal", "hc.cli.live_phrase")

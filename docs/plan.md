@@ -67,7 +67,7 @@ spikes/              throwaway (never imported)
 | `audio` | STT job routing, endpointing policy | core, providers, wire |
 | `session` | orchestration: turn loop, streaming dispatch, stop, confirmations | everything above |
 | `server` | Unix-socket transport to client; later loopback MCP with bearer token | core, wire, session |
-| `app` | the menu-bar app ↔ brain channel codec (F101, ADR 0032; `protocol/app/`) | core |
+| `app` | the menu-bar app ↔ brain channel codec (F101, ADR 0032; `protocol/app/`); the task bar's progress feed and result rule (F180, ADR 0036: reads the dispatcher's records, the resolver's labels and its redacting rule ids) | core, safety, act |
 | `cli` | entry point, flags, Rehearsal/Live arming prompt, `hc session` for the menu-bar app (F101) | session, server, agents, app |
 | `entry` | the `hc` console script: stdlib-only until it calls `cli.main`, so a Ctrl-C while importing exits 130 (batch A) | cli |
 

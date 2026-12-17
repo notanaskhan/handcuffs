@@ -11,7 +11,7 @@ import pytest
 
 from e2e.app_side import AppSide, answering, spawner
 from e2e.support import FakeSpawner, fixture, observation_for
-from hc.cli import session_cmd
+from hc.cli import app_tasks, session_cmd
 from hc.cli.session_cmd import EXIT_CHANNEL, run_session
 from hc.providers.fake import FakeProvider, Text
 from hc.safety import tickets
@@ -184,7 +184,7 @@ async def test_a_task_while_busy_is_dropped(short_tmp: Path, tmp_path: Path, cli
         side.send("bye")
         await asyncio.wait_for(task, 10)
         assert types(spawn).count("observe") == 1
-        assert session_cmd.BUSY in cfg.stderr.getvalue()  # type: ignore[attr-defined]
+        assert app_tasks.BUSY in cfg.stderr.getvalue()  # type: ignore[attr-defined]
     finally:
         await side.close(cfg)
 
