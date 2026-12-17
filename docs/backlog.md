@@ -48,3 +48,5 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · fix-batch-a · tests/e2e/support.py FakeChild.poll reads private StreamReader._eof · Use a public signal.
 - 2026-12-17 · F052 · leftAlone is reported like notNeeded (return_us 0); the retry is a no-op while RealFrontmost is busy · Expose the restore result to F053/F055, or wait one poll before the retry.
 - 2026-12-17 · fix-off-stage · onStage's window-side 50% condition is untested · Add a test: own on-screen CG window 1800×1100 at 0,0 containing a 900×732 AX frame gives off_stage with Stage Manager on.
+- 2026-12-17 · F138 · No golden runs through the real terminal prompter on a pty (confirm_terminal writes show() verbatim today) · Add one pty golden.
+- 2026-12-17 · F138/F153 · The launch card shows only the untrusted app name · F153: also show the resolved bundle id from the GateContext. F153's wire body must be built only from ConfirmRequest.action_line and .why, never parsed from the card text.
