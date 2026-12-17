@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "browsers": [
+    {"name": "Safari", "bundle_id": "com.apple.Safari"},
+    {"name": "Safari Technology Preview", "bundle_id": "com.apple.SafariTechnologyPreview"},
+    {"name": "Google Chrome", "bundle_id": "com.google.Chrome"},
+    {"name": "Google Chrome Canary", "bundle_id": "com.google.Chrome.canary"},
+    {"name": "Chromium", "bundle_id": "org.chromium.Chromium"},
+    {"name": "Firefox", "bundle_id": "org.mozilla.firefox"},
+    {"name": "Firefox Developer Edition", "bundle_id": "org.mozilla.firefoxdeveloperedition"},
+    {"name": "Arc", "bundle_id": "company.thebrowser.Browser"},
+    {"name": "Microsoft Edge", "bundle_id": "com.microsoft.edgemac"},
+    {"name": "Brave Browser", "bundle_id": "com.brave.Browser"},
+    {"name": "Opera", "bundle_id": "com.operasoftware.Opera"},
+    {"name": "Vivaldi", "bundle_id": "com.vivaldi.Vivaldi"}
+  ]
+}

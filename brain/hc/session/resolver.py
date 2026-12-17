@@ -6,23 +6,24 @@ with that turn's element table and `PlannerPrompt.shown_refs`. Only rows the mod
 `knows()` is False, so `Session.submit` refuses it before the gate. The full table is the client's business
 (refs and fingerprints on its side); this view never widens it.
 
-Stale focus, the simplest version that is safe (F040 security review, Rev 2 item 3 and Rev 2.1): after any
-action in a turn that can move the focus, `focused()` returns None for the rest of the turn, so hard-deny
-lets only its NON_EDITING keys through and, with Sends off, the label stage denies space or return.
-Focus-moving means: a key combo with tab, any arrow key, page up/down, home, end or escape, or one that
-doesn't parse (fail closed; cmd+` lands here); and any tap, put, pick or launch (each can move focus too,
-so this is stricter than Rev 2 item 3). The mark is set whatever the gate decided: in Rehearsal nothing
-runs, but the plan shows what Live would do.
+Stale focus, fail closed (F040 security review, Rev 2 item 3, Rev 2.1, F030 security review MEDIUM): after
+every app-touching action in a turn, `focused()` returns None for the rest of the turn, so hard-deny lets
+only its NON_EDITING keys through and, with Sends off, the label stage denies space or return. Any key can
+move focus (space or return on a button, cmd+l, cmd+f, cmd+n, single-letter app shortcuts), and so can
+tap, put, pick and launch. The only actions that keep it: `scroll`, `look`, `find`, the exempt verbs that
+touch no app (say, ask, done, fail, wait), and one plain printable character (a letter or digit, no
+modifier) typed while the focus is still fresh and is an editable, non-secure field. The mark is set
+whatever the gate decided: in Rehearsal nothing runs, but the plan shows what Live would do.
 """
 
 from dataclasses import dataclass
 
 from hc.core.action import Action, Verb
 from hc.observe.table import ElementTable, Row
-from hc.safety.intent import TargetInfo, normalise_combo
+from hc.safety.hard_deny import EXEMPT
+from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_secure, normalise_combo
 
-FOCUS_KEYS = frozenset({"tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end", "escape"})
-MOVES_FOCUS = frozenset({Verb.TAP, Verb.PUT, Verb.PICK, Verb.LAUNCH})
+KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | EXEMPT
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,14 +32,11 @@ class _View:
     rows: dict[str, Row]
 
 
-def moves_focus(action: Action) -> bool:
-    if action.verb in MOVES_FOCUS:
-        return True
-    if action.verb is not Verb.KEYS:
-        return False
+def _one_character(action: Action) -> bool:
+    """`keys x`: one letter or digit with no modifier (what typing a character into a field sends)."""
     combo = action.args.get("combo")
     keys = normalise_combo(combo) if isinstance(combo, str) else None
-    return keys is None or not keys.isdisjoint(FOCUS_KEYS)
+    return keys is not None and len(keys) == 1 and all(len(k) == 1 for k in keys)
 
 
 def _info(row: Row) -> TargetInfo:
@@ -90,9 +88,17 @@ class ShownResolver:
         return self._view.rows[ref].fingerprint
 
     def after(self, action: Action) -> None:
-        """Called once per submitted action, after the gate: marks the focus stale if it may have moved."""
-        if moves_focus(action):
+        """Called once per submitted action, after the gate: marks the focus stale unless it surely stayed."""
+        if not self._keeps_focus(action):
             self._stale = True
+
+    def _keeps_focus(self, action: Action) -> bool:
+        if action.verb in KEEPS_FOCUS:
+            return True
+        if action.verb is not Verb.KEYS or not _one_character(action):
+            return False
+        field = self.focused()  # None when already stale, unknown or ambiguous
+        return field is not None and field.role in EDITABLE_ROLES and not is_secure(field)
 
     @property
     def focus_stale(self) -> bool:
