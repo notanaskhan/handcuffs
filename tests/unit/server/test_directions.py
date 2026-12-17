@@ -102,3 +102,16 @@ def test_a_handle_built_without_hello_data_cannot_arm() -> None:
     handle = SessionHandle("agt_session", send)
     assert handle.minor == 0 and handle.types == frozenset()
     assert handle == SessionHandle("agt_session", send, minor=1, types=frozenset({"arm_result"}))
+
+
+@pytest.mark.asyncio
+async def test_send_consults_the_allow_list_itself(short_tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A type missing from BRAIN_SESSION is refused even if no deny-list names it: a new type is closed by
+    default (Rev 2 item 3)."""
+    import hc.server.server as server_module
+
+    monkeypatch.setattr(server_module, "BRAIN_SESSION", BRAIN_SESSION - {"overlay"})
+    async with running(short_tmp / "run") as h:
+        await h.authed()
+        with pytest.raises(WrongDirection):
+            await h.server.send(message("overlay"))
