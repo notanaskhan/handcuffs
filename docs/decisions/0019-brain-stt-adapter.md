@@ -1,6 +1,6 @@
 # 0019 — Brain-side STT over OpenAI-compatible transcription endpoints
 
-**Status:** proposed (F095 contract, 2026-12-17)
+**Status:** accepted (F095 build, 2026-12-17; contract rev 2)
 
 **Context.** Q8 puts the default speech-to-text in the client (on-device `SpeechAnalyzer`, F093) while the
 brain "still routes the STT job and owns cloud/whisper.cpp-server adapters". Protocol v1 carries only text
@@ -38,6 +38,20 @@ docs/sprints/F095.md.
   transcription." to the start-up line even before audio is wired (S-14 is about choosing a cloud model).
 - **Audio never touches disk or logs** on our side (guardrail `no_audio_io`). Server-side handling is the
   server's: whisper.cpp writes a temp file only with `--convert`, which WAV input doesn't need.
+
+- **Where it lives.** `providers/stt.py` (types, `stt_usual_host`), `providers/multipart.py` (WAV +
+  multipart, pure), `providers/stt_parse.py` (strict parse, pure), `providers/stt_openai.py` (config +
+  adapter), `providers/routing.py` (`SpeechRoute`, `stt()`, `model_destinations()`,
+  `speech_destination(private=)`), `audio/stt.py` (`transcribe_utterance`, `SttRefused`). An HTTP `[stt]` route
+  keeps its config in a separate `JobRoute.stt_config`; `JobRoute.connection` is whichever config a route has
+  (the pool and the host/local checks use it), so F089's metadata lookup and check cache, which read
+  `adapter_config`, stay model-jobs-only. An openai planner and an openai `[stt]` on the same base URL share
+  one pooled client.
+- **Timeouts.** Any timeout (httpx connect/read/pool, or the `total_s` deadline) leaves as a
+  `ProviderTimeout`, so the span says `timeout`; the deadline's message is "transcription took longer than
+  the total deadline", httpx's is "timed out".
+- **Refusal spans.** `mismatch` and `private_mode` write one `stt_request` span with outcome `refused`;
+  `on_device` writes none (no request was possible).
 
 **Consequences.** Configuring a cloud or whisper.cpp `[stt]` changes labels and disclosure now, but speech
 still runs on device until the audio wire feature lands. A new `stt_request` span measures each request.

@@ -57,8 +57,11 @@ DEFAULT_CACHE_DIR = check_cache.DEFAULT_DIR
 
 
 def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: Path | None = None,
-                 now: Callable[[], float] = time.time) -> PlannerRoute | Outcome:  # fmt: skip
-    """`routing_path` is for tests (the app reads the default routing.toml); no `cache_dir`, no warnings."""
+                 now: Callable[[], float] = time.time,
+                 private: bool = False) -> PlannerRoute | Outcome:  # fmt: skip
+    """`routing_path` is for tests (the app reads the default routing.toml); no `cache_dir`, no warnings.
+    `private` (F095): Private mode keeps speech on this Mac, so a cloud `[stt]` is neither labelled nor
+    disclosed as a destination (forgetting it over-discloses, never under-discloses)."""
     pool = ClientPool(clock=clock)
     try:
         router = load_router(path=routing_path, clock=clock, client_factory=pool.client_factory)
@@ -71,8 +74,8 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
         return Outcome(text.EXIT_ROUTING, stderr="hc: the routing config couldn't be used")
     if route is None or route.model is None:
         return Outcome(text.EXIT_ROUTING, stderr="hc: the routing config needs a [planner] job")
-    hosts = router.destinations()
-    shown = text.disclosure(router.labels(), hosts, _decisions_host(router)) if hosts else None
+    shown = text.disclosure(router.labels(private=private), router.model_destinations(), _decisions_host(router),
+                            speech_host=router.speech_destination(private=private))  # fmt: skip
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
                         custom_host=route.custom_host is True, decisions=decisions)  # fmt: skip

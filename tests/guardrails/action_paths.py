@@ -131,6 +131,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "renamed into the agents folder; a local file, never the client socket",
     ("brain/hc/providers/metadata.py", "_fetch", "client.send"): "F089: the pool-issued httpx client's "
     "model-info GET/POST to the job's own provider host (no redirects); never the client socket",
+    ("brain/hc/providers/stt_openai.py", "OpenAISttProvider._send", "client.send"): "F095: the pool-issued "
+    "httpx client's transcription POST to the [stt] route's own host (no redirects); never the client socket",
 }
 
 # Rev 3 MEDIUM 2: what the gate is fed. Stores to these attributes only in Session.__init__; no stores to
@@ -201,6 +203,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",
+    ("brain/hc/audio/stt.py", "transcribe_utterance"): "F095: the caller's agent (agt_session for speech), "
+    "passed into the STT request and its stt_request span; never minted here",
     ("bench/warm_l1.py", "_profile"): "a warm span field in the micro-bench",
     (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
     "schema-invalid client `stop` line",

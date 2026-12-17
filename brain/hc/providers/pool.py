@@ -120,7 +120,7 @@ class ClientPool:
 
     def client_factory(self, job: str, route: JobRoute) -> httpx.AsyncClient | None:
         """The Router's ClientFactory: the shared client for the route's (provider, base URL)."""
-        config = route.adapter_config
+        config = route.connection  # a model job's config, or an HTTP [stt] route's (F095)
         if config is None:
             return None
         if self._closed:

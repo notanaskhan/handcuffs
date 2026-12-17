@@ -83,7 +83,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
     return RunArgs(task, app, live, private, no_replay)
 
 
-def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
+def _route(cfg: RunConfig, private: bool) -> PlannerRoute | Outcome:
     if cfg.settings.provider is not None:  # tests only: injected through the session config
         decisions = cfg.settings.decisions_provider
         route = (
@@ -91,7 +91,7 @@ def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
         )
         return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model",
                             custom_host=cfg.settings.custom_host, decisions=route)  # fmt: skip
-    return load_planner(cfg.clock, cache_dir=cfg.cache_dir)
+    return load_planner(cfg.clock, cache_dir=cfg.cache_dir, private=private)
 
 
 async def run_task(args: RunArgs, cfg: RunConfig) -> int:
@@ -107,7 +107,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     hosts = cfg.host()
     if hosts is None:
         return emit(cfg, Outcome(text.EXIT_SELF, stderr=text.HOST_UNKNOWN))
-    route = _route(cfg)
+    route = _route(cfg, args.private)
     if isinstance(route, Outcome):
         return emit(cfg, route)
     switch = StopSwitch()

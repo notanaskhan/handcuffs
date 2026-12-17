@@ -64,18 +64,28 @@ def task_too_long(limit: int) -> str:
     return TASK_TOO_LONG.format(limit=limit)
 
 
-def disclosure(labels: str, hosts: tuple[str, ...], decisions_host: str | None = None) -> str:
-    """S-14 / US-15: which models do which job and what a cloud host receives. Hosts and labels only.
-    `decisions_host` (F092, ADR 0018): the decisions job's host when it isn't local (or is a custom host)."""
-    shown = ", ".join(safe_text(h, 255) for h in hosts)
-    line = (f"models: {safe_text(labels, 300)}. Sent to {shown}: your task text and the app's element text "
-            "(labels and values; no screenshots).")  # fmt: skip
+def disclosure(labels: str, model_hosts: tuple[str, ...], decisions_host: str | None = None,
+               speech_host: str | None = None) -> str | None:  # fmt: skip
+    """S-14 / US-15: which models do which job and what each cloud host receives. Hosts and labels only.
+    The model sentence names planner/decisions hosts only (F095 rev 2). `decisions_host` (F092, ADR 0018): the
+    decisions job's host when it isn't local (or is a custom host); it is one of `model_hosts`. The speech
+    sentence (F095) names the `[stt]` host when speech would leave this Mac. None when nothing applies: no
+    line, never an empty "Sent to"."""
+    parts = []
+    if model_hosts:
+        shown = ", ".join(safe_text(h, 255) for h in model_hosts)
+        parts.append(f"Sent to {shown}: your task text and the app's element text (labels and values; "
+                     "no screenshots).")  # fmt: skip
     if decisions_host:
-        line += (f" Decision checks send {safe_text(decisions_host, 255)}, for each action: the app, the "
-                 "target's label (and nearby text when the control has none), and what the action does: up "
-                 "to 120 characters of typed text, a key combo, a menu item, a scroll direction or an app to "
-                 "launch (also in Rehearsal).")  # fmt: skip
-    return line
+        parts.append(f"Decision checks send {safe_text(decisions_host, 255)}, for each action: the app, the "
+                     "target's label (and nearby text when the control has none), and what the action does: up "
+                     "to 120 characters of typed text, a key combo, a menu item, a scroll direction or an app to "
+                     "launch (also in Rehearsal).")  # fmt: skip
+    if speech_host:
+        parts.append(f"Your recorded speech is sent to {safe_text(speech_host, 255)} for transcription.")
+    if not parts:
+        return None
+    return f"models: {safe_text(labels, 300)}. " + " ".join(parts)
 
 
 def parse_error(tag: str, line_no: int, message: str, excerpt: str) -> str:
