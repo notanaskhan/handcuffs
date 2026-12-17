@@ -178,11 +178,12 @@ def _byte_at_a_time(size: int) -> tuple[int, float]:
 def test_one_mib_one_byte_at_a_time_is_linear() -> None:
     """No quadratic rescan: 4x the input takes well under 16x the time. A wall-clock budget alone flakes
     under parallel-build load, so the ratio is the real check and 5 s is only a backstop."""
-    _, small = _byte_at_a_time(MIB // 4)
-    count, full = _byte_at_a_time(MIB)
+    small = min(_byte_at_a_time(MIB // 4)[1] for _ in range(3))
+    runs = [_byte_at_a_time(MIB) for _ in range(3)]
+    count, full = runs[0][0], min(t for _, t in runs)
     assert count > 20_000
     assert full < 8 * max(small, 1e-3)
-    assert full < 5.0
+    assert full < 30.0  # loose backstop only; load averages past 100 seen during parallel builds
 
 
 TOKENS = [b"data:", b"data: ", b"event: ", b"id: 1", b"retry: 9", b":", b"\r", b"\n", b"\r\n", b"[DONE]",

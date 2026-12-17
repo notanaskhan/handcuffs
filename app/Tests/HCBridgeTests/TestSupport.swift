@@ -95,6 +95,27 @@ final class FakeClock: BridgeClock {
     }
 }
 
+/// Real continuous time slowed down by `scale`: `now` reports elapsed wall time ÷ `scale`, and
+/// `sleep(until:)` waits until origin + deadline × `scale`. Tests against a real listener use it so the
+/// product's deadlines (hello timeout, connector deadline) stretch in wall time under heavy machine load,
+/// while the code path is the same as with `ContinuousBridgeClock`.
+struct ScaledBridgeClock: BridgeClock {
+    let scale: Int
+    private let origin: ContinuousClock.Instant
+
+    init(scale: Int = 4) {
+        precondition(scale >= 1, "scale must be at least 1")
+        self.scale = scale
+        origin = ContinuousClock.now
+    }
+
+    var now: Duration { (ContinuousClock.now - origin) / scale }
+
+    func sleep(until deadline: Duration) async {
+        try? await Task.sleep(until: origin + deadline * scale, clock: .continuous)
+    }
+}
+
 /// Collects callbacks from a bridge.
 final class Recorder: Sendable {
     let queue = DispatchQueue(label: "test.callbacks")
@@ -200,6 +221,13 @@ final class PeerEnd: @unchecked Sendable {
             if count <= 0 { return .eof }
             pending.append(contentsOf: buffer[0..<count])
         }
+    }
+
+    /// Reads (and drops) lines such as heartbeats until EOF or `timeout`, so a scripted listener holds the
+    /// connection open until the bridge closes it, however late a loaded machine gets there.
+    func drainUntilClosed(timeout: Double = 30) {
+        let end = Date().addingTimeInterval(timeout)
+        while case .line = readLineSync(timeout: max(0.001, end.timeIntervalSinceNow)) {}
     }
 
     func readMessageSync(timeout: Double = 3) throws -> HCMessage? {

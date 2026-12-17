@@ -129,17 +129,18 @@ import Testing
     }
 }
 
-/// Connector → PeerCheck → Bridge against a real AF_UNIX listener.
+/// Connector → PeerCheck → Bridge against a real AF_UNIX listener. Real time slowed 4× by
+/// `ScaledBridgeClock`, so the product deadlines survive a heavily loaded machine.
 @Suite struct ListenerTests {
     @Test func fullPathConnectsThroughARealListener() async throws {
         let listener = try FakeListener { _, peer in
             guard (try? peer.readMessageSync())?.type == .hello else { return }
             peer.write(Fixture.helloOk())
-            _ = peer.readLineSync(timeout: 5)
+            peer.drainUntilClosed()
         }
         let recorder = Recorder()
         let bridge = try await Bridge.open(
-            path: listener.path, options: recorder.options(clock: ContinuousBridgeClock()))
+            path: listener.path, options: recorder.options(clock: ScaledBridgeClock()))
         #expect(bridge.ticketKey()?.withValue { $0 } == Fixture.key)
         bridge.close()
         try await recorder.expectLostOnce(.localClose)
@@ -150,10 +151,10 @@ import Testing
             guard index >= 2 else { return peer.close() }  // closed silently, no reply
             guard (try? peer.readMessageSync())?.type == .hello else { return }
             peer.write(Fixture.helloOk())
-            _ = peer.readLineSync(timeout: 5)
+            peer.drainUntilClosed()
         }
         let bridge = try await Bridge.open(
-            path: listener.path, options: Recorder().options(clock: ContinuousBridgeClock()))
+            path: listener.path, options: Recorder().options(clock: ScaledBridgeClock()))
         #expect(listener.connections == 3)
         #expect(bridge.ticketKey() != nil)
         bridge.close()
@@ -161,12 +162,12 @@ import Testing
 
     @Test func wrongPeerIsFatalOnTheConnectorPathAndSendsNothing() async throws {
         let received = ReceivedBytes()
-        let listener = try FakeListener { _, peer in received.record(peer.readLineSync(timeout: 1)) }
-        let options = Recorder().options(clock: ContinuousBridgeClock(), expectedPID: getpid() + 1)
+        let listener = try FakeListener { _, peer in received.record(peer.readLineSync(timeout: 10)) }
+        let options = Recorder().options(clock: ScaledBridgeClock(), expectedPID: getpid() + 1)
         await #expect(throws: BridgeError.peerNotParent) {
             try await Bridge.open(path: listener.path, options: options)
         }
-        try await eventually { received.result != nil }
+        try await eventually(10) { received.result != nil }
         #expect(received.result == .eof)
         #expect(listener.connections == 1)
     }
@@ -178,7 +179,7 @@ import Testing
             peer.write(reply)
             _ = peer.readLineSync(timeout: 1)
         }
-        let options = Recorder().options(clock: ContinuousBridgeClock())
+        let options = Recorder().options(clock: ScaledBridgeClock())
         await #expect(throws: BridgeError.self) {
             try await Bridge.open(path: listener.path, options: options)
         }
