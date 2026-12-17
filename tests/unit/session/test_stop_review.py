@@ -91,6 +91,33 @@ async def test_halt_revokes_even_when_releasing_the_claim_raises() -> None:
 
 
 @pytest.mark.asyncio
+async def test_halt_revokes_before_it_releases_the_claim_or_clears_the_view() -> None:
+    """Call order (evaluator: the one surviving mutant): latch, then revoke, then release, then clear."""
+    switch = StopSwitch()
+    session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=lambda _: None, stop=switch)
+    assert session.claim_target() is None
+    order: list[str] = []
+    real_release, real_clear = session.release_target, session.resolver.clear
+
+    def revoke() -> None:
+        order.append(f"revoke latched={session.stopped} held={session.holds_target()}")
+
+    def release() -> None:
+        order.append("release")
+        real_release()
+
+    def clear() -> None:
+        order.append("clear")
+        real_clear()
+
+    session._dispatcher.revoke_tickets = revoke  # type: ignore[method-assign]
+    session.release_target = release  # type: ignore[method-assign]
+    session.resolver.clear = clear  # type: ignore[method-assign]
+    switch.stop("button")
+    assert order == ["revoke latched=True held=True", "release", "clear"]
+
+
+@pytest.mark.asyncio
 async def test_halt_still_releases_and_clears_when_revoking_raises() -> None:
     class Broken:
         def revoke_on_stop(self) -> None:

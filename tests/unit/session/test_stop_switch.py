@@ -261,7 +261,7 @@ async def test_run_tracked_reraises_a_foreign_cancel_of_the_work() -> None:
 
 @pytest.mark.asyncio
 async def test_drained_is_bounded_and_keeps_a_strong_reference() -> None:
-    switch = StopSwitch(drain_s=0.05)
+    switch = StopSwitch(unwind_s=0.05)
     release = asyncio.Event()
 
     async def slow_unwind() -> None:
@@ -275,7 +275,7 @@ async def test_drained_is_bounded_and_keeps_a_strong_reference() -> None:
     switch.track(AgentId("agt_a"), task)
     await settle(2)
     switch.stop("gesture")
-    assert switch._drain is not None  # held by the switch, never only by the loop
+    assert switch._unwinding is not None  # held by the switch, never only by the loop
     await asyncio.wait_for(switch.drained(), 2)
     assert not task.done()
     release.set()

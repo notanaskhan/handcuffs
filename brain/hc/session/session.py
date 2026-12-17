@@ -138,7 +138,6 @@ class Session:
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
                                private_app=self._private_app)  # fmt: skip
         self._emit = emit
-        self._tickets = tickets
         self._halted = False
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock,
                                       stopped=self.is_stopped)  # fmt: skip
@@ -242,17 +241,13 @@ class Session:
         (F034 security review)."""
         self._halted = True
         self._unheld.set()  # hold waiters wake, see the stop and are refused
-        steps = (self._revoke, self.release_target, self.resolver.clear)
+        steps = (self._dispatcher.revoke_tickets, self.release_target, self.resolver.clear)
         for step in steps:
             try:
                 step()
             except Exception as err:
                 log.warning("halt: a step raised %s", type(err).__name__)
         self._turn_pid = None
-
-    def _revoke(self) -> None:
-        if self._tickets is not None:
-            self._tickets.revoke_on_stop()
 
     # --- the one path to the dispatcher --------------------------------------------------------------------
 

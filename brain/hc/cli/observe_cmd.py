@@ -31,9 +31,9 @@ async def run_observe(app: str, cfg: ObserveConfig) -> int:
     router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock)
     inbox = router.inbox
     link = Link(cfg, found.bundle_id, router.handle, switch)
-    router.bind(link.server.send, link.timing)
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
+        router.bind(send, link.timing)  # replies to `stop` go out through the session's send
         work = observe_once.observe_once(send, found, inbox, lost, clock=cfg.clock, timing=link.timing,
                                          tag=cfg.tag or observe_once.fence_tag(), transport_ms=transport_ms,
                                          grace_s=cfg.reply_grace_s)  # fmt: skip

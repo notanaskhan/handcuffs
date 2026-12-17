@@ -103,7 +103,6 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     inbox = router.inbox
     cfg.private_app = found.bundle_id if args.private else None
     link = Link(cfg, found.bundle_id, router.handle, switch)
-    router.bind(link.server.send, link.timing)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),
@@ -122,6 +121,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                            reply_grace_s=cfg.settings.reply_grace_s)  # fmt: skip
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
+        router.bind(send, link.timing)  # replies to `stop` go out through the session's send
         io = TurnIO(send=send, inbox=inbox, lost=lost, clock=cfg.clock, timing=link.timing,
                     out=lambda s: _line(cfg.stdout, s), err=lambda s: _line(cfg.stderr, s))  # fmt: skip
         return await run_tracked(switch, ready.agent.id, run_turn(ready, args.task, io, settings))

@@ -128,6 +128,12 @@ class Dispatcher:
             return Dispatched(decision, "held")
         return self._ready(decision, grant, action, ctx, redact)
 
+    def revoke_tickets(self) -> None:
+        """Stop (F034): no decision or approval made so far can ever be ticketed. Session.halt's first
+        step after the latch."""
+        if self._tickets is not None:
+            self._tickets.revoke_on_stop()
+
     def _is_stopped(self) -> bool:
         try:
             return self._stopped() is not False

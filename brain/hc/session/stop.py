@@ -15,7 +15,7 @@ in the CLI (signal) and a lost client (peer_lost; hc.cli.link). The menu-bar Sto
    never leaves anything running and never loses the report.
 The caller replies `stopped` at once: it means "nothing more will be issued for this session", which the
 flag checks guarantee (Session.submit, Dispatcher, run_once). The cancelled tasks unwind in the background
-(`drained()`, bounded); the switch keeps a strong reference to that drain task.
+(`drained()`, bounded); the switch keeps a strong reference to that unwind task.
 """
 
 import asyncio
@@ -39,7 +39,7 @@ from hc.session.observe_once import Outcome
 log = logging.getLogger("hc.session.stop")
 Source = Literal["gesture", "button", "signal", "peer_lost", "permission_lost"]
 SOURCES: Final = frozenset({"gesture", "button", "signal", "peer_lost", "permission_lost"})
-STOP_DRAIN_S: Final = 1.0
+STOP_UNWIND_S: Final = 1.0
 
 
 class Halting(Protocol):
@@ -59,14 +59,14 @@ class StopReport:
 
 
 class StopSwitch:
-    def __init__(self, *, drain_s: float = STOP_DRAIN_S) -> None:
+    def __init__(self, *, unwind_s: float = STOP_UNWIND_S) -> None:
         self._stopped = False
         self._source: str | None = None
-        self._drain_s = drain_s
+        self._unwind_s = unwind_s
         self._sessions: list[Halting] = []
         self._queues: list[tuple[ConfirmQueue, Callable[[str], None]]] = []
         self._tasks: dict[asyncio.Future[Any], AgentId] = {}
-        self._drain: asyncio.Task[None] | None = None
+        self._unwinding: asyncio.Task[None] | None = None
 
     @property
     def stopped(self) -> bool:
@@ -126,7 +126,7 @@ class StopSwitch:
         count = len(tasks) + sum(len(requests) for requests, _ in cancelled_requests)
         for requests, emit in cancelled_requests:
             _log_cancelled(requests, emit)
-        self._start_drain(tasks)
+        self._start_unwind(tasks)
         return StopReport(count, first=True)
 
     def record_spans(self, timing: SpanRecorder | None, ms: float) -> None:
@@ -142,21 +142,21 @@ class StopSwitch:
 
     async def drained(self, timeout_s: float | None = None) -> None:
         """Wait (bounded) for the cancelled tasks to finish unwinding."""
-        drain = self._drain
-        if drain is not None and not drain.done():
-            await asyncio.wait({drain}, timeout=self._drain_s if timeout_s is None else timeout_s)
+        unwinding = self._unwinding
+        if unwinding is not None and not unwinding.done():
+            await asyncio.wait({unwinding}, timeout=self._unwind_s if timeout_s is None else timeout_s)
 
-    def _start_drain(self, tasks: list[asyncio.Future[Any]]) -> None:
+    def _start_unwind(self, tasks: list[asyncio.Future[Any]]) -> None:
         if not tasks:
             return
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
-        self._drain = loop.create_task(_drain(tasks, self._drain_s), name="stop-drain")
+        self._unwinding = loop.create_task(_await_unwind(tasks, self._unwind_s), name="stop-unwind")
 
 
-async def _drain(tasks: list[asyncio.Future[Any]], timeout_s: float) -> None:
+async def _await_unwind(tasks: list[asyncio.Future[Any]], timeout_s: float) -> None:
     done, pending = await asyncio.wait(tasks, timeout=timeout_s)
     for task in done:  # retrieved here, so an unwinding error never logs "exception never retrieved"
         if not task.cancelled():
