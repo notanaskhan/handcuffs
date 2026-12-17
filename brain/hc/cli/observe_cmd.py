@@ -1,0 +1,57 @@
+"""`hc observe --app <name|bundle id>` (F029): the link (hc.cli.link) plus `hc.session.observe_once`."""
+
+import asyncio
+import os
+import sys
+from dataclasses import dataclass
+from typing import Any
+
+from hc.cli.link import Link, LinkConfig, emit
+from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
+from hc.session import observe_once
+from hc.session import observe_text as text
+from hc.session.observe_once import Outcome, Target
+
+
+@dataclass(kw_only=True)
+class ObserveConfig(LinkConfig):
+    tag: str | None = None  # the fence tag; fresh per run unless a test injects one
+    reply_grace_s: float = observe_once.REPLY_GRACE_S
+
+
+async def run_observe(app: str, cfg: ObserveConfig) -> int:
+    """`hc observe --app <app>` end to end; returns the exit code (hc.session.observe_text)."""
+    target = observe_once.resolve_target(app)
+    if isinstance(target, Outcome):
+        return emit(cfg, target)
+    found: Target = target
+    inbox = observe_once.Inbox()
+    link = Link(cfg, found.bundle_id, inbox.handle)
+
+    async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
+        return await observe_once.observe_once(send, found, inbox, lost, clock=cfg.clock,
+                                               timing=link.timing, tag=cfg.tag or observe_once.fence_tag(),
+                                               transport_ms=transport_ms,
+                                               grace_s=cfg.reply_grace_s)  # fmt: skip
+
+    return emit(cfg, await link.main(body))
+
+
+def app_arg(args: list[str]) -> str | None:
+    if len(args) == 2 and args[0] == "--app":
+        value = args[1]
+    elif len(args) == 1 and args[0].startswith("--app="):
+        value = args[0].removeprefix("--app=")
+    else:
+        return None
+    return value or None
+
+
+def observe_main(args: list[str]) -> int:
+    app = app_arg(args)
+    if app is None:
+        print(text.USAGE, file=sys.stderr)
+        return text.EXIT_USAGE
+    cfg = ObserveConfig(run_dir=DEFAULT_RUN_DIR, timing_dir=observe_once.default_timing_dir(),
+                        client=client_path(os.environ))  # fmt: skip
+    return asyncio.run(run_observe(app, cfg))

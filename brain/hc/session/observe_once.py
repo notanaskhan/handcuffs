@@ -3,10 +3,10 @@
 The CLI owns the listener and the child; it hands this module the authenticated session's `send`, the
 server's message `Inbox`, and an event that is set when the session is lost (disconnect or child exit).
 
-- The request is built only by `act.observe.build_observe`, for the CLI's default agent with the CLI
-  default profile's labels: **Reads only** (Types, Sends and Spends stay off), so observe may read and
-  nothing else. `pid` is null: the client resolves the bundle id itself and fails closed on several
-  instances.
+- The request is built only by `act.observe.build_observe` (through `session.sender.Sender`, F030),
+  for the CLI's default agent with the CLI default profile's labels: **Reads only** (Types, Sends and
+  Spends stay off), so observe may read and nothing else. `pid` is null: the client resolves the bundle
+  id itself and fails closed on several instances.
 - Observations for another agent or another bundle id are discarded; the wait ends at budget + grace.
 - Reach `ok` prints the element table, fenced as untrusted screen data, plus the walk timings; its header
   names our target, not the client's app name. Any other reach prints one fixed line and exits 4 (the
@@ -22,15 +22,16 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from hc.act.observe import Refused, build_observe
 from hc.core.apps import known_target
 from hc.core.clock import Clock
 from hc.core.ids import AgentId
 from hc.core.refs import AgentRef, AppRef
+from hc.core.spans import SpanRecorder
 from hc.observe.fence import fence, new_tag
 from hc.observe.table import ElementTable, render
 from hc.safety.labels import Labels
 from hc.session import observe_text as text
+from hc.session.sender import Refused, Sender
 from hc.telemetry.timing import TimingLog, default_dir
 from hc.wire.codec import Message, Observation
 
@@ -95,7 +96,7 @@ def open_timing(directory: Path | None, clock: Clock) -> TimingLog | None:
     return None if directory is None else TimingLog(directory, clock)
 
 
-def record_span(timing: TimingLog | None, span: str, ms: float, *, app: str, outcome: str) -> None:
+def record_span(timing: SpanRecorder | None, span: str, ms: float, *, app: str, outcome: str) -> None:
     if timing is not None:
         timing.span(agent=OBSERVE_AGENT.id, span=span, ms=ms, app=app, outcome=outcome)
 
@@ -132,28 +133,29 @@ async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s:
             got.cancel()  # a cancelled wait (e.g. Ctrl-C) must not leave a pending get behind
 
 
-async def observe_once(
-    send: Send,
+async def fetch_observation(
+    sender: Sender,
     target: Target,
     inbox: Inbox,
     lost: asyncio.Event,
     *,
+    labels: Labels,
     clock: Clock,
-    timing: TimingLog | None,
-    tag: str,
-    transport_ms: float,
+    timing: SpanRecorder | None,
     budget_ms: int = BUDGET_MS,
     grace_s: float = REPLY_GRACE_S,
-) -> Outcome:
+) -> tuple[Observation, float] | Outcome:
+    """Send one observe (built through the sender only) and wait for its observation: (observation, ms),
+    or the fixed outcome for Reads off, a timeout or a lost session. Reach is the caller's to check."""
     app = AppRef(bundle_id=target.bundle_id, pid=None, name=target.name)
-    request = build_observe(
-        OBSERVE_AGENT, app, OBSERVE_LABELS, budget_ms=budget_ms, ts_ns=clock.monotonic_ns()
+    request = sender.build_observe(
+        OBSERVE_AGENT, app, labels, budget_ms=budget_ms, ts_ns=clock.monotonic_ns()
     )
     if isinstance(request, Refused):
         return Outcome(text.EXIT_USAGE, stderr=text.READS_OFF)
     start = clock.monotonic_ns()
     try:
-        await send(request)
+        await sender.send(request)
         observation = await _receive(inbox, target, lost, budget_ms / 1000 + grace_s)
     except TimeoutError:
         record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="timeout")
@@ -165,6 +167,27 @@ async def observe_once(
         return Outcome(text.EXIT_NO_OBSERVATION, stderr=text.DISCONNECTED, lost=True)
     observe_ms = _ms(clock, start)
     record_span(timing, "observe", observe_ms, app=target.bundle_id, outcome="ok")
+    return observation, observe_ms
+
+
+async def observe_once(
+    send: Send,
+    target: Target,
+    inbox: Inbox,
+    lost: asyncio.Event,
+    *,
+    clock: Clock,
+    timing: SpanRecorder | None,
+    tag: str,
+    transport_ms: float,
+    budget_ms: int = BUDGET_MS,
+    grace_s: float = REPLY_GRACE_S,
+) -> Outcome:
+    got = await fetch_observation(Sender(send), target, inbox, lost, labels=OBSERVE_LABELS, clock=clock,
+                                  timing=timing, budget_ms=budget_ms, grace_s=grace_s)  # fmt: skip
+    if isinstance(got, Outcome):
+        return got
+    observation, observe_ms = got
     body = observation.body
     if body.reach != "ok":
         return Outcome(text.EXIT_UNREACHABLE, stderr=text.reach_line(body.reach, target.name))

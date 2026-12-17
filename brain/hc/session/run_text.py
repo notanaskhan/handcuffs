@@ -1,0 +1,72 @@
+"""Fixed messages and exit codes of `hc run` (F030 Rev 2 item 9). Nothing here echoes the task, screen text or
+model text; names are the brain's own and escaped with `safe_text`. Codes 2-7 and 130 mean what they mean
+for `hc observe` (hc.session.observe_text).
+
+0 ok · 2 bad args or unknown app · 3 not trusted · 4 reach · 5 client failure · 6 no observation or session
+lost · 7 another brain running · 8 host unresolved or self-target · 9 routing config · 10 rules · 11 provider
+error or turn discarded · 12 claim conflict · 13 --live refused · 130 interrupted.
+"""
+
+from hc.core.printable import safe_text
+from hc.session import observe_text as observe
+
+EXIT_OK = observe.EXIT_OK
+EXIT_USAGE = observe.EXIT_USAGE
+EXIT_SELF = 8
+EXIT_ROUTING = 9
+EXIT_RULES = 10
+EXIT_TURN = 11
+EXIT_CLAIM = 12
+EXIT_LIVE = 13
+EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
+
+USAGE = 'usage: hc run "<task>" --app <name or bundle id>   (Rehearsal: nothing is posted)'
+LIVE_REFUSED = "hc: --live isn't available yet; hc run only rehearses (it plans and posts nothing)."
+TASK_EMPTY = "hc: the task is empty."
+TASK_TOO_LONG = "hc: the task is too long (at most {limit} characters)."
+HOST_UNKNOWN = (
+    "hc: run refused for safety: hc couldn't tell which app hosts this terminal (ssh, tmux or an unknown "
+    "host), so the agent can't keep itself from typing into it. Run hc from Terminal or your editor's own "
+    "terminal on this Mac."
+)
+SELF_TARGET = "hc: run refused for safety: that app is the one running hc (or hc's own client)."
+RULES_BROKEN = "hc: the safety rules couldn't be loaded, so nothing can run. Reinstall hc."
+CLAIM_CONFLICT = "hc: another agent is using that app right now."
+INTERNAL = "hc: the turn stopped on an internal error; nothing from it was planned. Nothing was posted."
+DISCARD_PROVIDER = "turn discarded: the planner failed mid-answer; nothing from it was planned."
+DISCARD_TRUNCATED = "turn discarded: the planner's answer was cut off (output limit); nothing was planned."
+DISCARD_STREAM = "turn discarded: the planner's stream was inconsistent; nothing from it was planned."
+OVER_BUDGET = "note: the screen is larger than the prompt budget; the planner sees part of it."
+
+
+def who(agent: str, app: str) -> str:
+    """`[agent · app]`: on every line `hc run` prints about an agent's work (spec B-18)."""
+    return f"[{safe_text(agent, 40)} · {safe_text(app, 40)}]"
+
+
+def header(agent: str, app: str) -> str:
+    return f"hc run · Rehearsal: nothing is posted · {who(agent, app)}"
+
+
+def task_too_long(limit: int) -> str:
+    return TASK_TOO_LONG.format(limit=limit)
+
+
+def disclosure(labels: str, hosts: tuple[str, ...]) -> str:
+    """S-14 / US-15: which models do which job and what a cloud host receives. Hosts and labels only."""
+    shown = ", ".join(safe_text(h, 255) for h in hosts)
+    return (f"models: {safe_text(labels, 300)}. Sent to {shown}: your task text and the app's element text "
+            "(labels and values; no screenshots).")  # fmt: skip
+
+
+def parse_error(tag: str, line_no: int, message: str, excerpt: str) -> str:
+    return f'{tag} parse error, line {line_no}: {safe_text(message, 120)}  "{safe_text(excerpt, 80)}"'
+
+
+def observed(tag: str, rows: int, shown: int) -> str:
+    return f"{tag} observed {rows} elements; the planner sees {shown}."
+
+
+def timing(tag: str, observe_ms: float, prompt_ms: float, model_ms: float) -> str:
+    return (f"{tag} timing: observe {observe_ms:.1f} ms · prompt {prompt_ms:.1f} ms · "
+            f"planner {model_ms:.1f} ms")  # fmt: skip
