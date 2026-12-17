@@ -13,8 +13,8 @@ import pytest
 from hc.core.action import Verb
 from hc.lang.parser import Command, parse_line
 from hc.observe.table import ElementTable, Row
+from hc.prompts.budget import PromptBudget
 from hc.prompts.planner import (
-    PLANNER_BUDGET_TOKENS,
     SYSTEM_PROMPT,
     build_planner_prompt,
     estimate_tokens,
@@ -138,20 +138,23 @@ def big_table() -> ElementTable:
 
 
 def test_budget_arithmetic_and_reporting() -> None:
+    # F098 replaced the F015 token budget (ceil(chars / 3) vs 8000 tokens) with a char budget (PromptBudget,
+    # 24,000 chars) and est_tokens = ceil(chars / 4); an over-budget table is now trimmed, not just reported.
     prompt = build_planner_prompt(task="Add bread", table=fixture_table(), tag=TAG)
     assert prompt.chars == len(prompt.system) + len(prompt.user)
-    assert prompt.est_tokens == math.ceil(prompt.chars / 3) == estimate_tokens(prompt.chars)
-    assert prompt.est_tokens <= PLANNER_BUDGET_TOKENS and not prompt.over_budget
+    assert prompt.est_tokens == math.ceil(prompt.chars / 4) == estimate_tokens(prompt.chars)
+    assert prompt.budget_chars == PromptBudget().max_chars and not prompt.over_budget
+    assert prompt.trimmed_rows == 0
     exact = build_planner_prompt(
-        task="Add bread", table=fixture_table(), tag=TAG, budget_tokens=prompt.est_tokens
+        task="Add bread", table=fixture_table(), tag=TAG, budget=PromptBudget(prompt.chars)
     )
-    assert not exact.over_budget
-    one_less = prompt.est_tokens - 1
-    assert build_planner_prompt(
-        task="Add bread", table=fixture_table(), tag=TAG, budget_tokens=one_less
-    ).over_budget
+    assert not exact.over_budget and exact.trimmed_rows == 0 and exact.user == prompt.user
+    one_less = build_planner_prompt(
+        task="Add bread", table=fixture_table(), tag=TAG, budget=PromptBudget(prompt.chars - 1)
+    )
+    assert one_less.trimmed_rows > 0 and not one_less.over_budget and one_less.chars < prompt.chars
     big = build_planner_prompt(task="Add bread", table=big_table(), tag=TAG)
-    assert big.over_budget and big.est_tokens > PLANNER_BUDGET_TOKENS
+    assert big.trimmed_rows > 0 and not big.over_budget and big.chars <= PromptBudget().max_chars
 
 
 def test_deterministic_and_fast() -> None:
@@ -191,8 +194,8 @@ def test_caps_on_raw_input() -> None:
         ({"specialty": 5}, TypeError),
         ({"notes": "one string"}, TypeError),
         ({"notes": [1]}, TypeError),
-        ({"budget_tokens": 0}, ValueError),
-        ({"budget_tokens": True}, ValueError),
+        ({"budget": 24_000}, TypeError),
+        ({"budget": None}, TypeError),
     ],
 )
 def test_bad_input(kw: dict[str, Any], error: type[Exception]) -> None:
