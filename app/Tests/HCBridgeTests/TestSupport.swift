@@ -125,9 +125,11 @@ final class Recorder: Sendable {
     var received: [HCMessage] { messages.withLock { $0 } }
     var lost: [PeerLostReason] { losses.withLock { $0 } }
 
+    /// `peerTimeout` defaults to an hour here: the F021 tests drive the fake clock past 1 s without brain
+    /// heartbeats. The F033 liveness tests pass the production 1 s explicitly.
     func options(
         token: SessionToken = Fixture.token, clock: any BridgeClock, expectedPID: pid_t = getpid(),
-        parentPID: pid_t? = nil
+        parentPID: pid_t? = nil, peerTimeout: Duration = .seconds(3600)
     ) -> BridgeOptions {
         var options = BridgeOptions(
             expectedPID: expectedPID, token: token, clock: clock, callbackQueue: queue,
@@ -136,6 +138,7 @@ final class Recorder: Sendable {
         // In tests the "brain" is this process, so the parent is whatever the test says it is.
         let parent = parentPID ?? expectedPID
         options.parentPID = { parent }
+        options.peerTimeout = peerTimeout
         return options
     }
 
@@ -277,10 +280,13 @@ struct Session {
     let recorder: Recorder
     let clock: FakeClock
 
-    static func connected(clock: FakeClock = FakeClock(), key: String = Fixture.key) async throws -> Session {
+    static func connected(
+        clock: FakeClock = FakeClock(), key: String = Fixture.key, peerTimeout: Duration = .seconds(3600)
+    ) async throws -> Session {
         let (fd, peer) = makeSocketPair()
         let recorder = Recorder()
-        let bridge = Bridge(connectedFD: fd, options: recorder.options(clock: clock))
+        let bridge = Bridge(
+            connectedFD: fd, options: recorder.options(clock: clock, peerTimeout: peerTimeout))
         async let started: Void = bridge.start()
         let hello = try #require(try await peer.readMessage())
         #expect(hello.type == .hello)

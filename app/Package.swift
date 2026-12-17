@@ -49,7 +49,7 @@ let package = Package(
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),

@@ -38,7 +38,11 @@ class Harness:
         self.clients: list[asyncio.StreamWriter] = []
         handler = kw.pop("handler", None) or self.record
         provider = kw.pop("provider", None) or self.new_key
-        self.server = BrainServer(run_dir, TOKEN, provider, handler=handler, clock=FakeClock(),
+        self.clock = kw.pop("clock", None) or FakeClock()
+        # F033: the F020 tests don't exchange heartbeats; the liveness tests pass the real 0.5 s / 1 s.
+        kw.setdefault("heartbeat_interval_s", 3600.0)
+        kw.setdefault("peer_timeout_s", 3600.0)
+        self.server = BrainServer(run_dir, TOKEN, provider, handler=handler, clock=self.clock,
                                   on_session=self.events.append, **kw)  # fmt: skip
 
     async def record(self, message: Message) -> None:
