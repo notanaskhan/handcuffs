@@ -4,7 +4,8 @@ The only answers that pass through are exactly `no_risk`, `ask` and `deny`. Ever
 a malformed answer (anything but a DecisionAnswer or a plain str that parses strictly), a decider that runs
 past `timeout_s`, and any exception. The decider runs as its own task: at the timeout (or on cancel) it is
 cancelled and given ABANDON_S to clean up (close its stream), then abandoned, so a decider that swallows
-cancellation can't hold the check. A timeout is `ask`, not
+cancellation can't hold the check. A caller cancel always propagates, also during that cleanup window; a
+decider whose task ends cancelled while nobody cancels the check is an error. A timeout is `ask`, not
 "heuristics only": stricter than plan.md 6, as the F046 test steps say (ADR 0007).
 
 The verdict only ever raises the gate's outcome: the risk stage combines it most-restrictive with its own
@@ -112,14 +113,28 @@ async def _bounded(decider: Decider, question: DecisionQuestion, limit_s: float)
     if not done:
         await _abandon(task)
         return _LATE
+    if task.cancelled() and not _being_cancelled():
+        raise DeciderCancelled("the decider ended cancelled on its own")  # an error: ask
     return task.result()
 
 
+class DeciderCancelled(RuntimeError):
+    """The decider's task ended cancelled while nobody was cancelling the check: treated as an error."""
+
+
+def _being_cancelled() -> bool:
+    current = asyncio.current_task()
+    return current is not None and current.cancelling() > 0
+
+
 async def _abandon(task: asyncio.Future[Any]) -> None:
+    """Cancel the decider and give it ABANDON_S to clean up. asyncio.wait never raises the task's own
+    errors; a cancel of this (caller's) task arriving meanwhile still propagates after the cleanup."""
     task.cancel()
-    with contextlib.suppress(BaseException):
+    try:
         await asyncio.wait({task}, timeout=ABANDON_S)
-    task.add_done_callback(_retrieve)  # if it finishes later, its outcome is consumed, never logged
+    finally:
+        task.add_done_callback(_retrieve)  # if it finishes later, its outcome is consumed, never logged
 
 
 def _retrieve(task: asyncio.Future[Any]) -> None:
