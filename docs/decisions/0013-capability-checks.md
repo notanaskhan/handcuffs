@@ -93,7 +93,7 @@ rev 2.
 - **Hand-offs:**
   - F074/F075 must call `Capabilities.ensure_vision(job)` before capturing a frame, and pass the verdict to
     `stream_turn`.
-  - The cache's owner checks sit behind `check_cache._open_owned`; switch it to `core/owned_file` once F108
-    merges.
+  - Done after F108 merged: the cache reads and writes through `core/owned_file` (owner, mode and
+    extended-ACL checks, atomic rename).
   - Merge order with F034: both edit `session/run_once.py` and `session/run_text.py`. Exit 15 is F034's
     `EXIT_STOPPED` and 16 is this feature's `EXIT_VISION`.

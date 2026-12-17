@@ -9,10 +9,9 @@ capability check, not a safety boundary: the gate still decides every action. A 
 for the exact provider, model and base-URL hash. A timestamp more than SKEW_S in the future is stale. Any
 wrong type, unknown value, extra field or duplicate entry means the whole cache is ignored. Reading never
 raises and never creates anything; a write prunes stale entries, keeps the newest MAX_ENTRIES and replaces
-the file atomically (0600 temp file in a 0700 dir, then rename), and reports failure as False.
-
-F108 hand-off: the owner/mode checks sit behind `_open_owned`; switch it to `core/owned_file` once F108
-(which moves fs_acl to core) has merged.
+the file atomically, and reports failure as False. File checks and the atomic write are `core.owned_file`
+(F108): owner, mode and extended-ACL checks through descriptors, O_NOFOLLOW, a 0600 temp file in a 0700
+folder, then renameat.
 """
 
 import contextlib
@@ -20,17 +19,16 @@ import json
 import math
 import os
 import re
-import secrets
-import stat
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from hc.core import owned_file
+from hc.core.owned_file import FileAccess, Wording
 from hc.providers.base import url_hash
 from hc.providers.latency import OUTCOMES, ProbeResult
 from hc.providers.routing_config import JobRoute
-from hc.telemetry import files
 from hc.telemetry.timing import PROVIDERS, check_model
 
 __all__ = ["DEFAULT_DIR", "LATENCY_TTL_S", "MAX_BYTES", "MAX_ENTRIES", "NAME", "SKEW_S", "VERDICT_TTL_S",
@@ -47,9 +45,16 @@ VERSION = 1
 _HASH = re.compile(r"[0-9a-f]{16}")
 _FIELDS = frozenset({"provider", "model", "url", "image", "checked_at", "ttft_ms", "total_ms", "outcome",
                      "probed_at"})  # fmt: skip
-_READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
-_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-_TEMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+_WORDING = Wording(file="model-check cache", folder="model-check cache folder",
+                   missing="no model-check cache",
+                   symlink="model-check cache is a link", folder_symlink="model-check cache folder is a link",
+                   unreadable="model-check cache unreadable", not_regular="model-check cache is not a file",
+                   too_large="model-check cache too large", unwritable="model-check cache not writable",
+                   unsynced="model-check cache not synced")  # fmt: skip
+
+
+class _CacheProblem(Exception):
+    """Raised by core.owned_file with a fixed message; always turned into "no cache" or False here."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +84,7 @@ class CheckCache:
                  uid: Callable[[], int] = os.getuid) -> None:  # fmt: skip
         self._dir = Path(directory)
         self._now = now
-        self._uid = uid
+        self._access = FileAccess(uid=uid)
 
     def __repr__(self) -> str:
         return "CheckCache()"
@@ -112,7 +117,7 @@ class CheckCache:
             return False
         try:
             self._write(data)
-        except OSError:
+        except _CacheProblem, OSError:
             return False
         return True
 
@@ -143,70 +148,22 @@ class CheckCache:
 
     def _load(self) -> bytes | None:
         try:
-            dir_fd = os.open(self._dir, _DIR_FLAGS)
-        except OSError:
+            folder = owned_file.open_folder(self._dir, self._access, _WORDING, _CacheProblem)
+        except _CacheProblem, OSError:
             return None
         try:
-            if not self._owned(os.fstat(dir_fd), stat.S_ISDIR):
-                return None
-            fd = _open_owned(dir_fd, NAME, self._owned)
-            if fd is None:
-                return None
-            try:
-                return _read_all(fd)
-            finally:
-                files.close_quietly(fd)
-        except OSError:
+            return owned_file.read_in(folder, NAME, self._access, _WORDING, _CacheProblem, MAX_BYTES)
+        except _CacheProblem, OSError:
             return None
         finally:
-            files.close_quietly(dir_fd)
-
-    def _owned(self, st: os.stat_result, kind: Callable[[int], bool]) -> bool:
-        return kind(st.st_mode) and st.st_uid == self._uid() and not stat.S_IMODE(st.st_mode) & 0o022
+            os.close(folder)
 
     def _write(self, data: bytes) -> None:
-        dir_fd = files.open_dir(self._dir, frozenset({"handcuffs"}))
-        temp = f".{NAME}.{secrets.token_hex(6)}.tmp"
+        folder = owned_file.ensure_folder(self._dir, self._access, _WORDING, _CacheProblem)
         try:
-            fd = os.open(temp, _TEMP_FLAGS, 0o600, dir_fd=dir_fd)
-            try:
-                os.write(fd, data)
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-            os.replace(temp, NAME, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.unlink(temp, dir_fd=dir_fd)
-            raise
+            owned_file.write_atomic(folder, NAME, data, self._access, _WORDING, _CacheProblem)
         finally:
-            files.close_quietly(dir_fd)
-
-
-def _open_owned(
-    dir_fd: int, name: str, owned: Callable[[os.stat_result, Callable[[int], bool]], bool]
-) -> int | None:
-    """`name` in dir_fd, opened without following a link, if it is a regular, single-link file we own that
-    nobody else can write, at most MAX_BYTES. (F108 hand-off: switch to core/owned_file once merged.)"""
-    try:
-        fd = os.open(name, _READ_FLAGS, dir_fd=dir_fd)
-    except OSError:
-        return None
-    st = os.fstat(fd)
-    if not owned(st, stat.S_ISREG) or st.st_nlink != 1 or st.st_size > MAX_BYTES:
-        files.close_quietly(fd)
-        return None
-    return fd
-
-
-def _read_all(fd: int) -> bytes | None:
-    data = bytearray()
-    while len(data) <= MAX_BYTES:
-        piece = os.read(fd, MAX_BYTES + 1 - len(data))
-        if not piece:
-            return bytes(data)
-        data += piece
-    return None
+            os.close(folder)
 
 
 def _number(value: object) -> float:
