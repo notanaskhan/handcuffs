@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
+from hc.providers.pool import ClientPool
 from hc.providers.routing import RoutingError
 from hc.session import planner_route
 from hc.session.planner_route import PlannerRoute, load_planner

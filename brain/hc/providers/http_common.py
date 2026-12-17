@@ -8,6 +8,12 @@ as fresh `ProviderError`s, so nothing chains back to frames that held a key.
 httpx 0.29.0 (pinned): https://www.python-httpx.org/api/ (AsyncClient, Timeout, follow_redirects,
 trust_env), https://www.python-httpx.org/exceptions/ (exception classes), release notes:
 https://github.com/encode/httpx/releases/tag/0.29.0
+
+Connection limits and the pool timeout (F090, ADR 0010; checked 2026-12-17 against httpx 0.29.0):
+`httpx.Limits(max_connections, max_keepalive_connections, keepalive_expiry)`
+(https://www.python-httpx.org/advanced/resource-limits/) and `httpx.Timeout(..., pool=)`, the longest wait
+for a free connection, raising `httpx.PoolTimeout` (https://www.python-httpx.org/advanced/timeouts/).
+HTTP/1.1 only (`http2=False`): `h2` isn't a pinned dependency.
 """
 
 import base64
@@ -21,10 +27,13 @@ import httpx
 from hc.providers.base import MAX_IMAGE_BYTES, MAX_IMAGES, ProviderError, check_timeout
 
 __all__ = [
+    "CLIENT_CLOSED",
+    "LIMITS",
     "MAX_ERROR_BODY",
     "MAX_EVENTS_PER_FEED",
     "MAX_IMAGES",
     "MAX_IMAGE_BYTES",
+    "POOL_TIMEOUT_S",
     "READ_SLICE",
     "auth_headers",
     "check_base_url",
@@ -38,6 +47,7 @@ __all__ = [
     "png_base64",
     "png_data_url",
     "read_key",
+    "request_timeout",
     "status_message",
     "transport_message",
 ]
@@ -56,6 +66,13 @@ MISSING_KEY = "API key missing (set {env})"  # no "key:" shape, so stream_turn's
 CONTENT_TYPE = "unexpected content type"
 CONTENT_ENCODING = "unexpected content encoding"
 _PLAIN_ENCODINGS = frozenset({"", "identity"})
+CLIENT_CLOSED = "provider connection closed"
+
+# Four connections at most; two kept alive for 30 s, which covers a push-to-talk utterance between the warm
+# (on PTT down) and the turn (on the final transcript). A fifth concurrent request waits POOL_TIMEOUT_S,
+# then fails like any timeout ("timed out").
+LIMITS = httpx.Limits(max_connections=4, max_keepalive_connections=2, keepalive_expiry=30.0)
+POOL_TIMEOUT_S = 2.0
 
 
 def check_base_url(base_url: str) -> tuple[httpx.URL, bool]:
@@ -123,10 +140,17 @@ def auth_headers(env: str, *, local: bool, send_key_locally: bool, header: str,
     return ({header: prefix + key} if key is not None else {}), problem
 
 
-def new_client(connect_s: float, read_s: float) -> httpx.AsyncClient:
-    """No redirects; no proxy variables or .netrc from the environment (trust_env=False)."""
-    return httpx.AsyncClient(timeout=httpx.Timeout(read_s, connect=connect_s), follow_redirects=False,
-                             trust_env=False)  # fmt: skip
+def request_timeout(connect_s: float, read_s: float) -> httpx.Timeout:
+    """One request's timeouts: the route's connect and read (write too), and the fixed pool wait."""
+    return httpx.Timeout(read_s, connect=connect_s, pool=POOL_TIMEOUT_S)
+
+
+def new_client(connect_s: float, read_s: float, *,
+               transport: httpx.AsyncHTTPTransport | None = None) -> httpx.AsyncClient:  # fmt: skip
+    """No redirects; no proxy variables or .netrc from the environment (trust_env=False); HTTP/1.1 with
+    explicit LIMITS. `transport` is only ever a pool-built uds transport with the same limits (F090)."""
+    return httpx.AsyncClient(timeout=request_timeout(connect_s, read_s), follow_redirects=False,
+                             trust_env=False, http2=False, limits=LIMITS, transport=transport)  # fmt: skip
 
 
 def check_encoding(response: httpx.Response) -> None:

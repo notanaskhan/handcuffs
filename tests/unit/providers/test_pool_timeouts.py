@@ -6,10 +6,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.providers import http_common as http
+from hc.providers.pool import ClientPool
 from hc.providers.routing import Router
 from hc.providers.routing_config import parse_routing
 from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter, AdapterEnv

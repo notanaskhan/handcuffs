@@ -25,7 +25,7 @@ from hc.telemetry import files
 
 SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
-     "verify", "bring_forward", "feedback", "stop", "decision", "prompt"}
+     "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm"}
 )  # fmt: skip
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
                        "whisper_cpp", "apple", "fake"})  # fmt: skip

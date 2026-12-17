@@ -7,13 +7,13 @@ from pathlib import Path
 
 import httpx
 import pytest
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.providers.anthropic import AnthropicProvider
 from hc.providers.base import ProviderError
 from hc.providers.gemini import GeminiProvider
 from hc.providers.openai_compat import OpenAICompatProvider
+from hc.providers.pool import ClientPool
 from hc.providers.routing import JobRoute, OnDeviceSTT, Router, load_router
 from unit.providers import compat_helpers as compat
 from unit.providers.routing_helpers import (

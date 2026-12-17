@@ -5,7 +5,9 @@ while the mode stays 0600. The routing file and its folder are refused when eith
 
 libSystem calls (man acl_get_fd_np, acl_get_entry, acl_free; macOS 27.2 SDK <sys/acl.h>, checked
 2026-12-17): `acl_get_fd_np(fd, ACL_TYPE_EXTENDED)` returns NULL with errno ENOENT when there is no ACL;
-`acl_get_entry(acl, ACL_FIRST_ENTRY, &entry)` returns 0 when the ACL has an entry; `acl_free` releases it.
+`acl_get_entry(acl, ACL_FIRST_ENTRY, &entry)` returns 0 when the ACL has an entry, and -1 with errno EINVAL
+when it has none; any other result or errno means it can't tell, so the caller refuses (None; F088
+security note, fixed in F090). `acl_free` releases the ACL.
 Stdlib `ctypes` (https://docs.python.org/3.14/library/ctypes.html) is allowed in this one module only
 (tests/guardrails/imports.py `CTYPES_ALLOWED`).
 """
@@ -48,6 +50,13 @@ def has_extended_acl(fd: int) -> bool | None:
         return False if ctypes.get_errno() in _NO_ACL else None
     try:
         entry = ctypes.c_void_p()
-        return bool(lib.acl_get_entry(acl, ACL_FIRST_ENTRY, ctypes.byref(entry)) == 0)
+        ctypes.set_errno(0)
+        result = lib.acl_get_entry(acl, ACL_FIRST_ENTRY, ctypes.byref(entry))
+        failure = ctypes.get_errno()  # read before acl_free, which may change errno
     finally:
         lib.acl_free(acl)
+    if result == 0:
+        return True
+    if result == -1 and failure == errno.EINVAL:
+        return False
+    return None

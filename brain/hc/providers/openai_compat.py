@@ -27,8 +27,8 @@ Security (spec S-11):
   and is never stored, logged or put in an error. A local base URL gets no key unless
   `send_key_locally=True`;
 - every request passes `follow_redirects=False`, so even an injected client can't forward the key
-  elsewhere. An adapter-made client also has `trust_env=False`; proxy and `.netrc` settings on an
-  injected client (F090 warm connections) are the caller's responsibility;
+  elsewhere. Every client has `trust_env=False`: an injected one must come from the connection pool
+  with safe settings (`pool.check_client`, F090), or the constructor raises ValueError;
 - `Accept-Encoding: identity` is sent, but a server may ignore it, and httpx inflates a compressed body
   inside `aiter_bytes()` before any of our limits apply. So any `Content-Encoding` other than identity
   is refused with a fixed error before a byte of the body (stream or error body) is read;
@@ -115,7 +115,8 @@ class OpenAICompatProvider:
         url, self._local = http.check_base_url(config.base_url)
         self._config = config
         self._core = HTTPStream(http.endpoint(url, "chat/completions"), clock=clock, client=client,
-                                new_client=self._new_client, total_s=config.total_s)  # fmt: skip
+                                new_client=self._new_client, total_s=config.total_s,
+                                timeout=http.request_timeout(config.connect_s, config.read_s))  # fmt: skip
         self.name = config.name
 
     def __repr__(self) -> str:

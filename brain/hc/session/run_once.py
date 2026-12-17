@@ -2,7 +2,9 @@
 Posts nothing.
 
 The CLI owns the listener, the client and the signals; this module owns the turn:
-1. claim the target before the first decide (a conflict is a fixed message, exit 12);
+1. claim the target before the first decide (a conflict is a fixed message, exit 12), then
+   `Session.on_input_started()`: the task arrives whole, so the planner's connection warms during the
+   observe (F090; a warm never fails or holds the turn);
 2. observe through the session's Sender with `CLI_RUN_PROFILE` (`may_observe` inside `build_observe`);
    reach not ok is a fixed line and exit 4, with no prompt built and no provider call;
 3. build the PlannerPrompt with the session's fence tag; the shown refs load the session's resolver.
@@ -94,6 +96,7 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     if refused is not None:
         return refused
     try:
+        session.on_input_started(io.timing)
         return await _turn(session, task, io, settings)
     except Exception:
         io.err(text.INTERNAL)  # never the exception's text: it could hold the prompt or screen text

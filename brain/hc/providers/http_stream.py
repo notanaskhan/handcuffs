@@ -8,7 +8,11 @@ lives here, once:
   message, raised outside every handler, so it has no `__cause__`/`__context__` and no traceback frame
   that held the key (spec S-11);
 - the client lifecycle: an adapter-made client (`new_client`, looked up by the adapter at call time) is
-  closed on every exit, including cancellation; an injected client is never closed here;
+  closed on every exit, including cancellation; an injected client must come from the pool (`pool.
+  check_client`, F090), is never closed here, and a closed one is the fixed CLIENT_CLOSED error;
+- a pooled client's in-flight warm-up is awaited briefly before the request (`pool.settle`), the route's
+  own timeouts go with every request (`timeout=`, so jobs sharing a client keep theirs), and cookies are
+  cleared after every response;
 - `follow_redirects=False` on every request, so even an injected client can't forward the key;
 - status (`HTTP <status>` plus the adapter's safe detail), `check_encoding` before any byte of a body is
   read, and the `text/event-stream` content type;
@@ -16,7 +20,11 @@ lives here, once:
   small events back), fed to `SSEParser` in READ_SLICE slices, at most MAX_EVENTS_PER_FEED events per feed
   (every event counts, including ones the reader ignores), and a total per-turn deadline checked after
   every network read, so keep-alives or ignored events can't hold a turn open;
-- the end: when the reader says `done`, nothing more is read; at EOF a stream cut inside an event (the
+- the end: when the reader says `done`, nothing more is parsed. What is left of the body (normally just the
+  chunked terminator) is stepped through, expecting no further body byte, within DRAIN_S and never
+  parsed, so the keep-alive connection goes back to the pool (F090). When bytes follow the end marker in
+  the same read (F085 rule 8), or a byte, an error or DRAIN_S comes first, nothing more is read and the
+  connection is closed instead. At EOF a stream cut inside an event (the
   parser's `ended_mid_event`) is "stream ended early", otherwise the reader's `end()` decides (an error
   for OpenAI and Anthropic, a truncated marker after `finishReason` for Gemini, F086). This is strict and
   fail-safe: even a final comment line (`: keep-alive`) without a line end counts as ending mid-event.
@@ -24,8 +32,11 @@ lives here, once:
 httpx 0.29.0: https://www.python-httpx.org/api/ and https://www.python-httpx.org/advanced/transports/
 """
 
+import asyncio
+import contextlib
+import copy
 import json
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import AsyncExitStack, aclosing
 from typing import Any, Protocol
 
@@ -33,6 +44,7 @@ import httpx
 
 from hc.core.clock import Clock
 from hc.providers import http_common as http
+from hc.providers import pool
 from hc.providers.base import Chunk, ProviderError, check_timeout
 from hc.providers.sse import SSEEvent, SSEParser
 
@@ -43,6 +55,8 @@ ENDED_EARLY = "stream ended early"
 TOO_MANY = "too many events in one read"
 DEADLINE = "turn took longer than the total deadline"
 MID_STREAM = "provider reported an error mid-stream"
+
+DRAIN_S = 0.25
 
 BASE_HEADERS = {"Content-Type": "application/json", "Accept": "text/event-stream",
                 "Accept-Encoding": "identity"}  # fmt: skip
@@ -66,10 +80,12 @@ class HTTPStream:
     def __init__(self, url: httpx.URL, *, clock: Clock, client: httpx.AsyncClient | None,
                  new_client: Callable[[], httpx.AsyncClient], total_s: float,
                  describe: Callable[[bytes], str | None] = http.code_suffix,
-                 end_events: frozenset[str] = frozenset()) -> None:  # fmt: skip
-        if client is not None and not isinstance(client, httpx.AsyncClient):
-            raise TypeError("client must be an httpx.AsyncClient")
+                 end_events: frozenset[str] = frozenset(),
+                 timeout: httpx.Timeout | None = None) -> None:  # fmt: skip
+        if client is not None:
+            pool.check_client(client)
         check_timeout(total_s, "total_s")
+        self._timeout = timeout if timeout is not None else http.request_timeout(5, 30)
         self._url = url
         self._clock = clock
         self._client = client
@@ -77,6 +93,12 @@ class HTTPStream:
         self._limit_ns = int(total_s * 1e9)
         self._describe = describe
         self._end_events = end_events
+
+    def at(self, url: httpx.URL) -> HTTPStream:
+        """The same core (client already checked, same limits) at another URL: Gemini's per-model path."""
+        core = copy.copy(self)
+        core._url = url
+        return core
 
     def __repr__(self) -> str:
         return "HTTPStream()"  # no URL (Gemini's holds the model), header or key (F087)
@@ -101,6 +123,10 @@ class HTTPStream:
             client = self._client
             if client is None:  # ours: closed on every exit; an injected client is never closed here
                 client = await stack.enter_async_context(self._new_client())
+            elif client.is_closed:
+                raise ProviderError(http.CLIENT_CLOSED)
+            else:
+                await pool.settle(client)
             chunks = await stack.enter_async_context(aclosing(self._send(client, headers, content, reader)))
             async for chunk in chunks:
                 yield chunk
@@ -108,22 +134,27 @@ class HTTPStream:
     async def _send(self, client: httpx.AsyncClient, headers: dict[str, str], content: bytes,
                     reader: EventReader) -> AsyncGenerator[Chunk]:  # fmt: skip
         start = self._clock.monotonic_ns()
-        async with client.stream("POST", self._url, headers={**BASE_HEADERS, **headers}, content=content,
-                                 follow_redirects=False) as response:  # fmt: skip
-            if response.status_code != 200:
-                raise ProviderError(await http.status_message(response, self._describe))
-            http.check_encoding(response)
-            if not http.content_type_ok(response):
-                raise ProviderError(http.CONTENT_TYPE)
-            async with aclosing(self._events(response, start, reader)) as chunks:
-                async for chunk in chunks:
-                    yield chunk
+        try:
+            async with client.stream("POST", self._url, headers={**BASE_HEADERS, **headers}, content=content,
+                                     follow_redirects=False, timeout=self._timeout) as response:  # fmt: skip
+                if response.status_code != 200:
+                    raise ProviderError(await http.status_message(response, self._describe))
+                http.check_encoding(response)
+                if not http.content_type_ok(response):
+                    raise ProviderError(http.CONTENT_TYPE)
+                async with aclosing(self._events(response, start, reader)) as chunks:
+                    async for chunk in chunks:
+                        yield chunk
+        finally:
+            client.cookies.clear()  # a shared client never carries one turn's cookies into the next
 
     async def _events(self, response: httpx.Response, start: int,
                       reader: EventReader) -> AsyncGenerator[Chunk]:  # fmt: skip
         parser = SSEParser(self._end_events)
-        async for piece in response.aiter_bytes():
+        pieces = response.aiter_bytes()  # one iterator: the drain continues it (a second would refuse)
+        async for piece in pieces:
             for i in range(0, len(piece), http.READ_SLICE):
+                rest = piece[i + http.READ_SLICE :]
                 events = parser.feed(piece[i : i + http.READ_SLICE])
                 if len(events) > http.MAX_EVENTS_PER_FEED:
                     raise ProviderError(TOO_MANY)
@@ -131,6 +162,8 @@ class HTTPStream:
                     for chunk in reader.read(event):
                         yield chunk
                     if reader.done:
+                        if not parser.trailing and not rest.strip(b"\r\n"):
+                            await _drain(pieces)  # clean end: step to the message end for keep-alive
                         return
             if self._clock.monotonic_ns() - start > self._limit_ns:
                 raise ProviderError(DEADLINE)
@@ -139,6 +172,17 @@ class HTTPStream:
             raise ProviderError(ENDED_EARLY)
         for chunk in reader.end():
             yield chunk
+
+
+async def _drain(pieces: AsyncIterator[bytes]) -> None:
+    """Step a cleanly ended stream to its HTTP message end so the connection can be reused. No body byte is
+    expected (the end marker was the last one): the first non-empty piece, any error, or DRAIN_S passing
+    stops here and the connection is then closed instead. Nothing read here is parsed or kept."""
+    with contextlib.suppress(Exception):
+        async with asyncio.timeout(DRAIN_S):
+            async for piece in pieces:
+                if piece:
+                    return
 
 
 def decode_object(data: str) -> dict[str, Any]:

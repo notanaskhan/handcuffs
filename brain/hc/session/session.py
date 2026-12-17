@@ -14,6 +14,11 @@ to exit 10, F018 eval). It holds:
   app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed).
   `decision` stays None in Phase 1 (F046 interface only).
 
+Warm connections (F090): `on_input_started()` (push-to-talk down, or the user starts typing; `hc run` calls
+it when its turn starts, since the task arrives whole) asks the run's `ClientPool` to warm the planner's
+connection, and the decisions' one when routed. It never waits and never fails the caller. `aclose()` at the
+session's end cancels in-flight warms and closes the pool's clients.
+
 `submit()` is the only caller of `Dispatcher.dispatch` and `submit_confirmed()` of `dispatch_confirmed`
 under hc/ (guardrail). Both refuse, before the gate, a ref the model wasn't shown or the table doesn't have
 (`deny.unknown_ref`, F098 hard prerequisite), run one action at a time per agent (an asyncio.Lock per
@@ -34,9 +39,11 @@ from hc.core.clock import Clock
 from hc.core.ids import AgentId, TurnId
 from hc.core.printable import safe_text
 from hc.core.refs import AppRef
+from hc.core.spans import SpanRecorder
 from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
+from hc.providers.pool import WARM_JOBS, ClientPool
 from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import RulesError
 from hc.safety.labels import Labels
@@ -78,8 +85,10 @@ class Session:
         tickets: TicketIssuer | None = None,
         clock: Clock | None = None,
         ui_language: str | None = None,
+        pool: ClientPool | None = None,
     ) -> None:
         self.agent = RUN_AGENT
+        self.pool = pool
         self.labels = CLI_RUN_PROFILE
         self.target = target
         self.gate = Gate(default_stages(), clock=clock)  # the one Gate of this session
@@ -126,6 +135,20 @@ class Session:
 
     def end_turn(self) -> None:
         self.resolver.clear()
+
+    # --- warm connections (F090) ---------------------------------------------------------------------------
+
+    def on_input_started(self, timing: SpanRecorder | None = None) -> None:
+        """Start warming each routed model job's connection; returns at once. Needs a running loop."""
+        if self.pool is None:
+            return
+        for job in sorted(WARM_JOBS, reverse=True):  # planner first, then decisions
+            self.pool.warm(job, agent=self.agent.id, app=self.target.bundle_id, timing=timing)
+
+    async def aclose(self) -> None:
+        """The session's end: in-flight warms are cancelled and awaited, then the clients closed."""
+        if self.pool is not None:
+            await self.pool.aclose()
 
     # --- confirm_must hold (F043) --------------------------------------------------------------------------
 
@@ -198,6 +221,7 @@ def build_session(
     tickets: TicketIssuer | None,
     clock: Clock | None = None,
     ui_language: str | None = None,
+    pool: ClientPool | None = None,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules don't load."""
@@ -205,6 +229,6 @@ def build_session(
         return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
-                       clock=clock, ui_language=ui_language)  # fmt: skip
+                       clock=clock, ui_language=ui_language, pool=pool)  # fmt: skip
     except RulesError, OSError, UnicodeError:
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

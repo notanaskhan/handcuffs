@@ -82,6 +82,7 @@ class SSEParser:
         self._data_bytes = 0
         self._event: str | None = None
         self._done = False
+        self._trailing = False
         self._closed = False
         self._error: str | None = None
 
@@ -90,10 +91,17 @@ class SSEParser:
         """True when bytes of an undispatched event (or a partial line) are pending: the stream was cut."""
         return not self._done and (bool(self._pending) or bool(self._data) or self._event is not None)
 
+    @property
+    def trailing(self) -> bool:
+        """True when bytes other than line ends were fed after the end marker (F090: such a stream is not
+        stepped any further, and its connection is closed rather than reused). They are never parsed."""
+        return self._trailing
+
     def feed(self, chunk: bytes) -> list[SSEEvent]:
         self._check_usable()
         out: list[SSEEvent] = []
         if self._done or not chunk:
+            self._trailing = self._trailing or (self._done and bool(chunk.strip(b"\r\n")))
             return out
         if _LF not in chunk and _CR not in chunk:  # fast path: the middle of a line
             self._cr = False
@@ -102,6 +110,7 @@ class SSEParser:
         for match in _SEGMENTS.finditer(chunk):
             self._segment(match.group(), out)
             if self._done:
+                self._trailing = bool(chunk[match.end() :].strip(b"\r\n"))
                 break
         return out
 

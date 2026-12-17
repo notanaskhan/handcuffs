@@ -8,9 +8,9 @@ from typing import Any
 
 import httpx
 import pytest
-from hc.providers.pool import ClientPool, check_client
 
 from hc.core.clock import FakeClock
+from hc.providers.pool import ClientPool, check_client
 from hc.providers.routing import JobRoute, Router
 from hc.providers.routing_config import parse_routing
 from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter
@@ -33,20 +33,28 @@ async def _hook(request: httpx.Request) -> None:
 BAD: dict[str, Callable[[], httpx.AsyncClient]] = {
     "trust_env": lambda: httpx.AsyncClient(transport=mock(), trust_env=True),
     "redirects": lambda: httpx.AsyncClient(transport=mock(), trust_env=False, follow_redirects=True),
-    "event_hooks": lambda: httpx.AsyncClient(transport=mock(), trust_env=False,
-                                             event_hooks={"request": [_hook]}),  # fmt: skip
+    "event_hooks": lambda: httpx.AsyncClient(
+        transport=mock(), trust_env=False, event_hooks={"request": [_hook]}
+    ),
     "auth": lambda: httpx.AsyncClient(transport=mock(), trust_env=False, auth=_auth),
     "basic_auth": lambda: httpx.AsyncClient(transport=mock(), trust_env=False, auth=("u", "p")),
-    "mounts": lambda: httpx.AsyncClient(transport=mock(), trust_env=False,
-                                        mounts={"all://": httpx.MockTransport(lambda r: httpx.Response(200))}),
-    "authorization_header": lambda: httpx.AsyncClient(transport=mock(), trust_env=False,
-                                                      headers={"Authorization": "Bearer x"}),  # fmt: skip
-    "api_key_header": lambda: httpx.AsyncClient(transport=mock(), trust_env=False, headers={"x-api-key": "x"}),
-    "goog_key_header": lambda: httpx.AsyncClient(transport=mock(), trust_env=False,
-                                                 headers={"X-Goog-Api-Key": "x"}),  # fmt: skip
+    "mounts": lambda: httpx.AsyncClient(
+        transport=mock(),
+        trust_env=False,
+        mounts={"all://": httpx.MockTransport(lambda r: httpx.Response(200))},
+    ),
+    "authorization_header": lambda: httpx.AsyncClient(
+        transport=mock(), trust_env=False, headers={"Authorization": "Bearer x"}
+    ),
+    "api_key_header": lambda: httpx.AsyncClient(
+        transport=mock(), trust_env=False, headers={"x-api-key": "x"}
+    ),
+    "goog_key_header": lambda: httpx.AsyncClient(
+        transport=mock(), trust_env=False, headers={"X-Goog-Api-Key": "x"}
+    ),
     "cookie_header": lambda: httpx.AsyncClient(transport=mock(), trust_env=False, headers={"Cookie": "a=b"}),
     "cookies": lambda: httpx.AsyncClient(transport=mock(), trust_env=False, cookies={"a": "b"}),
-}  # fmt: skip
+}
 
 
 def config() -> Any:

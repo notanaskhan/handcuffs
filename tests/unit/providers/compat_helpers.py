@@ -8,13 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.core.ids import AgentId, TurnId
 from hc.core.refs import AppRef
 from hc.providers.base import Chunk, ProviderRequest
 from hc.providers.openai_compat import OpenAICompatConfig, OpenAICompatProvider
+from hc.providers.pool import ClientPool
 from hc.providers.run import stream_turn
 from hc.telemetry.timing import TimingLog
 

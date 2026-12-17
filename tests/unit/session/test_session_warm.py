@@ -6,9 +6,9 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
+from hc.providers.pool import ClientPool
 from hc.session.session import Session, build_session
 from unit.providers.pool_helpers import LMSTUDIO, router, sse_reply, table, text_of
 from unit.providers.uds_server import Reply, Seen, UDSServer

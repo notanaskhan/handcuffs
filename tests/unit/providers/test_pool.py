@@ -10,11 +10,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.providers import http_common as http
 from hc.providers.base import ProviderError
+from hc.providers.pool import ClientPool
 from unit.providers.compat_helpers import DONE, delta, request
 from unit.providers.pool_helpers import (
     LMSTUDIO,
@@ -148,7 +148,7 @@ async def test_fifth_request_on_a_full_pool_fails_with_a_fixed_error_after_2_s(s
         start = time.monotonic()
         err = await failure_of(provider)
         waited = time.monotonic() - start
-        assert str(err) == http.POOL_BUSY and err.__cause__ is None and err.__context__ is None
+        assert str(err) == "timed out" and err.__cause__ is None and err.__context__ is None
         assert 1.9 <= waited < 4.0
         release.set()
         assert await asyncio.gather(*busy) == ["hi"] * 4
@@ -197,10 +197,8 @@ def test_session_end_leaves_no_resource_warning(short_tmp: Path) -> None:
     assert unraisable == []
 
 
-def test_pool_busy_and_closed_messages_are_fixed() -> None:
-    assert (
-        http.transport_message(httpx.PoolTimeout("pool timeout for http://x.example.test")) == http.POOL_BUSY
-    )
-    assert "x.example" not in http.POOL_BUSY and "x.example" not in http.CLIENT_CLOSED
-    with pytest.raises(ProviderError):
-        raise ProviderError(http.CLIENT_CLOSED)
+def test_pool_timeout_and_closed_messages_are_fixed() -> None:
+    err = httpx.PoolTimeout("pool timeout for http://x.example.test")
+    assert http.transport_message(err) == "timed out"
+    assert "x.example" not in http.CLIENT_CLOSED
+    assert str(ProviderError(http.CLIENT_CLOSED)) == http.CLIENT_CLOSED

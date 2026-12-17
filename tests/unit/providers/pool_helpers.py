@@ -6,11 +6,10 @@ from collections.abc import Iterator
 from contextlib import aclosing, contextmanager
 from typing import Any
 
-from hc.providers.pool import ClientPool
-
 from hc.core.clock import FakeClock
 from hc.core.ids import AgentId
 from hc.providers.base import ProviderError
+from hc.providers.pool import ClientPool
 from hc.providers.routing import Router
 from hc.providers.routing_config import parse_routing
 from unit.providers.compat_helpers import DONE, delta, request
