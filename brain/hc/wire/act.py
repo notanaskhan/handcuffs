@@ -1,4 +1,4 @@
-"""Action bodies: act, its result, and bring-forward (plan.md sections 3, 4.3, 5.1, 5.2)."""
+"""Action bodies: act, its result, bring-forward and bring-back (plan.md sections 3, 4.3, 5.1, 5.2)."""
 
 from typing import Annotated, Literal, Self, get_args
 
@@ -137,6 +137,7 @@ class BringForwardBody(Wire):
     expires_ns: Count
     app: AppTarget
     wait_ms: Annotated[int, Field(ge=1, le=2000)]
+    hold: bool  # F053 v1.5: keep the target in front until `bring_back` (ADR 0037); covered by the MAC
 
 
 class BringForwardDoneBody(Wire):
@@ -151,4 +152,30 @@ class BringForwardDoneBody(Wire):
     def _reason_only_when_refused(self) -> Self:
         if (self.status == "refused") != (self.reason is not None):
             raise ValueError("reason is required when refused and only then")
+        return self
+
+
+class BringBackBody(Wire):
+    """F053 v1.5 (ADR 0037): end the hold of this action's bring-forward; no ticket, no bundle id."""
+
+    action_id: ActionId
+
+
+BringBackReason = Literal["user_moved", "secure_input", "home_gone", "unknown_front"]
+
+
+class BringBackDoneBody(Wire):
+    """`reason` is set iff `left_alone`; `return_us` iff `restored`. Never a bundle id."""
+
+    action_id: ActionId
+    status: Literal["restored", "left_alone", "none"]
+    reason: BringBackReason | None
+    return_us: Count | None
+
+    @model_validator(mode="after")
+    def _rules(self) -> Self:
+        if (self.status == "left_alone") != (self.reason is not None):
+            raise ValueError("reason is required when left_alone and only then")
+        if (self.status == "restored") != (self.return_us is not None):
+            raise ValueError("return_us is required when restored and only then")
         return self

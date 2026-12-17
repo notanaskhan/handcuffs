@@ -1,4 +1,4 @@
-/// The 21 v1 message types (envelope `type` enum). Each has a schema `messages/<type>.schema.json` and a
+/// The 23 v1 message types (F053 v1.5 added `bring_back`, `bring_back_done`) (envelope `type` enum). Each has a schema `messages/<type>.schema.json` and a
 /// case in `HCBody`; tests check both directions.
 public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case hello
@@ -10,6 +10,8 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case actResult = "act_result"
     case bringForward = "bring_forward"
     case bringForwardDone = "bring_forward_done"
+    case bringBack = "bring_back"
+    case bringBackDone = "bring_back_done"
     case arm
     case disarm
     case armResult = "arm_result"
@@ -35,6 +37,8 @@ public enum HCBody: Sendable, Equatable {
     case actResult(ActResultBody)
     case bringForward(BringForwardBody)
     case bringForwardDone(BringForwardDoneBody)
+    case bringBack(BringBackBody)
+    case bringBackDone(BringBackDoneBody)
     case arm(ArmBody)
     case disarm(DisarmBody)
     case armResult(ArmResultBody)
@@ -59,6 +63,8 @@ public enum HCBody: Sendable, Equatable {
         case .actResult: .actResult
         case .bringForward: .bringForward
         case .bringForwardDone: .bringForwardDone
+        case .bringBack: .bringBack
+        case .bringBackDone: .bringBackDone
         case .arm: .arm
         case .disarm: .disarm
         case .armResult: .armResult
@@ -76,16 +82,16 @@ public enum HCBody: Sendable, Equatable {
 }
 
 extension HCMessageType {
-    /// Wire directions (plan.md section 3, F136): who may ever send each type. All 21 types; `heartbeat` is
+    /// Wire directions (plan.md section 3, F136): who may ever send each type. All 23 types; `heartbeat` is
     /// the only one in both. tests/contract/test_directions.py holds these equal to the brain's
     /// `hc/wire/directions.py` and to the plan table. Bridge's post-handshake filters drop `handshake`.
     public static let clientToBrain: Set<HCMessageType> = [
-        .hello, .observation, .actResult, .bringForwardDone, .armResult, .stop, .focusChanged, .userActivity,
-        .confirmReply, .transcript, .heartbeat,
+        .hello, .observation, .actResult, .bringForwardDone, .bringBackDone, .armResult, .stop, .focusChanged,
+        .userActivity, .confirmReply, .transcript, .heartbeat,
     ]
     public static let brainToClient: Set<HCMessageType> = [
-        .helloOk, .helloErr, .observe, .act, .bringForward, .arm, .disarm, .stopped, .overlay, .confirmShow,
-        .heartbeat,
+        .helloOk, .helloErr, .observe, .act, .bringForward, .bringBack, .arm, .disarm, .stopped, .overlay,
+        .confirmShow, .heartbeat,
     ]
     /// Sent only during the handshake; never after `hello_ok`.
     public static let handshake: Set<HCMessageType> = [.hello, .helloOk, .helloErr]

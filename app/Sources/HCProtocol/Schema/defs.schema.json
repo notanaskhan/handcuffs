@@ -83,6 +83,8 @@
         "act_result",
         "bring_forward",
         "bring_forward_done",
+        "bring_back",
+        "bring_back_done",
         "arm",
         "disarm",
         "arm_result",
@@ -1304,7 +1306,8 @@
         "arm_id",
         "expires_ns",
         "app",
-        "wait_ms"
+        "wait_ms",
+        "hold"
       ],
       "properties": {
         "action_id": {
@@ -1329,6 +1332,9 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 2000
+        },
+        "hold": {
+          "type": "boolean"
         }
       }
     },
@@ -1418,6 +1424,115 @@
           }
         }
       }
+    },
+    "bring_back": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/$defs/action_id"
+        }
+      }
+    },
+    "bring_back_done": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id",
+        "status",
+        "reason",
+        "return_us"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/$defs/action_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "restored",
+            "left_alone",
+            "none"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "user_moved",
+                "secure_input",
+                "home_gone",
+                "unknown_front"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "return_us": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "left_alone"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "restored"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "return_us": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "return_us": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "overlay": {
       "type": "object",

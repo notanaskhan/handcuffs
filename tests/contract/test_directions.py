@@ -1,8 +1,8 @@
 """F136: one set of message directions everywhere (docs/sprints/F136.md, Rev 2 item 1).
 
-Wire directions cover all 23 types (21 until F053's v1.5) and are what plan.md section 3 states; the post-handshake filters are the
-wire sets minus the hello trio. Brain, Swift and the plan table must agree; protocol/CHANGELOG.md records the
-lockstep v1.1 bump.
+Wire directions cover all 23 types (F053 v1.5) and are what plan.md section 3 states; the post-handshake
+filters are the wire sets minus the hello trio. Brain, Swift and the plan table must agree;
+protocol/CHANGELOG.md records the lockstep v1.1 bump.
 """
 
 import re
@@ -54,8 +54,8 @@ def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
     assert len(ALL) == 23
-    assert "bring_back" in directions.BRAIN_TO_CLIENT and "bring_back" not in directions.CLIENT_TO_BRAIN
-    assert "bring_back_done" in directions.CLIENT_TO_BRAIN and "bring_back_done" not in directions.BRAIN_TO_CLIENT
+    assert "bring_back" in directions.BRAIN_TO_CLIENT - directions.CLIENT_TO_BRAIN
+    assert "bring_back_done" in directions.CLIENT_TO_BRAIN - directions.BRAIN_TO_CLIENT
     assert "arm_result" in directions.CLIENT_TO_BRAIN
     assert {"arm", "disarm"} <= directions.BRAIN_TO_CLIENT
     assert not {"arm", "disarm"} & directions.CLIENT_TO_BRAIN

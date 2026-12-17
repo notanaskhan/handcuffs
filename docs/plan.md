@@ -111,6 +111,7 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 | B→C | `act` | `action_id`, `ticket` (gate HMAC), `live` flag, op, args, target `fingerprint`, `gen` |
 | C→B | `act_result` | `status`: verified / failed / unverifiable / refused, `reason`, `readback` (redacted), timings |
 | B→C | `bring_forward` / C→B `bring_forward_done` | ADR 0001 flow with measured times |
+| B→C | `bring_back` / C→B `bring_back_done` | F053 (ADR 0037): end a bring-forward hold; `restored` / `left_alone` + closed reason / `none`; no bundle ids |
 | B→C | `arm` / `disarm` | Live session on/off (client also tracks it); the client answers `arm` with `arm_result` |
 | C→B | `arm_result` | `reply_to` (the arm's id), `armed` / `refused` + reason enum; fail closed: no matching answer within 1 s = refused (F136, ADR 0023) |
 | C→B | `stop` | source: gesture / button / signal |

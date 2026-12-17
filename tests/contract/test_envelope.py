@@ -113,7 +113,7 @@ def test_schema_is_valid_2020_12() -> None:
 
 def test_type_enum_matches_plan_message_table() -> None:
     enum = set(load(SCHEMA_PATH)["properties"]["type"]["enum"])
-    assert len(plan_message_types()) == 21
+    assert len(plan_message_types()) == 23  # F053 v1.5: bring_back, bring_back_done
     assert enum == plan_message_types()
 
 

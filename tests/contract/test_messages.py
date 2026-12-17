@@ -36,9 +36,9 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "bring_forward--hold-string": (("type", "body/hold"), ("body", "hold")),
     "bring_back--extra-field": (("additionalProperties", "body"), ("body", "extra")),
     "bring_back--agt-session": (("not", "agent"), ()),
-    "bring_back_done--left-alone-no-reason": (("anyOf", "body/reason"), ("body",)),
+    "bring_back_done--left-alone-no-reason": (("type", "body/reason"), ("body",)),
     "bring_back_done--restored-with-reason": (("type", "body/reason"), ("body",)),
-    "bring_back_done--restored-no-return": (("anyOf", "body/return_us"), ("body",)),
+    "bring_back_done--restored-no-return": (("type", "body/return_us"), ("body",)),
     "bring_back_done--home-bundle": (("additionalProperties", "body"), ("body", "home_bundle_id")),
     "act--agt-session": (("not", "agent"), ()),
     "act--ticket-trailing-newline": (("pattern", "body/ticket"), ("body", "ticket")),
@@ -383,7 +383,7 @@ def test_observation_element_cap_is_400_in_schema_and_model() -> None:
 
 
 def test_bring_back_done_fixtures_cover_every_left_alone_reason() -> None:
-    """F053 (v1.5): every closed `left_alone` reason has a valid fixture; never free text, never a bundle id."""
+    """F053 (v1.5): one valid fixture per closed `left_alone` reason; never free text, never a bundle id."""
     reasons = defs()["bring_back_done"]["properties"]["reason"]["anyOf"][0]["enum"]
     assert set(reasons) == {"user_moved", "secure_input", "home_gone", "unknown_front"}
     seen = {load(p)["body"]["reason"] for p in valid() if type_of(p) == "bring_back_done"}
