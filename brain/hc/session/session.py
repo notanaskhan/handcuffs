@@ -11,7 +11,8 @@ to exit 10, F018 eval). It holds:
 - a pre-built `GateContext`: Rehearsal, `allowed_apps` = the target, `self_bundle_ids` = the client plus
   the host terminal/editor (F018, F043), the claims, the labels and the shown-view resolver.
   `ui_language` is the Mac's first preferred language, read by the CLI (the client doesn't report the
-  app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed).
+  app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed). A
+  known browser target (core/data/browsers.json) always gets None: web pages carry their own language.
   `decision` stays None in Phase 1 (F046 interface only).
 
 Warm connections (F090): `on_input_started()` (push-to-talk down, or the user starts typing; `hc run` calls
@@ -34,6 +35,7 @@ from typing import Any
 
 from hc.act.dispatcher import Dispatched, Dispatcher
 from hc.core.action import Action
+from hc.core.browsers import is_browser
 from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
 from hc.core.clock import Clock
 from hc.core.ids import AgentId, TurnId
@@ -97,6 +99,8 @@ class Session:
         self.ledger = DispatchLedger()
         self.resolver = ShownResolver()
         self.self_bundle_ids = frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})
+        if is_browser(target.bundle_id):
+            ui_language = None  # web pages carry their own language: treated as non-English
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
                                allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
                                claims=self.claims, labels=self.labels)  # fmt: skip
@@ -105,10 +109,6 @@ class Session:
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
         self._unheld.set()
-
-    @property
-    def dispatcher(self) -> Dispatcher:
-        return self._dispatcher
 
     # --- claims (F041) -------------------------------------------------------------------------------------
 
@@ -224,11 +224,11 @@ def build_session(
     pool: ClientPool | None = None,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
-    any claim), exit 10 when the rules don't load."""
+    any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
     if is_self(target.bundle_id, frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})):
         return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool)  # fmt: skip
-    except RulesError, OSError, UnicodeError:
+    except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

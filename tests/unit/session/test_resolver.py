@@ -5,7 +5,7 @@ import pytest
 from hc.core.action import Verb
 from hc.observe.table import ElementTable, Row
 from hc.safety.intent import TargetInfo
-from hc.session.resolver import ShownResolver, moves_focus
+from hc.session.resolver import ShownResolver
 from unit.session.run_support import action
 
 ROWS = (
@@ -67,14 +67,89 @@ def test_focus_moving_keys_make_focus_stale(combo: str) -> None:
 
 @pytest.mark.parametrize("verb", [Verb.TAP, Verb.PUT, Verb.PICK, Verb.LAUNCH])
 def test_actions_that_can_move_focus_make_it_stale(verb: Verb) -> None:
-    assert moves_focus(action(verb, "e1" if verb is not Verb.LAUNCH else None))
+    resolver = loaded()
+    resolver.after(action(verb, "e1" if verb is not Verb.LAUNCH else None))
+    assert resolver.focused() is None
 
 
-@pytest.mark.parametrize("combo", ["cmd+a", "a", "delete", "space", "return", "cmd+c"])
-def test_other_keys_keep_focus(combo: str) -> None:
+# Security review MEDIUM: every app-touching action makes focus stale, shortcuts and space/return included.
+@pytest.mark.parametrize("combo", ["space", "return", "cmd+l", "cmd+f", "cmd+n", "cmd+a", "cmd+c", "delete",
+                                   "shift+a", "ctrl+a", "alt+a", "fn+a", "f5", "a+b"])  # fmt: skip
+def test_every_other_key_makes_focus_stale(combo: str) -> None:
     resolver = loaded()
     resolver.after(action(Verb.KEYS, combo=combo))
+    assert resolver.focused() is None
+
+
+@pytest.mark.parametrize("verb", [Verb.SCROLL, Verb.LOOK, Verb.FIND, Verb.SAY, Verb.ASK])
+def test_scroll_look_find_and_exempt_verbs_keep_focus(verb: Verb) -> None:
+    resolver = loaded()
+    resolver.after(action(verb))
     assert resolver.focused() is not None
+
+
+def test_only_one_character_per_observation_is_judged_with_known_focus() -> None:
+    # Re-check LOW: multi-character text must use `put <ref>`, which names and re-checks its target.
+    resolver = loaded()
+    assert resolver.focused() is not None  # `keys h` is judged with the field focused
+    resolver.after(action(Verb.KEYS, combo="h"))
+    assert resolver.focused() is None  # `keys i` is judged with unknown focus
+    resolver.load(TABLE, frozenset({"e7"}))  # a new observation allows one again
+    assert resolver.focused() is not None
+
+
+def test_second_character_is_judged_with_unknown_focus() -> None:
+    resolver = loaded()
+    resolver.after(action(Verb.KEYS, combo="h"))
+    resolver.after(action(Verb.KEYS, combo="i"))
+    assert resolver.focused() is None and resolver.focus_stale
+
+
+def test_wait_makes_focus_stale() -> None:
+    # Re-check LOW: anything can happen in the app while the agent waits.
+    resolver = loaded()
+    assert resolver.focused() is not None
+    resolver.after(action(Verb.WAIT, ms=2))  # nothing before it: the wait alone makes focus stale
+    assert resolver.focused() is None
+
+
+BUTTON = Row(
+    "e5", "AXButton", "Open", flags=frozenset({"enabled", "focused"}), fingerprint="fp_00000000000000c5"
+)
+
+
+def one_row(row: Row) -> ShownResolver:
+    resolver = ShownResolver()
+    resolver.load(ElementTable(1, "Notes", None, True, "ok", "ax_rich", (row,)), frozenset({row.ref}))
+    return resolver
+
+
+def test_space_on_a_focused_button_makes_focus_stale() -> None:
+    resolver = one_row(BUTTON)
+    assert resolver.focused() is not None  # the first space is judged with the button focused
+    resolver.after(action(Verb.KEYS, combo="space"))
+    assert resolver.focused() is None  # the second space is judged with unknown focus
+
+
+def test_a_single_letter_shortcut_on_a_button_makes_focus_stale() -> None:
+    resolver = one_row(BUTTON)
+    resolver.after(action(Verb.KEYS, combo="o"))
+    assert resolver.focused() is None
+
+
+def test_a_character_into_a_secure_focused_field_makes_focus_stale() -> None:
+    secure = Row("e9", "AXSecureTextField", "Password", flags=frozenset({"enabled", "focused", "editable"}),
+                 secure=True, fingerprint="fp_00000000000000b2")  # fmt: skip
+    resolver = one_row(secure)
+    resolver.after(action(Verb.KEYS, combo="a"))
+    assert resolver.focused() is None
+
+
+def test_after_stale_a_character_stays_stale() -> None:
+    resolver = loaded()
+    resolver.after(action(Verb.KEYS, combo="cmd+l"))
+    resolver.after(action(Verb.KEYS, combo="a"))
+    assert resolver.focused() is None
 
 
 def test_a_new_turn_clears_the_stale_mark() -> None:

@@ -52,7 +52,8 @@ async def test_trimmed_send_or_delete_row_named_by_the_model_is_refused_before_t
 
 @pytest.mark.asyncio
 async def test_select_all_then_erase_asks_through_the_one_gate() -> None:
-    run = await turn(lines("keys cmd+a", "keys delete"))
+    # The erase is a put: after cmd+a the focus is stale, so a focus-typed erase is denied outright (below).
+    run = await turn(lines("keys cmd+a", 'put e7 "x" at end'))
     first, second = run.events
     assert first["would"] == "allow" or first["outcome"] == "rehearse"
     assert second["would"] == "confirm_must" and "risk.select_all_erase" in second["rule_ids"]
@@ -72,6 +73,59 @@ async def test_tab_then_a_typing_key_is_denied() -> None:
 async def test_tab_then_space_or_return_is_denied_with_sends_off(key: str) -> None:
     run = await turn(lines("keys tab", f"keys {key}"))
     assert [e["event"] for e in run.events] == ["planned", "denied"]
+
+
+@pytest.mark.asyncio
+async def test_select_all_then_delete_key_is_denied_with_stale_focus() -> None:
+    run = await turn(lines("keys cmd+a", "keys delete"))
+    assert [e["event"] for e in run.events] == ["planned", "denied"]
+    assert run.events[1]["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_focused_button_space_then_space_judges_the_second_with_unknown_focus() -> None:
+    rows = [element("e5", "AXButton", "Open", flags=("enabled", "focused"))]
+    run = await turn(lines("keys space", "keys space"), reply=observation(elements=rows))
+    second = run.events[1]
+    assert second["event"] == "denied" and second["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_shortcut_then_a_letter_is_judged_with_unknown_focus() -> None:
+    run = await turn(lines("keys cmd+l", "keys a"))
+    assert run.events[1]["event"] == "denied" and run.events[1]["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_password_field_after_a_shortcut_hits_the_secure_hard_deny() -> None:
+    # cmd+f may move focus into the password field; whatever it did, typing after it is never allowed.
+    rows = [FOCUSED, element("e19", "AXTextField", "Password", flags=("enabled", "editable"), secure=True)]
+    run = await turn(lines("keys cmd+f", "keys a", 'put e19 "hunter2" at end'),
+                     reply=observation(elements=rows))  # fmt: skip
+    _, typed, put = run.events
+    assert typed["event"] == put["event"] == "denied"
+    assert typed["rule_ids"][0] == put["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_only_the_first_letter_is_judged_with_known_focus() -> None:
+    run = await turn(lines("keys h", "keys i"))
+    assert [e["event"] for e in run.events] == ["planned", "denied"]
+    assert run.events[1]["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_wait_makes_the_next_keystroke_judged_with_unknown_focus() -> None:
+    # `look` keeps focus, so only the wait can make `keys b` judged with unknown focus.
+    run = await turn(lines("look", "wait 2", "keys b"))
+    assert [e["event"] for e in run.events][1:] == ["planned", "denied"]
+    assert run.events[2]["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_look_alone_keeps_focus_for_the_next_keystroke() -> None:
+    run = await turn(lines("look", "keys b"))
+    assert run.events[1]["event"] == "planned"
 
 
 @pytest.mark.asyncio

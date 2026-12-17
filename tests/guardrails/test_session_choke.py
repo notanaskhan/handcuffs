@@ -39,6 +39,13 @@ def check(tree: Path, rel: str, source: str) -> list[str]:
         ("session/session.py", "class Session:\n    async def run(self, a):\n        await a.dispatch(a)\n"),
         ("session/session.py", "class Session:\n    def reset(self, s):\n        self.gate = Gate(s)\n"),
         ("act/observe.py", "async def f(d, a, c):\n    return await d.dispatch(a, c)\n"),
+        # Non-call loads hand the method out (security review LOW).
+        ("session/run_once.py", "def f(d):\n    send = d.dispatch\n    return send\n"),
+        ("cli/run_cmd.py", "def f(s):\n    return s._dispatcher.dispatch_confirmed\n"),
+        ("session/session.py", "class Session:\n    def leak(self):\n        return self._d.dispatch\n"),
+        ("session/other.py", "def f(d, g):\n    d.dispatch = g\n"),
+        ("session/session.py", "class Session:\n    async def submit(self, a):\n"
+                               "        self.raw = self._dispatcher.dispatch\n"),
     ],
 )  # fmt: skip
 def test_other_paths_to_the_dispatcher_are_refused(tree: Path, rel: str, source: str) -> None:

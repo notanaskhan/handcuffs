@@ -88,9 +88,6 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     route = _route(cfg)
     if isinstance(route, Outcome):
         return emit(cfg, route)
-    _line(cfg.stdout, text.header(RUN_AGENT.name, found.name))
-    if route.disclosure:
-        _line(cfg.stdout, route.disclosure)
     inbox = observe_once.Inbox()
     link = Link(cfg, found.bundle_id, inbox.handle)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
@@ -102,6 +99,9 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         await route.aclose()
         return emit(cfg, session)
     ready: Session = session
+    _line(cfg.stdout, text.header(RUN_AGENT.name, found.name))  # only once nothing can refuse at start
+    if route.disclosure:
+        _line(cfg.stdout, route.disclosure)
     settings = RunSettings(provider=route.provider, model=route.model,
                            budget_tokens=cfg.settings.budget_tokens,
                            reply_grace_s=cfg.settings.reply_grace_s)  # fmt: skip

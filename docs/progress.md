@@ -297,3 +297,16 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F037 gate tickets:** safety mints `HMAC-SHA256(session key, canonical {v, type, agent, body-without-ticket})` only for decisions it recorded itself. They are one-shot and stamped with the session epoch, and confirmed decisions come only via the queue's recorded approval and runtime registry. The Swift `HCTicket` verifies them in constant time and never normalises text. Keys live only in safety and are dropped on disconnect. ADR 0009 and its addendum have the details.
 - **Merge:** `brain/hc/cli.py` became the package `hc/cli/` (`__init__.py`, `serve.py`) to stay under 400 lines. `hc observe` now uses the real ticket keys.
 - **Notes for F049:** one ticket per confirmed decision (bring_forward before act); refuse a repeated action_id. **For F030:** resolver `table_gen()`/`fingerprint(ref)`.
+
+## Proposals and notes (from F030 build)
+- **Proposal (F015 follow-up):** the fence currently removes whole lines mentioning "untrusted" (task lines, window titles, real warnings). Replace only the matching span instead.
+- **F087 optional item skipped:** advancing the HC_* exact-value search by `len(value)` was not done. The pathological overlap cost only arises from the user's own env values.
+
+## 2026-12-17 — F030 merged, live smoke run pending
+- **F030 `hc run` (Rehearsal):** one Session per run, with one Gate, claims and the `CLI_RUN_PROFILE` (Reads+Types on, Sends+Spends off).
+  - `Session.submit` is the single choke point. Unshown or unknown refs → `deny.unknown_ref` before the gate.
+  - Turn integrity: a truncated turn, ProviderError or dedupe abort discards the whole turn.
+  - Focus becomes unknown after any app-touching action except scroll, look and find, so at most one keystroke per observation is judged with known focus.
+  - Self-target and unknown-host refusal (exit 8); `--live` refused (exit 13); full exit-code table.
+  - The CLI is split into `hc/cli/{__init__,spawn,link,observe_cmd,run_cmd,host,serve}.py`.
+- Not `passes: true` until F029's live check and F030's smoke run happen with the user present. Steps are in the F030 notes.

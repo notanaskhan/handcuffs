@@ -5,7 +5,10 @@ shell, empty environment, short timeout) from our parent up to launchd. Every `.
 process's executable path (outer app and nested helpers alike, e.g. Cursor's "Cursor Helper (Plugin).app")
 is mapped to its `CFBundleIdentifier` with `plistlib` from `Contents/Info.plist`. The plist's id is used,
 whatever the app is called (Cursor can report as another bundle). No `.app` anywhere in the chain (ssh,
-tmux, a launchd job, an unknown host) gives None, and `hc run` refuses with exit 8. `ui_language()`
+tmux, a launchd job, an unknown host) gives None, and `hc run` refuses with exit 8.
+Known limit: `comm` is the process's own argv[0]-derived path, which a parent process can spoof; the
+kernel's path (`proc_pidpath`) needs ctypes, which the guardrails allow only in providers/fs_acl.py
+(noted on F036). `ui_language()`
 reads the Mac's first preferred language for the gate (AppleLanguages in the global preferences plist,
 ~/Library/Preferences/.GlobalPreferences.plist; checked on this Mac: a list like ["en-IN"]).
 
