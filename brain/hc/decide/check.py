@@ -1,60 +1,73 @@
-"""check_decision: ask a Decider about one action and fail closed (spec S-2, F046; ADR 0007).
+"""check_decision / ask_bounded: ask a Decider one bounded question and fail closed (spec S-2, F046, F092;
+ADR 0007, ADR 0018).
 
-The only answers that pass through are exactly `no_risk`, `ask` and `deny`. Everything else becomes `ask`:
-a malformed answer (anything but a DecisionAnswer or a plain str that parses strictly), a decider that runs
-past `timeout_s`, and any exception. The decider runs as its own task: at the timeout (or on cancel) it is
-cancelled and given ABANDON_S to clean up (close its stream), then abandoned, so a decider that swallows
-cancellation can't hold the check. A caller cancel always propagates, also during that cleanup window; a
-decider whose task ends cancelled while nobody cancels the check is an error. A timeout is `ask`, not
-"heuristics only": stricter than plan.md 6, as the F046 test steps say (ADR 0007).
+`ask_bounded` is the generic core for all four templates (decide.answers): the only answers that pass
+through are exactly the question's template answers (decide.answers.accept); everything else is a failure
+with no answer: a malformed answer, a decider that runs past `timeout_s`, and any exception. The timeout is a
+race with `sleep(timeout_s)` (injected: tests use a fake clock, so no real time passes). The decider runs as
+its own task: at the timeout (or on cancel) it is cancelled and given ABANDON_S to clean up (close its
+stream), then abandoned, so a decider that swallows cancellation can't hold the check. A caller cancel
+always propagates, also during that cleanup window; a decider whose task ends cancelled while nobody cancels
+the check is an error.
 
-The verdict only ever raises the gate's outcome: the risk stage combines it most-restrictive with its own
-heuristics, so `no_risk` lowers nothing. Each call records one `decision` span with ids, the time taken
-and the outcome (no_risk, ask, deny, timeout, malformed or error), never question or answer text. A span
-that fails to record never changes the verdict. CancelledError, KeyboardInterrupt and SystemExit (also
+`check_decision` is the risk question's wrapper (F046): a failure is `ask`, never "heuristics only" (ADR
+0007). It records one `decision` span with ids, the time taken and the outcome (no_risk, ask, deny, timeout,
+malformed or error), never question or answer text. A span that fails to record never changes the verdict.
+The verdict only ever raises the gate's outcome. CancelledError, KeyboardInterrupt and SystemExit (also
 inside an exception group) propagate untouched.
 """
 
 import asyncio
 import contextlib
 import math
+from collections.abc import Awaitable, Callable
+from enum import StrEnum
 from typing import Any, Protocol
 
 from hc.core.clock import Clock
+from hc.core.ids import ActionId, AgentId, TurnId
+from hc.core.refs import AppRef
 from hc.core.spans import SpanRecorder
+from hc.decide.answers import MAX_OUTPUT_CHARS, TEMPLATE_RISK, MalformedAnswer, accept, parse_for
 from hc.decide.question import DecisionQuestion
 from hc.decide.verdict import DecisionAnswer, Verdict
 
 DEFAULT_TIMEOUT_S = 0.4
 ABANDON_S = 0.05
-MAX_OUTPUT_CHARS = 32
 SPAN = "decision"
 _PROPAGATE = (asyncio.CancelledError, KeyboardInterrupt, SystemExit)
-_BY_VALUE = {a.value: a for a in DecisionAnswer}
+Sleep = Callable[[float], Awaitable[None]]
+__all__ = ["ABANDON_S", "DEFAULT_TIMEOUT_S", "MAX_OUTPUT_CHARS", "SPAN", "AnyQuestion", "Decider",
+           "DeciderCancelled", "MalformedAnswer", "Sleep", "ask_bounded", "check_decision", "check_timeout_s",
+           "parse_answer", "record_span"]  # fmt: skip
 
 
-class MalformedAnswer(ValueError):
-    """The answer was not exactly one of no_risk, ask, deny. The message never holds the answer text."""
+class AnyQuestion(Protocol):
+    """What every decision question has (DecisionQuestion, AddressedQuestion, StepQuestion, StaleQuestion)."""
+
+    @property
+    def template(self) -> str: ...
+
+    @property
+    def agent(self) -> AgentId: ...
+
+    @property
+    def turn(self) -> TurnId | None: ...
+
+    @property
+    def app(self) -> AppRef: ...
+
+    @property
+    def action_id(self) -> ActionId | None: ...
 
 
 class Decider(Protocol):
-    async def decide(self, question: DecisionQuestion) -> DecisionAnswer: ...
+    async def decide(self, question: Any) -> object: ...
 
 
 def parse_answer(text: str) -> DecisionAnswer:
-    """Strict: at most MAX_OUTPUT_CHARS characters, and the whole trimmed text is exactly one answer."""
-    if type(text) is not str or len(text) > MAX_OUTPUT_CHARS:
-        raise MalformedAnswer("answer is not a short plain string")
-    answer = _BY_VALUE.get(text.strip())
-    if answer is None:
-        raise MalformedAnswer("answer is not exactly no_risk, ask or deny")
-    return answer
-
-
-def _accept(raw: object) -> DecisionAnswer:
-    if type(raw) is DecisionAnswer:
-        return raw
-    return parse_answer(raw)  # type: ignore[arg-type]  # anything but a plain str is malformed there
+    """The risk question's strict parse (F046): exactly no_risk, ask or deny."""
+    return parse_for(TEMPLATE_RISK, text)  # type: ignore[return-value]  # the risk template's enum
 
 
 def check_timeout_s(value: object) -> float:
@@ -70,47 +83,62 @@ async def check_decision(
     clock: Clock,
     timing: SpanRecorder,
     timeout_s: float = DEFAULT_TIMEOUT_S,
+    sleep: Sleep = asyncio.sleep,
 ) -> Verdict:
     if type(question) is not DecisionQuestion:
         raise TypeError("check_decision needs a DecisionQuestion")
     limit_s = check_timeout_s(timeout_s)
     start = clock.monotonic_ns()
-    answer, outcome = DecisionAnswer.ASK, "error"
+    answer, outcome = await ask_bounded(decider, question, timeout_s=limit_s, sleep=sleep)
+    record_span(timing, clock, start, question, SPAN, outcome)
+    final = answer if type(answer) is DecisionAnswer else DecisionAnswer.ASK
+    return Verdict(action_id=question.action_id, answer=final)
+
+
+async def ask_bounded(
+    decider: Decider,
+    question: AnyQuestion,
+    *,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    sleep: Sleep = asyncio.sleep,
+) -> tuple[StrEnum | None, str]:
+    """(the answer, its outcome) or (None, timeout | malformed | error). Never raises but to propagate."""
+    limit_s = check_timeout_s(timeout_s)
     try:
-        raw = await _bounded(decider, question, limit_s)
+        raw = await _bounded(decider, question, limit_s, sleep)
         if raw is _LATE:
-            outcome = "timeout"
-        else:
-            answer = _accept(raw)
-            outcome = answer.value
+            return None, "timeout"
+        answer = accept(question.template, raw)
+        return answer, answer.value
     except _PROPAGATE:
         raise
     except BaseExceptionGroup as group:
         if group.subgroup(_PROPAGATE) is not None:
             raise
-        outcome = "error"
+        return None, "error"
     except MalformedAnswer:
-        outcome = "malformed"
+        return None, "malformed"
     except BaseException:  # fail closed; the message may hold anything, so it is never recorded
-        outcome = "error"
-    if outcome != answer.value:
-        answer = DecisionAnswer.ASK
-    _record(timing, clock, start, question, outcome)
-    return Verdict(action_id=question.action_id, answer=answer)
+        return None, "error"
 
 
 _LATE = object()
 
 
-async def _bounded(decider: Decider, question: DecisionQuestion, limit_s: float) -> object:
-    """The decider's answer, or _LATE once limit_s has passed. Never waits on the decider past that."""
+async def _bounded(decider: Decider, question: AnyQuestion, limit_s: float, sleep: Sleep) -> object:
+    """The decider's answer, or _LATE once `sleep(limit_s)` has finished. Never waits on the decider past
+    that; when both finish together the answer wins."""
     task = asyncio.ensure_future(decider.decide(question))
+    timer = asyncio.ensure_future(sleep(limit_s))
     try:
-        done, _ = await asyncio.wait({task}, timeout=limit_s)
+        await asyncio.wait({task, timer}, return_when=asyncio.FIRST_COMPLETED)
     except asyncio.CancelledError:
+        timer.cancel()
         await _abandon(task)
         raise
-    if not done:
+    timer.cancel()
+    timer.add_done_callback(_retrieve)
+    if not task.done():
         await _abandon(task)
         return _LATE
     if task.cancelled() and not _being_cancelled():
@@ -142,13 +170,16 @@ def _retrieve(task: asyncio.Future[Any]) -> None:
         task.exception()
 
 
-def _record(timing: SpanRecorder, clock: Clock, start: int, question: DecisionQuestion, outcome: str) -> None:
+def record_span(
+    timing: SpanRecorder, clock: Clock, start: int, question: AnyQuestion, span: str, outcome: str
+) -> None:
+    """One content-free span: ids, the app's bundle id, the time taken and the outcome. Never raises."""
     with contextlib.suppress(Exception):
         timing.span(
             agent=question.agent,
             turn=question.turn,
             action=question.action_id,
-            span=SPAN,
+            span=span,
             ms=(clock.monotonic_ns() - start) / 1e6,
             app=question.app.bundle_id,
             outcome=outcome,

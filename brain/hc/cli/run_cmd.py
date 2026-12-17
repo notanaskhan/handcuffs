@@ -26,6 +26,7 @@ from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.core.refs import AppRef
 from hc.session import observe_once, planner_route
 from hc.session import run_text as text
+from hc.session.decisions_wiring import DecisionRoute
 from hc.session.observe_once import Outcome, Target
 from hc.session.planner_route import PlannerRoute, load_planner
 from hc.session.router import Router
@@ -84,8 +85,12 @@ def parse_args(args: list[str]) -> RunArgs | None:
 
 def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
     if cfg.settings.provider is not None:  # tests only: injected through the session config
+        decisions = cfg.settings.decisions_provider
+        route = (
+            None if decisions is None else DecisionRoute(decisions, cfg.settings.decisions_model or "fake")
+        )
         return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model",
-                            custom_host=cfg.settings.custom_host)  # fmt: skip
+                            custom_host=cfg.settings.custom_host, decisions=route)  # fmt: skip
     return load_planner(cfg.clock, cache_dir=cfg.cache_dir)
 
 
@@ -114,7 +119,8 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),
-                            pool=route.pool, private=args.private, stop=switch)  # fmt: skip
+                            pool=route.pool, private=args.private, stop=switch, decisions=route.decisions,
+                            timing=link.timing)  # fmt: skip
     if isinstance(session, Outcome):
         link.close_unstarted()
         await route.aclose()

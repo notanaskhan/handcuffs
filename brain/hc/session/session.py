@@ -14,7 +14,9 @@ to exit 10, F018 eval). It holds:
   `ui_language` is the Mac's first preferred language, read by the CLI (the client doesn't report the
   app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed). A
   known browser target (core/data/browsers.json) always gets None: web pages carry their own language.
-  `decision` stays None in Phase 1 (F046 interface only).
+  `decision` stays None (the F046 seam); `checks` is the session's DecisionChecks (F092,
+  session/decisions_wiring.py): the routed decisions model, or heuristics only. The gate's `risk_model`
+  stage awaits it for every non-exempt action, on every path.
 
 Private mode (F042, `hc run --private`): `private_app` is the target's bundle id, set once in `__init__` and
 never cleared; the GateContext carries it (the `deny.private_mode` stage), `sender()` puts it in every
@@ -54,11 +56,12 @@ from hc.agents import CLI_PROFILE
 from hc.core.action import Action
 from hc.core.browsers import is_browser
 from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
-from hc.core.clock import Clock
+from hc.core.clock import Clock, SystemClock
 from hc.core.ids import AgentId, TurnId
 from hc.core.printable import safe_text
 from hc.core.refs import AgentRef, AppRef
 from hc.core.spans import SpanRecorder
+from hc.decide.checks import DecisionChecks
 from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
@@ -70,6 +73,7 @@ from hc.safety.stages import default_stages
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import run_text as text
+from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.profile_labels import labels_for
 from hc.session.resolver import ShownResolver
@@ -115,6 +119,8 @@ class Session:
         private: bool = False,
         agent: AgentRef = RUN_AGENT,
         stop: StopSwitch,
+        decisions: DecisionRoute | None = None,
+        timing: SpanRecorder | None = None,
     ) -> None:
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
@@ -137,12 +143,14 @@ class Session:
         )  # F116: running estimate per agent; a broken table never fails a run
         self.resolver = ShownResolver()
         self.self_bundle_ids = frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})
+        self.checks: DecisionChecks = build_checks(decisions, tag=self.tag, clock=clock or SystemClock(),
+                                                   timing=timing)  # fmt: skip
         if is_browser(target.bundle_id):
             ui_language = None  # web pages carry their own language: treated as non-English
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
                                allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
-                               private_app=self._private_app)  # fmt: skip
+                               private_app=self._private_app, checks=self.checks)  # fmt: skip
         self._emit = emit
         self._halted = False
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock,
@@ -330,6 +338,8 @@ def build_session(
     pool: ClientPool | None = None,
     private: bool = False,
     stop: StopSwitch,
+    decisions: DecisionRoute | None = None,
+    timing: SpanRecorder | None = None,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -338,6 +348,6 @@ def build_session(
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool, private=private,
-                       stop=stop)  # fmt: skip
+                       stop=stop, decisions=decisions, timing=timing)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

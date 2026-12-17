@@ -1,6 +1,6 @@
 # 0007 — A decision check that times out asks the user
 
-**Status:** accepted (F046, 2026-12-17)
+**Status:** accepted (F046, 2026-12-17); the "awaited before the gate / the risk stage never awaits" bullet is superseded by ADR 0018 (F092). Everything else here still holds.
 
 **Context.** Plan § 6 says the Phase 3 risk check calls a decision model with a 400 ms timeout and, on timeout, falls back to offline heuristics; only if both are unsure does it ask (`confirm_must`). The F046 test steps say a decider that sleeps past the timeout maps to "ask". These disagree. The heuristics can't read meaning the way a model can: an action the model would have called risky can pass them. If a timeout meant "heuristics only", a slow or overloaded model (or a hostile screen that makes the prompt slow) would quietly drop the model's judgement, which is the case the model is there for.
 

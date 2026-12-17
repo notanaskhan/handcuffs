@@ -64,11 +64,16 @@ def task_too_long(limit: int) -> str:
     return TASK_TOO_LONG.format(limit=limit)
 
 
-def disclosure(labels: str, hosts: tuple[str, ...]) -> str:
-    """S-14 / US-15: which models do which job and what a cloud host receives. Hosts and labels only."""
+def disclosure(labels: str, hosts: tuple[str, ...], decisions_host: str | None = None) -> str:
+    """S-14 / US-15: which models do which job and what a cloud host receives. Hosts and labels only.
+    `decisions_host` (F092, ADR 0018): the decisions job's host when it isn't local (or is a custom host)."""
     shown = ", ".join(safe_text(h, 255) for h in hosts)
-    return (f"models: {safe_text(labels, 300)}. Sent to {shown}: your task text and the app's element text "
+    line = (f"models: {safe_text(labels, 300)}. Sent to {shown}: your task text and the app's element text "
             "(labels and values; no screenshots).")  # fmt: skip
+    if decisions_host:
+        line += (f" Decision checks send {safe_text(decisions_host, 255)}, for each action: the app, the "
+                 "target's label and up to 120 characters of typed text (also in Rehearsal).")  # fmt: skip
+    return line
 
 
 def parse_error(tag: str, line_no: int, message: str, excerpt: str) -> str:

@@ -1,4 +1,5 @@
 """DecisionQuestion: a fixed template id plus data about one action (F046). Part of the decide interface.
+Built in production only by `decide.from_action.risk_question` (F092: one helper reads the Action).
 
 The question holds no instructions for the model. `summary`, `target` and the app name are untrusted text
 (from the planner and the screen): they are capped here, and `prompts/decision.py` fences them before
@@ -10,9 +11,11 @@ from dataclasses import dataclass
 from hc.core.action import IntentClass, Verb
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AppRef, require
+from hc.decide.answers import TEMPLATE_RISK
 
-TEMPLATE_RISK = "risk.v1"
-TEMPLATES = frozenset({TEMPLATE_RISK})
+TEMPLATES = frozenset(
+    {TEMPLATE_RISK}
+)  # DecisionQuestion is the risk question; the others have their own types
 SUMMARY_MAX = 300
 TARGET_MAX = 200
 
@@ -45,3 +48,7 @@ class DecisionQuestion:
             raise ValueError("DecisionQuestion.template must be a fixed template id")
         object.__setattr__(self, "summary", self.summary[:SUMMARY_MAX])
         object.__setattr__(self, "target", self.target[:TARGET_MAX])
+
+    @property
+    def bound_to(self) -> str:
+        return str(self.action_id)

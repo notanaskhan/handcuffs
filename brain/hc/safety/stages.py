@@ -1,6 +1,7 @@
 """Gate stages that exist so far. Order and owners: hard-deny (F018), fence text (F047), permission labels
 (F040), scope / allowed apps (F041), private mode (F042), always-confirm (F038, this file), risk
-(F045/F046), name floor (F039). default_stages() grows with them.
+(F045/F046), risk_model (F092: the decisions-model part of the risk check), name floor (F039).
+default_stages() grows with them.
 """
 
 import re
@@ -75,14 +76,16 @@ def default_stages() -> list[Any]:
     from hc.safety.private_mode import PrivateModeStage
     from hc.safety.risk import RiskStage
     from hc.safety.risk import default_rules as risk_rules
+    from hc.safety.risk_model import RiskModelStage
     from hc.safety.scope import ScopeStage
 
     # Risk (F045/F046) sits right after always-confirm and right before the floor; the floor stays last.
     # Fence text (F047 Rev 4) sits right after hard-deny, then permission labels (F040). The risk stage keeps
     # per-turn memory, so build one Gate from this list per session and reuse it (F030).
     # Private mode (F042) sits with labels, scope and claims (spec S-2) and only ever denies.
+    # risk_model (F092) is stage 4's model call, right after the heuristics; skipped once anything denied.
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(), PrivateModeStage(),
-            AlwaysConfirmStage(), RiskStage(risk_rules()), NameFloorStage()]  # fmt: skip
+            AlwaysConfirmStage(), RiskStage(risk_rules()), RiskModelStage(), NameFloorStage()]  # fmt: skip
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]
