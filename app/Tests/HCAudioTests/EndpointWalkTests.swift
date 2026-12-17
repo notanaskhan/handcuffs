@@ -39,11 +39,13 @@ extension HCAudioTests {
             }
             await Task.yield()
             #expect(controller.invariantHolds)
-            Self.checkFinals(rig, "seed \(start)")
+            Self.checkFinals(rig, "seed \(start)", settled: false)
             for session in rig.speech.sessions {
                 #expect(session.finalizeCalls.allSatisfy { $0.throughUs <= $0.fedUs })
             }
         }
+        await settle()
+        Self.checkFinals(rig, "seed \(start) settled")
         // The latch ends the walk: whatever the fakes still do, nothing more is sent.
         rig.latch.set()
         controller.tick()

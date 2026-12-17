@@ -52,6 +52,8 @@ public enum ListenStatus: Sendable, Equatable {
     case timedOut
     /// The 30 s cap was reached; the utterance ends as if push-to-talk were released.
     case maxDuration
+    /// A trailing pause while push-to-talk is held committed the utterance, as if it were released (F094).
+    case endpointed
     case speechFailed(code: Int)
     case audioFailed(code: Int)
     case refused(ListenRefusal)
@@ -79,7 +81,7 @@ public struct ListenSpan: Sendable, Equatable {
     public var startUs: Int64?
     /// begin → first partial sent.
     public var firstPartialUs: Int64?
-    /// end → final sent.
+    /// end (release, endpoint or cap) → final sent.
     public var tailUs: Int64?
     /// Audio fed to the recognizer.
     public var audioUs: Int64
@@ -88,12 +90,30 @@ public struct ListenSpan: Sendable, Equatable {
     public var sendFailures: Int
     public var resultsIgnored: Int
     public var outcome: ListenOutcome
+    /// Audio time (µs from the first sample) at the end of the last chunk counted as speech (F094).
+    public var speechEndUs: Int64?
+    /// `stt_tail`: the last speech chunk's arrival → final sent, on the injected clock. nil without a final
+    /// or when that chunk's level was unknown. Understates by up to one chunk plus input latency.
+    public var sttTailUs: Int64?
+    /// Audio counted as speech.
+    public var speechUs: Int64
+    public var earlyFinalizations: Int
+    public var earlyFinalizeFailures: Int
+    /// A trailing pause committed the utterance (not the release or the cap).
+    public var endpointed: Bool
 
     public init(
         utteranceId: String, startUs: Int64?, firstPartialUs: Int64?, tailUs: Int64?, audioUs: Int64,
         partialsSent: Int, partialsDropped: Int, sendFailures: Int, resultsIgnored: Int,
-        outcome: ListenOutcome
+        outcome: ListenOutcome, speechEndUs: Int64? = nil, sttTailUs: Int64? = nil, speechUs: Int64 = 0,
+        earlyFinalizations: Int = 0, earlyFinalizeFailures: Int = 0, endpointed: Bool = false
     ) {
+        self.speechEndUs = speechEndUs
+        self.sttTailUs = sttTailUs
+        self.speechUs = speechUs
+        self.earlyFinalizations = earlyFinalizations
+        self.earlyFinalizeFailures = earlyFinalizeFailures
+        self.endpointed = endpointed
         self.utteranceId = utteranceId
         self.startUs = startUs
         self.firstPartialUs = firstPartialUs
@@ -114,15 +134,18 @@ public struct ListenConfig: Sendable {
     public var finalizeTimeout: Duration
     public var maxAudio: Duration
     public var backstop: Duration
+    /// Trailing-pause thresholds (F094); validated when the controller is built.
+    public var endpointing: EndpointConfig
 
     public static let standard = ListenConfig(
         locale: .current, partialInterval: .milliseconds(100), finalizeTimeout: .milliseconds(1500),
-        maxAudio: .seconds(30), backstop: .seconds(32))
+        maxAudio: .seconds(30), backstop: .seconds(32), endpointing: .standard)
 
     public init(
         locale: Locale, partialInterval: Duration, finalizeTimeout: Duration, maxAudio: Duration,
-        backstop: Duration
+        backstop: Duration, endpointing: EndpointConfig = .standard
     ) {
+        self.endpointing = endpointing
         self.locale = locale
         self.partialInterval = partialInterval
         self.finalizeTimeout = finalizeTimeout

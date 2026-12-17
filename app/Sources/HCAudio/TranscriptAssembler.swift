@@ -65,6 +65,9 @@ public struct TranscriptAssembler: Sendable {
         (finalized + volatile).sorted { $0.startUs < $1.startUs }.map(\.text).joined()
     }
 
+    /// Any words heard yet (empty texts are never stored, so this is cheaper than `text`).
+    public var hasText: Bool { !finalized.isEmpty || !volatile.isEmpty }
+
     public var confidencePct: Int? {
         Confidence.pct((finalized + volatile).flatMap(\.confidences))
     }

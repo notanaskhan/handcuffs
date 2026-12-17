@@ -30,6 +30,8 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     enum Step {
         case none, stop, overflow, early
         case maxDuration(any SpeechSession)
+        case finalize(any SpeechSession, Int64)
+        case endpoint(any SpeechSession)
         case partial(HCMessage)
         case final(HCMessage)
     }
@@ -67,10 +69,18 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         var partialsSent = 0
         var partialsDropped = 0
         var sendFailures = 0
+        /// F094: the trailing-pause detector and what it saw.
+        var pause: PauseDetector
+        var speechEndUs: Int64?
+        var speechEndAt: C.Instant?
+        var earlyFinalizations = 0
+        var earlyFinalizeFailures = 0
+        var endpointed = false
 
-        init(generation: Int, began: C.Instant) {
+        init(generation: Int, began: C.Instant, endpointing: EndpointConfig) {
             self.generation = generation
             self.began = began
+            pause = PauseDetector(config: endpointing)
         }
     }
 
@@ -107,6 +117,8 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         self.audio = audio
         self.speech = speech
         self.clock = clock
+        var config = config
+        config.endpointing = config.endpointing.validated()
         self.config = config
         self.privacy = privacy
         self.ids = ids
@@ -141,7 +153,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             guard phase == .idle else { return nil }
             generation += 1
             phase = .starting
-            current = Utterance(generation: generation, began: clock.now)
+            current = Utterance(generation: generation, began: clock.now, endpointing: config.endpointing)
             return current
         }
         guard let utterance else { return refuse(.busy) }

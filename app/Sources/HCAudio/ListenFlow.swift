@@ -160,14 +160,19 @@ extension ListenController {
         }
     }
 
-    func span(_ utterance: Utterance, _ outcome: ListenOutcome, tailUs: Int64? = nil) -> ListenSpan {
+    func span(
+        _ utterance: Utterance, _ outcome: ListenOutcome, tailUs: Int64? = nil, sttTailUs: Int64? = nil
+    ) -> ListenSpan {
         lock.withLock {
             ListenSpan(
                 utteranceId: utterance.id, startUs: utterance.startUs,
                 firstPartialUs: utterance.firstPartialUs,
                 tailUs: tailUs, audioUs: utterance.fedUs, partialsSent: utterance.partialsSent,
                 partialsDropped: utterance.partialsDropped, sendFailures: utterance.sendFailures,
-                resultsIgnored: utterance.assembler.ignored, outcome: outcome)
+                resultsIgnored: utterance.assembler.ignored, outcome: outcome,
+                speechEndUs: utterance.speechEndUs, sttTailUs: sttTailUs, speechUs: utterance.pause.speechUs,
+                earlyFinalizations: utterance.earlyFinalizations,
+                earlyFinalizeFailures: utterance.earlyFinalizeFailures, endpointed: utterance.endpointed)
         }
     }
 
@@ -180,17 +185,21 @@ extension ListenController {
             else { return .none }
             if isStopped() { return .stop }
             session.feed(chunk)
-            utterance.fedUs += Int64(chunk.frameCount) * 1_000_000 / Int64(chunk.sampleRate)
-            guard utterance.fedUs >= Self.micros(config.maxAudio), let action = beginFinishingLocked() else {
-                return .none
+            let durationUs = Int64(chunk.frameCount) * 1_000_000 / Int64(chunk.sampleRate)
+            utterance.fedUs += durationUs
+            if utterance.fedUs >= Self.micros(config.maxAudio), let action = beginFinishingLocked() {
+                return .maxDuration(action.session)
             }
-            return .maxDuration(action.session)
+            return pauseStepLocked(utterance, session, chunk, durationUs: durationUs)
         }
         // Called on the tap thread: stopping the engine happens on the audio queue instead.
         switch next {
         case .stop: audioQueue.async { [weak self] in self?.terminate(.stopped, gen: gen) }
         case .maxDuration(let session):
             audioQueue.async { [weak self] in self?.finishStarted(session, gen, status: .maxDuration) }
+        case .endpoint(let session):
+            audioQueue.async { [weak self] in self?.finishStarted(session, gen, status: .endpointed) }
+        case .finalize(let session, let throughUs): earlyFinalize(session, throughUs: throughUs, gen)
         default: break
         }
     }
@@ -308,11 +317,15 @@ extension ListenController {
             return
         }
         let sent = send(message)
-        let tailUs: Int64? = lock.withLock {
+        let (tailUs, sttTailUs): (Int64?, Int64?) = lock.withLock {
             if !sent { claimed.sendFailures += 1 }
-            return claimed.ended.map { Self.micros($0.duration(to: clock.now)) }
+            let now = clock.now
+            return (
+                claimed.ended.map { Self.micros($0.duration(to: now)) },
+                sttTailLocked(claimed, now: now)
+            )
         }
         onStatus(.finished)
-        onSpan(span(claimed, .finalSent, tailUs: tailUs))
+        onSpan(span(claimed, .finalSent, tailUs: tailUs, sttTailUs: sttTailUs))
     }
 }

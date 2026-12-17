@@ -80,6 +80,9 @@ public protocol SpeechSession: Sendable {
     var results: AsyncThrowingStream<SpeechResult, any Error> { get }
     /// Non-blocking hand-off of one chunk.
     func feed(_ chunk: AudioChunk)
+    /// Finalize what was heard up to `throughUs` (µs from the utterance start) without ending the session
+    /// (F094's early finalize, during a pause). Its results arrive through `results`; it sends nothing.
+    func finalize(throughUs: Int64) async throws(SpeechBackendError)
     /// End of input: finalize everything, then the results stream ends.
     func finish() async throws(SpeechBackendError)
     /// Drop everything; the results stream ends with nothing more.

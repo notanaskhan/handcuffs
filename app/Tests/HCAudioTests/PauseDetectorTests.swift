@@ -13,7 +13,8 @@ extension HCAudioTests {
         var detector = PauseDetector(config: config)
         var decisions: [Decision] = []
         for level in levels {
-            decisions.append(detector.observe(level: level, durationUs: chunkMs * 1000, hasText: hasText).decision)
+            decisions.append(
+                detector.observe(level: level, durationUs: chunkMs * 1000, hasText: hasText).decision)
         }
         return (detector, decisions)
     }
@@ -97,15 +98,21 @@ extension HCAudioTests {
         let (_, short) = Self.run([-20] + Self.repeated(-70, 12), chunkMs: 50)
         #expect(short.allSatisfy { $0 == .none })
         let (_, enough) = Self.run(Self.repeated(-20, 2) + Self.repeated(-70, 10), chunkMs: 50)
-        #expect(enough.suffix(10) == [.none, .none, .none, .none, .none, .finalize, .none, .none, .none, .endpoint])
+        #expect(
+            enough.suffix(10) == [
+                .none, .none, .none, .none, .none, .finalize, .none, .none, .none, .endpoint,
+            ])
     }
 
     @Test func resumedSpeechResetsThePause() {
-        let levels = Self.repeated(-20, 2) + Self.repeated(-70, 4) + Self.repeated(-20, 2) + Self.repeated(-70, 5)
+        let levels =
+            Self.repeated(-20, 2) + Self.repeated(-70, 4) + Self.repeated(-20, 2) + Self.repeated(-70, 5)
         let (_, decisions) = Self.run(levels)
-        #expect(decisions == [
-            .none, .none, .none, .none, .finalize, .none, .none, .none, .none, .none, .finalize, .none, .endpoint,
-        ])
+        #expect(
+            decisions == [
+                .none, .none, .none, .none, .finalize, .none, .none, .none, .none, .none, .finalize, .none,
+                .endpoint,
+            ])
     }
 
     @Test func unknownLevelsCountAsSpeech() {

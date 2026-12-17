@@ -42,12 +42,18 @@ public struct AudioChunk: Sendable {
     public var frameCount: Int
     public var sampleRate: Int
     public var payload: any AudioPayload
+    /// The chunk's RMS level in whole dBFS (`AudioLevel`), nil if unknown (F094). Transient: it is never
+    /// stored, sent or logged.
+    public var level: Int?
 
-    public init(startFrame: Int64, frameCount: Int, sampleRate: Int, payload: any AudioPayload) {
+    public init(
+        startFrame: Int64, frameCount: Int, sampleRate: Int, payload: any AudioPayload, level: Int? = nil
+    ) {
         self.startFrame = startFrame
         self.frameCount = frameCount
         self.sampleRate = sampleRate
         self.payload = payload
+        self.level = level
     }
 }
 
