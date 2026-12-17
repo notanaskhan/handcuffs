@@ -53,5 +53,10 @@ let package = Package(
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),
+        // F074 window capture. No dependencies; RealCaptureBackend is compiled, never run in tests.
+        .target(name: "HCCapture"),
+        .target(name: "HCCaptureTestSupport", dependencies: ["HCCapture"]),
+        .executableTarget(name: "hc-capture-check", dependencies: ["HCCapture"]),
+        .testTarget(name: "HCCaptureTests", dependencies: ["HCCapture", "HCCaptureTestSupport", "hc-capture-check"]),
     ]
 )
