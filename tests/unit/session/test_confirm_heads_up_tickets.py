@@ -25,11 +25,13 @@ from hc.session.confirm import (
 from hc.session.confirm_render import HEADER, HEADS_UP_HEADER
 from unit.safety.rule_ids import MUST_RULE_IDS
 from unit.safety.ticket_support import AGENT, NOTES, TURN, Fixed, act, claims_for, live_ctx, reference_verify
+from unit.safety.ticket_support import decided as shown_action
 from unit.session.support import HANG, FakeAsyncClock, ScriptedPrompter, settle
 
 
 def request_for(d: GateDecision, tier: Tier | None = None) -> ConfirmRequest:
-    return ConfirmRequest(agent=AGENT, app=NOTES, target_label="Archive", text="", action_id=d.action_id,
+    return ConfirmRequest(agent=AGENT, app=NOTES, target_label="Archive", action=shown_action(d),
+                          action_id=d.action_id,
                           decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN,
                           tier=tier_for(d) if tier is None else tier)  # fmt: skip
 

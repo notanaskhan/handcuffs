@@ -6,6 +6,10 @@ approvals are bound to that exact action_id + decision_id, so F037 issues a tick
 safety accepts a HeadsUpApproved only for a heads-up decision. What the planner hears back is a fixed string
 per outcome, never screen text.
 
+The trusted card fields (F138) are derived here, never passed in: `action_line` and `why` (confirm_fields)
+from the decided `action` and the rule ids, and `text` (what would be typed, picked or launched) from the
+action too. Only `target_label` is caller-supplied (a screen label, untrusted, shown escaped).
+
 A request's tier is MUST unless it says HEADS_UP, and HEADS_UP is refused unless every rule id is on the
 heads-up allowlist (hc.safety.tiers): a must decision can never be shown as a heads-up.
 """
@@ -14,13 +18,15 @@ import asyncio
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import Final, Protocol
 
+from hc.core.action import Action
 from hc.core.ids import ActionId, TurnId
 from hc.core.refs import AgentRef, AppRef, require
 from hc.safety.tiers import Proceed, Tier, heads_up_rules
+from hc.session.confirm_fields import ActionLine, Why, action_line, free_text, why_for
 
 TIMEOUT_S: Final = 30.0  # spec S-5 / plan Q6. A constant on purpose: no config or model output changes it.
 COUNTDOWN_S: Final = 3.0  # heads-up countdown (plan 5.4, Q6); starts when the card is on screen
@@ -104,19 +110,29 @@ class ConfirmRequest:
     agent: AgentRef
     app: AppRef
     target_label: str  # untrusted (screen text)
-    text: str  # untrusted; shown verbatim, escaped
+    action: Action  # the decided action itself (F138): the source of the trusted line and the text
     action_id: ActionId
     decision_id: str
     rule_ids: tuple[str, ...]
     turn_id: TurnId  # a decline drops this agent's other requests from the same turn
     tier: Tier = Tier.MUST  # HEADS_UP only for allowlisted rule ids (F044)
+    text: str = field(init=False)  # untrusted; the action's free text, shown verbatim, escaped
+    action_line: ActionLine = field(init=False)  # trusted (F138)
+    why: tuple[Why, ...] = field(init=False)  # trusted (F044/F138)
 
     def __post_init__(self) -> None:
         require(self.agent, AgentRef, "ConfirmRequest.agent")
         require(self.app, AppRef, "ConfirmRequest.app")
         require(self.target_label, str, "ConfirmRequest.target_label")
-        require(self.text, str, "ConfirmRequest.text")
         require(self.action_id, ActionId, "ConfirmRequest.action_id")
+        if type(self.action) is not Action:
+            raise TypeError("ConfirmRequest.action must be an Action")
+        if self.action.id != self.action_id:
+            raise ValueError("ConfirmRequest.action is not the action this request is about")
+        if self.action.agent.id != self.agent.id:
+            raise ValueError("ConfirmRequest.action is from another agent")
+        if self.action.app.bundle_id != self.app.bundle_id:
+            raise ValueError("ConfirmRequest.action is for another app")
         require(self.turn_id, TurnId, "ConfirmRequest.turn_id")
         require(self.decision_id, str, "ConfirmRequest.decision_id")
         if not _DECISION_ID.fullmatch(self.decision_id):
@@ -128,6 +144,9 @@ class ConfirmRequest:
             raise TypeError("ConfirmRequest.tier must be a Tier")
         if self.tier is Tier.HEADS_UP and not heads_up_rules(self.rule_ids):
             raise ValueError("only heads-up rules may be shown as a heads-up")
+        object.__setattr__(self, "text", free_text(self.action))
+        object.__setattr__(self, "action_line", action_line(self.action))
+        object.__setattr__(self, "why", why_for(self.rule_ids))
 
 
 @dataclass(frozen=True, slots=True)

@@ -124,7 +124,7 @@ class Rig:
         d = result.decision
         if d is None or d.mode is not Mode.LIVE or d.outcome not in CONFIRMS:
             return
-        request = ConfirmRequest(agent=action.agent, app=d.app, target_label="", text="",
+        request = ConfirmRequest(agent=action.agent, app=d.app, target_label="", action=action,
                                  action_id=d.action_id, decision_id=d.decision_id, rule_ids=d.rule_ids,
                                  turn_id=action.turn, tier=tier_for(d))  # type: ignore[arg-type]  # fmt: skip
         self.session.hold()

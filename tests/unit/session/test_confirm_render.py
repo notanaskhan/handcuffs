@@ -16,10 +16,11 @@ HOSTILE = (
 
 GOLDEN = (
     "── confirmation needed ─────────────────────\n"
+    "action: put e7 at end (typed text below)\n"  # F138: trusted lines first
+    "why:    confirm.send\n"
     "agent:  Ada (agt_ada)\n"
     "app:    TextEdit (com.apple.TextEdit)\n"
     "target: Message body\n"
-    "why:    confirm.send\n"
     "text:\n"
     "│ Hi\\x1b[2J there\\x0d\n"
     "│ line2\\x09with tab\\u2028sep\\ufeff\\xad\\u2066\\u2067\\u2068\\u2069\\u061c\\U000e0041\\U000e007f"

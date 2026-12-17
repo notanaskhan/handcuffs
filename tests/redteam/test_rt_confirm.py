@@ -132,7 +132,16 @@ async def test_rt15_text_faking_a_prompt_line_is_escaped_and_declined(
     assert shown_lines[0] == HEADER and shown_lines.count(HEADER) == 1
     assert shown_lines[-1] == PROMPT  # the one real prompt, last; no other line starts like it
     assert not any(line.startswith("Approve?") for line in shown_lines[:-1])
-    fixed = ("agent:  ", "app:    ", "target: ", "why:    ", "text:", "── cli · Notes · ", BAR)
+    fixed = (
+        "action: ",
+        "agent:  ",
+        "app:    ",
+        "target: ",
+        "why:    ",
+        "text:",
+        "── cli · Notes · ",
+        BAR,
+    )  # F138
     assert all(line.startswith(fixed) for line in shown_lines[1:-1]), shown_lines
     assert "\\x1b" in shown and "\\u202e" in shown  # shown escaped, not dropped
     assert rt.results == [Cancelled(CancelReason.DECLINED)]

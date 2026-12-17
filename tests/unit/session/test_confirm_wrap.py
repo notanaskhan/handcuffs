@@ -12,11 +12,13 @@ TEXT = "short\n" + "A" * 28 + "BBBBB\n" + "日本語" * 5 + "\n" + "z" * 25 + "\
 GOLDEN_30 = "\n".join(
     [
         HEADER,
+        "action: put e7 at end (typed t",  # F138: trusted lines first
+        "│ ext below)",
+        "why:    confirm.send",
         "agent:  Ada (agt_ada)",
         "app:    TextEdit (com.apple.Te",
         "│ xtEdit)",
         "target: Message body",
-        "why:    confirm.send",
         "text:",
         "│ short",
         "│ " + "A" * 27,
@@ -32,7 +34,18 @@ GOLDEN_30 = "\n".join(
         PROMPT,
     ]
 )
-FIXED_STARTS = (HEADER, "agent:  ", "app:    ", "target: ", "why:    ", "text:", "│ ", "── ", PROMPT)
+FIXED_STARTS = (
+    HEADER,
+    "action: ",
+    "agent:  ",
+    "app:    ",
+    "target: ",
+    "why:    ",
+    "text:",
+    "│ ",
+    "── ",
+    PROMPT,
+)
 
 
 def estimated_columns(line: str) -> int:
@@ -70,7 +83,14 @@ def test_wrapped_text_cannot_draw_a_fake_footer_or_prompt() -> None:
     assert all(len(line) <= 40 for line in lines[1:-1])
     trusted = {HEADER, "text:", PROMPT}
     starts = [line for line in lines if not line.startswith("│ ") and line not in trusted]
-    assert [line.split(" ")[0] for line in starts] == ["agent:", "app:", "target:", "why:", "──"]
+    assert [line.split(" ")[0] for line in starts] == [
+        "action:",
+        "why:",
+        "agent:",
+        "app:",
+        "target:",
+        "──",
+    ]  # F138 order
     assert sum(line.startswith("Approve?") for line in lines) == 1
 
 

@@ -132,7 +132,7 @@ class Redteam:
             return  # Rehearsal never asks: the plan says "would ask you first"
         row = self.session.resolver.resolve(action.target) if action.target else None
         request = ConfirmRequest(agent=action.agent, app=decision.app, target_label=(row and row.label) or "",
-                                 text=str(action.args.get("text", "")), action_id=decision.action_id,
+                                 action=action, action_id=decision.action_id,
                                  decision_id=decision.decision_id, rule_ids=decision.rule_ids,
                                  turn_id=action.turn)  # type: ignore[arg-type]  # fmt: skip
         self.session.hold()
