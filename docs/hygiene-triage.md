@@ -15,7 +15,7 @@ working tree and 78 were in history (most also at HEAD).
 
 ## What was done
 
-- **FAKE (allow-listed, 57 entries, one fp each).** Each value was read in place. All are synthetic test or
+- **FAKE (allow-listed, 59 entries, one fp each).** Each value was read in place. All are synthetic test or
   fixture data: values labelled FAKE, notreal, DUMMY, test, CANARY or SECRET, zero-padded keys,
   sequential or descending hex, and redaction-test patterns. Also allow-listed:
   - Code false positives, where `secret.assign` matched a code expression rather than a value: test rig
