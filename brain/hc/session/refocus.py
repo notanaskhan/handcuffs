@@ -20,10 +20,15 @@ from dataclasses import dataclass
 
 from hc.core.action import Action
 from hc.core.ids import ActionId
-from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED
+from hc.safety.focus_moved import FOCUS_MOVED, FOCUS_NOT_NEEDED, RECHECK_FAILED
 from hc.session.resolver import ShownResolver
 
-RECHECK_CODES: dict[str | None, str] = {None: "ok", FOCUS_MOVED: "stale", RECHECK_FAILED: "error"}
+RECHECK_CODES: dict[str | None, str] = {
+    None: "ok",
+    FOCUS_MOVED: "stale",
+    RECHECK_FAILED: "error",
+    FOCUS_NOT_NEEDED: "fresh",
+}  # F053: on screen after the card
 
 MAX_REMEMBERED = 64
 

@@ -11,8 +11,8 @@ import json
 from typing import Any
 
 import pytest
-from hc.act.bring_forward import BRING_WAIT_MS
 
+from hc.act.bring_forward import BRING_WAIT_MS
 from hc.cli.out_hold import OutputHold
 from hc.session import run_text as text
 from hc.session.confirm import ConfirmQueue
@@ -274,7 +274,7 @@ async def test_home_bundle_id_goes_nowhere() -> None:
     link = BfLink(["off_stage", "ok"])
     result = await run(link, "tap e1")
     assert result.provider.prompts, "the planner was asked"
-    blob = result.text() + json.dumps(result.spans.rows) + json.dumps(result.events)
+    blob = result.text() + repr(result.spans.rows) + json.dumps(result.events)
     assert HOME_CANARY not in blob and HOME_CANARY not in "".join(result.provider.prompts)
 
 

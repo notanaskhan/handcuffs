@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hc.agents import CLI_PROFILE
 from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.live_phrase import PhraseReader, tty_reader
@@ -78,6 +79,7 @@ class RunArgs:
     live: bool = False
     private: bool = False
     no_release_replay: bool = False  # F033 kill switch for the startup release replay (ADR 0011)
+    ask_before_bring_forward: bool = False  # F053: stricter only; the agent's toggle can only be turned on
 
 
 def parse_args(args: list[str]) -> RunArgs | None:
@@ -86,6 +88,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
     live = False
     private = False
     no_replay = False
+    ask_first = False
     rest = list(args)
     while rest:
         arg = rest.pop(0)
@@ -95,6 +98,8 @@ def parse_args(args: list[str]) -> RunArgs | None:
             private = True
         elif arg == "--no-release-replay" and not no_replay:
             no_replay = True
+        elif arg == "--ask-before-bring-forward" and not ask_first:
+            ask_first = True
         elif arg == "--app" and rest and app is None:
             app = rest.pop(0)
         elif arg.startswith("--app=") and app is None:
@@ -105,7 +110,12 @@ def parse_args(args: list[str]) -> RunArgs | None:
             task = arg
     if task is None or not app:
         return None
-    return RunArgs(task, app, live, private, no_replay)
+    return RunArgs(task, app, live, private, no_replay, ask_first)
+
+
+def ask_first(args: RunArgs) -> bool:
+    """F053: the run agent's toggle (CLI_PROFILE, Q11: off) OR the stricter-only flag."""
+    return CLI_PROFILE.ask_before_bring_forward or args.ask_before_bring_forward is True
 
 
 def _ask_phrase(cfg: RunConfig, out: OutputHold, agent: str, app: str) -> Outcome | bool:
@@ -149,11 +159,12 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     # F049: the one act sender; its outbox is the server's (only dispatcher acts are written, once).
     acts = ActSender(stopped=switch.is_stopped, clock=cfg.clock, outbox=link.outbox, arm_id=live.arm_id,
                      emit=lambda s: out.line(cfg.stdout, s), timing=link.timing)  # fmt: skip
-    router.acts = acts.results
+    router.acts, router.brings = acts.results, acts.bring_results  # F053: bring answers, apart from acts
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: out.line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=args.private, stop=switch, decisions=route.decisions,
-                            timing=link.timing, live=live, acts=acts)  # fmt: skip
+                            timing=link.timing, live=live, acts=acts,
+                            ask_before_bring_forward=ask_first(args))  # fmt: skip
     if isinstance(session, Outcome):
         link.close_unstarted()
         await route.aclose()
@@ -179,6 +190,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)  # replies to `stop` go out through the session's send
         acts.bind(send)
+        acts.show_overlay("overlay" in link.authed.result().capabilities)  # F053: the notice, if rendered
         run = LiveRun(exchange, live, switch, send)
         run.install()  # first: a stop from here on ends a pending arm wait and disarms
         confirm: LiveConfirm | None = None

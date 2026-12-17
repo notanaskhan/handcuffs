@@ -64,7 +64,11 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
     entries = {where for where, name in calls if name in {"dispatch", "dispatch_confirmed"}}
     assert entries == {f"{SESSION}:Session.submit", f"{SESSION}:Session.submit_confirmed"}
     callers = {where for where, name in calls if name in {"submit", "submit_confirmed"}}
-    registered = {f"{RUN_ONCE}:_turn", "brain/hc/session/live_confirm.py:LiveConfirm.resolve"}  # F183
+    registered = {
+        f"{RUN_ONCE}:_turn",
+        "brain/hc/session/live_confirm.py:LiveConfirm.resolve",  # F183
+        "brain/hc/session/bring_forward.py:step",
+    }  # F053
     assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
 
@@ -101,8 +105,8 @@ def test_production_session_is_never_armed() -> None:
 
 def test_future_placeholders_hold_on_the_real_tree() -> None:
     assert future_violations(ROOT, features()) == []
-    assert {p.name for p in FUTURE} == {"instant", "undo", "bring_forward", "harness", "mcp", "replay",
-                                        "multi_agent"}  # fmt: skip
+    assert {p.name for p in FUTURE} == {"instant", "undo", "harness", "mcp", "replay",
+                                        "multi_agent"}  # fmt: skip  # F053: bring_forward is a PATH now
 
 
 @pytest.mark.parametrize("path", FUTURE, ids=lambda p: p.name)
@@ -140,7 +144,7 @@ async def test_every_act_of_each_path_has_a_gate_decision_and_ticket(
     allowed = {d.decision_id for _, d in log.decisions if allowed_live(d)}
     planner_acts = {done.ticket.decision_id for entry, _, done in produced if entry == SUBMIT and done.ticket}
     assert planner_acts == allowed  # every Live allow produced exactly one act, nothing else did
-    if name != "planner":
+    if name not in ("planner", "bring_forward"):
         ((entry, _, _),) = produced
         assert entry == CONFIRMED
         (grant,) = log.grants

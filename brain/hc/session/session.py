@@ -52,6 +52,7 @@ from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
+from hc.session.session_focus import FocusState
 from hc.session.step_check import StepCheck
 from hc.session.stop import StopSwitch
 from hc.telemetry.cost import CostMeter
@@ -98,8 +99,10 @@ class Session:
         timing: SpanRecorder | None = None,
         live: Callable[[], bool] = _never,
         acts: ActSender | None = None,
+        ask_before_bring_forward: bool = False,
     ) -> None:
-        """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`)."""
+        """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`).
+        `ask_before_bring_forward` (F053): the agent's toggle; `self.focus` keeps the run's bring-forwards."""
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
         if type(stop) is not StopSwitch:
@@ -132,7 +135,9 @@ class Session:
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
                                allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
-                               private_app=self._private_app, checks=self.checks)  # fmt: skip
+                               private_app=self._private_app, checks=self.checks,
+                               ask_before_bring_forward=ask_before_bring_forward)  # fmt: skip
+        self.focus = FocusState(ask_first=ask_before_bring_forward)  # F053 (session_focus.py)
         self._emit = emit
         self._live, self._acts = live, acts
         self._halted = False
@@ -330,6 +335,10 @@ class Session:
         return await session_steps.before_step(self, action, judged, armed=self._dispatcher.armed_now,
                                                clock=self._clock)  # fmt: skip
 
+    @property
+    def acts(self) -> ActSender | None:
+        return self._acts  # F053: the turn end's bring_back goes through the run's sender
+
     async def _deliver(self, done: Dispatched) -> Dispatched:
         return done if self._acts is None else await self._acts.deliver(done)  # F049: send a `ready` act
 
@@ -360,6 +369,7 @@ def build_session(
     timing: SpanRecorder | None = None,
     live: Callable[[], bool] = _never,
     acts: ActSender | None = None,
+    ask_before_bring_forward: bool = False,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -368,6 +378,7 @@ def build_session(
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool, private=private,
-                       stop=stop, decisions=decisions, timing=timing, live=live, acts=acts)  # fmt: skip
+                       stop=stop, decisions=decisions, timing=timing, live=live, acts=acts,
+                       ask_before_bring_forward=ask_before_bring_forward)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

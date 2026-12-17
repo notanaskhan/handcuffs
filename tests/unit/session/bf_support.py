@@ -107,9 +107,11 @@ class BfLink:
             if answer is not None:
                 self.sender.bring_results.deliver(answer)
         elif kind == "act" and self.sender is not None:
+            timed = self.act_status != "refused"
             result = ActResultBody(action_id=message.body.action_id, status=self.act_status,  # type: ignore[arg-type]
                                    reason=None if self.act_status == "verified" else "focus_changed",
-                                   ax_error=None, readback=None, act_us=900, verify_us=None)  # fmt: skip
+                                   ax_error=None, readback=None, act_us=900 if timed else None,
+                                   verify_us=None)  # fmt: skip
             self.sender.results.deliver(ActResult(v=1, id="msg_actresult01", agent=message.agent, ts_ns=1,
                                                   type="act_result", body=result))  # fmt: skip
 

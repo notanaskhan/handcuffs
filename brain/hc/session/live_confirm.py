@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from hc.act.dispatcher import INPUT_VERBS, Dispatched
-from hc.core.action import Action
+from hc.core.action import Action, Verb
 from hc.core.spans import SpanRecorder
 from hc.safety.gate import GateDecision, Mode, Outcome
 from hc.safety.tiers import Tier
@@ -68,7 +68,7 @@ class LiveConfirm:
             return False
         if decision.mode is not Mode.LIVE or decision.outcome not in CONFIRMS:
             return False
-        if action.verb not in INPUT_VERBS:
+        if action.verb not in INPUT_VERBS and action.verb is not Verb.BRING_FORWARD:  # F053: focus change
             return False
         try:
             return self._is_armed() is True

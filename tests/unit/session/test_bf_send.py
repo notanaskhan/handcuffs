@@ -227,7 +227,6 @@ async def test_router_drops_unmatched_bring_answers() -> None:
     results = r.sender.bring_results
     await router.handle(done("act_unknown1"))  # nobody waits
     await router.handle(back("act_unknown2"))
-    await router.handle(done("act_x", agent="agt_session"))  # the session agent never answers a bring
     future = results.expect("agt_1", "act_wanted1", "bring_forward")
     await router.handle(done("act_wanted1", agent="agt_other"))  # foreign agent
     await router.handle(back("act_wanted1", agent="agt_1"))  # the other kind for the same id

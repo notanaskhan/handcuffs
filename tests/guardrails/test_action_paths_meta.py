@@ -118,8 +118,8 @@ def test_session_replay_reaching_ready_fails(repo: Path) -> None:
         ("return self._ready(decision, grant, action, ctx, redact)",
          "return self._ready(decision, decision, action, ctx, redact)", "ConfirmedDecision"),
         ("def _act_from_ticket(ticket: GateTicket,", "def _act_from_ticket(ticket: object,", "GateTicket"),
-        ("            ticket = self._tickets.issue(grant, action, binding=binding)\n",
-         "            ticket = self._tickets.issue(grant, action, binding=binding)\n"
+        ("            message_id = f\"msg_{secrets.token_hex(12)}\"\n",
+         "            message_id = f\"msg_{secrets.token_hex(12)}\"\n"
          "            ticket = grant\n",
          "bound once"),
     ],

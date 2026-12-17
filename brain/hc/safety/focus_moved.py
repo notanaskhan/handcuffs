@@ -16,3 +16,6 @@ RECHECK_FAILED: Final = "deny.recheck_failed"
 # `deny.unreachable`: the app isn't reachable right now; the run ends with the reach line (exit 4).
 STALE_TARGET: Final = "deny.stale_target"
 UNREACHABLE: Final = "deny.unreachable"
+# F053 (ADR 0037, contract Rev 3 E12): after a toggle-on card, the re-observe shows the app already on screen
+# (same bundle, same pid): no bring-forward is needed, nothing is sent; the turn goes on with a fresh look.
+FOCUS_NOT_NEEDED: Final = "focus_change.not_needed"

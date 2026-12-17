@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from hc.act.bring_forward import BRING_WAIT_MS, message_from_ticket
 from hc.core.action import Action, Verb
 from hc.core.canonical import canonical_bytes
 from hc.core.clock import Clock, SystemClock
@@ -32,9 +33,9 @@ from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
 from hc.safety.stopped import STOPPED
-from hc.safety.tickets import ConfirmedDecision, GateTicket, LiveBinding, TicketError, TicketIssuer
+from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
-from hc.wire.codec import Act
+from hc.wire.codec import Act, BringForward
 from hc.wire.outbox import ActOutbox
 
 Event = Literal["planned", "denied", "held", "ready", "acting"]
@@ -64,6 +65,8 @@ class Dispatched:
     acting: tuple[str, str] | None = None  # `ready`: the human and JSON lines act_send prints after the write
     status: str | None = None  # F049: the act_result status (or a local "no_answer"), once sent
     reason: str | None = None  # F050: the act_result reason (a closed enum value), once sent
+    bring: BringForward | None = None  # F053 `ready` only: the bring_forward from `ticket`, in the outbox
+    return_us: int | None = None  # F053: bring_forward_done's return_us (not None: a focus change)
 
 
 def _no_arm() -> str | None:
@@ -123,7 +126,8 @@ class Dispatcher:
             return Dispatched(decision, "held")
         rehearsed = decision.mode is Mode.REHEARSAL and decision.outcome is Outcome.REHEARSE
         if rehearsed and decision.would in WOULD:
-            human = f"planned: {_human(action, ctx, redact)}  ({WOULD[decision.would]})"
+            shown = _would_bring(action) if action.verb is Verb.BRING_FORWARD else _human(action, ctx, redact)
+            human = f"planned: {shown}  ({WOULD[decision.would]})"
             self._out(human, _record("planned", action, ctx, decision, redact=redact))
             return Dispatched(decision, "planned")
         # An outcome or mode this build doesn't know: fail closed.
@@ -165,7 +169,7 @@ class Dispatcher:
             return False
 
     def _live_ready(self, action: Action) -> bool:
-        if self._tickets is None or action.verb not in INPUT_VERBS:
+        if self._tickets is None or action.verb not in INPUT_VERBS | {Verb.BRING_FORWARD}:
             return False
         try:
             return self._armed() is True
@@ -179,16 +183,27 @@ class Dispatcher:
         assert self._tickets is not None
         if self._is_stopped():
             return self._denied(action, ctx, decision, STOPPED)
+        bring = action.verb is Verb.BRING_FORWARD  # F053: a focus decision's one bring_forward ticket (hold)
+        message: Act | BringForward
         try:
             now = self._clock.monotonic_ns()
             binding = LiveBinding(self._live_arm_id() or "", now)
-            ticket = self._tickets.issue(grant, action, binding=binding)
-            message = _act_from_ticket(ticket, f"msg_{secrets.token_hex(12)}", now)
+            kind: Kind = "bring_forward" if bring else "act"
+            ticket = self._tickets.issue(grant, action, binding=binding, kind=kind,
+                                         wait_ms=BRING_WAIT_MS if bring else None)  # fmt: skip
+            message_id = f"msg_{secrets.token_hex(12)}"
+            if bring:
+                message = message_from_ticket(ticket, message_id, now)
+            else:
+                message = _act_from_ticket(ticket, message_id, now)
             self._outbox.put(message)
         except TicketError, ValueError, TypeError:  # pydantic's ValidationError is a ValueError
             return self._denied(action, ctx, decision, TICKET)
-        record = _record("acting", action, ctx, decision, redact=redact)
-        acting = (f"acting: {_human(action, ctx, redact)}", _json(record))
+        record = _json(_record("acting", action, ctx, decision, redact=redact))
+        if isinstance(message, BringForward):  # disclosed by act_send before the write (F053)
+            acting = (disclosure(action), record)
+            return Dispatched(decision, "ready", bring=message, ticket=ticket, acting=acting)
+        acting = (f"acting: {_human(action, ctx, redact)}", record)
         return Dispatched(decision, "ready", act=message, ticket=ticket, acting=acting)
 
     def _live_arm_id(self) -> str | None:
@@ -227,6 +242,22 @@ def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:
     if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
         raise TicketError("the wire body differs from the ticketed body")
     return Act(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="act", body=body)
+
+
+def _app(action: Action) -> str:
+    return safe_text(action.app.name, NAME_MAX)
+
+
+def _would_bring(action: Action) -> str:
+    who = f"[{safe_text(action.agent.name, NAME_MAX)} · {_app(action)}]"
+    return f"{who} would bring {_app(action)} forward until this task is done"
+
+
+def disclosure(action: Action) -> str:
+    """F053 (R5 wording): printed before a bring_forward is written, so no focus change is unannounced."""
+    app = _app(action)
+    return (f"bringing {app} forward until this task is done; your typing goes to {app} — touching the "
+            "keyboard or mouse stops the task (focus change)")  # fmt: skip
 
 
 def _keyed(action: object) -> bool:

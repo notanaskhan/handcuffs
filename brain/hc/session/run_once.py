@@ -64,16 +64,15 @@ from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.run import stream_turn
 from hc.providers.vision import VisionRefused
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
-from hc.session import observe_text, run_cost
+from hc.session import bring_forward, observe_text, run_cost
 from hc.session import run_text as text
 from hc.session.live_confirm import Declined, Halted, LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
 from hc.session.replan import MAX_STALE_REPLANS, Progress, Stale, note
 from hc.session.session import Session
-from hc.session.step_check import StepObserve
+from hc.session.session_focus import release_bounded
 from hc.session.stop import stopped_outcome
 from hc.telemetry.timing import PromptCounts
-from hc.wire.observe import ObservationBody
 
 TurnCard = LiveConfirm  # F183: the turn's confirm card (built by `hc run` only once armed Live)
 FIRST_CHUNK_TIMEOUT_S = 15.0
@@ -137,6 +136,7 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     if refused is not None:
         return refused
     try:
+        session.focus.new_task()
         session.on_input_started(io.timing)
         return await _turns(session, task, io, settings)
     except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16
@@ -145,8 +145,11 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         io.err(text.INTERNAL)  # never the exception's text: it could hold the prompt or screen text
         return Outcome(text.EXIT_TURN)
     finally:
-        session.end_turn()
-        session.release_target()
+        try:  # F053: home comes back at every turn end, before the run disarms; bounded, survives a cancel
+            await release_bounded(session.focus, session.acts, out=io.out, clock=io.clock, timing=io.timing)
+        finally:
+            session.end_turn()
+            session.release_target()
 
 
 async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
@@ -190,6 +193,14 @@ async def _turn(
         return _stopped(session)
     observation, observe_ms = got
     body = observation.body
+    if body.reach == "off_stage":  # F053: one gated, disclosed bring-forward per task, then a fresh look
+        reobserve = _reobserver(session, target, io, settings)
+        fresh = _reobserver(session, target, io, settings, turn=True)
+        got = await bring_forward.step(session, io, body, target, reobserve=reobserve, fresh=fresh)
+        if isinstance(got, Outcome):
+            return got
+        observation, observe_ms = got
+        body = observation.body
     if body.reach != "ok":
         return Outcome(observe_text.EXIT_UNREACHABLE, stderr=observe_text.reach_line(body.reach, target.name))
     pid = _pid(body.app.pid)
@@ -240,7 +251,7 @@ async def _turn(
             ended = _ended(session, io, tag, done, step)
             if ended is not None:
                 return ended
-    io.out(text.timing(tag, observe_ms, prompt_ms, model_ms))
+    io.out(text.timing(tag, observe_ms, prompt_ms, model_ms, brought=session.focus.count.total()))
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
@@ -301,15 +312,19 @@ def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
     return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
-def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings) -> StepObserve:
+def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings, *,
+                turn: bool = False) -> Any:  # fmt: skip
     """F050/F051 + F179 (c): one fresh step observation, through the session's Sender (build_observe), on the
-    run's gen floor; its `observe` span names the action."""
+    run's gen floor; its `observe` span names the action. `turn` (F053): a turn observation instead (the
+    client records it for the turn), returned whole: `(Observation, ms)` or the fixed Outcome."""
 
-    async def reobserve(action: ActionId | None = None) -> ObservationBody | None:
+    async def reobserve(action: ActionId | None = None) -> Any:
         got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost,
                                       labels=session.labels, clock=io.clock, timing=io.timing,
                                       grace_s=settings.reply_grace_s, agent=session.agent, floor=io.floor,
-                                      step=True, action=action)  # fmt: skip
+                                      step=not turn, action=action)  # fmt: skip
+        if turn:
+            return got
         return None if isinstance(got, Outcome) else got[0].body
 
     return reobserve

@@ -18,10 +18,13 @@ enum values: `readback` (screen text) is never printed or logged. Anything but `
 import asyncio
 import json
 import logging
+import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
+from hc.act.bring_forward import BRING_RESULT_TIMEOUT_S, BringResults, overlay_message
 from hc.act.dispatcher import Dispatched
 from hc.core.clock import Clock
 from hc.core.ids import ActionId, AgentId
@@ -36,6 +39,8 @@ LAUNCH_WAIT_S = 1.5  # the client's longest effect (F049 Rev 2 V3)
 RESULT_TIMEOUT_S = TICKET_TTL_NS / 1e9 + LAUNCH_WAIT_S + 1.0  # 4.5 s: the client's worst case plus margin
 TICKET_REFUSED = "gate.ticket_refused"
 NO_ANSWER = "no_answer"
+BRING_NOT_SENT = "not sent: nothing was brought forward"
+BRING_STOPPED = "stopped"  # a stop ended the bring-forward wait (the client restores home itself)
 RESULT_LINES = {
     "verified": "result: done (checked)",
     "unverifiable": "result: may have happened (couldn't check)",
@@ -89,13 +94,25 @@ class ActSender:
     def __init__(
         self, *, send: Send | None = None, stopped: Callable[[], bool], clock: Clock, outbox: ActOutbox,
         arm_id: Callable[[], str | None], emit: Callable[[str], None], timing: SpanRecorder | None = None,
-        results: ActResults | None = None, timeout_s: float = RESULT_TIMEOUT_S,
+        results: ActResults | None = None, timeout_s: float = RESULT_TIMEOUT_S, overlay: bool = False,
     ) -> None:  # fmt: skip
+        """`overlay` (F053): the client's hello announced `overlay`; a bring-forward also shows a notice."""
         self._send, self._stopped, self._clock = send, stopped, clock
         self.outbox, self.arm_id = outbox, arm_id  # the Dispatcher's two F049 inputs
         self._emit, self._timing = emit, timing
         self.results = results if results is not None else ActResults()
         self._result_wait_s = timeout_s
+        self.bring_results = BringResults()  # F053: bring_forward_done / bring_back_done, apart from acts
+        self._bring_wait_s = BRING_RESULT_TIMEOUT_S
+        self._overlay = overlay is True
+
+    def bound_send(self) -> Send | None:
+        """F053: the turn end's bring_back (session_focus) writes through the same bound send."""
+        return self._send
+
+    def show_overlay(self, on: bool) -> None:
+        """F053: whether the client's hello announced `overlay` (set once the client said hello)."""
+        self._overlay = on is True
 
     def bind(self, send: Send) -> None:
         """The server's send, once the client said hello (the run's `body`)."""
@@ -105,6 +122,7 @@ class ActSender:
         """StopSwitch registration (Halting): nothing built is ever sent; every wait ends at once."""
         self.outbox.clear()
         self.results.resolve_all()
+        self.bring_results.resolve_all()
 
     def _is_stopped(self) -> bool:
         try:
@@ -113,6 +131,8 @@ class ActSender:
             return True  # fail closed
 
     async def deliver(self, done: Dispatched) -> Dispatched:
+        if done.bring is not None:
+            return await self._deliver_bring(done)  # F053
         act = done.act  # built only by the dispatcher, from a GateTicket (act_producer guardrail)
         if done.event != "ready" or act is None or done.acting is None:
             return done
@@ -187,6 +207,100 @@ class ActSender:
                                   action=ActionId(action_id), outcome=outcome)  # fmt: skip
         except Exception as err:  # a timing failure never changes the act's outcome
             log.warning("act span not recorded: %s", type(err).__name__)
+
+    # --- F053: bring_forward -------------------------------------------------------------------------------
+
+    async def _deliver_bring(self, done: Dispatched) -> Dispatched:
+        """Overlay notice (awaited, so before the checks), then the act's order: register, stop, expiry,
+        disclose, write, wait; one record, one span; the overlay cleared on every path after it was shown."""
+        message = done.bring
+        if done.event != "ready" or message is None or done.acting is None or done.decision is None:
+            return done
+        agent, action_id, app = message.agent, message.body.action_id, done.decision.app.name
+        shown = await self._notice(agent, f"Bringing {app} forward until this task is done")
+        try:
+            future = self.bring_results.expect(agent, action_id, "bring_forward")
+            # No await from here to the write (F034): the stop and expiry checks and `send`'s own write.
+            if self._is_stopped():
+                return self._bring_not_sent(done, message, STOPPED, disclosed=False)
+            if self._clock.monotonic_ns() > message.body.expires_ns:
+                return self._bring_not_sent(done, message, TICKET_REFUSED, disclosed=False)
+            send = self._send
+            if send is None:
+                return self._bring_not_sent(done, message, TICKET_REFUSED, disclosed=False)
+            human, record = done.acting
+            self._emit(human)  # disclosed before the write: never an unannounced focus change
+            self._emit(record)
+            start = self._clock.monotonic_ns()
+            try:
+                await send(message)
+            except Exception as err:
+                log.warning("bring_forward not sent: %s", type(err).__name__)
+                rule = STOPPED if self._is_stopped() else TICKET_REFUSED
+                return self._bring_not_sent(done, message, rule, disclosed=True)
+            status, reason, return_us = await self._bring_wait(future)
+            self.bring_results.forget(agent, action_id, "bring_forward")
+            self._bring_record(agent, action_id, done, start, status, reason, return_us)
+            return replace(done, sent=True, status=status, reason=reason, return_us=return_us)
+        finally:
+            if shown:
+                await self._notice(agent, None)
+
+    async def _notice(self, agent: str, notice: str | None) -> bool:
+        """The overlay notice (F070 renders it), only when the client announced `overlay`; never raises."""
+        send = self._send
+        if not self._overlay or send is None:
+            return False
+        try:
+            now = self._clock.monotonic_ns()
+            await send(overlay_message(agent, notice, f"msg_{secrets.token_hex(12)}", now))
+        except Exception as err:
+            log.warning("overlay notice not sent: %s", type(err).__name__)
+            return notice is not None  # still try to clear it
+        return True
+
+    async def _bring_wait(self, future: asyncio.Future[Any]) -> tuple[str, str | None, int | None]:
+        try:
+            answer = await asyncio.wait_for(asyncio.shield(future), self._bring_wait_s)
+        except TimeoutError:
+            return NO_ANSWER, None, None
+        if answer is None:
+            return BRING_STOPPED, None, None
+        body = answer.body  # home_bundle_id is dropped here: nothing reads it (ADR 0037)
+        return body.status, body.reason, body.return_us
+
+    def _bring_not_sent(self, done: Dispatched, message: Any, rule: str, *, disclosed: bool) -> Dispatched:
+        self.outbox.discard(message)
+        self.bring_results.forget(message.agent, message.body.action_id, "bring_forward")
+        self._emit(BRING_NOT_SENT if disclosed else f"denied: {rule}  (not sent)")
+        self._emit(_json({"event": "denied", "action_id": message.body.action_id, "agent": message.agent,
+                          "rule_ids": [rule], "outcome": "deny"}))  # fmt: skip
+        return replace(done, event="denied", bring=None, ticket=None, acting=None)
+
+    def _bring_record(self, agent: str, action_id: str, done: Dispatched, start: int, status: str,
+                      reason: str | None, return_us: int | None) -> None:  # fmt: skip
+        answered = status not in (NO_ANSWER, BRING_STOPPED)
+        focus = (return_us is not None) if answered else None
+        self._emit(_json({"event": "bring_forward_result", "action_id": action_id, "agent": agent,
+                          "status": status, "reason": reason, "focus_change": focus,
+                          "return_us": return_us}))  # fmt: skip
+        if self._timing is None or done.decision is None:
+            return
+        outcome = status if answered else ("stopped" if status == BRING_STOPPED else "timeout")
+        ms = max(0, self._clock.monotonic_ns() - start) / 1e6
+        try:
+            span = partial(
+                self._timing.span,
+                agent=AgentId(agent),
+                span="bring_forward",
+                ms=ms,
+                action=ActionId(action_id),
+                app=done.decision.app.bundle_id,
+                outcome=outcome,
+            )
+            span() if focus is None else span(focus_change=focus)  # unknown: no field at all
+        except Exception as err:
+            log.warning("bring_forward span not recorded: %s", type(err).__name__)
 
 
 def _json(record: dict[str, object]) -> str:

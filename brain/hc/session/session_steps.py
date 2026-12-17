@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Action
 from hc.core.clock import Clock
+from hc.safety.focus_moved import FOCUS_NOT_NEEDED
 from hc.safety.gate import Mode
 from hc.safety.hard_deny import APP_TOUCHING
 from hc.safety.private_mode import PRIVATE
@@ -53,6 +54,10 @@ async def before_step(
     if got.rule is None:
         session.barrier.waited = False
         return None
+    if got.rule == FOCUS_NOT_NEEDED:  # F053: the app is on screen now; the step goes on without a bring
+        session.barrier.waited = False
+        session.focus.not_needed = True
+        return session._refuse(action, got.rule, "already on screen")
     session.replan, session.unreachable = got.rule, got.code
     return session._refuse(action, got.rule, text.step_why(got.rule, waited=waited))
 
