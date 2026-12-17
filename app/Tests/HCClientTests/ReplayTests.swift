@@ -284,7 +284,7 @@ import Testing
         #expect(replay.sink.events.count <= HeldLedger.capacity)
         #expect(replay.sink.events.count == HeldLedger.capacity)
         #expect(replay.sink.events.allSatisfy { !$0.down })
-        #expect(report.rejected == 2)  // files 9 and 10 are not read this start
+        #expect(report.leftForLater == 2 && report.rejected == 0)  // files 9 and 10 wait for a later start
         #expect(dir.names.count == 2)  // ...and are left in place
     }
 
@@ -304,9 +304,28 @@ import Testing
         }
         let report = replay.run()
         #expect(report.released == 8)
-        #expect(report.rejected == 1)
+        #expect(report.leftForLater == 1 && report.rejected == 0)
+        #expect(replay.lines.values.contains(CrashReplay.leftForLaterLine(1)))
+        #expect(!replay.lines.values.contains(CrashReplay.rejectedLine))
         #expect(replay.sink.events.count == 8)
         #expect(dir.names.count == 1)
+    }
+
+    @Test func liveWritersFilesTakeNoSlotSoARealCrashFileIsStillReplayed() throws {
+        let dir = TempDir()
+        let replay = Replay(dir)
+        for index in 0..<8 {  // "live-looking": their writers run now, and their names sort first
+            let writer = HeldInputContents.Writer(pid: 100 + Int32(index), startMs: 5)
+            try Self.leave([Self.cmd], in: dir, writer: writer)
+            replay.alive[writer.pid] = writer.startMs
+        }
+        let dead = HeldInputContents.Writer(pid: 900_000, startMs: 5)
+        try Self.leave([Self.shift], in: dir, writer: dead)
+        let report = replay.run()
+        #expect(replay.sink.events.map(describeUp) == ["up shift 4242"])
+        #expect(report.leftAlive == 8 && report.leftForLater == 0 && report.rejected == 0)
+        #expect(dir.names.count == 8)
+        #expect(!dir.exists(HeldInputStore.name(writer: dead)))
     }
 
     @Test func aFileWhoseNameDoesNotMatchItsWriterIsRejected() throws {
