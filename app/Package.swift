@@ -45,5 +45,8 @@ let package = Package(
         .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
         .testTarget(name: "HCClientTests", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol", "HCAccessTestSupport", "HCReachTestSupport"]),
+        // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
+        .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
+        .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),
     ]
 )

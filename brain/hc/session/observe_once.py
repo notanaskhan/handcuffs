@@ -18,7 +18,6 @@ server's message `Inbox`, and an event that is set when the session is lost (dis
 
 import asyncio
 import contextlib
-import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -74,12 +73,6 @@ class Inbox:
 
     def size(self) -> int:
         return self._queue.qsize()
-
-
-def ticket_key() -> str:
-    """The hello_ok ticket key for an observe-only session: fresh, random, never used (observe sends no
-    act). F037 replaces this with the gate's ticket keys when acting lands."""
-    return secrets.token_hex(32)
 
 
 def resolve_target(arg: str) -> Target | Outcome:

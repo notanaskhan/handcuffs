@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from hc.wire.common import Count, ErrorText, Hex64, LongText, Unique, UtteranceId, Version, Wire
+from hc.wire.common import Count, ErrorText, LongText, SecretHex64, Unique, UtteranceId, Version, Wire
 
 TypeName = Literal[
     "hello", "hello_ok", "hello_err", "observe", "observation", "act", "act_result", "bring_forward",
@@ -26,7 +26,7 @@ class Permissions(Wire):
 class HelloBody(Wire):
     """Client -> brain. Carries the session token: never log it."""
 
-    token: Hex64
+    token: SecretHex64
     client_version: Version
     minor: Minor
     types: Annotated[list[TypeName], Field(min_length=1), Unique]
@@ -40,7 +40,7 @@ class HelloOkBody(Wire):
     brain_version: Version
     minor: Minor
     types: Annotated[list[TypeName], Field(min_length=1), Unique]
-    ticket_key: Hex64
+    ticket_key: SecretHex64
 
 
 class HelloErrBody(Wire):

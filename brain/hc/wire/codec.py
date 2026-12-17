@@ -3,8 +3,9 @@
 import json
 from typing import Annotated, Any, ClassVar, Literal, Self
 
-from pydantic import Field, TypeAdapter, model_validator
+from pydantic import ConfigDict, Field, TypeAdapter, model_validator
 
+from hc.core.canonical import canonical_bytes
 from hc.wire.act import ActBody, ActResultBody, BringForwardBody, BringForwardDoneBody
 from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
 from hc.wire.observe import ObservationBody, ObserveBody
@@ -166,7 +167,8 @@ Message = Annotated[
     | Transcript | Heartbeat,
     Field(discriminator="type"),
 ]  # fmt: skip
-_ADAPTER: TypeAdapter[Message] = TypeAdapter(Message)
+# Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).
+_ADAPTER: TypeAdapter[Message] = TypeAdapter(Message, config=ConfigDict(hide_input_in_errors=True))
 
 
 class WireDecodeError(ValueError):
@@ -209,4 +211,4 @@ def parse(text: str | bytes) -> Message:
 def dump(message: Message) -> str:
     """Canonical JSON (docs/sprints/F001.md): sorted keys, no spaces, UTF-8, trailing newline."""
     obj = _ADAPTER.dump_python(message, mode="json")
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    return canonical_bytes(obj).decode("utf-8") + "\n"

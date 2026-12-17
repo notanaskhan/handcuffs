@@ -15,9 +15,9 @@ from hc.wire.common import (
     ElementRef,
     FailureReason,
     Fingerprint,
-    Hex64,
     Label,
     RefusalReason,
+    SecretHex64,
     Wire,
 )
 
@@ -86,7 +86,7 @@ class Target(Wire):
 class ActBody(Wire):
     action_id: ActionId
     decision_id: DecisionId
-    ticket: Hex64
+    ticket: SecretHex64
     live: bool
     app: AppTarget
     gen: Count
@@ -128,7 +128,7 @@ class ActResultBody(Wire):
 class BringForwardBody(Wire):
     action_id: ActionId
     decision_id: DecisionId
-    ticket: Hex64
+    ticket: SecretHex64
     app: AppTarget
     wait_ms: Annotated[int, Field(ge=1, le=2000)]
 

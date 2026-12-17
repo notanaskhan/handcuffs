@@ -30,10 +30,11 @@ from types import TracebackType
 from typing import Any, Protocol, TextIO
 
 from hc import __version__
+from hc.cli.serve import build_server as build_server  # F037 server + ticket-key wiring (re-exported)
 from hc.core import redact
 from hc.core.clock import Clock, SystemClock
 from hc.server.paths import RunDirError
-from hc.server.server import BrainServer, SessionEvent, SessionHandle
+from hc.server.server import SessionEvent, SessionHandle
 from hc.server.token import new_session_token
 from hc.session import observe_once
 from hc.session import observe_text as text
@@ -243,8 +244,9 @@ class _ObserveRun:
         self.child: Child | None = None
         self.started = False
         self.timing = observe_once.open_timing(cfg.timing_dir, cfg.clock)
-        self.server = BrainServer(cfg.run_dir, self.token, observe_once.ticket_key, handler=self.inbox.handle,
-                                  clock=cfg.clock, on_session=self._on_session)  # fmt: skip
+        # F037: real per-session ticket keys (observe sends no act, but the hello key is the gate's).
+        self.server, _ = build_server(cfg.run_dir, self.token, handler=self.inbox.handle, clock=cfg.clock,
+                                      on_session=self._on_session)  # fmt: skip
 
     def _on_session(self, event: SessionEvent) -> None:
         if event.kind == "authenticated" and event.handle is not None and not self.authed.done():
