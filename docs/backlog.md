@@ -24,3 +24,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F139 · `rows.passing()` fails open if features.json is unreadable · Fail closed.
 - 2026-12-17 · F151 · Nothing pins `_open` inside the try whose finally sets done · AST guardrail or a BaseException-sink test.
 - 2026-12-17 · F151 · The printed cost line can omit a still-running abandoned decider (booked unknown only at aclose) · The summary marks pending not-done calls as unknown.
+- 2026-12-17 · tests · tests/unit/lang/test_lines.py::test_one_megabyte_of_lines_one_char_at_a_time_is_fast flaked once under load (ratio 1.88/0.17 s, limit 8) · Best-of-N or loosen.
