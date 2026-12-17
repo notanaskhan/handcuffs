@@ -85,4 +85,57 @@ extension HCInputTests {
         // A regex holding a posting name is only text: in tests it is stripped like a string.
         #expect(Self.testHits("x.wholeMatch(of: /postToPid/)").isEmpty)
     }
+
+    // MARK: - Evaluator notes on b513f00: implicit-self / backticked post, EventSink conformances
+
+    @Test func plantedEventSinkExtensionWithImplicitSelfPostIsCaught() {
+        let text = "extension EventSink { func zzSend(_ e: InputEvent) throws { try post(e) } }"
+        let hits = Self.sourceHits(text)
+        #expect(hits.contains("HCClient/A.swift: EventSink conformance"))
+        #expect(hits.contains("HCClient/A.swift: post("))
+        #expect(Self.testHits(text).contains("HCClientTests/A.swift: post("))
+    }
+
+    @Test func plantedBacktickedPostIsCaught() {
+        for text in ["try s.`post`(e)", "try `post`(e)", "try post (e)", "let f = { try post(e) }"] {
+            #expect(Self.sourceHits(text).contains("HCClient/A.swift: post("), "\(text)")
+            #expect(Self.testHits(text).contains("HCClientTests/A.swift: post("), "\(text)")
+        }
+    }
+
+    @Test func postInsideLongerIdentifiersIsNotACall() {
+        for text in ["repost(e)", "post_(e)", "postal(e)", "x.postToNext", "func zzpost(_ e: Int) {}"] {
+            #expect(!Self.sourceHits(text).contains("HCClient/A.swift: post("), "\(text)")
+        }
+    }
+
+    @Test func postCallsAreAllowedOnlyInTheSinkFiles() {
+        let declaration = "public func post(_ event: InputEvent) throws { try inner.post(event) }"
+        for path in [ScanRules.ledgerPath, ScanRules.sinkPath, ScanRules.realPath] {
+            #expect(!Self.sourceHits(declaration, path: path).contains("\(path): post("), "\(path)")
+        }
+        // A sink declaration alone (`func post(`) is not a call, in any target.
+        #expect(Self.sourceHits("func post(_ event: InputEvent) throws {}").isEmpty)
+    }
+
+    @Test func eventSinkConformancesOutsideHCInputAreCaught() {
+        let cases = [
+            "struct Spy: EventSink { }",
+            "final class Spy: NSObject, EventSink, @unchecked Sendable {}",
+            "extension Foo: HCInput.EventSink {}",
+            "protocol Loud: EventSink {}",
+            "actor A: Sendable,\n EventSink {}",
+        ]
+        for text in cases {
+            #expect(Self.sourceHits(text).contains("HCClient/A.swift: EventSink conformance"), "\(text)")
+            #expect(Self.testHits(text).contains("HCClientTests/A.swift: EventSink conformance"), "\(text)")
+            #expect(
+                !Self.sourceHits(text, path: "HCInputTestSupport/X.swift")
+                    .contains("HCInputTestSupport/X.swift: EventSink conformance"))
+        }
+        // Using the type is fine; only conforming or extending is flagged.
+        #expect(
+            Self.sourceHits("func make(sink: EventSink) -> HeldLedger { HeldLedger(sink: sink) }").isEmpty)
+        #expect(Self.sourceHits("let s: any EventSink = sink").isEmpty)
+    }
 }

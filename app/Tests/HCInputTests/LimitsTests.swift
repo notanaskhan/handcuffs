@@ -64,8 +64,10 @@ extension HCInputTests {
         }
         #expect(rig.ledger.held.count == HeldLedger.capacity)
         let before = rig.sink.attempts
-        #expect(rig.ledger.down(.key(60 + 10), pid: pidA, agent: agent) == .invalid)
-        #expect(rig.ledger.down(.modifier(.command), pid: 1, agent: agent) == .invalid)
+        #expect(rig.ledger.down(.key(60 + 10), pid: pidA, agent: agent) == .full)
+        #expect(rig.ledger.down(.modifier(.command), pid: 1, agent: agent) == .full)
+        // `.full` is only for capacity: a malformed input is still `.invalid`.
+        #expect(rig.ledger.down(.key(200), pid: pidA, agent: agent) == .invalid)
         #expect(rig.sink.attempts == before)
         // A repeat down of something already held is not a new entry.
         #expect(rig.ledger.down(.key(0), pid: 1, agent: agent) == .posted)
