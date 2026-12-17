@@ -25,3 +25,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F151 · Nothing pins `_open` inside the try whose finally sets done · AST guardrail or a BaseException-sink test.
 - 2026-12-17 · F151 · The printed cost line can omit a still-running abandoned decider (booked unknown only at aclose) · The summary marks pending not-done calls as unknown.
 - 2026-12-17 · tests · tests/unit/lang/test_lines.py::test_one_megabyte_of_lines_one_char_at_a_time_is_fast flaked once under load (ratio 1.88/0.17 s, limit 8) · Best-of-N or loosen.
+- 2026-12-17 · F137 · Look-alike reading variants are only tested with whole-field labels; removing a single reading survives · Add rows such as "Аllow notifications" (Cyrillic), "AlIow camera" and "AllowCamera".
+- 2026-12-17 · F137 · The `check()` error path that returns grant:error is untested · Monkeypatch `_check` to raise and assert always_confirm.grant.
+- 2026-12-17 · F137 · First-3 unreadable asks on ordinary English web-dialog buttons outside ENGLISH_UI ("Formatting options", "Schedule send") · Grow ENGLISH_UI from labels gathered in the batch B dialog checks.
