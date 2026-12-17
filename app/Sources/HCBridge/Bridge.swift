@@ -8,6 +8,8 @@ import HCProtocol
 /// - `start()` checks `LOCAL_PEERPID` before writing anything, sends `hello`, and waits for `hello_ok`.
 /// - After that, brain → client lines are decoded and handed to `onMessage`; a heartbeat goes out every
 ///   500 ms; `onPeerLost` fires exactly once when the session ends.
+/// - Liveness (F033, `Liveness.swift`): no brain `heartbeat` for `peerTimeout` (1 s, two missed) ends the
+///   session with `.heartbeatMissed`, after the socket has been drained once.
 /// - One serial queue owns all state. The socket is non-blocking; writes that don't fit go to a buffer
 ///   drained by a `DispatchSourceWrite`. The buffer is capped at 8 MiB: overflowing it closes the session,
 ///   so a `stop` queued behind it is lost. Callers treat that close as peer lost and stop locally.
@@ -39,7 +41,9 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
     private var inFlight = 0
     private var ticket: RedactedSecret?
     private var heartbeatSeq: Int64 = 0
-    private var timers: [Task<Void, Never>] = []
+    var timers: [Task<Void, Never>] = []
+    /// When the last brain `heartbeat` (or `hello_ok`) was decoded, on `options.clock`. Bridge queue only.
+    var lastPeerBeat: Duration = .zero
 
     /// Takes ownership of a connected stream socket: sets `FD_CLOEXEC`, `SO_NOSIGPIPE` and `O_NONBLOCK`.
     /// The peer check still runs in `start()`.
@@ -160,6 +164,7 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
             state = .connected
             cancelTimers()
             startHeartbeat()
+            startWatchdog()
             continuation.resume(returning: .success(()))
         case .helloErr(let body):
             fail(
@@ -188,6 +193,7 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
             return
         }
         badLines = 0
+        if message.type == .heartbeat { lastPeerBeat = options.clock.now }  // before the callback queue
         guard inFlight < Self.maxInFlightCallbacks else { return fail(.backlog, .closed) }
         inFlight += 1
         let onMessage = options.onMessage

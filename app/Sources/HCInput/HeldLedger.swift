@@ -19,9 +19,16 @@ import Foundation
 /// - Limits: at most `capacity` entries; a new down when full is `.full`. Keys are 0...127 minus
 ///   the modifier codes (`HeldInput.isValid`). A button needs a point: a button down without one, or
 ///   an up for a button that isn't held and has no point, is `.invalid` before anything is recorded.
+/// - Journal (F033): a new down is written to the `LedgerJournal` after it is recorded and before it is
+///   posted. If the write fails the entry is dropped and the down is `.unjournaled`, with nothing posted.
+///   After a successful up, and after a `releaseAll()` that released anything, the journal is rewritten
+///   with what is still held (a failed rewrite is reported, never fatal: a stale entry only costs a
+///   spare up at the next start).
+/// - `restoring(_:)` builds an already-sealed ledger over entries read back from a journal: it can only
+///   release them, never press anything.
 /// - Thread-safe with one `NSLock`, held across the whole of `down`, `up` and `releaseAll`, including
-///   the sink posts and the `isStopped` and `clock` calls. NSLock is not recursive: a sink,
-///   `isStopped` or `clock` must never call back into this ledger, or it deadlocks.
+///   the sink posts, the journal writes and the `isStopped` and `clock` calls. NSLock is not recursive: a
+///   sink, journal, `isStopped` or `clock` must never call back into this ledger, or it deadlocks.
 public final class HeldLedger: @unchecked Sendable {
     /// The most entries the ledger holds.
     public static let capacity = 64
@@ -34,6 +41,7 @@ public final class HeldLedger: @unchecked Sendable {
     private let sink: EventSink
     private let clock: @Sendable () -> TimeInterval
     private let isStopped: @Sendable () -> Bool
+    private let journal: LedgerJournal
     private let lock = NSLock()
     private var entries: [HeldEntry] = []
     private var stuck: Set<Slot> = []
@@ -42,11 +50,34 @@ public final class HeldLedger: @unchecked Sendable {
     public init(
         sink: EventSink,
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        isStopped: @escaping @Sendable () -> Bool = { false }
+        isStopped: @escaping @Sendable () -> Bool = { false },
+        journal: LedgerJournal = NoJournal()
     ) {
         self.sink = sink
         self.clock = clock
         self.isStopped = isStopped
+        self.journal = journal
+    }
+
+    /// A sealed ledger holding `entries` (in down order), posting nothing. Invalid entries (bad input, a
+    /// button without a point), repeats and anything past `capacity` are dropped. It can only release.
+    public static func restoring(
+        _ entries: [HeldEntry], sink: EventSink, journal: LedgerJournal = NoJournal(),
+        clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) -> HeldLedger {
+        let ledger = HeldLedger(sink: sink, clock: clock, journal: journal)
+        ledger.lock.withLock {
+            ledger.sealed = true
+            for entry in entries where ledger.entries.count < capacity {
+                guard entry.input.isValid, !isButton(entry.input) || entry.location != nil,
+                    ledger.index(of: Slot(input: entry.input, pid: entry.pid)) == nil
+                else { continue }
+                var kept = entry
+                if !isButton(entry.input) { kept.location = nil }
+                ledger.entries.append(kept)
+            }
+        }
+        return ledger
     }
 
     /// A snapshot in down order.
@@ -69,6 +100,12 @@ public final class HeldLedger: @unchecked Sendable {
                 if point != nil { entries[existing].location = point }
             } else {
                 entries.append(HeldEntry(input: input, pid: pid, agent: agent, location: point))
+                do {
+                    try journal.write(entries)
+                } catch {
+                    entries.removeLast()
+                    return .unjournaled
+                }
             }
             let event = InputEvent(
                 input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid)
@@ -90,7 +127,9 @@ public final class HeldLedger: @unchecked Sendable {
             if sealed || isStopped(), held == nil { return .sealed }
             let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
             if Self.isButton(input), point == nil { return .invalid }
-            return releaseLocked(input: input, pid: pid, location: point) ? .posted : .failed
+            guard releaseLocked(input: input, pid: pid, location: point) else { return .failed }
+            if held != nil { _ = persist() }
+            return .posted
         }
     }
 
@@ -109,11 +148,23 @@ public final class HeldLedger: @unchecked Sendable {
             for entry in retry {
                 if releaseLocked(entry) { released.append(entry) } else { failed.append(entry) }
             }
-            return ReleaseReport(released: released, failed: failed, elapsed: clock() - start)
+            let journalFailed = released.isEmpty ? false : !persist()
+            return ReleaseReport(
+                released: released, failed: failed, elapsed: clock() - start, journalFailed: journalFailed)
         }
     }
 
     // MARK: - Under the lock
+
+    /// Rewrites the journal with what is held now. False when the write failed.
+    private func persist() -> Bool {
+        do {
+            try journal.write(entries)
+            return true
+        } catch {
+            return false
+        }
+    }
 
     private func releaseLocked(_ entry: HeldEntry) -> Bool {
         releaseLocked(input: entry.input, pid: entry.pid, location: entry.location)

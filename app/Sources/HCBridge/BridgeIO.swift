@@ -22,7 +22,7 @@ extension Bridge {
     func installSources() {
         let closer = FDCloser(fd: fd)
         let read = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        read.setEventHandler { [weak self] in self?.readAvailable() }
+        read.setEventHandler { [weak self] in _ = self?.readAvailable() }
         read.setCancelHandler { closer.release() }
         let write = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
         write.setEventHandler { [weak self] in self?.flush() }
@@ -42,20 +42,23 @@ extension Bridge {
         }
     }
 
-    private func readAvailable() {
-        guard isOpen else { return }
+    /// One read: true when bytes were read and the session is still open (so another read may follow).
+    func readAvailable() -> Bool {
+        guard isOpen else { return false }
         let count = readBuffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
         if count > 0 {
             let lines: [Data]
             do throws(LineFramer.Failure) {
                 lines = try framer.push(Data(readBuffer[0..<count]))
             } catch {
-                return fail(.framing, .malformedReply)
+                fail(.framing, .malformedReply)
+                return false
             }
             for line in lines {
                 handle(line: line)
-                guard isOpen else { return }
+                guard isOpen else { return false }
             }
+            return true
         } else if count == 0 {
             do throws(LineFramer.Failure) {
                 try framer.finish()
@@ -65,9 +68,11 @@ extension Bridge {
             }
         } else {
             let code = errno
-            if code == EAGAIN || code == EINTR { return }
+            if code == EAGAIN { return false }
+            if code == EINTR { return isOpen }
             socketFailed(code)
         }
+        return false
     }
 
     /// A read or write failed. During the handshake, a peer that hung up (EPIPE, ECONNRESET) is the same

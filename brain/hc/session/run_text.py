@@ -23,7 +23,10 @@ EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_STOPPED = observe.EXIT_STOPPED
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 
-USAGE = 'usage: hc run "<task>" --app <name or bundle id> [--private]   (Rehearsal: nothing is posted)'
+USAGE = (
+    'usage: hc run "<task>" --app <name or bundle id> [--private] [--no-release-replay]   '
+    "(Rehearsal: nothing is posted)"
+)
 LIVE_REFUSED = "hc: --live isn't available yet; hc run only rehearses (it plans and posts nothing)."
 TASK_EMPTY = "hc: the task is empty."
 TASK_TOO_LONG = "hc: the task is too long (at most {limit} characters)."

@@ -16,15 +16,18 @@ public enum HCClient {
     public typealias Sender = @Sendable (HCMessage) -> Bool
 
     private static let session = Mutex<Bridge?>(nil)
+    /// The queue `onMessage` and `onPeerLost` run on.
+    public static let callbackQueueLabel = "handcuffs.client"
 
     public static func main() -> Never {
-        main(handlers: { _ in { _ in } })
+        main(handlers: { _ in SessionHandlers(onMessage: { _ in }) })
     }
 
     /// `handlers` runs once, after the token was taken (so before it nothing may start a thread), and
-    /// returns the `onMessage` callback. Brain → client messages are held until the session is stored, so
-    /// the callback can always `send` a reply.
-    public static func main(handlers: (_ send: @escaping Sender) -> @Sendable (HCMessage) -> Void) -> Never {
+    /// returns the session's callbacks. Brain → client messages are held until the session is stored, so
+    /// the callback can always `send` a reply. `onPeerLost` owns what happens when the session ends (F033:
+    /// stop, release, exit); `onStarted` gets a closure that closes the stored session.
+    public static func main(handlers: (_ send: @escaping Sender) -> SessionHandlers) -> Never {
         // First, before any thread exists: unsetenv is not thread-safe.
         let token: SessionToken
         do {
@@ -42,21 +45,18 @@ public enum HCClient {
                 return false
             }
         }
-        let callbackQueue = DispatchQueue(label: "handcuffs.client")
+        let callbackQueue = DispatchQueue(label: callbackQueueLabel)
         callbackQueue.suspend()  // resumed once the bridge is stored, so a reply never finds it missing
+        let made = handlers(send)
         let options = BridgeOptions(
             expectedPID: getppid(), token: token, clock: ContinuousBridgeClock(),
-            callbackQueue: callbackQueue,
-            onMessage: handlers(send),
-            onPeerLost: { reason in
-                fputs("handcuffs client: \(reason)\n", stderr)
-                exit(0)
-            })
+            callbackQueue: callbackQueue, onMessage: made.onMessage, onPeerLost: made.onPeerLost)
         let path = SocketPath.resolve()
         Task {
             do {
                 let bridge = try await Bridge.open(path: path, options: options)
                 session.withLock { $0 = bridge }
+                made.onStarted({ bridge.close() })
                 callbackQueue.resume()
             } catch {
                 fputs("handcuffs client: \(error)\n", stderr)
@@ -64,5 +64,27 @@ public enum HCClient {
             }
         }
         dispatchMain()
+    }
+}
+
+/// What the client does with its one session (F029, F033).
+public struct SessionHandlers: Sendable {
+    public var onMessage: @Sendable (HCMessage) -> Void
+    /// Fires once when an established session ends. The default prints the reason and exits 0.
+    public var onPeerLost: @Sendable (PeerLostReason) -> Void
+    /// Called once the session is stored, with a closure that closes it (idempotent).
+    public var onStarted: @Sendable (_ close: @escaping @Sendable () -> Void) -> Void
+
+    public init(
+        onMessage: @escaping @Sendable (HCMessage) -> Void,
+        onPeerLost: @escaping @Sendable (PeerLostReason) -> Void = { reason in
+            fputs("handcuffs client: \(reason)\n", stderr)
+            exit(0)
+        },
+        onStarted: @escaping @Sendable (_ close: @escaping @Sendable () -> Void) -> Void = { _ in }
+    ) {
+        self.onMessage = onMessage
+        self.onPeerLost = onPeerLost
+        self.onStarted = onStarted
     }
 }
