@@ -3,6 +3,14 @@
 Canary text is assembled at run time (`USERS`, `PRIV`, `AT` and random suffixes), so no test source holds a
 whole canary. Every run goes through `Kit.run`, which checks the output never holds a registered value
 (contract test step 3).
+
+Random parts come from `CANARY_ALPHABET`: uppercase letters, no hex digit (A-F), no digit, no `X`. The
+tool's output (summary text, commit ids, fps, counts, the tests' lowercase paths) holds none of them, apart
+from the `R` of an exception name in `internal error (RuntimeError)`, which no canary's fixed text sits
+next to. So a 6-character window holding a random character can only be in the output if the value leaked,
+and the check stays exact. With lowercase+digits, `side.t` (`o.utside.` + a random `t`) matched the printed
+path `side.txt` about one build in 36; xdist builds the module world once per worker, so runs flaked.
+`X` is left out so a random run can't spell the `xxx` placeholder the detectors skip.
 """
 
 import contextlib
@@ -23,7 +31,7 @@ AT = "@"
 USERS = "/" + "Users/"
 PRIV = "/" + "private/"
 NOREPLY = "1234567+tester" + AT + "users.noreply.github.com"
-_ALNUM = string.ascii_lowercase + string.digits
+CANARY_ALPHABET = "".join(c for c in string.ascii_uppercase if c not in "ABCDEFX")
 _LINE = re.compile(
     r"^(?:allowed  )?(?P<rule>[a-z]+\.[a-z]+)  (?P<where>[0-9a-f]{12}|worktree|ref)"
     r"  (?P<path>.*):(?P<line>\d+)  fp:(?P<fp>[0-9a-f]{12})(?P<head>  \[head\])?$"
@@ -31,7 +39,7 @@ _LINE = re.compile(
 
 
 def rand(n: int = 20) -> str:
-    return "".join(secrets.choice(_ALNUM) for _ in range(n))
+    return "".join(secrets.choice(CANARY_ALPHABET) for _ in range(n))
 
 
 def git_env(home: Path) -> dict[str, str]:

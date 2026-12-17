@@ -33,7 +33,7 @@ def _build(kit: Kit) -> World:
     v["sk"] = kit.canary("sk-ant-api03-" + rand(32))
     sha["c1"] = r.commit("add a", {"src/a.py": f"import os\n\nKEY = '{v['sk']}'\n"})
     sha["c2"] = r.commit("rm a", remove=("src/a.py",))
-    v["akia"] = kit.canary("AKIA" + rand(16).upper())
+    v["akia"] = kit.canary("AKIA" + rand(16))
     sha["c3"] = r.commit("aws", {"config/x.toml": f'[aws]\nid = "{v["akia"]}"\n'})
     v["xapi"] = kit.canary("sk_test_" + rand(24))
     sha["c4"] = r.commit("env", {"env.sample": f"X_API_KEY={v['xapi']}\n"})
