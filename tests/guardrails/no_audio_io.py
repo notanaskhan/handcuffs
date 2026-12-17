@@ -5,8 +5,14 @@ In the speech modules (SCOPE) no file, log, print, process or serialisation path
 (BANNED_ATTRS, as `module.attr` text or a bare `.attr` for the method names), and the `files=` keyword in
 any call (httpx's `files=` can read file objects; the body is built in memory by `multipart`). Security
 review LOW 2: module aliases (`import os as _o`) are resolved, `from os import write` (or any banned
-`module.name`) is a hit, and `getattr(<module>, "<banned>")` too. Known limits: computed names and code
-reached through another module are not traced; review catches those.
+`module.name`) is a hit, and `getattr(<module>, "<banned>")` too. Security re-check: `importlib`, `builtins`
+and `sys` are banned imports here (no speech module needs them, so `sys.modules` is out too), and `__dict__`,
+`__getattribute__`, `attrgetter` and `methodcaller` are flagged as names, attributes or strings.
+
+Known limits: these checks are tripwires, not a sandbox. Computed names and code reached through another
+module are not traced; review catches those. The real boundary for audio leaving this process is
+`Router.stt()`'s sealed `SpeechRoute` plus `transcribe_utterance`'s checks; for disk and logs, it is that the
+speech modules hold audio only in memory, which review and these tripwires keep honest.
 """
 
 import ast
@@ -17,12 +23,15 @@ SCOPE_FILES = ("brain/hc/providers/stt.py", "brain/hc/providers/stt_openai.py",
 SCOPE_DIRS = ("brain/hc/audio",)
 BANNED_MODULES = frozenset({"pickle", "marshal", "shelve", "mmap", "subprocess", "tempfile", "wave",
                             "logging",
-                            "pathlib", "shutil", "io", "aifc", "sunau"})  # fmt: skip
-BANNED_NAMES = frozenset({"open", "print", "Path", "getLogger", "breakpoint", "__import__"})
+                            "pathlib", "shutil", "io", "aifc", "sunau", "importlib",
+                            "builtins", "sys"})  # fmt: skip
+BANNED_NAMES = frozenset({"open", "print", "Path", "getLogger", "breakpoint", "__import__", "attrgetter",
+                          "methodcaller"})  # fmt: skip
 BANNED_ATTRS = frozenset({"os.open", "os.write", "os.fdopen", "os.replace", "os.rename", "os.makedirs",
                           "os.mkfifo", "os.mkdir", "os.system", "os.popen", "os.pwrite", "os.pwritev",
                           "os.writev", "os.sendfile", "sys.stdout", "sys.stderr"})  # fmt: skip
-BANNED_METHODS = frozenset({"write_bytes", "write_text", "getLogger", "open"})
+BANNED_METHODS = frozenset({"write_bytes", "write_text", "getLogger", "open", "__dict__", "__getattribute__",
+                            "attrgetter", "methodcaller"})  # fmt: skip
 FIX = "Fix: audio and transcripts stay in memory (docs/sprints/F095.md section 5); no file, log or print here"
 
 

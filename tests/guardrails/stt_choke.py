@@ -4,8 +4,12 @@ on-device, mismatch and Private-mode checks can't be skipped.
 Under brain/hc and bench/, every load of an attribute named `transcribe` (a call, or an alias such as
 `t = provider.transcribe`) and every `getattr(<receiver>, "transcribe"...)` must be on ALLOWED as
 (file, enclosing function, receiver source text), each with its reason. A pair on ALLOWED that no longer
-occurs is reported too. Known limits (as the other AST guardrails): computed attribute names and aliasing
-through containers are not traced; review catches those.
+occurs is reported too. `private_violations` covers the adapter's private methods and the names as strings.
+
+Known limits: these checks are tripwires, not a sandbox. Computed names (string concatenation, `chr`),
+aliasing through containers and code loaded at runtime are not traced; review catches those. The real
+boundary is `Router.stt()`'s sealed `SpeechRoute` (the only way to the adapter; `provider_for("stt")` never
+hands it out) plus `transcribe_utterance`'s on-device, mismatch and Private-mode checks.
 """
 
 import ast
@@ -60,30 +64,49 @@ def stale(root: Path) -> list[str]:
 
 
 # Security review MEDIUM: an STT adapter's private methods (`_call`, `_send`) skip transcribe_utterance's
-# checks. A load of either name on any receiver but `self` (a call, an alias, or a getattr with the string)
-# is refused anywhere under brain/hc and bench/. `self._send` in an unrelated class stays allowed: it is that
-# class's own method, and another object's adapter can only be reached through a receiver other than `self`.
+# checks. Under brain/hc and bench/ these are refused:
+# - a load of either name on any receiver but a method's own `self` (a call or an alias). `self` is exempt
+#   only when it is the first parameter of a function defined directly in a class body and is never rebound
+#   in that function (re-check LOW: `self = router.stt().provider`);
+# - any string constant "_call", "_send" or "transcribe" (re-check LOW: `getattr(p, "_call")`,
+#   `operator.attrgetter("_call")`, `operator.methodcaller("transcribe", req)`,
+#   `x.__getattribute__("_call")`). None is allowed today.
 PRIVATE = frozenset({"_call", "_send"})
+NAMED = PRIVATE | {ATTR}
 PRIVATE_FIX = "Fix: reach an STT adapter only through hc.audio.stt.transcribe_utterance"
 
 
+def _own_selfs(tree: ast.AST) -> set[int]:
+    """ids of `self` Name nodes that are a method's own, never rebound first parameter."""
+    own: set[int] = set()
+    for cls in ast.walk(tree):
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for func in cls.body:
+            if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            params = func.args.posonlyargs + func.args.args
+            if not params or params[0].arg != "self":
+                continue
+            names = [n for n in ast.walk(func) if isinstance(n, ast.Name) and n.id == "self"]
+            selfs = [a for a in ast.walk(func) if isinstance(a, ast.arg) and a.arg == "self"]
+            if len(selfs) == 1 and all(isinstance(n.ctx, ast.Load) for n in names):
+                own.update(id(n) for n in names)
+    return own
+
+
 def _private_hits(tree: ast.AST) -> list[tuple[int, str]]:
+    own = _own_selfs(tree)
     out = []
     for node in ast.walk(tree):
-        if _private_load(node) or _private_getattr(node):
+        if _private_load(node, own) or (isinstance(node, ast.Constant) and node.value in NAMED):
             out.append((getattr(node, "lineno", 0), ast.unparse(node)))
     return out
 
 
-def _private_load(node: ast.AST) -> bool:
+def _private_load(node: ast.AST, own: set[int]) -> bool:
     return (isinstance(node, ast.Attribute) and node.attr in PRIVATE and isinstance(node.ctx, ast.Load)
-            and not (isinstance(node.value, ast.Name) and node.value.id == "self"))  # fmt: skip
-
-
-def _private_getattr(node: ast.AST) -> bool:
-    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
-            and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant)
-            and node.args[1].value in PRIVATE)  # fmt: skip
+            and id(node.value) not in own)  # fmt: skip
 
 
 def private_violations(root: Path) -> list[str]:
@@ -92,5 +115,5 @@ def private_violations(root: Path) -> list[str]:
     for path in files:
         rel = path.relative_to(root).as_posix()
         for line, text in _private_hits(ast.parse(path.read_text(encoding="utf-8"), filename=rel)):
-            out.append(f"{rel}:{line}: {text} reaches a private adapter method. {PRIVATE_FIX}")
+            out.append(f"{rel}:{line}: {text} reaches a private adapter method by name. {PRIVATE_FIX}")
     return out
