@@ -1,0 +1,59 @@
+"""F037 guardrail: only hc.safety.tickets touches the ticket key; issue/confirmed have one caller each."""
+
+from pathlib import Path
+
+import pytest
+
+from guardrails.ticket_keys import violations
+
+ROOT = Path(__file__).parents[2]
+
+
+def test_real_tree_is_clean() -> None:
+    assert violations(ROOT / "brain/hc") == []
+
+
+def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
+    path = tmp_path / "hc" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source)
+    return violations(tmp_path / "hc")
+
+
+@pytest.mark.parametrize(
+    ("rel", "source"),
+    [
+        ("act/dispatcher.py", "from hc.safety.tickets import TicketKeys\n"),
+        ("cli.py", "def f(k):\n    return k.new_session()\n"),
+        ("server/server.py", "from hc.safety import tickets\nk = tickets.TicketKeys()\n"),
+        ("observe/x.py", "def f(k):\n    return k._key\n"),
+        ("act/dispatcher.py", "def f(k, d):\n    return k._mint(d)\n"),
+        ("server/server.py", "from hc.wire.session import HelloOkBody\nHelloOkBody(ticket_key='x')\n"),
+        ("session/x.py", "from hc.server.hello import hello_ok\nhello_ok('k', 1)\n"),
+        ("session/x.py", "def f(i, d, a):\n    return i.issue(d, a)\n"),
+        ("act/observe.py", "def f(i, d, a):\n    return getattr(i, 'issue')(d, a)\n"),
+        ("session/other.py", "from hc.safety.tickets import confirmed\n"),
+        ("act/dispatcher.py", "from hc.safety import tickets\ntickets.confirmed(1, 2, 3)\n"),
+        ("session/x.py", "from hc.safety import ledger\n"),
+        ("act/x.py", "import hc.safety.ledger\n"),
+        ("server/server.py", "def f(ticket_key):\n    return ticket_key\n"),
+    ],
+)
+def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) -> None:
+    assert plant(tmp_path, rel, source)
+
+
+@pytest.mark.parametrize(
+    ("rel", "source"),
+    [
+        ("safety/tickets.py", "class TicketKeys:\n    def new_session(self):\n        return self._key\n"),
+        ("session/tickets_wiring.py", "from hc.safety.tickets import TicketKeys\nTicketKeys().new_session\n"),
+        ("server/server.py", "from hc.server.hello import hello_ok\nhello_ok(k(), 1)\n"),
+        ("act/dispatcher.py", "def f(i, d, a):\n    return i.issue(d, a)\n"),
+        ("session/confirm.py", "from hc.safety.tickets import confirmed\nconfirmed(1, 2, 3)\n"),
+        ("safety/gate.py", "from hc.safety import ledger\n"),
+        ("core/claims.py", "def _key(x):\n    return x\n"),
+    ],
+)
+def test_allowed_uses_pass(tmp_path: Path, rel: str, source: str) -> None:
+    assert plant(tmp_path, rel, source) == []

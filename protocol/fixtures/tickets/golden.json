@@ -1,0 +1,156 @@
+{
+ "canonical": [
+  {
+   "canonical_hex": "7b226e6663223a22636166c3a9222c226e6664223a2263616665cc81227d",
+   "mac": "60845df1dfa97937bb554a80773ede31468eb46902669be3899c810582a22180",
+   "name": "nfc-vs-nfd",
+   "value": {
+    "nfc": "caf\u00e9",
+    "nfd": "cafe\u0301"
+   }
+  },
+  {
+   "canonical_hex": "7b2273223a225c22205c5c205c6e205c7530303031205c74205c62205c66205c72205c7530303166207f202f20e280a8227d",
+   "mac": "509d5544e34ffb13aac5e1bc103fa0f1e4e317b8bfa2d99599f038065c8794f3",
+   "name": "escapes",
+   "value": {
+    "s": "\" \\ \n \u0001 \t \b \f \r \u001f \u007f / \u2028"
+   }
+  },
+  {
+   "canonical_hex": "7b2261726773223a7b2264656570223a7b2261223a5b312c7b2262223a6e756c6c7d2c5b5d5d7d2c226f70223a22696e73657274227d2c2266696e6765727072696e74223a6e756c6c7d",
+   "mac": "fa6505bf8160c507f4e76576e53c20aa5c420c32c8190bb15f2ec3724d52125d",
+   "name": "nested-args-null-fingerprint",
+   "value": {
+    "args": {
+     "deep": {
+      "a": [
+       1,
+       {
+        "b": null
+       },
+       []
+      ]
+     },
+     "op": "insert"
+    },
+    "fingerprint": null
+   }
+  },
+  {
+   "canonical_hex": "7b225a223a342c2261223a332c2265cc81223a362c22c3a9223a352c22efbda1223a312c22f09f9880223a327d",
+   "mac": "5c50bd007f21dfed63cd82db69abf22b8ca51fa39954f7d5cfbfb7d35bc29aa7",
+   "name": "key-order",
+   "value": {
+    "Z": 4,
+    "a": 3,
+    "e\u0301": 6,
+    "\u00e9": 5,
+    "\uff61": 1,
+    "\ud83d\ude00": 2
+   }
+  },
+  {
+   "canonical_hex": "7b2266223a66616c73652c226d6178223a393232333337323033363835343737353830372c226d696e223a2d393232333337323033363835343737353830382c2274223a747275652c227a65726f223a307d",
+   "mac": "1495533450576d51a7c16ef21e263a3a54cda52e9c393836a174277b96eef206",
+   "name": "numbers-and-bools",
+   "value": {
+    "f": false,
+    "max": 9223372036854775807,
+    "min": -9223372036854775808,
+    "t": true,
+    "zero": 0
+   }
+  }
+ ],
+ "key": "4e4f542d412d5245414c2d4b45592d68616e6463756666732d676f6c64656e21",
+ "messages": [
+  {
+   "mac_input_hex": "7b226167656e74223a226167745f676f6c64656e222c22626f6479223a7b22616374696f6e5f6964223a226163745f676f6c64656e31222c22617070223a7b2262756e646c655f6964223a22636f6d2e6578616d706c652e476f6c64656e222c22706964223a343234327d2c2261726773223a7b226174223a22656e64222c226f70223a22696e73657274222c2274657874223a2243616665cc81205c22715c22205c5c206c696e655c6e6e657874205c753030303120f09f9982227d2c226465636973696f6e5f6964223a226465635f676f6c64656e31222c2267656e223a34312c226c697665223a747275652c22746172676574223a7b2266696e6765727072696e74223a2266705f30313233343536373839616263646566222c22726566223a226537227d7d2c2274797065223a22616374222c2276223a317d",
+   "message": {
+    "agent": "agt_golden",
+    "body": {
+     "action_id": "act_golden1",
+     "app": {
+      "bundle_id": "com.example.Golden",
+      "pid": 4242
+     },
+     "args": {
+      "at": "end",
+      "op": "insert",
+      "text": "Cafe\u0301 \"q\" \\ line\nnext \u0001 \ud83d\ude42"
+     },
+     "decision_id": "dec_golden1",
+     "gen": 41,
+     "live": true,
+     "target": {
+      "fingerprint": "fp_0123456789abcdef",
+      "ref": "e7"
+     },
+     "ticket": "71a45bbe5bb95aa98c4aa41a0be352a7cb3fb26c02143125a8cb64f9405c7a62"
+    },
+    "id": "msg_golden0001",
+    "ts_ns": 1,
+    "type": "act",
+    "v": 1
+   },
+   "name": "act-insert-nfd",
+   "valid": true
+  },
+  {
+   "mac_input_hex": "7b226167656e74223a226167745f676f6c64656e222c22626f6479223a7b22616374696f6e5f6964223a226163745f676f6c64656e32222c22617070223a7b2262756e646c655f6964223a22636f6d2e6578616d706c652e476f6c64656e222c22706964223a343234327d2c226465636973696f6e5f6964223a226465635f676f6c64656e32222c22776169745f6d73223a3330307d2c2274797065223a226272696e675f666f7277617264222c2276223a317d",
+   "message": {
+    "agent": "agt_golden",
+    "body": {
+     "action_id": "act_golden2",
+     "app": {
+      "bundle_id": "com.example.Golden",
+      "pid": 4242
+     },
+     "decision_id": "dec_golden2",
+     "ticket": "6b2a80adb1cefac88a67f95f7842d04eecd92c869b93f885aaabf33064700775",
+     "wait_ms": 300
+    },
+    "id": "msg_golden0002",
+    "ts_ns": 2,
+    "type": "bring_forward",
+    "v": 1
+   },
+   "name": "bring-forward",
+   "valid": true
+  },
+  {
+   "mac_input_hex": "7b226167656e74223a226167745f676f6c64656e222c22626f6479223a7b22616374696f6e5f6964223a226163745f676f6c64656e31222c22617070223a7b2262756e646c655f6964223a22636f6d2e6578616d706c652e476f6c64656e222c22706964223a343234327d2c2261726773223a7b226174223a22656e64222c226f70223a22696e73657274222c2274657874223a22436166c3a9205c22715c22205c5c206c696e655c6e6e657874205c753030303120f09f9982227d2c226465636973696f6e5f6964223a226465635f676f6c64656e31222c2267656e223a34312c226c697665223a747275652c22746172676574223a7b2266696e6765727072696e74223a2266705f30313233343536373839616263646566222c22726566223a226537227d7d2c2274797065223a22616374222c2276223a317d",
+   "message": {
+    "agent": "agt_golden",
+    "body": {
+     "action_id": "act_golden1",
+     "app": {
+      "bundle_id": "com.example.Golden",
+      "pid": 4242
+     },
+     "args": {
+      "at": "end",
+      "op": "insert",
+      "text": "Caf\u00e9 \"q\" \\ line\nnext \u0001 \ud83d\ude42"
+     },
+     "decision_id": "dec_golden1",
+     "gen": 41,
+     "live": true,
+     "target": {
+      "fingerprint": "fp_0123456789abcdef",
+      "ref": "e7"
+     },
+     "ticket": "71a45bbe5bb95aa98c4aa41a0be352a7cb3fb26c02143125a8cb64f9405c7a62"
+    },
+    "id": "msg_golden0001",
+    "ts_ns": 1,
+    "type": "act",
+    "v": 1
+   },
+   "name": "act-insert-nfc-with-nfd-ticket",
+   "valid": false
+  }
+ ],
+ "note": "FAKE key for tests only: hex of the ASCII text NOT-A-REAL-KEY-handcuffs-golden! (ADR 0009)"
+}

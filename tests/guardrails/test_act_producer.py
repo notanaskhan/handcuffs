@@ -1,4 +1,4 @@
-"""F019 guardrail: no client action is built, and hc.act sends nothing."""
+"""F019/F037 guardrail: only the dispatcher builds a client action, from a GateTicket; hc.act sends nothing."""
 
 from pathlib import Path
 
@@ -21,10 +21,21 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
     return violations(hc)
 
 
+TICKET_FN = "from hc.wire.codec import Act\nfrom hc.safety.tickets import GateTicket\ndef f(t: GateTicket):\n"
+
+
 @pytest.mark.parametrize(
     ("rel", "source"),
     [
-        ("act/dispatcher.py", "from hc.wire.codec import Act\n"),
+        ("act/dispatcher.py", "from hc.wire.codec import Act\ndef f(t):\n    return Act(**t)\n"),
+        ("act/dispatcher.py", "from hc.wire.codec import Act\nA = Act\n"),
+        ("act/dispatcher.py", TICKET_FN + "    return Act.model_construct()\n"),
+        ("act/dispatcher.py", TICKET_FN + "    return t.model_copy()\n"),
+        ("act/dispatcher.py", "from hc.wire.codec import parse\n"),
+        ("act/dispatcher.py", "from hc.wire import codec\ncodec.parse('{}')\n"),
+        ("session/x.py", "from pydantic import TypeAdapter\n"),
+        ("safety/x.py", "import pydantic\npydantic.TypeAdapter(int)\n"),
+        ("act/dispatcher.py", "import hc.wire.codec as c\ngetattr(c, 'Act')\n"),
         ("observe/x.py", "from hc.wire.codec import Act as A\n"),
         ("safety/x.py", "from hc.wire.act import ActBody\n"),
         ("lang/x.py", "from hc.wire.codec import *\n"),
@@ -51,6 +62,14 @@ def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) ->
 
 
 def test_negative_control(tmp_path: Path) -> None:
-    source = "from hc.wire.codec import ActResult, parse\nfrom hc.core.action import Action\n"
+    source = "from hc.wire.codec import ActResult\nfrom hc.core.action import Action\n"
     assert plant(tmp_path, "act/dispatcher.py", source) == []
     assert plant(tmp_path, "wire/codec.py", "class Act: ...\nAct.model_validate\n") == []
+
+
+def test_dispatcher_may_build_an_act_only_inside_a_gate_ticket_function(tmp_path: Path) -> None:
+    ok = TICKET_FN + "    return Act(body=ActBody.model_validate(t.body()))\n"
+    ok = ok.replace("import Act\n", "import Act\nfrom hc.wire.act import ActBody\n")
+    assert plant(tmp_path / "a", "act/dispatcher.py", ok) == []
+    assert plant(tmp_path / "b", "act/other.py", ok)  # any other module is still refused
+    assert plant(tmp_path / "c", "wire/codec.py", "from pydantic import TypeAdapter\n") == []
