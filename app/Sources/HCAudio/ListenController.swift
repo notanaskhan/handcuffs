@@ -87,6 +87,9 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     let onSpan: @Sendable (ListenSpan) -> Void
 
     let lock = NSLock()
+    /// Work started by an audio callback (stop on a chunk, the caps, an interrupt) runs here, never on the
+    /// tap thread: the engine is never stopped from inside its own tap.
+    let audioQueue = ListenQueue.make()
     var phase = Phase.idle
     var current: Utterance?
     var generation = 0

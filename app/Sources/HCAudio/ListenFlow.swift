@@ -144,8 +144,20 @@ extension ListenController {
         close(gen, status: .speechFailed(code: code), outcome: .speechFailed)
     }
 
+    /// From the backend's callback thread. While starting, only mark the abort (begin() stops the mic);
+    /// otherwise close on the audio queue.
     func interrupted(_ error: AudioBackendError, _ gen: Int) {
-        close(gen, status: .audioFailed(code: error.code), outcome: .audioFailed)
+        let marked: Bool = lock.withLock {
+            guard phase == .starting, let utterance = current, utterance.generation == gen else {
+                return false
+            }
+            markAbortLocked(utterance, .audioFailed(error.code))
+            return true
+        }
+        guard !marked else { return }
+        audioQueue.async { [weak self] in
+            self?.close(gen, status: .audioFailed(code: error.code), outcome: .audioFailed)
+        }
     }
 
     func span(_ utterance: Utterance, _ outcome: ListenOutcome, tailUs: Int64? = nil) -> ListenSpan {
@@ -174,9 +186,11 @@ extension ListenController {
             }
             return .maxDuration(action.session)
         }
+        // Called on the tap thread: stopping the engine happens on the audio queue instead.
         switch next {
-        case .stop: terminate(.stopped, gen: gen)
-        case .maxDuration(let session): finishStarted(session, gen, status: .maxDuration)
+        case .stop: audioQueue.async { [weak self] in self?.terminate(.stopped, gen: gen) }
+        case .maxDuration(let session):
+            audioQueue.async { [weak self] in self?.finishStarted(session, gen, status: .maxDuration) }
         default: break
         }
     }
