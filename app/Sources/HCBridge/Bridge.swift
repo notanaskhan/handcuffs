@@ -131,7 +131,8 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
         let hello = HCMessage.hello(
             tsNs: Self.timestamp(),
             body: HelloBody(
-                token: options.token.secret.withValue { $0 }, clientVersion: options.clientVersion, minor: 0,
+                token: options.token.secret.withValue { $0 }, clientVersion: options.clientVersion,
+                minor: ProtocolVersion.minor,
                 types: HCMessageType.allCases,
                 permissions: Permissions(
                     accessibility: .notDetermined, screenRecording: .notDetermined,
@@ -160,6 +161,7 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
         guard let message = try? HCMessage.decode(line: line) else { return fail(.framing, .malformedReply) }
         switch message.body {
         case .helloOk(let body):
+            guard body.minor == ProtocolVersion.minor else { return fail(.localClose, .versionMismatch) }
             ticket = RedactedSecret(body.ticketKey)
             state = .connected
             cancelTimers()

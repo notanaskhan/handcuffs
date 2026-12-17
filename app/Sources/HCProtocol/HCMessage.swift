@@ -73,6 +73,17 @@ extension HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .stop(StopBody(source: source)))
     }
 
+    /// Client → brain answer to `arm` (F136): `refusal == nil` is `armed`. Session-level.
+    public static func armResult(
+        id: String = makeID(), tsNs: Int64, replyTo: String, refusal: ArmRefusalReason?
+    )
+        -> HCMessage
+    {
+        let body = ArmResultBody(
+            replyTo: replyTo, status: refusal == nil ? .armed : .refused, reason: refusal)
+        return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .armResult(body))
+    }
+
     /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
     public static func transcript(id: String = makeID(), tsNs: Int64, body: TranscriptBody) -> HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .transcript(body))

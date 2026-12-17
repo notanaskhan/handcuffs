@@ -1,0 +1,110 @@
+import Darwin
+import Foundation
+import HCProtocol
+import Testing
+
+@testable import HCBridge
+
+/// F136: arm/disarm are brain → client, `arm_result` is client → brain; the hello trio is handshake-only.
+@Suite struct ArmDirectionTests {
+    @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
+        let all = Set(HCMessageType.allCases)
+        #expect(all.count == 21)
+        #expect(HCMessageType.clientToBrain.union(HCMessageType.brainToClient) == all)
+        #expect(HCMessageType.clientToBrain.intersection(HCMessageType.brainToClient) == [.heartbeat])
+        #expect(HCMessageType.handshake == [.hello, .helloOk, .helloErr])
+        #expect(HCMessageType.brainToClient.isSuperset(of: [.arm, .disarm]))
+        #expect(HCMessageType.clientToBrain.contains(.armResult))
+    }
+
+    @Test func bridgeFiltersAreTheWireSetsWithoutTheHandshake() {
+        #expect(Bridge.clientToBrain == HCMessageType.clientToBrain.subtracting(HCMessageType.handshake))
+        #expect(Bridge.brainToClient == HCMessageType.brainToClient.subtracting(HCMessageType.handshake))
+        #expect(!Bridge.clientToBrain.contains(.arm) && !Bridge.clientToBrain.contains(.disarm))
+        #expect(Bridge.clientToBrain.contains(.armResult) && !Bridge.brainToClient.contains(.armResult))
+        #expect(Bridge.brainToClient.isSuperset(of: [.arm, .disarm]))
+        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == 18)
+    }
+
+    @Test func clientOriginatedArmAndDisarmAreRefused() async throws {
+        let session = try await Session.connected()
+        for name in ["arm", "disarm", "hello"] {
+            let message = try HCMessage.decode(line: Data(Fixture.line(name).utf8))
+            #expect(throws: BridgeError.wrongDirection) { try session.bridge.send(message) }
+        }
+        session.bridge.close()
+    }
+
+    @Test func armResultReachesTheBrainAsOneCanonicalLine() async throws {
+        let session = try await Session.connected()
+        let message = HCMessage.armResult(tsNs: 5, replyTo: "msg_0006armx", refusal: .secureInput)
+        try session.bridge.send(message)
+        var got: HCMessage?
+        while got == nil {
+            guard let next = try await session.peer.readMessage() else { break }
+            if next.type == .armResult { got = next }
+        }
+        let body = try #require(got).body
+        #expect(
+            body == .armResult(ArmResultBody(replyTo: "msg_0006armx", status: .refused, reason: .secureInput))
+        )
+        session.bridge.close()
+    }
+
+    @Test func armFactoryWithoutRefusalIsArmedWithANullReason() throws {
+        let message = HCMessage.armResult(tsNs: 1, replyTo: "msg_0006armx", refusal: nil)
+        #expect(message.agent == "agt_session")
+        let line = String(decoding: try message.encodeCanonical(), as: UTF8.self)
+        #expect(line.contains(#""body":{"reason":null,"reply_to":"msg_0006armx","status":"armed"}"#))
+    }
+
+    @Test func brainArmAndDisarmAreDelivered() async throws {
+        let session = try await Session.connected()
+        session.peer.write(Fixture.line("arm") + Fixture.line("disarm"))
+        try await eventually { session.recorder.received.count == 2 }
+        #expect(session.recorder.received.map(\.type) == [.arm, .disarm])
+        session.bridge.close()
+    }
+
+    @Test(arguments: ["arm_result--armed", "hello_ok", "hello_err", "hello"])
+    func brainArmResultAndHandshakeLinesAfterHelloOkAreBadLines(name: String) async throws {
+        let session = try await Session.connected()
+        session.peer.write(String(repeating: Fixture.line(name), count: 15) + Fixture.line("stopped"))
+        try await eventually { session.recorder.received.count == 1 }
+        #expect(session.recorder.received.map(\.type) == [.stopped])
+        session.peer.write(String(repeating: Fixture.line(name), count: 16))
+        try await session.recorder.expectLostOnce(.badLines)
+    }
+
+    @Test func helloCarriesTheLockstepMinorAndListsArmResult() async throws {
+        #expect(ProtocolVersion.minor == 1)
+        let (fd, peer) = makeSocketPair()
+        let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
+        async let started: Void = bridge.start()
+        let hello = try #require(try await peer.readMessage())
+        guard case .hello(let body) = hello.body else { throw TestTimeout() }
+        #expect(body.minor == ProtocolVersion.minor)
+        #expect(body.types.contains(.armResult))
+        peer.write(Fixture.helloOk())
+        try await started
+        bridge.close()
+    }
+
+    @Test(arguments: [0, 2])
+    func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
+        let (fd, peer) = makeSocketPair()
+        let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
+        let task = Task { () -> BridgeError? in
+            do throws(BridgeError) {
+                try await bridge.start()
+                return nil
+            } catch {
+                return error
+            }
+        }
+        _ = await peer.readLine()
+        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":1"#, with: "\"minor\":\(minor)"))
+        #expect(await task.value == .versionMismatch)
+        #expect(bridge.ticketKey() == nil)
+    }
+}

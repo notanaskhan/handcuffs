@@ -37,6 +37,9 @@
       "$ref": "messages/disarm.schema.json"
     },
     {
+      "$ref": "messages/arm_result.schema.json"
+    },
+    {
       "$ref": "messages/stop.schema.json"
     },
     {

@@ -73,6 +73,7 @@ extension HCBody: RedactingDescription {
         case .bringForwardDone(let body): body
         case .arm(let body): body
         case .disarm(let body): body
+        case .armResult(let body): body
         case .stop(let body): body
         case .stopped(let body): body
         case .focusChanged(let body): body

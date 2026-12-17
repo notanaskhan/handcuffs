@@ -8,6 +8,10 @@
       "type": "string",
       "pattern": "^act_[A-Za-z0-9_-]{1,64}(?!\\n)$"
     },
+    "message_id": {
+      "type": "string",
+      "pattern": "^msg_[A-Za-z0-9_-]{8,64}(?!\\n)$"
+    },
     "decision_id": {
       "type": "string",
       "pattern": "^dec_[A-Za-z0-9_-]{1,64}(?!\\n)$"
@@ -81,6 +85,7 @@
         "bring_forward_done",
         "arm",
         "disarm",
+        "arm_result",
         "stop",
         "stopped",
         "focus_changed",
@@ -112,6 +117,16 @@
         "ax_error",
         "unsupported",
         "timeout"
+      ]
+    },
+    "arm_refusal": {
+      "type": "string",
+      "enum": [
+        "stop_tap_unhealthy",
+        "secure_input",
+        "stopped",
+        "not_trusted",
+        "unavailable"
       ]
     },
     "app_target": {
@@ -406,6 +421,58 @@
             "quit",
             "error"
           ]
+        }
+      }
+    },
+    "arm_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reply_to",
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "reply_to": {
+          "$ref": "#/$defs/message_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "armed",
+            "refused"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/arm_refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/arm_refusal"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
         }
       }
     },

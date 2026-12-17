@@ -1,15 +1,25 @@
 """Session-level bodies: handshake, heartbeat, arming, stop, transcript (plan.md section 3)."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from hc.wire.common import Count, ErrorText, LongText, SecretHex64, Unique, UtteranceId, Version, Wire
+from hc.wire.common import (
+    Count,
+    ErrorText,
+    LongText,
+    MessageId,
+    SecretHex64,
+    Unique,
+    UtteranceId,
+    Version,
+    Wire,
+)
 
 TypeName = Literal[
     "hello", "hello_ok", "hello_err", "observe", "observation", "act", "act_result", "bring_forward",
-    "bring_forward_done", "arm", "disarm", "stop", "stopped", "focus_changed", "user_activity", "overlay",
-    "confirm_show", "confirm_reply", "transcript", "heartbeat",
+    "bring_forward_done", "arm", "disarm", "arm_result", "stop", "stopped", "focus_changed", "user_activity",
+    "overlay", "confirm_show", "confirm_reply", "transcript", "heartbeat",
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
 Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt"]
@@ -57,8 +67,27 @@ class ArmBody(Wire):
     pass
 
 
+DisarmReason = Literal["user", "stop", "quit", "error"]
+# Why the client refused to arm (F136): a closed enum, never free text; the brain prints its own wording.
+ArmRefusal = Literal["stop_tap_unhealthy", "secure_input", "stopped", "not_trusted", "unavailable"]
+
+
 class DisarmBody(Wire):
-    reason: Literal["user", "stop", "quit", "error"]
+    reason: DisarmReason
+
+
+class ArmResultBody(Wire):
+    """Client -> brain answer to `arm` (F136): `reply_to` is the arm's envelope id; a reason iff refused."""
+
+    reply_to: MessageId
+    status: Literal["armed", "refused"]
+    reason: ArmRefusal | None
+
+    @model_validator(mode="after")
+    def _reason_only_when_refused(self) -> Self:
+        if (self.status == "refused") != (self.reason is not None):
+            raise ValueError("reason is required when refused and only then")
+        return self
 
 
 class StopBody(Wire):

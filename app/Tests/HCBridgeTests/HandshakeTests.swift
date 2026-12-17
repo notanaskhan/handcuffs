@@ -37,7 +37,7 @@ import Testing
         #expect(try hello.encodeCanonical() == line)
         guard case .hello(let body) = hello.body else { throw TestTimeout() }
         #expect(body.token == Fixture.tokenValue)
-        #expect(body.minor == 0)
+        #expect(body.minor == 1)
         #expect(body.capabilities.isEmpty)
         #expect(body.permissions.accessibility == .notDetermined)
         #expect(hello.agent == "agt_session")

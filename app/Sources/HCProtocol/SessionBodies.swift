@@ -96,6 +96,33 @@ public struct DisarmBody: Codable, Sendable, Equatable {
     public var reason: DisarmReason
 }
 
+/// The client's answer to `arm` (F136): armed, or refused with a closed reason (never free text).
+public enum ArmStatus: String, Codable, Sendable {
+    case armed, refused
+}
+
+public enum ArmRefusalReason: String, Codable, Sendable {
+    case stopTapUnhealthy = "stop_tap_unhealthy"
+    case secureInput = "secure_input"
+    case stopped
+    case notTrusted = "not_trusted"
+    case unavailable
+}
+
+public struct ArmResultBody: Codable, Sendable, Equatable {
+    /// The envelope id of the `arm` this answers.
+    public var replyTo: String
+    public var status: ArmStatus
+    /// Non-nil iff `status == .refused` (the schema enforces it).
+    @Nullable public var reason: ArmRefusalReason?
+
+    public init(replyTo: String, status: ArmStatus, reason: ArmRefusalReason?) {
+        self.replyTo = replyTo
+        self.status = status
+        self.reason = reason
+    }
+}
+
 public enum StopSource: String, Codable, Sendable {
     case gesture, button, signal
     case peerLost = "peer_lost"

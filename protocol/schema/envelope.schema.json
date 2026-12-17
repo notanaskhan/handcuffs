@@ -25,7 +25,7 @@
         "observe", "observation",
         "act", "act_result",
         "bring_forward", "bring_forward_done",
-        "arm", "disarm",
+        "arm", "disarm", "arm_result",
         "stop", "stopped",
         "focus_changed", "user_activity",
         "overlay",
