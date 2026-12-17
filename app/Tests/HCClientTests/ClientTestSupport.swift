@@ -250,7 +250,13 @@ enum ClientTestError: Error {
     case notObserve
 }
 
-/// Runs one observe synchronously on the service's own queue, as `handle` would.
+/// Runs one observe synchronously on the service's own queue, as `handle` would; nil unless observed.
 func observeNow(_ service: ObserveService, _ body: ObserveBody) -> ObservationBody? {
+    guard case .observed(let observed) = observeResult(service, body) else { return nil }
+    return observed
+}
+
+/// The whole result of one observe, run on the service's queue (F042: `refused` and `notTrusted` too).
+func observeResult(_ service: ObserveService, _ body: ObserveBody) -> ObserveResult {
     service.queue.sync { service.observe(body) }
 }

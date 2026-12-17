@@ -73,6 +73,7 @@ class GateContext:
     claims: ClaimRegistry | None = None  # None: scope denies (F041); F030 passes the session's
     labels: Labels | None = None  # None: all off (F040); F030 fills them from the agent's profile
     decision: Verdict | None = None  # F046: awaited before the gate, for this action only; None: heuristics
+    private_app: str | None = None  # F042: Private mode's one app (exact bundle id); None: off
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -93,6 +94,10 @@ class GateContext:
             raise TypeError("GateContext.decision must be a Verdict or None")
         for bundle in self.self_bundle_ids:
             AppRef(bundle_id=bundle, pid=None, name="self")  # same bundle-id validation as everywhere else
+        if self.private_app is not None:
+            if type(self.private_app) is not str:
+                raise TypeError("GateContext.private_app must be a bundle id or None")
+            AppRef(bundle_id=self.private_app, pid=None, name="private")
 
 
 @dataclass(frozen=True, slots=True)

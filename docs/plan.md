@@ -185,6 +185,7 @@ Transcript/typed text → `instant` matcher (exact patterns: scroll, open app, u
 
 ## 6. Safety design (maps to spec § 5)
 - Gate pipeline (spec S-2), each stage a pure function `(Action, Context) → StageResult`, combined by "most restrictive wins". Context includes agent profile, claims, private mode, mode (Rehearsal/Live), target element and table gen.
+- Private mode (F042, `hc run --private`): `Session.private_app` → `GateContext.private_app`. The `PrivateModeStage` always denies with `deny.private_mode` (another app, an unverified pid, or a launch of anything else). `Session.submit`/`submit_confirmed` refuse the same before the gate, and the observe producer refuses other apps. The client gets `HC_PRIVATE_APP` at spawn and latches it (`PrivateLatch`). There is no warm-up while private. Bundle ids compare exactly everywhere.
 - Rules are data (`safety/rules/*.toml`, stdlib `tomllib`) with stable `rule_id`s so tests and logs can cite them; models can't change them at runtime.
 - Risk check: Phase 2 heuristics only (intent class + target keywords + app category); Phase 3 adds a decision model with 400 ms timeout → offline heuristics → if both unsure, `confirm_must`.
 - Rehearsal: gate still runs fully; `allow` becomes `rehearse`; dispatcher prints the planned event and the would-be ticket outcome, sends nothing to the client. A guardrail test asserts zero `act` messages in Rehearsal across the e2e suite.

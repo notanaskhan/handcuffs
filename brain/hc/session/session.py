@@ -15,6 +15,12 @@ to exit 10, F018 eval). It holds:
   known browser target (core/data/browsers.json) always gets None: web pages carry their own language.
   `decision` stays None in Phase 1 (F046 interface only).
 
+Private mode (F042, `hc run --private`): `private_app` is the target's bundle id, set once in `__init__` and
+never cleared; the GateContext carries it (the `deny.private_mode` stage), `sender()` puts it in every
+observe, and both action paths refuse, before the gate, any action whose app isn't exactly that bundle or
+whose pid isn't the one this turn's observation verified (`begin_turn(..., pid=)`; none between turns).
+The warm-up is skipped while private: a warm HEAD would tell the provider the user's IP and timing early.
+
 Warm connections (F090): `on_input_started()` (push-to-talk down, or the user starts typing; `hc run` calls
 it when its turn starts, since the task arrives whole) asks the run's `ClientPool` to warm the planner's
 connection, and the decisions' one when routed. It never waits and never fails the caller. `aclose()` at the
@@ -47,13 +53,15 @@ from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
 from hc.safety.gate import Gate, GateContext, Mode
-from hc.safety.hard_deny import RulesError
+from hc.safety.hard_deny import EXEMPT, RulesError
 from hc.safety.labels import Labels
+from hc.safety.private_mode import PRIVATE
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import run_text as text
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.resolver import ShownResolver
+from hc.session.sender import Send, Sender
 
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
 # The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
@@ -88,8 +96,13 @@ class Session:
         clock: Clock | None = None,
         ui_language: str | None = None,
         pool: ClientPool | None = None,
+        private: bool = False,
     ) -> None:
+        if type(private) is not bool:
+            raise TypeError("Session private must be a bool")
         self.agent = RUN_AGENT
+        self._private_app = target.bundle_id if private else None
+        self._turn_pid: int | None = None
         self.pool = pool
         self.labels = CLI_RUN_PROFILE
         self.target = target
@@ -103,7 +116,8 @@ class Session:
             ui_language = None  # web pages carry their own language: treated as non-English
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
                                allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
-                               claims=self.claims, labels=self.labels)  # fmt: skip
+                               claims=self.claims, labels=self.labels,
+                               private_app=self._private_app)  # fmt: skip
         self._emit = emit
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock)
         self._locks: dict[AgentId, asyncio.Lock] = {}
@@ -130,18 +144,38 @@ class Session:
 
     # --- turns ---------------------------------------------------------------------------------------------
 
-    def begin_turn(self, table: ElementTable, shown_refs: frozenset[str]) -> None:
+    def begin_turn(self, table: ElementTable, shown_refs: frozenset[str], pid: int | None = None) -> None:
+        """Load the shown table; `pid` is the process this turn's observation verified (Private mode)."""
         self.resolver.load(table, shown_refs)
+        self._turn_pid = pid
 
     def end_turn(self) -> None:
         self.resolver.clear()
+        self._turn_pid = None
+
+    # --- Private mode (F042) -------------------------------------------------------------------------------
+
+    @property
+    def private_app(self) -> str | None:
+        return self._private_app
+
+    def sender(self, send: Send) -> Sender:
+        """The run's one sender: every observe it builds carries this session's private app."""
+        return Sender(send, private_app=self._private_app)
+
+    def _private_refusal(self, action: Action) -> bool:
+        """True when Private mode refuses the action: another app (exact compare), or an unverified pid."""
+        if self._private_app is None or not isinstance(action, Action) or action.verb in EXEMPT:
+            return False
+        app = action.app
+        return app.bundle_id != self._private_app or app.pid is None or app.pid != self._turn_pid
 
     # --- warm connections (F090) ---------------------------------------------------------------------------
 
     def on_input_started(self, timing: SpanRecorder | None = None) -> None:
         """Start warming each routed model job's connection; returns at once. Needs a running loop."""
-        if self.pool is None:
-            return
+        if self.pool is None or self._private_app is not None:
+            return  # Private mode: no warm HEAD to the provider (F090 security review)
         for job in sorted(WARM_JOBS, reverse=True):  # planner first, then decisions
             self.pool.warm(job, agent=self.agent.id, app=self.target.bundle_id, timing=timing)
 
@@ -169,7 +203,9 @@ class Session:
         async with self._lock(action):
             await self._unheld.wait()
             if not self._known(action):
-                return self._unknown_ref(action)
+                return self._refuse(action, UNKNOWN_REF, "not in the shown table")
+            if self._private_refusal(action):
+                return self._refuse(action, PRIVATE, "private mode: one app only")
             try:
                 return await self._dispatcher.dispatch(action, self.ctx)
             finally:
@@ -180,7 +216,9 @@ class Session:
         async with self._lock(action):
             await self._unheld.wait()
             if not self._known(action):
-                return self._unknown_ref(action)
+                return self._refuse(action, UNKNOWN_REF, "not in the shown table")
+            if self._private_refusal(action):
+                return self._refuse(action, PRIVATE, "private mode: one app only")
             try:
                 return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
             finally:
@@ -195,15 +233,16 @@ class Session:
             return True  # not a ref problem; the dispatcher refuses bad input itself
         return self.resolver.knows(action.target)
 
-    def _unknown_ref(self, action: Action) -> Dispatched:
+    def _refuse(self, action: Action, rule_id: str, why: str) -> Dispatched:
+        """A fixed denied line and record, before the gate: ids, names and the ref only (no pid, no title)."""
         who = f"[{safe_text(action.agent.name, 40)} · {safe_text(action.app.name, 40)}]"
         target = safe_text(action.target or "", 16)
-        self._emit(f"denied: {UNKNOWN_REF}  {who} {action.verb.value} {target}  (not in the shown table)")
+        self._emit(f"denied: {rule_id}  {who} {action.verb.value} {target}  ({why})")
         record: dict[str, Any] = {
             "event": "denied", "turn": _str(action.turn), "line_no": action.line_no, "action_id": None,
             "decision_id": None, "agent": str(action.agent.id), "app": action.app.bundle_id,
             "verb": action.verb.value, "target": target, "args": {}, "outcome": "deny", "would": None,
-            "rule_ids": [UNKNOWN_REF],
+            "rule_ids": [rule_id],
         }  # fmt: skip
         self._emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
         return Dispatched(None, "denied")
@@ -222,6 +261,7 @@ def build_session(
     clock: Clock | None = None,
     ui_language: str | None = None,
     pool: ClientPool | None = None,
+    private: bool = False,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -229,6 +269,6 @@ def build_session(
         return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
-                       clock=clock, ui_language=ui_language, pool=pool)  # fmt: skip
+                       clock=clock, ui_language=ui_language, pool=pool, private=private)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

@@ -67,9 +67,10 @@ def test_reads_on_builds_one_observe() -> None:
 
 
 def test_find_and_private_app_pass_through() -> None:
-    got = build_observe(AGENT, NOTES, READS, budget_ms=5, ts_ns=2, find="Send", private_app="com.x.Y")
+    # F042: the private app must be the target itself (any other app is refused: test_observe_private.py)
+    got = build_observe(AGENT, NOTES, READS, budget_ms=5, ts_ns=2, find="Send", private_app=NOTES.bundle_id)
     assert type(got) is Observe
-    assert (got.body.find, got.body.private_app) == ("Send", "com.x.Y")
+    assert (got.body.find, got.body.private_app) == ("Send", NOTES.bundle_id)
 
 
 @pytest.mark.parametrize("budget", [0, 5001, True])

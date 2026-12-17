@@ -30,6 +30,7 @@ from hc.core.spans import SpanRecorder
 from hc.observe.fence import fence, new_tag
 from hc.observe.table import ElementTable, render
 from hc.safety.labels import Labels
+from hc.safety.private_mode import PRIVATE
 from hc.session import observe_text as text
 from hc.session.sender import Refused, Sender
 from hc.telemetry.timing import TimingLog, default_dir
@@ -146,12 +147,16 @@ async def fetch_observation(
     grace_s: float = REPLY_GRACE_S,
 ) -> tuple[Observation, float] | Outcome:
     """Send one observe (built through the sender only) and wait for its observation: (observation, ms),
-    or the fixed outcome for Reads off, a timeout or a lost session. Reach is the caller's to check."""
+    or the fixed outcome for Reads off, Private mode (exit 14), a timeout or a lost session. Reach is the
+    caller's to check."""
     app = AppRef(bundle_id=target.bundle_id, pid=None, name=target.name)
     request = sender.build_observe(
         OBSERVE_AGENT, app, labels, budget_ms=budget_ms, ts_ns=clock.monotonic_ns()
     )
     if isinstance(request, Refused):
+        if request.rule_id == PRIVATE:  # nothing built, nothing sent (F042)
+            private = sender.private_app or ""
+            return Outcome(text.EXIT_PRIVATE, stderr=text.private_refused(private, target.name))
         return Outcome(text.EXIT_USAGE, stderr=text.READS_OFF)
     start = clock.monotonic_ns()
     try:

@@ -12,6 +12,7 @@ from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
+from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import RiskStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
@@ -53,7 +54,15 @@ def forced(monkeypatch: pytest.MonkeyPatch) -> list[object]:
 
 
 def test_default_stage_order_ends_with_the_floor() -> None:
-    order = [HardDenyStage, LabelStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
+    order = [
+        HardDenyStage,
+        LabelStage,
+        ScopeStage,
+        PrivateModeStage,
+        AlwaysConfirmStage,
+        RiskStage,
+        NameFloorStage,
+    ]
     assert [type(s) for s in default_stages()] == order
 
 
