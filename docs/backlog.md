@@ -66,3 +66,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F174 · Paths are masked only where the detector matches; a key glued to a preceding letter (or after a zero-width char) isn't matched or masked · Mask any segment with 16+ key chars after a key prefix, ignoring word boundaries.
 - 2026-12-17 · F174 · UTF-16 text counts as binary and isn't scanned · Detect a BOM or alternating NULs and decode first.
 - 2026-12-17 · F174 · Only the first commit is reported per finding · Add "also in N later commits".
+- 2026-12-17 · F052 · The FrontKind.resolve contradiction rule (both per-app reads false, system-wide says home/target, so unknown) has no test; mutant survives · Add a resolve test that the restore still activates home.
+- 2026-12-17 · F052 · CheckArgs.parse (hc-bring-check) has no tests, and a repeated --runs is accepted · Move it to its own file with tests, like SttCheckArgs.
+- 2026-12-17 · F052 · resolve trusts a per-app "home is frontmost" without the system-wide read · Cross-check with the system-wide read when it's available.
