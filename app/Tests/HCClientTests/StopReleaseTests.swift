@@ -192,7 +192,8 @@ import Testing
         rig.ledger.down(.key(6), pid: 4242, agent: "agt_cli")
         rig.controller.triggerStop(reason: .manual)
         #expect(rig.waitForAck())
-        #expect(probed.values == ["held 0", "up posted"])
+        // Returning at all proves the lock was free; after the seal an up of a released key is refused.
+        #expect(probed.values == ["held 0", "up sealed"])
     }
 
     @Test func stopReleaseNeverResetsTheLatch() throws {

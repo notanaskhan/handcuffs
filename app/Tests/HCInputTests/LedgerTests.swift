@@ -136,7 +136,7 @@ extension HCInputTests {
             let pid = Int32(1000 + thread)
             var ups = 0
             for step in 0..<100 {
-                let key = HeldInput.key(UInt16(step % 50))
+                let key = HeldInput.key(UInt16(step % 8))
                 rig.ledger.down(key, pid: pid, agent: agent)
                 if step % 3 == 0 {
                     rig.ledger.up(key, pid: pid, agent: agent)
@@ -146,8 +146,11 @@ extension HCInputTests {
             explicitUps.update { $0 += ups }
         }
         let heldAtRelease = rig.ledger.held.count
-        // Per thread: keys 0..49 pressed twice; a key ends held unless its last press was followed by an up.
-        let expectedHeld = threads * (0..<50).filter { key in (key + 50) % 3 != 0 }.count
+        // Per thread (its own pid, 8 keys so 8 threads fill the 64-entry cap at most): a key ends held
+        // unless its last press was followed by an up.
+        var lastPress: [Int: Int] = [:]
+        for step in 0..<100 { lastPress[step % 8] = step }
+        let expectedHeld = threads * lastPress.values.filter { $0 % 3 != 0 }.count
         #expect(heldAtRelease == expectedHeld)
         rig.ledger.releaseAll()
         let events = rig.sink.events

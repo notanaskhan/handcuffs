@@ -96,14 +96,41 @@ extension HCInputTests {
         #expect(again.released.isEmpty && again.failed.isEmpty)
     }
 
-    @Test func sealRefusesDownsButAllowsUps() {
+    /// Security review MEDIUM: after the seal, `up` only releases what the ledger holds.
+    @Test func sealRefusesDownsAndUpsOfAnythingNotHeld() {
         let rig = LedgerRig()
         rig.ledger.releaseAll()
         #expect(rig.ledger.down(.key(7), pid: pidA, agent: agent) == .sealed)
         #expect(rig.ledger.held.isEmpty)
+        #expect(rig.ledger.up(.key(7), pid: pidA, agent: agent) == .sealed)
+        #expect(
+            rig.ledger.up(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 500, y: 300)) == .sealed)
         #expect(rig.sink.attempts == 0)
+    }
+
+    @Test func stoppedLatchRefusesUpsOfAnythingNotHeldAndReleasesHeldAtTheirPoint() {
+        let stopped = Box(false)
+        let rig = LedgerRig(isStopped: { stopped.get })
+        rig.ledger.down(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 1, y: 2))
+        stopped.update { $0 = true }
+        #expect(
+            rig.ledger.up(.button(.right), pid: pidA, agent: agent, at: InputPoint(x: 500, y: 300)) == .sealed
+        )
+        #expect(rig.ledger.up(.button(.left), pid: pidB, agent: agent) == .sealed)
+        #expect(
+            rig.ledger.up(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 500, y: 300)) == .posted)
+        #expect(rig.sink.events.map(spell) == ["left↓{}@4242 at 1,2", "left↑{}@4242 at 1,2"])
+        #expect(rig.ledger.held.isEmpty)
+    }
+
+    @Test func heldEntryCanStillBeReleasedByUpAfterTheSeal() {
+        let rig = LedgerRig()
+        rig.ledger.down(.key(7), pid: pidA, agent: agent)
+        rig.sink.fail(.init(.key(7), down: false), times: 2)
+        rig.ledger.releaseAll()
         #expect(rig.ledger.up(.key(7), pid: pidA, agent: agent) == .posted)
-        #expect(rig.sink.events.map(spell) == ["k7↑{}@4242"])
+        #expect(rig.ledger.held.isEmpty)
+        #expect(rig.ledger.up(.key(7), pid: pidA, agent: agent) == .sealed)
     }
 
     @Test func stoppedLatchSealsDownsBeforeTheRelease() {

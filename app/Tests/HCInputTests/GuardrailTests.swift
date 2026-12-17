@@ -2,111 +2,161 @@ import Foundation
 import Testing
 
 /// Static checks: posting lives in one file, the ledger is the only poster, packaging, imports,
-/// no unseal (contract "Static checks", Rev 2 optional items).
+/// no unseal (contract "Static checks", Rev 2, security review). Every scan is recursive and strips
+/// comments and string literals with a string-aware scanner (`SwiftSource`).
 extension HCInputTests {
-    /// Spelled in pieces so this file does not match its own scans.
-    private static let realName = "Real" + "EventSink"
-    private static let realPath = "HCInput/\(realName).swift"
-
-    /// APIs that post input. Only the real sink may name them, anywhere in app/Sources or app/Tests.
-    private static let posting = [
-        "post" + "ToPid", "post" + "ToPSN", "post" + "(tap:", "CGEvent" + "Post", "tap" + "PostEvent",
-        "CGEventTap" + "PostEvent", "AXUIElement" + "PostKeyboardEvent", "keyboard" + "SetUnicodeString",
-    ]
-
-    /// APIs that build input events. Only the real sink may name them in app/Sources; in app/Tests only
-    /// the F031 decoder test builds (never posts) a keyboard event.
-    private static let building = [
-        "CGEvent" + "(keyboardEventSource", "CGEvent" + "(mouseEventSource",
-        "CGEvent" + "CreateKeyboardEvent",
-        "CGEvent" + "CreateMouseEvent", "CGEvent" + "(scrollWheelEvent",
-    ]
-
-    /// Guardrail files that list the tokens as strings.
-    private static let tokenLists = ["HCStopTests/GuardrailTests.swift", "HCInputTests/GuardrailTests.swift"]
-
-    /// Token scans compare with all whitespace removed, so a line break inside a call can't hide it.
-    private static func squeeze(_ text: String) -> String {
-        text.filter { !$0.isWhitespace }
+    private static var sourceFiles: [SourceFile] {
+        get throws { try SwiftSource.files(under: InputPaths.allSources) }
     }
 
-    private static func compact(_ file: URL) throws -> String {
-        squeeze(try InputPaths.code(file))
+    private static var testFiles: [SourceFile] {
+        get throws { try SwiftSource.files(under: InputPaths.allTests) }
     }
 
-    @Test func postingAndBuildingAPIsLiveOnlyInTheRealSink() throws {
-        var hits: [String] = []
-        for (dir, file) in try InputPaths.tree(InputPaths.allSources) {
-            let code = try Self.compact(file)
-            let path = "\(dir)/\(file.lastPathComponent)"
-            for token in Self.posting + Self.building where code.contains(token) && path != Self.realPath {
-                hits.append("\(path): \(token)")
-            }
+    private static func file(_ path: String) throws -> SourceFile {
+        try #require(try sourceFiles.first { $0.path == path }, "\(path)")
+    }
+
+    @Test func postingAPIsTheRealSinkAndPostLiveOnlyWhereAllowed() throws {
+        #expect(
+            ScanRules.sourceHits(try Self.sourceFiles).isEmpty,
+            "\(ScanRules.sourceHits(try Self.sourceFiles))")
+        #expect(ScanRules.testHits(try Self.testFiles).isEmpty, "\(ScanRules.testHits(try Self.testFiles))")
+    }
+
+    // MARK: - Planted bypasses (each must be caught)
+
+    @Test func plantedNestedPostToPidIsCaught() {
+        let planted = SourceFile(
+            path: "HCClient/Nested/Deep.swift", text: "func f(e: CGEvent) { e.postToPid(1) }")
+        #expect(ScanRules.sourceHits([planted]) == ["HCClient/Nested/Deep.swift: postToPid"])
+        #expect(
+            !ScanRules.testHits([SourceFile(path: "HCClientTests/Sub/X.swift", text: planted.text)]).isEmpty)
+    }
+
+    @Test func plantedNestedRealSinkPostIsCaught() {
+        let planted = SourceFile(
+            path: "HCClient/Nested/Wire.swift", text: "\(ScanRules.realName)().post(event)")
+        #expect(
+            ScanRules.sourceHits([planted]) == [
+                "HCClient/Nested/Wire.swift: \(ScanRules.realName)", "HCClient/Nested/Wire.swift: .post",
+            ])
+        let wiring = SourceFile(path: ScanRules.wiringPath, text: "let sink = \(ScanRules.realName)()")
+        #expect(ScanRules.sourceHits([wiring]).isEmpty)
+    }
+
+    @Test func plantedPostAsAFunctionValueIsCaught() {
+        for text in ["let p = s.post", "let p = s.post\n", "call(s .post )", "s.post(e)"] {
+            #expect(
+                ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]) == [
+                    "HCClient/A.swift: .post"
+                ])
+            #expect(
+                ScanRules.testHits([SourceFile(path: "HCClientTests/A.swift", text: text)]) == [
+                    "HCClientTests/A.swift: .post"
+                ])
         }
-        for (dir, file) in try InputPaths.tree(InputPaths.allTests) {
-            let path = "\(dir)/\(file.lastPathComponent)"
-            guard !Self.tokenLists.contains(path) else { continue }
-            let code = try Self.compact(file)
-            for token in Self.posting where code.contains(token) { hits.append("\(path): \(token)") }
-            for token in Self.building where code.contains(token) {
-                let allowed = path == "HCStopTests/DecoderTests.swift" && token == Self.building[0]
-                if !allowed { hits.append("\(path): \(token)") }
-            }
-        }
-        #expect(hits.isEmpty, "\(hits)")
+        let ledger = SourceFile(path: ScanRules.ledgerPath, text: "try sink.post(event)")
+        #expect(ScanRules.sourceHits([ledger]).isEmpty)
+        let fine = SourceFile(path: "HCClient/A.swift", text: "let poster = s.postal; x.posted()")
+        #expect(ScanRules.sourceHits([fine]).isEmpty)
     }
+
+    @Test func plantedCallAfterAURLStringIsCaught() {
+        let text = "let u = \"http://x\"; CGEventPost(.cghidEventTap, e)"
+        #expect(
+            ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]) == [
+                "HCClient/A.swift: CGEventPost"
+            ])
+    }
+
+    @Test func plantedCallInsideAnInterpolationIsCaught() {
+        let text = "log(\"sent \\(e.postToPid(1))\")"
+        #expect(
+            ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]) == [
+                "HCClient/A.swift: postToPid"
+            ])
+    }
+
+    @Test func tokensOnlyInCommentsOrStringsAreNotHits() {
+        let text = """
+            // e.postToPid(1)
+            /* CGEventPost( /* nested */ ) */
+            let a = "postToPid"
+            let b = #"s.post("x")"#
+            let c = \"\"\"
+                CGEvent(keyboardEventSource: nil)
+                \"\"\"
+            """
+        #expect(ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]).isEmpty)
+    }
+
+    @Test func theLoaderFindsNestedFolders() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hc-f032-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let deep = root.appendingPathComponent("HCClient/Nested/Deeper")
+        try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+        try "e.postToPid(1)".write(
+            to: deep.appendingPathComponent("X.swift"), atomically: true, encoding: .utf8)
+        let files = try SwiftSource.files(under: root)
+        #expect(files.map(\.path) == ["HCClient/Nested/Deeper/X.swift"])
+        #expect(ScanRules.sourceHits(files) == ["HCClient/Nested/Deeper/X.swift: postToPid"])
+    }
+
+    @Test func theRealTreeIsScannedRecursively() throws {
+        let paths = try Self.sourceFiles.map(\.path)
+        #expect(paths.contains(ScanRules.realPath))
+        #expect(paths.contains(ScanRules.ledgerPath))
+        #expect(try Self.testFiles.map(\.path).contains("HCInputTests/GuardrailTests.swift"))
+    }
+
+    // MARK: - The real sink, imports, packaging, seal
 
     @Test func realSinkPostsOnlyToAPid() throws {
-        let code = try Self.compact(InputPaths.sources.appendingPathComponent("\(Self.realName).swift"))
+        let code = SwiftSource.squeezed(try Self.file(ScanRules.realPath).text)
         for token in [
             "postToPid(", "CGEvent(keyboardEventSource:", "CGEvent(mouseEventSource:", ".leftMouseDown",
-            ".leftMouseUp", ".rightMouseDown", ".rightMouseUp", ".otherMouseDown", ".otherMouseUp",
-            ".flags =",
+            ".leftMouseUp", ".rightMouseDown", ".rightMouseUp", ".otherMouseDown", ".otherMouseUp", ".flags=",
+            "EventSinkError.couldNotCreate",
         ] {
-            #expect(code.contains(Self.squeeze(token)), "missing \(token)")
+            #expect(code.contains(token), "missing \(token)")
         }
         for token in [
             "post(tap:", ".cghidEventTap", ".cgSessionEventTap", ".cgAnnotatedSessionEventTap", "stateID",
+            ".zero", "CGEvent(source:",
         ] {
-            #expect(!code.contains(Self.squeeze(token)), "contains \(token)")
+            #expect(!code.contains(token), "contains \(token)")
         }
     }
 
     @Test func inputImportsFoundationAndOnlyTheRealSinkImportsCoreGraphics() throws {
-        let files = try InputPaths.swiftFiles(in: InputPaths.sources)
-        #expect(files.map(\.lastPathComponent).contains("\(Self.realName).swift"))
+        let files = try Self.sourceFiles.filter { $0.target == "HCInput" }
+        #expect(files.map(\.path).contains(ScanRules.realPath))
         for file in files {
-            let imports = try InputPaths.read(file).split(separator: "\n")
+            let imports = file.text.split(separator: "\n")
                 .filter { $0.hasPrefix("import ") || $0.contains("@_exported") || $0.contains("@testable") }
                 .map(String.init)
-            let isReal = file.lastPathComponent == "\(Self.realName).swift"
-            let allowed = isReal ? ["import CoreGraphics", "import Foundation"] : ["import Foundation"]
-            #expect(imports.allSatisfy(allowed.contains), "\(file.lastPathComponent): \(imports)")
-            let code = try InputPaths.code(file)
-            #expect(!code.contains("Fake"), "\(file.lastPathComponent)")
-            #expect(!code.contains("HCInputTestSupport"), "\(file.lastPathComponent)")
+            let allowed =
+                file.path == ScanRules.realPath
+                ? ["import CoreGraphics", "import Foundation"] : ["import Foundation"]
+            #expect(imports.allSatisfy(allowed.contains), "\(file.path): \(imports)")
+            let code = SwiftSource.code(file.text)
+            #expect(!code.contains("Fake"), "\(file.path)")
+            #expect(!code.contains("HCInputTestSupport"), "\(file.path)")
         }
     }
 
-    @Test func onlyTheLedgerCallsPost() throws {
-        var callers: [String] = []
-        for (dir, file) in try InputPaths.tree(InputPaths.allSources)
-        where dir == "HCInput" || dir == "HCClient" {
-            let path = "\(dir)/\(file.lastPathComponent)"
-            if try Self.compact(file).contains(".post(") { callers.append(path) }
-        }
-        #expect(callers == ["HCInput/HeldLedger.swift"], "\(callers)")
-        let sink = try Self.compact(InputPaths.sources.appendingPathComponent("EventSink.swift"))
-        #expect(sink.contains(Self.squeeze("func post(_ event: InputEvent) throws")))
+    @Test func eventSinkDeclaresTheOnlyPostEntry() throws {
+        let code = SwiftSource.squeezed(try Self.file("HCInput/EventSink.swift").text)
+        #expect(code.contains("funcpost(_event:InputEvent)throws"))
     }
 
     @Test func noTestFileNamesTheRealSink() throws {
-        let files =
-            try InputPaths.tree(InputPaths.allTests).map(\.file)
-            + InputPaths.swiftFiles(in: InputPaths.support)
+        let files = try Self.testFiles + SwiftSource.files(under: InputPaths.support)
         #expect(files.count >= 10)
         for file in files {
-            #expect(!(try InputPaths.read(file)).contains(Self.realName), "\(file.lastPathComponent)")
+            #expect(!file.text.contains(ScanRules.realName), "\(file.path)")
         }
     }
 
@@ -119,27 +169,24 @@ extension HCInputTests {
         for line in support where !line.hasPrefix(".target(name: \"HCInputTestSupport\"") {
             #expect(line.hasPrefix(".testTarget("), "\(line)")
         }
-        for (dir, file) in try InputPaths.tree(InputPaths.allSources) where dir != "HCInputTestSupport" {
-            #expect(
-                !(try InputPaths.read(file)).contains("HCInputTestSupport"),
-                "\(dir)/\(file.lastPathComponent)")
+        for file in try Self.sourceFiles where file.target != "HCInputTestSupport" {
+            #expect(!file.text.contains("HCInputTestSupport"), "\(file.path)")
         }
     }
 
     @Test func inputAndStopNeverImportEachOther() throws {
-        for (dir, file) in try InputPaths.tree(InputPaths.allSources) {
-            let text = try InputPaths.read(file)
-            if dir.hasPrefix("HCInput") {
-                #expect(!text.contains("import HCStop"), "\(dir)/\(file.lastPathComponent)")
+        for file in try Self.sourceFiles {
+            if file.target.hasPrefix("HCInput") {
+                #expect(!file.text.contains("import HCStop"), "\(file.path)")
             }
-            if dir.hasPrefix("HCStop") {
-                #expect(!text.contains("import HCInput"), "\(dir)/\(file.lastPathComponent)")
+            if file.target.hasPrefix("HCStop") {
+                #expect(!file.text.contains("import HCInput"), "\(file.path)")
             }
         }
     }
 
     @Test func theSealIsOnlyEverSetTrue() throws {
-        let code = try InputPaths.code(InputPaths.sources.appendingPathComponent("HeldLedger.swift"))
+        let code = SwiftSource.code(try Self.file(ScanRules.ledgerPath).text)
         let assignments = code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.contains("sealed =") && !$0.hasPrefix("private var sealed") }
         #expect(assignments == ["sealed = true"], "\(assignments)")
