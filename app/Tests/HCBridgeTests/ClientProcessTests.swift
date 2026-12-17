@@ -97,8 +97,16 @@ import Testing
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+        // Only stdin, stderr and the token pipe are inherited. Without CLOEXEC_DEFAULT the child also
+        // inherits every socketpair end that tests running in parallel hold open, so their "peer closed"
+        // never reaches the bridge (LifecycleTests.writeToAClosedPeerErrorsAndFiresPeerLost).
+        for inherited in [Int32(0), 2, fds[0]] { posix_spawn_file_actions_addinherit_np(&actions, inherited) }
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
         var pid: pid_t = 0
-        let result = posix_spawn(&pid, path, &actions, nil, &argv, &envp)
+        let result = spawnGate.withLock { _ in posix_spawn(&pid, path, &actions, &attributes, &argv, &envp) }
         guard result == 0 else { throw TestTimeout() }
         return pid
     }

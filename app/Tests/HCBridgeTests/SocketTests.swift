@@ -104,10 +104,14 @@ final class StopFlag: Sendable {
         let (fd, peer) = makeSocketPair()
         defer { Darwin.close(fd) }
         try UnixSocket.configure(fd, nonBlocking: true)
-        peer.close()
-        let byte: [UInt8] = [0x0A]
-        #expect(Darwin.write(fd, byte, 1) == -1)
-        #expect(errno == EPIPE)
+        let (written, code) = spawnGate.withLock { _ in
+            peer.close()
+            let byte: [UInt8] = [0x0A]
+            let written = Darwin.write(fd, byte, 1)
+            return (written, errno)
+        }
+        #expect(written == -1)
+        #expect(code == EPIPE)
     }
 
     @Test func socketPathOf104BytesIsRefusedNotTruncated() throws {

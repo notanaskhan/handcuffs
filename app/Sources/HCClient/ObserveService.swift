@@ -93,10 +93,15 @@ public final class ObserveService: @unchecked Sendable {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
         queue.setSpecific(key: Self.queueKey, value: Self.queueLabel)
         self.queue = queue
-        reach =
-            reachOverride ?? { pid, bundleID throws(ReachError) in
+        // if/else, not `??`: Swift 6.4.4 crashes in SILGen on a typed-throws closure inside
+        // `??`'s autoclosure.
+        if let reachOverride {
+            reach = reachOverride
+        } else {
+            reach = { pid, bundleID throws(ReachError) in
                 try Reach.check(pid: pid, bundleID: bundleID, workspace: workspace, ax: counter)
             }
+        }
         walk = { pid, limits in
             Walker.walk(pid: pid, backend: backend, limits: limits, clock: clock, isCancelled: isStopped)
         }

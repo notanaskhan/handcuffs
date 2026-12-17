@@ -423,3 +423,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - a brain-side "capability pending" hint, or a re-observe once after 2.5 s for an Electron app reporting `ax_partial` while the flag settles;
   - a gardening item: F033's `HeldInputStore` read/write methods delegate to the raw extension that F065 adds.
 - **Decision (main session; the human may reverse):** F065's AXManualAccessibility flag is an observation-enabling, reversible write. It is allowed in Rehearsal and is not gated by F049. Every refusal is checked first: stop, private mode, own app, untrusted, cap, pid reuse, journal. ADR 0017.
+
+## 2026-12-17 — Toolchain 27.3 fallout (branch toolchain-27)
+- CLT for Xcode 27.3 (Swift 6.4.4, macOS 27.3 SDK, no Xcode) turned `make lint`/`make test` red. Fixed with no behaviour change; details and versions in ADR 0002.
+  - SILGen crash on a typed-throws closure in `??` (ObserveService): now if/else.
+  - SwiftUI `@State` macro has no plugin in the CLT: FixtureApp keeps its `@Observable` model in a plain `let`.
+  - Two HCBridge test fd races from F033's process spawns: close-on-exec for the spawned client, and a test-side `spawnGate` lock.
+- The SpeechAnalyzer "Known gap" is closed.

@@ -239,6 +239,11 @@ final class PeerEnd: @unchecked Sendable {
     }
 }
 
+/// While a process is being spawned, the child briefly holds a copy of every open fd, even ones closed
+/// on exec. A test that closes one end of a pipe or socket and then expects the other end to see no
+/// reader would race that copy. Spawns, and each close-then-probe, hold this lock so they never overlap.
+let spawnGate = Mutex(())
+
 /// A connected socketpair: the bridge end and the test's end.
 func makeSocketPair() -> (bridge: Int32, peer: PeerEnd) {
     var fds: [Int32] = [0, 0]
