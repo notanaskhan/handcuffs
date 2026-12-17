@@ -122,6 +122,9 @@ class ConfirmQueue:
                     result = await self._prompt(entry)
                 except Exception:  # a broken prompter or clock: fail closed, keep serving the queue
                     result = Cancelled(CancelReason.OTHER)
+                except asyncio.CancelledError:  # the worker itself was cancelled: this entry is stopped too
+                    _resolve(entry, Cancelled(CancelReason.STOPPED))
+                    raise
                 finally:
                     self._active = None
                 _resolve(entry, result)
