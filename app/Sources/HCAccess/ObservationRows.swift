@@ -1,8 +1,16 @@
 import Foundation
 import HCProtocol
 
-/// Maps walk rows to wire elements (F024). Refs and fingerprints come from the caller (F025).
+/// Maps walk rows to wire elements (F024), with refs and fingerprints (F025).
 public enum ObservationRows {
+    /// One gen's wire elements: refs `e1…eN` in walk order, each with its fingerprint (F025, ADR 0008).
+    public static func elements(from rows: [WalkRow]) -> [Element] {
+        rows.enumerated().map { index, row in
+            element(
+                from: row, ref: "e\(index + 1)", fingerprint: Fingerprint.make(FingerprintInput(row: row)))
+        }
+    }
+
     /// The wire element for one row. The raw role is kept (never rewritten to `AXSecureTextField`); the
     /// brain redacts on the `secure` flag. Redaction is enforced here whatever the row holds: a secure
     /// element never carries a value, near text or `editable`.
