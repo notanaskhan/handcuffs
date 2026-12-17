@@ -27,6 +27,12 @@ import HCStop
 ///
 /// Neither may be called on the guard queue (it would deadlock or reorder): the bridge callback queue, the
 /// signal queue and the observe queue are each distinct from it.
+///
+/// F036 (ADR 0030): with a `LiveArming`, every `stop` and `latched` ends Live first (before the latch), so
+/// every session end disarms: gesture, button, peer loss of any kind, missed heartbeats, error, signal, a
+/// brain `stopped`, exit and a lost tap. `disarmed()` (the brain's `disarm`, or a failed `armed` reply) ends
+/// Live and releases the ledger without the latch. A release that leaves anything held is retried once more
+/// `retryDelay` later on the guard queue (F032 security review), unless the session has exited by then.
 public final class SessionGuard: @unchecked Sendable {
     public static let queueLabel = "handcuffs.guard"
     public static let retryDelay: TimeInterval = 0.05
@@ -38,6 +44,9 @@ public final class SessionGuard: @unchecked Sendable {
     private let tell: @Sendable (StopReason) -> Void
     private let exit: @Sendable (Int32) -> Void
     private let pause: @Sendable (TimeInterval) -> Void
+    private let arming: LiveArming?
+    /// Tests replace the delayed retry's timer; nil is `queue.asyncAfter`.
+    private let schedule: (@Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void)?
     private let lock = NSLock()
     private var close: (@Sendable () -> Void)?
     /// F065: runs after the held keys are released, on the guard queue (the AX flag release).
@@ -53,7 +62,9 @@ public final class SessionGuard: @unchecked Sendable {
     public init(
         latch: StopLatch, ledger: HeldLedger, log: @escaping @Sendable (String) -> Void,
         tell: @escaping @Sendable (StopReason) -> Void, exit: @escaping @Sendable (Int32) -> Void,
-        pause: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        pause: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
+        arming: LiveArming? = nil,
+        schedule: (@Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void)? = nil
     ) {
         self.latch = latch
         self.ledger = ledger
@@ -61,6 +72,8 @@ public final class SessionGuard: @unchecked Sendable {
         self.tell = tell
         self.exit = exit
         self.pause = pause
+        self.arming = arming
+        self.schedule = schedule
     }
 
     /// The session's close (from `SessionHandlers.onStarted`).
@@ -76,6 +89,7 @@ public final class SessionGuard: @unchecked Sendable {
 
     public func stop(_ reason: StopReason) {
         dispatchPrecondition(condition: .notOnQueue(queue))
+        arming?.end()  // F036: first, whatever set the latch
         guard latch.trigger(reason: reason) else { return }
         lock.withLock { releaseScheduled = true }
         queue.async { self.release(reason) }
@@ -87,6 +101,7 @@ public final class SessionGuard: @unchecked Sendable {
     /// exited.
     public func latched(_ reason: StopReason) {
         dispatchPrecondition(condition: .notOnQueue(queue))
+        arming?.end()  // F036: the gesture ends Live too
         guard latch.reason == reason else { return }
         let first = lock.withLock {
             defer { releaseScheduled = true }
@@ -140,10 +155,47 @@ public final class SessionGuard: @unchecked Sendable {
         }
     }
 
+    /// F036: Live ended without a stop (the brain's `disarm`, or the `armed` reply could not be sent): end
+    /// Live, then on the guard queue release the ledger (sealed: no down posts again in this process), one
+    /// fixed line, and the delayed retry. No latch, no wire `stop`, the AX flag lease untouched.
+    public func disarmed() {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        arming?.end()
+        queue.async {
+            guard !self.exited else { return }
+            let report = self.ledger.releaseAll()
+            self.log(Self.liveEndedLine)
+            if !report.failed.isEmpty {
+                self.log(StopRelease.failureLine(count: report.failed.count))
+                self.retryLater()
+            }
+        }
+    }
+
+    public static let liveEndedLine = "hc-client: Live ended"
+
+    /// On the guard queue: one more `releaseAll()` after `retryDelay`, unless the session exited meanwhile.
+    private func retryLater() {
+        let work: @Sendable () -> Void = {
+            self.queue.async {
+                guard !self.exited else { return }
+                _ = self.ledger.releaseAll()
+            }
+        }
+        if let schedule {
+            schedule(Self.retryDelay, work)
+        } else {
+            queue.asyncAfter(deadline: .now() + Self.retryDelay, execute: work)
+        }
+    }
+
     private func release(_ reason: StopReason) {
         let report = ledger.releaseAll()
         if !(reason == .peerLost && lock.withLock({ quietPeerLost })) { log(Self.line(for: reason)) }
-        if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
+        if !report.failed.isEmpty {
+            log(StopRelease.failureLine(count: report.failed.count))
+            retryLater()
+        }
         if Self.wireSource(for: reason) != nil { tell(reason) }
         lock.withLock { afterRelease }?(reason)
     }

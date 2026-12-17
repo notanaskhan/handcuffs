@@ -558,9 +558,89 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Closed with hardware evidence:** F035, F065, F029, F030. Fixes merged: fix-batch-a, fix-off-stage, fix-ax-trust, fix-f065.
 - **F052:** live `--runs 5` passes after Rev 7 (focus is always restored; Stage Manager arrival is extended to 800 ms); it is in final review.
 - **Still needs the human:** F074 capture (Screen Recording for the host), F093 listen evidence (Dictation assets), F035 revoke mid-run (optional).
+
+## 2026-12-17: F036 Live arming built (branch f036, pending evaluator + security review)
+- **Contract:** docs/sprints/F036.md Rev 2 (+ Rev 2.1 build notes); ADR 0030. The pre-act obligations live in F179.
+- **Brain/CLI:** `hc run --live` asks for `go live` at a terminal (stdin and stderr TTYs, type-ahead flushed) before
+  spawning; otherwise it rehearses with a fixed line (exit 13 retired). `arm_live` is the one `ArmExchange.request`
+  site; `LiveState` drives TapWatch, the gate mode (`Session.begin_turn` only) and the dispatcher. Every end disarms
+  (stop hook → `disarm{stop}`, `quit`, `error`), drained before close. Armed runs print `ready:` lines; zero acts.
+- **Client:** `LiveArming` (atomic, one Live period per process), `LiveHandler` (arm/disarm/act; act while not armed →
+  `refused/not_armed`), `SessionGuard` ends Live on every stop and retries a failed release 50 ms later.
+- **Merge order:** after F138; F052 also edits ClientApp.swift (rebase whichever lands second).
+- **Batch B (manual, FixtureApp):** wrong phrase → Rehearsal line; `go live` → Live header, counter unchanged; Esc Esc
+  → stopped + `disarm{stop}`; Secure Keyboard Entry → refusal text; `echo "go live" | hc run … --live` → needs a
+  terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
+  next start replays held input.
+
 ## 2026-12-17: tooling-xdist (parallel pytest, launch R2)
 - `make test` runs pytest on pytest-xdist 3.9.0 workers (`-n auto --dist worksteal -m "not timing"`), then the 45 `timing` tests (wall-clock budgets) in a serial pass. `make test-serial` runs everything in one process. ADR 0029 has the measurements: best 52.6 s vs 208.6 s serial on the same loaded machine. Collected node ids are identical (9,670), and there were no failures or skips over 3+ runs each (final code).
 - New guardrails: every wall-clock test must be marked `timing` (AST scan), and the offline guard is active in every xdist worker (`--dist each` inner run).
 - **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 4x-rows linearity check plus a 50 ms backstop, like test_fence.
 - No isolation bugs showed up under xdist.
 - Evaluator MEDIUM fixed: the scan missed `loop.time()`, so `test_pool_drain` and `test_pool_warm` are now marked. The scan now catches any `.time()`, `.monotonic()` or `.perf_counter()` call (and the `_ns` variants), `from time import` and `import time as`. Tests that read a clock with no upper bound are listed in a reasoned `EXEMPT` map (8). After the rebase there are 10,125 tests, 47 marked timing.
+
+## 2026-12-17: F101 menu-bar app shell built (branch f101, on f036@03e1214 + main; pending evaluator + security review)
+- **Contract:** docs/sprints/F101.md Rev 3 plus the Rev 3.1 build notes; ADR 0032. Three slices, each its own green commit.
+  - **A (brain):** `hc session`, the app channel (`protocol/app/` v1), the stop-fd pass-through, `task_body.run_one`.
+  - **B (client):** `AppStopLine`, `StopTapMonitor.manualStop`.
+  - **C (app):** HCAppCore, HCAppUI, HCMenuBar, `make app-dev`, `sign.sh`.
+- **Hosting:**
+  - The app is a supervisor, never the client: one session tree (brain + client) at a time, in its own session
+    and process group. F036's one Live period per client process holds unchanged, and G9 is untouched.
+  - Stop writes the stop-line byte first (the client takes the gesture's path, source `button`, with no brain
+    involved). Then `stop{}` goes on the channel. Then TERM at 2.0 s and KILL at 2.5 s.
+  - A group is gone on ESRCH, or on EPERM after the leader's exit fired.
+  - Quit is capped and replies exactly once.
+  - The indicator only rises on brain reports and is never persisted.
+- **Decision for the human (ADR 0032 residual 5):** `BrainLocator` refuses an interpreter under any group- or
+  world-writable directory.
+  - This checkout's `.venv/bin/python` points into `/opt/homebrew/Cellar`, which is group-writable (admin).
+    So the dev app says "The brain isn't installed where this build expects it".
+  - Options:
+    - (a) recreate the venv on a uv-managed Python (`uv python install 3.14`, then `uv venv --python-preference only-managed`);
+    - (b) allow admin-group-writable dirs owned by the user;
+    - (c) wait for F159's bundled interpreter.
+  - Proposal: (a) for dev, F159 for release.
+- **Hand-offs:**
+  - **F120:** add `SessionSpec.live` (built only by its confirmation flow) and an app-sourced consent message. Use a fresh tree for each Live period and retire it when Live ends.
+  - **F102:** gets its own channel. The stop line stays stop-only, and the mic state arrives in `state`.
+  - **F153:** confirm messages on the app channel. Until then every app-tree confirmation cancels (`AppTreePrompter`).
+  - **F157:** in-memory "again" lasts only for one tree; the contract must say what "again" does after a Stop.
+  - **F180:** owns the task field. The brain side (`task`) already exists.
+- **Guardrails extended:**
+  - HCCapture's runtime-name scan (one `posix_spawn` allowance).
+  - The lifecycle signal pin (`HCMenuBar/AppSignals.swift`).
+  - The F048 write sites.
+  - The F034 switch builders.
+  - plan § 2.1 (`app` package).
+- **Batch B manual checks (FixtureApp only; posts nothing):** run `make app-dev` first, and fix the interpreter
+  above, or checks M1–M3 show "brain isn't installed".
+  - **M1:** `open app/.build/handcuffs-dev.app`. Check:
+    - status item in ≤ 300 ms;
+    - the Rehearsal glyph, and "Rehearsal — nothing is sent to your apps";
+    - Stop enabled;
+    - `ps -o pid,pgid,ppid,stat,comm` shows app → `hc session` → `hc-client`, with brain and client sharing one
+      pgid and the brain marked `s`.
+  - **M2:** Stop. Check:
+    - the client logs `hc-client: stopped`, the tree exits, and a new tree reaches Ready;
+    - record click → latch ms (5 samples) and Stop → next tree Ready p50;
+    - `kill -STOP <brain>` then Stop: the client still stops, and the group is gone within 2.5 s.
+  - **M3:** Quit. `pgrep -g <pgid>` is empty within 2.5 s, also with the brain STOPped. `kill -9 <app>`: brain and
+    client gone within 3 s. Relaunch: Rehearsal, with no exit-7 loop. A healthy quit sends no SIGTERM.
+  - **M4:** 60 s idle. Record CPU and RSS for the app and for the tree. Double-Esc while idle: record the respawn
+    time.
+  - **M5:** record whether the client's AX trust follows the app's grant (for F103).
+  - **M6:** `HC_SIGNING_MODE=self-signed:<missing identity> make app-dev` gives codesign's error and no bundle
+    claiming that mode. With the default, `codesign -dv` says adhoc and the menu line says "ad-hoc signed".
+- **F101 security-review delta:**
+  - **MEDIUM fixed:** a Stop after a ready timeout while "Stopping…" never escalated. The cause: the timeout set
+    `stopIssued` itself, and Stop's early return keyed on pending timers. Now a repeat Stop is byte-only only
+    while a watchdog is really armed, and the timeout no longer pre-sets `stopIssued`. Tests: ended(error) then
+    timeout; state(stopping) then timeout; repeated stops arm one watchdog.
+  - **LOWs fixed:**
+    - `ended` arms the watchdog (a brain that ends and then hangs is TERMed at 2 s).
+    - The launcher moves the brain's ends to fds >= 10 before dup2 onto 3/4.
+    - sign.sh deletes only a `*.app` under the build root. It honours HC_CODESIGN only in a dry run or with
+      HC_SIGN_TEST_ROOT, and swaps bundles (old one aside, restored if the move fails).
+    - The Swift task encoder enforces 1–2000 code points and a bundle id.

@@ -19,13 +19,14 @@ TOKEN = "5a" * 32
 STUB = """
 import json, os, stat, sys
 fds = []
-for fd in range(256):
+token_fd = int(os.environ["HC_SESSION_TOKEN_FD"])
+# Past the token's fd too: under an xdist worker with many open files the pipe can land above 255.
+for fd in range(max(256, token_fd + 64)):
     try:
         mode = os.fstat(fd).st_mode
     except OSError:
         continue
     fds.append([fd, stat.S_ISSOCK(mode), stat.S_ISFIFO(mode)])
-token_fd = int(os.environ["HC_SESSION_TOKEN_FD"])
 data = b""
 while True:
     chunk = os.read(token_fd, 1024)

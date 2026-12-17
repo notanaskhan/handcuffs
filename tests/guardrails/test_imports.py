@@ -20,13 +20,14 @@ def test_clean_tree_has_no_violations() -> None:
 
 def test_matrix_parsed_from_plan() -> None:
     m = parse_matrix(PLAN)
-    assert len(m) == 17  # batch A added `entry` (the console script)
+    assert len(m) == 18  # batch A added `entry` (the console script), F101 `app` (the app channel)
+    assert m["app"] == {"core"} and "app" in m["cli"]
     assert m["prompts"] == {"core", "observe", "lang"}
     assert m["core"] == {"core"}
     assert {"server", "cli"}.isdisjoint(m["session"])
     assert m["session"] >= {"core", "wire", "lang", "safety", "act", "agents", "prompts", "audio"}
     assert "providers" not in m["safety"]
-    assert m["cli"] == {"core", "session", "server", "agents"}
+    assert m["cli"] == {"core", "session", "server", "agents", "app"}  # F101: the app channel codec
     assert m["entry"] == {"core", "cli"}  # stdlib + cli only: nothing heavy before its try
 
 

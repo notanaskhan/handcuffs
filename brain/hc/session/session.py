@@ -122,7 +122,10 @@ class Session:
         stop: StopSwitch,
         decisions: DecisionRoute | None = None,
         timing: SpanRecorder | None = None,
+        live: Callable[[], bool] = _never,
     ) -> None:
+        """`live` (F036): the run's LiveState reader. It picks the gate's mode at each turn start and is the
+        dispatcher's `armed`, re-read per action; the default is never Live (Rehearsal)."""
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
         if type(stop) is not StopSwitch:
@@ -157,8 +160,9 @@ class Session:
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
                                private_app=self._private_app, checks=self.checks)  # fmt: skip
         self._emit = emit
+        self._live = live
         self._halted = False
-        self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock,
+        self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped)  # fmt: skip
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
@@ -191,6 +195,10 @@ class Session:
         A stopped session loads nothing: every ref stays unknown."""
         if self.stopped:
             return
+        # F036: the one place Mode.LIVE is produced (tests/guardrails/live_path.py); labels never loosen.
+        # Never lowered here: a run stops or ends when it disarms; the dispatcher re-reads `armed` per action.
+        if self._live() is True:
+            self.ctx = replace(self.ctx, mode=Mode.LIVE)
         self.resolver.load(table, shown_refs)
         self._turn_pid = pid
 
@@ -356,6 +364,7 @@ def build_session(
     stop: StopSwitch,
     decisions: DecisionRoute | None = None,
     timing: SpanRecorder | None = None,
+    live: Callable[[], bool] = _never,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -364,6 +373,6 @@ def build_session(
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool, private=private,
-                       stop=stop, decisions=decisions, timing=timing)  # fmt: skip
+                       stop=stop, decisions=decisions, timing=timing, live=live)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

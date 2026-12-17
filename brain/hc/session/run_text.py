@@ -4,9 +4,9 @@ for `hc observe` (hc.session.observe_text).
 
 0 ok · 2 bad args or unknown app · 3 not trusted · 4 reach · 5 client failure · 6 no observation or session
 lost · 7 another brain running · 8 host unresolved or self-target · 9 routing config · 10 rules · 11 provider
-error or turn discarded · 12 claim conflict · 13 --live refused · 14 private mode refused · 15 stopped (a
-stop from the client: gesture, button or lost permission; F034. A lost client stays 6) · 16 vision refused
-(F089: the model can't take images, or hasn't said it can) · 130 interrupted.
+error or turn discarded · 12 claim conflict · (13 retired: --live refused before F036) · 14 private mode
+refused · 15 stopped (a stop from the client: gesture, button or lost permission; F034. A lost client
+stays 6) · 16 vision refused (F089: the model can't take images, or hasn't said it can) · 130 interrupted.
 """
 
 from hc.core.printable import safe_text
@@ -20,17 +20,15 @@ EXIT_ROUTING = 9
 EXIT_RULES = 10
 EXIT_TURN = 11
 EXIT_CLAIM = 12
-EXIT_LIVE = 13
 EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_STOPPED = observe.EXIT_STOPPED
 EXIT_VISION = 16  # F089
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 
 USAGE = (
-    'usage: hc run "<task>" --app <name or bundle id> [--private] [--no-release-replay]   '
-    "(Rehearsal: nothing is posted)"
+    'usage: hc run "<task>" --app <name or bundle id> [--private] [--live] [--no-release-replay]   '
+    "(Rehearsal by default: nothing is posted)"
 )
-LIVE_REFUSED = "hc: --live isn't available yet; hc run only rehearses (it plans and posts nothing)."
 TASK_EMPTY = "hc: the task is empty."
 TASK_TOO_LONG = "hc: the task is too long (at most {limit} characters)."
 HOST_UNKNOWN = (

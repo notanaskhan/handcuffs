@@ -40,8 +40,11 @@ CLIENT_EXITED = "hc: the client helper stopped before it connected."
 NO_HELLO = "hc: the client helper didn't connect within 5 seconds."
 NO_OBSERVATION = "hc: no observation came back in time."
 DISCONNECTED = "hc: the client helper disconnected before it sent an observation."
+# F101 (ADR 0032): one run dir is one stop domain, so `hc run` never starts beside the menu-bar app's session.
+APP_MAY_HOLD = "hc: if the menu-bar app is running, quit it or use it instead."
 BRAIN_RUNNING = (
-    "hc: another brain is already running (or its run directory isn't safe to use). Stop it and try again."
+    "hc: another brain is already running (or its run directory isn't safe to use). Stop it and try again.\n"
+    + APP_MAY_HOLD
 )
 INTERRUPTED = "hc: interrupted."
 CLIENT_UNTRUSTED = (

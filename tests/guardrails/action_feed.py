@@ -15,7 +15,15 @@ import os
 from pathlib import Path
 
 from guardrails.action_ast import dotted, name_of, scope_key, scopes
-from guardrails.action_paths import FED, GUARDED_CLASSES, PATHS, ROOTS, SESSION, SETATTR_SITES
+from guardrails.action_paths import (
+    FED,
+    FED_STORE_SITES,
+    GUARDED_CLASSES,
+    PATHS,
+    ROOTS,
+    SESSION,
+    SETATTR_SITES,
+)
 
 FIX = "Fix: feed the gate only through Session.__init__'s context (tests/guardrails/action_paths.py, F048)"
 SETTERS = frozenset({"setattr", "delattr", "__setattr__", "__delattr__"})
@@ -56,7 +64,7 @@ def check_stores(module: str, tree: ast.AST) -> list[str]:
         at = f"{module}:{getattr(node, 'lineno', 0)}: {scope}"
         init = (module, scope) == (SESSION, "Session.__init__")
         if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store | ast.Del):
-            if node.attr in FED and not init:
+            if node.attr in FED and not init and (module, scope, node.attr) not in FED_STORE_SITES:
                 out.append(f"{at} stores `{dotted(node)}`: only Session.__init__ sets the gate and its "
                            f"context. {FIX}")  # fmt: skip
             if _class_object(node.value, guarded):

@@ -14,9 +14,13 @@ unwind before the server closes.
 
 Stop tap (F035): the run's TapWatch, if given, gets the hello's capabilities on `authenticated` (before any
 message is dispatched, so the hello always precedes the heartbeats the Router feeds it).
+
+Live (F036): the run's ArmExchange, if given, is drained in cleanup after the stopped tasks unwind and before
+the server closes, so an owed `disarm` reaches the client before its EOF (each is bounded, 0.1 s).
 """
 
 import asyncio
+import contextlib
 import os
 import signal
 import sys
@@ -43,6 +47,7 @@ from hc.server.server import SessionEvent, SessionHandle
 from hc.server.token import new_session_token
 from hc.session import observe_once
 from hc.session import observe_text as text
+from hc.session.arming import ArmExchange
 from hc.session.observe_once import Outcome
 from hc.session.stop import StopSwitch
 from hc.session.tap_watch import TapWatch
@@ -66,6 +71,10 @@ class LinkConfig:
     private_app: str | None = None  # F042: Private mode's one app, handed to the client as HC_PRIVATE_APP
     # F033: False for --no-release-replay (the client then leaves held-input files from earlier sessions)
     release_replay: bool = True
+    # F101 (ADR 0032): an app tree's stop line (validated by `hc session`). It goes only to the client, and
+    # the link closes its own copy right after the spawn, so the app holds the only write end and the client
+    # the only read end. The brain never reads it.
+    app_stop_fd: int | None = None
     # F033: the server's liveness sleep (heartbeats, watchdog); tests pair it with their FakeClock
     server_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)
 
@@ -73,12 +82,13 @@ class LinkConfig:
 class Link:
     def __init__(
         self, cfg: LinkConfig, app_bundle_id: str, handler: Callable[[Any], Awaitable[None]],
-        switch: StopSwitch, *, tap: TapWatch | None = None,
+        switch: StopSwitch, *, tap: TapWatch | None = None, arming: ArmExchange | None = None,
     ) -> None:  # fmt: skip
         """No I/O here: the server is built, not started, so the caller can still refuse to run."""
         self.cfg, self.app = cfg, app_bundle_id
         self.switch = switch  # the run's one switch (required: the Router and the session share it)
         self.tap = tap  # F035: the run's one TapWatch (shared with the Router)
+        self.arming = arming  # F036: its owed disarms are drained before the session closes
         self._body_running = False
         self.token = new_session_token()
         self.lost = asyncio.Event()
@@ -113,7 +123,15 @@ class Link:
         if self.switch.stop(source).first:
             self.switch.record_spans(self.timing, max(0, self.cfg.clock.monotonic_ns() - start) / 1e6)
 
+    def _close_stop_line(self) -> None:
+        """F101: the brain's copy of the app's stop line is closed once the client has it (or couldn't)."""
+        fd, self.cfg.app_stop_fd = self.cfg.app_stop_fd, None
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+
     def close_unstarted(self) -> None:
+        self._close_stop_line()
         if self.timing is not None:
             self.timing.close()
 
@@ -166,9 +184,12 @@ class Link:
         start = self.cfg.clock.monotonic_ns()
         try:
             self.child = start_client(path, self.token, socket, self.cfg.spawn, self.cfg.base_env,
-                                      self.cfg.private_app, self.cfg.release_replay)  # fmt: skip
+                                      self.cfg.private_app, self.cfg.release_replay,
+                                      self.cfg.app_stop_fd)  # fmt: skip
         except OSError:
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_MISSING)
+        finally:
+            self._close_stop_line()
         exited = asyncio.ensure_future(exit_within(self.child, None))
         try:
             handle = await self._hello(exited)
@@ -213,7 +234,10 @@ class Link:
             await self._cleanup()
 
     async def _cleanup(self) -> None:
+        self._close_stop_line()  # F101: also when the run ended before the spawn
         await self.switch.drained()  # bounded: the stopped tasks unwind before the server closes
+        if self.arming is not None:
+            await self.arming.drain()  # F036: the owed disarm goes out before the client's EOF (bounded)
         # Batch A: close the session first. A connected client sees EOF, releases what it holds and exits 0
         # (F033), so it never sends a `stop{signal}` into a run that already ended; SIGTERM is the fallback
         # after CLOSE_GRACE_S. A client that never said hello gets SIGTERM at once, as before.

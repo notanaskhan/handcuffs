@@ -33,7 +33,7 @@ enum CaptureScan {
     static let logging = ["print(", "fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager"]
 
     /// Runtime-name side doors (security review LOW 2): banned in all of app/Sources. No Sources file used
-    /// any of them when this rule was added, so there are no allowances.
+    /// any of them when this rule was added; the one allowance since is `spawnerPath` (F101).
     static let runtimeNames = [
         "NSClassFromString", "NSSelectorFromString", "CFBundleGetFunctionPointerForName", "objc_getClass",
         "objc_msgSend", "Process(", "posix_spawn",
@@ -45,6 +45,13 @@ enum CaptureScan {
     static let backendCalls = [
         ".windows()", ".windowsAbove(", ".pointPixelScale(", ".capture(windowID:", ".screenRecordingGranted(",
     ]
+
+    /// F101 (ADR 0032): the menu-bar app's one spawner of its brain. No other file may spawn.
+    static let spawnerPath = "HCAppCore/RealSpawnLauncher.swift"
+
+    static func spawnAllowed(_ path: String, _ token: String) -> Bool {
+        token == "posix_spawn" && path == spawnerPath
+    }
 
     static func isCaptureCode(_ path: String) -> Bool {
         path.hasPrefix("HCCapture/") || path.hasPrefix("hc-capture-check/")
@@ -79,7 +86,9 @@ enum CaptureScan {
             hit(banned)
             if isCaptureCode(file.path) { hit(titles) }
             if file.path.hasPrefix("HCCapture/") { hit(logging) }
-            for token in runtimeNames where names(code, token) { hits.append("\(file.path): \(token)") }
+            for token in runtimeNames where names(code, token) && !spawnAllowed(file.path, token) {
+                hits.append("\(file.path): \(token)")
+            }
             if !mayUseBackend(file.path) {
                 hit(backendCalls)
                 if conformsToBackend(code) { hits.append("\(file.path): CaptureBackend conformance") }

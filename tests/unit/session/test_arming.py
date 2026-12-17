@@ -187,10 +187,13 @@ async def test_a_default_session_handle_cannot_arm() -> None:
 
 @pytest.mark.asyncio
 async def test_send_failure_is_refused_and_nothing_pending() -> None:
-    ex, _, _ = exchange()
+    ex, sleeper, _ = exchange()
     client = FakeClient(mode="raise")
     assert await ex.request(client.send, Peer()) == ArmOutcome(False, "send_failed")
     assert not ex.pending
+    await settle()
+    sleeper.advance(DISARM_SEND_TIMEOUT_S)
+    await ex.drain()  # F036: a failed send owes a disarm (test_arming_errors.py)
 
 
 @pytest.mark.asyncio

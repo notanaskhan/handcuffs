@@ -1,0 +1,153 @@
+"""The app channel codec (F101, ADR 0032; schema protocol/app/app-channel.schema.json, v1).
+
+One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
+- app → brain: `task{text, app}`, `stop{}`, `bye{}`. There is no live, arm or consent field (F101 I5); F120
+  adds its own message with its own review.
+- brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null}` (a full snapshot each
+  time) and `ended{reason}`.
+
+Decoding is strict and total: anything that isn't exactly one of the three app messages raises ChannelError
+(bad UTF-8 or JSON, duplicate keys, NaN/Infinity, a bool where an int belongs, an unknown type or key, a value
+out of range, a line longer than MAX_LINE). The session treats that as a bug in the app and ends the tree
+(fail closed). Encoding is canonical (sorted keys, no spaces) so the Swift side can compare bytes.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any, Final, Literal
+
+VERSION: Final = 1
+MAX_LINE: Final = 64 * 1024  # bytes, without the newline
+TASK_TEXT_MAX: Final = 2000
+NAME_MAX: Final = 255
+_BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+_AGENT_ID = re.compile(r"agt_[A-Za-z0-9_-]{1,64}")
+
+Phase = Literal["starting", "ready", "working", "stopping"]
+Mode = Literal["rehearsal", "live"]
+EndReason = Literal["stopped", "quit", "peer_lost", "error"]
+PHASES: Final = ("starting", "ready", "working", "stopping")
+MODES: Final = ("rehearsal", "live")
+END_REASONS: Final = ("stopped", "quit", "peer_lost", "error")
+
+
+class ChannelError(ValueError):
+    """A line that isn't a valid app → brain message. The message names the problem, never the value."""
+
+
+@dataclass(frozen=True, slots=True)
+class Task:
+    text: str
+    app: str  # a bundle id
+
+
+@dataclass(frozen=True, slots=True)
+class Stop:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Bye:
+    pass
+
+
+AppMessage = Task | Stop | Bye
+
+
+@dataclass(frozen=True, slots=True)
+class AppInfo:
+    bundle_id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    seq: int
+    phase: Phase
+    mode: Mode
+    agent_id: str
+    agent_name: str
+    app: AppInfo | None = None
+
+
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise ChannelError("duplicate key")
+        out[key] = value
+    return out
+
+
+def _no_constants(_: str) -> Any:
+    raise ChannelError("NaN or Infinity")
+
+
+def _exact(obj: Any, keys: set[str], where: str) -> dict[str, Any]:
+    if not isinstance(obj, dict) or set(obj) != keys:
+        raise ChannelError(f"{where}: wrong keys")
+    return obj
+
+
+def _text(value: Any, low: int, high: int, where: str) -> str:
+    if not isinstance(value, str) or not low <= len(value) <= high:
+        raise ChannelError(f"{where}: not a string of {low}..{high} characters")
+    return value
+
+
+def decode(line: bytes) -> AppMessage:
+    """One line from the app (without its newline) → a message, or ChannelError."""
+    if len(line) > MAX_LINE:
+        raise ChannelError("line too long")
+    try:
+        raw = json.loads(line.decode("utf-8"), object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
+    except UnicodeDecodeError as err:
+        raise ChannelError("not UTF-8") from err
+    except json.JSONDecodeError as err:
+        raise ChannelError("not JSON") from err
+    top = _exact(raw, {"v", "type", "body"}, "message")
+    if type(top["v"]) is not int or top["v"] != VERSION:
+        raise ChannelError("unsupported version")
+    kind = top["type"]
+    if kind == "task":
+        body = _exact(top["body"], {"text", "app"}, "task")
+        text = _text(body["text"], 1, TASK_TEXT_MAX, "task.text")
+        app = _text(body["app"], 1, NAME_MAX, "task.app")
+        if _BUNDLE.fullmatch(app) is None:
+            raise ChannelError("task.app: not a bundle id")
+        return Task(text=text, app=app)
+    if kind == "stop":
+        _exact(top["body"], set(), "stop")
+        return Stop()
+    if kind == "bye":
+        _exact(top["body"], set(), "bye")
+        return Bye()
+    raise ChannelError("unknown type")
+
+
+def _line(kind: str, body: dict[str, Any]) -> bytes:
+    text = json.dumps({"v": VERSION, "type": kind, "body": body}, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False)  # fmt: skip
+    return (text + "\n").encode("utf-8")
+
+
+def encode_state(state: State) -> bytes:
+    if state.seq < 0 or state.phase not in PHASES or state.mode not in MODES:
+        raise ValueError("invalid state")
+    if _AGENT_ID.fullmatch(state.agent_id) is None:
+        raise ValueError("invalid agent id")
+    app = None
+    if state.app is not None:
+        if _BUNDLE.fullmatch(state.app.bundle_id) is None:
+            raise ValueError("invalid bundle id")
+        app = {"bundle_id": state.app.bundle_id, "name": state.app.name[:NAME_MAX] or "?"}
+    agent = {"id": state.agent_id, "name": state.agent_name[:NAME_MAX] or "?"}
+    return _line("state", {"seq": state.seq, "phase": state.phase, "mode": state.mode, "agent": agent,
+                           "app": app})  # fmt: skip
+
+
+def encode_ended(reason: EndReason) -> bytes:
+    if reason not in END_REASONS:
+        raise ValueError("invalid reason")
+    return _line("ended", {"reason": reason})

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from hc.server.hello import check_hello, hello_err, hello_ok
+from hc.server.hello import CANNED, check_hello, hello_err, hello_ok
 from hc.wire.codec import Hello, parse
 
 TOKEN = "ab" * 32
@@ -90,3 +90,9 @@ def test_replies_are_valid_wire_messages_and_canned() -> None:
     assert parse(ok.model_dump_json()).type == "hello_ok" and ok.body.ticket_key == "ef" * 32
     err = hello_err("bad_token", 6)
     assert err.body.message == "token did not match" and TOKEN not in err.model_dump_json()
+
+
+def test_version_mismatch_text_names_no_major() -> None:
+    """F036 (F136 security review e): a minor mismatch lands here too, so the text doesn't say "major"."""
+    assert CANNED["version_mismatch"] == "protocol version not supported"
+    assert "major" not in hello_err("version_mismatch", 1).body.message
