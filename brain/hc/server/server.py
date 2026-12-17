@@ -10,7 +10,7 @@ import logging
 import os
 import stat
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,6 +20,7 @@ from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_pa
 from hc.server.peer import peer_uid
 from hc.server.token import is_key
 from hc.wire.codec import Message, dump, parse
+from hc.wire.common import SESSION_AGENT
 
 log = logging.getLogger("hc.server")
 DisconnectReason = Literal["eof", "bad_lines", "oversize", "server_close", "peer_error"]
@@ -29,9 +30,20 @@ MAX_LINE = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
+class SessionHandle:
+    """The authenticated session, handed out with the `authenticated` event (F029): the session-level
+    agent and the server's own `send` (which refuses once the session is gone)."""
+
+    agent: str
+    send: Callable[[Message], Awaitable[None]]
+
+
+@dataclass(frozen=True, slots=True)
 class SessionEvent:
     kind: Literal["authenticated", "disconnected"]
     reason: DisconnectReason | None = None
+    # Set on `authenticated` only. Not part of equality, so events still compare by kind and reason.
+    handle: SessionHandle | None = field(default=None, compare=False, repr=False)
 
 
 class NotConnected(RuntimeError):
@@ -144,7 +156,7 @@ class BrainServer:
                 return
             self._authed = True
             _raise_limit(reader, MAX_LINE)
-            self._emit(SessionEvent("authenticated"))
+            self._emit(SessionEvent("authenticated", handle=SessionHandle(SESSION_AGENT, self.send)))
             reason = await self._serve(reader)
         except asyncio.CancelledError:
             reason = "server_close"

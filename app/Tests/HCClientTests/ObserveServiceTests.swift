@@ -73,7 +73,8 @@ extension HCClientTests {
     @Test func elementsCarryRefsAndFingerprintsFromTheWalk() throws {
         let scene = Scene()
         let body = try #require(observeNow(scene.service(Outbox()), try observeBody()))
-        let expected = ObservationRows.elements(from: Walker.walk(pid: appPID, backend: Scene.form(title: "Sign up", tree: true)).rows)
+        let expected = ObservationRows.elements(
+            from: Walker.walk(pid: appPID, backend: Scene.form(title: "Sign up", tree: true)).rows)
         #expect(body.elements == expected)
         #expect(body.elements.map(\.ref) == (1...expected.count).map { "e\($0)" })
         #expect(body.elements.allSatisfy { $0.fingerprint.hasPrefix("fp_") && $0.fingerprint.count == 19 })
@@ -88,11 +89,13 @@ extension HCClientTests {
     @Test func walkMicrosAndTruncationAreMapped() throws {
         let scene = Scene()
         let clock = StepClock()
-        scene.backend.onCall = { _ in clock.advance(by: .milliseconds(30)) }
-        let body = try #require(observeNow(scene.service(Outbox(), clock: clock), try observeBody(budget: 100)))
+        scene.backend.onCall = { _ in clock.advance(by: .milliseconds(5)) }
+        let body = try #require(
+            observeNow(scene.service(Outbox(), clock: clock), try observeBody(budget: 100)))
         #expect(body.reach == .ok)
-        #expect(body.truncated)  // the 100 ms budget ran out after a few 30 ms calls
-        #expect(body.walkUs == Int64(scene.backend.calls.count) * 30_000)
+        #expect(body.truncated)  // the 100 ms budget ran out after the window row, inside its subtree
+        #expect(!body.elements.isEmpty)
+        #expect(body.walkUs == Int64(scene.backend.calls.count) * 5_000)
         #expect(body.capability == .axPartial)
     }
 
@@ -100,7 +103,8 @@ extension HCClientTests {
         let scene = Scene()
         let clock = StepClock()
         scene.backend.onCall = { _ in clock.advance(by: .milliseconds(10)) }
-        let body = try #require(observeNow(scene.service(Outbox(), clock: clock), try observeBody(budget: 5000)))
+        let body = try #require(
+            observeNow(scene.service(Outbox(), clock: clock), try observeBody(budget: 5000)))
         #expect(body.walkUs <= 260_000)
         #expect(ObserveService.maxWalkBudgetMs == 250)
     }

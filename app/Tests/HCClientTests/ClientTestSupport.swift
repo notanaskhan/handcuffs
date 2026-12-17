@@ -191,7 +191,9 @@ struct Scene {
         let bounds = Rect(x: 100, y: 100, w: 800, h: 600)
         workspace = FakeWorkspace(
             apps: apps,
-            windows: [FakeWindow(facts: WindowFacts(ownerPID: appPID, onScreen: onScreen, layer: 0, bounds: bounds))]
+            windows: [
+                FakeWindow(facts: WindowFacts(ownerPID: appPID, onScreen: onScreen, layer: 0, bounds: bounds))
+            ]
         )
         self.counter = counter
         backend = Scene.form(title: windowTitle, tree: tree)

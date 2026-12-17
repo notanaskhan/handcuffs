@@ -16,7 +16,7 @@ import pytest
 from hc import cli
 
 TOKEN = "5a" * 32
-STUB = '''
+STUB = """
 import json, os, stat, sys
 fds = []
 for fd in range(256):
@@ -34,7 +34,7 @@ while True:
     data += chunk
 json.dump({"fds": fds, "token_fd": token_fd, "data": data.decode(), "env": dict(os.environ),
            "argv": sys.argv, "ppid": os.getppid()}, sys.stdout)
-'''
+"""
 
 
 @pytest.fixture
@@ -46,7 +46,9 @@ def stub(tmp_path: Path) -> Path:
 
 
 def run_stub(stub: Path, short_tmp: Path, tmp_path: Path, env: dict[str, str]) -> dict[str, Any]:
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)  # a listener held by this (the brain) process
+    listener = socket.socket(
+        socket.AF_UNIX, socket.SOCK_STREAM
+    )  # a listener held by this (the brain) process
     listener.bind(str(short_tmp / "brain.sock"))
     listener.listen()
     out = tmp_path / "report.json"
@@ -61,12 +63,16 @@ def run_stub(stub: Path, short_tmp: Path, tmp_path: Path, env: dict[str, str]) -
     return report
 
 
-def test_token_only_on_the_pipe_and_nothing_else_inherited(stub: Path, short_tmp: Path, tmp_path: Path) -> None:
+def test_token_only_on_the_pipe_and_nothing_else_inherited(
+    stub: Path, short_tmp: Path, tmp_path: Path
+) -> None:
     env = {"HOME": str(tmp_path), "OPENAI_API_KEY": "sk-test-000000000000000000000000", "PATH": "/usr/bin"}
     report = run_stub(stub, short_tmp, tmp_path, env)
     assert report["data"] == TOKEN + "\n"  # exactly 65 bytes, then EOF: no write end is open anywhere
     assert TOKEN not in json.dumps(report["env"]) and TOKEN not in json.dumps(report["argv"])
-    assert set(report["env"]) == {"HOME", "HC_SESSION_TOKEN_FD", "HC_SOCKET"}
+    # The child's own runtime adds two locale keys at startup (CoreFoundation and Python's C-locale coercion).
+    added_by_child = {"__CF_USER_TEXT_ENCODING", "LC_CTYPE"}
+    assert set(report["env"]) - added_by_child == {"HOME", "HC_SESSION_TOKEN_FD", "HC_SOCKET"}
     assert report["env"]["HC_SOCKET"] == str(short_tmp / "brain.sock")
     # Beyond stdin/stdout/stderr (whatever the test runner made them) only the token's read end is open.
     fds = {fd: (sock, fifo) for fd, sock, fifo in report["fds"] if fd > 2}
@@ -95,8 +101,8 @@ def test_spawn_execs_an_absolute_path_without_a_shell(monkeypatch: pytest.Monkey
 
 
 def test_client_env_keeps_only_what_the_client_needs() -> None:
-    base = {"HOME": "/h", "TMPDIR": "/t", "LANG": "en", "PATH": "/bin", "HC_SESSION_TOKEN": "x" * 64,
-            "HC_OPENAI_KEY": "sk-1", "DYLD_INSERT_LIBRARIES": "/evil.dylib", "HC_SESSION_TOKEN_FD": "1"}  # fmt: skip
+    base = {"HOME": "/h", "TMPDIR": "/t", "LANG": "en", "PATH": "/bin", "HC_SESSION_TOKEN": "x" * 64}
+    base |= {"HC_OPENAI_KEY": "sk-1", "DYLD_INSERT_LIBRARIES": "/evil.dylib", "HC_SESSION_TOKEN_FD": "1"}
     env = cli.client_env(7, Path("/run/brain.sock"), base)
     assert env == {"HOME": "/h", "TMPDIR": "/t", "LANG": "en", "HC_SESSION_TOKEN_FD": "7",
                    "HC_SOCKET": "/run/brain.sock"}  # fmt: skip

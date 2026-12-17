@@ -56,7 +56,9 @@ def test_default_profile_enables_reads_only() -> None:
 
 
 @pytest.mark.asyncio
-async def test_request_comes_from_build_observe_with_the_profile_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_request_comes_from_build_observe_with_the_profile_labels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls: list[tuple[Any, ...]] = []
     real = once.build_observe
 
@@ -103,7 +105,10 @@ async def test_each_unreachable_code_has_a_fixed_line_and_exit_4(reach: str) -> 
 def test_reach_lines_are_fixed_and_off_stage_never_says_unpark() -> None:
     lines = {code: text.reach_line(code, "TextEdit") for code in NON_OK}
     assert lines["not_running"] == "TextEdit is not running."
-    assert lines["off_space"] == "TextEdit isn't reachable right now (another Space, minimized, or several instances)."
+    assert (
+        lines["off_space"]
+        == "TextEdit isn't reachable right now (another Space, minimized, or several instances)."
+    )
     assert len(set(lines.values())) == len(NON_OK)
     lowered = lines["off_stage"].lower()
     assert "unpark" not in lowered and "stage" not in lowered
@@ -155,7 +160,11 @@ async def test_wrong_agent_and_wrong_app_are_discarded_then_the_right_one_is_use
 @pytest.mark.asyncio
 async def test_only_wrong_observations_time_out() -> None:
     outcome, _ = await run(observation(agent="agt_other"), grace=0.1)
-    assert (outcome.code, outcome.stdout, outcome.stderr) == (text.EXIT_NO_OBSERVATION, "", text.NO_OBSERVATION)
+    assert (outcome.code, outcome.stdout, outcome.stderr) == (
+        text.EXIT_NO_OBSERVATION,
+        "",
+        text.NO_OBSERVATION,
+    )
 
 
 @pytest.mark.asyncio
@@ -168,8 +177,8 @@ async def test_lost_session_ends_the_wait() -> None:
 @pytest.mark.asyncio
 async def test_inbox_keeps_observations_only_and_is_bounded() -> None:
     inbox = once.Inbox()
-    heartbeat = parse(json.dumps({"agent": "agt_session", "body": {"seq": 1, "tap": "ok"}, "id": "msg_0000beat",
-                                  "ts_ns": 1, "type": "heartbeat", "v": 1}))  # fmt: skip
+    beat = {"agent": "agt_session", "body": {"seq": 1, "tap": "ok"}, "id": "msg_0000beat", "ts_ns": 1}
+    heartbeat = parse(json.dumps(beat | {"type": "heartbeat", "v": 1}))
     await inbox.handle(heartbeat)
     for _ in range(once.INBOX_MAX + 5):
         await inbox.handle(observation())
@@ -193,8 +202,12 @@ def test_open_timing_without_a_directory_is_none() -> None:
     assert once.open_timing(None, FakeClock()) is None
 
 
-@pytest.mark.parametrize(("arg", "target"), [("Notes", NOTES), ("com.apple.Notes", NOTES),
-                                             ("FIXTUREAPP", once.Target("FixtureApp", "dev.hcfixture.FixtureApp"))])  # fmt: skip
+FIXTURE_APP = once.Target("FixtureApp", "dev.hcfixture.FixtureApp")
+
+
+@pytest.mark.parametrize(
+    ("arg", "target"), [("Notes", NOTES), ("com.apple.Notes", NOTES), ("FIXTUREAPP", FIXTURE_APP)]
+)
 def test_resolve_target(arg: str, target: once.Target) -> None:
     assert once.resolve_target(arg) == target
 

@@ -17,7 +17,16 @@ from pathlib import Path
 
 import pytest
 
-from e2e.support import TAG, FakeSpawner, after_observe, disconnect_after_observe, exit_with, golden, reply, silent
+from e2e.support import (
+    TAG,
+    FakeSpawner,
+    after_observe,
+    disconnect_after_observe,
+    exit_with,
+    golden,
+    reply,
+    silent,
+)
 from hc.cli import ObserveConfig, run_observe
 from hc.core.clock import FakeClock
 from hc.session import observe_text as text
@@ -80,9 +89,12 @@ def spans(tmp_path: Path) -> list[dict[str, object]]:
 # --- success --------------------------------------------------------------------------------------------
 
 
+GOLDEN_CASES = [("observation", "Notes"), ("observation--secure-rows", "fixtureapp"),
+                ("observation--partial", "com.apple.Notes")]  # fmt: skip
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("fixture", "app"), [("observation", "Notes"), ("observation--secure-rows", "fixtureapp"),
-                                              ("observation--partial", "com.apple.Notes")])  # fmt: skip
+@pytest.mark.parametrize(("fixture", "app"), GOLDEN_CASES)
 async def test_prints_the_golden_table_and_exits_0(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                                    fixture: str, app: str) -> None:  # fmt: skip
     run = await observe(app, short_tmp, tmp_path, reply(fixture), client_bin)
@@ -123,7 +135,15 @@ async def test_token_travels_only_through_the_pipe(short_tmp: Path, tmp_path: Pa
     assert child.path == client_bin and child.path.is_absolute()
     assert child.env["HC_SESSION_TOKEN_FD"] == str(child.token_fd) and child.token_fd >= 3
     assert child.env["HC_SOCKET"] == str(run.cfg.run_dir / "brain.sock")
-    assert set(child.env) <= {"HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "HC_SESSION_TOKEN_FD", "HC_SOCKET"}
+    assert set(child.env) <= {
+        "HOME",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "HC_SESSION_TOKEN_FD",
+        "HC_SOCKET",
+    }
     with pytest.raises(OSError):
         os.fstat(child.token_fd)  # the parent closed its copy of the read end after the spawn
     assert child.token not in run.out + run.err
@@ -147,8 +167,9 @@ async def test_socket_is_private_while_running(short_tmp: Path, tmp_path: Path, 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("after", ["start", "hello", "observe"])
-async def test_client_exit_3_prints_the_grant_message_and_exits_3(short_tmp: Path, tmp_path: Path,
-                                                                 client_bin: Path, after: str) -> None:  # fmt: skip
+async def test_client_exit_3_prints_the_grant_message_and_exits_3(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, after: str
+) -> None:
     run = await observe("Notes", short_tmp, tmp_path, exit_with(3, after), client_bin)
     assert (run.code, run.out) == (3, "")
     assert run.err == text.GRANT_ACCESSIBILITY + "\n"
@@ -164,7 +185,9 @@ async def test_not_running_exits_4_with_its_line(short_tmp: Path, tmp_path: Path
 
 
 @pytest.mark.asyncio
-async def test_several_instances_get_the_extra_line(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+async def test_several_instances_get_the_extra_line(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
     app = {"bundle_id": "com.apple.Notes", "name": "Notes", "pid": None}
     run = await observe("Notes", short_tmp, tmp_path, reply("observation--off-space", app=app), client_bin)
     assert run.code == 4
@@ -224,11 +247,14 @@ async def test_no_observation_in_time_exits_6(short_tmp: Path, tmp_path: Path, c
     cleaned_up(run)
 
 
+WRONG = [{"agent": "agt_other"}, {"app": {"bundle_id": "com.apple.Safari", "name": "Notes", "pid": 7}}]
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", [{"agent": "agt_other"},
-                                    {"app": {"bundle_id": "com.apple.Safari", "name": "Notes", "pid": 7}}])  # fmt: skip
-async def test_wrong_agent_or_app_is_discarded_then_times_out(short_tmp: Path, tmp_path: Path, client_bin: Path,
-                                                             change: dict[str, object]) -> None:  # fmt: skip
+@pytest.mark.parametrize("change", WRONG)
+async def test_wrong_agent_or_app_is_discarded_then_times_out(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, change: dict[str, object]
+) -> None:
     agent = change.pop("agent", None)
     behaviour = reply("observation", agent=agent, **change)  # type: ignore[arg-type]
     run = await observe("Notes", short_tmp, tmp_path, behaviour, client_bin, reply_grace_s=0.2)
@@ -236,9 +262,13 @@ async def test_wrong_agent_or_app_is_discarded_then_times_out(short_tmp: Path, t
 
 
 @pytest.mark.asyncio
-async def test_disconnect_while_waiting_exits_6_promptly(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+async def test_disconnect_while_waiting_exits_6_promptly(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
     started = time.monotonic()
-    run = await observe("Notes", short_tmp, tmp_path, disconnect_after_observe(), client_bin, reply_grace_s=5.0)
+    run = await observe(
+        "Notes", short_tmp, tmp_path, disconnect_after_observe(), client_bin, reply_grace_s=5.0
+    )
     assert (run.code, run.out, run.err) == (6, "", text.DISCONNECTED + "\n")
     assert time.monotonic() - started < 4
     cleaned_up(run)

@@ -9,8 +9,9 @@ from pathlib import Path
 HC = Path(__file__).parents[2] / "brain/hc"
 DATA = "known_apps.json"
 READER = "core/apps.py"
-WRITES = {"write_text", "write_bytes", "open", "urlopen", "urlretrieve", "unlink", "replace", "rename",
-          "mkstemp", "dump", "touch", "chmod"}  # fmt: skip
+# `replace` is not listed: apps.py uses str.replace to escape names in messages.
+WRITES = {"write_text", "write_bytes", "open", "urlopen", "urlretrieve", "unlink", "rename", "mkstemp",
+          "dump", "touch", "chmod", "rmtree", "copy", "copyfile"}  # fmt: skip
 
 
 def test_only_core_apps_names_the_table() -> None:
