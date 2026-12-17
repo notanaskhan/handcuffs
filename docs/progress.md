@@ -418,3 +418,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Personality** can never reach the planner. Two guardrails enforce this, along with `repr=False` and an invariance test.
 - **New `core/owned_file`:** checked reads and O_EXCL atomic writes. `routing.toml` now uses it. The evaluator's test found and fixed a bug: a failed temp-file create used to delete the planted file.
 - **`hc run` still uses only the built-in profile.** F109/F123 must show the labels and confirm a file-sourced profile with Sends/Spends on.
+- **Planner proposals from the F065 contract:**
+  - an explicit `untarget` message from the brain (F123), so the client doesn't have to infer when targeting ends;
+  - a brain-side "capability pending" hint, or a re-observe once after 2.5 s for an Electron app reporting `ax_partial` while the flag settles;
+  - a gardening item: F033's `HeldInputStore` read/write methods delegate to the raw extension that F065 adds.
+- **Decision (main session; the human may reverse):** F065's AXManualAccessibility flag is an observation-enabling, reversible write. It is allowed in Rehearsal and is not gated by F049. Every refusal is checked first: stop, private mode, own app, untrusted, cap, pid reuse, journal. ADR 0017.
