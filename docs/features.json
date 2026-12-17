@@ -209,7 +209,7 @@
    "description": "Private mode: only one app may be observed or acted on; brain refuses other targets and client refuses observe/act for any other pid; unknown target identity fails closed",
    "depends_on": ["F041", "F026"],
    "test_steps": ["Private mode on Notes; observe Safari -> refused in brain with message", "Forged observe for Safari sent directly to client -> client refuses", "Client cannot resolve pid of target -> refused", "Private mode visible in run header"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F090 security review: Session.on_input_started() must skip the provider warm-up while Private mode is active (the warm HEAD reveals IP/timing to the provider), with a test."},
   {"id": "F043", "phase": 2, "priority": 1, "category": "safety",
    "description": "CLI confirmation for confirm_must: shows agent, app, target label and exact text; requires explicit 'y'; timeout 30 s or any other input = cancel; queue FIFO",
    "depends_on": ["F038", "F039"],
