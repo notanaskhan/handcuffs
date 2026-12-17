@@ -49,6 +49,7 @@ class RunArgs:
     app: str
     live: bool = False
     private: bool = False
+    no_release_replay: bool = False  # F033 kill switch for the startup release replay (ADR 0011)
 
 
 def parse_args(args: list[str]) -> RunArgs | None:
@@ -56,6 +57,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
     app: str | None = None
     live = False
     private = False
+    no_replay = False
     rest = list(args)
     while rest:
         arg = rest.pop(0)
@@ -63,6 +65,8 @@ def parse_args(args: list[str]) -> RunArgs | None:
             live = True
         elif arg == "--private" and not private:
             private = True
+        elif arg == "--no-release-replay" and not no_replay:
+            no_replay = True
         elif arg == "--app" and rest and app is None:
             app = rest.pop(0)
         elif arg.startswith("--app=") and app is None:
@@ -73,7 +77,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
             task = arg
     if task is None or not app:
         return None
-    return RunArgs(task, app, live, private)
+    return RunArgs(task, app, live, private, no_replay)
 
 
 def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
@@ -102,6 +106,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock)
     inbox = router.inbox
     cfg.private_app = found.bundle_id if args.private else None
+    cfg.release_replay = not args.no_release_replay
     link = Link(cfg, found.bundle_id, router.handle, switch)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),

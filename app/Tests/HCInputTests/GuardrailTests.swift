@@ -200,7 +200,8 @@ extension HCInputTests {
         let code = SwiftSource.code(try Self.file(ScanRules.ledgerPath).text)
         let assignments = code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.contains("sealed =") && !$0.hasPrefix("private var sealed") }
-        #expect(assignments == ["sealed = true"], "\(assignments)")
+        // F033: `restoring` builds an already-sealed ledger (its one other assignment, also `true`).
+        #expect(assignments == ["ledger.sealed = true", "sealed = true"], "\(assignments)")
         #expect(code.contains("private var sealed = false"))
     }
 }

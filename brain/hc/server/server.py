@@ -2,6 +2,10 @@
 
 Never logged: the token, ticket keys, message bodies, raw lines, or exception text (ValidationError echoes
 input). Log records carry type names and reason codes only.
+
+Liveness (F033, `hc.server.liveness`): once a client is authenticated the server sends a heartbeat every
+0.5 s, and closes the connection with reason `heartbeat_missed` when no client heartbeat was read for 1 s
+(time spent in the handler doesn't count). That close emits `disconnected` like any other.
 """
 
 import asyncio
@@ -18,6 +22,7 @@ from typing import Any, Literal
 
 from hc.core.clock import Clock
 from hc.server.hello import CLIENT_TO_BRAIN, check_hello, hello_err, hello_ok
+from hc.server.liveness import HEARTBEAT_INTERVAL_S, PEER_TIMEOUT_S, Liveness, Sleep, cancel
 from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_path
 from hc.server.peer import peer_uid
 from hc.server.token import is_key
@@ -26,7 +31,7 @@ from hc.wire.common import SESSION_AGENT
 from hc.wire.session import StopBody
 
 log = logging.getLogger("hc.server")
-DisconnectReason = Literal["eof", "bad_lines", "oversize", "server_close", "peer_error"]
+DisconnectReason = Literal["eof", "bad_lines", "oversize", "server_close", "peer_error", "heartbeat_missed"]
 MAX_BAD_LINES = 16
 PRE_HELLO_MAX = 64 * 1024
 MAX_LINE = 4 * 1024 * 1024
@@ -74,6 +79,9 @@ class BrainServer:
         hello_timeout_s: float = 2.0,
         handler_timeout_s: float = 1.0,
         peer_uid_reader: Callable[[Any], int | None] = peer_uid,
+        heartbeat_interval_s: float = HEARTBEAT_INTERVAL_S,
+        peer_timeout_s: float = PEER_TIMEOUT_S,
+        sleep: Sleep = asyncio.sleep,
     ) -> None:
         if not is_key(token):
             raise ValueError("session token must be 64 lowercase hex characters")
@@ -81,6 +89,8 @@ class BrainServer:
         self._handler, self._clock, self._on_session = handler, clock, on_session
         self._hello_timeout_s, self._handler_timeout_s = hello_timeout_s, handler_timeout_s
         self._peer_uid = peer_uid_reader
+        self._interval_s, self._peer_timeout_s, self._sleep = heartbeat_interval_s, peer_timeout_s, sleep
+        self._live: Liveness | None = None
         self._server: asyncio.Server | None = None
         self._path: Path | None = None
         self._inode: tuple[int, int] | None = None
@@ -138,7 +148,12 @@ class BrainServer:
     async def send(self, message: Message) -> None:
         if self._conn is None or not self._authed or self._conn.is_closing():
             raise NotConnected("no authenticated client")
-        if message.type in CLIENT_TO_BRAIN or message.type in ("hello", "hello_ok", "hello_err"):
+        # heartbeat is the one type that flows both ways (F033)
+        if (message.type in CLIENT_TO_BRAIN and message.type != "heartbeat") or message.type in (
+            "hello",
+            "hello_ok",
+            "hello_err",
+        ):
             raise WrongDirection(f"the brain does not send {message.type}")
         self._conn.write(dump(message).encode("utf-8"))
         await self._conn.drain()
@@ -152,6 +167,8 @@ class BrainServer:
         self._conn = writer
         self._task = asyncio.current_task()
         reason: DisconnectReason = "peer_error"
+        beats: asyncio.Task[None] | None = None
+        watch: asyncio.Task[None] | None = None
         try:
             if self._peer_uid(writer.get_extra_info("socket")) != os.getuid():
                 return
@@ -160,13 +177,22 @@ class BrainServer:
             self._authed = True
             _raise_limit(reader, MAX_LINE)
             self._emit(SessionEvent("authenticated", handle=SessionHandle(SESSION_AGENT, self.send)))
+            live = self._live = Liveness(clock=self._clock, sleep=self._sleep, interval_s=self._interval_s,
+                                         timeout_s=self._peer_timeout_s)  # fmt: skip
+            beats = asyncio.ensure_future(live.send_loop(self.send))
+            watch = asyncio.ensure_future(live.watch(writer.transport.abort))
             reason = await self._serve(reader)
+            if live.missed:
+                reason = "heartbeat_missed"
+                log.info("client heartbeats missed")
         except asyncio.CancelledError:
             reason = "server_close"
             raise
         except Exception as err:  # never let asyncio log the exception (its text could hold anything)
             log.warning("connection failed: %s", type(err).__name__)
         finally:
+            await cancel(beats, watch)
+            self._live = None
             if self._authed:
                 self._emit(SessionEvent("disconnected", "server_close" if self._closing else reason))
             self._authed = False
@@ -216,7 +242,7 @@ class BrainServer:
             message = _parse(line)
             if message is None:
                 if _is_stop(line) and not self._closing:  # F034: the kill switch never needs a valid body
-                    await self._dispatch(_fallback_stop(self._clock.monotonic_ns()))
+                    await self._dispatch_live(_fallback_stop(self._clock.monotonic_ns()))
                 bad += 1
                 if bad >= MAX_BAD_LINES:
                     return "bad_lines"
@@ -224,7 +250,20 @@ class BrainServer:
             bad = 0
             if self._closing:
                 return "server_close"
+            if self._live is not None and message.type == "heartbeat":
+                self._live.beat()
+            await self._dispatch_live(message)
+
+    async def _dispatch_live(self, message: Message) -> None:
+        """`_dispatch`, with the handler's time kept out of the client's silence (F033)."""
+        live = self._live
+        if live is not None:
+            live.pause()
+        try:
             await self._dispatch(message)
+        finally:
+            if live is not None:
+                live.resume()
 
     async def _dispatch(self, message: Message) -> None:
         try:

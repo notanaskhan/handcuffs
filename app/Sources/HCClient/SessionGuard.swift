@@ -1,0 +1,138 @@
+import Darwin
+import Dispatch
+import Foundation
+import HCBridge
+import HCInput
+import HCProtocol
+import HCStop
+
+/// Every way a client session ends goes through here (F033, docs/sprints/F033.md): brain disconnect,
+/// missed brain heartbeats, a handler error, SIGTERM/SIGINT/SIGHUP, any other exit, and a `stopped` the
+/// brain sent on its own.
+///
+/// `stop(reason)`:
+/// 1. sets the HCStop latch, synchronously on the caller's thread (from here every ledger down is
+///    `.sealed` and every act is refused);
+/// 2. then, on the guard queue, `releaseAll()` (seals, posts the ups last in first out);
+/// 3. then logs one fixed line for the trigger, plus the count-only failure line if any up failed;
+/// 4. then, for `.signal` only, tells the brain (`tell`: a `stop{source: signal}`).
+/// Only the call that sets the latch does 2–4, so the line and the `stop` go out at most once.
+///
+/// `leave(code)`: `stop`, then on the guard queue (so the release above has finished): `releaseAll()`
+/// again (idempotent); if anything is still held, one retry 50 ms later; then the session is closed and
+/// `exit(code)` runs. Only the first `leave` exits; whatever is still held stays in the held-input file
+/// for the next start.
+///
+/// Neither may be called on the guard queue (it would deadlock or reorder): the bridge callback queue, the
+/// signal queue and the observe queue are each distinct from it.
+public final class SessionGuard: @unchecked Sendable {
+    public static let queueLabel = "handcuffs.guard"
+    public static let retryDelay: TimeInterval = 0.05
+
+    public let queue = DispatchQueue(label: queueLabel, qos: .userInteractive)
+    public let latch: StopLatch
+    private let ledger: HeldLedger
+    private let log: @Sendable (String) -> Void
+    private let tell: @Sendable (StopReason) -> Void
+    private let exit: @Sendable (Int32) -> Void
+    private let pause: @Sendable (TimeInterval) -> Void
+    private let lock = NSLock()
+    private var close: (@Sendable () -> Void)?
+    /// Touched only on `queue`.
+    private var exited = false
+
+    public init(
+        latch: StopLatch, ledger: HeldLedger, log: @escaping @Sendable (String) -> Void,
+        tell: @escaping @Sendable (StopReason) -> Void, exit: @escaping @Sendable (Int32) -> Void,
+        pause: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+    ) {
+        self.latch = latch
+        self.ledger = ledger
+        self.log = log
+        self.tell = tell
+        self.exit = exit
+        self.pause = pause
+    }
+
+    /// The session's close (from `SessionHandlers.onStarted`).
+    public func attach(close: @escaping @Sendable () -> Void) {
+        lock.withLock { self.close = close }
+    }
+
+    public func stop(_ reason: StopReason) {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        guard latch.trigger(reason: reason) else { return }
+        queue.async { self.release(reason) }
+    }
+
+    public func leave(_ code: Int32, reason: StopReason = .exit) {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        stop(reason)
+        queue.sync {
+            guard !exited else { return }
+            exited = true
+            var report = ledger.releaseAll()
+            if !report.failed.isEmpty {
+                pause(Self.retryDelay)
+                report = ledger.releaseAll()
+                if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
+            }
+            lock.withLock { close }?()
+            exit(code)
+        }
+    }
+
+    /// The bridge's `onPeerLost`: stop, release and exit 0.
+    public func peerLost(_ lost: PeerLostReason) {
+        leave(0, reason: Self.reason(for: lost))
+    }
+
+    /// Wraps a message handler: a brain-initiated `stopped` stops first; a thrown error stops, releases,
+    /// closes the session and exits `ClientExit.exitStoppedOnError`.
+    public func dispatch(_ handler: @escaping @Sendable (HCMessage) throws -> Void)
+        -> @Sendable (HCMessage) -> Void
+    {
+        { message in
+            if case .stopped = message.body { self.stop(.brainStopped) }
+            do {
+                try handler(message)
+            } catch {
+                self.leave(ClientExit.exitStoppedOnError, reason: .error)
+            }
+        }
+    }
+
+    private func release(_ reason: StopReason) {
+        let report = ledger.releaseAll()
+        log(Self.line(for: reason))
+        if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
+        if Self.wireSource(for: reason) != nil { tell(reason) }
+    }
+
+    public static func reason(for lost: PeerLostReason) -> StopReason {
+        lost == .heartbeatMissed ? .heartbeatMissed : .peerLost
+    }
+
+    /// The wire `stop` source F033 sends for a reason: only `.signal` (a peer loss can't be told, an error
+    /// or exit is told by the close, a brain-initiated `stopped` needs no reply). The gesture and button
+    /// sources belong to F034/F035's acknowledger.
+    public static func wireSource(for reason: StopReason) -> StopSource? {
+        switch reason {
+        case .signal: .signal
+        case .doubleEsc, .manual, .peerLost, .heartbeatMissed, .error, .brainStopped, .exit: nil
+        }
+    }
+
+    /// One fixed line per trigger, with nothing from the peer in it.
+    public static func line(for reason: StopReason) -> String {
+        switch reason {
+        case .doubleEsc, .manual: "hc-client: stopped"
+        case .peerLost: "hc-client: stopped: lost the brain connection"
+        case .heartbeatMissed: "hc-client: stopped: brain heartbeats missed"
+        case .error: "hc-client: stopped: internal error"
+        case .signal: "hc-client: stopped: signal"
+        case .brainStopped: "hc-client: stopped by the brain"
+        case .exit: "hc-client: stopped: exiting"
+        }
+    }
+}

@@ -9,6 +9,8 @@ public enum ClientExit {
     /// Accessibility isn't granted. The client prints nothing; the brain maps this code to the
     /// grant-Accessibility message and exits 3 itself.
     public static let exitAccessibilityNotTrusted: Int32 = 3
+    /// F033: a message handler (the act path) threw; the client stopped, released and closed first.
+    public static let exitStoppedOnError: Int32 = 4
 }
 
 /// What one observe request came to.

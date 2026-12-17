@@ -83,6 +83,8 @@ public enum PeerLostReason: Sendable, Equatable, CustomStringConvertible {
     case localClose
     /// More than 256 `onMessage` callbacks were waiting: the consumer can't keep up.
     case backlog
+    /// F033: no brain `heartbeat` within `peerTimeout` (two missed), even after draining the socket.
+    case heartbeatMissed
 
     public var description: String {
         switch self {
@@ -93,6 +95,7 @@ public enum PeerLostReason: Sendable, Equatable, CustomStringConvertible {
         case .writeOverflow: "outgoing buffer overflow"
         case .localClose: "closed locally"
         case .backlog: "message consumer fell too far behind"
+        case .heartbeatMissed: "brain heartbeats missed"
         }
     }
 }

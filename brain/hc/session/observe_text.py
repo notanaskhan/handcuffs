@@ -26,7 +26,7 @@ EXIT_INTERRUPTED = 130
 # (HCClient ClientExit.exitAccessibilityNotTrusted).
 CLIENT_NOT_TRUSTED = 3
 
-USAGE = "usage: hc observe --app <name or bundle id>"
+USAGE = "usage: hc observe --app <name or bundle id> [--no-release-replay]"
 GRANT_ACCESSIBILITY = (
     "hc: the client isn't allowed to use Accessibility. Open System Settings > Privacy & Security > "
     "Accessibility, turn on the app you run hc from (your terminal or editor), then run hc again."

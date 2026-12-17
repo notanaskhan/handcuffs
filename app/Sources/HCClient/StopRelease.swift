@@ -19,11 +19,13 @@ import HCStop
 /// real tap).
 public enum StopRelease {
     /// A ledger whose downs are sealed from the moment the stop latch is set.
+    /// F033: `journal` is the client's held-input file (write-ahead; Live only).
     public static func ledger(
         sink: EventSink, latch: StopLatch,
-        clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        journal: LedgerJournal = NoJournal()
     ) -> HeldLedger {
-        HeldLedger(sink: sink, clock: clock, isStopped: { latch.isStopped })
+        HeldLedger(sink: sink, clock: clock, isStopped: { latch.isStopped }, journal: journal)
     }
 
     /// The `onStop` to give `StopController`.
@@ -44,15 +46,20 @@ public enum StopRelease {
         clock: @escaping @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
     ) -> @Sendable (StopReason) -> Void {
         { reason in
-            if !send(HCMessage.stop(tsNs: clock(), source: source(for: reason))) { log(notSentLine) }
+            guard let source = source(for: reason) else { return }
+            if !send(HCMessage.stop(tsNs: clock(), source: source)) { log(notSentLine) }
         }
     }
 
-    /// The wire source for a local stop reason.
-    public static func source(for reason: StopReason) -> StopSource {
+    /// The wire source for a local stop reason; nil for the F033 session-end reasons the brain learns of
+    /// otherwise (a lost peer can't be told; an error, exit or missed heartbeat closes the socket, which is
+    /// the brain's `peer_lost`; a brain-initiated `stopped` needs no reply).
+    public static func source(for reason: StopReason) -> StopSource? {
         switch reason {
         case .doubleEsc: .gesture
         case .manual: .button
+        case .signal: .signal
+        case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit: nil
         }
     }
 

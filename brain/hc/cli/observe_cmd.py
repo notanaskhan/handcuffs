@@ -42,6 +42,18 @@ async def run_observe(app: str, cfg: ObserveConfig) -> int:
     return emit(cfg, await link.main(body))
 
 
+REPLAY_OFF = "--no-release-replay"
+
+
+def observe_args(args: list[str]) -> tuple[str, bool] | None:
+    """The app and whether the release replay runs (F033: `--no-release-replay`, at most once)."""
+    if args.count(REPLAY_OFF) > 1:
+        return None
+    rest = [arg for arg in args if arg != REPLAY_OFF]
+    app = app_arg(rest)
+    return None if app is None else (app, REPLAY_OFF not in args)
+
+
 def app_arg(args: list[str]) -> str | None:
     if len(args) == 2 and args[0] == "--app":
         value = args[1]
@@ -53,10 +65,11 @@ def app_arg(args: list[str]) -> str | None:
 
 
 def observe_main(args: list[str]) -> int:
-    app = app_arg(args)
-    if app is None:
+    parsed = observe_args(args)
+    if parsed is None:
         print(text.USAGE, file=sys.stderr)
         return text.EXIT_USAGE
+    app, replay = parsed
     cfg = ObserveConfig(run_dir=DEFAULT_RUN_DIR, timing_dir=observe_once.default_timing_dir(),
-                        client=client_path(os.environ))  # fmt: skip
+                        client=client_path(os.environ), release_replay=replay)  # fmt: skip
     return asyncio.run(run_observe(app, cfg))

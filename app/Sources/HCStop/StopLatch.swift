@@ -5,6 +5,19 @@ public enum StopReason: String, Equatable, Sendable {
     case doubleEsc = "double_esc"
     /// A stop from outside the tap (the menu-bar Stop, F032/F035).
     case manual
+    // F033: the other ways a session ends. Raw values are local log codes, never wire values.
+    /// The brain connection ended (EOF, socket error, framing, bad lines, backlog, overflow).
+    case peerLost = "peer_lost"
+    /// No brain heartbeat for 1 s (two missed).
+    case heartbeatMissed = "heartbeat_missed"
+    /// A message handler (the act path) threw.
+    case error
+    /// SIGTERM, SIGINT or SIGHUP.
+    case signal
+    /// The brain sent `stopped` without our own `stop` in flight.
+    case brainStopped = "brain_stopped"
+    /// Any other client exit.
+    case exit
 }
 
 /// Once triggered, every act is refused with `.stopped` until a new session clears it.

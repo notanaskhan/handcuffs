@@ -112,6 +112,9 @@ public enum PostResult: Equatable, Sendable {
     /// A key or button down refused because a modifier on that pid is stuck (its last post failed,
     /// so the app may still see it held): nothing recorded or posted.
     case stuck
+    /// F033: the journal write before the post failed (or the session isn't Live): nothing recorded or
+    /// posted, because a down that a crash couldn't release later might stick for good.
+    case unjournaled
 }
 
 /// What `releaseAll()` did. `elapsed` is measured on the ledger's injected clock.
@@ -119,10 +122,15 @@ public struct ReleaseReport: Equatable, Sendable {
     public var released: [HeldEntry]
     public var failed: [HeldEntry]
     public var elapsed: TimeInterval
+    /// F033: the journal rewrite after the release failed (the stale entries cost a spare up later).
+    public var journalFailed: Bool
 
-    public init(released: [HeldEntry], failed: [HeldEntry], elapsed: TimeInterval) {
+    public init(
+        released: [HeldEntry], failed: [HeldEntry], elapsed: TimeInterval, journalFailed: Bool = false
+    ) {
         self.released = released
         self.failed = failed
         self.elapsed = elapsed
+        self.journalFailed = journalFailed
     }
 }

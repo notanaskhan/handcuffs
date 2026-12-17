@@ -44,16 +44,20 @@ def client_path(env: Mapping[str, str], candidates: tuple[Path, ...] = CLIENT_CA
 
 
 def client_env(
-    token_fd: int, socket: Path, base: Mapping[str, str], private_app: str | None = None
-) -> dict[str, str]:
+    token_fd: int, socket: Path, base: Mapping[str, str], private_app: str | None = None,
+    release_replay: bool = True,
+) -> dict[str, str]:  # fmt: skip
     """The child's whole environment: a few home/locale keys, the token fd number and the socket path, plus
-    Private mode's one app (F042) when the run is private. HC_PRIVATE_APP is only ever written here, from
-    the session, never copied from (or read out of) the parent's environment."""
+    Private mode's one app (F042) when the run is private, and HC_NO_RELEASE_REPLAY=1 for
+    `--no-release-replay` (F033, ADR 0011). HC_PRIVATE_APP and HC_NO_RELEASE_REPLAY are only ever written
+    here, from the session, never copied from (or read out of) the parent's environment."""
     env = {key: base[key] for key in CLIENT_ENV_KEEP if key in base}
     env["HC_SESSION_TOKEN_FD"] = str(token_fd)
     env["HC_SOCKET"] = str(socket)
     if private_app is not None:
         env["HC_PRIVATE_APP"] = private_app
+    if not release_replay:
+        env["HC_NO_RELEASE_REPLAY"] = "1"
     return env
 
 
@@ -68,7 +72,7 @@ def spawn_client(
 
 def start_client(
     path: Path, token: str, socket: Path, spawn: Spawner, base_env: Mapping[str, str],
-    private_app: str | None = None,
+    private_app: str | None = None, release_replay: bool = True,
 ) -> Child:  # fmt: skip
     """Writes the token + newline into a fresh pipe and closes the write end, then spawns with only the
     read end inherited (named by HC_SESSION_TOKEN_FD, always >= 3) and closes the parent's copy of it."""
@@ -84,7 +88,7 @@ def start_client(
             written += os.write(write_fd, data[written:])
         os.close(write_fd)
         write_fd = -1
-        return spawn(path, client_env(read_fd, socket, base_env, private_app), read_fd)
+        return spawn(path, client_env(read_fd, socket, base_env, private_app, release_replay), read_fd)
     finally:
         if write_fd >= 0:
             os.close(write_fd)

@@ -1,0 +1,64 @@
+import Darwin
+import Foundation
+
+/// The client's event log (F033, ADR 0011): `$HOME/Library/Logs/handcuffs/client-events.jsonl`, next to
+/// the brain's timing logs. One JSON line per release replay, counts only (no pids, keycodes or bundle
+/// ids). Nothing is written unless a replay had something to report.
+///
+/// - The directory is created 0700 if missing, then opened `O_NOFOLLOW` and must be ours.
+/// - Capped: a file over `maxBytes` is renamed to `client-events.1.jsonl` (replacing it) before the append,
+///   so the log never passes about twice `maxBytes`.
+/// - The line is appended with one `write` on an `O_APPEND | O_NOFOLLOW` descriptor, mode 0600.
+/// - Any failure drops the record silently: the log never blocks or fails a replay.
+public struct ClientEventLog: Sendable {
+    public static let fileName = "client-events.jsonl"
+    public static let rotatedName = "client-events.1.jsonl"
+    public static let maxBytes: Int64 = 1024 * 1024
+
+    public let directory: String
+
+    public init(directory: String) {
+        self.directory = directory
+    }
+
+    /// `$HOME/Library/Logs/handcuffs` (HOME from the environment the brain passes, else the account's).
+    public static func defaultDirectory(environment: [String: String]) -> String {
+        let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+        return home + "/Library/Logs/handcuffs"
+    }
+
+    /// The exact record for one replay.
+    public static func line(_ report: ReplayReport, tsNs: Int64) -> String {
+        let event = report.leftByFlag > 0 && report.replayed == 0 ? "release_replay_off" : "release_replay"
+        return "{\"event\":\"\(event)\",\"failed\":\(report.failed),\"rejected\":\(report.rejected > 0),"
+            + "\"released\":\(report.released),\"skipped\":\(report.skipped),\"ts_ns\":\(tsNs),\"v\":1}\n"
+    }
+
+    public func record(_ report: ReplayReport) {
+        let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
+        append(Self.line(report, tsNs: tsNs))
+    }
+
+    func append(_ line: String) {
+        try? FileManager.default.createDirectory(
+            atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let dirFD = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dirFD >= 0 else { return }
+        defer { close(dirFD) }
+        var dirInfo = stat()
+        guard fstat(dirFD, &dirInfo) == 0, dirInfo.st_uid == getuid() else { return }
+        var info = stat()
+        if fstatat(dirFD, Self.fileName, &info, AT_SYMLINK_NOFOLLOW) == 0, Int64(info.st_size) > Self.maxBytes
+        {
+            renameat(dirFD, Self.fileName, dirFD, Self.rotatedName)
+        }
+        let fd = openat(dirFD, Self.fileName, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        var fileInfo = stat()
+        guard fstat(fd, &fileInfo) == 0, fileInfo.st_mode & S_IFMT == S_IFREG, fileInfo.st_uid == getuid()
+        else { return }
+        let bytes = Array(line.utf8)
+        _ = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+    }
+}

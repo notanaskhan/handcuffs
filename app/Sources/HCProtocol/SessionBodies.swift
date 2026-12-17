@@ -104,6 +104,10 @@ public enum StopSource: String, Codable, Sendable {
 
 public struct StopBody: Codable, Sendable, Equatable {
     public var source: StopSource
+
+    public init(source: StopSource) {
+        self.source = source
+    }
 }
 
 public struct StoppedBody: Codable, Sendable, Equatable {

@@ -54,19 +54,42 @@ def drain_token(fd: int) -> tuple[bytes, bool]:
 
 
 class Conn:
+    """The fake client's connection. Like hc-client it sends a heartbeat every 0.5 s (F033) unless told not
+    to, and `recv` skips the brain's own heartbeats."""
+
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self.reader, self.writer = reader, writer
+        self.beats: asyncio.Task[None] | None = None
+        self.brain_beats = 0
 
     async def send(self, message: dict[str, Any]) -> None:
         self.writer.write((json.dumps(message) + "\n").encode())
         await self.writer.drain()
 
+    def start_heartbeats(self) -> None:
+        async def beat() -> None:
+            seq = 0
+            with contextlib.suppress(ConnectionError, OSError):
+                while not self.writer.is_closing():
+                    await self.send({"agent": "agt_session", "body": {"seq": seq, "tap": "absent"},
+                                     "id": "msg_" + secrets.token_hex(8), "ts_ns": 1, "type": "heartbeat",
+                                     "v": 1})  # fmt: skip
+                    seq += 1
+                    await asyncio.sleep(0.5)
+
+        self.beats = asyncio.get_running_loop().create_task(beat())
+
     async def recv(self, timeout: float = 5.0) -> dict[str, Any]:
-        line = await asyncio.wait_for(self.reader.readline(), timeout)
-        message: dict[str, Any] = json.loads(line)
-        return message
+        while True:
+            line = await asyncio.wait_for(self.reader.readline(), timeout)
+            message: dict[str, Any] = json.loads(line)
+            if message.get("type") != "heartbeat":
+                return message
+            self.brain_beats += 1
 
     def close(self) -> None:
+        if self.beats is not None:
+            self.beats.cancel()
         self.writer.close()
 
 
@@ -77,6 +100,8 @@ class FakeChild:
     """Stands in for the hc-client process. `returncode` is set when its behaviour returns or it is killed."""
 
     _next_pid = 70000
+
+    heartbeats = True  # F033: a behaviour may turn them off (`no_heartbeats`)
 
     def __init__(self, behaviour: Behaviour, path: Path, env: dict[str, str], token_fd: int) -> None:
         FakeChild._next_pid += 1
@@ -106,6 +131,8 @@ class FakeChild:
                               "ts_ns": 1, "type": "hello", "v": 1})  # fmt: skip
         reply = await self.conn.recv()
         assert reply["type"] == "hello_ok", reply["type"]
+        if self.heartbeats:
+            self.conn.start_heartbeats()
         return self.conn
 
     async def observe_request(self) -> dict[str, Any]:
@@ -186,6 +213,18 @@ def silent(connect: bool = True) -> Behaviour:
     async def run(child: FakeChild) -> int | None:
         if connect:
             await child.observe_request()
+        await forever()
+        return None
+
+    return run
+
+
+def no_heartbeats() -> Behaviour:
+    """Connects, takes the observe request, then stays connected but never sends a heartbeat (F033)."""
+
+    async def run(child: FakeChild) -> int | None:
+        child.heartbeats = False
+        await child.observe_request()
         await forever()
         return None
 

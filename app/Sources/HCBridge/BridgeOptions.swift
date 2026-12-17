@@ -21,6 +21,9 @@ public struct BridgeOptions: Sendable {
     public var clientVersion = "0.0.0"
     public var helloTimeout: Duration = .seconds(2)
     public var heartbeatInterval: Duration = .milliseconds(500)
+    /// F033: two missed brain heartbeats. No brain `heartbeat` for this long ends the session with
+    /// `onPeerLost(.heartbeatMissed)`. There is no "off"; production never sets it (static scan).
+    public var peerTimeout: Duration = .seconds(1)
 
     public init(
         expectedPID: pid_t, token: SessionToken, clock: any BridgeClock, callbackQueue: DispatchQueue,
@@ -50,4 +53,6 @@ extension Bridge {
     public static let maxBadLines = 16
     /// Undelivered `onMessage` callbacks allowed before the session closes with `.backlog`.
     public static let maxInFlightCallbacks = 256
+    /// F033: the most reads (64 KiB each) the watchdog takes from the socket before it rechecks.
+    public static let maxDrainReads = 16
 }
