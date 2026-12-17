@@ -35,3 +35,6 @@ Still needs the human: Part 1 check 5 window arrangements, F093 listen (assets),
 | F029 Accessibility off (Part 3) | **BUG:** inside the no-grant bundle, `hc observe` printed "isn't reachable right now…", exit 4, instead of the grant-Accessibility message and exit 3. Root cause: RealAXCounter maps only `.apiDisabled` to not-trusted. On macOS 27.2 an untrusted process gets another error, which becomes `axCount = nil`, then `off_space`. Fix queued after fix-off-stage: check AXIsProcessTrusted() when the count fails. |
 | F074 capture | Not run: Cursor has no Screen Recording. |
 | F093 listen | Not run: needs Dictation assets and speech. |
+| F029 Accessibility off, re-check with fix-ax-trust 70e6a3e | No-grant bundle: the grant-Accessibility message, exit 3 ✓ |
+| F065 re-check with fix-f065 | Responsive: rich at 2.5 s, false at release, balanced ✓. Inert: opaque at 6.0 s, false at the verdict, balanced ✓ |
+| F052 `--live --runs 5` at c7f96a2 (Stage Manager on, home Chrome) | **FAIL (HIGH):** run 1 activated FixtureApp, onStage not met within 300 ms (strip animation), frontmost unknown, restore=left_alone, so the user was stranded in FixtureApp (Chrome restored by hand). Runs 2–5 already_reachable. Sent back to the builder (Rev 7). |

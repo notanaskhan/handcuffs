@@ -50,3 +50,5 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · fix-off-stage · onStage's window-side 50% condition is untested · Add a test: own on-screen CG window 1800×1100 at 0,0 containing a 900×732 AX frame gives off_stage with Stage Manager on.
 - 2026-12-17 · F138 · No golden runs through the real terminal prompter on a pty (confirm_terminal writes show() verbatim today) · Add one pty golden.
 - 2026-12-17 · F138/F153 · The launch card shows only the untrusted app name · F153: also show the resolved bundle id from the GateContext. F153's wire body must be built only from ConfirmRequest.action_line and .why, never parsed from the card text.
+- 2026-12-17 · tests · tests/unit/core/test_claims.py::test_race_test_catches_a_non_atomic_registry flaked once under load (didn't see the race) · Make the race deterministic with a seam, or retry the detection N times.
+- 2026-12-17 · fix-ax-trust · AXIsProcessTrusted() is also true with a single-app grant (27.3 header); a per-app denial shows as -25211, which is handled · A precise per-app check needs the options API, which is banned; needs an ADR if ever wanted.
