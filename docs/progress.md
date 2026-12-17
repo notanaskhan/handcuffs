@@ -881,3 +881,14 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
   3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
   4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).
+## 2026-12-18: F053 contract (Rev 3), proposal for the planner
+- **Human decision (R1, 2026-12-18):** a brought-forward app stays in front until the task (today: the turn) ends.
+  Home comes back at turn end and on every stop path (ADR 0037).
+- **Proposal: amend these docs to match** (planner; F053 doesn't edit spec or plan):
+  - spec B-2: "focus returned to the user's app at the end of the task, or at once if the bring-forward fails";
+  - spec B-3 and F054: define "a bring-forward is in progress" as the bring step and the restore step only, never
+    the hold in between;
+  - ADR 0001 § 3: "act from behind" becomes "act in front until the task ends, disclosed";
+  - plan § 5.1 step 2: point to ADR 0037.
+- **R4, for F054:** while the target is held in front, the user's own keystrokes land in it. Disclosed now;
+  takeover handling is F054/F056.

@@ -1,8 +1,8 @@
 import Synchronization
 
 /// F049 (contract § 2.3, F037 review, F052 security note): each `action_id` is acted on at most once per
-/// Live period. One window per message type (act, bring_forward): one confirmed decision may hold one
-/// ticket of each type for the same action id.
+/// Live period. One window per message type (act, bring_forward). Since F053 (ADR 0037) a gate decision mints
+/// one ticket kind only (a focus decision `bring_forward`, any other `act`), so the windows never share an id.
 ///
 /// Entries are `(action_id, expires_ns)`. An entry whose expiry has passed is evicted: its ticket can never
 /// pass the expiry check again, so forgetting it can't let a replay through. When the window is full and
