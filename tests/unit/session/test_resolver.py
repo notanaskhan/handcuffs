@@ -88,22 +88,13 @@ def test_scroll_look_find_and_exempt_verbs_keep_focus(verb: Verb) -> None:
     assert resolver.focused() is not None
 
 
-@pytest.mark.parametrize("combo", ["a", "Z", "7"])
-def test_one_printable_character_into_the_fresh_focused_field_keeps_focus(combo: str) -> None:
-    resolver = loaded()
-    resolver.after(action(Verb.KEYS, combo=combo))
-    assert resolver.focused() is not None
-
-
-def test_only_one_kept_character_per_observation() -> None:
+def test_only_one_character_per_observation_is_judged_with_known_focus() -> None:
     # Re-check LOW: multi-character text must use `put <ref>`, which names and re-checks its target.
     resolver = loaded()
+    assert resolver.focused() is not None  # `keys h` is judged with the field focused
     resolver.after(action(Verb.KEYS, combo="h"))
-    assert resolver.focused() is not None  # `keys h` was judged with the field focused
-    resolver.after(action(Verb.KEYS, combo="i"))
-    assert resolver.focused() is None  # whatever comes after `keys i` is judged with unknown focus
+    assert resolver.focused() is None  # `keys i` is judged with unknown focus
     resolver.load(TABLE, frozenset({"e7"}))  # a new observation allows one again
-    resolver.after(action(Verb.KEYS, combo="h"))
     assert resolver.focused() is not None
 
 

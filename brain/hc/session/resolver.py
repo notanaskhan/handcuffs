@@ -10,10 +10,12 @@ Stale focus, fail closed (F040 security review, Rev 2 item 3, Rev 2.1, F030 secu
 every app-touching action in a turn, `focused()` returns None for the rest of the turn, so hard-deny lets
 only its NON_EDITING keys through and, with Sends off, the label stage denies space or return. Any key can
 move focus (space or return on a button, cmd+l, cmd+f, cmd+n, single-letter app shortcuts), and so can
-tap, put, pick and launch. The only actions that keep it: `scroll`, `look`, `find`, the exempt verbs that
-touch no app (say, ask, done, fail, wait), and one plain printable character (a letter or digit, no
-modifier) typed while the focus is still fresh and is an editable, non-secure field. The mark is set
-whatever the gate decided: in Rehearsal nothing runs, but the plan shows what Live would do.
+tap, put, pick and launch, and `wait` (the app may change while the agent waits). The only actions that
+keep it: `scroll`, `look`, `find` and the exempt verbs that touch no app (say, ask, done, fail). So at
+most ONE keystroke per observation is judged with a known focus (a plain character typed into the focused
+field included): longer text must use `put <ref>`, which names and re-checks its target (F030 security
+re-check). The mark is set whatever the gate decided: in Rehearsal nothing runs, but the plan shows
+what Live would do.
 """
 
 from dataclasses import dataclass
@@ -21,22 +23,15 @@ from dataclasses import dataclass
 from hc.core.action import Action, Verb
 from hc.observe.table import ElementTable, Row
 from hc.safety.hard_deny import EXEMPT
-from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_secure, normalise_combo
+from hc.safety.intent import TargetInfo
 
-KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | EXEMPT
+KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | (EXEMPT - {Verb.WAIT})
 
 
 @dataclass(frozen=True, slots=True)
 class _View:
     gen: int
     rows: dict[str, Row]
-
-
-def _one_character(action: Action) -> bool:
-    """`keys x`: one letter or digit with no modifier (what typing a character into a field sends)."""
-    combo = action.args.get("combo")
-    keys = normalise_combo(combo) if isinstance(combo, str) else None
-    return keys is not None and len(keys) == 1 and all(len(k) == 1 for k in keys)
 
 
 def _info(row: Row) -> TargetInfo:
@@ -89,16 +84,8 @@ class ShownResolver:
 
     def after(self, action: Action) -> None:
         """Called once per submitted action, after the gate: marks the focus stale unless it surely stayed."""
-        if not self._keeps_focus(action):
+        if action.verb not in KEEPS_FOCUS:
             self._stale = True
-
-    def _keeps_focus(self, action: Action) -> bool:
-        if action.verb in KEEPS_FOCUS:
-            return True
-        if action.verb is not Verb.KEYS or not _one_character(action):
-            return False
-        field = self.focused()  # None when already stale, unknown or ambiguous
-        return field is not None and field.role in EDITABLE_ROLES and not is_secure(field)
 
     @property
     def focus_stale(self) -> bool:
