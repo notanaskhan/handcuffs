@@ -46,47 +46,51 @@ extension HCReachTests {
         #expect(try code(noBounds, ax: 0) == .offSpace)
     }
 
+    /// F023 Rev 2 item 4 changed `collect` to read per attribute (budget checked before each read), so
+    /// these two tests drive the per-attribute `read`; what they check is unchanged.
     @Test func collectSetsTheTimeoutOnEachWindowBeforeReadingIt() {
         var log: [String] = []
-        var times = [0.0, 0.05, 0.1].makeIterator()
         let states = WindowStateReads.collect(
-            [1, 2, 3], timeout: 0.150, budget: 0.300, start: 0, now: { times.next() ?? 99 },
+            [1, 2, 3], timeout: 0.150, budget: 0.300, start: 0, now: { 0.1 },
             setTimeout: { window, seconds in
                 log.append("timeout \(window) \(seconds)")
                 return true
             },
-            read: { window in
-                log.append("read \(window)")
-                return AXWindowState(
-                    bounds: Rect(x: window, y: 0, w: 9, h: 9), minimized: nil, fullscreen: nil)
+            read: { window, attr in
+                log.append("read \(window) \(attr)")
+                return attr == .position ? .point(Double(window), 0) : attr == .size ? .size(9, 9) : .unknown
             })
+        let reads = WindowAttr.allCases.map { "\($0)" }
         #expect(
-            log == [
-                "timeout 1 0.15", "read 1", "timeout 2 0.15", "read 2", "timeout 3 0.15", "read 3",
-            ])
+            log
+                == [1, 2, 3].flatMap { window in
+                    ["timeout \(window) 0.15"] + reads.map { "read \(window) \($0)" }
+                })
         #expect(states.map { $0.bounds?.x } == [1, 2, 3])
     }
 
     @Test func collectStopsAtTheBudgetAndSkipsWindowsWithoutATimeout() {
         var log: [String] = []
-        var times = [0.0, 0.1, 0.31, 0.4].makeIterator()
+        var now = 0.0
         let states = WindowStateReads.collect(
-            [1, 2, 3, 4], timeout: 0.150, budget: 0.300, start: 0, now: { times.next() ?? 99 },
+            [1, 2, 3, 4], timeout: 0.150, budget: 0.300, start: 0, now: { now },
             setTimeout: { window, _ in
                 log.append("timeout \(window)")
                 return window != 2
             },
-            read: { window in
-                log.append("read \(window)")
-                return AXWindowState(bounds: nil, minimized: true, fullscreen: nil)
+            read: { window, attr in
+                log.append("read \(window) \(attr)")
+                now += 0.05
+                return attr == .minimized ? .flag(true) : .unknown
             })
-        #expect(log == ["timeout 1", "read 1", "timeout 2"])
-        #expect(states.count == 1)
+        let all = WindowAttr.allCases.map { "read 1 \($0)" }
+        #expect(log == ["timeout 1"] + all + ["timeout 2", "timeout 3", "read 3 position", "read 3 size"])
+        #expect(states.map(\.minimized) == [true, nil])
         var late = [0.5].makeIterator()
         let none = WindowStateReads.collect(
             [1], timeout: 0.150, budget: 0.300, start: 0, now: { late.next() ?? 99 },
             setTimeout: { _, _ in true },
-            read: { _ in AXWindowState(bounds: nil, minimized: true, fullscreen: nil) })
+            read: { _, _ in .flag(true) })
         #expect(none.isEmpty)
     }
 
