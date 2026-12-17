@@ -36,8 +36,9 @@ import Testing
 
     @Test func secureInputIsReadInOneFile() throws {
         let all = try Scan.tree()
-        #expect(Scan.hits(#"import\s+Carbon"#, in: all) == ["HCClient/RealSecureInput.swift"])
-        #expect(Scan.hits("IsSecureEventInputEnabled", in: all) == ["HCClient/RealSecureInput.swift"])
+        let only = ["HCClient/\(Self.realSecure).swift"]
+        #expect(Scan.hits(#"import\s+Carbon"#, in: all) == only)
+        #expect(Scan.hits("IsSecureEventInputEnabled", in: all) == only)
     }
 
     @Test func theOffSwitchIsNamedInOneFile() throws {

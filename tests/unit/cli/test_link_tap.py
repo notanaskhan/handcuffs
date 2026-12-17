@@ -75,8 +75,7 @@ async def test_a_hello_with_stop_tap_allows_arming(short_tmp: Path, client_bin: 
 
 
 @pytest.mark.asyncio
-async def test_a_hello_without_stop_tap_refuses_naming_both_permissions(short_tmp: Path,
-                                                                        client_bin: Path) -> None:  # fmt: skip
+async def test_no_stop_tap_in_the_hello_refuses_naming_both(short_tmp: Path, client_bin: Path) -> None:
     after_hello, _ = await linked(short_tmp, client_bin, (), "absent", beat=False)
     assert after_hello == NO_TAP
     assert "Input Monitoring" in NO_TAP and "Accessibility" in NO_TAP

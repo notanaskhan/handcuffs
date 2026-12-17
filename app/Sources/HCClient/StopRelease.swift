@@ -15,8 +15,8 @@ import HCStop
 /// F034: `acknowledger(send:log:)` is the `acknowledge` to pass: it sends the wire `stop` (agent
 /// `agt_session`; double-Esc → `gesture`, manual → `button`). A failed send logs one fixed line and is not
 /// retried: the local stop (latch set, ledger released) already happened, and a lost brain is a stop on its
-/// own side (peer_lost). Building `StopController` with this handler in `ClientApp` is F035 (it needs the
-/// real tap).
+/// own side (peer_lost). F035: `ClientApp` builds `StopController` (through `StopTapMonitor`) with this
+/// handler, whose `acknowledge` is `SessionGuard.latched`; the guard's `tell` is the acknowledger.
 public enum StopRelease {
     /// A ledger whose downs are sealed from the moment the stop latch is set.
     /// F033: `journal` is the client's held-input file (write-ahead; Live only).
@@ -59,6 +59,7 @@ public enum StopRelease {
         case .doubleEsc: .gesture
         case .manual: .button
         case .signal: .signal
+        case .tapLost: .permissionLost
         case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit: nil
         }
     }

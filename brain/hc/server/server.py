@@ -26,7 +26,7 @@ from hc.server.liveness import HEARTBEAT_INTERVAL_S, PEER_TIMEOUT_S, Liveness, S
 from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_path
 from hc.server.peer import peer_uid
 from hc.server.token import is_key
-from hc.wire.codec import Message, Stop, dump, parse
+from hc.wire.codec import Hello, Message, Stop, dump, parse
 from hc.wire.common import SESSION_AGENT
 from hc.wire.session import StopBody
 
@@ -44,6 +44,8 @@ class SessionHandle:
 
     agent: str
     send: Callable[[Message], Awaitable[None]]
+    # F035: the hello's capabilities (the brain mirrors `stop_tap`); nothing else from the hello is passed on.
+    capabilities: frozenset[str] = field(default=frozenset(), compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,11 +174,13 @@ class BrainServer:
         try:
             if self._peer_uid(writer.get_extra_info("socket")) != os.getuid():
                 return
-            if not await self._hello(reader, writer):
+            hello = await self._hello(reader, writer)
+            if hello is None:
                 return
             self._authed = True
             _raise_limit(reader, MAX_LINE)
-            self._emit(SessionEvent("authenticated", handle=SessionHandle(SESSION_AGENT, self.send)))
+            handle = SessionHandle(SESSION_AGENT, self.send, frozenset(hello.body.capabilities))
+            self._emit(SessionEvent("authenticated", handle=handle))
             live = self._live = Liveness(clock=self._clock, sleep=self._sleep, interval_s=self._interval_s,
                                          timeout_s=self._peer_timeout_s)  # fmt: skip
             beats = asyncio.ensure_future(live.send_loop(self.send))
@@ -200,22 +204,22 @@ class BrainServer:
             self._task = None
             await _shut(writer)
 
-    async def _hello(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> bool:
+    async def _hello(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> Hello | None:
         try:
             async with asyncio.timeout(self._hello_timeout_s):
                 line = await _read_line(reader, PRE_HELLO_MAX)
         except TimeoutError:
-            return False
+            return None
         except _Oversize:
             await self._reply(writer, hello_err("malformed", self._clock.monotonic_ns()))
-            return False
+            return None
         if line is None:
-            return False
+            return None
         result = check_hello(line, self._token)
         if isinstance(result, str):
             log.info("hello refused: %s", result)
             await self._reply(writer, hello_err(result, self._clock.monotonic_ns()))
-            return False
+            return None
         try:
             key = self._keys()
         except Exception:
@@ -223,10 +227,10 @@ class BrainServer:
         if not is_key(key):
             log.warning("hello refused: ticket key provider failed")
             await self._reply(writer, hello_err("internal", self._clock.monotonic_ns()))
-            return False
+            return None
         assert isinstance(key, str)
         await self._reply(writer, hello_ok(key, self._clock.monotonic_ns()))
-        return True
+        return result
 
     async def _serve(self, reader: asyncio.StreamReader) -> DisconnectReason:
         bad = 0

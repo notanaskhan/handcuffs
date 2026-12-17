@@ -33,6 +33,7 @@ from hc.session.router import Router
 from hc.session.run_once import RunSettings, TurnIO, check_task, run_turn
 from hc.session.session import RUN_AGENT, Session, build_session
 from hc.session.stop import StopSwitch, run_tracked
+from hc.session.tap_watch import TapWatch
 
 HostReader = Callable[[], frozenset[str] | None]
 
@@ -111,11 +112,13 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     if isinstance(route, Outcome):
         return emit(cfg, route)
     switch = StopSwitch()
-    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock)
+    # F035: the client's stop tap, mirrored. No Live yet (F036 replaces `live` and calls refusal()).
+    tap = TapWatch(switch, live=lambda: False)
+    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock, tap=tap)
     inbox = router.inbox
     cfg.private_app = found.bundle_id if args.private else None
     cfg.release_replay = not args.no_release_replay
-    link = Link(cfg, found.bundle_id, router.handle, switch)
+    link = Link(cfg, found.bundle_id, router.handle, switch, tap=tap)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),

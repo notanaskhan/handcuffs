@@ -10,6 +10,9 @@ is cancelled; a lost client (a disconnect other than the server's own close, or 
 with `peer_lost`, but only while the body runs: a disconnect after the body returned is a normal end. No
 `stopped` reply goes out on a signal or a lost client. Cleanup waits (bounded) for the stopped tasks to
 unwind before the server closes.
+
+Stop tap (F035): the run's TapWatch, if given, gets the hello's capabilities on `authenticated` (before any
+message is dispatched, so the hello always precedes the heartbeats the Router feeds it).
 """
 
 import asyncio
@@ -32,6 +35,7 @@ from hc.session import observe_once
 from hc.session import observe_text as text
 from hc.session.observe_once import Outcome
 from hc.session.stop import StopSwitch
+from hc.session.tap_watch import TapWatch
 
 LOST_GRACE_S = 0.5
 Body = Callable[[Callable[[Any], Awaitable[None]], asyncio.Event, float], Awaitable[Outcome]]
@@ -59,11 +63,12 @@ class LinkConfig:
 class Link:
     def __init__(
         self, cfg: LinkConfig, app_bundle_id: str, handler: Callable[[Any], Awaitable[None]],
-        switch: StopSwitch,
+        switch: StopSwitch, *, tap: TapWatch | None = None,
     ) -> None:  # fmt: skip
         """No I/O here: the server is built, not started, so the caller can still refuse to run."""
         self.cfg, self.app = cfg, app_bundle_id
         self.switch = switch  # the run's one switch (required: the Router and the session share it)
+        self.tap = tap  # F035: the run's one TapWatch (shared with the Router)
         self._body_running = False
         self.token = new_session_token()
         self.lost = asyncio.Event()
@@ -79,6 +84,8 @@ class Link:
 
     def _on_session(self, event: SessionEvent) -> None:
         if event.kind == "authenticated" and event.handle is not None and not self.authed.done():
+            if self.tap is not None:
+                self.tap.hello(event.handle.capabilities)
             self.authed.set_result(event.handle)
         elif event.kind == "disconnected":
             if event.reason != "server_close":
