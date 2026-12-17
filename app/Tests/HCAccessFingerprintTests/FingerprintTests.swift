@@ -82,7 +82,7 @@ import Testing
         let forged = AXPathStep(role: "AXGroup#0/AXButton", index: 2)
         #expect(forged.role == "AXUnknown")
         #expect(AXPathStep(role: "?", index: 0).role == "?")
-        #expect(AXPathStep(role: "", index: 0).role == "?")
+        #expect(AXPathStep(role: "", index: 0).role == "AXUnknown")
         #expect(AXPathStep(role: "AXButton", index: 1).role == "AXButton")
         let input = FingerprintInput(
             role: "AXButton/AXGroup#1", label: nil, frame: nil, content: nil, path: [forged])

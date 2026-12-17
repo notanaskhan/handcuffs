@@ -21,12 +21,25 @@ extension HCAccessFingerprintTests {
     }
 
     @Test func unknownRolesCountUnderTheSentinel() {
-        let roles: [String?] = [nil, "AXButton", "", nil]
+        // nil: the walk never learned the role. "" was read as a string: it is the wire role AXUnknown.
+        let roles: [String?] = [nil, "AXButton", "", nil, "A#1"]
         #expect(AXPathStep.unknownRole == "?")
         #expect(AXPathStep.step(at: 0, among: roles) == AXPathStep(role: "?", index: 0))
-        #expect(AXPathStep.step(at: 2, among: roles) == AXPathStep(role: "?", index: 1))
-        #expect(AXPathStep.step(at: 3, among: roles) == AXPathStep(role: "?", index: 2))
+        #expect(AXPathStep.step(at: 2, among: roles) == AXPathStep(role: "AXUnknown", index: 0))
+        #expect(AXPathStep.step(at: 3, among: roles) == AXPathStep(role: "?", index: 1))
+        #expect(AXPathStep.step(at: 4, among: roles) == AXPathStep(role: "AXUnknown", index: 1))
         #expect(AXPathStep.step(at: 1, among: roles) == AXPathStep(role: "AXButton", index: 0))
+    }
+
+    @Test func pathCounterIsWhatTheWalkerAndStepShare() {
+        var counter = AXPathCounter()
+        #expect(counter.step(for: nil) == AXPathStep(role: "?", index: 0))
+        counter.count(nil)
+        counter.count("AXButton")
+        #expect(counter.step(for: nil) == AXPathStep(role: "?", index: 1))
+        #expect(counter.step(for: "AXButton") == AXPathStep(role: "AXButton", index: 1))
+        counter.count("")
+        #expect(counter.step(for: "AXGroup/x") == AXPathStep(role: "AXUnknown", index: 1))
     }
 
     @Test func insertingADifferentRoleSiblingKeepsTheFingerprint() {

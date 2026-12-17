@@ -183,6 +183,32 @@ extension HCAccessFingerprintTests {
             ])
     }
 
+    @Test func duplicateThenEmptyRoleContainerGetTheRightIndices() {
+        let fake = FakeAXBackend()
+        let window = fake.add(node("AXWindow", "W", frame: rect(0, 0, 400, 400)))
+        let first = fake.add(node("AXButton", "First", frame: rect(10, 10, 40, 20)), under: window)
+        fake.link(first, under: window)
+        let empty = fake.add(node("", frame: rect(0, 50, 400, 100)), under: window)
+        fake.add(node("AXButton", "Inner", frame: rect(10, 60, 40, 20)), under: empty)
+        let odd = fake.add(node("AXGroup"), under: window)
+        fake.update(odd) { $0.raw[.role] = .bool(true) }
+        fake.add(node("AXButton", "Last", frame: rect(10, 200, 40, 20)), under: window)
+        let rows = Walker.walk(pid: 4242, backend: fake).rows
+        let paths = Dictionary(
+            uniqueKeysWithValues: rows.compactMap { row in row.label.map { ($0, row.axPath) } })
+        // The duplicate counts as "?#0" and the non-string role as "?#1"; the empty role was read as a
+        // string, so it is the wire role AXUnknown (its row and its children's paths agree).
+        #expect(paths["First"] == [AXPathStep(role: "AXButton", index: 0)])
+        #expect(
+            paths["Inner"] == [
+                AXPathStep(role: "AXUnknown", index: 0), AXPathStep(role: "AXButton", index: 0),
+            ])
+        #expect(paths["Last"] == [AXPathStep(role: "AXButton", index: 1)])
+        #expect(
+            rows.contains { $0.role == "AXUnknown" && $0.axPath == [AXPathStep(role: "AXUnknown", index: 0)] }
+        )
+    }
+
     @Test func raisingAnotherWindowKeepsFingerprints() {
         let tree = form()
         let other = tree.fake.add(node("AXWindow", "Other", frame: rect(0, 0, 300, 300)))
