@@ -125,6 +125,8 @@ extension HCReachTests {
         #expect(s.front == Scenario.safari)
     }
 
+    /// Rev 7 (live HIGH): we called activate and it was accepted, so we own the focus change. A frontmost app
+    /// that is not the user's choice (unknown, terminated, accessory) never stops the restore.
     @Test func transientFrontmostAppsAreNotTheUser() {
         let s = Scenario()
         s.reachable(at: .milliseconds(145))
@@ -136,11 +138,9 @@ extension HCReachTests {
         let report = s.run()
         #expect(report.outcome == .ok)
         #expect(report.span.reachUs == 145_000)
-        // Security review LOW: the target was never seen in front and the frontmost app is not a regular
-        // app (terminated Safari), so home is not forced over it.
-        #expect(report.span.restore == .leftAlone)
-        #expect(report.span.returnUs == 0)
-        #expect(s.activations(of: Scenario.home) == 0)
+        #expect(report.span.restore == .restored)
+        #expect(s.activations(of: Scenario.home) == 1)
+        #expect(s.front == Scenario.home)
     }
 
     /// Evaluator LOW: the restore step's own `.other` branch (not the wait's): a third app is in front when a
@@ -168,51 +168,97 @@ extension HCReachTests {
         #expect(abort.front == Scenario.safari)
     }
 
-    @Test func aNonRegularFrontmostIsLeftAloneUnlessTheTargetWasSeen() {
-        let never = Scenario()
-        never.reachable(at: .milliseconds(145))
-        never.activator.landing[Scenario.target] = nil
-        // A Spotlight-like panel comes to the front.
-        never.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))
-        let left = never.run()
-        #expect(left.outcome == .ok && left.span.restore == .leftAlone)
-        #expect(never.activations(of: Scenario.home) == 0)
-        #expect(never.front == Scenario.accessory)
-        let seen = Scenario()
-        seen.reachable(at: .milliseconds(145))
-        // The panel comes after the target was in front (20 ms).
-        seen.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))
-        let restored = seen.run()
-        #expect(restored.span.restore == .restored)
-        #expect(seen.activations(of: Scenario.home) == 1)
+    @Test func aNonRegularFrontmostDoesNotBlockTheRestore() {
+        for landing: Duration? in [nil, .milliseconds(20)] {
+            let s = Scenario()
+            s.reachable(at: .milliseconds(145))
+            s.activator.landing[Scenario.target] = landing
+            // A Spotlight-like panel comes to the front.
+            s.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))
+            let report = s.run()
+            #expect(report.outcome == .ok && report.span.restore == .restored)
+            #expect(s.activations(of: Scenario.home) == 1)
+            #expect(s.front == Scenario.home)
+        }
     }
 
-    @Test func anUnknownReadIsRetriedOnceBeforeRestoring() {
-        // Never seen in front during the wait; at restore the first read fails and the retry sees the target.
-        // (The first scripted read is taken by the wait's last poll at 300 ms.)
+    /// Rev 7, the live failure: every frontmost read unknown (per-app and system-wide), the target really came
+    /// forward and never became reachable. Home must still be put back.
+    @Test func everyFrontmostReadUnknownStillRestoresHome() {
+        let s = Scenario()
+        s.activator.systemWideUnknown = true
+        s.activator.perAppUnknown = true
+        let report = s.run()
+        #expect(report.span.targetFrontUs == nil)
+        #expect(s.activations(of: Scenario.home) == 1)
+        #expect(s.front == Scenario.home)
+        // The restore couldn't be confirmed, so it is reported as not restored (never as "left alone").
+        #expect(report.span.restore == .failed)
+        #expect(report.outcome == .failed(.homeNotRestored))
+    }
+
+    /// `leftAlone` is only for a denied activation: nothing was requested, so we don't own the focus.
+    @Test func leftAloneOnlyWhenTheActivationWasDenied() {
+        let denied = Scenario()
+        denied.activator.ladder[Scenario.target] = .denied
+        denied.activator.systemWideUnknown = true
+        denied.activator.perAppUnknown = true
+        let report = denied.run()
+        #expect(report.outcome == .failed(.activationDenied))
+        #expect(report.span.restore == .leftAlone)
+        #expect(denied.activations(of: Scenario.home) == 0)
+    }
+
+    @Test func anUnknownSystemWideReadFallsBackAndIsRetriedOnce() {
+        // Per-app reads fail, so the system-wide read decides; its first answer at restore is unknown and the
+        // retry sees the target. (The first scripted read is taken by the wait's last poll at 300 ms.)
         let retry = Scenario()
+        retry.activator.perAppUnknown = true
         retry.activator.landing[Scenario.target] = nil
         retry.timeline.at(.milliseconds(300)) { [activator = retry.activator] in
             activator.nextReads = [Scenario.home, nil, Scenario.target]
         }
-        let report = retry.run()
-        #expect(report.span.restore == .restored)
+        #expect(retry.run().span.restore == .restored)
         #expect(retry.activations(of: Scenario.home) == 1)
-        // Two failed reads and the target never seen: nothing is activated.
+        // Two unknown reads after an accepted activation: home is put back anyway.
         let blind = Scenario()
+        blind.activator.perAppUnknown = true
         blind.activator.landing[Scenario.target] = nil
         blind.timeline.at(.milliseconds(300)) { [activator = blind.activator] in
             activator.nextReads = [Scenario.home, nil, nil]
         }
-        let left = blind.run()
-        #expect(left.span.restore == .leftAlone)
-        #expect(blind.activations(of: Scenario.home) == 0)
-        // Two failed reads but the target was seen in front: home is put back.
-        let seen = Scenario()
-        seen.timeline.at(.milliseconds(300)) { [activator = seen.activator] in
-            activator.nextReads = [Scenario.home, nil, nil]
-        }
-        #expect(seen.run().span.restore == .restored)
-        #expect(seen.activations(of: Scenario.home) == 1)
+        #expect(blind.run().span.restore == .restored)
+        #expect(blind.activations(of: Scenario.home) == 1)
+    }
+
+    /// Rev 7: the per-app `AXFrontmost` reads are the first source, so a system-wide read that is unknown
+    /// throughout (the live run) changes nothing.
+    @Test func perAppReadsCarryTheRunWhenTheSystemWideReadFails() {
+        let s = Scenario()
+        s.activator.systemWideUnknown = true
+        s.reachable(at: .milliseconds(145))
+        let report = s.run()
+        #expect(report.outcome == .ok)
+        #expect(report.span.targetFrontUs == 20_000)
+        #expect(report.span.returnUs == 65_000 && report.span.restore == .restored)
+        #expect(s.front == Scenario.home)
+    }
+
+    /// Neither app says it's frontmost: the system-wide read names the third app. If it can't, that is not
+    /// proof the user moved on, so the wait goes on and home is restored at the end.
+    @Test func neitherAppFrontmostAsksTheSystemWideRead() {
+        let named = Scenario()
+        named.activator.landing[Scenario.target] = nil
+        named.activator.schedule(front: Scenario.safari, at: .milliseconds(80))
+        #expect(named.run().outcome == .refused(.userSwitched))
+        #expect(named.activations(of: Scenario.home) == 0)
+        let unnamed = Scenario()
+        unnamed.activator.systemWideUnknown = true
+        unnamed.activator.landing = [Scenario.home: .milliseconds(65)]
+        unnamed.activator.schedule(front: Scenario.safari, at: .milliseconds(80))
+        let report = unnamed.run()
+        #expect(report.outcome == .timedOut)
+        #expect(unnamed.activations(of: Scenario.home) == 1)
+        #expect(unnamed.front == Scenario.home)
     }
 }

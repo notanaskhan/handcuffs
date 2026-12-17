@@ -9,6 +9,10 @@ enum BringForwardScan {
     static let frontmost = "Real" + "Frontmost"
     static let activatorPath = "HCReach/\(activator).swift"
     static let frontmostPath = "HCReach/\(frontmost).swift"
+    /// Rev 7: the per-app `AXFrontmost` reader, the only file that may name that attribute (read only).
+    static let appFront = "Real" + "AppFront"
+    static let appFrontPath = "HCReach/\(appFront).swift"
+    static let frontmostAttribute = "kAXFrontmost" + "Attribute"
     static let probePath = "HCReach/ActivationProbe.swift"
     static let toolMain = "hc-bring-check/main.swift"
     /// Slice 2's production wiring (contract "Where it lives").
@@ -79,7 +83,10 @@ enum BringForwardScan {
             let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
             func hit(_ what: String) { hits.append("\(file.path): \(what)") }
             if inScope(file.path) {
-                for token in settings + moves where names(code, token) { hit(token) }
+                for token in settings + moves
+                where names(code, token) && !(token == frontmostAttribute && file.path == appFrontPath) {
+                    hit(token)
+                }
                 for token in words where names(code, token, whole: true) { hit(token) }
             }
             for token in [activateFrom, activateOptions] where squeezed.contains(token) {
@@ -106,6 +113,12 @@ enum BringForwardScan {
             // The engine is built only by the client wiring and the manual tool (contract "Entry pin").
             if squeezed.contains("BringForward("), ![wiringPath, toolMain].contains(file.path) {
                 hit("BringForward(")
+            }
+            if !inScope(file.path), names(code, frontmostAttribute) { hit(frontmostAttribute) }
+            if code.contains(appFront),
+                ![appFrontPath, activatorPath, toolMain, wiringPath].contains(file.path)
+            {
+                hit(appFront)
             }
             if code.contains(activator), ![activatorPath, toolMain, wiringPath].contains(file.path) {
                 hit(activator)

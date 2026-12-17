@@ -28,6 +28,9 @@ public struct BringForwardLimits: Sendable, Equatable {
     public var pollAXTimeout: Double = 0.050
     public var returnBudget: Duration = .milliseconds(200)
     public var settle: Duration = .milliseconds(100)
+    /// Rev 7: with Stage Manager on or unknown and the target already frontmost (it is arriving on stage),
+    /// the wait may run to this instead of `maxWait`, never past the brain's `wait_ms`.
+    public var stageMaxWait: Duration = .milliseconds(800)
 
     public init() {}
 
@@ -37,7 +40,8 @@ public struct BringForwardLimits: Sendable, Equatable {
             && limits.pollAXTimeout <= 0.150
             && limits.returnBudget > .zero && limits.returnBudget <= .milliseconds(500)
             && limits.settle >= .zero
-            && limits.settle <= .milliseconds(200)
+            && limits.settle <= .milliseconds(200) && limits.stageMaxWait >= limits.maxWait
+            && limits.stageMaxWait <= .milliseconds(1000)
     }
 }
 
@@ -120,6 +124,8 @@ public struct BringForwardSpan: Sendable, Equatable {
     public var totalUs: Int64 = 0
     /// The settle watch after the restore (0 when nothing was activated).
     public var settleUs: Int64 = 0
+    /// Rev 7: the wait was extended to `stageMaxWait` (Stage Manager on or unknown, target in front).
+    public var stageExtended = false
 
     public init(agent: String, actionID: String, targetBundleID: String) {
         self.agent = agent
@@ -135,6 +141,24 @@ public struct BringForwardReport: Sendable, Equatable {
     public init(outcome: BringForwardOutcome, span: BringForwardSpan) {
         self.outcome = outcome
         self.span = span
+    }
+}
+
+/// One poll of the wait, for the manual tool's `--trace` (Rev 7). Pids are not included.
+public struct BringForwardPoll: Sendable, Equatable {
+    /// Activate call → this poll.
+    public var elapsedUs: Int64
+    /// The wait's deadline at this poll (300 ms, or 800 ms once extended).
+    public var deadlineUs: Int64
+    public var front: FrontKind
+    /// nil when the poll stopped before the reach check.
+    public var reach: ReachNow?
+
+    public init(elapsedUs: Int64, deadlineUs: Int64, front: FrontKind, reach: ReachNow?) {
+        self.elapsedUs = elapsedUs
+        self.deadlineUs = deadlineUs
+        self.front = front
+        self.reach = reach
     }
 }
 

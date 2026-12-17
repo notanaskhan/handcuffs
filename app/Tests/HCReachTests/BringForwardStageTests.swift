@@ -55,6 +55,75 @@ extension HCReachTests {
         #expect(report.span.reachUs == nil)
     }
 
+    // Rev 7: Stage Manager's strip-to-stage animation can take longer than 300 ms (live run, 2026-12-17).
+
+    @Test func aSlowStageArrivalIsWaitedForWhenTheTargetIsFront() {
+        let s = Self.stripScenario()
+        Self.onStage(s, at: .milliseconds(600))
+        let report = s.run(waitMs: 1000)
+        #expect(report.outcome == .ok)
+        #expect(report.span.stageExtended)
+        #expect(report.span.targetFrontUs == 20_000)
+        #expect(report.span.reachUs == 600_000)
+        #expect(report.span.totalUs == 665_000)
+    }
+
+    @Test func theStageExtensionIsBoundedAndNeedsTheTargetInFront() {
+        let bounded = Self.stripScenario()
+        let report = bounded.run(waitMs: 2000)
+        #expect(report.outcome == .timedOut && report.span.stageExtended)
+        #expect(report.span.totalUs - (report.span.returnUs ?? 0) == 800_000)
+        let notFront = Self.stripScenario()
+        notFront.activator.landing[Scenario.target] = nil
+        Self.onStage(notFront, at: .milliseconds(600))
+        let early = notFront.run(waitMs: 1000)
+        #expect(early.outcome == .timedOut && !early.span.stageExtended)
+        #expect(early.span.totalUs == 300_000)
+    }
+
+    @Test func theBrainsWaitIsStillTheCeiling() {
+        let s = Self.stripScenario()
+        Self.onStage(s, at: .milliseconds(600))
+        let report = s.run(waitMs: 300)
+        #expect(report.outcome == .timedOut)
+        #expect(report.span.totalUs - (report.span.returnUs ?? 0) == 300_000)
+        let between = Self.stripScenario()
+        let capped = between.run(waitMs: 500)
+        #expect(capped.span.totalUs - (capped.span.returnUs ?? 0) == 500_000)
+    }
+
+    @Test func noStageExtensionWithStageManagerOff() {
+        let s = Self.stripScenario()
+        s.timeline.at(.milliseconds(1)) { [workspace = s.workspace] in workspace.stageManager = false }
+        s.workspace.windowsByPID[notesPID] = [Self.thumbnailWindow()]
+        s.ax.result = .success(0)  // never reachable
+        let report = s.run(waitMs: 1000)
+        #expect(!report.span.stageExtended)
+        #expect(report.span.totalUs - (report.span.returnUs ?? 0) == 300_000)
+    }
+
+    @Test func eachPollIsReportedForTheTrace() {
+        let s = Self.stripScenario()
+        Self.onStage(s, at: .milliseconds(600))
+        var polls: [BringForwardPoll] = []
+        let engine = BringForward(
+            workspace: s.workspace, ax: s.ax, activator: s.activator, clock: s.clock,
+            pause: { [timeline = s.timeline] in timeline.pause($0) }, isStopped: { false },
+            isOwn: { _, _ in false }, onPoll: { polls.append($0) })
+        let report = engine.run(
+            BringForwardRequest(
+                agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 1000))
+        #expect(report.outcome == .ok)
+        #expect(polls.count == 120)  // every 5 ms up to 600 ms
+        #expect(polls.first?.deadlineUs == 300_000 && polls.first?.front == .home)
+        #expect(polls.first { $0.front == .target }?.elapsedUs == 20_000)
+        #expect(polls.first { $0.front == .target }?.deadlineUs == 800_000)
+        #expect(
+            polls.last
+                == BringForwardPoll(
+                    elapsedUs: 600_000, deadlineUs: 800_000, front: .target, reach: .reachable))
+    }
+
     @Test func reachableNowUsesOnStageUnlessStageManagerIsOff() {
         let s = Self.stripScenario()
         func now() -> ReachNow {

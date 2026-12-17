@@ -11,6 +11,7 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
         case activate(Int32, from: Int32)
         case probe(Int32, from: Int32, ActivationRung)
         case report
+        case isFrontmost(Int32)
     }
 
     private let lock = NSLock()
@@ -40,6 +41,10 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
     /// Answers for the next `frontmost()` calls, used first and in order (a failed or odd read), before the
     /// timeline. `.some(nil)` is an unknown read.
     public var nextReads: [Int32?] = []
+    /// Rev 7: the system-wide read (`frontmost()`) answers unknown, as in the live Stage Manager run.
+    public var systemWideUnknown = false
+    /// Rev 7: the per-app `AXFrontmost` reads (`isFrontmost`) answer unknown.
+    public var perAppUnknown = false
 
     public init(clock: ManualReachClock, front: Int32?, apps: [ActivationFacts]) {
         self.clock = clock
@@ -84,7 +89,15 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
         record(.frontmost)
         let scripted: Int32?? = lock.withLock { nextReads.isEmpty ? nil : .some(nextReads.removeFirst()) }
         if let scripted { return scripted }
+        if lock.withLock({ systemWideUnknown }) { return nil }
         return current()
+    }
+
+    public func isFrontmost(pid: Int32) -> Bool? {
+        record(.isFrontmost(pid))
+        if lock.withLock({ perAppUnknown }) { return nil }
+        guard lock.withLock({ apps[pid] }) != nil else { return nil }
+        return current() == pid
     }
 
     public func facts(pid: Int32) -> ActivationFacts? {

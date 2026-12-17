@@ -50,6 +50,35 @@ extension HCReachTests {
             ])
     }
 
+    /// Rev 7: the per-app reader sets its own element's timeout before reading `AXFrontmost`, never the
+    /// system-wide one, and the activator forwards it.
+    @Test func theAppFrontReaderUsesItsOwnTimeoutAndIsForwarded() throws {
+        let files = try SwiftSource.files(under: Self.allSources)
+        let reader = try #require(files.first { $0.path == BringForwardScan.appFrontPath })
+        let code = SwiftSource.squeezed(reader.text)
+        let create = try #require(code.range(of: "AXUIElementCreateApplication(pid)"))
+        let timeout = try #require(code.range(of: BringForwardScan.setTimeout + "(app,"))
+        let read = try #require(code.range(of: BringForwardScan.frontmostAttribute))
+        #expect(create.lowerBound < timeout.lowerBound && timeout.lowerBound < read.lowerBound)
+        #expect(!code.contains(BringForwardScan.systemWide))
+        #expect(!code.contains("AXUIElementSetAttributeValue"))
+        let activator = try #require(files.first { $0.path == BringForwardScan.activatorPath })
+        #expect(
+            SwiftSource.squeezed(activator.text).contains(
+                "publicfuncisFrontmost(pid:Int32)->Bool?{appFront.isFrontmost(pid:pid)}"))
+        let attribute = BringForwardScan.frontmostAttribute
+        #expect(Self.hits("let a = \(attribute)", path: BringForwardScan.appFrontPath).isEmpty)
+        #expect(
+            Self.hits("let a = \(attribute)", path: BringForwardScan.frontmostPath) == [
+                "\(BringForwardScan.frontmostPath): \(attribute)"
+            ])
+        #expect(
+            Self.hits("let a = \(attribute)", path: "HCAccess/X.swift") == ["HCAccess/X.swift: \(attribute)"])
+        let appFront = BringForwardScan.appFront
+        #expect(
+            Self.hits("let r = \(appFront)()", path: "HCClient/X.swift") == ["HCClient/X.swift: \(appFront)"])
+    }
+
     @Test func theFrontmostReaderNeverSetsATimeout() throws {
         let files = try SwiftSource.files(under: Self.allSources)
         let reader = try #require(files.first { $0.path == BringForwardScan.frontmostPath })

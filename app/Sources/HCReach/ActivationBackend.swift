@@ -82,6 +82,10 @@ public protocol ActivationBackend {
     func probe(pid: Int32, from source: Int32, rung: ActivationRung) -> Bool
     /// The batch A probe only: all three frontmost sources.
     func report() -> FrontmostReport
+    /// Whether this app says it is frontmost (AX `AXFrontmost` on its application element, read with that
+    /// element's own short timeout). nil = unknown. Rev 7: the bring-forward's first source for home and
+    /// target, because the system-wide focused-app read can hang during a Stage Manager transition.
+    func isFrontmost(pid: Int32) -> Bool?
 }
 
 /// How a frontmost pid relates to a bring-forward (Rev 2 item 4).
