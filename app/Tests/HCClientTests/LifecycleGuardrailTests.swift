@@ -32,11 +32,20 @@ import Testing
     }
 
     @Test func signalDispositionsOnlyInExitSignals() throws {
-        let files = try Self.tree()
+        let all = try Self.tree()
+        // F074's manual capture tool (never run by `make test`, posts no input) ignores SIGINT and watches
+        // it with a dispatch source: the same pattern, no handler function. Its exact line is pinned here.
+        let tool = "hc-capture-check/main.swift"
+        let toolCode = try #require(all.first { $0.path == tool }?.code)
+        #expect(toolCode.components(separatedBy: "SIG_IGN").count == 2)
+        #expect(toolCode.contains("signal(SIGINT, SIG_IGN)"))
+        #expect(toolCode.contains("makeSignalSource(signal: SIGINT"))
+        let files = all.filter { $0.path != tool }
         let only = ["HCClient/ExitSignals.swift"]
         #expect(Self.hits(#"(^|[^A-Za-z0-9_.])signal\s*\("#, in: files).isEmpty)
         #expect(Self.hits(#"Darwin\.signal\s*\("#, in: files) == only)
         #expect(Self.hits("SIG_IGN", in: files) == only)
+        #expect(Self.hits("sigaction|SIG_DFL|sigset", in: all).isEmpty)
         #expect(Self.hits("sigaction|SIG_DFL|sigset|signal\\(\\s*[A-Z]+\\s*,\\s*\\{", in: files).isEmpty)
         let code = try #require(files.first { $0.path == only[0] }?.code)
         #expect(code.contains("makeSignalSource(signal:"))

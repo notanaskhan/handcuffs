@@ -242,7 +242,7 @@ class BrainServer:
             message = _parse(line)
             if message is None:
                 if _is_stop(line) and not self._closing:  # F034: the kill switch never needs a valid body
-                    await self._dispatch(_fallback_stop(self._clock.monotonic_ns()))
+                    await self._dispatch_live(_fallback_stop(self._clock.monotonic_ns()))
                 bad += 1
                 if bad >= MAX_BAD_LINES:
                     return "bad_lines"
@@ -250,16 +250,20 @@ class BrainServer:
             bad = 0
             if self._closing:
                 return "server_close"
-            live = self._live
-            if live is not None and message.type == "heartbeat":
-                live.beat()
+            if self._live is not None and message.type == "heartbeat":
+                self._live.beat()
+            await self._dispatch_live(message)
+
+    async def _dispatch_live(self, message: Message) -> None:
+        """`_dispatch`, with the handler's time kept out of the client's silence (F033)."""
+        live = self._live
+        if live is not None:
+            live.pause()
+        try:
+            await self._dispatch(message)
+        finally:
             if live is not None:
-                live.pause()
-            try:
-                await self._dispatch(message)
-            finally:
-                if live is not None:
-                    live.resume()
+                live.resume()
 
     async def _dispatch(self, message: Message) -> None:
         try:

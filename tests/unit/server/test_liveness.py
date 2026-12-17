@@ -3,9 +3,9 @@ for 1 s (`heartbeat_missed`), tolerating its own stalls. Real AF_UNIX sockets in
 a fake sleep the test moves by hand.
 
 Test step 4 ("client socket closes -> all agents stop") is F034's `peer_lost` trigger, proven by F034's own
-test. Here the heartbeat-silence close is shown to emit the same `disconnected` event. PENDING (contract
-Rev 3 item 5): once F034's switch is on main, add the assertion that this close reaches
-`switch.stop("peer_lost")`.
+test. Here the heartbeat-silence close is shown to emit the same `disconnected` event and, through the CLI's
+real `Link`, to reach F034's StopSwitch as `peer_lost`, halting every registered session (contract Rev 3
+item 5).
 """
 
 import asyncio
@@ -14,11 +14,14 @@ import os
 from pathlib import Path
 from typing import Any
 
+from hc.cli.link import Link, LinkConfig
 from hc.core.clock import FakeClock
 from hc.server.liveness import heartbeat
 from hc.server.server import SessionEvent, WrongDirection
+from hc.session.stop import StopSwitch
 from hc.wire.codec import dump, parse
 from unit.server.support import heartbeat_line, running, stop_line, until
+from unit.server.test_hello import line
 
 NS = 1_000_000_000
 
@@ -207,3 +210,52 @@ def test_brain_heartbeat_message_shape() -> None:
     data = json.loads(dump(message))
     assert data["agent"] == "agt_session" and data["body"] == {"seq": 7, "tap": None}
     assert data["id"].startswith("msg_") and data["ts_ns"] == 123
+
+
+class _Halted:
+    """A registered session stand-in: records its halt."""
+
+    def __init__(self, name: str) -> None:
+        self.agent = type("Agent", (), {"id": f"agt_{name}"})()
+        self.target = type("Target", (), {"bundle_id": "com.example.Sample"})()
+        self.halts = 0
+
+    def halt(self) -> None:
+        self.halts += 1
+
+
+def test_heartbeat_silence_reaches_the_stop_switch_as_peer_lost(short_tmp: Path) -> None:
+    """Test step 4: the real server's watchdog closes a silent client; the CLI's real Link turns that
+    `disconnected("heartbeat_missed")` into F034's `switch.stop("peer_lost")`, halting every session."""
+
+    async def main() -> None:
+        clock = FakeClock()
+        sleep = FakeSleep(clock)
+        switch = StopSwitch()
+        sessions = [_Halted("one"), _Halted("two")]
+        for session in sessions:
+            switch.register(session)
+
+        async def ignore(message: Any) -> None:
+            return None
+
+        link = Link(LinkConfig(run_dir=short_tmp / "run", clock=clock), "com.example.Sample", ignore, switch)
+        link.server._sleep = sleep  # the injected fake sleep (the server's own clock is `clock`)
+        link._body_running = True  # as inside Link.main, while the run's body is going
+        await link.server.start()
+        try:
+            assert link.server.path is not None
+            reader, writer = await asyncio.open_unix_connection(str(link.server.path))
+            writer.write(line(token=link.token))
+            await writer.drain()
+            assert json.loads(await asyncio.wait_for(reader.readline(), 2))["type"] == "hello_ok"
+            assert not switch.stopped
+            await sleep.advance(1.0)  # the client sends no heartbeat
+            await until(lambda: link.lost.is_set())
+            assert switch.stopped and switch.source == "peer_lost"
+            assert [s.halts for s in sessions] == [1, 1]
+            writer.close()
+        finally:
+            await link.server.close()
+
+    run(main())

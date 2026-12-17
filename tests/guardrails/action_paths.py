@@ -190,6 +190,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
     "schema-invalid client `stop` line",
     ("brain/hc/session/router.py", "stopped_message"): "F034: the fixed session agent of the `stopped` reply",
+    ("brain/hc/server/liveness.py", "heartbeat"): "F033: the fixed session agent of the brain's own "
+    "heartbeat (session-level, never an acting agent)",
     (
         "brain/hc/session/stop.py",
         "StopSwitch.record_spans",
