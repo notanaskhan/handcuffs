@@ -41,7 +41,7 @@ struct SiblingContext {
     let windowOrigin: WalkPoint?
     let windowTitle: String?
     /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
-    var roleCounts: [String: Int] = [:]
+    var siblingRoles = AXPathCounter()
 
     init(
         parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil,

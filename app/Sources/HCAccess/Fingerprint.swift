@@ -15,18 +15,37 @@ public struct AXPathStep: Equatable, Hashable, Sendable {
         self.index = index
     }
 
-    /// `"?"` when unknown or empty; else the wire role through `AXRoles.normalized` (`^[A-Za-z]{1,64}$`,
-    /// else `AXUnknown`), so no caller (replay, MCP) can put `#` or `/` into a path and alias another.
+    /// `"?"` when the role was never learned (nil) or is `"?"`; else the wire role through
+    /// `AXRoles.normalized` (`^[A-Za-z]{1,64}$`, else `AXUnknown`, so `""` is `AXUnknown`). No caller
+    /// (replay, MCP) can put `#` or `/` into a path and alias another.
     public static func normalizedRole(_ role: String?) -> String {
-        guard let role, !role.isEmpty else { return unknownRole }
-        return role == unknownRole ? unknownRole : AXRoles.normalized(role)
+        guard let role, role != unknownRole else { return unknownRole }
+        return AXRoles.normalized(role)
     }
 
     /// The step for the sibling at `position` in `roles`, the list the walker iterated at that level.
     public static func step(at position: Int, among roles: [String?]) -> AXPathStep {
-        let role = normalizedRole(roles[position])
-        let index = roles[..<position].lazy.filter { normalizedRole($0) == role }.count
-        return AXPathStep(role: role, index: index)
+        var counter = AXPathCounter()
+        for role in roles[..<position] { counter.count(role) }
+        return counter.step(for: roles[position])
+    }
+}
+
+/// Per-level sibling counts by normalized role: the one helper the walker and `AXPathStep.step` share.
+public struct AXPathCounter: Equatable, Sendable {
+    private var counts: [String: Int] = [:]
+
+    public init() {}
+
+    /// The step for the next sibling with `role` (nil: unknown, counted under `?`).
+    public func step(for role: String?) -> AXPathStep {
+        let name = AXPathStep.normalizedRole(role)
+        return AXPathStep(role: name, index: counts[name, default: 0])
+    }
+
+    /// Counts one iterated sibling, whatever happened to it.
+    public mutating func count(_ role: String?) {
+        counts[AXPathStep.normalizedRole(role), default: 0] += 1
     }
 }
 

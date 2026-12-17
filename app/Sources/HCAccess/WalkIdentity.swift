@@ -5,14 +5,13 @@ extension SiblingContext {
     /// `(role, index among the siblings iterated so far with that role)`. Unknown roles are `?`.
     func path(for role: String?, depth: Int) -> [AXPathStep] {
         guard depth > 0 else { return [] }
-        let name = AXPathStep.normalizedRole(role)
-        return parentPath + [AXPathStep(role: name, index: roleCounts[name, default: 0])]
+        return parentPath + [siblingRoles.step(for: role)]
     }
 
     /// Counts one iterated sibling, whatever happened to it (emitted, structural, sealed, skipped as a
     /// duplicate, cut by a cap): unknown (`nil`) roles count under `?`.
     mutating func countSibling(_ role: String?) {
-        roleCounts[AXPathStep.normalizedRole(role), default: 0] += 1
+        siblingRoles.count(role)
     }
 }
 
