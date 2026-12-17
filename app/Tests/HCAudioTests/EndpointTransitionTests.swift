@@ -82,10 +82,11 @@ extension HCAudioTests {
     /// Finals per utterance ≤ 1, and never more finals than commit statuses, at any instant: a commit
     /// status is always reported before its final is sent (finals are read first, then statuses).
     static func checkFinals(_ rig: Rig, _ note: String) {
-        let byID = Dictionary(grouping: rig.finals, by: \.utteranceId)
+        let finals = rig.finals  // one snapshot, read before the statuses
+        let byID = Dictionary(grouping: finals, by: \.utteranceId)
         #expect(byID.values.allSatisfy { $0.count == 1 }, "\(note)")
         let commits = rig.statuses.all.filter { Self.commits.contains($0) }.count
-        #expect(rig.finals.count <= commits, "\(note)")
+        #expect(finals.count <= commits, "\(note)")
     }
 
     @Test(arguments: EndpointPhase.allCases, EndpointEvent.allCases)

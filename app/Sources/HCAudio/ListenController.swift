@@ -76,6 +76,10 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         var earlyFinalizations = 0
         var earlyFinalizeFailures = 0
         var endpointed = false
+        /// The commit status (finishing, cap, endpoint) not reported yet, and whether the mic was stopped for
+        /// the finish. Whoever claims the finish first (the finish itself or an early final) reports it.
+        var pendingCommit: ListenStatus?
+        var finishClaimed = false
 
         init(generation: Int, began: C.Instant, endpointing: EndpointConfig) {
             self.generation = generation
@@ -97,9 +101,12 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     let onSpan: @Sendable (ListenSpan) -> Void
 
     let lock = NSLock()
+    /// Orders a commit status before its final (F094): held while the finish or an early final claims the
+    /// utterance and reports the commit. Recursive, so an `onStatus` that calls back in can't deadlock.
+    let commitLock = NSRecursiveLock()
     /// Work started by an audio callback (stop on a chunk, the caps, an interrupt) runs here, never on the
     /// tap thread: the engine is never stopped from inside its own tap.
-    let audioQueue = ListenQueue.make()
+    let audioQueue: DispatchQueue
     var phase = Phase.idle
     var current: Utterance?
     var generation = 0
@@ -108,12 +115,14 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
 
     public init(
         audio: any AudioBackend, speech: any SpeechBackend, clock: C, config: ListenConfig = .standard,
-        privacy: ListenPrivacy = .off, ids: UtteranceIDs = UtteranceIDs(),
+        privacy: ListenPrivacy = .off, audioQueue: DispatchQueue = ListenQueue.make(),
+        ids: UtteranceIDs = UtteranceIDs(),
         isStopped: @escaping @Sendable () -> Bool, uptimeNs: @escaping @Sendable () -> Int64,
         send: @escaping @Sendable (HCMessage) -> Bool,
         onStatus: @escaping @Sendable (ListenStatus) -> Void = { _ in },
         onSpan: @escaping @Sendable (ListenSpan) -> Void = { _ in }
     ) {
+        self.audioQueue = audioQueue
         self.audio = audio
         self.speech = speech
         self.clock = clock
@@ -230,9 +239,9 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
                 current?.abort = current?.abort ?? .cancelled
                 return nil
             }
-            return beginFinishingLocked()
+            return beginFinishingLocked(.finishing)
         }
-        if let action { finishStarted(action.session, action.gen, status: .finishing) }
+        if let action { finishStarted(action.session, action.gen) }
     }
 
     /// Drop this utterance: nothing more is sent.
@@ -261,7 +270,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             case .listening:
                 if latched { return .stop(utterance.generation) }
                 if let started = utterance.audioStarted, started.duration(to: now) >= config.backstop,
-                    let action = beginFinishingLocked()
+                    let action = beginFinishingLocked(.maxDuration)
                 {
                     return .maxDuration(action.session, action.gen)
                 }
@@ -278,7 +287,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case .none: break
         case .orphan: audio.stop()
         case .stop(let gen): terminate(.stopped, gen: gen)
-        case .maxDuration(let session, let gen): finishStarted(session, gen, status: .maxDuration)
+        case .maxDuration(let session, let gen): finishStarted(session, gen)
         case .timeout(let gen): close(gen, status: .timedOut, outcome: .timedOut)
         }
     }

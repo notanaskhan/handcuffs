@@ -7,7 +7,7 @@ public enum ListenQueue {
     /// Set on the queue, so a backend (or a test) can tell it runs there.
     public static let key = DispatchSpecificKey<String>()
 
-    static func make() -> DispatchQueue {
+    public static func make() -> DispatchQueue {
         let queue = DispatchQueue(label: label)
         queue.setSpecific(key: key, value: label)
         return queue

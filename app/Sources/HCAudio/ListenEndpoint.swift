@@ -19,7 +19,7 @@ extension ListenController {
             utterance.earlyFinalizations += 1
             return .finalize(session, utterance.fedUs)
         case .endpoint:
-            guard let action = beginFinishingLocked() else { return .none }
+            guard let action = beginFinishingLocked(.endpointed) else { return .none }
             utterance.endpointed = true
             return .endpoint(action.session)
         }

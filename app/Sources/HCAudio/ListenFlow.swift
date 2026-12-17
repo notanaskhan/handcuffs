@@ -57,19 +57,39 @@ extension ListenController {
 
     // MARK: - Finishing and closing
 
-    /// Under the lock: listening → finishing. Returns the session to finish.
-    func beginFinishingLocked() -> (session: any SpeechSession, gen: Int)? {
+    /// Under the lock: listening → finishing, with the commit status still to report. Returns the session
+    /// to finish.
+    func beginFinishingLocked(_ status: ListenStatus) -> (session: any SpeechSession, gen: Int)? {
         guard phase == .listening, let utterance = current, let session = utterance.session else {
             return nil
         }
         phase = .finishing
         utterance.ended = clock.now
+        utterance.pendingCommit = status
         return (session, utterance.generation)
     }
 
-    func finishStarted(_ session: any SpeechSession, _ gen: Int, status: ListenStatus) {
-        audio.stop()
-        onStatus(status)
+    /// Claims the finish for `gen`: only while that utterance is current, finishing and unclaimed. A stale
+    /// call (queued on the audio queue, run after the utterance ended and maybe after the next one began)
+    /// does nothing: no status, no `audio.stop()` (F094 build finding).
+    /// The claim, the mic stop and the commit status happen under `commitLock`, so an early final
+    /// (`deliverFinal`) can't send before the commit is reported.
+    func finishStarted(_ session: any SpeechSession, _ gen: Int) {
+        let claimed: Bool = commitLock.withLock {
+            let status: ListenStatus? = lock.withLock {
+                guard phase == .finishing, let utterance = current, utterance.generation == gen,
+                    !utterance.finishClaimed
+                else { return nil }
+                utterance.finishClaimed = true
+                defer { utterance.pendingCommit = nil }
+                return utterance.pendingCommit
+            }
+            guard let status else { return false }
+            audio.stop()
+            onStatus(status)
+            return true
+        }
+        guard claimed else { return }
         Task { [weak self] in
             do throws(SpeechBackendError) {
                 try await session.finish()
@@ -187,7 +207,9 @@ extension ListenController {
             session.feed(chunk)
             let durationUs = Int64(chunk.frameCount) * 1_000_000 / Int64(chunk.sampleRate)
             utterance.fedUs += durationUs
-            if utterance.fedUs >= Self.micros(config.maxAudio), let action = beginFinishingLocked() {
+            if utterance.fedUs >= Self.micros(config.maxAudio),
+                let action = beginFinishingLocked(.maxDuration)
+            {
                 return .maxDuration(action.session)
             }
             return pauseStepLocked(utterance, session, chunk, durationUs: durationUs)
@@ -196,9 +218,9 @@ extension ListenController {
         switch next {
         case .stop: audioQueue.async { [weak self] in self?.terminate(.stopped, gen: gen) }
         case .maxDuration(let session):
-            audioQueue.async { [weak self] in self?.finishStarted(session, gen, status: .maxDuration) }
+            audioQueue.async { [weak self] in self?.finishStarted(session, gen) }
         case .endpoint(let session):
-            audioQueue.async { [weak self] in self?.finishStarted(session, gen, status: .endpointed) }
+            audioQueue.async { [weak self] in self?.finishStarted(session, gen) }
         case .finalize(let session, let throughUs): earlyFinalize(session, throughUs: throughUs, gen)
         default: break
         }
@@ -300,13 +322,23 @@ extension ListenController {
     /// The one final: claimed atomically (so a timeout or cancel can't also close it), then sent unless the
     /// latch is set.
     func deliverFinal(_ message: HCMessage, _ gen: Int) {
-        let claimed: Utterance? = lock.withLock {
-            guard phase == .finishing, let utterance = current, utterance.generation == gen else {
-                return nil
+        let claimed: Utterance? = commitLock.withLock {
+            let claim: (utterance: Utterance, commit: ListenStatus?, micOn: Bool)? = lock.withLock {
+                guard phase == .finishing, let utterance = current, utterance.generation == gen else {
+                    return nil
+                }
+                current = nil
+                phase = .idle
+                // The recognizer ended before the finish ran: stop the mic and report the commit here.
+                let micOn = !utterance.finishClaimed
+                utterance.finishClaimed = true
+                defer { utterance.pendingCommit = nil }
+                return (utterance, utterance.pendingCommit, micOn)
             }
-            current = nil
-            phase = .idle
-            return utterance
+            guard let claim else { return nil }
+            if claim.micOn { audio.stop() }
+            if let commit = claim.commit, !isStopped() { onStatus(commit) }
+            return claim.utterance
         }
         guard let claimed else { return }
         if isStopped() {
