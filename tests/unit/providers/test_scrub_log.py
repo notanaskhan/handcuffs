@@ -75,7 +75,7 @@ def test_an_exception_carrying_a_key(cap: Capture) -> None:
     record = cap.records[0]
     assert record.exc_info is None and record.exc_text is not None
     assert "Traceback" in cap.text and "RuntimeError" in cap.text
-    assert "FAKE" not in cap.text
+    assert "notreal" not in cap.text  # the value; the source line naming `FAKE` may show
 
 
 def test_stack_info_is_scrubbed(cap: Capture) -> None:
@@ -84,7 +84,7 @@ def test_stack_info_is_scrubbed(cap: Capture) -> None:
 
     deep(FAKE)
     assert cap.records[0].stack_info is None and "Stack (most recent call last)" in cap.text
-    assert "FAKE" not in cap.text
+    assert "notreal" not in cap.text
 
 
 def test_a_key_at_ten_thousand_characters(cap: Capture) -> None:

@@ -38,7 +38,7 @@ Security (spec S-11):
 
 import json
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -73,7 +73,7 @@ EVENT_TYPES = frozenset({None, "message"})
 @dataclass(frozen=True, slots=True)
 class OpenAICompatConfig:
     base_url: str
-    key_env: str
+    key_env: str = field(repr=False)  # F087: no key env name in a repr
     name: str
     token_field: str | None = None  # None: max_completion_tokens for openai, max_tokens for the others
     connect_s: float = 5
@@ -87,8 +87,8 @@ class OpenAICompatConfig:
         http.check_connection(self.base_url, self.key_env, self.connect_s, self.read_s, self.total_s,
                               self.send_key_locally)  # fmt: skip
         if self.token_field is None:
-            field = "max_completion_tokens" if self.name == "openai" else "max_tokens"
-            object.__setattr__(self, "token_field", field)
+            chosen = "max_completion_tokens" if self.name == "openai" else "max_tokens"
+            object.__setattr__(self, "token_field", chosen)
         elif self.token_field not in TOKEN_FIELDS:
             raise ValueError(f"token_field must be one of {sorted(TOKEN_FIELDS)}")
 
@@ -117,6 +117,9 @@ class OpenAICompatProvider:
         self._core = HTTPStream(http.endpoint(url, "chat/completions"), clock=clock, client=client,
                                 new_client=self._new_client, total_s=config.total_s)  # fmt: skip
         self.name = config.name
+
+    def __repr__(self) -> str:
+        return f"OpenAICompatProvider(name={self.name!r})"  # no URL, header, key or key env (F087)
 
     def _new_client(self) -> httpx.AsyncClient:
         return new_client(self._config.connect_s, self._config.read_s)  # looked up at call time

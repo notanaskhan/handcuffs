@@ -78,6 +78,9 @@ class HTTPStream:
         self._describe = describe
         self._end_events = end_events
 
+    def __repr__(self) -> str:
+        return "HTTPStream()"  # no URL (Gemini's holds the model), header or key (F087)
+
     async def stream(self, prepare: Callable[[], Prepared], reader: EventReader) -> AsyncGenerator[Chunk]:
         """The boundary: anything that goes wrong comes out as a fresh, fixed-message ProviderError."""
         failure: str | None = None

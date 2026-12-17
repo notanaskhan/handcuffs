@@ -13,6 +13,7 @@ import pytest
 from hc.providers.anthropic import AnthropicConfig
 from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.gemini import GeminiConfig
+from hc.providers.http_stream import HTTPStream
 from hc.providers.openai_compat import OpenAICompatConfig
 from hc.providers.routing_config import JobRoute, RoutingConfig
 from unit.providers.adapter_helpers import ADAPTERS, IDS, Adapter, AdapterEnv
@@ -69,9 +70,11 @@ def test_routing_reprs_have_no_config(monkeypatch: Any) -> None:
 def test_adapter_and_core_reprs_are_clean(tmp_path: Path, monkeypatch: Any, adapter: Adapter) -> None:
     env = AdapterEnv(tmp_path, monkeypatch, adapter)
     provider = env.provider(None, base_url="https://api.example.test")
-    for obj in (provider, provider._core):
+    core = HTTPStream(httpx.URL("https://api.example.test/v1?alt=sse"), clock=env.clock, client=None,
+                      new_client=httpx.AsyncClient, total_s=5)  # fmt: skip
+    for obj in (provider, core):
         for text in shown(obj):
-            for hidden in (adapter.key, adapter.env_var, "HC_", "api.example.test", "header"):
+            for hidden in (adapter.key, adapter.env_var, "HC_", "api.example.test", "header", "alt=sse"):
                 assert hidden not in text, (obj, hidden)
         assert "__repr__" in vars(type(obj))
     assert adapter.name in repr(provider)

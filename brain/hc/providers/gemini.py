@@ -31,7 +31,7 @@ local base URL gets no key unless `send_key_locally=True`. Upstream error text i
 import json
 import re
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -56,7 +56,7 @@ _MODEL = re.compile(r"[A-Za-z0-9._-]+")
 @dataclass(frozen=True, slots=True)
 class GeminiConfig:
     base_url: str
-    key_env: str
+    key_env: str = field(repr=False)  # F087: no key env name in a repr
     connect_s: float = 5
     read_s: float = 30
     total_s: float = 120
@@ -103,6 +103,9 @@ class GeminiProvider:
         self._config = config
         self._clock = clock
         self._client = client
+
+    def __repr__(self) -> str:
+        return f"GeminiProvider(name={self.name!r})"  # no URL, header, key or key env (F087)
 
     def _new_client(self) -> httpx.AsyncClient:
         return new_client(self._config.connect_s, self._config.read_s)  # looked up at call time
