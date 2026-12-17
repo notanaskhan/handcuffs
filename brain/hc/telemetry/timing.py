@@ -24,12 +24,14 @@ from hc.telemetry import files
 
 SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
-     "verify", "bring_forward", "feedback", "stop"}
+     "verify", "bring_forward", "feedback", "stop", "decision"}
 )  # fmt: skip
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
                        "whisper_cpp", "apple", "fake"})  # fmt: skip
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
-                      "ok", "timeout", "cancelled", "error", "stopped"})  # fmt: skip
+                      "ok", "timeout", "cancelled", "error", "stopped",
+                      "no_risk", "ask", "malformed"})  # fmt: skip
+# F046's decision span: no_risk, ask, deny, timeout, malformed or error (never question or answer text).
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 _KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
