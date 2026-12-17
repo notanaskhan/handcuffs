@@ -1,0 +1,138 @@
+import Foundation
+
+/// The F052 static checks (contract "Static checks", Rev 2 items 1 and 6), as pure functions over files so
+/// planted bypasses can be fed in. Uses the shared `SwiftSource` lexer (a symlink to HCInputTests').
+/// app/Sources is scanned with comments stripped and **string text kept**: a token in a string is a hit.
+/// Every token is spelled in pieces where a raw-text check could see it in this file.
+enum BringForwardScan {
+    static let activator = "Real" + "Activator"
+    static let frontmost = "Real" + "Frontmost"
+    static let activatorPath = "HCReach/\(activator).swift"
+    static let frontmostPath = "HCReach/\(frontmost).swift"
+    /// Rev 7: the per-app `AXFrontmost` reader, the only file that may name that attribute (read only).
+    static let appFront = "Real" + "AppFront"
+    static let appFrontPath = "HCReach/\(appFront).swift"
+    static let frontmostAttribute = "kAXFrontmost" + "Attribute"
+    static let probePath = "HCReach/ActivationProbe.swift"
+    static let toolMain = "hc-bring-check/main.swift"
+    /// Slice 2's production wiring (contract "Where it lives").
+    static let wiringPath = "HCClient/BringForwardWiring.swift"
+
+    /// Settings writes, subprocesses, scripting and other side doors (test step 4, Rev 2 item 6).
+    static let settings = [
+        "CFPreferencesSet", "CFPreferencesAppSynchronize", "CFPreferencesSynchronize", "UserDefaults",
+        "NSUserDefaults", "setPersistentDomain", "NSTask", "posix_spawn", "system(", "popen", "NSAppleScript",
+        "osascript", "SMAppService", "AuthorizationCreate", "CGSSet", "SLSSet", "dlopen", "dlsym",
+        "@_silgen_name", "LSOpen", "LSSet", "AESend", "NSAppleEventDescriptor", "SBApplication",
+        "ScriptingBridge", "execv", "fork(", "openURL", "NSSelectorFromString", "perform(", "setValue(",
+    ]
+    /// Matched as whole words only (`ProcessInfo` is another word).
+    static let words = ["defaults", "Process", "NSApp"]
+    /// Other ways to move focus or windows (contract rule 2).
+    static let moves = [
+        "openApplication", "launchApplication", "NSWorkspace.shared.open", "unhide(", ".hide(",
+        "kAXRaiseAction",
+        "kAXFrontmostAttribute", "AXUIElementSetAttributeValue", "AXUIElementPerformAction",
+        "activateIgnoringOtherApps", "activateAllWindows", "yieldActivation", "CGEvent", "terminate(",
+        "forceTerminate",
+    ]
+    static let activateFrom = "activate(" + "from:"
+    static let activateOptions = "activate(" + "options:"
+    static let systemWide = "AXUIElement" + "CreateSystemWide"
+    /// The NSWorkspace frontmost source: only the frontmost reader's `report()` (the probe's comparison) may read it.
+    static let workspaceFront = "frontmost" + "Application"
+    static let reportHead = "publicfuncreport()->FrontmostReport{"
+    static let setTimeout = "AXUIElement" + "SetMessagingTimeout"
+
+    /// Any file of the manual tool (its main and helpers).
+    static func isTool(_ path: String) -> Bool { path.hasPrefix("hc-bring-check/") }
+
+    /// HCReach, the tool, and the HCClient bring-forward files.
+    static func inScope(_ path: String) -> Bool {
+        path.hasPrefix("HCReach/") || path.hasPrefix("hc-bring-check/")
+            || (path.hasPrefix("HCClient/BringForward") && path.hasSuffix(".swift"))
+    }
+
+    /// `token` preceded by no identifier character when it starts with one (so `systemUptime` is not
+    /// `system(`), and, for `whole` words, followed by none either (`ProcessInfo` is not `Process`). Whitespace
+    /// and line breaks are allowed between its characters (`system (` and `NSWorkspace.shared\n.open` hit).
+    static func names(_ code: String, _ token: String, whole: Bool = false) -> Bool {
+        let escaped = token.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(
+            separator: #"\s*"#)
+        let ident: (Character?) -> Bool = { $0.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false }
+        let lead = ident(token.first) ? "(^|[^A-Za-z0-9_])" : ""
+        let trail = whole && ident(token.last) ? "(?![A-Za-z0-9_])" : ""
+        return code.contains(try! Regex(lead + escaped + trail))
+    }
+
+    static func count(_ code: String, _ token: String) -> Int {
+        code.components(separatedBy: token).count - 1
+    }
+
+    /// Every `frontmostApplication` in the squeezed file lies inside the `report()` body (from its head to the
+    /// next `func`).
+    static func onlyInReport(_ squeezed: String) -> Bool {
+        guard let head = squeezed.range(of: reportHead) else { return false }
+        let bodyEnd = squeezed[head.upperBound...].range(of: "func")?.lowerBound ?? squeezed.endIndex
+        let body = squeezed[head.upperBound..<bodyEnd]
+        return count(String(body), workspaceFront) == count(squeezed, workspaceFront)
+    }
+
+    /// Hits in app/Sources (paths relative to app/Sources).
+    static func sourceHits(_ files: [SourceFile]) -> [String] {
+        var hits: [String] = []
+        for file in files {
+            let code = SwiftSource.code(file.text, keepStrings: true)
+            let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
+            func hit(_ what: String) { hits.append("\(file.path): \(what)") }
+            if inScope(file.path) {
+                for token in settings + moves
+                where names(code, token) && !(token == frontmostAttribute && file.path == appFrontPath) {
+                    hit(token)
+                }
+                for token in words where names(code, token, whole: true) { hit(token) }
+            }
+            for token in [activateFrom, activateOptions] where squeezed.contains(token) {
+                if file.path != activatorPath || count(squeezed, token) != 1 { hit(token) }
+            }
+            if file.path == activatorPath, squeezed.contains(try! Regex(#"options:(?!\[\])"#)) {
+                hit("options: not []")
+            }
+            if squeezed.contains(workspaceFront) {
+                if file.path != frontmostPath || !onlyInReport(squeezed) { hit(workspaceFront) }
+            }
+            if squeezed.contains(systemWide) {
+                if file.path != frontmostPath { hit(systemWide) }
+                if squeezed.contains(setTimeout) { hit("\(setTimeout) with \(systemWide)") }
+            }
+            if !file.path.hasPrefix("HCReachTestSupport/") {
+                // The probe drives the seam; the real activator only forwards `report()` to its reader.
+                if squeezed.contains(".probe(pid:"), file.path != probePath { hit(".probe(pid:") }
+                if squeezed.contains(".report()"), ![probePath, activatorPath].contains(file.path) {
+                    hit(".report()")
+                }
+            }
+            if squeezed.contains("ActivationProbe("), file.path != toolMain { hit("ActivationProbe(") }
+            // The engine is built only by the client wiring and the manual tool (contract "Entry pin").
+            if squeezed.contains("BringForward("), ![wiringPath, toolMain].contains(file.path) {
+                hit("BringForward(")
+            }
+            if !inScope(file.path), names(code, frontmostAttribute) { hit(frontmostAttribute) }
+            if code.contains(appFront),
+                ![appFrontPath, activatorPath, wiringPath].contains(file.path) && !isTool(file.path)
+            {
+                hit(appFront)
+            }
+            if code.contains(activator), ![activatorPath, wiringPath].contains(file.path), !isTool(file.path)
+            {
+                hit(activator)
+            }
+            if code.contains(frontmost),
+                ![frontmostPath, activatorPath, wiringPath].contains(file.path) && !isTool(file.path)
+            {
+                hit(frontmost)
+            }
+        }
+        return hits
+    }
+}

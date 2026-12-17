@@ -58,10 +58,16 @@ public enum ClientApp {
                     }),
                 enabled: CrashReplay.enabled(environment: environment))
             let privateMode = PrivateLatch(environment: environment)
+            // F052 (ADR 0024): the bring-forward handler, fail closed until F036/F049 (BringForwardWiring).
+            let privacyMirror = PrivacyMirror(privateMode)
+            let bringForward = BringForwardWiring.live(
+                workspace: workspace, latch: latch, privacy: privacyMirror, own: OwnApps.current(),
+                send: send,
+                log: log)
             let probe = electronProbe(
                 store: store, writer: writer, workspace: workspace, identity: identity, latch: latch,
                 sessionGuard: sessionGuard, log: log, environment: environment,
-                privateMode: privateMode.state != .off)
+                privateMode: privateMode.state != .off, alsoAfterRelease: { _ in bringForward.abort() })
             let service = ObserveService(
                 workspace: workspace, counter: RealAXCounter(), backend: RealAXBackend(),
                 clock: ContinuousClock(),
@@ -75,7 +81,7 @@ public enum ClientApp {
                 refused: { fputs("handcuffs client: observe refused (private mode)\n", stderr) },
                 isStopped: { latch.isStopped },
                 stopped: { fputs("handcuffs client: observe not sent (stopped)\n", stderr) },
-                probe: probe.probe)
+                probe: probe.probe, privacyMirror: privacyMirror)
             probe.lease.startTicker(on: service.queue)
             let monitor = StopTapMonitor(
                 backend: StopTapMonitor.enabled(environment: environment) ? RealTapBackend() : nil,
@@ -86,7 +92,10 @@ public enum ClientApp {
                 secureInput: { RealSecureInput.isOn() })
             monitor.start()
             return SessionHandlers(
-                onMessage: sessionGuard.dispatch { message in service.handle(message) },
+                onMessage: sessionGuard.dispatch { message in
+                    service.handle(message)
+                    bringForward.handle(message)
+                },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
                 tap: { monitor.state() }, capabilities: { monitor.capabilities() })
@@ -99,7 +108,8 @@ public enum ClientApp {
     static func electronProbe(
         store: HeldInputStore, writer: HeldInputContents.Writer, workspace: RealWorkspace,
         identity: @escaping @Sendable (Int32) -> AppIdentity?, latch: StopLatch, sessionGuard: SessionGuard,
-        log: @escaping @Sendable (String) -> Void, environment: [String: String], privateMode: Bool
+        log: @escaping @Sendable (String) -> Void, environment: [String: String], privateMode: Bool,
+        alsoAfterRelease: @escaping @Sendable (StopReason) -> Void
     ) -> (probe: ElectronProbe, lease: AXFlagLease) {
         let backend = RealAXFlagBackend()
         let facts = WorkspaceFacts(workspace)
@@ -120,7 +130,11 @@ public enum ClientApp {
             backend: backend, records: AXFlagJournal(store: store, writer: writer), identity: identity,
             now: now,
             isStopped: { latch.isStopped })
-        sessionGuard.attach(afterRelease: { reason in lease.releaseAll(reason) })
+        // F052: then any bring-forward in flight is stopped and the user's app put back.
+        sessionGuard.attach(afterRelease: { reason in
+            lease.releaseAll(reason)
+            alsoAfterRelease(reason)
+        })
         let probe = ElectronProbe(
             lease: lease, backend: backend, fs: RealBundleFS(), appFacts: { facts.app($0) }, own: own,
             now: now,
