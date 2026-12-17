@@ -207,3 +207,19 @@ async def test_anything_but_ready_passes_through() -> None:
     r = Rig()
     held = Dispatched(None, "held")
     assert await r.sender.deliver(held) is held and r.written == [] and r.out == []
+
+
+async def test_end_turn_clears_the_outbox() -> None:
+    """Security review LOW 9 (contract § 1.2): an act built and never sent can't go out in a later turn."""
+    from hc.core.refs import AppRef
+    from hc.session.session import Session
+    from hc.session.stop import StopSwitch
+
+    r = Rig()
+    done = await r.ready()
+    assert len(r.outbox) == 1 and done.act is not None
+    session = Session(target=AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes"),
+                      self_bundle_ids=frozenset(), emit=lambda _: None, stop=StopSwitch(),
+                      acts=r.sender)  # fmt: skip
+    session.end_turn()
+    assert len(r.outbox) == 0

@@ -44,19 +44,13 @@ struct ActGuardrailTests {
     }
 
     /// Rev 3 W1 (c): the harness override is read only inside `#if HC_LIVE_HARNESS`, and only in LaunchTrust.
-    @Test func theLaunchTestRootExistsOnlyUnderTheHarnessFlag() throws {
-        let token = "HC_LAUNCH" + "_TEST_ROOT"
+    /// Security review MEDIUM: the harness (and its launch override) is not in this slice. Neither the env var
+    /// nor the harness flag may appear anywhere in app/Sources; batch B brings the harness back under its own
+    /// `#if` with a client that announces `test_harness`.
+    @Test func noLaunchOverrideOrHarnessFlagInTheSources() throws {
         let files = try SwiftSource.files(under: Self.sources)
-        #expect(Self.hits(token, files, keepStrings: true) == ["HCClient/LaunchTrust.swift"])
-        let text = try #require(files.first { $0.path == "HCClient/LaunchTrust.swift" }).text
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        var inside = false
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed == "#if HC_LIVE_HARNESS" { inside = true }
-            if trimmed == "#endif" { inside = false }
-            if line.contains(token) { #expect(inside, "\(line)") }
-        }
+        #expect(Self.hits("HC_LAUNCH" + "_TEST_ROOT", files, keepStrings: true).isEmpty)
+        #expect(Self.hits("HC_LIVE" + "_HARNESS", files, keepStrings: true).isEmpty)
     }
 
     /// Rev 3 W1 (d): no build path passes the harness flag or the harness build folder.

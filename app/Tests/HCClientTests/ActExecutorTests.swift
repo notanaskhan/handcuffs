@@ -233,6 +233,93 @@ import Testing
         #expect(outcome.status == .unverifiable && rig.fake.opens.count == 1)
     }
 
+    // MARK: security review LOWs (F049 delta)
+
+    @Test func insertRefusesANonTextRoleEvenWhenSettable() throws {
+        let rig = ActRig()
+        rig.fake.focus = .element(node(1), owner: ActRig.pid)  // an AXButton with a settable selection
+        rig.fake.settable = [1]
+        rig.fake.ranges[1] = (0, 0)
+        rig.fake.values[1] = "Send"
+        let outcome = rig.answer(
+            try rig.act(Self.insert, target: "fp_000000000000000a", focusFp: "fp_000000000000000a"))
+        #expect(outcome.status == .failed && outcome.reason == .unsupported)  // mutant M26
+        #expect(rig.fake.writes.isEmpty && rig.sink.attempts == 0)
+    }
+
+    @Test func aTimedOutWriteIsUnverifiableNotAxError() throws {
+        let rig = ActRig()
+        rig.fake.writeResult = .timedOut
+        let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
+        #expect(outcome.status == .unverifiable && outcome.reason == nil)  // it may have happened
+        let failed = ActRig()
+        failed.fake.writeResult = .failed
+        #expect(failed.answer(try failed.act(Self.insert, target: Self.target)).reason == .axError)
+    }
+
+    @Test func aFailedKeyDownStillLeavesTheLedgerEmpty() throws {
+        let rig = ActRig()
+        rig.sink.fail(.init(.key(45), down: true))
+        let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
+        #expect(outcome.status == .failed && outcome.reason == .axError)
+        #expect(rig.ledger.held.isEmpty)  // I5: the failed down got its up too
+    }
+
+    @Test func aSleepAfterTheLadderStopsBeforeAnyEffect() throws {
+        let rig = ActRig()
+        let cont = rig.gapContinuous
+        _ = rig.sleepGap
+        rig.fake.hooks["focus"] = { cont.withLock { $0 += 600_000_000 } }
+        let outcome = rig.answer(try rig.act(.keys(combo: "cmd+t")))
+        #expect(outcome.status == .refused && outcome.reason == .stopped)
+        #expect(rig.sink.attempts == 0 && rig.slept == 1)
+        let insert = ActRig()
+        let insertCont = insert.gapContinuous
+        _ = insert.sleepGap
+        insert.fake.hooks["settable"] = { insertCont.withLock { $0 += 600_000_000 } }
+        #expect(insert.answer(try insert.act(Self.insert, target: Self.target)).reason == .stopped)
+        #expect(insert.fake.writes.isEmpty)
+    }
+
+    @Test func secureInputTurnedOnMidComboStopsTheKeyDown() throws {
+        let rig = ActRig()
+        let fake = rig.fake
+        rig.between = { step in
+            if step == 1 { fake.lock.withLock { fake.secureInput = true } }
+        }
+        let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
+        #expect(outcome.status == .refused && outcome.reason == .secureField)
+        #expect(!rig.sink.events.contains { $0.input == .key(45) } && rig.ledger.held.isEmpty)
+    }
+
+    @Test func secureInputBeforeTheWriteStopsIt() throws {
+        let rig = ActRig()
+        let fake = rig.fake
+        rig.fake.hooks["settable"] = { fake.lock.withLock { fake.secureInput = true } }
+        let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
+        #expect(outcome.status == .refused && outcome.reason == .secureField)
+        #expect(rig.fake.writes.isEmpty)
+    }
+
+    @Test func theLedgerRefusesDownsOnceLiveEnded() {
+        let rig = ActRig()
+        _ = rig.arming.end()
+        #expect(rig.ledger.down(.modifier(.command), pid: ActRig.pid, agent: "agt_x") == .sealed)
+        #expect(rig.sink.attempts == 0)
+    }
+
+    @Test func aLayoutSwitchAfterTheLadderIsUnsupported() throws {
+        let rig = ActRig()
+        let layout = rig.fake.layout
+        let fake = rig.fake
+        rig.fake.hooks["focus"] = {
+            if fake.calls.filter({ $0 == "focus" }).count == 2 { layout.switchTo(TestLayouts.azerty) }
+        }
+        let outcome = rig.answer(try rig.act(.keys(combo: "cmd+a")))
+        #expect(outcome.status == .failed && outcome.reason == .unsupported)  // cmd+a would now be cmd+q
+        #expect(rig.sink.attempts == 0)
+    }
+
     // MARK: everything else
 
     @Test(arguments: [ActArgs.press, .set(text: "x"), .pick(item: "Red"), .insert(text: "x", at: .end)])

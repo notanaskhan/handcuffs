@@ -5,6 +5,7 @@ import HCInput
 import HCInputTestSupport
 import HCProtocol
 import HCStop
+import Synchronization
 import Testing
 
 /// F049: an element handle for the act tests (synthetic; no AX).
@@ -51,6 +52,14 @@ final class FakeLayout: KeyLayoutSource, @unchecked Sendable {
             return modifiers.isEmpty ? plain : (held ?? plain)
         }
     }
+
+    /// The user switches the keyboard layout (security LOW 8: the executor re-reads it before the first down).
+    func switchTo(_ table: [UInt16: String]) {
+        lock.withLock {
+            plain = table
+            held = nil
+        }
+    }
 }
 
 /// Every OS fact the ladder and the executor read, mutable from a test, plus hooks that run inside a read.
@@ -79,6 +88,8 @@ final class FakeWorld: @unchecked Sendable {
     var ranges: [Int: (Int, Int)] = [3: (2, 0)]
     var settable: Set<Int> = [3]
     var lyingSet = false
+    /// What the AX write reports (security LOW 2: a timeout may still have written).
+    var writeResult: ActEdit.Write = .written
     var writes: [(Int, String)] = []
     var trustedApps: [String: URL] = [
         "com.apple.Notes": URL(fileURLWithPath: "/System/Applications/Notes.app")
@@ -138,7 +149,7 @@ final class FakeWorld: @unchecked Sendable {
                         let id = Self.id(n)
                         self.writes.append((id, text))
                         if !self.lyingSet, let old = self.values[id] { self.values[id] = old + text }
-                        return true
+                        return self.writeResult
                     }
                 },
                 value: { n in self.read("value") { self.values[Self.id(n)] } }),
@@ -178,12 +189,24 @@ final class ActRig: @unchecked Sendable {
     let ledger: HeldLedger
     var endedLive = 0
     var between: @Sendable (Int) -> Void = { _ in }
+    var slept = 0
+    let gapUptime = Mutex<Int64>(0)
+    let gapContinuous = Mutex<Int64>(0)
+    lazy var sleepGap: SleepGap = {
+        let up = gapUptime
+        let cont = gapContinuous
+        let gap = SleepGap(uptime: { up.withLock { $0 } }, continuous: { cont.withLock { $0 } })
+        gap.mark()
+        return gap
+    }()
     static let armID = "msg_armarmarm0001"
     static let pid: Int32 = 4242
 
     init(armed: Bool = true) {
         let latch = latch
-        ledger = HeldLedger(sink: sink, isStopped: { latch.isStopped })
+        let arming = arming
+        // As in ClientApp (security LOW 6): the ledger refuses downs once the latch is set or Live ended.
+        ledger = StopRelease.ledger(sink: sink, latch: latch, isLive: { arming.isLive })
         if armed {
             _ = armTag.setOnce(Self.armID)
             _ = arming.tryArm()
@@ -201,8 +224,8 @@ final class ActRig: @unchecked Sendable {
 
     var executor: ActExecutor {
         ActExecutor(
-            checks: checks, ledger: ledger, endLive: { [self] in endedLive += 1 },
-            betweenEvents: { [self] in between($0) })
+            checks: checks, ledger: ledger, endLive: { [self] in endedLive += 1 }, sleepGap: sleepGap,
+            onSleep: { [self] in slept += 1 }, betweenEvents: { [self] in between($0) })
     }
 
     /// An act from the `act--keys` fixture, made valid for this rig (arm id, expiry, pid 4242).

@@ -21,6 +21,9 @@ struct KeyComboTests {
         "cmd+ctrl+q", "cmd+shift+q", "cmd+opt+d", "cmd+shift+3", "cmd+shift+4", "cmd+shift+5", "cmd+ctrl+f",
         "cmd+h", "cmd+opt+h", "cmd+m", "cmd+opt+m", "ctrl+f1", "ctrl+f12", "cmd+ctrl+space", "cmd+opt+space",
         "cmd+f5", "cmd+opt+f5", "cmd+opt+8", "cmd+opt+ctrl+8", "cmd+ctrl+d",
+        // Security review LOW 7: Mission Control, Space switching, the Touch Bar screenshot.
+        "f11", "ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5", "ctrl+6", "ctrl+7", "ctrl+8", "ctrl+9",
+        "cmd+shift+6",
     ]
 
     @Test(arguments: system)
@@ -31,6 +34,7 @@ struct KeyComboTests {
     /// Superset matching: an extra modifier never escapes the list (mutant M41).
     @Test(arguments: [
         "cmd+opt+shift+q", "cmd+opt+shift+esc", "cmd+shift+tab", "shift+ctrl+right", "cmd+opt+h",
+        "shift+f11", "cmd+f11", "ctrl+shift+3", "ctrl+opt+9", "cmd+shift+opt+6",
     ])
     func supersetsAreSystem(_ combo: String) throws {
         #expect(SystemCombos.isSystem(try #require(KeyCombo.parse(combo))))
