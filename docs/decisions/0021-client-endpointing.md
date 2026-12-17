@@ -12,19 +12,26 @@ reaches the brain.
 - **Where:** endpointing for the on-device path lives in HCAudio (client). Brain-side STT (F095) keeps its own.
 - **Detector:** energy VAD on per-chunk RMS levels (`AudioChunk.level`, whole dBFS, computed in the real tap;
   `nil` = unknown = speech). Pure `PauseDetector` decides in audio time: margin 10 dB over a noise floor that
-  starts at −60, drops at once and rises ≤ 1 dB per second of audio, clamped −90…−40; 100 ms of speech
+  starts at −60, drops at once and rises ≤ 1 dB per second of audio on silence chunks only, clamped −90…−40;
+  chunks at or below −100 dBFS (digital silence) count as silence but never move the floor; invalid config
+  values clamp to these defaults and an endpoint not above the finalize point becomes release-only; 100 ms of speech
   before silence counts; 300 ms of trailing silence → `SpeechAnalyzer.finalize(through:)`; 500 ms → the
   utterance commits like a release (only if the assembled text is non-empty). `endpointAfter = nil` is
   release-only.
 - **Not used:** `SpeechDetector` (its `results` "may throw an error, but will otherwise remain empty"; it only
   gates transcription and may drop speech; banned by guardrail); result-gap timing (no documented relation to
   pauses, depends on recognizer scheduling); `DictationTranscriber` `.frequentFinalization` (less accurate
-  everywhere, dictation only).
+  everywhere, dictation only); `volatileRange` / `volatileRangeChangedHandler` (they say what the
+  recognizer may still revise, including "pending analyses", not whether the user is speaking).
 - **Safety:** no new phase; the endpoint reuses F093's finishing transition, so one final per utterance and
   the stop latch rules are unchanged. Early finalize sends nothing and its errors are counted, never fatal.
 - **Timing:** `ListenSpan.sttTailUs` = arrival of the last speech chunk → final sent (injected clock), plus
   `speechEndUs` (audio time). Known bias: understates by up to one chunk (~85 ms) plus input latency. No wire
-  change; forwarding it to the brain's timing JSONL is F102/planner work.
+  change; `sttTailUs` is nil when the last speech chunk's level was unknown. Forwarding it to the brain's timing JSONL is F102/planner work.
+
+**Spec § 7.** The 400 ms p50 end of speech → dispatch target rests on the release path (early finalize
+keeps the tail short when the user lets go soon after speaking). The 500 ms endpoint is a fallback for a user
+who keeps holding and on its own cannot meet 400 ms; benchmarks report `stt_tail` split by `endpointed`.
 
 **Consequences.** A thinking pause ≥ 500 ms while holding can cut a command short (the final still goes
 through the gate as user intent); the threshold is config and the human may choose release-only. Levels need
