@@ -30,10 +30,12 @@ from unit.providers.uds_server import Reply, Seen, UDSServer
 KEY_HEADERS = {"authorization", "x-api-key", "x-goog-api-key", "proxy-authorization", "cookie"}
 
 
-def held_head(release: asyncio.Event | None = None, delay_s: float = 0.0, **kw: Any) -> Any:
+def held_head(
+    release: asyncio.Event | None = None, delay_s: float = 0.0, status: int = 404, **kw: Any
+) -> Any:
     def respond(seen: Seen) -> Reply:
         if seen.method == "HEAD":
-            return Reply(404, hold=release, delay_s=delay_s, **kw)
+            return Reply(status, hold=release, delay_s=delay_s, **kw)
         return sse_reply(seen)
 
     return respond
@@ -119,7 +121,9 @@ async def test_warm_is_a_keyless_head_to_the_root_without_redirects(
 ) -> None:
     monkeypatch.setenv(OLLAMA_KEY_ENV, LOCAL_FAKE_KEY)
     redirect = {"location": "http://elsewhere.example.test/steal"}
-    async with UDSServer(short_tmp / "s", held_head(headers=redirect)) as server:
+    # A real 307: a client that followed it would send a second HEAD (the uds transport reaches this same
+    # server whatever the Location host), so following is visible in `server.methods()`.
+    async with UDSServer(short_tmp / "s", held_head(status=307, headers=redirect)) as server:
         pool = ClientPool(clock=FakeClock(), _uds=str(server.path))
         provider = router(pool, table(send_key_locally=True)).provider_for("planner")
         await pool.warm("planner", agent=AGENT, app=APP)  # type: ignore[misc]
@@ -131,7 +135,7 @@ async def test_warm_is_a_keyless_head_to_the_root_without_redirects(
     assert LOCAL_FAKE_KEY not in repr(head.headers)
     assert head.headers.get("accept-encoding") == "identity"
     assert post.headers["authorization"] == f"Bearer {LOCAL_FAKE_KEY}"  # the turn still carries its key
-    assert server.methods() == ["HEAD", "POST"]  # the 3xx on HEAD was never followed
+    assert server.methods() == ["HEAD", "POST"]  # the 307 on HEAD was never followed
 
 
 @pytest.mark.asyncio
@@ -210,3 +214,28 @@ async def test_session_end_cancels_an_in_flight_warm(short_tmp: Path) -> None:
         never.set()  # the held server side now answers into a closed connection and sees it gone
         await until(lambda: server.open == 0)
     assert [row["outcome"] for row in spans.rows] == ["cancelled"]
+
+
+@pytest.mark.asyncio
+async def test_aclose_cancels_and_awaits_warms_before_closing_clients(short_tmp: Path) -> None:
+    """Rev 2 item 8 order: every in-flight warm is cancelled and finished before any client is closed."""
+    never = asyncio.Event()
+    async with UDSServer(short_tmp / "s", held_head(never)) as server:
+        pool = ClientPool(clock=FakeClock(), _uds=str(server.path))
+        router(pool)
+        task = pool.warm("planner", agent=AGENT, app=APP)
+        assert task is not None
+        await until(lambda: len(server.seen) == 1)
+        order: list[str] = []
+        for client in pool.clients():
+            real = client.aclose
+
+            async def spy(real: Any = real) -> None:
+                order.append(f"client.aclose(warm done={task.done()}, cancelled={task.cancelled()})")
+                await real()
+
+            client.aclose = spy  # type: ignore[method-assign]
+        await pool.aclose()
+        never.set()
+        await until(lambda: server.open == 0)
+    assert order == ["client.aclose(warm done=True, cancelled=True)"]

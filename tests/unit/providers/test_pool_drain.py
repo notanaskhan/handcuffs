@@ -63,7 +63,9 @@ async def test_more_body_after_a_clean_end_is_not_waited_on(short_tmp: Path) -> 
         start = loop.time()
         assert await text_of(provider) == "hi"
         assert loop.time() - start < 0.1 + http_stream.DRAIN_S + 0.1  # one gap, then at most the drain bound
+        assert await text_of(provider) == "hi"  # a second turn
         await pool.aclose()
+    assert server.accepts == 2  # the first connection was dropped (a body byte after the end), not reused
 
 
 def test_drain_bounds_are_small() -> None:
