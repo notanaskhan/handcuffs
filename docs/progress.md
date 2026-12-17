@@ -358,3 +358,17 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-17 — RT22 flake fixed (test assumption, no product change)
 - **Root cause:** `test_rt22_typing_the_session_tag_is_denied` pinned the exact rule ids of the `pick` of the typed tag, but the labels stage (spends off) legitimately reads the random tag's own characters. `cad`/`aed` next to a digit is a currency amount and an all-digit tag is a bare amount (`label.spends`); an all-letter tag is an unfamiliar word (`label.unknown`); a letter-spaced tag whose only letter is `a` reads as an English UI word, so no `label.unknown`. Roughly 1 in 300 tags; not test-order state. `deny.fence_text` always fired first and the outcome was always deny.
 - **Fix:** the random-tag test now requires `deny.fence_text` first plus at most one known label reason; a new parametrized test forces one tag per class with its exact rule ids. Stress: 2000 forced random tags, 40 redteam loops, 3 `make test` runs, all green.
+
+## 2026-12-17 — Decisions and proposals (main session)
+- **F033 startup replay** (ADR 0011, on branch f033). The human delegated decisions ("take the decisions that are best suited"). The main session decided that a client may, at start, post key/button releases left held by an earlier crashed Live session, even outside Live. The reason: it completes that session's release and is not new input. Constraints:
+  - releases only;
+  - only from a file written by a Live session;
+  - only to the same pid, bundle id and launch date;
+  - a visible stderr line and an event record;
+  - `--no-release-replay` kill switch.
+  
+  The human was told and may reverse this. The fallback is to replay only once the next session is Live.
+- **Planner proposals:**
+  - a "replay" action path feature (from the F048 contract), so F048's registry has a reserved file for it;
+  - a release-only client that the brain starts once after an abnormal client exit (`HC_RELEASE_ONLY=1`; from F033);
+  - a plan §3/§5.3 note that client heartbeats use a continuous clock, so Mac sleep ends the session (the safe side; from the F033 review).
