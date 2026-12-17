@@ -35,13 +35,16 @@ public struct ActChecks: Sendable {
         public let target: AXNode?
         /// The focused element the ladder judged (keys, insert); nil when there was none.
         public let focus: AXNode?
+        /// The resolved target's AX role (insert: only `ActChecks.textRoles`).
+        public let targetRole: String?
         public let combo: KeyCombo?
         public let keycode: UInt16?
 
         fileprivate init(
             body: ActBody, agent: String, pid: Int32?, target: AXNode?, focus: AXNode?, combo: KeyCombo?,
-            keycode: UInt16?
+            keycode: UInt16?, targetRole: String? = nil
         ) {
+            self.targetRole = targetRole
             self.body = body
             self.agent = agent
             self.pid = pid
@@ -155,8 +158,7 @@ public struct ActChecks: Sendable {
             return .passed(
                 Passed(
                     body: body, agent: message.agent, pid: pid, target: target?.node, focus: focus,
-                    combo: nil,
-                    keycode: nil))
+                    combo: nil, keycode: nil, targetRole: target?.role))
         }
         guard let combo else { return .failed(.unsupported) }
         if SystemCombos.isSystem(combo) { return .refused(.wrongApp) }

@@ -44,7 +44,7 @@ public enum ClientApp {
                 identity: identity)
             let sink = RealEventSink()
             let latch = StopLatch()
-            let ledger = StopRelease.ledger(sink: sink, latch: latch, journal: journal)
+            let ledger = StopRelease.ledger(sink: sink, latch: latch, journal: journal, isLive: isLive)
             let sessionGuard = SessionGuard(
                 latch: latch, ledger: ledger, log: log,
                 tell: StopRelease.acknowledger(send: send, log: log),

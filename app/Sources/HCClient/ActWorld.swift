@@ -85,14 +85,21 @@ public struct ActWorld: Sendable {
 public struct ActEdit: Sendable {
     public var selectedRange: @Sendable (AXNode) -> (location: Int, length: Int)?
     public var canSetSelectedText: @Sendable (AXNode) -> Bool
-    /// True iff the write call reported success (never "verified" on its own: the read-back decides).
-    public var setSelectedText: @Sendable (AXNode, String) -> Bool
+    /// What the write call reported (never "verified" on its own: the read-back decides).
+    public enum Write: Sendable, Equatable {
+        case written
+        /// The call timed out or couldn't complete (kAXErrorCannotComplete): it may still have written.
+        case timedOut
+        case failed
+    }
+
+    public var setSelectedText: @Sendable (AXNode, String) -> Write
     public var value: @Sendable (AXNode) -> String?
 
     public init(
         selectedRange: @escaping @Sendable (AXNode) -> (location: Int, length: Int)?,
         canSetSelectedText: @escaping @Sendable (AXNode) -> Bool,
-        setSelectedText: @escaping @Sendable (AXNode, String) -> Bool,
+        setSelectedText: @escaping @Sendable (AXNode, String) -> Write,
         value: @escaping @Sendable (AXNode) -> String?
     ) {
         self.selectedRange = selectedRange

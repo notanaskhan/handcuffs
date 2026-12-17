@@ -30,15 +30,6 @@ public enum LaunchTrust {
             return nil
         }
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-        #if HC_LIVE_HARNESS
-            // F049 Rev 3 W1 (c): the FixtureApp-only harness build (never a shipped product) may launch the
-            // ad-hoc signed fixture from its own build folder.
-            if let root = ProcessInfo.processInfo.environment["HC_LAUNCH_TEST_ROOT"], !root.isEmpty,
-                resolved.path.hasPrefix(root)
-            {
-                return resolved
-            }
-        #endif
         guard allowedLocation(resolved.path) else { return nil }
         return signed(resolved, bundleID: bundleID) ? resolved : nil
     }

@@ -72,19 +72,31 @@ enum ActWiring {
             edit: ActEdit(
                 selectedRange: { try? editor.selectedRange(of: timed($0)) ?? nil },
                 canSetSelectedText: { (try? editor.canSetSelectedText(timed($0))) ?? false },
-                setSelectedText: { node, text in (try? editor.setSelectedText(timed(node), text)) != nil },
+                setSelectedText: { node, text in
+                    do {
+                        try editor.setSelectedText(timed(node), text)
+                        return .written
+                    } catch let error as AXBackendError where error.isTimeout {
+                        return .timedOut
+                    } catch {
+                        return .failed
+                    }
+                },
                 value: { try? editor.stringValue(of: timed($0), maxUTF16: ActExecutor.readBackMax) ?? nil }),
             launcher: AppLauncher(
                 trusted: { LaunchTrust.trustedURL(bundleID: $0) }, isRunning: { LaunchTrust.isRunning($0) },
                 open: { LaunchTrust.open($0) }))
         let armTag = ArmTag()
+        let sleepGap = SleepGap()
         let checks = ActChecks(
             latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
             world: world)
         return ActPath(
             queue: parts.service.queue, checks: checks,
-            executor: ActExecutor(checks: checks, ledger: parts.ledger, endLive: parts.endLive),
-            sleepGap: SleepGap(), armTag: armTag, onSleep: parts.onSleep)
+            executor: ActExecutor(
+                checks: checks, ledger: parts.ledger, endLive: parts.endLive, sleepGap: sleepGap,
+                onSleep: parts.onSleep),
+            sleepGap: sleepGap, armTag: armTag, onSleep: parts.onSleep)
     }
 }
 

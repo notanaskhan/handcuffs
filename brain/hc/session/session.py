@@ -4,14 +4,12 @@ Built at start, before the client is spawned, so a corrupt rules file fails ther
 to exit 10, F018 eval). It holds:
 - one `Gate(default_stages())` (the risk stage keeps per-turn memory; no other `Gate(` under hc/session,
   F045); one `ClaimRegistry` (target claimed before the first decide, F041); one `fence.new_tag()` (F015);
-- the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads and Types on, Sends and Spends off; F040). Live (F036)
-  never inherits a looser profile;
+- the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads/Types on, Sends/Spends off; F040; Live never looser);
 - a pre-built `GateContext`: Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus
   host (F018, F043), claims, labels, the shown-view resolver, the fence tag (`deny.fence_text`, F047).
   `ui_language` (F179 (b)): the target app's own, per turn (`_turn_language`), None = non-English, never the
   Mac's (the init argument is a test seam). `checks`: the DecisionChecks (F092).
-Private mode (F042): `private_app` is set once; both paths refuse another bundle or unverified pid; no
-warm-up. F049: with `acts` (hc.session.act_send), a `ready` act is sent and awaited inside the lock.
+Private mode (F042): one app, no warm-up. F049: `acts` (act_send) sends a `ready` act inside the lock.
 `submit()` / `submit_confirmed()` alone call `dispatch` / `dispatch_confirmed` (guardrail): unknown refs are
 refused first (`deny.unknown_ref`, F098), one action at a time per agent (an asyncio.Lock), and they wait
 while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
@@ -200,6 +198,8 @@ class Session:
         self.resolver.clear()
         self._turn_pid = None
         self.barrier.reset()
+        if self._acts is not None:
+            self._acts.outbox.clear()  # F049: nothing built this turn and not sent can go out later
         self.flush_costs()
 
     def mark_waited(self) -> None:

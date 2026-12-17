@@ -5,7 +5,6 @@ import HCInput
 import HCInputTestSupport
 import HCProtocol
 import HCStop
-import Synchronization
 import Testing
 
 /// F049: an element handle for the act tests (synthetic; no AX).
@@ -190,12 +189,12 @@ final class ActRig: @unchecked Sendable {
     var endedLive = 0
     var between: @Sendable (Int) -> Void = { _ in }
     var slept = 0
-    let gapUptime = Mutex<Int64>(0)
-    let gapContinuous = Mutex<Int64>(0)
+    let gapUptime = Ticker()
+    let gapContinuous = Ticker()
     lazy var sleepGap: SleepGap = {
         let up = gapUptime
         let cont = gapContinuous
-        let gap = SleepGap(uptime: { up.withLock { $0 } }, continuous: { cont.withLock { $0 } })
+        let gap = SleepGap(uptime: { up.value }, continuous: { cont.value })
         gap.mark()
         return gap
     }()
@@ -265,4 +264,14 @@ final class ActRig: @unchecked Sendable {
         let outcome = answer(message)
         return outcome.status == .refused ? outcome.reason : nil
     }
+}
+
+/// A shareable fake clock reading for SleepGap (a class: `Mutex` can't be captured by closures).
+final class Ticker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ns: Int64 = 0
+
+    var value: Int64 { lock.withLock { ns } }
+
+    func withLock(_ change: (inout Int64) -> Void) { lock.withLock { change(&ns) } }
 }

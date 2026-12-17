@@ -40,24 +40,34 @@ public struct ActExecutor: Sendable {
     let checks: ActChecks
     let ledger: HeldLedger
     let endLive: @Sendable () -> Void
+    /// Security review LOW 4: the Mac sleeping since arm ends Live, checked again before every effect.
+    let sleepGap: SleepGap?
+    let onSleep: @Sendable () -> Void
     /// Test seam (Rev 2 V10): runs after each ledger call returns, outside the ledger lock. Production: none.
     let betweenEvents: @Sendable (Int) -> Void
 
     public init(
         checks: ActChecks, ledger: HeldLedger, endLive: @escaping @Sendable () -> Void,
+        sleepGap: SleepGap? = nil, onSleep: @escaping @Sendable () -> Void = {},
         betweenEvents: @escaping @Sendable (Int) -> Void = { _ in }
     ) {
         self.checks = checks
         self.ledger = ledger
         self.endLive = endLive
+        self.sleepGap = sleepGap
+        self.onSleep = onSleep
         self.betweenEvents = betweenEvents
     }
 
     var world: ActWorld { checks.world }
 
-    /// The effect gate: latch, Live, then the ticket's expiry, right before an effect.
+    /// The effect gate: latch, Live, the sleep gap, then the ticket's expiry, right before an effect.
     func gate(_ passed: ActChecks.Passed) -> ActReason? {
         if let refusal = checks.held() { return refusal }
+        if sleepGap?.slept() == true {
+            onSleep()
+            return .stopped
+        }
         return world.nowNs() > passed.body.expiresNs ? .expired : nil
     }
 
@@ -131,18 +141,23 @@ public struct ActExecutor: Sendable {
         if let refusal = gate(passed) { return .refused(refusal) }
         let start = world.nowNs()
         let modifiers = Self.modifierOrder.filter(combo.modifiers.contains)
+        let sequence: [HeldInput] = modifiers.map { .modifier($0) } + [.key(code)]
         var held: [HeldInput] = []
         var step = 0
-        func beforeDown(focus: Bool) -> ActReason? {
+        func beforeDown(index: Int) -> ActReason? {
             if let refusal = checks.held() { return refusal }
-            return focus ? focusHolds(passed) : nil
+            if world.secureInputOn() { return .secureField }  // security review LOW 5
+            let checkFocus = index == 0 || index == sequence.count - 1
+            if checkFocus, let refusal = focusHolds(passed) { return refusal }
+            if index == 0, KeyLayout.keycode(for: combo, source: world.layout) != .success(code) {
+                return .unsupported  // security review LOW 8: the layout changed since the ladder
+            }
+            return checks.held()
         }
         var stopReason: ActReason?
         var postFailed = false
-        let sequence: [HeldInput] = modifiers.map { .modifier($0) } + [.key(code)]
         for (index, input) in sequence.enumerated() {
-            let checkFocus = index == 0 || index == sequence.count - 1
-            if let reason = beforeDown(focus: checkFocus) {
+            if let reason = beforeDown(index: index) {
                 stopReason = reason
                 break
             }
@@ -153,6 +168,7 @@ public struct ActExecutor: Sendable {
                 held.append(input)
             } else {
                 if result == .sealed { stopReason = checks.held() ?? .stopped } else { postFailed = true }
+                if result == .failed { held.append(input) }  // security review LOW 3: its up is posted too
                 break
             }
         }
@@ -162,6 +178,7 @@ public struct ActExecutor: Sendable {
             endLive()
             return Outcome(status: .failed, reason: .axError, actUs: act)
         }
+        if stopReason == .unsupported { return .failed(.unsupported) }
         if let stopReason { return .refused(stopReason) }
         if let after = checks.held() { return .refused(after) }
         if postFailed { return Outcome(status: .failed, reason: .axError, actUs: act) }
@@ -189,7 +206,9 @@ public struct ActExecutor: Sendable {
     // MARK: insert
 
     private func insert(_ text: String, _ passed: ActChecks.Passed) -> Outcome {
-        guard let node = passed.target, passed.focus == node else { return .failed(.unsupported) }
+        guard let node = passed.target, passed.focus == node,
+            let role = passed.targetRole, ActChecks.textRoles.contains(role)
+        else { return .failed(.unsupported) }  // security review LOW 1 / F058 note: text roles only
         let edit = world.edit
         let before = edit.value(node)
         if let refusal = checks.held() { return .refused(refusal) }
@@ -197,9 +216,15 @@ public struct ActExecutor: Sendable {
         guard edit.canSetSelectedText(node) else { return .failed(.unsupported) }
         if let refusal = checks.held() { return .refused(refusal) }
         if let refusal = focusHolds(passed) { return .refused(refusal) }
+        if world.secureInputOn() { return .refused(.secureField) }  // security review LOW 5
         if let refusal = gate(passed) { return .refused(refusal) }
         let start = world.nowNs()
-        guard edit.setSelectedText(node, text) else { return .failed(.axError) }
+        switch edit.setSelectedText(node, text) {
+        case .written: break
+        case .timedOut:  // security review LOW 2: it may still have written
+            return Outcome(status: .unverifiable, reason: nil, actUs: Self.micros(since: start, world))
+        case .failed: return .failed(.axError)
+        }
         let wrote = world.nowNs()
         let after = edit.value(node)
         let verify = Self.micros(since: wrote, world)

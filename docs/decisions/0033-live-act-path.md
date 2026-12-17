@@ -129,8 +129,9 @@ How the app is opened:
 
 Results and the harness:
 - A stop during the 1.5 s wait answers `unverifiable`.
-- A harness-only `HC_LAUNCH_TEST_ROOT` override exists only under `#if HC_LIVE_HARNESS`. A harness-built client
-  says `test_harness` in its hello, and production brains refuse it (`hello_err test_client`).
+- No launch override exists in this slice (security review MEDIUM): `HC_LAUNCH_TEST_ROOT` and `HC_LIVE_HARNESS`
+  appear nowhere in app/Sources (guardrail). The batch B harness brings them back together with a client that
+  announces `test_harness`; production brains already refuse that capability (`hello_err test_client`).
 
 ### Sleep
 
@@ -177,3 +178,13 @@ No new dependency: Security, AppKit, Carbon.HIToolbox, ApplicationServices and l
   env var only under the flag) are in place and guarded.
 - **Bring-forward:** it stays fail closed (`not_armed` / `bad_ticket`) until F053 wires it. Its replay and
   liveness checks therefore move to F053.
+
+## Security review delta (2026-12-17)
+
+- MEDIUM fixed: the harness launch override is removed from this slice (see Launch).
+- LOWs folded in: insert acts only on `AXTextField`/`AXTextArea`/`AXSearchField`/`AXComboBox`; a timed-out
+  `kAXSelectedText` write answers `unverifiable`; a failed key down also gets its up; the effect gate checks
+  the sleep gap; Secure Event Input is checked before every key down and before the AX write; the held ledger
+  refuses downs once Live ended; the layout is re-read right before the first key down; `f11`, `ctrl+1`…`9` and
+  `cmd+shift+6` are system combos; `end_turn` clears the act outbox.
+- Backlogged by the coordinator: launch signature residuals; a focus re-check before every modifier down.

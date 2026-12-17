@@ -95,6 +95,9 @@ public enum SystemCombos {
         "cmd+shift+5", "cmd+ctrl+f", "cmd+h", "cmd+opt+h", "cmd+m", "cmd+opt+m", "ctrl+FKEY",
         "cmd+ctrl+space", "cmd+opt+space", "cmd+f5", "cmd+opt+f5", "cmd+opt+8", "cmd+opt+ctrl+8",
         "cmd+ctrl+d",
+        // F049 security review LOW 7: Mission Control (f11), Space switching (ctrl+1…9), Touch Bar shot.
+        "f11", "ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5", "ctrl+6", "ctrl+7", "ctrl+8", "ctrl+9",
+        "cmd+shift+6",
     ].map(entry)
 
     public static func isSystem(_ combo: KeyCombo) -> Bool {
