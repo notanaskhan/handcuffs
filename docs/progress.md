@@ -310,3 +310,12 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Self-target and unknown-host refusal (exit 8); `--live` refused (exit 13); full exit-code table.
   - The CLI is split into `hc/cli/{__init__,spawn,link,observe_cmd,run_cmd,host,serve}.py`.
 - Not `passes: true` until F029's live check and F030's smoke run happen with the user present. Steps are in the F030 notes.
+
+## 2026-12-17 — F090 merged (passes pending F099)
+- **F090 warm connections:**
+  - One HTTP/1.1 keep-alive client per provider route, built only by the pool. No env, no redirects, no hooks, no auth or cookie defaults, and the Router accepts only pool-issued clients.
+  - The warm-up is a keyless HEAD on input start, and the turn awaits it.
+  - Explicit limits (4/2/30 s), a 2 s pool timeout, per-request route timeouts.
+  - Streams are drained to the end of the HTTP message after a clean SSE end, so the connection can be reused. F085 rule 8 is restated as "nothing after the end marker is parsed" (ADR 0010).
+- `passes` waits for the F099 bench harness.
+- **Tooling note:** run same-size mutants with `PYTHONDONTWRITEBYTECODE=1`, because stale `.pyc` files can mask them.
