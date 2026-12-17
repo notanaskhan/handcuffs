@@ -216,9 +216,10 @@ func connectedBridge(
         onMessage: rig.guardian.dispatch(handler), onPeerLost: { rig.guardian.peerLost($0) })
     options.parentPID = { getpid() }
     options.peerTimeout = peerTimeout
+    options.helloTimeout = .seconds(30)  // a loaded machine must not fail the handshake (real clock)
     let bridge = Bridge(connectedFD: fds[0], options: options)
     let hello = DispatchSemaphore(value: 0)
-    DispatchQueue.global().async {
+    Thread.detachNewThread {  // its own thread: the GCD pool may be saturated by other tests
         if peer.next() == .message(.hello) { peer.write(WireFixture.line("hello_ok")) }
         hello.signal()
     }
