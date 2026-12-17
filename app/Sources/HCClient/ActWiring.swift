@@ -32,6 +32,7 @@ enum ActWiring {
         let workspace = SendableWorkspace(parts.workspace)
         let privacy = parts.privacy
         let own = parts.own
+        let service = parts.service
         let frontmost = RealFrontmost()
         let timed: @Sendable (AXNode) -> AXNode = { node in
             try? backend.setTimeout(node, seconds: WalkLimits.defaultCallTimeout)
@@ -42,14 +43,10 @@ enum ActWiring {
             verify: { verifier.verify($0) }, bringForwardInProgress: parts.bringForwardInProgress,
             privacy: { privacy.state },
             isOwn: { pid, bundle in own.contains(pid: pid ?? -1, bundleID: bundle) },
-            running: { pid in workspace.base.runningApp(pid: pid).map { ($0.bundleID, $0.launchDate) } },
             frontmostPID: { frontmost.ax() },
-            reach: { pid, bundle in
-                let checked = try? Reach.check(
-                    pid: pid, bundleID: bundle, workspace: workspace.base, ax: RealAXCounter())
-                return ActWorld.ReachRead(
-                    ok: checked?.code == .ok, bounds: PreActBounds.of(workspace.base.windows(pid: pid)))
-            },
+            // F179 (d): the act path already runs on the observe queue, so PreActReach is called directly.
+            preAct: { app in service.preAct(app) == .reachable },
+            bounds: { pid in PreActBounds.of(workspace.base.windows(pid: pid)) },
             sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
             walk: { pid in
                 let walked = Walker.walk(pid: pid, backend: backend, isCancelled: { latch.isStopped })

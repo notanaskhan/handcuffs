@@ -31,26 +31,17 @@ public struct ActWorld: Sendable {
         case unreadable
     }
 
-    /// A fresh pre-act reach read: ok, and the target's on-screen window bounds (for the settled read).
-    public struct ReachRead: Equatable, Sendable {
-        public var ok: Bool
-        public var bounds: [Rect]
-
-        public init(ok: Bool, bounds: [Rect]) {
-            self.ok = ok
-            self.bounds = bounds
-        }
-    }
-
     public var nowNs: @Sendable () -> Int64
     public var verify: @Sendable (HCMessage) -> RefusalReason?
     public var bringForwardInProgress: @Sendable () -> Bool
     public var privacy: @Sendable () -> PrivateLatch.State
     public var isOwn: @Sendable (Int32?, String) -> Bool
-    /// The running app for a pid: its bundle id and launch date.
-    public var running: @Sendable (Int32) -> (bundleID: String?, launchDate: Date?)?
     public var frontmostPID: @Sendable () -> Int32?
-    public var reach: @Sendable (Int32, String) -> ReachRead
+    /// F179's `PreActReach` for the act's app (fresh, on the act queue): the verified pid with the same
+    /// launch date, and window-server stage evidence. The one stage rule; nothing else decides reach.
+    public var preAct: @Sendable (AppTarget) -> Bool
+    /// The pid's on-screen layer-0 window bounds (window server), for the settled read.
+    public var bounds: @Sendable (Int32) -> [Rect]
     /// Blocks the act queue for that many ms (the settled read, the launch poll); tests advance a fake clock.
     public var sleepMs: @Sendable (Int) -> Void
     /// A fresh bounded walk of the app; nil when it failed or was cut by the stop latch.
@@ -66,9 +57,8 @@ public struct ActWorld: Sendable {
         bringForwardInProgress: @escaping @Sendable () -> Bool,
         privacy: @escaping @Sendable () -> PrivateLatch.State,
         isOwn: @escaping @Sendable (Int32?, String) -> Bool,
-        running: @escaping @Sendable (Int32) -> (bundleID: String?, launchDate: Date?)?,
-        frontmostPID: @escaping @Sendable () -> Int32?,
-        reach: @escaping @Sendable (Int32, String) -> ReachRead,
+        frontmostPID: @escaping @Sendable () -> Int32?, preAct: @escaping @Sendable (AppTarget) -> Bool,
+        bounds: @escaping @Sendable (Int32) -> [Rect],
         sleepMs: @escaping @Sendable (Int) -> Void, walk: @escaping @Sendable (Int32) -> [WalkedRow]?,
         focus: @escaping @Sendable (Int32) -> Focus, secureInputOn: @escaping @Sendable () -> Bool,
         layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher
@@ -78,9 +68,9 @@ public struct ActWorld: Sendable {
         self.bringForwardInProgress = bringForwardInProgress
         self.privacy = privacy
         self.isOwn = isOwn
-        self.running = running
         self.frontmostPID = frontmostPID
-        self.reach = reach
+        self.preAct = preAct
+        self.bounds = bounds
         self.sleepMs = sleepMs
         self.walk = walk
         self.focus = focus
@@ -131,17 +121,15 @@ public struct AppLauncher: Sendable {
     }
 }
 
-/// F049: what the client saw at each pid's last `ok` observation (the step start): the app's launch date and
-/// the frontmost pid then, the evidence bounds, and the highest gen it issued. Written by `ObserveService`,
-/// read by the act ladder (rows 10, 11, 12, 13). Thread-safe.
+/// F049: what the client saw at each pid's last `ok` observation (the step start): the frontmost pid then,
+/// the window bounds, and the highest gen it issued. Written by `ObserveService`, read by the act ladder
+/// (rows 11, 12, 13). Pid identity and launch date are F179's `VerifiedApp` (PreActReach). Thread-safe.
 public final class StepRecords: Sendable {
     public struct Entry: Equatable, Sendable {
-        public var launchDate: Date?
         public var frontmostPID: Int32?
         public var bounds: [Rect]
 
-        public init(launchDate: Date?, frontmostPID: Int32?, bounds: [Rect]) {
-            self.launchDate = launchDate
+        public init(frontmostPID: Int32?, bounds: [Rect]) {
             self.frontmostPID = frontmostPID
             self.bounds = bounds
         }

@@ -119,7 +119,8 @@ public enum ClientApp {
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
                 trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },
-                reachable: { body in service.queue.sync { service.preAct(body.app) == .reachable } }, log: log,
+                reachable: { body in service.queue.sync { service.preAct(body.app) == .reachable } },
+                log: log,
                 acts: acts)
             return SessionHandlers(
                 onMessage: sessionGuard.dispatch { message in

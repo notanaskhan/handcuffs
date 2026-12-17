@@ -644,7 +644,7 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   - press, range insert, replace, web fields, scroll and pick answer `failed/unsupported`. Owners: F057–F060 and proposal P1.
   - Bring-forward stays fail closed. Its replay and liveness checks move to F053.
   - `tools/live_harness` and `hc-reach-check launch-trust` are for batch B, not built yet. Their guard rules are in place.
-  - F179's `PreActReach`/`lastVerified` aren't on this base. Slice 1 uses its own `StepRecords` plus a fresh `Reach.check`; when F179 lands, rebase onto `PreActReach` (no second copy of the stage rule).
+  - Rebased onto F179 87f7458 and main: the ladder's row 12 is now F179's `PreActReach` (verified pid, same launch, window-server stage evidence), run once per act on the observe queue before any effect, again for the settled read; latch and Live are re-read after it and in the effect gate. `StepRecords` keeps only the frontmost pid, window bounds and highest gen.
 - **Proposals for the planner:** P1 scroll/pick executors; P2 a Live confirm card in `hc run` (the demo's "quit Chrome"); P3 keystroke typing for fields AX can't set (Chrome web inputs, Electron), with its own security review.
 - **Carried notes:** F032's mouse-in-Live check stays open: no button posting in v1. F064 keeps "record start time per ledger entry".
 - **Batch B:** see contract § 10 and Rev 3 item 10. FixtureApp only; Chrome and Music only for the read-only signature timing.

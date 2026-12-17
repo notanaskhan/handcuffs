@@ -10,9 +10,10 @@ import HCStop
 ///
 /// Order (rows of the contract): 1 stopped · 2 not armed · 3 ticket MAC · 3b `live` and, for launch,
 /// `args.bundle_id == app.bundle_id` · 4 arm id · 5 expiry (and not far in the future) · 6 replay (recorded
-/// only now) · 7 bring-forward in progress · 8 Private mode · 9 own app — launch stops here — · 10 pid is the
-/// claimed app, same launch as the step's observation · 11 frontmost unchanged since the step · 12 fresh
-/// reach plus the settled read · 13 gen not from the future · 14 target unique by fingerprint · 15 secure
+/// only now) · 7 bring-forward in progress · 8 Private mode · 9 own app — launch stops here — · 10 the pid
+/// was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
+/// same launch, window-server stage evidence; the one stage rule) plus the settled read · 13 gen not from the
+/// future · 14 target unique by fingerprint · 15 secure
 /// · 16 focus (owner pid, judged fingerprint) · 17 keys: parse, system combo, layout.
 /// After every check that reads the OS (10–17) the latch and then `isLive` are read again ("R"): a stop or a
 /// disarm that landed meanwhile wins. Only `run` makes a `Passed`, and only executors take one (G3).
@@ -113,17 +114,12 @@ public struct ActChecks: Sendable {
 
     /// Rows 10–17: the checks that read the app and the screen.
     private func local(_ message: HCMessage, _ body: ActBody, pid rawPID: Int32?) -> Verdict {
-        guard let pid = rawPID, let step = steps.entry(pid: pid), let app = world.running(pid),
-            let bundle = app.bundleID, Self.same(bundle, body.app.bundleId),
-            app.launchDate == step.launchDate,
-            app.launchDate != nil
-        else { return .refused(held() ?? .wrongApp) }
-        if let refusal = held() { return .refused(refusal) }
+        guard let pid = rawPID, let step = steps.entry(pid: pid) else { return .refused(.unreachable) }
         guard let front = world.frontmostPID(), front == step.frontmostPID else {
             return .refused(held() ?? .focusChanged)
         }
         if let refusal = held() { return .refused(refusal) }
-        if let refusal = settledReach(pid: pid, bundleID: body.app.bundleId, step: step) {
+        if let refusal = settledReach(body.app, pid: pid, step: step) {
             return .refused(refusal)
         }
         if body.gen > steps.highestGen { return .refused(.stale) }
@@ -179,18 +175,24 @@ public struct ActChecks: Sendable {
         return KeyCombo.parse(combo)
     }
 
-    /// Row 12: a fresh reach read; when the window moved since the step's observation, a second read
-    /// `settleMs` later must show the same bounds (F179 note (c): animation frames never read reachable).
-    private func settledReach(pid: Int32, bundleID: String, step: StepRecords.Entry) -> ActReason? {
-        let first = world.reach(pid, bundleID)
+    /// Row 12: F179's PreActReach, fresh. When the window moved since the step's observation, it runs again
+    /// `settleMs` later and the bounds must be unchanged (F179 note (c): animation frames never read
+    /// reachable). The latch and Live are read again after each read (F179 security note for F049).
+    private func settledReach(_ app: AppTarget, pid: Int32, step: StepRecords.Entry) -> ActReason? {
+        let first = world.preAct(app)
         if let refusal = held() { return refusal }
-        guard first.ok, !first.bounds.isEmpty else { return .unreachable }
-        if first.bounds == step.bounds { return nil }
+        guard first else { return .unreachable }
+        let bounds = world.bounds(pid)
+        if let refusal = held() { return refusal }
+        guard !bounds.isEmpty else { return .unreachable }
+        if bounds == step.bounds { return nil }
         world.sleepMs(Self.settleMs)
         if let refusal = held() { return refusal }
-        let second = world.reach(pid, bundleID)
+        let second = world.preAct(app)
         if let refusal = held() { return refusal }
-        return second.ok && second.bounds == first.bounds ? nil : .unreachable
+        let later = world.bounds(pid)
+        if let refusal = held() { return refusal }
+        return second && later == bounds ? nil : .unreachable
     }
 
     /// Row 16 (Rev 2 V9). The focused element must belong to the target pid. With a judged `focus_fp` it

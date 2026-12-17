@@ -207,9 +207,7 @@ public final class ObserveService: @unchecked Sendable {
         if let steps, let stepFacts {
             steps.note(
                 pid: pid,
-                StepRecords.Entry(
-                    launchDate: checked.launchDate, frontmostPID: stepFacts.frontmost(),
-                    bounds: stepFacts.bounds(pid)),
+                StepRecords.Entry(frontmostPID: stepFacts.frontmost(), bounds: stepFacts.bounds(pid)),
                 gen: gen)
         }
         // Root windows are the rows at depth 0 (empty AX path). A window whose own row was not emitted is

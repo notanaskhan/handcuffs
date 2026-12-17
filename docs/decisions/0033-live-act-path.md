@@ -63,9 +63,9 @@ asked for:
   7. bring-forward in progress
   8. Private mode
   9. own app (launch ends here)
-  10. pid identity: same launch as the step's observation
+  10. the pid was observed this step (identity and launch date are checked by F179's `PreActReach` in 12)
   11. frontmost unchanged; unknown counts as changed
-  12. fresh reach plus a settled read
+  12. F179's `PreActReach` (the one stage rule) plus a settled read
   13. gen not newer than any gen the client issued (an older gen is fine)
   14. target unique by fingerprint, never by ref
   15. secure
