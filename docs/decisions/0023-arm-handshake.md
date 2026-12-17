@@ -1,4 +1,4 @@
-# 0022 — Arm handshake: brain asks, client confirms, silence is refusal
+# 0023 — Arm handshake: brain asks, client confirms, silence is refusal
 
 **Status:** proposed (F136 contract, 2026-12-17)
 
