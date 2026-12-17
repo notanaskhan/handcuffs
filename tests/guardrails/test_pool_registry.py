@@ -38,3 +38,40 @@ def test_a_reference_under_brain_is_caught(tmp_path: Path) -> None:
     found = references(tmp_path)
     assert [f.split(":")[0] for f in found] == ["brain/hc/providers/sneaky.py", "brain/hc/session/x.py"]
     assert all("Fix:" in f for f in found)
+
+
+OWNERS = "_OWNERS"  # the identity registry: only pool.py may read or write it (security review LOW)
+
+
+def owner_references(base: Path) -> list[str]:
+    """Every mention of `_OWNERS` under brain/ or tests/ outside brain/hc/providers/pool.py."""
+    found = []
+    for root in ("brain", "tests"):
+        for path in sorted((base / root).rglob("*.py")):
+            rel = path.relative_to(base).as_posix()
+            if rel == HOME or rel == "tests/guardrails/test_pool_registry.py":
+                continue
+            for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if OWNERS in line:
+                    found.append(
+                        f"{rel}:{no}: {OWNERS} is private to the pool. Fix: use check_client(), "
+                        "ClientPool.client_factory or (tests only) ClientPool.register_for_tests"
+                    )
+    return found
+
+
+def test_owners_registry_is_only_touched_by_the_pool() -> None:
+    assert owner_references(ROOT) == []
+    assert OWNERS in (ROOT / HOME).read_text(encoding="utf-8")
+
+
+def test_a_planted_owners_reference_is_caught(tmp_path: Path) -> None:
+    (tmp_path / "brain/hc/providers").mkdir(parents=True)
+    (tmp_path / HOME).write_text("_OWNERS = {}\n")
+    (tmp_path / "brain/hc/providers/sneaky.py").write_text("from hc.providers import pool\n"
+                                                           "pool._OWNERS[client] = None\n")  # fmt: skip
+    (tmp_path / "tests/unit").mkdir(parents=True)
+    (tmp_path / "tests/unit/test_x.py").write_text("from hc.providers.pool import _OWNERS\n")
+    found = owner_references(tmp_path)
+    assert [f.split(":")[0] for f in found] == ["brain/hc/providers/sneaky.py", "tests/unit/test_x.py"]
+    assert all("Fix:" in f for f in found)
