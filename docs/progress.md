@@ -235,3 +235,17 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Problem:** at load averages of 30–130 from parallel builds, the fence 5 ms per-table budgets and the parser's 50 ms long-line budget failed. Best-of-N didn't help.
 - **Fix:** these now assert linear scaling (4× input under 8× time) plus a loose backstop (fence 50 ms, parser 0.5 s). The 5 ms fence target becomes a `make bench` item for when the harness lands (F099/F100).
 - **Rule:** unit tests check complexity; benchmarks check absolute latency.
+
+## 2026-12-17 — F040 closed
+- **F040 permission labels:** Reads / Types / Sends / Spends per agent, as a gate stage. A label that is off **denies**; it doesn't ask. Labels are all off until a profile turns them on, and labels belonging to another agent grant nothing.
+  - The security review blocked on money buttons (only "pay" was caught). The fix adds currency, price and commit-to-pay detection, reading the control's value too.
+  - Unrecognised or non-English press words fail closed when Sends or Spends is off.
+  - Single observe-request producer: `act.observe.build_observe`, guarded by a test.
+- **Known gaps:** generic buttons ("Continue", "OK") with no price shown, and spelling-suggestion menu items. Small test follow-ups are in the F040 notes.
+- **Process:** an evaluator mutated a builder's live worktree. Rule now: reviewers mutate only in isolated detached copies (memory saved).
+
+## 2026-12-17 — F031 closed
+- **F031 HCStop:** the kill switch's detection side. It uses a listen-only session key tap, so Esc still reaches apps and the tap can never post or swallow events (scanned). Double-Esc within 1.0 s (inclusive, auto-repeat ignored) sets the stop latch synchronously. `onStop` runs on its own queue. `checkAct()` returns `.stopped`. A dead or disabled tap is reported, never silently healthy, and loss never clears the latch.
+- **Known limit:** Secure Event Input blinds the tap. Menu-bar Stop and Ctrl-C are the backstops; F035 will check `IsSecureEventInputEnabled()`.
+- **Wiring left to F029/F035/F049:** sending `stop`, Live arming from health, and checking `checkAct()` before every act (notes recorded).
+- **Tests:** HCStopTests run serialized (semaphore-blocking tests could starve the shared Swift Testing pool under load). `test_lines` linear check now interleaves runs.
