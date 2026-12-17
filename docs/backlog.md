@@ -106,3 +106,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F183 · The live_confirm static guardrail matches call names only (misses aliased imports, LiveConfirm( outside run_cmd, confirm= keyword outside run_cmd/task_body, run_turn from the app tree) · Also check imports/aliases and keyword use.
 - 2026-12-17 · F183 · OutputHold has no size limit (bounded in practice by the 30 s card timeout) · Cap the kept lines and stop the run fail-closed at the cap.
 - 2026-12-17 · F183 · Live turned off without a stop leaves the card up; a Yes then does nothing (held, exit 11) · Cancel the card on disarm, or print a fixed "Live ended; nothing was done".
+- 2026-12-17 · F049 · Two M53 mutants survive in real-backend code (default SecCSFlags; Budget.run removed from the ActWiring trust closure) · Add a static scan pinning kSecCSBasicValidateOnly in LaunchTrust.signed and Budget.run in the ActWiring trust closure.
