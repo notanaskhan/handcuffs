@@ -1,0 +1,27 @@
+"""Every gate rule id, collected from the modules that own them (F044 rev 2 item 6).
+
+`test_tiers.test_known_rule_ids_cover_every_rule_id_in_safety` scans hc/safety for rule-id literals, so a
+new id that isn't named here fails a test instead of silently missing the tier property tests.
+"""
+
+from typing import Final
+
+from hc.safety import fence_text, hard_deny, private_mode, scope
+from hc.safety.gate import INTERNAL_ERROR
+from hc.safety.labels import LABEL_RULES
+from hc.safety.name_floor import NAME_FLOOR_RULES
+from hc.safety.risk import MODEL_DENY, REVERSIBLE, RISK_RULES
+from hc.safety.stages import ALWAYS_CONFIRM_RULES
+
+HARD_DENY_RULES: Final = frozenset(
+    {hard_deny.SECURE, hard_deny.SELF, hard_deny.SYSTEM, hard_deny.NOT_ALLOWED}
+)
+DENY_RULES: Final = (
+    HARD_DENY_RULES
+    | LABEL_RULES
+    | {fence_text.FENCE_TEXT, private_mode.PRIVATE, scope.CLAIM, scope.UNCLAIMED}
+    | {INTERNAL_ERROR, "gate.no_stages", MODEL_DENY}
+)
+# Every id a stage can return with CONFIRM_MUST.
+MUST_RULE_IDS: Final = ALWAYS_CONFIRM_RULES | NAME_FLOOR_RULES | (RISK_RULES - {REVERSIBLE, MODEL_DENY})
+KNOWN_RULE_IDS: Final = MUST_RULE_IDS | DENY_RULES | RISK_RULES

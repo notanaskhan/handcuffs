@@ -19,6 +19,7 @@ GOLDEN = (
     "agent:  Ada (agt_ada)\n"
     "app:    TextEdit (com.apple.TextEdit)\n"
     "target: Message body\n"
+    "why:    confirm.send\n"
     "text:\n"
     "│ Hi\\x1b[2J there\\x0d\n"
     "│ line2\\x09with tab\\u2028sep\\ufeff\\xad\\u2066\\u2067\\u2068\\u2069\\u061c\\U000e0041\\U000e007f"
