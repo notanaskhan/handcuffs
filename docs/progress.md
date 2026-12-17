@@ -280,3 +280,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - The secret-scan guardrail runs over the provider tests' logs, captured output and raised errors.
 - **Test lesson:** process-wide logging setup in a test must be fully restored. A leftover filter on pytest's own handlers made other tests' "no secrets logged" checks pass falsely, and the evaluator proved it with a planted leak. `tests/conftest.py` now snapshots and restores handler filters and levels.
 - **Known limits** (redact.py docstring): keys under 8 chars, some encoded or split forms, long punctuated URL passwords. Follow-ups for F030: an unraisable hook, and `install()` for any later handler.
+
+## 2026-12-17 — F025 closed
+- **F025 fingerprints:** `fp_` plus 8 bytes of SHA-256 over seven length-prefixed fields (ADR 0008): window title, role, label, window-relative frame bucket, content and AX path. Values are excluded for editable or secure rows, so typing never changes a fingerprint and secrets never enter it. Twin windows are told apart by title. Refs run e1..eN within one gen, and `GenCounter` increments once per observation.
+- **Residual:** windows with identical titles and identical layouts share fingerprints. F049/F058 must refuse targets whose fingerprint isn't unique.
