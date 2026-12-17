@@ -207,14 +207,25 @@ import Testing
         #expect(!rig.arming.isLive && rig.arming.isIdle)
     }
 
-    @Test func disarmFromAnotherAgentIsIgnored() throws {
+    /// Evaluator LOW: ending Live is always safe, so a `disarm` from any agent is honoured.
+    @Test func disarmFromAnyAgentEndsLive() throws {
         let rig = LiveRig()
         rig.onBridge { rig.handler.handle(rig.arm()) }
         var wrong = try rig.disarm(.user)
         wrong.agent = "agt_cli"
         let disarm = wrong
         rig.onBridge { rig.handler.handle(disarm) }
+        #expect(!rig.arming.isLive)
+        #expect(rig.book.values.contains("log " + SessionGuard.liveEndedLine))
+    }
+
+    /// Swift mutant 16: `stop()` ends Live even when the latch was already set by someone else.
+    @Test func stopWithTheLatchAlreadySetStillEndsLive() {
+        let rig = LiveRig()
+        rig.onBridge { rig.handler.handle(rig.arm()) }
+        rig.latch.trigger(reason: .doubleEsc)
         #expect(rig.arming.isLive)
-        #expect(!rig.book.values.contains("log " + SessionGuard.liveEndedLine))
+        rig.onBridge { rig.guardian.stop(.manual) }
+        #expect(!rig.arming.isLive)
     }
 }

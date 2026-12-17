@@ -93,3 +93,24 @@ def test_the_begin_turn_site_is_the_only_producer(tree: Path) -> None:
                                  "        self.ctx = replace(self.ctx, mode=Mode.LIVE)\n"
                                  "\n    def end_turn(self) -> None:", 1), encoding="utf-8")  # fmt: skip
     assert any("session/session.py" in p for p in all_problems(tree))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # Evaluator MEDIUM 3: the F048 exception admits only the one Live statement.
+        ("self.ctx = replace(self.ctx, mode=Mode.LIVE)", "self.ctx = replace(self.ctx, private_app=None)"),
+        ("self.ctx = replace(self.ctx, mode=Mode.LIVE)",
+         "self.ctx = replace(self.ctx, mode=Mode.LIVE, labels=None)"),
+        ("if self._live() is True:", "if self._live():"),
+        ("if self._live() is True:", "if True:"),
+        ("        self.resolver.load(table, shown_refs)",
+         "        self.ctx = replace(self.ctx, private_app=None)\n        self.resolver.load(table, shown_refs)"),
+    ],
+)  # fmt: skip
+def test_begin_turn_stores_only_the_live_mode(tree: Path, old: str, new: str) -> None:
+    path = tree / "session/session.py"
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    assert any("begin_turn" in p and "Fix" in p for p in all_problems(tree)), all_problems(tree)

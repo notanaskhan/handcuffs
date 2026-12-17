@@ -54,12 +54,13 @@ import Testing
             }, timer: ManualTimer(), pause: { _ in })
         monitor.start()
         let done = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
+        let thread = Thread {
             _ = monitor.armRefusal()
             _ = arming.isLive
             done.signal()
         }
-        #expect(done.wait(timeout: .now() + 1) == .success)
+        thread.start()
+        #expect(done.wait(timeout: .now() + 10) == .success)  // a deadlock never ends; load only slows it
         #expect(reads.values == ["true"])  // read under the monitor's lock, inside the arm path's poll
     }
 }
