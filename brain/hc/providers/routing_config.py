@@ -12,7 +12,10 @@ File shape (one table per job; only `planner` is required):
     # vision = true | false         # F089: overrides the provider's declared image support
 
     [decisions]                     # optional: absent means heuristics only
-    [stt]                           # optional: only provider = "on_device" (the client's Apple speech)
+    [stt]                           # optional: on_device (default, the client's Apple speech) | openai |
+                                    # whisper_cpp; an HTTP route takes model, base_url, key_env,
+                                    # allow_custom_host, language, path, connect_s, read_s, total_s,
+                                    # send_key_locally (F095)
 
 Every adapter config is built here, by the adapter's own config class, so a bad value fails at start-up
 and never mid-task. Rules that limit where a planted file can send a key: the key env must be named for
@@ -22,6 +25,12 @@ is marked `custom_host` (labelled "custom host", and listed by `Router.destinati
 `send_key_locally = true` is allowed only for ollama, lmstudio or vllm on a local host, so a cloud key is
 never sent to a local stand-in for a cloud provider.
 
+F095 `[stt]`: openai's usual host is https `api.openai.com`; whisper_cpp's is any local host (default
+`http://127.0.0.1:8080`, path `inference`). That rule is for `[stt]` only: LOCAL_PROVIDERS is unchanged.
+`send_key_locally` is allowed only for whisper_cpp on a local host. whisper.cpp has no auth of its own, so a
+remote whisper.cpp server (https, behind the user's proxy, `allow_custom_host = true`) needs its key in
+HC_WHISPER_CPP_KEY (or the configured HC_WHISPER_CPP_* name), sent as a Bearer token.
+
 "Local" is exactly `http_common.check_base_url`'s flag (host is localhost, 127.0.0.1 or ::1). A local
 proxy may still forward prompts to the cloud; routing can't see past it.
 
@@ -30,9 +39,10 @@ echoed. Each is raised outside any `except` block, so nothing chains back to a l
 """
 
 import dataclasses
+import functools
 import re
 import types
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,9 +54,11 @@ from hc.providers.anthropic import AnthropicConfig
 from hc.providers.gemini import GeminiConfig
 from hc.providers.openai_compat import OpenAICompatConfig
 from hc.providers.routing_file import RoutingError
+from hc.providers.stt import STT_DEFAULT_URLS, STT_LOCAL_PROVIDERS, STT_PATHS, stt_usual_host
+from hc.providers.stt_openai import MAX_TOTAL_S, SttConfig, language_ok
 from hc.telemetry.timing import check_model
 
-__all__ = ["JOBS", "AdapterConfig", "JobRoute", "OnDeviceSTT", "RoutingConfig", "parse_routing"]
+__all__ = ["JOBS", "AdapterConfig", "JobRoute", "OnDeviceSTT", "RoutingConfig", "SttConfig", "parse_routing"]
 
 type AdapterConfig = AnthropicConfig | GeminiConfig | OpenAICompatConfig
 
@@ -65,6 +77,9 @@ DEFAULT_URLS = {
     "vllm": "http://localhost:8000/v1",
 }  # fmt: skip
 LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "vllm"})
+STT_CONFIG_CLASSES: dict[str, type[SttConfig]] = {"openai": SttConfig, "whisper_cpp": SttConfig}
+STT_COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host"})
+STT_OPTIONS = frozenset({"language", "path", "connect_s", "read_s", "total_s", "send_key_locally"})
 COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host", "vision"})
 _SET_BY_ROUTING = frozenset({"base_url", "key_env", "name"})
 
@@ -74,6 +89,7 @@ MODEL_PROVIDERS = ", ".join(sorted(CONFIG_CLASSES))
 BAD_URL = "must be https://, or http:// to a local host, with no credentials, query or fragment"
 SEND_KEY_LOCALLY = "only for ollama, lmstudio or vllm on a local host"
 CUSTOM_HOST = "not the provider's usual host; set allow_custom_host = true in this job to use it"
+STT_PROVIDER = "[stt] provider: must be on_device, openai or whisper_cpp"
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +101,8 @@ class OnDeviceSTT:
 
 @dataclass(frozen=True, slots=True)
 class JobRoute:
-    """One job's route. The repr leaves out the adapter config, so no URL or key env name is shown."""
+    """One job's route. The repr leaves out the adapter config, so no URL or key env name is shown.
+    A model job has `adapter_config`; an HTTP `[stt]` route has `stt_config` (F095); on-device has neither."""
 
     provider_name: str
     model: str | None  # None only for on-device speech
@@ -94,19 +111,32 @@ class JobRoute:
     )  # None only for on-device speech
     custom_host: bool = False  # not the provider's usual host (allow_custom_host = true)
     vision: bool | None = None  # F089: routing.toml's image-support override; None = not set
+    stt_config: SttConfig | None = dataclasses.field(default=None, repr=False)  # F095: HTTP [stt] only
+
+    @property
+    def connection(self) -> AdapterConfig | SttConfig | None:
+        """Whichever config holds the route's base URL and timeouts; None for on-device speech."""
+        return self.adapter_config if self.adapter_config is not None else self.stt_config
 
     @property
     def local(self) -> bool:
-        if self.adapter_config is None:
+        config = self.connection
+        if config is None:
             return True
-        return http.check_base_url(self.adapter_config.base_url)[1]
+        return http.check_base_url(config.base_url)[1]
+
+    @property
+    def leaves_mac(self) -> bool:
+        """F095: what goes to this route may leave this Mac (a cloud host, or any custom host)."""
+        return not self.local or self.custom_host
 
     @property
     def host(self) -> str | None:
         """The host in ASCII (punycode for an IDN host), never decoded Unicode."""
-        if self.adapter_config is None:
+        config = self.connection
+        if config is None:
             return None
-        return http.check_base_url(self.adapter_config.base_url)[0].raw_host.decode("ascii")
+        return http.check_base_url(config.base_url)[0].raw_host.decode("ascii")
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,11 +177,37 @@ def _string(job: str, table: Mapping[str, Any], field: str) -> str | None:
 
 def _stt_route(value: object) -> JobRoute:
     table = _table("stt", value)
-    if set(table) - {"provider"}:
-        raise RoutingError("[stt] has an unknown setting (only provider is allowed)")
-    if table.get("provider") != ON_DEVICE:
-        raise RoutingError("[stt] provider: must be on_device")
-    return JobRoute(ON_DEVICE, None, None)
+    provider = table.get("provider")
+    if provider == ON_DEVICE:
+        if set(table) - {"provider"}:
+            raise RoutingError("[stt] has an unknown setting (only provider is allowed)")
+        return JobRoute(ON_DEVICE, None, None)
+    if type(provider) is not str or provider not in STT_CONFIG_CLASSES:
+        raise RoutingError(STT_PROVIDER)
+    if set(table) - STT_COMMON - STT_OPTIONS:
+        raise RoutingError("[stt] has an unknown setting")
+    model = _model("stt", provider, _string("stt", table, "model"))
+    usual = functools.partial(stt_usual_host, provider)
+    base_url, custom = _base_url("stt", table, STT_DEFAULT_URLS[provider], usual)
+    key_env = _key_env("stt", provider, _string("stt", table, "key_env"))
+    settings = {k: v for k, v in table.items() if k in STT_OPTIONS}
+    if settings.get("send_key_locally") is True and (provider not in STT_LOCAL_PROVIDERS or custom):
+        raise RoutingError("[stt] send_key_locally: only for whisper_cpp on a local host")
+    if "language" in settings and not language_ok(settings["language"]):
+        raise RoutingError("[stt] language: must be a two-letter ISO-639-1 code")
+    total = settings.get("total_s")
+    if type(total) in (int, float) and total > MAX_TOTAL_S:  # type: ignore[operator]
+        raise RoutingError("[stt] total_s: must be at most 120")
+    if "path" in settings and settings["path"] not in STT_PATHS:
+        raise RoutingError("[stt] path: must be audio/transcriptions or inference")
+    config: SttConfig | None = None
+    try:
+        config = SttConfig(base_url=base_url, key_env=key_env, name=provider, **settings)
+    except Exception:  # any rejection by the adapter's own checks; its message is never used
+        config = None
+    if config is None:
+        raise RoutingError(f"[stt] settings rejected by the {provider} adapter")
+    return JobRoute(provider, model, None, custom, None, config)
 
 
 def _model_route(job: str, value: object) -> JobRoute:
@@ -164,7 +220,7 @@ def _model_route(job: str, value: object) -> JobRoute:
     if set(table) - COMMON - options:
         raise RoutingError(f"[{job}] has an unknown setting")
     model = _model(job, provider, _string(job, table, "model"))
-    base_url, custom = _base_url(job, provider, table)
+    base_url, custom = _base_url(job, table, DEFAULT_URLS[provider], functools.partial(_usual_host, provider))
     key_env = _key_env(job, provider, _string(job, table, "key_env"))
     settings = {k: v for k, v in table.items() if k in options}
     if settings.get("send_key_locally") is True and (provider not in LOCAL_PROVIDERS or custom):
@@ -190,10 +246,11 @@ def _model(job: str, provider: str, model: str | None) -> str:
     return model
 
 
-def _base_url(job: str, provider: str, table: Mapping[str, Any]) -> tuple[str, bool]:
+def _base_url(job: str, table: Mapping[str, Any], default: str,
+              usual: Callable[[httpx.URL, bool], bool]) -> tuple[str, bool]:  # fmt: skip
     """The base URL and whether its host is a custom one (allowed only with allow_custom_host = true)."""
     given = _string(job, table, "base_url")
-    base_url = DEFAULT_URLS[provider] if given is None else given
+    base_url = default if given is None else given
     custom = table.get("allow_custom_host", False)
     if type(custom) is not bool:
         raise RoutingError(f"[{job}] allow_custom_host: must be true or false")
@@ -204,7 +261,7 @@ def _base_url(job: str, provider: str, table: Mapping[str, Any]) -> tuple[str, b
         parsed = None
     if parsed is None:
         raise RoutingError(f"[{job}] base_url: {BAD_URL}")
-    unusual = not _usual_host(provider, *parsed)
+    unusual = not usual(*parsed)
     if unusual and not custom:
         raise RoutingError(f"[{job}] base_url: {CUSTOM_HOST}")
     return base_url, unusual

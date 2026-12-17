@@ -6,7 +6,7 @@
 3. For each routed model job: the image verdict (routing.toml, else the provider's metadata looked up
    fresh through the job's pool client, else unknown), then warm the job's connection (F090) so the number
    matches a real turn, then one probe (`probe_latency`, fixed request, no content).
-4. Print one line per job, `speech: on device`, then any slow-model warnings.
+4. Print one line per job, the speech route (F095: never probed), then any slow-model warnings.
 5. Only then write the cache, once, atomically: a Ctrl-C before the end writes nothing.
 The pool and the timing log close on every exit. Tests inject FakeProviders (`providers`) and a
 MockTransport client source (`clients`) through CheckConfig only, never through a flag or env.
@@ -81,7 +81,7 @@ def _load(cfg: CheckConfig, pool: ClientPool) -> Router | str:
 
 
 async def _check(cfg: CheckConfig, router: Router, pool: ClientPool, timing: SpanRecorder | None) -> int:
-    hosts = router.destinations()
+    hosts = router.model_destinations()  # F095: never the [stt] host; nothing is sent there
     if hosts:
         cfg.out(DISCLOSURE.format(hosts=", ".join(safe_text(h, 255) for h in hosts)))
     cache = CheckCache(cfg.cache_dir, now=cfg.now) if cfg.cache_dir is not None else None
@@ -109,7 +109,7 @@ async def _check(cfg: CheckConfig, router: Router, pool: ClientPool, timing: Spa
             latencies[key] = result
             if verdict.source == "provider":
                 images[key] = verdict.supported
-    cfg.out("speech: on device")
+    cfg.out(_speech(router))
     for warning in warnings:
         cfg.out(warning)
     if cache is not None:
@@ -122,6 +122,17 @@ async def _warm(pool: ClientPool, job: str, agent: AgentId, timing: SpanRecorder
     task = pool.warm(job, agent=agent, timing=timing)
     if task is not None:
         await asyncio.wait({task})
+
+
+def _speech(router: Router) -> str:
+    """F095: the `[stt]` route, never probed (there is no audio to send, and a probe would cost money)."""
+    route = router.config.route("stt")
+    if route is None or route.model is None:
+        return "speech: on device"
+    where = "cloud" if not route.local else "local"
+    custom = ", custom host" if route.custom_host else ""
+    name = f"{safe_text(route.provider_name, 40)} {safe_text(route.model, 100)}"
+    return f"speech: {name} ({where}{custom}) | not probed"
 
 
 def _line(job: str, provider: str, model: str, verdict: ImageSupport, result: ProbeResult) -> str:

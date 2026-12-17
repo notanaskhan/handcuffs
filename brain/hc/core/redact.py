@@ -75,7 +75,10 @@ _SECRETS = re.compile(
 _TAIL = re.compile(r"\S*$")
 _NO_LONG_RUN = re.compile(_SECRETS.pattern.replace(r"|[A-Za-z0-9_\-]{32,})", ")"))
 KEY_PROVIDERS = ("anthropic", "gemini", "openai", "openrouter", "ollama", "lmstudio", "vllm")
-_KEY_ENV_NAME = re.compile(rf"HC_(?:{'|'.join(p.upper() for p in KEY_PROVIDERS)})_[A-Z0-9_]+")
+STT_KEY_PROVIDERS = ("whisper_cpp",)  # F095: [stt]-only providers with a key env (HC_WHISPER_CPP_*)
+_KEY_ENV_NAME = re.compile(
+    rf"HC_(?:{'|'.join(p.upper() for p in KEY_PROVIDERS + STT_KEY_PROVIDERS)})_[A-Z0-9_]+"
+)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 _CONTROL_BUT_NEWLINE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029]+")
 
