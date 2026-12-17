@@ -83,3 +83,12 @@ def test_prompt_counts_validate_like_the_log() -> None:
                 {"ms": float("nan")}, {"chars": "9000"}):  # fmt: skip
         with pytest.raises((TypeError, ValueError)):
             PromptCounts(**{"chars": 1, "est_tokens": 1, "trimmed_rows": 0, "ms": 0.0, **bad})
+
+
+def test_prompt_counts_subclass_cannot_skip_validation_through_fields() -> None:
+    class Sneaky(PromptCounts):
+        def fields(self) -> dict[str, int]:
+            return {}
+
+    with pytest.raises(TypeError):
+        Sneaky(chars="TEXT", est_tokens=1, trimmed_rows=0, ms=0.0)  # type: ignore[arg-type]

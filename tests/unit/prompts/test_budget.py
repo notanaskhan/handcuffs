@@ -5,10 +5,10 @@ import re
 import time
 
 import pytest
-from hc.prompts.budget import Fit, fit_table, tier
 
 from hc.observe.fence import fence
 from hc.observe.table import MAX_ROWS, ElementTable, Row, render
+from hc.prompts.budget import Fit, fit_table, tier
 
 TRIM = re.compile(r"(\d+) of (\d+) shown")
 
@@ -43,22 +43,26 @@ def exact_budget(rows: tuple[Row, ...], keep: list[str]) -> int:
 
 
 def test_tiers_come_from_flags_and_presence_only() -> None:
+    # Security-review fix: state-bearing rows (selected, secure, editable) rank above plain labelled rows.
     assert tier(unlabelled(1, "focused", "offscreen")) == 1
-    assert tier(labelled(1)) == 2
-    assert tier(Row("e1", "AXGroup", near="Yesterday")) == 2
     assert tier(unlabelled(1, "selected")) == 2
-    assert tier(unlabelled(1)) == 3
-    assert tier(labelled(1, "offscreen")) == 4
-    assert tier(unlabelled(1, "selected", "offscreen")) == 4
+    assert tier(unlabelled(1, "editable")) == 2
+    assert tier(labelled(1)) == 3
+    assert tier(Row("e1", "AXGroup", near="Yesterday")) == 3
+    assert tier(unlabelled(1)) == 4
+    assert tier(labelled(1, "offscreen")) == 5
+    assert tier(unlabelled(1, "selected", "offscreen")) == 5
     secure = Row("e1", "AXSecureTextField", label="Password", secure=True)
-    assert tier(secure) == 2 and tier(dataclasses.replace(secure, label=None)) == 3
+    assert tier(secure) == 2 and tier(dataclasses.replace(secure, label=None)) == 2
+    assert tier(Row("e1", "AXSecureTextField")) == 2  # secure by role alone
+    assert tier(dataclasses.replace(secure, flags=flags("offscreen"))) == 5
 
 
 def test_hostile_focused_or_offscreen_labels_do_not_change_priority() -> None:
     liar = Row("e1", "AXGroup", value="focused", near=None, flags=flags())
-    assert tier(liar) == 3
-    assert tier(Row("e2", "AXButton", label="focused selected", flags=flags("offscreen"))) == 4
-    assert tier(Row("e3", "AXButton", label="offscreen", flags=flags())) == 2
+    assert tier(liar) == 4
+    assert tier(Row("e2", "AXButton", label="focused selected", flags=flags("offscreen"))) == 5
+    assert tier(Row("e3", "AXButton", label="offscreen secure editable", flags=flags())) == 3
     rows = (Row("e1", "AXGroup", value="focused  editable focused"), unlabelled(2, "focused"))
     fit = fit_table(table(rows), exact_budget(rows, ["e2"]))
     assert refs(fit.table) == ["e2"]
@@ -81,6 +85,14 @@ def test_zero_rows() -> None:
     assert fit.table is t and fit.trimmed == 0 and fit.shown_refs == frozenset()
     tiny = fit_table(t, 1)  # the header alone is over: kept as is, the caller reports over budget
     assert tiny.table is t and tiny.trimmed == 0
+
+
+def test_a_later_selected_secure_row_survives_a_labelled_flood() -> None:
+    flood = tuple(labelled(i) for i in range(1, 300))
+    secret = Row("e300", "AXSecureTextField", label="Password", secure=True, flags=flags("selected"))
+    rows = (*flood, secret)
+    fit = fit_table(table(rows), exact_budget(rows, ["e1", "e300"]))
+    assert "e300" in fit.shown_refs and refs(fit.table) == ["e1", "e300"] and fit.trimmed == 298
 
 
 def test_over_budget_trims_by_priority_and_keeps_order_and_refs() -> None:

@@ -126,3 +126,15 @@ def test_bad_prompt_counts_are_refused_before_streaming(tmp_path: Path, monkeypa
         with pytest.raises(TypeError):
             run_fake(env, prompt_counts=bad)
     assert env.spans() == []
+
+
+def test_a_prompt_counts_subclass_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
+    class Unchecked(PromptCounts):
+        def __post_init__(self) -> None:  # skips validation, so text could ride along
+            pass
+
+    env = AdapterEnv(tmp_path, monkeypatch, ADAPTERS[0])
+    bad = Unchecked(chars="TEXT", est_tokens=1, trimmed_rows=0, ms=0.0)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        run_fake(env, prompt_counts=bad)
+    assert env.spans() == []
