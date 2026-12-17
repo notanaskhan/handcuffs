@@ -324,7 +324,7 @@
    "description": "Electron capability probe: detect Electron apps, set AXManualAccessibility while targeted, re-measure, classify ax_rich / ax_partial / opaque; unset when the agent stops targeting the app",
    "depends_on": ["F023"],
    "test_steps": ["Fake Electron tree grows 24 -> 500 after flag -> ax_rich", "Flag accepted but no change -> opaque (Granola-like)", "Editor text area with empty value while file open -> ax_partial (finding 14)", "Flag unset on release of claim"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "Manual check pending (human): build ElectronLikeFixture (signed, then empty Electron Framework.framework folder added), open it ON STAGE (with Stage Manager it must be activated once — visibly takes focus), then run hc-ax-probe-check per contract Rev 3 item 8; record set/verdict/unset and balanced counts. passes stays false until recorded or waived."},
   {"id": "F066", "phase": 2, "priority": 1, "category": "session",
    "description": "Streaming dispatch: each complete line is gated and dispatched while the model keeps streaming; ordering preserved; stop mid-stream works",
    "depends_on": ["F011", "F034", "F049"],
