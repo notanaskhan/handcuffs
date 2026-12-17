@@ -107,3 +107,12 @@ def test_sender_always_sends_its_private_app() -> None:
 def test_sender_off_by_default() -> None:
     request = Sender(Wire().send).build_observe(RUN_AGENT, SAFARI, CLI_RUN_PROFILE, budget_ms=250, ts_ns=1)
     assert isinstance(request, Observe) and request.body.private_app is None
+
+
+def test_sender_private_app_is_read_only() -> None:
+    sender = Sender(Wire().send, private_app="com.apple.Notes")
+    with pytest.raises(AttributeError):
+        sender.private_app = None  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        del sender.private_app  # type: ignore[misc]
+    assert sender.private_app == "com.apple.Notes"

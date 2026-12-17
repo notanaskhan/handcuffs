@@ -26,15 +26,20 @@ class NotSendable(TypeError):
 class Sender:
     def __init__(self, send: Send, *, private_app: str | None = None) -> None:
         self._send = send
-        self.private_app = private_app
+        self._private_app = private_app
         self._issued: list[object] = []
+
+    @property
+    def private_app(self) -> str | None:
+        """Private mode's one app, fixed at construction (read-only)."""
+        return self._private_app
 
     def build_observe(
         self, agent: AgentRef, app: AppRef, labels: Labels, *, budget_ms: int, ts_ns: int
     ) -> object:
         """The request (remembered for one send), or `Refused` from the producer."""
         request = build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=ts_ns,
-                                private_app=self.private_app)  # fmt: skip
+                                private_app=self._private_app)  # fmt: skip
         if not isinstance(request, Refused):
             self._issued.append(request)
         return request
