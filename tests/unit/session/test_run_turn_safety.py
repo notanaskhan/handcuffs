@@ -108,9 +108,17 @@ async def test_password_field_after_a_shortcut_hits_the_secure_hard_deny() -> No
 
 
 @pytest.mark.asyncio
-async def test_letters_typed_into_the_fresh_focused_field_plan() -> None:
-    run = await turn(lines("keys a", "keys b"))
-    assert [e["event"] for e in run.events] == ["planned", "planned"]
+async def test_only_the_first_letter_is_judged_with_known_focus() -> None:
+    run = await turn(lines("keys h", "keys i"))
+    assert [e["event"] for e in run.events] == ["planned", "denied"]
+    assert run.events[1]["rule_ids"][0] == "deny.secure_field"
+
+
+@pytest.mark.asyncio
+async def test_wait_between_letters_makes_the_next_judged_with_unknown_focus() -> None:
+    run = await turn(lines("keys a", "wait 2", "keys b"))
+    assert [e["event"] for e in run.events] == ["planned", "planned", "denied"]
+    assert run.events[2]["rule_ids"][0] == "deny.secure_field"
 
 
 @pytest.mark.asyncio
