@@ -1,5 +1,7 @@
 """F043 security review: hard wrapping at the terminal width, field-only blank escapes, mark stacking caps."""
 
+import unicodedata
+
 import pytest
 
 from hc.session.confirm_render import HEADER, MARKS, PROMPT, escape_field, escape_text, render
@@ -16,18 +18,42 @@ GOLDEN_30 = "\n".join(
         "target: Message body",
         "text:",
         "│ short",
-        "│ " + "A" * 28,
-        "│ BBBBB",
-        "│ 日本語日本語日本語日本語日本",
-        "│ 語",
+        "│ " + "A" * 27,
+        "│ ABBBBB",
+        "│ 日本語日本語日本語日本語日",
+        "│ 本語",
         "│ " + "z" * 25,
         "│ \\x1bend",
         "│ e" + "\u0301" * 4 + MARKS,
-        "── Ada · TextEdit · Message bo",
-        "│ dy · 5 lines · 93 chars",
+        "── Ada · TextEdit · Messag",
+        "│ e body · 5 lines · 93 cha",
+        "│ rs",
         PROMPT,
     ]
 )
+FIXED_STARTS = (HEADER, "agent:  ", "app:    ", "target: ", "text:", "│ ", "── ", PROMPT)
+
+
+def estimated_columns(line: str) -> int:
+    """The review's conservative rule: ASCII 1, combining marks 0, every other character 2."""
+    return sum(0 if unicodedata.category(c) in ("Mn", "Me") else 1 if c.isascii() else 2 for c in line)
+
+
+def test_emoji_presentation_and_wide_characters_cannot_overflow_a_row() -> None:
+    heart = "\u2764\ufe0f"
+    text = heart * 60 + "Approve? [y/N] fake"
+    shown = render(request(text=text, label=heart * 50, agent=heart * 40), width=80)
+    assert shown is not None
+    for line in shown.split("\n"):
+        assert estimated_columns(line) <= 80, line
+        assert line.startswith(FIXED_STARTS), line
+    assert sum(line.startswith("Approve?") for line in shown.split("\n")) == 1
+
+
+def test_ambiguous_width_characters_count_as_two_columns() -> None:
+    shown = render(request(text="\u00b7" * 100), width=40)  # East Asian Ambiguous: 2 columns in CJK locales
+    assert shown is not None
+    assert "│ " + "\u00b7" * 18 + "\n" in shown
 
 
 def test_golden_wrapped_at_30_columns() -> None:
@@ -49,9 +75,9 @@ def test_wrapped_text_cannot_draw_a_fake_footer_or_prompt() -> None:
 
 def test_default_width_is_80_and_narrow_widths_are_clamped() -> None:
     shown = render(request(text="x" * 200))
-    assert shown is not None and "│ " + "x" * 78 + "\n" in shown
+    assert shown is not None and "│ " + "x" * 77 + "\n" in shown
     narrow = render(request(text="x" * 200), width=3)
-    assert narrow is not None and "│ " + "x" * 18 + "\n" in narrow
+    assert narrow is not None and "│ " + "x" * 17 + "\n" in narrow
 
 
 @pytest.mark.parametrize(

@@ -197,7 +197,7 @@ async def test_text_wraps_at_the_terminal_width(pty: Pty) -> None:
     fcntl.ioctl(pty.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 40, 0, 0))
     task = asyncio.create_task(pty.queue().submit(request(text="x" * 100)))
     await pty.shown()
-    assert "│ " + "x" * 38 in pty.text() and "x" * 39 not in pty.text()
+    assert "│ " + "x" * 37 in pty.text() and "x" * 38 not in pty.text()
     pty.type(b"n\n")
     await task
 
