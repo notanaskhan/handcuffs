@@ -1,0 +1,183 @@
+"""F101 app/Support/sign.sh (§ 3.5, Rev 2 R7): mode precedence, refusals, the exact codesign argv, the mode
+recorded before signing, and a failed sign or verify leaving no bundle at the final path and the previous one
+untouched (M28). Offline: codesign is a fake script named by HC_CODESIGN; nothing real is signed."""
+
+import os
+import plistlib
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[3]
+SIGN = ROOT / "app/Support/sign.sh"
+
+
+def staged(tmp_path: Path) -> Path:
+    app = tmp_path / "staging/handcuffs-dev.app"
+    (app / "Contents").mkdir(parents=True)
+    (app / "Contents/Info.plist").write_bytes(
+        plistlib.dumps({"HCSigningMode": "", "CFBundleIdentifier": "x"})
+    )
+    return app
+
+
+def fake_codesign(tmp_path: Path, sign_code: int = 0, verify_code: int = 0) -> Path:
+    log = tmp_path / "codesign.log"
+    path = tmp_path / "codesign"
+    path.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$*" >> "{log}"\n'
+        f'for a in "$@"; do [ "$a" = "--verify" ] && exit {verify_code}; done\n'
+        # the mode must already be in the plist when signing starts (M28)
+        f'last="$(eval echo \\${{$#}})"\n'
+        f'/usr/bin/plutil -extract HCSigningMode raw "$last/Contents/Info.plist" >> "{log}"\n'
+        f"exit {sign_code}\n"
+    )
+    path.chmod(0o755)
+    return path
+
+
+def run(
+    tmp_path: Path,
+    env: dict[str, str],
+    conf: str | None = "mode=adhoc\nnotarize=off\n",
+    final: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    conf_path = tmp_path / "signing.conf"
+    if conf is not None:
+        conf_path.write_text(conf)
+    full = {"PATH": "/usr/bin:/bin", "HC_SIGNING_CONF": str(conf_path), **env}
+    app = tmp_path / "staging/handcuffs-dev.app"
+    return subprocess.run(
+        ["/bin/bash", str(SIGN), str(app), str(final or tmp_path / "final.app")],
+        env=full,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_dry_run_prints_every_step_in_order_and_changes_nothing(tmp_path: Path) -> None:
+    app = staged(tmp_path)
+    result = run(tmp_path, {"HC_SIGNING_DRY_RUN": "1", "HC_CODESIGN": "/usr/bin/codesign"})
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[0] == "signing: adhoc (from signing.conf)"
+    assert [line.split(" ")[0] for line in lines[1:]] == ["plist", "sign", "verify", "move"]
+    assert lines[2] == f"sign /usr/bin/codesign --force --sign - --options runtime --timestamp=none {app}"
+    assert lines[3] == f"verify /usr/bin/codesign --verify --strict {app}"
+    assert plistlib.loads((app / "Contents/Info.plist").read_bytes())["HCSigningMode"] == ""
+
+
+@pytest.mark.parametrize(
+    ("env", "conf", "expected"),
+    [
+        ({}, None, "adhoc (from default)"),
+        ({}, "mode=self-signed:handcuffs dev\n", "self-signed:handcuffs dev (from signing.conf)"),
+        ({"HC_SIGNING_MODE": "adhoc"}, "mode=self-signed:x\n", "adhoc (from environment)"),
+        (
+            {"HC_SIGNING_MODE": "self-signed:Env Name"},
+            "mode=adhoc\n",
+            "self-signed:Env Name (from environment)",
+        ),
+    ],
+)
+def test_precedence_env_then_conf_then_default(
+    tmp_path: Path, env: dict[str, str], conf: str | None, expected: str
+) -> None:
+    staged(tmp_path)
+    result = run(tmp_path, {"HC_SIGNING_DRY_RUN": "1", **env}, conf=conf)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == f"signing: {expected}"
+
+
+def test_a_self_signed_identity_is_one_argv_element(tmp_path: Path) -> None:
+    staged(tmp_path)
+    result = run(
+        tmp_path, {"HC_SIGNING_DRY_RUN": "1", "HC_SIGNING_MODE": "self-signed:handcuffs dev; rm -rf /"}
+    )
+    assert result.returncode == 0
+    assert "--sign handcuffs\\ dev\\;\\ rm\\ -rf\\ / " in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("env", "conf", "message"),
+    [
+        ({"HC_SIGNING_MODE": "developer-id"}, None, "arrives with F158"),
+        ({}, "mode=adhoc\nnotarize=on\n", "arrives with F158"),
+        ({"HC_SIGNING_MODE": "self-signed:-v"}, None, "may not start with '-'"),
+        ({"HC_SIGNING_MODE": "self-signed:--deep"}, None, "may not start with '-'"),
+        ({"HC_SIGNING_MODE": "self-signed:"}, None, "needs an identity name"),
+        ({"HC_SIGNING_MODE": "self-signed:a\nb"}, None, "is one line"),
+        ({"HC_SIGNING_MODE": "something"}, None, "unknown signing mode"),
+        ({}, "mode=adhoc\nidentity=x\n", "only mode= and notarize="),
+    ],
+)
+def test_refusals_exit_2_and_delete_the_staged_bundle(
+    tmp_path: Path, env: dict[str, str], conf: str | None, message: str
+) -> None:
+    app = staged(tmp_path)
+    result = run(tmp_path, {"HC_CODESIGN": str(fake_codesign(tmp_path)), **env}, conf=conf)
+    assert result.returncode == 2 and message in result.stderr
+    assert not app.exists() and not (tmp_path / "final.app").exists()
+
+
+def test_a_real_run_records_the_mode_before_signing_then_moves(tmp_path: Path) -> None:
+    app = staged(tmp_path)
+    codesign = fake_codesign(tmp_path)
+    result = run(tmp_path, {"HC_CODESIGN": str(codesign)})
+    assert result.returncode == 0, result.stderr
+    final = tmp_path / "final.app"
+    assert (
+        not app.exists()
+        and plistlib.loads((final / "Contents/Info.plist").read_bytes())["HCSigningMode"] == "adhoc"
+    )
+    log = (tmp_path / "codesign.log").read_text().splitlines()
+    assert log[0] == f"--force --sign - --options runtime --timestamp=none {app}"
+    assert log[1] == "adhoc"  # the plist already said adhoc when codesign ran
+    assert log[2] == f"--verify --strict {app}"
+
+
+@pytest.mark.parametrize(("sign_code", "verify_code"), [(1, 0), (0, 1)])
+def test_a_failed_sign_or_verify_leaves_the_previous_bundle_untouched(
+    tmp_path: Path, sign_code: int, verify_code: int
+) -> None:
+    final = tmp_path / "final.app"
+    (final / "Contents").mkdir(parents=True)
+    (final / "Contents/marker").write_text("previous")
+    app = staged(tmp_path)
+    result = run(tmp_path, {"HC_CODESIGN": str(fake_codesign(tmp_path, sign_code, verify_code))}, final=final)
+    assert result.returncode == 2
+    assert not app.exists() and not (tmp_path / "staging/handcuffs-dev.app").exists()
+    assert (final / "Contents/marker").read_text() == "previous"
+    assert sorted(os.listdir(final / "Contents")) == ["marker"]
+
+
+def test_the_committed_conf_is_adhoc_and_holds_no_secret() -> None:
+    text = (ROOT / "app/Support/signing.conf").read_text()
+    keys = [line.split("=", 1)[0] for line in text.splitlines() if line and not line.startswith("#")]
+    assert keys == ["mode", "notarize"] and "mode=adhoc" in text and "notarize=off" in text
+
+
+def test_the_bundle_plist_is_an_accessory_app_with_the_placeholder_id() -> None:
+    info = plistlib.loads((ROOT / "app/Support/HCMenuBar-Info.plist").read_bytes())
+    assert info["LSUIElement"] is True and info["CFBundleIdentifier"] == "dev.handcuffs.app"
+    assert info["CFBundleExecutable"] == "HCMenuBar" and info["LSMinimumSystemVersion"] == "26.0"
+    assert set(info) == {
+        "CFBundleIdentifier",
+        "CFBundleName",
+        "CFBundleDisplayName",
+        "CFBundleExecutable",
+        "CFBundlePackageType",
+        "CFBundleShortVersionString",
+        "CFBundleVersion",
+        "CFBundleInfoDictionaryVersion",
+        "LSMinimumSystemVersion",
+        "LSUIElement",
+        "NSPrincipalClass",
+        "NSHighResolutionCapable",
+        "HCBrainExecutable",
+        "HCSigningMode",
+    }
+    assert info["HCBrainExecutable"] == "" and info["HCSigningMode"] == ""  # filled by the scripts only

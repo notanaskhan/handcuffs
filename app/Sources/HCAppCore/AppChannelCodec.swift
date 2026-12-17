@@ -1,0 +1,141 @@
+import Foundation
+import HCProtocol
+
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1; brain: hc/app/channel.py).
+/// Strict decoding of the brain's two messages (`state`, `ended`) with HCProtocol's StrictJSON (duplicate keys,
+/// floats, bools-as-ints, extra or missing keys all refused); canonical encoding of the app's three (`task`,
+/// `stop`, `bye`), byte for byte what the brain's codec writes. No live, arm or consent field anywhere.
+public enum AppChannelCodec {
+    public static let version: Int64 = 1
+    public static let maxLine = 64 * 1024
+
+    public enum Phase: String, Sendable, Equatable, CaseIterable {
+        case starting, ready, working, stopping
+    }
+
+    public enum EndReason: String, Sendable, Equatable {
+        case stopped, quit
+        case peerLost = "peer_lost"
+        case error
+    }
+
+    public struct AppInfo: Sendable, Equatable {
+        public let bundleID: String
+        public let name: String
+    }
+
+    public struct State: Sendable, Equatable {
+        public let seq: Int64
+        public let phase: Phase
+        public let mode: Mode
+        public let agentID: String
+        public let agentName: String
+        public let app: AppInfo?
+    }
+
+    public enum BrainMessage: Sendable, Equatable {
+        case state(State)
+        case ended(EndReason)
+    }
+
+    public enum AppMessage: Sendable, Equatable {
+        case task(text: String, app: String)
+        case stop
+        case bye
+    }
+
+    public struct Invalid: Error, Equatable {
+        public let what: String
+    }
+
+    // --- decoding (brain → app) -------------------------------------------------------------------------
+
+    public static func decode(_ line: Data) throws(Invalid) -> BrainMessage {
+        guard line.count <= maxLine else { throw Invalid(what: "line too long") }
+        let value: JSONValue
+        do {
+            value = try StrictJSON.parse(line)
+        } catch {
+            throw Invalid(what: "not strict JSON")
+        }
+        let top = try object(value, keys: ["body", "type", "v"], "message")
+        guard case .int(let v) = top["v"], v == version else { throw Invalid(what: "version") }
+        guard case .string(let type) = top["type"], let body = top["body"] else {
+            throw Invalid(what: "type")
+        }
+        switch type {
+        case "state": return .state(try state(body))
+        case "ended":
+            let fields = try object(body, keys: ["reason"], "ended")
+            guard case .string(let raw) = fields["reason"], let reason = EndReason(rawValue: raw) else {
+                throw Invalid(what: "ended.reason")
+            }
+            return .ended(reason)
+        default: throw Invalid(what: "unknown type")
+        }
+    }
+
+    static func state(_ body: JSONValue) throws(Invalid) -> State {
+        let fields = try object(body, keys: ["agent", "app", "mode", "phase", "seq"], "state")
+        guard case .int(let seq) = fields["seq"], seq >= 0 else { throw Invalid(what: "state.seq") }
+        guard case .string(let rawPhase) = fields["phase"], let phase = Phase(rawValue: rawPhase) else {
+            throw Invalid(what: "state.phase")
+        }
+        guard case .string(let rawMode) = fields["mode"], let mode = Mode(rawValue: rawMode) else {
+            throw Invalid(what: "state.mode")
+        }
+        let agent = try object(fields["agent"] ?? .null, keys: ["id", "name"], "state.agent")
+        guard case .string(let id) = agent["id"], id.hasPrefix("agt_"), id.count <= 68, id.count > 4 else {
+            throw Invalid(what: "state.agent.id")
+        }
+        let name = try text(agent["name"], "state.agent.name")
+        var app: AppInfo?
+        if fields["app"] != .null {
+            let fieldsApp = try object(fields["app"] ?? .null, keys: ["bundle_id", "name"], "state.app")
+            let bundle = try text(fieldsApp["bundle_id"], "state.app.bundle_id")
+            guard bundle.utf8.allSatisfy({ isBundleByte($0) }) else {
+                throw Invalid(what: "state.app.bundle_id")
+            }
+            app = AppInfo(bundleID: bundle, name: try text(fieldsApp["name"], "state.app.name"))
+        }
+        return State(seq: seq, phase: phase, mode: mode, agentID: id, agentName: name, app: app)
+    }
+
+    static func object(_ value: JSONValue, keys: Set<String>, _ what: String) throws(Invalid) -> JSONObject {
+        guard case .object(let object) = value, Set(object.members.map(\.key)) == keys,
+            object.count == keys.count
+        else { throw Invalid(what: "\(what): keys") }
+        return object
+    }
+
+    static func text(_ value: JSONValue?, _ what: String) throws(Invalid) -> String {
+        guard case .string(let string) = value, (1...255).contains(string.count) else {
+            throw Invalid(what: what)
+        }
+        return string
+    }
+
+    static func isBundleByte(_ byte: UInt8) -> Bool {
+        (0x30...0x39).contains(byte) || (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
+            || byte == 0x2E || byte == 0x2D
+    }
+
+    // --- encoding (app → brain) -------------------------------------------------------------------------
+
+    /// One canonical line, with its newline.
+    public static func encode(_ message: AppMessage) -> Data {
+        let (type, body): (String, [(String, JSONValue)]) =
+            switch message {
+            case .task(let text, let app): ("task", [("text", .string(text)), ("app", .string(app))])
+            case .stop: ("stop", [])
+            case .bye: ("bye", [])
+            }
+        let top: [(String, JSONValue)] = [
+            ("v", .int(version)), ("type", .string(type)), ("body", .object(JSONObject(body)!)),
+        ]
+        // Only strings, ints and objects with fixed unique keys: CanonicalJSON can't fail here.
+        var data = (try? CanonicalJSON.write(.object(JSONObject(top)!))) ?? Data()
+        data.append(0x0A)
+        return data
+    }
+}

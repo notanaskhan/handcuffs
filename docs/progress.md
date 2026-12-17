@@ -579,3 +579,57 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 4x-rows linearity check plus a 50 ms backstop, like test_fence.
 - No isolation bugs showed up under xdist.
 - Evaluator MEDIUM fixed: the scan missed `loop.time()`, so `test_pool_drain` and `test_pool_warm` are now marked. The scan now catches any `.time()`, `.monotonic()` or `.perf_counter()` call (and the `_ns` variants), `from time import` and `import time as`. Tests that read a clock with no upper bound are listed in a reasoned `EXEMPT` map (8). After the rebase there are 10,125 tests, 47 marked timing.
+
+## 2026-12-17: F101 menu-bar app shell built (branch f101, on f036@03e1214 + main; pending evaluator + security review)
+- **Contract:** docs/sprints/F101.md Rev 3 plus the Rev 3.1 build notes; ADR 0032. Three slices, each its own green commit.
+  - **A (brain):** `hc session`, the app channel (`protocol/app/` v1), the stop-fd pass-through, `task_body.run_one`.
+  - **B (client):** `AppStopLine`, `StopTapMonitor.manualStop`.
+  - **C (app):** HCAppCore, HCAppUI, HCMenuBar, `make app-dev`, `sign.sh`.
+- **Hosting:**
+  - The app is a supervisor, never the client: one session tree (brain + client) at a time, in its own session
+    and process group. F036's one Live period per client process holds unchanged, and G9 is untouched.
+  - Stop writes the stop-line byte first (the client takes the gesture's path, source `button`, with no brain
+    involved). Then `stop{}` goes on the channel. Then TERM at 2.0 s and KILL at 2.5 s.
+  - A group is gone on ESRCH, or on EPERM after the leader's exit fired.
+  - Quit is capped and replies exactly once.
+  - The indicator only rises on brain reports and is never persisted.
+- **Decision for the human (ADR 0032 residual 5):** `BrainLocator` refuses an interpreter under any group- or
+  world-writable directory.
+  - This checkout's `.venv/bin/python` points into `/opt/homebrew/Cellar`, which is group-writable (admin).
+    So the dev app says "The brain isn't installed where this build expects it".
+  - Options:
+    - (a) recreate the venv on a uv-managed Python (`uv python install 3.14`, then `uv venv --python-preference only-managed`);
+    - (b) allow admin-group-writable dirs owned by the user;
+    - (c) wait for F159's bundled interpreter.
+  - Proposal: (a) for dev, F159 for release.
+- **Hand-offs:**
+  - **F120:** add `SessionSpec.live` (built only by its confirmation flow) and an app-sourced consent message. Use a fresh tree for each Live period and retire it when Live ends.
+  - **F102:** gets its own channel. The stop line stays stop-only, and the mic state arrives in `state`.
+  - **F153:** confirm messages on the app channel. Until then every app-tree confirmation cancels (`AppTreePrompter`).
+  - **F157:** in-memory "again" lasts only for one tree; the contract must say what "again" does after a Stop.
+  - **F180:** owns the task field. The brain side (`task`) already exists.
+- **Guardrails extended:**
+  - HCCapture's runtime-name scan (one `posix_spawn` allowance).
+  - The lifecycle signal pin (`HCMenuBar/AppSignals.swift`).
+  - The F048 write sites.
+  - The F034 switch builders.
+  - plan § 2.1 (`app` package).
+- **Batch B manual checks (FixtureApp only; posts nothing):** run `make app-dev` first, and fix the interpreter
+  above, or checks M1–M3 show "brain isn't installed".
+  - **M1:** `open app/.build/handcuffs-dev.app`. Check:
+    - status item in ≤ 300 ms;
+    - the Rehearsal glyph, and "Rehearsal — nothing is sent to your apps";
+    - Stop enabled;
+    - `ps -o pid,pgid,ppid,stat,comm` shows app → `hc session` → `hc-client`, with brain and client sharing one
+      pgid and the brain marked `s`.
+  - **M2:** Stop. Check:
+    - the client logs `hc-client: stopped`, the tree exits, and a new tree reaches Ready;
+    - record click → latch ms (5 samples) and Stop → next tree Ready p50;
+    - `kill -STOP <brain>` then Stop: the client still stops, and the group is gone within 2.5 s.
+  - **M3:** Quit. `pgrep -g <pgid>` is empty within 2.5 s, also with the brain STOPped. `kill -9 <app>`: brain and
+    client gone within 3 s. Relaunch: Rehearsal, with no exit-7 loop. A healthy quit sends no SIGTERM.
+  - **M4:** 60 s idle. Record CPU and RSS for the app and for the tree. Double-Esc while idle: record the respawn
+    time.
+  - **M5:** record whether the client's AX trust follows the app's grant (for F103).
+  - **M6:** `HC_SIGNING_MODE=self-signed:<missing identity> make app-dev` gives codesign's error and no bundle
+    claiming that mode. With the default, `codesign -dv` says adhoc and the menu line says "ad-hoc signed".
