@@ -73,10 +73,15 @@ def estimate(table: PriceTable, provider: str, model: str, usage: Usage, *, appr
     return Estimate(provider, model, usage, approx, usd=usd, row=row, table_date=table.date)
 
 
+def unknown(provider: str, model: str, usage: Usage, reason: str) -> Estimate:
+    """No estimate for this call, with a fixed reason (see `_phrase`); the session total becomes unknown."""
+    return Estimate(provider, model, usage, True, reason=reason)
+
+
 def failed(provider: str, model: str) -> Estimate:
     """A turn whose estimate couldn't be made: unknown, so the session total is never silently short. Its
     placeholder usage is never written to the timing log."""
-    return Estimate(provider, model, Usage(1, 0), True, reason="estimate_failed")
+    return unknown(provider, model, Usage(1, 0), "estimate_failed")
 
 
 def money(usd: Decimal) -> str:
@@ -182,4 +187,5 @@ def _phrase(got: Estimate) -> str:
         "out_of_window": f"no current price for {name} in {table}",
         "over_tier": f"the prompt is past the priced tier for {name}",
         "estimate_failed": "the estimate failed for a turn",
+        "maybe_unbilled": "the request may not have been billed",
     }.get(got.reason or "", "unknown reason")

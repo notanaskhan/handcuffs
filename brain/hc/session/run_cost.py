@@ -30,6 +30,12 @@ class Tally:
     usage: Usage | None = None
     out_chars: int = 0
     seen: set[int] = field(default_factory=set)
+    provider_error: bool = False  # the turn ended with a ProviderError
+
+    @property
+    def maybe_unbilled(self) -> bool:
+        """A ProviderError before any chunk (connection refused, say): maybe never billed."""
+        return self.provider_error and not self.seen
 
     def see(self, chunk: Chunk) -> None:
         if chunk.usage is not None:
@@ -56,8 +62,11 @@ def record(session: Session, call: Call, tally: Tally, timing: SpanRecorder, clo
     with contextlib.suppress(Exception):
         approx = tally.usage is None
         usage = tally.usage or Usage(max(1, call.est_tokens), math.ceil(tally.out_chars / 3))
-        got = cost.estimate(session.cost.prices, call.provider, call.model, usage, approx=approx,
-                            today=clock.today(), custom_host=call.custom_host)  # fmt: skip
+        if tally.maybe_unbilled:
+            got = cost.unknown(call.provider, call.model, usage, "maybe_unbilled")
+        else:
+            got = cost.estimate(session.cost.prices, call.provider, call.model, usage, approx=approx,
+                                today=clock.today(), custom_host=call.custom_host)  # fmt: skip
     if got is None:  # the estimate failed: the session total becomes unknown, and no span is made up
         with contextlib.suppress(Exception):
             session.cost.add(session.agent.id, cost.failed(call.provider, call.model))

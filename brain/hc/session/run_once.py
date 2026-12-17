@@ -212,6 +212,7 @@ async def _collect(
         session.ledger.close(turn)
         raise
     except ProviderError:
+        tally.provider_error = True
         session.ledger.close(turn)
         return text.DISCARD_PROVIDER
     except TurnAborted:  # LineConflict included; the stream already closed the turn in the ledger
