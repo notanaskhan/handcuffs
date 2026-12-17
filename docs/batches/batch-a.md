@@ -486,3 +486,31 @@ in both terminals.
    report it.
 5. **The FixtureApp full-screen case** assumes its window has a green full-screen button. If it doesn't,
    record n/a.
+
+---
+
+## Part 6: F035 stop-tap health (listen-only; posts nothing). About 15 min.
+
+Added after F035 merged (2026-12-17). Run these from Cursor first, since TCC grants go to the app running the terminal. Contract: docs/sprints/F035.md, "Manual check".
+
+```
+cd /Users/anaskhan/Documents/handcuffs
+swift run --package-path app hc-stop-check 60
+```
+
+1. **Tap works.** With Input Monitoring and Accessibility granted to the host app:
+   - Expected: `tap: ok` and `capabilities: [stop_tap]`.
+   - Focus any other app and press Esc twice within 1 s.
+   - Expected: `stopped: double_esc (nothing is posted)`, and the Esc still reached that app.
+   - Record: ____
+2. **Secure input.** Turn on Terminal > Secure Keyboard Entry, or click into a password field.
+   - Expected: `tap: unhealthy` with the secure-input text within 0.5 s.
+   - Turn it off again. Expected: `tap: ok`.
+   - Record: ____
+3. **Revoke mid-run (new, from the evaluator).** While hc-stop-check is running, remove Input Monitoring for the host app in System Settings > Privacy & Security > Input Monitoring.
+   - Does `tap: unhealthy` (noListenAccess) appear without restarting?
+   - Record: yes / no, and seconds to appear: ____
+4. **Revoked at start.** With the permission still removed, restart the host app and run again.
+   - Expected: `tap: absent`, a refusal naming Input Monitoring and Accessibility, and exit 3.
+   - **Re-grant afterwards.**
+   - Record: ____

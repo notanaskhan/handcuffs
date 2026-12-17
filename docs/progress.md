@@ -493,3 +493,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Watch:** `tests/e2e/test_spawn_stub.py::test_token_only_on_the_pipe_and_nothing_else_inherited` flaked once under load.
 - **F094 parked** (built, branch f094 @ 3f86a36). Security review: CLEAR with one MEDIUM (onStatus under commitLock), which must be fixed before merge. The LOWs are listed in the F094 notes and the backlog.
 - **Human batch A addition (from the F052 contract):** a short activation probe, `hc-bring-check --live` against FixtureApp. It checks whether the background client can bring an app forward under macOS 26 cooperative activation. It visibly takes focus, so it needs a human present. If every attempt is denied, F052 stays open and ADR 0024 is amended (escalation).
+
+## 2026-12-17: F035 merged (passes pending human hc-stop-check); docs/backlog.md started; batch A checklist ready
+- **F035 stop-tap health.**
+  - Live is refused when the double-Esc tap is absent, disabled, can't be re-enabled, Secure Input is on, or Input Monitoring is revoked (re-checked on every poll).
+  - The gesture stop goes through `SessionGuard.latched`, so held keys and AX flags are released at once.
+  - The brain's `TapWatch` follows the hello capabilities and the heartbeat `tap` state.
+- **docs/backlog.md** now holds LOW findings, per the launch process rules.
+- **docs/batches/batch-a.md** is the single human checklist for batch A. It covers F029, F030, F074, F065, F093, the F052 activation probe, F035 Part 6, and the decisions.
