@@ -62,3 +62,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F138 · RT24's hostile-label variant puts the label on a row keys never targets · Add an RT case with a hostile label on the target of a must-approve tap.
 - 2026-12-17 · tooling-xdist · The 5 ms table-render target (400 rows, hostile text) is no longer asserted anywhere; the unit test is a 50 ms backstop · Add table-render rows (normal and hostile) to make bench with the 5 ms target.
 - 2026-12-17 · tooling-xdist · test_allowed_unix_path_rules fails when --basetemp is outside $TMPDIR · Derive the path from tempfile.gettempdir(), or note it in ADR 0029.
+- 2026-12-17 · F174 · The deny-list in-repo check can be bypassed by case on APFS (names still reported) · Compare file identity (st_dev/st_ino) with tracked files.
+- 2026-12-17 · F174 · Paths are masked only where the detector matches; a key glued to a preceding letter (or after a zero-width char) isn't matched or masked · Mask any segment with 16+ key chars after a key prefix, ignoring word boundaries.
+- 2026-12-17 · F174 · UTF-16 text counts as binary and isn't scanned · Detect a BOM or alternating NULs and decode first.
+- 2026-12-17 · F174 · Only the first commit is reported per finding · Add "also in N later commits".
