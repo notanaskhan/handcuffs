@@ -1,0 +1,128 @@
+import Foundation
+
+// HCInput (F032): the held key/button ledger and the `EventSink` seam it posts through.
+// Value types only here (Foundation, no CoreGraphics); `RealEventSink` maps them to CGEvents.
+
+/// A modifier key. Each maps to its left-side virtual keycode and one event flag; we only post the
+/// left ones, so left and right are not told apart.
+public enum Modifier: CaseIterable, Hashable, Sendable {
+    case command, shift, option, control, function
+
+    /// kVK_Command 55, kVK_Shift 56, kVK_Option 58, kVK_Control 59, kVK_Function 63.
+    public var keycode: UInt16 {
+        switch self {
+        case .command: 55
+        case .shift: 56
+        case .option: 58
+        case .control: 59
+        case .function: 63
+        }
+    }
+}
+
+/// A mouse button. `other` is a `CGMouseButton` raw value 2...31 (3–31 are extra buttons in USB order).
+public enum MouseButton: Hashable, Sendable {
+    case left, right
+    case other(UInt8)
+
+    public var isValid: Bool {
+        if case .other(let number) = self { return (2...31).contains(number) }
+        return true
+    }
+}
+
+/// One thing that can be held down.
+public enum HeldInput: Hashable, Sendable {
+    /// A non-modifier virtual keycode in 0...127. The modifier and lock keycodes 54–63 must use
+    /// `.modifier`.
+    case key(UInt16)
+    case modifier(Modifier)
+    case button(MouseButton)
+
+    /// Keycodes 54–63: right command, command, shift, caps lock, option, control, right shift,
+    /// right option, right control, function.
+    public static let modifierKeycodes: ClosedRange<UInt16> = 54...63
+
+    /// False for inputs the ledger never records or posts.
+    public var isValid: Bool {
+        switch self {
+        case .key(let code): code <= 127 && !Self.modifierKeycodes.contains(code)
+        case .modifier: true
+        case .button(let button): button.isValid
+        }
+    }
+}
+
+/// A point in global display coordinates, for button events.
+public struct InputPoint: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+/// What a sink posts: one down or up, to one pid.
+public struct InputEvent: Equatable, Sendable {
+    public var input: HeldInput
+    public var down: Bool
+    /// The modifiers held for `pid` after this event.
+    public var flags: Set<Modifier>
+    /// Buttons only: the point recorded with the down (a button event without one is not posted: the real sink throws `couldNotCreate`).
+    public var location: InputPoint?
+    public var pid: Int32
+
+    public init(input: HeldInput, down: Bool, flags: Set<Modifier>, location: InputPoint?, pid: Int32) {
+        self.input = input
+        self.down = down
+        self.flags = flags
+        self.location = location
+        self.pid = pid
+    }
+}
+
+/// One ledger row. `agent` flows with every action path; release on stop ignores it.
+public struct HeldEntry: Equatable, Sendable {
+    public var input: HeldInput
+    public var pid: Int32
+    public var agent: String
+    public var location: InputPoint?
+
+    public init(input: HeldInput, pid: Int32, agent: String, location: InputPoint? = nil) {
+        self.input = input
+        self.pid = pid
+        self.agent = agent
+        self.location = location
+    }
+}
+
+/// The outcome of one `down` or `up`.
+public enum PostResult: Equatable, Sendable {
+    case posted
+    /// The sink threw. The entry is kept, so a later release retries it.
+    case failed
+    /// A down after a stop, or an up after a stop for anything the ledger doesn't hold: nothing posted.
+    case sealed
+    /// An input that is never recorded or posted (see `HeldInput.isValid`), or a button without a point.
+    case invalid
+    /// A new down refused only because the ledger holds `HeldLedger.capacity` entries: nothing posted.
+    case full
+    /// A key or button down refused because a modifier on that pid is stuck (its last post failed,
+    /// so the app may still see it held): nothing recorded or posted.
+    case stuck
+}
+
+/// What `releaseAll()` did. `elapsed` is measured on the ledger's injected clock.
+public struct ReleaseReport: Equatable, Sendable {
+    public var released: [HeldEntry]
+    public var failed: [HeldEntry]
+    public var elapsed: TimeInterval
+
+    public init(released: [HeldEntry], failed: [HeldEntry], elapsed: TimeInterval) {
+        self.released = released
+        self.failed = failed
+        self.elapsed = elapsed
+    }
+}
