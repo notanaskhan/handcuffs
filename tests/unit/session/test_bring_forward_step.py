@@ -48,7 +48,9 @@ async def test_off_stage_toggle_off_allows_and_discloses() -> None:
     bf = link.of("bring_forward")[0]
     assert bf.body.hold is True and bf.body.wait_ms == BRING_WAIT_MS and bf.agent == "agt_cli"
     disclosure = next(i for i, line in enumerate(result.out) if line.startswith("bringing Notes forward"))
-    assert "touching the keyboard or mouse stops the task" in result.out[disclosure]
+    assert (
+        "touching the keyboard or mouse ends the task after the current step" in result.out[disclosure]
+    )  # L4
     spans = result.span_rows("bring_forward")
     assert len(spans) == 1 and spans[0]["focus_change"] is True and spans[0]["outcome"] == "ok"
     assert spans[0]["app"] == "com.apple.Notes"
@@ -306,3 +308,48 @@ async def test_release_send_survives_cancel() -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert link.types().count("bring_back") == 1
+
+
+# --- security review L5b: a confirm card after a bring-forward -----------------------------------------
+
+
+async def test_card_after_bring_releases_first_and_yes_brings_back_through_the_gate() -> None:
+    """The hold ends before the card (the user answers in their own app, never a takeover); after `y` a fresh
+    gated bring_forward (its own decision and ticket) puts the app back in front, then the act goes on."""
+    link = BfLink(["off_stage", "ok", "ok", "off_stage", "ok"])
+    session, printed, _ = live_session(link=link)
+    confirm, prompter = card(session, [b"y\n"])
+    result = await run(link, "keys cmd+q", session=session, printed=printed, confirm=confirm)
+    types = link.types()
+    assert len(prompter.shown) == 1
+    first_back = types.index("bring_back")
+    assert types.count("bring_forward") == 2 and types.index("bring_forward") < first_back
+    assert first_back < len(types) - 1 - types[::-1].index("bring_forward")  # the re-bring comes after
+    assert "act" in types and types.index("act") > first_back
+    assert result.code == text.EXIT_OK, result.text()
+    bfs = link.of("bring_forward")
+    assert bfs[0].body.decision_id != bfs[1].body.decision_id and bfs[0].body.ticket != bfs[1].body.ticket
+    assert types[-1] == "bring_back"
+
+
+async def test_card_after_bring_no_restores_home_and_sends_nothing_else() -> None:
+    link = BfLink(["off_stage", "ok", "ok"])
+    session, printed, _ = live_session(link=link)
+    confirm, _ = card(session, [b"n\n"])
+    result = await run(link, "keys cmd+q", session=session, printed=printed, confirm=confirm)
+    types = link.types()
+    assert types.count("bring_forward") == 1 and types.count("bring_back") == 1 and "act" not in types
+    back_line = next(i for i, line in enumerate(result.out) if line.startswith("your app is back in front"))
+    declined = next(i for i, line in enumerate(result.out) if " declined: " in line)
+    assert back_line < declined  # home came back before the card was answered
+    assert result.code == text.EXIT_TURN
+
+
+async def test_card_after_bring_yes_refuses_clearly_when_it_cannot_come_back() -> None:
+    link = BfLink(["off_stage", "ok", "ok", "minimized"])
+    session, printed, _ = live_session(link=link)
+    confirm, _ = card(session, [b"y\n"])
+    result = await run(link, "keys cmd+q", session=session, printed=printed, confirm=confirm)
+    assert link.types().count("bring_forward") == 1 and "act" not in link.types()
+    assert result.code in (4, text.EXIT_TURN)
+    assert text.bf_line(text.BF_NOT_BACK, "Notes") in result.text()

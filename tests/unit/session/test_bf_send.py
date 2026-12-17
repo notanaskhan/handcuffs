@@ -235,3 +235,17 @@ async def test_router_drops_unmatched_bring_answers() -> None:
     assert future.done()
     await router.handle(done("act_wanted1", agent="agt_1"))  # late duplicate
     assert results.dropped + results.foreign >= 5
+
+
+async def test_overlay_notice_escapes_the_app_name() -> None:
+    """Security review L1: the notice's app name goes through safe_text, like every printed name."""
+    from hc.core.printable import safe_text
+    from hc.core.refs import AppRef
+
+    r = Rig(overlay=True)
+    action = focus_act(AppRef(bundle_id="com.apple.Notes", pid=10, name="No\u202etes"))
+    ctx = live_ctx(allowed_apps=(action.app,))
+    d = await r.dispatcher.dispatch(action, ctx)
+    await r.sender.deliver(d)
+    notice = next(m for m in r.written if m.type == "overlay").body.notice  # type: ignore[union-attr]
+    assert notice is not None and "\u202e" not in notice and safe_text("No\u202etes") in notice
