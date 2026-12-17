@@ -170,7 +170,8 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                 if verdict.text is not None:
                     _line(cfg.stderr, verdict.text)
                 armed_header = live_text.header(RUN_AGENT.name, found.name, private=args.private)
-                _line(cfg.stdout, armed_header if verdict.armed else rehearsal_header)
+                # Live only if still armed: the tap check right after arming may already have stopped the run.
+                _line(cfg.stdout, armed_header if verdict.armed and live.armed else rehearsal_header)
             outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
                                     lost=lost, clock=cfg.clock, timing=link.timing,
                                     out=lambda s: _line(cfg.stdout, s),

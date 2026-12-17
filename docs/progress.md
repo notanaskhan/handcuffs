@@ -558,6 +558,13 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Closed with hardware evidence:** F035, F065, F029, F030. Fixes merged: fix-batch-a, fix-off-stage, fix-ax-trust, fix-f065.
 - **F052:** live `--runs 5` passes after Rev 7 (focus is always restored; Stage Manager arrival is extended to 800 ms); it is in final review.
 - **Still needs the human:** F074 capture (Screen Recording for the host), F093 listen evidence (Dictation assets), F035 revoke mid-run (optional).
+## 2026-12-17: tooling-xdist (parallel pytest, launch R2)
+- `make test` runs pytest on pytest-xdist 3.9.0 workers (`-n auto --dist worksteal -m "not timing"`), then the 45 `timing` tests (wall-clock budgets) in a serial pass. `make test-serial` runs everything in one process. ADR 0029 has the measurements: best 52.6 s vs 208.6 s serial on the same loaded machine. Collected node ids are identical (9,670), and there were no failures or skips over 3+ runs each (final code).
+- New guardrails: every wall-clock test must be marked `timing` (AST scan), and the offline guard is active in every xdist worker (`--dist each` inner run).
+- **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 4x-rows linearity check plus a 50 ms backstop, like test_fence.
+- No isolation bugs showed up under xdist.
+- Evaluator MEDIUM fixed: the scan missed `loop.time()`, so `test_pool_drain` and `test_pool_warm` are now marked. The scan now catches any `.time()`, `.monotonic()` or `.perf_counter()` call (and the `_ns` variants), `from time import` and `import time as`. Tests that read a clock with no upper bound are listed in a reasoned `EXEMPT` map (8). After the rebase there are 10,125 tests, 47 marked timing.
+
 
 ## 2026-12-17: F036 Live arming built (branch f036, pending evaluator + security review)
 - **Contract:** docs/sprints/F036.md Rev 2 (+ Rev 2.1 build notes); ADR 0030. The pre-act obligations live in F179.
@@ -572,6 +579,25 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   → stopped + `disarm{stop}`; Secure Keyboard Entry → refusal text; `echo "go live" | hc run … --live` → needs a
   terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
   next start replays held input.
+
+## 2026-12-17 CHECKPOINT (human going offline; resume from here)
+Main locally = origin/main + F036 merge (7f63112) + backlog commit. **Not pushed yet:** two tests flake under xdist (hygiene canary 6-char window vs random hex output; F036 pty test output cut short). Push main once fix-xdist-flakes is merged and green.
+
+| Item | Branch @ tip | Worktree | State | Next step |
+|---|---|---|---|---|
+| F036 Live arming | f036 @ a7ec673 | agent-a0a2df52f16645585 | Evaluator PASS, security CLEAR; merged locally | after the flakes are fixed: push main, then `tools/features.py pass F036` |
+| xdist flakes | fix-xdist-flakes @ 7f63112 (base) | agent-a01ccf9c5e0c09bbf | builder working | merge, run make test, push |
+| F179 pre-act hardening | f179 @ 87f7458 | agent-aa0003838703a78f3 | security CLEAR; evaluator FAIL → tests-only delta 87f7458 sent for re-check | evaluator re-check → merge |
+| F049 real input (slice 1) | f049 @ f126a1e | agent-ae837c0a129df0eb8 | contract Rev 3 approved; building on f179 | finish build → evaluator + security; merge after F179 |
+| F101 menu-bar app | f101 @ dbbb1ac | agent-adf5680fdb2113ac9 | security CLEAR (incl. Stop delta); evaluator reviewing 0831c51 + dbbb1ac | evaluator verdict → merge; dev venv must be rebuilt on a uv-managed Python for live checks (BrainLocator refuses Homebrew Cellar) |
+| F180 task bar | f180 @ 78bfcbb | agent-a4fd9b162723d787b | contract Rev 2 approved; building (slice 1 done) on f101 | finish → evaluator + security |
+| F183 CLI Live confirm | f183 @ eace40c | agent-ad202d3861a63ae86 | contract Rev 2 approved; waiting | build on f049's tip once F049 is built |
+| F165 make demo | f165 @ 5d2e605 | agent-ac802b0e90dfdc9b0 | security CLEAR; LOW delta done; evaluator reviewing bd80fe1 | send the delta to the evaluator → merge |
+| Parked | f094, f110 | — | contracts intact | — |
+| Stale worktrees to remove | tooling-xdist, f138 | — | merged | `git worktree remove` |
+
+Open human decisions: L3 licence; history rewrite for the old repo path in docs/batches/batch-a.md (3 commits); L1–L16 remainder. Human-only checks: F074 (Screen Recording), F093 (Dictation), F035 revoke mid-run, batch B after F049.
+Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F184). Quit your own Chrome before `make demo`.
 
 ## 2026-12-17: tooling-xdist (parallel pytest, launch R2)
 - `make test` runs pytest on pytest-xdist 3.9.0 workers (`-n auto --dist worksteal -m "not timing"`), then the 45 `timing` tests (wall-clock budgets) in a serial pass. `make test-serial` runs everything in one process. ADR 0029 has the measurements: best 52.6 s vs 208.6 s serial on the same loaded machine. Collected node ids are identical (9,670), and there were no failures or skips over 3+ runs each (final code).

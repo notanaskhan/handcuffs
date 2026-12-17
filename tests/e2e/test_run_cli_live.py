@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from e2e.support import FakeChild, FakeSpawner, forever, observation_for
+from hc.cli import run_cmd
 from hc.cli.live_phrase import Answer
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
@@ -28,7 +29,7 @@ ARM_TYPES = ("hello", "observe", "observation", "arm", "disarm", "arm_result")
 
 def client(answer: str | None = "armed", reason: str | None = None, *, caps: tuple[str, ...] = ("stop_tap",),
            tap: str = "ok", types: tuple[str, ...] = ARM_TYPES, stop_after_observe: bool = False,
-           lose_tap_after_observe: bool = False) -> Any:  # fmt: skip
+           lose_tap_after_observe: bool = False, on_arm: str = "answer") -> Any:  # fmt: skip
     """A fake hc-client: answers `arm` (or not), answers `observe`, records every non-heartbeat message."""
 
     async def run(child: FakeChild) -> int | None:
@@ -40,7 +41,16 @@ def client(answer: str | None = "armed", reason: str | None = None, *, caps: tup
             except Exception:  # EOF: the brain closed the session
                 break
             child.requests.append(message)
-            if message["type"] == "arm" and answer is not None:
+            if message["type"] == "arm" and on_arm == "stop":  # hold the answer back; stop meanwhile
+                await conn.send({"agent": "agt_session", "id": "msg_stopduringarm", "ts_ns": 1, "v": 1,
+                                 "type": "stop", "body": {"source": "gesture"}})  # fmt: skip
+            elif message["type"] == "arm" and on_arm == "bad_tap_then_armed":
+                await conn.send({"agent": "agt_session", "id": "msg_tapbadbefore1", "ts_ns": 1, "v": 1,
+                                 "type": "heartbeat", "body": {"seq": 998, "tap": "unhealthy"}})  # fmt: skip
+                await conn.send({"agent": "agt_session", "id": "msg_armresult0002", "ts_ns": 1, "v": 1,
+                                 "type": "arm_result", "body": {"reply_to": message["id"], "status": "armed",
+                                                                "reason": None}})  # fmt: skip
+            elif message["type"] == "arm" and answer is not None:
                 await conn.send({"agent": "agt_session", "id": "msg_armresult0001", "ts_ns": 1, "v": 1,
                                  "type": "arm_result", "body": {"reply_to": message["id"], "status": answer,
                                                                 "reason": reason}})  # fmt: skip
@@ -83,7 +93,8 @@ def client_bin(tmp_path: Path) -> Path:
 
 async def run(short_tmp: Path, tmp_path: Path, client_bin: Path, behaviour: Any, *, live: bool = True,
               answer: Answer = "accepted", private: bool = False,
-              on_ask: Callable[[FakeSpawner], None] | None = None) -> Run:  # fmt: skip
+              on_ask: Callable[[FakeSpawner], None] | None = None,
+              arm_sleep: Any = None, limit_s: float = 20) -> Run:  # fmt: skip
     spawner = FakeSpawner(behaviour)
     asked: list[str] = []
 
@@ -98,7 +109,9 @@ async def run(short_tmp: Path, tmp_path: Path, client_bin: Path, behaviour: Any,
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS, language=lambda: "en",
                     settings=RunSettings(provider=FakeProvider(THREE), model="fake-model", reply_grace_s=1.0),
                     read_phrase=reader)  # fmt: skip
-    code = await asyncio.wait_for(run_task(RunArgs("Add bread", "Notes", live, private), cfg), 20)
+    if arm_sleep is not None:
+        cfg.arm_sleep = arm_sleep
+    code = await asyncio.wait_for(run_task(RunArgs("Add bread", "Notes", live, private), cfg), limit_s)
     out, err = cfg.stdout.getvalue(), cfg.stderr.getvalue()  # type: ignore[attr-defined]
     return Run(code, out, err, spawner, asked)
 
@@ -267,3 +280,53 @@ async def test_a_lost_tap_in_rehearsal_only_reports(
 ) -> None:
     result = await run(short_tmp, tmp_path, client_bin, client(lose_tap_after_observe=True), live=False)
     assert (result.code, result.err) == (0, ""), result.err
+
+
+async def never(_: float) -> None:
+    """An arm/disarm deadline that never fires: only ArmExchange.on_stop (the stop hook) can end the wait."""
+    await asyncio.Event().wait()
+
+
+@pytest.mark.asyncio
+async def test_a_stop_during_the_arm_wait_ends_it_at_once(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    """Mutant (e): the stop hook is installed before arming, so a stop while the client holds its answer
+    ends the wait at once (here the deadline never fires) and owes exactly one disarm{stop}."""
+    result = await run(short_tmp, tmp_path, client_bin, client(on_arm="stop"), arm_sleep=never, limit_s=5)
+    assert result.code == text.EXIT_STOPPED, (result.code, result.err)
+    disarms = [m["body"]["reason"] for m in result.spawner.child.requests if m["type"] == "disarm"]
+    assert disarms == ["stop"]
+    assert result.types == ["arm", "stopped", "disarm"]  # the Router's reply to the stop, then the disarm
+    assert live_text.header("cli", "Notes") not in result.out
+
+
+@pytest.mark.asyncio
+async def test_a_crash_in_the_body_while_live_disarms_with_error(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mutant (d-error): an exception out of the turn while armed owes the client disarm{error} before EOF."""
+
+    async def boom(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("turn crashed")
+
+    monkeypatch.setattr(run_cmd, "run_turn", boom)
+    spawners: list[FakeSpawner] = []
+    with pytest.raises(RuntimeError, match="turn crashed"):
+        await run(short_tmp, tmp_path, client_bin, client(), on_ask=spawners.append)
+    child = spawners[0].child
+    assert [m["type"] for m in child.requests] == ["arm", "disarm"]
+    assert child.requests[-1]["body"] == {"reason": "error"}
+
+
+@pytest.mark.asyncio
+async def test_no_live_header_when_the_tap_check_stops_the_run_right_after_arming(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    """A heartbeat said `unhealthy` during the wait (recorded, not yet Live); the client then armed. The
+    tap check right after arming stops the run, and the header never says Live."""
+    result = await run(short_tmp, tmp_path, client_bin, client(on_arm="bad_tap_then_armed"))
+    assert result.code == text.EXIT_STOPPED, (result.code, result.err)
+    assert not any(line == live_text.header("cli", "Notes") for line in result.out.splitlines())
+    disarms = [m["body"]["reason"] for m in result.spawner.child.requests if m["type"] == "disarm"]
+    assert disarms == ["stop"]

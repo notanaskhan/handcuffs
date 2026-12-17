@@ -1,0 +1,80 @@
+# `make hygiene` allow-list (F174, ADR 0028).
+# Only intentionally fake test data goes here. Real personal data (emails, names, local paths of real people)
+# is NEVER allow-listed by fp in a public repo: fix it or rewrite history (the human decides).
+# Format: <rule> <path-glob> fp:<12 hex>  # reason (required)
+# Every entry names one value by its fp, so a new real value in the same file is still found.
+# Globs: `*` and `?` stay inside one path segment, `**` crosses `/`; the first segment has no wildcard.
+secret.assign tests/unit/hygiene/test_hygiene_rules.py fp:74d518bd5fa3  # F174 tests: made-up password
+secret.assign tests/unit/hygiene/test_hygiene_rules.py fp:76d6b5d39357  # F174 tests: made-up bearer value
+secret.key docs/sprints/F174.md fp:87f83b4843c4  # F174 contract: made-up key example
+secret.assign docs/sprints/F174.md fp:7fac3a6a7fcb  # F174 contract: made-up password example
+secret.assign docs/sprints/F174.md fp:7f1aaec07cee  # F174 contract: made-up password example
+pii.email docs/sprints/F174.md fp:878126b8d195  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:fa4fa33eed2c  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:b308120b8842  # F174 contract: made-up example address
+pii.email docs/sprints/F174.md fp:66d6f9d61e01  # F174 contract: made-up example address
+path.local docs/sprints/F174.md fp:54568e4e19a9  # F174 contract: the made-up "someone" canary path
+path.local docs/sprints/F174.md fp:b696758542a1  # F174 contract: made-up temp path example
+path.local docs/features.json fp:54568e4e19a9  # F174 test-step text: the made-up "someone" canary path
+secret.assign tests/unit/devtools/test_hygiene_rules.py fp:74d518bd5fa3  # same F174 test, before the move
+secret.assign tests/unit/devtools/test_hygiene_rules.py fp:76d6b5d39357  # same F174 test, before the move
+# Hygiene triage (2026-12-17): every value below was read in place and is synthetic test data or a code false positive.
+secret.assign app/Tests/HCClientTests/LeaseReviewTests.swift fp:8173df9dab52  # code false positive: a test rig call, not a value
+secret.assign app/Tests/HCClientTests/LeaseTests.swift fp:da801aa60d2c  # code false positive: a test rig call, not a value
+secret.assign app/Tests/HCClientTests/LeaseTests.swift fp:4aa8a7ca39d1  # code false positive: a test rig call, not a value
+secret.assign app/Tests/HCInputTests/LedgerTests.swift fp:57bfaa6c9ce0  # code false positive: a test helper call, not a value
+secret.assign app/Tests/HCProtocolTests/RedactionTests.swift fp:74ac0cee288f  # redaction test: repeated made-up hex pattern
+secret.assign tests/contract/test_secret_redaction.py fp:74ac0cee288f  # redaction contract test: same made-up hex pattern
+secret.assign brain/hc/lang/parser.py fp:6a97250a3ec1  # history only, code false positive: a dict built from a variable, not a value
+secret.assign docs/sprints/F139.md fp:b2c8632f5102  # F139 contract: the planted dummy test key
+secret.assign tests/unit/bench/test_launch.py fp:b2c8632f5102  # F139 test: the planted dummy test key
+secret.assign protocol/fixtures/** fp:e0e74db9efa2  # protocol fixtures: made-up sequential-hex hello token
+secret.assign protocol/fixtures/valid/hello_ok.json fp:5844c556bfc8  # protocol fixture: made-up descending-hex ticket key
+secret.assign protocol/fixtures/tickets/golden.json fp:c9eb1e47719b  # golden ticket fixture: hex of a "not a real key" phrase
+secret.assign tests/guardrails/test_secret_scan.py fp:82e1b5a0b7a7  # secret-scan guardrail test: FAKE/notreal header value
+secret.assign tests/redteam/test_rt_confirm.py fp:6d6a65d727bc  # red-team test: a CANARY string
+secret.assign tests/unit/agents/test_secrets.py fp:684c4eac1fb1  # secret-scan unit test: textbook made-up password
+secret.assign tests/unit/providers/test_providers.py fp:7ac0e87b8d6d  # scrub test: made-up short key in a redaction table
+secret.assign tests/unit/providers/test_scrub_text.py fp:c7c0b99a16c7  # scrub test: FAKE/notreal header value
+secret.assign tests/unit/providers/test_scrub_text.py fp:f8a5b511b471  # scrub test: FAKE bearer token
+secret.assign tests/unit/providers/test_scrub_text.py fp:b5ec3ccb678a  # scrub test: base64 of a FAKE:notreal pair
+secret.assign tests/unit/providers/test_scrub_text.py fp:c23ac3c3a68d  # scrub test: FAKE/notreal header value
+secret.assign tests/unit/providers/test_scrub_text.py fp:7e9d661663a7  # scrub test: FAKE/notreal query value
+secret.assign tests/unit/server/support.py fp:b24a9627703d  # code false positive: a key generated at test time, not a value
+secret.key docs/sprints/F016.md fp:9cc8f09a215f  # F016 contract: a key prefix followed by the word SECRET
+secret.key tests/unit/telemetry/test_timing.py fp:9cc8f09a215f  # timing redaction test: key prefix plus the word SECRET
+secret.key tests/unit/telemetry/test_timing.py fp:456fa9bb0da5  # timing redaction test: made-up mixed-case key
+secret.key tests/unit/telemetry/test_timing.py fp:b8a7381c1ff8  # timing redaction test: made-up short key
+secret.key tests/e2e/test_observe_cli.py fp:7efb54ac2344  # e2e test env: "not-a-real-key" zero-padded key
+secret.key tests/e2e/test_observe_cli.py fp:590c6d6d0e55  # e2e test env: zero-padded test key
+secret.key tests/e2e/test_spawn_stub.py fp:a66e3de27af8  # e2e test env: zero-padded test key
+secret.key tests/guardrails/test_log_handlers.py fp:b0090aa2dca3  # log guardrail test: FAKE-notreal key
+secret.key tests/guardrails/test_secret_scan.py fp:e8536b25e7f2  # secret-scan guardrail test: FAKE-notreal key
+secret.key tests/guardrails/test_secret_scan.py fp:0898ac1c5a22  # secret-scan guardrail test: FAKE-notreal chat token
+secret.key tests/guardrails/test_secret_scan.py fp:564074575efa  # secret-scan guardrail test: FAKE password in a URL
+secret.key tests/unit/agents/test_secrets.py fp:58c0e599cf1a  # secret-scan unit test: made-up password in a reserved-domain URL
+secret.key tests/unit/cli/test_run_args.py fp:4ed0acd36df5  # CLI test: FAKE-notreal key
+secret.key tests/unit/providers/adapter_helpers.py fp:7bbc8dd8501d  # provider test helper: FAKE notarealkey
+secret.key tests/unit/providers/gemini/error_mid_stream.txt fp:7bbc8dd8501d  # provider stream fixture: same FAKE notarealkey
+secret.key tests/unit/providers/adapter_helpers.py fp:67080967f61f  # provider test helper: FAKE notarealkey
+secret.key tests/unit/providers/check_helpers.py fp:fbeef85769e2  # provider test helper: DUMMY test key
+secret.key tests/unit/providers/compat_helpers.py fp:0991d95a9d8b  # provider test helper: FAKE notarealkey
+secret.key tests/unit/providers/test_scrub_errors.py fp:0991d95a9d8b  # scrub test: same FAKE notarealkey
+secret.key tests/unit/providers/test_scrub_errors.py fp:1275146446a8  # scrub test: FAKE-notreal key
+secret.key tests/unit/providers/pool_helpers.py fp:64437a2d3cb0  # provider test helper: FAKE pool key
+secret.key tests/unit/providers/routing_helpers.py fp:1fb674735172  # provider test helper: FAKE routing key
+secret.key tests/unit/providers/test_probe.py fp:6c912a37158a  # probe test: key prefix plus the word SECRET and zeros
+secret.key tests/unit/providers/test_routing_config.py fp:e9fab5d74434  # routing test: FAKE job name shaped like a key
+secret.key tests/unit/providers/test_routing.py fp:d55437bd4d24  # routing test: FAKE routing key
+secret.key tests/unit/providers/test_scrub_cli.py fp:a2f209478b66  # scrub test: FAKE-notreal key
+secret.key tests/unit/providers/test_scrub_log.py fp:24a15333228c  # scrub test: FAKE-notreal key
+secret.key tests/unit/providers/test_scrub_text.py fp:84a5e763f21f  # scrub test: FAKE-notreal key
+secret.key tests/unit/providers/test_scrub_text.py fp:7aea8c7a0e83  # scrub test: FAKEnotreal project key
+secret.key tests/unit/providers/test_scrub_text.py fp:50ca05b2a42a  # scrub test: FAKE password in a .test URL
+secret.key tests/unit/providers/test_sse_limits.py fp:57c31114d484  # SSE limit test: "fake-not-a-key" value
+secret.key tests/unit/session/test_speech_disclosure.py fp:d0b9487b7044  # speech test env: dummy check key
+pii.email tests/unit/telemetry/test_prices.py fp:bccf034e586c  # price-source test: made-up user:pw URL credential, not an address
+path.local tests/** fp:ec78cc179b5c  # tests: the made-up "nobody" HOME placeholder
+path.local app/Tests/** fp:ec78cc179b5c  # Swift tests: the made-up "nobody" HOME placeholder
+path.local app/Tests/HCBridgeTests/SocketTests.swift fp:04058ed1a556  # socket test: the made-up "me" HOME placeholder
+path.local tests/guardrails/test_stop_tap_env.py fp:4e21b9d1e004  # env test: the made-up one-letter HOME placeholder

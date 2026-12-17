@@ -1,5 +1,5 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
-.PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench fixture \
+.PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
 	fixture-electron-like app-dev
 
 # pytest-xdist worker count for test-brain (ADR 0029). Override: `make test PYTEST_WORKERS=4`.
@@ -51,6 +51,12 @@ lint-client:
 # committed record is docs/benchmarks.md. The full harness (1 and 2 agents, profiles) stays F099.
 bench:
 	uv run --locked python bench/launch.py
+
+# F174 pre-publication scan (docs/sprints/F174.md, ADR 0028): every commit on --all, tags, refs and the working
+# tree, for secrets, personal data and local paths. Reports file and commit, never the value. Exit 1 means
+# findings for the human; it never rewrites history. Local deny list: ~/.config/handcuffs/hygiene-deny.txt.
+hygiene:
+	uv run --locked python -m hc.cli.hygiene
 
 fixture:
 	app/Support/make-fixture-app.sh

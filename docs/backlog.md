@@ -69,3 +69,28 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F052 · The FrontKind.resolve contradiction rule (both per-app reads false, system-wide says home/target, so unknown) has no test; mutant survives · Add a resolve test that the restore still activates home.
 - 2026-12-17 · F052 · CheckArgs.parse (hc-bring-check) has no tests, and a repeated --runs is accepted · Move it to its own file with tests, like SttCheckArgs.
 - 2026-12-17 · F052 · resolve trusts a per-app "home is frontmost" without the system-wide read · Cross-check with the system-wide read when it's available.
+- 2026-12-17 · F174 · No mutant-killing test for the Slack webhook prefix hint; glpat-/hf_/npm_/ya29./GOCSPX-/SG./xoxe.x/xwfp- hints checked by reading only · Add hint-break tests.
+- 2026-12-17 · F101 · BrainLocator skips intermediate symlink hops, .venv site-packages/.pth/pyvenv.cfg, brain/ source, and uv's /bin/sh trampoline (path with spaces) · Refuse /bin/sh shebangs; check .venv and brain/ for group/world-writable dirs (dev only until F159).
+- 2026-12-17 · F101 · AppText.sanitise caps graphemes, not scalars (Zalgo within 64 KB) · Cap scalars too, or drop runs of combining marks.
+- 2026-12-17 · F101 · The TreeChannel read handler copies the buffer per line (O(n²)), and an ended flood re-renders per line on main · Use an index-based split; coalesce publishes per read event.
+- 2026-12-17 · F036 · Some tests hang instead of failing under mutants (test_stderr_not_a_terminal, test_live_arm under mutant 4); no per-test timeout · Add pytest-timeout (pinned) or bounded waits.
+- 2026-12-17 · F036 · The silent 50 ms release retry leaves the immediate failure line stale when the retry succeeds · Log the retry outcome.
+- 2026-12-17 · F036 · No test for live_arm._arm where begin fails after an armed reply (disarm{error}); looks unreachable · Test it, or remove the branch.
+- 2026-12-17 · tests · JournalPerfTests.journaledDownCost p95 fails under heavy load · Move it to a bench, or loosen it under load.
+- 2026-12-17 · F101 · sign.sh: HC_SIGN_TEST_ROOT plus a stub HC_CODESIGN still fakes verify in a non-dry run (needs control of the build env) · Always run --verify --strict with /usr/bin/codesign. Do before F158 (notarized release).
+- 2026-12-17 · F179 · The prefs-mtime rule makes most long-running apps read language null (noisy always-confirm), and cfprefsd/backdated mtimes can race · Compare the AppleLanguages value captured at first sight instead of the file time. Priority: before the demo or beta (confirm noise).
+- 2026-12-17 · F179 · Stage evidence ignores content transparency and occlusion; the strip-shape constants are unmeasured for hover/expanded thumbnails and odd displays · Cover in batch B; revise the constants.
+- 2026-12-17 · F179 · Defence in depth: AlwaysConfirmStage could confirm taps/picks whose label words are unfamiliar() whatever ui_language says (catches any wrong-"en") · Weigh against confirm fatigue (see the F137 ENGLISH_UI item); decide with batch B label data.
+- 2026-12-17 · F179 · AppLanguage trusts a sandboxed app's own domain; a stale non-container plist or a value written before launch can say "en" · For sandboxed/unknown apps report nil unless batch B shows the container is read; better, decide sandboxing for the running pid via the kernel (sandbox_check) rather than on-disk entitlements.
+- 2026-12-17 · F179 · The per-app language location (AnyHost vs ByHost) is unverified · Batch B: confirm where System Settings stores the per-app language.
+- 2026-12-17 · hygiene · The two '/Users/test' placeholder paths in F101's HCAppCoreTests (Fakes.swift, SessionHostTests.swift) are fake · Allow-list by fp after F101 merges. Also: add a commit author/committer email check before going public; create the names deny list.
+- 2026-12-17 · F179 · The planned open-spy on a Mac prefs file was replaced by structural asserts (undeclared) · Add it, or declare the deviation.
+- 2026-12-17 · F179 · An act waits behind an in-flight observe (service.queue.sync from the bridge callback; no deadlock) · Measure in batch B; consider a separate pre-act queue.
+- 2026-12-17 · F179 · The entitlement read (SecStaticCodeCreateWithPath) runs on every observe · Measure in batch B; cache per (pid, launchDate).
+- 2026-12-17 · F179 · session.py is at exactly 400 lines · Split before the next feature touches it.
+- 2026-12-17 · F165 · The Chrome preflight only recognises processes started by absolute exe path · Note it in ADR 0034.
+- 2026-12-17 · process · Several builds landed tests and code in one commit, so tests-first can't be checked from history · Builders commit red tests separately (remind in every brief).
+- 2026-12-17 · F101 · Contract tests absent or weaker than written: StopLine EAGAIN/EPIPE swallowed; SessionHost "blocked channel, stop() still returns"; the F048 app_session driver; the e2e stop byte with a hung brain stopping the real client; the fd test using spawn→stop→gone cycles · Add them.
+- 2026-12-17 · F101/F068 · AppTreePrompter isn't wired into any production path · F068 wires it into session_cmd.
+- 2026-12-17 · F101 · The menu header shows the sanitised agent name as its own item; contract §3.3 vs §3.4 contradict · Decide and align.
+- 2026-12-17 · tests · Flakes under heavy load (xdist): test_confirm_terminal_heads_up::test_y_enter_after_the_dwell_goes_ahead_now (asyncio TimeoutError); test_spawn_stub::test_token_only_on_the_pipe_and_nothing_else_inherited (inherited fd 327, possibly an fd-range limit in the test); F036 LiveArmingTests; parser test_long_line_parses_fast · Mark timing, or bound the waits; check the fd scan range.

@@ -104,8 +104,8 @@ public enum ClientApp {
             return SessionHandlers(
                 onMessage: sessionGuard.dispatch { message in
                     service.handle(message)
-                    live.handle(message)
                     bringForward.handle(message)
+                    live.handle(message)
                 },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
