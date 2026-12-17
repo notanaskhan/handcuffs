@@ -540,3 +540,16 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Fix:** with Stage Manager on or unknown, `ok` also needs an on-screen window covering an AX window frame (`Reach.onStage`, ≥ 50% overlap both ways), using the existing time-boxed AX state read once per check. Stage Manager off keeps the old fast path. ADR 0001 update and plan.md § 5.1 carry the evidence.
 - **F052 merge note:** `Reach.reachableNow` (branch f052) uses the old CG-only `isOK` test, so a strip thumbnail would read as `reachable` before the bring-forward. Whoever merges second should make the poll use `onStage` when Stage Manager is on/unknown (one time-boxed AX state read per poll).
 - Needs a live re-check in the next human batch: strip → `off_stage` exit 4; on stage → `ok`.
+
+## 2026-12-17: F065 batch A deviations (branch fix-f065, not merged)
+- **Root cause (both).** `hc-ax-probe-check` timed its observes at 0 / 2.5 / 6.0 s from its own start. The probe
+  counts 2.5 s / 6.0 s from the set, which happens inside the first observe after its walk, bundle check, crash
+  record and AX write. On the loaded machine that put the "2.5 s" observe under 2.5 s after the set (no sample:
+  `ax_partial` per contract, rich only at 6.0) and the "6.0 s" inert observe under 6.0 s (no verdict, so no
+  `opaque` and the `false` only at release). The probe and the contract were right; the check tool was wrong.
+- Fix: `HCClient/ProbeCheckSampler` times later observes from the end of the first; the tool uses it and
+  prints `since_first` and `truncated`. Tests: `ProbeCheckTimingTests` replays the live sequences (set at
+  0.4 s; rows 5/49/49 and 5/5/5) with the old schedule and the fixed one.
+- Also: FlagGuardrailTests trailing closure in a `for … where` (warning under `--build-tests
+  -warnings-as-errors`) now `contains(where:)`.
+- Live re-check (check 11 in docs/batches/batch-a.md) still owed.

@@ -16,7 +16,6 @@ import HCReach
 
 let fixtureBundleID = "dev.hcfixture.ElectronLike"
 let agent = "agt_probe_check"
-let sampleTimes: [Double] = [0, 2.5, 6.0]
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard arguments.allSatisfy({ $0 == "--write" }) else {
@@ -77,18 +76,27 @@ let json =
     + "\"ts_ns\":1,\"type\":\"observe\",\"v\":1}"
 guard case .observe(let body) = try HCMessage.decode(line: Data(json.utf8)).body else { exit(5) }
 
+func seconds(_ duration: Duration) -> Double {
+    Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+}
+
 print("mode \(write ? "write" : "dry-run")")
-for time in sampleTimes {
-    let wait = time - Double(now().components.seconds) - Double(now().components.attoseconds) / 1e18
-    if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-    let result = service.queue.sync { service.observe(body, agent: agent) }
-    guard case .observed(let observation) = result else {
-        print("t=\(time) not observed")
+// The probe's 2.5 s / 6.0 s count from the set inside the first observe, so the later observes are timed
+// from the end of that one (batch A: timing them from the tool's start sampled too early on a busy machine).
+let samples = ProbeCheckSampler.run(
+    now: now, sleep: { Thread.sleep(forTimeInterval: seconds($0)) },
+    observe: { service.queue.sync { service.observe(body, agent: agent) } })
+for sample in samples {
+    let time = seconds(sample.offset)
+    let since = String(format: "%.3f", seconds(sample.sinceFirst))
+    guard case .observed(let observation) = sample.result else {
+        print("t=\(time) since_first \(since) not observed")
         continue
     }
     print(
-        "t=\(time) reach \(observation.reach.rawValue) rows \(observation.elements.count) "
-            + "capability \(observation.capability.rawValue) walk_us \(observation.walkUs)")
+        "t=\(time) since_first \(since) reach \(observation.reach.rawValue) rows \(observation.elements.count) "
+            + "capability \(observation.capability.rawValue) walk_us \(observation.walkUs) "
+            + "truncated \(observation.truncated)")
 }
 print("held \(lease.heldKeys.count) kept \(lease.keptKeys.count)")
 lease.releaseAll(.manual)

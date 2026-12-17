@@ -79,7 +79,7 @@ enum FlagScan {
         }
         // Evaluator: adjacent literals joined by `+` (across line breaks) are concatenated and checked whole.
         for file in files
-        where file.path != realPath && joinedLiterals(file.text).contains { $0.contains(attribute) } {
+        where file.path != realPath && joinedLiterals(file.text).contains(where: { $0.contains(attribute) }) {
             found.append("assembled attribute name in \(file.path)")
         }
         let detect = files.filter { $0.path == "HCClient/ElectronDetect.swift" }
