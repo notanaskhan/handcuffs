@@ -174,3 +174,48 @@ def test_writes_go_through_the_surveyed_descriptor(env: Env, monkeypatch: pytest
     assert list(env.root.iterdir()) == []  # the decoy got nothing
     doc = moved / env.root.relative_to(env.home) / DOC
     assert doc.read_text(encoding="utf-8") == DOC_TEXT
+
+
+def test_crash_between_tree_mkdir_and_marker_recovers(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Evaluator LOW: an unmarked tree left by a crash inside make_tree must not block the next reset."""
+    from hc.cli.demo.layout import MARKER
+
+    assert env.reset() == OK
+    first = checksums(env.root)
+    real = fsops.write_atomic
+
+    def failing(folder: int, name: str, data: bytes) -> None:
+        if name == MARKER:
+            raise OSError("crash after mkdir")
+        real(folder, name, data)
+
+    monkeypatch.setattr(fsops, "write_atomic", failing)
+    assert env.reset() == UNSAFE
+    assert (env.root / "chrome-profile").is_dir() and not (env.root / "chrome-profile" / MARKER).exists()
+    monkeypatch.setattr(fsops, "write_atomic", real)
+    assert env.reset() == OK
+    assert checksums(env.root) == first
+
+
+def test_marker_temp_leftover_in_tree_recovers(env: Env) -> None:
+    from hc.cli.demo.layout import MARKER
+
+    assert env.reset() == OK
+    first = checksums(env.root)
+    tree = env.root / "skills"
+    (tree / MARKER).unlink()
+    (tree / "..0123456789abcdef.tmp").write_bytes(b"partial")
+    assert env.reset() == OK
+    assert checksums(env.root) == first
+
+
+def test_unmarked_tree_with_other_content_still_refused(env: Env) -> None:
+    from hc.cli.demo.layout import MARKER
+
+    assert env.reset() == OK
+    tree = env.root / "skills"
+    (tree / MARKER).unlink()
+    (tree / "..0123456789abcdef.tmp").write_bytes(b"partial")
+    (tree / "notes.txt").write_text("mine", encoding="utf-8")
+    assert env.reset() == UNSAFE
+    assert (tree / "notes.txt").exists()
