@@ -20,11 +20,13 @@ lives here, once:
   small events back), fed to `SSEParser` in READ_SLICE slices, at most MAX_EVENTS_PER_FEED events per feed
   (every event counts, including ones the reader ignores), and a total per-turn deadline checked after
   every network read, so keep-alives or ignored events can't hold a turn open;
-- the end: when the reader says `done`, nothing more is parsed. What is left of the body (normally just the
-  chunked terminator) is stepped through, expecting no further body byte, within DRAIN_S and never
-  parsed, so the keep-alive connection goes back to the pool (F090). When bytes follow the end marker in
-  the same read (F085 rule 8), or a byte, an error or DRAIN_S comes first, nothing more is read and the
-  connection is closed instead. At EOF a stream cut inside an event (the
+- the end: when the reader says `done`, nothing more is parsed. F085 rule 8 now means "nothing after the
+  end marker is *parsed*" (F090, ADR 0010): to return the keep-alive connection to the pool, the rest of
+  the body (normally only the chunked terminator) is stepped through, reading at most one more network
+  piece within DRAIN_S; a piece that holds any byte is discarded and the connection closed. When bytes
+  follow the end marker in the same read, nothing more is read at all. Cost: a server that keeps the body
+  open after the end marker delays the turn's end by up to DRAIN_S (0.25 s). At EOF a stream cut inside
+  an event (the
   parser's `ended_mid_event`) is "stream ended early", otherwise the reader's `end()` decides (an error
   for OpenAI and Anthropic, a truncated marker after `finishReason` for Gemini, F086). This is strict and
   fail-safe: even a final comment line (`: keep-alive`) without a line end counts as ending mid-event.

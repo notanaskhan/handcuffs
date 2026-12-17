@@ -29,9 +29,12 @@ Contract: docs/sprints/F090.md rev 2 and rev 2.1.
   connection closed")`.
 - **Keep-alive after a stream.** When the reader sees the clean end (`[DONE]`, `message_stop`), the core
   steps the body to the HTTP message end (normally only the chunked terminator) so the connection returns to
-  the pool. Nothing read there is parsed; the first body byte, any error or 0.25 s stops it and the connection
-  is closed instead. If bytes follow the end marker in the same read, nothing more is read at all (F085 rule
-  8, "nothing after message_stop is read", still holds and its test is unchanged).
+  the pool. **F085 rule 8 is restated as "nothing after the end marker is *parsed*"**: this drain may read at
+  most one more network piece, within DRAIN_S (0.25 s); a piece holding any byte is discarded and the
+  connection closed, as is any error or the deadline. If bytes follow the end marker in the same read,
+  nothing more is read at all (so F085's trailing-garbage test is unchanged). Speed cost: a server that keeps
+  the body open after the end marker adds up to 0.25 s to the end of the turn (the chunks themselves are
+  already delivered; only the stream's close waits).
 - **Warm-up.** `pool.warm(job)` takes a model job (`planner` or `decisions`), never a provider, and starts one
   shared in-flight task per client: a `HEAD` to the base URL's root, with no key or auth header (only the
   client's defaults: user agent, accept, `Accept-Encoding: identity`), no redirects and no body, under a
@@ -56,6 +59,15 @@ Contract: docs/sprints/F090.md rev 2 and rev 2.1.
 **Consequences.** One TLS handshake per provider host per 30 s idle window instead of one per turn. A server
 that closes keep-alive connections just costs the old handshake. The warm HEAD is visible to the provider
 (an unauthenticated request to the API root, typically a 404); it carries no key, prompt or screen data.
+- **Warm before reach/Private-mode checks (security review LOW, accepted).** The warm starts on input start,
+  before the observe's reach and Private-mode checks, so a cloud provider learns the user's IP address and
+  when they start speaking or typing, even for a turn that is later refused. It never carries the task,
+  screen data or a key. This is accepted under spec B-16 ("the model connection is warmed while the user is
+  still speaking"). The Session has no Private-mode flag yet, so the warm can't skip it today: **F042
+  (Private mode) must make `Session.on_input_started()` skip the warm while Private mode is active** (with a
+  test), and this ADR is the record until the planner adds it to F042's notes.
+- **Drain cost.** See "Keep-alive after a stream": up to 0.25 s when a server keeps the body open after the
+  end marker.
 
 **References (checked 2026-12-17, httpx 0.29.0 pinned, https://github.com/encode/httpx/releases/tag/0.29.0).**
 - Limits: https://www.python-httpx.org/advanced/resource-limits/

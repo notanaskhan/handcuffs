@@ -93,8 +93,10 @@ class SSEParser:
 
     @property
     def trailing(self) -> bool:
-        """True when bytes other than line ends were fed after the end marker (F090: such a stream is not
-        stepped any further, and its connection is closed rather than reused). They are never parsed."""
+        """True when bytes other than line ends were fed after the end marker. They are never parsed: F085
+        rule 8 means nothing after the end marker is parsed (F090, ADR 0010). The stream core then reads
+        nothing more and closes the connection; on a clean end it may read at most one more network piece
+        (within DRAIN_S, up to 0.25 s), which is discarded and, if it holds a byte, closes the connection."""
         return self._trailing
 
     def feed(self, chunk: bytes) -> list[SSEEvent]:
