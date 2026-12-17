@@ -98,3 +98,9 @@ def reference_verify(key_hex: str, message: dict[str, Any]) -> bool:
 def wire_message(ticket: Any) -> dict[str, Any]:
     """The decoded wire object a GateTicket stands for (envelope fields the MAC doesn't cover left out)."""
     return {"type": ticket.kind, "agent": ticket.agent, "body": {**ticket.body(), "ticket": ticket.ticket}}
+
+
+def decided(d: GateDecision) -> Action:
+    """The default `act()` Action under `d`'s action id: what a confirm card for `d` shows (F138).
+    Only for decisions made from a default `act()` (tap e1, no args), so the digest matches the gate's."""
+    return Action(id=d.action_id, agent=d.agent, app=d.app, verb=Verb.TAP, target="e1", turn=TURN, line_no=1)

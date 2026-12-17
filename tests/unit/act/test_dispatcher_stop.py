@@ -108,7 +108,7 @@ async def confirmed_grant() -> tuple[ConfirmedDecision, Action, GateContext]:
     ctx = live_ctx(claims)
     a = act()
     decision = await Gate([Fixed(Outcome.CONFIRM_MUST)]).decide(a, ctx)
-    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", text="hi",
+    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", action=a,
                              action_id=decision.action_id, decision_id=decision.decision_id,
                              rule_ids=decision.rule_ids,
                              turn_id=TURN)  # fmt: skip

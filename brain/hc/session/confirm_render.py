@@ -13,8 +13,10 @@ Every line is hard-wrapped at the terminal width (default 80), counting every no
 2 columns. Text lines and every continuation line start with `│ `, so no untrusted string can start a
 visual line that looks like a footer or the prompt.
 Text is shown in full or not at all: above TEXT_LIMIT bytes of UTF-8 the confirmation is cancelled.
-`why:` lines are trusted: built from the gate's rule ids (pattern-checked) through a fixed table, one line per
-id, at most WHY_CAP, never from screen text.
+The `action:` line and the `why:` lines are trusted and come first, before any untrusted string (F138): the
+action line is the request's ActionLine (built from the decided Action, confirm_fields), and the why lines
+come from the gate's rule ids (pattern-checked) through a fixed table, one line per id, at most WHY_CAP, never
+from screen text.
 Heads-up cards (F044) have their own header and prompt, which state the countdown and that Enter is needed
 (the terminal stays in canonical mode: no Enter, no answer). The countdown is stated, not redrawn.
 Persona wording comes later (F112) and never changes what is shown here.
@@ -25,6 +27,8 @@ import unicodedata
 from typing import Final
 
 from hc.safety.tiers import Proceed
+from hc.session.confirm_fields import WHY as WHY  # re-exported: the table lives in confirm_fields (F138)
+from hc.session.confirm_fields import Why, why_for
 from hc.session.confirm_types import COUNTDOWN_S, TIMEOUT_S, CancelReason, ConfirmRequest
 
 TEXT_LIMIT: Final = 64 * 1024  # bytes of UTF-8, per untrusted string
@@ -54,30 +58,7 @@ HEADS_UP_NOTICES: Final[dict[object, str]] = {
     CancelReason.OTHER: "Heads-up cancelled.",
 }
 WHY_CAP: Final = 4
-WHY: Final = {
-    "always_confirm.send": "sends",
-    "always_confirm.delete": "deletes",
-    "always_confirm.quit": "quits an app",
-    "always_confirm.spend": "spends money",
-    "always_confirm.credential": "enters a credential",
-    "always_confirm.newline": "typed text has a line break",
-    "always_confirm.uncertain": "not sure what this does",
-    "always_confirm.non_english_ui": "button language not checked",
-    "always_confirm.non_english_field": "field language not checked",
-    "always_confirm.grant": "grants access or runs something",
-    "name_floor.send": "target is named Send",
-    "name_floor.delete": "target is named Delete",
-    "name_floor.pay": "target is named Pay",
-    "name_floor.submit": "target is named Submit",
-    "name_floor.unknown": "target name unclear",
-    "name_floor.oversized": "target name too long to check",
-    "risk.reversible_change": "easy to undo",
-    "risk.select_all_erase": "erases a selection",
-    "risk.high_risk_app": "high-risk app",
-    "risk.unsure": "not sure what this does",
-    "risk.error": "risk check failed",
-    "risk.model_ask": "the decision model asks",
-}
+ACTION: Final = "action: "
 NOTICES: Final = {
     CancelReason.TIMEOUT: "Confirmation timed out: cancelled.",
     CancelReason.STOPPED: "Confirmation cancelled: stopped.",
@@ -179,7 +160,11 @@ def _count(n: int, word: str) -> str:
 
 def why_lines(rule_ids: tuple[str, ...]) -> list[str]:
     """One trusted line per rule id (fixed wording, the id itself as fallback), at most WHY_CAP."""
-    pieces = [f"{WHY[r]} ({r})" if r in WHY else r for r in dict.fromkeys(rule_ids)]
+    return _why_lines(why_for(rule_ids))
+
+
+def _why_lines(why: tuple[Why, ...]) -> list[str]:
+    pieces = [f"{w.text} ({w.rule_id})" if w.text is not None else w.rule_id for w in why]
     if len(pieces) > WHY_CAP:
         pieces = [*pieces[: WHY_CAP - 1], f"(+{len(pieces) - WHY_CAP + 1} more)"]
     return [f"why:    {p}" for p in pieces]
@@ -213,11 +198,12 @@ def _card(request: ConfirmRequest, width: int, header: str, prompt: str) -> str 
     footer = [*list("── "), *agent, *dot, *app, *dot, *target, *dot]
     footer += list(f"{_count(len(text_lines), 'line')} · {_count(len(request.text), 'char')}")
     out = [header]
+    out += _fit(list(request.action_line.render()), ACTION, width)  # trusted lines first (F138)
+    for why in _why_lines(request.why):
+        out += _fit(list(why[8:]), why[:8], width)
     out += _fit([*agent, *list(f" ({request.agent.id})")], "agent:  ", width)
     out += _fit([*app, *list(f" ({request.app.bundle_id})")], "app:    ", width)
     out += _fit(target, "target: ", width)
-    for why in why_lines(request.rule_ids):
-        out += _fit(list(why[8:]), why[:8], width)
     out.append("text:")
     for line in text_lines:
         out += _fit(line, BAR, width)

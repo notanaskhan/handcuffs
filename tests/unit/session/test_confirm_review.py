@@ -12,12 +12,12 @@ from hc.core.refs import AppRef
 from hc.safety.gate import GateDecision, Outcome
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys, approve, confirmed
 from hc.session.confirm import Approved, ConfirmQueue, ConfirmRequest
-from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, live_ctx
+from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, decided, live_ctx
 from unit.session.support import ScriptedPrompter
 
 
 def request_for(d: GateDecision, **kw: object) -> ConfirmRequest:
-    fields = dict(agent=AGENT, app=NOTES, target_label="Send", text="hi", action_id=d.action_id,
+    fields = dict(agent=AGENT, app=NOTES, target_label="Send", action=decided(d), action_id=d.action_id,
                   decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN)  # fmt: skip
     fields.update(kw)
     return ConfirmRequest(**fields)  # type: ignore[arg-type]

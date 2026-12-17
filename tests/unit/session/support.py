@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 
+from hc.core.action import Action, Verb
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.risk import REVERSIBLE
@@ -24,11 +25,15 @@ def request(
     rule_ids: tuple[str, ...] = ("confirm.send",),
     tier: Tier = Tier.MUST,
 ) -> ConfirmRequest:
+    who = AgentRef(id=AgentId(agent_id), name=agent)
+    where = AppRef(bundle_id="com.apple.TextEdit", pid=42, name=app)
+    action = Action(id=ActionId(f"act_{n}"), agent=who, app=where, verb=Verb.PUT, target="e7",
+                    args={"text": text, "at": "end"})  # F138: the card's text is the action's  # fmt: skip
     return ConfirmRequest(
-        agent=AgentRef(id=AgentId(agent_id), name=agent),
-        app=AppRef(bundle_id="com.apple.TextEdit", pid=42, name=app),
+        agent=who,
+        app=where,
         target_label=label,
-        text=text,
+        action=action,
         action_id=ActionId(f"act_{n}"),
         decision_id=f"dec_{n}",
         rule_ids=rule_ids,

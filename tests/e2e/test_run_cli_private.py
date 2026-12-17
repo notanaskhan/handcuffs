@@ -16,6 +16,7 @@ from hc.cli import run_cmd
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
 from hc.providers.fake import FakeProvider
+from hc.session import live_text
 from hc.session import run_text as text
 from hc.session.run_once import RunSettings
 
@@ -109,12 +110,14 @@ async def test_without_private_nothing_changes(
 
 
 @pytest.mark.asyncio
-async def test_private_live_is_refused_first(
+async def test_private_live_without_a_terminal_rehearses_privately(
     short_tmp: Path, tmp_path: Path, client_bin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """F036: --live with no terminal (stderr here is a StringIO) never arms; Private still holds."""
     result = await go(short_tmp, tmp_path, client_bin, monkeypatch, private=True, live=True)
-    assert (result.code, result.out, result.err) == (text.EXIT_LIVE, "", text.LIVE_REFUSED + "\n")
-    assert result.spawner.children == []
+    assert (result.code, result.err) == (0, live_text.LIVE_NEEDS_TTY + "\n"), result.err
+    assert result.out.splitlines()[0] == text.header("cli", "Notes", private=True)
+    assert [m["type"] for m in result.spawner.child.requests] == ["observe"]  # no arm, zero acts
 
 
 @pytest.mark.asyncio

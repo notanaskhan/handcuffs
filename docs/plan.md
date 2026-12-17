@@ -169,7 +169,7 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
-decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request}`.
+decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
@@ -180,7 +180,8 @@ Each name in backticks:
   route);
 - connections and checks (F089, F090): `warm`, `probe_ttft`, `probe`;
 - cost (F116, F151): `cost` (one per planner call), `decision_cost` (one per decisions-model call);
-- speech (F095): `stt_request`.
+- speech (F095): `stt_request`;
+- Live arming (F036): `arm`, outcome armed / refused / timeout / stopped.
 
 No screen text, no prompts, no answers, no keys: ids, names from closed sets, and numbers only.
 File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.
@@ -222,8 +223,10 @@ Session end (F033): every other way a client session ends goes through `HCClient
 
 Stop tap health (F035, ADR 0020): `HCClient.StopTapMonitor` builds the one `StopController` on the real tap before the bridge connects (3 creation tries, 100 ms apart, then `absent`; `HC_STOP_TAP=off` makes it `absent`, tests only). Health is polled by every heartbeat and by the 1 s timer: never created → `absent`; disabled → one re-enable per poll, at most 3 failed polls, then `unhealthy` for good; Secure Event Input on → `unhealthy`; else `ok`. No wire change: `stop_tap` in `hello.capabilities` while ok, and the heartbeat's `tap`. The brain mirrors it in `hc.session.TapWatch` (hello via the Link, heartbeats via the Router); `refusal()` is what F036 checks before arming. While Live, a non-ok tap ends it on both sides: the client `SessionGuard.stop(.tapLost)` → `stop{permission_lost}`, the brain `StopSwitch.stop("permission_lost")`. Rehearsal ignores tap health. The double-Esc goes through the guard too: `StopRelease.handler` releases at once on the stop queue, then `SessionGuard.latched(.doubleEsc)` logs, sends `stop{gesture}` through the acknowledger and releases the AX flags.
 
+Live arming (F036, ADR 0030): `hc run --live` asks for the typed phrase (`go live`, a terminal on stdin and stderr, type-ahead flushed) after every start refusal and before spawning; anything else rehearses. After the hello, `hc.session.live_arm.arm_live` (the one `ArmExchange.request` caller) checks the stop switch and `TapWatch.refusal()`, sends `arm`, re-checks the switch, arms the run's `LiveState` and runs `TapWatch.check()`. `Session.begin_turn` is the one place `Mode.LIVE` is produced (labels stay `CLI_RUN_PROFILE`); the dispatcher's `armed` is the LiveState. The run's stop hook (`StopSwitch.add_stop_hook`, on the loop thread) ends a pending arm wait and sends `disarm{stop}`; a normal end sends `disarm{quit}`, a failure `disarm{error}`; the Link drains them before closing. The client's `LiveArming` (lock-free, `idle → armed → ended`, one Live period per process) is ended by every `SessionGuard` stop; `LiveHandler` answers `arm` (latch, state, Accessibility trust, `armRefusal()`, then re-poll and latch re-read), `disarm` (release without the latch) and `act` (`refused/stopped`, `refused/not_armed`, else `failed/unsupported` until F049). A release that leaves keys held is retried once 50 ms later.
+
 ### 5.4 Confirmation (Q6)
-`confirm_must` (always-confirm list: send, delete, quit, spend, credential, newline, grant (F137); name floor): waits for explicit Yes; timeout (30 s) = cancel. `confirm_heads_up` (risk check says medium): shows a 3 s countdown with Cancel / Now; expiry proceeds. Both show agent name, app, target, exact text; persona wording comes from `agents.persona`, outcome logic does not. Queue is FIFO across agents. Before Phase 4 the CLI renders confirmations in the terminal.
+`confirm_must` (always-confirm list: send, delete, quit, spend, credential, newline, grant (F137); name floor): waits for explicit Yes; timeout (30 s) = cancel. `confirm_heads_up` (risk check says medium): shows a 3 s countdown with Cancel / Now; expiry proceeds. Both show, first, a trusted `action:` line and `why:` lines, then agent name, app, target and exact text (F138, ADR 0027): `ConfirmRequest` carries the decided `Action` and derives the typed `action_line` (`ActionLine`: verb, ref, closed-vocabulary args, name of the free-text arg), `why` (`Why`: rule id, table text) and `text`; `ConfirmQueue.confirm()` checks the action's digest against the gate's ledger record (`safety.tickets.shows_decided_action`) and cancels unrecorded decisions without a prompt. F153 maps these fields 1:1 to the pop-up. Persona wording comes from `agents.persona`, outcome logic does not. Queue is FIFO across agents. Before Phase 4 the CLI renders confirmations in the terminal.
 
 ### 5.5 Instant command
 Transcript/typed text → `instant` matcher (exact patterns: scroll, open app, undo, stop, switch target, "again") → `Action` → **same gate** → dispatcher. No model call. If the match is ambiguous it falls through to the planner.

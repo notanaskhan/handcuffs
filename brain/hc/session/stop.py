@@ -5,7 +5,8 @@ a wire `stop` from the client (gesture, button, permission_lost; hc.session.rout
 in the CLI (signal) and a lost client (peer_lost; hc.cli.link). The menu-bar Stop (Phase 4) will too.
 
 `stop()` is synchronous: it never awaits, so nothing interleaves with it. In order:
-1. the flag is set, first, so any code that runs afterwards sees it;
+1. the flag is set, first, so any code that runs afterwards sees it; then the stop hooks run (F036: the run's
+   disarm and `ArmExchange.on_stop`, on the event-loop thread);
 2. every registered Session halts: latched stopped (no reset: only a new session clears it), claims
    released, the shown resolver cleared, hold waiters woken (they are then refused), tickets revoked;
 3. every registered ConfirmQueue cancels its active and queued prompts (CancelReason.STOPPED);
@@ -67,6 +68,7 @@ class StopSwitch:
         self._queues: list[tuple[ConfirmQueue, Callable[[str], None]]] = []
         self._tasks: dict[asyncio.Future[Any], AgentId] = {}
         self._unwinding: asyncio.Task[None] | None = None
+        self._hooks: list[tuple[Callable[[], None], asyncio.AbstractEventLoop]] = []
 
     @property
     def stopped(self) -> bool:
@@ -104,6 +106,15 @@ class StopSwitch:
         self._tasks[task] = agent
         task.add_done_callback(lambda done: self._tasks.pop(done, None))
 
+    def add_stop_hook(self, hook: Callable[[], None]) -> None:
+        """F036: a synchronous hook run right after the flag is set, before sessions halt (the run's disarm).
+        It always runs on the event-loop thread it was added from: a stop raised on another thread schedules
+        it there. Added after the stop, it runs at once. A raising hook is logged by type name only."""
+        loop = asyncio.get_running_loop()
+        self._hooks.append((hook, loop))
+        if self._stopped:
+            _run_hook(hook, loop)
+
     # --- the stop ------------------------------------------------------------------------------------------
 
     def stop(self, source: str) -> StopReport:
@@ -112,6 +123,8 @@ class StopSwitch:
             return StopReport(0, first=False)
         self._stopped = True
         self._source = source if source in SOURCES else "signal"
+        for hook, loop in list(self._hooks):
+            _run_hook(hook, loop)
         for session in list(self._sessions):
             _halt(session)
         cancelled_requests: list[tuple[list[ConfirmRequest], Callable[[str], None]]] = []
@@ -163,6 +176,27 @@ async def _await_unwind(tasks: list[asyncio.Future[Any]], timeout_s: float) -> N
             task.exception()
     if pending:
         log.warning("stop: %d task(s) still unwinding after %.1f s", len(pending), timeout_s)
+
+
+def _run_hook(hook: Callable[[], None], loop: asyncio.AbstractEventLoop) -> None:
+    try:
+        on_loop = asyncio.get_running_loop() is loop
+    except RuntimeError:
+        on_loop = False
+    if on_loop:
+        _call_hook(hook)
+        return
+    try:
+        loop.call_soon_threadsafe(_call_hook, hook)
+    except RuntimeError as err:  # the loop is closed: nothing left to disarm through
+        log.warning("stop: a stop hook could not be scheduled: %s", type(err).__name__)
+
+
+def _call_hook(hook: Callable[[], None]) -> None:
+    try:
+        hook()
+    except Exception as err:  # a hook never blocks the stop
+        log.warning("stop: a stop hook raised %s", type(err).__name__)
 
 
 def _halt(session: Halting) -> None:

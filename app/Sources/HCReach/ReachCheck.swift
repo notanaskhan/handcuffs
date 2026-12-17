@@ -36,8 +36,9 @@ extension Reach {
     /// wins: minimized > fullscreen > off_stage > off_space. `nil` signals are never evidence, and any
     /// failure to read (AX count, window list) is `off_space`: never `ok` without evidence.
     ///
-    /// - Throws: `ReachError.accessibilityNotTrusted` when AX reports the API disabled; never mapped to a
-    ///   code (F029 shows the "grant Accessibility" message).
+    /// - Throws: `ReachError.accessibilityNotTrusted` when the counter reports `.apiDisabled` (AX said so, or
+    ///   the process trust check failed: `AXCountRead`); never mapped to a code (F029 shows the "grant
+    ///   Accessibility" message). Any other count failure is `off_space`.
     public static func check(
         pid: Int32?, bundleID: String, workspace: some WorkspaceBackend, ax: some AXWindowCounter
     ) throws(ReachError) -> ReachResult {

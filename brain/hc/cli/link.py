@@ -14,6 +14,9 @@ unwind before the server closes.
 
 Stop tap (F035): the run's TapWatch, if given, gets the hello's capabilities on `authenticated` (before any
 message is dispatched, so the hello always precedes the heartbeats the Router feeds it).
+
+Live (F036): the run's ArmExchange, if given, is drained in cleanup after the stopped tasks unwind and before
+the server closes, so an owed `disarm` reaches the client before its EOF (each is bounded, 0.1 s).
 """
 
 import asyncio
@@ -43,6 +46,7 @@ from hc.server.server import SessionEvent, SessionHandle
 from hc.server.token import new_session_token
 from hc.session import observe_once
 from hc.session import observe_text as text
+from hc.session.arming import ArmExchange
 from hc.session.observe_once import Outcome
 from hc.session.stop import StopSwitch
 from hc.session.tap_watch import TapWatch
@@ -73,12 +77,13 @@ class LinkConfig:
 class Link:
     def __init__(
         self, cfg: LinkConfig, app_bundle_id: str, handler: Callable[[Any], Awaitable[None]],
-        switch: StopSwitch, *, tap: TapWatch | None = None,
+        switch: StopSwitch, *, tap: TapWatch | None = None, arming: ArmExchange | None = None,
     ) -> None:  # fmt: skip
         """No I/O here: the server is built, not started, so the caller can still refuse to run."""
         self.cfg, self.app = cfg, app_bundle_id
         self.switch = switch  # the run's one switch (required: the Router and the session share it)
         self.tap = tap  # F035: the run's one TapWatch (shared with the Router)
+        self.arming = arming  # F036: its owed disarms are drained before the session closes
         self._body_running = False
         self.token = new_session_token()
         self.lost = asyncio.Event()
@@ -214,6 +219,8 @@ class Link:
 
     async def _cleanup(self) -> None:
         await self.switch.drained()  # bounded: the stopped tasks unwind before the server closes
+        if self.arming is not None:
+            await self.arming.drain()  # F036: the owed disarm goes out before the client's EOF (bounded)
         # Batch A: close the session first. A connected client sees EOF, releases what it holds and exits 0
         # (F033), so it never sends a `stop{signal}` into a run that already ended; SIGTERM is the fallback
         # after CLOSE_GRACE_S. A client that never said hello gets SIGTERM at once, as before.

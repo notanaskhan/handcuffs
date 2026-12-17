@@ -64,6 +64,15 @@ PLANTED = [
                      "    object.__setattr__(o, 'armed', True)\n", "literal False"),
     ("session/g.py", "from hc.session.arming import ArmOutcome\ndef f(a):\n    return ArmOutcome(*a)\n",
      "literal False"),
+    # F036 (F136 security review d): a module that only imports the arming module still gets the copier check.
+    ("session/h.py", "import copy\nfrom hc.session import arming\ndef f(o):\n    return copy.copy(o)\n",
+     "literal False"),
+    ("session/i.py", "from hc.session import arming\ndef f(o):\n    setattr(o, 'armed', True)\n",
+     "literal False"),
+    ("session/j.py", "import hc.session.arming\nimport dataclasses\ndef f(o):\n"
+                     "    return dataclasses.replace(o, armed=True)\n", "literal False"),
+    ("session/k.py", "from hc.session.arming import ArmExchange\ndef f(o):\n"
+                     "    object.__setattr__(o, 'armed', True)\n", "literal False"),
 ]  # fmt: skip
 
 

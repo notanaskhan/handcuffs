@@ -22,6 +22,7 @@ from unit.safety.ticket_support import (
     act,
     claims_for,
     decide,
+    decided,
     live_ctx,
     reference_verify,
 )
@@ -29,7 +30,8 @@ from unit.session.support import ScriptedPrompter
 
 
 def request_for(d: GateDecision) -> ConfirmRequest:
-    return ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", text="hi", action_id=d.action_id,
+    return ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", action=decided(d),
+                          action_id=d.action_id,
                           decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN)  # fmt: skip
 
 
