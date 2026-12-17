@@ -73,9 +73,14 @@ final class FakeChannel: ChannelEnd, @unchecked Sendable {
         self.onInvalid = onInvalid
     }
 
-    func send(_ message: AppChannelCodec.AppMessage) {
+    var refuse = false  // F180: the outbox is full
+
+    @discardableResult
+    func send(_ message: AppChannelCodec.AppMessage) -> Bool {
+        if refuse { return false }
         sent.append(message)
         log.add("channel \(message)")
+        return true
     }
 
     func shutdownWrite() {

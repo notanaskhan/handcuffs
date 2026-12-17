@@ -1,0 +1,25 @@
+/// F180 (contract Rev 2 R5): the task bar's side of `SessionHost`, kept out of SessionHost.swift (≤ 400 lines).
+///
+/// - `submit` sends one `task` on the current tree's channel, only while the host is `ready` and the tree is not
+///   stopping; it reports whether the line was queued (a full outbox refuses it, and the bar says so).
+/// - The host forwards every `progress`/`result` and each tree's end to `onTask` (`TaskEvent`), on its queue.
+///   A tree that ends with a task pending is how the bar learns "stopped" or "ended before the task finished".
+public enum TaskEvent: Sendable, Equatable {
+    case brain(AppChannelCodec.BrainMessage)
+    case treeEnded(AppChannelCodec.EndReason?, stopIssued: Bool)
+}
+
+/// What the task bar needs from the host (SessionHost in the app; a fake in tests).
+public protocol TaskSubmitting: AnyObject {
+    func submit(_ message: AppChannelCodec.AppMessage) -> Bool
+}
+
+extension SessionHost: TaskSubmitting {
+    public func submit(_ message: AppChannelCodec.AppMessage) -> Bool {
+        guard case .task = message, snapshot.phase == .ready else { return false }
+        guard let tree, !tree.gone, !tree.stopIssued, !tree.quitIssued, tree.ended == nil else {
+            return false
+        }
+        return tree.channel.send(message)
+    }
+}

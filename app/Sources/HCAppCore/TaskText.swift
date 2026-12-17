@@ -1,0 +1,51 @@
+/// F180: every user-facing string of the task bar, in our own wording (ADR 0036). Untrusted strings (an app's
+/// name, an element's label, an agent's name, the user's own earlier task text) only appear through
+/// `AppText.sanitise`, inside these fixed templates. There is no free-text summary from the brain: the result
+/// line is built here from the outcome, the reason and the counts.
+extension AppText {
+    public static let typeATask = "Type a task…"
+    public static let shortcutMenu = "Task bar shortcut"
+    public static let shortcutNone = "None"
+    public static let shortcutUnavailable = "That shortcut is taken by another app"
+    public static let submit = "Do it"
+    public static let noTarget = "Pick an app for the task"
+    public static let targetGone = "That app isn't running any more"
+    public static let tooLong = "That task is too long (2,000 characters at most)"
+    public static let busyRetry = "Busy, try again"
+    public static let sending = "Sending…"
+    public static let busy = "Busy with a task"
+    public static let waitingForLast = "Waiting for the last task — use Stop if it's stuck"
+    public static let brainNotRunning = "The brain isn't running"
+    public static let quitting = "Quitting…"
+    public static let hidden = "(hidden)"
+
+    public static func placeholder(agent: String?) -> String { "What should \(header(agent: agent)) do?" }
+
+    public static func target(_ app: String) -> String { "In \(sanitise(app))" }
+
+    // --- results (fixed templates; the word "Done" is never used in Rehearsal) ------------------------------
+
+    public static let stopped = "Stopped."
+    public static let endedEarly = "The session ended before the task finished."
+    public static let cancelledConfirm = "Cancelled: confirmations aren't available in the app yet."
+    public static let cancelledAnswer = "Cancelled: the agent needed an answer, and the app can't ask yet."
+    public static let busyResult = "Busy with another task."
+
+    public static func planned(_ steps: Int) -> String {
+        "Planned \(steps) \(steps == 1 ? "step" : "steps"). Nothing was sent (Rehearsal)."
+    }
+
+    public static func partlyPlanned(_ steps: Int, denied: Int) -> String {
+        "Planned \(steps) \(steps == 1 ? "step" : "steps"), \(denied) not allowed. Nothing was sent."
+    }
+
+    public static func couldNotDo(_ why: String) -> String { "Could not do it: \(why)" }
+
+    // --- shortcut refusals --------------------------------------------------------------------------------
+
+    public static let escIsStop = "Esc is the stop gesture"
+    public static let isPushToTalk = "That key is push-to-talk"
+    public static let needsCommandOrControl = "Add ⌘ or ⌃"
+    public static let belongsToMacOS = "That shortcut belongs to macOS"
+    public static let shortcutReset = "The saved shortcut wasn't usable, so the default is back"
+}

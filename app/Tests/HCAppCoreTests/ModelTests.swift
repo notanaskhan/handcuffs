@@ -28,7 +28,12 @@ import Testing
 
     @Test func nothingInTheAppReadsOrWritesTheMode() throws {  // G-A4, M8: relaunch is always Rehearsal
         for file in try AppSources.files(in: ["HCAppCore", "HCAppUI", "HCMenuBar"]) {
-            for banned in ["UserDefaults", "NSUserDefaults", "CFPreferences", "@AppStorage", "write(to:"] {
+            // F180: AppSettings (in NSTaskWorkspace.swift) stores the task bar shortcut and refuses every other
+            // key (pinned by TaskBarGuardrailTests.gT3NoPersistence); the mode is never one of them.
+            let settings = file.path == "HCMenuBar/NSTaskWorkspace.swift"
+            if settings { #expect(!file.code.lowercased().contains("mode"), "\(file.path)") }
+            for banned in ["UserDefaults", "NSUserDefaults", "CFPreferences", "@AppStorage", "write(to:"]
+            where !(settings && banned == "UserDefaults") {
                 #expect(!file.code.contains(banned), "\(file.path): \(banned)")
             }
         }
