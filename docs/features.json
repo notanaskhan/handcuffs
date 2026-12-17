@@ -546,7 +546,7 @@
    "description": "Agent profile editor: name, avatar, colour, voice, personality, specialty prompt, allowed apps, permission label toggles, model per job",
    "depends_on": ["F108"],
    "test_steps": ["Toggling a label updates the profile and the next gate decision (FakeBridge e2e)", "Name uniqueness and distinctness check (edit distance) warns on confusable names", "Allowed apps picker stores bundle ids"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "Parked 2026-12-18 per docs/launch.md (F109/F110 out of v1.0; F152 owns launch identity). Contract written on branch f109 (950d64c) proposing a split F109a/F109b for post-launch; keep intact."},
   {"id": "F110", "phase": 4, "priority": 1, "category": "agents",
    "description": "Persona wording layer: personality shapes speech, chat and confirmation wording only; invariance test proves prompts and gate decisions identical across personalities",
    "depends_on": ["F108", "F015", "F043"],
