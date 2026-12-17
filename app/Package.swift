@@ -68,5 +68,7 @@ let package = Package(
         .executableTarget(name: "ElectronLikeFixture"),
         // F035 manual check only: the real listen-only stop tap through StopTapMonitor; holds and posts nothing.
         .executableTarget(name: "hc-stop-check", dependencies: ["HCClient", "HCStop"]),
+        // F052 bring-forward (ADR 0024): the batch A activation probe and manual check; never run by `make test`.
+        .executableTarget(name: "hc-bring-check", dependencies: ["HCReach", "HCProtocol"]),
     ]
 )

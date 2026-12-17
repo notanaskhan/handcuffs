@@ -6,6 +6,9 @@ import Testing
 extension HCReachTests {
     /// Spelled in pieces so this file does not match its own scan.
     private static let realNames = ["Real" + "Workspace", "Real" + "AXCounter"]
+    /// F052: the activation backends. Not read-only by design (ADR 0024), so they are pinned by
+    /// `BringForwardScan` instead of `realBackendsAreReadOnly`.
+    private static let activationNames = ["Real" + "Activator", "Real" + "Frontmost"]
 
     /// Source with `//` comments removed, so docstrings may describe what the code never does.
     private static func code(_ file: URL) throws -> String {
@@ -24,7 +27,7 @@ extension HCReachTests {
         #expect(files.count >= 5)
         for file in files {
             let text = try ReachPaths.read(file)
-            for name in Self.realNames {
+            for name in Self.realNames + Self.activationNames {
                 #expect(!text.contains(name), "\(file.lastPathComponent) mentions \(name)")
             }
         }
@@ -37,7 +40,7 @@ extension HCReachTests {
             let imports = try ReachPaths.read(file).split(separator: "\n")
                 .filter { $0.hasPrefix("import ") || $0.contains("@_exported") || $0.contains("@testable") }
                 .map(String.init)
-            let isReal = Self.realNames.contains { file.lastPathComponent == "\($0).swift" }
+            let isReal = (Self.realNames + Self.activationNames).contains { file.lastPathComponent == "\($0).swift" }
             let allowed =
                 isReal
                 ? [
