@@ -418,3 +418,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Personality** can never reach the planner. Two guardrails enforce this, along with `repr=False` and an invariance test.
 - **New `core/owned_file`:** checked reads and O_EXCL atomic writes. `routing.toml` now uses it. The evaluator's test found and fixed a bug: a failed temp-file create used to delete the planted file.
 - **`hc run` still uses only the built-in profile.** F109/F123 must show the labels and confirm a file-sourced profile with Sends/Spends on.
+
+## 2026-12-17 — Toolchain 27.3 fallout (branch toolchain-27)
+- CLT for Xcode 27.3 (Swift 6.4.4, macOS 27.3 SDK, no Xcode) turned `make lint`/`make test` red. Fixed with no behaviour change; details and versions in ADR 0002.
+  - SILGen crash on a typed-throws closure in `??` (ObserveService): now if/else.
+  - SwiftUI `@State` macro has no plugin in the CLT: FixtureApp keeps its `@Observable` model in a plain `let`.
+  - Two HCBridge test fd races from F033's process spawns: close-on-exec for the spawned client, and a test-side `spawnGate` lock.
+- The SpeechAnalyzer "Known gap" is closed.
