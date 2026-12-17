@@ -218,3 +218,17 @@ def test_fields_map_one_to_one_to_json(action: Action, line: str) -> None:
             "free_text": al.free_text,
             "why": [{"rule_id": w.rule_id, "text": w.text} for w in why]}  # fmt: skip
     assert canonical_bytes(body)
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        forced(act(Verb.SCROLL, "e3", direction="up", amount=1), amount=True),
+        forced(act(Verb.WAIT, ms=1), ms=False),
+    ],
+    ids=["amount", "ms"],
+)
+def test_bool_is_refused_by_the_int_check_itself(action: Action) -> None:
+    """Not only by the render backstop (str(True) has capitals): the shape check names the field."""
+    with pytest.raises(ValueError, match="whole number"):
+        action_line(action)
