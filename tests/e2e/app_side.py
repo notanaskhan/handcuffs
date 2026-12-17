@@ -85,8 +85,9 @@ class AppSide:
                **extra: Any) -> SessionConfig:  # fmt: skip
         self.started = True  # run_session always starts the reader thread
         settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=1.0)
+        base_env = extra.pop("base_env", {"HOME": "/Users/nobody"})
         return SessionConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client,
-                             spawn=spawner, clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
+                             spawn=spawner, clock=FakeClock(), base_env=base_env,
                              stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=5.0,
                              host=lambda: HOSTS, language=lambda: "en", settings=settings,
                              app_fd=self.brain.fileno(), app_stop_fd=self.stop_read,

@@ -95,6 +95,8 @@ public enum ClientApp {
                 endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
                 secureInput: { RealSecureInput.isOn() })
             monitor.start()
+            // F101 (ADR 0032): in a menu-bar app tree, the app's Stop reaches the gesture's path directly.
+            appStopLine(environment: environment, monitor: monitor, sessionGuard: sessionGuard)
             let trust = RealAXFlagBackend()  // AXIsProcessTrusted(), never prompts (F065's one trust read)
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
@@ -109,6 +111,25 @@ public enum ClientApp {
                 onStarted: { close in sessionGuard.attach(close: close) },
                 tap: { monitor.state() }, capabilities: { monitor.capabilities() })
         })
+    }
+
+    /// F101: watch the app's stop line, if this client is in an app tree (before the bridge connects, so a stop
+    /// written during start-up acts first). An unusable line ends the client: a dead Stop button must not run.
+    static func appStopLine(
+        environment: [String: String], monitor: StopTapMonitor, sessionGuard: SessionGuard
+    ) {
+        switch AppStopLine.take(environment: environment) {
+        case .absent:
+            return
+        case .unusable:
+            fputs(AppStopLine.unusableText, stderr)
+            Darwin.exit(AppStopLine.unusableExit)
+        case .line(let fd):
+            AppStopLine.open(fd).watch(
+                queue: DispatchQueue(label: "handcuffs.stop.app-line", qos: .userInteractive),
+                onStop: { monitor.manualStop() },
+                onGone: { sessionGuard.leave(AppStopLine.appGoneExit, reason: .manual) })
+        }
     }
 
     /// F065 (ADR 0017): the real AX flag backend, the replay of an earlier client's unbalanced writes (right
