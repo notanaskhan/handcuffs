@@ -29,7 +29,7 @@ class Pty:
 
     def prompter(self, foreground: Callable[[int], bool] = lambda fd: True) -> TerminalPrompter:
         return TerminalPrompter(
-            clock=self.clock, opener=self.opener, stdin_fd=self.slave, foreground=foreground
+            clock=self.clock, opener=self.opener, stdin_fd=self.slave, foreground=foreground, same=same_device
         )
 
     def queue(self) -> ConfirmQueue:
@@ -62,6 +62,13 @@ class Pty:
         await wait_until(lambda: self.prompts() == n and self.clock.sleepers == 2)
         self.clock.advance(DWELL_S)
         await wait_until(lambda: self.clock.sleepers == 1)
+
+
+def same_device(stdin_fd: int, fd: int) -> bool:
+    """Stands in for `same_terminal` here, where the pty is not the test's controlling terminal (so the real
+    check always says no) and `opener` opens the slave by name, so its st_rdev is the slave's. The real check
+    runs on a controlling pty in test_confirm_terminal_real_tty."""
+    return os.fstat(stdin_fd).st_rdev == os.fstat(fd).st_rdev
 
 
 def open_pty() -> Pty:

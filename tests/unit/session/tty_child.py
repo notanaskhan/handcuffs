@@ -16,6 +16,7 @@ import asyncio
 import os
 import sys
 import time
+from collections.abc import Callable
 
 from hc.session.confirm import ConfirmQueue
 from hc.session.confirm_terminal import TerminalPrompter
@@ -25,20 +26,28 @@ from unit.session.support import request
 class SignalClock:
     def __init__(self, ctl: int) -> None:
         self._ctl = ctl
+        self.probe: Callable[[], object] = lambda: None
+        self.seen: list[object] = []  # probe() at each signal: while the answer is being read
 
     async def sleep(self, seconds: float) -> None:
-        asyncio.get_running_loop().call_soon(os.write, self._ctl, b"R\n")
+        asyncio.get_running_loop().call_soon(self._signal)
+
+    def _signal(self) -> None:
+        self.seen.append(self.probe())
+        os.write(self._ctl, b"R\n")
 
     def monotonic(self) -> float:
         return time.monotonic()
 
 
 async def run(mode: str, ctl: int) -> object:
-    prompter = TerminalPrompter(clock=SignalClock(ctl))
+    clock = SignalClock(ctl)
+    prompter = TerminalPrompter(clock=clock)
     if mode != "countdown":
         return await ConfirmQueue(prompter).submit(request(1))
+    clock.probe = prompter.visible
     answer = await prompter.countdown(lambda width: "heads-up card\n", lambda: None)
-    return answer, prompter.visible()
+    return answer, clock.seen
 
 
 def setup(slave: int, mode: str) -> None:

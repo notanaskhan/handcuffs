@@ -941,3 +941,19 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   buffer, with the buffer's full size and while the line is still intact (before free). With the wipe line
   deleted, that test fails (checked by hand). LOW 2: `theKeychainSourceLoadsOffTheCallersQueue` now dispatches
   asynchronously and waits with timeouts, so a load that turned synchronous fails instead of hanging.
+- **2026-12-18, fix-confirm-tty (launch-blocking, batch B): Live cards and heads-ups cancelled at once (ADR 0046).**
+  - Cause 1: `TerminalPrompter` compared stdin's `st_rdev` with an fd opened from `/dev/tty`. On macOS that fd
+    is the generic `/dev/tty` device (2/0), never the pty's, so every card was UNAVAILABLE.
+  - Cause 2 (found by the new real-pty test): kqueue rejects a `/dev/tty` fd (`EINVAL` from `add_reader`), so even
+    with the check fixed, the shown card cancelled with `OTHER`.
+  - Fix: open `os.ttyname(stdin)` (`O_NOCTTY`) and check the opened fd: the same `st_rdev` as stdin, and
+    `tcgetpgrp` succeeds on both and agrees (`ENOTTY` unless it is our controlling terminal). The foreground
+    check is unchanged.
+  - Tests: `test_confirm_terminal_real_tty.py` runs the unfaked prompter in a child whose controlling terminal is
+    a pty. Positives: `y⏎` approves a card; a heads-up is visible and takes `y⏎`. Negatives (cancel unshown):
+    stdin on another pty, stdin a pipe, a background group, no controlling terminal. Mutant: `/dev/tty` with
+    `st_rdev` fails both positives.
+  - The `--live` phrase prompt never used `/dev/tty` (ttyname of stdin vs stderr, blocking reads), so it was
+    unaffected.
+  - Lesson: in-process pty fakes can't stand in for the controlling terminal. Any terminal check needs a
+    real-ctty child test.
