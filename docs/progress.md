@@ -398,3 +398,16 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Guardrails:** ScreenCaptureKit appears only in RealCaptureBackend. Banned: prompting APIs, runtime class or symbol lookup, and titles.
 - **Not reachable from production** until F075/F077.
 - **For the human:** run `hc-capture-check snap --runs 5` and `occlusion` with Screen Recording granted. See the F074 notes.
+
+## 2026-12-17 — F034 closed
+- **F034 brain stop.** One synchronous StopSwitch per run. In order it latches every session and revokes tickets, then cancels the confirm queues and turn tasks, which closes the provider streams. It logs only after that.
+  - **Refused after a stop:** every act path, checked after each await, refuses with `deny.stopped` (exit 15).
+  - **Stop reply time:** p95 0.33 ms on its own, 0.38 ms over the socket while a turn streams; the target is 30 ms.
+  - **Hardening:**
+    - switch wiring is required, and a guardrail checks it;
+    - stop sources from the wire are sanitised;
+    - a schema-invalid `stop` line still triggers a stop;
+    - repeated stops are capped;
+    - Ctrl-C works even if logging fails.
+- **Rebased onto F048:** Session no longer reaches the ticket issuer; it goes through `Dispatcher.revoke_tickets()`. Six AGENT_SITES and NOT_PATHS entries were added, each scoped exactly.
+- **Known gap:** a `stop` arriving between the hello and the start of the body still stops the run, but gets no `stopped` reply.
