@@ -173,7 +173,8 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
-decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck}`.
+decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck,
+ptt_start, ptt_relay}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
@@ -185,6 +186,9 @@ Each name in backticks:
 - connections and checks (F089, F090): `warm`, `probe_ttft`, `probe`;
 - cost (F116, F151): `cost` (one per planner call), `decision_cost` (one per decisions-model call);
 - speech (F095): `stt_request`;
+- push-to-talk in an app tree (F102): `ptt_start` (the app's `listen{start}` received → `listen` sent to the
+  client; excludes the route build; outcome ok / refused / error) and `ptt_relay` (the client's final transcript
+  received → `heard` queued to the app; outcome ok). Never the transcript;
 - Live arming (F036): `arm`, outcome armed / refused / timeout / stopped;
 - F179 (c) re-check after a wait: `recheck`, outcome ok / stale (focus moved) / error (couldn't re-check);
 - Live confirm card in `hc run` (F183): `confirm`, how long the card was up, outcome yes / no / timeout /
