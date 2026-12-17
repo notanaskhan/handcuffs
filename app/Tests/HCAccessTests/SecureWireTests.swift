@@ -106,7 +106,7 @@ extension HCAccessSecureTests {
                     ref: "e3", role: "AXTextField", label: nil, value: "typed", near: "Name",
                     frame: Rect(x: 5, y: 6, w: 7, h: 8),
                     flags: [.enabled, .focused, .editable, .selected, .expanded],
-                    fingerprint: Self.fingerprint, secure: false))
+                    fingerprint: Self.fingerprint, secure: false, container: .dialog))
     }
 
     @Test func mappedElementsPassTheSchema() throws {

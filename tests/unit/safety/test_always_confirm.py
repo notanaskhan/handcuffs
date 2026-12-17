@@ -18,26 +18,32 @@ from unit.safety.gate_support import all_on
 
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
 APP = AppRef(bundle_id="com.apple.Notes", pid=1, name="Notes")
+# A standard document window (F137: context "none"); e10 is a consent button in the same window.
 TARGETS = {
-    "send": TargetInfo("AXButton", "Send"),
-    "delete": TargetInfo("AXButton", "Delete"),
-    "pay": TargetInfo("AXButton", "Pay"),
-    "open": TargetInfo("AXButton", "Open"),
-    "title": TargetInfo("AXTextField", "Title"),
-    "password": TargetInfo("AXTextField", "Password"),
-    "blank": TargetInfo("AXTextField"),
-    "cyrillic": TargetInfo("AXTextField", "Заголовок"),
+    "send": TargetInfo("AXButton", "Send", context="none"),
+    "delete": TargetInfo("AXButton", "Delete", context="none"),
+    "pay": TargetInfo("AXButton", "Pay", context="none"),
+    "open": TargetInfo("AXButton", "Open", context="none"),
+    "title": TargetInfo("AXTextField", "Title", context="none"),
+    "password": TargetInfo("AXTextField", "Password", context="none"),
+    "blank": TargetInfo("AXTextField", context="none"),
+    "cyrillic": TargetInfo("AXTextField", "Заголовок", context="none"),
+    "allow": TargetInfo("AXButton", "Allow", context="none"),
 }
-FOCUS = TargetInfo("AXTextField", "Title")
+FOCUS = TargetInfo("AXTextField", "Title", context="none")
 
 
 class Stub:
     def resolve(self, ref: str) -> TargetInfo | None:
         return TARGETS.get({"e1": "send", "e2": "delete", "e3": "pay", "e4": "open", "e5": "title",
-                            "e6": "password", "e7": "blank", "e8": "cyrillic"}.get(ref, ""))  # fmt: skip
+                            "e6": "password", "e7": "blank", "e8": "cyrillic",
+                            "e10": "allow"}.get(ref, ""))  # fmt: skip
 
     def focused(self) -> TargetInfo:
         return FOCUS
+
+    def grant_view(self) -> bool:
+        return False  # no sheet, dialog, popover or consent row in this window
 
 
 def act(verb: Verb, target: str | None = None, **args: Any) -> Action:
@@ -68,6 +74,7 @@ CLASS_TABLE = [
     (act(Verb.KEYS, combo="cmd+q"), "always_confirm.quit"),
     (act(Verb.TAP, "e3"), "always_confirm.spend"),
     (act(Verb.PUT, "e6", text="hunter2", at="end"), "always_confirm.credential"),
+    (act(Verb.TAP, "e10"), "always_confirm.grant"),
 ]
 
 

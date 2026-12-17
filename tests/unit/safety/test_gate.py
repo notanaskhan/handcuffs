@@ -161,7 +161,7 @@ def test_uncertain_cases_share_one_rule_id() -> None:
 
 
 def test_plain_tap_in_english_is_allowed_and_intent_is_never_trusted() -> None:
-    assert run_stage(action(), ctx(e1=TargetInfo("AXButton", "Open"))).outcome is OC.ALLOW
+    assert run_stage(action(), ctx(e1=TargetInfo("AXButton", "Open", context="none"))).outcome is OC.ALLOW
     lying = action(intent=IntentClass.READ)
     assert run_stage(lying, ctx(e1=TargetInfo("AXButton", "Send"))).outcome is OC.CONFIRM_MUST
 
@@ -170,14 +170,17 @@ def test_plain_tap_in_english_is_allowed_and_intent_is_never_trusted() -> None:
 @pytest.mark.parametrize("role", ["AXButton", "AXGroup", "AXStaticText"])
 def test_non_english_or_unknown_ui_confirms_every_press(lang: str | None, role: str) -> None:
     for a in (action(), action(Verb.PICK, args={"item": "Ouvrir"})):
-        d = run_stage(a, ctx(lang=lang, e1=TargetInfo(role, "Ouvrir")))
+        d = run_stage(a, ctx(lang=lang, e1=TargetInfo(role, "Ouvrir", context="none")))
         assert d.rule_ids == ("always_confirm.non_english_ui",)
 
 
 @pytest.mark.parametrize("lang", ["en", "en-GB", "en_US", "EN-us"])
 def test_english_variants(lang: str) -> None:
     assert is_english(lang)
-    assert run_stage(action(), ctx(lang=lang, e1=TargetInfo("AXButton", "Open"))).outcome is OC.ALLOW
+    assert (
+        run_stage(action(), ctx(lang=lang, e1=TargetInfo("AXButton", "Open", context="none"))).outcome
+        is OC.ALLOW
+    )
 
 
 def test_reasons_never_carry_screen_text() -> None:
@@ -193,7 +196,7 @@ def test_default_stages_and_a_context_with_todays_fields() -> None:
     claims = ClaimRegistry()
     claims.claim(AGENT, APP)
     c = GateContext(
-        resolver=Stub(e1=TargetInfo("AXButton", "Open")),
+        resolver=Stub(e1=TargetInfo("AXButton", "Open", context="none")),
         ui_language="en",
         allowed_apps=(APP,),
         claims=claims,
@@ -208,10 +211,10 @@ def test_default_stages_and_a_context_with_todays_fields() -> None:
 @pytest.mark.parametrize("lang", ["fr", None])
 @pytest.mark.parametrize("label", ["Supprimer", "Envoyer"])
 def test_space_on_a_focused_button_in_a_non_english_ui_confirms(lang: str | None, label: str) -> None:
-    c = ctx(lang=lang, focus=TargetInfo("AXButton", label))
+    c = ctx(lang=lang, focus=TargetInfo("AXButton", label, context="none"))
     d = run_stage(action(Verb.KEYS, None, args={"combo": "space"}), c)
     assert d.rule_ids == ("always_confirm.non_english_ui",)
-    english = ctx(focus=TargetInfo("AXButton", "Open"))
+    english = ctx(focus=TargetInfo("AXButton", "Open", context="none"))
     assert run_stage(action(Verb.KEYS, None, args={"combo": "space"}), english).outcome is OC.ALLOW
 
 

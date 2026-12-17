@@ -25,7 +25,7 @@ CALC = AppRef(bundle_id="com.apple.calculator", pid=5, name="Calculator")
 HIGH_RISK = ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
              "com.apple.Terminal")  # fmt: skip
 AREA = TargetInfo("AXTextArea", "Body")
-BUTTON = TargetInfo("AXButton", "Open")
+BUTTON = TargetInfo("AXButton", "Open", context="none")  # a standard window (F137)
 
 
 class Stub:
