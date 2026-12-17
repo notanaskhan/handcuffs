@@ -48,9 +48,10 @@ public enum HCClient {
         let callbackQueue = DispatchQueue(label: callbackQueueLabel)
         callbackQueue.suspend()  // resumed once the bridge is stored, so a reply never finds it missing
         let made = handlers(send)
-        let options = BridgeOptions(
+        var options = BridgeOptions(
             expectedPID: getppid(), token: token, clock: ContinuousBridgeClock(),
             callbackQueue: callbackQueue, onMessage: made.onMessage, onPeerLost: made.onPeerLost)
+        made.apply(to: &options)
         let path = SocketPath.resolve()
         Task {
             do {
@@ -74,6 +75,9 @@ public struct SessionHandlers: Sendable {
     public var onPeerLost: @Sendable (PeerLostReason) -> Void
     /// Called once the session is stored, with a closure that closes it (idempotent).
     public var onStarted: @Sendable (_ close: @escaping @Sendable () -> Void) -> Void
+    /// F035: the heartbeat's `tap` (polled every beat) and the hello's `capabilities`.
+    public var tap: @Sendable () -> TapState?
+    public var capabilities: @Sendable () -> [ClientCapability]
 
     public init(
         onMessage: @escaping @Sendable (HCMessage) -> Void,
@@ -81,10 +85,20 @@ public struct SessionHandlers: Sendable {
             fputs("handcuffs client: \(reason)\n", stderr)
             exit(0)
         },
-        onStarted: @escaping @Sendable (_ close: @escaping @Sendable () -> Void) -> Void = { _ in }
+        onStarted: @escaping @Sendable (_ close: @escaping @Sendable () -> Void) -> Void = { _ in },
+        tap: @escaping @Sendable () -> TapState? = { .absent },
+        capabilities: @escaping @Sendable () -> [ClientCapability] = { [] }
     ) {
         self.onMessage = onMessage
         self.onPeerLost = onPeerLost
         self.onStarted = onStarted
+        self.tap = tap
+        self.capabilities = capabilities
+    }
+
+    /// Copies the tap and capability providers into the bridge's options.
+    public func apply(to options: inout BridgeOptions) {
+        options.tap = tap
+        options.capabilities = capabilities
     }
 }

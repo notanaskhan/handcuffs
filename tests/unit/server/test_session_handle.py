@@ -38,3 +38,22 @@ async def test_disconnected_event_has_no_handle(short_tmp: Path) -> None:
 
 def test_existing_constructor_shape_still_works() -> None:
     assert SessionEvent("disconnected", "eof").handle is None
+
+
+@pytest.mark.asyncio
+async def test_authenticated_handle_carries_the_hello_capabilities(short_tmp: Path) -> None:
+    """F035: the brain mirrors the stop tap from `hello.capabilities` (nothing else from the hello)."""
+    async with running(short_tmp / "run") as h:
+        await h.authed()
+        await until(lambda: len(h.events) == 1)
+        handle = h.events[0].handle
+        assert handle is not None and handle.capabilities == frozenset({"ax"})
+
+
+def test_a_handle_built_without_capabilities_has_none() -> None:
+    async def send(_: object) -> None:
+        return None
+
+    handle = SessionHandle("agt_session", send)
+    assert handle.capabilities == frozenset()
+    assert handle == SessionHandle("agt_session", send, frozenset({"stop_tap"}))  # not part of equality

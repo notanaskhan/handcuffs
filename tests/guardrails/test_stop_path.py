@@ -64,6 +64,8 @@ def test_the_stop_and_the_halt_are_synchronous() -> None:
     )
     assert sync_methods(HC / "session/session.py", "Session", {"halt"}) == []
     assert sync_methods(HC / "session/confirm.py", "ConfirmQueue", {"cancel_all"}) == []
+    # F035: a heartbeat that ends Live stops synchronously too.
+    assert sync_methods(HC / "session/tap_watch.py", "TapWatch", {"hello", "beat", "check", "refusal"}) == []
 
 
 def test_the_sync_check_catches_an_await(tmp_path: Path) -> None:

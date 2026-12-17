@@ -13,6 +13,7 @@ from hc.session import observe_text as text
 from hc.session.observe_once import OBSERVE_AGENT, Outcome, Target
 from hc.session.router import Router
 from hc.session.stop import StopSwitch, run_tracked
+from hc.session.tap_watch import TapWatch
 
 
 @dataclass(kw_only=True)
@@ -28,9 +29,10 @@ async def run_observe(app: str, cfg: ObserveConfig) -> int:
         return emit(cfg, target)
     found: Target = target
     switch = StopSwitch()  # F034: a wire stop is answered and cancels the observe wait
-    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock)
+    tap = TapWatch(switch, live=lambda: False)  # F035: observe never arms; the tap is only mirrored
+    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock, tap=tap)
     inbox = router.inbox
-    link = Link(cfg, found.bundle_id, router.handle, switch)
+    link = Link(cfg, found.bundle_id, router.handle, switch, tap=tap)
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)  # replies to `stop` go out through the session's send

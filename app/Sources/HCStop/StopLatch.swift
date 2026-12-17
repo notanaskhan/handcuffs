@@ -18,6 +18,8 @@ public enum StopReason: String, Equatable, Sendable {
     case brainStopped = "brain_stopped"
     /// Any other client exit.
     case exit
+    /// F035: the stop tap stopped working (or Secure Event Input blinded it) while Live.
+    case tapLost = "tap_lost"
 }
 
 /// Once triggered, every act is refused with `.stopped` until a new session clears it.

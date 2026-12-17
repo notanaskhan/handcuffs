@@ -8,7 +8,9 @@ codes) is taken as `button` (security review). A repeat stop is answered with `c
 MAX_REPEAT_REPLIES times, then no more (a client can't make the brain write without bound). A failed reply
 is logged by type name only. After the first stop's reply, one `stop` span per registered agent records the
 time from receipt to the sent reply; repeats write none.
-Observations go to the Inbox, which drops them once the switch is stopped. Other types are ignored.
+Observations go to the Inbox, which drops them once the switch is stopped. F035: a client heartbeat
+(agt_session) goes to the run's TapWatch, which may stop the switch while Live (synchronously). Other types
+are ignored.
 """
 
 import logging
@@ -19,7 +21,8 @@ from hc.core.clock import Clock
 from hc.core.spans import SpanRecorder
 from hc.session.observe_once import Inbox
 from hc.session.stop import StopSwitch
-from hc.wire.codec import Message, Observation, Stop, Stopped
+from hc.session.tap_watch import TapWatch
+from hc.wire.codec import Heartbeat, Message, Observation, Stop, Stopped
 from hc.wire.common import SESSION_AGENT
 from hc.wire.session import StoppedBody
 
@@ -38,8 +41,10 @@ def stopped_message(cancelled: int, ts_ns: int) -> Stopped:
 
 
 class Router:
-    def __init__(self, inbox: Inbox, switch: StopSwitch, *, clock: Clock) -> None:
-        self.inbox, self.switch, self._clock = inbox, switch, clock
+    def __init__(
+        self, inbox: Inbox, switch: StopSwitch, *, clock: Clock, tap: TapWatch | None = None
+    ) -> None:
+        self.inbox, self.switch, self._clock, self.tap = inbox, switch, clock, tap
         self._send: Send | None = None
         self._timing: SpanRecorder | None = None
         self._repeats = 0
@@ -51,6 +56,9 @@ class Router:
     async def handle(self, message: Message) -> None:
         if isinstance(message, Observation):
             await self.inbox.handle(message)
+        elif isinstance(message, Heartbeat):
+            if self.tap is not None and message.agent == SESSION_AGENT:
+                self.tap.beat(message.body.tap)
         elif isinstance(message, Stop) and message.agent == SESSION_AGENT:
             start = self._clock.monotonic_ns()
             source = message.body.source if message.body.source in CLIENT_SOURCES else "button"

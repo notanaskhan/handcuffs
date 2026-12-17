@@ -15,7 +15,8 @@ import HCStop
 ///    `.sealed` and every act is refused);
 /// 2. then, on the guard queue, `releaseAll()` (seals, posts the ups last in first out);
 /// 3. then logs one fixed line for the trigger, plus the count-only failure line if any up failed;
-/// 4. then, for `.signal` only, tells the brain (`tell`: a `stop{source: signal}`).
+/// 4. then, for a reason with a wire source (`.signal`, `.doubleEsc`, `.manual`, `.tapLost`), tells the brain
+///    (`tell`: the acknowledger's `stop`).
 /// Only the call that sets the latch does 2–4, so the line and the `stop` go out at most once.
 ///
 /// `leave(code)`: `stop`, then on the guard queue (so the release above has finished): `releaseAll()`
@@ -40,6 +41,9 @@ public final class SessionGuard: @unchecked Sendable {
     private var close: (@Sendable () -> Void)?
     /// F065: runs after the held keys are released, on the guard queue (the AX flag release).
     private var afterRelease: (@Sendable (StopReason) -> Void)?
+    /// Set (under `lock`) by whichever path schedules the one release: `stop` when its own trigger wins,
+    /// or `latched` for a latch StopController set (F035).
+    private var releaseScheduled = false
     /// Touched only on `queue`.
     private var exited = false
 
@@ -70,7 +74,26 @@ public final class SessionGuard: @unchecked Sendable {
     public func stop(_ reason: StopReason) {
         dispatchPrecondition(condition: .notOnQueue(queue))
         guard latch.trigger(reason: reason) else { return }
+        lock.withLock { releaseScheduled = true }
         queue.async { self.release(reason) }
+    }
+
+    /// F035: the latch was already set for `reason` by someone else (StopController, on the tap thread, for
+    /// the double-Esc), so `stop` would do nothing. Runs steps 2–4 and the after-release step once, on the
+    /// guard queue: only if the latch's reason is `reason`, no release was scheduled yet, and `leave` hasn't
+    /// exited.
+    public func latched(_ reason: StopReason) {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        guard latch.reason == reason else { return }
+        let first = lock.withLock {
+            defer { releaseScheduled = true }
+            return !releaseScheduled
+        }
+        guard first else { return }
+        queue.async {
+            guard !self.exited else { return }
+            self.release(reason)
+        }
     }
 
     public func leave(_ code: Int32, reason: StopReason = .exit) {
@@ -123,14 +146,11 @@ public final class SessionGuard: @unchecked Sendable {
         lost == .heartbeatMissed ? .heartbeatMissed : .peerLost
     }
 
-    /// The wire `stop` source F033 sends for a reason: only `.signal` (a peer loss can't be told, an error
-    /// or exit is told by the close, a brain-initiated `stopped` needs no reply). The gesture and button
-    /// sources belong to F034/F035's acknowledger.
+    /// The wire `stop` source for a reason (F035: one table, `StopRelease.source`): the gesture, the button,
+    /// a signal and a lost tap are told; a peer loss can't be; an error or exit is told by the close; a
+    /// brain-initiated `stopped` needs no reply.
     public static func wireSource(for reason: StopReason) -> StopSource? {
-        switch reason {
-        case .signal: .signal
-        case .doubleEsc, .manual, .peerLost, .heartbeatMissed, .error, .brainStopped, .exit: nil
-        }
+        StopRelease.source(for: reason)
     }
 
     /// One fixed line per trigger, with nothing from the peer in it.
@@ -143,6 +163,7 @@ public final class SessionGuard: @unchecked Sendable {
         case .signal: "hc-client: stopped: signal"
         case .brainStopped: "hc-client: stopped by the brain"
         case .exit: "hc-client: stopped: exiting"
+        case .tapLost: "hc-client: stopped: the stop gesture stopped working"
         }
     }
 }

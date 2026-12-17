@@ -10,8 +10,11 @@ import HCStop
 /// The `hc-client` program (F029): the bridge session from HCBridge plus the observe handler, on the real
 /// read-only backends (RealWorkspace, RealAXCounter, RealAXBackend). Nothing is built before the token is
 /// taken: `HCBridge.HCClient.main` calls the factory after that.
-/// F034: the client's one `StopLatch` is built here and stops observe walks; F035 hands the same latch to
-/// `StopController` (with `StopRelease.handler(..., acknowledge: StopRelease.acknowledger(...))`).
+/// F034: the client's one `StopLatch` is built here and stops observe walks.
+/// F035 (ADR 0020): the same latch goes to the one `StopController`, built by `StopTapMonitor` on the real
+/// tap before the bridge connects (so the hello carries `stop_tap` only when it works). Its `onStop` is
+/// `StopRelease.handler`, which hands the gesture to `SessionGuard.latched`: release, line, the acknowledger's
+/// wire `stop`, then the AX flags. The heartbeat polls the monitor; a lost tap during Live ends it.
 ///
 /// F033, in this order, before the bridge connects: the one latch, ledger (journaled to this client's
 /// held-input file, Live only) and `SessionGuard`; the exit signals; then the release replay of any held
@@ -29,9 +32,11 @@ public enum ClientApp {
                 directory: (SocketPath.resolve() as NSString).deletingLastPathComponent)
             let me = getpid()
             let writer = HeldInputContents.Writer(pid: me, startMs: ProcessFacts.startMillis(pid: me) ?? 0)
-            // Live is armed by F036; until then no down can be journaled, so none is posted.
+            // Live is armed by F036; until then no down can be journaled, so none is posted, and a lost tap
+            // only reports. F036 replaces this one closure (journal and stop tap) with its armed state.
+            let isLive: @Sendable () -> Bool = { false }
             let journal = HeldInputJournal(
-                store: store, writer: writer, isLive: { false },
+                store: store, writer: writer, isLive: isLive,
                 identity: identity)
             let sink = RealEventSink()
             let latch = StopLatch()
@@ -72,10 +77,19 @@ public enum ClientApp {
                 stopped: { fputs("handcuffs client: observe not sent (stopped)\n", stderr) },
                 probe: probe.probe)
             probe.lease.startTicker(on: service.queue)
+            let monitor = StopTapMonitor(
+                backend: StopTapMonitor.enabled(environment: environment) ? RealTapBackend() : nil,
+                latch: latch,
+                onStop: StopRelease.handler(
+                    ledger: ledger, log: log, acknowledge: { sessionGuard.latched($0) }),
+                endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
+                secureInput: { RealSecureInput.isOn() })
+            monitor.start()
             return SessionHandlers(
                 onMessage: sessionGuard.dispatch { message in service.handle(message) },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
-                onStarted: { close in sessionGuard.attach(close: close) })
+                onStarted: { close in sessionGuard.attach(close: close) },
+                tap: { monitor.state() }, capabilities: { monitor.capabilities() })
         })
     }
 

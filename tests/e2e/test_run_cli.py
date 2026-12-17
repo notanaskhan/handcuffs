@@ -243,3 +243,20 @@ async def test_canary_in_task_and_label_never_reaches_the_timing_file_or_stderr(
     timing = (tmp_path / "logs" / "timing-20260101.jsonl").read_text()
     assert CANARY not in timing and CANARY not in result.err and CANARY not in caplog.text
     assert CANARY not in result.out  # the task is never echoed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tap", ["absent", "unhealthy", None])
+async def test_rehearsal_still_works_without_the_tap(short_tmp: Path, tmp_path: Path, client_bin: Path,
+                                                     monkeypatch: pytest.MonkeyPatch,
+                                                     tap: str | None) -> None:  # fmt: skip
+    """F035 test step 4: no `stop_tap` in the hello and a bad tap in every heartbeat; the turn still runs."""
+    monkeypatch.setattr(FakeChild, "capabilities", ())
+    monkeypatch.setattr(FakeChild, "tap", tap)
+    result = await run(short_tmp, tmp_path, client_bin, FakeProvider(THREE), monkeypatch=monkeypatch)
+    assert (result.code, result.err) == (0, ""), result.err
+    events = [line for line in result.out.splitlines() if line.startswith(("planned:", "denied:"))]
+    assert [e.split()[4] for e in events] == ["tap", "put", "say"]
+    assert [m["type"] for m in result.spawner.child.requests] == ["observe"]  # no `stopped`, no act
+    released(result)
+    cleaned_up(result)

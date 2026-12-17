@@ -91,6 +91,17 @@ public final class StopController: @unchecked Sendable {
         return false
     }
 
+    /// F035: one re-enable attempt (a health poll's retry): enables the tap, then reads it back. False with
+    /// no tap, or when it still reads disabled (a dead run-loop thread can't be revived). Never touches the
+    /// latch. A re-enable that takes clears the "loss reported" mark, like `checkHealth()`.
+    public func reenable() -> Bool {
+        guard let current = lock.withLock({ handle }) else { return false }
+        backend.enable(current)
+        guard backend.isEnabled(current) else { return false }
+        lock.withLock { lostReported = false }
+        return true
+    }
+
     /// Stops from outside the tap (e.g. the menu-bar Stop). Same latch and `onStop` path.
     public func triggerStop(reason: StopReason) {
         guard latch.trigger(reason: reason) else { return }

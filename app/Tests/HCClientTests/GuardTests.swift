@@ -215,11 +215,19 @@ import Testing
         #expect(Set(labels).count == 3)
     }
 
-    @Test func onlyASignalIsToldOnTheWire() {
+    /// F035: one table. Was `onlyASignalIsToldOnTheWire`; the gesture, the button and a lost tap are now
+    /// told by the guard too, through the same acknowledger.
+    @Test func wireSourcesAreTheAcknowledgersTable() {
         let all: [StopReason] = [
-            .doubleEsc, .manual, .peerLost, .heartbeatMissed, .error, .signal, .brainStopped, .exit,
+            .doubleEsc, .manual, .peerLost, .heartbeatMissed, .error, .signal, .brainStopped, .exit, .tapLost,
         ]
-        #expect(all.filter { SessionGuard.wireSource(for: $0) != nil } == [.signal])
+        for reason in all { #expect(SessionGuard.wireSource(for: reason) == StopRelease.source(for: reason)) }
+        #expect(
+            all.filter { SessionGuard.wireSource(for: $0) != nil } == [
+                .doubleEsc, .manual, .signal, .tapLost,
+            ])
+        #expect(StopRelease.source(for: .tapLost) == .permissionLost)
+        #expect(SessionGuard.line(for: .tapLost) == "hc-client: stopped: the stop gesture stopped working")
         #expect(SessionGuard.reason(for: .heartbeatMissed) == .heartbeatMissed)
         #expect(SessionGuard.reason(for: .backlog) == .peerLost)
     }

@@ -16,8 +16,10 @@ public struct BridgeOptions: Sendable {
     public var onMessage: @Sendable (HCMessage) -> Void
     /// Fires exactly once when an established session ends. Not called if `start` fails (that throws).
     public var onPeerLost: @Sendable (PeerLostReason) -> Void
-    /// The heartbeat `tap` value. `absent` until the stop tap exists (F035 plugs in).
+    /// The heartbeat `tap` value, polled for every heartbeat (F035: the client's stop tap monitor).
     public var tap: @Sendable () -> TapState? = { .absent }
+    /// The hello's `capabilities`, read once when the hello is built (F035: `stop_tap` while the tap is ok).
+    public var capabilities: @Sendable () -> [ClientCapability] = { [] }
     public var clientVersion = "0.0.0"
     public var helloTimeout: Duration = .seconds(2)
     public var heartbeatInterval: Duration = .milliseconds(500)
