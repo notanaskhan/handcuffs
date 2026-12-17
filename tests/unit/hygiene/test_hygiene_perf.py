@@ -36,6 +36,7 @@ def _spawns(kit: Kit, r: Repo) -> tuple[int, int]:
     return gitproc.STATS["spawns"], max(gitproc.REQUESTED.values(), default=1)
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize("commits", [3, 300])
 def test_constant_processes_and_one_request_per_object(tmp_path: Path, commits: int) -> None:
     kit = Kit(tmp_path)
