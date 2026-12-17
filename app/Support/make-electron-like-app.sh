@@ -10,10 +10,13 @@ bin="$(swift build --show-bin-path)"
 app=".build/ElectronLike.app"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks/Electron Framework.framework"
+mkdir -p "$app/Contents/MacOS"
 cp Support/ElectronLike-Info.plist "$app/Contents/Info.plist"
 cp "$bin/ElectronLikeFixture" "$app/Contents/MacOS/ElectronLike"
 xattr -cr "$app"
 codesign -s - --force "$app"
 codesign --verify --strict "$app"
+# The marker goes in after signing: codesign rejects an empty framework bundle as a subcomponent. The app is
+# self-built and never quarantined, so it still launches; only the detection reads this directory.
+mkdir -p "$app/Contents/Frameworks/Electron Framework.framework"
 echo "built app/$app"
