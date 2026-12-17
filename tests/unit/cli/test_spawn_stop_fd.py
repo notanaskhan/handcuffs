@@ -40,7 +40,9 @@ def test_spawn_passes_exactly_the_token_and_the_stop_line(monkeypatch: pytest.Mo
     spawn.spawn_client(Path("/opt/hc-client"), spawn.client_env(9, Path("/s"), {}), 9)
     assert [kw["pass_fds"] for kw in seen] == [(9, 12), (9,)]
     assert all(kw["close_fds"] is True and kw["stdin"] == subprocess.DEVNULL for kw in seen)
-    assert all("start_new_session" not in kw and "process_group" not in kw for kw in seen)  # G-B3
+    # G-B3: an app tree's client stays in the tree's group; `hc run`'s leads its own session (ADR 0046)
+    assert [kw["start_new_session"] for kw in seen] == [False, True]
+    assert all("process_group" not in kw and "preexec_fn" not in kw for kw in seen)
 
 
 def test_start_client_hands_the_stop_fd_through() -> None:
