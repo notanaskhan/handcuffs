@@ -17,12 +17,25 @@ extension HCCaptureTests {
             ("objc_msgSend(o, s)", "objc_msgSend"),
             ("let p = Process()", "Process("),
             ("posix_spawn(&pid, path, nil, nil, argv, nil)", "posix_spawn"),
+            ("let b = Bundle(path: p)", "Bundle(path:"),
+            ("_ = b?.load()", ".load()"),
+            ("CFBundleLoadExecutable(b)", "CFBundleLoadExecutable"),
         ]
         for (text, token) in planted {
             #expect(Self.hits(text) == ["HCClient/A.swift: \(token)"], "\(text)")
             #expect(Self.hits(text, path: CaptureScan.realPath).contains("\(CaptureScan.realPath): \(token)"))
         }
         #expect(Set(planted.map(\.1)) == Set(CaptureScan.runtimeNames))
+        // Evaluator's surviving mutant: a split-string class lookup in HCClient.
+        #expect(
+            Self.hits("let c: AnyClass? = NSClassFromString(\"SCShare\" + \"ableContent\")")
+                == ["HCClient/A.swift: NSClassFromString"])
+        // Loading a bundle by path, then its code.
+        #expect(
+            Self.hits("let b = Bundle(path: \"/x.bundle\"); _ = b?.load()") == [
+                "HCClient/A.swift: Bundle(path:", "HCClient/A.swift: .load()",
+            ])
+        #expect(Self.hits("let h = dlopen(p, 0)") == ["HCClient/A.swift: dlopen"])
         // Comments are not code, and ProcessInfo is not Process(.
         #expect(Self.hits("// Process()").isEmpty)
         #expect(Self.hits("let p = ProcessInfo.processInfo").isEmpty)
