@@ -91,6 +91,41 @@ terminal (a plain process with no NSApplication and no main run loop, like `hc-c
 - Not covered: Stage Manager on (`off_stage`, the case the engine actually brings forward) and the
   other-Space limit below. Those stay in the A5–A8 / batch B steps.
 
+**Evidence (live Stage Manager run, 2026-12-17, at 2828bbf).** Stage Manager on, FixtureApp in the strip, home =
+Cursor, `hc-bring-check --live --runs 5 --trace` (trace: `f052-trace-1.log` in the session scratchpad, 36 lines):
+| Run | outcome | target front | reach | return | total | restore | front after |
+|---|---|---|---|---|---|---|---|
+| 1 | ok | 241 ms | 338 ms | 40 ms | 383 ms | restored | home |
+| 2 | ok | 7 ms | 199 ms | 43 ms | 246 ms | restored | home |
+| 3 | ok | 7 ms | 201 ms | 33 ms | 242 ms | restored | home |
+| 4 | ok | 93 ms | 198 ms | 27 ms | 235 ms | restored | home |
+| 5 | ok | 7 ms | 202 ms | 29 ms | 238 ms | restored | home |
+- `stage_extended=true` on every run. The first failing run (c7f96a2) is explained: there the activation itself
+  took about 240 ms to land, so a 300 ms wait couldn't also cover the 180–190 ms strip-to-stage animation.
+- **Arrival.** `on_stage` turns true when the growing CG window reaches about 75–80 % of the AX frame
+  (682×576 or 706×593 against 900×732), 180–190 ms after the target is in front. Thumbnail sizes during the
+  animation: 138×158, 200×214, 276×276, 318×307, 360×338 (x ≈ −137…−10); the resting strip thumbnail was
+  95×115 in batch A and 138×158 here.
+- **`AXFrontmost` is the app's own view, and it leads.** The per-app read of FixtureApp said 1 from the first
+  poll of every run, including polls where the engine's view was home (run 4, 5.6 ms) or unknown (run 1,
+  6.4 ms). Two reasons, both expected: (a) the trace's columns are read *after* the engine's read for that poll
+  (the trace runs after `reachableNow`, and its own reads take time), so they're later than `t_ms`; (b) the
+  application answers `AXFrontmost` itself, and it turns true once the app has taken the activation, before the
+  window server finishes bringing its window on stage. So it is good evidence that our activation landed (it
+  starts the 800 ms extension and marks the target as seen), and never evidence of reach: only `onStage` makes
+  the target reachable (test `theAppsOwnFrontmostAloneNeverMakesItReachable`).
+- **System-wide read.** It was `-` (unknown) at the first poll of runs 1 and 4 and in run 1 until 241 ms, then
+  agreed with the per-app reads. That matches the abandoned-read diagnosis (2b): the per-app source carried the
+  run.
+- **Cap: 800 ms stays.** The worst observed reach was 338 ms after the activate call (a 241 ms activation plus
+  the animation). The extension costs time only when the target never comes on stage (the run returns as soon
+  as `onStage` holds), and slower Macs, larger windows and display settings can stretch the animation, so the
+  headroom is kept rather than cut to 600 ms. It can be lowered later with more data (`stageMaxWait`,
+  ≤ 1000 ms by `BringForwardLimits.valid`).
+- Poll gaps in the trace (20–90 ms, 235 ms once in run 1) are mostly the trace's own extra AX reads plus AX
+  calls to FixtureApp timing out at 50 ms while it's busy being activated; untraced runs poll every 5 ms plus
+  the reads.
+
 **Docs, checked 2026-12-17** (doc JSON at `developer.apple.com/tutorials/data/documentation/...`, plus the
 SDK 27.3 headers NSRunningApplication.h, NSApplication.h and AXUIElement.h):
 - https://developer.apple.com/documentation/appkit/nsrunningapplication/activate(from:options:) (macOS 14.0+)

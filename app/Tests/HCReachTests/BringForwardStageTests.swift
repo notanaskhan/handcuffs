@@ -57,6 +57,35 @@ extension HCReachTests {
 
     // Rev 7: Stage Manager's strip-to-stage animation can take longer than 300 ms (live run, 2026-12-17).
 
+    /// Live trace, 2026-12-17: the app's own `AXFrontmost` reads 1 as soon as it has taken the activation,
+    /// about 180–190 ms before its window is on stage. It may extend the wait and mark the target as seen,
+    /// but on its own it never makes the target reachable: only `onStage` does.
+    @Test func theAppsOwnFrontmostAloneNeverMakesItReachable() {
+        let s = Self.stripScenario()
+        s.activator.landing[Scenario.target] = .zero  // AXFrontmost true from the first poll
+        Self.onStage(s, at: .milliseconds(190))
+        var polls: [BringForwardPoll] = []
+        let engine = BringForward(
+            workspace: s.workspace, ax: s.ax, activator: s.activator, clock: s.clock,
+            pause: { [timeline = s.timeline] in timeline.pause($0) }, isStopped: { false },
+            isOwn: { _, _ in false }, onPoll: { polls.append($0) })
+        let report = engine.run(
+            BringForwardRequest(
+                agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 1000))
+        #expect(report.outcome == .ok)
+        #expect(report.span.targetFrontUs == 5_000 && report.span.reachUs == 190_000)
+        let beforeStage = polls.filter { $0.elapsedUs < 190_000 }
+        #expect(beforeStage.count == 37)
+        #expect(beforeStage.allSatisfy { $0.front == .target && $0.reach == .notYet })
+        // With the thumbnail still in the strip, the reach poll stays notYet however often the app says it's
+        // frontmost.
+        #expect(
+            Reach.reachableNow(
+                pid: notesPID, bundleID: notesID, launchDate: notesLaunch,
+                workspace: Self.stripScenario().workspace, ax: FakeAXCounter(count: 1), axTimeout: 0.02)
+                == .notYet)
+    }
+
     @Test func aSlowStageArrivalIsWaitedForWhenTheTargetIsFront() {
         let s = Self.stripScenario()
         Self.onStage(s, at: .milliseconds(600))
