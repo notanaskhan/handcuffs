@@ -29,6 +29,8 @@ public final class AXFlagLease: @unchecked Sendable {
         case capFull
         case recordFailed
         case refused(AXFlagResult)
+        /// An earlier `false` for this launch failed and failed again on retry: no new `true` until it succeeds.
+        case keptFailing
     }
 
     struct Held {
@@ -108,9 +110,14 @@ public final class AXFlagLease: @unchecked Sendable {
                 return .held
             }
             guard !isStopped() else { return .stopped }
+            if kept.contains(key) {  // security review MEDIUM: balance the old `true` before a new one
+                kept.remove(key)
+                falseLocked(key)
+                if kept.contains(key) { return .keptFailing }
+            }
             guard held.count + kept.count < Self.maxEntries else { return .capFull }
             do {
-                try records.write((Array(held.keys) + Array(kept) + [key]).sorted())
+                try records.write(Self.entries(held.keys, kept, plus: key))
             } catch {
                 return .recordFailed
             }
@@ -146,16 +153,16 @@ public final class AXFlagLease: @unchecked Sendable {
             let current = now()
             let idle = held.filter { current - $0.value.lastObserved >= Self.idleLimit }.keys.sorted()
             for key in idle { unsetLocked(key) }
-            if !idle.isEmpty { writeLocked() }
         }
     }
 
     /// Every stop and exit (`SessionGuard`'s after-release step): one `false` per held lease, then the kept
     /// failures, within `releaseBudget`. A `false` starts only while a whole call timeout still fits; what
-    /// doesn't fit stays recorded for the next start. Idempotent.
+    /// doesn't fit stays recorded for the next start. Idempotent. The budget starts before the lock is
+    /// taken, so time spent waiting for an in-flight set counts (security review LOW).
     public func releaseAll(_ reason: StopReason) {
+        let start = now()
         lock.withLock {
-            let start = now()
             let targets = held.keys.sorted() + kept.sorted()
             guard !targets.isEmpty else { return }
             for key in targets {
@@ -194,8 +201,10 @@ public final class AXFlagLease: @unchecked Sendable {
         falseLocked(key)
     }
 
-    /// The balancing `false`: no call for a launch that is gone; a definite failure is kept.
+    /// The balancing `false`: no call for a launch that is gone; a definite failure is kept. The record is
+    /// rewritten right after, so a kill between two `false`s never replays one that was already sent.
     private func falseLocked(_ key: LaunchKey) {
+        defer { writeLocked() }
         guard key.matches(identity(key.pid)) else { return }
         switch backend.setManualAccessibility(pid: key.pid, on: false) {
         case .ok, .maybeApplied, .unsupported: break
@@ -205,6 +214,15 @@ public final class AXFlagLease: @unchecked Sendable {
 
     /// Rewrites the record with what is held and kept. A failed rewrite is retried by the next write.
     private func writeLocked() {
-        try? records.write((Array(held.keys) + Array(kept)).sorted())
+        try? records.write(Self.entries(held.keys, kept))
+    }
+
+    /// Held and kept launches, each once (a backstop: a launch is never both), sorted.
+    static func entries(
+        _ held: Dictionary<LaunchKey, Held>.Keys, _ kept: Set<LaunchKey>, plus extra: LaunchKey? = nil
+    ) -> [LaunchKey] {
+        var all = kept.union(held)
+        if let extra { all.insert(extra) }
+        return all.sorted()
     }
 }

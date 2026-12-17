@@ -33,6 +33,8 @@ public final class ElectronProbe: @unchecked Sendable {
     public enum Skip: Equatable, Sendable {
         case stopped, privateMode, noAgent, offSwitch, untrusted, capFull, recordFailed, identity
         case setRefused
+        /// The launch's earlier `false` still fails (security review MEDIUM): no new `true` yet.
+        case keptFailing
     }
 
     private let lease: AXFlagLease
@@ -164,6 +166,7 @@ public final class ElectronProbe: @unchecked Sendable {
         case .stopped: skips.append(.stopped)
         case .capFull: skips.append(.capFull)
         case .recordFailed: skips.append(.recordFailed)
+        case .keptFailing: skips.append(.keptFailing)
         case .refused:
             skips.append(.setRefused)
             states[key] = .refused

@@ -10,6 +10,9 @@ import HCReach
 // `--write` lets the probe set AXManualAccessibility on the fixture. Never prompts for Accessibility.
 // Prints numbers and codes only. The crash record goes to a fresh temp dir, removed at the end.
 // Usage: hc-ax-probe-check [--write]
+// No Ctrl-C handler, on purpose (security review LOW 4, ADR 0017): the tool only ever writes to the
+// self-made ElectronLike fixture, whose flag ends when the fixture quits (the procedure's last step), and
+// installing a signal disposition here would need a second exception to F033's signal guardrail.
 
 let fixtureBundleID = "dev.hcfixture.ElectronLike"
 let agent = "agt_probe_check"

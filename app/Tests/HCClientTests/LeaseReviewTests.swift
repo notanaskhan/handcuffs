@@ -110,7 +110,7 @@ extension HCClientTests {
         #expect(seen.values == [[501, 502], [502]])
     }
 
-    @Test func theReleaseBudgetCountsTheLockWait() async throws {
+    @Test func theReleaseBudgetCountsTheLockWait() throws {
         let rig = LeaseRig()
         for pid: Int32 in [501, 502] {
             #expect(rig.lease.acquire(LeaseRig.key(pid), agent: "agt_a") == .held)

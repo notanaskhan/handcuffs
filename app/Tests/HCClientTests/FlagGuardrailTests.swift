@@ -51,6 +51,20 @@ enum FlagScan {
         if !named.isSubset(of: allowed) {
             found.append("real backend named in \(named.subtracting(allowed))")
         }
+        // Security review LOW 3: no symbol lookup next to the write, and no attribute name assembled from
+        // string pieces anywhere but the real backend.
+        let near = files.filter {
+            ["HCClient/", "HCAccess/", "hc-ax-probe-check/"].contains(where: $0.path.hasPrefix)
+        }
+        for token in ["dl" + "open", "dl" + "sym"] where !hits(token, near).isEmpty {
+            found.append("\(token) in \(hits(token, near))")
+        }
+        let split = try! Regex(
+            #""[^"\n]*(AXManual|Accessibility)[^"\n]*"\s*\+|\+\s*"[^"\n]*(AXManual|Accessibility)"#)
+        for file in files
+        where file.path != realPath && SwiftSource.code(file.text, keepStrings: true).contains(split) {
+            found.append("split attribute name in \(file.path)")
+        }
         let detect = files.filter { $0.path == "HCClient/ElectronDetect.swift" }
         for token in detectBanned where !hits(token, detect).isEmpty { found.append("\(token) in detect") }
         return found
