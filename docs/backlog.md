@@ -73,3 +73,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F101 · BrainLocator skips intermediate symlink hops, .venv site-packages/.pth/pyvenv.cfg, brain/ source, and uv's /bin/sh trampoline (path with spaces) · Refuse /bin/sh shebangs; check .venv and brain/ for group/world-writable dirs (dev only until F159).
 - 2026-12-17 · F101 · AppText.sanitise caps graphemes, not scalars (Zalgo within 64 KB) · Cap scalars too, or drop runs of combining marks.
 - 2026-12-17 · F101 · The TreeChannel read handler copies the buffer per line (O(n²)), and an ended flood re-renders per line on main · Use an index-based split; coalesce publishes per read event.
+- 2026-12-17 · F036 · Some tests hang instead of failing under mutants (test_stderr_not_a_terminal, test_live_arm under mutant 4); no per-test timeout · Add pytest-timeout (pinned) or bounded waits.
+- 2026-12-17 · F036 · The silent 50 ms release retry leaves the immediate failure line stale when the retry succeeds · Log the retry outcome.
+- 2026-12-17 · F036 · No test for live_arm._arm where begin fails after an armed reply (disarm{error}); looks unreachable · Test it, or remove the branch.
+- 2026-12-17 · tests · JournalPerfTests.journaledDownCost p95 fails under heavy load · Move it to a bench, or loosen it under load.
