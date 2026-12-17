@@ -72,6 +72,7 @@ from hc.safety.private_mode import PRIVATE
 from hc.safety.stages import default_stages
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
+from hc.session import decision_cost
 from hc.session import run_text as text
 from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
@@ -143,8 +144,12 @@ class Session:
         )  # F116: running estimate per agent; a broken table never fails a run
         self.resolver = ShownResolver()
         self.self_bundle_ids = frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})
-        self.checks: DecisionChecks = build_checks(decisions, tag=self.tag, clock=clock or SystemClock(),
-                                                   timing=timing)  # fmt: skip
+        self._clock: Clock = clock or SystemClock()
+        self._timing: SpanRecorder = timing if timing is not None else decision_cost.NoSpans()
+        self.decision_calls = decision_cost.DecisionCalls(custom_host=decisions is not None
+                                                          and decisions.custom_host is True)  # fmt: skip
+        self.checks: DecisionChecks = build_checks(decisions, tag=self.tag, clock=self._clock, timing=timing,
+                                                   on_call=self.decision_calls.open)  # fmt: skip
         if is_browser(target.bundle_id):
             ui_language = None  # web pages carry their own language: treated as non-English
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
@@ -192,6 +197,14 @@ class Session:
     def end_turn(self) -> None:
         self.resolver.clear()
         self._turn_pid = None
+        self.flush_costs()
+
+    def flush_costs(self, *, final: bool = False) -> None:
+        """F151: book the finished decisions-model calls into the running estimate (never on the gate path;
+        never raises). `final` (at close) also books calls still running, as unknown."""
+        with contextlib.suppress(Exception):
+            decision_cost.flush(self.decision_calls, self.cost, timing=self._timing, clock=self._clock,
+                                final=final)  # fmt: skip
 
     # --- Private mode (F042) -------------------------------------------------------------------------------
 
@@ -221,8 +234,11 @@ class Session:
 
     async def aclose(self) -> None:
         """The session's end: in-flight warms are cancelled and awaited, then the clients closed."""
-        if self.pool is not None:
-            await self.pool.aclose()
+        try:
+            if self.pool is not None:
+                await self.pool.aclose()
+        finally:
+            self.flush_costs(final=True)
 
     # --- confirm_must hold (F043) --------------------------------------------------------------------------
 

@@ -6,7 +6,8 @@ or a test's FakeProvider) its decider is a ModelDecider whose request factory bu
 tag; with none, the checks are heuristics only. The gate's per-stage limit is passed in so a timeout that
 wouldn't end well inside it is refused at start. A request's turn is the question's, or a fresh TurnId when
 it has none (spans only). A decision request never holds an image, the task, the planner prompt or the
-element table.
+element table. F151: `on_call` (the session's DecisionCalls.open) records each decisions-model call for
+the running cost estimate.
 """
 
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from hc.core.clock import Clock
 from hc.core.ids import TurnId
 from hc.core.spans import SpanRecorder
 from hc.decide.addressed import AddressedQuestion
+from hc.decide.calls import CallSink
 from hc.decide.checks import DecisionChecks
 from hc.decide.from_action import StaleQuestion, StepQuestion
 from hc.decide.model import ModelDecider
@@ -31,6 +33,7 @@ from hc.safety.gate import STAGE_TIMEOUT_S
 class DecisionRoute:
     provider: Any  # a hc.providers Provider (Any: the CLI holds it and may not import providers)
     model: str
+    custom_host: bool = False  # F151: a custom host is never priced
 
     def __repr__(self) -> str:
         return f"DecisionRoute(model={self.model!r})"
@@ -71,12 +74,13 @@ def request_factory(tag: str, model: str) -> Callable[[Any], ProviderRequest]:
     return make
 
 
-def build_checks(route: DecisionRoute | None, *, tag: str, clock: Clock, timing: SpanRecorder | None
-                 ) -> DecisionChecks:  # fmt: skip
+def build_checks(route: DecisionRoute | None, *, tag: str, clock: Clock, timing: SpanRecorder | None,
+                 on_call: CallSink | None = None) -> DecisionChecks:  # fmt: skip
     spans: SpanRecorder = timing if timing is not None else _NoSpans()
     if route is not None and type(route) is not DecisionRoute:
         raise TypeError("decisions must be a DecisionRoute or None")
     decider = None
     if route is not None:
-        decider = ModelDecider(route.provider, request_factory(tag, route.model), clock=clock, timing=spans)
+        decider = ModelDecider(route.provider, request_factory(tag, route.model), clock=clock, timing=spans,
+                               on_call=on_call)  # fmt: skip
     return DecisionChecks(decider=decider, clock=clock, timing=spans, gate_limit_s=STAGE_TIMEOUT_S)

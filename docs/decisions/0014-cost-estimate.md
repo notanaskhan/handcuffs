@@ -85,3 +85,18 @@ usage includes image tokens.
 
 **Consequences.** Someone must re-check the table: after 30 days every summary carries a staleness note, and
 a passed `valid_until` drops the row. Adding a model is a reviewed data change with a quote and a date.
+
+## F151 addendum (2026-12-17): decision-check model calls
+
+- **Counted per job.** Decisions-model calls (F092) are booked under the job `decisions` next to `planner`;
+  the session total includes them, and a priced line breaks them out (`planner ~$…, decisions ~$…`). A
+  planner-only session prints the F116 line unchanged. Each call writes one `decision_cost` span.
+- **Captured in the decider, priced in the session.** `ModelDecider` fills a `DecisionCall` (ids, names,
+  counts) with plain attribute writes and hands it to a sink that only appends. Pricing, metering and the
+  span run in `Session.flush_costs`, after the gate returns (turn end, before each cost line, and at
+  close), so the gate's 400 ms check pays nothing and a cost failure can't change a decision.
+- **Still-running calls.** A call whose decider hasn't finished stays pending across normal flushes; only
+  the final flush at session close books it as unknown (`decision_unfinished`), and never twice. More than
+  256 pending calls book one `too_many_pending` unknown. A total is never silently short.
+- Timed-out and cancelled calls are priced like F116's cancelled turn (approximate when the provider
+  reported no usage); "decision-model costs" moves out of **Not modelled**.

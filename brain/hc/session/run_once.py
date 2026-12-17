@@ -22,6 +22,7 @@ The CLI owns the listener, the client and the signals; this module owns the turn
 8. F116: every turn that asked the model is priced once (session.run_cost.record, from `_collect`'s
    `finally`, also when discarded, cancelled or stopped); the running session estimate is printed after the
    timing line, or after the discard line of a discarded turn, never on cancel/stop or an internal error.
+   F151: the session books its decisions-model calls (`Session.flush_costs`) right before that line.
 Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
 prompt or provider call), when the stream ends and before every line; a stop returns `stopped_outcome`
 (exit 15; a lost client keeps exit 6). When the turn runs tracked (`hc.session.stop.run_tracked`), the
@@ -162,6 +163,7 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         return _stopped(session)
     if isinstance(lines, str):
         io.err(f"{tag} {lines}")
+        session.flush_costs()
         run_cost.print_line(session, tag, io.clock, io.out, io.err)
         return Outcome(text.EXIT_TURN)
     for line in lines:
@@ -173,6 +175,7 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         elif isinstance(parsed, Command):
             await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
     io.out(text.timing(tag, observe_ms, prompt_ms, model_ms))
+    session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
 

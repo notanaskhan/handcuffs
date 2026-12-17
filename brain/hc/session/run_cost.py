@@ -72,10 +72,10 @@ def record(session: Session, call: Call, tally: Tally, timing: SpanRecorder, clo
                                 today=clock.today(), custom_host=call.custom_host)  # fmt: skip
     if got is None:  # the estimate failed: the session total becomes unknown, and no span is made up
         with contextlib.suppress(Exception):
-            session.cost.add(session.agent.id, cost.failed(call.provider, call.model))
+            session.cost.add(session.agent.id, cost.failed(call.provider, call.model), job="planner")
         return
     with contextlib.suppress(Exception):
-        session.cost.add(session.agent.id, got)
+        session.cost.add(session.agent.id, got, job="planner")
     with contextlib.suppress(Exception):
         timing.span(agent=session.agent.id, turn=call.turn, span="cost", ms=0, model=call.model,
                     provider=call.provider, app=call.app.bundle_id, cost=got.counts())  # fmt: skip

@@ -114,3 +114,28 @@ def test_cost_counts_validate(kw: dict[str, Any]) -> None:
                             "prices_date": 20261217}  # fmt: skip
     with pytest.raises((TypeError, ValueError)):
         CostCounts(**{**base, **kw})
+
+
+# --- F151: the decision_cost span (one per decisions-model call) ---------------------------------------
+
+
+def test_decision_cost_span_records_typed_fields(tmp_path: Path) -> None:
+    assert "decision_cost" in SPANS and frozenset({"cost", "decision_cost"}) == timing.COST_SPANS
+    log, path = make(tmp_path)
+    log.span(agent=AGENT, turn=TurnId("trn_1"), span="decision_cost", ms=0, model="claude-sonnet-5-5",
+             provider="anthropic", app="com.apple.Notes", cost=GOOD)  # fmt: skip
+    log.close()
+    (got,) = records(path)
+    assert got["span"] == "decision_cost" and got["cost_musd"] == 8138 and got["in_tokens"] == 1234
+
+
+def test_decision_cost_span_rules(tmp_path: Path) -> None:
+    log, path = make(tmp_path)
+    with pytest.raises(ValueError):
+        log.span(agent=AGENT, span="decision_cost", ms=1, cost=GOOD)
+    with pytest.raises(TypeError):
+        log.span(agent=AGENT, span="decision_cost", ms=0)
+    with pytest.raises(ValueError):
+        log.span(agent=AGENT, span="decision", ms=1, cost=GOOD)
+    log.close()
+    assert not path.exists() or path.read_text() == ""

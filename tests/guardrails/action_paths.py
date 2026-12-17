@@ -207,6 +207,10 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",
+    ("brain/hc/decide/model.py", "ModelDecider._open"): "F151: the decisions request's agent, copied into "
+    "a DecisionCall cost record (counts only); a record never acts",
+    ("brain/hc/session/decision_cost.py", "_book"): "F151: a decision_cost span field and its meter key",
+    ("brain/hc/session/decision_cost.py", "flush"): "F151: the meter key of a too_many_pending unknown",
     ("brain/hc/audio/stt.py", "transcribe_utterance"): "F095: the caller's agent (agt_session for speech), "
     "passed into the STT request and its stt_request span; never minted here",
     ("bench/launchbench/rows_warm.py", "sample"): "F139: a warm span field in the launch bench",

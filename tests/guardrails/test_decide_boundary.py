@@ -118,6 +118,25 @@ def test_the_gate_checks_are_set_only_in_session_init() -> None:
     assert sites == [("brain/hc/session/session.py", "GateContext")], sites
 
 
+COST_NAMES = ("flush_costs", "decision_cost", "hc.telemetry", "CostMeter")
+COST_FIX = (
+    "Fix: decide and safety only record a DecisionCall; pricing and spans run in the session's flush (F151)"
+)
+
+
+@pytest.mark.parametrize("sub", ["decide", "safety"])
+def test_cost_work_never_runs_on_the_gate_path(sub: str) -> None:
+    for path in sorted((HC / sub).rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        found = [name for name in COST_NAMES if name in source]
+        assert not found, f"{path.relative_to(ROOT)} names {found}. {COST_FIX}"
+
+
+def test_the_cost_names_are_real() -> None:
+    sources = (HC / "session/session.py").read_text() + (HC / "session/decision_cost.py").read_text()
+    assert all(name in sources for name in ("flush_costs", "decision_cost", "hc.telemetry", "CostMeter"))
+
+
 @pytest.mark.parametrize("name", sorted(NEVER_ACT))
 def test_the_act_names_are_real(name: str) -> None:
     """The names this guardrail bans exist on the action path, so the ban isn't vacuous."""

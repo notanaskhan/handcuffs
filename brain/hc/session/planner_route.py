@@ -87,7 +87,7 @@ def _decisions(router: Router) -> DecisionRoute | None:
     provider = router.provider_for("decisions")
     if route is None or route.model is None or provider is None:
         return None
-    return DecisionRoute(provider=provider, model=route.model)
+    return DecisionRoute(provider=provider, model=route.model, custom_host=route.custom_host is True)
 
 
 def _decisions_host(router: Router) -> str | None:

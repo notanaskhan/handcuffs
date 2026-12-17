@@ -27,8 +27,10 @@ from hc.telemetry import files
 SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
-     "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request"}
+     "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request",
+     "decision_cost"}
 )  # fmt: skip
+COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls
 # F089: `probe_ttft` and `probe` are the latency check's own spans (`hc check`), kept apart from real turns.
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
                        "whisper_cpp", "apple", "fake"})  # fmt: skip
@@ -115,8 +117,8 @@ def _choice(value: str | None, allowed: frozenset[str], field: str) -> None:
 
 
 def _cost(span: str, ms: float, cost: object) -> None:
-    """F116: the `cost` span is an event (ms 0) carrying exactly one CostCounts; no other span carries one."""
-    if span != "cost":
+    """F116/F151: a cost span is an event (ms 0) with exactly one CostCounts; no other span carries one."""
+    if span not in COST_SPANS:
         if cost is not None:
             raise ValueError("cost counts belong to the cost span only")
         return

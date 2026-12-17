@@ -85,11 +85,12 @@ def stalling() -> CountingProvider:
 
 
 def checks(provider: Any = None, timer: FakeTimer | None = None, spans: Any = None,
-           tag: str = TAG) -> DecisionChecks:  # fmt: skip
+           tag: str = TAG, on_call: Any = None) -> DecisionChecks:  # fmt: skip
     """The session's DecisionChecks, as session/decisions_wiring.py builds it, on the fake timer."""
     timer = timer or FakeTimer()
     route = None if provider is None else DecisionRoute(provider, "fake-decider")
-    built = build_checks(route, tag=tag, clock=timer.clock, timing=spans if spans is not None else Spans())
+    built = build_checks(route, tag=tag, clock=timer.clock, timing=spans if spans is not None else Spans(),
+                         on_call=on_call)  # fmt: skip
     return DecisionChecks(decider=built.decider, clock=timer.clock, timing=built.timing,
                           gate_limit_s=STAGE_TIMEOUT_S, sleep=timer.sleep)  # fmt: skip
 

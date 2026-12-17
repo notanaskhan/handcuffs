@@ -8,6 +8,11 @@ tier or a row outside its valid dates: never $0 as a stand-in.
 `CostMeter` sums the estimates per agent; the session total is the sum over agents, known only when every
 call of every agent was priced. Its summary line always says "estimate" and, when a row was used, the oldest
 `checked` date of those rows; a table older than STALE_DAYS adds a note once per session.
+
+F151: each call is booked under a job (JOBS: the planner, or the decisions model). A session with any
+non-planner job adds a per-job breakdown to a priced line; a planner-only session prints the F116 line. An
+unknown line shows no breakdown, only the priced part and the first reason: planner reasons first, then the
+decisions ones prefixed "decisions: ", each in F116's order (by agent first seen, then call order).
 """
 
 import datetime
@@ -22,6 +27,7 @@ from hc.telemetry.prices import LOCAL_PROVIDERS, PriceRow, PriceTable, load_pric
 from hc.telemetry.usage import Usage
 
 STALE_DAYS = 30
+JOBS = ("planner", "decisions")
 MILLION = Decimal(1_000_000)
 _THOUSANDTH, _CENT, _TEN = Decimal("0.001"), Decimal("0.01"), Decimal(10)
 
@@ -96,7 +102,7 @@ def money(usd: Decimal) -> str:
 @dataclass(slots=True)
 class _Agent:
     usd: Decimal = Decimal(0)
-    unpriced: list[Estimate] = field(default_factory=list)
+    unpriced: list[tuple[str, Estimate]] = field(default_factory=list)  # (job, estimate)
     calls: int = 0
 
 
@@ -106,6 +112,7 @@ class CostMeter:
     def __init__(self, prices: PriceTable) -> None:
         self.prices = prices
         self._agents: dict[AgentId, _Agent] = {}
+        self._jobs: dict[str, _Agent] = {}
         self._oldest: datetime.date | None = None
         self._approx = False
         self._noted = False
@@ -114,21 +121,29 @@ class CostMeter:
     def load(cls, clock: Clock | None) -> CostMeter:
         return cls(load_prices((clock or SystemClock()).today()))
 
-    def add(self, agent: AgentId, got: Estimate) -> None:
+    def add(self, agent: AgentId, got: Estimate, *, job: str = "planner") -> None:
         if not isinstance(agent, AgentId) or not isinstance(got, Estimate):
             raise TypeError("CostMeter.add needs an AgentId and an Estimate")
-        slot = self._agents.setdefault(agent, _Agent())
-        slot.calls += 1
+        if type(job) is not str or job not in JOBS:
+            raise ValueError(f"job must be one of {JOBS}")
+        slots = (self._agents.setdefault(agent, _Agent()), self._jobs.setdefault(job, _Agent()))
         self._approx = self._approx or got.approx
+        for slot in slots:
+            slot.calls += 1
+            if got.usd is None or got.row is None:
+                slot.unpriced.append((job, got))
+            else:
+                slot.usd += got.usd
         if got.usd is None or got.row is None:
-            slot.unpriced.append(got)
             return
-        slot.usd += got.usd
         if self._oldest is None or got.row.checked < self._oldest:
             self._oldest = got.row.checked
 
     def per_agent(self) -> dict[AgentId, Decimal | None]:
         return {agent: None if slot.unpriced else slot.usd for agent, slot in self._agents.items()}
+
+    def per_job(self) -> dict[str, Decimal | None]:
+        return {job: None if slot.unpriced else slot.usd for job, slot in self._jobs.items()}
 
     def total(self) -> Decimal | None:
         amounts = self.per_agent().values()
@@ -146,18 +161,30 @@ class CostMeter:
         if not self._agents:
             return "no model calls yet"
         total = self.total()
-        unpriced = [e for slot in self._agents.values() for e in slot.unpriced]
         if total is None:
-            if all(e.reason == "local" for e in unpriced) and not self._priced_any():
-                return "not estimated — local model"
-            part = f" (priced part {money(self._priced_sum())})" if self._priced_any() else ""
-            return f"unknown{part} — {_phrase(unpriced[0])}"
+            return self._unknown_body()
         body = money(total)
+        groups = []
         if len(self._agents) > 1:
-            body += " (" + ", ".join(f"{safe_text(str(a), 40)} {money(slot.usd)}"
-                                     for a, slot in self._agents.items()) + ")"  # fmt: skip
+            groups.append(", ".join(f"{safe_text(str(a), 40)} {money(slot.usd)}"
+                                    for a, slot in self._agents.items()))  # fmt: skip
+        if set(self._jobs) != {"planner"}:
+            jobs = [job for job in JOBS if job in self._jobs]
+            groups.append(", ".join(f"{job} {money(self._jobs[job].usd)}" for job in jobs))
+        if groups:
+            body += " (" + "; ".join(groups) + ")"
         body += f" · prices as of {self._oldest}"
         return body + (" · tokens approximate" if self._approx else " · tokens provider-reported")
+
+    def _unknown_body(self) -> str:
+        unpriced = [(j, e) for job in JOBS for slot in self._agents.values() for j, e in slot.unpriced
+                     if j == job]  # fmt: skip
+        if all(e.reason == "local" for _, e in unpriced) and not self._priced_any():
+            return "not estimated — local model"
+        part = f" (priced part {money(self._priced_sum())})" if self._priced_any() else ""
+        job, first = unpriced[0]
+        prefix = "" if job == "planner" else f"{job}: "
+        return f"unknown{part} — {prefix}{_phrase(first)}"
 
     def _priced_any(self) -> bool:
         return self._oldest is not None
@@ -188,4 +215,6 @@ def _phrase(got: Estimate) -> str:
         "over_tier": f"the prompt is past the priced tier for {name}",
         "estimate_failed": "the estimate failed for a turn",
         "maybe_unbilled": "the request may not have been billed",
+        "decision_unfinished": "a decision call was still running",
+        "too_many_pending": "too many decision calls to count",
     }.get(got.reason or "", "unknown reason")
