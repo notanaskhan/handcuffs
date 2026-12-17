@@ -53,7 +53,9 @@ class Child:
         self.proc = subprocess.Popen([sys.executable, "-c", DRIVER, str(run_dir), str(client)], env=env,
                                      stdin=slave, stdout=slave, stderr=slave,
                                      start_new_session=True)  # fmt: skip
-        os.close(slave)
+        # Keep our copy of the slave open until `finish`: on macOS, when the last slave fd closes, output the
+        # master hasn't read yet is discarded, so a child that exits before we read would lose its tail.
+        self.slave = slave
         self.screen = b""
 
     def read_until(self, needle: bytes, timeout: float = 20.0) -> None:
@@ -68,26 +70,25 @@ class Child:
             except OSError:  # the child closed the pty
                 break
 
-    def finish(self, timeout: float = 20.0) -> int:
-        code = self.proc.wait(timeout)
-        self._drain()
-        os.close(self.master)
-        return code
-
-    def _drain(self) -> None:
+    def finish(self, timeout: float = 60.0) -> int:
+        """Read everything the child writes until it has exited and the pty holds nothing more. Reading while
+        it runs keeps it from blocking on a full pty; the bound only guards against a hang."""
         os.set_blocking(self.master, False)
-        end = time.monotonic() + 0.5
-        while time.monotonic() < end:
+        deadline = time.monotonic() + timeout
+        while True:
+            assert time.monotonic() < deadline, self.screen
+            exited = self.proc.poll() is not None  # polled before the read: an empty read after it is the end
             try:
                 chunk = os.read(self.master, 4096)
             except BlockingIOError:
+                if exited:
+                    break
                 time.sleep(0.02)
                 continue
-            except OSError:
-                return
-            if not chunk:
-                return
             self.screen += chunk
+        os.close(self.slave)
+        os.close(self.master)
+        return self.proc.returncode
 
 
 def test_ctrl_c_at_the_real_prompt_exits_130_and_spawns_nothing(short_tmp: Path, client_bin: Path) -> None:
