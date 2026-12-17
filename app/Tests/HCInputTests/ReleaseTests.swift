@@ -69,7 +69,7 @@ extension HCInputTests {
     /// clock with a fake sink. The real-device number is owed by the L2 bench.
     @Test func releaseOf32HeldIsUnder100msWallClock() {
         let sink = FakeEventSink()
-        let ledger = HeldLedger(sink: sink)
+        let ledger = HeldLedger(sink: sink, processStart: FakeProcessStarts.alwaysRunning)
         for code in 0..<32 { ledger.down(.key(UInt16(code)), pid: pidA, agent: agent) }
         let start = ProcessInfo.processInfo.systemUptime
         let report = ledger.releaseAll()
@@ -197,7 +197,8 @@ extension HCInputTests {
         rig.ledger.down(.modifier(.shift), pid: pidA, agent: agent)
         rig.sink.fail(.init(.modifier(.shift), down: false), times: 2)
         let report = rig.ledger.releaseAll()
-        #expect(report.failed == [HeldEntry(input: .modifier(.shift), pid: pidA, agent: agent)])
+        #expect(
+            report.failed == [HeldEntry(input: .modifier(.shift), pid: pidA, agent: agent, startMs: start)])
         #expect(report.released.map(\.input) == [.modifier(.command)])
         #expect(rig.ledger.held.map(\.input) == [.modifier(.shift)])
         let retry = rig.ledger.releaseAll()

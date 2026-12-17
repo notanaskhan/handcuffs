@@ -44,7 +44,9 @@ public enum ClientApp {
                 identity: identity)
             let sink = RealEventSink()
             let latch = StopLatch()
-            let ledger = StopRelease.ledger(sink: sink, latch: latch, journal: journal, isLive: isLive)
+            let ledger = StopRelease.ledger(
+                sink: sink, latch: latch, processStart: ProcessFacts.processStart(pid:), journal: journal,
+                isLive: isLive)
             let sessionGuard = SessionGuard(
                 latch: latch, ledger: ledger, log: log,
                 tell: StopRelease.acknowledger(send: send, log: log),
@@ -54,7 +56,7 @@ public enum ClientApp {
             }
             CrashReplay.run(
                 CrashReplay.Context(
-                    store: store, processStart: { ProcessFacts.startMillis(pid: $0) }, identity: identity,
+                    store: store, processStart: ProcessFacts.processStart(pid:), identity: identity,
                     sink: sink, log: log,
                     record: {
                         ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
@@ -179,7 +181,7 @@ public enum ClientApp {
         let own = OwnApps.current()
         AXFlagReplay.run(
             AXFlagReplay.Context(
-                store: store, processStart: { ProcessFacts.startMillis(pid: $0) },
+                store: store, processStart: ProcessFacts.processStart(pid:),
                 appFacts: { facts.app($0) }, fs: RealBundleFS(), backend: backend, own: own, log: log,
                 record: {
                     ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
