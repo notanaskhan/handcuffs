@@ -49,7 +49,16 @@ enum AudioScan {
         "fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager", "FileHandle", "fopen",
         "debugPrint(", "dump(", "write(toFile:", "contentsOf:", "UserDefaults", "NSPasteboard", "open(",
         "fwrite",
+        "syslog(", "CFPreferences", "NSUbiquitousKeyValueStore", "NSKeyedArchiver",
+        "DistributedNotificationCenter",
+        "Darwin.write(",
     ]
+
+    /// A raw write(2): `write(` not preceded by an identifier character or a `.` (squeezed code, so
+    /// "x = write(" is "x=write("). `Darwin.write(` is in `writing`; methods named write are not hits.
+    static func rawWrite(_ code: String) -> Bool {
+        code.contains(try! Regex(#"(^|[^A-Za-z0-9_.])write\("#))
+    }
 
     static func isAudioCode(_ path: String) -> Bool {
         path.hasPrefix("HCAudio/") || path.hasPrefix("hc-stt-check/")
@@ -65,7 +74,10 @@ enum AudioScan {
             }
             hit(networkRecognition)
             hit(banned)
-            if isAudioCode(file.path) { hit(network + writing) }
+            if isAudioCode(file.path) {
+                hit(network + writing)
+                if rawWrite(code) { hits.append("\(file.path): write(") }
+            }
             if file.path.hasPrefix("HCAudio/") { hit(["print("]) }
             if !speechFiles.contains(file.path) { hit(speech) }
             if !realFiles.contains(file.path) { hit(avAudio) }
