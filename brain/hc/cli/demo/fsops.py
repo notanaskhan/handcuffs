@@ -7,6 +7,7 @@ is a real folder holding the exact marker bytes. Writes go through `hc.core.owne
 """
 
 import os
+import re
 import shutil
 import stat
 from typing import Literal
@@ -26,6 +27,9 @@ _MARKER_WORDING = Wording(
     not_regular="the make demo marker must be a regular file",
     too_large="the make demo marker has the wrong content",
 )
+
+# owned_file.write_atomic names its temp `.<stem>.<hex>.tmp`; the marker `.handcuffs-demo` has an empty stem.
+_MARKER_TEMP = re.compile(r"\.\.[0-9a-f]{16}\.tmp")
 
 type State = Literal["missing", "file", "dir", "other"]
 
@@ -58,10 +62,14 @@ def check_entry(folder: int, name: str, kind: Kind) -> bool:
 
 
 def _marker_ok(folder: int, name: str) -> bool:
+    """The exact marker, or what a crash inside `make_tree` leaves of ours: an empty tree, or one holding
+    only temp files of the marker's atomic write (`..<16 hex>.tmp`). Anything else in an unmarked tree
+    means it isn't ours."""
     tree = owned_file.open_folder(name, FileAccess(), _MARKER_WORDING, unsafe, dir_fd=folder)
     try:
         if state(tree, MARKER) != "file":
-            return False
+            names = os.listdir(tree)
+            return all(_MARKER_TEMP.fullmatch(n) and state(tree, n) == "file" for n in names)
         raw = owned_file.read_in(tree, MARKER, FileAccess(), _MARKER_WORDING, unsafe, len(MARKER_BYTES))
     finally:
         os.close(tree)

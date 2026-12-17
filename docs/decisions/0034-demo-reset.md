@@ -49,6 +49,11 @@ and Granola all hold the user's real data. F165's own test step 4 forbids AppleS
   forces a dry run. make 3.81 (macOS) passes the starting environment to `$(shell)`. A make that exports
   `MAKEFLAGS` to `$(shell)` (4.4+) therefore always stays dry, which is the safe side. The typed `y` blocks
   a live run in any case.
+- **Unmarked tree after a crash.** A crash inside `make_tree`, between its `mkdir` and its marker, leaves
+  an unmarked tree. Such a tree is ours only if it is empty, or holds only the marker's `..<hex>.tmp` temp
+  files. Anything else in an unmarked tree is refused (evaluator LOW).
+- **Piped input.** A piped `y` is never a confirmation, because `ask_tty` needs `isatty()` (evaluator
+  MEDIUM, tested).
 - **One descriptor.** The root is opened once by the survey, and every write goes through that
   descriptor. An ancestor swapped after the checks can't redirect the writes. Known limit: the final
   `rmdir` of an empty root still goes by path.
