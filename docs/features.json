@@ -435,7 +435,7 @@
    "description": "Provider error scrubbing: keys, auth headers and bearer tokens removed from all exceptions, logs and user messages",
    "depends_on": ["F084", "F085"],
    "test_steps": ["Force 401 with key echoed in body -> surfaced message has no key", "repr() of request objects excludes headers", "Secret-scan guardrail over captured logs in tests finds nothing"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (3c7a8c8, after two FAILs fixed: unpinned str/repr scrub, and CLI logging setup polluting later tests); security CLEAR (incl. re-check). brain/hc/core/redact.py (single pattern set; exact HC_* values >= 8 chars; union-span masking; non-truncating scrub_text with 64 KiB cap) + ScrubHandlerFilter on handlers (root handler, excepthooks, captureWarnings via cli.setup_logging): forced 401 with key echoed in body/header/?key= -> surfaced message, str, repr, args, tracebacks and logs have no key; repr() of ProviderRequest/adapters/HTTPStream/configs excludes headers, keys and prompt text; secret-scan guardrail (tests/guardrails/secret_scan.py) over captured logs, capsys and pytest.raises output finds nothing, with negative controls; per-test logging state restored (planted leak caught in any test order).", "notes": ""},
   {"id": "F088", "phase": 3, "priority": 1, "category": "providers",
    "description": "Per-job model routing (planner, decisions, stt) from config, with human-readable labels like 'decisions: local, speech: local'",
    "depends_on": ["F084"],

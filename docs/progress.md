@@ -273,3 +273,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Only an exact `y`/`Y` typed into the user's own terminal (`/dev/tty`, same device as stdin) after a 0.4 s dwell and a re-flush approves. Type-ahead and stale lines are discarded; non-TTY, background, timeout and stop all cancel.
   - Every untrusted field is escaped by Unicode category and conservatively hard-wrapped with a fixed prefix, so screen text can't fake a prompt.
 - **Left to later features:** ticket issuance on Yes (F037, from the queue's own record only), turn discard on decline (F067/F068), and hard-denying the terminal hosting `hc` plus holding dispatch while a prompt is open (F030/F068/F122–127).
+
+## 2026-12-17 — F087 closed
+- **F087 error scrubbing:** one pattern set in `core/redact.py` covers vendor key shapes, auth headers, URL credentials, long tokens and the exact values of any set `HC_*` env var.
+  - Coverage: errors (str, repr and args), every log handler (filter on handlers, root included), crash hooks and warnings.
+  - The secret-scan guardrail runs over the provider tests' logs, captured output and raised errors.
+- **Test lesson:** process-wide logging setup in a test must be fully restored. A leftover filter on pytest's own handlers made other tests' "no secrets logged" checks pass falsely, and the evaluator proved it with a planted leak. `tests/conftest.py` now snapshots and restores handler filters and levels.
+- **Known limits** (redact.py docstring): keys under 8 chars, some encoded or split forms, long punctuated URL passwords. Follow-ups for F030: an unraisable hook, and `install()` for any later handler.
