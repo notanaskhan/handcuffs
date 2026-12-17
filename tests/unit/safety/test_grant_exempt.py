@@ -52,8 +52,12 @@ EXEMPT: dict[str, tuple[Action, Resolver]] = {
                                                                  context="dialog"))),
     "account_text_web_dialog": (tap(), Resolver(e1=button("Anas Khan", role="AXStaticText",
                                                             context="dialog"))),
-    "long_unknown_button_sheet": (tap(), Resolver(e1=button("Quarterly Zorblat Frobnicator Settings",
-                                                            context="sheet"))),
+    "long_file_row_dialog": (tap(), Resolver(e1=button("Kwartalne zestawienie kosztów 2026.xlsx",
+                                                       role="AXRow", context="dialog"))),
+    "long_file_cell_sheet": (tap(), Resolver(e1=button("Zezwalaj podczas używania aplikacji.pdf",
+                                                       role="AXCell", context="sheet"))),
+    "pick_long_item_dialog": (pick("Zezwalaj podczas używania aplikacji"),
+                              Resolver(e1=button("Where", role="AXPopUpButton", context="dialog"))),
 }  # fmt: skip
 
 

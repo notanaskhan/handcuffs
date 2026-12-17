@@ -7,7 +7,8 @@ from hc.safety.stages import ALWAYS_CONFIRM_RULES
 from hc.safety.tiers import HEADS_UP_RULES, MUST_RULES
 
 ENGLISH_FREE = {"allow", "authorize", "authorise", "grant", "approve", "trust", "accept", "agree", "run",
-                "execute", "install", "download", "open anyway", "proceed"}  # fmt: skip
+                "execute", "install", "download", "open anyway", "proceed",
+                "visit this unsafe website", "visit this unsafe site", "keep anyway"}  # fmt: skip
 LOCALISED_FREE = {
     "autoriser", "accepter", "installer", "telecharger", "executer", "approuver",
     "erlauben", "zulassen", "autorisieren", "akzeptieren", "installieren", "herunterladen", "ausfuhren",
@@ -19,6 +20,7 @@ LOCALISED_FREE = {
 }  # fmt: skip
 CONTEXT = {
     "open", "ok", "okay", "continue", "yes", "enable", "connect", "pair", "add extension", "add to chrome",
+    "visit this website", "visit this site",
     "ouvrir", "continuer", "oui", "activer", "connecter", "d accord",
     "offnen", "weiter", "fortfahren", "ja", "aktivieren", "verbinden", "einverstanden",
     "abrir", "continuar", "si", "activar", "conectar", "vale", "de acuerdo",
@@ -34,6 +36,7 @@ CUES = {
     "will be able to", "wants permission", "asks for permission", "allow access", "grant access",
     "give access", "access to your account", "sign in with", "downloaded from the internet", "want to open",
     "want to run", "want to install", "want to allow", "trust the authors",
+    "deceptive website", "deceptive site", "unsafe website", "unsafe site",
     "mochte auf", "zugreifen", "zugriff auf",
     "souhaite acceder", "veut acceder", "demande l acces", "acceder a votre",
     "quiere acceder", "desea acceder", "acceder a tu", "acceder a su",
@@ -51,6 +54,7 @@ def test_word_lists_are_pinned_exactly() -> None:
     assert frozenset(CUES) == grant.CONSENT_CUES
     assert frozenset({"AXButton", "AXMenuButton", "AXLink", None}) == grant.UNREADABLE_ROLES
     assert grant.UNREADABLE_MAX_TOKENS == 3
+    assert frozenset({"visit", "continue", "proceed", "open", "go", "keep"}) == grant.UNSAFE_VERBS
     assert "block" not in grant.GRANT_WORDS | grant.CONTEXT_WORDS  # coordinator decision, ADR 0025
     assert "next" not in grant.GRANT_WORDS | grant.CONTEXT_WORDS
 
