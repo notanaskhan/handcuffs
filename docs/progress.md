@@ -204,3 +204,42 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 
 ## 2026-12-17 — F086 closed
 - **F086 Gemini adapter** on the shared core: header-only key, exact URL, STOP/MAX_TOKENS/other finish handling with an allowlist, thought parts skipped, EOF after finishReason as the only clean end (shared core now fails any stream cut mid-event, for all adapters), 20 MB request cap, strict model segment and base URL checks. All three adapters (OpenAI-compatible, Anthropic, Gemini) are now in; routing (F088) and warm connections (F090) remain.
+
+## 2026-12-17 — F026 closed
+- **F026 HCReach**: read-only reachability check before each walk. `ok` needs AX windows plus an on-screen layer-0 window larger than 1×1 of a verified pid/bundle. Anything undecidable → `off_space`. Accessibility not granted is its own error. The assembler enforces the schema's cross-field rules and takes the pid only from the verified result (with bundleID + launchDate for later pid-reuse checks). Per-window AX timeouts and a budget.
+- **Deferred:** the latency target and live signal checks go to F029 (notes). The ~1.35 s worst case for a hung app goes to F023 (note).
+
+## 2026-12-17 — F024 closed
+- **F024 secure fields (client):** one guard decides whether a value may be read, and the walker has a single gated read site, enforced by a source scan. Secure matching folds case, width, diacritics and invisible characters and fails closed. A role-less node seals its subtree. That changed one F022 regression on purpose: unlabelled children of role-less nodes no longer appear.
+- **On the wire:** secure rows keep their label but never carry a value, near text or `editable`. ADR 0006 records this. Cross-script homoglyphs remain a documented residual. Showing secure labels to the planner later needs its own security review.
+
+## 2026-12-17 — F021 closed
+- **F021 HCBridge + hc-client** (Swift): a POSIX Unix-socket client (ADR 0004). Peer pid and parent pid are verified before any write; the token arrives over an inherited pipe, never the environment (ADR 0003 addendum 2; plan § 3 updated). The handshake, framing, backpressure, backlog and heartbeat paths are all mutation-tested.
+- **Lesson:** the evaluator caught nondeterministic test harnesses (closed-fd number reuse across parallel tests, a stale accept thread, no SO_NOSIGPIPE on test fds). Socket and fd tests must never use closed descriptor numbers, and test-side fds always get F_SETNOSIGPIPE.
+- **For F029:** write the token plus `\n` and close the write end; more than 256 messages in one read trips `.backlog`, which fails safe.
+
+## 2026-12-17 — F088 closed
+- **F088 per-job model routing:** a strict config file decides which provider handles each job (planner / decisions / speech).
+  - The file is read once through descriptors, refused if it's group- or world-writable, has an ACL, or is owned by someone else.
+  - A cloud key never goes to a local or custom host unless that is labelled, and labels show "custom host" and punycode hosts.
+  - Errors never echo config values.
+- **Guardrail exception:** `ctypes` is allowed only in `providers/fs_acl.py`, which reads ACLs. It's tested so it can't spread.
+- **Makefile:** pytest now gets a per-run `--basetemp`, which fixes flakes from parallel sessions pruning each other's temp dirs.
+- **For F090:** build every client with `http_common.new_client`, and refuse a failing `acl_get_entry` (note).
+
+## Proposals for the planner (2026-12-17)
+- **F012 classifier SPEND stems** (from the F040 security review): add bid, book/booking, reserv, rent/rental, tip, upgrad, trial, get, install, 1 click/one click, renew, preorder, pledg. Also treat a currency symbol (Unicode Sc), a currency code next to a number, or a two-decimal price as SPEND. Today these only trigger when the Spends label is off, so with labels on, such presses are not confirmed as spends.
+- **Plan § 4.4** (from F046): add the `decision` timing span with outcomes no_risk/ask/deny/timeout/malformed/error (implemented in telemetry; ADR 0007).
+
+## 2026-12-17 — Load-robust timing tests
+- **Problem:** at load averages of 30–130 from parallel builds, the fence 5 ms per-table budgets and the parser's 50 ms long-line budget failed. Best-of-N didn't help.
+- **Fix:** these now assert linear scaling (4× input under 8× time) plus a loose backstop (fence 50 ms, parser 0.5 s). The 5 ms fence target becomes a `make bench` item for when the harness lands (F099/F100).
+- **Rule:** unit tests check complexity; benchmarks check absolute latency.
+
+## 2026-12-17 — F040 closed
+- **F040 permission labels:** Reads / Types / Sends / Spends per agent, as a gate stage. A label that is off **denies**; it doesn't ask. Labels are all off until a profile turns them on, and labels belonging to another agent grant nothing.
+  - The security review blocked on money buttons (only "pay" was caught). The fix adds currency, price and commit-to-pay detection, reading the control's value too.
+  - Unrecognised or non-English press words fail closed when Sends or Spends is off.
+  - Single observe-request producer: `act.observe.build_observe`, guarded by a test.
+- **Known gaps:** generic buttons ("Continue", "OK") with no price shown, and spelling-suggestion menu items. Small test follow-ups are in the F040 notes.
+- **Process:** an evaluator mutated a builder's live worktree. Rule now: reviewers mutate only in isolated detached copies (memory saved).

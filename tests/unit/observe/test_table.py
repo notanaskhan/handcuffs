@@ -158,6 +158,24 @@ def test_fingerprint_is_kept_from_the_observation() -> None:
     assert [r.fingerprint for r in rows] == [e.fingerprint for e in message.body.elements]
 
 
+def test_secure_rows_fixture_renders_redacted() -> None:
+    """F024: the three client-side secure variants (role, subrole only, failed subrole read) keep their raw
+    role on the wire with secure: true; every one renders as `secure (redacted)` with only its frame."""
+    path = ROOT / "protocol/fixtures/valid/observation--secure-rows.json"
+    message = codec.parse(path.read_text(encoding="utf-8"))
+    assert isinstance(message, codec.Observation)
+    elements = message.body.elements
+    assert [e.role for e in elements] == ["AXSecureTextField", "AXTextField", "AXButton"]
+    assert all(e.secure and e.value is None and e.near is None for e in elements)
+    lines = render(ElementTable.from_observation(message.body)).splitlines()[1:]
+    assert lines == [
+        "e1  secure  (redacted)  [700,460 200x24]",
+        "e2  secure  (redacted)  [700,500 200x24]",
+        "e3  secure  (redacted)  [910,460 24x24]",
+    ]
+    assert not any("value:" in line or "near:" in line for line in lines)
+
+
 def test_render_1000_rows_is_fast() -> None:
     rows = [Row(f"e{i}", "AXRow", label=f"row {i}", value="v" * 50) for i in range(1000)]
     t = table(rows)

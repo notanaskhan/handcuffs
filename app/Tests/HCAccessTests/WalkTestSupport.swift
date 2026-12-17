@@ -1,5 +1,6 @@
 import Foundation
 import HCAccess
+import HCAccessTestSupport
 import Testing
 
 /// Every F022 test lives in this suite (extended across files), so `swift test --filter HCAccessWalkTests`

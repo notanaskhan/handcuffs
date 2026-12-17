@@ -1,6 +1,8 @@
 import Foundation
+import HCAccess
 
-/// In-memory accessibility tree for tests. Synthetic data only, never real user content.
+/// In-memory accessibility tree for tests. Synthetic data only, never real user content. Lives in the
+/// HCAccessTestSupport target, which only test targets depend on (F024).
 /// Nodes live in a flat table so tests can build chains, wide trees and cycles; every
 /// `attribute` / `isSettable` call is logged so tests can assert what was (never) requested.
 public final class FakeAXBackend: AXBackend {
@@ -29,6 +31,8 @@ public final class FakeAXBackend: AXBackend {
         /// Throws from `isSettable` when set to `.throw`.
         public var settableFault: Fault?
         public var faults: [AXAttr: Fault] = [:]
+        /// Raw values returned as-is (e.g. a non-string role); checked after faults, before the typed fields.
+        public var raw: [AXAttr: AXAttrValue] = [:]
         public var children: [Int] = []
 
         public init(
@@ -118,7 +122,7 @@ public final class FakeAXBackend: AXBackend {
         switch element.faults[name] {
         case .throw?: throw AXBackendError(code: -25204)
         case .missing?: return .missing
-        case nil: return Self.read(element, name, node: self.node)
+        case nil: return element.raw[name] ?? Self.read(element, name, node: self.node)
         }
     }
 

@@ -75,14 +75,15 @@ def _press(ctx: GateContext, target: TargetInfo | None, item: str = "") -> set[s
     """Reading a control that would be pressed, independent of the classifier."""
     if target is None:
         return {UNSURE}
-    raw = [f for f in (target.label, target.near, item) if f]
+    raw = [f for f in (target.label, target.near, target.value, item) if f]
     if any(len(f) > FIELD_CAP for f in raw) or any(not BIDI_CONTROLS.isdisjoint(f) for f in raw):
         return {UNSURE}
     named = is_named(target, item)
     found: set[str] = set()
     for text in (target.label, item, None if named else target.near):
         found |= {_FLOOR[w] for w in floor_words(text) if w in _FLOOR} if text else set()
-    read = [f for f in (target.label, item, None if named else target.near) if f]
+    # The value is read too (a "Continue" button whose value is "$4.99"); floor words stay name-only.
+    read = [f for f in (target.label, item, None if named else target.near, target.value) if f]
     words = normalise(" ".join(read))
     if money(read, words):
         found.add(P)
