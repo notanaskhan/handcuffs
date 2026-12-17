@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from hc.core.action import Action, Verb
+from hc.core.refs import AppRef
 from hc.safety.gate import GateContext, Outcome, StageResult
 from hc.safety.intent import is_secure, lookup, normalise_combo
 
@@ -182,11 +183,16 @@ def launch_target(action: Action, ctx: GateContext) -> tuple[str | None, str | N
     The dispatcher must launch exactly this bundle id (and refuse if it differs), never re-resolve the name:
     the gate checked this id, and display names are untrusted.
     """
-    name = action.args.get("app")
-    if not isinstance(name, str) or not name.strip():
-        return None, "launch-not-allowed"
-    wanted = _fold(name.strip())
-    hits = {a.bundle_id.casefold() for a in ctx.allowed_apps if wanted in (_fold(a.name), _fold(a.bundle_id))}
+    hits = {a.bundle_id.casefold() for a in launch_candidates(action, ctx)}
     if len(hits) > 1:
         return None, "launch-ambiguous"
     return (hits.pop(), None) if hits else (None, "launch-not-allowed")
+
+
+def launch_candidates(action: Action, ctx: GateContext) -> tuple[AppRef, ...]:
+    """The allowed apps a `launch` name could mean (name or bundle id, folded), as given: exact ids kept."""
+    name = action.args.get("app")
+    if not isinstance(name, str) or not name.strip():
+        return ()
+    wanted = _fold(name.strip())
+    return tuple(a for a in ctx.allowed_apps if wanted in (_fold(a.name), _fold(a.bundle_id)))

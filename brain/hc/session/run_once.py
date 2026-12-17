@@ -6,7 +6,8 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    `Session.on_input_started()`: the task arrives whole, so the planner's connection warms during the
    observe (F090; a warm never fails or holds the turn);
 2. observe through the session's Sender with `CLI_RUN_PROFILE` (`may_observe` inside `build_observe`);
-   reach not ok is a fixed line and exit 4, with no prompt built and no provider call;
+   reach not ok is a fixed line and exit 4, with no prompt built and no provider call; in Private mode
+   (F042) an observation with no verified pid is exit 14, likewise before any prompt;
 3. build the PlannerPrompt with the session's fence tag; the shown refs load the session's resolver.
    over_budget is only reported, never "fixed" by dropping the SCREEN fence or moving text into the
    system prompt (F015);
@@ -42,7 +43,6 @@ from hc.providers.run import stream_turn
 from hc.session import observe_text
 from hc.session import run_text as text
 from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
-from hc.session.sender import Sender
 from hc.session.session import Session
 from hc.telemetry.timing import PromptCounts
 
@@ -109,7 +109,7 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
 async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
     target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
     tag = text.who(session.agent.name, target.name)
-    got = await fetch_observation(Sender(io.send), target, io.inbox, io.lost, labels=session.labels,
+    got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost, labels=session.labels,
                                   clock=io.clock, timing=io.timing,
                                   grace_s=settings.reply_grace_s)  # fmt: skip
     if isinstance(got, Outcome):
@@ -118,17 +118,20 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
     body = observation.body
     if body.reach != "ok":
         return Outcome(observe_text.EXIT_UNREACHABLE, stderr=observe_text.reach_line(body.reach, target.name))
+    pid = _pid(body.app.pid)
+    if session.private_app is not None and pid is None:  # S-13: an unverified process is never used (F042)
+        return Outcome(observe_text.EXIT_PRIVATE, stderr=observe_text.private_unverified(target.name))
     table = replace(ElementTable.from_observation(body), app_name=target.name)
     start = io.clock.monotonic_ns()
     prompt = build_planner_prompt(
         task=task, table=table, tag=session.tag, budget_tokens=settings.budget_tokens
     )
     prompt_ms = _ms(io.clock, start)
-    session.begin_turn(table, prompt.shown_refs)
+    session.begin_turn(table, prompt.shown_refs, pid=pid)
     io.out(text.observed(tag, len(table.rows), len(prompt.shown_refs)))
     if prompt.over_budget:
         io.err(f"{tag} {text.OVER_BUDGET}")
-    app = AppRef(bundle_id=target.bundle_id, pid=_pid(body.app.pid), name=target.name)
+    app = AppRef(bundle_id=target.bundle_id, pid=pid, name=target.name)
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     start = io.clock.monotonic_ns()
     lines = await _collect(session, settings, io, prompt, app, turn, prompt_ms)

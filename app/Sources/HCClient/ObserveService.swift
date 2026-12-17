@@ -11,6 +11,15 @@ public enum ClientExit {
     public static let exitAccessibilityNotTrusted: Int32 = 3
 }
 
+/// What one observe request came to.
+public enum ObserveResult: Sendable, Equatable {
+    case observed(ObservationBody)
+    /// Accessibility isn't granted: the client exits 3.
+    case notTrusted
+    /// Private mode refused it (F042): nothing read, nothing sent.
+    case refused
+}
+
 /// The client's `observe` handler (F029). Per request, on its own serial background queue (never the bridge
 /// queue, the stop tap's queue or the main thread):
 /// 1. `Reach.check` for the bundle (and pid, if given; the brain sends null and the check fails closed on
@@ -20,6 +29,11 @@ public enum ClientExit {
 /// 3. Rows → elements (refs e1…eN, fingerprints), one gen per observation from the single `GenCounter`,
 ///    `walk_us` and `truncated` from the walk, all through `ObservationGate.assemble`.
 /// A non-ok reach sends an observation with no elements; the brain ignores `capability` for it.
+///
+/// Private mode (F042): `PrivateLatch.admits` runs first, before any workspace, AX or walk call. A refused
+/// request sends nothing, never terminates and only calls `refused` (a fixed line in the real client). In
+/// Private mode the walk also needs a pid that Reach pinned for exactly the private app; otherwise the
+/// no-elements observation is sent (contract Rev 3).
 ///
 /// Deferred: `onStop` → wire `stop` is F034; re-running Reach before acting (launchDate + bundle id) is F049.
 public final class ObserveService: @unchecked Sendable {
@@ -36,25 +50,46 @@ public final class ObserveService: @unchecked Sendable {
     private let appName: (Int32) -> String?
     private let send: @Sendable (HCMessage) -> Void
     private let terminate: @Sendable (Int32) -> Void
+    private let refused: @Sendable () -> Void
     /// Touched only on `queue`.
     private var gens = GenCounter()
+    /// Touched only on `queue`.
+    private var privacy: PrivateLatch
 
-    public init<
+    public convenience init<
         Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
     >(
         workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
-        send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void
+        send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
+        privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {}
+    ) {
+        self.init(
+            workspace: workspace, counter: counter, backend: backend, clock: clock, send: send,
+            terminate: terminate, privateMode: privateMode, refused: refused, reachOverride: nil)
+    }
+
+    /// `reachOverride` is for tests only (internal): it stands in for `Reach.check`.
+    init<
+        Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
+    >(
+        workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
+        send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
+        privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
+        reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
     ) {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
         queue.setSpecific(key: Self.queueKey, value: Self.queueLabel)
         self.queue = queue
-        reach = { pid, bundleID throws(ReachError) in
-            try Reach.check(pid: pid, bundleID: bundleID, workspace: workspace, ax: counter)
-        }
+        reach =
+            reachOverride ?? { pid, bundleID throws(ReachError) in
+                try Reach.check(pid: pid, bundleID: bundleID, workspace: workspace, ax: counter)
+            }
         walk = { pid, limits in Walker.walk(pid: pid, backend: backend, limits: limits, clock: clock) }
         appName = { pid in workspace.runningApp(pid: pid)?.name }
         self.send = send
         self.terminate = terminate
+        self.privacy = privateMode
+        self.refused = refused
     }
 
     /// The bridge's `onMessage`: hands `observe` requests to the observe queue; ignores everything else.
@@ -65,30 +100,41 @@ public final class ObserveService: @unchecked Sendable {
     }
 
     private func respond(to request: ObserveBody, agent: String) {
-        guard let body = observe(request) else {
-            return terminate(ClientExit.exitAccessibilityNotTrusted)
+        let body: ObservationBody
+        switch observe(request) {
+        case .observed(let observed): body = observed
+        case .notTrusted: return terminate(ClientExit.exitAccessibilityNotTrusted)
+        case .refused: return refused()
         }
         let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
         send(HCMessage(id: HCMessage.makeID(), agent: agent, tsNs: tsNs, body: .observation(body)))
     }
 
-    /// One observation, or nil when the client is not trusted for Accessibility. Runs on `queue` only.
-    public func observe(_ request: ObserveBody) -> ObservationBody? {
+    /// One observation, `notTrusted` for Accessibility, or `refused` by Private mode. Runs on `queue` only.
+    public func observe(_ request: ObserveBody) -> ObserveResult {
         dispatchPrecondition(condition: .onQueue(queue))
+        guard privacy.admits(request) else { return .refused }
         let bundleID = request.app.bundleId
-        let checked: ReachResult
+        var checked: ReachResult
         do {
             checked = try reach(request.app.pid.flatMap { Int32(exactly: $0) }, bundleID)
         } catch {
-            return nil
+            return .notTrusted
         }
+        // S-13: in Private mode, never walk a process not pinned to exactly the private app. `ok` becomes
+        // `off_space` (no elements); a result for another bundle is then reported `not_running` by assemble.
+        let pinned = privacy.app.map { only in
+            checked.pid != nil && PrivateLatch.same(checked.bundleID, only)
+        }
+        if pinned == false { checked = checked.reconciled(walkedRootWindows: 0) }
         let gen = gens.next()
         let name = checked.pid.flatMap(appName).map { Self.capped($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let app = AppRef(bundleId: bundleID, pid: nil, name: name ?? Self.capped(bundleID))
         guard ObservationGate.shouldWalk(checked.code), let pid = checked.pid else {
-            return ObservationGate.assemble(
-                gen: gen, app: app, reach: checked, window: nil, capability: .axPartial, elements: [],
-                truncated: false, walkUs: 0)
+            return .observed(
+                ObservationGate.assemble(
+                    gen: gen, app: app, reach: checked, window: nil, capability: .axPartial, elements: [],
+                    truncated: false, walkUs: 0))
         }
         var limits = WalkLimits()
         limits.budget = .milliseconds(min(max(request.budgetMs, 1), Self.maxWalkBudgetMs))
@@ -101,10 +147,11 @@ public final class ObserveService: @unchecked Sendable {
                 title: $0.label.map { Self.capped($0) },
                 frame: Rect(x: $0.frame.x, y: $0.frame.y, w: $0.frame.w, h: $0.frame.h))
         }
-        return ObservationGate.assemble(
-            gen: gen, app: app, reach: checked.reconciled(walkedRootWindows: roots.count), window: window,
-            capability: Self.capability(walked), elements: ObservationRows.elements(from: walked.rows),
-            truncated: walked.truncated, walkUs: Int64(walked.walkMicros))
+        return .observed(
+            ObservationGate.assemble(
+                gen: gen, app: app, reach: checked.reconciled(walkedRootWindows: roots.count), window: window,
+                capability: Self.capability(walked), elements: ObservationRows.elements(from: walked.rows),
+                truncated: walked.truncated, walkUs: Int64(walked.walkMicros)))
     }
 
     /// `opaque` when the walk found nothing, `ax_partial` when it was cut short or had failed reads.

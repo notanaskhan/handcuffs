@@ -319,3 +319,14 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Streams are drained to the end of the HTTP message after a clean SSE end, so the connection can be reused. F085 rule 8 is restated as "nothing after the end marker is parsed" (ADR 0010).
 - `passes` waits for the F099 bench harness.
 - **Tooling note:** run same-size mutants with `PYTHONDONTWRITEBYTECODE=1`, because stale `.pyc` files can mask them.
+
+## Proposal for the planner (from F047 security review, MEDIUM)
+- **New always-confirm class "grant/authorize/run":** buttons such as Allow, OK (on permission or consent sheets), Continue (on consent flows), Open (downloaded files), Run, Download and Authorize/Grant are currently plain-allowed under the run profile and Sends-on Live. An injected page could get the agent to approve an OAuth or site-permission prompt, or run a download.
+  - Spec S-4 doesn't list this class, so this is a spec gap.
+  - The class should be decided before F036 Live. Also add these labels to the red-team RT12.
+
+## 2026-12-17 — F042 closed
+- **F042 Private mode** (`hc run --private`): exactly one app may be observed or acted on.
+  - Brain: the gate stage `deny.private_mode` and Session pre-checks; exact bundle-id compare everywhere; unknown or mismatched pid fails closed; between turns everything is refused; no provider warm-up while private.
+  - Client: `PrivateLatch` refuses any other app before any workspace or AX call.
+- **Act-side client refusal** is for F049. System-wide key combos are noted on F049, and reply matching by request id on F068.

@@ -11,6 +11,7 @@ from hc.safety.fence_text import FenceTextStage
 from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
+from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import MIN_HIGH_RISK, RiskRules, RiskStage, default_rules, load_rules, parse_rules
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
@@ -58,7 +59,7 @@ def test_rules_are_frozen_and_read_once(monkeypatch: pytest.MonkeyPatch) -> None
     try:
         stages = [default_stages() for _ in range(3)]
         assert len(reads) == 1
-        assert all(s[5].rules is stages[0][5].rules for s in stages)
+        assert all(s[6].rules is stages[0][6].rules for s in stages)
     finally:
         risk.default_rules.cache_clear()
 
@@ -177,6 +178,7 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
         FenceTextStage,
         LabelStage,
         ScopeStage,
+        PrivateModeStage,
         AlwaysConfirmStage,
         RiskStage,
         NameFloorStage,

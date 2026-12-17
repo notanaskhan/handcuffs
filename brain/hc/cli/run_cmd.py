@@ -1,4 +1,6 @@
-"""`hc run "<task>" --app <name|bundle id> [--live]` (F030): one planner turn in Rehearsal. Posts nothing.
+"""`hc run "<task>" --app <name|bundle id> [--private] [--live]` (F030): one planner turn in Rehearsal.
+Posts nothing. `--private` (F042) is Private mode: only the target app may be observed or acted on; the
+session, the gate and the client (HC_PRIVATE_APP) all hold it, and the header says so.
 
 Start order, so every refusal comes before anything is spawned or claimed: arguments (`--live` is refused
 with exit 13 until F036), the task's size, the target app, the host app (exit 8 if unknown or if it is the
@@ -42,17 +44,21 @@ class RunArgs:
     task: str
     app: str
     live: bool = False
+    private: bool = False
 
 
 def parse_args(args: list[str]) -> RunArgs | None:
     task: str | None = None
     app: str | None = None
     live = False
+    private = False
     rest = list(args)
     while rest:
         arg = rest.pop(0)
         if arg == "--live":
             live = True
+        elif arg == "--private" and not private:
+            private = True
         elif arg == "--app" and rest and app is None:
             app = rest.pop(0)
         elif arg.startswith("--app=") and app is None:
@@ -63,7 +69,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
             task = arg
     if task is None or not app:
         return None
-    return RunArgs(task, app, live)
+    return RunArgs(task, app, live, private)
 
 
 def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
@@ -89,17 +95,19 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     if isinstance(route, Outcome):
         return emit(cfg, route)
     inbox = observe_once.Inbox()
+    cfg.private_app = found.bundle_id if args.private else None
     link = Link(cfg, found.bundle_id, inbox.handle)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),
-                            pool=route.pool)  # fmt: skip
+                            pool=route.pool, private=args.private)  # fmt: skip
     if isinstance(session, Outcome):
         link.close_unstarted()
         await route.aclose()
         return emit(cfg, session)
     ready: Session = session
-    _line(cfg.stdout, text.header(RUN_AGENT.name, found.name))  # only once nothing can refuse at start
+    # The header only once nothing can refuse at start.
+    _line(cfg.stdout, text.header(RUN_AGENT.name, found.name, private=args.private))
     if route.disclosure:
         _line(cfg.stdout, route.disclosure)
     settings = RunSettings(provider=route.provider, model=route.model,
