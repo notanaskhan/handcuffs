@@ -445,7 +445,7 @@
    "description": "Capability checks: image support and a latency probe per configured model; refuse vision jobs on text-only models; warn when time per step would exceed a threshold",
    "depends_on": ["F088"],
    "test_steps": ["Capability table marks fake model text-only -> vision job refused with message", "Latency probe on fake with 5 s TTFT -> warning shown with number", "Probe never runs in tests against network (offline guard)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (bcc1839 + security delta 898bb91, rebased 7bb294e); security CLEAR (two rounds). Image support: routing.toml vision bool (planner/decisions only) > fresh cache verdict > provider metadata (Anthropic, OpenRouter, Ollama, LM Studio; same host via pool client, no redirects, strict JSON incl. duplicate keys, 2 s / 8 MiB caps) > unknown = not supported. stream_turn(job=) refuses any request with images (VisionRefused, not a ProviderError, exit 16) unless an ImageSupport bound to the same job, provider, model and base-URL hash says supported. Latency probe: fixed constant text-only request, TTFT/total on injected clock, probe_ttft/probe spans; warning vs 3.5 s planner / 0.4 s decisions targets; only via  (discloses hosts first); hc run start reads cache only (no_probe guardrail). Cache on core/owned_file, 24 h/1 h TTL, ≤64 entries. stream_choke guardrail: every .stream read/call allowlisted per (file, function, receiver).", "notes": ""},
   {"id": "F090", "phase": 3, "priority": 2, "category": "perf",
    "description": "Warm connections: shared HTTP/2 keep-alive client per provider, pre-warmed when push-to-talk starts or the user starts typing",
    "depends_on": ["F084"],

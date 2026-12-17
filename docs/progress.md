@@ -441,3 +441,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - ADR 0002 marks the SpeechAnalyzer gap closed.
 - **Planner proposal (from the F095 contract): audio wire path for brain-side STT.** When the `[stt]` route isn't `on_device`, the client sends the utterance's 16 kHz mono 16-bit audio to the brain in new, size-capped client-to-brain `audio` messages. The audio is never logged. In Private mode the client refuses unless the route stays on this Mac. The brain answers via `hc.audio.stt.transcribe_utterance`. Depends on F093, F095 and F102.
 - **Planner proposals (from the F092 contract):** feed decision-model calls to the F116 cost meter, and add the new decision span names to plan §4.4.
+
+## 2026-12-17 — F089 closed
+- **F089 capability checks.**
+  - **Vision verdicts:** a config `vision` setting first, then a fresh cache entry, then the provider's own metadata. If none answers, the model counts as unsupported. A request with images is refused (exit 16) unless its verdict matches the same job, provider, model and route hash.
+  - **`hc check`:** a constant latency probe that names the hosts it contacts first. It warns against the 3.5 s / 0.4 s targets. `hc run` never probes at start.
+  - **Guardrails:** `stream_choke` (every `.stream` read or call is allowlisted per function) and `no_probe`.
+  - **Bug fixed:** F084's `endpoint` used to decode the path, so a `%3F` base URL crashed the Router.
+- **Hand-off:** F074/F075 must call `ensure_vision(job)` before capturing a frame and pass the verdict to `stream_turn`.
