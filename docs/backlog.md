@@ -19,3 +19,8 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F137 · Inflected or plural grant words ("Allows", "Accepted", "Installing") and lowercase run-ons with unlisted suffixes get a plain allow outside modals · Add end-of-word matching (already proposed).
 - 2026-12-17 · F137 · A named control with an innocuous label ("Go", "Sign in with Google") ignores grant-ish near text, so a hostile app can mislabel a granting button · Inherent to label-based gating; documented; revisit with vision.
 - 2026-12-17 · F137 · Chrome's permission bubble and the "Open <app>?" external-protocol prompt may report AXStandardWindow · Add both to the batch B root-subrole check.
+- 2026-12-17 · offline guard · No test checks that the real socket functions return once the guard depth hits 0 (a mutant that clobbers saved state on a second install survives) · Subprocess test: install, install, uninstall, uninstall, then check the originals are restored.
+- 2026-12-17 · F139 · The first docs/benchmarks.md entry was taken at load 33.8 · Re-run `make bench` with builds paused before README cites wall numbers.
+- 2026-12-17 · F139 · `rows.passing()` fails open if features.json is unreadable · Fail closed.
+- 2026-12-17 · F151 · Nothing pins `_open` inside the try whose finally sets done · AST guardrail or a BaseException-sink test.
+- 2026-12-17 · F151 · The printed cost line can omit a still-running abandoned decider (booked unknown only at aclose) · The summary marks pending not-done calls as unknown.

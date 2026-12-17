@@ -501,3 +501,7 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - The brain's `TapWatch` follows the hello capabilities and the heartbeat `tap` state.
 - **docs/backlog.md** now holds LOW findings, per the launch process rules.
 - **docs/batches/batch-a.md** is the single human checklist for batch A. It covers F029, F030, F074, F065, F093, the F052 activation probe, F035 Part 6, and the decisions.
+
+## 2026-12-17: F139 and F090 closed
+- **F139 `make bench`:** offline and keyless, Rehearsal only. Fake-clock first-reply rows: warm 20 ms vs cold 50 ms. Wall-clock rows are labelled synthetic. Replay and step placeholders stay until F150/F068.
+- **F090 warm connections:** its bench step is now evidenced by F139. `warm_l1.py` and `warm.json` are retired.
