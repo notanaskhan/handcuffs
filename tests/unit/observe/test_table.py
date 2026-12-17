@@ -194,19 +194,25 @@ def test_render_1000_rows_is_fast() -> None:
 # --- evaluator round 1 ---------------------------------------------------------------------------------
 
 
+def _hostile(n: int) -> ElementTable:
+    return table([Row(f"e{i}", "AXTextArea", label="\x1b" * 2000, value="\u202e" * 2000, near='"\\' * 1000)
+                  for i in range(n)])  # fmt: skip
+
+
 @pytest.mark.timing
 def test_hostile_text_renders_within_budget() -> None:
-    rows = [Row(f"e{i}", "AXTextArea", label="\x1b" * 2000, value="\u202e" * 2000, near='"\\' * 1000)
-            for i in range(400)]  # fmt: skip
-    t = table(rows)
-    times = []
-    for _ in range(10):
-        start = time.perf_counter()
-        render(t)
-        times.append(time.perf_counter() - start)
-    # ~4.4 ms on a quiet dev Mac, so 5 ms has no headroom: 50 ms is a load-tolerant backstop that still
-    # catches a quadratic blow-up, as in test_fence. The 5 ms target is a benchmark number (ADR 0029).
-    assert min(times) < 0.05  # best run: robust to machine load (parallel builds)
+    """Linear scaling is the real check (4x rows well under 8x time), as in test_fence: ~4.4 ms for 400
+    rows on a quiet dev Mac leaves 5 ms no headroom, so 50 ms is only a load-tolerant backstop. The 5 ms
+    target is a benchmark number (ADR 0029)."""
+    small, large = _hostile(400), _hostile(1600)
+    shorts, longs = [], []
+    for _ in range(10):  # interleaved so a load spike hits both sizes alike; best run of each
+        for t, out in ((small, shorts), (large, longs)):
+            start = time.perf_counter()
+            render(t)
+            out.append(time.perf_counter() - start)
+    assert min(longs) < 8 * max(min(shorts), 1e-4)
+    assert min(shorts) < 0.05
 
 
 @pytest.mark.parametrize(

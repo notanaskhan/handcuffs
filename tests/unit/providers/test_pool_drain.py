@@ -51,6 +51,7 @@ async def test_bytes_after_done_close_the_connection_and_are_never_parsed(short_
     assert server.accepts == 2  # the dirty stream's connection was not reused
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_more_body_after_a_clean_end_is_not_waited_on(short_tmp: Path) -> None:
     def respond(seen: Seen) -> Reply:
