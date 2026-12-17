@@ -107,10 +107,15 @@ import Testing
         let flooding = StopFlag()
         let peer = session.peer
         let line = Fixture.line("overlay")
-        Thread.detachNewThread {  // a brain that never stops talking but never beats
+        // A brain that keeps talking but never beats. The flood stays under `maxInFlightCallbacks` in
+        // total, so the backlog guard can't end the session first: only the heartbeat path may fire.
+        let total = Bridge.maxInFlightCallbacks - 56
+        Thread.detachNewThread {
             let chunk = String(repeating: line, count: 5)
-            while !flooding.isSet {
+            var sent = 0
+            while !flooding.isSet, sent + 5 <= total {
                 peer.write(chunk)
+                sent += 5
                 usleep(1000)
             }
         }
@@ -122,7 +127,8 @@ import Testing
         held.signal()
         try await eventually(5) { !session.recorder.lost.isEmpty }
         flooding.set()
-        #expect(session.recorder.lost.first == .heartbeatMissed)
+        #expect(session.recorder.lost == [.heartbeatMissed])
+        #expect(session.recorder.received.allSatisfy { $0.type != .heartbeat })  // nothing kept it alive
         #expect(Bridge.maxDrainReads > 0)
     }
 
