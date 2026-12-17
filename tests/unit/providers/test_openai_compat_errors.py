@@ -12,6 +12,7 @@ import pytest
 
 from hc.providers.base import ProviderError
 from hc.providers.openai_compat import OpenAICompatConfig
+from unit.providers.adapter_helpers import logged
 from unit.providers.compat_helpers import (
     DONE,
     FAKE_KEY,
@@ -35,7 +36,8 @@ def assert_clean(err: BaseException, *secrets: str) -> None:
     assert isinstance(err, ProviderError)
     assert err.__cause__ is None and err.__context__ is None
     with_locals = traceback.TracebackException.from_exception(err, capture_locals=True)
-    texts = [str(err), repr(err), "".join(traceback.format_exception(err)), "".join(with_locals.format())]
+    texts = [str(err), repr(err), repr(err.args), "".join(traceback.format_exception(err)),
+             "".join(with_locals.format())]  # fmt: skip
     for text in texts:
         for secret in (FAKE_KEY, "sk-", *secrets):
             assert secret not in text
@@ -58,12 +60,14 @@ def json_error(status: int, error: object, ctype: str = "application/json") -> S
 
 def test_http_401_with_a_key_in_the_body(tmp_path: Path, monkeypatch: Any) -> None:
     env = Env(tmp_path, monkeypatch)
-    server = json_error(
-        401, {"message": f"Incorrect API key provided: {FAKE_KEY}", "code": "invalid_api_key"}
-    )
+    message = (f"Incorrect API key provided: {FAKE_KEY}; Authorization: Bearer {FAKE_KEY}; "
+               f"GET /v1/models?key={FAKE_KEY}")  # fmt: skip
+    server = json_error(401, {"message": message, "code": "invalid_api_key"})
     for err in run_both(env, server):
         assert str(err) == "HTTP 401"
         assert_clean(err, "Incorrect", "invalid_api_key")
+        log = logged(err, message)  # F087: the log output, even with the raw upstream text, holds no key
+        assert "HTTP 401" in log and FAKE_KEY not in log and "notarealkey" not in log
 
 
 def test_http_status_with_int_code(tmp_path: Path, monkeypatch: Any) -> None:
