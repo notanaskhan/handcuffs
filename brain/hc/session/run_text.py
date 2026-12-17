@@ -77,10 +77,10 @@ def disclosure(labels: str, model_hosts: tuple[str, ...], decisions_host: str | 
         parts.append(f"Sent to {shown}: your task text and the app's element text (labels and values; "
                      "no screenshots).")  # fmt: skip
     if decisions_host:
-        parts.append(f"Decision checks send {safe_text(decisions_host, 255)}, for each action: the app, the "
-                     "target's label (and nearby text when the control has none), and what the action does: up "
-                     "to 120 characters of typed text, a key combo, a menu item, a scroll direction or an app to "
-                     "launch (also in Rehearsal).")  # fmt: skip
+        parts.append(f"Decision checks send {safe_text(decisions_host, 255)}, for each action: the app, "
+                     "the target's label (and nearby text when the control has none), and what the action "
+                     "does: up to 120 characters of typed text, a key combo, a menu item, a scroll direction "
+                     "or an app to launch (also in Rehearsal).")  # fmt: skip
     if speech_host:
         parts.append(f"Your recorded speech is sent to {safe_text(speech_host, 255)} for transcription.")
     if not parts:

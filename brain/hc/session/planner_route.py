@@ -74,7 +74,8 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
         return Outcome(text.EXIT_ROUTING, stderr="hc: the routing config couldn't be used")
     if route is None or route.model is None:
         return Outcome(text.EXIT_ROUTING, stderr="hc: the routing config needs a [planner] job")
-    shown = text.disclosure(router.labels(private=private), router.model_destinations(), _decisions_host(router),
+    shown = text.disclosure(router.labels(private=private), router.model_destinations(),
+                            _decisions_host(router),
                             speech_host=router.speech_destination(private=private))  # fmt: skip
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
