@@ -15,3 +15,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · offline guard · `pytest_unconfigure` empties the whole shared token list · Pop only the token this config installed (`config.stash`).
 - 2026-12-17 · fixture build · `make fixture` intermittently fails codesign ("resource fork … detritus") despite `xattr -cr` (iCloud re-adds `com.apple.provenance`) · Retry once inside the script, or build outside iCloud (R14: move the repo).
 - 2026-12-17 · F034/F029 · `hc run` against an app that isn't running prints a stray `stopped reply not sent: ConnectionResetError` · Suppress it when the peer already closed.
+- 2026-12-17 · F151/F116 · CostMeter keeps every unpriced Estimate (per agent and per job), so memory grows linearly on long sessions with an unpriced decisions model · Keep the first unpriced Estimate per slot plus a count.
