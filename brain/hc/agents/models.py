@@ -4,8 +4,9 @@ can never send prompts or keys somewhere new.
 
 - planner / decisions: `provider` from `core.redact.KEY_PROVIDERS` (the routing providers, tested equal);
   `model` by telemetry.timing's model rule, plus no `..`, no leading or trailing `/` and no `:` before a
-  `/` (no path or host:port/path shapes); for gemini one URL path segment, as providers.gemini.model_ok; `key_env` = `HC_<PROVIDER>_` + `[A-Z0-9_]{1,32}` (routing.toml's
-  per-provider rule); `key_keychain` = `[a-z0-9][a-z0-9.-]{0,63}`, the name of a Keychain item (F107).
+  `/` (no path or host:port/path shapes); for gemini one URL path segment, as providers.gemini.model_ok;
+  `key_env` = `HC_<PROVIDER>_` + `[A-Z0-9_]{1,32}` (routing.toml's per-provider rule);
+  `key_keychain` = `[a-z0-9][a-z0-9.-]{0,63}`, the name of a Keychain item (F107).
 - stt: exactly `{"provider": "on_device"}`.
 
 Secrets in any of these strings are checked by `agents.secrets` once the profile has parsed.

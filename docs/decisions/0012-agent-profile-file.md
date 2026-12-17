@@ -75,6 +75,30 @@ docs/sprints/F108.md (Rev 1 and Rev 2).
   - The model rule's own check (no 32+ alphanumeric run, no `sk-`/`AIza`/`xox?-`/`ghp_`) still applies.
   - So do the vendor shapes and the env values.
 
+**Security review follow-ups (2026-12-17).**
+- **The id is secret-checked.** The tail after `agt_` goes through the same check as every other string,
+  so a key-shaped tail or an env value in an id is refused. Minted ids (24 hex characters) pass.
+- **`personality` and `notes` are `repr=False`.** Guardrail `tests/guardrails/test_profile_whole.py` bans
+  converting a whole Profile under prompts/, safety/ and session/: `to_dict`, `to_json`, `asdict`, and
+  f-string, str, repr or format of a profile. Only `planner_view` may be imported there, plus `Profile` and
+  `CLI_PROFILE` in session.
+- **`has_secret` folds with NFKD and drops combining marks (Mn) and format characters**, so `śk-…`
+  can't split a key. `scrub` is unchanged and keeps accents.
+- **Env values are also looked for across fields.** The check runs on the concatenation of all fields in
+  scan order and reports "agent profile: looks like a secret".
+  - **Known limit:** a value split across non-adjacent fields is not caught, and neither is a vendor key
+    shape split across fields.
+- **Tighter model rule.** On top of the telemetry rule it refuses `..`, a leading or trailing `/`, and `:`
+  before a `/` (host:port/path). Gemini ids must be one URL path segment (`providers.gemini.model_ok`).
+  `vendor/model`, `name:tag` and long hyphenated ids still pass.
+- **Folder creation errors are fixed text.** `ensure_folder` maps mkdir and fchmod errors to the fixed
+  "could not be saved" message, with no path.
+- **A temp name that already exists is never touched.** The temp file is opened with `O_EXCL`, so an
+  existing file or symlink at that name makes save refuse. The failure path removes only a temp file it
+  created itself; before this fix it unlinked whatever was planted at that name.
+  - The routing file needs no such test: it is only ever read (`read_config`), never written through
+    `write_atomic`.
+
 **Speed (measured on the dev Mac, 2026-12-17).**
 - Rev 1 budgets were 2 ms for parse and 30 ms for `load_all`. They were revised at build to p95 ≤ 2.5 ms
   and ≤ 40 ms.

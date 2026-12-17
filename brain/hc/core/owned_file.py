@@ -168,7 +168,10 @@ def write_atomic(
     temp = f".{name.rsplit('.', 1)[0]}.{secrets.token_hex(8)}.tmp"
     if not _destination_ok(folder, name, access):
         raise error(wording.unwritable)
-    if not _write_temp(folder, temp, data):
+    written = _write_temp(folder, temp, data)
+    if written is None:  # the name was taken (O_EXCL): never ours to write or remove
+        raise error(wording.unwritable)
+    if not written:
         _unlink(folder, temp)
         raise error(wording.unwritable)
     renamed = False
@@ -196,11 +199,13 @@ def _destination_ok(folder: int, name: str, access: FileAccess) -> bool:
     return stat.S_ISREG(info.st_mode) and info.st_uid == access.uid()
 
 
-def _write_temp(folder: int, temp: str, data: bytes) -> bool:
+def _write_temp(folder: int, temp: str, data: bytes) -> bool | None:
+    """True when written and fsynced; False when we created it but writing failed (the caller removes it);
+    None when it couldn't be created, e.g. the name already exists: then it isn't ours and stays as it is."""
     try:
         fd = os.open(temp, TEMP_FLAGS, PRIVATE_FILE, dir_fd=folder)
     except OSError:
-        return False
+        return None
     try:
         os.fchmod(fd, PRIVATE_FILE)
         view = memoryview(data)
