@@ -47,7 +47,7 @@ already made; the rest is the design that implements it.
      loss and signal exit.
    - **Restore is not gated:** it can only act on the `HoldRecord`, it is idempotent, and it ignores foreign or
      unknown requests.
-6. **Protocol v1.4.**
+6. **Protocol v1.5** (lockstep minor 5; v1.4 is F050's `observe.step`).
    - `bring_forward.hold`, covered by the MAC.
    - `bring_back {action_id}` (brain to client).
    - `bring_back_done {action_id, status, reason, return_us}` (client to brain), with a closed reason enum and

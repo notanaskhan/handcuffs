@@ -890,5 +890,6 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     the hold in between;
   - ADR 0001 § 3: "act from behind" becomes "act in front until the task ends, disclosed";
   - plan § 5.1 step 2: point to ADR 0037.
-- **R4, for F054:** while the target is held in front, the user's own keystrokes land in it. Disclosed now;
-  takeover handling is F054/F056.
+- **R4, for F054:** while the target is held in front, the user's own keystrokes land in it. It is disclosed.
+  F053 ends the turn on a user key down during the hold. F054/F056 own the full typing hold, and mouse handling
+  if the mouse isn't watched.
