@@ -1,7 +1,7 @@
 # v1.0 launch plan
 
 Status: **draft by the planner, 2026-12-17**, from the human's launch decisions of the same day. Inputs: `docs/project-brief.md`, `docs/spec.md`, `docs/plan.md`, `docs/workflow.md`, `docs/features.json`, `docs/progress.md`, `docs/decisions/`.
-Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17) and **F180** (menu-bar task input, from the F101 contract on 2026-12-17).
+Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17) and **F180** (menu-bar task input, from the F101 contract on 2026-12-17), plus **F181–F185** (2026-12-17: F049 contract proposals P1–P3 and the demo's "new task replaces the running one").
 
 ---
 
@@ -28,6 +28,8 @@ None of these block the first wave. Each one has a proposal that the plan assume
 | L15 | **Sends and Spends at launch.** There's no label editor (F109 deferred). The built-in profile has Sends and Spends off, so "send" tasks are denied, not asked. | Ship v1.0 with Sends and Spends off, and say so in the README. A one-toggle Sends switch (always confirm-gated) is a candidate post-launch feature. The F040 SPEND-stem proposal must land before any UI can turn Spends on. | README, demo choice |
 | L16 | **Decisions made by the main session that you may reverse:** ADR 0011 (crash-replay of releases), ADR 0017 (Electron flag write allowed in Rehearsal), and "Secure Input ends Live" (progress 2026-12-17, F035). | Confirm all three in human batch A (§4). | F035, F065 |
 | L17 | **Typed tasks in the app: target app and history.** F180 needs a rule for which app a typed task acts in, and whether typed tasks are kept. | The target is the app that was frontmost when the task bar opened, shown in the bar and changeable to another running app; never handcuffs itself. History keeps the last 10 tasks in memory only, cleared on Quit; nothing typed is written to disk (persisted history stays with F118, deferred). | F180 contract |
+| L18 | **Does Live survive "a new task replaces the running one"?** Spec S-6 and F036 end Live on stop, and nothing in the spec covers a new command arriving mid-task. F180's busy rule currently disables submit while a task runs. | A replacement is a task cancel, not the global stop: the old task is stopped (streams, queue, confirmations cancelled, held input released, its tickets refused) and the Live period continues for the new task. Double-Esc and the Stop button still end Live. The planner amends the spec (new behaviour under § 4.4/§ 5) and F180's busy rule after your answer. | F185 contract |
+| L19 | **Which surface runs the demo?** "Quit Chrome" with a confirm works in `hc run` once F183 passes. In the menu-bar app, confirm-class steps stay "cancelled" until F153, and voice needs F102 (app only). | Typed demo in `hc run --live` first (F049, F064, F060/F184, F183). Voice demo in the app after F102, F153 and F185. | demo order |
 
 ---
 
@@ -67,10 +69,13 @@ Prerequisites folded in from logged proposals. These run first because F036 can'
 | 1.5a | F179 Live pre-act hardening | N | F036, F026, F043 | brain-session + client-reach (+ protocol bump) | Split from F036 (its sprint § 7.2). Real executable path for host resolution, target-app language from the client, re-observe focus after a blocking ask/confirm wait, visibility re-check from a source the app can't control. Must pass before F049. |
 | 1.6 | F052 bring-forward (client) | E | F026 | client-reach | **Ready.** Parallel with 1.1–1.5. |
 | 1.7 | F049 client last-line checks | E | F036, F037, F024, F026, F179 | client-act | |
+| 1.7a | F183 Live must-approve confirm in `hc run` | N | F049, F043, F137, F138, F179 | brain-session | F049 proposal P2, pulled forward from F068 for the demo ("quit Chrome"). Must-approve only; heads-up shown as must-approve until F153. F068 absorbs it. |
 | 1.8 | F053 bring-forward through the gate | E | F052, F048, F017 | brain-session | Q11 is answered (on by default, disclosed). |
 | 1.9 | F050 re-verify · F051 reach per step · F054 typing hold · F064 keys | E | F049 (+F052) | F050/F064 client-act; F051/F054 client-reach | F050 then F064 serially (same act handler). F051 and F054 can run in parallel with them. |
 | 1.10 | F057 press + readback · F058 range insert | E | F049, F050 | client-act | Serial: both edit the act executor. |
+| 1.10a | F181 scroll executor → F182 pick executor | N | F049, F050, F057 | client-act | F049 proposal P1. Not needed for the demo (priority 2); take after F059/F060 unless a slot is idle. |
 | 1.11 | F059 replace · F060 web focus-first · F062 undo journal | E | F058 | client-act / brain-act | F062 (brain) runs in parallel with F059/F060 (client). |
+| 1.11a | F184 keystroke typing fallback | N | F060, F064, F062 | client-act | F049 proposal P3. Only after F060's focus-first write is read back unchanged. Demo's YouTube search if F060 alone doesn't take in Chrome. Security review. |
 | 1.12 | F061 verify outcome model | E | F057, F058 | brain-act | |
 | 1.13 | F066 streaming dispatch | E | F011, F034, F049 | brain-session | Can start right after F049, in parallel with 1.9–1.12. |
 | 1.14 | F055 unreachable messages · F056 user takeover | E | F051 / F031, F054 | brain-session / client-reach | |
@@ -115,6 +120,7 @@ Constraints that hold for every replay feature (they're in the test steps):
 |---|---|---|---|---|
 | 4.1 | F101 menu-bar shell | E | F035, F036 | Opens the app lane. |
 | 4.1a | F180 menu-bar task input | N | F101 | Typing a task in the app (US-1). Must land before F102 and F157, which reuse its submit path and result lines. Adds app-channel messages (separate schema family, not the protocol lane). L17. |
+| 4.1b | F185 new task replaces the running task | N | F180, F034, F049 | Demo need. Changes F180's busy rule (L18). Must land before F102 so voice gets it. Touches app and brain-session lanes; protocol lane too if the cancel needs a new message. Security review. |
 | 4.2 | F090 warm connections (close) | E | F084 (+F139 output) | Merged; needs only the bench evidence. |
 | 4.3 | F103 Accessibility onboarding · F106 stable dev signing · F107 Keychain | E | F101 (+F087) | Parallel; separate files. F106's text says "ADR 0007", but that number is taken (decision timeout), so use the next free ADR number. |
 | 4.4 | F120 Live switch → F121 permission loss | E | F101, F036, F035 → F120, F033 | Serial. |
@@ -166,14 +172,14 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 | Lane | Main files | Features (in order) | Conflict notes |
 |---|---|---|---|
 | client-safety | `HCStop`, `HCClient/ClientApp.swift`, `SessionGuard` | F035 → F036 → F121 (client part) | F036 also touches the CLI. **ClientApp.swift is the hottest file:** F036, F049, F054, F056, F064, F069 and F102 all wire into it. Rebase often and keep the wiring diffs small. |
-| client-act | `HCClient` act handler, `HCAccess`, `HCInput` | F049 → F050 → F064 → F057 → F058 → F059/F060 | Strictly serial. |
+| client-act | `HCClient` act handler, `HCAccess`, `HCInput` | F049 → F050 → F064 → F057 → F058 → F059/F060 → F184 → F181 → F182 | Strictly serial. F184 (demo) before F181/F182. |
 | client-reach | `HCReach`, `HCWatch` | F052 → F179 (client part) → F051, F054 → F056 | Parallel with client-act, except where both edit the ClientApp wiring. |
 | brain-safety | `hc/safety/*`, `rules/*.toml` | F137 → F138 | Both touch the always-confirm path and the confirm card. |
 | brain-act | `hc/act/*` | F062 → F061 → F063 | F061 also feeds the session. |
-| brain-session | `hc/session/*`, `hc/cli/run_cmd.py` | F179 (brain part) → F053 → F066 → F055 → F067 → F068 → F144 → F145 → F146 | **Hottest brain area.** Strictly serial. F141 also touches the session, so schedule it right after F068, before F144. |
+| brain-session | `hc/session/*`, `hc/cli/run_cmd.py` | F179 (brain part) → F053 → F183 → F066 → F055 → F067 → F068 → F144 → F145 → F146 | **Hottest brain area.** Strictly serial. F141 also touches the session, so schedule it right after F068, before F144. |
 | replay-lib | `hc/skills/*` (new) | F140 → F142, F143 (parallel) | No conflict with the session lane until F144. |
 | protocol | `protocol/`, `brain/hc/wire`, `HCProtocol`, `Bridge` | F136 → F179 (target-app language field) → (F166 if it adds a field) → (F102 if speech-end timing is added) | Serialize protocol bumps; `protocol/CHANGELOG.md` conflicts otherwise. |
-| app | `HCMenuBar/*` | F101 → {F180, F103, F106, F107} → F120 → F152, F153, F154 → F155, F156, F161, F162 → F102 → F157 | Two at a time if they touch different view files. |
+| app | `HCMenuBar/*` | F101 → {F180, F103, F106, F107} → F185 (its brain part takes a brain-session slot; never concurrently with another brain-session feature) → F120 → F152, F153, F154 → F155, F156, F161, F162 → F102 → F157 | Two at a time if they touch different view files. |
 | overlay | `HCOverlay` | F069 → F111 → F070 → F166 | |
 | release | `Makefile`, `scripts/release/*`, entitlements | F158 → F159 → F160 | Independent of code lanes. |
 | docs | repo root, `docs/`, `.github/` | F171, F173, F174 → F172 → F165 → F168 → F167 → F169 → F170 | Idle-slot filler. Batched evaluator pass (§6). |
@@ -315,6 +321,10 @@ These add to `docs/workflow.md`; they don't replace it.
 | `dev.handcuffs` placeholder bundle prefix (F018) | **In the slice:** F158. |
 | "Live pre-act hardening" split from F036 (F036 sprint § 7.2) | **In the slice:** F179, after F036 and before F049 (F049 depends on it). |
 | Typing a task in the menu bar has no owner (F101 contract § 9) | **In the slice:** F180, right after F101 and before F102/F157. |
+| P1 scroll and pick executors (F049 contract § 12) | **In the slice:** F181 (scroll) and F182 (pick), client-act lane after F060, priority 2. |
+| P2 Live confirm card in `hc run` (F049 contract § 12) | **In the slice:** F183, a minimal must-approve path pulled forward from F068 for the demo; F068 absorbs it. |
+| P3 keystroke typing for fields AX can't set (F049 contract § 12) | **In the slice:** F184, after F060/F064/F062, with a security review. |
+| Demo: a new voice/typed task replaces the running one (human, 2026-12-17) | **In the slice:** F185, after F180 and before F102. Open question L18. |
 
 ---
 
