@@ -180,7 +180,7 @@ class Dispatcher:
             return self._denied(action, ctx, decision, STOPPED)
         try:
             now = self._clock.monotonic_ns()
-            binding = LiveBinding(self._arm() or "", now)
+            binding = LiveBinding(self._live_arm_id() or "", now)
             ticket = self._tickets.issue(grant, action, binding=binding)
             message = _act_from_ticket(ticket, f"msg_{secrets.token_hex(12)}", now)
             self._outbox.put(message)
@@ -190,7 +190,7 @@ class Dispatcher:
         acting = (f"acting: {_human(action, ctx, redact)}", _json(record))
         return Dispatched(decision, "ready", act=message, ticket=ticket, acting=acting)
 
-    def _arm(self) -> str | None:
+    def _live_arm_id(self) -> str | None:
         try:
             arm = self._arm_id()
         except Exception:

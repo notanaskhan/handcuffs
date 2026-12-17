@@ -182,8 +182,8 @@ async def test_after_a_wait_verb_the_next_tap_re_observes(monkeypatch: pytest.Mo
     r = rig(monkeypatch, Case("wait", (), 0))
     watch = Watch(change=moved)
     watch.install(monkeypatch, r)
-    run = await play(r, "wait 1", "tap e8")
-    assert readies(run) == [] and watch.order == ["dispatch", "observe"]
+    await play(r, "wait 1", "tap e8")
+    assert readies(r) == [] and watch.order == ["dispatch", "observe"]
     assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
 
 
@@ -292,9 +292,9 @@ async def test_a_stop_during_a_re_observe_that_shows_moved_focus_is_still_stoppe
         return moved(body)
 
     Watch(change=stop_and_move).install(monkeypatch, r)
-    run = await play(r, "tap e5")
+    await play(r, "tap e5")
     denied = [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"]
-    assert readies(run) == [] and denied == [STOPPED] and FOCUS_MOVED not in denied
+    assert readies(r) == [] and denied == [STOPPED] and FOCUS_MOVED not in denied
     assert r.session.replan is None
 
 
