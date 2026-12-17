@@ -64,6 +64,15 @@ PLANTED = [
                      "    object.__setattr__(o, 'armed', True)\n", "literal False"),
     ("session/g.py", "from hc.session.arming import ArmOutcome\ndef f(a):\n    return ArmOutcome(*a)\n",
      "literal False"),
+    # F036 (F136 security review d): a module that only imports the arming module still gets the copier check.
+    ("session/h.py", "import copy\nfrom hc.session import arming\ndef f(o):\n    return copy.copy(o)\n",
+     "literal False"),
+    ("session/i.py", "from hc.session import arming\ndef f(o):\n    setattr(o, 'armed', True)\n",
+     "literal False"),
+    ("session/j.py", "import hc.session.arming\nimport dataclasses\ndef f(o):\n"
+                     "    return dataclasses.replace(o, armed=True)\n", "literal False"),
+    ("session/k.py", "from hc.session.arming import ArmExchange\ndef f(o):\n"
+                     "    object.__setattr__(o, 'armed', True)\n", "literal False"),
 ]  # fmt: skip
 
 
@@ -95,3 +104,19 @@ def test_a_second_armed_site_inside_the_exchange_is_flagged(tree: Path) -> None:
 def test_an_unrelated_request_call_is_not_flagged(tree: Path) -> None:
     plant(tree, "providers/h.py", "async def f(client):\n    return await client.request('GET', 'x')\n")
     assert request_callers(tree) == []
+
+
+def test_arm_is_called_only_by_arm_live(tree: Path) -> None:
+    """Evaluator LOW: the one request site `_arm` is reached only through `arm_live`."""
+    sneaky = "async def sneaky(run, peer, tap):\n    return await _arm(run, peer, tap)\n"
+    plant(tree, "session/live_arm.py", sneaky, append=True)
+    assert any("_arm" in p and "arm_live" in p for p in all_problems(tree)), all_problems(tree)
+
+
+def test_arm_referenced_from_another_module_is_flagged(tree: Path) -> None:
+    plant(
+        tree,
+        "cli/z.py",
+        "from hc.session.live_arm import _arm\nasync def go(*a):\n    return await _arm(*a)\n",
+    )
+    assert any("_arm" in p and "arm_live" in p for p in all_problems(tree)), all_problems(tree)

@@ -564,3 +564,17 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 4x-rows linearity check plus a 50 ms backstop, like test_fence.
 - No isolation bugs showed up under xdist.
 - Evaluator MEDIUM fixed: the scan missed `loop.time()`, so `test_pool_drain` and `test_pool_warm` are now marked. The scan now catches any `.time()`, `.monotonic()` or `.perf_counter()` call (and the `_ns` variants), `from time import` and `import time as`. Tests that read a clock with no upper bound are listed in a reasoned `EXEMPT` map (8). After the rebase there are 10,125 tests, 47 marked timing.
+
+## 2026-12-17: F036 Live arming built (branch f036, pending evaluator + security review)
+- **Contract:** docs/sprints/F036.md Rev 2 (+ Rev 2.1 build notes); ADR 0030. The pre-act obligations live in F179.
+- **Brain/CLI:** `hc run --live` asks for `go live` at a terminal (stdin and stderr TTYs, type-ahead flushed) before
+  spawning; otherwise it rehearses with a fixed line (exit 13 retired). `arm_live` is the one `ArmExchange.request`
+  site; `LiveState` drives TapWatch, the gate mode (`Session.begin_turn` only) and the dispatcher. Every end disarms
+  (stop hook → `disarm{stop}`, `quit`, `error`), drained before close. Armed runs print `ready:` lines; zero acts.
+- **Client:** `LiveArming` (atomic, one Live period per process), `LiveHandler` (arm/disarm/act; act while not armed →
+  `refused/not_armed`), `SessionGuard` ends Live on every stop and retries a failed release 50 ms later.
+- **Merge order:** after F138; F052 also edits ClientApp.swift (rebase whichever lands second).
+- **Batch B (manual, FixtureApp):** wrong phrase → Rehearsal line; `go live` → Live header, counter unchanged; Esc Esc
+  → stopped + `disarm{stop}`; Secure Keyboard Entry → refusal text; `echo "go live" | hc run … --live` → needs a
+  terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
+  next start replays held input.

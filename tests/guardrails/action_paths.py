@@ -93,6 +93,12 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/arming.py", "<module>", "Message"): "F136: ArmExchange's `Send` type alias (it only "
     "ever sends `arm` and `disarm`, which it builds itself; never an act)",
     (
+        "brain/hc/session/live_arm.py",
+        "<module>",
+        "Message",
+    ): "F036: the Live arm site's `Send` type alias; it hands the send "
+    "only to ArmExchange (arm/disarm), never an act",
+    (
         "brain/hc/lang/parser.py",
         "_one_string",
         "parse",
@@ -143,11 +149,36 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "model-info GET/POST to the job's own provider host (no redirects); never the client socket",
     ("brain/hc/providers/stt_openai.py", "OpenAISttProvider._send", "client.send"): "F095: the pool-issued "
     "httpx client's transcription POST to the [stt] route's own host (no redirects); never the client socket",
+    ("brain/hc/cli/live_phrase.py", "ask", "io.stderr.write"): "F036: the --live phrase prompt to the "
+    "terminal's stderr",
+    ("brain/hc/cli/link.py", "Link._cleanup", "self.arming.drain"): "F036: ArmExchange.drain awaits its own "
+    "bounded disarm tasks; not a stream drain",
+    (
+        "brain/hc/session/live_arm.py",
+        "_arm",
+        "run.send",
+    ): "F036: the session's send handed to ArmExchange.request / .disarm, which send only `arm` and `disarm`",
+    (
+        "brain/hc/session/live_arm.py",
+        "LiveRun._on_stop",
+        "self.send",
+    ): "F036: handed to ArmExchange.disarm (a `disarm` only)",
+    (
+        "brain/hc/session/live_arm.py",
+        "LiveRun.finish",
+        "self.send",
+    ): "F036: handed to ArmExchange.disarm (a `disarm` only)",
 }
 
 # Rev 3 MEDIUM 2: what the gate is fed. Stores to these attributes only in Session.__init__; no stores to
 # class attributes of these classes; setattr only on `self` (or a listed site).
 FED = frozenset({"gate", "ctx", "decide"})
+# F036: (module, scope, attribute) stores of a FED attribute outside Session.__init__, each with a reason. The
+# exact statement is pinned by tests/guardrails/live_path.py (Mode.LIVE is produced only there).
+FED_STORE_SITES: dict[tuple[str, str, str], str] = {
+    (SESSION, "Session.begin_turn", "ctx"): "F036: the one producer of Mode.LIVE, from the run's LiveState "
+    "at turn start (only `replace(self.ctx, mode=Mode.LIVE)`; labels and everything else unchanged)",
+}
 GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
 SETATTR_SITES: dict[tuple[str, str, str], str] = {
     (SERVER, "_raise_limit", "reader"): "StreamReader's line limit has no public setter (stdlib, 3.8-3.14)",
@@ -183,6 +214,11 @@ AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
     "denies as bad input; never an acting agent",
     ("bench/launchbench/rows_warm.py", "<module>", "agt_bench"): "the F139 bench's warm-up span agent (F090 "
     "rows); it builds no Action",
+    (
+        "brain/hc/session/live_arm.py",
+        "<module>",
+        "agt_session",
+    ): "F036: the session-level agent of the `arm` timing span; it builds no Action",
 }
 
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
@@ -201,6 +237,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
+    ("brain/hc/session/live_arm.py", "_span"): "F036: the `arm` telemetry span field (agt_session)",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
     ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
     ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",

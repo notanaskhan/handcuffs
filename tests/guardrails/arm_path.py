@@ -6,7 +6,9 @@ Each check takes the brain/hc root (or a planted copy) and returns problems, eac
 - The exchange imports and names nothing from the act side (gate, dispatcher, session, tickets).
 - Nothing calls `ArmExchange.request` yet (F036 adds the one call site here).
 - `ArmOutcome(True, None)` is written exactly once, in ArmExchange._wait; every other `ArmOutcome(...)` passes
-  the literal False; no copy/replace/setattr of an outcome anywhere.
+  the literal False; no copy/replace/setattr in any module that names ArmOutcome or imports hc.session.arming
+  (F036, F136 security review d).
+- F036: the one `request` call site is hc/session/live_arm.py `_arm` (called only by `arm_live`).
 """
 
 import ast
@@ -17,8 +19,8 @@ from guardrails.action_ast import name_of, scope_key, scopes
 EXCHANGE = "session/arming.py"
 ARMED_SITE = (EXCHANGE, "ArmExchange._wait")
 RESULT_NAMERS = frozenset({"wire/codec.py", "session/router.py", EXCHANGE})
-# F036 adds its one call site: (module, scope), after the typed phrase and TapWatch.refusal().
-REQUEST_CALLERS: frozenset[tuple[str, str]] = frozenset()
+# F036's one call site: (module, scope), after the typed phrase and TapWatch.refusal().
+REQUEST_CALLERS: frozenset[tuple[str, str]] = frozenset({("session/live_arm.py", "_arm")})
 BANNED_IMPORTS = ("hc.act", "hc.safety", "hc.lang", "hc.decide", "hc.session.session", "hc.session.confirm")
 BANNED_NAMES = frozenset({"submit", "submit_confirmed", "dispatch", "_armed", "issue", "Dispatcher",
                           "Session", "GateContext", "Mode"})  # fmt: skip
@@ -113,6 +115,20 @@ def _armed_arg(call: ast.Call) -> ast.AST | None:
     return next((k.value for k in call.keywords if k.arg == "armed"), None)
 
 
+def _imports_arming(tree: ast.AST) -> bool:
+    """F036 (F136 security review d): any module importing hc.session.arming (any form) gets the copier
+    check."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(a.name == "hc.session.arming" for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and node.module == "hc.session.arming":
+            return True
+        if (isinstance(node, ast.ImportFrom) and node.module == "hc.session"
+                and any(a.name == "arming" for a in node.names)):  # fmt: skip
+            return True
+    return False
+
+
 def outcome_sites(root: Path) -> list[str]:
     out, armed = [], []
     for rel, tree in _modules(root):
@@ -131,9 +147,10 @@ def outcome_sites(root: Path) -> list[str]:
                     armed.append((rel, scope_key(*where[id(call)]), call.lineno))
                     continue
                 out.append(f"{rel}:{call.lineno} builds ArmOutcome with a computed flag. {FIX_OUTCOME}")
-            elif func in COPIERS and "ArmOutcome" in names:
+            elif func in COPIERS and ("ArmOutcome" in names or _imports_arming(tree)):
                 out.append(
-                    f"{rel}:{call.lineno} calls {func}( in a module that names ArmOutcome. {FIX_OUTCOME}"
+                    f"{rel}:{call.lineno} calls {func}( in a module that names ArmOutcome or imports "
+                    f"hc.session.arming. {FIX_OUTCOME}"
                 )
     sites = [(rel, scope) for rel, scope, _ in armed]
     if sites != [ARMED_SITE]:
@@ -143,6 +160,28 @@ def outcome_sites(root: Path) -> list[str]:
     return out
 
 
+ARM_INNER = ("session/live_arm.py", "_arm")
+ARM_OUTER = ("session/live_arm.py", "arm_live")
+
+
+def inner_callers(root: Path) -> list[str]:
+    """Evaluator LOW: `_arm` (the one request site) is reached only through `arm_live` (span, tap check)."""
+    out = []
+    for rel, tree in _modules(root):
+        where = scopes(tree)
+        for node in ast.walk(tree):
+            named = (isinstance(node, ast.Name) and node.id == "_arm") or (
+                isinstance(node, ast.Attribute) and node.attr == "_arm") or (
+                isinstance(node, ast.alias) and node.name == "_arm")  # fmt: skip
+            if not named:
+                continue
+            site = (rel, scope_key(*where.get(id(node), (None, None))))
+            if site != ARM_OUTER:
+                out.append(f"{rel}:{getattr(node, 'lineno', 0)} reaches _arm outside arm_live. Fix: call "
+                           "hc.session.live_arm.arm_live, the one entry (F036)")  # fmt: skip
+    return out
+
+
 def all_problems(root: Path) -> list[str]:
     return (result_namers(root) + message_builders(root) + exchange_isolation(root) + request_callers(root)
-            + outcome_sites(root))  # fmt: skip
+            + outcome_sites(root) + inner_callers(root))  # fmt: skip

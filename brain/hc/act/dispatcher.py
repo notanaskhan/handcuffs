@@ -45,6 +45,7 @@ WOULD = {
     Outcome.CONFIRM_HEADS_UP: "would give a heads-up",
 }
 HELD = "held: live input needs gate tickets (F037)"
+FENCE_TEXT_NOTE = "(typed text matched handcuffs' screen-text fence marker; it is never typed)"
 Redact = frozenset[str]  # the arg keys whose values are never printed for one decision
 LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 
@@ -172,7 +173,8 @@ class Dispatcher:
         human = _human(action, ctx, redact) if action is not None and isinstance(ctx, GateContext) else "?"
         record = _record("denied", action, ctx, decision, redact=redact)
         record["outcome"], record["rule_ids"] = "deny", [rule, *others]
-        self._out(f"denied: {rule}  {human}", record)
+        note = f"  {FENCE_TEXT_NOTE}" if rule == FENCE_TEXT else ""  # F036 (F047 evaluation): say why
+        self._out(f"denied: {rule}  {human}{note}", record)
         return Dispatched(decision, "denied")
 
     def _out(self, human: str, record: dict[str, Any]) -> None:

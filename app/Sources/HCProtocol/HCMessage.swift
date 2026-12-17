@@ -84,6 +84,18 @@ extension HCMessage {
         return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .armResult(body))
     }
 
+    /// Client → brain `act_result` with no timings, readback or AX error (F036: the refusals and the
+    /// not-yet-supported answer). Agent-scoped: the act's own agent.
+    public static func actResult(
+        id: String = makeID(), tsNs: Int64, agent: String, actionId: String, status: ActStatus,
+        reason: ActReason?
+    ) -> HCMessage {
+        let body = ActResultBody(
+            actionId: actionId, status: status, reason: reason, axError: nil, readback: nil, actUs: nil,
+            verifyUs: nil)
+        return HCMessage(id: id, agent: agent, tsNs: tsNs, body: .actResult(body))
+    }
+
     /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
     public static func transcript(id: String = makeID(), tsNs: Int64, body: TranscriptBody) -> HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .transcript(body))
