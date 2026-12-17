@@ -69,3 +69,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F052 · The FrontKind.resolve contradiction rule (both per-app reads false, system-wide says home/target, so unknown) has no test; mutant survives · Add a resolve test that the restore still activates home.
 - 2026-12-17 · F052 · CheckArgs.parse (hc-bring-check) has no tests, and a repeated --runs is accepted · Move it to its own file with tests, like SttCheckArgs.
 - 2026-12-17 · F052 · resolve trusts a per-app "home is frontmost" without the system-wide read · Cross-check with the system-wide read when it's available.
+- 2026-12-17 · F174 · No mutant-killing test for the Slack webhook prefix hint; glpat-/hf_/npm_/ya29./GOCSPX-/SG./xoxe.x/xwfp- hints checked by reading only · Add hint-break tests.
