@@ -972,4 +972,7 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   - **Test run:** `make lint` was 0. `make test` was red only on load flakes, with the load average at 60–190
     from parallel sessions: `test_server_stop::test_a_deeply_nested_stop_line…` (a 2 s `until` while
     decoding 200k-deep JSON), plus `test_sse_limits` linearity and the Swift `LargeArrayTests` ratio once.
-    Each passes when run alone. Live re-check: `hc observe --app FixtureApp` should show one `focused` row.
+    Each passes when run alone. The server-stop test also fails on main (3736065) under `make test-brain` at
+    this load, so it is a pre-existing load flake.
+  - **Mutant check:** with the per-node `AXFocused` read restored, nine walk tests fail.
+  - **Live re-check:** `hc observe --app FixtureApp` should show one `focused` row.
