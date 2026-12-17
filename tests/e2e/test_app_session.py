@@ -271,7 +271,8 @@ async def test_a_task_and_a_bye_in_one_read_never_runs_the_task(
     try:
         task = await started(side, cfg)
         lines = [
-            b'{"v":1,"type":"task","body":{"text":"Add bread","app":"com.apple.Notes"}}\n',
+            b'{"v":1,"type":"task","body":{"id":"tsk_0000000000000001","text":"Add bread",'
+            b'"app":"com.apple.Notes"}}\n',
             b'{"v":1,"type":"bye","body":{}}\n',
         ]
         side.send_raw(b"".join(lines if order == "task_then_bye" else lines[::-1]))
