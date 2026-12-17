@@ -116,12 +116,23 @@ def test_verbs_match_plan_command_language() -> None:
     plan = (ROOT / "docs/plan.md").read_text(encoding="utf-8")
     block = plan.split("### 4.2 Command language", 1)[1].split("```", 2)[1]
     verbs = {line.split()[0] for line in block.splitlines() if line.strip()}
-    assert {v.value for v in Verb} == verbs
-    assert len(Verb) == 13
+    assert {v.value for v in Verb} - {"bring_forward"} == verbs  # F053: runtime-only, never a planner line
+    assert len(Verb) == 14
 
 
 def test_intent_classes_match_plan() -> None:
-    expected = {"read", "navigate", "type", "send", "delete", "quit", "spend", "credential", "launch"}
+    expected = {
+        "read",
+        "navigate",
+        "type",
+        "send",
+        "delete",
+        "quit",
+        "spend",
+        "credential",
+        "launch",
+        "focus_change",
+    }  # F053
     assert {c.value for c in IntentClass} == expected
 
 

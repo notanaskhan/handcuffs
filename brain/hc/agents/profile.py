@@ -53,6 +53,7 @@ class Profile:
     labels: ProfileLabels = field(default_factory=ProfileLabels)
     models: Models = field(default_factory=Models)
     notes: str = field(default="", repr=False)
+    ask_before_bring_forward: bool = False  # F053 (schema 3): ask before bringing apps forward; Q11: off
 
 
 @dataclass(frozen=True, slots=True)

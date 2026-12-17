@@ -43,6 +43,7 @@ WHY: Final = {
     "risk.unsure": "not sure what this does",
     "risk.error": "risk check failed",
     "risk.model_ask": "the decision model asks",
+    "focus_change.ask_first": "brings the app forward (you asked to be asked)",
 }
 RULE_ID: Final = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 REF: Final = re.compile(r"e[0-9]{1,6}")
@@ -62,6 +63,7 @@ KEYS: Final[dict[Verb, frozenset[str]]] = {
     Verb.SCROLL: frozenset({"direction", "amount"}),
     Verb.LAUNCH: frozenset({"app"}),
     Verb.WAIT: frozenset({"ms"}),
+    Verb.BRING_FORWARD: frozenset(),  # F053: the card's line is "bring forward"; the app is its own field
     **{v: frozenset({"text"}) for v in TEXT_VERBS},
 }
 FREE_TEXT: Final = {
@@ -84,7 +86,7 @@ class ActionLine:
 
     def render(self) -> str:
         """The canonical one-line form, e.g. `keys cmd+backspace`, `put e7 at end (typed text below)`."""
-        parts = [self.verb.value]
+        parts = ["bring", "forward"] if self.verb is Verb.BRING_FORWARD else [self.verb.value]
         if self.verb is Verb.SCROLL:
             parts.append(self.ref if self.ref is not None else "window")
         elif self.ref is not None:

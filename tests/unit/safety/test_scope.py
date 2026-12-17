@@ -11,6 +11,7 @@ from hc.core.claims import ClaimConflict, ClaimRegistry
 from hc.core.ids import ActionId, AgentId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.fence_text import FenceTextStage
+from hc.safety.focus_change import FocusChangeStage
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.hard_deny import EXEMPT, HardDenyStage, default_rules
 from hc.safety.intent import TargetInfo
@@ -208,6 +209,7 @@ def test_default_stage_order() -> None:
         LabelStage,
         ScopeStage,
         PrivateModeStage,
+        FocusChangeStage,  # F053
         AlwaysConfirmStage,
         RiskStage,
         RiskModelStage,
@@ -215,7 +217,7 @@ def test_default_stage_order() -> None:
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[6].rules is default_risk_rules()
+    assert stages[7].rules is default_risk_rules()
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

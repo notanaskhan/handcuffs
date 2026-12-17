@@ -33,7 +33,7 @@ from typing import Any, Final, Literal, NoReturn
 from hc.core.action import Action
 from hc.core.canonical import canonical_bytes
 from hc.core.claims import ClaimRegistry
-from hc.safety import ledger, ticket_registry
+from hc.safety import ledger, ticket_kinds, ticket_registry
 from hc.safety.gate import GateDecision, Mode, Outcome, allowed_live
 from hc.safety.ticket_body import action_digest
 from hc.safety.tiers import Tier, tier_for
@@ -343,19 +343,14 @@ class TicketIssuer(_Frozen):
             _fail("the action can't be written canonically")
         if not hmac.compare_digest(digest, entry.digest):
             _fail("not the action the gate decided")
-        if kind == "bring_forward" and entry.act_body is None:
-            _fail("no act for this action")  # F037 security note: bring-forward only for a decision that acts
+        if not ticket_kinds.allowed(entry, kind):
+            _fail("not this kind of decision")  # F053: a focus decision mints bring_forward only, others act
         if confirmed_epoch is not None and ticket_registry.take(decision) is None:
             _fail("not a confirmed decision, or already ticketed")
         if ledger.take(d.decision_id, kind) is not entry:
             _fail("already ticketed")
-        if kind == "act":
-            if entry.act_body is None:
-                _fail("no act for this action")
-            body = dict(entry.act_body)
-        else:
-            body = {"action_id": d.action_id, "decision_id": d.decision_id, "app": dict(entry.app_target),
-                    "wait_ms": wait_ms}  # fmt: skip
+        body = ticket_kinds.body(entry, kind, action_id=d.action_id, decision_id=d.decision_id,
+                                 wait_ms=wait_ms)  # fmt: skip
         body["arm_id"], body["expires_ns"] = live.arm_id, live.now_ns + TICKET_TTL_NS
         data = mac_input(kind, d.agent.id, body)
         ticket = self._keys._mint(data)

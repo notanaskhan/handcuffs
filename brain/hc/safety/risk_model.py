@@ -6,7 +6,7 @@ wouldn't end well inside that. `skip_after_deny`: the gate doesn't run it once a
 (hard-deny, fence text, labels, scope, private mode), so a denied action never costs a model call.
 
 - `ctx.checks` None, or no decisions model routed -> ALLOW, no await: exactly the F045 outcome (Q9 default).
-- An exempt verb (say, ask, done, fail, wait) -> ALLOW, no call.
+- An exempt verb (say, ask, done, fail, wait) or a bring-forward (F053, a focus change) -> ALLOW, no call.
 - An app outside `ctx.allowed_apps`, or another bundle than Private mode's one app -> `risk.model_ask`
   with no call: nothing about that app leaves the Mac (scope or private mode denies it anyway).
 - A put whose target the resolver can't confirm (unknown ref, or the lookup failed) -> `risk.model_ask` with
@@ -76,8 +76,8 @@ class RiskModelStage:
             checks = ctx.checks
             if checks is None or not checks.routed:
                 return _ALLOW
-            if type(action.verb) is Verb and action.verb in EXEMPT:
-                return _ALLOW
+            if type(action.verb) is Verb and action.verb in (*EXEMPT, Verb.BRING_FORWARD):
+                return _ALLOW  # F053: a focus change has no target to ask a model about
             if not _in_scope(action, ctx):
                 return _ASK
             target = _target(action, ctx)

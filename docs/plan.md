@@ -158,7 +158,7 @@ fail "The note is locked"
 ```
 Grammar notes: double-quoted strings with `\"`, `\\`, `\n` escapes; unknown verbs or bad args produce a `ParseError` item (reported to the planner on the next turn), never an exception; a line is dispatchable only after its terminating newline (or end of stream). Each line gets `(turn_id, line_no)`; the dispatcher executes each key at most once (dedupe across resent/reordered chunks, spec B-14).
 
-Each verb maps to an `Action` with an **intent class** used by the gate: `read`, `navigate`, `type`, `send`, `delete`, `quit`, `spend`, `credential`, `launch`. Class comes from the verb plus target (label/role) plus content (newline in text → confirm), never from the model's own claim.
+Each verb maps to an `Action` with an **intent class** used by the gate: `read`, `navigate`, `type`, `send`, `delete`, `quit`, `spend`, `credential`, `launch`, and `focus_change` for the one runtime-only verb `bring_forward` (F053, ADR 0037: the runtime builds it when an observation says `off_stage`; the parser never accepts it and the planner prompt never names it). Class comes from the verb plus target (label/role) plus content (newline in text → confirm), never from the model's own claim.
 
 Always-confirm classes (spec S-4): send, delete, quit, spend, credential, newline in typed text, the name floor, and **grant** (F137, ADR 0025; rule `always_confirm.grant`). Grant is not an intent class: `AlwaysConfirmStage` derives it from the target's label/item/near/focus and its `container` context (§3), using hard-coded word lists in `safety/grant.py` (context-free words such as Allow, Authorize, Install, Run, Open Anyway confirm anywhere; Open, OK, Continue, Yes, Enable confirm only in a sheet, dialog, popover or consent page). It applies to `tap`, `pick`, `keys return`/`keys space` and `put` into a non-editable target (or with a line break into a modal target), and it is always must-approve.
 
@@ -172,7 +172,8 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
-decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck}`.
+decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck,
+bring_back}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
@@ -188,6 +189,11 @@ Each name in backticks:
 - F179 (c) re-check after a wait: `recheck`, outcome ok / stale (focus moved) / error (couldn't re-check);
 - Live confirm card in `hc run` (F183): `confirm`, how long the card was up, outcome yes / no / timeout /
   cancelled / stopped / error. It is the user's wait, never agent latency: no latency row or total reads it.
+- Bring-forward (F053, ADR 0037): `bring_forward` (the bring step's brain round trip; outcome ok / timeout /
+  refused / failed / stopped) and `bring_back` (the restore at turn end; outcome ok / cancelled / timeout).
+  Both carry a typed `focus_change` bool, the only spans that may: true on `bring_forward` iff the client
+  activated the target (`return_us` not null), on `bring_back` iff home was restored. The benchmark's
+  "steps needing bring-forward" count is the `bring_forward` spans with `focus_change: true`.
 
 No screen text, no prompts, no answers, no keys: ids, names from closed sets, and numbers only.
 File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.

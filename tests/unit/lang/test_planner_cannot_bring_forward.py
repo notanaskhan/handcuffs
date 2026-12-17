@@ -34,7 +34,8 @@ def test_to_action_refuses_a_bring_forward_command() -> None:
 
 
 def test_the_planner_prompt_never_names_it() -> None:
-    table = ElementTable(gen=1, app_name="Notes", window_title=None, has_window=True, reach="ok",
-                         capability="ax_rich")
+    table = ElementTable(
+        gen=1, app_name="Notes", window_title=None, has_window=True, reach="ok", capability="ax_rich"
+    )
     prompt = build_planner_prompt(task="tidy up", table=table, tag="0123456789ab", budget_tokens=4000)
     assert "bring_forward" not in prompt.system and "bring_forward" not in prompt.user
