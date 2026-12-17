@@ -106,6 +106,11 @@ extension HCClientTests {
             with(FlagScan.realPath, real.text + "\nlet r = k" + "AXRaiseAction"),
             with("HCClient/ElectronDetect.swift", "let b = Bun" + "dle(path: p)"),
             with("HCClient/Other.swift", "let r = \(FlagScan.realName)()"),
+            // Security review LOW 3: symbol lookup and a split attribute name.
+            with("HCClient/Lookup.swift", "let h = dl" + "open(nil, 0)"),
+            with("HCAccess/Lookup.swift", "let s = dl" + "sym(h, name)"),
+            with("HCClient/Split.swift", "let a = \"AXManual\" + \"Accessibility\""),
+            with("HCAccess/Split.swift", "let a = \"AXMan\" + \"ualAccessibility\""),
         ]
         for tree in planted { #expect(!FlagScan.violations(tree).isEmpty) }
         let comment = with("HCClient/Commented.swift", "/* \(FlagScan.setCall) */ let ok = 1")
