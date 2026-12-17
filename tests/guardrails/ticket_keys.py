@@ -12,6 +12,8 @@ Calls and references:
 - `issue`: act/dispatcher.py only (defined in safety/tickets.py).
 - `confirmed`, `approve`: session/confirm.py only (defined in safety/tickets.py).
 - `TicketWiring` and its `rotate_key` handle (= `new_session`): session/tickets_wiring.py and cli.py.
+- In any module that imports hc.safety.tickets (outside it): no `__new__`, `__globals__`,
+  `__getattribute__` or `attrgetter` (re-check; the runtime registry is the real fix).
 Security review additions:
 - `_MINT_TOKEN` (the private constructor token): safety/tickets.py only, in any form; `_TOKEN` as an
   attribute, import or string lookup likewise (a plain local `_TOKEN` elsewhere is unrelated).
@@ -46,6 +48,8 @@ ALLOWED: dict[str, frozenset[str]] = {
     "TicketWiring": frozenset({WIRING, "cli.py"}),
     "rotate_key": frozenset({WIRING, "cli.py"}),
 }
+# Reflection that could build or reach a tickets object without its constructor (security re-check).
+REFLECTION = frozenset({"__new__", "__globals__", "__getattribute__", "attrgetter"})
 CONSTRUCTORS = frozenset({"ConfirmedDecision", "GateTicket", "TicketIssuer"})
 HIDDEN = frozenset({"issue", "confirmed", "approve", "_TOKEN", "_MINT_TOKEN"})
 ATTRIBUTE_ONLY = frozenset({"_key", "_mint"})  # private attributes; a module-level `_key()` helper is fine
@@ -87,7 +91,11 @@ def violations(hc_root: Path) -> list[str]:
     for path in sorted(hc_root.rglob("*.py")):
         rel = path.relative_to(hc_root).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        uses_tickets = any(_imports_tickets(n) for n in ast.walk(tree))
         for node in ast.walk(tree):
+            if uses_tickets and rel != TICKETS and any(n in REFLECTION for n in _names(node)):
+                where = f"{rel}:{getattr(node, 'lineno', 0)}"
+                found.append(f"{where} uses reflection in a module that imports hc.safety.tickets")
             for name in _names(node):
                 if name in ATTRIBUTE_ONLY and not isinstance(node, ast.Attribute):
                     continue
@@ -141,6 +149,17 @@ def _string_lookup(node: ast.AST) -> str | None:
     if vars_call and _func_name(node.value.func) == "vars":  # type: ignore[attr-defined]
         return _literal(node.slice)  # type: ignore[attr-defined]
     return None
+
+
+def _imports_tickets(node: ast.AST) -> bool:
+    if isinstance(node, ast.Import):
+        return any(a.name == "hc.safety.tickets" for a in node.names)
+    if isinstance(node, ast.ImportFrom):
+        module = node.module or ""
+        if module.endswith("safety.tickets") or module == "tickets":
+            return True
+        return (module.endswith("safety") or not module) and any(a.name == "tickets" for a in node.names)
+    return False
 
 
 def _imports_ledger(node: ast.AST) -> bool:

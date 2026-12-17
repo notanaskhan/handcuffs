@@ -16,7 +16,8 @@ Security review: decisions, approvals and confirmed decisions belong to one key 
 a new or dropped key ends them. A confirm needs a one-shot approval recorded by the ConfirmQueue
 (`approve`) and consumed by `confirmed`, and a ConfirmedDecision dies with a stop (`still_valid`). Checks
 run against the record before it is consumed, so a forged decision can't burn the real one. TicketKeys
-can't be copied or pickled.
+can't be copied or pickled. A ConfirmedDecision is accepted only if `confirmed()` made that exact
+object, and only once.
 
 Nothing here logs, and no repr, str or error message carries the key, a ticket or ids.
 """
@@ -25,6 +26,8 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import fields, is_dataclass
 from typing import Any, Final, Literal, NoReturn
@@ -198,7 +201,54 @@ def confirmed(
         _fail("stopped since the approval")
     if not _claim_held(claims, d):
         _fail("the app claim moved")
-    return ConfirmedDecision(d, claims, current, still_valid, _token=_MINT_TOKEN)
+    made = ConfirmedDecision(d, claims, current, still_valid, _token=_MINT_TOKEN)
+    _register(made)
+    return made
+
+
+# Every ConfirmedDecision `confirmed()` made, by (decision_id, epoch, id): the object itself is held, so
+# its id can't be recycled. `issue` accepts only an object found here, and takes it out before minting.
+# An object built with __new__ + object.__setattr__ is never here (security re-check).
+_CONFIRMED_MAX: Final = 1024
+_confirmed_lock = threading.Lock()
+_confirmed: OrderedDict[tuple[str, int, int], ConfirmedDecision] = OrderedDict()
+
+
+def _confirmed_key(made: ConfirmedDecision) -> tuple[str, int, int] | None:
+    try:
+        decision_id, epoch = made.decision.decision_id, made.epoch
+    except AttributeError:
+        return None
+    if type(decision_id) is not str or type(epoch) is not int:
+        return None
+    return (decision_id, epoch, id(made))
+
+
+def _register(made: ConfirmedDecision) -> None:
+    key = _confirmed_key(made)
+    if key is None:
+        _fail("not a confirmed decision")
+    with _confirmed_lock:
+        _confirmed[key] = made
+        while len(_confirmed) > _CONFIRMED_MAX:
+            _confirmed.popitem(last=False)
+
+
+def _registered(made: ConfirmedDecision, *, take: bool) -> bool:
+    key = _confirmed_key(made)
+    if key is None:
+        return False
+    with _confirmed_lock:
+        if _confirmed.get(key) is not made:
+            return False
+        if take:
+            del _confirmed[key]
+        return True
+
+
+def _forget_confirmed() -> None:
+    with _confirmed_lock:
+        _confirmed.clear()
 
 
 def _still(check: object) -> bool:
@@ -220,6 +270,7 @@ class TicketKeys(_Frozen):
 
     def new_session(self) -> str:
         ledger.advance()  # decisions and approvals from the previous session can never be ticketed
+        _forget_confirmed()
         key = self._random(KEY_BYTES)
         if type(key) is not bytes or len(key) != KEY_BYTES:
             self._set(_key=None)
@@ -244,6 +295,7 @@ class TicketKeys(_Frozen):
     def drop(self) -> None:
         self._set(_key=None)
         ledger.advance()
+        _forget_confirmed()
 
     def issuer(self) -> TicketIssuer:
         return TicketIssuer(self, _token=_MINT_TOKEN)
@@ -300,6 +352,8 @@ class TicketIssuer(_Frozen):
             _fail("the action can't be written canonically")
         if not hmac.compare_digest(digest, entry.digest):
             _fail("not the action the gate decided")
+        if type(decision) is ConfirmedDecision and not _registered(decision, take=True):
+            _fail("not a confirmed decision, or already ticketed")
         if ledger.take(d.decision_id, kind) is not entry:
             _fail("already ticketed")
         if kind == "act":
@@ -321,6 +375,8 @@ class TicketIssuer(_Frozen):
 
 def _decision(decision: object) -> GateDecision:
     if type(decision) is ConfirmedDecision:
+        if not _registered(decision, take=False):
+            _fail("not a confirmed decision, or already ticketed")
         d = decision.decision
         if decision.epoch != ledger.epoch():
             _fail("confirmed in another session")

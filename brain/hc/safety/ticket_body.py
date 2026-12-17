@@ -93,8 +93,9 @@ def act_body(decision: GateDecision, action: Action, ctx: GateContext) -> dict[s
             "app": app, "gen": gen, "target": target, "args": args}  # fmt: skip
 
 
-def remember(decision: GateDecision, action: Action, ctx: GateContext) -> None:
-    """Record a Live decision that may lead to input. Never raises: no record means no ticket."""
+def remember(decision: GateDecision, action: Action, ctx: GateContext, epoch: int) -> None:
+    """Record a Live decision that may lead to input, under the key epoch read when decide() started.
+    Never raises: no record means no ticket."""
     if decision.mode is not Mode.LIVE or decision.outcome not in TICKETED:
         return
     try:
@@ -107,7 +108,7 @@ def remember(decision: GateDecision, action: Action, ctx: GateContext) -> None:
     entry = ledger.Record(
         digest=digest, action_id=str(decision.action_id), agent_id=str(decision.agent.id),
         bundle_id=decision.app.bundle_id, pid=decision.app.pid, mode=decision.mode.value,
-        outcome=decision.outcome.value, epoch=ledger.epoch(), act_body=body,
+        outcome=decision.outcome.value, epoch=epoch, act_body=body,
         app_target={"bundle_id": decision.app.bundle_id, "pid": decision.app.pid},
     )  # fmt: skip
     ledger.record(decision.decision_id, entry)

@@ -31,6 +31,7 @@ from hc.core.clock import Clock, SystemClock
 from hc.core.ids import ActionId
 from hc.core.refs import AgentRef, AppRef
 from hc.decide.verdict import Verdict
+from hc.safety import ledger
 from hc.safety.labels import Labels
 
 
@@ -195,6 +196,7 @@ class Gate:
             raise GateInputError("decide() needs an Action and a GateContext")
         # Snapshot before any stage runs: a misbehaving stage can't flip Rehearsal to Live or swap the ids.
         mode, action_id, agent, app = ctx.mode, action.id, action.agent, action.app
+        epoch = ledger.epoch()  # the key epoch this decision belongs to, even if a stage awaits a reconnect
         start = self._clock.monotonic_ns()
         results = [await _run(stage, action, ctx, self._timeout_s) for stage in self._stages]
         if not results:
@@ -213,7 +215,7 @@ class Gate:
         if mode is Mode.LIVE and outcome is not Outcome.DENY:
             from hc.safety.ticket_body import remember  # ticket_body imports this module
 
-            remember(decision, action, ctx)  # F037: only decisions recorded here can be ticketed
+            remember(decision, action, ctx, epoch)  # F037: only decisions recorded here can be ticketed
         return decision
 
 
