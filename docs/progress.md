@@ -372,3 +372,4 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - a "replay" action path feature (from the F048 contract), so F048's registry has a reserved file for it;
   - a release-only client that the brain starts once after an abnormal client exit (`HC_RELEASE_ONLY=1`; from F033);
   - a plan §3/§5.3 note that client heartbeats use a continuous clock, so Mac sleep ends the session (the safe side; from the F033 review).
+- **Planner proposal (from the F108 review):** when F109/F123 wire disk profiles into runs, show the profile's labels. Require explicit user confirmation before a file-sourced profile with Sends or Spends on is used.

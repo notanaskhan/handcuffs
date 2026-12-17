@@ -541,7 +541,7 @@
    "description": "Agent profile format and storage (plan.md 4.6) with validation; Phase 1 core fields migrate",
    "depends_on": ["F040", "F041"],
    "test_steps": ["Valid profile loads; unknown field rejected", "Labels default to Reads on, Types on, Sends off, Spends off", "Profile file contains no secrets (validation rejects key-like strings)"],
-   "passes": false, "evidence": "", "notes": "Label defaults are a proposal (playful agents, serious controls)"},
+   "passes": false, "evidence": "", "notes": "Label defaults are a proposal (playful agents, serious controls) From F108 contract review: profile labels only widen permissions and never skip always-confirm (tested). Wiring disk profiles into runs (F109/F123) must display the labels and require explicit user confirmation before a file-sourced profile with Sends or Spends on is used."},
   {"id": "F109", "phase": 4, "priority": 2, "category": "ui",
    "description": "Agent profile editor: name, avatar, colour, voice, personality, specialty prompt, allowed apps, permission label toggles, model per job",
    "depends_on": ["F108"],
