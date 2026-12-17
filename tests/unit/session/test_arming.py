@@ -6,85 +6,15 @@ sleep only: nothing here waits on real time.
 """
 
 import asyncio
-import json
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
 
 import pytest
 
-from hc.core.clock import FakeClock
-from hc.session.arming import (
-    ARM_RESULT_TIMEOUT_S,
-    DISARM_SEND_TIMEOUT_S,
-    ArmExchange,
-    ArmOutcome,
-)
-from hc.wire.codec import Arm, ArmResult, Disarm, Message, dump, parse
-from unit.session.support import FakeAsyncClock, settle
+from hc.session.arming import ARM_RESULT_TIMEOUT_S, DISARM_SEND_TIMEOUT_S, ArmOutcome
+from hc.wire.codec import dump, parse
+from unit.session.arming_support import FakeClient, Peer, exchange, result, started
+from unit.session.support import settle
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
-VALID = Path(__file__).parents[3] / "protocol/fixtures/valid"
-
-
-@dataclass
-class Peer:
-    minor: int = 1
-    types: frozenset[str] = frozenset({"arm_result", "hello"})
-
-
-class Stopped:
-    def __init__(self) -> None:
-        self.value = False
-
-    def __call__(self) -> bool:
-        return self.value
-
-
-@dataclass
-class FakeClient:
-    """Records what the brain sends. `mode`: ok (returns at once), hang (never returns), raise."""
-
-    mode: str = "ok"
-    sent: list[Message] = field(default_factory=list)
-    on_arm: Callable[[Arm], None] | None = None
-
-    async def send(self, message: Message) -> None:
-        self.sent.append(message)
-        if isinstance(message, Arm) and self.on_arm is not None:
-            self.on_arm(message)
-        if self.mode == "hang":
-            await asyncio.Event().wait()
-        if self.mode == "raise":
-            raise ConnectionResetError("gone")
-
-    def arms(self) -> list[Arm]:
-        return [m for m in self.sent if isinstance(m, Arm)]
-
-    def disarms(self) -> list[str]:
-        return [m.body.reason for m in self.sent if isinstance(m, Disarm)]
-
-
-def result(arm_id: str, status: str = "armed", reason: str | None = None, agent: str = "agt_session") -> ArmResult:
-    data: dict[str, Any] = json.loads((VALID / "arm_result--armed.json").read_text())
-    data["body"] = {"reply_to": arm_id, "status": status, "reason": reason}
-    data["agent"] = agent
-    message = parse(json.dumps(data))
-    assert isinstance(message, ArmResult)
-    return message
-
-
-def exchange(stopped: Stopped | None = None) -> tuple[ArmExchange, FakeAsyncClock, Stopped]:
-    sleeper, flag = FakeAsyncClock(), stopped or Stopped()
-    return ArmExchange(clock=FakeClock(), sleep=sleeper.sleep, stopped=flag), sleeper, flag
-
-
-async def started(ex: ArmExchange, client: FakeClient, peer: Peer | None = None) -> asyncio.Task[ArmOutcome]:
-    task = asyncio.ensure_future(ex.request(client.send, peer or Peer()))
-    await settle()
-    return task
-
 
 # --- the happy path and the wire --------------------------------------------------------------------------
 
@@ -119,7 +49,9 @@ async def test_a_result_delivered_inside_send_is_not_lost() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["stop_tap_unhealthy", "secure_input", "stopped", "not_trusted", "unavailable"])
+@pytest.mark.parametrize(
+    "reason", ["stop_tap_unhealthy", "secure_input", "stopped", "not_trusted", "unavailable"]
+)
 async def test_each_client_refusal_is_refused_with_its_reason_and_no_disarm(reason: str) -> None:
     ex, _, _ = exchange()
     client = FakeClient()
@@ -231,7 +163,9 @@ async def test_unsolicited_result_is_dropped_and_never_raises() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("peer", [Peer(minor=0), Peer(types=frozenset({"hello"}))], ids=["v1.0", "no-arm_result"])
+@pytest.mark.parametrize(
+    "peer", [Peer(minor=0), Peer(types=frozenset({"hello"}))], ids=["v1.0", "no-arm_result"]
+)
 async def test_a_peer_without_arm_result_is_refused_without_sending(peer: Peer) -> None:
     ex, _, _ = exchange()
     client = FakeClient()
@@ -278,199 +212,15 @@ async def test_busy_while_a_disarm_is_in_flight() -> None:
     sleeper.advance(ARM_RESULT_TIMEOUT_S)
     await task
     assert await ex.request(client.send, Peer()) == ArmOutcome(False, "busy")
-    sleeper.advance(DISARM_SEND_TIMEOUT_S)
-    await ex.drain()
-
-
-# --- stop and precedence -----------------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_stopped_before_the_request_sends_nothing() -> None:
-    flag = Stopped()
-    flag.value = True
-    ex, _, _ = exchange(flag)
-    client = FakeClient()
-    assert await ex.request(client.send, Peer()) == ArmOutcome(False, "stopped")
-    assert client.sent == []
-
-
-@pytest.mark.asyncio
-async def test_stopped_beats_an_armed_reply() -> None:
-    ex, _, flag = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    flag.value = True
-    ex.deliver(result(client.arms()[0].id))
-    assert await task == ArmOutcome(False, "stopped")
-    await ex.drain()
-    assert client.disarms() == ["stop"]
-
-
-@pytest.mark.asyncio
-async def test_stopped_beats_a_client_reason() -> None:
-    ex, _, flag = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    flag.value = True
-    ex.deliver(result(client.arms()[0].id, "refused", "secure_input"))
-    assert await task == ArmOutcome(False, "stopped")
-    await ex.drain()
-
-
-@pytest.mark.asyncio
-async def test_a_client_reason_beats_the_deadline_in_the_same_turn() -> None:
-    ex, sleeper, _ = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    sleeper.advance(ARM_RESULT_TIMEOUT_S)
-    ex.deliver(result(client.arms()[0].id, "refused", "not_trusted"))
-    assert await task == ArmOutcome(False, "not_trusted")
-
-
-@pytest.mark.asyncio
-async def test_an_armed_reply_beats_the_deadline_in_the_same_turn() -> None:
-    ex, sleeper, _ = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    sleeper.advance(ARM_RESULT_TIMEOUT_S)
-    ex.deliver(result(client.arms()[0].id))
-    assert await task == ArmOutcome(True, None)
-
-
-@pytest.mark.asyncio
-async def test_stopped_beats_the_deadline() -> None:
-    ex, sleeper, flag = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    flag.value = True
-    sleeper.advance(ARM_RESULT_TIMEOUT_S)
-    assert await task == ArmOutcome(False, "stopped")
-    await ex.drain()
-    assert client.disarms() == ["stop"]
-
-
-@pytest.mark.asyncio
-async def test_on_stop_wakes_the_wait_at_once() -> None:
-    ex, sleeper, flag = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    flag.value = True
-    ex.on_stop()
-    assert await task == ArmOutcome(False, "stopped")  # the fake clock never moved
-    assert sleeper.now == 0.0 and not ex.pending
-    await ex.drain()
-    assert client.disarms() == ["stop"]
-
-
-@pytest.mark.asyncio
-async def test_on_stop_with_nothing_pending_is_a_no_op() -> None:
-    ex, _, _ = exchange()
-    ex.on_stop()
-    assert not ex.pending
-
-
-# --- cancellation ------------------------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_cancel_after_arm_was_sent_sends_one_disarm() -> None:
-    """Rev 2 item 7: shielded, bounded best-effort disarm; the cancel still propagates."""
-    ex, _, _ = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    assert not ex.pending
-    task2 = asyncio.ensure_future(ex.drain())
-    await task2
+    await settle()  # the disarm task starts its bounded send
     assert client.disarms() == ["error"]
-
-
-@pytest.mark.asyncio
-async def test_cancel_when_stopped_disarms_with_stop() -> None:
-    ex, _, flag = exchange()
-    client = FakeClient()
-    task = await started(ex, client)
-    flag.value = True
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    await ex.drain()
-    assert client.disarms() == ["stop"]
-
-
-@pytest.mark.asyncio
-async def test_a_second_cancel_cannot_kill_the_disarm() -> None:
-    ex, sleeper, _ = exchange()
-    client = FakeClient(mode="hang")
-    task = await started(ex, client)
-    task.cancel()
-    await settle()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    await settle()
-    assert client.disarms() == ["error"]  # the disarm send was attempted despite the second cancel
     sleeper.advance(DISARM_SEND_TIMEOUT_S)
     await ex.drain()
-    assert not ex.pending
-
-
-# --- the Router and the act path ---------------------------------------------------------------------------
-
-
-def _router(ex: ArmExchange | None) -> tuple[Any, list[Message]]:
-    from hc.session.observe_once import Inbox
-    from hc.session.router import Router
-    from hc.session.stop import StopSwitch
-
-    switch, sent = StopSwitch(), []  # type: ignore[var-annotated]
-    r = Router(Inbox(stopped=switch.is_stopped), switch, clock=FakeClock(), arming=ex)
-
-    async def send(message: Message) -> None:
-        sent.append(message)
-
-    r.bind(send)
-    return r, sent
-
-
-@pytest.mark.asyncio
-async def test_router_hands_arm_result_to_the_exchange_and_replies_nothing() -> None:
-    ex, _, _ = exchange()
-    client = FakeClient()
-    r, sent = _router(ex)
-    task = await started(ex, client)
-    await r.handle(result(client.arms()[0].id))
-    assert await task == ArmOutcome(True, None)
-    await r.handle(result("msg_0006armx"))  # unsolicited: dropped
-    assert ex.dropped == 1 and sent == []
-
-
-@pytest.mark.asyncio
-async def test_router_without_an_exchange_ignores_arm_result() -> None:
-    r, sent = _router(None)
-    await r.handle(result("msg_0006armx"))
-    assert sent == []
-
-
-@pytest.mark.asyncio
-async def test_an_armed_result_never_arms_the_dispatcher(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Contract § 5: arm_result{armed}, solicited or not, opens no act path: Live stays unarmed (F036 wires it)."""
-    import hc.session.session as session_module
-    from guardrails.action_path_drivers import DRIVERS, play, ready, rig
-
-    ex, _, _ = exchange()
-    client = FakeClient()
-    client.on_arm = lambda arm: ex.deliver(result(arm.id))
-    assert await ex.request(client.send, Peer()) == ArmOutcome(True, None)
-    ex.deliver(result("msg_0006armx"))
-    r = rig(monkeypatch, DRIVERS["planner"][0], live=True, armed=False)
-    assert r.session._dispatcher._armed is session_module._never
-    issued: list[object] = []
-    real_issue = r.session._dispatcher._tickets.issue
-    monkeypatch.setattr(r.session._dispatcher._tickets, "issue", lambda *a, **k: issued.append(a) or real_issue(*a, **k))
-    run = await play(r)
-    assert ready(r.log) == [] and r.log.built == [] and issued == []
-    assert "act" not in run.link.types()
+    second = await started(ex, client)  # no disarm in flight any more: a new request goes out
+    assert len(client.arms()) == 2
+    second.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await second
+    await settle()
+    sleeper.advance(DISARM_SEND_TIMEOUT_S)
+    await ex.drain()

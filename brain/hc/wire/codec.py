@@ -11,6 +11,7 @@ from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMaj
 from hc.wire.observe import ObservationBody, ObserveBody
 from hc.wire.session import (
     ArmBody,
+    ArmResultBody,
     DisarmBody,
     HeartbeatBody,
     HelloBody,
@@ -110,6 +111,12 @@ class Disarm(Envelope):
     body: DisarmBody
 
 
+class ArmResult(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["arm_result"]
+    body: ArmResultBody
+
+
 class Stop(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["stop"]
@@ -163,8 +170,8 @@ class Heartbeat(Envelope):
 
 Message = Annotated[
     Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
-    | Arm | Disarm | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow | ConfirmReply
-    | Transcript | Heartbeat,
+    | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
+    | ConfirmReply | Transcript | Heartbeat,
     Field(discriminator="type"),
 ]  # fmt: skip
 # Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).

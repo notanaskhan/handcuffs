@@ -186,7 +186,7 @@ def test_send_allows_heartbeat_and_still_refuses_every_other_client_type(short_t
             reader, writer, _ = await h.authed()
             await h.server.send(heartbeat(0, 1))
             assert json.loads(await asyncio.wait_for(reader.readline(), 2))["type"] == "heartbeat"
-            for name in ("observation", "act_result", "bring_forward_done", "arm", "disarm", "stop",
+            for name in ("observation", "act_result", "bring_forward_done", "arm_result", "stop",
                          "focus_changed", "user_activity", "confirm_reply", "transcript"):  # fmt: skip
                 message = _fixture(name)
                 try:

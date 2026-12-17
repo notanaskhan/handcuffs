@@ -90,6 +90,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
     ("brain/hc/session/router.py", "<module>", "Message"): "F034: the Router's `Send` type alias (it only "
     "ever sends `stopped`, built by stopped_message)",
+    ("brain/hc/session/arming.py", "<module>", "Message"): "F136: ArmExchange's `Send` type alias (it only "
+    "ever sends `arm` and `disarm`, which it builds itself; never an act)",
     (
         "brain/hc/lang/parser.py",
         "_one_string",
@@ -213,6 +215,9 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
     "schema-invalid client `stop` line",
     ("brain/hc/session/router.py", "stopped_message"): "F034: the fixed session agent of the `stopped` reply",
+    ("brain/hc/session/arming.py", "ArmExchange.request"): "F136: the fixed session agent of `arm` "
+    "(session-level; never an acting agent)",
+    ("brain/hc/session/arming.py", "ArmExchange.disarm_message"): "F136: the fixed session agent of `disarm`",
     ("brain/hc/server/liveness.py", "heartbeat"): "F033: the fixed session agent of the brain's own "
     "heartbeat (session-level, never an acting agent)",
     (

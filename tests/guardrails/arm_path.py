@@ -20,12 +20,16 @@ RESULT_NAMERS = frozenset({"wire/codec.py", "session/router.py", EXCHANGE})
 # F036 adds its one call site: (module, scope), after the typed phrase and TapWatch.refusal().
 REQUEST_CALLERS: frozenset[tuple[str, str]] = frozenset()
 BANNED_IMPORTS = ("hc.act", "hc.safety", "hc.lang", "hc.decide", "hc.session.session", "hc.session.confirm")
-BANNED_NAMES = frozenset({"submit", "submit_confirmed", "dispatch", "_armed", "issue", "Dispatcher", "Session",
-                          "GateContext", "Mode"})  # fmt: skip
+BANNED_NAMES = frozenset({"submit", "submit_confirmed", "dispatch", "_armed", "issue", "Dispatcher",
+                          "Session", "GateContext", "Mode"})  # fmt: skip
 COPIERS = frozenset({"replace", "copy", "deepcopy", "__setattr__", "__new__", "_replace", "model_copy",
                      "setattr", "evolve"})  # fmt: skip
-FIX_BUILD = "Fix: build arm/disarm only in ArmExchange (ArmExchange.disarm_message), hc/session/arming.py (F136)"
-FIX_RESULT = "Fix: an arm_result goes Router -> ArmExchange.deliver only; it never reaches the act side (F136)"
+FIX_BUILD = (
+    "Fix: build arm/disarm only in ArmExchange (ArmExchange.disarm_message), hc/session/arming.py (F136)"
+)
+FIX_RESULT = (
+    "Fix: an arm_result goes Router -> ArmExchange.deliver only; it never reaches the act side (F136)"
+)
 FIX_OUTCOME = "Fix: only ArmExchange._wait may build ArmOutcome(True, None); elsewhere pass the literal False"
 
 
@@ -55,7 +59,8 @@ def _names(tree: ast.AST) -> set[str]:
 
 def result_namers(root: Path) -> list[str]:
     return [f"{rel} names ArmResult. {FIX_RESULT}"
-            for rel, tree in _modules(root) if rel not in RESULT_NAMERS and "ArmResult" in _names(tree)]  # fmt: skip
+            for rel, tree in _modules(root)
+            if rel not in RESULT_NAMERS and "ArmResult" in _names(tree)]  # fmt: skip
 
 
 def message_builders(root: Path) -> list[str]:
@@ -95,8 +100,10 @@ def request_callers(root: Path) -> list[str]:
             hit = isinstance(node, ast.Attribute) and node.attr == "request"
             hit = hit or (isinstance(node, ast.Constant) and node.value == "request")
             if hit and (rel, scope_key(*where.get(id(node), (None, None)))) not in REQUEST_CALLERS:
-                out.append(f"{rel}:{getattr(node, 'lineno', 0)} reaches ArmExchange.request: nothing arms before "
-                           "F036. Fix: F036 adds its one call site to REQUEST_CALLERS in tests/guardrails/arm_path.py")
+                out.append(
+                    f"{rel}:{getattr(node, 'lineno', 0)} reaches ArmExchange.request: nothing arms before "
+                    "F036. Fix: F036 adds its call site to REQUEST_CALLERS in tests/guardrails/arm_path.py"
+                )
     return out
 
 
@@ -115,7 +122,9 @@ def outcome_sites(root: Path) -> list[str]:
             func = name_of(call.func)
             if func == "ArmOutcome":
                 arg = _armed_arg(call)
-                starred = any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords)
+                starred = any(isinstance(a, ast.Starred) for a in call.args) or any(
+                    k.arg is None for k in call.keywords
+                )
                 if not starred and isinstance(arg, ast.Constant) and arg.value is False:
                     continue
                 if not starred and isinstance(arg, ast.Constant) and arg.value is True:
@@ -123,10 +132,14 @@ def outcome_sites(root: Path) -> list[str]:
                     continue
                 out.append(f"{rel}:{call.lineno} builds ArmOutcome with a computed flag. {FIX_OUTCOME}")
             elif func in COPIERS and "ArmOutcome" in names:
-                out.append(f"{rel}:{call.lineno} calls {func}( in a module that names ArmOutcome. {FIX_OUTCOME}")
+                out.append(
+                    f"{rel}:{call.lineno} calls {func}( in a module that names ArmOutcome. {FIX_OUTCOME}"
+                )
     sites = [(rel, scope) for rel, scope, _ in armed]
     if sites != [ARMED_SITE]:
-        out.append(f"ArmOutcome(True, ...) must appear exactly once, in {ARMED_SITE}; found {armed}. {FIX_OUTCOME}")
+        out.append(
+            f"ArmOutcome(True, ...) must appear exactly once, in {ARMED_SITE}; found {armed}. {FIX_OUTCOME}"
+        )
     return out
 
 

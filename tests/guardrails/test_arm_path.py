@@ -44,18 +44,21 @@ PLANTED = [
                  "    if isinstance(m, ArmResult):\n        await session.submit(m)\n", "ArmResult"),
     ("cli/y.py", "def f(m):\n    return getattr(m, 'ArmResult')\n", "ArmResult"),
     ("cli/link2.py", "from hc.wire.codec import Arm\ndef f(**kw):\n    return Arm(**kw)\n", "disarm_message"),
-    ("session/z.py", "import hc.wire.codec as c\ndef f(**kw):\n    return c.Disarm(**kw)\n", "disarm_message"),
+    ("session/z.py", "import hc.wire.codec as c\ndef f(**kw):\n    return c.Disarm(**kw)\n",
+     "disarm_message"),
     ("cli/run2.py", "from hc.session.arming import ArmExchange\nasync def go(ex: ArmExchange, s, h):\n"
                     "    return await ex.request(s, h)\n", "REQUEST_CALLERS"),
     ("cli/run3.py", "from hc.session import arming\nasync def go(ex, s, h):\n"
                     "    return await getattr(ex, 'request')(s, h)\n", "REQUEST_CALLERS"),
-    ("session/a.py", "from hc.session.arming import ArmOutcome\ndef f(ok):\n    return ArmOutcome(ok, None)\n",
+    ("session/a.py", "from hc.session.arming import ArmOutcome\ndef f(ok):\n"
+                     "    return ArmOutcome(ok, None)\n",
      "literal False"),
     ("session/b.py", "from hc.session.arming import ArmOutcome\ndef f(r):\n"
                      "    return ArmOutcome(armed=r.status == 'armed', reason=None)\n", "literal False"),
     ("session/c.py", "import dataclasses\nfrom hc.session.arming import ArmOutcome\ndef f(o: ArmOutcome):\n"
                      "    return dataclasses.replace(o, armed=True)\n", "literal False"),
-    ("session/d.py", "from hc.session.arming import ArmOutcome\ndef f():\n    return ArmOutcome(True, None)\n",
+    ("session/d.py", "from hc.session.arming import ArmOutcome\ndef f():\n"
+                     "    return ArmOutcome(True, None)\n",
      "exactly once"),
     ("session/e.py", "from hc.session.arming import ArmOutcome\ndef f(o):\n"
                      "    object.__setattr__(o, 'armed', True)\n", "literal False"),

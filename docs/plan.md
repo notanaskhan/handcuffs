@@ -93,7 +93,7 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 ```
 **Envelope fields (F001, `protocol/schema/envelope.schema.json`).** `id` = `msg_` + 8–64 of `[A-Za-z0-9_-]`. `agent` = `agt_` + 1–64 of the same; session-level messages (hello, heartbeat, arm, stop…) use the reserved `agt_session`, which action-bearing types may not use. `type` is the closed set in the table below. `ts_ns` = nanoseconds of `mach_absolute_time` uptime (stops during sleep), read as Python `time.monotonic_ns()` ([docs](https://docs.python.org/3.14/library/time.html#time.monotonic_ns)) and Swift `DispatchTime.now().uptimeNanoseconds` ([docs](https://developer.apple.com/documentation/dispatch/dispatchtime/uptimenanoseconds)); bounded to Int64. Fixtures use canonical JSON (sorted keys, no spaces, UTF-8 unescaped, integers without fractions, trailing newline; defined in `docs/sprints/F001.md`).
 
-`v` is the protocol major version; mismatched major → `hello_err` and both sides exit. Minor, additive changes bump `protocol/CHANGELOG.md` and require new golden fixtures. Schema dialect: JSON Schema 2020-12.
+`v` is the protocol major version; mismatched major → `hello_err` and both sides exit. The minor is lockstep (F136): brain and client ship together in one app, each change bumps it in `protocol/CHANGELOG.md` with new golden fixtures, and a hello whose minor differs is refused (`version_mismatch`). Directions: `hc/wire/directions.py` and Swift `HCMessageType.clientToBrain` / `.brainToClient` hold this table; after the handshake each side sends and accepts only the non-hello types. Schema dialect: JSON Schema 2020-12.
 
 **v1.1 (unreleased, lockstep with F136; ADR 0023, ADR 0025).** F136 bumps the minor to 1. F137 adds, in the same minor, a required `Element.container` on every observation element: `"none" | "sheet" | "dialog" | "popover"`, never null, from the nearest modal ancestor (the node itself included), computed from role/subrole reads the walker already makes (no extra AX reads). Brain and client ship together (lockstep), so a required field needs no bump of its own. The brain treats any value other than exactly `"none"` (including a missing value on directly built rows) as modal, fail closed; it feeds the grant class (§4.2). The planner prompt does not show `container`.
 
@@ -107,7 +107,8 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 | B→C | `act` | `action_id`, `ticket` (gate HMAC), `live` flag, op, args, target `fingerprint`, `gen` |
 | C→B | `act_result` | `status`: verified / failed / unverifiable / refused, `reason`, `readback` (redacted), timings |
 | B→C | `bring_forward` / C→B `bring_forward_done` | ADR 0001 flow with measured times |
-| B→C | `arm` / `disarm` | Live session on/off (client also tracks it) |
+| B→C | `arm` / `disarm` | Live session on/off (client also tracks it); the client answers `arm` with `arm_result` |
+| C→B | `arm_result` | `reply_to` (the arm's id), `armed` / `refused` + reason enum; fail closed: no matching answer within 1 s = refused (F136, ADR 0023) |
 | C→B | `stop` | source: gesture / button / signal |
 | B→C | `stopped` | brain's ack after cancelling everything |
 | C→B | `focus_changed`, `user_activity` | unexpected frontmost change, user input in target app |

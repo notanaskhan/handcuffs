@@ -42,15 +42,11 @@ public struct BridgeOptions: Sendable {
 }
 
 extension Bridge {
-    /// Types the brain may send after `hello_ok`. Anything else is a bad line.
-    public static let brainToClient: Set<HCMessageType> = [
-        .observe, .act, .bringForward, .stopped, .overlay, .confirmShow, .heartbeat,
-    ]
-    /// Types `send` accepts (the brain server's CLIENT_TO_BRAIN set).
-    public static let clientToBrain: Set<HCMessageType> = [
-        .observation, .actResult, .bringForwardDone, .arm, .disarm, .stop, .focusChanged, .userActivity,
-        .confirmReply, .transcript, .heartbeat,
-    ]
+    /// Types the brain may send after `hello_ok`: its wire set minus the handshake (F136). Anything else is
+    /// a bad line.
+    public static let brainToClient = HCMessageType.brainToClient.subtracting(HCMessageType.handshake)
+    /// Types `send` accepts after `hello_ok` (the brain server's CLIENT_SESSION set, F136).
+    public static let clientToBrain = HCMessageType.clientToBrain.subtracting(HCMessageType.handshake)
     public static let maxOutputBytes = 8 * 1024 * 1024
     public static let maxBadLines = 16
     /// Undelivered `onMessage` callbacks allowed before the session closes with `.backlog`.

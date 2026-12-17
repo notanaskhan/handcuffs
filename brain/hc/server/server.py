@@ -21,13 +21,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 from hc.core.clock import Clock
-from hc.server.hello import CLIENT_TO_BRAIN, check_hello, hello_err, hello_ok
+from hc.server.hello import check_hello, hello_err, hello_ok
 from hc.server.liveness import HEARTBEAT_INTERVAL_S, PEER_TIMEOUT_S, Liveness, Sleep, cancel
 from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_path
 from hc.server.peer import peer_uid
 from hc.server.token import is_key
 from hc.wire.codec import Hello, Message, Stop, dump, parse
 from hc.wire.common import SESSION_AGENT
+from hc.wire.directions import BRAIN_SESSION, CLIENT_SESSION
 from hc.wire.session import StopBody
 
 log = logging.getLogger("hc.server")
@@ -44,8 +45,11 @@ class SessionHandle:
 
     agent: str
     send: Callable[[Message], Awaitable[None]]
-    # F035: the hello's capabilities (the brain mirrors `stop_tap`); nothing else from the hello is passed on.
+    # F035: the hello's capabilities (the brain mirrors `stop_tap`).
     capabilities: frozenset[str] = field(default=frozenset(), compare=False)
+    # F136: the hello's minor and types (ArmExchange's peer check). Defaults can't arm; not part of equality.
+    minor: int = field(default=0, compare=False)
+    types: frozenset[str] = field(default=frozenset(), compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +65,7 @@ class NotConnected(RuntimeError):
 
 
 class WrongDirection(ValueError):
-    """The brain never sends client-to-brain message types."""
+    """The brain sends only BRAIN_SESSION types after the handshake (hc/wire/directions.py, F136)."""
 
 
 class _Oversize(Exception):
@@ -150,12 +154,7 @@ class BrainServer:
     async def send(self, message: Message) -> None:
         if self._conn is None or not self._authed or self._conn.is_closing():
             raise NotConnected("no authenticated client")
-        # heartbeat is the one type that flows both ways (F033)
-        if (message.type in CLIENT_TO_BRAIN and message.type != "heartbeat") or message.type in (
-            "hello",
-            "hello_ok",
-            "hello_err",
-        ):
+        if message.type not in BRAIN_SESSION:  # an allow-list (F136); hello replies go through _reply
             raise WrongDirection(f"the brain does not send {message.type}")
         self._conn.write(dump(message).encode("utf-8"))
         await self._conn.drain()
@@ -179,7 +178,8 @@ class BrainServer:
                 return
             self._authed = True
             _raise_limit(reader, MAX_LINE)
-            handle = SessionHandle(SESSION_AGENT, self.send, frozenset(hello.body.capabilities))
+            handle = SessionHandle(SESSION_AGENT, self.send, frozenset(hello.body.capabilities),
+                                   minor=hello.body.minor, types=frozenset(hello.body.types))  # fmt: skip
             self._emit(SessionEvent("authenticated", handle=handle))
             live = self._live = Liveness(clock=self._clock, sleep=self._sleep, interval_s=self._interval_s,
                                          timeout_s=self._peer_timeout_s)  # fmt: skip
@@ -312,7 +312,7 @@ def _parse(line: bytes) -> Message | None:
         message = parse(line.decode("utf-8"))
     except ValueError:  # bad UTF-8, WireDecodeError, ValidationError: dropped, never logged
         return None
-    return message if message.type in CLIENT_TO_BRAIN else None
+    return message if message.type in CLIENT_SESSION else None
 
 
 async def _read_line(reader: asyncio.StreamReader, cap: int) -> bytes | None:

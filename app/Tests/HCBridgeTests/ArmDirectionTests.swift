@@ -45,7 +45,9 @@ import Testing
             if next.type == .armResult { got = next }
         }
         let body = try #require(got).body
-        #expect(body == .armResult(ArmResultBody(replyTo: "msg_0006armx", status: .refused, reason: .secureInput)))
+        #expect(
+            body == .armResult(ArmResultBody(replyTo: "msg_0006armx", status: .refused, reason: .secureInput))
+        )
         session.bridge.close()
     }
 

@@ -23,7 +23,7 @@ TRIO = frozenset({"hello", "hello_ok", "hello_err"})
 
 
 def plan_directions() -> dict[str, set[str]]:
-    """type -> {"C→B", "B→C"} from the plan.md section 3 table; a marker inside a row applies to what follows."""
+    """type -> {"C→B", "B→C"} from the plan.md section 3 table; a marker in a row applies to what follows."""
     text = PLAN.read_text(encoding="utf-8")
     table = text.split("**Message types (v1).**", 1)[1].split("\n\n", 2)[1]
     out: dict[str, set[str]] = {}
@@ -52,7 +52,7 @@ def swift_wire_sets() -> dict[str, frozenset[str]]:
 
 def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
-    assert directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT == {"heartbeat"}
+    assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
     assert len(ALL) == 21
     assert "arm_result" in directions.CLIENT_TO_BRAIN
     assert {"arm", "disarm"} <= directions.BRAIN_TO_CLIENT

@@ -1,7 +1,8 @@
 """Hello handshake checks (plan.md section 3, F002 notes). Pure: bytes in, a Hello or an error code out.
 
 Order: UTF-8 and a JSON object with no duplicate keys, then the envelope `v` (exact int) before the full
-parse, so a v2 client always learns it's a version problem; then the full v1 parse; then the token.
+parse, so a v2 client always learns it's a version problem; then the full v1 parse; then the minor (lockstep,
+F136: exactly PROTOCOL_MINOR); then the token.
 Error messages are canned: nothing from the client is echoed.
 """
 
@@ -16,7 +17,7 @@ from hc.wire.common import SESSION_AGENT
 from hc.wire.session import HelloErrBody, HelloOkBody, TypeName
 
 PROTOCOL_MAJOR = 1
-PROTOCOL_MINOR = 0
+PROTOCOL_MINOR = 1  # lockstep with the client (F136): brain and client ship together; minors must match
 ErrCode = Literal["version_mismatch", "bad_token", "malformed", "internal"]
 CANNED: dict[ErrCode, str] = {
     "version_mismatch": "protocol major version not supported",
@@ -24,12 +25,6 @@ CANNED: dict[ErrCode, str] = {
     "malformed": "first message must be a valid hello",
     "internal": "brain could not start the session",
 }
-CLIENT_TO_BRAIN = frozenset(
-    {
-        "observation", "act_result", "bring_forward_done", "arm", "disarm", "stop", "focus_changed",
-        "user_activity", "confirm_reply", "transcript", "heartbeat",
-    }
-)  # fmt: skip
 
 
 class _Duplicate(ValueError):
@@ -64,6 +59,8 @@ def check_hello(line: bytes, token: str) -> Hello | ErrCode:
         return "malformed"
     if not isinstance(message, Hello):
         return "malformed"
+    if message.body.minor != PROTOCOL_MINOR:  # F136: lockstep versions; a v1.0 client is refused cleanly
+        return "version_mismatch"
     if not tokens_match(token, message.body.token):
         return "bad_token"
     return message
