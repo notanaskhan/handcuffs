@@ -11,7 +11,7 @@ import pytest
 
 from e2e.app_side import AppSide, answering, spawner
 from e2e.support import FakeSpawner, fixture, observation_for
-from hc.cli import session_cmd
+from hc.cli import app_tasks, session_cmd
 from hc.cli.session_cmd import EXIT_CHANNEL, run_session
 from hc.providers.fake import FakeProvider, Text
 from hc.safety import tickets
@@ -184,7 +184,7 @@ async def test_a_task_while_busy_is_dropped(short_tmp: Path, tmp_path: Path, cli
         side.send("bye")
         await asyncio.wait_for(task, 10)
         assert types(spawn).count("observe") == 1
-        assert session_cmd.BUSY in cfg.stderr.getvalue()  # type: ignore[attr-defined]
+        assert app_tasks.BUSY in cfg.stderr.getvalue()  # type: ignore[attr-defined]
     finally:
         await side.close(cfg)
 
@@ -271,11 +271,20 @@ async def test_a_task_and_a_bye_in_one_read_never_runs_the_task(
     try:
         task = await started(side, cfg)
         lines = [
-            b'{"v":1,"type":"task","body":{"text":"Add bread","app":"com.apple.Notes"}}\n',
+            b'{"v":1,"type":"task","body":{"id":"tsk_0000000000000001","text":"Add bread",'
+            b'"app":"com.apple.Notes"}}\n',
             b'{"v":1,"type":"bye","body":{}}\n',
         ]
         side.send_raw(b"".join(lines if order == "task_then_bye" else lines[::-1]))
-        assert (await side.until("ended"))["body"] == {"reason": "quit"}
+        seen: list[dict[str, Any]] = []
+        while (message := await side.recv())["type"] != "ended":
+            seen.append(message)
+        assert message["body"] == {"reason": "quit"}
+        results = [m["body"] for m in seen if m["type"] == "result"]
+        if order == "task_then_bye":  # F180: the queued task still gets its one result, before `ended`
+            assert [(r["task"], r["outcome"]) for r in results] == [("tsk_0000000000000001", "stopped")]
+        else:  # a task after the bye is never accepted: no result
+            assert results == []
         assert await asyncio.wait_for(task, 10) == 0
         assert "observe" not in types(spawn) and prov.pulls == 0
     finally:

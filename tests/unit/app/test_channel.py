@@ -28,7 +28,9 @@ def test_valid_app_messages_decode(path: Path) -> None:
 
 def test_task_fields() -> None:
     message = channel.decode((FIXTURES / "valid/task.json").read_bytes().rstrip(b"\n"))
-    assert message == channel.Task(text="Add bread to the list", app="com.apple.Notes")
+    assert message == channel.Task(
+        id="tsk_A1b2C3d4E5f6G7h8", text="Add bread to the list", app="com.apple.Notes"
+    )
 
 
 @pytest.mark.parametrize("path", INVALID, ids=lambda p: p.stem)
@@ -42,7 +44,10 @@ def test_invalid_lines_are_refused(path: Path) -> None:
     [b"", b"null", b"[]", b"\xff\xfe", b'{"v":1,"type":"stop","body":{},"v":1}',
      b'{"v":1.0,"type":"stop","body":{}}', b'{"v":1,"type":"task","body":{"text":NaN,"app":"a"}}',
      b'{"v":1,"type":"state","body":{}}', b'{"v":1,"type":"ended","body":{"reason":"stopped"}}',
-     b'{"v":1,"type":"task","body":{"text":"x","app":""}}'],
+     b'{"v":1,"type":"task","body":{"text":"x","app":""}}',
+     b'{"v":1,"type":"task","body":{"id":"tsk_A1b2C3d4E5f6G7h8\\n","text":"x","app":"a"}}',
+     b'{"v":1,"type":"task","body":{"id":5,"text":"x","app":"a"}}',
+     b'{"v":1,"type":"progress","body":{}}', b'{"v":1,"type":"result","body":{}}'],
 )  # fmt: skip
 def test_other_bad_lines(line: bytes) -> None:
     with pytest.raises(channel.ChannelError):

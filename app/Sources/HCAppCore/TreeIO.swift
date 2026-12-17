@@ -37,7 +37,8 @@ public final class StopLine: StopWriting, @unchecked Sendable {
 /// fd is non-blocking and the outbox holds at most `outboxLimit` messages (a full outbox drops the new one and
 /// counts it); a partial write is finished by a write source.
 public protocol ChannelWriting: Sendable {
-    func send(_ message: AppChannelCodec.AppMessage)
+    /// Whether the line was queued (F180: a refused `task` is reported to the task bar, never retried).
+    @discardableResult func send(_ message: AppChannelCodec.AppMessage) -> Bool
     func shutdownWrite()
     func close()
 }
@@ -99,7 +100,8 @@ public final class TreeChannel: ChannelWriting, @unchecked Sendable {
         source.activate()
     }
 
-    public func send(_ message: AppChannelCodec.AppMessage) {
+    @discardableResult
+    public func send(_ message: AppChannelCodec.AppMessage) -> Bool {
         let start = lock.withLock { () -> Bool in
             guard !closed else { return false }
             if outbox.count >= Self.outboxLimit {
@@ -111,6 +113,7 @@ public final class TreeChannel: ChannelWriting, @unchecked Sendable {
             return true
         }
         if start { flush() }
+        return start
     }
 
     /// Writes what it can now; the rest waits for the write source. Never blocks.

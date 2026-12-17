@@ -1,10 +1,10 @@
 """The app channel codec (F101, ADR 0032; schema protocol/app/app-channel.schema.json, v1).
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
-- app → brain: `task{text, app}`, `stop{}`, `bye{}`. There is no live, arm or consent field (F101 I5); F120
-  adds its own message with its own review.
+- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`. There is no
+  live, arm or consent field (F101 I5); F120 adds its own message with its own review.
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null}` (a full snapshot each
-  time) and `ended{reason}`.
+  time), `ended{reason}`, and (v1.1, F180) `progress` / `result` per task (hc.app.task_messages).
 
 Decoding is strict and total: anything that isn't exactly one of the three app messages raises ChannelError
 (bad UTF-8 or JSON, duplicate keys, NaN/Infinity, a bool where an int belongs, an unknown type or key, a value
@@ -21,8 +21,9 @@ VERSION: Final = 1
 MAX_LINE: Final = 64 * 1024  # bytes, without the newline
 TASK_TEXT_MAX: Final = 2000
 NAME_MAX: Final = 255
-_BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
-_AGENT_ID = re.compile(r"agt_[A-Za-z0-9_-]{1,64}")
+BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+AGENT_ID = re.compile(r"agt_[A-Za-z0-9_-]{1,64}")
+TASK_ID = re.compile(r"tsk_[A-Za-z0-9]{16,32}")
 
 Phase = Literal["starting", "ready", "working", "stopping"]
 Mode = Literal["rehearsal", "live"]
@@ -38,6 +39,7 @@ class ChannelError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Task:
+    id: str  # tsk_ + 16..32 alphanumerics, minted by the app (F180)
     text: str
     app: str  # a bundle id
 
@@ -111,12 +113,15 @@ def decode(line: bytes) -> AppMessage:
         raise ChannelError("unsupported version")
     kind = top["type"]
     if kind == "task":
-        body = _exact(top["body"], {"text", "app"}, "task")
+        body = _exact(top["body"], {"id", "text", "app"}, "task")
+        task_id = body["id"]
+        if not isinstance(task_id, str) or TASK_ID.fullmatch(task_id) is None:
+            raise ChannelError("task.id: not a task id")
         text = _text(body["text"], 1, TASK_TEXT_MAX, "task.text")
         app = _text(body["app"], 1, NAME_MAX, "task.app")
-        if _BUNDLE.fullmatch(app) is None:
+        if BUNDLE.fullmatch(app) is None:
             raise ChannelError("task.app: not a bundle id")
-        return Task(text=text, app=app)
+        return Task(id=task_id, text=text, app=app)
     if kind == "stop":
         _exact(top["body"], set(), "stop")
         return Stop()
@@ -126,7 +131,7 @@ def decode(line: bytes) -> AppMessage:
     raise ChannelError("unknown type")
 
 
-def _line(kind: str, body: dict[str, Any]) -> bytes:
+def encode_line(kind: str, body: dict[str, Any]) -> bytes:
     text = json.dumps({"v": VERSION, "type": kind, "body": body}, sort_keys=True, separators=(",", ":"),
                       ensure_ascii=False, allow_nan=False)  # fmt: skip
     return (text + "\n").encode("utf-8")
@@ -135,19 +140,19 @@ def _line(kind: str, body: dict[str, Any]) -> bytes:
 def encode_state(state: State) -> bytes:
     if state.seq < 0 or state.phase not in PHASES or state.mode not in MODES:
         raise ValueError("invalid state")
-    if _AGENT_ID.fullmatch(state.agent_id) is None:
+    if AGENT_ID.fullmatch(state.agent_id) is None:
         raise ValueError("invalid agent id")
     app = None
     if state.app is not None:
-        if _BUNDLE.fullmatch(state.app.bundle_id) is None:
+        if BUNDLE.fullmatch(state.app.bundle_id) is None:
             raise ValueError("invalid bundle id")
         app = {"bundle_id": state.app.bundle_id, "name": state.app.name[:NAME_MAX] or "?"}
     agent = {"id": state.agent_id, "name": state.agent_name[:NAME_MAX] or "?"}
-    return _line("state", {"seq": state.seq, "phase": state.phase, "mode": state.mode, "agent": agent,
+    return encode_line("state", {"seq": state.seq, "phase": state.phase, "mode": state.mode, "agent": agent,
                            "app": app})  # fmt: skip
 
 
 def encode_ended(reason: EndReason) -> bytes:
     if reason not in END_REASONS:
         raise ValueError("invalid reason")
-    return _line("ended", {"reason": reason})
+    return encode_line("ended", {"reason": reason})

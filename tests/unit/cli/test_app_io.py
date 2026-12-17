@@ -71,11 +71,17 @@ async def test_lines_are_decoded_in_order_even_split_across_reads(pair: Any) -> 
     brain, app = pair
     rec = Recorder()
     make(brain, rec, asyncio.get_running_loop()).start()
-    app.sendall(b'{"v":1,"type":"task","body":{"text":"hi","app":"com.apple.Notes"}}\n{"v":1,"ty')
+    app.sendall(
+        b'{"v":1,"type":"task","body":{"id":"tsk_A1b2C3d4E5f6G7h8","text":"hi","app":"com.apple.Notes"}}'
+        b'\n{"v":1,"ty'
+    )
     await asyncio.sleep(0.05)
     app.sendall(b'pe":"stop","body":{}}\n')
     await until(lambda: len(rec.messages) == 2)
-    assert rec.messages == [channel.Task(text="hi", app="com.apple.Notes"), channel.Stop()]
+    assert rec.messages == [
+        channel.Task(id="tsk_A1b2C3d4E5f6G7h8", text="hi", app="com.apple.Notes"),
+        channel.Stop(),
+    ]
 
 
 @pytest.mark.asyncio

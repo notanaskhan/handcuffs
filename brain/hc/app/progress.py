@@ -1,0 +1,131 @@
+"""The app tree's progress feed (F180, ADR 0036): the session's `emit` callback for a task from the app.
+
+The dispatcher (and `Session._refuse`) emit every event as a human line and then one JSON record. This feed
+ignores the human lines, reads only records with exactly one of the two known key sets (pinned by
+tests/contract/test_dispatcher_record_keys.py), and turns each into a `progress` message plus counts for the
+task's `result` (hc.app.result). Nothing here changes what the gate decided or what the dispatcher did.
+
+What crosses to the app per step: the verb, the event kind and the target element's own `label`. Never
+`near`, `value`, typed text, other args, rule ids, refs or model text. The label is withheld (null) for a
+secure field, for any redacting rule or redacted arg, for `launch`, and when the ref doesn't resolve.
+
+Which verbs are steps (Rev 2 R1): input verbs count as planned/denied; `find`, `wait`, `look`, `say` show a
+line but don't count; `done` shows nothing; `ask` and `fail` show a line and are counted for the outcome.
+A record this feed can't account for (`held`/`ready` in a Rehearsal tree, an unknown `would`, an unknown verb,
+a bad id) is counted as `internal` and shown as nothing: the result then says failed, never done.
+"""
+
+import contextlib
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Final
+
+from hc.act.dispatcher import REDACTING
+from hc.app.channel import AGENT_ID, BUNDLE
+from hc.app.task_messages import LABEL_MAX, STEP_MAX, VERBS, Kind, Progress
+from hc.core.printable import safe_text
+from hc.safety.intent import lookup
+
+BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision_id", "agent", "app", "verb",
+                              "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
+LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
+INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
+QUIET_VERBS: Final = frozenset({"done"})
+WOULD: Final[dict[str, Kind]] = {"allow": "would_do", "confirm_must": "would_ask",
+                                 "confirm_heads_up": "would_heads_up"}  # fmt: skip
+
+
+@dataclass(slots=True)
+class Counts:
+    planned: int = 0
+    denied: int = 0
+    confirm: int = 0
+    ask: int = 0
+    fail: int = 0
+    internal: int = 0
+    shown: int = 0
+
+
+class ProgressFeed:
+    """One per task. Call it with every emitted line; `bind` the session once it exists (for labels)."""
+
+    def __init__(self, task_id: str, send: Callable[[Progress], None]) -> None:
+        self.task_id, self._send = task_id, send
+        self.counts = Counts()
+        self._resolver: Callable[[], Any] = lambda: None
+
+    def bind(self, session: Any) -> None:
+        self._resolver = lambda: getattr(session, "resolver", None)
+
+    def __call__(self, line: str) -> None:
+        if not line.startswith("{"):
+            return  # a human line
+        try:
+            record = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(record, dict) or frozenset(record) not in (BASE_KEYS, LAUNCH_KEYS):
+            return
+        self._record(record)
+
+    def _record(self, record: dict[str, Any]) -> None:
+        c = self.counts
+        verb, event = record["verb"], record["event"]
+        app, agent = record["app"], record["agent"]
+        ids_ok = isinstance(app, str) and BUNDLE.fullmatch(app) and isinstance(agent, str) \
+            and AGENT_ID.fullmatch(agent)  # fmt: skip
+        if verb not in VERBS or not ids_ok:
+            c.internal += 1
+            return
+        kind: Kind
+        if event == "planned" and record["would"] in WOULD:
+            kind = WOULD[record["would"]]
+        elif event == "denied":
+            kind = "denied"
+        else:  # held / ready / planned without a known `would`: impossible in a Rehearsal tree
+            c.internal += 1
+            return
+        if verb in INPUT_VERBS:
+            if kind == "denied":
+                c.denied += 1
+            else:
+                c.planned += 1
+        if kind in ("would_ask", "would_heads_up"):
+            c.confirm += 1
+        if verb == "ask":
+            c.ask += 1
+        if verb == "fail":
+            c.fail += 1
+        if verb in QUIET_VERBS or c.shown >= STEP_MAX:
+            return
+        c.shown += 1
+        progress = Progress(task=self.task_id, agent=agent, app=app, step=c.shown, verb=verb, kind=kind,
+                            label=self._label(record))  # fmt: skip
+        try:
+            self._send(progress)
+        except ValueError:
+            c.internal += 1
+
+    def _label(self, record: dict[str, Any]) -> str | None:
+        if record["verb"] == "launch" or not isinstance(record["target"], str):
+            return None
+        rule_ids, args = record["rule_ids"], record["args"]
+        if not isinstance(rule_ids, list) or not isinstance(args, dict):
+            return None
+        if REDACTING.intersection(r for r in rule_ids if isinstance(r, str)):
+            return None
+        if any(isinstance(v, str) and v.startswith("<redacted") for v in args.values()):
+            return None
+        info = None
+        with contextlib.suppress(Exception):
+            info, ok = lookup(self._resolver(), "resolve", record["target"])
+            if not ok:
+                info = None
+        if info is None or getattr(info, "secure", False) is not False:
+            return None
+        label = getattr(info, "label", None)
+        if not isinstance(label, str) or not label:
+            return None  # never `near`, `value` or `role`
+        shown = safe_text(label, LABEL_MAX)
+        return shown[:LABEL_MAX] or None

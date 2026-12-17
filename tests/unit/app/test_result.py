@@ -1,0 +1,87 @@
+"""F180 result rule (hc.app.result; contract Rev 2 R1/R2): every row, first match wins, and totality over
+every stage, exit code 0..255 and a grid of counts."""
+
+import itertools
+from typing import Any, get_args
+
+import pytest
+
+from hc.app.progress import Counts
+from hc.app.result import Stage, classify
+from hc.app.task_messages import OUTCOMES, REASONS
+
+
+def c(**kw: int) -> Counts:
+    return Counts(**kw)
+
+
+@pytest.mark.parametrize(
+    ("stage", "code", "counts", "stop", "expected"),
+    [
+        # 1. queued, never started
+        ("queued", 0, c(), None, ("stopped", None)),
+        ("queued", 0, c(), "signal", ("stopped", None)),
+        # 2. stopped while running; a lost client is client_lost
+        ("turn", 15, c(planned=2), "button", ("stopped", None)),
+        ("turn", 0, c(planned=2), "gesture", ("stopped", None)),
+        ("turn", 130, c(), None, ("stopped", None)),
+        ("turn", 15, c(), None, ("stopped", None)),
+        ("turn", 6, c(), "peer_lost", ("failed", "client_lost")),
+        ("build", 0, c(), "signal", ("stopped", None)),
+        # 3. pre-turn stages
+        ("check", 2, c(), None, ("failed", "bad_task")),
+        ("resolve", 2, c(), None, ("failed", "unknown_app")),
+        ("route", 9, c(), None, ("failed", "no_planner")),
+        ("build", 8, c(), None, ("failed", "self_target")),
+        ("build", 10, c(), None, ("failed", "rules")),
+        ("build", 12, c(), None, ("failed", "claimed")),
+        ("build", 99, c(), None, ("failed", "internal")),
+        # 4. turn exit codes, one row each
+        ("turn", 2, c(), None, ("failed", "bad_task")),
+        ("turn", 3, c(), None, ("failed", "not_trusted")),
+        ("turn", 4, c(), None, ("failed", "unreachable")),
+        ("turn", 5, c(), None, ("failed", "client_lost")),
+        ("turn", 6, c(), None, ("failed", "client_lost")),
+        ("turn", 7, c(), None, ("failed", "internal")),
+        ("turn", 8, c(), None, ("failed", "self_target")),
+        ("turn", 9, c(), None, ("failed", "no_planner")),
+        ("turn", 10, c(), None, ("failed", "rules")),
+        ("turn", 11, c(), None, ("failed", "planner_failed")),
+        ("turn", 12, c(), None, ("failed", "claimed")),
+        ("turn", 14, c(), None, ("failed", "internal")),
+        ("turn", 16, c(), None, ("failed", "vision")),
+        ("turn", 1, c(planned=3), None, ("failed", "internal")),
+        ("turn", 255, c(), None, ("failed", "internal")),
+        # 5. code 0, from the counts (R2's order wins over R1: confirm beats fail)
+        ("turn", 0, c(planned=1, internal=1), None, ("failed", "internal")),
+        ("turn", 0, c(planned=2, confirm=1, fail=1), None, ("cancelled", "confirm_unavailable")),
+        ("turn", 0, c(planned=1, confirm=1), None, ("cancelled", "confirm_unavailable")),
+        ("turn", 0, c(ask=1), None, ("cancelled", "needs_answer")),  # ask-only plan (M29)
+        ("turn", 0, c(planned=1, ask=1), None, ("cancelled", "needs_answer")),  # ask + tap
+        ("turn", 0, c(ask=1, fail=1), None, ("cancelled", "needs_answer")),
+        ("turn", 0, c(fail=1), None, ("failed", "gave_up")),  # fail-only plan (M29)
+        ("turn", 0, c(planned=2, fail=1), None, ("failed", "gave_up")),  # fail + tap
+        ("turn", 0, c(planned=2), None, ("done", None)),
+        ("turn", 0, c(planned=2, denied=1), None, ("partial", None)),
+        ("turn", 0, c(denied=2), None, ("failed", "all_denied")),
+        ("turn", 0, c(), None, ("failed", "nothing_planned")),  # done-only or say-only plan (M29)
+    ],
+)
+def test_rows(stage: Stage, code: int, counts: Counts, stop: str | None, expected: tuple[Any, Any]) -> None:
+    assert classify(stage, code, counts, stop) == expected
+
+
+def test_done_needs_a_planned_input_step() -> None:  # M29
+    for counts in (c(), c(ask=1), c(fail=1), c(denied=1)):
+        assert classify("turn", 0, counts, None)[0] != "done"
+
+
+def test_totality() -> None:
+    grid = [c(**dict(zip(("planned", "denied", "confirm", "ask", "fail", "internal"), values, strict=True)))
+            for values in itertools.product((0, 1), repeat=6)]  # fmt: skip
+    stops = (None, "button", "gesture", "signal", "peer_lost")
+    for stage, code, counts, stop in itertools.product(get_args(Stage), range(256), grid, stops):
+        outcome, reason = classify(stage, code, counts, stop)
+        assert outcome in OUTCOMES and (reason is None or reason in REASONS)
+        if stop is not None or stage == "queued":
+            assert outcome in ("stopped", "failed") and outcome != "done"

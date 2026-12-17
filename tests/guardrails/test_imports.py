@@ -21,7 +21,7 @@ def test_clean_tree_has_no_violations() -> None:
 def test_matrix_parsed_from_plan() -> None:
     m = parse_matrix(PLAN)
     assert len(m) == 18  # batch A added `entry` (the console script), F101 `app` (the app channel)
-    assert m["app"] == {"core"} and "app" in m["cli"]
+    assert m["app"] == {"core", "safety", "act"} and "app" in m["cli"]  # F180: the progress feed
     assert m["prompts"] == {"core", "observe", "lang"}
     assert m["core"] == {"core"}
     assert {"server", "cli"}.isdisjoint(m["session"])

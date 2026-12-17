@@ -9,21 +9,36 @@ public final class MenuActions: NSObject {
     let stop: () -> Void
     let retry: () -> Void
     let quit: () -> Void
+    let openTaskBar: () -> Void
+    let shortcut: (Int) -> Void
 
-    public init(stop: @escaping () -> Void, retry: @escaping () -> Void, quit: @escaping () -> Void) {
+    public init(
+        stop: @escaping () -> Void, retry: @escaping () -> Void, quit: @escaping () -> Void,
+        openTaskBar: @escaping () -> Void = {}, shortcut: @escaping (Int) -> Void = { _ in }
+    ) {
         self.stop = stop
         self.retry = retry
         self.quit = quit
+        self.openTaskBar = openTaskBar
+        self.shortcut = shortcut
     }
 
     /// The app's wiring (M35b): Stop and Try again go to the session host; Quit to the app.
-    public convenience init(control: SessionControl, quit: @escaping () -> Void) {
-        self.init(stop: { control.stop() }, retry: { control.retry() }, quit: quit)
+    /// F180: plus "Type a task…" and the shortcut submenu.
+    public convenience init(
+        control: SessionControl, quit: @escaping () -> Void, openTaskBar: @escaping () -> Void = {},
+        shortcut: @escaping (Int) -> Void = { _ in }
+    ) {
+        self.init(
+            stop: { control.stop() }, retry: { control.retry() }, quit: quit, openTaskBar: openTaskBar,
+            shortcut: shortcut)
     }
 
     @objc public func stopItem(_ sender: Any?) { stop() }
     @objc public func retryItem(_ sender: Any?) { retry() }
     @objc public func quitItem(_ sender: Any?) { quit() }
+    @objc public func openTaskBarItem(_ sender: Any?) { openTaskBar() }
+    @objc public func shortcutItem(_ sender: NSMenuItem) { shortcut(sender.tag) }
 }
 
 @MainActor
@@ -34,22 +49,37 @@ public enum MenuRenderer {
         menu.removeAllItems()
         for item in model.items {
             if item.separatorBefore { menu.addItem(.separator()) }
-            let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-            switch item.action {
-            case .none: break
-            case .stop:
-                menuItem.action = #selector(MenuActions.stopItem(_:))
-                menuItem.keyEquivalent = "."
-                menuItem.keyEquivalentModifierMask = [.command]
-            case .retry: menuItem.action = #selector(MenuActions.retryItem(_:))
-            case .quit:
-                menuItem.action = #selector(MenuActions.quitItem(_:))
-                menuItem.keyEquivalent = "q"
-            }
-            if item.action != .none { menuItem.target = actions }
-            menuItem.isEnabled = item.enabled
-            menu.addItem(menuItem)
+            menu.addItem(makeItem(item, actions: actions))
         }
+    }
+
+    static func makeItem(_ item: MenuModel.Item, actions: MenuActions) -> NSMenuItem {
+        let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+        switch item.action {
+        case .none: break
+        case .stop:
+            menuItem.action = #selector(MenuActions.stopItem(_:))
+            menuItem.keyEquivalent = "."
+            menuItem.keyEquivalentModifierMask = [.command]
+        case .retry: menuItem.action = #selector(MenuActions.retryItem(_:))
+        case .quit:
+            menuItem.action = #selector(MenuActions.quitItem(_:))
+            menuItem.keyEquivalent = "q"
+        case .openTaskBar: menuItem.action = #selector(MenuActions.openTaskBarItem(_:))
+        case .shortcut(let index):
+            menuItem.action = #selector(MenuActions.shortcutItem(_:))
+            menuItem.tag = index
+        }
+        if item.action != .none { menuItem.target = actions }
+        menuItem.isEnabled = item.enabled
+        menuItem.state = item.checked ? .on : .off
+        if !item.children.isEmpty {
+            let submenu = NSMenu(title: item.title)
+            submenu.autoenablesItems = false
+            for child in item.children { submenu.addItem(makeItem(child, actions: actions)) }
+            menuItem.submenu = submenu
+        }
+        return menuItem
     }
 }
 

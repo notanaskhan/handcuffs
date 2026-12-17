@@ -1,10 +1,11 @@
 import Foundation
 import HCProtocol
 
-/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1; brain: hc/app/channel.py).
-/// Strict decoding of the brain's two messages (`state`, `ended`) with HCProtocol's StrictJSON (duplicate keys,
-/// floats, bools-as-ints, extra or missing keys all refused); canonical encoding of the app's three (`task`,
-/// `stop`, `bye`), byte for byte what the brain's codec writes. No live, arm or consent field anywhere.
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.1; brain: hc/app/channel.py).
+/// Strict decoding of the brain's messages (`state`, `ended`; F180 adds `progress` and `result`, decoded in
+/// AppChannelTask.swift) with HCProtocol's StrictJSON (duplicate keys, floats, bools-as-ints, extra or missing
+/// keys all refused); canonical encoding of the app's three (`task`, `stop`, `bye`), byte for byte what the
+/// brain's codec writes. No live, arm or consent field anywhere.
 public enum AppChannelCodec {
     public static let version: Int64 = 1
     public static let maxLine = 64 * 1024
@@ -36,10 +37,12 @@ public enum AppChannelCodec {
     public enum BrainMessage: Sendable, Equatable {
         case state(State)
         case ended(EndReason)
+        case progress(Progress)
+        case result(TaskResult)
     }
 
     public enum AppMessage: Sendable, Equatable {
-        case task(text: String, app: String)
+        case task(id: String, text: String, app: String)
         case stop
         case bye
     }
@@ -71,6 +74,8 @@ public enum AppChannelCodec {
                 throw Invalid(what: "ended.reason")
             }
             return .ended(reason)
+        case "progress": return .progress(try progress(body))
+        case "result": return .result(try result(body))
         default: throw Invalid(what: "unknown type")
         }
     }
@@ -127,7 +132,8 @@ public enum AppChannelCodec {
     /// One canonical line, with its newline. A `task` must carry 1-2000 code points of text (the brain's limit,
     /// counted like Python's `len`) and a bundle id; anything else is refused here, never sent.
     public static func encode(_ message: AppMessage) throws(Invalid) -> Data {
-        if case .task(let text, let app) = message {
+        if case .task(let id, let text, let app) = message {
+            guard isTaskID(id) else { throw Invalid(what: "task.id") }
             guard (1...taskTextMax).contains(text.unicodeScalars.count) else {
                 throw Invalid(what: "task.text")
             }
@@ -137,7 +143,8 @@ public enum AppChannelCodec {
         }
         let (type, body): (String, [(String, JSONValue)]) =
             switch message {
-            case .task(let text, let app): ("task", [("text", .string(text)), ("app", .string(app))])
+            case .task(let id, let text, let app):
+                ("task", [("id", .string(id)), ("text", .string(text)), ("app", .string(app))])
             case .stop: ("stop", [])
             case .bye: ("bye", [])
             }

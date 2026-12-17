@@ -18,6 +18,11 @@ from hc.session.run_once import RunSettings
 HOSTS = frozenset({"dev.handcuffs.app"})
 
 
+def task_id(n: int) -> str:
+    """A valid v1.1 task id (tsk_ + 16 alphanumerics), distinct per n."""
+    return f"tsk_{n:016d}"
+
+
 class AppSide:
     def __init__(self) -> None:
         self.brain, self.app = socket.socketpair()
@@ -26,8 +31,12 @@ class AppSide:
         self.buffer = b""
         self.exits: list[int] = []
         self.started = False  # set once run_session started its reader thread
+        self.tasks = 0
 
     def send(self, kind: str, **body: Any) -> None:
+        if kind == "task":  # app channel v1.1 (F180): every task carries an app-minted id
+            self.tasks += 1
+            body.setdefault("id", task_id(self.tasks))
         line = json.dumps({"v": 1, "type": kind, "body": body}, separators=(",", ":")) + "\n"
         self.app.sendall(line.encode())
 

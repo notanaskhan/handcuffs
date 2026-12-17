@@ -114,6 +114,8 @@ public final class SessionHost: @unchecked Sendable {
     private var pending: Cancellable?
     private var quitting = false
     private var reply: ((Bool) -> Void)?
+    /// F180: per-task messages and tree ends, for the task bar (TaskRouter.swift). Called on `queue`.
+    public var onTask: ((TaskEvent) -> Void)?
     /// Every brain spawned so far (tests and the fd-count check read it).
     public private(set) var spawned = 0
 
@@ -270,6 +272,7 @@ public final class SessionHost: @unchecked Sendable {
             case .working: publish(phase: .working(app: state.app?.name ?? "?"))
             case .stopping: publish(phase: .stopping)
             }
+        case .progress, .result: onTask?(.brain(message))  // F180: to the task bar (TaskRouter.swift)
         }
     }
 
@@ -310,6 +313,7 @@ public final class SessionHost: @unchecked Sendable {
         tree.channel.close()
         tree.stop.close()
         if self.tree === tree { self.tree = nil }
+        onTask?(.treeEnded(tree.ended, stopIssued: tree.stopIssued || tree.quitIssued))
         snapshot.unexpectedLive = snapshot.unexpectedLive && quitting
         if quitting { return answer() }
         if tree.stopIssued || tree.quitIssued {

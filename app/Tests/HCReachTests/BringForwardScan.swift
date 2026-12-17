@@ -20,6 +20,8 @@ enum BringForwardScan {
     /// F049: the act path's real wiring and ClientApp read the frontmost pid through the real reader's `ax()`.
     static let actWiringPath = "HCClient/ActWiring.swift"
     static let clientAppPath = "HCClient/ClientApp.swift"
+    /// F180: the task bar's read-only workspace adapter (one frontmost read).
+    static let taskBarWorkspacePath = "HCMenuBar/NSTaskWorkspace.swift"
 
     /// Settings writes, subprocesses, scripting and other side doors (test step 4, Rev 2 item 6).
     static let settings = [
@@ -101,7 +103,10 @@ enum BringForwardScan {
             if file.path == activatorPath, squeezed.contains(try! Regex(#"options:(?!\[\])"#)) {
                 hit("options: not []")
             }
-            if squeezed.contains(workspaceFront) {
+            // F180 (ADR 0036): the menu-bar app's task bar reads the frontmost app once, read-only, to name its
+            // target; it is a separate process with no bring-forward path (G-A1), and exactly one read.
+            let taskBar = file.path == taskBarWorkspacePath && count(squeezed, workspaceFront) == 1
+            if squeezed.contains(workspaceFront), !taskBar {
                 if file.path != frontmostPath || !onlyInReport(squeezed) { hit(workspaceFront) }
             }
             if squeezed.contains(systemWide) {
