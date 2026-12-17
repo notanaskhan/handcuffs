@@ -343,3 +343,33 @@ def test_the_gate_denies_when_the_view_changes_under_an_awaited_stage(changes: b
     d = asyncio.run(Gate([stage]).decide(act(Verb.TAP, "e1"), ctx(resolver=stub)))
     assert (VIEW_CHANGED in d.rule_ids) is changes
     assert (d.outcome is Outcome.DENY) is changes
+
+
+# --- evaluator gap: RiskModelStage._ask fails closed to risk.error -----------------------------------------
+
+
+def test_a_raising_check_decision_is_risk_error_through_the_real_gate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from hc.decide import checks as checks_module
+
+    async def boom(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("decision core down")
+
+    monkeypatch.setattr(checks_module, "check_decision", boom)
+    d = decide_all(CASES["plain_tap"](), checks(answering("no_risk")))
+    assert d.outcome is Outcome.CONFIRM_MUST and ERROR in d.rule_ids
+
+
+def test_a_verdict_for_another_action_is_risk_error_through_the_real_gate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from hc.core.ids import ActionId
+    from hc.decide.verdict import DecisionAnswer, Verdict
+
+    async def stale(*_: Any, **__: Any) -> Verdict:
+        return Verdict(action_id=ActionId.new(), answer=DecisionAnswer.NO_RISK)  # bound to another action
+
+    monkeypatch.setattr(DecisionChecks, "risky", lambda self, q: stale())
+    d = decide_all(CASES["plain_tap"](), checks(answering("no_risk")))
+    assert d.outcome is Outcome.CONFIRM_MUST and ERROR in d.rule_ids
