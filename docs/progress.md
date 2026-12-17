@@ -284,3 +284,11 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 ## 2026-12-17 — F025 closed
 - **F025 fingerprints:** `fp_` plus 8 bytes of SHA-256 over seven length-prefixed fields (ADR 0008): window title, role, label, window-relative frame bucket, content and AX path. Values are excluded for editable or secure rows, so typing never changes a fingerprint and secrets never enter it. Twin windows are told apart by title. Refs run e1..eN within one gen, and `GenCounter` increments once per observation.
 - **Residual:** windows with identical titles and identical layouts share fingerprints. F049/F058 must refuse targets whose fingerprint isn't unique.
+
+## 2026-12-17 — F029 merged, live check pending
+- **F029 `hc observe --app`** is merged: evaluator PASS and security CLEAR, with the offline e2e covering the real spawner, token pipe, failures and golden output. It is **not yet `passes: true`**, because the manual live check needs FixtureApp on the user's current Space.
+- **Partial live run:** the not-running, off-Space, unknown-name and cleanup paths behave correctly, and the timing spans are recorded. Remaining steps are in the F029 notes.
+- **Environment findings** (iCloud-synced `~/Documents`):
+  - codesign refused the FixtureApp bundle over File Provider xattrs. `make-fixture-app.sh` now runs `xattr -cr` before signing.
+  - The venv's `.pth` files keep getting the macOS `hidden` flag, and Python 3.14 skips hidden `.pth` files, so `uv run hc` fails with `No module named 'hc'`. Workaround: `PYTHONPATH=brain .venv/bin/python -m hc.cli …`, or `chflags nohidden .venv/lib/python3.14/site-packages/*.pth`.
+  - Real fix (user's choice): move the repo out of iCloud-synced `~/Documents`.

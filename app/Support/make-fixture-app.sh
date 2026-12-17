@@ -13,6 +13,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Support/FixtureApp-Info.plist "$app/Contents/Info.plist"
 cp "$bin/FixtureApp" "$app/Contents/MacOS/FixtureApp"
 cp -R "$bin/handcuffs_FixtureApp.bundle" "$app/Contents/Resources/"
+# Strip extended attributes first: iCloud/File Provider tags on files under ~/Documents make codesign
+# refuse with "resource fork, Finder information, or similar detritus not allowed".
+xattr -cr "$app"
 codesign -s - --force "$app"
 codesign --verify --strict "$app"
 echo "built app/$app"
