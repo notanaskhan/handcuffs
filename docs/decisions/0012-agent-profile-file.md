@@ -88,6 +88,17 @@ docs/sprints/F108.md (Rev 1 and Rev 2).
   scan order and reports "agent profile: looks like a secret".
   - **Known limit:** a value split across non-adjacent fields is not caught, and neither is a vendor key
     shape split across fields.
+- **Env values are compared after folding** (re-check): NFKD, with combining marks and format characters
+  dropped, on both sides (`redact.contains_key`). A value set in NFC is caught when written in NFD, and the
+  reverse, in a single field and across adjacent fields.
+- **The whole-profile guardrail also bans** `fields()`, `pickle`, `__getstate__`/`__reduce__`, the `copy`
+  module, and `getattr` on a profile with a computed name, under prompts/, safety/ and session/. One
+  listed `fields()` site in safety/ticket_registry checks approvals, never profiles.
+- **Known limits (existing redact limits, not new to profiles):**
+  - An id tail, or any other value, under 32 characters with no vendor prefix and not equal to a set
+    `HC_<PROVIDER>_*` value is not recognised as a key.
+  - AWS `AKIA…` access-key ids (20 characters) and other vendor shapes not in redact's set are not
+    recognised.
 - **Tighter model rule.** On top of the telemetry rule it refuses `..`, a leading or trailing `/`, and `:`
   before a `/` (host:port/path). Gemini ids must be one URL path segment (`providers.gemini.model_ok`).
   `vendor/model`, `name:tag` and long hyphenated ids still pass.

@@ -51,4 +51,4 @@ def first_secret(profile: Profile) -> str | None:
         if redact.has_secret(value, long_runs=long_runs, keys=keys):
             return path
     joined = "".join(value for _path, value, _runs in values)
-    return "" if any(key in joined for key in keys) else None
+    return "" if redact.contains_key(joined, keys) else None

@@ -161,7 +161,14 @@ def has_secret(text: str, *, long_runs: bool = True, keys: Sequence[str] | None 
     plain = _CONTROL_BUT_NEWLINE.sub(" ", _bare(text))
     if (_SECRETS if long_runs else _NO_LONG_RUN).search(plain):
         return True
-    return any(value in plain for value in (key_env_values() if keys is None else keys))
+    return contains_key(text, key_env_values() if keys is None else keys)
+
+
+def contains_key(text: str, keys: Sequence[str]) -> bool:
+    """True if `text` holds one of `keys`, both folded by `_bare`, so NFC and NFD forms (and combining marks
+    or format characters inside either) still match (F108 security re-check)."""
+    plain = _CONTROL_BUT_NEWLINE.sub(" ", _bare(text))
+    return any(bare in plain for bare in (_bare(value) for value in keys) if bare)
 
 
 _FORMATTER = logging.Formatter()
