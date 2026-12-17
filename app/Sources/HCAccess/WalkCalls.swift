@@ -46,15 +46,14 @@ extension WalkSession {
         return true
     }
 
-    /// Sets the element's messaging timeout once, before its first read. False when it can't be set (the
-    /// element is then never read) or the walk stopped.
+    /// Sets this reference's messaging timeout before its first read. Never skipped by equality: the
+    /// timeout belongs to the reference, not to equal elements (AXUIElement.h: it "sets it only for that
+    /// object, not for other accessibility objects that are equal to it"), and the call is local to our
+    /// process. False when it can't be set (the reference is then never read) or the walk stopped.
     mutating func enter(_ node: AXNode) -> Bool {
-        if timed.contains(node) { return true }
         let backend = self.backend
-        let seconds = limits.callTimeout
-        guard call({ try backend.setTimeout(node, seconds: seconds) }) != nil else { return false }
-        timed.insert(node)
-        return true
+        let seconds = limits.effectiveCallTimeout
+        return call({ try backend.setTimeout(node, seconds: seconds) }) != nil
     }
 
     /// The app's windows, cut at `maxChildren` (a cut is flagged `.cap`). Count and copy are two calls,

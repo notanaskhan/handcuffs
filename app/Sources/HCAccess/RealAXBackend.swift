@@ -77,7 +77,7 @@ public struct RealAXBackend: AXBackend {
             return list.map { .nodes($0) } ?? .missing
         case .header:
             guard let raw = try copy(element, Self.attributeName(name)) else { return .missing }
-            return .nodes(Self.elements(raw))
+            return .nodes(Self.elements(raw, limit: 1))
         case .position:
             guard let raw = try copy(element, kAXPositionAttribute),
                 let point: CGPoint = Self.unwrap(raw, .cgPoint, CGPoint.zero)
@@ -125,7 +125,7 @@ public struct RealAXBackend: AXBackend {
         default: throw AXBackendError(code: error.rawValue)
         }
         guard let raw else { return nil }
-        return Array(Self.elements(raw).prefix(max))
+        return Self.elements(raw, limit: max)
     }
 
     public func isSettable(_ node: AXNode, _ name: AXAttr) throws -> Bool {
@@ -191,16 +191,27 @@ public struct RealAXBackend: AXBackend {
     }
 
     /// The elements of an array value, or the element itself for a single-element value (`AXHeader`).
-    private static func elements(_ raw: CFTypeRef) -> [AXNode] {
+    /// Up to `limit` elements of an array value (or the element itself, for a single-element value such
+    /// as `AXHeader`). The array is walked with CFArrayGetCount / CFArrayGetValueAtIndex up to `limit` and
+    /// never bridged whole (F023 security review).
+    /// https://developer.apple.com/documentation/corefoundation/cfarraygetvalueatindex(_:_:)
+    private static func elements(_ raw: CFTypeRef, limit: Int) -> [AXNode] {
+        guard limit > 0 else { return [] }
         if CFGetTypeID(raw) == AXUIElementGetTypeID() {
             return [AXNode(AXElementHandle(element: unsafeDowncast(raw, to: AXUIElement.self)))]
         }
         guard CFGetTypeID(raw) == CFArrayGetTypeID() else { return [] }
-        let items = unsafeDowncast(raw, to: CFArray.self) as [AnyObject]
-        return items.compactMap { item in
-            guard CFGetTypeID(item) == AXUIElementGetTypeID() else { return nil }
-            return AXNode(AXElementHandle(element: unsafeDowncast(item, to: AXUIElement.self)))
+        let array = unsafeDowncast(raw, to: CFArray.self)
+        let count = Swift.min(CFArrayGetCount(array), limit)
+        var nodes: [AXNode] = []
+        nodes.reserveCapacity(Swift.max(count, 0))
+        for index in 0..<Swift.max(count, 0) {
+            guard let pointer = CFArrayGetValueAtIndex(array, index) else { continue }
+            let item = Unmanaged<AnyObject>.fromOpaque(pointer).takeUnretainedValue()
+            guard CFGetTypeID(item) == AXUIElementGetTypeID() else { continue }
+            nodes.append(AXNode(AXElementHandle(element: unsafeDowncast(item, to: AXUIElement.self))))
         }
+        return nodes
     }
 
     private static func element(_ node: AXNode) throws -> AXUIElement {

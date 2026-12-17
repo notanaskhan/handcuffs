@@ -7,6 +7,11 @@ import Foundation
 /// - Lists and grids: `AXVisibleChildren`, else `AXVisibleRows`.
 /// - Columns: only their header; their cells are never walked.
 /// - Anything else: its children.
+///
+/// Not visible-only (no over-claiming): web content (`AXWebArea`) and column browsers (`AXBrowser`) are
+/// walked as ordinary containers, so their off-screen parts are read (bounded only by the caps and the
+/// budget); and the visible-row and fallback rules filter rows, not columns, so horizontally off-screen
+/// columns or cells of a visible row are still walked.
 /// Every list is cut at `maxChildren` (200); a cut is flagged `.cap` (Rev 2.1). When the visible list is
 /// unsupported, missing or fails, the fallback keeps the first 200 children whose frame intersects the
 /// viewport. Docs (checked 2026-12-17, macOS 15.5 SDK HIServices/AXAttributeConstants.h):

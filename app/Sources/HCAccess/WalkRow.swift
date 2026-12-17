@@ -99,4 +99,14 @@ public struct WalkLimits: Equatable, Sendable {
     public var callTimeout = 0.15
 
     public init() {}
+
+    /// The default per-element timeout, used whenever `callTimeout` is not a finite positive number.
+    public static let defaultCallTimeout = 0.15
+
+    /// `callTimeout` if it is finite and positive, else the 0.15 s default. A timeout of 0 would mean the
+    /// ~6 s global default (AXUIElement.h), and a negative or non-finite one is illegal, so neither is ever
+    /// passed to the backend (F023 security review).
+    public var effectiveCallTimeout: Double {
+        callTimeout.isFinite && callTimeout > 0 ? callTimeout : Self.defaultCallTimeout
+    }
 }

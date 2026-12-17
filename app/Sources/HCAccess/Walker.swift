@@ -44,9 +44,15 @@ struct SiblingContext {
 }
 
 /// The raw role and subrole reads of one node (nil subrole: the read threw), handed to `SecureGuard`.
+/// A role or subrole string at or past the backend's cut (`2 * WalkNormalize.roleCap` UTF-16 units) may
+/// have been cut, hiding a secure role behind padding, so it counts as unverifiable: secure, fail closed
+/// (F023 security review).
 struct RoleProbe {
     let role: AXAttrValue
     let subrole: AXAttrValue?
+
+    var roleUnverified: Bool { WalkNormalize.mayBeCut(role) }
+    var subroleUnverified: Bool { subrole.map(WalkNormalize.mayBeCut) ?? true }
 }
 
 /// Mutable state of one walk. Recursion depth is bounded by `limits.maxDepth`.
@@ -59,8 +65,6 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var result = WalkResult()
     var visits = 0
     var visited = Set<AXNode>()
-    /// Elements whose messaging timeout is set (fallback candidates are entered before they are visited).
-    var timed = Set<AXNode>()
     var stopped = false
 
     init(backend: Backend, limits: WalkLimits, clock: WalkClock) {
@@ -81,15 +85,16 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         // Role and subrole are both read before anything else. A secure role or subrole (any case or
         // padding), either read failing, or a role that is missing or not a string seals the subtree:
         // a secure field's children may hold its text (F024, SecureGuard).
-        guard let role = read(node, .role) else {
+        guard let role = read(node, .role, maxScalars: WalkNormalize.roleCap) else {
             // Role failed: the node might be a secure field, so skip the row and seal the subtree
             // (security carve-out to contract Rev 2 item 3, which walked it). Fail closed.
             sealChildren(of: node)
             return
         }
-        let probe = RoleProbe(role: role, subrole: read(node, .subrole))
+        let probe = RoleProbe(role: role, subrole: read(node, .subrole, maxScalars: WalkNormalize.roleCap))
         let secure = SecureGuard.treatAsSecure(
-            role: probe.role, subrole: probe.subrole, roleError: false, subroleError: probe.subrole == nil)
+            role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
+            subroleError: probe.subroleUnverified)
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
         let roleName = rawRole.map(AXRoles.normalized)
         let label = resolveLabel(node)
@@ -130,9 +135,11 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
 
     /// One attribute read, budgeted and bounded to `WalkNormalize.textCap` scalars. A thrown failure
     /// counts an error and yields nil; a timeout also stops the walk.
-    mutating func read(_ node: AXNode, _ attr: AXAttr) -> AXAttrValue? {
+    mutating func read(_ node: AXNode, _ attr: AXAttr, maxScalars: Int = WalkNormalize.textCap)
+        -> AXAttrValue?
+    {
         let backend = self.backend
-        return call { try backend.attribute(node, attr, maxScalars: WalkNormalize.textCap) }
+        return call { try backend.attribute(node, attr, maxScalars: maxScalars) }
     }
 
     /// title > description > help, first non-empty after trimming.
@@ -153,7 +160,8 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     ) -> (WalkRow, WalkFrame?) {
         var row = WalkRow(role: role, label: label, secure: secure)
         if SecureGuard.mayRequestValue(
-            role: probe.role, subrole: probe.subrole, roleError: false, subroleError: probe.subrole == nil),
+            role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
+            subroleError: probe.subroleUnverified),
             !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value)
         {
             row.value = WalkNormalize.value(value, role: role)
