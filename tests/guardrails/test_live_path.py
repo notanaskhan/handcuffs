@@ -115,3 +115,25 @@ def test_begin_turn_stores_only_the_live_mode(tree: Path, old: str, new: str) ->
     assert old in text
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
     assert any("begin_turn" in p and "Fix" in p for p in all_problems(tree)), all_problems(tree)
+
+
+LANGUAGE_STORE = "self.ctx = replace(self.ctx, ui_language=code)"
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        # F179 (b): the turn-language store changes ui_language only: never Private mode, labels or Live.
+        "self.ctx = replace(self.ctx, ui_language=code, private_app=None)",
+        "self.ctx = replace(self.ctx, ui_language=code, mode=Mode.LIVE)",
+        "self.ctx = replace(self.ctx, private_app=None)",
+        "self.ctx = replace(self.ctx, ui_language=code)\n"
+        "        self.ctx = replace(self.ctx, labels=None)",
+    ],
+)  # fmt: skip
+def test_the_turn_language_store_changes_only_ui_language(tree: Path, new: str) -> None:
+    path = tree / "session/session.py"
+    text = path.read_text(encoding="utf-8")
+    assert LANGUAGE_STORE in text
+    path.write_text(text.replace(LANGUAGE_STORE, new, 1), encoding="utf-8")
+    assert any("_turn_language" in p and "Fix" in p for p in all_problems(tree)), all_problems(tree)

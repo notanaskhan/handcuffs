@@ -10,17 +10,14 @@ to exit 10, F018 eval). It holds:
   never a silent default; F040, Rev 2 item 4). Live (F036) must not inherit a looser profile;
 - a pre-built `GateContext`: Rehearsal, `allowed_apps` = the target, `self_bundle_ids` = the client plus
   the host terminal/editor (F018, F043), the claims, the labels, the shown-view resolver and the fence tag
-  (typed text holding it is denied, `deny.fence_text`, F047 Rev 4).
-  `ui_language` (F179 (b)) is the target app's own, from each turn's observation (`begin_turn`); None (the
-  start, unknown, any browser) is non-English to the gate. Never the Mac's; the constructor argument is a
-  test seam no production caller passes (guardrail). `checks` is the session's DecisionChecks (F092): the
-  routed decisions model or heuristics, awaited by the gate's `risk_model` stage on every path.
+  (typed text holding it is denied, `deny.fence_text`, F047 Rev 4). `ui_language` (F179 (b)): the app's own,
+  per turn (`_turn_language`); None is non-English; never the Mac's (the init argument is a test seam).
+  `checks` is the DecisionChecks (F092), awaited by the gate's `risk_model` stage on every path.
 
 Private mode (F042): `private_app` is set once and never cleared; the GateContext carries it, `sender()`
 puts it in every observe, and both action paths refuse, before the gate, another bundle or a pid this
 turn's observation didn't verify. No warm-up while private (a warm HEAD leaks IP and timing early). F090:
 `on_input_started()` warms the model connections, never waits or fails; `aclose()` closes the pool.
-
 `submit()` / `submit_confirmed()` are the only callers of `dispatch` / `dispatch_confirmed` under hc/
 (guardrail). Both refuse unshown or unknown refs before the gate (`deny.unknown_ref`, F098), run one action
 at a time per agent (an asyncio.Lock, so the risk stage sees execution order) and wait while a confirm_must
@@ -194,12 +191,15 @@ class Session:
         # Never lowered here: a run stops or ends when it disarms; the dispatcher re-reads `armed` per action.
         if self._live() is True:
             self.ctx = replace(self.ctx, mode=Mode.LIVE)
-        language = None if is_browser(self.target.bundle_id) else app_language(language)
-        self.ctx = replace(self.ctx, ui_language=language)  # F179: the only per-turn ui_language
+        self._turn_language(language)
         self.resolver.load(table, shown_refs)
         self._turn_pid = pid
         self.barrier.reset()
         self.replan = None
+
+    def _turn_language(self, language: object) -> None:
+        code = None if is_browser(self.target.bundle_id) else app_language(language)
+        self.ctx = replace(self.ctx, ui_language=code)  # F179 (b): live_path.language_store pins it
 
     def end_turn(self) -> None:
         self.resolver.clear()

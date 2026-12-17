@@ -181,6 +181,8 @@ FED = frozenset({"gate", "ctx", "decide"})
 FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     (SESSION, "Session.begin_turn", "ctx"): "F036: the one producer of Mode.LIVE, from the run's LiveState "
     "at turn start (only `replace(self.ctx, mode=Mode.LIVE)`; labels and everything else unchanged)",
+    (SESSION, "Session._turn_language", "ctx"): "F179 (b): the turn's ui_language from the observation "
+    "(only `replace(self.ctx, ui_language=...)`; pinned by tests/guardrails/live_path.py language_store)",
 }
 GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
 SETATTR_SITES: dict[tuple[str, str, str], str] = {

@@ -629,3 +629,9 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   refocus equal-gen boundary, stop during a re-observe that shows moved focus → deny.stopped, FOCUS_MOVED printed
   once, `tests/unit/session/test_f179_texts.py` (canary never in an F179 line/record/span). Each mutant (M2, M32,
   M23, M35, `<=`→`<` on gen) was applied in place, seen red, and reverted with git checkout before commit.
+- **Re-merge onto main b7cda49 (F036 final + xdist flake fixes), 4 failures fixed:** (1) F036's final live_path
+  guardrail pins `begin_turn`'s one ctx store to the Live mode; F179 stored `ui_language` there too. The store
+  moved to `Session._turn_language`, registered in `FED_STORE_SITES` and pinned by a new `language_store`
+  guardrail (one `replace(self.ctx, ...)` whose only keyword is `ui_language`; planted tests for private_app,
+  mode and a second store). (2) F036's pty e2e passed `RunConfig(language=...)`, the Mac-language seam F179
+  removed (TypeError in the child, not host detection: the test already injects `host=`); the argument is gone.
