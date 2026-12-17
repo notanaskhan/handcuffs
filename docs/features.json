@@ -254,7 +254,7 @@
    "description": "Reachability checked per step immediately before acting, never cached (finding 15)",
    "depends_on": ["F026", "F049"],
    "test_steps": ["FakeClient flips reach ok -> off_stage between two steps; second step is not acted and triggers the unreachable flow", "Code test: no reachability cache object exists across steps (each step issues observe)", "Timing log shows observe span per step"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "Coordinator decision 2026-12-18 (F050/F051 review item 3): the per-step observe must not loosen F049 row 11 — the step check also requires the frontmost app unchanged since the turn observation; a switch in between is focus_changed, no act."},
   {"id": "F052", "phase": 2, "priority": 1, "category": "client",
    "description": "Bring-forward in client (ADR 0001): record home app, activate target, wait for AX window (<= 300 ms), reactivate home app, report timings; never changes system settings",
    "depends_on": ["F026"],
