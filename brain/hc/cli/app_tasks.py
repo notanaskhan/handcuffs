@@ -33,6 +33,7 @@ from hc.session.stop import StopSwitch
 BUSY: Final = "hc: session busy"
 DUPLICATE: Final = "hc: session: duplicate task id"
 SEEN_MAX: Final = 64
+NO_OUTCOME: Final = -1  # no stage returned an outcome (it raised): classify gives failed/internal
 
 
 class AppTasks:
@@ -84,7 +85,7 @@ class AppTasks:
         cfg, self.started = tree.cfg, True
         feed = ProgressFeed(task.id, self._progress)
         stage: Stage = "check"
-        code = 0
+        code = NO_OUTCOME  # set only from a returned Outcome: an exception is never "done"
         try:
             bad = check_task(task.text)
             if isinstance(bad, Outcome):
