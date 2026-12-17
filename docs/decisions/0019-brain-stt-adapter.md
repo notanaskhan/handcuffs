@@ -50,6 +50,9 @@ docs/sprints/F095.md.
 - **Timeouts.** Any timeout (httpx connect/read/pool, or the `total_s` deadline) leaves as a
   `ProviderTimeout`, so the span says `timeout`; the deadline's message is "transcription took longer than
   the total deadline", httpx's is "timed out".
+- **Only the sealed pair reaches the adapter** (security review): `provider_for("stt")` never returns the HTTP
+  adapter, and a guardrail refuses loads of an adapter's private `_call`/`_send` from outside. In Private mode
+  a leaving `[stt]` is labelled `speech: off (Private mode)`. `total_s` is capped at 120 s.
 - **Refusal spans.** `mismatch` and `private_mode` write one `stt_request` span with outcome `refused`;
   `on_device` writes none (no request was possible).
 

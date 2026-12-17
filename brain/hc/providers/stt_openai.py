@@ -17,8 +17,8 @@ Docs checked 2026-12-17:
 
 Security (spec S-11, S-14), as the chat adapters:
 - the key is read from the env on every call and lives only in the request headers; a local host gets no key
-  unless `send_key_locally` (whisper_cpp only, enforced by routing). A remote whisper.cpp server (behind the
-  user's own proxy) needs its key in HC_WHISPER_CPP_KEY;
+  unless `send_key_locally` (whisper_cpp on a local host only, enforced here and by routing). A remote
+  whisper.cpp server (behind the user's own proxy) needs its key in HC_WHISPER_CPP_KEY;
 - no redirects; an injected client must come from the pool (`check_client`); cookies cleared after each
   response; any `Content-Encoding` but identity refused before a byte is read; at most 64 KiB read;
 - the whole call is bounded by `total_s`; every failure leaves `transcribe()` as a fresh ProviderError with a
@@ -40,6 +40,7 @@ from hc.providers import multipart, pool, stt_parse
 from hc.providers.base import ProviderError, ProviderTimeout
 from hc.providers.stt import (
     STT_DEFAULT_PATHS,
+    STT_LOCAL_PROVIDERS,
     STT_PATHS,
     STT_PROVIDERS,
     SttRequest,
@@ -47,11 +48,12 @@ from hc.providers.stt import (
     stt_usual_host,
 )
 
-__all__ = ["BUILD", "DEADLINE", "TOO_LARGE", "OpenAISttProvider", "SttConfig"]
+__all__ = ["BUILD", "DEADLINE", "MAX_TOTAL_S", "TOO_LARGE", "OpenAISttProvider", "SttConfig"]
 
 DEADLINE = "transcription took longer than the total deadline"
 TOO_LARGE = "response too large"
 BUILD = "could not build the request"
+MAX_TOTAL_S = 120.0  # F095 security LOW 5: routing can't hold a speech request open longer
 _LANGUAGE = frozenset(chr(c) for c in range(ord("a"), ord("z") + 1))
 
 
@@ -76,8 +78,16 @@ class SttConfig:
             object.__setattr__(self, "path", STT_DEFAULT_PATHS[self.name])
         elif self.path not in STT_PATHS:
             raise ValueError(f"path must be one of {sorted(STT_PATHS)}")
+        if self.total_s > MAX_TOTAL_S:
+            raise ValueError(f"total_s must be at most {MAX_TOTAL_S:g}")
+        if self.send_key_locally and not self._local_whisper():
+            raise ValueError("send_key_locally is only for whisper_cpp on a local host")
         if self.language is not None and not language_ok(self.language):
             raise ValueError("language must be a two-letter ISO-639-1 code")
+
+    def _local_whisper(self) -> bool:
+        url, local = http.check_base_url(self.base_url)
+        return self.name in STT_LOCAL_PROVIDERS and stt_usual_host(self.name, url, local)
 
 
 def language_ok(value: object) -> bool:

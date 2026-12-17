@@ -116,14 +116,18 @@ class Router:
     @overload
     def provider_for(self, job: Literal["decisions"]) -> Provider | None: ...
     @overload
-    def provider_for(self, job: Literal["stt"]) -> OnDeviceSTT | SttProvider: ...
+    def provider_for(self, job: Literal["stt"]) -> OnDeviceSTT: ...
 
-    def provider_for(self, job: str) -> Provider | OnDeviceSTT | SttProvider | None:
-        """The cached adapter; `None` for absent decisions (heuristics); a marker for on-device speech."""
+    def provider_for(self, job: str) -> Provider | OnDeviceSTT | None:
+        """The cached adapter; `None` for absent decisions (heuristics); the marker for on-device speech.
+        An HTTP `[stt]` adapter is never handed out here (F095 security MEDIUM): only inside `stt()`'s sealed
+        pair, so `transcribe_utterance`'s checks can't be skipped."""
         if job not in JOBS:
             raise ValueError("unknown job (known: planner, decisions, stt)")
         if job == "stt":
-            return self._speech if isinstance(self._speech, OnDeviceSTT) else self._speech.provider
+            if not isinstance(self._speech, OnDeviceSTT):
+                raise ValueError("speech goes through Router.stt() and hc.audio.stt.transcribe_utterance")
+            return self._speech
         return self._providers.get(job)
 
     def stt(self) -> SpeechRoute | OnDeviceSTT:
@@ -137,7 +141,7 @@ class Router:
             parts.append(f"{label}: local (heuristics)" if route is None else _label(label, route))
         stt = self._config.route("stt")
         if stt is not None and private and stt.leaves_mac:
-            parts.append("speech: local (Private mode)")
+            parts.append("speech: off (Private mode)")  # the route is refused; nothing is transcribed by it
         else:
             parts.append("speech: local" if stt is None else _label("speech", stt))
         return ", ".join(parts)

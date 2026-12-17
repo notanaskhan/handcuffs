@@ -55,7 +55,7 @@ from hc.providers.gemini import GeminiConfig
 from hc.providers.openai_compat import OpenAICompatConfig
 from hc.providers.routing_file import RoutingError
 from hc.providers.stt import STT_DEFAULT_URLS, STT_LOCAL_PROVIDERS, STT_PATHS, stt_usual_host
-from hc.providers.stt_openai import SttConfig, language_ok
+from hc.providers.stt_openai import MAX_TOTAL_S, SttConfig, language_ok
 from hc.telemetry.timing import check_model
 
 __all__ = ["JOBS", "AdapterConfig", "JobRoute", "OnDeviceSTT", "RoutingConfig", "SttConfig", "parse_routing"]
@@ -195,6 +195,9 @@ def _stt_route(value: object) -> JobRoute:
         raise RoutingError("[stt] send_key_locally: only for whisper_cpp on a local host")
     if "language" in settings and not language_ok(settings["language"]):
         raise RoutingError("[stt] language: must be a two-letter ISO-639-1 code")
+    total = settings.get("total_s")
+    if type(total) in (int, float) and total > MAX_TOTAL_S:  # type: ignore[operator]
+        raise RoutingError("[stt] total_s: must be at most 120")
     if "path" in settings and settings["path"] not in STT_PATHS:
         raise RoutingError("[stt] path: must be audio/transcriptions or inference")
     config: SttConfig | None = None

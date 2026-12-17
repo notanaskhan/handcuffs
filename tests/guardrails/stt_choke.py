@@ -57,3 +57,40 @@ def stale(root: Path) -> list[str]:
     seen = {site for site, _ in found(root)}
     return [f"{rel}: allowlisted {receiver}.{ATTR} in {func} no longer occurs; remove it from ALLOWED"
             for rel, func, receiver in ALLOWED if (rel, func, receiver) not in seen]  # fmt: skip
+
+
+# Security review MEDIUM: an STT adapter's private methods (`_call`, `_send`) skip transcribe_utterance's
+# checks. A load of either name on any receiver but `self` (a call, an alias, or a getattr with the string)
+# is refused anywhere under brain/hc and bench/. `self._send` in an unrelated class stays allowed: it is that
+# class's own method, and another object's adapter can only be reached through a receiver other than `self`.
+PRIVATE = frozenset({"_call", "_send"})
+PRIVATE_FIX = "Fix: reach an STT adapter only through hc.audio.stt.transcribe_utterance"
+
+
+def _private_hits(tree: ast.AST) -> list[tuple[int, str]]:
+    out = []
+    for node in ast.walk(tree):
+        if _private_load(node) or _private_getattr(node):
+            out.append((getattr(node, "lineno", 0), ast.unparse(node)))
+    return out
+
+
+def _private_load(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Attribute) and node.attr in PRIVATE and isinstance(node.ctx, ast.Load)
+            and not (isinstance(node.value, ast.Name) and node.value.id == "self"))  # fmt: skip
+
+
+def _private_getattr(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
+            and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value in PRIVATE)  # fmt: skip
+
+
+def private_violations(root: Path) -> list[str]:
+    files = sorted((root / "brain/hc").rglob("*.py")) + sorted((root / "bench").rglob("*.py"))
+    out = []
+    for path in files:
+        rel = path.relative_to(root).as_posix()
+        for line, text in _private_hits(ast.parse(path.read_text(encoding="utf-8"), filename=rel)):
+            out.append(f"{rel}:{line}: {text} reaches a private adapter method. {PRIVATE_FIX}")
+    return out
