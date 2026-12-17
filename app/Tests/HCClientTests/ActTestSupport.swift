@@ -69,6 +69,9 @@ final class FakeWorld: @unchecked Sendable {
     var bringForwardBusy = false
     var privacy: PrivateLatch.State = .off
     var ownPIDs: Set<Int32> = []
+    var ownBundles: Set<String> = []
+    /// The launch signature check ran past its 500 ms budget (W2).
+    var trustTimesOut = false
     var frontmost: Int32? = 100
     /// F179's `PreActReach` answer (window-server stage evidence, verified pid and launch date).
     var preActOK = true
@@ -121,7 +124,9 @@ final class FakeWorld: @unchecked Sendable {
             verify: { _ in self.read("verify") { self.ticketOK ? nil : .badTicket } },
             bringForwardInProgress: { self.read("bring") { self.bringForwardBusy } },
             privacy: { self.read("privacy") { self.privacy } },
-            isOwn: { pid, _ in self.read("own") { pid.map { self.ownPIDs.contains($0) } ?? false } },
+            isOwn: { pid, bundle in
+                self.read("own") { pid.map { self.ownPIDs.contains($0) } ?? false || self.ownBundles.contains(bundle) }
+            },
             frontmostPID: { self.read("frontmost") { self.frontmost } },
             preAct: { app in
                 self.read("preAct") {
@@ -153,7 +158,12 @@ final class FakeWorld: @unchecked Sendable {
                 },
                 value: { n in self.read("value") { self.values[Self.id(n)] } }),
             launcher: AppLauncher(
-                trusted: { id in self.read("trusted") { self.trustedApps[id] } },
+                trusted: { id in
+                    self.read("trusted") {
+                        if self.trustTimesOut { return .timedOut }
+                        return self.trustedApps[id].map { .trusted($0) } ?? .untrusted
+                    }
+                },
                 isRunning: { url in
                     self.read("isRunning") {
                         if let after = self.appearAfterMs, let opened = self.openedAt,
@@ -188,6 +198,12 @@ final class ActRig: @unchecked Sendable {
     let ledger: HeldLedger
     var endedLive = 0
     var between: @Sendable (Int) -> Void = { _ in }
+    // ActLadderTests: per-rung changes to the act itself.
+    var liveFlag = true
+    var armIDOverride: String?
+    var expiresIn: Int64 = 1_000_000_000
+    var genOverride: Int64?
+    var comboOverride: String?
     var slept = 0
     let gapUptime = Ticker()
     let gapContinuous = Ticker()

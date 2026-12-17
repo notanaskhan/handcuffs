@@ -320,6 +320,69 @@ import Testing
         #expect(rig.sink.attempts == 0)
     }
 
+    // MARK: the effect gate (evaluator MEDIUM 2)
+
+    enum Landing: String, CaseIterable {
+        case stop, disarm, expiry
+    }
+
+    /// Runs `landing` inside the `n`th read named `name` (a stop, a disarm, or the clock past the expiry).
+    func land(_ landing: Landing, on name: String, nth: Int, in rig: ActRig) {
+        let fake = rig.fake
+        let latch = rig.latch
+        let arming = rig.arming
+        rig.fake.hooks[name] = {
+            guard fake.calls.filter({ $0 == name }).count == nth else { return }
+            switch landing {
+            case .stop: latch.trigger(reason: .doubleEsc)
+            case .disarm: _ = arming.end()
+            case .expiry: fake.lock.withLock { fake.now += 3_000_000_000 }
+            }
+        }
+    }
+
+    static let expected: [Landing: ActReason] = [.stop: .stopped, .disarm: .notArmed, .expiry: .expired]
+
+    @Test(arguments: Landing.allCases, ["trusted", "isRunning"])
+    func aLandingBeforeTheOpenOpensNothing(_ landing: Landing, _ read: String) throws {
+        let rig = ActRig()
+        land(landing, on: read, nth: 1, in: rig)
+        let outcome = rig.answer(try launchAct(rig))
+        #expect(outcome.status == .refused && outcome.reason == Self.expected[landing])  // gate removed: red
+        #expect(rig.fake.opens.isEmpty)
+    }
+
+    /// The ladder reads focus and Secure Event Input once each; the executor's reads are the second ones.
+    @Test(arguments: Landing.allCases, ["focus", "secure"])
+    func aLandingBeforeTheWriteWritesNothing(_ landing: Landing, _ read: String) throws {
+        let rig = ActRig()
+        land(landing, on: read, nth: 2, in: rig)
+        let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
+        #expect(outcome.status == .refused && outcome.reason == Self.expected[landing])  // mutant M38
+        #expect(rig.fake.writes.isEmpty)
+    }
+
+    @Test func aMissingSelectionRangeIsUnsupported() throws {
+        let rig = ActRig()
+        rig.fake.ranges[3] = nil
+        let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
+        #expect(outcome.status == .failed && outcome.reason == .unsupported)  // mutant M40b
+        #expect(rig.fake.writes.isEmpty)
+    }
+
+    @Test func aSignatureCheckPastItsBudgetTimesOutAndOpensNothing() throws {
+        let rig = ActRig()
+        rig.fake.trustTimesOut = true
+        let outcome = rig.answer(try launchAct(rig))
+        #expect(outcome.status == .failed && outcome.reason == .timeout)  // mutant M53
+        #expect(rig.fake.opens.isEmpty)
+    }
+
+    @Test func theBudgetCutsASlowCheck() {
+        #expect(Budget.run(ms: 30) { Thread.sleep(forTimeInterval: 0.3); return 1 } == nil)
+        #expect(Budget.run(ms: 500) { 7 } == 7)
+    }
+
     // MARK: everything else
 
     @Test(arguments: [ActArgs.press, .set(text: "x"), .pick(item: "Red"), .insert(text: "x", at: .end)])

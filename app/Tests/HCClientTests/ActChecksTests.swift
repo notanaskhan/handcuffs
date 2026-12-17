@@ -271,43 +271,7 @@ import Testing
 
     // MARK: - order (test step 3)
 
-    /// Every check fails at once: `stopped`. Clearing them one at a time yields each next reason in order.
-    @Test func ladderOrder() throws {
-        let rig = ActRig()
-        let message = try rig.act(expiresIn: -1)
-        rig.latch.trigger(reason: .manual)
-        _ = rig.arming.end()
-        var expected: [ActReason] = [.stopped]
-        #expect(rig.refused(message) == .stopped)
-        #expect(rig.sink.attempts == 0)
-        // The same act on a fresh rig per rung (a passed replay check records the id).
-        let rungs: [(ActReason, (ActRig) -> Void)] = [
-            (.notArmed, { _ = $0.arming.end() }),
-            (.badTicket, { $0.fake.ticketOK = false }),
-            (.expired, { _ in }),
-        ]
-        for (reason, breakIt) in rungs {
-            let fresh = ActRig()
-            breakIt(fresh)
-            let act = try fresh.act(expiresIn: reason == .expired ? -1 : 1_000_000_000)
-            #expect(fresh.refused(act) == reason)
-            expected.append(reason)
-        }
-        let tail: [(ActReason, (ActRig) -> Void)] = [
-            (.busy, { $0.fake.bringForwardBusy = true }),
-            (.privateMode, { $0.fake.privacy = .invalid }),
-            (.wrongApp, { $0.fake.ownPIDs = [ActRig.pid] }),
-            (.focusChanged, { $0.fake.frontmost = 7 }),
-            (.unreachable, { $0.fake.preActOK = false }),
-            (.secureField, { $0.fake.secureInput = true }),
-        ]
-        for index in tail.indices {
-            let fresh = ActRig()
-            for (_, breakIt) in tail[index...] { breakIt(fresh) }
-            #expect(fresh.refused(try fresh.act()) == tail[index].0, "rung \(tail[index].0)")
-            #expect(fresh.sink.attempts == 0)
-        }
-    }
+    // Test step 3 (the full ladder for keys, insert and launch) lives in ActLadderTests.swift.
 
     /// Rev 2 V14: a stop or a disarm during each OS-reading check wins over that check's own answer.
     @Test(arguments: ["frontmost", "preAct", "bounds", "walk", "secure", "focus"])
