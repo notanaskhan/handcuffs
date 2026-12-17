@@ -143,8 +143,12 @@ def test_flush_resets_for_reuse() -> None:
 
 def test_near_cap_line_one_char_at_a_time_is_linear() -> None:
     # 4x the input: linear ~4x the time, quadratic ~16x; 8 separates them even under parallel-build load.
-    short = min(_timed_feed("x" * 15_000) for _ in range(5))
-    long = min(_timed_feed("x" * 60_000) for _ in range(5))
+    # Interleave short and long runs so a load spike hits both sizes alike; take the best of each.
+    shorts, longs = [], []
+    for _ in range(9):
+        shorts.append(_timed_feed("x" * 15_000))
+        longs.append(_timed_feed("x" * 60_000))
+    short, long = min(shorts), min(longs)
     assert long < 10.0  # loose backstop only; latency targets belong to make bench
     assert long / max(short, 1e-6) < 8
 

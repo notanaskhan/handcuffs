@@ -15,6 +15,7 @@ import re
 import sys
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from hc.core.clock import Clock
@@ -24,15 +25,19 @@ from hc.telemetry import files
 
 SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
-     "verify", "bring_forward", "feedback", "stop"}
+     "verify", "bring_forward", "feedback", "stop", "decision", "prompt"}
 )  # fmt: skip
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
                        "whisper_cpp", "apple", "fake"})  # fmt: skip
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
-                      "ok", "timeout", "cancelled", "error", "stopped"})  # fmt: skip
+                      "ok", "timeout", "cancelled", "error", "stopped",
+                      "no_risk", "ask", "malformed"})  # fmt: skip
+# F046's decision span: no_risk, ask, deny, timeout, malformed or error (never question or answer text).
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 _KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+COUNT_MAX = 10**9
+PROMPT_FIELDS = ("prompt_chars", "est_tokens", "trimmed_rows")
 DAILY_CAP_BYTES = 50 * 1024 * 1024
 KEEP_DAYS = 30
 
@@ -59,6 +64,42 @@ def check_model(value: str) -> None:
     """Public check for a model name, so callers can validate before work starts (F016)."""
     require(value, str, "model")
     _model(value)
+
+
+def _ms(ms: object) -> None:
+    require(ms, (int, float), "ms")
+    try:
+        finite = math.isfinite(ms)  # type: ignore[arg-type]
+    except OverflowError:  # an int too big for a float
+        finite = False
+    if not finite or ms < 0:  # type: ignore[operator]
+        raise ValueError("ms must be a finite number >= 0")
+
+
+def _count(value: object, field: str) -> None:
+    require(value, int, field)
+    if not 0 <= value <= COUNT_MAX:  # type: ignore[operator]
+        raise ValueError(f"{field} must be an int from 0 to {COUNT_MAX}")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PromptCounts:
+    """Size of one planner prompt (F098), counts only: written as the `prompt` span by stream_turn.
+    `ms` is the time spent rendering and trimming it."""
+
+    chars: int
+    est_tokens: int
+    trimmed_rows: int
+    ms: float
+
+    def __post_init__(self) -> None:
+        _count(self.chars, "chars")  # named attributes, not fields(): a subclass can't skip the checks
+        _count(self.est_tokens, "est_tokens")
+        _count(self.trimmed_rows, "trimmed_rows")
+        _ms(self.ms)
+
+    def fields(self) -> dict[str, int]:
+        return {"prompt_chars": self.chars, "est_tokens": self.est_tokens, "trimmed_rows": self.trimmed_rows}
 
 
 def _choice(value: str | None, allowed: frozenset[str], field: str) -> None:
@@ -103,17 +144,14 @@ class TimingLog:
         provider: str | None = None,
         app: str | None = None,
         outcome: str | None = None,
+        prompt_chars: int | None = None,
+        est_tokens: int | None = None,
+        trimmed_rows: int | None = None,
     ) -> None:
         require(agent, AgentId, "agent")
         if not isinstance(span, str) or span not in SPANS:
             raise ValueError(f"unknown span name; allowed: {sorted(SPANS)}")
-        require(ms, (int, float), "ms")
-        try:
-            finite = math.isfinite(ms)
-        except OverflowError:  # an int too big for a float
-            finite = False
-        if not finite or ms < 0:
-            raise ValueError("ms must be a finite number >= 0")
+        _ms(ms)
         if turn is not None:
             require(turn, TurnId, "turn")
         if step is not None:
@@ -129,10 +167,17 @@ class TimingLog:
             if not _BUNDLE.fullmatch(app):
                 raise ValueError("app must be a bundle id")
         _choice(outcome, OUTCOMES, "outcome")
+        counts = dict(zip(PROMPT_FIELDS, (prompt_chars, est_tokens, trimmed_rows), strict=True))
+        for name, value in counts.items():
+            if value is not None:
+                if span != "prompt":
+                    raise ValueError("prompt counts belong to the prompt span only")
+                _count(value, name)
         record: dict[str, object] = {"agent": str(agent), "span": span, "ms": ms, "turn": turn, "step": step,
                                      "action": action}  # fmt: skip
         record.update({k: v for k, v in (("model", model), ("provider", provider), ("app", app),
                                          ("outcome", outcome)) if v is not None})  # fmt: skip
+        record.update({k: v for k, v in counts.items() if v is not None})
         with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
             record["ts_ns"] = self._clock.monotonic_ns()
             line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()

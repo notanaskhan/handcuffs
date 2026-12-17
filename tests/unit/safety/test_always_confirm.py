@@ -14,6 +14,7 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.intent import LINE_BREAKS, TEXT_MAX, TargetInfo
 from hc.safety.stages import ALWAYS_CONFIRM_RULES, AlwaysConfirmStage, default_stages
+from unit.safety.gate_support import all_on
 
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
 APP = AppRef(bundle_id="com.apple.Notes", pid=1, name="Notes")
@@ -52,7 +53,8 @@ def held() -> ClaimRegistry:
 
 
 def ctx(mode: Mode = Mode.LIVE, lang: str = "en") -> GateContext:
-    return GateContext(resolver=Stub(), mode=mode, ui_language=lang, allowed_apps=(APP,), claims=held())
+    return GateContext(resolver=Stub(), mode=mode, ui_language=lang, allowed_apps=(APP,), claims=held(),
+                       labels=all_on(AGENT))  # fmt: skip
 
 
 def stage(a: Action, lang: str = "en") -> tuple[Outcome, tuple[str, ...]]:

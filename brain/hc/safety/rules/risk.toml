@@ -41,3 +41,11 @@ id = "risk.unsure"
 # The stage itself failed: it soft-fails to confirm_must instead of the gate's deny fallback.
 [error]
 id = "risk.error"
+
+# A decision model's answer (F046, ADR 0007), read from GateContext.decision. ask: confirm_must. deny: deny.
+# no_risk adds nothing: the model never lowers what the heuristics or other stages say.
+[model_ask]
+id = "risk.model_ask"
+
+[model_deny]
+id = "risk.model_deny"

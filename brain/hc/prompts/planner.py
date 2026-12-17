@@ -5,9 +5,11 @@ providers can cache it. Everything else goes in the user message as fenced data 
 PROFILE (specialty), TRANSCRIPT (the task), SCREEN (element table), NOTE (results of earlier lines).
 Caps apply to the raw input before fencing. Personality never reaches this module (import guardrail).
 
-Budget: est_tokens = ceil(chars / 3) over system + user, in code points. Conservative for English; dense
-scripts tokenise closer to one token per character, which the Phase 3 prompt budget handles. Over budget is
-reported, never raised.
+Budget: est_tokens = ceil(chars / 3) over system + user, in code points: an estimate, conservative for
+English; dense scripts tokenise closer to one token per character. F098: when the prompt would pass
+budget_tokens, the element table is trimmed by priority (prompts.budget) against the room left after the
+system prompt, the other blocks and the SCREEN fence, measured on the fenced text. If it still doesn't fit
+(the fixed parts, or the focused row alone), over_budget is set; it is never raised.
 """
 
 import math
@@ -16,6 +18,7 @@ from dataclasses import dataclass
 
 from hc.observe.fence import check_tag, fence
 from hc.observe.table import ElementTable, render
+from hc.prompts.budget import fit_table
 
 PLANNER_BUDGET_TOKENS = 8000
 TASK_MAX = 2000
@@ -95,6 +98,8 @@ class PlannerPrompt:
     est_tokens: int
     budget_tokens: int
     over_budget: bool
+    trimmed_rows: int
+    shown_refs: frozenset[str]  # refs the model saw; any other ref is unknown, even if the window has it
 
 
 def _cap(text: str, limit: int) -> str:
@@ -143,14 +148,23 @@ def build_planner_prompt(
     if type(budget_tokens) is not int or budget_tokens < 1:
         raise ValueError("budget_tokens must be a positive int")
     noted = _notes(notes)
-    blocks = []
+    before = []
     if specialty is not None and specialty.strip():
-        blocks.append(fence("profile", _cap(specialty, SPECIALTY_MAX), tag=tag))
-    blocks.append(fence("transcript", _cap(task, TASK_MAX), tag=tag))
-    blocks.append(fence("screen", render(table), tag=tag))
-    if noted:
-        blocks.append(fence("note", noted, tag=tag))
-    user = "".join(blocks)
-    chars = len(SYSTEM_PROMPT) + len(user)
+        before.append(fence("profile", _cap(specialty, SPECIALTY_MAX), tag=tag))
+    before.append(fence("transcript", _cap(task, TASK_MAX), tag=tag))
+    after = [fence("note", noted, tag=tag)] if noted else []
+    max_chars = budget_tokens * 3  # est_tokens <= budget_tokens exactly when chars <= 3 * budget_tokens
+    fixed = (
+        len(SYSTEM_PROMPT) + sum(map(len, before)) + sum(map(len, after)) + len(fence("screen", "", tag=tag))
+    )
+    room = max(max_chars - fixed, 0)
+    for _ in range(3):  # fencing can only shorten rendered rows; re-fit if it ever lengthens them
+        fit = fit_table(table, room)
+        user = "".join([*before, fence("screen", render(fit.table), tag=tag), *after])
+        chars = len(SYSTEM_PROMPT) + len(user)
+        if chars <= max_chars or room == 0 or fit.table.rows == ():
+            break
+        room = max(room - (chars - max_chars), 0)
     tokens = estimate_tokens(chars)
-    return PlannerPrompt(SYSTEM_PROMPT, user, chars, tokens, budget_tokens, tokens > budget_tokens)
+    over = tokens > budget_tokens
+    return PlannerPrompt(SYSTEM_PROMPT, user, chars, tokens, budget_tokens, over, fit.trimmed, fit.shown_refs)

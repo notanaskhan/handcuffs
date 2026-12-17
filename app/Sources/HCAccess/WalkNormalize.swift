@@ -5,12 +5,26 @@ enum WalkNormalize {
     /// The schema caps every text field at 2000 code points (unicode scalars).
     static let textCap = 2_000
     static let coordinateLimit = 1_000_000.0
+    /// Role and subrole are read with this small bound (valid roles are at most 64 letters, AXRoles).
+    static let roleCap = 64
 
+    /// Whether a role or subrole string is too long to be a real role: more than `roleCap` scalars or more
+    /// than `roleCap` UTF-16 units (real roles are short ASCII). Such a string may have been cut by the
+    /// backend, wherever the cut landed (it backs off a surrogate pair), so its tail could hide
+    /// `AXSecureTextField` behind padding: it is unverifiable and fails closed (F023 security re-check).
+    /// Decided on validity, never on the cut position. O(length); the backend cut keeps the length at most
+    /// `2 * roleCap` units.
+    static func mayBeCut(_ value: AXAttrValue) -> Bool {
+        guard case .string(let text) = value else { return false }
+        return text.utf16.count > roleCap || text.unicodeScalars.count > roleCap
+    }
+
+    /// O(cap), never O(length) (F023 Rev 2 item 7): only the first `textCap + 1` scalars are looked at.
     static func cap(_ text: String) -> String {
-        let scalars = text.unicodeScalars
-        guard scalars.count > textCap else { return text }
+        let head = text.unicodeScalars.prefix(textCap + 1)
+        guard head.count > textCap else { return text }
         var view = String.UnicodeScalarView()
-        view.append(contentsOf: scalars.prefix(textCap))
+        view.append(contentsOf: head.prefix(textCap))
         return String(view)
     }
 
