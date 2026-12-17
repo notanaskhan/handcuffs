@@ -62,22 +62,22 @@ async def answer(p: Pty, data: bytes | None) -> ConfirmResult:
 
 @pytest.mark.parametrize("line", [b"y\n", b"Y\n"])
 async def test_exact_y_approves(pty: Pty, line: bytes, capsys: pytest.CaptureFixture[str]) -> None:
-    assert await answer(pty, line) == Approved(action_id="act_1", decision_id="dec_1")
+    assert await asyncio.wait_for(answer(pty, line), 2) == Approved(action_id="act_1", decision_id="dec_1")
     assert PROMPT in pty.text()
     assert capsys.readouterr() == ("", "")  # the prompt went to the terminal, never stdout or stderr
 
 
 @pytest.mark.parametrize("line", [b"yes\n", b" y\n", b"y y\n", b"\n", b"y\r\n", b"Y\r\n", b"\x1by\n"])
 async def test_anything_else_cancels(pty: Pty, line: bytes) -> None:
-    assert await answer(pty, line) == Cancelled(CancelReason.OTHER_INPUT)
+    assert await asyncio.wait_for(answer(pty, line), 2) == Cancelled(CancelReason.OTHER_INPUT)
 
 
 async def test_n_declines(pty: Pty) -> None:
-    assert await answer(pty, b"n\n") == Cancelled(CancelReason.DECLINED)
+    assert await asyncio.wait_for(answer(pty, b"n\n"), 2) == Cancelled(CancelReason.DECLINED)
 
 
 async def test_eof_cancels(pty: Pty) -> None:
-    assert await answer(pty, None) == Cancelled(CancelReason.OTHER_INPUT)
+    assert await asyncio.wait_for(answer(pty, None), 2) == Cancelled(CancelReason.OTHER_INPUT)
 
 
 async def test_y_typed_during_the_dwell_does_not_approve(pty: Pty) -> None:
@@ -91,7 +91,7 @@ async def test_y_typed_during_the_dwell_does_not_approve(pty: Pty) -> None:
     await asyncio.sleep(0.02)
     assert not task.done()
     clock.advance(TIMEOUT_S)
-    assert await task == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.TIMEOUT)
 
 
 async def test_line_buffered_before_the_prompt_is_discarded(pty: Pty) -> None:
@@ -101,7 +101,7 @@ async def test_line_buffered_before_the_prompt_is_discarded(pty: Pty) -> None:
     await asyncio.sleep(0.02)  # the stale line would have been read by now
     assert not task.done()
     pty.clock.advance(TIMEOUT_S)
-    assert await task == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.TIMEOUT)
 
 
 async def test_line_typed_after_a_timeout_does_not_approve_the_next_prompt(pty: Pty) -> None:
@@ -112,12 +112,12 @@ async def test_line_typed_after_a_timeout_does_not_approve_the_next_prompt(pty: 
     await pty.shown(1)
     clock.advance(TIMEOUT_S)
     pty.type(b"y\n")  # typed after prompt 1 timed out, before prompt 2 is shown
-    assert await a == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(a, 2) == Cancelled(CancelReason.TIMEOUT)
     await pty.shown(2)
     await asyncio.sleep(0.02)
     assert not b.done()
     clock.advance(TIMEOUT_S)
-    assert await b == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(b, 2) == Cancelled(CancelReason.TIMEOUT)
 
 
 async def test_two_quick_y_lines_approve_at_most_the_first(pty: Pty) -> None:
@@ -126,12 +126,12 @@ async def test_two_quick_y_lines_approve_at_most_the_first(pty: Pty) -> None:
     b = asyncio.create_task(queue.submit(request(2, agent="Bob", agent_id="agt_bob")))
     await pty.shown(1)
     pty.type(b"y\ny\n")
-    assert isinstance(await a, Approved)
+    assert isinstance(await asyncio.wait_for(a, 2), Approved)
     await pty.shown(2)
     await asyncio.sleep(0.02)
     assert not b.done()
     pty.clock.advance(TIMEOUT_S)
-    assert await b == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(b, 2) == Cancelled(CancelReason.TIMEOUT)
 
 
 async def test_stop_during_a_prompt_removes_the_reader_and_says_so(pty: Pty) -> None:
@@ -139,7 +139,7 @@ async def test_stop_during_a_prompt_removes_the_reader_and_says_so(pty: Pty) -> 
     task = asyncio.create_task(queue.submit(request()))
     await pty.shown()
     queue.cancel_all()
-    assert await task == Cancelled(CancelReason.STOPPED)
+    assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.STOPPED)
     await wait_until(lambda: "stopped" in pty.text().rsplit(PROMPT, 1)[1])
 
 
@@ -176,7 +176,7 @@ async def test_raw_mode_return_never_approves(pty: Pty) -> None:
     await asyncio.sleep(0.02)
     assert not task.done()
     pty.clock.advance(TIMEOUT_S)
-    assert await task == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(task, 2) == Cancelled(CancelReason.TIMEOUT)
 
 
 async def test_read_over_4_kib_cancels(pty: Pty) -> None:
@@ -199,13 +199,13 @@ async def test_text_wraps_at_the_terminal_width(pty: Pty) -> None:
     await pty.shown()
     assert "│ " + "x" * 37 in pty.text() and "x" * 38 not in pty.text()
     pty.type(b"n\n")
-    await task
+    await asyncio.wait_for(task, 2)
 
 
 async def test_background_process_cannot_be_asked_and_input_is_not_touched(pty: Pty) -> None:
     pty.type(b"y\n")
     queue = ConfirmQueue(pty.prompter(foreground=lambda fd: False), clock=pty.clock)
-    assert await queue.submit(request()) == OTHER
+    assert await asyncio.wait_for(queue.submit(request()), 2) == OTHER
     assert PROMPT not in pty.text()
     os.set_blocking(pty.slave, False)
     assert os.read(pty.slave, 10) == b"y\n"  # no tcflush (which would stop a background job with SIGTTOU)
@@ -223,7 +223,7 @@ async def test_stdin_on_another_terminal_cancels(pty: Pty, other_pty: Pty) -> No
     prompter = TerminalPrompter(
         clock=pty.clock, opener=pty.opener, stdin_fd=other_pty.slave, foreground=lambda fd: True
     )
-    assert await ConfirmQueue(prompter, clock=pty.clock).submit(request()) == OTHER
+    assert await asyncio.wait_for(ConfirmQueue(prompter, clock=pty.clock).submit(request()), 2) == OTHER
     assert PROMPT not in pty.text()
 
 
@@ -231,7 +231,7 @@ async def test_piped_stdin_cancels_without_reading(pty: Pty, pipe: tuple[int, in
     read, write = pipe
     os.write(write, b"y\n")
     prompter = TerminalPrompter(clock=pty.clock, opener=pty.opener, stdin_fd=read, foreground=lambda fd: True)
-    assert await ConfirmQueue(prompter, clock=pty.clock).submit(request()) == OTHER
+    assert await asyncio.wait_for(ConfirmQueue(prompter, clock=pty.clock).submit(request()), 2) == OTHER
     assert os.read(read, 10) == b"y\n"
 
 
@@ -243,8 +243,11 @@ async def test_no_dev_tty_cancels_and_never_falls_back_to_stderr(
 
     prompter = TerminalPrompter(clock=FakeAsyncClock(), opener=no_tty, stdin_fd=pipe[0])
     queue = ConfirmQueue(prompter, clock=FakeAsyncClock())
-    assert await queue.submit(request()) == OTHER
-    assert await ConfirmQueue(prompter).submit(request(2, text="x" * (64 * 1024 + 1))) == OTHER
+    assert await asyncio.wait_for(queue.submit(request()), 2) == OTHER
+    assert (
+        await asyncio.wait_for(ConfirmQueue(prompter).submit(request(2, text="x" * (64 * 1024 + 1))), 2)
+        == OTHER
+    )
     await settle()
     assert capsys.readouterr() == ("", "")
 
@@ -272,4 +275,4 @@ async def test_raw_mode_two_lines_in_one_read_approve_only_the_first(pty: Pty) -
     await asyncio.sleep(0.02)
     assert not b.done()
     pty.clock.advance(TIMEOUT_S)
-    assert await b == Cancelled(CancelReason.TIMEOUT)
+    assert await asyncio.wait_for(b, 2) == Cancelled(CancelReason.TIMEOUT)
