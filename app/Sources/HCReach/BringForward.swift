@@ -19,6 +19,9 @@ public final class BringForward<
     private let lock = NSLock()
     /// The run in flight, shared with `abort()` (under `lock`).
     private var flight: Flight?
+    /// Set by `abort()` with nothing in flight (under `lock`): every later run is refused as stopped, the same
+    /// as the stop latch. Security review MEDIUM.
+    private var stopMark = false
 
     public init(
         workspace: Workspace, ax: Counter, activator: Backend, clock: C, pause: @escaping (Duration) -> Void,
@@ -42,14 +45,23 @@ public final class BringForward<
         let start = clock.now
         var span = BringForwardSpan(
             agent: request.agent, actionID: request.actionID, targetBundleID: request.bundleID)
+        if lock.withLock({ stopMark }) { return finish(.refused(.stopped), span, start) }
         let checked = check(request, span: &span)
         guard case .success(let pair) = checked else {
             if case .failure(let refusal) = checked { return finish(.refused(refusal), span, start) }
             return finish(.alreadyReachable, span, start)
         }
         span.checkUs = micros(start)
+        // Security review MEDIUM: record the run first, so an abort from here on finds it; then re-check the
+        // latch, and the abort marks under the lock, right before the activate call.
         lock.withLock { flight = Flight(home: pair.home, target: pair.target) }
         defer { lock.withLock { flight = nil } }
+        let stoppedNow = isStopped()
+        let refusedNow = lock.withLock { stoppedNow || stopMark || (flight?.aborted ?? true) }
+        if refusedNow {
+            span.homeBundleID = pair.home.bundleID
+            return finish(.refused(.stopped), span, start)
+        }
         span.focusChange = true
         span.stage = .activate
         let t0 = clock.now
@@ -91,7 +103,10 @@ public final class BringForward<
     /// "restored after the last activation", so the run restores again when the call returns.
     public func abort() {
         let claim: (pair: Pair, returned: Bool)? = lock.withLock {
-            guard var current = flight else { return nil }
+            guard var current = flight else {
+                stopMark = true
+                return nil
+            }
             current.aborted = true
             defer { flight = current }
             if current.restoredAfterReturn { return nil }
@@ -218,12 +233,18 @@ public final class BringForward<
     private func restore(_ pair: Pair) -> (RestoreResult, Int64) {
         let start = clock.now
         guard homeAlive(pair) else { return (.homeGone, 0) }
-        switch kind(pair) {
+        var front = kind(pair)
+        if front == .unknown { front = kind(pair) }  // one retry: a failed or transient read
+        switch front {
         case .home: return (.notNeeded, 0)
         case .other(let pid):
             lock.withLock { flight?.userChoice = pid }
             return (.userMovedOn, 0)
-        case .target, .unknown: break
+        case .target: break
+        case .unknown:
+            // Security review LOW: never force home over a panel, dialog or failed read unless we know the
+            // target came to the front.
+            guard lock.withLock({ flight?.targetSeen ?? false }) else { return (.leftAlone, 0) }
         }
         _ = activator.activate(pid: pair.home.pid, from: pair.target.pid)
         while start.duration(to: clock.now) < limits.returnBudget {
@@ -263,9 +284,11 @@ public final class BringForward<
     // MARK: - Helpers
 
     private func kind(_ pair: Pair) -> FrontKind {
-        FrontKind.classify(activator.frontmost(), home: pair.home.pid, target: pair.target.pid) {
+        let front = FrontKind.classify(activator.frontmost(), home: pair.home.pid, target: pair.target.pid) {
             activator.facts(pid: $0)
         }
+        if front == .target { lock.withLock { flight?.targetSeen = true } }
+        return front
     }
 
     /// Home still the same live app (pid, bundle id and launch date).
@@ -314,4 +337,6 @@ private struct Flight {
     var reactivated = false
     /// The third app the user moved to, if any: re-activated instead of home.
     var userChoice: Int32?
+    /// The target was frontmost at least once in this run.
+    var targetSeen = false
 }

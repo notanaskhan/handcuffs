@@ -147,14 +147,16 @@ extension HCReachTests {
         let never = Scenario()
         never.reachable(at: .milliseconds(145))
         never.activator.landing[Scenario.target] = nil
-        never.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))  // a Spotlight-like panel
+        // A Spotlight-like panel comes to the front.
+        never.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))
         let left = never.run()
         #expect(left.outcome == .ok && left.span.restore == .leftAlone)
         #expect(never.activations(of: Scenario.home) == 0)
         #expect(never.front == Scenario.accessory)
         let seen = Scenario()
         seen.reachable(at: .milliseconds(145))
-        seen.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))  // after the target at 20 ms
+        // The panel comes after the target was in front (20 ms).
+        seen.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))
         let restored = seen.run()
         #expect(restored.span.restore == .restored)
         #expect(seen.activations(of: Scenario.home) == 1)
@@ -162,6 +164,7 @@ extension HCReachTests {
 
     @Test func anUnknownReadIsRetriedOnceBeforeRestoring() {
         // Never seen in front during the wait; at restore the first read fails and the retry sees the target.
+        // (The first scripted read is taken by the wait's last poll at 300 ms.)
         let retry = Scenario()
         retry.activator.landing[Scenario.target] = nil
         retry.timeline.at(.milliseconds(300)) { [activator = retry.activator] in
