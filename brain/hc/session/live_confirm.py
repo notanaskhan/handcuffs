@@ -1,0 +1,123 @@
+"""The Live must-approve card in `hc run` (F183, docs/sprints/F183.md, ADR 0035).
+
+F049 leaves a Live confirm-class decision `held`. When the run is armed Live, `run_once` hands such a `held`
+result here:
+1. `wants`: only a `held` Live `confirm_must` / `confirm_heads_up` gate decision for an input verb while the
+   run is armed. Anything else keeps the old `held` behaviour (no card).
+2. `resolve` builds the F043/F138 card request with the tier always `Tier.MUST`: the CLI never runs a
+   heads-up countdown, so silence never goes ahead (F044 security review; the pop-up is F153). It holds the
+   session's input (no agent is gated or dispatched, F043 security review) and the run's output (nothing
+   scrolls the card away, F044 re-check) while the card is up, and releases both on every path.
+3. The queue's own `confirm` turns only an exact `y⏎`/`Y⏎` into a ConfirmedDecision and marks the session
+   waited (F179 (c)). A Yes goes to `Session.submit_confirmed` (re-observe first, then one ticket, then
+   F049's send). Every other answer is `Declined`; a stop is `Halted`. Nothing here builds an approval,
+   touches the queue's intake or resets it (guardrail tests/guardrails/test_live_confirm_static.py).
+One `confirm` span per card: how long it was up (the queue's clock) and a closed outcome code, never text.
+"""
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
+
+from hc.act.dispatcher import INPUT_VERBS, Dispatched
+from hc.core.action import Action
+from hc.core.spans import SpanRecorder
+from hc.safety.gate import GateDecision, Mode, Outcome
+from hc.safety.tiers import Tier
+from hc.session.confirm import AsyncClock, Cancelled, CancelReason, ConfirmQueue, ConfirmRequest
+from hc.session.session import Session
+
+CONFIRMS = frozenset({Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP})
+SPAN = "confirm"
+CODES = {
+    CancelReason.DECLINED: "no",
+    CancelReason.TIMEOUT: "timeout",
+    CancelReason.OTHER_INPUT: "cancelled",
+    CancelReason.OTHER: "cancelled",
+    CancelReason.STOPPED: "stopped",
+}
+
+
+class Hold(Protocol):
+    def hold(self) -> None: ...
+    def release(self) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Declined:
+    """The card ended without a Yes (never a stop): nothing was done; the turn ends."""
+
+    reason: CancelReason
+
+
+@dataclass(frozen=True, slots=True)
+class Halted:
+    """A stop ended the card, or came between the Yes and the confirmed path."""
+
+
+class LiveConfirm:
+    def __init__(self, queue: ConfirmQueue, session: Session, *, armed: Callable[[], bool], out: Hold,
+                 clock: AsyncClock, timing: SpanRecorder | None = None) -> None:  # fmt: skip
+        self._queue, self._session, self._is_armed = queue, session, armed
+        self._out, self._clock, self._timing = out, clock, timing
+
+    def wants(self, done: Dispatched, action: Action) -> bool:
+        decision = done.decision
+        if done.event != "held" or type(decision) is not GateDecision or type(action) is not Action:
+            return False
+        if decision.mode is not Mode.LIVE or decision.outcome not in CONFIRMS:
+            return False
+        if action.verb not in INPUT_VERBS:
+            return False
+        try:
+            return self._is_armed() is True
+        except Exception:
+            return False
+
+    async def resolve(self, action: Action, done: Dispatched) -> Dispatched | Declined | Halted:
+        decision = done.decision
+        if type(decision) is not GateDecision or action.turn is None:
+            raise TypeError("resolve takes the held result of a gate decision for a turn's action")
+        session = self._session
+        request = ConfirmRequest(agent=action.agent, app=decision.app, target_label=self._label(action),
+                                 action=action, action_id=decision.action_id,
+                                 decision_id=decision.decision_id, rule_ids=decision.rule_ids,
+                                 turn_id=action.turn, tier=Tier.MUST)  # fmt: skip
+        start = self._clock.monotonic()
+        code = "error"
+        session.hold()
+        self._out.hold()
+        try:
+            result = await self._queue.confirm(decision, request, session.claims, waited=session.mark_waited)
+            code = CODES[result.reason] if isinstance(result, Cancelled) else "yes"
+        except asyncio.CancelledError:  # the turn was cancelled by a stop while the card was up
+            code = "stopped"
+            raise
+        finally:
+            session.release_hold()
+            self._out.release()
+            self._span(action, start, code)
+        if isinstance(result, Cancelled):
+            if result.reason is CancelReason.STOPPED or session.stopped:
+                return Halted()
+            return Declined(result.reason)
+        if session.stopped:  # a stop between the Yes and the confirmed path: never ticketed
+            return Halted()
+        return await session.submit_confirmed(result, action)
+
+    def _label(self, action: Action) -> str:
+        """Untrusted screen text for the card's escaped block only (never a trusted line, F138)."""
+        if action.target is None:
+            return ""
+        info = self._session.resolver.resolve(action.target)
+        return (info.label or "") if info is not None else ""
+
+    def _span(self, action: Action, start: float, code: str) -> None:
+        if self._timing is None:
+            return
+        ms = max(0.0, self._clock.monotonic() - start) * 1000.0
+        try:
+            self._timing.span(agent=action.agent.id, span=SPAN, ms=ms, app=action.app.bundle_id, outcome=code)
+        except Exception:  # a broken timing log never changes the card's outcome
+            return

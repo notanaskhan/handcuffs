@@ -23,6 +23,10 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    `finally`, also when discarded, cancelled or stopped); the running session estimate is printed after the
    timing line, or after the discard line of a discarded turn, never on cancel/stop or an internal error.
    F151: the session books its decisions-model calls (`Session.flush_costs`) right before that line.
+9. F183: with `TurnIO.confirm` (armed Live `hc run` only), a `held` Live confirm decision gets the card
+   (hc.session.live_confirm). Anything but a confirmed act that was sent ends the turn: a decline prints its
+   fixed `declined:` line (exit 11, no cost line), a stop is the stop outcome, a re-check refusal prints its
+   line (exit 11).
 Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
 prompt or provider call), when the stream ends and before every line; a stop returns `stopped_outcome`
 (exit 15; a lost client keeps exit 6). When the turn runs tracked (`hc.session.stop.run_tracked`), the
@@ -33,10 +37,12 @@ a fixed line (its type and message never), so nothing from them can reach crash 
 
 import asyncio
 import contextlib
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+from hc.act.dispatcher import Dispatched
 from hc.core.clock import Clock
 from hc.core.ids import TurnId
 from hc.core.language import app_language
@@ -53,6 +59,7 @@ from hc.providers.vision import VisionRefused
 from hc.safety.focus_moved import FOCUS_MOVED
 from hc.session import observe_text, run_cost
 from hc.session import run_text as text
+from hc.session.live_confirm import Declined, Halted, LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
 from hc.session.refocus import Reobserve
 from hc.session.session import Session
@@ -60,6 +67,7 @@ from hc.session.stop import stopped_outcome
 from hc.telemetry.timing import PromptCounts
 from hc.wire.observe import ObservationBody
 
+TurnCard = LiveConfirm  # F183: the turn's confirm card (built by `hc run` only once armed Live)
 FIRST_CHUNK_TIMEOUT_S = 15.0
 IDLE_TIMEOUT_S = 10.0
 MAX_OUTPUT_TOKENS = 1024
@@ -88,6 +96,7 @@ class TurnIO:
     timing: SpanRecorder | None
     out: Callable[[str], None]
     err: Callable[[str], None]
+    confirm: LiveConfirm | None = None  # F183: armed Live `hc run` only
 
 
 class _NoSpans:
@@ -180,7 +189,13 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
         if isinstance(parsed, ParseError):
             io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
         elif isinstance(parsed, Command):
-            done = await session.submit(to_action(parsed, agent=session.agent, app=app, turn=turn))
+            action = to_action(parsed, agent=session.agent, app=app, turn=turn)
+            done = await session.submit(action)
+            if io.confirm is not None and io.confirm.wants(done, action):
+                after = await _after_card(session, io, io.confirm, tag, action, done)
+                if isinstance(after, Outcome):
+                    return after
+                done = after
             if done.status not in (None, "verified"):  # F049: the result line is printed; the rest is stale
                 return _stopped(session) if session.stopped else Outcome(text.EXIT_TURN)
             if session.replan is not None:  # F179 (c): the app changed during a wait; the rest is stale
@@ -190,6 +205,31 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
+
+
+async def _after_card(session: Session, io: TurnIO, confirm: LiveConfirm, tag: str, action: Any,
+                     done: Dispatched) -> Dispatched | Outcome:  # fmt: skip
+    """F183: the card, then the confirmed path; only a confirmed act that went out lets the turn go on."""
+    got = await confirm.resolve(action, done)
+    if isinstance(got, Halted) or session.stopped:
+        return _stopped(session)
+    if isinstance(got, Declined):
+        io.out(text.declined(tag, got.reason.value))
+        io.out(_declined_record(action, done, got))
+        return Outcome(text.EXIT_TURN)
+    if got.event == "ready":  # sent (F049's sender makes an unsent act `denied`); its status decides next
+        return got
+    if session.replan is not None:  # F179 (c): the re-check after the card refused
+        io.err(f"{tag} {text.FOCUS_MOVED if session.replan == FOCUS_MOVED else text.RECHECK_FAILED}")
+    return Outcome(text.EXIT_TURN)
+
+
+def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
+    decision = done.decision
+    record = {"event": "declined", "action_id": str(action.id), "agent": str(action.agent.id),
+              "decision_id": None if decision is None else decision.decision_id,
+              "reason": got.reason.value}  # fmt: skip
+    return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
 def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings) -> Reobserve:

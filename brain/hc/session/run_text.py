@@ -50,6 +50,18 @@ FOCUS_MOVED_WHY = "the app changed while waiting"
 RECHECK_WHY = "couldn't re-check the app after waiting"
 FOCUS_MOVED = "the app changed while waiting for you; nothing was done. Re-planning from a fresh look."
 RECHECK_FAILED = "couldn't re-check the app after waiting; nothing was done."
+# F183: a Live confirm card ended without a Yes (never a stop). Keyed by CancelReason value; no app text.
+DECLINED_WHY = {
+    "declined": "you said no",
+    "timeout": "no answer in 30 s",
+    "other_input": "the answer wasn't y",
+    "other": "couldn't confirm safely",
+}
+
+
+def declined(tag: str, reason: str) -> str:
+    why = DECLINED_WHY.get(reason, DECLINED_WHY["other"])
+    return f"{tag} declined: {why}; nothing was done and the rest of this task was dropped."
 
 
 def language_unknown(app: str) -> str:

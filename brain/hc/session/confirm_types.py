@@ -194,16 +194,16 @@ ConfirmResult = Approved | HeadsUpApproved | Cancelled
 
 
 def judge(request: ConfirmRequest, answer: object) -> ConfirmResult:
-    """Only a line that is exactly `y` or `Y` (plus one trailing newline) approves; `n`/`N` declines."""
+    """Only the exact bytes `y\\n` or `Y\\n` approve; exactly `n\\n`/`N\\n` declines (F183, F138 security
+    review (a): no stripping, so `y` without a newline, `y\\r\\n` or `Y \\n` is other input)."""
     if type(answer) is NoAnswer:
         reason = CancelReason.OTHER if answer is NoAnswer.UNAVAILABLE else CancelReason.OTHER_INPUT
         return Cancelled(reason)
     if type(answer) is not bytes:
         return Cancelled(CancelReason.OTHER)
-    line = answer[:-1] if answer.endswith(b"\n") else answer
-    if line in (b"y", b"Y"):
+    if answer in (b"y\n", b"Y\n"):
         return Approved(request.action_id, request.decision_id)
-    if line in (b"n", b"N"):
+    if answer in (b"n\n", b"N\n"):
         return Cancelled(CancelReason.DECLINED)
     return Cancelled(CancelReason.OTHER_INPUT)
 

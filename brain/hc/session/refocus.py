@@ -33,6 +33,8 @@ from hc.session.observe_once import record_span
 from hc.session.resolver import ShownResolver
 from hc.wire.observe import ObservationBody
 
+RECHECK_CODES: dict[str | None, str] = {None: "ok", FOCUS_MOVED: "stale", RECHECK_FAILED: "error"}
+
 Reobserve = Callable[[], Awaitable[ObservationBody | None]]
 MAX_REMEMBERED = 64
 
@@ -86,7 +88,9 @@ class WaitBarrier:
         start = clock.monotonic_ns()
         verdict = await self._verdict(judged, action, bundle=bundle, pid=pid)
         ms = (clock.monotonic_ns() - start) / 1e6
-        record_span(timing, "recheck", ms, app=bundle, outcome=verdict or "ok", agent=action.agent)
+        # F183 fix: span names and outcome codes are closed sets (telemetry.timing); a rule id is no outcome.
+        record_span(timing, "recheck", ms, app=bundle, outcome=RECHECK_CODES.get(verdict, "error"),
+                    agent=action.agent)  # fmt: skip
         if verdict is None:
             self.waited = False
         return verdict

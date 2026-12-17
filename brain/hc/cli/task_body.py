@@ -16,7 +16,7 @@ from hc.core.clock import Clock
 from hc.session.decisions_wiring import DecisionRoute
 from hc.session.observe_once import Inbox, Outcome
 from hc.session.planner_route import PlannerRoute, load_planner
-from hc.session.run_once import RunSettings, TurnIO, run_turn
+from hc.session.run_once import RunSettings, TurnCard, TurnIO, run_turn
 from hc.session.session import Session
 from hc.session.stop import StopSwitch, run_tracked
 
@@ -42,8 +42,10 @@ def settings_for(route: PlannerRoute, base: RunSettings) -> RunSettings:
 
 async def run_one(
     session: Session, task: str, settings: RunSettings, *, switch: StopSwitch, send: Any, inbox: Inbox,
-    lost: asyncio.Event, clock: Clock, timing: Any, out: Line, err: Line,
+    lost: asyncio.Event, clock: Clock, timing: Any, out: Line, err: Line, card: TurnCard | None = None,
 ) -> Outcome:  # fmt: skip
-    """One task's turn, tracked by the run's switch. A stop becomes the stopped outcome (hc.session.stop)."""
-    io = TurnIO(send=send, inbox=inbox, lost=lost, clock=clock, timing=timing, out=out, err=err)
+    """One task's turn, tracked by the run's switch. A stop becomes the stopped outcome (hc.session.stop).
+    `card` (F183) is the confirm card `hc run` builds only once armed Live (cli/run_cmd.py); the app tree
+    (`hc session`) never passes one (guardrail tests/guardrails/test_live_confirm_static.py)."""
+    io = TurnIO(send=send, inbox=inbox, lost=lost, clock=clock, timing=timing, out=out, err=err, confirm=card)
     return await run_tracked(switch, session.agent.id, run_turn(session, task, io, settings))
