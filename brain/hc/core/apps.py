@@ -3,15 +3,24 @@
 Tiers, first hit wins: exact bundle id, exact name, exact last bundle-id component, then substring. Both
 sides are NFKC-normalised and casefolded ("STRASSE" finds "Straße"; decomposed "Café" finds "café").
 App names are untrusted (any installed app), so messages show them escaped and with their pid.
+
+`known_target()` (F029 Rev 2.1) is the brain-only lookup `hc observe --app` uses before any app is running:
+a static table of names -> bundle ids shipped as package data (`data/known_apps.json`, read-only, never
+fetched or written), matched exactly or case-folded; a bundle id is also accepted directly.
 """
 
+import functools
+import json
+import re
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from importlib.resources import files
 
 from hc.core.refs import AppRef, require
 
 QUERY_MAX = 255
+_BUNDLE_ID = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -96,3 +105,40 @@ def resolve(query: str, running: Sequence[RunningApp]) -> AppRef:
 
 def _last(bundle_id: str) -> str:
     return bundle_id.rsplit(".", 1)[-1]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KnownApp:
+    name: str
+    bundle_id: str
+
+    def __post_init__(self) -> None:
+        AppRef(bundle_id=self.bundle_id, pid=None, name=self.name)
+
+
+@functools.cache
+def known_apps() -> tuple[KnownApp, ...]:
+    """The static table, loaded once from package data."""
+    raw = json.loads(files("hc.core.data").joinpath("known_apps.json").read_text(encoding="utf-8"))
+    return tuple(KnownApp(name=entry["name"], bundle_id=entry["bundle_id"]) for entry in raw["apps"])
+
+
+def known_target(query: object) -> KnownApp | None:
+    """A known name (exact, then case-folded), or a bundle id given directly; else None. Never fuzzy."""
+    try:
+        text = _clean(query)
+    except TypeError, ValueError:
+        return None
+    table = known_apps()
+    tiers: tuple[Callable[[KnownApp], bool], ...] = (
+        lambda a: a.name == text,
+        lambda a: a.name.casefold() == text.casefold(),
+    )
+    for match in tiers:
+        found = [app for app in table if match(app)]
+        if len(found) == 1:
+            return found[0]
+    if not _BUNDLE_ID.fullmatch(text):
+        return None
+    named = [app for app in table if app.bundle_id == text]
+    return named[0] if named else KnownApp(name=text, bundle_id=text)

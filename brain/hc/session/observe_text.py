@@ -1,0 +1,68 @@
+"""Fixed messages and exit codes of `hc observe` (F029). Nothing here echoes screen text; user-supplied app
+text is escaped with `safe_text`, and app names in reach lines are the brain's own (known-apps table or a
+pattern-checked bundle id), never the client's.
+
+Exit codes: 0 ok · 2 usage / unknown app / Reads off · 3 Accessibility not granted · 4 app not reachable ·
+5 the client never connected (missing binary, exited early, no hello in 5 s) · 6 no observation (timeout or
+disconnect) · 7 another brain is running (or the run directory is unsafe) · 130 interrupted.
+"""
+
+from hc.core.apps import known_apps
+from hc.core.printable import safe_text
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_NOT_TRUSTED = 3
+EXIT_UNREACHABLE = 4
+EXIT_NO_CLIENT = 5
+EXIT_NO_OBSERVATION = 6
+EXIT_BRAIN_RUNNING = 7
+EXIT_INTERRUPTED = 130
+
+# The client exits with this code, printing nothing, when it is not trusted for Accessibility
+# (HCClient ClientExit.exitAccessibilityNotTrusted).
+CLIENT_NOT_TRUSTED = 3
+
+USAGE = "usage: hc observe --app <name or bundle id>"
+GRANT_ACCESSIBILITY = (
+    "hc: the client isn't allowed to use Accessibility. Open System Settings > Privacy & Security > "
+    "Accessibility, turn on the app you run hc from (your terminal or editor), then run hc again."
+)
+READS_OFF = "hc: this agent's Reads label is off, so it may not observe apps."
+CLIENT_MISSING = (
+    "hc: the client helper (hc-client) wasn't found. Build it with `swift build` in app/, or set "
+    "HC_CLIENT_PATH to its absolute path."
+)
+CLIENT_EXITED = "hc: the client helper stopped before it connected."
+NO_HELLO = "hc: the client helper didn't connect within 5 seconds."
+NO_OBSERVATION = "hc: no observation came back in time."
+DISCONNECTED = "hc: the client helper disconnected before it sent an observation."
+BRAIN_RUNNING = (
+    "hc: another brain is already running (or its run directory isn't safe to use). Stop it and try again."
+)
+INTERRUPTED = "hc: interrupted."
+CLIENT_UNTRUSTED = (
+    "hc: the client helper (hc-client) or its folder is not owned by you or can be changed by other users; "
+    "fix its permissions (chmod go-w) before running hc again."
+)
+
+_REACH = {
+    "not_running": "{app} is not running.",
+    "off_space": "{app} isn't reachable right now (another Space, minimized, or several instances).",
+    "minimized": "{app}'s window is minimized.",
+    "fullscreen": "{app} is in full screen on its own Space.",
+    "off_stage": "{app}'s window isn't showing right now.",
+}
+
+
+def reach_line(code: str, app: str) -> str:
+    """The fixed line for a reach code other than `ok`."""
+    if code not in _REACH:
+        raise ValueError("no line for this reach code")
+    return _REACH[code].format(app=safe_text(app))
+
+
+def unknown_app(text: str) -> str:
+    names = ", ".join(app.name for app in known_apps())
+    return (f'hc: unknown app "{safe_text(text)}". Use a bundle id (like com.apple.TextEdit) or one of: '
+            f"{names}.")  # fmt: skip

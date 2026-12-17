@@ -1,0 +1,7 @@
+<<<UNTRUSTED SCREEN DATA BEGIN 0123456789ab>>>
+app FixtureApp · window "Sign in" · gen 42 · reach ok · ax rich · 3 shown (list rows: visible only)
+e1  secure  (redacted)  [700,460 200x24]
+e2  secure  (redacted)  [700,500 200x24]
+e3  secure  (redacted)  [910,460 24x24]
+<<<UNTRUSTED SCREEN DATA END 0123456789ab>>>
+walk 1.2 ms (client) · observe 0.0 ms · transport 0.0 ms
