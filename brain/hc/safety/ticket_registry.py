@@ -19,9 +19,12 @@ from typing import Final
 
 from hc.core.claims import ClaimRegistry
 from hc.safety.gate import GateDecision
+from hc.safety.tiers import Proceed, Tier
 
 MAX_ENTRIES: Final = 1024
 APPROVED_FIELDS: Final = ("action_id", "decision_id")
+HEADS_UP_FIELDS: Final = ("action_id", "decision_id", "by")
+APPROVAL_MODULE: Final = "hc.session.confirm_types"  # where the ConfirmQueue's result types live
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,16 +68,29 @@ def forget() -> None:
         _entries.clear()
 
 
-def approval_ids(approved: object) -> tuple[str, str] | None:
-    """(action_id, decision_id) if `approved` is exactly a ConfirmQueue Approved, else None."""
-    if type(approved).__name__ != "Approved" or not is_dataclass(approved):
+def approval_of(approved: object) -> tuple[str, str, Tier] | None:
+    """(action_id, decision_id, tier) if `approved` is exactly one of the ConfirmQueue's approvals, else None.
+
+    An `Approved` (the user typed y) gives Tier.MUST: valid for both tiers. A `HeadsUpApproved` (Now or the
+    countdown ran out) gives Tier.HEADS_UP, which tickets accepts only for a heads-up decision (F044).
+    Exact module, type name and field tuple; `by` must be exactly a Proceed; ids must be str (ActionId is).
+    """
+    kind = type(approved)
+    if kind.__module__ != APPROVAL_MODULE or not is_dataclass(approved):
         return None
-    if tuple(f.name for f in fields(approved)) != APPROVED_FIELDS:
+    names = tuple(f.name for f in fields(approved))
+    if kind.__name__ == "Approved" and names == APPROVED_FIELDS:
+        tier = Tier.MUST
+    elif kind.__name__ == "HeadsUpApproved" and names == HEADS_UP_FIELDS:
+        if type(getattr(approved, "by", None)) is not Proceed:
+            return None
+        tier = Tier.HEADS_UP
+    else:
         return None
     action_id, decision_id = getattr(approved, "action_id", None), getattr(approved, "decision_id", None)
     if not isinstance(action_id, str) or not isinstance(decision_id, str):
         return None
-    return action_id, decision_id
+    return action_id, decision_id, tier
 
 
 def still(check: object) -> bool:

@@ -1,12 +1,18 @@
 """Types for must-approve confirmations (F043, spec S-5, plan.md 5.4).
 
-A ConfirmRequest carries the gate decision it asks about; a ConfirmResult is either Approved (bound to that
-exact action_id + decision_id, so F037 issues a ticket for nothing else) or Cancelled with a reason. What
-the planner hears back is a fixed string per outcome, never screen text.
+A ConfirmRequest carries the gate decision it asks about; a ConfirmResult is Approved (the user typed y),
+HeadsUpApproved (F044: a heads-up went ahead, by Now or countdown expiry) or Cancelled with a reason. Both
+approvals are bound to that exact action_id + decision_id, so F037 issues a ticket for nothing else, and
+safety accepts a HeadsUpApproved only for a heads-up decision. What the planner hears back is a fixed string
+per outcome, never screen text.
+
+A request's tier is MUST unless it says HEADS_UP, and HEADS_UP is refused unless every rule id is on the
+heads-up allowlist (hc.safety.tiers): a must decision can never be shown as a heads-up.
 """
 
 import asyncio
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, StrEnum
@@ -14,8 +20,12 @@ from typing import Final, Protocol
 
 from hc.core.ids import ActionId, TurnId
 from hc.core.refs import AgentRef, AppRef, require
+from hc.safety.tiers import Proceed, Tier, heads_up_rules
 
 TIMEOUT_S: Final = 30.0  # spec S-5 / plan Q6. A constant on purpose: no config or model output changes it.
+COUNTDOWN_S: Final = 3.0  # heads-up countdown (plan 5.4, Q6); starts when the card is on screen
+SHOW_LIMIT_S: Final = 2.0  # a heads-up card not on screen by then is cancelled
+JUMP_SLACK_S: Final = 1.0  # a countdown that took longer than COUNTDOWN_S + this (a suspend) cancels
 _DECISION_ID = re.compile(r"dec_[A-Za-z0-9_-]{1,64}")
 _RULE_ID = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 
@@ -38,6 +48,7 @@ class NoAnswer(Enum):
     EOF = "eof"
     TOO_LONG = "too_long"
     UNAVAILABLE = "unavailable"  # stdin is not a terminal
+    EARLY = "early"  # heads-up: a line was entered during the dwell, before the card could be read
 
 
 Answer = bytes | NoAnswer  # bytes: the raw line as read, with its trailing b"\n" if one came
@@ -49,6 +60,16 @@ class Prompter(Protocol):
         typed for it. Must be cancellable."""
         ...
 
+    async def countdown(self, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+        """Heads-up (F044): show the card, call `shown()` once it is all on screen, then return the one line
+        typed for it (NoAnswer.EARLY for a line entered during the dwell). Must be cancellable; the queue
+        runs the countdown."""
+        ...
+
+    def visible(self) -> bool:
+        """Heads-up expiry check: the card's terminal is still open, ours, and in the foreground."""
+        ...
+
     def notice(self, line: str) -> None:
         """Show a fixed status line (timed out, stopped, too large)."""
         ...
@@ -57,10 +78,15 @@ class Prompter(Protocol):
 class AsyncClock(Protocol):
     async def sleep(self, seconds: float) -> None: ...
 
+    def monotonic(self) -> float: ...
+
 
 class LoopClock:
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
+
+    def monotonic(self) -> float:
+        return time.monotonic()
 
 
 _FEEDBACK = {
@@ -70,6 +96,7 @@ _FEEDBACK = {
     CancelReason.OTHER: "confirmation unavailable",
     CancelReason.STOPPED: "stopped",
 }
+_PROCEEDED = {Proceed.NOW: "user said go ahead now", Proceed.EXPIRY: "went ahead after the heads-up"}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -82,6 +109,7 @@ class ConfirmRequest:
     decision_id: str
     rule_ids: tuple[str, ...]
     turn_id: TurnId  # a decline drops this agent's other requests from the same turn
+    tier: Tier = Tier.MUST  # HEADS_UP only for allowlisted rule ids (F044)
 
     def __post_init__(self) -> None:
         require(self.agent, AgentRef, "ConfirmRequest.agent")
@@ -96,6 +124,10 @@ class ConfirmRequest:
         require(self.rule_ids, tuple, "ConfirmRequest.rule_ids")
         if not all(type(r) is str and _RULE_ID.fullmatch(r) for r in self.rule_ids):
             raise ValueError("ConfirmRequest.rule_ids must be rule ids like confirm.send")
+        if type(self.tier) is not Tier:
+            raise TypeError("ConfirmRequest.tier must be a Tier")
+        if self.tier is Tier.HEADS_UP and not heads_up_rules(self.rule_ids):
+            raise ValueError("only heads-up rules may be shown as a heads-up")
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +155,23 @@ class Cancelled:
         return _FEEDBACK[self.reason]
 
 
-ConfirmResult = Approved | Cancelled
+@dataclass(frozen=True, slots=True)
+class HeadsUpApproved:
+    """A heads-up went ahead: the user pressed Now, or the countdown ran out (F044)."""
+
+    action_id: str
+    decision_id: str
+    by: Proceed
+
+    @property
+    def turn_outcome(self) -> TurnOutcome:
+        return TurnOutcome.PROCEED
+
+    def planner_feedback(self) -> str:
+        return _PROCEEDED[self.by]
+
+
+ConfirmResult = Approved | HeadsUpApproved | Cancelled
 
 
 def judge(request: ConfirmRequest, answer: object) -> ConfirmResult:
@@ -137,5 +185,24 @@ def judge(request: ConfirmRequest, answer: object) -> ConfirmResult:
     if line in (b"y", b"Y"):
         return Approved(request.action_id, request.decision_id)
     if line in (b"n", b"N"):
+        return Cancelled(CancelReason.DECLINED)
+    return Cancelled(CancelReason.OTHER_INPUT)
+
+
+def judge_heads_up(request: ConfirmRequest, answer: object) -> ConfirmResult:
+    """Heads-up answers (F044): only a line that is exactly `y` or `Y` goes ahead now; anything else cancels.
+
+    Enter alone and `n`/`N` are the Cancel answer (declined); any other line, a line entered during the
+    dwell, end of input or an over-long line is other input; no terminal is `other`.
+    """
+    if type(answer) is NoAnswer:
+        reason = CancelReason.OTHER if answer is NoAnswer.UNAVAILABLE else CancelReason.OTHER_INPUT
+        return Cancelled(reason)
+    if type(answer) is not bytes:
+        return Cancelled(CancelReason.OTHER)
+    line = answer[:-1] if answer.endswith(b"\n") else answer
+    if line in (b"y", b"Y"):
+        return HeadsUpApproved(request.action_id, request.decision_id, Proceed.NOW)
+    if line in (b"", b"n", b"N"):
         return Cancelled(CancelReason.DECLINED)
     return Cancelled(CancelReason.OTHER_INPUT)

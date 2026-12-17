@@ -35,6 +35,7 @@ from hc.core.claims import ClaimRegistry
 from hc.safety import ledger, ticket_registry
 from hc.safety.gate import GateDecision, Mode, Outcome, allowed_live
 from hc.safety.ticket_body import action_digest
+from hc.safety.tiers import Tier, tier_for
 
 MAC_VERSION: Final = 1
 KEY_BYTES: Final = 32
@@ -139,7 +140,10 @@ def _matches(entry: ledger.Record | None, d: GateDecision) -> bool:
 
 
 def _approval_ids(decision: object, approved: object) -> GateDecision:
-    """The decision, if it is a gate-made Live confirm and `approved` is exactly an Approved for it."""
+    """The decision, if it is a gate-made Live confirm and `approved` is exactly an approval for it.
+
+    A heads-up approval (Now or countdown expiry, F044) counts only for a heads-up decision (tier_for).
+    """
     if (
         type(decision) is not GateDecision
         or decision.mode is not Mode.LIVE
@@ -149,10 +153,12 @@ def _approval_ids(decision: object, approved: object) -> GateDecision:
     entry = ledger.peek(decision.decision_id)
     if not _matches(entry, decision) or entry is None or entry.epoch != ledger.epoch():
         _fail("not a decision the gate made in this session")
-    ids = ticket_registry.approval_ids(approved)
-    if ids is None:
+    found = ticket_registry.approval_of(approved)
+    if found is None:
         _fail("not an approval")
-    action_id, decision_id = ids
+    action_id, decision_id, tier = found
+    if tier is Tier.HEADS_UP and tier_for(decision) is not Tier.HEADS_UP:
+        _fail("a heads-up approval for a decision that must wait for Yes")  # F044, Q6
     if action_id != decision.action_id or decision_id != decision.decision_id:
         _fail("the approval is for another decision")
     return decision

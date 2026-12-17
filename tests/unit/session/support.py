@@ -1,10 +1,12 @@
-"""Fakes for the F043 confirmation tests: a scripted Prompter, a fake async clock and a request builder."""
+"""Fakes for the F043/F044 confirmation tests: a scripted Prompter, a fake async clock, request builders."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AgentRef, AppRef
+from hc.safety.risk import REVERSIBLE
+from hc.safety.tiers import Tier
 from hc.session.confirm import Answer, ConfirmRequest
 
 HANG = object()  # a scripted answer that never comes (until the ask is cancelled)
@@ -19,6 +21,8 @@ def request(
     text: str = "hello",
     label: str = "Message body",
     app: str = "TextEdit",
+    rule_ids: tuple[str, ...] = ("confirm.send",),
+    tier: Tier = Tier.MUST,
 ) -> ConfirmRequest:
     return ConfirmRequest(
         agent=AgentRef(id=AgentId(agent_id), name=agent),
@@ -27,20 +31,54 @@ def request(
         text=text,
         action_id=ActionId(f"act_{n}"),
         decision_id=f"dec_{n}",
-        rule_ids=("confirm.send",),
+        rule_ids=rule_ids,
         turn_id=TurnId(turn),
+        tier=tier,
     )
 
 
-class ScriptedPrompter:
-    """Answers from a script: bytes (a raw line), a NoAnswer, a Future the test resolves, or HANG."""
+def heads_up(n: int = 1, **kw: str) -> ConfirmRequest:
+    """A heads-up request (F044): the reversible-change rule, the only one allowed to use the tier."""
+    return request(n, rule_ids=(REVERSIBLE,), tier=Tier.HEADS_UP, **kw)  # type: ignore[arg-type]
 
-    def __init__(self, answers: list[object]) -> None:
+
+class ScriptedPrompter:
+    """Answers from a script: bytes (a raw line), a NoAnswer, a Future the test resolves, or HANG.
+
+    Heads-up (`countdown`): the same answers, after calling `shown()` at once; or a Script, an async
+    function given `shown` that runs the whole prompt (to call it late, twice, never, or answer first).
+    """
+
+    def __init__(self, answers: list[object], *, visible: Callable[[], bool] = lambda: True) -> None:
         self.answers = list(answers)
         self.shown: list[str] = []
         self.notices: list[str] = []
         self.cancelled = 0
         self.active = 0
+        self.shown_callbacks: list[Callable[[], None]] = []
+        self._visible = visible
+
+    async def countdown(self, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+        self.shown.append(show(80))
+        self.shown_callbacks.append(shown)
+        self.active += 1
+        try:
+            answer = self.answers.pop(0)
+            if isinstance(answer, Script):
+                answer = await answer.run(shown)
+            else:
+                shown()
+                answer = await _scripted(answer)
+            assert isinstance(answer, Answer)
+            return answer
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        finally:
+            self.active -= 1
+
+    def visible(self) -> bool:
+        return self._visible()
 
     async def ask(self, show: Callable[[int], str]) -> Answer:
         self.shown.append(show(80))
@@ -82,6 +120,9 @@ class FakeAsyncClock:
         finally:
             self._sleepers.remove(entry)
 
+    def monotonic(self) -> float:
+        return self.now
+
     def advance(self, seconds: float) -> None:
         self.now += seconds
         for deadline, future in list(self._sleepers):
@@ -99,3 +140,18 @@ async def wait_until(check: Callable[[], bool], timeout_s: float = 2.0) -> None:
     async with asyncio.timeout(timeout_s):
         while not check():
             await asyncio.sleep(0.001)
+
+
+async def _scripted(answer: object) -> object:
+    if answer is HANG:
+        await asyncio.get_running_loop().create_future()
+    if isinstance(answer, asyncio.Future):
+        return await answer
+    return answer
+
+
+class Script:
+    """A heads-up prompt run by the test: `run(shown)` decides when (or whether) `shown()` is called."""
+
+    def __init__(self, run: Callable[[Callable[[], None]], Awaitable[object]]) -> None:
+        self.run = run

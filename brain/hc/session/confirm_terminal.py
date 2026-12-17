@@ -17,10 +17,21 @@
 - A terminal in raw (non-canonical) mode can't approve: Return sends CR with no NL, so the line stays
   pending until the timeout cancels it (fails closed).
 The timeout is not here: ConfirmQueue enforces it around every Prompter.
+
+Heads-up (F044, `countdown`): same terminal checks and first flush, then the card, then `shown()`, then the
+dwell. The terminal stays in canonical mode (no mode switching), so an answer counts only once Enter is
+pressed. At the end of the dwell, a complete line already waiting (FIONREAD > 0) means a line was entered
+before the card could be read: NoAnswer.EARLY, which cancels. Then pending input is flushed, which drops a
+partial line typed during the dwell; if it is finished with Enter later, the Enter arrives as an empty line,
+which cancels. Documented residual: input typed during the dwell and never ended with Enter is lost, the
+same "no Enter, no answer" limit as the whole countdown (the card says Enter is needed). `visible()` re-checks
+the open terminal (still a tty, same device as stdin, foreground) for the queue at expiry.
 """
 
 import asyncio
+import fcntl
 import os
+import struct
 import termios
 from collections.abc import Callable
 from typing import Final
@@ -65,6 +76,7 @@ class TerminalPrompter:
         self._opener = opener
         self._stdin_fd = stdin_fd
         self._foreground = foreground
+        self._active: int | None = None  # the fd of the heads-up card on screen
 
     async def ask(self, show: Callable[[int], str]) -> Answer:
         fd = self._open()
@@ -74,6 +86,22 @@ class TerminalPrompter:
             return await self._ask(fd, show)
         finally:
             os.close(fd)
+
+    async def countdown(self, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+        fd = self._open()
+        if fd is None:
+            return NoAnswer.UNAVAILABLE
+        self._active = fd
+        try:
+            return await self._countdown(fd, show, shown)
+        finally:
+            self._active = None
+            os.close(fd)
+
+    def visible(self) -> bool:
+        """The heads-up card's terminal is still open, a tty, stdin's device and in the foreground."""
+        fd = self._active
+        return fd is not None and self._usable(fd)
 
     def notice(self, line: str) -> None:
         """Best effort: written only if the terminal is usable now and takes it without waiting."""
@@ -94,19 +122,38 @@ class TerminalPrompter:
             fd = self._opener()
         except OSError:
             return None
-        try:
-            usable = (
-                os.isatty(fd)
-                and os.isatty(self._stdin_fd)
-                and os.fstat(self._stdin_fd).st_rdev == os.fstat(fd).st_rdev
-                and self._foreground(fd)
-            )
-        except OSError:
-            usable = False
-        if not usable:
+        if not self._usable(fd):
             os.close(fd)
             return None
         return fd
+
+    def _usable(self, fd: int) -> bool:
+        try:
+            return (
+                os.isatty(fd)
+                and os.isatty(self._stdin_fd)
+                and os.fstat(self._stdin_fd).st_rdev == os.fstat(fd).st_rdev
+                and self._foreground(fd) is True
+            )
+        except OSError:
+            return False
+
+    async def _countdown(self, fd: int, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+        try:
+            termios.tcflush(fd, termios.TCIFLUSH)
+        except termios.error:
+            return NoAnswer.UNAVAILABLE
+        await self._write(fd, show(_columns(fd)).encode("utf-8"))
+        shown()
+        await self._clock.sleep(DWELL_S)
+        try:
+            early = _pending(fd) > 0  # a complete line entered during the dwell
+            termios.tcflush(fd, termios.TCIFLUSH)  # drops a partial line typed during the dwell
+        except OSError, termios.error:
+            return NoAnswer.UNAVAILABLE
+        if early:
+            return NoAnswer.EARLY
+        return await self._read_line(fd)
 
     async def _ask(self, fd: int, show: Callable[[int], str]) -> Answer:
         try:
@@ -119,6 +166,10 @@ class TerminalPrompter:
             termios.tcflush(fd, termios.TCIFLUSH)
         except termios.error:
             return NoAnswer.UNAVAILABLE
+        return await self._read_line(fd)
+
+    @staticmethod
+    async def _read_line(fd: int) -> Answer:
         loop = asyncio.get_running_loop()
         answer: asyncio.Future[Answer] = loop.create_future()
         buffer = bytearray()
@@ -165,6 +216,11 @@ class TerminalPrompter:
                 await room
             finally:
                 loop.remove_writer(fd)
+
+
+def _pending(fd: int) -> int:
+    """Bytes the terminal would hand a read now. In canonical mode that is complete lines only."""
+    return int(struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0])
 
 
 def _wake(room: asyncio.Future[None]) -> None:

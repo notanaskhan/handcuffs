@@ -16,6 +16,7 @@ GOLDEN_30 = "\n".join(
         "app:    TextEdit (com.apple.Te",
         "│ xtEdit)",
         "target: Message body",
+        "why:    confirm.send",
         "text:",
         "│ short",
         "│ " + "A" * 27,
@@ -31,7 +32,7 @@ GOLDEN_30 = "\n".join(
         PROMPT,
     ]
 )
-FIXED_STARTS = (HEADER, "agent:  ", "app:    ", "target: ", "text:", "│ ", "── ", PROMPT)
+FIXED_STARTS = (HEADER, "agent:  ", "app:    ", "target: ", "why:    ", "text:", "│ ", "── ", PROMPT)
 
 
 def estimated_columns(line: str) -> int:
@@ -69,7 +70,7 @@ def test_wrapped_text_cannot_draw_a_fake_footer_or_prompt() -> None:
     assert all(len(line) <= 40 for line in lines[1:-1])
     trusted = {HEADER, "text:", PROMPT}
     starts = [line for line in lines if not line.startswith("│ ") and line not in trusted]
-    assert [line.split(" ")[0] for line in starts] == ["agent:", "app:", "target:", "──"]
+    assert [line.split(" ")[0] for line in starts] == ["agent:", "app:", "target:", "why:", "──"]
     assert sum(line.startswith("Approve?") for line in lines) == 1
 
 

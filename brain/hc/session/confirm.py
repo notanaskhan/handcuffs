@@ -1,8 +1,11 @@
-"""Must-approve confirmation queue (F043, spec S-5, plan.md 5.4).
+"""Confirmation queue (F043 must-approve, F044 heads-up; spec S-5, plan.md 5.4, Q6).
 
-One prompt at a time, FIFO across agents. Each prompt waits up to TIMEOUT_S for exactly `y`/`Y`; anything
-else, end of input, a missing terminal, a prompter error or the timeout cancels (fail closed). The timeout
-is enforced here, around any Prompter, with an injected async clock.
+One prompt at a time, FIFO across agents and tiers. A must prompt waits up to TIMEOUT_S for exactly `y`/`Y`;
+anything else, end of input, a missing terminal, a prompter error or the timeout cancels (fail closed). The
+timeout is enforced here, around any Prompter, with an injected async clock.
+A heads-up prompt (only for a request whose rule ids are all on the heads-up allowlist) counts down
+COUNTDOWN_S once its card is on screen: `y`/`Y` goes ahead now, anything else cancels, and silence goes
+ahead (confirm_heads_up.py). A must request never gets a countdown.
 
 A non-approved answer drops that agent's other queued requests from the same turn and refuses later ones
 from that turn (the session also discards the rest of the turn on TurnOutcome.DECLINED, F067/F068).
@@ -12,6 +15,9 @@ method; nothing on the submit or answer paths ever calls it.
 
 `confirm()` is the gate-ticket path (F037): it asks about one gate decision and, on Yes, hands the queue's
 own Approved to `safety.tickets.confirmed`, the only place a ConfirmedDecision can come from (guardrail).
+A heads-up request needs a heads-up decision (tier_for), and the result must match the request's tier: a
+HeadsUpApproved only for a heads-up request, an Approved only for a must one. Safety checks the tier again.
+The session hold (no input dispatched while a prompt is pending) applies to both tiers (F068 wires it).
 """
 
 import asyncio
@@ -21,8 +27,12 @@ from dataclasses import dataclass, field
 from hc.core.claims import ClaimRegistry
 from hc.safety.gate import GateDecision
 from hc.safety.tickets import ConfirmedDecision, TicketError, approve, confirmed
-from hc.session.confirm_render import NOTICES, TOO_LARGE, render, too_large
+from hc.safety.tiers import Tier, tier_for
+from hc.session.confirm_heads_up import heads_up
+from hc.session.confirm_render import HEADS_UP_NOTICES, NOTICES, TOO_LARGE, render, too_large
 from hc.session.confirm_types import (
+    COUNTDOWN_S,
+    SHOW_LIMIT_S,
     TIMEOUT_S,
     Answer,
     Approved,
@@ -31,6 +41,7 @@ from hc.session.confirm_types import (
     CancelReason,
     ConfirmRequest,
     ConfirmResult,
+    HeadsUpApproved,
     LoopClock,
     NoAnswer,
     Prompter,
@@ -39,6 +50,8 @@ from hc.session.confirm_types import (
 )
 
 __all__ = [
+    "COUNTDOWN_S",
+    "SHOW_LIMIT_S",
     "TIMEOUT_S",
     "Answer",
     "Approved",
@@ -48,6 +61,7 @@ __all__ = [
     "ConfirmQueue",
     "ConfirmRequest",
     "ConfirmResult",
+    "HeadsUpApproved",
     "LoopClock",
     "NoAnswer",
     "Prompter",
@@ -60,6 +74,7 @@ class _Entry:
     request: ConfirmRequest
     future: asyncio.Future[ConfirmResult]
     ask: asyncio.Task[Answer] | None = field(default=None)
+    timer: asyncio.Task[None] | None = field(default=None)  # a heads-up countdown
 
 
 class ConfirmQueue:
@@ -117,10 +132,15 @@ class ConfirmQueue:
             raise ValueError("the request is not from this decision's agent")
         if request.app != decision.app or request.rule_ids != decision.rule_ids:
             raise ValueError("the request does not show this decision's app and rules")
+        if request.tier is Tier.HEADS_UP and tier_for(decision) is not Tier.HEADS_UP:
+            raise ValueError("only a heads-up decision may be shown as a heads-up")
         epoch = self._stop_epoch
         result = await self.submit(request)
-        if not isinstance(result, Approved):
+        if type(result) is Cancelled:
             return result
+        wanted = HeadsUpApproved if request.tier is Tier.HEADS_UP else Approved
+        if type(result) is not wanted:
+            return Cancelled(CancelReason.OTHER)
         if self._stopped or self._stop_epoch != epoch:
             return Cancelled(CancelReason.STOPPED)
 
@@ -142,8 +162,7 @@ class ConfirmQueue:
         active = self._active
         if active is not None:
             _resolve(active, Cancelled(reason))
-            if active.ask is not None:
-                active.ask.cancel()
+            _cancel_tasks(active)
 
     def reset(self) -> None:
         """Stop/session owner only (a new Live session after a stop). Never called on submit/answer paths."""
@@ -153,8 +172,8 @@ class ConfirmQueue:
     def _withdraw(self, entry: _Entry) -> None:
         if entry in self._pending:
             self._pending.remove(entry)
-        elif self._active is entry and entry.ask is not None:
-            entry.ask.cancel()
+        elif self._active is entry:
+            _cancel_tasks(entry)
 
     async def _run(self) -> None:
         try:
@@ -184,6 +203,10 @@ class ConfirmQueue:
         if too_large(request):
             self._prompter.notice(TOO_LARGE)
             return Cancelled(CancelReason.OTHER)
+        if request.tier is Tier.HEADS_UP:
+            result = await heads_up(self._prompter, self._clock, request, entry)
+            self._prompter.notice(_heads_up_notice(result))
+            return result
 
         def show(width: int) -> str:
             shown = render(request, width)
@@ -233,6 +256,20 @@ class ConfirmQueue:
 
 def _turn_key(request: ConfirmRequest) -> tuple[str, str]:
     return (request.agent.id, request.turn_id)
+
+
+def _heads_up_notice(result: ConfirmResult) -> str:
+    if type(result) is HeadsUpApproved:
+        return HEADS_UP_NOTICES[result.by]
+    if type(result) is Cancelled:
+        return HEADS_UP_NOTICES[result.reason]
+    return HEADS_UP_NOTICES[CancelReason.OTHER]
+
+
+def _cancel_tasks(entry: _Entry) -> None:
+    for task in (entry.ask, entry.timer):
+        if task is not None:
+            task.cancel()
 
 
 def _resolve(entry: _Entry, result: ConfirmResult) -> None:
