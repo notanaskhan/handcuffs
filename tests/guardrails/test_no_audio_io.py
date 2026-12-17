@@ -44,6 +44,15 @@ PLANTED = [
     "import os\ndef f(b):\n    os.pwrite(3, b, 0)\n", "import os\ndef f(b):\n    os.writev(3, [b])\n",
     "import os\ndef f():\n    os.sendfile(3, 4, 0, 1)\n", "def f():\n    return __import__('pickle')\n",
     "import os as _o\ndef f():\n    return getattr(_o, 'pwrite')\n",
+    # Security re-check LOWs: dynamic module access and attribute lookups by string.
+    "import importlib\ndef f(b):\n    importlib.import_module('os').write(1, b)\n",
+    "import os\ndef f(b):\n    os.__dict__['write'](1, b)\n",
+    "import sys\ndef f(b):\n    sys.modules['os'].write(1, b)\n",
+    "import builtins\ndef f():\n    return builtins.open\n",
+    "import operator\nimport os\ndef f(b):\n    operator.methodcaller('write', 1, b)(os)\n",
+    "import operator\nimport os\ndef f():\n    return operator.attrgetter('write')(os)\n",
+    "from operator import attrgetter\n",
+    "import os\ndef f():\n    return os.__getattribute__('write')\n",
 ]  # fmt: skip
 
 

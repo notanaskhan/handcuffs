@@ -62,6 +62,34 @@ def test_removed_allowed_call_is_stale(tree: Path) -> None:
         ("brain/hc/audio/stt.py", "def f(p):\n    return getattr(p, '_call')\n"),
         ("bench/x.py", "def f(p):\n    return getattr(p, '_send', None)\n"),
         ("brain/hc/providers/x.py", "def f(p):\n    c = p._call\n    return c\n"),
+        # Security re-check LOWs: names as strings, and a `self` that isn't a method's own first parameter.
+        (
+            "brain/hc/session/x.py",
+            "import operator\nasync def f(p, req):\n    return await operator.attrgetter('_call')(p)(req)\n",
+        ),
+        (
+            "brain/hc/session/x.py",
+            "import operator\nasync def f(p, req):\n"
+            "    return await operator.methodcaller('transcribe', req)(p)\n",
+        ),
+        (
+            "brain/hc/session/x.py",
+            "async def f(p, req):\n    return await p.__getattribute__('_call')(req)\n",
+        ),
+        (
+            "brain/hc/session/x.py",
+            "async def f(router, req):\n    self = router.stt().provider\n    return await self._call(req)\n",
+        ),
+        (
+            "brain/hc/session/x.py",
+            "class C:\n    async def f(self, router, req):\n        self = router.stt().provider\n"
+            "        return await self._call(req)\n",
+        ),
+        (
+            "brain/hc/session/x.py",
+            "class C:\n    async def f(this, self, req):\n        return await self._send(req)\n",
+        ),
+        ("brain/hc/session/x.py", "def f(p):\n    return getattr(p, 'transcribe')\n"),
     ],
 )
 def test_planted_private_method_loads_are_found(tree: Path, rel: str, source: str) -> None:
@@ -73,3 +101,9 @@ def test_planted_private_method_loads_are_found(tree: Path, rel: str, source: st
 
 def test_private_methods_clean_tree() -> None:
     assert private_violations(ROOT) == []
+
+
+def test_a_methods_own_self_is_still_allowed(tree: Path) -> None:
+    path = tree / "brain/hc/session/x.py"
+    path.write_text("class C:\n    async def f(self, req):\n        return await self._send(req)\n")
+    assert not any(v.startswith("brain/hc/session/x.py:") for v in private_violations(tree))
