@@ -18,10 +18,10 @@ extension HCInputTests {
     }
 
     @Test func postingAPIsTheRealSinkAndPostLiveOnlyWhereAllowed() throws {
-        #expect(
-            ScanRules.sourceHits(try Self.sourceFiles).isEmpty,
-            "\(ScanRules.sourceHits(try Self.sourceFiles))")
-        #expect(ScanRules.testHits(try Self.testFiles).isEmpty, "\(ScanRules.testHits(try Self.testFiles))")
+        let sourceHits = ScanRules.sourceHits(try Self.sourceFiles)
+        let testHits = ScanRules.testHits(try Self.testFiles)
+        #expect(sourceHits.isEmpty, "\(sourceHits)")
+        #expect(testHits.isEmpty, "\(testHits)")
     }
 
     // MARK: - Planted bypasses (each must be caught)

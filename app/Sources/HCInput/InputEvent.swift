@@ -33,7 +33,8 @@ public enum MouseButton: Hashable, Sendable {
 
 /// One thing that can be held down.
 public enum HeldInput: Hashable, Sendable {
-    /// A non-modifier virtual keycode. The modifier and lock keycodes 54–63 must use `.modifier`.
+    /// A non-modifier virtual keycode in 0...127. The modifier and lock keycodes 54–63 must use
+    /// `.modifier`.
     case key(UInt16)
     case modifier(Modifier)
     case button(MouseButton)
@@ -45,7 +46,7 @@ public enum HeldInput: Hashable, Sendable {
     /// False for inputs the ledger never records or posts.
     public var isValid: Bool {
         switch self {
-        case .key(let code): !Self.modifierKeycodes.contains(code)
+        case .key(let code): code <= 127 && !Self.modifierKeycodes.contains(code)
         case .modifier: true
         case .button(let button): button.isValid
         }
@@ -69,7 +70,7 @@ public struct InputEvent: Equatable, Sendable {
     public var down: Bool
     /// The modifiers held for `pid` after this event.
     public var flags: Set<Modifier>
-    /// Buttons only: the point recorded with the down (nil means "where the pointer is").
+    /// Buttons only: the point recorded with the down (a button event without one is not posted: the real sink throws `couldNotCreate`).
     public var location: InputPoint?
     public var pid: Int32
 
@@ -102,10 +103,14 @@ public enum PostResult: Equatable, Sendable {
     case posted
     /// The sink threw. The entry is kept, so a later release retries it.
     case failed
-    /// A down after a stop: nothing recorded or posted.
+    /// A down after a stop, or an up after a stop for anything the ledger doesn't hold: nothing posted.
     case sealed
-    /// An input that is never recorded or posted (see `HeldInput.isValid`).
+    /// An input that is never recorded or posted (see `HeldInput.isValid`), or a new down while the
+    /// ledger is full (`HeldLedger.capacity`).
     case invalid
+    /// A key or button down refused because a modifier on that pid is stuck (its last post failed,
+    /// so the app may still see it held): nothing recorded or posted.
+    case stuck
 }
 
 /// What `releaseAll()` did. `elapsed` is measured on the ledger's injected clock.

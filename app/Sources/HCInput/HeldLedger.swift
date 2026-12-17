@@ -5,14 +5,26 @@ import Foundation
 /// - Every down goes through `down`, which records **before** it posts, with the lock held across
 ///   both, so a stop can never run between them. A failed post keeps the entry: a spare key-up is
 ///   harmless, a missing one leaves a key stuck.
-/// - `releaseAll()` seals the ledger (every later `down` is `.sealed`; nothing unseals it, a new
-///   session builds a new ledger), then posts one up per entry in reverse down order, each to the
-///   pid it was pressed on. Failed ups are retried once; ups that fail twice stay held and a later
-///   `releaseAll()` retries them. A second call after a full release posts nothing.
-/// - `isStopped` (HCClient passes the HCStop latch) seals downs from the moment the stop latch is
-///   set, before the release runs.
-/// - Thread-safe (one lock). The lock is held only around record + post; callbacks never run under it.
+/// - `releaseAll()` seals the ledger (nothing unseals it; a new session builds a new ledger), then
+///   posts one up per entry in reverse down order, each to the pid it was pressed on. Failed ups are
+///   retried once; ups that fail twice stay held and a later `releaseAll()` retries them. A second
+///   call after a full release posts nothing.
+/// - Once sealed, or once `isStopped()` is true (HCClient passes the HCStop latch, so this holds from
+///   the moment the latch is set, before the release runs): every `down` is `.sealed`, and `up` only
+///   releases an entry the ledger holds, at its recorded point; anything else is `.sealed`.
+/// - Stuck modifiers: an entry whose last post (down or up) failed is stuck. While a modifier on a pid
+///   is stuck, key and button downs to that pid are refused with `.stuck` (the app may still see the
+///   modifier held, so `q` could land as Cmd+Q). Modifier downs are not blocked. A successful post
+///   for the entry clears it.
+/// - Limits: at most `capacity` entries; a new down when full is `.invalid`. Keys are 0...127 minus
+///   the modifier codes (`HeldInput.isValid`).
+/// - Thread-safe with one `NSLock`, held across the whole of `down`, `up` and `releaseAll`, including
+///   the sink posts and the `isStopped` and `clock` calls. NSLock is not recursive: a sink,
+///   `isStopped` or `clock` must never call back into this ledger, or it deadlocks.
 public final class HeldLedger: @unchecked Sendable {
+    /// The most entries the ledger holds.
+    public static let capacity = 64
+
     private struct Slot: Hashable {
         var input: HeldInput
         var pid: Int32
@@ -23,6 +35,7 @@ public final class HeldLedger: @unchecked Sendable {
     private let isStopped: @Sendable () -> Bool
     private let lock = NSLock()
     private var entries: [HeldEntry] = []
+    private var stuck: Set<Slot> = []
     private var sealed = false
 
     public init(
@@ -46,28 +59,35 @@ public final class HeldLedger: @unchecked Sendable {
         guard input.isValid else { return .invalid }
         return lock.withLock {
             guard !sealed, !isStopped() else { return .sealed }
+            let slot = Slot(input: input, pid: pid)
+            let existing = index(of: slot)
+            if existing == nil, entries.count >= Self.capacity { return .invalid }
+            if !Self.isModifier(input), hasStuckModifier(pid) { return .stuck }
             let point = Self.isButton(input) ? location : nil
-            if let index = index(of: Slot(input: input, pid: pid)) {
-                if point != nil { entries[index].location = point }
+            if let existing {
+                if point != nil { entries[existing].location = point }
             } else {
                 entries.append(HeldEntry(input: input, pid: pid, agent: agent, location: point))
             }
             let event = InputEvent(
                 input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid)
-            return attempt(event) ? .posted : .failed
+            let posted = attempt(event)
+            mark(slot, stuck: !posted)
+            return posted ? .posted : .failed
         }
     }
 
-    /// Posts an up and, if it posted, removes the entry. Allowed after the seal (it is a release).
-    /// An up for an input that is not held is still posted.
+    /// Posts an up and, if it posted, removes the entry. Before the seal, an up for an input that is
+    /// not held is still posted. After the seal (or the stop latch), only held entries are released.
     @discardableResult
     public func up(_ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil)
         -> PostResult
     {
         guard input.isValid else { return .invalid }
         return lock.withLock {
-            let index = index(of: Slot(input: input, pid: pid))
-            let point = Self.isButton(input) ? (index.flatMap { entries[$0].location } ?? location) : nil
+            let held = index(of: Slot(input: input, pid: pid))
+            if sealed || isStopped(), held == nil { return .sealed }
+            let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
             return releaseLocked(input: input, pid: pid, location: point) ? .posted : .failed
         }
     }
@@ -97,13 +117,19 @@ public final class HeldLedger: @unchecked Sendable {
         releaseLocked(input: entry.input, pid: entry.pid, location: entry.location)
     }
 
-    /// Posts the up with the modifiers still held for `pid` once this one is up; removes on success.
+    /// Posts the up with the modifiers still held for `pid` once this one is up; removes on success,
+    /// marks the entry stuck on failure.
     private func releaseLocked(input: HeldInput, pid: Int32, location: InputPoint?) -> Bool {
         var flags = modifiers(for: pid)
         if case .modifier(let modifier) = input { flags.remove(modifier) }
         let event = InputEvent(input: input, down: false, flags: flags, location: location, pid: pid)
-        guard attempt(event) else { return false }
-        if let index = index(of: Slot(input: input, pid: pid)) { entries.remove(at: index) }
+        let slot = Slot(input: input, pid: pid)
+        guard attempt(event) else {
+            if index(of: slot) != nil { mark(slot, stuck: true) }
+            return false
+        }
+        if let index = index(of: slot) { entries.remove(at: index) }
+        mark(slot, stuck: false)
         return true
     }
 
@@ -114,6 +140,14 @@ public final class HeldLedger: @unchecked Sendable {
         } catch {
             return false
         }
+    }
+
+    private func mark(_ slot: Slot, stuck isStuck: Bool) {
+        if isStuck { stuck.insert(slot) } else { stuck.remove(slot) }
+    }
+
+    private func hasStuckModifier(_ pid: Int32) -> Bool {
+        stuck.contains { $0.pid == pid && Self.isModifier($0.input) }
     }
 
     private func index(of slot: Slot) -> Int? {
@@ -130,6 +164,11 @@ public final class HeldLedger: @unchecked Sendable {
 
     private static func isButton(_ input: HeldInput) -> Bool {
         if case .button = input { return true }
+        return false
+    }
+
+    private static func isModifier(_ input: HeldInput) -> Bool {
+        if case .modifier = input { return true }
         return false
     }
 }

@@ -30,7 +30,10 @@ public struct RealEventSink: EventSink {
         cgEvent.postToPid(pid_t(event.pid))
     }
 
+    /// Nil (so `post` throws `couldNotCreate`) when there is no recorded point: a button event is
+    /// never guessed at the pointer or at (0, 0).
     private static func mouse(_ button: MouseButton, down: Bool, at location: InputPoint?) -> CGEvent? {
+        guard let location else { return nil }
         let type: CGEventType
         let cgButton: CGMouseButton
         switch button {
@@ -42,7 +45,7 @@ public struct RealEventSink: EventSink {
             guard let raw = CGMouseButton(rawValue: UInt32(number)) else { return nil }
             (type, cgButton) = (down ? .otherMouseDown : .otherMouseUp, raw)
         }
-        let point = location.map { CGPoint(x: $0.x, y: $0.y) } ?? CGEvent(source: nil)?.location ?? .zero
+        let point = CGPoint(x: location.x, y: location.y)
         return CGEvent(
             mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: cgButton)
     }
