@@ -1,6 +1,6 @@
 """F136: one set of message directions everywhere (docs/sprints/F136.md, Rev 2 item 1).
 
-Wire directions cover all 21 types and are what plan.md section 3 states; the post-handshake filters are the
+Wire directions cover all 23 types (21 until F053's v1.5) and are what plan.md section 3 states; the post-handshake filters are the
 wire sets minus the hello trio. Brain, Swift and the plan table must agree; protocol/CHANGELOG.md records the
 lockstep v1.1 bump.
 """
@@ -53,7 +53,9 @@ def swift_wire_sets() -> dict[str, frozenset[str]]:
 def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
-    assert len(ALL) == 21
+    assert len(ALL) == 23
+    assert "bring_back" in directions.BRAIN_TO_CLIENT and "bring_back" not in directions.CLIENT_TO_BRAIN
+    assert "bring_back_done" in directions.CLIENT_TO_BRAIN and "bring_back_done" not in directions.BRAIN_TO_CLIENT
     assert "arm_result" in directions.CLIENT_TO_BRAIN
     assert {"arm", "disarm"} <= directions.BRAIN_TO_CLIENT
     assert not {"arm", "disarm"} & directions.CLIENT_TO_BRAIN
@@ -64,7 +66,7 @@ def test_post_handshake_filters_are_the_wire_sets_minus_the_hello_trio() -> None
     assert directions.HANDSHAKE == TRIO
     assert directions.CLIENT_SESSION == directions.CLIENT_TO_BRAIN - TRIO
     assert directions.BRAIN_SESSION == directions.BRAIN_TO_CLIENT - TRIO
-    assert len(directions.CLIENT_SESSION | directions.BRAIN_SESSION) == 18
+    assert len(directions.CLIENT_SESSION | directions.BRAIN_SESSION) == 20
     assert not hasattr(hello, "CLIENT_TO_BRAIN")  # one home for the sets
 
 
@@ -75,6 +77,7 @@ def test_brain_sets_match_the_plan_table() -> None:
     assert {t for t, d in plan.items() if "B→C" in d} == directions.BRAIN_TO_CLIENT
     assert plan["arm"] == plan["disarm"] == {"B→C"}
     assert plan["arm_result"] == {"C→B"}
+    assert plan["bring_back"] == {"B→C"} and plan["bring_back_done"] == {"C→B"}
 
 
 def test_swift_wire_sets_match_the_brain() -> None:
@@ -84,9 +87,9 @@ def test_swift_wire_sets_match_the_brain() -> None:
     assert swift["handshake"] == directions.HANDSHAKE
 
 
-def test_lockstep_minor_is_four_on_both_sides() -> None:
-    assert hello.PROTOCOL_MINOR == 4  # F051: observe.step (v1.4)
-    assert re.search(r"public static let minor = 4\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_five_on_both_sides() -> None:
+    assert hello.PROTOCOL_MINOR == 5  # F053: bring_forward.hold, bring_back, bring_back_done (v1.5)
+    assert re.search(r"public static let minor = 5\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:
@@ -113,4 +116,13 @@ def test_changelog_records_the_v1_3_bump() -> None:
     assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.3' section (F049)"
     body = section[1].split("\n## ", 1)[0]
     for needle in ("arm_id", "expires_ns", "focus_fp", "replayed", "test_harness", "bring_forward_done"):
+        assert needle in body, needle
+
+
+def test_changelog_records_the_v1_5_bump() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    section = text.split("## v1.5", 1)
+    assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.5' section (F053)"
+    body = section[1].split("\n## ", 1)[0]
+    for needle in ("hold", "bring_back", "bring_back_done", "minor 5", "left_alone", "user_moved"):
         assert needle in body, needle

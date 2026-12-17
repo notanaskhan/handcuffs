@@ -9,7 +9,7 @@ import Testing
 @Suite struct ArmDirectionTests {
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
-        #expect(all.count == 21)
+        #expect(all.count == 23)
         #expect(HCMessageType.clientToBrain.union(HCMessageType.brainToClient) == all)
         #expect(HCMessageType.clientToBrain.intersection(HCMessageType.brainToClient) == [.heartbeat])
         #expect(HCMessageType.handshake == [.hello, .helloOk, .helloErr])
@@ -23,7 +23,7 @@ import Testing
         #expect(!Bridge.clientToBrain.contains(.arm) && !Bridge.clientToBrain.contains(.disarm))
         #expect(Bridge.clientToBrain.contains(.armResult) && !Bridge.brainToClient.contains(.armResult))
         #expect(Bridge.brainToClient.isSuperset(of: [.arm, .disarm]))
-        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == 18)
+        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == 20)
     }
 
     @Test func clientOriginatedArmAndDisarmAreRefused() async throws {
