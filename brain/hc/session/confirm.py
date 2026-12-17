@@ -153,16 +153,22 @@ class ConfirmQueue:
         except TicketError:
             return Cancelled(CancelReason.OTHER)
 
-    def cancel_all(self, reason: CancelReason = CancelReason.STOPPED) -> None:
-        """Stop path: cancel the active prompt and every queued request; refuse new ones until re-opened."""
+    def cancel_all(self, reason: CancelReason = CancelReason.STOPPED) -> list[ConfirmRequest]:
+        """Stop path: cancel the active prompt and every queued request; refuse new ones until re-opened.
+        Returns the requests this call cancelled (active first), for the stop log (F034)."""
         self._stopped = True
         self._stop_epoch += 1
-        while self._pending:
-            _resolve(self._pending.popleft(), Cancelled(reason))
+        cancelled: list[ConfirmRequest] = []
         active = self._active
         if active is not None:
-            _resolve(active, Cancelled(reason))
+            if _resolve(active, Cancelled(reason)):
+                cancelled.append(active.request)
             _cancel_tasks(active)
+        while self._pending:
+            entry = self._pending.popleft()
+            if _resolve(entry, Cancelled(reason)):
+                cancelled.append(entry.request)
+        return cancelled
 
     def reset(self) -> None:
         """Stop/session owner only (a new Live session after a stop). Never called on submit/answer paths."""
@@ -272,6 +278,8 @@ def _cancel_tasks(entry: _Entry) -> None:
             task.cancel()
 
 
-def _resolve(entry: _Entry, result: ConfirmResult) -> None:
-    if not entry.future.done():
-        entry.future.set_result(result)
+def _resolve(entry: _Entry, result: ConfirmResult) -> bool:
+    if entry.future.done():
+        return False
+    entry.future.set_result(result)
+    return True

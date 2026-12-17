@@ -8,6 +8,8 @@ target), the planner route (routing.toml, exit 9), then the session with its one
 Only then the link starts the listener and the client; `hc.session.run_once` owns the turn and releases
 its claim on every exit. The session's end closes the run's connection pool (F090) on every exit too.
 The header always says Rehearsal. The task is never echoed.
+Stop (F034): one StopSwitch per run, shared by the link (signals, lost client), the Router (a wire `stop`,
+answered with `stopped`) and the session; the turn runs as a task the switch tracks and can cancel.
 """
 
 import asyncio
@@ -25,8 +27,10 @@ from hc.session import observe_once
 from hc.session import run_text as text
 from hc.session.observe_once import Outcome, Target
 from hc.session.planner_route import PlannerRoute, load_planner
+from hc.session.router import Router
 from hc.session.run_once import RunSettings, TurnIO, check_task, run_turn
 from hc.session.session import RUN_AGENT, Session, build_session
+from hc.session.stop import StopSwitch, run_tracked
 
 HostReader = Callable[[], frozenset[str] | None]
 
@@ -94,13 +98,15 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     route = _route(cfg)
     if isinstance(route, Outcome):
         return emit(cfg, route)
-    inbox = observe_once.Inbox()
+    switch = StopSwitch()
+    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock)
+    inbox = router.inbox
     cfg.private_app = found.bundle_id if args.private else None
-    link = Link(cfg, found.bundle_id, inbox.handle)
+    link = Link(cfg, found.bundle_id, router.handle, switch)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),
-                            pool=route.pool, private=args.private)  # fmt: skip
+                            pool=route.pool, private=args.private, stop=switch)  # fmt: skip
     if isinstance(session, Outcome):
         link.close_unstarted()
         await route.aclose()
@@ -115,9 +121,10 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                            reply_grace_s=cfg.settings.reply_grace_s)  # fmt: skip
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
+        router.bind(send, link.timing)  # replies to `stop` go out through the session's send
         io = TurnIO(send=send, inbox=inbox, lost=lost, clock=cfg.clock, timing=link.timing,
                     out=lambda s: _line(cfg.stdout, s), err=lambda s: _line(cfg.stderr, s))  # fmt: skip
-        return await run_turn(ready, args.task, io, settings)
+        return await run_tracked(switch, ready.agent.id, run_turn(ready, args.task, io, settings))
 
     try:
         return emit(cfg, await link.main(body))

@@ -67,4 +67,9 @@ extension HCMessage {
         HCMessage(
             id: id, agent: sessionAgent, tsNs: tsNs, body: .heartbeat(HeartbeatBody(seq: seq, tap: tap)))
     }
+
+    /// Client → brain stop (F034): session-level, so the agent is `agt_session`.
+    public static func stop(id: String = makeID(), tsNs: Int64, source: StopSource) -> HCMessage {
+        HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .stop(StopBody(source: source)))
+    }
 }

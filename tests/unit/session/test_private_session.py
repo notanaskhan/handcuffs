@@ -22,6 +22,7 @@ from hc.session import observe_text
 from hc.session import run_once as run_once_mod
 from hc.session import run_text as text
 from hc.session.session import RUN_AGENT, Session, build_session
+from hc.session.stop import StopSwitch
 from hc.wire.codec import Observe
 from unit.session.run_support import action, lines, observation, turn
 
@@ -50,7 +51,8 @@ class Pool:
 def private_session(printed: list[str] | None = None, *, private: bool = True, pool: Any = None) -> Session:
     sink: list[str] = [] if printed is None else printed
     built = build_session(target=NOTES, self_bundle_ids=frozenset(), emit=sink.append, tickets=None,
-                          clock=FakeClock(), ui_language="en", pool=pool, private=private)  # fmt: skip
+                          clock=FakeClock(), ui_language="en", pool=pool, private=private,
+                          stop=StopSwitch())  # fmt: skip
     assert isinstance(built, Session)
     built.printed = sink  # type: ignore[attr-defined]
     return built
@@ -108,7 +110,13 @@ def test_private_app_lives_on_the_session_and_its_context() -> None:
 @pytest.mark.parametrize("bad", [1, "yes", None])
 def test_private_must_be_a_bool(bad: object) -> None:
     with pytest.raises(TypeError):
-        Session(target=NOTES, self_bundle_ids=frozenset(), emit=print, private=bad)  # type: ignore[arg-type]
+        Session(
+            target=NOTES,
+            self_bundle_ids=frozenset(),
+            emit=print,
+            private=bad,  # type: ignore[arg-type]
+            stop=StopSwitch(),
+        )
 
 
 # --- the pre-check on submit ----------------------------------------------------------------------------

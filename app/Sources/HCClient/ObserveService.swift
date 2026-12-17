@@ -18,6 +18,8 @@ public enum ObserveResult: Sendable, Equatable {
     case notTrusted
     /// Private mode refused it (F042): nothing read, nothing sent.
     case refused
+    /// The stop latch was set before or during the walk (F034): nothing more read, nothing sent.
+    case stopped
 }
 
 /// The client's `observe` handler (F029). Per request, on its own serial background queue (never the bridge
@@ -35,7 +37,11 @@ public enum ObserveResult: Sendable, Equatable {
 /// Private mode the walk also needs a pid that Reach pinned for exactly the private app; otherwise the
 /// no-elements observation is sent (contract Rev 3).
 ///
-/// Deferred: `onStop` → wire `stop` is F034; re-running Reach before acting (launchDate + bundle id) is F049.
+/// Stop (F034): `isStopped` (the client's one StopLatch) is checked before anything is read and, through
+/// the walk, before every backend call (the budget's points). A stopped observe sends nothing and only calls
+/// `stopped` (a fixed line in the real client).
+///
+/// Deferred: re-running Reach before acting (launchDate + bundle id) is F049.
 public final class ObserveService: @unchecked Sendable {
     public static let queueLabel = "handcuffs.observe"
     /// Set on the observe queue, so tests (and assertions) can tell they run there.
@@ -51,6 +57,8 @@ public final class ObserveService: @unchecked Sendable {
     private let send: @Sendable (HCMessage) -> Void
     private let terminate: @Sendable (Int32) -> Void
     private let refused: @Sendable () -> Void
+    private let isStopped: @Sendable () -> Bool
+    private let stoppedNotice: @Sendable () -> Void
     /// Touched only on `queue`.
     private var gens = GenCounter()
     /// Touched only on `queue`.
@@ -61,11 +69,13 @@ public final class ObserveService: @unchecked Sendable {
     >(
         workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
-        privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {}
+        privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
+        isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {}
     ) {
         self.init(
             workspace: workspace, counter: counter, backend: backend, clock: clock, send: send,
-            terminate: terminate, privateMode: privateMode, refused: refused, reachOverride: nil)
+            terminate: terminate, privateMode: privateMode, refused: refused, isStopped: isStopped,
+            stopped: stopped, reachOverride: nil)
     }
 
     /// `reachOverride` is for tests only (internal): it stands in for `Reach.check`.
@@ -75,6 +85,7 @@ public final class ObserveService: @unchecked Sendable {
         workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
+        isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
         reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
     ) {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
@@ -84,12 +95,16 @@ public final class ObserveService: @unchecked Sendable {
             reachOverride ?? { pid, bundleID throws(ReachError) in
                 try Reach.check(pid: pid, bundleID: bundleID, workspace: workspace, ax: counter)
             }
-        walk = { pid, limits in Walker.walk(pid: pid, backend: backend, limits: limits, clock: clock) }
+        walk = { pid, limits in
+            Walker.walk(pid: pid, backend: backend, limits: limits, clock: clock, isCancelled: isStopped)
+        }
         appName = { pid in workspace.runningApp(pid: pid)?.name }
         self.send = send
         self.terminate = terminate
         self.privacy = privateMode
         self.refused = refused
+        self.isStopped = isStopped
+        self.stoppedNotice = stopped
     }
 
     /// The bridge's `onMessage`: hands `observe` requests to the observe queue; ignores everything else.
@@ -105,7 +120,10 @@ public final class ObserveService: @unchecked Sendable {
         case .observed(let observed): body = observed
         case .notTrusted: return terminate(ClientExit.exitAccessibilityNotTrusted)
         case .refused: return refused()
+        case .stopped: return stoppedNotice()
         }
+        // Security review LOW (d): a latch set after the walk's last read still keeps the observation home.
+        guard !isStopped() else { return stoppedNotice() }
         let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
         send(HCMessage(id: HCMessage.makeID(), agent: agent, tsNs: tsNs, body: .observation(body)))
     }
@@ -113,6 +131,7 @@ public final class ObserveService: @unchecked Sendable {
     /// One observation, `notTrusted` for Accessibility, or `refused` by Private mode. Runs on `queue` only.
     public func observe(_ request: ObserveBody) -> ObserveResult {
         dispatchPrecondition(condition: .onQueue(queue))
+        guard !isStopped() else { return .stopped }
         guard privacy.admits(request) else { return .refused }
         let bundleID = request.app.bundleId
         var checked: ReachResult
@@ -139,6 +158,7 @@ public final class ObserveService: @unchecked Sendable {
         var limits = WalkLimits()
         limits.budget = .milliseconds(min(max(request.budgetMs, 1), Self.maxWalkBudgetMs))
         let walked = walk(pid, limits)
+        if walked.cancelled { return .stopped }
         // Root windows are the rows at depth 0 (empty AX path). A window whose own row was not emitted is
         // not counted, which can only turn `ok` into `off_space` (fail closed).
         let roots = walked.rows.filter { $0.axPath.isEmpty }

@@ -36,6 +36,7 @@ from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketIssuer, Ticke
 from hc.safety.tiers import tier_for
 from hc.session.confirm import COUNTDOWN_S, ConfirmQueue, ConfirmRequest
 from hc.session.session import CLI_RUN_PROFILE, Session
+from hc.session.stop import StopSwitch
 from hc.wire.codec import Act, Envelope, dump, parse
 from unit.safety.ticket_support import reference_verify
 from unit.session.run_support import NOTES, Turn, element, lines, observation, turn
@@ -152,7 +153,8 @@ def missing_drivers(paths: tuple[ActionPath, ...], drivers: dict[str, tuple[Case
 def new_session(keys: TicketKeys | None = None, printed: list[str] | None = None) -> Session:
     sink: list[str] = [] if printed is None else printed
     return Session(target=NOTES, self_bundle_ids=frozenset(), emit=sink.append,
-                   tickets=keys.issuer() if keys else None, clock=FakeClock(), ui_language="en")  # fmt: skip
+                   tickets=keys.issuer() if keys else None, clock=FakeClock(), ui_language="en",
+                   stop=StopSwitch())  # fmt: skip
 
 
 def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed: bool = True) -> Rig:

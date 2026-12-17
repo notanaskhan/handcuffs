@@ -60,13 +60,15 @@ class Outcome:
 
 
 class Inbox:
-    """The server's message handler: keeps observations only, at most INBOX_MAX (the rest are dropped)."""
+    """The server's message handler: keeps observations only, at most INBOX_MAX (the rest are dropped).
+    Once `stopped()` (the run's StopSwitch, F034) says so, every new observation is dropped."""
 
-    def __init__(self) -> None:
+    def __init__(self, stopped: Callable[[], bool]) -> None:
         self._queue: asyncio.Queue[Observation] = asyncio.Queue(INBOX_MAX)
+        self._stopped = stopped
 
     async def handle(self, message: Message) -> None:
-        if isinstance(message, Observation):
+        if isinstance(message, Observation) and not self._stopped():
             with contextlib.suppress(asyncio.QueueFull):
                 self._queue.put_nowait(message)
 
@@ -97,16 +99,18 @@ def open_timing(directory: Path | None, clock: Clock) -> TimingLog | None:
     return None if directory is None else TimingLog(directory, clock)
 
 
-def record_span(timing: SpanRecorder | None, span: str, ms: float, *, app: str, outcome: str) -> None:
+def record_span(timing: SpanRecorder | None, span: str, ms: float, *, app: str, outcome: str,
+                agent: AgentRef = OBSERVE_AGENT) -> None:  # fmt: skip
     if timing is not None:
-        timing.span(agent=OBSERVE_AGENT.id, span=span, ms=ms, app=app, outcome=outcome)
+        timing.span(agent=agent.id, span=span, ms=ms, app=app, outcome=outcome)
 
 
 def _ms(clock: Clock, start_ns: int) -> float:
     return max(0, clock.monotonic_ns() - start_ns) / 1e6
 
 
-async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s: float) -> Observation | None:
+async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s: float,
+                   agent: AgentRef = OBSERVE_AGENT) -> Observation | None:  # fmt: skip
     """The first observation for our agent and bundle; None when the session is lost. TimeoutError past
     the deadline."""
     loop = asyncio.get_running_loop()
@@ -126,7 +130,7 @@ async def _receive(inbox: Inbox, target: Target, lost: asyncio.Event, timeout_s:
                     return None
                 raise TimeoutError
             message = got.result()
-            if message.agent == str(OBSERVE_AGENT.id) and message.body.app.bundle_id == target.bundle_id:
+            if message.agent == str(agent.id) and message.body.app.bundle_id == target.bundle_id:
                 return message
     finally:
         gone.cancel()
@@ -145,14 +149,13 @@ async def fetch_observation(
     timing: SpanRecorder | None,
     budget_ms: int = BUDGET_MS,
     grace_s: float = REPLY_GRACE_S,
+    agent: AgentRef = OBSERVE_AGENT,
 ) -> tuple[Observation, float] | Outcome:
     """Send one observe (built through the sender only) and wait for its observation: (observation, ms),
     or the fixed outcome for Reads off, Private mode (exit 14), a timeout or a lost session. Reach is the
     caller's to check."""
     app = AppRef(bundle_id=target.bundle_id, pid=None, name=target.name)
-    request = sender.build_observe(
-        OBSERVE_AGENT, app, labels, budget_ms=budget_ms, ts_ns=clock.monotonic_ns()
-    )
+    request = sender.build_observe(agent, app, labels, budget_ms=budget_ms, ts_ns=clock.monotonic_ns())
     if isinstance(request, Refused):
         if request.rule_id == PRIVATE:  # nothing built, nothing sent (F042)
             private = sender.private_app or ""
@@ -161,17 +164,19 @@ async def fetch_observation(
     start = clock.monotonic_ns()
     try:
         await sender.send(request)
-        observation = await _receive(inbox, target, lost, budget_ms / 1000 + grace_s)
+        observation = await _receive(inbox, target, lost, budget_ms / 1000 + grace_s, agent)
     except TimeoutError:
-        record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="timeout")
+        record_span(
+            timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="timeout", agent=agent
+        )
         return Outcome(text.EXIT_NO_OBSERVATION, stderr=text.NO_OBSERVATION)
     except Exception:  # NotConnected or a closed transport: the session is gone
         observation = None
     if observation is None:
-        record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="error")
+        record_span(timing, "observe", _ms(clock, start), app=target.bundle_id, outcome="error", agent=agent)
         return Outcome(text.EXIT_NO_OBSERVATION, stderr=text.DISCONNECTED, lost=True)
     observe_ms = _ms(clock, start)
-    record_span(timing, "observe", observe_ms, app=target.bundle_id, outcome="ok")
+    record_span(timing, "observe", observe_ms, app=target.bundle_id, outcome="ok", agent=agent)
     return observation, observe_ms
 
 

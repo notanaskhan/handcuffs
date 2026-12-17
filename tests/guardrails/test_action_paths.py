@@ -181,7 +181,11 @@ async def foreign() -> tuple[str, object, Dispatched]:
     keys = TicketKeys()
     key = keys.new_session()
     d = Dispatcher(
-        Gate([Fixed(Outcome.ALLOW)]), emit=lambda _: None, tickets=keys.issuer(), armed=lambda: True
+        Gate([Fixed(Outcome.ALLOW)]),
+        emit=lambda _: None,
+        tickets=keys.issuer(),
+        armed=lambda: True,
+        stopped=lambda: False,
     )
     a = act(Verb.TAP, "e1")
     done = await d.dispatch(a, live_ctx())
@@ -230,7 +234,11 @@ async def test_checker_refuses_an_act_built_outside_submit(monkeypatch: pytest.M
     assert_every_act_gated(r.log)
     # A planted extra producer: the same key and the real (spied) _act_from_ticket, but no Session entry.
     d = Dispatcher(
-        Gate([Fixed(Outcome.ALLOW)]), emit=lambda _: None, tickets=r.keys.issuer(), armed=lambda: True
+        Gate([Fixed(Outcome.ALLOW)]),
+        emit=lambda _: None,
+        tickets=r.keys.issuer(),
+        armed=lambda: True,
+        stopped=lambda: False,
     )
     assert (await d.dispatch(act(Verb.TAP, "e1"), live_ctx())).event == "ready"
     with pytest.raises(AssertionError, match=OUTSIDE):

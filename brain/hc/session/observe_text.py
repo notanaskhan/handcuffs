@@ -4,7 +4,8 @@ pattern-checked bundle id), never the client's.
 
 Exit codes: 0 ok · 2 usage / unknown app / Reads off · 3 Accessibility not granted · 4 app not reachable ·
 5 the client never connected (missing binary, exited early, no hello in 5 s) · 6 no observation (timeout or
-disconnect) · 7 another brain is running (or the run directory is unsafe) · 130 interrupted.
+disconnect) · 7 another brain is running (or the run directory is unsafe) · 15 stopped by a stop from the
+client (F034; a lost client stays 6) · 130 interrupted.
 """
 
 from hc.core.apps import known_apps
@@ -18,6 +19,7 @@ EXIT_NO_CLIENT = 5
 EXIT_NO_OBSERVATION = 6
 EXIT_BRAIN_RUNNING = 7
 EXIT_PRIVATE = 14  # Private mode refused a target or couldn't confirm its identity (F042)
+EXIT_STOPPED = 15  # a stop from the client (gesture, button, lost permission; F034)
 EXIT_INTERRUPTED = 130
 
 # The client exits with this code, printing nothing, when it is not trusted for Accessibility

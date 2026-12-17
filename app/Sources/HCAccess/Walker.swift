@@ -13,13 +13,15 @@ import Foundation
 /// and a `reason`;
 /// a row whose reads were cut short is dropped, never emitted half-read.
 /// Tables, outlines, lists and grids contribute only their visible rows (`VisibleChildren.swift`).
+/// Stop (F034): `isCancelled` is checked at the same points as the budget, before every backend call; once
+/// it says true the walk stops with `cancelled` set and reads nothing more.
 public enum Walker {
     /// `clock` is monotonic: `ContinuousClock` in production, a fake in tests.
     public static func walk(
         pid: pid_t, backend: some AXBackend, limits: WalkLimits = WalkLimits(),
-        clock: some Clock<Duration> = ContinuousClock()
+        clock: some Clock<Duration> = ContinuousClock(), isCancelled: @escaping () -> Bool = { false }
     ) -> WalkResult {
-        var session = WalkSession(backend: backend, limits: limits, clock: clock)
+        var session = WalkSession(backend: backend, limits: limits, clock: clock, isCancelled: isCancelled)
         let app = backend.application(pid: pid)
         if session.enter(app), let windows = session.windows(of: app) {
             var siblings = SiblingContext(parentLabel: nil)
@@ -79,8 +81,12 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var visits = 0
     var visited = Set<AXNode>()
     var stopped = false
+    let isCancelled: () -> Bool
 
-    init(backend: Backend, limits: WalkLimits, clock: WalkClock) {
+    init(
+        backend: Backend, limits: WalkLimits, clock: WalkClock, isCancelled: @escaping () -> Bool = { false }
+    ) {
+        self.isCancelled = isCancelled
         self.backend = backend
         self.limits = limits
         self.clock = clock

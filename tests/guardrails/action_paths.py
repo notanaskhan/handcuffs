@@ -88,6 +88,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
     (SERVER, "_parse", "parse"): "codec.parse: the server's one read path for client lines (Rev 3 MEDIUM 1)",
     (HELLO, "check_hello", "parse"): "codec.parse: the hello handshake's read of the first client line",
     ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
+    ("brain/hc/session/router.py", "<module>", "Message"): "F034: the Router's `Send` type alias (it only "
+    "ever sends `stopped`, built by stopped_message)",
     (
         "brain/hc/lang/parser.py",
         "_one_string",
@@ -185,6 +187,17 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("bench/warm_l1.py", "_profile"): "a warm span field in the micro-bench",
+    (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
+    "schema-invalid client `stop` line",
+    ("brain/hc/session/router.py", "stopped_message"): "F034: the fixed session agent of the `stopped` reply",
+    (
+        "brain/hc/session/stop.py",
+        "StopSwitch.record_spans",
+    ): "F034: a telemetry span field (one stop span per registered session's own agent)",
+    (SESSION, "Session.__init__"): "F034: CLI_RUN_PROFILE rebound to the session's own agent (same flags, "
+    "never looser)",
+    ("brain/hc/session/observe_once.py", "fetch_observation"): "F034: the observe request, its reply filter "
+    "and its span carry the session's own agent, passed in by run_once (read-only)",
 }
 # Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
 AGENT_CALLEES = frozenset({"Session", "build_session"})

@@ -261,6 +261,12 @@ class TicketIssuer(_Frozen):
             raise TypeError("TicketIssuer comes from TicketKeys.issuer()")
         self._set(_keys=keys)
 
+    def revoke_on_stop(self) -> None:
+        """Stop (F034): every decision and approval made so far can never be ticketed; the key stays, so
+        nothing changes for the client. Only a new session (and F036 re-arming) issues tickets again."""
+        ledger.advance()
+        ticket_registry.forget()
+
     def issue(
         self, decision: GateDecision | ConfirmedDecision, action: Action, *, kind: Kind = "act",
         wait_ms: int | None = None,

@@ -19,7 +19,13 @@ def harness(
     keys = TicketKeys()
     key = keys.new_session()
     lines: list[str] = []
-    d = Dispatcher(Gate([Fixed(outcome)]), emit=lines.append, tickets=keys.issuer(), armed=lambda: armed)
+    d = Dispatcher(
+        Gate([Fixed(outcome)]),
+        emit=lines.append,
+        stopped=lambda: False,
+        tickets=keys.issuer(),
+        armed=lambda: armed,
+    )
     return d, keys, key, lines
 
 
@@ -57,7 +63,7 @@ def test_not_armed_live_is_still_held() -> None:
 
 def test_no_issuer_live_is_held() -> None:
     lines: list[str] = []
-    d = Dispatcher(Gate([Fixed(Outcome.ALLOW)]), emit=lines.append, armed=lambda: True)
+    d = Dispatcher(Gate([Fixed(Outcome.ALLOW)]), emit=lines.append, stopped=lambda: False, armed=lambda: True)
     assert run(d, act(), live_ctx()).event == "held"
 
 

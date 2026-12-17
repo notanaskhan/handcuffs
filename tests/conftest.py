@@ -7,12 +7,15 @@ and the excepthooks (the unraisable hook too, F030) and captured warnings are re
 themselves are not reset: pytest adds and removes its own per-phase root handlers, and those are
 discarded with their phase."""
 
+import asyncio
+import gc
 import logging
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
+import pytest_asyncio
 
 
 def _loggers() -> list[logging.Logger]:
@@ -46,3 +49,22 @@ def restore_cli_process_state() -> Iterator[None]:
         sys.unraisablehook = hooks[2]
     if _captured() and not captured:
         logging.captureWarnings(False)
+
+
+@pytest_asyncio.fixture
+async def no_lost_tasks(caplog: pytest.LogCaptureFixture) -> AsyncIterator[None]:
+    """Opt-in (F034 Rev 2 item 7), async tests only: no task is left pending when the test ends (each one
+    would be destroyed pending, or cancelled by the loop's teardown), and asyncio never logged "Task was
+    destroyed but it is pending"."""
+    caplog.set_level(logging.ERROR, logger="asyncio")
+    yield
+    for _ in range(5):
+        await asyncio.sleep(0)
+    current = asyncio.current_task()
+    stray = [t for t in asyncio.all_tasks() if t is not current and not t.done()]
+    for task in stray:
+        task.cancel()
+    names = [t.get_name() for t in stray]
+    gc.collect()
+    lost = [r for r in caplog.records if "Task was destroyed but it is pending" in r.getMessage()]
+    assert (names, lost) == ([], []), "a task was left pending"

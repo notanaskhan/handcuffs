@@ -63,9 +63,9 @@ class Wire:
 
 
 def fetch(sender: Sender, target: once.Target) -> once.Outcome:
-    got = asyncio.run(once.fetch_observation(sender, target, once.Inbox(), asyncio.Event(),
-                                             labels=CLI_RUN_PROFILE, clock=FakeClock(), timing=None,
-                                             grace_s=0.01))  # fmt: skip
+    got = asyncio.run(once.fetch_observation(sender, target, once.Inbox(stopped=lambda: False),
+                                             asyncio.Event(), labels=CLI_RUN_PROFILE, clock=FakeClock(),
+                                             timing=None, grace_s=0.01))  # fmt: skip
     assert isinstance(got, once.Outcome)
     return got
 
