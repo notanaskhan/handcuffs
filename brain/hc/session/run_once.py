@@ -19,6 +19,10 @@ The CLI owns the listener, the client and the signals; this module owns the turn
 6. `Session.submit` each action: unknown refs are refused before the gate, the rest go through the one
    Gate one at a time, and the dispatcher prints Rehearsal events;
 7. release the claim, also on error, stop or cancel.
+Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
+prompt or provider call), when the stream ends and before every line; a stop returns `stopped_outcome`
+(exit 15; a lost client keeps exit 6). When the turn runs tracked (`hc.session.stop.run_tracked`), the
+stop also cancels it.
 `PlannerPrompt.user` and the task are never logged, printed or put in a span; an unexpected error prints
 a fixed line (its type and message never), so nothing from them can reach crash output.
 """
@@ -44,6 +48,7 @@ from hc.session import observe_text
 from hc.session import run_text as text
 from hc.session.observe_once import REPLY_GRACE_S, Inbox, Outcome, Target, fetch_observation
 from hc.session.session import Session
+from hc.session.stop import stopped_outcome
 from hc.telemetry.timing import PromptCounts
 
 FIRST_CHUNK_TIMEOUT_S = 15.0
@@ -91,7 +96,13 @@ def _ms(clock: Clock, start_ns: int) -> float:
     return max(0, clock.monotonic_ns() - start_ns) / 1e6
 
 
+def _stopped(session: Session) -> Outcome:
+    return stopped_outcome(session.stop_switch.source)
+
+
 async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
+    if session.stopped:
+        return _stopped(session)
     refused = session.claim_target()
     if refused is not None:
         return refused
@@ -111,9 +122,11 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
     tag = text.who(session.agent.name, target.name)
     got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost, labels=session.labels,
                                   clock=io.clock, timing=io.timing,
-                                  grace_s=settings.reply_grace_s)  # fmt: skip
+                                  grace_s=settings.reply_grace_s, agent=session.agent)  # fmt: skip
     if isinstance(got, Outcome):
         return got
+    if session.stopped:  # stopped while the observation was on its way: no prompt, no provider call
+        return _stopped(session)
     observation, observe_ms = got
     body = observation.body
     if body.reach != "ok":
@@ -136,10 +149,14 @@ async def _turn(session: Session, task: str, io: TurnIO, settings: RunSettings) 
     start = io.clock.monotonic_ns()
     lines = await _collect(session, settings, io, prompt, app, turn, prompt_ms)
     model_ms = _ms(io.clock, start)
+    if session.stopped:  # stopped while the planner streamed: the turn ends here, whatever it held
+        return _stopped(session)
     if isinstance(lines, str):
         io.err(f"{tag} {lines}")
         return Outcome(text.EXIT_TURN)
     for line in lines:
+        if session.stopped:  # checked before every queued line: nothing after the stop is parsed or submitted
+            return _stopped(session)
         parsed = parse_line(line.text, line.line_no)
         if isinstance(parsed, ParseError):
             io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))

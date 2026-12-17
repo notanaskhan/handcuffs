@@ -123,8 +123,15 @@ def test_five_line_script_prints_five_planned_events_and_sends_nothing() -> None
         )
         assert data["agent"] == "agt_1" and data["app"] == "com.apple.Notes" and data["decision_id"]
     assert client.sent == []
-    # F037 adds the ticket issuer, the arming check and a clock; still no client or send hook.
-    assert list(inspect.signature(Dispatcher).parameters) == ["gate", "emit", "tickets", "armed", "clock"]
+    # F037 adds the ticket issuer, the arming check and a clock; F034 the stop check; still no send hook.
+    assert list(inspect.signature(Dispatcher).parameters) == [
+        "gate",
+        "emit",
+        "tickets",
+        "armed",
+        "clock",
+        "stopped",
+    ]
     for name in ("emit", "tickets", "armed", "clock"):
         assert inspect.signature(Dispatcher).parameters[name].kind is inspect.Parameter.KEYWORD_ONLY
     assert not any("client" in name or "send" in name for name in vars(d))

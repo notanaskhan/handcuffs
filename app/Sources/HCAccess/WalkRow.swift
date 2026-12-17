@@ -93,11 +93,15 @@ public struct WalkResult: Equatable, Sendable {
     public var reason: TruncReason?
     public var walkMicros: Int
     public var unframedSkipped: Int
+    /// F034: the stop latch was set mid-walk; the walk stopped before its next backend call. Never on the
+    /// wire: a cancelled walk is not sent at all.
+    public var cancelled: Bool
 
     public init(
         rows: [WalkRow] = [], truncated: Bool = false, errors: Int = 0, secureChildrenSkipped: Int = 0,
-        reason: TruncReason? = nil, walkMicros: Int = 0, unframedSkipped: Int = 0
+        reason: TruncReason? = nil, walkMicros: Int = 0, unframedSkipped: Int = 0, cancelled: Bool = false
     ) {
+        self.cancelled = cancelled
         self.rows = rows
         self.truncated = truncated
         self.errors = errors

@@ -8,6 +8,11 @@ extension WalkSession {
     /// (kAXErrorCannotComplete) also stops the walk with `.timeout`.
     mutating func call<Value>(_ body: () throws -> Value) -> Value? {
         guard !stopped else { return nil }
+        guard !isCancelled() else {  // F034: the stop latch, checked at the budget's points
+            stopped = true
+            result.cancelled = true
+            return nil
+        }
         guard clock.now < deadline else {
             truncate(.budget, stop: true)
             return nil

@@ -4,6 +4,12 @@
 `transport` span and hands the authenticated `send` to `body`. SIGINT, SIGTERM and SIGHUP become a
 cancel (exit 130); cleanup (kill and reap the child, close the server, drop the run dir if empty) always
 runs before the outcome returns, and the previous signal handlers are put back.
+
+Stop (F034): the link owns the run's `StopSwitch`. A signal stops it (source `signal`) before the main task
+is cancelled; a lost client (a disconnect other than the server's own close, or the child exiting) stops it
+with `peer_lost`, but only while the body runs: a disconnect after the body returned is a normal end. No
+`stopped` reply goes out on a signal or a lost client. Cleanup waits (bounded) for the stopped tasks to
+unwind before the server closes.
 """
 
 import asyncio
@@ -25,6 +31,7 @@ from hc.server.token import new_session_token
 from hc.session import observe_once
 from hc.session import observe_text as text
 from hc.session.observe_once import Outcome
+from hc.session.stop import StopSwitch
 
 LOST_GRACE_S = 0.5
 Body = Callable[[Callable[[Any], Awaitable[None]], asyncio.Event, float], Awaitable[Outcome]]
@@ -47,10 +54,13 @@ class LinkConfig:
 
 class Link:
     def __init__(
-        self, cfg: LinkConfig, app_bundle_id: str, handler: Callable[[Any], Awaitable[None]]
-    ) -> None:
+        self, cfg: LinkConfig, app_bundle_id: str, handler: Callable[[Any], Awaitable[None]],
+        switch: StopSwitch | None = None,
+    ) -> None:  # fmt: skip
         """No I/O here: the server is built, not started, so the caller can still refuse to run."""
         self.cfg, self.app = cfg, app_bundle_id
+        self.switch = switch if switch is not None else StopSwitch()
+        self._body_running = False
         self.token = new_session_token()
         self.lost = asyncio.Event()
         self.authed: asyncio.Future[SessionHandle] = asyncio.get_running_loop().create_future()
@@ -66,7 +76,21 @@ class Link:
         if event.kind == "authenticated" and event.handle is not None and not self.authed.done():
             self.authed.set_result(event.handle)
         elif event.kind == "disconnected":
+            if event.reason != "server_close":
+                self._stop("peer_lost")
             self.lost.set()
+
+    def _child_exited(self) -> None:
+        self._stop("peer_lost")
+        self.lost.set()
+
+    def _stop(self, source: str) -> None:
+        """A brain-side trigger: only while the body runs (afterwards it is a normal end). Never raises."""
+        if not self._body_running and source == "peer_lost":
+            return
+        start = self.cfg.clock.monotonic_ns()
+        self.switch.stop(source)
+        self.switch.record_spans(self.timing, max(0, self.cfg.clock.monotonic_ns() - start) / 1e6)
 
     def close_unstarted(self) -> None:
         if self.timing is not None:
@@ -80,6 +104,7 @@ class Link:
         def stop() -> None:
             if not interrupted:
                 interrupted.append(1)
+                self._stop("signal")  # every agent stops first (F034), then the run is cancelled
                 task.cancel()
 
         signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # a closed terminal cleans up too
@@ -88,14 +113,17 @@ class Link:
             loop.add_signal_handler(sig, stop)
         try:
             try:
-                return await self._run(body)
+                outcome = await self._run(body)
             except asyncio.CancelledError:
                 if not interrupted:
                     raise
                 task.uncancel()
-                return Outcome(text.EXIT_INTERRUPTED, stderr=text.INTERRUPTED)
+                outcome = Outcome(text.EXIT_INTERRUPTED, stderr=text.INTERRUPTED)
             finally:
-                await self._cleanup()
+                await self._cleanup_after(interrupted, task)
+            if interrupted:  # a signal that raced the body's own end (e.g. a wire stop) still exits 130
+                return Outcome(text.EXIT_INTERRUPTED, stderr=text.INTERRUPTED)
+            return outcome
         finally:
             for sig in signals:  # put back whatever was there (asyncio.run's own SIGINT handler included)
                 loop.remove_signal_handler(sig)
@@ -127,8 +155,12 @@ class Link:
             observe_once.record_span(self.timing, "transport", ms, app=self.app, outcome=outcome)
             if not isinstance(handle, SessionHandle):
                 return handle
-            exited.add_done_callback(lambda _: self.lost.set())
-            result = await body(handle.send, self.lost, ms)
+            exited.add_done_callback(lambda _: self._child_exited())
+            self._body_running = True
+            try:
+                result = await body(handle.send, self.lost, ms)
+            finally:
+                self._body_running = False
             if result.lost and await exit_within(self.child, LOST_GRACE_S) == text.CLIENT_NOT_TRUSTED:
                 return Outcome(text.EXIT_NOT_TRUSTED, stderr=text.GRANT_ACCESSIBILITY)
             return result
@@ -147,7 +179,19 @@ class Link:
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_EXITED)
         return Outcome(text.EXIT_NO_CLIENT, stderr=text.NO_HELLO)
 
+    async def _cleanup_after(self, interrupted: list[int], task: asyncio.Task[Any]) -> None:
+        """Cleanup always finishes: a signal landing during it (its own cancel) is absorbed, then it runs
+        again to the end (each step is idempotent)."""
+        try:
+            await self._cleanup()
+        except asyncio.CancelledError:
+            if not interrupted:
+                raise
+            task.uncancel()
+            await self._cleanup()
+
     async def _cleanup(self) -> None:
+        await self.switch.drained()  # bounded: the stopped tasks unwind before the server closes
         if self.child is not None:
             await reap(self.child)
         await self.server.close()

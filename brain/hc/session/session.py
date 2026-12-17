@@ -32,12 +32,20 @@ under hc/ (guardrail). Both refuse, before the gate, a ref the model wasn't show
 (`deny.unknown_ref`, F098 hard prerequisite), run one action at a time per agent (an asyncio.Lock per
 agent, so the risk stage sees actions in execution order) and wait while a confirm_must prompt holds input
 (`hold()` / `release_hold()`, F043; wiring it to prompts is F068/F036).
+
+Stop (F034): every Session registers with its run's `StopSwitch` (hc.session.stop). `halt()` latches the
+session stopped (there is no reset: only a new session clears it), releases its claim, clears the shown
+resolver, wakes hold waiters and revokes every decision made so far for tickets. Both action paths check the
+stop after the hold wait, immediately before the dispatcher (`deny.stopped`, the gate is never asked), and
+the dispatcher checks again after `decide` and before a ticket. `agent` defaults to agt_cli; another agent
+gets the same `CLI_RUN_PROFILE`, rebound to it (never a looser one).
 """
 
 import asyncio
 import contextlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from hc.act.dispatcher import Dispatched, Dispatcher
@@ -47,7 +55,7 @@ from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
 from hc.core.clock import Clock
 from hc.core.ids import AgentId, TurnId
 from hc.core.printable import safe_text
-from hc.core.refs import AppRef
+from hc.core.refs import AgentRef, AppRef
 from hc.core.spans import SpanRecorder
 from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
@@ -58,11 +66,13 @@ from hc.safety.hard_deny import EXEMPT, RulesError
 from hc.safety.labels import Labels
 from hc.safety.private_mode import PRIVATE
 from hc.safety.stages import default_stages
+from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import run_text as text
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
+from hc.session.stop import StopSwitch
 
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
 # The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
@@ -98,14 +108,18 @@ class Session:
         ui_language: str | None = None,
         pool: ClientPool | None = None,
         private: bool = False,
+        agent: AgentRef = RUN_AGENT,
+        stop: StopSwitch | None = None,
     ) -> None:
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
-        self.agent = RUN_AGENT
+        if type(agent) is not AgentRef:
+            raise TypeError("Session agent must be an AgentRef")
+        self.agent = agent
         self._private_app = target.bundle_id if private else None
         self._turn_pid: int | None = None
         self.pool = pool
-        self.labels = CLI_RUN_PROFILE
+        self.labels = CLI_RUN_PROFILE if agent == RUN_AGENT else replace(CLI_RUN_PROFILE, agent=agent)
         self.target = target
         self.gate = Gate(default_stages(), clock=clock)  # the one Gate of this session
         self.claims = ClaimRegistry()
@@ -120,10 +134,15 @@ class Session:
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
                                private_app=self._private_app)  # fmt: skip
         self._emit = emit
-        self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock)
+        self._tickets = tickets
+        self._halted = False
+        self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock,
+                                      stopped=lambda: self.stopped)  # fmt: skip
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
         self._unheld.set()
+        self.stop_switch = stop if stop is not None else StopSwitch()
+        self.stop_switch.register(self)  # last: a switch already stopped halts this session at once
 
     # --- claims (F041) -------------------------------------------------------------------------------------
 
@@ -146,7 +165,10 @@ class Session:
     # --- turns ---------------------------------------------------------------------------------------------
 
     def begin_turn(self, table: ElementTable, shown_refs: frozenset[str], pid: int | None = None) -> None:
-        """Load the shown table; `pid` is the process this turn's observation verified (Private mode)."""
+        """Load the shown table; `pid` is the process this turn's observation verified (Private mode).
+        A stopped session loads nothing: every ref stays unknown."""
+        if self.stopped:
+            return
         self.resolver.load(table, shown_refs)
         self._turn_pid = pid
 
@@ -188,8 +210,10 @@ class Session:
     # --- confirm_must hold (F043) --------------------------------------------------------------------------
 
     def hold(self) -> None:
-        """While held, no input is dispatched for any agent (a confirm_must prompt is pending)."""
-        self._unheld.clear()
+        """While held, no input is dispatched for any agent (a confirm_must prompt is pending). A stopped
+        session never holds: its waiters must wake and be refused."""
+        if not self.stopped:
+            self._unheld.clear()
 
     def release_hold(self) -> None:
         self._unheld.set()
@@ -198,11 +222,29 @@ class Session:
     def held(self) -> bool:
         return not self._unheld.is_set()
 
+    # --- stop (F034) ---------------------------------------------------------------------------------------
+
+    @property
+    def stopped(self) -> bool:
+        return self._halted or self.stop_switch.stopped
+
+    def halt(self) -> None:
+        """The StopSwitch's call (synchronous, never awaits): latch, release, clear, wake, revoke."""
+        self._halted = True
+        self._unheld.set()  # hold waiters wake, see the stop and are refused
+        self.release_target()
+        self.resolver.clear()
+        self._turn_pid = None
+        if self._tickets is not None:
+            self._tickets.revoke_on_stop()
+
     # --- the one path to the dispatcher --------------------------------------------------------------------
 
     async def submit(self, action: Action) -> Dispatched:
         async with self._lock(action):
             await self._unheld.wait()
+            if self.stopped:
+                return self._refuse_stopped(action)
             if not self._known(action):
                 return self._refuse(action, UNKNOWN_REF, "not in the shown table")
             if self._private_refusal(action):
@@ -216,6 +258,8 @@ class Session:
         """The confirmed path (F037): same ref checks, lock and hold as `submit`."""
         async with self._lock(action):
             await self._unheld.wait()
+            if self.stopped:
+                return self._refuse_stopped(action)
             if not self._known(action):
                 return self._refuse(action, UNKNOWN_REF, "not in the shown table")
             if self._private_refusal(action):
@@ -224,6 +268,11 @@ class Session:
                 return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
             finally:
                 self.resolver.after(action)
+
+    def _refuse_stopped(self, action: Action) -> Dispatched:
+        if not isinstance(action, Action):
+            return Dispatched(None, "denied")
+        return self._refuse(action, STOPPED, "stopped")
 
     def _lock(self, action: Action) -> asyncio.Lock:
         key = action.agent.id if isinstance(action, Action) else AgentId("agt_unknown")
@@ -263,6 +312,7 @@ def build_session(
     ui_language: str | None = None,
     pool: ClientPool | None = None,
     private: bool = False,
+    stop: StopSwitch | None = None,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -270,6 +320,7 @@ def build_session(
         return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
-                       clock=clock, ui_language=ui_language, pool=pool, private=private)  # fmt: skip
+                       clock=clock, ui_language=ui_language, pool=pool, private=private,
+                       stop=stop)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

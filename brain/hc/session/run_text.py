@@ -4,7 +4,8 @@ for `hc observe` (hc.session.observe_text).
 
 0 ok · 2 bad args or unknown app · 3 not trusted · 4 reach · 5 client failure · 6 no observation or session
 lost · 7 another brain running · 8 host unresolved or self-target · 9 routing config · 10 rules · 11 provider
-error or turn discarded · 12 claim conflict · 13 --live refused · 14 private mode refused · 130 interrupted.
+error or turn discarded · 12 claim conflict · 13 --live refused · 14 private mode refused · 15 stopped (a
+stop from the client: gesture, button or lost permission; F034. A lost client stays 6) · 130 interrupted.
 """
 
 from hc.core.printable import safe_text
@@ -19,6 +20,7 @@ EXIT_TURN = 11
 EXIT_CLAIM = 12
 EXIT_LIVE = 13
 EXIT_PRIVATE = observe.EXIT_PRIVATE
+EXIT_STOPPED = observe.EXIT_STOPPED
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 
 USAGE = 'usage: hc run "<task>" --app <name or bundle id> [--private]   (Rehearsal: nothing is posted)'
@@ -37,6 +39,7 @@ INTERNAL = "hc: the turn stopped on an internal error; nothing from it was plann
 DISCARD_PROVIDER = "turn discarded: the planner failed mid-answer; nothing from it was planned."
 DISCARD_TRUNCATED = "turn discarded: the planner's answer was cut off (output limit); nothing was planned."
 DISCARD_STREAM = "turn discarded: the planner's stream was inconsistent; nothing from it was planned."
+STOPPED = "hc: stopped: nothing more was planned or posted."
 OVER_BUDGET = "note: the screen is larger than the prompt budget; the planner sees part of it."
 
 

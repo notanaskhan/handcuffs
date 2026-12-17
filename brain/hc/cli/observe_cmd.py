@@ -10,7 +10,9 @@ from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.session import observe_once
 from hc.session import observe_text as text
-from hc.session.observe_once import Outcome, Target
+from hc.session.observe_once import OBSERVE_AGENT, Outcome, Target
+from hc.session.router import Router
+from hc.session.stop import StopSwitch, run_tracked
 
 
 @dataclass(kw_only=True)
@@ -25,14 +27,17 @@ async def run_observe(app: str, cfg: ObserveConfig) -> int:
     if isinstance(target, Outcome):
         return emit(cfg, target)
     found: Target = target
-    inbox = observe_once.Inbox()
-    link = Link(cfg, found.bundle_id, inbox.handle)
+    switch = StopSwitch()  # F034: a wire stop is answered and cancels the observe wait
+    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock)
+    inbox = router.inbox
+    link = Link(cfg, found.bundle_id, router.handle, switch)
+    router.bind(link.server.send, link.timing)
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
-        return await observe_once.observe_once(send, found, inbox, lost, clock=cfg.clock,
-                                               timing=link.timing, tag=cfg.tag or observe_once.fence_tag(),
-                                               transport_ms=transport_ms,
-                                               grace_s=cfg.reply_grace_s)  # fmt: skip
+        work = observe_once.observe_once(send, found, inbox, lost, clock=cfg.clock, timing=link.timing,
+                                         tag=cfg.tag or observe_once.fence_tag(), transport_ms=transport_ms,
+                                         grace_s=cfg.reply_grace_s)  # fmt: skip
+        return await run_tracked(switch, OBSERVE_AGENT.id, work)
 
     return emit(cfg, await link.main(body))
 

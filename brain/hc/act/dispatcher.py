@@ -28,6 +28,7 @@ from hc.safety.fence_text import FENCE_TEXT
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
+from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketError, TicketIssuer
 from hc.wire.act import ActBody
 from hc.wire.codec import Act
@@ -70,9 +71,13 @@ class Dispatcher:
         tickets: TicketIssuer | None = None,
         armed: Callable[[], bool] = _never,
         clock: Clock | None = None,
+        stopped: Callable[[], bool] = _never,
     ) -> None:
-        """`armed` says whether Live input is armed (F036); until then every Live decision is held."""
+        """`armed` says whether Live input is armed (F036); until then every Live decision is held.
+        `stopped` (F034) is the session's stop state: checked right after `decide` returns and again as
+        the first step of `_ready`, so no ticket or act is made once a stop is observed."""
         self._gate, self._emit, self._tickets, self._armed = gate, emit, tickets, armed
+        self._stopped = stopped
         self._clock = clock or SystemClock()
 
     async def dispatch(self, action: Action, ctx: GateContext) -> Dispatched:
@@ -86,6 +91,8 @@ class Dispatcher:
             return self._denied(action, ctx, None, BAD_INPUT)
         except Exception:
             return self._denied(action, ctx, None, INTERNAL)
+        if self._is_stopped():  # a stop that landed while the gate (or a decision model) was deciding
+            return self._denied(action, ctx, decision if type(decision) is GateDecision else None, STOPPED)
         if type(decision) is not GateDecision:
             return self._denied(action, ctx, None, INTERNAL)
         if decision.outcome is Outcome.DENY and decision.rule_ids:
@@ -121,6 +128,12 @@ class Dispatcher:
             return Dispatched(decision, "held")
         return self._ready(decision, grant, action, ctx, redact)
 
+    def _is_stopped(self) -> bool:
+        try:
+            return self._stopped() is not False
+        except Exception:
+            return True  # fail closed
+
     def _live_ready(self, action: Action) -> bool:
         if self._tickets is None or action.verb not in INPUT_VERBS:
             return False
@@ -134,6 +147,8 @@ class Dispatcher:
         ctx: GateContext, redact: Redact,
     ) -> Dispatched:  # fmt: skip
         assert self._tickets is not None
+        if self._is_stopped():
+            return self._denied(action, ctx, decision, STOPPED)
         try:
             ticket = self._tickets.issue(grant, action)
             message = _act_from_ticket(ticket, f"msg_{secrets.token_hex(12)}", self._clock.monotonic_ns())
