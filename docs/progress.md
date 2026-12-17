@@ -249,3 +249,4 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Known limit:** Secure Event Input blinds the tap. Menu-bar Stop and Ctrl-C are the backstops; F035 will check `IsSecureEventInputEnabled()`.
 - **Wiring left to F029/F035/F049:** sending `stop`, Live arming from health, and checking `checkAct()` before every act (notes recorded).
 - **Tests:** HCStopTests run serialized (semaphore-blocking tests could starve the shared Swift Testing pool under load). `test_lines` linear check now interleaves runs.
+- **Plan § 4.4 proposal (from F098):** add a `prompt` timing span with optional int fields `prompt_chars`, `est_tokens` and `trimmed_rows` (ms = render/trim time). It's implemented in telemetry.
