@@ -91,8 +91,9 @@ class PromptCounts:
     ms: float
 
     def __post_init__(self) -> None:
-        for name, value in self.fields().items():
-            _count(value, name)
+        _count(self.chars, "chars")  # named attributes, not fields(): a subclass can't skip the checks
+        _count(self.est_tokens, "est_tokens")
+        _count(self.trimmed_rows, "trimmed_rows")
         _ms(self.ms)
 
     def fields(self) -> dict[str, int]:

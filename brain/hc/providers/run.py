@@ -46,7 +46,7 @@ async def stream_turn(
         raise TypeError("stream_turn needs a ProviderRequest")
     check_timeout(first_chunk_timeout_s, "first_chunk_timeout_s")
     check_timeout(idle_timeout_s, "idle_timeout_s")
-    if prompt_counts is not None and not isinstance(prompt_counts, PromptCounts):
+    if prompt_counts is not None and type(prompt_counts) is not PromptCounts:  # no subclasses
         raise TypeError("prompt_counts must be PromptCounts (counts only, F098)")
 
     def span(name: str, outcome: str | None = None) -> None:

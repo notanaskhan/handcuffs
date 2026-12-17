@@ -1,10 +1,12 @@
 """Prompt budget: trim the element table by priority so the planner prompt fits (F098, plan.md 7).
 
-Tiers come from AX flags and from whether a label or near text is present, never from what that text says:
+Tiers come from AX flags, the secure marker and whether a label or near text is present, never from what
+that text says:
   1. focused;
-  2. visible (not offscreen) and labelled (label or near text) or selected;
-  3. visible and unlabelled;
-  4. offscreen.
+  2. visible (not offscreen) and state-bearing: selected, secure or editable;
+  3. visible and labelled (label or near text);
+  4. visible and unlabelled;
+  5. offscreen.
 Rows are taken in (tier, original position) order while they fit, and the first one that doesn't stops the
 fill, so a lower tier never displaces a higher one. Focused rows are always kept, even alone over budget
 (the caller then reports over budget). Kept rows keep their refs and order; a row is never split. The
@@ -17,7 +19,9 @@ saw, so a ref outside it is unknown even when it matches a trimmed row (F030).
 import dataclasses
 from typing import NamedTuple
 
-from hc.observe.table import MAX_ROWS, ElementTable, Row, header, render_row
+from hc.observe.table import MAX_ROWS, SECURE_ROLES, ElementTable, Row, header, render_row
+
+_STATE = frozenset({"selected", "editable"})
 
 
 class Fit(NamedTuple):
@@ -30,10 +34,12 @@ def tier(row: Row) -> int:
     if "focused" in row.flags:
         return 1
     if "offscreen" in row.flags:
-        return 4
-    if row.label or row.near or "selected" in row.flags:
+        return 5
+    if row.secure or row.role in SECURE_ROLES or not _STATE.isdisjoint(row.flags):
         return 2
-    return 3
+    if row.label or row.near:
+        return 3
+    return 4
 
 
 def fit_table(table: ElementTable, budget_chars: int) -> Fit:
