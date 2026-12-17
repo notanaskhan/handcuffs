@@ -66,7 +66,10 @@ extension HCReachTests {
 
     @Test func theWaitIsCappedAtThreeHundredAndHonoursAShorterOne() {
         let long = Scenario()
-        #expect(long.run(waitMs: 1000).span.totalUs == 365_000)
+        // The scenario has Stage Manager on and the target in front, so a longer wait_ms reaches the Rev 7
+        // Stage Manager cap (800 ms), not more.
+        let longRun = long.run(waitMs: 1000)
+        #expect(longRun.span.stageExtended && longRun.span.totalUs == 865_000)
         let short = Scenario()
         let report = short.run(waitMs: 100)
         #expect(report.outcome == .timedOut)

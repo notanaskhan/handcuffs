@@ -186,8 +186,12 @@ extension HCReachTests {
     /// forward and never became reachable. Home must still be put back.
     @Test func everyFrontmostReadUnknownStillRestoresHome() {
         let s = Scenario()
-        s.activator.systemWideUnknown = true
-        s.activator.perAppUnknown = true
+        s.activator.onActivate = { [activator = s.activator] pid in
+            if pid == Scenario.target {
+                activator.systemWideUnknown = true
+                activator.perAppUnknown = true
+            }
+        }
         let report = s.run()
         #expect(report.span.targetFrontUs == nil)
         #expect(s.activations(of: Scenario.home) == 1)
@@ -201,8 +205,10 @@ extension HCReachTests {
     @Test func leftAloneOnlyWhenTheActivationWasDenied() {
         let denied = Scenario()
         denied.activator.ladder[Scenario.target] = .denied
-        denied.activator.systemWideUnknown = true
-        denied.activator.perAppUnknown = true
+        denied.activator.onActivate = { [activator = denied.activator] _ in
+            activator.systemWideUnknown = true
+            activator.perAppUnknown = true
+        }
         let report = denied.run()
         #expect(report.outcome == .failed(.activationDenied))
         #expect(report.span.restore == .leftAlone)
@@ -235,7 +241,7 @@ extension HCReachTests {
     /// throughout (the live run) changes nothing.
     @Test func perAppReadsCarryTheRunWhenTheSystemWideReadFails() {
         let s = Scenario()
-        s.activator.systemWideUnknown = true
+        s.activator.onActivate = { [activator = s.activator] _ in activator.systemWideUnknown = true }
         s.reachable(at: .milliseconds(145))
         let report = s.run()
         #expect(report.outcome == .ok)
@@ -253,7 +259,9 @@ extension HCReachTests {
         #expect(named.run().outcome == .refused(.userSwitched))
         #expect(named.activations(of: Scenario.home) == 0)
         let unnamed = Scenario()
-        unnamed.activator.systemWideUnknown = true
+        unnamed.activator.onActivate = { [activator = unnamed.activator] _ in
+            activator.systemWideUnknown = true
+        }
         unnamed.activator.landing = [Scenario.home: .milliseconds(65)]
         unnamed.activator.schedule(front: Scenario.safari, at: .milliseconds(80))
         let report = unnamed.run()

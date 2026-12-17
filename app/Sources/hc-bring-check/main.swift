@@ -9,14 +9,19 @@ import HCReach
 //   hc-bring-check                    reach code, home app, what a bring-forward would do (nothing activated)
 //   hc-bring-check --live --probe     the activation probe: each rung forced on its own, 3 times each, with
 //                                     home restored after every attempt; one line per attempt and a verdict
-//   hc-bring-check --live [--runs N]  N (1-5, default 1) full bring-forwards through the engine, 2 s apart;
-//                                     FixtureApp is re-resolved before each run; one line per run
+//   hc-bring-check --live [--runs N] [--trace]
+//                                     N (1-5, default 1) full bring-forwards through the engine, 2 s apart,
+//                                     wait_ms 1000 (so the Rev 7 Stage Manager cap of 800 ms can apply);
+//                                     FixtureApp is re-resolved before each run; one line per run. Dev-only
+//                                     `--trace` adds one line per poll (timestamps, reachableNow, onStage,
+//                                     the three frontmost reads, window sizes); its extra reads slow each
+//                                     poll a little.
 //
 // Exit codes: 0 done (any verdict or outcome), 2 usage, 3 Accessibility not granted, 4 FixtureApp not
 // running, more than one instance, or a different instance between runs.
 
 let fixtureID = "dev.hcfixture.FixtureApp"
-let usage = "usage: hc-bring-check [--live --probe | --live [--runs N]]"
+let usage = "usage: hc-bring-check [--live --probe | --live [--runs N] [--trace]]"
 
 func fail(_ text: String, _ code: Int32) -> Never {
     FileHandle.standardError.write(Data((text + "\n").utf8))
@@ -26,19 +31,10 @@ func fail(_ text: String, _ code: Int32) -> Never {
 enum Mode {
     case dryRun
     case probe
-    case runs(Int)
+    case runs(Int, trace: Bool)
 }
 
-let mode: Mode
-switch Array(CommandLine.arguments.dropFirst()) {
-case []: mode = .dryRun
-case ["--live", "--probe"], ["--probe", "--live"]: mode = .probe
-case ["--live"]: mode = .runs(1)
-case let args where args.count == 3 && args[0] == "--live" && args[1] == "--runs":
-    guard let count = Int(args[2]), (1...5).contains(count) else { fail(usage, 2) }
-    mode = .runs(count)
-default: fail(usage, 2)
-}
+guard let mode = CheckArgs.parse(Array(CommandLine.arguments.dropFirst())) else { fail(usage, 2) }
 
 let workspace = RealWorkspace()
 let fixture = CheckFixture.resolve(workspace, fixtureID)
@@ -74,19 +70,22 @@ case .probe:
                 attempt, index: index + 1, home: home ?? -1, target: fixture.pid))
     }
     print("verdict: \(run.verdict)")
-case .runs(let count):
+case .runs(let count, let trace):
     let me = getpid()
+    let tracer = CheckTrace(
+        workspace: workspace, activator: activator, target: fixture.pid, home: home ?? -1)
     let engine = BringForward(
         workspace: workspace, ax: RealAXCounter(), activator: activator, clock: clock,
-        pause: { CheckFixture.sleep($0) }, isStopped: { false }, isOwn: { pid, _ in pid == me })
+        pause: { CheckFixture.sleep($0) }, isStopped: { false }, isOwn: { pid, _ in pid == me },
+        onPoll: trace ? { print(tracer.line($0)) } : nil)
     for index in 1...count {
         if index > 1 { CheckFixture.sleep(.seconds(2)) }
         CheckFixture.same(fixture, CheckFixture.resolve(workspace, fixtureID))
         let report = engine.run(
             BringForwardRequest(
                 agent: "agt_check", actionID: "check_\(index)", bundleID: fixtureID, pid: fixture.pid,
-                waitMs: 300))
-        let after = activator.frontmost()
+                waitMs: 1000))
+        let after = tracer.frontLabel()
         print(
             CheckFixture.line(report, index: index, frontAfter: after, home: home ?? -1, target: fixture.pid))
     }

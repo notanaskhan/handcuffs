@@ -31,18 +31,17 @@ enum CheckFixture {
     }
 
     /// One line per run: numbers and H/T/O labels only, never names or titles.
-    static func line(_ report: BringForwardReport, index: Int, frontAfter: Int32?, home: Int32, target: Int32)
+    static func line(_ report: BringForwardReport, index: Int, frontAfter: String, home: Int32, target: Int32)
         -> String
     {
         let span = report.span
         func us(_ value: Int64?) -> String { value.map(String.init) ?? "-" }
-        let front = FrontmostReport(ax: frontAfter, workspace: nil, window: nil).describe(
-            home: home, target: target)
         return "run n=\(index) outcome=\(outcome(report.outcome)) rung=\(span.rung?.rawValue ?? "-") "
             + "restore=\(span.restore?.rawValue ?? "-") check_us=\(span.checkUs) "
-            + "target_front_us=\(us(span.targetFrontUs)) reach_us=\(us(span.reachUs)) "
+            + "reach_us=\(us(span.reachUs)) "
             + "return_us=\(us(span.returnUs)) total_us=\(span.totalUs) settle_us=\(span.settleUs) "
-            + "front_after=\(front.split(separator: " ").first.map(String.init) ?? "-")"
+            + "stage_extended=\(span.stageExtended) target_front_us=\(us(span.targetFrontUs)) "
+            + "front_after=\(frontAfter)"
     }
 
     static func outcome(_ outcome: BringForwardOutcome) -> String {

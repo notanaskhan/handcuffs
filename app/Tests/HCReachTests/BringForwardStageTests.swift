@@ -94,7 +94,7 @@ extension HCReachTests {
 
     @Test func noStageExtensionWithStageManagerOff() {
         let s = Self.stripScenario()
-        s.timeline.at(.milliseconds(1)) { [workspace = s.workspace] in workspace.stageManager = false }
+        s.activator.onActivate = { [workspace = s.workspace] _ in workspace.stageManager = false }
         s.workspace.windowsByPID[notesPID] = [Self.thumbnailWindow()]
         s.ax.result = .success(0)  // never reachable
         let report = s.run(waitMs: 1000)

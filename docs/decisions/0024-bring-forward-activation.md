@@ -52,8 +52,17 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
 3. **Scope.** Only reach code `off_stage` is brought forward. `off_space`, `fullscreen`, `minimized`,
    `not_running`, hidden apps and apps that aren't `.regular` activation policy are refused as
    `unreachable` with no activation: ADR 0001 point 5 says tell the user. `ok` is a no-op.
-4. **Never fight the user.** Home is restored only if the frontmost app is still the target (or unknown
-   after we activated). If the user moved to a third live `.regular` app, we stop and report
+2b. **Per-app frontmost first (amended 2026-12-17, live Stage Manager run, contract Rev 7).** The system-wide
+   read came back unknown for a whole run during a strip-to-stage transition (an abandoned read blocks the
+   reader). The engine now reads `AXFrontmost` on the target's and home's application elements first, each
+   with its own 50 ms element timeout (`RealAppFront`), and uses the system-wide read only when neither says
+   "me" (it is the only way to name a third app). Both sources are AX; NSWorkspace stays out.
+   https://developer.apple.com/documentation/applicationservices/kaxfrontmostattribute
+2c. **Stage Manager arrival.** With Stage Manager on or unknown and the target frontmost, the wait may run to
+   800 ms (never past `wait_ms`), because the strip-to-stage animation outlasted 300 ms live.
+4. **Never fight the user, never strand them.** After an accepted activation (amended, Rev 7) home is
+   restored unless a third live `.regular` app is positively in front; unknown or non-regular fronts don't
+   stop the restore. Only a denied activation with the target never seen leaves the front alone. If the user moved to a third live `.regular` app, we stop and report
    `focus_changed`; if the target pops up again within the 100 ms settle, the user's choice (never home) is
    re-activated once.
 5. **Never change system settings.** No preference writes, no `defaults`, no subprocesses, enforced by a

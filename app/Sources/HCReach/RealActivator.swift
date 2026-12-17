@@ -22,14 +22,18 @@ import Foundation
 /// The real `ActivationBackend`.
 public struct RealActivator: ActivationBackend {
     private let reader: RealFrontmost
+    private let appFront: RealAppFront
 
-    public init(frontmost: RealFrontmost = RealFrontmost()) {
+    public init(frontmost: RealFrontmost = RealFrontmost(), appFront: RealAppFront = RealAppFront()) {
         reader = frontmost
+        self.appFront = appFront
     }
 
     public func frontmost() -> Int32? { reader.ax() }
 
     public func report() -> FrontmostReport { reader.report() }
+
+    public func isFrontmost(pid: Int32) -> Bool? { appFront.isFrontmost(pid: pid) }
 
     public func facts(pid: Int32) -> ActivationFacts? {
         guard let app = NSRunningApplication(processIdentifier: pid) else { return nil }

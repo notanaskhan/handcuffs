@@ -15,6 +15,8 @@ public final class BringForward<
     private let pause: (Duration) -> Void
     private let isStopped: () -> Bool
     private let isOwn: (Int32, String?) -> Bool
+    /// Rev 7: one call per poll of the wait (the manual tool's `--trace`); nil in the client.
+    private let onPoll: ((BringForwardPoll) -> Void)?
     let limits: BringForwardLimits
     private let lock = NSLock()
     /// The run in flight, shared with `abort()` (under `lock`).
@@ -26,7 +28,7 @@ public final class BringForward<
     public init(
         workspace: Workspace, ax: Counter, activator: Backend, clock: C, pause: @escaping (Duration) -> Void,
         isStopped: @escaping () -> Bool, isOwn: @escaping (Int32, String?) -> Bool,
-        limits: BringForwardLimits = BringForwardLimits()
+        onPoll: ((BringForwardPoll) -> Void)? = nil, limits: BringForwardLimits = BringForwardLimits()
     ) {
         precondition(BringForwardLimits.valid(limits), "bring-forward limits out of range")
         self.workspace = workspace
@@ -37,6 +39,7 @@ public final class BringForward<
         self.isStopped = isStopped
         self.isOwn = isOwn
         self.limits = limits
+        self.onPoll = onPoll
     }
 
     public var inProgress: Bool { lock.withLock { flight != nil } }
@@ -70,6 +73,7 @@ public final class BringForward<
         span.rung = rung
         let aborted = lock.withLock {
             flight?.activationReturned = true
+            flight?.activationDenied = rung == .denied
             return flight?.aborted ?? false
         }
         var outcome: BringForwardOutcome
@@ -164,18 +168,38 @@ public final class BringForward<
     }
 
     /// Step 6: poll until reachable, the user moves on, a stop, the target quits, or the deadline.
+    /// Rev 7: with Stage Manager on or unknown, once the target is frontmost (it is arriving on stage) the
+    /// deadline moves from `maxWait` to `stageMaxWait`, never past the brain's `wait_ms`.
     private func wait(
         _ request: BringForwardRequest, _ pair: Pair, since t0: C.Instant, span: inout BringForwardSpan
     ) -> BringForwardOutcome {
-        let wait = min(.milliseconds(max(request.waitMs, 1)), limits.maxWait)
+        let requested: Duration = .milliseconds(max(request.waitMs, 1))
+        var wait = min(requested, limits.maxWait)
+        let stageCap = workspace.stageManagerActive() == false ? wait : min(requested, limits.stageMaxWait)
+        func report(_ front: FrontKind, _ reach: ReachNow?, at elapsedUs: Int64) {
+            onPoll?(
+                BringForwardPoll(
+                    elapsedUs: elapsedUs, deadlineUs: Self.micros(wait), front: front, reach: reach))
+        }
         while t0.duration(to: clock.now) < wait {
             pause(min(limits.pollInterval, wait - t0.duration(to: clock.now)))
-            if isStopped() || lock.withLock({ flight?.aborted ?? false }) { return .refused(.stopped) }
-            switch kind(pair) {
+            let elapsedUs = micros(t0)
+            if isStopped() || lock.withLock({ flight?.aborted ?? false }) {
+                report(.unknown, nil, at: elapsedUs)
+                return .refused(.stopped)
+            }
+            let front = kind(pair)
+            switch front {
             case .other(let pid):
                 lock.withLock { flight?.userChoice = pid }
+                report(front, nil, at: elapsedUs)
                 return .refused(.userSwitched)
-            case .target where span.targetFrontUs == nil: span.targetFrontUs = micros(t0)
+            case .target:
+                if span.targetFrontUs == nil { span.targetFrontUs = elapsedUs }
+                if stageCap > wait {
+                    wait = stageCap
+                    span.stageExtended = true
+                }
             default: break
             }
             let remainingUs = micros(t0, until: wait)
@@ -184,10 +208,11 @@ public final class BringForward<
             // when Stage Manager is on or unknown), so it stays inside the wait. Whole microseconds, at least
             // 1 µs: a zero timeout would mean "the global default" to AX.
             let timeout = min(limits.pollAXTimeout, Double(max(remainingUs / 3, 1)) / 1_000_000)
-            switch Reach.reachableNow(
+            let reach = Reach.reachableNow(
                 pid: pair.target.pid, bundleID: request.bundleID, launchDate: pair.target.launchDate,
                 workspace: workspace, ax: ax, axTimeout: timeout)
-            {
+            report(front, reach, at: elapsedUs)
+            switch reach {
             case .reachable:
                 span.reachUs = micros(t0)
                 return .ok
@@ -245,9 +270,13 @@ public final class BringForward<
             return (.userMovedOn, 0)
         case .target: break
         case .unknown:
-            // Security review LOW: never force home over a panel, dialog or failed read unless we know the
-            // target came to the front.
-            guard lock.withLock({ flight?.targetSeen ?? false }) else { return (.leftAlone, 0) }
+            // Rev 7 (live HIGH): once an activation was accepted (or might have been: the call hasn't
+            // returned), we own the focus change, so an unknown or non-regular front never stops the restore.
+            // Only a denied activation with the target never seen is left alone (security review LOW).
+            let owned = lock.withLock {
+                (flight?.targetSeen ?? false) || !(flight?.activationDenied ?? false)
+            }
+            guard owned else { return (.leftAlone, 0) }
         }
         _ = activator.activate(pid: pair.home.pid, from: pair.target.pid)
         while start.duration(to: clock.now) < limits.returnBudget {
@@ -286,9 +315,15 @@ public final class BringForward<
 
     // MARK: - Helpers
 
+    /// Rev 7: the per-app `AXFrontmost` reads of target and home come first (each with its own short
+    /// timeout); the system-wide focused-app read is the fallback, and the only way to name a third app.
     private func kind(_ pair: Pair) -> FrontKind {
-        let front = FrontKind.classify(activator.frontmost(), home: pair.home.pid, target: pair.target.pid) {
-            activator.facts(pid: $0)
+        let target = activator.isFrontmost(pid: pair.target.pid)
+        let home = activator.isFrontmost(pid: pair.home.pid)
+        let front = FrontKind.resolve(target: target, home: home) {
+            FrontKind.classify(activator.frontmost(), home: pair.home.pid, target: pair.target.pid) {
+                activator.facts(pid: $0)
+            }
         }
         if front == .target { lock.withLock { flight?.targetSeen = true } }
         return front
@@ -315,33 +350,13 @@ public final class BringForward<
         return elapsed.components.seconds * 1_000_000 + elapsed.components.attoseconds / 1_000_000_000_000
     }
 
+    private static func micros(_ duration: Duration) -> Int64 {
+        duration.components.seconds * 1_000_000 + duration.components.attoseconds / 1_000_000_000_000
+    }
+
     /// Microseconds left from `since` until `limit` has passed (negative once past it).
     private func micros(_ since: C.Instant, until limit: Duration) -> Int64 {
         let left = limit - since.duration(to: clock.now)
         return left.components.seconds * 1_000_000 + left.components.attoseconds / 1_000_000_000_000
     }
-}
-
-/// The two apps of one run.
-private struct Pair {
-    var home: ActivationFacts
-    var target: ActivationFacts
-}
-
-/// What `run` and `abort()` share while a run is in flight.
-private struct Flight {
-    var home: ActivationFacts
-    var target: ActivationFacts
-    var activationReturned = false
-    var aborted = false
-    /// Set only by a restore that started after the activate call returned.
-    var restoredAfterReturn = false
-    var restoreResult: (RestoreResult, Int64)?
-    var settledAfterReturn = false
-    /// One settle re-activation per run, shared with `abort()`.
-    var reactivated = false
-    /// The third app the user moved to, if any: re-activated instead of home.
-    var userChoice: Int32?
-    /// The target was frontmost at least once in this run.
-    var targetSeen = false
 }

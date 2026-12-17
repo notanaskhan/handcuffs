@@ -44,6 +44,9 @@ enum BringForwardScan {
     static let reportHead = "publicfuncreport()->FrontmostReport{"
     static let setTimeout = "AXUIElement" + "SetMessagingTimeout"
 
+    /// Any file of the manual tool (its main and helpers).
+    static func isTool(_ path: String) -> Bool { path.hasPrefix("hc-bring-check/") }
+
     /// HCReach, the tool, and the HCClient bring-forward files.
     static func inScope(_ path: String) -> Bool {
         path.hasPrefix("HCReach/") || path.hasPrefix("hc-bring-check/")
@@ -116,15 +119,16 @@ enum BringForwardScan {
             }
             if !inScope(file.path), names(code, frontmostAttribute) { hit(frontmostAttribute) }
             if code.contains(appFront),
-                ![appFrontPath, activatorPath, toolMain, wiringPath].contains(file.path)
+                ![appFrontPath, activatorPath, wiringPath].contains(file.path) && !isTool(file.path)
             {
                 hit(appFront)
             }
-            if code.contains(activator), ![activatorPath, toolMain, wiringPath].contains(file.path) {
+            if code.contains(activator), ![activatorPath, wiringPath].contains(file.path), !isTool(file.path)
+            {
                 hit(activator)
             }
             if code.contains(frontmost),
-                ![frontmostPath, activatorPath, toolMain, wiringPath].contains(file.path)
+                ![frontmostPath, activatorPath, wiringPath].contains(file.path) && !isTool(file.path)
             {
                 hit(frontmost)
             }
