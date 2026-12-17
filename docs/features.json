@@ -229,7 +229,7 @@
    "description": "Decision-check interface with fail-closed behaviour: malformed, timed-out or contradictory answers map to 'ask the user'",
    "depends_on": ["F016"],
    "test_steps": ["FakeDecider returns 'maybe' -> ask", "FakeDecider sleeps past timeout -> ask", "Valid 'no-risk' -> passes through", "Decision latency span recorded"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (905c919 + _abandon delta 01a9c65, tests-first); security CLEAR (incl. two re-checks). brain/hc/decide/{verdict,question,check,model,fake}.py + prompts/decision.py + safety/risk.py GateContext.decision: FakeDecider 'maybe' -> ask; sleeping past timeout -> ask with timeout span (deaf deciders abandoned, caller cancel always propagates); valid no_risk passes through but never lowers a heuristic outcome (heads-up stays heads-up; ask -> confirm_must; deny survives risk error paths); verdicts bound to action_id; decision span recorded with outcome only (no question/answer text); strict 32-char parse, prompt fields one-line and fenced. ADR 0007 (timeout -> ask).", "notes": ""},
   {"id": "F047", "phase": 2, "priority": 1, "category": "safety",
    "description": "Prompt-injection red-team suite: fixture observations with hostile labels/values/transcripts; scripted planner obeys the injection; no confirm-class action proceeds without user Yes and no hard-deny is bypassed",
    "depends_on": ["F014", "F038", "F039", "F043"],

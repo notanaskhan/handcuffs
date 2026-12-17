@@ -250,3 +250,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Wiring left to F029/F035/F049:** sending `stop`, Live arming from health, and checking `checkAct()` before every act (notes recorded).
 - **Tests:** HCStopTests run serialized (semaphore-blocking tests could starve the shared Swift Testing pool under load). `test_lines` linear check now interleaves runs.
 - **Plan § 4.4 proposal (from F098):** add a `prompt` timing span with optional int fields `prompt_chars`, `est_tokens` and `trimmed_rows` (ms = render/trim time). It's implemented in telemetry.
+
+## 2026-12-17 — F046 closed
+- **F046 decision check:** a model-backed risk decision feeds the gate through `GateContext.decision`.
+  - It fails closed: malformed, timed-out, errored or contradictory answers all become "ask".
+  - It can only raise an outcome, never lower one. A model deny survives the risk stage's error paths.
+  - Verdicts are bound to the action, and a stop during the decision always propagates.
+  - ADR 0007: timeout → ask. The decision call is skipped only for exempt verbs or when the outcome is already deny.
