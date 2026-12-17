@@ -29,6 +29,7 @@ _BRACKETS = _OPEN | _CLOSE
 _BRACKET_RUN = re.compile("[" + re.escape("".join(sorted(_OPEN | _CLOSE))) + "]{2,}")
 # Combining marks right after a bracket are dropped, so brackets split by marks still form a run.
 _WORD = "untrusted"
+_ESCAPE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")  # how table and fence write hidden characters
 
 
 def new_tag() -> str:
@@ -50,9 +51,13 @@ def markers(kind: str, tag: str) -> tuple[str, str]:
 
 def _mentions(line: str, tag: str) -> bool:
     """Whether the line's ASCII skeleton (look-alikes folded, punctuation and spaces removed) holds the
-    marker word or the session tag."""
-    collapsed = skeleton(line)
-    return _WORD in collapsed or tag in collapsed
+    marker word or the session tag, read both as it is and with literal \\uXXXX / \\U000XXXXX escapes
+    dropped: the element table escapes hidden characters before fencing (F047 red team)."""
+    for form in (line, _ESCAPE.sub("", line)):
+        collapsed = skeleton(form)
+        if _WORD in collapsed or tag in collapsed:
+            return True
+    return False
 
 
 def _escape_invisible(line: str) -> str:
