@@ -238,6 +238,7 @@ async def test_a_failed_estimate_makes_the_session_total_unknown(monkeypatch: An
     monkeypatch.setattr(cost, "estimate", _boom)
     t = await run(Text(LINE), Report(Usage(10, 1)), session=session)
     assert t.code == 0 and session.cost.total() is None
-    (line,) = cost_lines(t)
-    assert "unknown (priced part ~$" in line and "the estimate failed for a turn" in line
+    line = cost_lines(t)[-1]  # the session's printed lines hold both turns
+    assert "unknown (priced part < $0.001)" in line  # 10 in + 1 out tokens at 2/10 per 1M
+    assert "the estimate failed for a turn" in line
     assert cost_spans(t) == []  # no made-up counts in the timing log

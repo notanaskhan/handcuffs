@@ -23,7 +23,8 @@ from hc.core.spans import COUNT_MAX, PRICE_MAX
 from hc.telemetry.timing import PROVIDERS, check_model
 
 LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "vllm"})  # never priced; equals routing's set (test)
-PRICED_PROVIDERS = PROVIDERS - LOCAL_PROVIDERS - {"fake", "whisper_cpp", "apple"}
+# OpenRouter's price depends on the upstream model and route, so it is never priced from this table.
+PRICED_PROVIDERS = PROVIDERS - LOCAL_PROVIDERS - {"fake", "whisper_cpp", "apple", "openrouter"}
 SOURCE_HOSTS = frozenset({"platform.claude.com", "developers.openai.com", "aistudio.google.com"})
 UNKNOWN = "unknown"
 MAX_ROWS = 200

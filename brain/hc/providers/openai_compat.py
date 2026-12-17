@@ -126,7 +126,7 @@ class OpenAICompatProvider:
         url, self._local = http.check_base_url(config.base_url)
         self._config = config
         self.url_hash = url_hash(config.base_url)  # F089: a vision verdict must name this route
-        self._include_usage = config.name == "openai" and url.host == OPENAI_HOST  # F116: never a custom host
+        self._include_usage = _own_openai_host(config.name, url)  # F116: never a custom host
         self._core = HTTPStream(http.endpoint(url, "chat/completions"), clock=clock, client=client,
                                 new_client=self._new_client, total_s=config.total_s,
                                 timeout=http.request_timeout(config.connect_s, config.read_s))  # fmt: skip
@@ -187,6 +187,11 @@ class _Reader:
             got = usage_from([usage.get("prompt_tokens")], [usage.get("completion_tokens")])
             if got is not None:
                 self.usage = got
+
+
+def _own_openai_host(name: str, url: httpx.URL) -> bool:
+    """OpenAI's usual host exactly as routing defines it: https, `api.openai.com`, no explicit port."""
+    return name == "openai" and url.scheme == "https" and url.host == OPENAI_HOST and url.port is None
 
 
 def _decode(data: str) -> dict[str, Any]:

@@ -58,7 +58,9 @@ def record(session: Session, call: Call, tally: Tally, timing: SpanRecorder, clo
         usage = tally.usage or Usage(max(1, call.est_tokens), math.ceil(tally.out_chars / 3))
         got = cost.estimate(session.cost.prices, call.provider, call.model, usage, approx=approx,
                             today=clock.today(), custom_host=call.custom_host)  # fmt: skip
-    if got is None:
+    if got is None:  # the estimate failed: the session total becomes unknown, and no span is made up
+        with contextlib.suppress(Exception):
+            session.cost.add(session.agent.id, cost.failed(call.provider, call.model))
         return
     with contextlib.suppress(Exception):
         session.cost.add(session.agent.id, got)

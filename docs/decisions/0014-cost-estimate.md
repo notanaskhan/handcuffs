@@ -19,7 +19,9 @@ know.
 - **No estimate, never $0:** a custom host, a local model (ollama, lmstudio, vllm), a model that isn't in the
   table, an `"unknown"` row, a prompt past the row's tier, a row outside its dates and a broken table each
   give "unknown" (or "not estimated — local model") with a fixed reason. Matching is exact; there is no
-  alias or family guessing. OpenRouter has no rows (its price depends on the upstream route).
+  alias or family guessing. OpenRouter is never priced: the loader refuses an `openrouter` row, because its
+  price depends on the upstream route. A turn whose estimate fails is counted as unknown, so the session
+  total is never silently short. The line ends with "tokens provider-reported" or "tokens approximate".
 - **Tokens:** provider-reported usage first; otherwise the F098 `est_tokens` for input and ceil(chars/3) for
   output, labelled "tokens approximate". Cached input is priced at the full input rate, so the estimate is an
   upper bound when a provider serves the prompt from its cache. Discarded and cancelled turns are counted,

@@ -270,6 +270,7 @@ def test_gemini_last_valid_wins_over_later_bad() -> None:
 
 def test_anthropic_null_in_delta_never_erases_a_good_start_value() -> None:
     """Security LOW 3: only values that pass the int check are merged."""
-    chunks = a_run(a_start({"input_tokens": 9, "cache_read_input_tokens": 4, "output_tokens": 1}), a_text("x"),
-                   a_delta({"input_tokens": None, "cache_read_input_tokens": "x", "output_tokens": 5}))  # fmt: skip
+    start = a_start({"input_tokens": 9, "cache_read_input_tokens": 4, "output_tokens": 1})
+    late = a_delta({"input_tokens": None, "cache_read_input_tokens": "x", "output_tokens": 5})
+    chunks = a_run(start, a_text("x"), late)
     assert chunks[-1].usage == Usage(13, 5)

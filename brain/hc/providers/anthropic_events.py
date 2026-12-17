@@ -36,6 +36,7 @@ Rules:
 import contextlib
 from typing import Any
 
+from hc.core.spans import COUNT_MAX
 from hc.providers.base import Chunk, ProviderError
 from hc.providers.http_stream import ENDED_EARLY, EVENT_TYPE, MID_STREAM, SHAPE, ChunkCounter, decode_object
 from hc.providers.sse import SSEEvent
@@ -69,6 +70,10 @@ def describe_error_body(body: bytes) -> str | None:
     with contextlib.suppress(ProviderError, UnicodeDecodeError, RecursionError):  # not JSON, cut, too deep
         obj = decode_object(body.decode("utf-8"))
     return error_type(obj)
+
+
+def _count_ok(value: object) -> bool:
+    return type(value) is int and 0 <= value <= COUNT_MAX
 
 
 class AnthropicReader:
@@ -130,8 +135,9 @@ class AnthropicReader:
         return [self._chunks.chunk(text)] if text else []
 
     def _take_usage(self, usage: object) -> None:
+        """Only values passing the int check are merged: a later null or bad value never erases a good one."""
         if isinstance(usage, dict):
-            self._usage.update({key: usage[key] for key in USAGE_KEYS if key in usage})
+            self._usage.update({key: usage[key] for key in USAGE_KEYS if _count_ok(usage.get(key))})
 
     def _final_usage(self) -> Usage | None:
         got = self._usage

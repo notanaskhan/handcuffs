@@ -73,6 +73,12 @@ def estimate(table: PriceTable, provider: str, model: str, usage: Usage, *, appr
     return Estimate(provider, model, usage, approx, usd=usd, row=row, table_date=table.date)
 
 
+def failed(provider: str, model: str) -> Estimate:
+    """A turn whose estimate couldn't be made: unknown, so the session total is never silently short. Its
+    placeholder usage is never written to the timing log."""
+    return Estimate(provider, model, Usage(1, 0), True, reason="estimate_failed")
+
+
 def money(usd: Decimal) -> str:
     """Half-up to $0.001 below $10, to $0.01 from $10; a positive amount that rounds to 0 is "< $0.001"."""
     if usd < _TEN:
@@ -146,7 +152,7 @@ class CostMeter:
             body += " (" + ", ".join(f"{safe_text(str(a), 40)} {money(slot.usd)}"
                                      for a, slot in self._agents.items()) + ")"  # fmt: skip
         body += f" · prices as of {self._oldest}"
-        return body + (" · tokens approximate" if self._approx else "")
+        return body + (" · tokens approximate" if self._approx else " · tokens provider-reported")
 
     def _priced_any(self) -> bool:
         return self._oldest is not None
@@ -175,4 +181,5 @@ def _phrase(got: Estimate) -> str:
         "unknown_price": f"the price of {name} is marked unknown in {table}",
         "out_of_window": f"no current price for {name} in {table}",
         "over_tier": f"the prompt is past the priced tier for {name}",
+        "estimate_failed": "the estimate failed for a turn",
     }.get(got.reason or "", "unknown reason")
