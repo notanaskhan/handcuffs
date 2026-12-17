@@ -163,7 +163,7 @@ async def test_unknown_host_refuses_with_exit_8(short_tmp: Path, tmp_path: Path,
 async def test_host_or_client_as_target_refuses_with_exit_8(short_tmp: Path, tmp_path: Path,
                                                             client_bin: Path, app: str) -> None:  # fmt: skip
     result = await run(short_tmp, tmp_path, client_bin, FakeProvider(THREE), app=app)
-    assert (result.code, result.err) == (8, text.SELF_TARGET + "\n")
+    assert (result.code, result.out, result.err) == (8, "", text.SELF_TARGET + "\n")  # no header first
     nothing_started(result)
 
 
@@ -177,7 +177,7 @@ async def test_corrupt_rules_exit_10_before_spawning(short_tmp: Path, tmp_path: 
     finally:
         hard_deny.default_rules.cache_clear()
         risk.default_rules.cache_clear()
-    assert (result.code, result.err) == (10, text.RULES_BROKEN + "\n")
+    assert (result.code, result.out, result.err) == (10, "", text.RULES_BROKEN + "\n")  # no header first
     nothing_started(result)
 
 

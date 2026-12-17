@@ -2,7 +2,9 @@
 
 Under brain/hc:
 - a call to `.dispatch(...)` or `.dispatch_confirmed(...)` may appear only in session/session.py, inside
-  `Session.submit` / `Session.submit_confirmed` (each refuses unshown and unknown refs first);
+  `Session.submit` / `Session.submit_confirmed` (each refuses unshown and unknown refs first); any other
+  use of those attributes (a load that hands the bound method out, a store that swaps it) is refused
+  everywhere, Session included (F030 security review LOW);
 - `Dispatcher(...)` is built only in session/session.py, inside `Session.__init__`;
 - under hc/session, `Gate(...)` is built only in session/session.py, inside `Session.__init__` (one Gate
   per session: the risk stage's turn memory lives on it, F045);
@@ -53,7 +55,15 @@ def violations(hc_root: Path) -> list[str]:
         rel = path.relative_to(hc_root).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         scopes = _scopes(tree)
+        called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
         for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and node.attr in CALLS:
+                cls, func = scopes.get(id(node), (None, None))
+                ok = rel == SESSION and cls == "Session" and func == CALLS[node.attr] and id(node) in called
+                if not ok:  # a call elsewhere, or any load/store that hands the method out
+                    found.append(f"{rel}:{node.lineno} uses .{node.attr}: only a call in "
+                                 f"Session.{CALLS[node.attr]} may (F030)")  # fmt: skip
+                continue
             if not isinstance(node, ast.Call):
                 continue
             where = f"{rel}:{node.lineno}"
@@ -61,9 +71,8 @@ def violations(hc_root: Path) -> list[str]:
             name = _called(node)
             in_session = rel == SESSION and cls == "Session"
             if isinstance(node.func, ast.Attribute) and name in CALLS:
-                if not (in_session and func == CALLS[name]):
-                    found.append(f"{where} calls .{name}(): only Session.{CALLS[name]} may (F030)")
-            elif name == "Dispatcher" and not (in_session and func == BUILT[name]):
+                continue  # judged above, as an attribute
+            if name == "Dispatcher" and not (in_session and func == BUILT[name]):
                 found.append(f"{where} builds a Dispatcher: only Session.__init__ may (F030)")
             elif name == "Gate" and rel.startswith("session/") and not (in_session and func == BUILT[name]):
                 found.append(f"{where} builds a Gate under hc/session: only Session.__init__ may (F030)")

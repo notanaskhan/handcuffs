@@ -56,11 +56,28 @@ def test_run_profile_reads_and_types_on_sends_and_spends_off() -> None:
 
 def test_one_prebuilt_gate_context_and_one_gate() -> None:
     session = new_session(hosts=frozenset({"com.apple.Terminal"}))
-    assert session.dispatcher._gate is session.gate
+    assert session._dispatcher._gate is session.gate
+    assert not hasattr(session, "dispatcher")  # no public handle (security review LOW)
     ctx = session.ctx
     assert ctx.mode is Mode.REHEARSAL and ctx.resolver is session.resolver and ctx.claims is session.claims
     assert ctx.allowed_apps == (NOTES,) and ctx.decision is None
     assert ctx.self_bundle_ids == frozenset({CLIENT_BUNDLE_ID, "com.apple.Terminal"})
+
+
+BROWSERS = ["com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox", "company.thebrowser.Browser",
+            "com.microsoft.edgemac", "com.brave.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+            "COM.APPLE.SAFARI"]  # fmt: skip
+
+
+@pytest.mark.parametrize("bundle", BROWSERS)
+def test_a_browser_target_gets_no_ui_language(bundle: str) -> None:
+    # Web pages carry their own language: a browser target counts as non-English (security review LOW).
+    session = new_session(target=AppRef(bundle_id=bundle, pid=None, name="Browser"), language="en")
+    assert session.ctx.ui_language is None
+
+
+def test_other_targets_keep_the_macs_ui_language() -> None:
+    assert new_session(language="en-IN").ctx.ui_language == "en-IN"
 
 
 def test_new_tag_is_called_exactly_once_per_session(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -108,7 +125,7 @@ async def test_confirmed_path_has_the_same_ref_check() -> None:
         seen.append(args)
         raise AssertionError("dispatch_confirmed must not run for an unknown ref")
 
-    session.dispatcher.dispatch_confirmed = confirmed
+    session._dispatcher.dispatch_confirmed = confirmed
     done = await session.submit_confirmed(object(), action(Verb.TAP, "e2"))  # type: ignore[arg-type]
     assert done.event == "denied" and seen == [] and UNKNOWN_REF in lines[0]
 
