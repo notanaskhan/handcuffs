@@ -37,3 +37,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · fix-batch-a · lock_run_dir doesn't fstat the locked fd for owner and mode (pre-existing gap; token and peer-uid still stop a takeover) · Require st_uid == getuid() and mode 0700 on the locked fd.
 - 2026-12-17 · fix-batch-a · A brain started between the previous brain's rmdir and unlock gets exit 7 instead of retrying · On BlockingIOError, retry if the dir is gone or its inode changed.
 - 2026-12-17 · F029 · FixtureApp is reported "isn't reachable" now and then while visible (twice in batch A, under load) · Check whether an AX timeout in Reach.check maps to off_space; distinguish timeout from not-reachable.
+- 2026-12-17 · F136 · Arming tests await request tasks unbounded; 4 mutants (deadline after send, slot after send, minor/types gate removed) hang the suite instead of failing · Bound awaits with asyncio.wait_for in arming_support.started and direct request calls.
+- 2026-12-17 · F136 · hello_err version_mismatch text says "major" but now also covers a minor mismatch · Reword CANNED["version_mismatch"].
+- 2026-12-17 · F136 · The act-path runtime test doesn't wire ArmExchange into the rigged Session · F036 wires it in and re-asserts no ticket is minted without its armed flag.
