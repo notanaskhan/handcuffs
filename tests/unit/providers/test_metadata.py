@@ -260,6 +260,15 @@ def test_encoded_base_paths_for_other_providers(provider: str) -> None:
         assert planned.url.raw_path.decode("ascii").startswith(prefix + "/")
 
 
+@pytest.mark.parametrize("base", ODD_BASES)
+def test_adapter_endpoint_keeps_the_encoded_base_path(base: str) -> None:
+    from hc.providers.http_common import endpoint
+
+    url = endpoint(httpx.URL(base), "v1/messages")
+    assert url.raw_path.decode("ascii") == httpx.URL(base).raw_path.decode("ascii") + "/v1/messages"
+    assert url.query == b"" and url.fragment == ""
+
+
 def test_plan_request_errors_are_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*_: object, **__: object) -> None:
         raise RuntimeError("unexpected")

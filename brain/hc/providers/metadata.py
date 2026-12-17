@@ -59,9 +59,22 @@ def _segment(model: str) -> str | None:
     return quote(model, safe="")
 
 
-def _root(url: httpx.URL) -> httpx.URL:
-    path = url.path.rstrip("/")
-    return url.copy_with(path=path.removesuffix("/v1") if path.endswith("/v1") else path)
+def _base_raw(url: httpx.URL) -> str:
+    """The base URL's path exactly as encoded (never decoded: `%3F` must not turn into a query)."""
+    return url.raw_path.decode("ascii").rstrip("/")
+
+
+def _at(base: httpx.URL, raw: str) -> httpx.URL | None:
+    """`base` with the already-encoded path `raw`; None if httpx would change it in any way."""
+    url = base.copy_with(raw_path=raw.encode("ascii"))
+    if url.raw_path.decode("ascii") != raw or url.query or url.fragment:
+        return None
+    return url
+
+
+def _root_raw(url: httpx.URL) -> str:
+    """The encoded base path with only a trailing `/v1` removed (ollama and lmstudio native APIs)."""
+    return _base_raw(url).removesuffix("/v1")
 
 
 def _same_origin(a: httpx.URL, b: httpx.URL) -> bool:
@@ -90,20 +103,22 @@ def plan_request(route: JobRoute, model: str) -> Planned | None:
 
 
 def _plan(provider: str, model: str, base: httpx.URL, config: Any) -> Planned | None:
+    """Paths are built from the base's encoded path (`raw_path`); httpx must keep them byte for byte."""
+    url: httpx.URL | None = None
     if provider == "anthropic" and isinstance(config, AnthropicConfig):
-        prefix = base.path.rstrip("/")
-        raw = f"{prefix}/v1/models/{_segment(model)}"
-        url = base.copy_with(raw_path=raw.encode("ascii"))
-        if url.raw_path.decode("ascii") != raw:  # httpx normalised it: never send a changed path
-            return None
-        return Planned("GET", url, {"anthropic-version": config.anthropic_version}, None, _anthropic)
+        url = _at(base, f"{_base_raw(base)}/v1/models/{_segment(model)}")
+        headers = {"anthropic-version": config.anthropic_version}
+        return None if url is None else Planned("GET", url, headers, None, _anthropic)
     if provider == "openrouter":
-        return Planned("GET", http.endpoint(base, "models"), {}, None, _openrouter)
+        url = _at(base, f"{_base_raw(base)}/models")
+        return None if url is None else Planned("GET", url, {}, None, _openrouter)
     if provider == "ollama":
+        url = _at(base, f"{_root_raw(base)}/api/show")
         body = json.dumps({"model": model}).encode()
-        return Planned("POST", http.endpoint(_root(base), "api/show"), {"Content-Type": _JSON}, body, _ollama)
+        return None if url is None else Planned("POST", url, {"Content-Type": _JSON}, body, _ollama)
     if provider == "lmstudio":
-        return Planned("GET", http.endpoint(_root(base), "api/v1/models"), {}, None, _lmstudio)
+        url = _at(base, f"{_root_raw(base)}/api/v1/models")
+        return None if url is None else Planned("GET", url, {}, None, _lmstudio)
     return None  # openai, gemini, vllm: nothing declared
 
 
@@ -156,27 +171,32 @@ async def lookup(route: JobRoute, client: httpx.AsyncClient) -> bool | None:
 
 
 async def lookup_model(route: JobRoute, model: str, client: httpx.AsyncClient) -> bool | None:
-    try:
-        check_client(client)
-    except TypeError, ValueError:
-        return None
-    planned = plan_request(route, model)
-    if planned is None:
-        return None
+    planned: Planned | None = None
     body: bytes | None = None
-    try:
-        async with asyncio.timeout(LOOKUP_TIMEOUT_S):
-            body = await _fetch(client, planned)
-    except Exception:  # any failure is unknown; nothing from it is kept
+    try:  # anything at all that goes wrong, building the request included, is unknown; nothing is kept
+        check_client(client)
+        planned = plan_request(route, model)
+        if planned is not None:
+            async with asyncio.timeout(LOOKUP_TIMEOUT_S):
+                body = await _fetch(client, planned)
+    except Exception:
         body = None
-    if body is None:
+    if planned is None or body is None:
         return None
     obj: Any = None
     try:
-        obj = json.loads(body)
+        obj = json.loads(body, object_pairs_hook=_no_duplicates)
     except ValueError, RecursionError:
         return None
     return planned.extract(obj, model)
+
+
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """A JSON object with a key given twice is refused (ValueError): which value wins is parser-specific."""
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
 
 
 async def _fetch(client: httpx.AsyncClient, planned: Planned) -> bytes | None:

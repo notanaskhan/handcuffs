@@ -16,7 +16,6 @@ F108 hand-off: the owner/mode checks sit behind `_open_owned`; switch it to `cor
 """
 
 import contextlib
-import hashlib
 import json
 import math
 import os
@@ -28,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from hc.providers.base import url_hash
 from hc.providers.probe import OUTCOMES, ProbeResult
 from hc.providers.routing_config import JobRoute
 from hc.telemetry import files
@@ -63,8 +63,7 @@ def key_for(route: JobRoute) -> RouteKey | None:
     config = route.adapter_config
     if config is None or route.model is None:
         return None
-    digest = hashlib.sha256(config.base_url.encode("utf-8")).hexdigest()[:16]
-    return RouteKey(route.provider_name, route.model, digest)
+    return RouteKey(route.provider_name, route.model, url_hash(config.base_url))
 
 
 @dataclass(slots=True)

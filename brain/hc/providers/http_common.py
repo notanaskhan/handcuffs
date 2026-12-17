@@ -106,8 +106,11 @@ def check_connection(base_url: str, key_env: str, connect_s: float, read_s: floa
 
 
 def endpoint(url: httpx.URL, path: str) -> httpx.URL:
-    """`{base}/{path}` whether or not the base ends in a slash."""
-    return url.copy_with(path=url.path.rstrip("/") + "/" + path)
+    """`{base}/{path}` whether or not the base ends in a slash. Built from the base's encoded path, so an
+    encoded `%3F` or `%23` in a base URL stays in the path (F089 security review: decoding it made httpx
+    refuse the URL)."""
+    raw = url.raw_path.decode("ascii").rstrip("/") + "/" + path
+    return url.copy_with(raw_path=raw.encode("ascii"))
 
 
 def check_key_env(name: str) -> str:

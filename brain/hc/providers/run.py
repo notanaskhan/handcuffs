@@ -4,8 +4,8 @@ Everything that could make a span write fail is validated before streaming, so t
 the inference span never masks the real error or a cancellation. Errors leave with a scrubbed message and
 no chained exception (spec S-11). Cancellation and interpreter exits pass through untouched.
 Given `prompt_counts` (F098), the turn's `prompt` span (sizes only, never text) is written first.
-A request with images needs `image_support`, a supported verdict for this provider and model (F089): without
-one it is `VisionRefused` before the provider is asked, with an `inference` span `refused`. This is the one
+A request with images needs `image_support`, a supported verdict for this `job`, provider, model and route
+(the adapter's `url_hash`) (F089): without one it is `VisionRefused` before the provider is asked, with an `inference` span `refused`. This is the one
 way to a provider's stream (guardrail tests/guardrails/stream_choke.py).
 
 Callers wrap the result in `contextlib.aclosing(stream_turn(...))` so an abandoned turn closes the
@@ -46,6 +46,7 @@ async def stream_turn(
     idle_timeout_s: float,
     prompt_counts: PromptCounts | None = None,
     image_support: ImageSupport | None = None,
+    job: str | None = None,
 ) -> AsyncGenerator[Chunk]:
     check_provider(provider)
     if not isinstance(request, ProviderRequest):
@@ -75,7 +76,8 @@ async def stream_turn(
                     trimmed_rows=prompt_counts.trimmed_rows)  # fmt: skip
     start = clock.monotonic_ns()
     try:
-        check_request(request, provider.name, image_support)  # F089: before the provider is asked
+        route_url = getattr(provider, "url_hash", None)  # F089: the verdict must name this very route
+        check_request(request, provider.name, route_url, job, image_support)
     except VisionRefused:
         with contextlib.suppress(Exception):
             span("inference", "refused")

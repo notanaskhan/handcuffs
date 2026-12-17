@@ -71,8 +71,21 @@ rev 2.
 **Consequences.**
 - Gemini, OpenAI and vLLM models can't take images until the user sets `vision = true`. That is deliberate:
   fail closed.
-- A cache owned by the user and edited by the user can claim support. The user can do the same in
-  routing.toml, and the gate is unaffected.
+- **Same-uid trust (security review LOW 5, accepted).** Any process running as the user can write the
+  cache, just as it can write routing.toml. Such a process can make a model look image-capable, but only for
+  that exact provider, model and route. This is accepted for three reasons: the refusal is a capability
+  check, not a safety boundary; the same process could already set `vision = true`; and the gate is
+  unaffected.
+- **Verdicts are bound to their route (security review MEDIUM).** `ImageSupport` carries the job and the
+  base-URL hash. `stream_turn(..., image_support=, job=)` compares both with the job it was given and with
+  the adapter's own `url_hash`. So a verdict for one host, or for the planner, can't be spent on another
+  host or on the decisions job.
+- **Encoded base paths.** Endpoint and metadata paths are built from the base URL's encoded path
+  (`raw_path`), so an encoded `%3F` or `%23` stays in the path; any error while building the lookup request
+  means unknown. A metadata object with a key given twice means unknown.
+- **Defence in depth in the adapters' `_prepare` is not added.** An adapter can't see the verdict without
+  a side channel. Instead the `.stream` guardrail pins every allowed use to its file and enclosing function
+  and flags aliases, so `stream_turn` stays the only way in.
 - **Hand-offs:**
   - F074/F075 must call `Capabilities.ensure_vision(job)` before capturing a frame, and pass the verdict to
     `stream_turn`.

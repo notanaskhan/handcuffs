@@ -29,9 +29,10 @@ type Lookup = Callable[[JobRoute, httpx.AsyncClient], Awaitable[bool | None]]
 
 def configured(job: str, route: JobRoute) -> ImageSupport | None:
     """routing.toml's override for the job, if it sets one."""
-    if route.vision is None or route.model is None:
+    key = key_for(route)
+    if route.vision is None or key is None:
         return None
-    return _make(job, route.provider_name, route.model, route.vision, "config")
+    return _make(job, key.provider, key.model, key.url, route.vision, "config")
 
 
 class Capabilities:
@@ -49,21 +50,22 @@ class Capabilities:
     async def image_support(self, job: str, *, fresh: bool = False, remember: bool = True) -> ImageSupport:
         """The job's verdict. `fresh` skips the cache (hc check); `remember=False` leaves the cache alone."""
         route = self._route(job)
-        assert route.model is not None
+        key = key_for(route)
+        if key is None:
+            raise ValueError("vision needs a routed model job: planner or decisions")
         override = configured(job, route)
         if override is not None:
             return override
-        key = key_for(route)
-        if not fresh and self._cache is not None and key is not None:
+        if not fresh and self._cache is not None:
             cached = self._cache.image(key)
             if cached is not None:
-                return _make(job, route.provider_name, route.model, cached, "provider")
+                return _make(job, key.provider, key.model, key.url, cached, "provider")
         said = await self._shared(job, route)
         if said is None:
-            return _make(job, route.provider_name, route.model, False, "unknown")
-        if remember and self._cache is not None and key is not None:
+            return _make(job, key.provider, key.model, key.url, False, "unknown")
+        if remember and self._cache is not None:
             self._cache.save(images={key: said})
-        return _make(job, route.provider_name, route.model, said, "provider")
+        return _make(job, key.provider, key.model, key.url, said, "provider")
 
     async def ensure_vision(self, job: str) -> ImageSupport:
         support = await self.image_support(job)
