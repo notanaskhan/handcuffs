@@ -90,3 +90,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F179 · session.py is at exactly 400 lines · Split before the next feature touches it.
 - 2026-12-17 · F165 · The Chrome preflight only recognises processes started by absolute exe path · Note it in ADR 0034.
 - 2026-12-17 · process · Several builds landed tests and code in one commit, so tests-first can't be checked from history · Builders commit red tests separately (remind in every brief).
+- 2026-12-17 · F101 · Contract tests absent or weaker than written: StopLine EAGAIN/EPIPE swallowed; SessionHost "blocked channel, stop() still returns"; the F048 app_session driver; the e2e stop byte with a hung brain stopping the real client; the fd test using spawn→stop→gone cycles · Add them.
+- 2026-12-17 · F101/F068 · AppTreePrompter isn't wired into any production path · F068 wires it into session_cmd.
+- 2026-12-17 · F101 · The menu header shows the sanitised agent name as its own item; contract §3.3 vs §3.4 contradict · Decide and align.
