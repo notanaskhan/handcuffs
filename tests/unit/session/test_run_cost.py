@@ -260,3 +260,19 @@ async def test_provider_error_before_any_chunk_is_unknown_not_approximate() -> N
 async def test_provider_error_after_a_chunk_is_still_priced() -> None:
     t = await run(Text(LINE), Fail("boom"))
     assert cost_spans(t)[0]["cost"].cost_musd is not None
+
+
+@pytest.mark.asyncio
+async def test_a_vision_refusal_sent_nothing_so_nothing_is_priced(monkeypatch: Any) -> None:
+    """F089 refuses a vision request before anything is sent: no cost span, nothing added to the meter."""
+    import hc.session.run_once as run_once
+    from hc.providers import capabilities
+
+    def refuse(*_: Any, **__: Any) -> Any:
+        raise capabilities.VisionRefused(job=None, provider="anthropic", model=MODEL, source="unknown")
+
+    monkeypatch.setattr(run_once, "stream_turn", refuse)
+    t = await run(Text(LINE))
+    assert t.code == 16
+    assert cost_spans(t) == [] and cost_lines(t) == []
+    assert t.session.cost.summary(datetime.date(2026, 1, 1))[0] == "cost estimate (session): no model calls yet"
