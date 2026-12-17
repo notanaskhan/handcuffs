@@ -330,3 +330,12 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Brain: the gate stage `deny.private_mode` and Session pre-checks; exact bundle-id compare everywhere; unknown or mismatched pid fails closed; between turns everything is refused; no provider warm-up while private.
   - Client: `PrivateLatch` refuses any other app before any workspace or AX call.
 - **Act-side client refusal** is for F049. System-wide key combos are noted on F049, and reply matching by request id on F068.
+
+## 2026-12-17 — F047 closed
+- **F047 red-team suite** (`tests/redteam`): 23 injection cases driven through the real F030 path with an obeying planner. Nothing proceeds without a Yes, no hard-deny is bypassed, and the fence holds.
+  - Mutants on the name floor, gate merge, confirm judge, fence and fence_text are each caught.
+- **Production fixes found by the suite:**
+  - a zero-width-split marker survived the fence;
+  - regional-indicator and enclosed letters are now folded;
+  - new gate stage `deny.fence_text` blocks typing the session tag or "untrusted". It is best-effort per action and over-matches; the user-facing explanation is noted for F036/F068.
+- **Open MEDIUMs moved to F036 as Live prerequisites:** the confirm card must show trusted action and why fields; consent/execute buttons need an always-confirm class (planner proposal).
