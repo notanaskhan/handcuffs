@@ -96,6 +96,17 @@ def test_clean_tree_never_converts_a_whole_profile() -> None:
         "x = repr(CLI_PROFILE)\n",
         'x = "{}".format(profile)\n',
         'x = "{p}".format(p=profile)\n',
+        "names = [f.name for f in dataclasses.fields(profile)]\n",
+        "names = fields(p)\n",
+        "state = profile.__getstate__()\n",
+        "import pickle\n",
+        "blob = pickle.dumps(p)\n",
+        "from pickle import dumps\n",
+        "twin = copy.copy(p)\n",
+        "twin = copy.deepcopy(p)\n",
+        "from copy import deepcopy\n",
+        "value = getattr(profile, name)\n",
+        "value = getattr(self.profile, key, None)\n",
     ],
 )
 @pytest.mark.parametrize("package", ["prompts", "safety", "session"])
@@ -113,3 +124,12 @@ def test_session_may_use_the_profile_type_and_its_fields() -> None:
     )
     assert violations(source, "brain/hc/session/x.py", "session") == []
     assert violations("from hc.agents import Profile\n", "brain/hc/prompts/x.py", "prompts")
+
+
+def test_literal_getattr_and_other_objects_stay_allowed() -> None:
+    source = (
+        "a = getattr(profile, 'labels')\n"
+        "b = getattr(stage, name, None)\n"
+        "def __deepcopy__(self, memo): raise TypeError\n"
+    )
+    assert violations(source, "brain/hc/safety/x.py", "safety") == []

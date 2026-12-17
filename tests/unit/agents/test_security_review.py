@@ -3,6 +3,7 @@ ensure_folder maps OS errors to fixed text, combining marks and cross-field env 
 
 import os
 import stat
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,29 @@ def test_combining_marks_cannot_split_a_key() -> None:
 
 def test_combining_marks_do_not_change_scrub() -> None:
     assert redact.scrub("caf\u00e9 cafe\u0301") == "caf\u00e9 caf\u00e9"
+
+
+NFC = unicodedata.normalize("NFC", "cl\u00e9-secr\u00e8te-9876")
+NFD = unicodedata.normalize("NFD", NFC)
+
+
+@pytest.mark.parametrize(("env", "text"), [(NFC, NFC), (NFC, NFD), (NFD, NFC), (NFD, NFD)])
+def test_non_ascii_env_value_is_caught_in_either_form(
+    monkeypatch: pytest.MonkeyPatch, env: str, text: str
+) -> None:
+    monkeypatch.setenv("HC_GEMINI_KEY", env)
+    assert redact.has_secret(f"note {text} end")
+    data = full()
+    data["notes"] = f"remember {text}"
+    refused(data, "agent profile notes: looks like a secret", secret=text)
+
+
+def test_non_ascii_env_value_split_across_fields_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HC_GEMINI_KEY", NFC)
+    data = full()
+    data["personality"] = "x " + NFD[:6]
+    data["specialty_prompt"] = NFD[6:] + " y"
+    refused(data, "agent profile: looks like a secret")
 
 
 def test_env_value_split_across_adjacent_fields_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
