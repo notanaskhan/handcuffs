@@ -136,7 +136,55 @@ extension HCReachTests {
         let report = s.run()
         #expect(report.outcome == .ok)
         #expect(report.span.reachUs == 145_000)
+        // Security review LOW: the target was never seen in front and the frontmost app is not a regular
+        // app (terminated Safari), so home is not forced over it.
+        #expect(report.span.restore == .leftAlone)
+        #expect(report.span.returnUs == 0)
+        #expect(s.activations(of: Scenario.home) == 0)
+    }
+
+    @Test func aNonRegularFrontmostIsLeftAloneUnlessTheTargetWasSeen() {
+        let never = Scenario()
+        never.reachable(at: .milliseconds(145))
+        never.activator.landing[Scenario.target] = nil
+        never.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))  // a Spotlight-like panel
+        let left = never.run()
+        #expect(left.outcome == .ok && left.span.restore == .leftAlone)
+        #expect(never.activations(of: Scenario.home) == 0)
+        #expect(never.front == Scenario.accessory)
+        let seen = Scenario()
+        seen.reachable(at: .milliseconds(145))
+        seen.activator.schedule(front: Scenario.accessory, at: .milliseconds(100))  // after the target at 20 ms
+        let restored = seen.run()
+        #expect(restored.span.restore == .restored)
+        #expect(seen.activations(of: Scenario.home) == 1)
+    }
+
+    @Test func anUnknownReadIsRetriedOnceBeforeRestoring() {
+        // Never seen in front during the wait; at restore the first read fails and the retry sees the target.
+        let retry = Scenario()
+        retry.activator.landing[Scenario.target] = nil
+        retry.timeline.at(.milliseconds(300)) { [activator = retry.activator] in
+            activator.nextReads = [Scenario.home, nil, Scenario.target]
+        }
+        let report = retry.run()
         #expect(report.span.restore == .restored)
-        #expect(s.front == Scenario.home)
+        #expect(retry.activations(of: Scenario.home) == 1)
+        // Two failed reads and the target never seen: nothing is activated.
+        let blind = Scenario()
+        blind.activator.landing[Scenario.target] = nil
+        blind.timeline.at(.milliseconds(300)) { [activator = blind.activator] in
+            activator.nextReads = [Scenario.home, nil, nil]
+        }
+        let left = blind.run()
+        #expect(left.span.restore == .leftAlone)
+        #expect(blind.activations(of: Scenario.home) == 0)
+        // Two failed reads but the target was seen in front: home is put back.
+        let seen = Scenario()
+        seen.timeline.at(.milliseconds(300)) { [activator = seen.activator] in
+            activator.nextReads = [Scenario.home, nil, nil]
+        }
+        #expect(seen.run().span.restore == .restored)
+        #expect(seen.activations(of: Scenario.home) == 1)
     }
 }

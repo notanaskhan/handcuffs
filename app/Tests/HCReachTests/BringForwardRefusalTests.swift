@@ -21,6 +21,42 @@ extension HCReachTests {
         #expect(s.workspace.calls.isEmpty && s.ax.calls.isEmpty)
     }
 
+    /// Security review MEDIUM: a stop landing after the last check but before the in-flight record must not
+    /// activate the target.
+    @Test func aStopRightAfterTheChecksActivatesNothing() {
+        let s = Scenario()
+        var calls = 0
+        var latched = false
+        var engine: BringForward<FakeWorkspace, FakeAXCounter, FakeActivator, ManualReachClock>?
+        engine = BringForward(
+            workspace: s.workspace, ax: s.ax, activator: s.activator, clock: s.clock,
+            pause: { [timeline = s.timeline] in timeline.pause($0) },
+            isStopped: {
+                calls += 1
+                if calls == 2 && !latched {
+                    // The read said "not stopped"; the stop lands right after it.
+                    latched = true
+                    engine?.abort()
+                    return false
+                }
+                return latched
+            }, isOwn: { _, _ in false })
+        let report = engine!.run(
+            BringForwardRequest(
+                agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 300))
+        #expect(report.outcome == .refused(.stopped))
+        #expect(s.activator.activateCalls.isEmpty)
+        #expect(!report.span.focusChange && report.span.returnUs == nil)
+        #expect(!engine!.inProgress)
+    }
+
+    @Test func anAbortBeforeTheRunIsRespected() {
+        let s = Scenario()
+        s.engine.abort()
+        #expect(Self.refused(s) == .refused(.stopped))
+        #expect(s.workspace.calls.isEmpty)
+    }
+
     @Test func anAlreadyReachableAppIsANoOp() {
         let s = Scenario()
         s.workspace.windowsByPID[notesPID] = [window(onScreen: true)]

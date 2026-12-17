@@ -37,6 +37,9 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
     /// Runs inside `activate(pid:from:)`, after it is logged and before it returns (e.g. a stop or an abort
     /// landing during the call).
     public var onActivate: ((Int32) -> Void)?
+    /// Answers for the next `frontmost()` calls, used first and in order (a failed or odd read), before the
+    /// timeline. `.some(nil)` is an unknown read.
+    public var nextReads: [Int32?] = []
 
     public init(clock: ManualReachClock, front: Int32?, apps: [ActivationFacts]) {
         self.clock = clock
@@ -79,6 +82,8 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
 
     public func frontmost() -> Int32? {
         record(.frontmost)
+        let scripted: Int32?? = lock.withLock { nextReads.isEmpty ? nil : .some(nextReads.removeFirst()) }
+        if let scripted { return scripted }
         return current()
     }
 

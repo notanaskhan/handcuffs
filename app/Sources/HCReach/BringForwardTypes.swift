@@ -83,6 +83,9 @@ public enum RestoreResult: String, Sendable, Equatable {
     case userMovedOn = "user_moved_on"
     /// Home quit (or its pid now belongs to another process).
     case homeGone = "home_gone"
+    /// The frontmost app is unknown or not a regular app (twice) and the target was never seen in front:
+    /// home is not forced over it (security review LOW).
+    case leftAlone = "left_alone"
     /// Home didn't come back within the return budget.
     case failed
 }
