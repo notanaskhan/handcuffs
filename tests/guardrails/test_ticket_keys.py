@@ -58,6 +58,13 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
         ("act/dispatcher.py", "def f(w):\n    return w.rotate_key()\n"),
         ("session/x.py", "from hc.session.tickets_wiring import TicketWiring\n"),
         ("server/server.py", "def f(w):\n    return getattr(w, 'rotate_key')\n"),
+        # Re-check: reflection on hc.safety.tickets names outside tickets.py.
+        ("session/x.py", "from hc.safety.tickets import ConfirmedDecision as C\nc = C.__new__(C)\n"),
+        ("act/x.py", "from hc.safety import tickets\ng = tickets.confirmed.__globals__\n"),
+        ("act/x.py", "import operator\nfrom hc.safety import tickets\noperator.attrgetter('x')(tickets)\n"),
+        ("session/x.py", "from operator import attrgetter\nfrom hc.safety.tickets import TicketError\n"),
+        ("act/x.py", "from hc.safety import tickets\ntickets.__getattribute__('x')\n"),
+        ("act/x.py", "import hc.safety.tickets as t\nobject.__new__(t.GateTicket)\n"),
     ],
 )
 def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) -> None:
@@ -72,6 +79,7 @@ def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) ->
         ("server/server.py", "from hc.server.hello import hello_ok\nhello_ok(k(), 1)\n"),
         ("act/dispatcher.py", "def f(i, d, a):\n    return i.issue(d, a)\n"),
         ("session/confirm.py", "from hc.safety.tickets import confirmed\nconfirmed(1, 2, 3)\n"),
+        ("act/k.py", "class K:\n    def __new__(cls):\n        return object.__new__(cls)\n"),
         ("session/confirm.py", "from hc.safety.tickets import approve\napprove(1, 2)\n"),
         (
             "cli.py",
