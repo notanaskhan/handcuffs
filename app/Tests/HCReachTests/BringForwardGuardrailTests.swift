@@ -28,6 +28,28 @@ extension HCReachTests {
         #expect(squeezed.contains("activate(from:source,options:[])"))
     }
 
+    /// Evaluator LOW: the engine's frontmost fact is the AX reader, and NSWorkspace's answer is read only for
+    /// the probe's comparison (ADR 0024 Decision 2).
+    @Test func theActivatorForwardsTheAXReaderAndOnlyReportReadsNSWorkspace() throws {
+        let files = try SwiftSource.files(under: Self.allSources)
+        let activator = try #require(files.first { $0.path == BringForwardScan.activatorPath })
+        #expect(
+            SwiftSource.squeezed(activator.text).contains("publicfuncfrontmost()->Int32?{reader.ax()}"))
+        let reader = try #require(files.first { $0.path == BringForwardScan.frontmostPath })
+        let squeezed = SwiftSource.squeezed(reader.text, keepStrings: true)
+        #expect(BringForwardScan.count(squeezed, BringForwardScan.workspaceFront) == 1)
+        #expect(BringForwardScan.onlyInReport(squeezed))
+        let planted =
+            "public func ax() -> Int32? { NSWorkspace.shared.frontmostApplication?.processIdentifier }"
+        #expect(
+            Self.hits(planted, path: BringForwardScan.frontmostPath).contains(
+                "\(BringForwardScan.frontmostPath): frontmostApplication"))
+        #expect(
+            Self.hits("let p = NSWorkspace.shared.frontmostApplication", path: "HCClient/X.swift") == [
+                "HCClient/X.swift: frontmostApplication"
+            ])
+    }
+
     @Test func theFrontmostReaderNeverSetsATimeout() throws {
         let files = try SwiftSource.files(under: Self.allSources)
         let reader = try #require(files.first { $0.path == BringForwardScan.frontmostPath })

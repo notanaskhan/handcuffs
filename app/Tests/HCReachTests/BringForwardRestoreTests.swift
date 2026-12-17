@@ -143,6 +143,31 @@ extension HCReachTests {
         #expect(s.activations(of: Scenario.home) == 0)
     }
 
+    /// Evaluator LOW: the restore step's own `.other` branch (not the wait's): a third app is in front when a
+    /// stop or an abort arrives.
+    @Test func aThirdAppInFrontAtAStopOrAbortIsLeftAlone() {
+        let stop = Scenario()
+        stop.timeline.at(.milliseconds(60)) { [unowned stop] in
+            stop.activator.schedule(front: Scenario.safari, at: .milliseconds(60))
+            stop.stopped = true
+        }
+        let stopped = stop.run()
+        #expect(stopped.outcome == .refused(.stopped))
+        #expect(stopped.span.restore == .userMovedOn && stopped.span.returnUs == 0)
+        #expect(stop.activations(of: Scenario.home) == 0)
+        #expect(stop.front == Scenario.safari)
+        let abort = Scenario()
+        abort.timeline.at(.milliseconds(60)) { [unowned abort] in
+            abort.activator.schedule(front: Scenario.safari, at: .milliseconds(60))
+            abort.engine.abort()
+        }
+        let aborted = abort.run()
+        #expect(aborted.outcome == .refused(.stopped))
+        #expect(aborted.span.restore == .userMovedOn)
+        #expect(abort.activations(of: Scenario.home) == 0)
+        #expect(abort.front == Scenario.safari)
+    }
+
     @Test func aNonRegularFrontmostIsLeftAloneUnlessTheTargetWasSeen() {
         let never = Scenario()
         never.reachable(at: .milliseconds(145))

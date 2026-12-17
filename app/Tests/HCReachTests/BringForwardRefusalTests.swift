@@ -48,6 +48,36 @@ extension HCReachTests {
         #expect(s.activator.activateCalls.isEmpty)
         #expect(!report.span.focusChange && report.span.returnUs == nil)
         #expect(!engine!.inProgress)
+        // Evaluator LOW: the abort stays in force for the next run too.
+        let second = engine!.run(
+            BringForwardRequest(
+                agent: "agt_main", actionID: "b", bundleID: notesID, pid: notesPID, waitMs: 300))
+        #expect(second.outcome == .refused(.stopped))
+        #expect(s.activator.activateCalls.isEmpty)
+    }
+
+    /// Evaluator LOW: the run is recorded in flight before the last stop check, which comes right before the
+    /// activate call (contract Rev 5). The hook sees `inProgress` on every stop read.
+    @Test func theRunIsRecordedBeforeTheLastStopCheck() {
+        let s = Scenario()
+        s.reachable(at: .milliseconds(145))
+        var events: [String] = []
+        var engine: BringForward<FakeWorkspace, FakeAXCounter, FakeActivator, ManualReachClock>?
+        engine = BringForward(
+            workspace: s.workspace, ax: s.ax, activator: s.activator, clock: s.clock,
+            pause: { [timeline = s.timeline] in timeline.pause($0) },
+            isStopped: {
+                events.append(engine!.inProgress ? "stop-check(in-flight)" : "stop-check")
+                return false
+            }, isOwn: { _, _ in false })
+        s.activator.onActivate = { pid in
+            if pid == Scenario.target { events.append("activate") }
+        }
+        _ = engine!.run(
+            BringForwardRequest(
+                agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 300))
+        let activate = try! #require(events.firstIndex(of: "activate"))
+        #expect(Array(events[..<activate]) == ["stop-check", "stop-check", "stop-check(in-flight)"])
     }
 
     @Test func anAbortBeforeTheRunIsRespected() {
@@ -55,6 +85,8 @@ extension HCReachTests {
         s.engine.abort()
         #expect(Self.refused(s) == .refused(.stopped))
         #expect(s.workspace.calls.isEmpty)
+        #expect(s.run().outcome == .refused(.stopped))  // and the run after that
+        #expect(s.activator.activateCalls.isEmpty)
     }
 
     @Test func anAlreadyReachableAppIsANoOp() {

@@ -35,6 +35,9 @@ enum BringForwardScan {
     static let activateFrom = "activate(" + "from:"
     static let activateOptions = "activate(" + "options:"
     static let systemWide = "AXUIElement" + "CreateSystemWide"
+    /// The NSWorkspace frontmost source: only the frontmost reader's `report()` (the probe's comparison) may read it.
+    static let workspaceFront = "frontmost" + "Application"
+    static let reportHead = "publicfuncreport()->FrontmostReport{"
     static let setTimeout = "AXUIElement" + "SetMessagingTimeout"
 
     /// HCReach, the tool, and the HCClient bring-forward files.
@@ -59,6 +62,15 @@ enum BringForwardScan {
         code.components(separatedBy: token).count - 1
     }
 
+    /// Every `frontmostApplication` in the squeezed file lies inside the `report()` body (from its head to the
+    /// next `func`).
+    static func onlyInReport(_ squeezed: String) -> Bool {
+        guard let head = squeezed.range(of: reportHead) else { return false }
+        let bodyEnd = squeezed[head.upperBound...].range(of: "func")?.lowerBound ?? squeezed.endIndex
+        let body = squeezed[head.upperBound..<bodyEnd]
+        return count(String(body), workspaceFront) == count(squeezed, workspaceFront)
+    }
+
     /// Hits in app/Sources (paths relative to app/Sources).
     static func sourceHits(_ files: [SourceFile]) -> [String] {
         var hits: [String] = []
@@ -75,6 +87,9 @@ enum BringForwardScan {
             }
             if file.path == activatorPath, squeezed.contains(try! Regex(#"options:(?!\[\])"#)) {
                 hit("options: not []")
+            }
+            if squeezed.contains(workspaceFront) {
+                if file.path != frontmostPath || !onlyInReport(squeezed) { hit(workspaceFront) }
             }
             if squeezed.contains(systemWide) {
                 if file.path != frontmostPath { hit(systemWide) }
