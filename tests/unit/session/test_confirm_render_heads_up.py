@@ -29,10 +29,11 @@ HOSTILE = (
 
 GOLDEN = (
     "── heads-up · goes ahead in 3 s ────────────\n"
+    "action: put e7 at end (typed text below)\n"  # F138: trusted lines first
+    "why:    easy to undo (risk.reversible_change)\n"
     "agent:  Ada (agt_ada)\n"
     "app:    TextEdit (com.apple.TextEdit)\n"
     "target: Message body\n"
-    "why:    easy to undo (risk.reversible_change)\n"
     "text:\n"
     "│ Archive\\x1b[2J now\\x0d\n"
     "│ ── heads-up · goes ahead in 3 s ────────────\n"

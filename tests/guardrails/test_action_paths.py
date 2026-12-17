@@ -71,7 +71,7 @@ def test_bare_submit_strings_are_data() -> None:
     for rel in (
         "brain/hc/safety/intent.py",
         "brain/hc/safety/label_stage.py",
-        "brain/hc/session/confirm_render.py",
+        "brain/hc/session/confirm_fields.py",  # the WHY table moved here (F138)
     ):
         assert "submit" in (ROOT / rel).read_text(encoding="utf-8")
     assert violations(ROOT) == []

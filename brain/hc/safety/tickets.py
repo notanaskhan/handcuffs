@@ -139,6 +139,26 @@ def _matches(entry: ledger.Record | None, d: GateDecision) -> bool:
     )
 
 
+def shows_decided_action(decision: GateDecision, action: Action) -> bool | None:
+    """Whether a confirm card for `decision` shows exactly the Action the gate decided (F138).
+
+    True: the gate's current-epoch record for this decision matches and has this action's digest. False: it
+    is recorded but the action differs (a wiring bug: the caller raises). None: nothing to compare against
+    (not recorded, Rehearsal, evicted, a stale epoch, a record that doesn't match the decision) or the digest
+    can't be computed; the card is cancelled without asking, since no Yes could be ticketed anyway.
+    """
+    if type(decision) is not GateDecision or type(action) is not Action:
+        return None
+    entry = ledger.peek(decision.decision_id)
+    if not _matches(entry, decision) or entry is None or entry.epoch != ledger.epoch():
+        return None
+    try:
+        digest = action_digest(action)
+    except Exception:
+        return None
+    return hmac.compare_digest(digest, entry.digest)
+
+
 def _approval_ids(decision: object, approved: object) -> GateDecision:
     """The decision, if it is a gate-made Live confirm and `approved` is exactly an approval for it.
 

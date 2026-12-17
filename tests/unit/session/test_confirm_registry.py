@@ -19,7 +19,7 @@ def confirmed_pair() -> tuple[TicketKeys, ConfirmedDecision, Action]:
     claims = claims_for()
     a = act()
     d = decide(a, Outcome.CONFIRM_MUST, live_ctx(claims))
-    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", text="hi", action_id=d.action_id,
+    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", action=a, action_id=d.action_id,
                              decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN)  # fmt: skip
     result = asyncio.run(ConfirmQueue(ScriptedPrompter([b"y\n"])).confirm(d, request, claims))
     assert type(result) is ConfirmedDecision
@@ -77,7 +77,7 @@ def test_tampering_with_still_valid_after_a_stop_does_not_revive_it() -> None:
     claims = claims_for()
     a = act()
     d = decide(a, Outcome.CONFIRM_MUST, live_ctx(claims))
-    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", text="hi", action_id=d.action_id,
+    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", action=a, action_id=d.action_id,
                              decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN)  # fmt: skip
     queue = ConfirmQueue(ScriptedPrompter([b"y\n"]))
     real = asyncio.run(queue.confirm(d, request, claims))

@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 from hc.core.claims import ClaimRegistry
 from hc.safety.gate import GateDecision
-from hc.safety.tickets import ConfirmedDecision, TicketError, approve, confirmed
+from hc.safety.tickets import ConfirmedDecision, TicketError, approve, confirmed, shows_decided_action
 from hc.safety.tiers import Tier, tier_for
 from hc.session.confirm_heads_up import heads_up
 from hc.session.confirm_render import HEADS_UP_NOTICES, NOTICES, TOO_LARGE, render, too_large
@@ -121,8 +121,11 @@ class ConfirmQueue:
         wait (F041 note); a moved claim or any other refusal cancels. A stop after the Yes (even once the
         queue is re-opened) kills the ConfirmedDecision before its ticket is issued.
 
-        The request must be about exactly this decision: same ids, agent, app and rule ids. The text and
-        target label it shows must come from the decided action itself; F030 wires that.
+        The request must be about exactly this decision: same ids, agent, app and rule ids, and its
+        `action` must be the very Action the gate decided (F138: digest-checked against the gate's record,
+        so the card's trusted action line and its text are what would happen). A different action raises;
+        a decision with no current record (Rehearsal, evicted, a new key epoch) is cancelled without a
+        prompt, since no Yes for it could be ticketed. The target label stays the caller's (F030/F068).
         """
         if type(decision) is not GateDecision or type(request) is not ConfirmRequest:
             raise TypeError("confirm takes a GateDecision and its ConfirmRequest")
@@ -134,6 +137,11 @@ class ConfirmQueue:
             raise ValueError("the request does not show this decision's app and rules")
         if request.tier is Tier.HEADS_UP and tier_for(decision) is not Tier.HEADS_UP:
             raise ValueError("only a heads-up decision may be shown as a heads-up")
+        shown = shows_decided_action(decision, request.action)
+        if shown is False:
+            raise ValueError("the request does not show this decision's action")
+        if shown is None:
+            return Cancelled(CancelReason.OTHER)
         epoch = self._stop_epoch
         result = await self.submit(request)
         if type(result) is Cancelled:
