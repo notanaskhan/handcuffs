@@ -90,9 +90,10 @@ def test_swift_wire_sets_match_the_brain() -> None:
     assert swift["handshake"] == directions.HANDSHAKE
 
 
-def test_lockstep_minor_is_three_on_both_sides() -> None:
-    assert hello.PROTOCOL_MINOR == 3  # F049: act liveness binding (v1.3)
-    assert re.search(r"public static let minor = 3\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_seven_on_both_sides() -> None:
+    # F102 (v1.7; v1.4-1.6 are F050/F053/F058's): the push-to-talk relay. Renumber rule: ADR 0043.
+    assert hello.PROTOCOL_MINOR == 7
+    assert re.search(r"public static let minor = 7\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:
@@ -119,4 +120,13 @@ def test_changelog_records_the_v1_3_bump() -> None:
     assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.3' section (F049)"
     body = section[1].split("\n## ", 1)[0]
     for needle in ("arm_id", "expires_ns", "focus_fp", "replayed", "test_harness", "bring_forward_done"):
+        assert needle in body, needle
+
+
+def test_changelog_records_the_v1_7_bump() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    section = text.split("## v1.7", 1)
+    assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.7' section (F102)"
+    body = section[1].split("\n## ", 1)[0]
+    for needle in ("listen", "listen_status", "lockstep", "minor 7", "max_duration", "utterance_id"):
         assert needle in body, needle
