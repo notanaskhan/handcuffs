@@ -1,4 +1,4 @@
-"""F116: provider-reported usage from each stream reader (docs/sprints/F116.md section 2, rev 2 items 4-7, 10)."""
+"""F116: provider-reported usage from each stream reader (docs/sprints/F116.md section 2, rev 2 4-7, 10)."""
 
 import json
 from typing import Any
@@ -87,7 +87,8 @@ def test_anthropic_usage_sums_cache_fields_and_takes_last_cumulative_output() ->
 
 def test_anthropic_delta_input_overrides_start() -> None:
     chunks = a_run(a_start({"input_tokens": 5, "output_tokens": 1}), a_text("x"),
-                   a_delta({"input_tokens": 10682, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                   a_delta({"input_tokens": 10682, "cache_creation_input_tokens": 0,
+                            "cache_read_input_tokens": 0,
                             "output_tokens": 510}))  # fmt: skip
     assert chunks[-1].usage == Usage(10682, 510)
 
@@ -130,7 +131,8 @@ def o_text(text: str, finish: str | None = None) -> SSEEvent:
 def o_usage(prompt: object, completion: object) -> SSEEvent:
     return o_event({"choices": [], "usage": {"prompt_tokens": prompt, "completion_tokens": completion,
                                              "prompt_tokens_details": {"cached_tokens": 3},
-                                             "completion_tokens_details": {"reasoning_tokens": 2}}})  # fmt: skip
+                                             "completion_tokens_details": {"reasoning_tokens": 2}},
+                    })  # fmt: skip
 
 
 def o_run(*events: SSEEvent) -> list[Chunk]:
@@ -168,7 +170,9 @@ def config(name: str, base_url: str, **kw: Any) -> OpenAICompatConfig:
     return OpenAICompatConfig(base_url=base_url, key_env=f"HC_{name.upper()}_KEY", name=name, **kw)
 
 
-def body_of(provider: OpenAICompatProvider, req: ProviderRequest, monkeypatch: Any, env: str) -> dict[str, Any]:
+def body_of(
+    provider: OpenAICompatProvider, req: ProviderRequest, monkeypatch: Any, env: str
+) -> dict[str, Any]:
     monkeypatch.setenv(env, "k" * 20)
     _, body = provider._prepare(req)
     return dict(json.loads(body))
@@ -182,7 +186,9 @@ def body_of(provider: OpenAICompatProvider, req: ProviderRequest, monkeypatch: A
      ("ollama", "http://localhost:11434/v1", False),
      ("vllm", "http://localhost:8000/v1", False)],
 )  # fmt: skip
-def test_stream_options_only_for_openai_on_its_own_host(name: str, url: str, wanted: bool, monkeypatch: Any) -> None:
+def test_stream_options_only_for_openai_on_its_own_host(
+    name: str, url: str, wanted: bool, monkeypatch: Any
+) -> None:
     from hc.core.clock import FakeClock
 
     provider = OpenAICompatProvider(config(name, url), clock=FakeClock())
@@ -247,7 +253,8 @@ def test_gemini_usage_on_chunk_without_candidates_before_text() -> None:
     "usage",
     [{"promptTokenCount": 0}, {"promptTokenCount": "9"}, {"candidatesTokenCount": 3}, "x",
      {"promptTokenCount": COUNT_MAX // 2 + 1, "toolUsePromptTokenCount": COUNT_MAX // 2 + 1},
-     {"promptTokenCount": 3, "candidatesTokenCount": COUNT_MAX // 2 + 1, "thoughtsTokenCount": COUNT_MAX // 2 + 1}],
+     {"promptTokenCount": 3, "candidatesTokenCount": COUNT_MAX // 2 + 1,
+      "thoughtsTokenCount": COUNT_MAX // 2 + 1}],
 )  # fmt: skip
 def test_gemini_malformed_usage_ignored(usage: object) -> None:
     chunks = g_run(g_text("tap e1\n", "STOP", usage))

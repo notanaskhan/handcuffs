@@ -38,6 +38,7 @@ class PlannerRoute:
     disclosure: str | None = None
     pool: Any = None  # the run's ClientPool (Any, like provider: the CLI may not import providers)
     warnings: tuple[str, ...] = ()  # F089: slow-model lines from a fresh cache entry
+    custom_host: bool = False  # F116: a custom-host planner is never priced from the table
 
     def __repr__(self) -> str:
         return f"PlannerRoute(model={self.model!r})"
@@ -67,7 +68,8 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
     hosts = router.destinations()
     shown = text.disclosure(router.labels(), hosts) if hosts else None
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
-    return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings)
+    return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
+                        custom_host=route.custom_host is True)  # fmt: skip
 
 
 def cached_warnings(router: Router, cache: CheckCache) -> tuple[str, ...]:

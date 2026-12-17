@@ -1,4 +1,4 @@
-"""F116: `hc run` end to end writes one `cost` span per turn and prints the labelled estimate line (offline)."""
+"""F116: `hc run` end to end writes one `cost` span per turn and prints the labelled estimate (offline)."""
 
 from pathlib import Path
 

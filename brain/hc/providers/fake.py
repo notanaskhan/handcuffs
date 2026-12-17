@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from hc.providers.base import Chunk, ProviderError, ProviderRequest
+from hc.telemetry.usage import Usage
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,11 @@ class Malformed:
 
 
 @dataclass(frozen=True, slots=True)
+class Report:
+    usage: Usage  # arrives as an empty chunk carrying provider-reported usage (F116)
+
+
+@dataclass(frozen=True, slots=True)
 class Stall:
     pass  # never yields again until cancelled
 
@@ -33,7 +39,7 @@ class Fail:
     message: str
 
 
-Step = Text | Duplicate | Malformed | Stall | Fail
+Step = Text | Duplicate | Malformed | Report | Stall | Fail
 
 
 class FakeProvider:
@@ -49,7 +55,7 @@ class FakeProvider:
         for step in script:
             if isinstance(step, Duplicate) and not 0 <= step.seq < sent:
                 raise ValueError(f"Duplicate({step.seq}) refers to a chunk that hasn't been sent yet")
-            if isinstance(step, Text | Malformed):
+            if isinstance(step, Text | Malformed | Report):
                 sent += 1
         self.script = tuple(script)
         self.name = name
@@ -66,6 +72,11 @@ class FakeProvider:
                     if isinstance(step, Text) and step.delay_s:
                         await self._sleep(step.delay_s)
                     chunk = Chunk(len(sent), step.text)
+                    sent.append(chunk)
+                    self.pulls += 1
+                    yield chunk
+                elif isinstance(step, Report):
+                    chunk = Chunk(len(sent), "", usage=step.usage)
                     sent.append(chunk)
                     self.pulls += 1
                     yield chunk

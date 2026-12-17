@@ -84,7 +84,8 @@ def parse_args(args: list[str]) -> RunArgs | None:
 
 def _route(cfg: RunConfig) -> PlannerRoute | Outcome:
     if cfg.settings.provider is not None:  # tests only: injected through the session config
-        return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model")
+        return PlannerRoute(provider=cfg.settings.provider, model=cfg.settings.model or "fake-model",
+                            custom_host=cfg.settings.custom_host)  # fmt: skip
     return load_planner(cfg.clock, cache_dir=cfg.cache_dir)
 
 
@@ -127,7 +128,8 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         _line(cfg.stderr, warning)
     settings = RunSettings(provider=route.provider, model=route.model,
                            budget_tokens=cfg.settings.budget_tokens,
-                           reply_grace_s=cfg.settings.reply_grace_s)  # fmt: skip
+                           reply_grace_s=cfg.settings.reply_grace_s,
+                           custom_host=route.custom_host)  # fmt: skip
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)  # replies to `stop` go out through the session's send

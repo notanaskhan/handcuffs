@@ -1,4 +1,4 @@
-"""F116: the dated price table loader and the shipped table (docs/sprints/F116.md rev 2 items 2, 12, 13, b)."""
+"""F116: the dated price table loader and the shipped table (docs/sprints/F116.md rev 2 items 2, 12, 13)."""
 
 import datetime
 import json
@@ -19,7 +19,8 @@ SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
 
 
 def row(**kw: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"provider": "anthropic", "model": "claude-sonnet-5-5", "input": "2", "output": "10",
+    base: dict[str, Any] = {"provider": "anthropic", "model": "claude-sonnet-5-5", "input": "2",
+                            "output": "10",
                             "max_input_tokens": None, "valid_from": None, "valid_until": None,
                             "checked": "2026-12-17", "source": SOURCE}  # fmt: skip
     base.update(kw)
@@ -37,7 +38,11 @@ def test_valid_table_parses_prices_as_exact_decimals() -> None:
                                         max_input_tokens=100000)), TODAY)  # fmt: skip
     assert got.available and got.date == TODAY
     (haiku,) = got.rows_for("anthropic", "claude-haiku-5-5")
-    assert haiku.input == Decimal("0.10") and haiku.output == Decimal("0.50") and haiku.max_input_tokens == 100000
+    assert (
+        haiku.input == Decimal("0.10")
+        and haiku.output == Decimal("0.50")
+        and haiku.max_input_tokens == 100000
+    )
     assert haiku.checked == TODAY and haiku.source == SOURCE
 
 
@@ -47,8 +52,32 @@ def test_unknown_row_has_no_prices() -> None:
     assert only.input is None and only.output is None
 
 
-BAD_PRICES = [2, 2.0, "NaN", "Infinity", "-1", "+1", "1e3", "1E3", " 2", "2 ", "12345", "1.1234567", "0",
-              "0.000000", "1000.000001", "1001", "", ".5", "5.", "0x10", "2,5", "２", None, True]
+BAD_PRICES = [
+    2,
+    2.0,
+    "NaN",
+    "Infinity",
+    "-1",
+    "+1",
+    "1e3",
+    "1E3",
+    " 2",
+    "2 ",
+    "12345",
+    "1.1234567",
+    "0",
+    "0.000000",
+    "1000.000001",
+    "1001",
+    "",
+    ".5",
+    "5.",
+    "0x10",
+    "2,5",
+    "\uff12",  # fullwidth digit two
+    None,
+    True,
+]
 
 
 @pytest.mark.parametrize("bad", BAD_PRICES)

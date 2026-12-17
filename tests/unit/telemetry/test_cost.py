@@ -18,7 +18,8 @@ A, B = AgentId("agt_a"), AgentId("agt_b")
 
 
 def row(**kw: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"provider": "anthropic", "model": "claude-sonnet-5-5", "input": "2", "output": "10",
+    base: dict[str, Any] = {"provider": "anthropic", "model": "claude-sonnet-5-5", "input": "2",
+                            "output": "10",
                             "max_input_tokens": None, "valid_from": None, "valid_until": None,
                             "checked": "2026-12-17",
                             "source": "https://platform.claude.com/docs/en/about-claude/pricing"}  # fmt: skip
@@ -27,18 +28,23 @@ def row(**kw: Any) -> dict[str, Any]:
 
 
 def prices(*rows: dict[str, Any], today: datetime.date = TODAY) -> PriceTable:
-    raw = json.dumps({"about": "t", "currency": "USD", "unit": "per_1m_tokens", "rows": list(rows or [row()])})
+    raw = json.dumps(
+        {"about": "t", "currency": "USD", "unit": "per_1m_tokens", "rows": list(rows or [row()])}
+    )
     got = load_prices(today, raw=raw)
     assert got.available
     return got
 
 
 def est(usage: Usage, *, model: str = "claude-sonnet-5-5", provider: str = "anthropic", approx: bool = False,
-        table: PriceTable | None = None, today: datetime.date = TODAY, custom_host: bool = False) -> Estimate:  # fmt: skip
-    return estimate(table or prices(), provider, model, usage, approx=approx, today=today, custom_host=custom_host)
+        table: PriceTable | None = None, today: datetime.date = TODAY,
+        custom_host: bool = False) -> Estimate:  # fmt: skip
+    return estimate(
+        table or prices(), provider, model, usage, approx=approx, today=today, custom_host=custom_host
+    )
 
 
-# --- feature test step 1: fake token counts x price table -> expected estimate --------------------------------
+# --- feature test step 1: fake token counts x price table -> expected estimate ---------------------------
 
 
 def test_fake_tokens_times_price_table() -> None:
@@ -82,7 +88,7 @@ def test_rounding(usd: str, shown: str) -> None:
     assert money(Decimal(usd)) == shown
 
 
-# --- feature test step 3: unknown -> "unknown", never zero ----------------------------------------------------
+# --- feature test step 3: unknown -> "unknown", never zero -----------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -199,7 +205,7 @@ def test_model_names_are_escaped_in_the_line() -> None:
     assert "\x1b" not in meter.summary(TODAY)[0]
 
 
-# --- staleness ------------------------------------------------------------------------------------------------
+# --- staleness -------------------------------------------------------------------------------------------
 
 
 def test_stale_note_after_n_days_once_per_session() -> None:

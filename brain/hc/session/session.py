@@ -75,6 +75,7 @@ from hc.session.profile_labels import labels_for
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
 from hc.session.stop import StopSwitch
+from hc.telemetry.cost import CostMeter
 
 log = logging.getLogger("hc.session")
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
@@ -131,6 +132,9 @@ class Session:
         self.claims = ClaimRegistry()
         self.tag = new_tag()  # once per session (F015)
         self.ledger = DispatchLedger()
+        self.cost = CostMeter.load(
+            clock
+        )  # F116: running estimate per agent; a broken table never fails a run
         self.resolver = ShownResolver()
         self.self_bundle_ids = frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})
         if is_browser(target.bundle_id):

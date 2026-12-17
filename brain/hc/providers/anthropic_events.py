@@ -25,7 +25,12 @@ Rules:
 - `stop_reason`: `end_turn`/`stop_sequence` ok; `max_tokens`/`model_context_window_exceeded` give one final
   empty truncated chunk, emitted only at `message_stop`; `refusal` is "provider stopped the response";
   `tool_use`, `pause_turn` and anything else are errors (this adapter sends no tools);
-- an `error` event names its type only from ERROR_TYPES, never the message text.
+- an `error` event names its type only from ERROR_TYPES, never the message text;
+- usage (F116; streaming docs checked 2026-12-17: "The token counts shown in the `usage` field of the
+  `message_delta` event are *cumulative*"): input = `input_tokens` + `cache_creation_input_tokens` +
+  `cache_read_input_tokens` from `message_start.message.usage`, overridden by any later `message_delta.usage`
+  value; output = the last `output_tokens`. Emitted on one final empty chunk at `message_stop` (the truncated
+  marker's chunk when there is one). A malformed usage object is ignored, never an error (`usage_from`).
 """
 
 import contextlib
@@ -34,6 +39,7 @@ from typing import Any
 from hc.providers.base import Chunk, ProviderError
 from hc.providers.http_stream import ENDED_EARLY, EVENT_TYPE, MID_STREAM, SHAPE, ChunkCounter, decode_object
 from hc.providers.sse import SSEEvent
+from hc.telemetry.usage import Usage, usage_from
 
 KNOWN_EVENTS = frozenset({"message_start", "content_block_start", "content_block_delta", "content_block_stop",
                           "message_delta", "message_stop", "ping", "error"})  # fmt: skip
@@ -43,6 +49,8 @@ ERROR_TYPES = frozenset({"invalid_request_error", "authentication_error", "permi
 OK_STOPS = frozenset({"end_turn", "stop_sequence"})
 TRUNCATING_STOPS = frozenset({"max_tokens", "model_context_window_exceeded"})
 END_EVENTS = frozenset({"message_stop"})
+USAGE_IN = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+USAGE_KEYS = (*USAGE_IN, "output_tokens")
 
 STOPPED = "provider stopped the response"
 STOP_REASON = "unexpected stop reason"
@@ -68,6 +76,7 @@ class AnthropicReader:
         self._chunks = ChunkCounter()
         self._started = False
         self._truncated = False
+        self._usage: dict[str, object] = {}
         self.done = False
 
     def read(self, event: SSEEvent) -> list[Chunk]:
@@ -88,6 +97,8 @@ class AnthropicReader:
             if self._started:
                 raise ProviderError(SHAPE)
             self._started = True
+            message = obj.get("message")
+            self._take_usage(message.get("usage") if isinstance(message, dict) else None)
             return []
         if not self._started:
             raise ProviderError(SHAPE)
@@ -95,9 +106,13 @@ class AnthropicReader:
             return self._delta(obj)
         if name == "message_delta":
             self._stop_reason(obj)
+            self._take_usage(obj.get("usage"))
         elif name == "message_stop":
             self.done = True
-            return [self._chunks.chunk("", truncated=True)] if self._truncated else []
+            usage = self._final_usage()
+            if self._truncated or usage is not None:
+                return [self._chunks.chunk("", truncated=self._truncated, usage=usage)]
+            return []
         return []  # content_block_start (its text is ignored) and content_block_stop
 
     def end(self) -> list[Chunk]:
@@ -113,6 +128,15 @@ class AnthropicReader:
         if not isinstance(text, str):
             raise ProviderError(SHAPE)
         return [self._chunks.chunk(text)] if text else []
+
+    def _take_usage(self, usage: object) -> None:
+        if isinstance(usage, dict):
+            self._usage.update({key: usage[key] for key in USAGE_KEYS if key in usage})
+
+    def _final_usage(self) -> Usage | None:
+        got = self._usage
+        return usage_from([got.get("input_tokens"), *(got.get(k, 0) for k in USAGE_IN[1:])],
+                          [got.get("output_tokens")])  # fmt: skip
 
     def _stop_reason(self, obj: dict[str, Any]) -> None:
         delta = obj.get("delta")

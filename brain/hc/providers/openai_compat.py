@@ -18,6 +18,13 @@ Docs checked 2026-12-16:
 - vLLM OpenAI-compatible server (`--api-key` is checked as a Bearer token; default port 8000):
   https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/
 - httpx 0.29.0: https://www.python-httpx.org/api/ and https://www.python-httpx.org/advanced/transports/
+- Usage (F116, checked 2026-12-17): with `stream_options.include_usage`, "an additional chunk will be
+  streamed before the `data: [DONE]` message", its "`choices` field will always be an empty array", and other
+  chunks carry `usage: null` (https://developers.openai.com/api/reference/resources/chat). The option is
+  sent only by the `openai` adapter on its own host `api.openai.com` (never to local servers, OpenRouter or a
+  custom host). Any reported `usage` is read for every adapter name: input = `prompt_tokens` (includes
+  cached), output = `completion_tokens` (includes reasoning); the last valid one wins, a malformed one is
+  ignored, and it is emitted on one final empty chunk at `[DONE]`.
 
 The request, client lifecycle, limits, deadline and error boundary are the shared core in `http_stream`
 (F085 rev 2); this module supplies only the URL, headers, body and event reader.
@@ -62,12 +69,14 @@ from hc.providers.http_stream import (
 )
 from hc.providers.sse import SSEEvent
 from hc.telemetry.timing import PROVIDERS
+from hc.telemetry.usage import Usage, usage_from
 
 __all__ = ["DEADLINE", "ENDED_EARLY", "EVENT_TYPE", "MALFORMED", "MID_STREAM", "SHAPE", "TOO_MANY",
            "OpenAICompatConfig", "OpenAICompatProvider", "request_body"]  # fmt: skip
 
 TOKEN_FIELDS = frozenset({"max_completion_tokens", "max_tokens"})
 EVENT_TYPES = frozenset({None, "message"})
+OPENAI_HOST = "api.openai.com"
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +102,7 @@ class OpenAICompatConfig:
             raise ValueError(f"token_field must be one of {sorted(TOKEN_FIELDS)}")
 
 
-def request_body(request: ProviderRequest, token_field: str) -> bytes:
+def request_body(request: ProviderRequest, token_field: str, include_usage: bool = False) -> bytes:
     user: str | list[dict[str, Any]] = request.prompt
     if request.images:
         user = [{"type": "text", "text": request.prompt}]
@@ -104,6 +113,8 @@ def request_body(request: ProviderRequest, token_field: str) -> bytes:
         token_field: request.max_output_tokens,
         "messages": [{"role": "system", "content": request.system}, {"role": "user", "content": user}],
     }
+    if include_usage:
+        body["stream_options"] = {"include_usage": True}
     return json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -115,6 +126,7 @@ class OpenAICompatProvider:
         url, self._local = http.check_base_url(config.base_url)
         self._config = config
         self.url_hash = url_hash(config.base_url)  # F089: a vision verdict must name this route
+        self._include_usage = config.name == "openai" and url.host == OPENAI_HOST  # F116: never a custom host
         self._core = HTTPStream(http.endpoint(url, "chat/completions"), clock=clock, client=client,
                                 new_client=self._new_client, total_s=config.total_s,
                                 timeout=http.request_timeout(config.connect_s, config.read_s))  # fmt: skip
@@ -140,7 +152,7 @@ class OpenAICompatProvider:
                                              header="Authorization", prefix="Bearer ")  # fmt: skip
         if problem is not None:
             raise ProviderError(problem)
-        return headers, request_body(request, str(cfg.token_field))
+        return headers, request_body(request, str(cfg.token_field), self._include_usage)
 
 
 class _Reader:
@@ -149,6 +161,7 @@ class _Reader:
     def __init__(self) -> None:
         self._chunks = ChunkCounter()
         self.truncated = False
+        self.usage: Usage | None = None
         self.done = False
 
     def read(self, event: SSEEvent) -> list[Chunk]:
@@ -156,14 +169,24 @@ class _Reader:
             raise ProviderError(EVENT_TYPE)
         if event.is_done:
             self.done = True
-            return [self._chunks.chunk("", truncated=True)] if self.truncated else []
-        text, finish = _content(_decode(event.data))
+            if self.truncated or self.usage is not None:
+                return [self._chunks.chunk("", truncated=self.truncated, usage=self.usage)]
+            return []
+        obj = _decode(event.data)
+        self._take_usage(obj.get("usage"))
+        text, finish = _content(obj)
         if finish == "length":
             self.truncated = True
         return [self._chunks.chunk(text)] if text else []
 
     def end(self) -> list[Chunk]:
         raise ProviderError(ENDED_EARLY)
+
+    def _take_usage(self, usage: object) -> None:
+        if isinstance(usage, dict):
+            got = usage_from([usage.get("prompt_tokens")], [usage.get("completion_tokens")])
+            if got is not None:
+                self.usage = got
 
 
 def _decode(data: str) -> dict[str, Any]:

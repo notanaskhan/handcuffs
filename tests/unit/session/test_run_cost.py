@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from hc.providers.base import Chunk, ProviderRequest
-from hc.providers.fake import Duplicate, Fail, FakeProvider, Report, Stall, Text
+from hc.providers.fake import Duplicate, Fail, FakeProvider, Report, Text
 from hc.session import run_text as text
 from hc.telemetry import cost
 from hc.telemetry.cost import CostMeter
@@ -43,7 +43,8 @@ def fake(*steps: Any) -> FakeProvider:
 
 
 async def run(*steps: Any, provider: Any = None, **kw: Any) -> Turn:
-    return await turn(provider or fake(*steps), session=kw.pop("session", None) or priced_session(), model=MODEL,
+    session = kw.pop("session", None) or priced_session()
+    return await turn(provider or fake(*steps), session=session, model=MODEL,
                       **kw)  # fmt: skip
 
 
@@ -56,7 +57,11 @@ def cost_lines(t: Turn) -> list[str]:
 
 
 def others(t: Turn) -> list[str]:
-    return [line for line in t.humans() + t.err if "cost estimate" not in line and not line.startswith("note: the")]
+    return [
+        line
+        for line in t.humans() + t.err
+        if "cost estimate" not in line and not line.startswith("note: the")
+    ]
 
 
 @pytest.mark.asyncio
@@ -151,7 +156,9 @@ async def test_cancellation_mid_stream_records_the_span_but_prints_no_line() -> 
 @pytest.mark.asyncio
 async def test_custom_host_route_is_unknown() -> None:
     t = await run(Text(LINE), Report(Usage(10, 1)), custom_host=True)
-    assert cost_lines(t) == [f"{WHO} cost estimate (session): unknown — custom host (its price isn't in the table)"]
+    assert cost_lines(t) == [
+        f"{WHO} cost estimate (session): unknown — custom host (its price isn't in the table)"
+    ]
     assert cost_spans(t)[0]["cost"].cost_musd is None
 
 

@@ -21,11 +21,13 @@ from pathlib import Path
 from hc.core.clock import Clock
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import require
+from hc.core.spans import CostCounts
 from hc.telemetry import files
 
 SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
-     "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe"}
+     "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
+     "cost"}
 )  # fmt: skip
 # F089: `probe_ttft` and `probe` are the latency check's own spans (`hc check`), kept apart from real turns.
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
@@ -110,6 +112,18 @@ def _choice(value: str | None, allowed: frozenset[str], field: str) -> None:
             raise ValueError(f"{field} must be one of {sorted(allowed)}")
 
 
+def _cost(span: str, ms: float, cost: object) -> None:
+    """F116: the `cost` span is an event (ms 0) carrying exactly one CostCounts; no other span carries one."""
+    if span != "cost":
+        if cost is not None:
+            raise ValueError("cost counts belong to the cost span only")
+        return
+    if type(cost) is not CostCounts:  # no subclasses or look-alikes
+        raise TypeError("the cost span needs CostCounts")
+    if ms != 0:
+        raise ValueError("the cost span is an event: ms must be 0")
+
+
 class TimingLog:
     """Rejected values never appear in error messages (they could be secrets)."""
 
@@ -148,6 +162,7 @@ class TimingLog:
         prompt_chars: int | None = None,
         est_tokens: int | None = None,
         trimmed_rows: int | None = None,
+        cost: CostCounts | None = None,
     ) -> None:
         require(agent, AgentId, "agent")
         if not isinstance(span, str) or span not in SPANS:
@@ -174,11 +189,14 @@ class TimingLog:
                 if span != "prompt":
                     raise ValueError("prompt counts belong to the prompt span only")
                 _count(value, name)
+        _cost(span, ms, cost)
         record: dict[str, object] = {"agent": str(agent), "span": span, "ms": ms, "turn": turn, "step": step,
                                      "action": action}  # fmt: skip
         record.update({k: v for k, v in (("model", model), ("provider", provider), ("app", app),
                                          ("outcome", outcome)) if v is not None})  # fmt: skip
         record.update({k: v for k, v in counts.items() if v is not None})
+        if cost is not None:
+            record.update(cost.fields())
         with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
             record["ts_ns"] = self._clock.monotonic_ns()
             line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()
