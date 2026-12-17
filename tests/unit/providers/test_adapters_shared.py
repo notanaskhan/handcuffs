@@ -111,8 +111,12 @@ def test_redirect_is_not_followed_even_by_an_injected_client(tmp_path: Path, mon
     err = asyncio.run(failure(env.provider(server).stream(request())))[1]
     assert str(err) == "HTTP 307" and len(server.requests) == 1
     assert_clean(err)
-    injected = server.client(follow_redirects=True)
-    err = asyncio.run(failure(env.provider(server, client=injected).stream(request())))[1]
+    with pytest.raises(ValueError, match="redirects"):  # F090: a redirect-following client is refused
+        env.provider(server, client=server.client(follow_redirects=True))
+    injected = server.client()
+    provider = env.provider(server, client=injected)
+    injected.follow_redirects = True  # changed after it was accepted: the request still doesn't follow
+    err = asyncio.run(failure(provider.stream(request())))[1]
     assert str(err) == "HTTP 307" and len(server.requests) == 2
     assert_clean(err)
     assert not injected.is_closed

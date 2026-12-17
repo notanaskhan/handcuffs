@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.providers.anthropic import AnthropicProvider
@@ -41,7 +42,8 @@ class Factory:
 
     def __call__(self, job: str, route: JobRoute) -> httpx.AsyncClient:
         self.calls.append((job, route.provider_name))
-        return httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+        client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle), trust_env=False)
+        return ClientPool.register_for_tests(client)  # F090: only pool-issued clients are accepted
 
 
 async def _send(provider: object, model: str) -> None:

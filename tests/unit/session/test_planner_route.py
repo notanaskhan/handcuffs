@@ -1,9 +1,11 @@
 """F030 Rev 2 item 8: the planner comes from routing.toml; a cloud host prints the S-14 disclosure line."""
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.providers.routing import RoutingError
@@ -61,3 +63,21 @@ def test_routing_error_is_its_fixed_message_and_exit_9(monkeypatch: pytest.Monke
     got = load_planner(FakeClock())
     assert not isinstance(got, PlannerRoute)
     assert (got.code, got.stderr) == (9, "hc: routing config is not valid TOML")
+
+
+def test_the_router_gets_its_clients_from_a_fresh_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F090: one ClientPool per run; the Router's client_factory is the pool's, and the route carries the
+    pool so the session can warm it and close it."""
+    seen: dict[str, Any] = {}
+
+    def spy(**kw: Any) -> Router:
+        seen.update(kw)
+        return Router(())
+
+    monkeypatch.setattr(planner_route, "load_router", spy)
+    got = load_planner(FakeClock())
+    assert isinstance(got, PlannerRoute) and isinstance(got.pool, ClientPool)
+    assert seen["client_factory"] == got.pool.client_factory
+    asyncio.run(got.aclose())
+    assert got.pool.closed
+    assert "ClientPool" not in repr(got)

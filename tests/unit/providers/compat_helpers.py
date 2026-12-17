@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.core.ids import AgentId, TurnId
@@ -95,7 +96,10 @@ class Server:
         return self.respond(req)
 
     def client(self, **kw: Any) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(self.handle), **kw)
+        """A MockTransport client registered with the pool's test-only registry (F090 rev 2.1). It gets the
+        same checks as a pooled client, so it must be safe too: no env proxies, no redirects."""
+        client = httpx.AsyncClient(transport=httpx.MockTransport(self.handle), **{"trust_env": False, **kw})
+        return ClientPool.register_for_tests(client)
 
 
 def stream_server(body: Body, status: int = 200, ctype: str = SSE_TYPE,
