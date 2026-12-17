@@ -385,7 +385,7 @@
    "description": "Captures exclude our own windows (overlay, menus) and in Private mode capture only the allowed app's window",
    "depends_on": ["F074", "F042"],
    "test_steps": ["Content filter built for target window only (fake asserts window id)", "Private mode with mismatched window -> capture refused", "Overlay pid never appears in a content filter"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F074 security review: (1) CaptureService must read privacy per capture (provider closure or per-call param), not copy it at init, and re-check privacy before returning the frame; (2) decide includeChildWindows: XPC open/save panels (other pid, file names) can be composited into the claimed app's capture — allow with disclosure or exclude; overlay must never become a child/remote view of the target; (3) map PrivateLatch → CapturePrivacy and add the overlay pid to OwnProcesses."},
   {"id": "F078", "phase": 3, "priority": 1, "category": "planner",
    "description": "Vision observation for opaque/partial apps: planner prompt includes the frame (only for image-capable models) plus whatever elements exist; image disclosed as sent data",
    "depends_on": ["F075", "F065", "F016"],
