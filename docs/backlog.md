@@ -47,3 +47,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · fix-batch-a · Untested: a no-hello child is SIGTERMed at once; close() order (rmdir before unlock) not pinned · Add both tests.
 - 2026-12-17 · fix-batch-a · tests/e2e/support.py FakeChild.poll reads private StreamReader._eof · Use a public signal.
 - 2026-12-17 · F052 · leftAlone is reported like notNeeded (return_us 0); the retry is a no-op while RealFrontmost is busy · Expose the restore result to F053/F055, or wait one poll before the retry.
+- 2026-12-17 · fix-off-stage · onStage's window-side 50% condition is untested · Add a test: own on-screen CG window 1800×1100 at 0,0 containing a 900×732 AX frame gives off_stage with Stage Manager on.
