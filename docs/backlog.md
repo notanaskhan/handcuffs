@@ -10,3 +10,8 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · suite · The full pytest run is over the 2-minute budget (139–152 s uncontended) · Launch R2 gardening: `pytest --durations=30`, move slow tests behind `make test-full`.
 - 2026-12-17 · F092 · The table_gen-only change in the gate's view check is untested · Add a test where an awaited stage bumps only table_gen and assert a deny.
 - 2026-12-17 · tests · Timing-ratio flakes under load (HCProtocolTests LargeArrayTests.uniqueItemsIsLinear, test_spawn_stub token test, test_claims race, test_risk sub-ms) · Rerun once, then file; consider best-of-N.
+- 2026-12-17 · F139 · The bench AST scan covers only `bench/`, not the test-helper modules the bench imports · Extend the scan to the transitive test helpers, or keep an explicit list.
+- 2026-12-17 · F139 / offline guard · The scan misses `_socket`, `os.system`/`popen`/`exec*`/`posix_spawn*`, `asyncio.create_subprocess_*`, `multiprocessing` and `pty`; a raw `_socket` connect reaches the OS (this predates F139) · Add them to FORBIDDEN with planted cases. Consider patching `_socket` in the guard too.
+- 2026-12-17 · offline guard · `pytest_unconfigure` empties the whole shared token list · Pop only the token this config installed (`config.stash`).
+- 2026-12-17 · fixture build · `make fixture` intermittently fails codesign ("resource fork … detritus") despite `xattr -cr` (iCloud re-adds `com.apple.provenance`) · Retry once inside the script, or build outside iCloud (R14: move the repo).
+- 2026-12-17 · F034/F029 · `hc run` against an app that isn't running prints a stray `stopped reply not sent: ConnectionResetError` · Suppress it when the peer already closed.
