@@ -63,8 +63,10 @@ import Testing
         #expect(rig.reply(try bringMessage())?.status == .ok)
         let group = DispatchGroup()
         let results = Mutex<[ReleaseResult]>([])
+        // Its own concurrent queue (the global pool can be saturated by the parallel suite) and a wide bound.
+        let racers = DispatchQueue(label: "test.hold.race", attributes: .concurrent)
         for index in 0..<8 {
-            DispatchQueue.global().async(group: group) {
+            racers.async(group: group) {
                 let result =
                     index.isMultiple(of: 2)
                     ? rig.service.releaseHold()
@@ -72,8 +74,8 @@ import Testing
                 results.withLock { $0.append(result) }
             }
         }
-        DispatchQueue.global().async(group: group) { rig.service.abort() }
-        #expect(group.wait(timeout: .now() + 5) == .success)
+        racers.async(group: group) { rig.service.abort() }
+        #expect(group.wait(timeout: .now() + 30) == .success)
         #expect(rig.runner.releases.count == 1)
         #expect(results.withLock { $0.filter { $0 != .none }.count } <= 1)
     }

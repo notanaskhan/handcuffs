@@ -50,6 +50,8 @@ public struct BringForwardGates: Sendable {
 /// `secure_field` · 12 latch and Live again · 13 the engine's bring step, holding the target in front on `ok`.
 /// The lease is held from row 8 through the bring step. A hold that can't be stored (Live ended meanwhile) is
 /// restored at once. The reply goes out after the engine, with the request's agent id.
+/// `bring_back` (protocol v1.5) is the brain's turn-end release: ungated, on the same queue, it restores only a
+/// hold whose agent and action id match (else `none`) and answers `bring_back_done` with closed values only.
 public final class BringForwardService: @unchecked Sendable {
     public static let queueLabel = "handcuffs.bring"
 
@@ -71,21 +73,51 @@ public final class BringForwardService: @unchecked Sendable {
         self.send = send
     }
 
-    /// The bridge's `onMessage`: hands `bring_forward` to the queue; ignores everything else.
+    /// The bridge's `onMessage`: hands `bring_forward` and `bring_back` to the queue; ignores everything else.
     public func handle(_ message: HCMessage) {
-        guard case .bringForward = message.body else { return }
+        switch message.body {
+        case .bringForward, .bringBack: break
+        default: return
+        }
         queue.async {
             if let reply = self.reply(to: message) { self.send(reply) }
         }
     }
 
-    /// The reply to one `bring_forward` (nil for any other message). Call it on `queue`.
+    /// The reply to one `bring_forward` or `bring_back` (nil for any other message). Call it on `queue`.
     public func reply(to message: HCMessage) -> HCMessage? {
-        guard case .bringForward(let body) = message.body else { return nil }
-        let done = answer(body, agent: message.agent, message: message)
         let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
-        return HCMessage(
-            id: HCMessage.makeID(), agent: message.agent, tsNs: tsNs, body: .bringForwardDone(done))
+        switch message.body {
+        case .bringForward(let body):
+            let done = answer(body, agent: message.agent, message: message)
+            return HCMessage(
+                id: HCMessage.makeID(), agent: message.agent, tsNs: tsNs, body: .bringForwardDone(done))
+        case .bringBack(let body):
+            let done = Self.back(
+                releaseHold(agent: message.agent, actionID: body.actionId), actionID: body.actionId)
+            return HCMessage(
+                id: HCMessage.makeID(), agent: message.agent, tsNs: tsNs, body: .bringBackDone(done))
+        default:
+            return nil
+        }
+    }
+
+    /// F053 (v1.5): the restore step's result on the wire. Closed values only; never a bundle id.
+    public static func back(_ result: ReleaseResult, actionID: String) -> BringBackDoneBody {
+        switch result {
+        case .restored(let micros): .restored(actionID: actionID, returnUs: micros)
+        case .leftAlone(let reason): .leftAlone(actionID: actionID, reason: Self.wire(reason))
+        case .none: .none(actionID: actionID)
+        }
+    }
+
+    private static func wire(_ reason: ReleaseReason) -> BringBackReason {
+        switch reason {
+        case .userMoved: .userMoved
+        case .secureInput: .secureInput
+        case .homeGone: .homeGone
+        case .unknownFront: .unknownFront
+        }
     }
 
     /// Stops a bring step in flight and restores a hold (SessionGuard's after-release and after-disarm steps:
@@ -150,11 +182,11 @@ public final class BringForwardService: @unchecked Sendable {
         if own.contains(pid: pid ?? -1, bundleID: bundleID) { return refuse(.wrongApp) }
         if gates.secureInput() { return refuse(.secureField) }
         if let reason = held() { return refuse(reason) }
-        // The brain's bring-forward always holds (ADR 0037); the F052 combined path is hc-bring-check's only.
+        // v1.5 `hold` (MAC-covered): the brain always sends true (ADR 0037); false is the F052 combined path.
         let report = runner.run(
             BringForwardRequest(
                 agent: agent, actionID: body.actionId, bundleID: bundleID, pid: pid, waitMs: body.waitMs,
-                hold: true))
+                hold: body.hold))
         if let record = report.hold, !gates.hold.store(record, armID: body.armId) {
             // Live ended (or another hold appeared) during the bring step: never leave the user stranded.
             let undone = runner.release(record, movedAway: false)
