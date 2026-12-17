@@ -1,4 +1,5 @@
 {
+  "focusedElement": "editor",
   "windows": [
     {
       "id": "window", "role": "AXWindow", "title": "Sample Notes", "frame": [0, 0, 1200, 800],

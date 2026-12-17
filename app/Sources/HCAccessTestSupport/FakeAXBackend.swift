@@ -30,6 +30,8 @@ public final class FakeAXBackend: AXBackend {
         case count(Int, AXAttr)
         case values(Int, AXAttr, max: Int)
         case settable(Int, AXAttr)
+        /// `kAXFocusedUIElementAttribute` of the app element (fix-focus-flag).
+        case focusedElement
 
         /// The node the call touches (the app element for `windowCount` / `rootWindows`).
         public var index: Int {
@@ -38,7 +40,7 @@ public final class FakeAXBackend: AXBackend {
                 .values(let index, _, _),
                 .settable(let index, _):
                 index
-            case .windowCount, .rootWindows: FakeAXBackend.appIndex
+            case .windowCount, .rootWindows, .focusedElement: FakeAXBackend.appIndex
             }
         }
 
@@ -67,6 +69,8 @@ public final class FakeAXBackend: AXBackend {
         public var focused: Bool?
         public var selected: Bool?
         public var expanded: Bool?
+        // `focused` is the element's own `AXFocused`, which an app may report on many elements at once (live
+        // batch B: every visible FixtureApp outline cell). The walk's flag follows `appFocused` instead.
         public var valueSettable = false
         /// Throws from `isSettable` when set to `.throw` (or `.timeout`).
         public var settableFault: Fault?
@@ -122,6 +126,11 @@ public final class FakeAXBackend: AXBackend {
     public private(set) var boundedReads: [BoundedRead] = []
     public var windows: [Int] = []
     public var windowsFault: Fault?
+    /// The app element's `AXFocusedUIElement`: an element index (it need not be in the tree), or nil for
+    /// none. The walk flags `focused` on this element only (fix-focus-flag).
+    public var appFocused: Int?
+    /// A failure injected on the app's focused-element read.
+    public var appFocusedFault: Fault?
     /// Faults on `setTimeout`, by node index (`appIndex` for the app element).
     public var setTimeoutFaults: [Int: Fault] = [:]
     /// When false, string reads ignore `maxScalars` and return the whole string (to test the walker's own
@@ -206,6 +215,15 @@ public final class FakeAXBackend: AXBackend {
         if windowsFault == .missing { return nil }
         try raise(windowsFault)
         return windows.prefix(Swift.max(0, max)).map(node)
+    }
+
+    public func focusedElement(of app: AXNode) throws -> AXNode? {
+        record(.focusedElement)
+        checkTimed(app)
+        try requireApp(app)
+        if appFocusedFault == .missing { return nil }
+        try raise(appFocusedFault)
+        return appFocused.map(node)
     }
 
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {

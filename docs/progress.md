@@ -957,3 +957,38 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     unaffected.
   - Lesson: in-process pty fakes can't stand in for the controlling terminal. Any terminal check needs a
     real-ctty child test.
+- **2026-12-18, fix-focus-flag (live batch B; red 75e37be, then green):** FixtureApp reports `AXFocused = true`
+  on every visible outline cell as well as on the focused Title field, so `hc observe` showed 16 rows
+  `focused`, the brain counted several as unknown focus, and hard-deny denied every non-safe `keys` action
+  (`deny.secure_field`). This blocked F049's live checks.
+  - **Fix:** `AXBackend.focusedElement(of:)` reads the app element's `kAXFocusedUIElementAttribute` once per
+    walk, after the app's timeout is set and before the windows. Only the row whose element is equal to it
+    (`CFEqual`, via `AXNode ==`) is flagged `focused`. No element's own `AXFocused` is read any more. If the
+    app reports no focused element, the read fails, or the element isn't in the walked tree, nothing is
+    flagged, and the brain stays fail-closed (unknown focus denies non-safe keys). A timeout stops the walk.
+  - **One source of truth:** `RealAXEditBackend.focusedElement` (the act path's per-key check, ActWorld
+    `focus`) now calls `RealAXBackend.focusedElement`. A guardrail test checks that the attribute is read in
+    one HCAccess file only, so the focus the gate judged and the focus checked at act time can't diverge.
+  - **Unchanged:** the brain's rule (several focused rows = unknown), kept as defence in depth.
+  - **Consumers checked:**
+    - F049 `focus_fp` per key: ActChecks `judgeFocus` matches the AX focused node against the walked rows.
+    - F179 `focused_fingerprint`: the refocus snapshot and the step_check wait barrier both want exactly one
+      focused row.
+    - Resolver `focused()`, plus hard-deny `_secure` and intent classification of keys/paste.
+    - The `insert` path: the target must be the focused node.
+    All of these read the flag or AXFocusedUIElement, and now agree. Fingerprints don't include flags, so
+    no fingerprint changed.
+  - **Performance:** one app-level call per walk instead of one `AXFocused` read per row. The F137 container
+    tree went from 160 to 146 calls, and its pinned count was updated.
+  - **Tests:** FocusTests uses a FixtureApp-shaped fake with 15 self-focused cells, and covers a focused
+    element outside the tree, nil, missing, throw, timeout, a secure focused field, one read per walk, and
+    the one-reader guardrail. Reverting to per-node `AXFocused` fails the FixtureApp test (16 rows flagged).
+    The brain's `test_focus_rows` checks that one focused row allows `cmd+b`, and that several rows, none, or
+    a secure one deny it.
+  - **Test run:** `make lint` was 0. `make test` was red only on load flakes, with the load average at 60–190
+    from parallel sessions: `test_server_stop::test_a_deeply_nested_stop_line…` (a 2 s `until` while
+    decoding 200k-deep JSON), plus `test_sse_limits` linearity and the Swift `LargeArrayTests` ratio once.
+    Each passes when run alone. The server-stop test also fails on main (3736065) under `make test-brain` at
+    this load, so it is a pre-existing load flake.
+  - **Mutant check:** with the per-node `AXFocused` read restored, nine walk tests fail.
+  - **Live re-check:** `hc observe --app FixtureApp` should show one `focused` row.
