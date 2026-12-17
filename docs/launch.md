@@ -1,7 +1,7 @@
 # v1.0 launch plan
 
 Status: **draft by the planner, 2026-12-17**, from the human's launch decisions of the same day. Inputs: `docs/project-brief.md`, `docs/spec.md`, `docs/plan.md`, `docs/workflow.md`, `docs/features.json`, `docs/progress.md`, `docs/decisions/`.
-Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17).
+Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17) and **F180** (menu-bar task input, from the F101 contract on 2026-12-17).
 
 ---
 
@@ -27,6 +27,7 @@ None of these block the first wave. Each one has a proposal that the plan assume
 | L14 | **Default cloud planner** (Q10 still open). | Pick one after the F071 Live runs. The README lists every supported provider as bring-your-own-key. | F169, F167 |
 | L15 | **Sends and Spends at launch.** There's no label editor (F109 deferred). The built-in profile has Sends and Spends off, so "send" tasks are denied, not asked. | Ship v1.0 with Sends and Spends off, and say so in the README. A one-toggle Sends switch (always confirm-gated) is a candidate post-launch feature. The F040 SPEND-stem proposal must land before any UI can turn Spends on. | README, demo choice |
 | L16 | **Decisions made by the main session that you may reverse:** ADR 0011 (crash-replay of releases), ADR 0017 (Electron flag write allowed in Rehearsal), and "Secure Input ends Live" (progress 2026-12-17, F035). | Confirm all three in human batch A (§4). | F035, F065 |
+| L17 | **Typed tasks in the app: target app and history.** F180 needs a rule for which app a typed task acts in, and whether typed tasks are kept. | The target is the app that was frontmost when the task bar opened, shown in the bar and changeable to another running app; never handcuffs itself. History keeps the last 10 tasks in memory only, cleared on Quit; nothing typed is written to disk (persisted history stays with F118, deferred). | F180 contract |
 
 ---
 
@@ -113,6 +114,7 @@ Constraints that hold for every replay feature (they're in the test steps):
 | Order | Feature | E/N | Depends on | Notes |
 |---|---|---|---|---|
 | 4.1 | F101 menu-bar shell | E | F035, F036 | Opens the app lane. |
+| 4.1a | F180 menu-bar task input | N | F101 | Typing a task in the app (US-1). Must land before F102 and F157, which reuse its submit path and result lines. Adds app-channel messages (separate schema family, not the protocol lane). L17. |
 | 4.2 | F090 warm connections (close) | E | F084 (+F139 output) | Merged; needs only the bench evidence. |
 | 4.3 | F103 Accessibility onboarding · F106 stable dev signing · F107 Keychain | E | F101 (+F087) | Parallel; separate files. F106's text says "ADR 0007", but that number is taken (decision timeout), so use the next free ADR number. |
 | 4.4 | F120 Live switch → F121 permission loss | E | F101, F036, F035 → F120, F033 | Serial. |
@@ -171,7 +173,7 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 | brain-session | `hc/session/*`, `hc/cli/run_cmd.py` | F179 (brain part) → F053 → F066 → F055 → F067 → F068 → F144 → F145 → F146 | **Hottest brain area.** Strictly serial. F141 also touches the session, so schedule it right after F068, before F144. |
 | replay-lib | `hc/skills/*` (new) | F140 → F142, F143 (parallel) | No conflict with the session lane until F144. |
 | protocol | `protocol/`, `brain/hc/wire`, `HCProtocol`, `Bridge` | F136 → F179 (target-app language field) → (F166 if it adds a field) → (F102 if speech-end timing is added) | Serialize protocol bumps; `protocol/CHANGELOG.md` conflicts otherwise. |
-| app | `HCMenuBar/*` | F101 → {F103, F106, F107} → F120 → F152, F153, F154 → F155, F156, F161, F162 → F102 → F157 | Two at a time if they touch different view files. |
+| app | `HCMenuBar/*` | F101 → {F180, F103, F106, F107} → F120 → F152, F153, F154 → F155, F156, F161, F162 → F102 → F157 | Two at a time if they touch different view files. |
 | overlay | `HCOverlay` | F069 → F111 → F070 → F166 | |
 | release | `Makefile`, `scripts/release/*`, entitlements | F158 → F159 → F160 | Independent of code lanes. |
 | docs | repo root, `docs/`, `.github/` | F171, F173, F174 → F172 → F165 → F168 → F167 → F169 → F170 | Idle-slot filler. Batched evaluator pass (§6). |
@@ -189,9 +191,9 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 
 **Size of the remaining slice.**
 - 34 existing features (the 21-feature critical path, F069, F070, F071, F073, F090 and the app items).
-- 41 new pre-launch features (F136–F174, F178 and F179).
-- In total about **75 features, roughly 65 "full-size equivalents"** after counting docs as half.
-- Throughput estimate: 65 ÷ 3.5 parallel × 1.0 day ≈ **19 build-days** (range 10–31).
+- 42 new pre-launch features (F136–F174, F178, F179 and F180).
+- In total about **76 features, roughly 66 "full-size equivalents"** after counting docs as half.
+- Throughput estimate: 66 ÷ 3.5 parallel × 1.0 day ≈ **19 build-days** (range 10–31).
 - Critical path: F035 → F036 → F179 → F049 → F050 → F058 → F061 → F067 → F068 → F141 → F144 → F145 → F146 → F150 → F164 → F178. That's 16 sequential features ≈ **8–24 build-days on its own**.
 - Human gates sit on that path at F036/F049 (first Live), F071/F150 (Live suite) and F160 (Developer ID).
 
@@ -199,7 +201,7 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 |---|---|---|---|
 | **W0 Unblock** | 0–2 | F035, F136, F137 → F138, F052, F139, F151; docs: F171 (after L3), F173, F174 | **Human batch A** (§4) |
 | **W1 Arm** | 2–6 | F036 → F179 → F049; F053; F090 close; F101 starts right after F036 | First Live arming possible |
-| **W2 Act** | 6–12 | F050 → F064 → F057 → F058 → F059/F060; F051, F054; F062; F061; F066 (from F049); F069; app: F103, F106, F107, F120; F140 once F061 passes | **Human batch B**: first Live on FixtureApp |
+| **W2 Act** | 6–12 | F050 → F064 → F057 → F058 → F059/F060; F051, F054; F062; F061; F066 (from F049); F069; app: F180, F103, F106, F107, F120; F140 once F061 passes | **Human batch B**: first Live on FixtureApp |
 | **W3 Loop** | 12–16 | F055, F056, F063, F067 → F068; F070, F111, F152; F121; F153, F154, F156, F102; F142, F143; F158 | Turn loop done |
 | **W4 Replay** | 16–21 | F141 → F144 → F145 → F146; F147, F148, F149; F071; F155, F157; F159, F161, F162; F165, F166 | **Human batch C**: F071 + F150 Live, F073 |
 | **W5 Package + proof** | 21–25 | F150, F073; F160 (self-signed until the ID arrives); F163, F164; F168; F172 | Release candidate (RC) DMG |
@@ -312,6 +314,7 @@ These add to `docs/workflow.md`; they don't replace it.
 | Show labels and confirm file-sourced profiles with Sends/Spends on (F108) | Not reachable in v1.0 (no profile editor); stays on F109/F123. |
 | `dev.handcuffs` placeholder bundle prefix (F018) | **In the slice:** F158. |
 | "Live pre-act hardening" split from F036 (F036 sprint § 7.2) | **In the slice:** F179, after F036 and before F049 (F049 depends on it). |
+| Typing a task in the menu bar has no owner (F101 contract § 9) | **In the slice:** F180, right after F101 and before F102/F157. |
 
 ---
 
