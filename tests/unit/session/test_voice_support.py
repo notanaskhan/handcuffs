@@ -41,7 +41,7 @@ def loader(data: dict[str, Any] | Exception) -> Any:
     [({"planner": PLANNER}, "on_device"),  # Rev 3.1: no [stt] table -> parse_routing's on_device default
      ({"planner": PLANNER, "stt": {"provider": "on_device"}}, "on_device"),
      ({"planner": PLANNER, "stt": {"provider": "openai", "model": "whisper-1"}}, "not_on_device"),
-     ({"planner": PLANNER, "stt": {"provider": "whisper_cpp", "base_url": "http://127.0.0.1:8080"}},
+     ({"planner": PLANNER, "stt": {"provider": "whisper_cpp", "model": "base.en"}},
       "not_on_device"),
      ({"stt": {"provider": "on_device"}}, "unavailable"),  # no [planner]: RoutingError
      ({"planner": PLANNER, "mystery": {}}, "unavailable"),

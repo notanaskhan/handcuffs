@@ -32,7 +32,7 @@ def test_route_for_is_called_only_by_the_tree_in_app_code() -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Name) and node.id == "route_for":
                 callers.append(path.name)
-    assert callers == ["session_cmd.py", "session_cmd.py"], callers  # the import and Tree.make_route
+    assert callers == ["session_cmd.py"], callers  # Tree.make_route (an import is an alias, not a Name)
 
 
 def test_the_scan_catches_a_planted_seam() -> None:  # planted meta test

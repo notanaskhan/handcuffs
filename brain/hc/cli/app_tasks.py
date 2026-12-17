@@ -22,7 +22,7 @@ from hc.app import channel
 from hc.app.progress import Counts, ProgressFeed
 from hc.app.result import Stage, classify
 from hc.app.task_messages import Result
-from hc.cli.task_body import route_for, run_one, settings_for
+from hc.cli.task_body import run_one, settings_for
 from hc.core.refs import AppRef
 from hc.session import observe_once
 from hc.session.observe_once import Outcome
@@ -97,7 +97,7 @@ class AppTasks:
                 code = target.code
                 return
             stage = "route"
-            route = route_for(cfg.settings, cfg.clock, cfg.cache_dir, False)
+            route = tree.route(task.app)  # F102: the press's warmed route for this app, else a fresh one
             if isinstance(route, Outcome):
                 code = route.code
                 return

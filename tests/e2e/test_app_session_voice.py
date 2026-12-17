@@ -29,6 +29,7 @@ from unit.providers.uds_server import UDSServer
 UTT = "utt_K3m9Q2x7Z1b5N8c4V6d0"
 UTT2 = "utt_Z9y8X7w6V5u4T3s2R1q0"
 CANARY = "CANARYVOICE_7d1e"
+PLAN = [Text("tap e1\n"), Text("look\n"), Text('done "ok"\n')]  # one planned step, then done
 PLANNER = {"provider": "ollama", "model": "m", "base_url": "http://localhost:11434/v1"}
 
 
@@ -123,7 +124,7 @@ async def test_press_relays_warms_and_the_task_takes_the_warmed_route(
 
     async with UDSServer(short_tmp / "s", respond) as server:
         side = AppSide()
-        factory = Factory(str(server.path), FakeProvider([Text('done "ok"\n')]))
+        factory = Factory(str(server.path), FakeProvider(PLAN))
         spawn = voice_child(log)
         cfg = side.config(short_tmp, tmp_path, client_bin, spawn, route_factory=factory,
                           routing_loader=stt("on_device"))  # fmt: skip
@@ -191,7 +192,7 @@ async def test_no_on_device_speech_is_refused_with_nothing_built(
         raise OSError("no routing.toml")
 
     side = AppSide()
-    factory = Factory(None, FakeProvider([Text('done "ok"\n')]))
+    factory = Factory(None, FakeProvider(PLAN))
     spawn = voice_child([])
     loader = stt(provider) if provider else broken
     cfg = side.config(short_tmp, tmp_path, client_bin, spawn, route_factory=factory, routing_loader=loader)
@@ -201,7 +202,8 @@ async def test_no_on_device_speech_is_refused_with_nothing_built(
         assert (await side.until("mic"))["body"] == {"id": UTT, "state": "refused", "reason": reason}
         assert factory.calls == 0 and spawn.child.requests == []
         side.send("task", text="Add bread", app="com.apple.Notes")  # the typed path is unchanged
-        assert (await side.until("result", task=task_id(1)))["body"]["outcome"] == "done"
+        result = (await side.until("result", task=task_id(1)))["body"]
+        assert result["outcome"] == "done", result["reason"]
         side.send("bye")
         await asyncio.wait_for(task, 10)
     finally:

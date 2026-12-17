@@ -12,12 +12,14 @@ Observations go to the Inbox, which drops them once the switch is stopped. F035:
 (agt_session) goes to the run's TapWatch, which may stop the switch while Live (synchronously). F136:
 an `arm_result` (agt_session) goes to the run's ArmExchange (`deliver`, synchronous, no reply); without
 one it is ignored. F049: an `act_result` (any agent but agt_session) goes to the run's ActResults, which
-matches agent and action id. Other types are ignored.
+matches agent and action id. F102: `listen_status` and `transcript` (agt_session) go to the app tree's voice
+handler (`voice`, synchronous, no reply); without one they are ignored. Other types are ignored.
 """
 
 import logging
 import secrets
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from hc.core.clock import Clock
 from hc.core.spans import SpanRecorder
@@ -26,7 +28,17 @@ from hc.session.arming import ArmExchange
 from hc.session.observe_once import Inbox
 from hc.session.stop import StopSwitch
 from hc.session.tap_watch import TapWatch
-from hc.wire.codec import ActResult, ArmResult, Heartbeat, Message, Observation, Stop, Stopped
+from hc.wire.codec import (
+    ActResult,
+    ArmResult,
+    Heartbeat,
+    ListenStatus,
+    Message,
+    Observation,
+    Stop,
+    Stopped,
+    Transcript,
+)
 from hc.wire.common import SESSION_AGENT
 from hc.wire.session import StoppedBody
 
@@ -54,9 +66,11 @@ class Router:
         tap: TapWatch | None = None,
         arming: ArmExchange | None = None,
         acts: ActResults | None = None,
+        voice: Callable[[Any], None] | None = None,
     ) -> None:
         self.inbox, self.switch, self._clock, self.tap = inbox, switch, clock, tap
         self.arming, self.acts = arming, acts
+        self.voice = voice  # F102: an app tree's push-to-talk relay (hc.session.voice_support.client_voice)
         self._send: Send | None = None
         self._timing: SpanRecorder | None = None
         self._repeats = 0
@@ -77,6 +91,9 @@ class Router:
         elif isinstance(message, ActResult):
             if self.acts is not None and message.agent != SESSION_AGENT:
                 self.acts.deliver(message)
+        elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
+            if self.voice is not None:
+                self.voice(message)
         elif isinstance(message, Stop) and message.agent == SESSION_AGENT:
             start = self._clock.monotonic_ns()
             source = message.body.source if message.body.source in CLIENT_SOURCES else "button"
