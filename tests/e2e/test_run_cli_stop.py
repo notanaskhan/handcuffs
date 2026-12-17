@@ -238,6 +238,7 @@ def big_observation(request: dict[str, Any]) -> dict[str, Any]:
     return observation_for(request, "observation", elements=rows)
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_stop_latency_over_the_socket_while_a_turn_streams_a_400_row_table(
     short_tmp: Path,
@@ -305,6 +306,7 @@ async def test_a_stop_line_that_fails_validation_still_stops_the_run(
     assert provider.closed and types(result.spawner.child) == ["observe", "stopped"]
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_a_raising_stop_still_cancels_the_run_on_ctrl_c(
     short_tmp: Path, tmp_path: Path, client_bin: Path, monkeypatch: pytest.MonkeyPatch

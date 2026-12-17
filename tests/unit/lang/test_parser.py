@@ -264,6 +264,7 @@ def test_command_args_are_read_only() -> None:
         ok("tap e1").args["x"] = 1  # type: ignore[index]
 
 
+@pytest.mark.timing
 def test_long_line_parses_fast() -> None:
     import time
 

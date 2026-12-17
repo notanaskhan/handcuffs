@@ -1,15 +1,32 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
-.PHONY: test test-brain test-client lint lint-brain lint-client bench fixture fixture-electron-like
+.PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench fixture \
+	fixture-electron-like
+
+# pytest-xdist worker count for test-brain (ADR 0029). Override: `make test PYTEST_WORKERS=4`.
+PYTEST_WORKERS ?= auto
 
 test: test-brain test-client
+
+# Same suite, one process, no xdist: the fallback when a parallel run needs bisecting (ADR 0029).
+test-serial: test-brain-serial test-client
 
 # Each run gets its own basetemp: parallel sessions in other worktrees prune the shared
 # $TMPDIR/pytest-of-$USER, which made tests flaky. Removed afterwards; pytest's exit status is kept.
 # hc-client is built first: the batch A session-end e2e spawns the real binary (offline, HC_STOP_TAP=off).
+# Two passes (ADR 0029): everything not marked `timing` on xdist workers, then the `timing` tests (wall-clock
+# budgets) serially so they never share the CPU with the workers. Both always run; either failing fails.
 test-brain:
 	cd app && swift build --product hc-client
 	@base=$$(mktemp -d "$${TMPDIR:-/tmp}/hc-pytest.XXXXXX") && \
-	uv run --locked pytest --basetemp="$$base/t"; status=$$?; \
+	uv run --locked pytest -n $(PYTEST_WORKERS) --dist worksteal -m "not timing" --basetemp="$$base/p"; par=$$?; \
+	uv run --locked pytest -p no:xdist -m timing --basetemp="$$base/s"; ser=$$?; \
+	if [ -n "$$base" ]; then chmod -R u+rwx "$$base" 2>/dev/null; rm -rf "$$base"; fi; \
+	if [ $$par -ne 0 ]; then exit $$par; fi; exit $$ser
+
+test-brain-serial:
+	cd app && swift build --product hc-client
+	@base=$$(mktemp -d "$${TMPDIR:-/tmp}/hc-pytest.XXXXXX") && \
+	uv run --locked pytest -p no:xdist --basetemp="$$base/t"; status=$$?; \
 	if [ -n "$$base" ]; then chmod -R u+rwx "$$base" 2>/dev/null; rm -rf "$$base"; fi; exit $$status
 
 # The differential corpus is generated into app/.build (never the repo), then both Swift test targets run.

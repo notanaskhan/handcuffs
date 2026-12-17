@@ -133,6 +133,7 @@ def test_the_uds_transport_is_pool_private(short_tmp: Path) -> None:
     asyncio.run(pool.aclose())
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_fifth_request_on_a_full_pool_fails_with_a_fixed_error_after_2_s(short_tmp: Path) -> None:
     release = asyncio.Event()

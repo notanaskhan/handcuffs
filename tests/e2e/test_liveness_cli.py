@@ -22,6 +22,7 @@ def client_bin(tmp_path: Path) -> Iterator[Path]:
     yield path
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_a_client_without_heartbeats_is_dropped_after_one_second(
     short_tmp: Path, tmp_path: Path, client_bin: Path
