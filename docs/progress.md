@@ -564,3 +564,16 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 4x-rows linearity check plus a 50 ms backstop, like test_fence.
 - No isolation bugs showed up under xdist.
 - Evaluator MEDIUM fixed: the scan missed `loop.time()`, so `test_pool_drain` and `test_pool_warm` are now marked. The scan now catches any `.time()`, `.monotonic()` or `.perf_counter()` call (and the `_ns` variants), `from time import` and `import time as`. Tests that read a clock with no upper bound are listed in a reasoned `EXEMPT` map (8). After the rebase there are 10,125 tests, 47 marked timing.
+
+## 2026-12-17: F165 `make demo` built (branch f165), awaiting evaluator + security review
+- Contract Rev 2 (docs/sprints/F165.md), ADR 0034. `hc.cli.demo` + `make demo` / `make demo-clean`. It is a
+  dry run unless `LIVE=1` is given on the command line and a `y` is typed at a tty. Its one folder is
+  `~/Library/Application Support/handcuffs/handcuffs-demo/`, which holds the TextEdit doc, the throwaway
+  Chrome profile (separate instance, `--user-data-dir`/`--disk-cache-dir`/`--use-mock-keychain`) and
+  `skills/`. Notes and Granola are never touched.
+- **Proposal for the planner (F140):** a skills-dir override, e.g. `HC_SKILLS_DIR`, that F167's script points
+  at `<root>/skills`, so demo skills never reach the real skills folder.
+- **F167 risks:** cmd+n in Notes goes to whatever app is frontmost, so the take must check that Notes is
+  frontmost first. The cmd+n note lands in the user's real (possibly iCloud) Notes account; demo-clean
+  can't remove it, so docs/demo.md must tell the human to delete it.
+- Manual check (contract §8) is batched with F167 and needs a tty.
