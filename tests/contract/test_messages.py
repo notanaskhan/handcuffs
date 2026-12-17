@@ -45,6 +45,13 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "heartbeat--seq-over-int64": (("maximum", "body/seq"), ("body", "seq")),
     "arm--non-empty-body": (("additionalProperties", "body"), ("body", "extra")),
     "disarm--missing-reason": (("required", "body"), ("body", "reason")),
+    "arm_result--unknown-reason": (("enum", "body/reason"), ("body", "reason")),
+    "arm_result--free-text-reason": (("enum", "body/reason"), ("body", "reason")),
+    "arm_result--extra-field": (("additionalProperties", "body"), ("body", "extra")),
+    "arm_result--armed-with-reason": (("type", "body/reason"), ("body",)),
+    "arm_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "arm_result--agent-scoped": (("const", "agent"), ()),
+    "arm_result--reply-to-trailing-newline": (("pattern", "body/reply_to"), ("body", "reply_to")),
     "stop--not-session": (("const", "agent"), ()),
     "stopped--negative": (("minimum", "body/cancelled"), ("body", "cancelled")),
     "transcript--float-confidence": (("type", "body/confidence_pct"), ("body", "confidence_pct")),
@@ -80,7 +87,8 @@ SCOPE = {
         ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
          "confirm_reply"], "agent"),
     **dict.fromkeys(
-        ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "stop", "stopped", "transcript"],
+        ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
+         "transcript"],
         "session"),
     **dict.fromkeys(["overlay", "focus_changed", "user_activity"], "any"),
 }  # fmt: skip
@@ -94,6 +102,7 @@ COVERAGE = {
     ("confirm_show", "tier"): ("confirm_show", "tier"),
     ("confirm_reply", "answer"): ("confirm_reply", "answer"),
     ("stop", "source"): ("stop", "source"),
+    ("arm_result", "status"): ("arm_result", "status"),
 }
 
 
@@ -266,6 +275,14 @@ def test_valid_fixtures_cover_every_enum_value(key: tuple[str, ...]) -> None:
                 value = value[name]
             seen.add(value)
     assert seen == expected
+
+
+def test_arm_result_fixtures_cover_every_refusal_reason() -> None:
+    """F136: one valid fixture per outcome and per reason; the reason is a closed enum, never free text."""
+    expected = set(defs()["arm_refusal"]["enum"])
+    assert expected == {"stop_tap_unhealthy", "secure_input", "stopped", "not_trusted", "unavailable"}
+    seen = {load(p)["body"]["reason"] for p in valid() if type_of(p) == "arm_result"}
+    assert seen == expected | {None}
 
 
 def test_act_without_ticket_is_invalid() -> None:

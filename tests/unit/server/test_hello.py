@@ -14,7 +14,7 @@ HELLO: dict[str, Any] = {
     "body": {
         "capabilities": ["ax"],
         "client_version": "0.0.0",
-        "minor": 0,
+        "minor": 1,
         "permissions": {
             "accessibility": "granted",
             "input_monitoring": "denied",
@@ -34,8 +34,8 @@ HELLO: dict[str, Any] = {
 def line(**changes: Any) -> bytes:
     msg = json.loads(json.dumps(HELLO))
     for key, value in changes.items():
-        if key == "token":
-            msg["body"]["token"] = value
+        if key in ("token", "minor"):
+            msg["body"][key] = value
         elif value is ...:
             del msg[key]
         else:
@@ -57,6 +57,12 @@ def test_other_major_versions(v: int) -> None:
     assert check_hello(line(v=v), TOKEN) == "version_mismatch"
     broken = json.dumps({"v": v, "type": "hello"}).encode()  # even a malformed body says version
     assert check_hello(broken, TOKEN) == "version_mismatch"
+
+
+@pytest.mark.parametrize("minor", [0, 2, 2147483647])
+def test_other_minor_versions_are_a_version_mismatch(minor: int) -> None:
+    """F136 Rev 2 item 2: versions are lockstep (brain and client ship together); a v1.0 client is refused."""
+    assert check_hello(line(minor=minor), TOKEN) == "version_mismatch"
 
 
 @pytest.mark.parametrize("v", [..., "1", True, 1.0, None])
