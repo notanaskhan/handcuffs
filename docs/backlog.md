@@ -70,3 +70,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F052 · CheckArgs.parse (hc-bring-check) has no tests, and a repeated --runs is accepted · Move it to its own file with tests, like SttCheckArgs.
 - 2026-12-17 · F052 · resolve trusts a per-app "home is frontmost" without the system-wide read · Cross-check with the system-wide read when it's available.
 - 2026-12-17 · F174 · No mutant-killing test for the Slack webhook prefix hint; glpat-/hf_/npm_/ya29./GOCSPX-/SG./xoxe.x/xwfp- hints checked by reading only · Add hint-break tests.
+- 2026-12-17 · F101 · BrainLocator skips intermediate symlink hops, .venv site-packages/.pth/pyvenv.cfg, brain/ source, and uv's /bin/sh trampoline (path with spaces) · Refuse /bin/sh shebangs; check .venv and brain/ for group/world-writable dirs (dev only until F159).
+- 2026-12-17 · F101 · AppText.sanitise caps graphemes, not scalars (Zalgo within 64 KB) · Cap scalars too, or drop runs of combining marks.
+- 2026-12-17 · F101 · The TreeChannel read handler copies the buffer per line (O(n²)), and an ended flood re-renders per line on main · Use an index-based split; coalesce publishes per read event.
