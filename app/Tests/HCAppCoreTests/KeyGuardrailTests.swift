@@ -9,21 +9,23 @@ import Testing
     static let appTargets = ["HCAppCore", "HCAppUI", "HCMenuBar"]
     static let keyFiles: Set<String> = [
         "HCAppCore/ProviderKeys.swift", "HCAppCore/KeyStore.swift", "HCAppCore/KeychainQueries.swift",
-        "HCAppCore/RealKeychain.swift", "HCAppCore/KeySource.swift", "HCAppCore/SessionHostSpawn.swift",
+        realFile, "HCAppCore/KeySource.swift", "HCAppCore/SessionHostSpawn.swift",
     ]
     static let keychainSymbols = [
         "Sec" + "ItemAdd", "Sec" + "ItemCopyMatching", "Sec" + "ItemUpdate", "Sec" + "ItemDelete",
         "kSec" + "Class", "import " + "Security",
     ]
-    static let realBackend = "Real" + "Keychain("
+    static let realName = "Real" + "Keychain"
+    static let realFile = "HCAppCore/" + realName + ".swift"
+    static let realBackend = realName + "("
     static let wiring = "keys: KeychainKeySource(store: KeyStore(backend: " + realBackend + ")))"
 
     // --- G-K1: one Security importer ------------------------------------------------------------------------
 
     static func gk1(_ files: [File]) -> [String] {
-        files.filter { $0.path != "HCAppCore/RealKeychain.swift" }.flatMap { file in
+        files.filter { $0.path != realFile }.flatMap { file in
             (keychainSymbols + ["Sec" + "Item"]).filter { file.code.contains($0) }.map {
-                "\(file.path): names \($0). Fix: keychain calls live in RealKeychain.swift; everything else uses KeyStore"
+                "\(file.path): names \($0). Fix: keychain calls live in \(realFile); everything else uses KeyStore"
             }
         }
     }
@@ -95,18 +97,18 @@ import Testing
         for file in tests {
             for symbol in keychainSymbols + [realBackend] where file.code.contains(symbol) {
                 out.append(
-                    "\(file.path): \(symbol). Fix: tests use FakeKeychain; only AppDelegate builds RealKeychain (F107 R1)"
+                    "\(file.path): \(symbol). Fix: tests use FakeKeychain; only AppDelegate builds \(realName) (F107 R1)"
                 )
             }
         }
         for file in sources
         where file.code.contains(realBackend) && file.path != "HCMenuBar/AppDelegate.swift" {
             out.append(
-                "\(file.path): builds RealKeychain. Fix: only AppDelegate builds RealKeychain (F107 R1)")
+                "\(file.path): builds \(realName). Fix: only AppDelegate builds \(realName) (F107 R1)")
         }
         let builds = sources.map { $0.code.components(separatedBy: realBackend).count - 1 }.reduce(0, +)
         if builds > 1 {
-            out.append("RealKeychain built \(builds) times. Fix: once, in AppDelegate (F107 R1)")
+            out.append("\(realName) built \(builds) times. Fix: once, in AppDelegate (F107 R1)")
         }
         return out
     }
@@ -205,8 +207,8 @@ import Testing
         #expect(Self.gk3([File(path: "HCAppCore/TaskBarModel.swift", code: "print(x)")]).isEmpty)
     }
 
-    @Test func aTestThatBuildsTheRealKeychainIsCaught() {  // mutant 29
-        let real = File(path: "HCAppCore/RealKeychain.swift", code: "public struct RealKeychain {}")
+    @Test func aTestThatNamesTheRealBackendIsCaught() {  // mutant 29
+        let real = File(path: Self.realFile, code: "public struct " + Self.realName + " {}")
         let delegate = File(path: "HCMenuBar/AppDelegate.swift", code: Self.wiring)
         #expect(Self.gk5(tests: [], sources: [real, delegate]).isEmpty)
         #expect(
@@ -218,6 +220,24 @@ import Testing
                 .isEmpty)
         let second = File(path: "HCAppCore/Other.swift", code: "let k = " + Self.realBackend + ")")
         #expect(!Self.gk5(tests: [], sources: [real, delegate, second]).isEmpty)
+    }
+
+    /// L1 (security review): any use of the real backend's name, not only `Name(`, is caught in tests and in
+    /// sources other than its own file and AppDelegate.
+    @Test(arguments: [
+        ".init()", "", ".make()",
+    ])
+    func everySpellingOfTheRealBackendIsCaught(_ tail: String) {
+        let name = Self.realName
+        let spellings = [
+            "let k = " + name + tail, "let b: " + name + " = .init()", "let f = " + name + ".shared",
+        ]
+        for code in spellings {
+            #expect(!Self.gk5(tests: [File(path: "X/T.swift", code: code)], sources: []).isEmpty, "\(code)")
+            let other = File(path: "HCAppCore/Other.swift", code: code)
+            #expect(!Self.gk5(tests: [], sources: [other]).isEmpty, "\(code)")
+        }
+        #expect(Self.gk5(tests: [File(path: "X/T.swift", code: "let k = " + name + "Like()")], sources: []).isEmpty)
     }
 
     @Test func anAppWithoutTheKeychainSourceIsCaught() {  // mutant 19

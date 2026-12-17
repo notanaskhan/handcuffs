@@ -152,14 +152,43 @@ import Testing
         #expect(keys.loads == 0 && rig.phase == .failed(.noBrain))
     }
 
-    @Test func stopWhilePendingIsANoOp() {
+    /// L4 (security review): a Stop while a key load is pending means that load's keys are never spawned with;
+    /// like any Stop, a fresh tree follows, from a fresh load.
+    @Test func stopWhilePendingSpawnsNothingFromThatLoad() {
+        let keys = ManualKeySource()
+        let rig = Rig(keys: keys)
+        let before = Canary.make()
+        let after = Canary.make()
+        rig.host.start()
+        rig.host.stop()
+        #expect(rig.log.all.isEmpty && rig.phase == .starting)  // no tree: no stop byte to write
+        keys.complete(Canary.keys([.anthropic: before]))
+        #expect(rig.launcher.specs.isEmpty && rig.host.spawned == 0)
+        #expect(keys.loads == 2)  // a fresh load for the next tree
+        keys.complete(Canary.keys([.anthropic: after]))
+        #expect(rig.launcher.specs.count == 1)
+        #expect(spawnedEnv(rig.launcher.specs[0])["HC_ANTHROPIC_KEY"] == after)
+    }
+
+    @Test func aStopForAnOlderLoadDoesNotCancelTheNextOne() {
         let keys = ManualKeySource()
         let rig = Rig(keys: keys)
         rig.host.start()
         rig.host.stop()
-        #expect(rig.log.all.isEmpty && rig.phase == .starting)
+        rig.host.stop()  // repeated Stops while pending still drop only that load
         keys.complete(.empty)
-        #expect(rig.launcher.specs.count == 1)
+        keys.complete(.empty)
+        #expect(rig.launcher.specs.count == 1 && keys.loads == 2)
+    }
+
+    @Test func aStopWhilePendingThenQuitSpawnsNothing() {
+        let keys = ManualKeySource()
+        let rig = Rig(keys: keys)
+        rig.host.start()
+        rig.host.stop()
+        rig.quit()
+        keys.complete(.empty)
+        #expect(rig.launcher.specs.isEmpty && keys.loads == 1 && rig.replies == 1)
     }
 
     @Test func aCompletionOnAForeignQueueHopsToTheHostQueue() {
