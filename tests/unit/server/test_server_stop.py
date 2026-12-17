@@ -47,3 +47,33 @@ def test_only_an_exact_stop_type_counts_and_each_is_still_a_bad_line(short_tmp: 
             assert len(h.got) == 11 and all(isinstance(m, Stop) for m in h.got)
 
     asyncio.run(main())
+
+
+def nested_stop(depth: int) -> bytes:
+    head = '{"agent":"agt_session","body":{"source":"button"},"id":"msg_0001nested","ts_ns":2,"type":"stop",'
+    return (head + '"v":1,"x":' + "[" * depth + "]" * depth + "}\n").encode()
+
+
+def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(short_tmp: Path) -> None:
+    """Security re-check LOW 2: nesting that fails validation but still decodes stops as `button`; nesting
+    too deep to decode at all (RecursionError) is one bad line, never a torn-down connection."""
+
+    async def main() -> None:
+        async with running(short_tmp / "run") as h:
+            reader, writer, _ = await h.authed()
+            writer.write(nested_stop(400))
+            await writer.drain()
+            await until(lambda: len(h.got) == 1)
+            assert isinstance(h.got[0], Stop) and h.got[0].body.source == "button"
+            writer.write(nested_stop(200_000))  # too deep for any JSON decoder here
+            writer.write(bad_stop())  # the connection is still up and still reading
+            await writer.drain()
+            await until(lambda: len(h.got) == 2)
+            assert h.events == [SessionEvent("authenticated")]
+            writer.write(b"x\n" * 13)  # 400-deep, 200000-deep, bad_stop + 13 = 16 bad lines in a row
+            await writer.drain()
+            await closed(reader)
+            await until(lambda: len(h.events) == 2)
+            assert h.events[1] == SessionEvent("disconnected", "bad_lines")
+
+    asyncio.run(main())

@@ -131,3 +131,67 @@ def test_the_wiring_guardrail_catches_a_missing_or_none_switch(tmp_path: Path) -
         "Dispatcher(...)",
         "Inbox(...)",
     ]
+
+
+# Security re-check LOW 1: one switch per run, built only by the commands; `stopped=` is always real.
+SWITCH_BUILDERS = {"cli/run_cmd.py", "cli/observe_cmd.py"}
+
+
+def _constant_functions(tree: ast.Module) -> set[str]:
+    """Module-level functions whose whole body is `return <constant>` (like `_never`)."""
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            body = [
+                n for n in node.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))
+            ]
+            if len(body) == 1 and isinstance(body[0], ast.Return) and isinstance(body[0].value, ast.Constant):
+                names.add(node.name)
+    return names
+
+
+def fake_stops(root: Path) -> list[str]:
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        constant = _constant_functions(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if _name(node.func) == "StopSwitch" and rel not in SWITCH_BUILDERS:
+                found.append(f"{rel}:{node.lineno} builds a StopSwitch (only the run commands may)")
+            for kw in node.keywords:
+                if kw.arg != "stopped":
+                    continue
+                value = kw.value
+                fake = isinstance(value, ast.Lambda | ast.Constant) or (
+                    isinstance(value, ast.Name) and value.id in constant
+                )
+                if fake:
+                    found.append(f"{rel}:{node.lineno} stopped= must be the run's real stop check")
+    return found
+
+
+def test_only_the_run_commands_build_a_switch_and_stopped_is_always_real() -> None:
+    assert fake_stops(HC) == []
+
+
+def test_the_fake_stop_guardrail_catches_each_shape(tmp_path: Path) -> None:
+    (tmp_path / "cli").mkdir()
+    (tmp_path / "cli/run_cmd.py").write_text("def f():\n    return StopSwitch()\n")
+    (tmp_path / "x.py").write_text(
+        'def _never() -> bool:\n    """doc"""\n    return False\n'
+        "def f(g, s):\n"
+        "    StopSwitch()\n"
+        "    Dispatcher(g, stopped=lambda: False)\n"
+        "    Inbox(stopped=_never)\n"
+        "    Inbox(stopped=False)\n"
+        "    Inbox(stopped=s.is_stopped)\n"
+    )
+    assert [v.split(":")[0] + ":" + v.split(":")[1].split(" ")[0] for v in fake_stops(tmp_path)] == [
+        "x.py:5",
+        "x.py:6",
+        "x.py:7",
+        "x.py:8",
+    ]
