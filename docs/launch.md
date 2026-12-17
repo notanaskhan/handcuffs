@@ -1,7 +1,7 @@
 # v1.0 launch plan
 
 Status: **draft by the planner, 2026-12-17**, from the human's launch decisions of the same day. Inputs: `docs/project-brief.md`, `docs/spec.md`, `docs/plan.md`, `docs/workflow.md`, `docs/features.json`, `docs/progress.md`, `docs/decisions/`.
-Feature ids refer to `docs/features.json`. New launch features are **F136–F178**.
+Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17).
 
 ---
 
@@ -62,9 +62,10 @@ Prerequisites folded in from logged proposals. These run first because F036 can'
 | 1.2 | F136 arm/disarm direction fix + `arm_result` | N | F002, F003 | protocol | **Ready.** Planner proposal from the F035 contract. Must merge before F036. |
 | 1.3 | F137 always-confirm class "grant" | N | F038, F047 | brain-safety | **Ready.** F047 MEDIUM, a Live prerequisite on F036. Amends spec S-4. |
 | 1.4 | F138 trusted action line on confirm cards | N | F043, F044 | brain-safety | **Ready.** Live prerequisite (1) on F036. Run after F137 (same files). |
-| 1.5 | F036 Live arming | E | F035 (+ F136, F137, F138 by order) | client-safety + cli | Its contract must also cover the other F036 notes: stale-focus rule, real executable path, delayed release retry. |
+| 1.5 | F036 Live arming | E | F035 (+ F136, F137, F138 by order) | client-safety + cli | Its contract must also cover the other F036 notes: stale-focus rule, delayed release retry. The "right before input is posted" notes moved to F179. |
+| 1.5a | F179 Live pre-act hardening | N | F036, F026, F043 | brain-session + client-reach (+ protocol bump) | Split from F036 (its sprint § 7.2). Real executable path for host resolution, target-app language from the client, re-observe focus after a blocking ask/confirm wait, visibility re-check from a source the app can't control. Must pass before F049. |
 | 1.6 | F052 bring-forward (client) | E | F026 | client-reach | **Ready.** Parallel with 1.1–1.5. |
-| 1.7 | F049 client last-line checks | E | F036, F037, F024, F026 | client-act | |
+| 1.7 | F049 client last-line checks | E | F036, F037, F024, F026, F179 | client-act | |
 | 1.8 | F053 bring-forward through the gate | E | F052, F048, F017 | brain-session | Q11 is answered (on by default, disclosed). |
 | 1.9 | F050 re-verify · F051 reach per step · F054 typing hold · F064 keys | E | F049 (+F052) | F050/F064 client-act; F051/F054 client-reach | F050 then F064 serially (same act handler). F051 and F054 can run in parallel with them. |
 | 1.10 | F057 press + readback · F058 range insert | E | F049, F050 | client-act | Serial: both edit the act executor. |
@@ -164,12 +165,12 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 |---|---|---|---|
 | client-safety | `HCStop`, `HCClient/ClientApp.swift`, `SessionGuard` | F035 → F036 → F121 (client part) | F036 also touches the CLI. **ClientApp.swift is the hottest file:** F036, F049, F054, F056, F064, F069 and F102 all wire into it. Rebase often and keep the wiring diffs small. |
 | client-act | `HCClient` act handler, `HCAccess`, `HCInput` | F049 → F050 → F064 → F057 → F058 → F059/F060 | Strictly serial. |
-| client-reach | `HCReach`, `HCWatch` | F052 → F051, F054 → F056 | Parallel with client-act, except where both edit the ClientApp wiring. |
+| client-reach | `HCReach`, `HCWatch` | F052 → F179 (client part) → F051, F054 → F056 | Parallel with client-act, except where both edit the ClientApp wiring. |
 | brain-safety | `hc/safety/*`, `rules/*.toml` | F137 → F138 | Both touch the always-confirm path and the confirm card. |
 | brain-act | `hc/act/*` | F062 → F061 → F063 | F061 also feeds the session. |
-| brain-session | `hc/session/*`, `hc/cli/run_cmd.py` | F053 → F066 → F055 → F067 → F068 → F144 → F145 → F146 | **Hottest brain area.** Strictly serial. F141 also touches the session, so schedule it right after F068, before F144. |
+| brain-session | `hc/session/*`, `hc/cli/run_cmd.py` | F179 (brain part) → F053 → F066 → F055 → F067 → F068 → F144 → F145 → F146 | **Hottest brain area.** Strictly serial. F141 also touches the session, so schedule it right after F068, before F144. |
 | replay-lib | `hc/skills/*` (new) | F140 → F142, F143 (parallel) | No conflict with the session lane until F144. |
-| protocol | `protocol/`, `brain/hc/wire`, `HCProtocol`, `Bridge` | F136 → (F166 if it adds a field) → (F102 if speech-end timing is added) | Serialize protocol bumps; `protocol/CHANGELOG.md` conflicts otherwise. |
+| protocol | `protocol/`, `brain/hc/wire`, `HCProtocol`, `Bridge` | F136 → F179 (target-app language field) → (F166 if it adds a field) → (F102 if speech-end timing is added) | Serialize protocol bumps; `protocol/CHANGELOG.md` conflicts otherwise. |
 | app | `HCMenuBar/*` | F101 → {F103, F106, F107} → F120 → F152, F153, F154 → F155, F156, F161, F162 → F102 → F157 | Two at a time if they touch different view files. |
 | overlay | `HCOverlay` | F069 → F111 → F070 → F166 | |
 | release | `Makefile`, `scripts/release/*`, entitlements | F158 → F159 → F160 | Independent of code lanes. |
@@ -188,21 +189,21 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 
 **Size of the remaining slice.**
 - 34 existing features (the 21-feature critical path, F069, F070, F071, F073, F090 and the app items).
-- 40 new pre-launch features (F136–F174 and F178).
-- In total about **74 features, roughly 64 "full-size equivalents"** after counting docs as half.
-- Throughput estimate: 64 ÷ 3.5 parallel × 1.0 day ≈ **18 build-days** (range 10–30).
-- Critical path: F035 → F036 → F049 → F050 → F058 → F061 → F067 → F068 → F141 → F144 → F145 → F146 → F150 → F164 → F178. That's 15 sequential features ≈ **8–22 build-days on its own**.
+- 41 new pre-launch features (F136–F174, F178 and F179).
+- In total about **75 features, roughly 65 "full-size equivalents"** after counting docs as half.
+- Throughput estimate: 65 ÷ 3.5 parallel × 1.0 day ≈ **19 build-days** (range 10–31).
+- Critical path: F035 → F036 → F179 → F049 → F050 → F058 → F061 → F067 → F068 → F141 → F144 → F145 → F146 → F150 → F164 → F178. That's 16 sequential features ≈ **8–24 build-days on its own**.
 - Human gates sit on that path at F036/F049 (first Live), F071/F150 (Live suite) and F160 (Developer ID).
 
 | Wave | Build-days (central) | Builds | Ends with |
 |---|---|---|---|
 | **W0 Unblock** | 0–2 | F035, F136, F137 → F138, F052, F139, F151; docs: F171 (after L3), F173, F174 | **Human batch A** (§4) |
-| **W1 Arm** | 2–5 | F036 → F049; F053; F090 close; F101 starts right after F036 | First Live arming possible |
-| **W2 Act** | 5–11 | F050 → F064 → F057 → F058 → F059/F060; F051, F054; F062; F061; F066 (from F049); F069; app: F103, F106, F107, F120; F140 once F061 passes | **Human batch B**: first Live on FixtureApp |
-| **W3 Loop** | 11–15 | F055, F056, F063, F067 → F068; F070, F111, F152; F121; F153, F154, F156, F102; F142, F143; F158 | Turn loop done |
-| **W4 Replay** | 15–20 | F141 → F144 → F145 → F146; F147, F148, F149; F071; F155, F157; F159, F161, F162; F165, F166 | **Human batch C**: F071 + F150 Live, F073 |
-| **W5 Package + proof** | 20–24 | F150, F073; F160 (self-signed until the ID arrives); F163, F164; F168; F172 | Release candidate (RC) DMG |
-| **W6 Story** | 24–27 | F167 (recording), F169, F170; fixes from the RC | **Human batch D**: RC install, notarization, demo take |
+| **W1 Arm** | 2–6 | F036 → F179 → F049; F053; F090 close; F101 starts right after F036 | First Live arming possible |
+| **W2 Act** | 6–12 | F050 → F064 → F057 → F058 → F059/F060; F051, F054; F062; F061; F066 (from F049); F069; app: F103, F106, F107, F120; F140 once F061 passes | **Human batch B**: first Live on FixtureApp |
+| **W3 Loop** | 12–16 | F055, F056, F063, F067 → F068; F070, F111, F152; F121; F153, F154, F156, F102; F142, F143; F158 | Turn loop done |
+| **W4 Replay** | 16–21 | F141 → F144 → F145 → F146; F147, F148, F149; F071; F155, F157; F159, F161, F162; F165, F166 | **Human batch C**: F071 + F150 Live, F073 |
+| **W5 Package + proof** | 21–25 | F150, F073; F160 (self-signed until the ID arrives); F163, F164; F168; F172 | Release candidate (RC) DMG |
+| **W6 Story** | 25–28 | F167 (recording), F169, F170; fixes from the RC | **Human batch D**: RC install, notarization, demo take |
 | **Beta** | +7 to 14 calendar days | F178; fixes in parallel (severity-ordered) | Launch bar met |
 
 **Rough calendar.** Counting from 2026-12-17, the build reaches an RC in about **4 weeks** (range 2.5–6). The beta adds 1–2 weeks, so launch lands around **late January to mid-February 2027**.
@@ -310,6 +311,7 @@ These add to `docs/workflow.md`; they don't replace it.
 | Schema `maxItems` and single-line `set` tightening (F003 security review) | Deferred to the next protocol bump after F136 (low risk; fold in if F136's bump makes it cheap). |
 | Show labels and confirm file-sourced profiles with Sends/Spends on (F108) | Not reachable in v1.0 (no profile editor); stays on F109/F123. |
 | `dev.handcuffs` placeholder bundle prefix (F018) | **In the slice:** F158. |
+| "Live pre-act hardening" split from F036 (F036 sprint § 7.2) | **In the slice:** F179, after F036 and before F049 (F049 depends on it). |
 
 ---
 
