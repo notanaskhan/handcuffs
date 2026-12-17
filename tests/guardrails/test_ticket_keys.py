@@ -65,6 +65,10 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
         ("session/x.py", "from operator import attrgetter\nfrom hc.safety.tickets import TicketError\n"),
         ("act/x.py", "from hc.safety import tickets\ntickets.__getattribute__('x')\n"),
         ("act/x.py", "import hc.safety.tickets as t\nobject.__new__(t.GateTicket)\n"),
+        # Split: the confirmed-decision registry is reachable only through hc.safety.tickets.
+        ("session/x.py", "from hc.safety import ticket_registry\n"),
+        ("act/dispatcher.py", "import hc.safety.ticket_registry\n"),
+        ("safety/gate.py", "from hc.safety.ticket_registry import lookup\n"),
     ],
 )
 def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) -> None:
@@ -88,6 +92,7 @@ def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) ->
         ),
         ("safety/tickets.py", "_TOKEN = object()\nclass GateTicket: ...\nGateTicket(_token=_TOKEN)\n"),
         ("safety/gate.py", "from hc.safety import ledger\n"),
+        ("safety/tickets.py", "from hc.safety import ticket_registry\n"),
         ("core/claims.py", "def _key(x):\n    return x\n"),
     ],
 )

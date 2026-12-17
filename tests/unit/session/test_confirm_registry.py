@@ -69,3 +69,30 @@ def test_decision_is_stamped_with_the_epoch_from_the_start_of_decide() -> None:
     d = asyncio.run(Gate([Reconnects(keys)]).decide(a, live_ctx()))
     with pytest.raises(TicketError):  # decided under the old key: never ticketed under the new one
         keys.issuer().issue(d, a)
+
+
+def test_tampering_with_still_valid_after_a_stop_does_not_revive_it() -> None:
+    keys = TicketKeys()
+    keys.new_session()
+    claims = claims_for()
+    a = act()
+    d = decide(a, Outcome.CONFIRM_MUST, live_ctx(claims))
+    request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", text="hi", action_id=d.action_id,
+                             decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN)  # fmt: skip
+    queue = ConfirmQueue(ScriptedPrompter([b"y\n"]))
+    real = asyncio.run(queue.confirm(d, request, claims))
+    assert type(real) is ConfirmedDecision
+    queue.cancel_all()
+    object.__setattr__(real, "still_valid", lambda: True)
+    with pytest.raises(TicketError):
+        keys.issuer().issue(real, a)
+
+
+def test_tampering_with_claims_or_decision_is_ignored() -> None:
+    keys, real, a = confirmed_pair()
+    held = real.claims
+    held.release(AGENT, NOTES.bundle_id)  # the claim moves away
+    fresh = claims_for()  # a registry where the agent still holds the app
+    object.__setattr__(real, "claims", fresh)
+    with pytest.raises(TicketError):
+        keys.issuer().issue(real, a)
