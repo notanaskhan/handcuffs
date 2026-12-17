@@ -105,9 +105,10 @@ public enum PostResult: Equatable, Sendable {
     case failed
     /// A down after a stop, or an up after a stop for anything the ledger doesn't hold: nothing posted.
     case sealed
-    /// An input that is never recorded or posted (see `HeldInput.isValid`), or a new down while the
-    /// ledger is full (`HeldLedger.capacity`).
+    /// An input that is never recorded or posted (see `HeldInput.isValid`), or a button without a point.
     case invalid
+    /// A new down refused only because the ledger holds `HeldLedger.capacity` entries: nothing posted.
+    case full
     /// A key or button down refused because a modifier on that pid is stuck (its last post failed,
     /// so the app may still see it held): nothing recorded or posted.
     case stuck

@@ -37,9 +37,11 @@ extension HCInputTests {
     @Test func plantedNestedRealSinkPostIsCaught() {
         let planted = SourceFile(
             path: "HCClient/Nested/Wire.swift", text: "\(ScanRules.realName)().post(event)")
+        // The call form is also a `post(` hit (evaluator note on b513f00).
         #expect(
             ScanRules.sourceHits([planted]) == [
-                "HCClient/Nested/Wire.swift: \(ScanRules.realName)", "HCClient/Nested/Wire.swift: .post",
+                "HCClient/Nested/Wire.swift: post(", "HCClient/Nested/Wire.swift: \(ScanRules.realName)",
+                "HCClient/Nested/Wire.swift: .post",
             ])
         let wiring = SourceFile(path: ScanRules.wiringPath, text: "let sink = \(ScanRules.realName)()")
         #expect(ScanRules.sourceHits([wiring]).isEmpty)
@@ -47,14 +49,13 @@ extension HCInputTests {
 
     @Test func plantedPostAsAFunctionValueIsCaught() {
         for text in ["let p = s.post", "let p = s.post\n", "call(s .post )", "s.post(e)"] {
+            let isCall = text.hasSuffix("(e)")
             #expect(
-                ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]) == [
-                    "HCClient/A.swift: .post"
-                ])
+                ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)])
+                    == (isCall ? ["HCClient/A.swift: post("] : []) + ["HCClient/A.swift: .post"])
             #expect(
-                ScanRules.testHits([SourceFile(path: "HCClientTests/A.swift", text: text)]) == [
-                    "HCClientTests/A.swift: .post"
-                ])
+                ScanRules.testHits([SourceFile(path: "HCClientTests/A.swift", text: text)])
+                    == (isCall ? ["HCClientTests/A.swift: post("] : []) + ["HCClientTests/A.swift: .post"])
         }
         let ledger = SourceFile(path: ScanRules.ledgerPath, text: "try sink.post(event)")
         #expect(ScanRules.sourceHits([ledger]).isEmpty)

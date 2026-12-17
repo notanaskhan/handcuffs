@@ -16,7 +16,7 @@ import Foundation
 ///   is stuck, key and button downs to that pid are refused with `.stuck` (the app may still see the
 ///   modifier held, so `q` could land as Cmd+Q). Modifier downs are not blocked. A successful post
 ///   for the entry clears it.
-/// - Limits: at most `capacity` entries; a new down when full is `.invalid`. Keys are 0...127 minus
+/// - Limits: at most `capacity` entries; a new down when full is `.full`. Keys are 0...127 minus
 ///   the modifier codes (`HeldInput.isValid`). A button needs a point: a button down without one, or
 ///   an up for a button that isn't held and has no point, is `.invalid` before anything is recorded.
 /// - Thread-safe with one `NSLock`, held across the whole of `down`, `up` and `releaseAll`, including
@@ -62,7 +62,7 @@ public final class HeldLedger: @unchecked Sendable {
             guard !sealed, !isStopped() else { return .sealed }
             let slot = Slot(input: input, pid: pid)
             let existing = index(of: slot)
-            if existing == nil, entries.count >= Self.capacity { return .invalid }
+            if existing == nil, entries.count >= Self.capacity { return .full }
             if !Self.isModifier(input), hasStuckModifier(pid) { return .stuck }
             let point = Self.isButton(input) ? location : nil
             if let existing {
