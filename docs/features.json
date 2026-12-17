@@ -581,7 +581,7 @@
    "description": "Running cost estimate per session from a dated price table, scaled by number of agents, labelled as an estimate with the table date",
    "depends_on": ["F098"],
    "test_steps": ["Fake token counts x price table -> expected estimate", "Label includes 'estimate' and table date", "Unknown model price -> 'unknown', not zero"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (fa4e178..a2af9a7, 15/15 mutants; later deltas red-first: no-chunk ProviderError -> unknown, vision refusal never priced); security CLEAR. Dated price table (telemetry/data/prices.json, 18 rows checked 2026-12-17 against official pages, verbatim quotes in ADR 0014; strict loader: regex prices 0<p<=1000, no NaN/dupes/future dates/overlaps, official https sources, OpenRouter and local never priced). Usage: provider-reported via Chunk.usage (Anthropic/OpenAI/Gemini readers, each field and sum capped, zero input = malformed, last wins), else est_tokens + chars/3 labelled approximate. Exact Decimal per agent and session; unknown never shown as $0. Run summary line \"cost estimate (session): ~$X · prices as of <date> · tokens provider-reported|approximate\"; typed cost span (CostCounts, ms=0). Recorded once from a finally in _collect; never changes a turn outcome.", "notes": ""},
   {"id": "F117", "phase": 4, "priority": 2, "category": "privacy",
    "description": "First-run model download consent: shows size and source, downloads only after consent, verifies checksum",
    "depends_on": ["F092"],

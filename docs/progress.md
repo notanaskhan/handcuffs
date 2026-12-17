@@ -449,3 +449,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **Guardrails:** `stream_choke` (every `.stream` read or call is allowlisted per function) and `no_probe`.
   - **Bug fixed:** F084's `endpoint` used to decode the path, so a `%3F` base URL crashed the Router.
 - **Hand-off:** F074/F075 must call `ensure_vision(job)` before capturing a frame and pass the verdict to `stream_turn`.
+
+## 2026-12-17 — F116 closed
+- **F116 running cost estimate.** Prices come from a dated price table, with verbatim page quotes in ADR 0014.
+  - **Token counts:** provider-reported where available (capped and validated); otherwise an approximation, labelled as such.
+  - **Totals:** exact Decimal amounts per agent and per session.
+  - **Unknown is never shown as $0.** That covers local and OpenRouter models, custom hosts, requests that may not have been billed, and image requests that were refused.
+  - **Output:** a cost line in the summary and a typed `cost` span.
