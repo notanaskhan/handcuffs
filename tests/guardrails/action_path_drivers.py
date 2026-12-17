@@ -30,12 +30,12 @@ from hc.act.dispatcher import Dispatched
 from hc.core.action import Action
 from hc.core.clock import FakeClock
 from hc.safety import ledger
-from hc.safety.gate import GateDecision, Mode, Outcome, allowed_live
+from hc.safety.gate import Gate, GateDecision, Mode, Outcome, allowed_live
 from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketIssuer, TicketKeys
 from hc.safety.tiers import tier_for
 from hc.session.confirm import COUNTDOWN_S, ConfirmQueue, ConfirmRequest
 from hc.session.session import CLI_RUN_PROFILE, Session
-from hc.wire.codec import Act, dump
+from hc.wire.codec import Act, Envelope, dump, parse
 from unit.safety.ticket_support import reference_verify
 from unit.session.run_support import NOTES, Turn, element, lines, observation, turn
 from unit.session.support import HANG, FakeAsyncClock, ScriptedPrompter, settle
@@ -46,6 +46,17 @@ SENDS_ON = dataclasses.replace(CLI_RUN_PROFILE, sends=True)
 CONFIRMS = frozenset({Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP})
 OUTSIDE = "an act was built outside a registered path"
 FIX = "Fix: route it through a registered Session entry (tests/guardrails/action_paths.py, F048)"
+REAL_DECIDE = Gate.decide  # captured at import (Rev 3 MEDIUM 2)
+
+
+def assert_real_gate(session: Session) -> None:
+    """The gate is the real one: Gate.decide unpatched, and no instance override on this session's gate."""
+    decide = Gate.decide
+    assert decide is REAL_DECIDE, "Gate.decide was replaced"
+    assert (decide.__module__, decide.__qualname__) == ("hc.safety.gate", "Gate.decide"), "Gate.decide moved"
+    assert type(session.gate) is Gate and "decide" not in vars(session.gate), "Gate.decide overridden"
+
+
 ROWS = [
     element("e5", "AXButton", "Send"),  # always_confirm.send: confirm_must
     element("e8", "AXButton", "Bold"),  # a plain button: allowed
@@ -141,6 +152,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed
     log = Log(keys.new_session())
     printed: list[str] = []
     session = new_session(keys, printed)
+    assert_real_gate(session)
     session.printed = printed  # type: ignore[attr-defined]  # run_support.turn prints here
     session.ctx = dataclasses.replace(
         session.ctx, labels=SENDS_ON, mode=Mode.LIVE if live else Mode.REHEARSAL
@@ -248,9 +260,16 @@ def assert_every_act_gated(log: Log) -> None:
         assert record is not None and "act" in record.used, "the gate's decision record wasn't consumed"
         assert act.body.ticket == ticket.ticket and act.agent == str(action.agent.id) == ticket.agent
         assert reference_verify(log.key, json.loads(dump(act))), "the act's ticket doesn't verify"
-    acts = [done.act for _, _, done in ready(log)]
+    _client_acts(log)
+
+
+def _client_acts(log: Log) -> None:
+    """Every client message is a parsed wire model; each produced act reaches the client at most once."""
+    unsent = [dump(done.act) for _, _, done in ready(log) if done.act is not None]
     for message in log.client:
-        if getattr(message, "type", None) == "act":
-            assert any(message is a or dump(message) == dump(a) for a in acts if a), (
-                f"{OUTSIDE} (client). {FIX}"
-            )
+        assert isinstance(message, Envelope), f"a client message is not a parsed wire message. {FIX}"
+        line = dump(message)  # type: ignore[arg-type]
+        assert parse(line) == message, "a client message is not a parsed wire message"
+        if message.type == "act":
+            assert line in unsent, f"{OUTSIDE} (client: unknown or repeated act). {FIX}"
+            unsent.remove(line)

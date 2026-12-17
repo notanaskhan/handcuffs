@@ -40,7 +40,8 @@ PLANTED = [
                              "    session.ctx = dataclasses.replace(session.ctx, mode=Mode.LIVE)\n"),
     ("brain/hc/cli/gate.py", "def go(session, g):\n    session.gate = g\n"),
     ("brain/hc/cli/decide.py", "def go(session, f):\n    session.gate.decide = f\n"),
-    ("brain/hc/cli/setattr1.py", "from hc.safety.gate import Gate\ndef go(f):\n    setattr(Gate, 'decide', f)\n"),
+    ("brain/hc/cli/setattr1.py", "from hc.safety.gate import Gate\ndef go(f):\n"
+                                 "    setattr(Gate, 'decide', f)\n"),
     ("brain/hc/cli/setattr2.py", "def go(s, f):\n    object.__setattr__(s, 'ctx', f)\n"),
     ("brain/hc/cli/cls.py", "from hc.safety.tickets import TicketIssuer\nTicketIssuer.x = 1\n"),
     # LOW b: __getattribute__, both forms.
@@ -48,7 +49,8 @@ PLANTED = [
     ("brain/hc/cli/ga2.py", "def f(s):\n    return s.__getattribute__('submit_confirmed')\n"),
     # LOW c: non-literal agent ids.
     ("brain/hc/session/who.py", "from hc.core.ids import AgentId\ndef f(name):\n    return AgentId(name)\n"),
-    ("brain/hc/session/who2.py", "from hc.core.refs import AgentRef\ndef f(x):\n    return AgentRef(id=x, name='b')\n"),
+    ("brain/hc/session/who2.py", "from hc.core.refs import AgentRef\ndef f(x):\n"
+                                 "    return AgentRef(id=x, name='b')\n"),
     ("brain/hc/session/who3.py", "def f(make, x):\n    return make(agent=x)\n"),
 ]  # fmt: skip
 
@@ -93,18 +95,20 @@ def test_session_init_may_set_gate_and_ctx(repo: Path) -> None:  # noqa: F811
 def test_not_paths_is_keyed_on_the_receiver(repo: Path) -> None:  # noqa: F811
     rel = "brain/hc/session/confirm.py"
     found = edit(repo, rel, "result = await self.submit(request)",
-                 "result = await self.submit(request)\n        await request.session.submit(request)")  # fmt: skip
+                 "result = await self.submit(request)\n"
+                 "        await request.session.submit(request)")  # fmt: skip
     assert_flagged(found, rel, "request.session.submit")
 
 
 def test_session_constructor_agent_parameter_is_allowed(repo: Path) -> None:  # noqa: F811
     """F034 adds `Session(agent=...)`; the constructor parameter site is allowed."""
     source = ("from hc.session.session import Session, build_session\n"
-              "def f(agent, **kw):\n    return Session(agent=agent, **kw), build_session(agent=agent, **kw)\n")  # fmt: skip
+              "def f(agent, **kw):\n"
+              "    return Session(agent=agent, **kw), build_session(agent=agent, **kw)\n")  # fmt: skip
     assert plant(repo, "brain/hc/cli/agentful.py", source) == []
 
 
-# --- LOW d: no Python outside the scanned and test trees ------------------------------------------------------
+# --- LOW d: no Python outside the scanned and test trees ---------------------------------------------
 
 
 def test_no_stray_python_in_the_real_repo() -> None:
@@ -120,7 +124,8 @@ def test_a_stray_python_file_fails(tmp_path: Path, rel: str) -> None:
 
 
 @pytest.mark.parametrize("rel", ["tests/x.py", "spikes/a/b.py", "protocol/gen.py", "brain/hc/x.py",
-                                 ".venv/lib/x.py", ".claude/worktrees/a/brain/x.py", "app/.build/x.py"])  # fmt: skip
+                                 ".venv/lib/x.py", ".claude/worktrees/a/brain/x.py",
+                                 "app/.build/x.py"])  # fmt: skip
 def test_allowed_and_skipped_python_files_pass(tmp_path: Path, rel: str) -> None:
     (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / rel).write_text("")

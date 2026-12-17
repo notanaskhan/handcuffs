@@ -21,6 +21,8 @@ ROOTS = ("brain/hc", "bench", "tools")  # the scanned trees
 SESSION = "brain/hc/session/session.py"
 DISPATCHER = "brain/hc/act/dispatcher.py"
 RUN_ONCE = "brain/hc/session/run_once.py"
+SERVER = "brain/hc/server/server.py"
+HELLO = "brain/hc/server/hello.py"
 CONFIRM = "brain/hc/session/confirm.py"
 FIX = "Fix: register it in tests/guardrails/action_paths.py (docs/sprints/F048.md)"
 
@@ -58,7 +60,9 @@ SOURCES: dict[str, frozenset[str]] = {
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
 DEFINERS: dict[str, frozenset[str]] = {
     DISPATCHER: frozenset({"Act", "ActBody", "_act_from_ticket", "ConfirmedDecision"}),
-    "brain/hc/wire/codec.py": frozenset({"Act", "ActBody", "BringForward", "BringForwardBody"}),
+    "brain/hc/wire/codec.py": frozenset(
+        {"Act", "ActBody", "BringForward", "BringForwardBody", "parse", "Message"}
+    ),
     "brain/hc/wire/act.py": frozenset({"ActBody"}),
     SESSION: frozenset({"Dispatcher", "ConfirmedDecision"}),
     "brain/hc/safety/tickets.py": frozenset({"ConfirmedDecision"}),
@@ -67,12 +71,53 @@ DEFINERS: dict[str, frozenset[str]] = {
     "brain/hc/core/action.py": frozenset({"Action"}),
 }
 
-# (module, scope, name) -> "<receiver kind>: <why it is not an act path>". For example, a future
-# `executor.submit` is "concurrent.futures executor: runs a callable, not an Action", and a singledispatch
-# `.dispatch` is "functools.singledispatch: a type-dispatched function, not the Dispatcher".
+# (module, scope, receiver chain) -> "<receiver kind>: <why it is not an act path>". The chain is the exact
+# dotted expression (`self.submit`), so any other receiver in that scope still fails (Rev 3 LOW a). For
+# example, a future `executor.submit` is "concurrent.futures executor: runs a callable, not an Action", and a
+# singledispatch `.dispatch` is "functools.singledispatch: a type-dispatched function, not the Dispatcher".
 NOT_PATHS: dict[tuple[str, str, str], str] = {
-    (CONFIRM, "ConfirmQueue.confirm", "submit"): "ConfirmQueue.submit: the prompt queue's own intake of a "
-    "ConfirmRequest, not Session.submit; it returns an answer, never an act",
+    (CONFIRM, "ConfirmQueue.confirm", "self.submit"): "ConfirmQueue.submit: the prompt queue's own intake of "
+    "a ConfirmRequest, not Session.submit; it returns an answer, never an act",
+    (SERVER, "_parse", "parse"): "codec.parse: the server's one read path for client lines (Rev 3 MEDIUM 1)",
+    (HELLO, "check_hello", "parse"): "codec.parse: the hello handshake's read of the first client line",
+    ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
+    (
+        "brain/hc/lang/parser.py",
+        "_one_string",
+        "parse",
+    ): "the line grammar's own parser closure, not the codec",
+}
+
+# Rev 3 MEDIUM 1: the only scopes that write to or drain a client writer.
+WRITERS = frozenset({(SERVER, "BrainServer.send"), (SERVER, "BrainServer._reply"), (SERVER, "_shut")})
+# (module, scope, receiver chain) -> why a `.write(` there is not a client frame.
+WRITE_SITES: dict[tuple[str, str, str], str] = {
+    ("brain/hc/cli/link.py", "emit", "cfg.stdout.write"): "the CLI's own stdout",
+    ("brain/hc/cli/link.py", "emit", "cfg.stderr.write"): "the CLI's own stderr",
+    ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout",
+    ("brain/hc/cli/__init__.py", "_write_crash", "sys.stderr.write"): "a scrubbed crash line to stderr",
+    ("brain/hc/cli/spawn.py", "start_client", "os.write"): "the one-time session token to the child's pipe",
+    ("brain/hc/telemetry/timing.py", "TimingLog.span", "os.write"): "a timing line to the run's timing file",
+    (
+        "brain/hc/session/confirm_terminal.py",
+        "TerminalPrompter.notice",
+        "os.write",
+    ): "a confirmation card to the tty",
+    (
+        "brain/hc/session/confirm_terminal.py",
+        "TerminalPrompter._write",
+        "os.write",
+    ): "a confirmation card to the tty",
+    ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
+    ("bench/warm_l1.py", "main", "write"): "the bench's own result-file writer (bench/results/warm.json)",
+}
+
+# Rev 3 MEDIUM 2: what the gate is fed. Stores to these attributes only in Session.__init__; no stores to
+# class attributes of these classes; setattr only on `self` (or a listed site).
+FED = frozenset({"gate", "ctx", "decide"})
+GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
+SETATTR_SITES: dict[tuple[str, str, str], str] = {
+    (SERVER, "_raise_limit", "reader"): "StreamReader's line limit has no public setter (stdlib, 3.8-3.14)",
 }
 
 # Private dispatch attributes and their one owning class (Rev 2 item 1).
@@ -98,6 +143,30 @@ AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
     ("bench/warm_l1.py", "<module>", "agt_bench"): "the F090 warm micro-bench tags warm spans with it; it "
     "builds no Action",
 }
+
+# Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
+# is an agent the session already holds, propagated; none mints a new one.
+AGENT_SITES: dict[tuple[str, str], str] = {
+    (DISPATCHER, "_act_from_ticket"): "the act's envelope agent is the ticket's, bound by safety",
+    ("brain/hc/act/observe.py", "build_observe"): "the observe envelope carries the requesting agent",
+    ("brain/hc/decide/check.py", "_record"): "a telemetry span field",
+    ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
+    ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
+    ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
+    ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
+    ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",
+    (HELLO, "hello_err"): "the fixed session agent of the hello reply",
+    (HELLO, "hello_ok"): "the fixed session agent of the hello reply",
+    ("brain/hc/session/observe_once.py", "<module>"): "OBSERVE_AGENT, the one agt_cli ref, and its labels",
+    ("brain/hc/session/observe_once.py", "record_span"): "a telemetry span field",
+    (RUN_ONCE, "_collect"): "the provider request's agent, for spans",
+    (RUN_ONCE, "_turn"): "to_action with the session's own agent",
+    (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
+    (SESSION, "Session.on_input_started"): "a warm span field",
+    ("bench/warm_l1.py", "_profile"): "a warm span field in the micro-bench",
+}
+# Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
+AGENT_CALLEES = frozenset({"Session", "build_session"})
 
 
 @dataclass(frozen=True)

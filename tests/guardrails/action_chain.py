@@ -108,6 +108,24 @@ def _grant_ok(func: ast.FunctionDef | ast.AsyncFunctionDef, how: str, grant: ast
     return annotated and checked and not stores
 
 
+def _decide_feed(func: ast.FunctionDef | ast.AsyncFunctionDef | None) -> list[str]:
+    """Rev 3 MEDIUM 2: `dispatch` decides on exactly its own (action, ctx) parameters, never replaced."""
+    if func is None:
+        return [f"{DISPATCHER}: no single Dispatcher.dispatch. {FIX}"]
+    params = list(_params(func))[1:3]
+    calls = _calls(func, ["self", "_gate", "decide"])
+    out = [] if calls else [f"{DISPATCHER}: Dispatcher.dispatch never calls self._gate.decide. {FIX}"]
+    for call in calls:
+        names = [a.id for a in call.args if isinstance(a, ast.Name)]
+        stored = any(_stores(func, name) for name in params)
+        if call.keywords or names != params or len(call.args) != 2 or stored:
+            out.append(
+                f"{DISPATCHER}:{call.lineno}: Dispatcher.dispatch must call exactly "
+                f"`await self._gate.decide({', '.join(params)})` on its unmodified parameters. {FIX}"
+            )
+    return out
+
+
 def check_chain(tree: ast.Module | None, found: list[UseLike]) -> list[str]:
     if tree is None:
         return [f"{DISPATCHER}: missing; the act producer moved. {FIX}"]
@@ -136,7 +154,7 @@ def check_chain(tree: ast.Module | None, found: list[UseLike]) -> list[str]:
     classes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Dispatcher"]
     if len(classes) != 1 or (ready := _method(classes[0], "_ready")) is None:
         return [*out, f"{DISPATCHER}: no single Dispatcher with one _ready. {FIX}"]
-    out += _ready_body(ready)
+    out += _ready_body(ready) + _decide_feed(_method(classes[0], "dispatch"))
     for scope, how in READY_CALLERS.items():
         func = _method(classes[0], scope.split(".")[1])
         for call in _calls(func, ["self", "_ready"]) if func is not None else []:

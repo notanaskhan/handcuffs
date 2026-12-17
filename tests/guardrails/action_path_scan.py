@@ -27,10 +27,17 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from guardrails.action_ast import dotted, scope_key
+from guardrails.action_ast import literal as _literal
+from guardrails.action_ast import name_of as _name
+from guardrails.action_ast import scopes as _scopes
 from guardrails.action_chain import check_chain
+from guardrails.action_feed import check_entry_feed, check_stores, stray_python  # noqa: F401  (re-export)
 from guardrails.action_paths import (
     AGENT,
+    AGENT_CALLEES,
     AGENT_ID_EXCEPTIONS,
+    AGENT_SITES,
     DEFINERS,
     DISPATCHER,
     FIX,
@@ -40,14 +47,18 @@ from guardrails.action_paths import (
     PRIVATE,
     PRIVATE_ALIASES,
     ROOTS,
+    SESSION,
     SOURCES,
+    WRITE_SITES,
+    WRITERS,
 )
 
 TRACKED = frozenset({"Act", "ActBody", "_act_from_ticket", "Dispatcher", "dispatch", "dispatch_confirmed",
                      "submit", "submit_confirmed", "ConfirmedDecision", "BringForward",
-                     "BringForwardBody"})  # fmt: skip
+                     "BringForwardBody", "parse", "Message"})  # fmt: skip
+WIRE_IO = frozenset({"write", "drain", "writelines"})  # Rev 3 MEDIUM 1: client writer calls
 BUILDERS = frozenset({"Action", "to_action"})  # tracked as calls only: `Action` is named widely in checks
-REFLECT = frozenset({"getattr", "methodcaller", "attrgetter"})
+REFLECT = frozenset({"getattr", "methodcaller", "attrgetter", "__getattribute__"})
 ENTRY_CALLS = frozenset({"dispatch", "dispatch_confirmed"})
 
 
@@ -59,30 +70,7 @@ class Use:
     cls: str | None
     name: str
     kind: str  # "call", "ref" (a load or store that hands it out), "alias" (a renaming import), "reflect"
-
-
-def _scopes(tree: ast.AST) -> dict[int, tuple[str | None, str | None]]:
-    """id(node) -> (enclosing class, outermost enclosing function in that class) for every node."""
-    out: dict[int, tuple[str | None, str | None]] = {}
-
-    def walk(node: ast.AST, cls: str | None, func: str | None) -> None:
-        for child in ast.iter_child_nodes(node):
-            c, f = cls, func
-            if isinstance(child, ast.ClassDef):
-                c, f = child.name, None
-            elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
-                f = child.name if func is None else func
-            out[id(child)] = (c, f)
-            walk(child, c, f)
-
-    walk(tree, None, None)
-    return out
-
-
-def scope_key(cls: str | None, func: str | None) -> str:
-    if func is not None:
-        return f"{cls}.{func}" if cls else func
-    return f"<class {cls}>" if cls else "<module>"
+    chain: str = ""  # the receiver chain, e.g. "self.submit" ("?" for a computed base)
 
 
 def _annotation_ids(tree: ast.AST) -> set[int]:
@@ -97,23 +85,19 @@ def _annotation_ids(tree: ast.AST) -> set[int]:
     return {id(n) for root in roots for n in ast.walk(root)}
 
 
-def _name(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        return node.attr
-    return None
-
-
-def _literal(node: ast.AST) -> str | None:
-    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
-
-
 def _reflected(node: ast.AST) -> Iterator[str]:
     """String literals naming an attribute: getattr(x, "<lit>"), methodcaller/attrgetter("<lit>", ...),
-    and vars(x)["<lit>"]. Bare string constants elsewhere are data (Rev 2 item 6)."""
+    object.__getattribute__(x, "<lit>"), x.__getattribute__("<lit>") and vars(x)["<lit>"]. Bare string
+    constants elsewhere are data (Rev 2 item 6)."""
     if isinstance(node, ast.Call) and _name(node.func) in REFLECT:
-        args = node.args[1:2] if _name(node.func) == "getattr" else node.args
+        func = node.func
+        unbound = isinstance(func, ast.Attribute) and dotted(func.value) in {"object", "type"}
+        if _name(func) == "getattr" or (_name(func) == "__getattribute__" and unbound):
+            args = node.args[1:2]
+        elif _name(func) == "__getattribute__":
+            args = node.args[:1]
+        else:
+            args = node.args
         for arg in args:
             lit = _literal(arg)
             if lit is not None:
@@ -132,12 +116,13 @@ def uses(module: str, tree: ast.AST) -> list[Use]:
     """Every use of a tracked, builder or private name in one module."""
     scopes, notes = _scopes(tree), _annotation_ids(tree)
     calls = {id(n.func): n for n in ast.walk(tree) if isinstance(n, ast.Call)}
-    watched = TRACKED | PRIVATE.keys() | {"_act_from_ticket", "issue"}
+    watched = TRACKED | PRIVATE.keys() | WIRE_IO | {"_act_from_ticket", "issue"}
     out: list[Use] = []
 
     def add(node: ast.AST, name: str, kind: str) -> None:
         cls, func = scopes.get(id(node), (None, None))
-        out.append(Use(module, getattr(node, "lineno", 0), scope_key(cls, func), cls, name, kind))
+        chain = dotted(node) if isinstance(node, ast.Name | ast.Attribute) else name
+        out.append(Use(module, getattr(node, "lineno", 0), scope_key(cls, func), cls, name, kind, chain))
 
     for node in ast.walk(tree):
         if id(node) in notes:
@@ -165,7 +150,7 @@ def _allowed(use: Use) -> bool:
     where = f"{use.module}:{use.scope}"
     if use.name in DEFINERS.get(use.module, frozenset()) and use.kind != "reflect":
         return True
-    if (use.module, use.scope, use.name) in NOT_PATHS:
+    if use.kind != "reflect" and (use.module, use.scope, use.chain) in NOT_PATHS:
         return True
     if use.kind != "call":
         return False
@@ -185,13 +170,31 @@ def check_c(found: list[Use]) -> list[str]:
         if (
             use.name in PRIVATE
             or use.name == "issue"
+            or use.name in WIRE_IO
             or (use.name == "_act_from_ticket" and use.kind != "alias")
         ):
             continue  # judged by check A
         if not _allowed(use):
-            out.append(f"{use.module}:{use.line}: {use.scope} uses `{use.name}` ({use.kind}), an act-path "
+            out.append(f"{use.module}:{use.line}: {use.scope} uses `{use.chain}` ({use.kind}), an act-path "
                        f"name, outside the registry. {FIX}: PATHS with a runtime driver, SOURCES, or "
                        "NOT_PATHS with a reason")  # fmt: skip
+    return out
+
+
+def check_wire(found: list[Use]) -> list[str]:
+    """Rev 3 MEDIUM 1: only the server's own send paths write to or drain a client writer."""
+    out = []
+    for use in found:
+        if use.name not in WIRE_IO:
+            continue
+        ok = use.kind != "reflect" and (
+            (use.module, use.scope) in WRITERS or (use.module, use.scope, use.chain) in WRITE_SITES
+        )
+        if not ok:
+            out.append(f"{use.module}:{use.line}: {use.scope} uses `{use.chain}` ({use.kind}): only "
+                       "BrainServer.send/_reply/_shut write wire frames, so an act can't skip the "
+                       "dispatcher. "
+                       f"{FIX}: WRITE_SITES with a reason, for a stdout, tty or file write")  # fmt: skip
     return out
 
 
@@ -244,20 +247,30 @@ def check_subclasses(module: str, tree: ast.AST) -> list[str]:
 
 
 def check_agents(module: str, tree: ast.AST) -> list[str]:
-    """multi_agent: agent id literals other than agt_cli (Rev 2 item 4)."""
+    """multi_agent: agent id literals other than agt_cli (Rev 2 item 4), and non-literal agent ids outside
+    the listed sites (Rev 3 LOW c)."""
     scopes, out = _scopes(tree), []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        lits: list[str | None] = []
+        values: list[ast.expr] = []
         if _name(node.func) == "AgentId":
-            lits += [_literal(a) for a in node.args[:1]]
+            values += node.args[:1]
         for kw in node.keywords:
-            if kw.arg == "agent" or (kw.arg == "id" and _name(node.func) == "AgentRef"):
-                lits.append(_literal(kw.value))
+            if (kw.arg == "agent" and _name(node.func) not in AGENT_CALLEES) or (
+                kw.arg == "id" and _name(node.func) == "AgentRef"
+            ):
+                values.append(kw.value)
         scope = scope_key(*scopes.get(id(node), (None, None)))
-        for lit in lits:
-            if lit is not None and lit != AGENT and (module, scope, lit) not in AGENT_ID_EXCEPTIONS:
+        for value in values:
+            lit = _literal(value)
+            if lit is None and (module, scope) not in AGENT_SITES:
+                shown = ast.unparse(value)
+                out.append(f"{module}:{node.lineno}: {scope} passes agent `{shown}`: an agent id "
+                           "from anywhere but a listed site could start a second acting agent (F123). Fix: "
+                           "register the site in tests/guardrails/action_paths.py (AGENT_SITES with a "
+                           "reason)")  # fmt: skip
+            elif lit is not None and lit != AGENT and (module, scope, lit) not in AGENT_ID_EXCEPTIONS:
                 out.append(f"{module}:{node.lineno}: {scope} names agent {lit!r}: a second acting agent is "
                            "the FUTURE multi_agent path (F123). Fix: register it in tests/guardrails/"
                            "action_paths.py (PATHS, or AGENT_ID_EXCEPTIONS with a reason)")  # fmt: skip
@@ -268,13 +281,14 @@ def check_agents(module: str, tree: ast.AST) -> list[str]:
 def _analyse(module: str, text: str) -> tuple[ast.Module, tuple[Use, ...], tuple[str, ...]]:
     """One file's tree, uses and per-file violations, cached by content (the meta tests rescan copies)."""
     tree = ast.parse(text, filename=module)
-    return tree, tuple(uses(module, tree)), tuple(check_subclasses(module, tree) + check_agents(module, tree))
+    found = check_subclasses(module, tree) + check_agents(module, tree) + check_stores(module, tree)
+    return tree, tuple(uses(module, tree)), tuple(found)
 
 
 def violations(repo: Path) -> list[str]:
     found: list[Use] = []
     out: list[str] = []
-    dispatcher: ast.Module | None = None
+    trees: dict[str, ast.Module] = {}
     for root in ROOTS:
         base = repo / root
         if not base.is_dir():
@@ -284,14 +298,9 @@ def violations(repo: Path) -> list[str]:
                 continue
             module = path.relative_to(repo).as_posix()
             tree, file_uses, file_out = _analyse(module, path.read_text(encoding="utf-8"))
-            if module == DISPATCHER:
-                dispatcher = tree
+            if module in (DISPATCHER, SESSION):
+                trees[module] = tree
             found += file_uses
             out += file_out
-    out += check_chain(dispatcher, found)
-    return out + check_private(found) + check_entries(found) + check_c(found)
-
-
-def stray_python(repo: Path) -> list[str]:
-    """Rev 3 LOW d: not built yet (red)."""
-    return []
+    out += check_chain(trees.get(DISPATCHER), found) + check_entry_feed(trees.get(SESSION))
+    return out + check_private(found) + check_entries(found) + check_wire(found) + check_c(found)

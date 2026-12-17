@@ -64,7 +64,7 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
     entries = {where for where, name in calls if name in {"dispatch", "dispatch_confirmed"}}
     assert entries == {f"{SESSION}:Session.submit", f"{SESSION}:Session.submit_confirmed"}
     callers = {where for where, name in calls if name in {"submit", "submit_confirmed"}}
-    assert callers == {f"{RUN_ONCE}:_turn"} | {f"{m}:{s}" for m, s, _ in NOT_PATHS}
+    assert callers == {f"{RUN_ONCE}:_turn"} | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
 
 def test_bare_submit_strings_are_data() -> None:
@@ -282,5 +282,5 @@ def test_rig_refuses_a_patched_gate_decide(monkeypatch: pytest.MonkeyPatch) -> N
         return await real(self, action, ctx)  # type: ignore[arg-type]
 
     monkeypatch.setattr(Gate, "decide", decide)
-    with pytest.raises(AssertionError, match="Gate.decide"):
+    with pytest.raises(AssertionError, match=r"Gate\.decide"):
         rig(monkeypatch, DRIVERS["planner"][0])
