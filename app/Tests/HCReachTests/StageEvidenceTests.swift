@@ -119,6 +119,22 @@ extension HCReachTests {
         #expect(Self.evidence(small4951, displays: displays).isEmpty)
     }
 
+    /// I4 / mutant M32: a full-size window mostly off every display is no evidence (any overlap is not enough).
+    @Test func aLargeWindowMostlyOffEveryDisplayIsNoEvidence() throws {
+        let frame = Rect(x: -850, y: 100, w: 900, h: 732)  // 50 of 900 pt on the main display
+        #expect(Self.evidence(frame).isEmpty)
+        #expect(try code(Self.scene(Self.ws(frame), axFrame: frame, stageManager: false), ax: 1) != .ok)
+    }
+
+    /// I4 / mutant M23: the share is judged per display, never against the union of displays.
+    @Test func aWindowSplitFortyFortyWithTwentyOffScreenIsNoEvidence() throws {
+        let displays = [Rect(x: 0, y: 0, w: 1000, h: 1000), Rect(x: 1000, y: 0, w: 400, h: 1000)]
+        let frame = Rect(x: 600, y: 100, w: 1000, h: 600)  // 40% on each display, 20% off screen
+        #expect(Self.evidence(frame, displays: displays).isEmpty)
+        let w = Self.scene(Self.ws(frame), axFrame: frame, stageManager: false, displays: displays)
+        #expect(try code(w, ax: 1) != .ok)
+    }
+
     @Test func stageManagerOffWithAFullSizeWindowOnTheSecondaryDisplayIsOK() throws {
         let frame = Rect(x: -1920, y: 0, w: 1920, h: 1080)
         let w = Self.scene(

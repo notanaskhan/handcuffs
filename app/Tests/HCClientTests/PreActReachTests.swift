@@ -116,6 +116,18 @@ extension HCClientTests {
         #expect(PreActReach.decide(app: app, verified: unknown, check: check) == .unreachable("unverified"))
     }
 
+    /// Mutant M35: Reach said ok but the walk saw no root window (reconciled to off_space): no language, and
+    /// nothing verified for the pre-act check.
+    @Test func anOKReachWithNoWalkedWindowCarriesNoLanguageAndVerifiesNothing() throws {
+        let scene = Scene(
+            apps: [RunningApp(pid: appPID, bundleID: appID, name: "Sample", launchDate: Self.launch)],
+            tree: false)
+        let service = Self.preActService(scene, spans: Spans(), language: { _ in "de" })
+        let body = try #require(observeNow(service, try observeBody()))
+        #expect(body.reach == .offSpace && body.appLanguage == nil)
+        #expect(service.queue.sync { service.verified } == nil)
+    }
+
     /// Security review LOW: the language lookup must be about the very process Reach verified.
     @Test func aLanguageLookupForAnotherLaunchIsNull() throws {
         let scene = Self.launchedScene()

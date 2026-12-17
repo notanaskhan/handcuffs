@@ -110,6 +110,12 @@ def test_an_unreadable_hop_refuses_even_with_an_app_further_up(rows: Rows) -> No
     assert host.host_bundle_ids(501, proc=Chain(rows).proc, path=Chain(rows).path, plist=plist) is None
 
 
+def test_an_unreadable_hop_after_an_app_refuses() -> None:
+    """I1 / mutant M2: an app found below an unreadable hop must not make the chain `ok`."""
+    chain = Chain({501: (500, HELPER), 500: (400, None), 400: (1, TERMINAL)})
+    assert chain.lookup(501) == host.HostLookup(None, "host_unreadable")
+
+
 def test_depth_over_64_refuses() -> None:
     rows: Rows = {pid: (pid + 1, "/bin/zsh") for pid in range(10, 80)}
     rows[80] = (1, TERMINAL)

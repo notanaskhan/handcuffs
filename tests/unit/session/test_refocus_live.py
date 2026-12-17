@@ -131,7 +131,7 @@ async def test_focus_moved_while_a_card_waited_refuses_and_replans(monkeypatch: 
     assert watch.order.index("waited") < watch.order.index("observe")
     assert "dispatch_confirmed" not in watch.order
     assert r.session.replan == FOCUS_MOVED
-    assert run.code == text.EXIT_TURN and any(text.FOCUS_MOVED in line for line in run.err)
+    assert run.code == text.EXIT_TURN and sum(text.FOCUS_MOVED in line for line in run.err) == 1
     assert len([a for _, a, _ in r.log.submits if a.target == "e8"]) == 0  # the rest of the turn is dropped
 
 
@@ -244,6 +244,8 @@ FAILURES = [
         lambda b: b.model_copy(update={"app": b.app.model_copy(update={"pid": 9999})}), id="other pid"
     ),
     pytest.param(lambda b: b.model_copy(update={"gen": 0}), id="not newer"),
+    # FakeLink answers the re-observe with the turn's gen + 1: minus one is exactly the judged gen.
+    pytest.param(lambda b: b.model_copy(update={"gen": b.gen - 1}), id="equal gen"),
 ]
 
 
@@ -276,6 +278,22 @@ async def test_a_stop_during_the_re_observe_wins(monkeypatch: pytest.MonkeyPatch
     run = await play(r, "tap e5")
     assert readies(run) == [] and r.log.minted == []
     assert STOPPED in [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"]
+
+
+async def test_a_stop_during_a_re_observe_that_shows_moved_focus_is_still_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    r = rig(monkeypatch, Case("yes", ("tap e5",), 0, answers=(YES,)))
+
+    def stop_and_move(body: ObservationBody) -> ObservationBody:
+        r.session.stop_switch.stop("gesture")
+        return moved(body)
+
+    Watch(change=stop_and_move).install(monkeypatch, r)
+    run = await play(r, "tap e5")
+    denied = [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"]
+    assert readies(run) == [] and denied == [STOPPED] and FOCUS_MOVED not in denied
+    assert r.session.replan is None
 
 
 @pytest.mark.parametrize("live", [False, True])

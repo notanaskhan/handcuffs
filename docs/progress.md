@@ -605,3 +605,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   framework, no TCC); Java/JetBrains/Qt/Flutter/CEF bundles null; parent start ≤ child; `wait` marks the
   barrier; unknown launch date unverified; language only for the verified launch. Backlog per coordinator:
   first-sight AppleLanguages value, stage-evidence transparency/occlusion, unfamiliar-label confirm defence.
+- **Evaluator FAIL at 4742e17 (surviving mutants), tests-only delta:** I1/M2 (unreadable hop after an app →
+  host_unreadable), I4/M32 and M23 (a large window mostly off every display; a 40/40/20 split across two
+  displays: no evidence), M35 (ok reach with no walked root window → off_space, no language, nothing verified),
+  refocus equal-gen boundary, stop during a re-observe that shows moved focus → deny.stopped, FOCUS_MOVED printed
+  once, `tests/unit/session/test_f179_texts.py` (canary never in an F179 line/record/span). Each mutant (M2, M32,
+  M23, M35, `<=`→`<` on gen) was applied in place, seen red, and reverted with git checkout before commit.
