@@ -70,3 +70,64 @@ def test_the_sync_check_catches_an_await(tmp_path: Path) -> None:
     path = tmp_path / "s.py"
     path.write_text("class StopSwitch:\n    async def stop(self):\n        await x\n")
     assert sync_methods(path, "StopSwitch", {"stop"}) != []
+
+
+# Security review MEDIUM 1: every construction under hc/ wires the run's switch (or its stopped callable).
+WIRED = {
+    "Session": "stop",
+    "build_session": "stop",
+    "Link": "switch",
+    "Dispatcher": "stopped",
+    "Inbox": "stopped",
+}
+POSITIONAL = {"Link": 3}  # Link(cfg, app, handler, switch)
+
+
+def _name(func: ast.expr) -> str:
+    if isinstance(func, ast.Name):
+        return func.id
+    return func.attr if isinstance(func, ast.Attribute) else ""
+
+
+def _none(value: ast.expr) -> bool:
+    return isinstance(value, ast.Constant) and value.value is None
+
+
+def unwired(root: Path) -> list[str]:
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or _name(node.func) not in WIRED:
+                continue
+            name = _name(node.func)
+            by_keyword = any(k.arg == WIRED[name] and not _none(k.value) for k in node.keywords)
+            index = POSITIONAL.get(name)
+            by_position = index is not None and len(node.args) > index and not _none(node.args[index])
+            if not (by_keyword or by_position):
+                found.append(f"{rel}:{node.lineno} {name}(...) must pass {WIRED[name]}= (the run's switch)")
+    return found
+
+
+def test_every_construction_wires_the_runs_switch() -> None:
+    assert unwired(HC) == []
+
+
+def test_the_wiring_guardrail_catches_a_missing_or_none_switch(tmp_path: Path) -> None:
+    (tmp_path / "x.py").write_text(
+        "def f(t, g, cfg, h, sw):\n"
+        "    Session(target=t)\n"
+        "    build_session(target=t, stop=None)\n"
+        "    Link(cfg, 'a', h)\n"
+        "    Dispatcher(g, emit=print)\n"
+        "    observe_once.Inbox()\n"
+        "    Link(cfg, 'a', h, sw)\n"
+        "    Inbox(stopped=sw.is_stopped)\n"
+    )
+    assert [v.split(" ")[1] for v in unwired(tmp_path)] == [
+        "Session(...)",
+        "build_session(...)",
+        "Link(...)",
+        "Dispatcher(...)",
+        "Inbox(...)",
+    ]

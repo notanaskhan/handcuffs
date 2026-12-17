@@ -20,6 +20,7 @@ from hc.providers.fake import FakeProvider, Step, Text
 from hc.session import observe_once as once
 from hc.session.run_once import RunSettings, TurnIO, run_turn
 from hc.session.session import RUN_AGENT, Session
+from hc.session.stop import StopSwitch
 from hc.wire.codec import Observation, parse
 
 NOTES = AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes")
@@ -49,7 +50,7 @@ class FakeLink:
 
     def __init__(self, reply: Observation | None) -> None:
         self.sent: list[Any] = []
-        self.inbox = once.Inbox()
+        self.inbox = once.Inbox(stopped=lambda: False)
         self.lost = asyncio.Event()
         self.reply = reply
 
@@ -71,11 +72,13 @@ class Spans:
 
 
 def new_session(lines: list[str] | None = None, hosts: frozenset[str] = frozenset(),
-                target: AppRef = NOTES, language: str | None = "en") -> Session:  # fmt: skip
-    """A session whose printed events go to `lines` (kept as `session.printed` for `turn()`)."""
+                target: AppRef = NOTES, language: str | None = "en",
+                stop: StopSwitch | None = None) -> Session:  # fmt: skip
+    """A session whose printed events go to `lines` (kept as `session.printed` for `turn()`), on `stop`
+    (a fresh switch of its own unless given)."""
     sink: list[str] = [] if lines is None else lines
     session = Session(target=target, self_bundle_ids=hosts, emit=sink.append, clock=FakeClock(),
-                      ui_language=language)  # fmt: skip
+                      ui_language=language, stop=stop or StopSwitch())  # fmt: skip
     session.printed = sink  # type: ignore[attr-defined]
     return session
 

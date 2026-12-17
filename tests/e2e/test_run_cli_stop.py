@@ -23,6 +23,7 @@ from hc.providers.base import Chunk, ProviderRequest
 from hc.providers.fake import FakeProvider
 from hc.session import observe_text
 from hc.session import run_text as text
+from hc.session import stop as stop_mod
 from hc.session.run_once import RunSettings
 from unit.session.run_support import element
 
@@ -88,7 +89,7 @@ async def record_until_closed(child: FakeChild) -> None:
 
 
 async def run_with(short_tmp: Path, tmp_path: Path, client_path: Path, provider: Any,
-                   behaviour: Callable[[FakeChild], Any]) -> Run:  # fmt: skip
+                   behaviour: Callable[[FakeChild], Any], timeout: float = 20) -> Run:  # fmt: skip
     spawner = FakeSpawner(behaviour)
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_path,
                     spawn=spawner, clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
@@ -96,7 +97,7 @@ async def run_with(short_tmp: Path, tmp_path: Path, client_path: Path, provider:
                     language=lambda: "en",
                     settings=RunSettings(provider=provider, model="fake-model",
                                          reply_grace_s=1.0))  # fmt: skip
-    code = await asyncio.wait_for(run_task(RunArgs("Say things", "Notes"), cfg), 20)
+    code = await asyncio.wait_for(run_task(RunArgs("Say things", "Notes"), cfg), timeout)
     out, err = cfg.stdout.getvalue(), cfg.stderr.getvalue()  # type: ignore[attr-defined]
     return Run(code, out, err, spawner, cfg, [])
 
@@ -264,3 +265,75 @@ async def test_stop_latency_over_the_socket_while_a_turn_streams_a_400_row_table
     print(f"F034 stop over the socket (400 rows, streaming): {statistics.median(took):.2f} ms")
     assert took and took[0] < 200
     assert json.dumps(result.spawner.child.requests[1]["body"]) == '{"cancelled": 1}'
+
+
+def stop_then_record(provider: Streaming, payload: dict[str, Any]) -> Then:
+    async def then(child: FakeChild) -> None:
+        await provider.streaming.wait()
+        assert child.conn is not None
+        await child.conn.send(payload)
+        await record_until_closed(child)
+        await forever()
+
+    return then
+
+
+@pytest.mark.parametrize("source", ["peer_lost", "signal"])
+@pytest.mark.asyncio
+async def test_a_wire_stop_naming_a_brain_side_source_is_a_button_stop(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, source: str
+) -> None:
+    """Security review LOW (b): the client can't claim peer_lost (exit 6/3 paths) or signal (exit 130)."""
+    provider = Streaming()
+    then = stop_then_record(provider, stop_line(source.replace("_", "-")))
+    result = await run_with(short_tmp, tmp_path, client_bin, provider, client(notes, then))
+    assert (result.code, result.err) == (15, text.STOPPED + "\n")
+    assert types(result.spawner.child) == ["observe", "stopped"]
+
+
+@pytest.mark.asyncio
+async def test_a_stop_line_that_fails_validation_still_stops_the_run(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
+    """Security review LOW (c): the kill switch never depends on the client getting the schema right."""
+    provider = Streaming()
+    bad = {**stop_line(), "body": {"source": "double_esc"}}
+    result = await run_with(
+        short_tmp, tmp_path, client_bin, provider, client(notes, stop_then_record(provider, bad))
+    )
+    assert (result.code, result.err) == (15, text.STOPPED + "\n")
+    assert provider.closed and types(result.spawner.child) == ["observe", "stopped"]
+
+
+@pytest.mark.asyncio
+async def test_a_raising_stop_still_cancels_the_run_on_ctrl_c(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review MEDIUM 3: the signal handler cancels the main task even if the stop raises, and a
+    second Ctrl-C changes nothing."""
+    provider = Streaming()
+
+    def broken(self: Any, source: str) -> Any:
+        raise RuntimeError("stop broke")
+
+    monkeypatch.setattr(stop_mod.StopSwitch, "stop", broken)
+
+    async def then(child: FakeChild) -> None:
+        await provider.streaming.wait()
+        os.kill(os.getpid(), signal.SIGINT)
+        await asyncio.sleep(0)
+        os.kill(os.getpid(), signal.SIGINT)
+        await forever()
+
+    original = signal.signal(signal.SIGINT, lambda *_: None)
+    start = time.perf_counter()
+    try:
+        # The outer timeout would also end in 130 (its cancel looks like an interrupt): the time proves
+        # that Ctrl-C itself ended the run.
+        result = await run_with(short_tmp, tmp_path, client_bin, provider, client(notes, then), timeout=10)
+    finally:
+        signal.signal(signal.SIGINT, original)
+    assert time.perf_counter() - start < 3
+    assert (result.code, result.err) == (130, "hc: interrupted.\n")
+    assert provider.closed
+    cleaned_up(result)

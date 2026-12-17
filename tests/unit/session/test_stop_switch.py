@@ -33,9 +33,10 @@ async def test_stop_cancels_tracked_tasks_and_is_idempotent() -> None:
     assert not switch.stopped and switch.source is None
     report = switch.stop("button")
     assert report == StopReport(2, first=True)
-    assert switch.stopped and switch.is_stopped() and switch.source == "button" and switch.epoch == 1
+    assert switch.stopped and switch.is_stopped() and switch.source == "button"
     assert switch.stop("gesture") == StopReport(0, first=False)  # a repeat is a no-op
-    assert switch.source == "button" and switch.epoch == 1
+    assert switch.source == "button"
+    assert not hasattr(switch, "epoch")  # security review LOW (e): the unused epoch is gone
     await switch.drained()
     assert a.cancelled() and b.cancelled()
 

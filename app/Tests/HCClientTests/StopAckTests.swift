@@ -137,4 +137,30 @@ extension HCClientTests {
         service.queue.sync {}
         #expect(outbox.messages.isEmpty)
     }
+
+    /// Security review LOW (d): a latch set by the walk's last read (after it, nothing more is read, so the
+    /// walk itself isn't cancelled) still keeps the observation from being sent.
+    @Test func aLatchSetAfterTheLastReadStillSendsNothing() throws {
+        let probe = Scene()
+        _ = observeNow(probe.service(Outbox()), try observeBody())
+        let total = probe.backend.calls.count
+        #expect(total > 0)
+        let scene = Scene()
+        let latch = StopLatch()
+        let seen = Recorder()
+        scene.backend.onCall = { _ in
+            seen.add("call")
+            if seen.values.count == total { _ = latch.trigger(reason: .doubleEsc) }
+        }
+        let outbox = Outbox()
+        let notices = Recorder()
+        let service = ObserveService(
+            workspace: scene.workspace, counter: scene.counter, backend: scene.backend,
+            clock: ContinuousClock(), send: { outbox.send($0) }, terminate: { outbox.terminate($0) },
+            isStopped: { latch.isStopped }, stopped: { notices.add("stopped") })
+        service.handle(try observeMessage())
+        service.queue.sync {}
+        #expect(seen.values.count == total)
+        #expect(outbox.messages.isEmpty && notices.values == ["stopped"])
+    }
 }
