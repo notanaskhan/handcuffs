@@ -44,21 +44,23 @@ it must never repeat what it found. Contract: docs/sprints/F174.md, Rev 2.
 - **Where it lives:** `hc.cli.hygiene`, because only `hc.cli` may spawn processes (import guardrail). That
   keeps the rule unchanged and needs no new plan.md package.
 - **Speed:** a fixed 7 git processes per run. One `cat-file --batch-check` and one `--batch` are fed by a
-  writer thread. **Line dedupe in history:** a line this path already had in an earlier blob version is not
-  scanned again. Its findings were already recorded at the earlier commit, and the first commit wins
-  anyway. A match can span a newline (`password:` with the value on the next line), so each run of new
-  lines is scanned together with the line before it, and each run is scanned on its own (security review
-  LOW 1). A match spanning more than one earlier line is the remaining limit. Lines are keyed by Python's 64-bit `hash((path, line))` within one run; a collision (odds about
-  n²/2⁶⁴) would skip one line. Working-tree files are always scanned whole. Small substring prefilters (`@`,
-  `//`, path stems) skip regexes that can't match.
+  writer thread. **Every blob is scanned whole; there is no line dedupe.** An earlier version skipped lines a
+  path already had in an earlier version, which missed matches spanning a new line and an old one (a new
+  `password:` above an old value, or a new first name above an old surname). The security review and the
+  evaluator showed both directions; correctness wins over speed. The speed comes from exact prefilters
+  instead: each vendor shape runs only when its literal (for example `AKIA`, `whsec_`, `hooks.slack.com/`)
+  is in the text, and email, URL-credential and local-path searches run only when `@`, `//` or a path stem
+  is present. None of these changes what can match.
 
-**Measured (2026-12-17, this Mac, loaded by parallel builds).**
+**Measured (2026-12-17, this Mac, load average 77–113 from parallel builds).**
 
 | Scan | Time |
 |---|---|
-| This repo: 752 commits, 3,028 blobs, 1,159 worktree files | 4.1 s (34 s before the line dedupe) |
-| fast-import repo: 2,000 commits, ~20 MB of unique text | 7.4 s |
+| This repo, whole-blob: 786 commits, 3,227 blobs, 1,162 worktree files | 15.8 s wall, 12.9 s user (57.7 s wall before the vendor prefilters, at load 113) |
+| fast-import repo: 2,000 commits, ~20 MB of unique text | 7.4 s (measured before the dedupe change; every line there was new, so it was a whole scan already) |
 | 300-commit suite test | under 0.5 s |
+
+The bound is 30 s on this repo. The evaluator measured 15.7 s for a whole-blob scan.
 
 **Vendor key shapes.** The official pages were fetched live on **2026-12-17**, and their content was
 read as data only. Each line gives what the page states.

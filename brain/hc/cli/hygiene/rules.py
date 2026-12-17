@@ -19,28 +19,36 @@ MIN_ASSIGN = 12
 MIN_PASSWORD = 4
 
 _KEY_PREFIX = re.compile(r"(?i)(?:sk|rk)\s*[-_]\s*|aiza|xai-|gsk_|xox[a-z]-|gh[pousr]_")
-_VENDOR = re.compile(
-    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"
-    r"|\bgithub_pat_[A-Za-z0-9_]{22,255}"
-    r"|\bglpat-[A-Za-z0-9_\-]{20,64}"
-    r"|\bhf_[A-Za-z0-9]{30,64}"
-    r"|\bnpm_[A-Za-z0-9]{36}\b"
-    r"|\bya29\.[0-9A-Za-z_\-]{20,2048}"
-    r"|\bGOCSPX-[A-Za-z0-9_\-]{20,64}"
-    r"|\bSG\.[A-Za-z0-9_\-]{16,32}\.[A-Za-z0-9_\-]{16,64}"
-    r"|\beyJ[A-Za-z0-9_\-]{10,4096}\.eyJ[A-Za-z0-9_\-]{10,8192}\.[A-Za-z0-9_\-]{10,2048}"
-    r"|-----BEGIN (?:[A-Z0-9]+ ){0,3}PRIVATE KEY(?: BLOCK)?-----"
-    # Slack app-level, rotating and workflow tokens, and incoming webhook URLs (docs.slack.dev, 2026-12-17)
-    r"|\bxapp-\d-[A-Za-z0-9\-]{10,255}"
-    r"|\bxoxe\.x[a-z]{3}-[A-Za-z0-9\-]{10,255}"
-    r"|\bxwfp-[A-Za-z0-9\-]{10,255}"
-    r"|\bhooks\.slack\.com/(?:services|triggers|workflows)/T[A-Z0-9]{6,32}/[A-Za-z0-9/]{8,128}"
-    # Stripe webhook signing secret (docs.stripe.com/webhooks, 2026-12-17)
-    r"|\bwhsec_[A-Za-z0-9+/=]{20,128}"
-    # Not on the vendors' pages (ADR 0028): Google OAuth refresh tokens, Amazon Bedrock API keys
-    r"|(?<![\w:/])1//[0-9A-Za-z_\-]{30,512}"
-    r"|\bABSK[A-Za-z0-9+/=]{32,1024}"
-    r"|\bbedrock-api-key-[A-Za-z0-9+/=%._\-]{20,4096}"
+# Vendor shapes, each with the literal(s) every match contains: a pattern runs only when one is present,
+# which keeps the full-history scan fast without changing what matches.
+_VENDOR: tuple[tuple[tuple[str, ...], re.Pattern[str]], ...] = tuple(
+    (hints, re.compile(pattern))
+    for hints, pattern in (
+        (("AKIA", "ASIA"), r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+        (("github_pat_",), r"\bgithub_pat_[A-Za-z0-9_]{22,255}"),
+        (("glpat-",), r"\bglpat-[A-Za-z0-9_\-]{20,64}"),
+        (("hf_",), r"\bhf_[A-Za-z0-9]{30,64}"),
+        (("npm_",), r"\bnpm_[A-Za-z0-9]{36}\b"),
+        (("ya29.",), r"\bya29\.[0-9A-Za-z_\-]{20,2048}"),
+        (("GOCSPX-",), r"\bGOCSPX-[A-Za-z0-9_\-]{20,64}"),
+        (("SG.",), r"\bSG\.[A-Za-z0-9_\-]{16,32}\.[A-Za-z0-9_\-]{16,64}"),
+        (("eyJ",), r"\beyJ[A-Za-z0-9_\-]{10,4096}\.eyJ[A-Za-z0-9_\-]{10,8192}\.[A-Za-z0-9_\-]{10,2048}"),
+        (("PRIVATE KEY",), r"-----BEGIN (?:[A-Z0-9]+ ){0,3}PRIVATE KEY(?: BLOCK)?-----"),
+        # Slack app-level, rotating and workflow tokens, incoming webhook URLs (docs.slack.dev, 2026-12-17)
+        (("xapp-",), r"\bxapp-\d-[A-Za-z0-9\-]{10,255}"),
+        (("xoxe.x",), r"\bxoxe\.x[a-z]{3}-[A-Za-z0-9\-]{10,255}"),
+        (("xwfp-",), r"\bxwfp-[A-Za-z0-9\-]{10,255}"),
+        (
+            ("hooks.slack.com/",),
+            r"\bhooks\.slack\.com/(?:services|triggers|workflows)/T[A-Z0-9]{6,32}/[A-Za-z0-9/]{8,128}",
+        ),
+        # Stripe webhook signing secret (docs.stripe.com/webhooks, 2026-12-17)
+        (("whsec_",), r"\bwhsec_[A-Za-z0-9+/=]{20,128}"),
+        # Not on the vendors' pages (ADR 0028): Google OAuth refresh tokens, Amazon Bedrock API keys
+        (("1//",), r"(?<![\w:/])1//[0-9A-Za-z_\-]{30,512}"),
+        (("ABSK",), r"\bABSK[A-Za-z0-9+/=]{32,1024}"),
+        (("bedrock-api-key-",), r"\bbedrock-api-key-[A-Za-z0-9+/=%._\-]{20,4096}"),
+    )
 )
 # Where an assignment's value starts: after the first `:`/`=` (or `bearer`), quotes and an auth scheme.
 _VALUE_START = re.compile(
@@ -178,8 +186,13 @@ class Detectors:
             prefix = _KEY_PREFIX.match(m.group(0))
             if len(m.group(0)) - (prefix.end() if prefix else 0) >= MIN_KEY_BODY:
                 yield "secret.key", m.start(), m.end(), m.group(0)
-        for m in _VENDOR.finditer(t):
-            yield "secret.key", m.start(), m.end(), m.group(0)
+        spans: list[tuple[int, int]] = []
+        for hints, pattern in _VENDOR:
+            if any(h in t for h in hints):
+                for m in pattern.finditer(t):
+                    if not _overlaps(m.start(), m.end(), spans):  # `xoxe.xapp-…` holds `xapp-…`
+                        spans.append(m.span())
+                        yield "secret.key", m.start(), m.end(), m.group(0)
         for m in redact.URL_CREDENTIAL_RE.finditer(t) if "//" in t else ():
             text = m.group(0)
             begin = text.find("://") + 3
