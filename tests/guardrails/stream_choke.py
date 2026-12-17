@@ -21,8 +21,12 @@ ALLOWED: dict[Site, str] = {
     ("brain/hc/providers/gemini.py", "stream", "self._core.at(url)"): "the HTTP core at its per-model path",
     ("brain/hc/providers/http_stream.py", "_send", "client"): "the httpx request inside the HTTP core",
     ("brain/hc/providers/base.py", "check_provider", "provider"): "getattr only tests that stream() exists",
-    ("bench/warm_l1.py", "_ttft_ms", "provider"): "F090 L1 micro-bench: text-only requests, never images; it "
-    "times raw TTFT without stream_turn's task hop",
+    (
+        "bench/launchbench/rows_warm.py",
+        "_first_chunk",
+        "provider",
+    ): "F139 launch bench (F090 rows): text-only "
+    "requests, never images; it times raw TTFT without stream_turn's task hop",
 }
 FIX = "Fix: call hc.providers.run.stream_turn (pass image_support and job for images), or add an entry here"
 

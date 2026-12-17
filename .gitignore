@@ -9,3 +9,5 @@ app/.build/
 app/.swiftpm/
 bench/results/*.jsonl
 .claude/worktrees/
+bench/results/*.json
+bench/results/*.md

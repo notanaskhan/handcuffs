@@ -57,6 +57,6 @@ def test_planted_violations_are_found(tree: Path, rel: str, source: str) -> None
 
 
 def test_removed_allowed_call_is_stale(tree: Path) -> None:
-    bench = tree / "bench/warm_l1.py"
+    bench = tree / "bench/launchbench/rows_warm.py"
     bench.write_text(bench.read_text().replace("provider.stream(", "provider.other("))
-    assert any("bench/warm_l1.py" in s for s in stale(tree))
+    assert any("bench/launchbench/rows_warm.py" in s for s in stale(tree))
