@@ -24,6 +24,7 @@ from unit.safety.ticket_support import (
     Table,
     act,
     decide,
+    focus_act,
     live_ctx,
     reference_verify,
     wire_message,
@@ -212,21 +213,26 @@ def test_launch_binds_the_gate_checked_bundle_id() -> None:
 
 
 def test_bring_forward_ticket_is_separate_from_the_act_ticket() -> None:
+    """F053 (ADR 0037): a focus decision mints the bring_forward ticket; the act has its own decision."""
     keys, key = session()
-    a = act()
-    d = decide(a)
-    bf = keys.issuer().issue(d, a, kind="bring_forward", wait_ms=500, binding=BIND)
+    f = focus_act()
+    d = decide(f)
+    bf = keys.issuer().issue(d, f, kind="bring_forward", wait_ms=500, binding=BIND)
     assert bf.kind == "bring_forward"
-    assert bf.body() == {"action_id": a.id, "decision_id": d.decision_id,
-                         "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "wait_ms": 500,
+    assert bf.body() == {"action_id": f.id, "decision_id": d.decision_id,
+                         "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "wait_ms": 500, "hold": True,
                          "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS}  # fmt: skip
     assert reference_verify(key, wire_message(bf))
-    act_ticket = keys.issuer().issue(d, a, binding=BIND)
+    a = act()
+    act_ticket = keys.issuer().issue(decide(a), a, binding=BIND)
     assert act_ticket.ticket != bf.ticket
     for bad in (0, 2001, None):
-        b = act()
+        b = focus_act()
         with pytest.raises(TicketError):
             keys.issuer().issue(decide(b), b, kind="bring_forward", wait_ms=bad, binding=BIND)  # type: ignore[arg-type]
+    for good in (1, 2000):  # positive control: the refusals above are about wait_ms, not the decision
+        g = focus_act()
+        assert keys.issuer().issue(decide(g), g, kind="bring_forward", wait_ms=good, binding=BIND)
 
 
 def test_gate_ticket_cannot_be_built_outside_safety() -> None:
