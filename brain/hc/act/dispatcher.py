@@ -23,6 +23,7 @@ from hc.core.action import Action, Verb
 from hc.core.canonical import canonical_bytes
 from hc.core.clock import Clock, SystemClock
 from hc.core.printable import safe_text
+from hc.safety.fence_text import FENCE_TEXT
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
@@ -35,7 +36,7 @@ BAD_INPUT, INTERNAL, TICKET = "gate.bad_input", "gate.internal_error", "gate.tic
 INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH})
 CREDENTIAL = "always_confirm.credential"
 NON_ENGLISH_FIELD = "always_confirm.non_english_field"  # e.g. an unmarked "Mot de passe" field (F038 review)
-REDACTING = frozenset({SECURE, CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL})
+REDACTING = frozenset({SECURE, CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL, FENCE_TEXT})
 WOULD = {
     Outcome.ALLOW: "would do",
     Outcome.CONFIRM_MUST: "would ask you first",

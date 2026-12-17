@@ -9,7 +9,8 @@ to exit 10, F018 eval). It holds:
 - the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads and Types on, Sends and Spends off: documented here,
   never a silent default; F040, Rev 2 item 4). Live (F036) must not inherit a looser profile;
 - a pre-built `GateContext`: Rehearsal, `allowed_apps` = the target, `self_bundle_ids` = the client plus
-  the host terminal/editor (F018, F043), the claims, the labels and the shown-view resolver.
+  the host terminal/editor (F018, F043), the claims, the labels, the shown-view resolver and the fence tag
+  (typed text holding it is denied, `deny.fence_text`, F047 Rev 4).
   `ui_language` is the Mac's first preferred language, read by the CLI (the client doesn't report the
   app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed). A
   known browser target (core/data/browsers.json) always gets None: web pages carry their own language.
@@ -103,7 +104,7 @@ class Session:
             ui_language = None  # web pages carry their own language: treated as non-English
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
                                allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
-                               claims=self.claims, labels=self.labels)  # fmt: skip
+                               claims=self.claims, labels=self.labels, fence_tag=self.tag)  # fmt: skip
         self._emit = emit
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=_never, clock=clock)
         self._locks: dict[AgentId, asyncio.Lock] = {}

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import hc.safety.risk as risk
+from hc.safety.fence_text import FenceTextStage
 from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
@@ -57,7 +58,7 @@ def test_rules_are_frozen_and_read_once(monkeypatch: pytest.MonkeyPatch) -> None
     try:
         stages = [default_stages() for _ in range(3)]
         assert len(reads) == 1
-        assert all(s[4].rules is stages[0][4].rules for s in stages)
+        assert all(s[5].rules is stages[0][5].rules for s in stages)
     finally:
         risk.default_rules.cache_clear()
 
@@ -171,4 +172,12 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
     i = names.index(RiskStage)
     assert names[i - 1] is AlwaysConfirmStage
     assert names[i + 1] is NameFloorStage and names[-1] is NameFloorStage
-    assert names == [HardDenyStage, LabelStage, ScopeStage, AlwaysConfirmStage, RiskStage, NameFloorStage]
+    assert names == [
+        HardDenyStage,
+        FenceTextStage,
+        LabelStage,
+        ScopeStage,
+        AlwaysConfirmStage,
+        RiskStage,
+        NameFloorStage,
+    ]

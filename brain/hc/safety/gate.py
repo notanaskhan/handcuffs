@@ -44,6 +44,7 @@ class Outcome(StrEnum):
 
 
 STRICTNESS = {Outcome.ALLOW: 0, Outcome.CONFIRM_HEADS_UP: 1, Outcome.CONFIRM_MUST: 2, Outcome.DENY: 3}
+FENCE_TAG = re.compile(r"[0-9a-f]{8,32}")  # the same shape as hc.observe.fence.new_tag()
 RULE_ID = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 REASON = re.compile(r"[a-z0-9_:.+\-]{1,96}")
 INTERNAL_ERROR = "gate.internal_error"
@@ -73,6 +74,7 @@ class GateContext:
     claims: ClaimRegistry | None = None  # None: scope denies (F041); F030 passes the session's
     labels: Labels | None = None  # None: all off (F040); F030 fills them from the agent's profile
     decision: Verdict | None = None  # F046: awaited before the gate, for this action only; None: heuristics
+    fence_tag: str | None = None  # the session's fence tag (F047 Rev 4): typed text holding it is denied
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -91,6 +93,12 @@ class GateContext:
             raise TypeError("GateContext.labels must be Labels or None")
         if self.decision is not None and type(self.decision) is not Verdict:
             raise TypeError("GateContext.decision must be a Verdict or None")
+        if self.fence_tag is not None and (
+            type(self.fence_tag) is not str or not FENCE_TAG.fullmatch(self.fence_tag)
+        ):
+            raise ValueError(
+                "GateContext.fence_tag must be the session's fence tag (8-32 lowercase hex) or None"
+            )
         for bundle in self.self_bundle_ids:
             AppRef(bundle_id=bundle, pid=None, name="self")  # same bundle-id validation as everywhere else
 
