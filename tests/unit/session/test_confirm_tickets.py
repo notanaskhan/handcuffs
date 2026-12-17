@@ -124,7 +124,7 @@ def test_forged_approved_cannot_make_a_confirmed_decision() -> None:
     ]
     for decision, approved in cases:
         with pytest.raises(TicketError):
-            confirmed(decision, approved, claims)  # type: ignore[arg-type]  # guardrail-exempt: test
+            confirmed(decision, approved, claims, still_valid=lambda: True)  # type: ignore[arg-type]
 
 
 def test_confirmed_decision_cannot_be_built_directly() -> None:

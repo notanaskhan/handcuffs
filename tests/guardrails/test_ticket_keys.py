@@ -37,6 +37,19 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
         ("session/x.py", "from hc.safety import ledger\n"),
         ("act/x.py", "import hc.safety.ledger\n"),
         ("server/server.py", "def f(ticket_key):\n    return ticket_key\n"),
+        # Security review: forging the private capability or reaching the mint by name.
+        ("session/confirm.py", "from hc.safety import tickets\nx = tickets._TOKEN\n"),
+        ("session/x.py", "from hc.safety.tickets import _TOKEN\n"),
+        ("session/confirm.py", "from hc.safety import tickets as t\nt.ConfirmedDecision(1, 2, _token=None)\n"),
+        ("session/x.py", "from hc.safety.tickets import ConfirmedDecision\nConfirmedDecision(1, 2)\n"),
+        ("act/dispatcher.py", "from hc.safety.tickets import GateTicket\nGateTicket('act', 'a', b'', 't')\n"),
+        ("act/dispatcher.py", "from hc.safety import tickets\ntickets.TicketIssuer(1)\n"),
+        ("act/dispatcher.py", "def f(i, d, a):\n    return getattr(i, 'issue')(d, a)\n"),
+        ("session/confirm.py", "from hc.safety import tickets\nvars(tickets)['confirmed'](1, 2, 3)\n"),
+        ("session/confirm.py", "from hc.safety import tickets\ngetattr(tickets, '_TOKEN')\n"),
+        ("act/x.py", "import operator\noperator.methodcaller('issue', 1, 2)\n"),
+        ("act/x.py", "from operator import methodcaller\nmethodcaller('confirmed')\n"),
+        ("session/x.py", "from hc.safety.tickets import approve\napprove(1, 2)\n"),
     ],
 )
 def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) -> None:
@@ -51,6 +64,8 @@ def test_planted_violations_are_caught(tmp_path: Path, rel: str, source: str) ->
         ("server/server.py", "from hc.server.hello import hello_ok\nhello_ok(k(), 1)\n"),
         ("act/dispatcher.py", "def f(i, d, a):\n    return i.issue(d, a)\n"),
         ("session/confirm.py", "from hc.safety.tickets import confirmed\nconfirmed(1, 2, 3)\n"),
+        ("session/confirm.py", "from hc.safety.tickets import approve\napprove(1, 2)\n"),
+        ("safety/tickets.py", "_TOKEN = object()\nclass GateTicket: ...\nGateTicket(_token=_TOKEN)\n"),
         ("safety/gate.py", "from hc.safety import ledger\n"),
         ("core/claims.py", "def _key(x):\n    return x\n"),
     ],
