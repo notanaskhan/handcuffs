@@ -66,6 +66,17 @@ import Testing
         HotkeyController(registrar: registrar, store: store, reserved: reserved) {}
     }
 
+    @Test(arguments: Hotkey.presets)
+    func storedPresetsAreAccepted(_ preset: Hotkey.Preset) {
+        let store = FakeSettings()
+        store.values[Hotkey.defaultsKey] = Hotkey.encode(preset.spec)
+        let registrar = FakeRegistrar()
+        let hotkeys = Self.controller(store, registrar)
+        hotkeys.start()
+        #expect(hotkeys.notice == nil)
+        #expect(registrar.registered == (preset.spec.map { [$0] } ?? []))
+    }
+
     @Test func startRegistersTheDefault() {
         let registrar = FakeRegistrar()
         let hotkeys = Self.controller(FakeSettings(), registrar)
@@ -74,7 +85,9 @@ import Testing
         #expect(registrar.api == .carbonRegisterEventHotKey)
     }
 
-    @Test(arguments: ["53:4096", "garbage", "17:2048"])
+    /// Security review LOW: a tampered setting must not register ⌘Q, ⌘C or ⌘⇧3 (or any non-preset) until a
+    /// recorder exists; only the presets (and "none") are accepted from storage.
+    @Test(arguments: ["12:256", "8:256", "20:768", "17:4352", "53:4096", "garbage", "17:2048"])
     func aStoredBadValueIsNeverRegistered(_ stored: String) {
         let store = FakeSettings()
         store.values[Hotkey.defaultsKey] = stored
