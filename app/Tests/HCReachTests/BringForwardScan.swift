@@ -88,6 +88,10 @@ enum BringForwardScan {
                 }
             }
             if squeezed.contains("ActivationProbe("), file.path != toolMain { hit("ActivationProbe(") }
+            // The engine is built only by the client wiring and the manual tool (contract "Entry pin").
+            if squeezed.contains("BringForward("), ![wiringPath, toolMain].contains(file.path) {
+                hit("BringForward(")
+            }
             if code.contains(activator), ![activatorPath, toolMain, wiringPath].contains(file.path) {
                 hit(activator)
             }

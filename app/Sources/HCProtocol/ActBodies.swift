@@ -73,3 +73,18 @@ public struct BringForwardDoneBody: Codable, Sendable, Equatable {
     @Nullable public var reachUs: Int64?
     @Nullable public var returnUs: Int64?
 }
+
+extension BringForwardDoneBody {
+    /// F052: the client builds its reply with this (no wire change).
+    public init(
+        actionId: String, status: BringForwardStatus, reason: RefusalReason?, homeBundleId: String?,
+        reachUs: Int64?, returnUs: Int64?
+    ) {
+        self.actionId = actionId
+        self.status = status
+        self.reason = reason
+        self.homeBundleId = homeBundleId
+        self.reachUs = reachUs
+        self.returnUs = returnUs
+    }
+}

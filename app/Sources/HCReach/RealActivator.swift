@@ -5,6 +5,8 @@ import Foundation
 // type-checked; never called by tests. It never launches, unhides, un-minimizes, raises or moves anything,
 // and never changes a setting (guardrail: BringForwardScan).
 //
+// The ladder is activate(options: []) first, then activate(from:options: []) if that returned false (batch A
+// evidence, ADR 0024: only the plain request activated anything from a background process on macOS 27.2).
 // Cooperative activation (macOS 14+, checked 2026-12-17 against the doc JSON and the SDK 27.3 headers):
 // - activate(from:options:): "Attempts to activate the application … Returns true if the request is allowed
 //   by the system … doesn't guarantee app activation. For cooperative activation, the other application
@@ -38,8 +40,9 @@ public struct RealActivator: ActivationBackend {
 
     public func activate(pid: Int32, from source: Int32) -> ActivationRung {
         guard let (target, from) = Self.pair(pid, source) else { return .denied }
-        if Self.fromSource(target, from) { return .fromSource }
-        return Self.plain(target) ? .plain : .denied
+        // Batch A (ADR 0024 Evidence): plain worked 3/3 from a background process; from-source never did.
+        if Self.plain(target) { return .plain }
+        return Self.fromSource(target, from) ? .fromSource : .denied
     }
 
     public func probe(pid: Int32, from source: Int32, rung: ActivationRung) -> Bool {

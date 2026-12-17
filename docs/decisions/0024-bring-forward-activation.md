@@ -1,7 +1,7 @@
 # 0024 — Bring-forward activation and the frontmost-app fact
 
-**Status:** proposed (F052, 2026-12-17). Accepted when F052 passes; the activation ladder is confirmed or
-amended by the activation probe in human batch A (docs/sprints/F052.md, "Manual check, part A").
+**Status:** proposed (F052, 2026-12-17). Accepted when F052 passes. The batch A activation probe ran on
+2026-12-17 and amended the ladder order (Decision 1, Evidence).
 
 **Context.** ADR 0001 decides *that* an unreachable app may be brought forward briefly. F052 builds the
 client side and has to pick *how*: which activation call, how to know which app is frontmost, and when not
@@ -13,12 +13,20 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
 `open -b` (LaunchServices), not with `NSRunningApplication`, so the chosen call is unmeasured.
 
 **Decision.**
-1. **Activation ladder, nothing else** (`HCReach/RealActivator.swift`, the only file that may activate):
-   1. `target.activate(from: home, options: [])` (macOS 14+): asks to take active status from the app the
-      user is in;
-   2. if that returns `false`: `target.activate(options: [])` once.
+1. **Activation ladder, nothing else** (`HCReach/RealActivator.swift`, the only file that may activate).
+   Amended by the batch A evidence:
+   1. **primary:** `target.activate(options: [])`: the only rung that brought the target forward (3 of 3);
+   2. **fallback**, only if that returns `false`: `target.activate(from: home, options: [])` (macOS 14+).
+   - **Why keep the fallback.** On macOS 27.2 it returned `false` and activated nothing in all 3 attempts,
+     so today it is a no-op that costs one call only when the primary already failed. It is the documented
+     cooperative path, so it is the one most likely to work if a later macOS refuses un-yielded plain
+     requests; dropping it would turn that change into a silent `failed` instead of a measured fallback.
+     It can never do more than the primary (same options, same target), so it adds no new behaviour.
+     `hc-bring-check --probe` keeps forcing each rung separately, so the evidence can be re-taken on any
+     macOS update.
    - Options are always `[]`: only the main and key windows come forward, never `activateAllWindows`.
-   - Restoring home uses the same ladder with the roles swapped (`home.activate(from: target, …)`).
+   - Restoring home uses the same ladder with the roles swapped (`home.activate(options: [])`, then
+     `home.activate(from: target, …)`).
    - **Not used:** `activateIgnoringOtherApps` (no effect since 14), `NSApp.activate`/`yieldActivation`
      (we are not an NSApplication), LaunchServices (`NSWorkspace.openApplication`, `open -b`: can launch an
      app that just quit), AppleScript (per-app Automation prompt, spike finding 13), `kAXFrontmostAttribute`
@@ -26,7 +34,7 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
    - If the batch A probe (`hc-bring-check --live --probe`, each rung forced on its own) shows neither rung activates from `hc-client`, F052 stays open and this ADR is
      amended with measured evidence before any other mechanism is used (human decision; LaunchServices
      would need a launch-race guard).
-2. **Frontmost fact from Accessibility, not NSWorkspace.** `hc-client` parks its main thread in
+2. **Frontmost fact from Accessibility only, not NSWorkspace or the window list** (confirmed by batch A). `hc-client` parks its main thread in
    `dispatchMain()` and never turns a main run loop. NSRunningApplication's docs say time-varying properties
    "persist until the next turn of the main run loop", and `NSWorkspace.frontmostApplication` is KVO-updated
    the same way, so both can be stale here. The frontmost app is read fresh each time with
@@ -35,6 +43,8 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
    The read runs on its own queue and is abandoned after 50 ms; while one read is outstanding, new reads
    return unknown at once. Unknown never counts as home or as the user's choice. Batch A's probe compares it
    with `NSWorkspace.frontmostApplication` and the owner of the frontmost layer-0 CGWindow (see Evidence).
+   The engine and the service read **only** the AX source (`ActivationBackend.frontmost()`); the other two
+   are read only by `report()`, which only the probe calls (static pin).
 3. **Scope.** Only reach code `off_stage` is brought forward. `off_space`, `fullscreen`, `minimized`,
    `not_running`, hidden apps and apps that aren't `.regular` activation policy are refused as
    `unreachable` with no activation: ADR 0001 point 5 says tell the user. `ok` is a no-op.
@@ -52,8 +62,21 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
   (Reach has no public Space API). Activating it can switch Spaces if the user's "switch to a Space with
   open windows" setting is on; restoring home switches back. Disclosed by F053; recorded in batch B.
 
-**Evidence.** Pending: the batch A activation probe (rung results, `became_front`, frontmost-source
-agreement).
+**Evidence (batch A, 2026-12-17; record: `docs/batches/batch-a-record.md`, item 12).** macOS 27.2,
+Stage Manager off, FixtureApp built from main, home = Cursor, `hc-bring-check --live --probe` from the
+terminal (a plain process with no NSApplication and no main run loop, like `hc-client`):
+| Rung (forced alone) | returned | came to the front | front after | home restored | return |
+|---|---|---|---|---|---|
+| `activate(from:options:)` ×3 | false ×3 | never | — | yes ×3 (nothing to restore) | — |
+| `activate(options:)` ×3 | true ×3 | yes ×3 | 53 / 21 / 96 ms | yes ×3, no late landing | 51 / 41 / 44 ms |
+- Verdict: **plain works**. No escalation.
+- Frontmost sources: the AX focused app saw the target every time; `NSWorkspace.frontmostApplication` stayed
+  on home every time (stale without a main run loop, as predicted); the frontmost layer-0 window owner showed
+  the target once. So AX is the only reliable source here.
+- Round trip (front + return): 104 / 62 / 140 ms, inside spec § 7 (p50 ≤ 250 ms). This measures activation
+  only; the engine's reach-based timings are measured by the `--live --runs` check (Manual check A5–A8).
+- Not covered: Stage Manager on (`off_stage`, the case the engine actually brings forward) and the
+  other-Space limit below. Those stay in the A5–A8 / batch B steps.
 
 **Docs, checked 2026-12-17** (doc JSON at `developer.apple.com/tutorials/data/documentation/...`, plus the
 SDK 27.3 headers NSRunningApplication.h, NSApplication.h and AXUIElement.h):

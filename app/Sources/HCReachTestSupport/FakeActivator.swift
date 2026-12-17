@@ -21,7 +21,7 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
 
     /// Facts per pid; a pid with no entry has no facts (not running).
     public var apps: [Int32: ActivationFacts]
-    /// What `activate(pid:from:)` returns, per target pid (default `.fromSource`).
+    /// What `activate(pid:from:)` returns, per target pid (default `.plain`, the primary rung).
     public var ladder: [Int32: ActivationRung] = [:]
     /// Delay after an accepted `activate(pid:from:)` until that pid is frontmost; no entry = never lands.
     public var landing: [Int32: Duration] = [:]
@@ -33,6 +33,9 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
     /// The `report()` sources besides AX; nil means "same as AX".
     public var workspaceFront: Int32??
     public var windowFront: Int32??
+    /// Runs inside `activate(pid:from:)`, after it is logged and before it returns (e.g. a stop or an abort
+    /// landing during the call).
+    public var onActivate: ((Int32) -> Void)?
 
     public init(clock: ManualReachClock, front: Int32?, apps: [ActivationFacts]) {
         self.clock = clock
@@ -82,10 +85,11 @@ public final class FakeActivator: ActivationBackend, @unchecked Sendable {
 
     public func activate(pid: Int32, from source: Int32) -> ActivationRung {
         record(.activate(pid, from: source))
-        let rung = lock.withLock { ladder[pid] ?? .fromSource }
+        let rung = lock.withLock { ladder[pid] ?? .plain }
         if rung != .denied, let delay = lock.withLock({ landing[pid] }) {
             schedule(front: pid, at: clock.elapsed + delay)
         }
+        onActivate?(pid)
         return rung
     }
 

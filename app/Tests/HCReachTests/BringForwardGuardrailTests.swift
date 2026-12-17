@@ -136,6 +136,11 @@ extension HCReachTests {
                 == [
                     "HCClient/X.swift: ActivationProbe("
                 ])
+        #expect(
+            Self.hits("let e = BringForward(workspace: w, ax: a)", path: "HCClient/ClientApp.swift") == [
+                "HCClient/ClientApp.swift: BringForward("
+            ])
+        #expect(Self.hits("let e = BringForward(workspace: w)", path: BringForwardScan.wiringPath).isEmpty)
         let activator = BringForwardScan.activator
         let frontmost = BringForwardScan.frontmost
         #expect(

@@ -1,0 +1,138 @@
+import Foundation
+
+// F052 bring-forward (ADR 0001, ADR 0024): the engine's request, limits, outcomes and timing span.
+
+/// One bring-forward, as the client's handler hands it over. The agent id and the app claim (bundle id and
+/// optional pid) flow through to the span and the reply.
+public struct BringForwardRequest: Sendable, Equatable {
+    public var agent: String
+    public var actionID: String
+    public var bundleID: String
+    public var pid: Int32?
+    /// The brain's wait (schema 1…2000 ms); the engine caps it at `BringForwardLimits.maxWait`.
+    public var waitMs: Int
+
+    public init(agent: String, actionID: String, bundleID: String, pid: Int32?, waitMs: Int) {
+        self.agent = agent
+        self.actionID = actionID
+        self.bundleID = bundleID
+        self.pid = pid
+        self.waitMs = waitMs
+    }
+}
+
+public struct BringForwardLimits: Sendable, Equatable {
+    public var maxWait: Duration = .milliseconds(300)
+    public var pollInterval: Duration = .milliseconds(5)
+    /// The AX messaging timeout for each reach poll, in seconds (never more than the time left).
+    public var pollAXTimeout: Double = 0.050
+    public var returnBudget: Duration = .milliseconds(200)
+    public var settle: Duration = .milliseconds(100)
+
+    public init() {}
+
+    public static func valid(_ limits: BringForwardLimits) -> Bool {
+        limits.maxWait > .zero && limits.maxWait <= .milliseconds(300) && limits.pollInterval > .zero
+            && limits.pollInterval <= .milliseconds(50) && limits.pollAXTimeout > 0 && limits.pollAXTimeout <= 0.150
+            && limits.returnBudget > .zero && limits.returnBudget <= .milliseconds(500) && limits.settle >= .zero
+            && limits.settle <= .milliseconds(200)
+    }
+}
+
+/// Why a bring-forward didn't run (or stopped). Every case before the activate call activates nothing.
+public enum BringForwardRefusal: Sendable, Equatable {
+    case stopped
+    case notTrusted
+    case notRunning
+    /// Reach is `off_space`, `fullscreen` or `minimized`: tell the user, don't bring forward (ADR 0001 § 5).
+    case unreachable(ReachCode)
+    case hidden
+    case notActivatable
+    case ownApp
+    /// Home unknown, gone or not a `.regular` app: we never activate when we couldn't put the user back.
+    case noHome
+    case targetIsFrontmost
+    /// A live `.regular` third app came to the front while we waited: the user moved on.
+    case userSwitched
+}
+
+public enum BringForwardFailure: String, Sendable, Equatable {
+    case activationDenied = "activation_denied"
+    case targetQuit = "target_quit"
+    case homeNotRestored = "home_not_restored"
+}
+
+public enum BringForwardOutcome: Sendable, Equatable {
+    case ok
+    /// Reach was already `ok`: nothing activated.
+    case alreadyReachable
+    /// The wait ran out (see `BringForwardSpan.targetFrontUs` for whether the target ever came forward).
+    case timedOut
+    case refused(BringForwardRefusal)
+    case failed(BringForwardFailure)
+}
+
+/// What the restore step found or did.
+public enum RestoreResult: String, Sendable, Equatable {
+    /// Home was already frontmost.
+    case notNeeded = "not_needed"
+    case restored
+    /// A third app was frontmost: the user's choice is left alone.
+    case userMovedOn = "user_moved_on"
+    /// Home quit (or its pid now belongs to another process).
+    case homeGone = "home_gone"
+    /// Home didn't come back within the return budget.
+    case failed
+}
+
+public enum BringForwardStage: String, Sendable, Equatable {
+    case checks, activate, wait, restore, settle, done
+}
+
+/// The `bring_forward` timing span (plan § 4.4). Every outcome carries one. Times from the injected clock.
+public struct BringForwardSpan: Sendable, Equatable {
+    public let name = "bring_forward"
+    public var agent: String
+    public var actionID: String
+    public var targetBundleID: String
+    public var homeBundleID: String?
+    /// True iff an activate call for the target was made.
+    public var focusChange = false
+    public var rung: ActivationRung?
+    public var restore: RestoreResult?
+    public var stage: BringForwardStage = .checks
+    /// Start → the activate call (steps 1–4).
+    public var checkUs: Int64 = 0
+    /// The activate call itself.
+    public var activateUs: Int64?
+    /// Activate call → first time the target was frontmost.
+    public var targetFrontUs: Int64?
+    /// Activate call → reachable.
+    public var reachUs: Int64?
+    /// Restore start → home frontmost (0 when nothing had to be done).
+    public var returnUs: Int64?
+    /// Start → end of the restore step; settle is not included.
+    public var totalUs: Int64 = 0
+    /// The settle watch after the restore (0 when nothing was activated).
+    public var settleUs: Int64 = 0
+
+    public init(agent: String, actionID: String, targetBundleID: String) {
+        self.agent = agent
+        self.actionID = actionID
+        self.targetBundleID = targetBundleID
+    }
+}
+
+public struct BringForwardReport: Sendable, Equatable {
+    public var outcome: BringForwardOutcome
+    public var span: BringForwardSpan
+}
+
+/// The engine as the client's handler sees it.
+public protocol BringForwardRunner: AnyObject {
+    func run(_ request: BringForwardRequest) -> BringForwardReport
+    /// Stop now and put the user back (idempotent; safe with nothing in flight).
+    func abort()
+    /// True from the activate call through settle.
+    var inProgress: Bool { get }
+}

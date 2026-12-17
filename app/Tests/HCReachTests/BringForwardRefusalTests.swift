@@ -1,0 +1,131 @@
+import Foundation
+import HCProtocol
+import HCReach
+import HCReachTestSupport
+import Testing
+
+/// F052 engine refusals (contract "Refusals"): the reason, and no activation at all.
+extension HCReachTests {
+    private static func refused(_ s: Scenario, pid: Int32? = notesPID) -> BringForwardOutcome {
+        let report = s.run(pid: pid)
+        #expect(s.activator.activateCalls.isEmpty, "\(report.outcome)")
+        #expect(!report.span.focusChange && report.span.returnUs == nil && report.span.settleUs == 0)
+        #expect(report.span.stage == .checks)
+        return report.outcome
+    }
+
+    @Test func aStopBeforeTheStartReadsNothing() {
+        let s = Scenario()
+        s.stopped = true
+        #expect(Self.refused(s) == .refused(.stopped))
+        #expect(s.workspace.calls.isEmpty && s.ax.calls.isEmpty)
+    }
+
+    @Test func anAlreadyReachableAppIsANoOp() {
+        let s = Scenario()
+        s.workspace.windowsByPID[notesPID] = [window(onScreen: true)]
+        s.ax.result = .success(1)
+        let report = s.run()
+        #expect(report.outcome == .alreadyReachable)
+        #expect(report.span.reachUs == 0 && report.span.returnUs == nil && !report.span.focusChange)
+        #expect(s.activator.activateCalls.isEmpty)
+    }
+
+    @Test func otherSpaceMinimizedAndFullscreenAreRefused() {
+        let offSpace = Scenario()
+        offSpace.workspace.stageManager = false
+        #expect(Self.refused(offSpace) == .refused(.unreachable(.offSpace)))
+        let minimized = Scenario()
+        minimized.workspace.windowsByPID[notesPID] = [window(onScreen: false, minimized: true)]
+        #expect(Self.refused(minimized) == .refused(.unreachable(.minimized)))
+        let fullscreen = Scenario()
+        fullscreen.workspace.windowsByPID[notesPID] = [window(onScreen: false, fullscreen: true)]
+        #expect(Self.refused(fullscreen) == .refused(.unreachable(.fullscreen)))
+    }
+
+    @Test func aTargetNotRunningMakesNoAXCall() {
+        let s = Scenario()
+        s.workspace.apps = []
+        #expect(Self.refused(s) == .refused(.notRunning))
+        #expect(s.ax.calls.isEmpty)
+    }
+
+    @Test func pidReuseIsNotRunning() {
+        let bundle = Scenario()
+        bundle.activator.apps[Scenario.target]?.bundleID = "com.example.Other"
+        #expect(Self.refused(bundle) == .refused(.notRunning))
+        let launch = Scenario()
+        launch.activator.apps[Scenario.target]?.launchDate = Date(timeIntervalSince1970: 1)
+        #expect(Self.refused(launch) == .refused(.notRunning))
+        let gone = Scenario()
+        gone.activator.apps[Scenario.target] = nil
+        #expect(Self.refused(gone) == .refused(.notRunning))
+    }
+
+    @Test func hiddenAccessoryAndOwnTargetsAreRefused() {
+        let hidden = Scenario()
+        hidden.activator.apps[Scenario.target]?.hidden = true
+        #expect(Self.refused(hidden) == .refused(.hidden))
+        let accessory = Scenario()
+        accessory.activator.apps[Scenario.target]?.regular = false
+        #expect(Self.refused(accessory) == .refused(.notActivatable))
+        let own = Scenario()
+        own.ownPIDs = [Scenario.target]
+        #expect(Self.refused(own) == .refused(.ownApp))
+    }
+
+    @Test func anUnknownOrUnusableHomeIsRefused() {
+        let unknown = Scenario()
+        unknown.activator.schedule(front: nil, at: .zero)
+        #expect(Self.refused(unknown) == .refused(.noHome))
+        let accessoryHome = Scenario()
+        accessoryHome.activator.schedule(front: Scenario.accessory, at: .zero)
+        #expect(Self.refused(accessoryHome) == .refused(.noHome))
+        let noFacts = Scenario()
+        noFacts.activator.apps[Scenario.home] = nil
+        #expect(Self.refused(noFacts) == .refused(.noHome))
+        let front = Scenario()
+        front.activator.schedule(front: Scenario.target, at: .zero)
+        #expect(Self.refused(front) == .refused(.targetIsFrontmost))
+    }
+
+    @Test func accessibilityNotGrantedIsRefusedNotThrown() {
+        let s = Scenario()
+        s.ax.result = .failure(.apiDisabled)
+        #expect(Self.refused(s) == .refused(.notTrusted))
+    }
+
+    @Test func aNullPidResolvesThroughReach() {
+        let s = Scenario()
+        s.reachable(at: .milliseconds(145))
+        #expect(s.run(pid: nil).outcome == .ok)
+        let two = Scenario()
+        two.workspace.apps = [notesApp(), notesApp(pid: 777)]
+        #expect(Self.refused(two, pid: nil) == .refused(.unreachable(.offSpace)))
+    }
+
+    @Test func reachableNowChecksIdentityAndTheOKTestOnly() {
+        let s = Scenario()
+        func now(launch: Date? = notesLaunch, bundle: String = notesID) -> ReachNow {
+            Reach.reachableNow(
+                pid: notesPID, bundleID: bundle, launchDate: launch, workspace: s.workspace, ax: s.ax,
+                axTimeout: 0.02)
+        }
+        #expect(now() == .notYet)
+        s.workspace.windowsByPID[notesPID] = [window(onScreen: true)]
+        #expect(now() == .notYet)  // AX count still 0
+        s.ax.result = .success(1)
+        #expect(now() == .reachable)
+        #expect(now(launch: Date(timeIntervalSince1970: 5)) == .gone)
+        #expect(now(bundle: "com.example.Other") == .gone)
+        s.ax.result = .failure(.failed(-25204))
+        #expect(now() == .notYet)
+        s.ax.result = .success(1)
+        s.workspace.windowListAvailable = false
+        #expect(now() == .notYet)
+        s.workspace.apps = []
+        #expect(now() == .gone)
+        #expect(s.workspace.windowStateCalls.isEmpty)
+        #expect(s.ax.calls.allSatisfy { $0.timeout == 0.02 })
+    }
+}

@@ -30,9 +30,9 @@ public struct ActivationFacts: Sendable, Equatable {
 
 /// Which activation call the system accepted.
 public enum ActivationRung: String, Sendable, Equatable, CaseIterable {
-    /// `activate(from:options:)` returned true.
+    /// `activate(from:options:)` returned true (the fallback).
     case fromSource = "from_source"
-    /// `activate(options:)` returned true.
+    /// `activate(options:)` returned true (the primary).
     case plain
     /// Neither returned true.
     case denied
@@ -74,8 +74,8 @@ public protocol ActivationBackend {
     func frontmost() -> Int32?
     /// Fresh facts for one pid; nil when there's no such process.
     func facts(pid: Int32) -> ActivationFacts?
-    /// Requests activation of `pid`, taking active status from `source`: `activate(from:options: [])`, then
-    /// `activate(options: [])` if that returned false.
+    /// Requests activation of `pid`: `activate(options: [])`, then `activate(from: source, options: [])` if that
+    /// returned false (ADR 0024, batch A evidence).
     func activate(pid: Int32, from source: Int32) -> ActivationRung
     /// The batch A probe only: makes exactly one rung's request and returns what it returned. `.denied`
     /// makes no request and returns false.
