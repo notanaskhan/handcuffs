@@ -2,17 +2,17 @@
 GateTicket, and hc.act sends nothing.
 
 Outside hc/wire/act.py (defines ActBody) and hc/wire/codec.py (defines Act and the Message union), exactly
-one module may reference Act or ActBody: hc/act/dispatcher.py, and there only inside a function that takes a
-parameter annotated `GateTicket` (minted by hc.safety.tickets); type annotations may name them anywhere.
-The dispatcher may not use `model_construct`
-or `model_copy` (they skip validation, or keep a ticket over changed fields). Nothing outside hc/wire may use
-a pydantic `TypeAdapter`, and hc/act may not use the codec's `parse` or `dump`, so an Act can't be built
+one module may reference Act or ActBody: hc/act/dispatcher.py, and there only inside its module-level
+`_act_from_ticket`, which takes a parameter annotated `GateTicket` (minted by hc.safety.tickets); type
+annotations may name them anywhere. The dispatcher may not use `model_construct` or `model_copy` (they
+skip validation, or keep a ticket over changed fields). Nothing outside hc/wire may use a pydantic
+`TypeAdapter`, and hc/act may not use the codec's `parse` or `dump`, so an Act can't be built
 without naming it. Separately, hc/act may not import hc.server or call .send / .write / .drain (sending is
 F049's, through the server).
 
 Caught: `from hc.wire[.codec|.act] import Act/ActBody` (aliased, relative or star) outside the dispatcher,
-any `.Act` / `.ActBody` attribute outside it, bare `Act` / `ActBody` names in the dispatcher outside a
-GateTicket function, and `getattr(x, "Act")` with a string literal. Known limits: computed names, importlib
+any `.Act` / `.ActBody` attribute outside it, bare `Act` / `ActBody` names in the dispatcher outside
+`_act_from_ticket`, and `getattr(x, "Act")` with a string literal. Known limits: computed names, importlib
 tricks and eval are not traced (the import guardrail forbids importlib outside allowed modules and eval/exec
 everywhere). The server and hello parse client messages with `codec.parse`: read paths, never an act.
 """
@@ -53,11 +53,19 @@ def _takes_ticket(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     return False
 
 
+BUILDER = "_act_from_ticket"
+
+
 def _ticket_scoped(tree: ast.AST) -> set[int]:
-    """ids of every node inside a function that takes a GateTicket."""
+    """ids of every node inside the one builder: a module-level `_act_from_ticket` taking a GateTicket.
+
+    By exact name, not by annotation alone: `def g(t: GateTicket, raw: dict): return Act(**raw)` would
+    otherwise pass while building the act from something other than the ticket (evaluator review).
+    """
     inside: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _takes_ticket(node):
+    body = tree.body if isinstance(tree, ast.Module) else []
+    for node in body:
+        if isinstance(node, ast.FunctionDef) and node.name == BUILDER and _takes_ticket(node):
             inside.update(id(n) for n in ast.walk(node))
     return inside
 

@@ -10,7 +10,14 @@ Calls and references:
 - `HelloOk` / `HelloOkBody`: built only in server/hello.py (defined in hc.wire).
 - `hello_ok`: server/hello.py, and server/server.py, which passes the provider's return value straight in.
 - `issue`: act/dispatcher.py only (defined in safety/tickets.py).
-- `confirmed`: session/confirm.py only (defined in safety/tickets.py).
+- `confirmed`, `approve`: session/confirm.py only (defined in safety/tickets.py).
+- `TicketWiring` and its `rotate_key` handle (= `new_session`): session/tickets_wiring.py and cli.py.
+Security review additions:
+- `_MINT_TOKEN` (the private constructor token): safety/tickets.py only, in any form; `_TOKEN` as an
+  attribute, import or string lookup likewise (a plain local `_TOKEN` elsewhere is unrelated).
+- Calls to `ConfirmedDecision(`, `GateTicket(` and `TicketIssuer(`: safety/tickets.py only.
+- `getattr(x, "<lit>")`, `vars(x)["<lit>"]` and `methodcaller("<lit>")` naming `issue`, `confirmed`,
+  `approve` or `_TOKEN`: nowhere outside safety/tickets.py (a string lookup hides the caller).
 
 Known limits: like the other AST guardrails, computed attribute names and aliasing through containers
 are not traced; review catches those.
@@ -32,8 +39,19 @@ ALLOWED: dict[str, frozenset[str]] = {
     "hello_ok": frozenset({"server/hello.py", "server/server.py"}),
     "issue": frozenset({"act/dispatcher.py", TICKETS}),
     "confirmed": frozenset({"session/confirm.py", TICKETS}),
+    "approve": frozenset({"session/confirm.py", TICKETS}),
+    "_TOKEN": frozenset({TICKETS}),
+    "_MINT_TOKEN": frozenset({TICKETS}),
+    # The wiring's key-rotation handle (keys.new_session): any holder could rotate the session key.
+    "TicketWiring": frozenset({WIRING, "cli.py"}),
+    "rotate_key": frozenset({WIRING, "cli.py"}),
 }
+CONSTRUCTORS = frozenset({"ConfirmedDecision", "GateTicket", "TicketIssuer"})
+HIDDEN = frozenset({"issue", "confirmed", "approve", "_TOKEN", "_MINT_TOKEN"})
 ATTRIBUTE_ONLY = frozenset({"_key", "_mint"})  # private attributes; a module-level `_key()` helper is fine
+# `_TOKEN` as a plain local name is fine elsewhere (label_words has a regex by that name); as an attribute,
+# an import or a string lookup it is reaching for the tickets constructor token.
+NOT_A_PLAIN_NAME = frozenset({"_TOKEN"})
 
 
 def _names(node: ast.AST) -> list[str]:
@@ -73,16 +91,56 @@ def violations(hc_root: Path) -> list[str]:
             for name in _names(node):
                 if name in ATTRIBUTE_ONLY and not isinstance(node, ast.Attribute):
                     continue
+                if name in NOT_A_PLAIN_NAME and isinstance(node, ast.Name):
+                    continue
                 where = f"{rel}:{getattr(node, 'lineno', 0)}"
                 if name in ALLOWED and rel not in ALLOWED[name]:
                     found.append(
                         f"{where} uses {name!r}: only {sorted(ALLOWED[name])} may (ticket key material)"
                     )
+            if rel != TICKETS and _constructs(node):
+                found.append(f"{rel}:{node.lineno} builds a ticket capability: only hc.safety.tickets may")
+            literal = _string_lookup(node)
+            if rel != TICKETS and literal in HIDDEN:
+                found.append(f"{rel}:{node.lineno} looks up {literal!r} by string: call it by name")
             if _imports_ledger(node) and not rel.startswith("safety/"):
                 found.append(
                     f"{rel}:{node.lineno} imports hc.safety.ledger: the gate's records stay in hc.safety"
                 )
     return found
+
+
+def _constructs(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    return (isinstance(func, ast.Name) and func.id in CONSTRUCTORS) or (
+        isinstance(func, ast.Attribute) and func.attr in CONSTRUCTORS
+    )
+
+
+def _literal(node: ast.AST | None) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _func_name(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    return node.attr if isinstance(node, ast.Attribute) else None
+
+
+def _string_lookup(node: ast.AST) -> str | None:
+    """The literal in getattr(x, "lit"), vars(x)["lit"] or methodcaller("lit", ...), else None."""
+    if isinstance(node, ast.Call):
+        name = _func_name(node.func)
+        if name == "getattr" and len(node.args) >= 2:
+            return _literal(node.args[1])
+        if name == "methodcaller" and node.args:
+            return _literal(node.args[0])
+    vars_call = isinstance(node, ast.Subscript) and isinstance(node.value, ast.Call)
+    if vars_call and _func_name(node.value.func) == "vars":  # type: ignore[attr-defined]
+        return _literal(node.slice)  # type: ignore[attr-defined]
+    return None
 
 
 def _imports_ledger(node: ast.AST) -> bool:

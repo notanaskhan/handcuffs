@@ -21,7 +21,10 @@ def plant(tmp_path: Path, rel: str, source: str) -> list[str]:
     return violations(hc)
 
 
-TICKET_FN = "from hc.wire.codec import Act\nfrom hc.safety.tickets import GateTicket\ndef f(t: GateTicket):\n"
+TICKET_FN = (
+    "from hc.wire.codec import Act\nfrom hc.safety.tickets import GateTicket\n"
+    "def _act_from_ticket(t: GateTicket):\n"
+)
 
 
 @pytest.mark.parametrize(
@@ -73,6 +76,13 @@ def test_dispatcher_may_build_an_act_only_inside_a_gate_ticket_function(tmp_path
     assert plant(tmp_path / "a", "act/dispatcher.py", ok) == []
     assert plant(tmp_path / "b", "act/other.py", ok)  # any other module is still refused
     assert plant(tmp_path / "c", "wire/codec.py", "from pydantic import TypeAdapter\n") == []
+    bypass = "from hc.wire.codec import Act\nfrom hc.safety.tickets import GateTicket\n"
+    bypass += "def g(t: GateTicket, raw: dict):\n    return Act(**raw)\n"
+    assert plant(tmp_path / "f", "act/dispatcher.py", bypass)  # an annotation alone is not enough
+    nested = (
+        TICKET_FN.replace("def _act_from_ticket", "class K:\n  def _act_from_ticket") + "      return Act()\n"
+    )
+    assert plant(tmp_path / "g", "act/dispatcher.py", nested)  # a method of that name doesn't count
     typed = "from hc.wire.codec import Act\nx: Act | None = None\ndef g(a: Act) -> Act:\n    return a\n"
     assert plant(tmp_path / "d", "act/dispatcher.py", typed) == []
     assert plant(tmp_path / "e", "act/dispatcher.py", typed + "y: Act = Act()\n")  # the call is not a type

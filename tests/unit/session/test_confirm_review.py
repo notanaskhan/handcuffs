@@ -54,7 +54,7 @@ def test_approval_is_one_shot_and_type_checked() -> None:
         action_id: str
         decision_id: str
 
-    _, claims2, d2, _ = confirm_must()
+    _, _, d2, _ = confirm_must()
     with pytest.raises(TicketError):
         approve(d2, Lookalike(d2.action_id, d2.decision_id))
 
