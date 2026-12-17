@@ -23,6 +23,9 @@ Flag = Literal["enabled", "focused", "editable", "selected", "expanded", "offscr
 # F137: the element's nearest modal container, from the client walk (ADR 0025). "none" only under a verified
 # standard window with no sheet, popover or web dialog above it.
 Container = Literal["none", "sheet", "dialog", "popover"]
+# F179 (protocol v1.2): the target app's own UI language as the client resolved it, or null when unknown.
+# Loose on purpose (bounded, no control characters); hc.core.language decides what the gate may use.
+AppLanguage = Annotated[str, StringConstraints(max_length=64, pattern=r"^[^\x00-\x1f\x7f]*$")]
 
 
 class ObserveBody(Wire):
@@ -65,6 +68,7 @@ class ObservationBody(Wire):
     elements: Annotated[list[Element], Field(max_length=400)]
     truncated: bool
     walk_us: Count
+    app_language: AppLanguage | None
 
     @model_validator(mode="after")
     def _reach_rules(self) -> Self:
