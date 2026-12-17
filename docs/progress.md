@@ -881,3 +881,10 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
   3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
   4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).
+## 2026-12-18: F057 contract Rev 2 (branch f057; build waits for F050 to merge)
+- **Contract:** docs/sprints/F057.md § 14 (evaluator REVISE on 7af5c3d, items 1–8 applied). ADR 0040 reserved.
+- **Proposals for the planner (from F057 Rev 2 item 5):**
+  - F061/F067: never auto-retry a press after `no_effect` or `unverifiable` without a fresh observe first, and never
+    auto-retry a confirm-class press (send, delete, quit, spend, grant) at all.
+  - Revisit the brain line `result: not done (no_effect)` wording: a press with no visible effect may still have
+    acted later (slow apps), so "not done" may overclaim.
