@@ -561,7 +561,7 @@
    "description": "Confirmation pill: shows agent, app, target, exact text; must-approve (Yes/No, expiry = cancel) and heads-up (countdown, Cancel/Now); queued when several are pending",
    "depends_on": ["F043", "F044", "F110"],
    "test_steps": ["confirm_show -> pill rendered with all fields (snapshot of view model)", "Expiry on must-approve -> confirm_reply cancel", "Three pending -> shown one at a time in order with count", "Stop clears all pills"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "From F044 review (overlay confirm_reply mapping): 'yes' -> explicit Approved on both tiers; 'now' -> HeadsUpApproved(by=now) only for a heads-up the brain currently holds; 'no'/'cancel' -> cancelled(declined); a client 'expired' never stands in for the brain's countdown (only the brain's own clock, after its own shown() and expiry re-checks, yields HeadsUpApproved(by=expiry)) — client expired = cancel on both tiers; a reply with a non-matching confirm_id or before the overlay confirms the card was shown = cancel; ConfirmShowBody.countdown_ms only from COUNTDOWN_S."},
   {"id": "F113", "phase": 4, "priority": 2, "category": "ui",
    "description": "Model picker: provider grid labelled by access type (API key / runs locally) with benchmark and self-test numbers where available, 'not measured' otherwise",
    "depends_on": ["F088", "F100"],
