@@ -171,16 +171,16 @@ extension HCAccessFingerprintTests {
         fake.inject(.throw, .role, at: unknown)
         let button = fake.add(node("AXButton", "Real", frame: rect(10, 10, 40, 20)), under: window)
         fake.link(button, under: window)
-        let last = fake.add(node("AXCheckBox", "Last", frame: rect(10, 40, 40, 20)), under: window)
-        _ = last
+        fake.add(node("AXButton", "After", frame: rect(10, 40, 40, 20)), under: window)
         let rows = Walker.walk(pid: 4242, backend: fake).rows
+        // The broken sibling (role read threw) counts as "?#0" and the duplicate reference as "?#1", so
+        // neither shifts the buttons: "Real" is AXButton#0 and "After" AXButton#1 (not #2 or #3).
         #expect(
             rows.map(\.axPath) == [
                 [],
                 [AXPathStep(role: "AXButton", index: 0)],
-                [AXPathStep(role: "AXCheckBox", index: 0)],
+                [AXPathStep(role: "AXButton", index: 1)],
             ])
-        // The broken sibling counted as "?#0" and the duplicate as "?#1"; neither shifted the others.
     }
 
     @Test func raisingAnotherWindowKeepsFingerprints() {

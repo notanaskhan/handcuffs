@@ -32,12 +32,20 @@ public enum Walker {
 }
 
 /// What preceding siblings and the parent offer as `near` text for an unlabelled element.
+/// It also carries the F025 identity state of one level (`WalkIdentity.swift`).
 struct SiblingContext {
     let parentLabel: String?
     var precedingText: String?
+    /// The parent's AX path (empty under a window) and the root window's origin.
+    let parentPath: [AXPathStep]
+    let windowOrigin: WalkPoint?
+    /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
+    var roleCounts: [String: Int] = [:]
 
-    init(parentLabel: String?) {
+    init(parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil) {
         self.parentLabel = parentLabel
+        self.parentPath = parentPath
+        self.windowOrigin = windowOrigin
     }
 
     var near: String? { precedingText ?? parentLabel }
@@ -76,8 +84,11 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     }
 
     /// Visits one node and its subtree, then records the text it offers to later siblings. `viewport` is
-    /// the nearest enclosing scroll area's (else the window's) frame, passed down, never re-read.
+    /// the nearest enclosing scroll area's (else the window's) frame, passed down, never re-read. Every
+    /// child iterated counts toward its level's path indexes, under `?` until its role is known (F025).
     mutating func visit(_ node: AXNode, depth: Int, context: inout SiblingContext, viewport: WalkFrame?) {
+        var pathRole: String?
+        defer { if depth > 0 { context.countSibling(pathRole) } }
         guard !stopped, countVisit() else { return }
         guard depth < limits.maxDepth else { return truncate(.cap) }
         guard visited.insert(node).inserted, enter(node) else { return }
@@ -97,13 +108,19 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             subroleError: probe.subroleUnverified)
         let rawRole: String? = if case .string(let text) = role { text } else { nil }
         let roleName = rawRole.map(AXRoles.normalized)
+        pathRole = roleName
+        let path = context.path(for: roleName, depth: depth)
         let label = resolveLabel(node)
         var ownFrame: WalkFrame??
+        var rowIndex: Int?
         if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
             guard result.rows.count < limits.maxRows else { return truncate(.cap, stop: true) }
-            let (row, frame) = makeRow(
+            var (row, frame) = makeRow(
                 node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
             guard !stopped else { return }
+            row.identify(
+                path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin)
+            rowIndex = result.rows.count
             result.rows.append(row)
             ownFrame = .some(frame)
             if let offered = offeredText(row) { context.precedingText = offered }
@@ -113,7 +130,11 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             sealChildren(of: node)
         } else {
             let inner = innerViewport(node, role: roleName, depth: depth, known: ownFrame, outer: viewport)
-            walkChildren(of: node, role: roleName, label: label, depth: depth, viewport: inner)
+            var siblings = SiblingContext(
+                parentLabel: label, parentPath: path,
+                windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin)
+            walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
+            if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }
     }
 
@@ -124,10 +145,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     }
 
     private mutating func walkChildren(
-        of node: AXNode, role: String?, label: String?, depth: Int, viewport: WalkFrame?
+        of node: AXNode, role: String?, depth: Int, viewport: WalkFrame?, siblings: inout SiblingContext
     ) {
         guard let children = childrenToWalk(of: node, role: role, viewport: viewport) else { return }
-        var siblings = SiblingContext(parentLabel: label)
         for child in children where !stopped {
             visit(child, depth: depth + 1, context: &siblings, viewport: viewport)
         }

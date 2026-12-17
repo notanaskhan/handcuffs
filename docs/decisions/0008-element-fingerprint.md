@@ -33,6 +33,14 @@
 - **Re-verify tolerance.** The fingerprint is an exact identity token for the brain's echo, nothing more. For tolerance (a neighbouring bucket after a 1-point move, a scrolled list), the client keeps the current gen's rows as `ref → FingerprintInput`, and F037/F058 re-verify by comparing those fields with tolerance (bucket ±1, same role, label and path), not by hashing again. Later features build on this design.
 - **Gen.** `GenCounter` (`Int64`, owned by HCClient): the first `next()` is 1 and each observation, reachable or not, adds exactly 1. It is a value type used only from the client's observation queue, so it is not thread-safe by design; overflow traps (unreachable in practice). Refs `e1…eN` are assigned in walk order within one gen.
 
+- **Walker hook (phase B).** It adds no backend call and no new `.value` read site.
+  - Each level counts every child it iterates (F023's visible list, fallback-filtered list or all children) by normalized role. A child counts under `?` if the walk never learned its role: it was a duplicate reference, setting its timeout failed, it hit the depth cap, its role read threw, or its role wasn't a string. A node with the placeholder role `AXUnknown` counts under `AXUnknown`.
+  - `WalkRow.axPath` is that path, empty for a window row. `WalkRow.framePresent` is false when the frame was unreadable; the fingerprint then uses `-`.
+  - `WalkRow.windowOrigin` is the root window's origin. It comes from the window's frame read (its row, or the viewport read at depth 0). When that frame is unreadable, the origin is unknown and frames are fingerprinted as they are (screen coordinates).
+  - **Child text.** The contract says "first child static text". In tables an `AXRow` holds `AXCell`s that hold the text, so the walker takes the first non-secure `AXStaticText` row emitted **anywhere inside** the unlabelled, valueless row or cell (its value, else its label). That row's text already went through the single gated, capped read. If there is none, near text is the fallback.
+  - `ObservationRows.elements(from:)` assigns refs `e1…eN` in walk order and fingerprints each row through `FingerprintInput(row:)`. Secure rows pass no value, near text or child text into it.
+- **Several windows.** Paths start below each root window and frames are relative to it, so rows in two windows of the same app can share a fingerprint when they are identical in role, label, relative frame and path. An observation covers one target window, and refs stay unique, so this is accepted.
+
 **Consequences.**
-- Phase B maps walker rows to `FingerprintInput` (adds `WalkRow.axPath`, frame presence and the window origin) and asserts path indexes against F023's iterated list.
+- Path indexes are asserted against the walker's iterated list in `HCAccessFingerprintTests` (unknown-role and duplicate siblings, off-screen insertion in the fallback list).
 - Changing any field, its order, the tag, the bucket size or the path syntax is a format change: bump the tag (`hcfp2`) and the goldens together.

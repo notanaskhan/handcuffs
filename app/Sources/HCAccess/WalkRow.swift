@@ -15,13 +15,24 @@ public struct WalkFrame: Equatable, Sendable {
     public static let zero = WalkFrame(x: 0, y: 0, w: 0, h: 0)
 }
 
+/// A clamped integer point: a root window's origin, which fingerprint frames are made relative to (F025).
+public struct WalkPoint: Equatable, Sendable {
+    public var x: Int
+    public var y: Int
+
+    public init(x: Int, y: Int) {
+        self.x = x
+        self.y = y
+    }
+}
+
 /// Row flags, in the schema's order. `offscreen` arrives with F023.
 public enum WalkFlag: String, CaseIterable, Sendable {
     case enabled, focused, editable, selected, expanded
 }
 
 /// One emitted element. Roles are raw AX roles; the brain applies short aliases.
-/// Refs, fingerprints and the wire mapping arrive with F024/F025.
+/// Refs and fingerprints come from `ObservationRows.elements(from:)` (F025, ADR 0008).
 public struct WalkRow: Equatable, Sendable {
     public var role: String
     public var label: String?
@@ -31,6 +42,15 @@ public struct WalkRow: Equatable, Sendable {
     public var flags: [WalkFlag]
     /// Role or subrole is `AXSecureTextField`, or either could not be read. A secure row never has a value.
     public var secure: Bool
+    /// False when the frame was missing or unreadable (`frame` is then `.zero`).
+    public var framePresent = true
+    /// From the window's first child down to this row; empty for a window (F025, ADR 0008).
+    public var axPath: [AXPathStep] = []
+    /// The root window's origin, when its frame was readable.
+    public var windowOrigin: WalkPoint?
+    /// For an unlabelled, valueless, non-secure `AXRow`/`AXCell`: the text of the first non-secure static
+    /// text row walked inside it (already capped by that row's own read). Its fingerprint content input.
+    public var childText: String?
 
     public init(
         role: String, label: String? = nil, value: String? = nil, near: String? = nil,
