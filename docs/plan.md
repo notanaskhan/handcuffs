@@ -81,6 +81,8 @@ Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:
 
 Capture (F074, ADR 0015): `HCCapture` has no HC dependencies. `CaptureService` runs the pure `CapturePolicy` refusals in order: private mode, own process, unknown target, Screen Recording preflight (never a prompt), window selection and claim match, own window, off screen, empty, budget. Then `RealCaptureBackend` captures one window (`SCContentFilter(desktopIndependentWindow:)`, `SCScreenshotManager.captureImage`), and `FrameEncoder` makes a JPEG of at most 1280 px on the long edge and 400 KiB in size. Only `RealCaptureBackend.swift` names ScreenCaptureKit. No wire change until F075.
 
+Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController` runs one push-to-talk utterance over two seams: `AudioBackend` (the real one is the AVAudioEngine tap plus a converter, with a status-only mic permission) and `SpeechBackend` (the real one is SpeechAnalyzer with `SpeechTranscriber`, falling back to `DictationTranscriber`; installed assets only, never a download). It sends the existing v1 `transcript` message: partials, then one final. The stop latch drops everything after it. `SFSpeechRecognizer` is banned. No wire change.
+
 ## 3. Protocol
 
 **Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/handcuffs/run/brain.sock`, directory mode 0700, socket 0600. Python: `asyncio.start_unix_server` (stdlib). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child over an inherited pipe (descriptor number in `HC_SESSION_TOKEN_FD`; never the token itself in the environment — ADR 0003 addendum 2); the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
@@ -258,7 +260,7 @@ Results: `docs/benchmarks.md` (summaries with date, machine, macOS, model, versi
 | R13 | Chrome/Chromium web fields untested (spike) | Fixture HTML form test in Chrome during Phase 2 Live run; vision fallback |
 | R14 | `kAXVisibleRowsAttribute` doc page lists availability "macOS 10.2–15.4" though it worked on this Mac (Darwin 27) | Fallback walk: children clipped to the scroll area's visible frame; contract test on both paths |
 | R15 | Local models contend for GPU | Self-test + recommendation (Phase 5); cloud default |
-| R16 | Apple's newer APIs (SCScreenshotConfiguration, SpeechAnalyzer) are macOS 26+ while the floor is 14 | Use 14-compatible APIs as baseline (`SCScreenshotManager.captureImage`, `SFSpeechRecognizer` on-device); 26+ paths behind availability checks |
+| R16 | ~~Apple's newer APIs are macOS 26+ while the floor is 14~~ | Superseded by Q12 (floor macOS 26): speech uses SpeechAnalyzer only (ADR 0016); capture keeps `SCScreenshotManager.captureImage` (ADR 0015) |
 
 ## 12. ADRs to write during the build
 0002 command language · 0003 transport + token · 0004 gate tickets · 0005 confirmation tiers · 0006 STT placement · 0007 dev signing identity · 0008 coordinate clicks in background windows (after the spike).

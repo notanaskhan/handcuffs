@@ -26,7 +26,9 @@ enum AudioScan {
         "assetInstallationRequest", "downloadAndInstall", "reserve(locale:", "release(reservedLocale:",
     ]
     /// No network at all in HCAudio or the manual tool.
-    static let network = ["URLSession", "URLRequest", "NWConnection", "importNetwork", "socket(", "CFStream", "http"]
+    static let network = [
+        "URLSession", "URLRequest", "NWConnection", "importNetwork", "socket(", "CFStream", "http",
+    ]
     /// The Speech framework: only the two real speech files.
     static let speech = [
         "importSpeech", "SpeechAnalyzer", "SpeechTranscriber", "DictationTranscriber", "AnalyzerInput",
@@ -43,7 +45,9 @@ enum AudioScan {
         "CaptureInputSequenceProvider", "dlsym", "dlopen", "@_silgen_name",
     ]
     /// HCAudio never logs or writes; the tool may only print to its terminal.
-    static let writing = ["fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager", "FileHandle", "fopen"]
+    static let writing = [
+        "fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager", "FileHandle", "fopen",
+    ]
 
     static func isAudioCode(_ path: String) -> Bool {
         path.hasPrefix("HCAudio/") || path.hasPrefix("hc-stt-check/")

@@ -87,6 +87,7 @@ extension HCAudioTests {
         await rig.listen()
         let session = try #require(rig.session)
         session.yield(.fake("add", startMs: 0, endMs: 400))
+        await eventually { rig.partials.count == 1 }
         rig.clock.advance(by: .milliseconds(200))
         session.yield(.fake("add milk", startMs: 0, endMs: 900))
         await eventually { rig.partials.count == 2 }
@@ -110,7 +111,8 @@ extension HCAudioTests {
             SpeechResult(
                 rangeStart: RawTime(micros: 0),
                 rangeEnd: RawTime(
-                    value: Int64.max, timescale: 1, isValid: true, isIndefinite: false, isPositiveInfinity: false,
+                    value: Int64.max, timescale: 1, isValid: true, isIndefinite: false,
+                    isPositiveInfinity: false,
                     isNegativeInfinity: false),
                 finalizedThrough: RawTime(micros: 0), text: "x", confidences: []))
         await eventually { rig.statuses.all.last == .speechFailed(code: ListenStatus.timeOverflow) }

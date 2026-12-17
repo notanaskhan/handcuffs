@@ -26,7 +26,8 @@ extension HCAudioTests {
     @Test func realFilesUseTheContractedCalls() throws {
         let contracted: [String: [String]] = [
             AudioScan.audioPath: [
-                "recordPermission", "outputFormat(forBus:", "AVAudioEngineConfigurationChange", "removeTap(onBus:",
+                "recordPermission", "outputFormat(forBus:", "AVAudioEngineConfigurationChange",
+                "removeTap(onBus:",
                 ".noDataNow", ".haveData",
             ],
             AudioScan.speechPath: [
@@ -35,7 +36,8 @@ extension HCAudioTests {
                 "modelRetention:.lingering",
             ],
             AudioScan.probePath: [
-                "status(forModules:", ".installed", "isAvailable", "supportedLocale(equivalentTo:", ".volatileResults",
+                "status(forModules:", ".installed", "isAvailable", "supportedLocale(equivalentTo:",
+                ".volatileResults",
             ],
         ]
         for (path, tokens) in contracted {

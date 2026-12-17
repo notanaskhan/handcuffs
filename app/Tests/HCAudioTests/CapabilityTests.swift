@@ -12,12 +12,15 @@ extension HCAudioTests {
         dictation: Locale? = en, dictationAssets: AssetState = .installed
     ) -> SpeechProbe {
         SpeechProbe(
-            transcriberAvailable: available, transcriberLocale: transcriber, transcriberAssets: transcriberAssets,
+            transcriberAvailable: available, transcriberLocale: transcriber,
+            transcriberAssets: transcriberAssets,
             dictationLocale: dictation, dictationAssets: dictationAssets)
     }
 
     @Test func theTranscriberIsPreferred() {
-        #expect(SpeechCapability.choose(Self.probe()) == .success(SpeechEngine(kind: .transcriber, locale: Self.en)))
+        #expect(
+            SpeechCapability.choose(Self.probe())
+                == .success(SpeechEngine(kind: .transcriber, locale: Self.en)))
     }
 
     @Test func dictationIsTheOnDeviceFallback() {
@@ -40,7 +43,8 @@ extension HCAudioTests {
             SpeechCapability.choose(Self.probe(transcriberAssets: .supported, dictationAssets: .supported))
                 == .failure(.assetsNotInstalled))
         #expect(
-            SpeechCapability.choose(Self.probe(transcriber: nil, dictation: nil)) == .failure(.localeUnsupported))
+            SpeechCapability.choose(Self.probe(transcriber: nil, dictation: nil))
+                == .failure(.localeUnsupported))
         #expect(
             SpeechCapability.choose(
                 Self.probe(
@@ -53,7 +57,8 @@ extension HCAudioTests {
     @Test func helloReportsOnDeviceSttOnlyWhenAvailable() {
         #expect(SpeechCapability.helloCapabilities(SpeechCapability.choose(Self.probe())) == [.onDeviceStt])
         #expect(
-            SpeechCapability.helloCapabilities(SpeechCapability.choose(Self.probe(transcriber: nil, dictation: nil)))
+            SpeechCapability.helloCapabilities(
+                SpeechCapability.choose(Self.probe(transcriber: nil, dictation: nil)))
                 == [])
         #expect(MicPermission.granted.wire == .granted)
         #expect(MicPermission.denied.wire == .denied)

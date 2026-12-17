@@ -71,7 +71,7 @@ final class Rig: @unchecked Sendable {
         if let built { return built }
         let made = ListenController(
             audio: audio, speech: speech, clock: clock, config: config, privacy: privacy,
-            ids: UtteranceIDs(random: { 0xABCDEF012345 }),
+            ids: UtteranceIDs(random: { 0xABCD_EF01_2345 }),
             isStopped: { [latch] in latch.isSet }, uptimeNs: { [clock] in clock.nowNs },
             send: { [sent, weak self] message in
                 sent.add(message)

@@ -1,0 +1,245 @@
+import Foundation
+import HCProtocol
+
+/// One push-to-talk utterance at a time, from microphone to `transcript` messages (F093 contract + Rev 2).
+///
+/// States: idle → starting → listening → finishing → idle. `begin()` checks the stop latch, private mode,
+/// busy and the microphone permission before any await, then moves to `starting` so a second `begin` is
+/// busy. After each await (probe, session start) it re-checks the latch and any cancel/end/stopNow that ran
+/// meanwhile; if either is set the session is cancelled and the microphone never starts.
+///
+/// Stop (spec S-7): the latch is read on begin, on every chunk, on every result, right before every send,
+/// and on `tick()`. Once seen, the mic stops, the session is cancelled and nothing more is sent, not even
+/// an assembled final. Chunks are fed only while listening, for the current capture generation.
+///
+/// The controller never sleeps: deadlines (finalize timeout, the 32 s backstop) are checked by `tick()`,
+/// which the owner calls on a timer (`runTicker`) and tests call directly after moving the clock.
+public final class ListenController<C: Clock>: @unchecked Sendable where C.Duration == Duration {
+    enum Phase: Equatable {
+        case idle, starting, listening, finishing
+    }
+
+    enum Abort {
+        case cancelled, stopped
+    }
+
+    /// What to do after the lock is released (decided under it).
+    enum Step {
+        case none, stop, overflow, early
+        case maxDuration(any SpeechSession)
+        case partial(HCMessage)
+        case final(HCMessage)
+    }
+
+    enum Due {
+        case none
+        case stop(Int)
+        case timeout(Int)
+        case maxDuration(any SpeechSession, Int)
+    }
+
+    /// Mutable per-utterance state, only touched under `lock`.
+    final class Utterance {
+        let generation: Int
+        let began: C.Instant
+        var id = ""
+        var session: (any SpeechSession)?
+        var abort: Abort?
+        var audioStarted: C.Instant?
+        var ended: C.Instant?
+        var fedUs: Int64 = 0
+        var assembler = TranscriptAssembler()
+        var lastPartialText: String?
+        var lastPartialAt: C.Instant?
+        var startUs: Int64?
+        var firstPartialUs: Int64?
+        var partialsSent = 0
+        var partialsDropped = 0
+        var sendFailures = 0
+
+        init(generation: Int, began: C.Instant) {
+            self.generation = generation
+            self.began = began
+        }
+    }
+
+    let audio: any AudioBackend
+    let speech: any SpeechBackend
+    let clock: C
+    let config: ListenConfig
+    let privacy: ListenPrivacy
+    let ids: UtteranceIDs
+    let isStopped: @Sendable () -> Bool
+    let uptimeNs: @Sendable () -> Int64
+    let send: @Sendable (HCMessage) -> Bool
+    let onStatus: @Sendable (ListenStatus) -> Void
+    let onSpan: @Sendable (ListenSpan) -> Void
+
+    let lock = NSLock()
+    var phase = Phase.idle
+    var current: Utterance?
+    var generation = 0
+    var cachedProbe: SpeechProbe?
+    var handled = 0
+
+    public init(
+        audio: any AudioBackend, speech: any SpeechBackend, clock: C, config: ListenConfig = .standard,
+        privacy: ListenPrivacy = .off, ids: UtteranceIDs = UtteranceIDs(),
+        isStopped: @escaping @Sendable () -> Bool, uptimeNs: @escaping @Sendable () -> Int64,
+        send: @escaping @Sendable (HCMessage) -> Bool,
+        onStatus: @escaping @Sendable (ListenStatus) -> Void = { _ in },
+        onSpan: @escaping @Sendable (ListenSpan) -> Void = { _ in }
+    ) {
+        self.audio = audio
+        self.speech = speech
+        self.clock = clock
+        self.config = config
+        self.privacy = privacy
+        self.ids = ids
+        self.isStopped = isStopped
+        self.uptimeNs = uptimeNs
+        self.send = send
+        self.onStatus = onStatus
+        self.onSpan = onSpan
+    }
+
+    /// Results processed so far (all utterances): a diagnostic counter tests synchronise on.
+    public var resultsHandled: Int { lock.withLock { handled } }
+
+    /// Forget the cached probe, so the next `begin` asks the recognizer again.
+    public func refreshCapability() {
+        lock.withLock { cachedProbe = nil }
+    }
+
+    /// Push-to-talk down. Returns `.listening` or why not.
+    public func begin() async -> ListenStatus {
+        if isStopped() { return refuse(.stopped) }
+        if privacy == .invalid { return refuse(.privateModeInvalid) }
+        let utterance: Utterance? = lock.withLock {
+            guard phase == .idle else { return nil }
+            generation += 1
+            phase = .starting
+            current = Utterance(generation: generation, began: clock.now)
+            return current
+        }
+        guard let utterance else { return refuse(.busy) }
+        switch audio.microphonePermission() {
+        case .granted: break
+        case .denied: return abandon(utterance, .microphoneDenied)
+        case .notDetermined: return abandon(utterance, .microphoneNotDetermined)
+        }
+        lock.withLock { utterance.id = ids.next() }
+        let probe: SpeechProbe
+        if let cached = lock.withLock({ cachedProbe }) {
+            probe = cached
+        } else {
+            probe = await speech.probe(locale: config.locale)
+            lock.withLock { cachedProbe = probe }
+        }
+        if let aborted = await abortIfNeeded(utterance, session: nil) { return aborted }
+        let engine: SpeechEngine
+        switch SpeechCapability.choose(probe) {
+        case .success(let chosen): engine = chosen
+        case .failure(let reason): return abandon(utterance, .sttUnavailable(reason))
+        }
+        let session: any SpeechSession
+        do {
+            session = try await speech.startSession(engine: engine)
+        } catch {
+            return abandon(utterance, .speechFailed(code: error.code))
+        }
+        if let aborted = await abortIfNeeded(utterance, session: session) { return aborted }
+        lock.withLock { utterance.session = session }
+        let gen = utterance.generation
+        do {
+            try audio.start(
+                format: session.format, onChunk: { [weak self] in self?.chunk($0, gen) },
+                onInterrupt: { [weak self] in self?.interrupted($0, gen) })
+        } catch {
+            await session.cancel()
+            let refusal: ListenRefusal =
+                error == .permissionDenied ? .microphoneDenied : .audioFailed(code: error.code)
+            return abandon(utterance, refusal)
+        }
+        let running: Bool = lock.withLock {
+            guard utterance.abort == nil, !isStopped() else { return false }
+            phase = .listening
+            let now = clock.now
+            utterance.audioStarted = now
+            utterance.startUs = Self.micros(utterance.began.duration(to: now))
+            return true
+        }
+        guard running else {
+            audio.stop()
+            return await abortIfNeeded(utterance, session: session) ?? .cancelled
+        }
+        consume(session.results, gen)
+        onStatus(.listening)
+        return .listening
+    }
+
+    /// Push-to-talk up: stop the mic, then finalize; one final follows when the results end.
+    public func end() {
+        let action: (session: any SpeechSession, gen: Int)? = lock.withLock {
+            if phase == .starting {
+                current?.abort = current?.abort ?? .cancelled
+                return nil
+            }
+            return beginFinishingLocked()
+        }
+        if let action { finishStarted(action.session, action.gen, status: .finishing) }
+    }
+
+    /// Drop this utterance: nothing more is sent.
+    public func cancel() { terminate(.cancelled, gen: nil) }
+
+    /// The stop path (StopController's onStop calls this when wired): same as seeing the latch.
+    public func stopNow() { terminate(.stopped, gen: nil) }
+
+    /// Checks the latch and the deadlines against the clock.
+    public func tick() {
+        let due: Due = lock.withLock {
+            guard let utterance = current else { return .none }
+            let now = clock.now
+            switch phase {
+            case .idle: return .none
+            case .starting:
+                if isStopped() { utterance.abort = .stopped }
+                return .none
+            case .listening:
+                if isStopped() { return .stop(utterance.generation) }
+                if let started = utterance.audioStarted, started.duration(to: now) >= config.backstop,
+                    let action = beginFinishingLocked()
+                {
+                    return .maxDuration(action.session, action.gen)
+                }
+                return .none
+            case .finishing:
+                if isStopped() { return .stop(utterance.generation) }
+                if let ended = utterance.ended, ended.duration(to: now) >= config.finalizeTimeout {
+                    return .timeout(utterance.generation)
+                }
+                return .none
+            }
+        }
+        switch due {
+        case .none: break
+        case .stop(let gen): terminate(.stopped, gen: gen)
+        case .maxDuration(let session, let gen): finishStarted(session, gen, status: .maxDuration)
+        case .timeout(let gen): close(gen, status: .timedOut, outcome: .timedOut)
+        }
+    }
+
+    /// Calls `tick()` every `interval` until the task is cancelled (the real owner's timer).
+    public func runTicker(every interval: Duration) async {
+        while !Task.isCancelled {
+            try? await clock.sleep(for: interval)
+            tick()
+        }
+    }
+
+    static func micros(_ duration: Duration) -> Int64 {
+        let parts = duration.components
+        return parts.seconds * 1_000_000 + parts.attoseconds / 1_000_000_000_000
+    }
+}

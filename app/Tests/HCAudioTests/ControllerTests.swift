@@ -11,7 +11,9 @@ extension HCAudioTests {
         let rig = Rig()
         rig.speech.finishTakes = .milliseconds(120)
         rig.speech.finishResults = [
-            .fake(" to my shopping note", startMs: 900, endMs: 1830, finalizedThroughMs: 1830, confidences: [0.95])
+            .fake(
+                " to my shopping note", startMs: 900, endMs: 1830, finalizedThroughMs: 1830,
+                confidences: [0.95])
         ]
         await rig.listen()
         let session = try #require(rig.session)
@@ -86,7 +88,8 @@ extension HCAudioTests {
         #expect(rig.sent.all.isEmpty)
         #expect(
             ListenRefusal.microphoneDenied.message
-                == "Microphone access is off for handcuffs. Turn it on in System Settings › Privacy & Security › Microphone.")
+                == "Microphone access is off for handcuffs. Turn it on in System Settings › Privacy & Security › Microphone."
+        )
     }
 
     @Test func microphoneNotDeterminedIsAClearRefusal() async {
@@ -133,7 +136,9 @@ extension HCAudioTests {
     @Test func audioStartFailureCancelsTheSession() async {
         let rig = Rig()
         rig.audio.startError = .noInputDevice
-        #expect(await rig.controller.begin() == .refused(.audioFailed(code: AudioBackendError.noInputDevice.code)))
+        #expect(
+            await rig.controller.begin() == .refused(.audioFailed(code: AudioBackendError.noInputDevice.code))
+        )
         #expect(rig.log.calls.suffix(2) == ["start", "cancel"])
     }
 
@@ -156,6 +161,7 @@ extension HCAudioTests {
         let rig = Rig()
         rig.speech.format = AudioFormatSpec(sampleRate: 16_000, channels: 1, sample: .float32)
         await rig.listen()
-        #expect(rig.audio.startedFormats == [AudioFormatSpec(sampleRate: 16_000, channels: 1, sample: .float32)])
+        #expect(
+            rig.audio.startedFormats == [AudioFormatSpec(sampleRate: 16_000, channels: 1, sample: .float32)])
     }
 }

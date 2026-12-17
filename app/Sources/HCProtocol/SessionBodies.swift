@@ -120,4 +120,12 @@ public struct TranscriptBody: Codable, Sendable, Equatable {
     public var text: String
     @Nullable public var confidencePct: Int?
     public var audioEndUs: Int64
+
+    public init(utteranceId: String, isFinal: Bool, text: String, confidencePct: Int?, audioEndUs: Int64) {
+        self.utteranceId = utteranceId
+        self.isFinal = isFinal
+        self.text = text
+        self.confidencePct = confidencePct
+        self.audioEndUs = audioEndUs
+    }
 }

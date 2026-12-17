@@ -29,6 +29,6 @@ extension HCAudioTests {
         #expect(SttCheckArgs.fastAllowed(fast: true, engine: .transcriber))
         #expect(!SttCheckArgs.fastAllowed(fast: true, engine: .dictation))
         #expect(SttCheckArgs.fastAllowed(fast: false, engine: .dictation))
-        #expect(SttCheckArgs.fastUsage == "--fast needs SpeechTranscriber")
+        #expect(SttCheckArgs.fastUsage == "--fast needs the transcriber engine")
     }
 }

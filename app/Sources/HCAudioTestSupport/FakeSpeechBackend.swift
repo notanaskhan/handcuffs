@@ -10,7 +10,8 @@ public final class FakeSpeechBackend: SpeechBackend, @unchecked Sendable {
     private var made: [FakeSpeechSession] = []
 
     public var probeResult = SpeechProbe(
-        transcriberAvailable: true, transcriberLocale: Locale(identifier: "en_US"), transcriberAssets: .installed,
+        transcriberAvailable: true, transcriberLocale: Locale(identifier: "en_US"),
+        transcriberAssets: .installed,
         dictationLocale: Locale(identifier: "en_US"), dictationAssets: .installed)
     public var probeTakes: Duration = .zero
     public var startTakes: Duration = .zero

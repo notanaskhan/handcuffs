@@ -13,7 +13,8 @@ extension HCAudioTests {
         let message = HCMessage.transcript(
             id: "msg_0009transcriptpartial", tsNs: 402_077_651_757_509,
             body: TranscriptBody(
-                utteranceId: "utt_1", isFinal: false, text: "add milk", confidencePct: nil, audioEndUs: 900_000))
+                utteranceId: "utt_1", isFinal: false, text: "add milk", confidencePct: nil,
+                audioEndUs: 900_000))
         #expect(try message.encodeCanonical() == (try Self.fixture("transcript--partial")))
         #expect(message.agent == "agt_session")
     }
@@ -21,7 +22,8 @@ extension HCAudioTests {
     @Test func anEmptyFinalMatchesItsGoldenFixture() throws {
         let message = HCMessage.transcript(
             id: "msg_0009transcriptempty", tsNs: 402_077_651_757_509,
-            body: TranscriptBody(utteranceId: "utt_2", isFinal: true, text: "", confidencePct: nil, audioEndUs: 0))
+            body: TranscriptBody(
+                utteranceId: "utt_2", isFinal: true, text: "", confidencePct: nil, audioEndUs: 0))
         #expect(try message.encodeCanonical() == (try Self.fixture("transcript--empty-final")))
     }
 
@@ -43,14 +45,17 @@ extension HCAudioTests {
         #expect(ids.next() == "utt_ffffffffffff_2")
         let message = HCMessage.transcript(
             tsNs: 1,
-            body: TranscriptBody(utteranceId: first, isFinal: true, text: "x", confidencePct: 0, audioEndUs: 1))
+            body: TranscriptBody(
+                utteranceId: first, isFinal: true, text: "x", confidencePct: 0, audioEndUs: 1))
         _ = try message.encodeCanonical()
     }
 
     @Test func aCappedTextIsStillValidOnTheWire() throws {
         let text = TranscriptText.cap(String(repeating: "ab👨‍👩‍👧‍👦", count: 1000))
         let message = HCMessage.transcript(
-            tsNs: 1, body: TranscriptBody(utteranceId: "utt_1", isFinal: true, text: text, confidencePct: nil, audioEndUs: 1))
+            tsNs: 1,
+            body: TranscriptBody(
+                utteranceId: "utt_1", isFinal: true, text: text, confidencePct: nil, audioEndUs: 1))
         _ = try message.encodeCanonical()
     }
 }

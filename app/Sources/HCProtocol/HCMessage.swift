@@ -72,4 +72,9 @@ extension HCMessage {
     public static func stop(id: String = makeID(), tsNs: Int64, source: StopSource) -> HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .stop(StopBody(source: source)))
     }
+
+    /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
+    public static func transcript(id: String = makeID(), tsNs: Int64, body: TranscriptBody) -> HCMessage {
+        HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .transcript(body))
+    }
 }
