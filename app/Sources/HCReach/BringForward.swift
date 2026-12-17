@@ -169,7 +169,7 @@ public final class BringForward<
     ) -> BringForwardOutcome {
         let wait = min(.milliseconds(max(request.waitMs, 1)), limits.maxWait)
         while t0.duration(to: clock.now) < wait {
-            pause(limits.pollInterval)
+            pause(min(limits.pollInterval, wait - t0.duration(to: clock.now)))
             if isStopped() || lock.withLock({ flight?.aborted ?? false }) { return .refused(.stopped) }
             switch kind(pair) {
             case .other(let pid):
@@ -178,9 +178,12 @@ public final class BringForward<
             case .target where span.targetFrontUs == nil: span.targetFrontUs = micros(t0)
             default: break
             }
-            let remaining = wait - t0.duration(to: clock.now)
-            guard remaining >= .zero else { break }
-            let timeout = min(limits.pollAXTimeout, max(Self.seconds(remaining), 0.005))
+            let remainingUs = micros(t0, until: wait)
+            guard remainingUs >= 0 else { break }
+            // A poll costs at most about 3 × timeout (the AX count, then the frame read's budget plus one call
+            // when Stage Manager is on or unknown), so it stays inside the wait. Whole microseconds, at least
+            // 1 µs: a zero timeout would mean "the global default" to AX.
+            let timeout = min(limits.pollAXTimeout, Double(max(remainingUs / 3, 1)) / 1_000_000)
             switch Reach.reachableNow(
                 pid: pair.target.pid, bundleID: request.bundleID, launchDate: pair.target.launchDate,
                 workspace: workspace, ax: ax, axTimeout: timeout)
@@ -312,8 +315,10 @@ public final class BringForward<
         return elapsed.components.seconds * 1_000_000 + elapsed.components.attoseconds / 1_000_000_000_000
     }
 
-    private static func seconds(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    /// Microseconds left from `since` until `limit` has passed (negative once past it).
+    private func micros(_ since: C.Instant, until limit: Duration) -> Int64 {
+        let left = limit - since.duration(to: clock.now)
+        return left.components.seconds * 1_000_000 + left.components.attoseconds / 1_000_000_000_000
     }
 }
 

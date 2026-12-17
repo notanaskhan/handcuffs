@@ -107,14 +107,20 @@ extension HCReachTests {
             workspace: slow, ax: counter, activator: s.activator, clock: s.clock,
             pause: { [timeline = s.timeline] in timeline.pause($0) }, isStopped: { false },
             isOwn: { _, _ in false })
-        slow.armed = true
-        counter.armed = true
+        // Slow only after the activate call: the wait is what's measured.
+        s.activator.onActivate = { pid in
+            if pid == Scenario.target {
+                slow.armed = true
+                counter.armed = true
+            }
+        }
         let report = engine.run(
             BringForwardRequest(
                 agent: "agt_main", actionID: "a", bundleID: notesID, pid: notesPID, waitMs: 300))
         #expect(report.outcome == .timedOut)
         let wait = report.span.totalUs - (report.span.returnUs ?? 0)
-        #expect(wait >= 295_000 && wait <= 300_000)
+        // The last poll, exactly at the deadline, gets the 1 µs minimum timeout (3 µs in the worst case).
+        #expect(wait >= 295_000 && wait <= 300_003)
         #expect(!slow.reads.isEmpty)
         #expect(slow.reads.allSatisfy { $0.timeout <= 0.050 && $0.budget <= $0.timeout })
     }

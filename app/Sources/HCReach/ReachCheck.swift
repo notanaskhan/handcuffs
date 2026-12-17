@@ -102,30 +102,32 @@ extension Reach {
         return .offSpace
     }
 
-    /// The CG-only `ok` test F052's poll used before fix-off-stage (replayed as is by the rebase; the next
-    /// commit adds the Stage Manager check).
-    private static func isOK(pid: Int32, axCount: Int, windows: [WindowFacts]) -> Bool {
-        axCount >= 1
-            && windows.contains {
-                $0.ownerPID == pid && $0.layer == 0 && $0.onScreen && $0.bounds.w > 1 && $0.bounds.h > 1
-            }
-    }
-
-    /// F052's poll while bringing an app forward: the identity (a live `pid` with exactly `bundleID` and the
-    /// same launch date) and the `ok` test only. It never reads per-window AX state (too slow for a poll), and
-    /// any failure to read is `notYet`.
+    /// F052's poll while bringing an app forward (contract Rev 6): the identity (a live `pid` with exactly
+    /// `bundleID` and the same launch date) and the `ok` test, nothing else. Any failure to read is `notYet`,
+    /// never `reachable`. With Stage Manager on or unknown, `ok` also needs `onStage` (a strip thumbnail is
+    /// on screen too), so the app's AX window frames are read once per poll, time-boxed: the count uses
+    /// `axTimeout`, the frame read `axTimeout` per element within `axTimeout` overall, so one poll costs at
+    /// most about 3 × `axTimeout`. A partial frame read (fewer frames than AX windows, or a frame left
+    /// unknown) is `notYet`.
     public static func reachableNow(
         pid: Int32, bundleID: String, launchDate: Date?, workspace: some WorkspaceBackend,
-        ax: some AXWindowCounter,
-        axTimeout: Double
+        ax: some AXWindowCounter, axTimeout: Double
     ) -> ReachNow {
         guard let app = workspace.runningApp(pid: pid), app.pid == pid, app.bundleID == bundleID,
             app.launchDate == launchDate
         else { return .gone }
-        guard let count = try? ax.axWindowCount(pid: pid, timeout: axTimeout),
+        guard let count = try? ax.axWindowCount(pid: pid, timeout: axTimeout), count >= 1,
             let all = workspace.windows(pid: pid)
         else { return .notYet }
-        return isOK(pid: pid, axCount: count, windows: all) ? .reachable : .notYet
+        let visible = all.filter {
+            $0.ownerPID == pid && $0.layer == 0 && $0.onScreen && $0.bounds.w > 1 && $0.bounds.h > 1
+        }.map(\.bounds)
+        guard !visible.isEmpty else { return .notYet }
+        if workspace.stageManagerActive() == false { return .reachable }
+        let states = workspace.windowStates(pid: pid, timeout: axTimeout, budget: axTimeout)
+        let frames = states.compactMap(\.bounds)
+        guard states.count >= count, frames.count == states.count else { return .notYet }
+        return onStage(visible: visible, axFrames: frames) ? .reachable : .notYet
     }
 }
 

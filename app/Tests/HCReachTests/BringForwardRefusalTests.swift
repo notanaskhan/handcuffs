@@ -174,6 +174,9 @@ extension HCReachTests {
 
     @Test func reachableNowChecksIdentityAndTheOKTestOnly() {
         let s = Scenario()
+        // Stage Manager off: the CG-only test, no frame read (Rev 6; the on/unknown case is in
+        // BringForwardStageTests).
+        s.workspace.stageManager = false
         func now(launch: Date? = notesLaunch, bundle: String = notesID) -> ReachNow {
             Reach.reachableNow(
                 pid: notesPID, bundleID: bundle, launchDate: launch, workspace: s.workspace, ax: s.ax,

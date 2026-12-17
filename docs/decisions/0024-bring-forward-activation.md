@@ -43,8 +43,12 @@ other application should call `yieldActivation(to:)` … prior". The client (`hc
    The read runs on its own queue and is abandoned after 50 ms; while one read is outstanding, new reads
    return unknown at once. Unknown never counts as home or as the user's choice. Batch A's probe compares it
    with `NSWorkspace.frontmostApplication` and the owner of the frontmost layer-0 CGWindow (see Evidence).
-   The engine and the service read **only** the AX source (`ActivationBackend.frontmost()`); the other two
-   are read only by `report()`, which only the probe calls (static pin).
+   The engine and the service read **only** the AX source: `ActivationBackend.frontmost()`, which
+   `RealActivator.frontmost()` forwards to the AX reader (`reader.ax()`). The other two sources are read only
+   inside `RealFrontmost.report()`: `frontmostApplication` may appear nowhere else in app/Sources, and
+   `.report()` is called only by the probe (`ActivationProbe.swift`) and by `RealActivator`'s forwarding
+   `report()`. Static pins: `BringForwardScan` and `BringForwardGuardrailTests`
+   (`theActivatorForwardsTheAXReaderAndOnlyReportReadsNSWorkspace`).
 3. **Scope.** Only reach code `off_stage` is brought forward. `off_space`, `fullscreen`, `minimized`,
    `not_running`, hidden apps and apps that aren't `.regular` activation policy are refused as
    `unreachable` with no activation: ADR 0001 point 5 says tell the user. `ok` is a no-op.
