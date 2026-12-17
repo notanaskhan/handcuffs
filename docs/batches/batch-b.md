@@ -443,6 +443,8 @@ Never run `ps eww` on the tree and never `security … -w` into the terminal for
   a plain Allow / Always Allow naming the app, or one asking for the **login keychain password** (expected for an
   item `security` made: its partition list names Apple tools only; ADR 0042). Choose **Always Allow** (or enter the
   password). Then MC2 should end `Planned 1 step. Nothing was sent (Rehearsal).`, counter unchanged.
+- If you click **Deny** or **Cancel** on any keychain prompt (including the password or partition dialog), the app
+  won't ask again until you **quit and relaunch** it. Stop doesn't reset this. Record it, relaunch, and continue.
 - **K2** `make app-dev` again (a rebuild) and relaunch: record whether the prompt returns (expected yes with
   ad-hoc signing, no after F106). Also record: after a plain **Allow** (not Always), does every Stop → respawn
   prompt again (expected yes)?

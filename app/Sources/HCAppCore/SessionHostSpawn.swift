@@ -7,8 +7,9 @@ import Foundation
 /// `start()` locates the brain first (no brain → no keychain prompt), then publishes `.starting` and asks the key
 /// source for this spawn's keys. The completion is used only on the host's queue, only for the current
 /// generation, and only if the host isn't quitting or failed and has no tree; anything else is dropped. While
-/// a load is pending there is no tree: Stop is the no-tree no-op, Quit replies at once, `start()`/`retry()`
-/// start no second load, and nothing times out (the ready timeout is armed only after the spawn).
+/// a load is pending there is no tree: Quit replies at once, `start()`/`retry()` start no second load, and
+/// nothing times out (the ready timeout is armed only after the spawn). A Stop then (security review L4) marks
+/// the load: its keys are dropped unspawned and, as after any Stop, a fresh load starts the next tree.
 /// After the spawn the host keeps the spec without its keys (K4: no reference to a key).
 extension SessionHost {
     /// Spawns a tree if there is none, none is pending and the host isn't quitting or failed.
@@ -26,6 +27,7 @@ extension SessionHost {
         generation += 1
         let current = generation
         loadPending = true
+        stopDuringLoad = false
         publish(phase: .starting)
         switch keys.delivery {
         case .inline:
@@ -47,6 +49,10 @@ extension SessionHost {
         loadPending = false
         if case .failed = snapshot.phase { return }
         guard !quitting, tree == nil else { return }
+        if stopDuringLoad {  // L4: Stop came first; like any Stop, the next tree gets a fresh load
+            stopDuringLoad = false
+            return start()
+        }
         spawn(SessionSpec(brain: brain, env: BrainEnvironment(from: appEnvironment, keys: loaded)))
     }
 

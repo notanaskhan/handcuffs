@@ -125,6 +125,8 @@ public final class SessionHost: @unchecked Sendable {
     /// F107 (R5): one key load per generation; a completion from an older one is ignored.
     var generation = 0
     var loadPending = false
+    /// F107 L4: Stop was clicked while this generation's load was pending; its keys are never spawned with.
+    var stopDuringLoad = false
 
     public init(
         queue: DispatchQueue, launcher: ProcessLauncher, group: GroupControl,
@@ -163,7 +165,10 @@ public final class SessionHost: @unchecked Sendable {
 
     /// The menu's Stop. Layer 1 (the stop byte) first and synchronously; with no tree it does nothing.
     public func stop() {
-        guard let tree, !tree.gone else { return }
+        guard let tree, !tree.gone else {
+            if loadPending { stopDuringLoad = true }  // F107 L4: no tree yet; drop the pending load's keys
+            return
+        }
         tree.stop.writeStop()
         // Security review MEDIUM: only an armed watchdog makes a repeat Stop a byte-only no-op; never the phase
         // or other pending timers (a ready timeout during "Stopping…" must still escalate).

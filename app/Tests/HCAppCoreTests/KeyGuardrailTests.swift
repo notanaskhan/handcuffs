@@ -95,22 +95,34 @@ import Testing
     static func gk5(tests: [File], sources: [File]) -> [String] {
         var out: [String] = []
         for file in tests {
-            for symbol in keychainSymbols + [realBackend] where file.code.contains(symbol) {
+            for symbol in keychainSymbols where file.code.contains(symbol) {
                 out.append(
                     "\(file.path): \(symbol). Fix: tests use FakeKeychain; only AppDelegate builds \(realName) (F107 R1)"
                 )
             }
+            // L1: any spelling (`Name(`, `.init()`, a type annotation, a factory).
+            if mentions(file.code) > 0 {
+                out.append(
+                    "\(file.path): names \(realName). Fix: tests use FakeKeychain; only AppDelegate builds it (F107 R1)"
+                )
+            }
         }
-        for file in sources
-        where file.code.contains(realBackend) && file.path != "HCMenuBar/AppDelegate.swift" {
-            out.append(
-                "\(file.path): builds \(realName). Fix: only AppDelegate builds \(realName) (F107 R1)")
-        }
-        let builds = sources.map { $0.code.components(separatedBy: realBackend).count - 1 }.reduce(0, +)
-        if builds > 1 {
-            out.append("\(realName) built \(builds) times. Fix: once, in AppDelegate (F107 R1)")
+        for file in sources where file.path != realFile && mentions(file.code) > 0 {
+            let allowed = file.path == "HCMenuBar/AppDelegate.swift" && mentions(file.code) == 1
+            if !allowed {
+                out.append(
+                    "\(file.path): names \(realName). Fix: only AppDelegate builds \(realName), once (F107 R1)"
+                )
+            }
         }
         return out
+    }
+
+    /// Whole-identifier uses of the real backend's name (so `…Like` or `Fake…` names don't count).
+    static func mentions(_ code: String) -> Int {
+        let pattern = "(?<![A-Za-z0-9_])" + realName + "(?![A-Za-z0-9_])"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return Int.max }
+        return regex.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
     }
 
     // --- G-K6: production wiring (R2) -----------------------------------------------------------------------
@@ -237,7 +249,9 @@ import Testing
             let other = File(path: "HCAppCore/Other.swift", code: code)
             #expect(!Self.gk5(tests: [], sources: [other]).isEmpty, "\(code)")
         }
-        #expect(Self.gk5(tests: [File(path: "X/T.swift", code: "let k = " + name + "Like()")], sources: []).isEmpty)
+        #expect(
+            Self.gk5(tests: [File(path: "X/T.swift", code: "let k = " + name + "Like()")], sources: [])
+                .isEmpty)
     }
 
     @Test func anAppWithoutTheKeychainSourceIsCaught() {  // mutant 19

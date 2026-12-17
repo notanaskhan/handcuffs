@@ -68,6 +68,10 @@ always masks the value. Anything else is skipped as `invalid`.
 - Only `errSecAuthFailed` and `errSecUserCanceled` are remembered, in memory, until relaunch or `resetDenials()`.
   So a respawn loop can't re-prompt.
 - `errSecInteractionNotAllowed` (a locked keychain) is never remembered, and is tried again at the next spawn.
+- **Recovering from a denial (security review L2).** After a denied or cancelled keychain prompt, relaunch the app.
+  This includes `errSecUserCanceled` (-128) from an unlock or partition-list (keychain password) dialog, and
+  `errSecAuthFailed` (-25293). Stop does **not** clear the memo; until F154 wires `resetDenials()` to a "try
+  again" control, relaunching is the only way.
 
 **What reaches the brain.** The key of each known provider that has exactly one valid item. Each goes under its
 fixed `HC_<PROVIDER>_KEY` name, which is the routing default the brain reads and a name its redactor masks.
@@ -90,6 +94,9 @@ The host keeps `spec.withoutKeys()`. Key types render as `<redacted>` and have e
 - G-K3: no logging, file, UserDefaults or `AppText` call in the key files.
 - G-K5: tests never build `RealKeychain` or name SecItem.
 - G-K6: AppDelegate wires `KeychainKeySource(store: KeyStore(backend: RealKeychain()))`.
+
+**Stop while a load is pending (security review L4).** The load's keys are dropped unspawned. As after any Stop,
+the next tree gets a fresh load.
 
 **Setting a key until F154.** F107 has no UI and no app argv. F154 gets `KeyStore.set`, `delete`, `status` and
 `resetDenials`. Until then:

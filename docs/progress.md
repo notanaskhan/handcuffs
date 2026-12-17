@@ -842,3 +842,12 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
   - add UI calling `KeyStore.set/delete/status/resetDenials` off-main;
   - keep the entered value in the field if delete-then-add fails;
   - custom `key_env` names get nothing from the app.
+- **2026-12-18, F107 security review CLEAR; three LOWs fixed (red c56c010, then green):**
+  - **L1:** G-K5 now bans the bare real-backend identifier in every test file, and in every source except its
+    own file and a single mention in AppDelegate. Planted cases cover `.init()`, a type annotation and a factory.
+  - **L2:** ADR 0042 and batch B 4.8 now say to relaunch the app after a denied or cancelled prompt (-128 or
+    -25293); Stop doesn't clear the denial memo until F154 wires `resetDenials`.
+  - **L4:** a Stop while a key load is pending drops that load's keys unspawned, and the next tree gets a fresh
+    load.
+  - L3 (inject keys only for routed providers) is now an F154 acceptance item; L5 goes to the backlog
+    (coordinator files both).
