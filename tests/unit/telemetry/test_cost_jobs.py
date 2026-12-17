@@ -1,4 +1,4 @@
-"""F151: the cost meter per job (planner, decisions): breakdown, exact unknown strings (contract rev 2 item 1)."""
+"""F151: the cost meter per job (planner, decisions): breakdown and exact unknown strings (rev 2 item 1)."""
 
 from decimal import Decimal
 
@@ -38,8 +38,10 @@ def test_planner_only_line_is_the_f116_line() -> None:
     m, plain = meter(), meter()
     m.add(A, est(PLANNER), job="planner")
     plain.add(A, est(PLANNER))
-    assert line(m) == line(plain) == (
-        "cost estimate (session): ~$0.008 · prices as of 2026-12-17 · tokens provider-reported"
+    assert (
+        line(m)
+        == line(plain)
+        == ("cost estimate (session): ~$0.008 · prices as of 2026-12-17 · tokens provider-reported")
     )
 
 
@@ -86,9 +88,8 @@ def test_b_planner_unknown_decisions_priced() -> None:
     m = meter()
     m.add(A, est(PLANNER, model="claude-x"))
     m.add(A, est(DECIDE), job="decisions")
-    assert line(m) == (
-        f"cost estimate (session): unknown (priced part < $0.001) — no price for anthropic/claude-x in {TABLE}"
-    )
+    assert line(m) == ("cost estimate (session): unknown (priced part < $0.001) — no price for "
+                       f"anthropic/claude-x in {TABLE}")  # fmt: skip
 
 
 def test_c_both_unknown_planner_reason_first_even_when_later() -> None:

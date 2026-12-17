@@ -120,7 +120,7 @@ def test_cost_counts_validate(kw: dict[str, Any]) -> None:
 
 
 def test_decision_cost_span_records_typed_fields(tmp_path: Path) -> None:
-    assert "decision_cost" in SPANS and timing.COST_SPANS == frozenset({"cost", "decision_cost"})
+    assert "decision_cost" in SPANS and frozenset({"cost", "decision_cost"}) == timing.COST_SPANS
     log, path = make(tmp_path)
     log.span(agent=AGENT, turn=TurnId("trn_1"), span="decision_cost", ms=0, model="claude-sonnet-5-5",
              provider="anthropic", app="com.apple.Notes", cost=GOOD)  # fmt: skip

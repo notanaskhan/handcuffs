@@ -21,12 +21,12 @@ from hc.decide.model import ModelDecider
 from hc.providers.fake import Report, Stall, Text
 from hc.session import decision_cost
 from hc.session.decision_cost import MAX_PENDING, DecisionCalls, flush
-from hc.telemetry import cost
+from hc.session.decisions_wiring import request_factory
 from hc.telemetry.cost import CostMeter
 from hc.telemetry.prices import load_prices
 from hc.telemetry.usage import Usage
 from unit.decide.check_support import CountingProvider, FakeTimer, settle
-from unit.decide.support import factory, question
+from unit.decide.support import question
 from unit.session.run_support import Spans
 
 MODEL = "claude-sonnet-5-5"
@@ -80,7 +80,8 @@ def test_a_priced_call_with_usage_is_booked_for_its_agent_as_decisions() -> None
     (span,) = b.costs()
     counts = span["cost"]
     assert (counts.in_tokens, counts.out_tokens, counts.approx, counts.cost_musd) == (100, 2, False, 220)
-    assert (span["agent"], span["turn"], span["action"], span["ms"]) == (A, TurnId("trn_x"), ActionId("act_x"), 0)
+    ids = (span["agent"], span["turn"], span["action"], span["ms"])
+    assert ids == (A, TurnId("trn_x"), ActionId("act_x"), 0)
     assert (span["model"], span["provider"], span["app"]) == (MODEL, "anthropic", "com.apple.Notes")
     assert b.calls.pending == []
 
@@ -171,7 +172,13 @@ def test_open_takes_only_a_decision_call() -> None:
 def timed(*steps: Any) -> tuple[Book, list[Any]]:
     b, timer, seen = Book(), FakeTimer(), []  # type: ignore[var-annotated]
     provider = CountingProvider(list(steps), name="anthropic")
-    d = ModelDecider(provider, factory(seen=seen), clock=timer.clock, timing=Spans(), on_call=b.calls.open)
+    make = request_factory("0123456789ab", MODEL)
+
+    def recorded(q: Any) -> Any:
+        seen.append(make(q))
+        return seen[-1]
+
+    d = ModelDecider(provider, recorded, clock=timer.clock, timing=Spans(), on_call=b.calls.open)
 
     async def go() -> None:
         task = asyncio.ensure_future(ask_bounded(d, question(), timeout_s=0.4, sleep=timer.sleep))
@@ -198,7 +205,8 @@ def test_a_timeout_after_some_chunks_counts_their_text() -> None:
 
 def test_a_stop_mid_check_is_booked_exactly_once() -> None:
     b, timer = Book(), FakeTimer()
-    d = ModelDecider(CountingProvider([Stall()], name="anthropic"), factory(), clock=timer.clock,
+    d = ModelDecider(CountingProvider([Stall()], name="anthropic"), request_factory("0123456789ab", MODEL),
+                     clock=timer.clock,
                      timing=Spans(), on_call=b.calls.open)  # fmt: skip
 
     async def go() -> None:

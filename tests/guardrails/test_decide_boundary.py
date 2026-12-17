@@ -119,7 +119,9 @@ def test_the_gate_checks_are_set_only_in_session_init() -> None:
 
 
 COST_NAMES = ("flush_costs", "decision_cost", "hc.telemetry", "CostMeter")
-COST_FIX = "Fix: decide and safety only record a DecisionCall; pricing and spans run in the session's flush (F151)"
+COST_FIX = (
+    "Fix: decide and safety only record a DecisionCall; pricing and spans run in the session's flush (F151)"
+)
 
 
 @pytest.mark.parametrize("sub", ["decide", "safety"])

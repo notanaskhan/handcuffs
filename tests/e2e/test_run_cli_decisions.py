@@ -69,7 +69,12 @@ async def test_the_cli_books_one_decision_cost_span_per_decisions_request(
     assert [s["action"] for s in booked] == [s["action"] for s in risk]
     for s in booked:
         assert (s["agent"], s["app"], s["ms"], s["in_tokens"], s["out_tokens"]) == (
-            "agt_cli", "com.apple.Notes", 0, 100, 2)
+            "agt_cli",
+            "com.apple.Notes",
+            0,
+            100,
+            2,
+        )
         assert s["turn"] and s["approx"] is False and "cost_musd" not in s
     (line,) = [x for x in out.splitlines() if "cost estimate" in x]
     assert "unknown" in line and "$0" not in line

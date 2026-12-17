@@ -120,7 +120,8 @@ async def test_nothing_is_booked_on_the_gate_path(monkeypatch: pytest.MonkeyPatc
 
     async def submit(self: Session, action: Any) -> Any:
         got = await real(self, action)
-        after_submit.append((dict(self.cost.per_job()), sum(1 for r in spans.rows if r["span"] == "decision_cost")))
+        booked = sum(1 for r in spans.rows if r["span"] == "decision_cost")
+        after_submit.append((dict(self.cost.per_job()), booked))
         return got
 
     monkeypatch.setattr(Session, "submit", submit)
