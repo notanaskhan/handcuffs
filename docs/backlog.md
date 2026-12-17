@@ -119,3 +119,8 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · F050-SEC · StepRecords/verified are keyed per pid, not per agent (ActWorld.swift, ObserveService) · Key them by (agent, pid) when multi-agent lands.
 - 2026-12-18 · F050-SEC · GenFloor is per TurnIO, but the inbox is shared across hc session/app tasks (task_body.py) · One floor per client connection before those paths can go Live.
 - 2026-12-18 · F050-SEC · A hostile app can force ≤2 extra provider calls per run by toggling a twin (bounded, ADR 0038) · F067 retry policy keeps the cap.
+- 2026-12-18 · F050 · M20 survives: dropping session.end_turn() at the re-plan boundary goes unnoticed (B17 checks run after the run's finally) · Assert empty outbox, empty _held and a cleared resolver inside the second planner request (fake provider callback).
+- 2026-12-18 · F050 · When the re-plan cap is hit, the run exits 11 after up to 3 priced calls with no cost line · Decide whether the cap path prints the cost line; pin it in B15.
+- 2026-12-18 · F050 · The cache allow-list in test_step_reach_static is a count per file; _columns keeps up to 4096 entries · Allow-list by function name.
+- 2026-12-18 · F050 · session.py is at exactly 400 lines · The next feature touching Session splits it first (_before_step/_refuse* to a helper).
+- 2026-12-18 · F050 · No measured per-step observe latency yet (budget p50 ≤150 ms / p95 ≤300 ms) · Batch B: 50 step observes on FixtureApp in Live; record in ADR 0038 and benchmarks.md.
