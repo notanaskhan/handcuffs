@@ -578,3 +578,23 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   → stopped + `disarm{stop}`; Secure Keyboard Entry → refusal text; `echo "go live" | hc run … --live` → needs a
   terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
   next start replays held input.
+
+## 2026-12-17: F049 Slice 1 built (branch f049, on f179 ebb8332 + f036 fe975de; pending evaluator + security review)
+- **Contract:** docs/sprints/F049.md, Rev 3 approved. ADR 0033. Protocol v1.3 (lockstep minor 3): `act.arm_id`, `expires_ns` and `focus_fp`; `bring_forward.arm_id` and `expires_ns`; refusal reasons `expired`, `replayed`, `busy` and `private_mode`; `test_harness` capability; `hello_err test_client`.
+- **Brain:**
+  - Tickets bind the accepted arm id and a 2 s expiry. A bad binding never burns a decision.
+  - The server writes only an outbox act, once.
+  - `ActSender` checks stop and expiry synchronously before the write, prints `acting:` only after it, waits 4.5 s for `act_result` and prints one fixed result line. `ready:` is gone.
+  - Anything but `verified` ends the turn (exit 11).
+- **Client:**
+  - `ActChecks` is the ordered ladder. Stopped comes first, and the latch and Live state are re-read after every OS read.
+  - `ActExecutor` does keys through the ledger (layout-aware; system combos refused; focus re-checked before every down), insert at the selection (a single `kAXSelectedText` write plus read-back), and launch (trusted location plus basic signature check, background open, running state read from the kernel).
+  - Sleep ends Live.
+- **Not in this slice:**
+  - press, range insert, replace, web fields, scroll and pick answer `failed/unsupported`. Owners: F057–F060 and proposal P1.
+  - Bring-forward stays fail closed. Its replay and liveness checks move to F053.
+  - `tools/live_harness` and `hc-reach-check launch-trust` are for batch B, not built yet. Their guard rules are in place.
+  - F179's `PreActReach`/`lastVerified` aren't on this base. Slice 1 uses its own `StepRecords` plus a fresh `Reach.check`; when F179 lands, rebase onto `PreActReach` (no second copy of the stage rule).
+- **Proposals for the planner:** P1 scroll/pick executors; P2 a Live confirm card in `hc run` (the demo's "quit Chrome"); P3 keystroke typing for fields AX can't set (Chrome web inputs, Electron), with its own security review.
+- **Carried notes:** F032's mouse-in-Live check stays open: no button posting in v1. F064 keeps "record start time per ledger entry".
+- **Batch B:** see contract § 10 and Rev 3 item 10. FixtureApp only; Chrome and Music only for the read-only signature timing.
