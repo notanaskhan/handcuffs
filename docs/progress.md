@@ -378,3 +378,16 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - schema copies, models, fixtures and the CHANGELOG kept in sync.
   
   The "never capture these apps" list beyond the single Private-mode app needs its own feature if wanted. F077 maps PrivateLatch to HCCapture's CapturePrivacy and adds the overlay pid.
+
+## 2026-12-17 — F048 closed
+- **F048 action-path guardrail.** Test-only; 147 tests, about 5 s. Every act path is registered: planner, confirm_yes and confirm_now are live, and future paths have reserved placeholders.
+- **Static scans** pin the full chain from gate decision to ticket to Act. They also cover:
+  - private attributes;
+  - reflection;
+  - wire writes and socket sends;
+  - codec internals;
+  - what the gate is fed;
+  - agent ids.
+- **A runtime checker** proves every act has its own recorded gate decision and an HMAC-verified, one-shot ticket.
+- **Documented limits:** it is a tripwire, not a sandbox. Computed names and edits inside gate.py are for review. The real defence is the ticket chain plus F049's client verification.
+- **For F049:** `BrainServer.send` must accept an Act only if it is identical to a `Dispatched.act` from this session, and only once.
