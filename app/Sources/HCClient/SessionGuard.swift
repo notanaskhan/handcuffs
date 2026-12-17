@@ -222,6 +222,7 @@ public final class SessionGuard: @unchecked Sendable {
         case .brainStopped: "hc-client: stopped by the brain"
         case .exit: "hc-client: stopped: exiting"
         case .tapLost: "hc-client: stopped: the stop gesture stopped working"
+        case .sleep: "hc-client: stopped: the Mac slept"
         }
     }
 }

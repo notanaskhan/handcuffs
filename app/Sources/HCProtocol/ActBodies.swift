@@ -3,6 +3,11 @@
 public struct ActTarget: Codable, Sendable, Equatable {
     public var ref: String
     public var fingerprint: String
+
+    public init(ref: String, fingerprint: String) {
+        self.ref = ref
+        self.fingerprint = fingerprint
+    }
 }
 
 /// Carries the gate ticket the client recomputes (plan § 4.3).

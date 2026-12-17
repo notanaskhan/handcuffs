@@ -43,7 +43,7 @@ struct AXElementHandle: AXNodeHandle, @unchecked Sendable {
     }
 }
 
-public struct RealAXBackend: AXBackend {
+public struct RealAXBackend: AXBackend, Sendable {
     public init() {}
 
     // Every method below except `application` makes exactly one IPC call (F023 evaluator fix): the walker

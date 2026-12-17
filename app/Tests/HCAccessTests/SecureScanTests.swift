@@ -64,7 +64,8 @@ extension HCAccessSecureTests {
     @Test func valueAttributeNameAppearsOnlyInTheRealBackend() throws {
         let lines = try sourceLines()
         let uses = lines.filter { $0.2.contains(Self.axValueName) }
-        #expect(uses.map(\.0) == [Self.realBackend])
+        // F049: the act path's read-back of the target's value, after the ladder proved it isn't secure.
+        #expect(Set(uses.map(\.0)) == [Self.realBackend, "RealAXEditBackend.swift"])
         // No other spelling of the value attribute reaches the backend.
         #expect(!lines.contains { $0.2.contains("AXAttr.value") || $0.2.contains("rawValue: \"value\"") })
     }

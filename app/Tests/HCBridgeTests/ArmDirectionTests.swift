@@ -90,7 +90,7 @@ import Testing
         bridge.close()
     }
 
-    @Test(arguments: [0, 1, 3])
+    @Test(arguments: [0, 1, 2, 4])
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))

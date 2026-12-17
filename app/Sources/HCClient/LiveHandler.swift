@@ -10,9 +10,12 @@ import HCStop
 ///   `unavailable`; then, armed, the latch and the tap are checked again (a stop or a tap loss that landed
 ///   meanwhile ends it: `stopped` / the tap reason). A failed `armed` send ends Live and releases.
 /// - `disarm` → Live ends and the ledger is released through `SessionGuard.disarmed` (no latch, no wire stop).
-/// - `act` → exactly one `act_result`: latch set → `refused/stopped`; not Live → `refused/not_armed`; else
-///   `failed/unsupported`: this client runs no acts yet (F049 replaces that branch; armed and not-stopped stay
-///   first). Nothing is posted here; the ticket is neither verified nor logged.
+/// - `act` → exactly one `act_result`. F049: with an `ActPath`, the act goes to the act queue: sleep check,
+///   the ordered last-line checks (`ActChecks`, stopped first), then the executor. Without one (F036 tests):
+///   latch set → `refused/stopped`; not Live → `refused/not_armed`; else `failed/unsupported`. An act from
+///   `agt_session` is dropped (acts are agent-scoped). The ticket is never logged.
+/// - F049 (Rev 2 V12): `arm` sets the `ArmTag` once, after the pre-checks and before `tryArm()`, and marks
+///   the sleep gap when armed.
 ///
 /// Holds no event sink or ledger (guardrail G12); every release goes through `disarmed`. Runs on the bridge
 /// callback queue; `armRefusal()` is called with no lock held here.
@@ -25,12 +28,14 @@ public final class LiveHandler: Sendable {
     private let disarmed: @Sendable () -> Void
     private let log: @Sendable (String) -> Void
     private let clock: @Sendable () -> Int64
+    private let acts: ActPath?
 
     public init(
         latch: StopLatch, arming: LiveArming, armRefusal: @escaping @Sendable () -> StopTapRefusal?,
         trusted: @escaping @Sendable () -> Bool, send: @escaping @Sendable (HCMessage) -> Bool,
         disarmed: @escaping @Sendable () -> Void, log: @escaping @Sendable (String) -> Void,
-        clock: @escaping @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
+        clock: @escaping @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
+        acts: ActPath? = nil
     ) {
         self.latch = latch
         self.arming = arming
@@ -40,6 +45,7 @@ public final class LiveHandler: Sendable {
         self.disarmed = disarmed
         self.log = log
         self.clock = clock
+        self.acts = acts
     }
 
     public func handle(_ message: HCMessage) {
@@ -48,6 +54,7 @@ public final class LiveHandler: Sendable {
         switch message.body {
         case .arm where !sessionLevel, .disarm where !sessionLevel: return
         case .arm: arm(message)
+        case .act where sessionLevel && acts != nil: return
         case .disarm:
             arming.end()
             disarmed()
@@ -63,7 +70,7 @@ public final class LiveHandler: Sendable {
     }
 
     private func arm(_ message: HCMessage) {
-        let refusal = decide()
+        let refusal = decide(armID: message.id)
         let reply = HCMessage.armResult(tsNs: clock(), replyTo: message.id, refusal: refusal)
         if !send(reply) {
             log(Self.notSentLine)
@@ -72,11 +79,12 @@ public final class LiveHandler: Sendable {
     }
 
     /// Nil iff this call armed.
-    private func decide() -> ArmRefusalReason? {
+    private func decide(armID: String) -> ArmRefusalReason? {
         if latch.isStopped { return .stopped }
         if !arming.isIdle { return .unavailable }
         if !trusted() { return .notTrusted }
         if let refusal = armRefusal() { return Self.reason(for: refusal) }
+        if let acts, !acts.armTag.setOnce(armID) { return .unavailable }
         guard arming.tryArm() else { return .unavailable }
         // Armed: a tap loss or a stop that landed since the checks above ends it now (Rev 2 item 8). The latch
         // is read last, after the second poll; a guard stop meanwhile has already ended `arming`.
@@ -88,10 +96,20 @@ public final class LiveHandler: Sendable {
             arming.end()
             return .stopped
         }
-        return arming.isLive ? nil : .unavailable
+        guard arming.isLive else { return .unavailable }
+        acts?.sleepGap.mark()
+        return nil
     }
 
     private func act(_ message: HCMessage, _ body: ActBody) {
+        if let acts {
+            acts.queue.async {
+                let outcome = acts.answer(message, body)
+                let reply = ActPath.reply(message, body, outcome, tsNs: self.clock())
+                if !self.send(reply) { self.log(Self.notSentLine) }
+            }
+            return
+        }
         let reply: HCMessage
         if latch.isStopped {
             reply = .actResult(

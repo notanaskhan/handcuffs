@@ -23,6 +23,12 @@ public enum HCClient {
         main(handlers: { _ in SessionHandlers(onMessage: { _ in }) })
     }
 
+    /// F049: the current session's gate ticket key (nil before `hello_ok` and after close), for the act
+    /// path's `TicketVerifier`. Read on every verify; never cached or logged.
+    public static func ticketKey() -> RedactedSecret? {
+        session.withLock { $0 }?.ticketKey()
+    }
+
     /// `handlers` runs once, after the token was taken (so before it nothing may start a thread), and
     /// returns the session's callbacks. Brain → client messages are held until the session is stored, so
     /// the callback can always `send` a reply. `onPeerLost` owns what happens when the session ends (F033:

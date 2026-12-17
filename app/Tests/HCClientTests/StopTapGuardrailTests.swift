@@ -37,7 +37,11 @@ import Testing
     @Test func secureInputIsReadInOneFile() throws {
         let all = try Scan.tree()
         let only = ["HCClient/\(Self.realSecure).swift"]
-        #expect(Scan.hits(#"import\s+Carbon"#, in: all) == only)
+        // F049: the keyboard-layout source imports Carbon.HIToolbox for TIS/UCKeyTranslate, never the
+        // Secure Event Input read.
+        #expect(
+            Scan.hits(#"import\s+Carbon"#, in: all).sorted()
+                == (only + ["HCInput/RealKeyLayoutSource.swift"]).sorted())
         #expect(Scan.hits("IsSecureEventInputEnabled", in: all) == only)
     }
 

@@ -60,7 +60,7 @@ public enum StopRelease {
         case .manual: .button
         case .signal: .signal
         case .tapLost: .permissionLost
-        case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit: nil
+        case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit, .sleep: nil
         }
     }
 

@@ -55,7 +55,9 @@ async def test_real_client_refuses_arm_and_act_while_not_armed(
         outcomes.append(await exchange.request(send, link.authed.result()))
         act = json.loads((FIXTURES / "act--press.json").read_text())
         act["agent"] = "agt_cli"
-        await send(parse(json.dumps(act)))
+        message = parse(json.dumps(act))
+        link.server.outbox.put(message)  # F049: the server writes only an outbox act (test-built here)
+        await send(message)
         await asyncio.wait_for(got_result.wait(), 5)
         return Outcome(0)
 

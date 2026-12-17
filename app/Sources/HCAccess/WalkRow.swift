@@ -104,6 +104,16 @@ public struct WalkResult: Equatable, Sendable {
     /// F034: the stop latch was set mid-walk; the walk stopped before its next backend call. Never on the
     /// wire: a cancelled walk is not sent at all.
     public var cancelled: Bool
+    /// F049: the element behind each row (`nodes[i]` is `rows[i]`'s), so the act path can find the one row
+    /// whose fingerprint matches and act on that element. Never on the wire; not part of equality.
+    public var nodes: [AXNode] = []
+
+    public static func == (lhs: WalkResult, rhs: WalkResult) -> Bool {
+        lhs.rows == rhs.rows && lhs.truncated == rhs.truncated && lhs.errors == rhs.errors
+            && lhs.secureChildrenSkipped == rhs.secureChildrenSkipped && lhs.reason == rhs.reason
+            && lhs.walkMicros == rhs.walkMicros && lhs.unframedSkipped == rhs.unframedSkipped
+            && lhs.cancelled == rhs.cancelled
+    }
 
     public init(
         rows: [WalkRow] = [], truncated: Bool = false, errors: Int = 0, secureChildrenSkipped: Int = 0,

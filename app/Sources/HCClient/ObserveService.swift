@@ -69,6 +69,10 @@ public final class ObserveService: @unchecked Sendable {
     private let probe: ElectronProbe?
     /// F052: the bring-forward handler's copy of `privacy`, updated whenever the latch changes.
     private let privacyMirror: PrivacyMirror?
+    /// F049: what each `ok` observation saw (the step start), read by the act ladder; nil in older tests.
+    public var steps: StepRecords?
+    /// F049: the frontmost pid (AX) and the target's window bounds at that observation.
+    public var stepFacts: (frontmost: @Sendable () -> Int32?, bounds: @Sendable (Int32) -> [Rect])?
 
     public convenience init<
         Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
@@ -166,6 +170,7 @@ public final class ObserveService: @unchecked Sendable {
         }
         if pinned == false { checked = checked.reconciled(walkedRootWindows: 0) }
         let gen = gens.next()
+        steps?.noteGen(gen)
         let name = checked.pid.flatMap(appName).map { Self.capped($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let app = AppRef(bundleId: bundleID, pid: nil, name: name ?? Self.capped(bundleID))
         guard ObservationGate.shouldWalk(checked.code), let pid = checked.pid else {
@@ -178,6 +183,14 @@ public final class ObserveService: @unchecked Sendable {
         limits.budget = .milliseconds(min(max(request.budgetMs, 1), Self.maxWalkBudgetMs))
         let walked = walk(pid, limits)
         if walked.cancelled { return .stopped }
+        if let steps, let stepFacts {
+            steps.note(
+                pid: pid,
+                StepRecords.Entry(
+                    launchDate: checked.launchDate, frontmostPID: stepFacts.frontmost(),
+                    bounds: stepFacts.bounds(pid)),
+                gen: gen)
+        }
         // Root windows are the rows at depth 0 (empty AX path). A window whose own row was not emitted is
         // not counted, which can only turn `ok` into `off_space` (fail closed).
         let roots = walked.rows.filter { $0.axPath.isEmpty }
