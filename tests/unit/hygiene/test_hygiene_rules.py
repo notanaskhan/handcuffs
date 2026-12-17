@@ -53,6 +53,15 @@ def test_key_inside_an_assignment_is_a_key() -> None:
         "SG." + "a" * 22 + "." + "b" * 43,
         "eyJ" + "a" * 12 + ".eyJ" + "b" * 12 + "." + "c" * 12,
         "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
+        # F174 security LOW 4 (vendor docs checked 2026-12-17, ADR 0028)
+        "xapp-1-" + "A0B1C2D3E4F5-1234567890123-" + "ab12" * 8,
+        "xoxe.xapp-1-" + "A0B1C2D3E4F5-" + "ab12" * 8,
+        "xwfp-" + "ab12" * 8,
+        "https://hooks.slack.com/services/" + "T0A1B2C3D4/B0A1B2C3D4/" + "aB1" * 8,
+        "whsec_" + "aB1" * 10,
+        "1//" + "0g" + "aB1_-" * 8,
+        "ABSK" + "QmVkcm9ja0FQSUtleS" + "aB1" * 10,
+        "bedrock-api-key-" + "aB1" * 12,
     ],
 )
 def test_vendor_shapes(text: str) -> None:

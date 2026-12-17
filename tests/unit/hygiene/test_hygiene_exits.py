@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from hc.cli.hygiene import report
 from unit.hygiene.hygiene_kit import AT, NOREPLY, USERS, Kit, Repo, rand
 
 
@@ -124,7 +125,8 @@ def test_allow_list(kit: Kit) -> None:
     key = kit.canary("sk-ant-api03-" + rand(30))
     r.commit("fixture", {"tests/fake.py": f"KEY = '{key}'\n"})
     assert kit.run("--repo", str(r.path)).code == 1
-    r.commit("allow", {".hygiene-allow": "secret.key tests/fake.py # fake key for a test\n"})
+    fp = report.fp("secret.key", key)
+    r.commit("allow", {".hygiene-allow": f"secret.key tests/fake.py fp:{fp} # fake key for a test\n"})
     run = kit.run("--repo", str(r.path))
     assert run.code == 0
     assert "(2 allowed by .hygiene-allow, not shown)" in run.out  # the commit and the working tree
