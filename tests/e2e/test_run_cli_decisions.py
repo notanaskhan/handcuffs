@@ -13,8 +13,9 @@ from e2e.support import FakeSpawner
 from e2e.test_run_cli import HOSTS, THREE, client_bin, recorder, spans  # noqa: F401  # fixture re-export
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
-from hc.providers.fake import FakeProvider
+from hc.providers.fake import FakeProvider, Report, Text
 from hc.session.run_once import RunSettings
+from hc.telemetry.usage import Usage
 from unit.decide.check_support import CountingProvider, answering
 
 
@@ -48,3 +49,28 @@ async def test_the_cli_routes_the_decisions_model_into_the_gate(
     logged = spans(tmp_path)
     assert [s["outcome"] for s in logged if s["span"] == "decision"] == ["ask", "ask"]
     assert "CANARY-F092" not in json.dumps(logged)
+
+
+@pytest.mark.asyncio
+async def test_the_cli_books_one_decision_cost_span_per_decisions_request(
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
+) -> None:
+    """F151: every decisions-model call reaches the timing log as a content-free `decision_cost` span, and
+    the running estimate line counts it (unknown here: the fake models have no price, never $0)."""
+    decisions = CountingProvider([Text("ask"), Report(Usage(100, 2))])
+    code, out = await run_with(short_tmp, tmp_path, client_bin, decisions)
+    assert code == 0, out
+    logged = spans(tmp_path)
+    booked = [s for s in logged if s["span"] == "decision_cost"]
+    assert len(booked) == decisions.calls == 2
+    risk = [s for s in logged if s["span"] == "decision"]
+    assert [s["action"] for s in booked] == [s["action"] for s in risk]
+    for s in booked:
+        assert (s["agent"], s["app"], s["ms"], s["in_tokens"], s["out_tokens"]) == (
+            "agt_cli", "com.apple.Notes", 0, 100, 2)
+        assert s["turn"] and s["approx"] is False and "cost_musd" not in s
+    (line,) = [x for x in out.splitlines() if "cost estimate" in x]
+    assert "unknown" in line and "$0" not in line
+    assert "CANARY-F092" not in json.dumps(logged) and "CANARY-F092" not in line
