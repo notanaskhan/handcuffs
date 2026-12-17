@@ -23,3 +23,15 @@ Environment: macOS 27.2, CLT 27.3. Stage Manager turned off by the human before 
 | 12 F052 probe | **Verdict: plain works.** from_source ×3: returned=false, never front, restored. plain ×3: front in 53/21/96 ms, home back in 51/41/44 ms, restored=true, late=false. H/T/O: AX saw T every time; NSWorkspace stayed H (stale); window owner T once. Confirms the AX-based frontmost read. No escalation. |
 
 Still needs the human: Part 1 check 5 window arrangements, F093 listen (assets), Part 3 (Terminal Accessibility-off exit 3, grant Terminal, F074 capture), Part 6 (F035 hc-stop-check), the decisions in Part 5, and batch B root subroles.
+
+## Run by the main session after the human handed over (2026-12-17 afternoon)
+| Check | Result |
+|---|---|
+| 5 Stage Manager strip (with fix-off-stage 0e6816e) | Strip gives "FixtureApp's window isn't showing right now.", exit 4 (3/3) ✓. On stage gives `reach ok`, exit 0 ✓. Back to strip gives exit 4 ✓ |
+| F035 6.1 double Esc | A helper brought FixtureApp forward, checked it was frontmost (AXFrontmost), posted Esc ×2 at the session tap, then restored Cursor. Output: `stopped: double_esc (nothing is posted)` ✓. Synthetic Esc counts by design (KeyEventDecoder). A physical key press is not separately verified. |
+| F035 6.2 secure input | A helper called EnableSecureEventInput for 3 s: `tap: unhealthy` with the secure-input text, then `tap: ok` ✓ |
+| F035 6.4 revoked at start | hc-stop-check run inside an ad-hoc-signed app bundle with no TCC grants (preflight: ax false, listen false): `capabilities: []`, `tap: absent`, a refusal naming Input Monitoring and Accessibility, exit 3 in 4 s ✓. The first attempt hung with no output, most likely the first launch of a new bundle plus buffered output. It didn't recur and no dialog was shown. |
+| F035 6.3 revoke mid-run | Not run: it needs Cursor's Input Monitoring revoked and Cursor restarted. |
+| F029 Accessibility off (Part 3) | **BUG:** inside the no-grant bundle, `hc observe` printed "isn't reachable right now…", exit 4, instead of the grant-Accessibility message and exit 3. Root cause: RealAXCounter maps only `.apiDisabled` to not-trusted. On macOS 27.2 an untrusted process gets another error, which becomes `axCount = nil`, then `off_space`. Fix queued after fix-off-stage: check AXIsProcessTrusted() when the count fails. |
+| F074 capture | Not run: Cursor has no Screen Recording. |
+| F093 listen | Not run: needs Dictation assets and speech. |

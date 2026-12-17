@@ -40,3 +40,10 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-17 · F136 · Arming tests await request tasks unbounded; 4 mutants (deadline after send, slot after send, minor/types gate removed) hang the suite instead of failing · Bound awaits with asyncio.wait_for in arming_support.started and direct request calls.
 - 2026-12-17 · F136 · hello_err version_mismatch text says "major" but now also covers a minor mismatch · Reword CANNED["version_mismatch"].
 - 2026-12-17 · F136 · The act-path runtime test doesn't wire ArmExchange into the rigged Session · F036 wires it in and re-asserts no ticket is minted without its armed flag.
+- 2026-12-17 · fix-off-stage · A small window (under about 190×230) parked near the strip can be corroborated by its own thumbnail and read ok · Require a near-exact size match (overlap ≥0.9 both ways) or ignore CG windows inside the strip region.
+- 2026-12-17 · fix-off-stage · Stale doc comments: windowStates "only called when not already ok" (WorkspaceBackend.swift:77, RealWorkspace.swift header) · Update the comments.
+- 2026-12-17 · Reach · RealWorkspace.rect traps on non-finite or out-of-range CG bounds (pre-existing) · Apply the finite ±1e6 limit used for AX bounds and drop the entry.
+- 2026-12-17 · fix-off-stage · With Stage Manager on, Reach.check's ok path now pays one time-boxed AX state read (worst case ~450 ms) · Measure on a release build; tighten the budget if needed.
+- 2026-12-17 · fix-batch-a · Untested: a no-hello child is SIGTERMed at once; close() order (rmdir before unlock) not pinned · Add both tests.
+- 2026-12-17 · fix-batch-a · tests/e2e/support.py FakeChild.poll reads private StreamReader._eof · Use a public signal.
+- 2026-12-17 · F052 · leftAlone is reported like notNeeded (return_us 0); the retry is a no-op while RealFrontmost is busy · Expose the restore result to F053/F055, or wait one poll before the retry.
