@@ -93,6 +93,8 @@
         "overlay",
         "confirm_show",
         "confirm_reply",
+        "listen",
+        "listen_status",
         "transcript",
         "heartbeat"
       ]
@@ -510,6 +512,106 @@
       "properties": {
         "cancelled": {
           "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "listen_state": {
+      "type": "string",
+      "enum": [
+        "listening",
+        "finishing",
+        "max_duration",
+        "finished",
+        "cancelled",
+        "stopped",
+        "timed_out",
+        "speech_failed",
+        "audio_failed",
+        "refused"
+      ]
+    },
+    "listen_refusal": {
+      "type": "string",
+      "enum": [
+        "stopped",
+        "private_mode_invalid",
+        "busy",
+        "microphone_denied",
+        "microphone_not_determined",
+        "stt_assets_not_installed",
+        "stt_assets_downloading",
+        "stt_locale_unsupported",
+        "stt_device_unsupported",
+        "speech_failed",
+        "audio_failed"
+      ]
+    },
+    "listen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "utterance_id",
+        "op"
+      ],
+      "properties": {
+        "utterance_id": {
+          "$ref": "#/$defs/utterance_id"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "start",
+            "end",
+            "cancel"
+          ]
+        }
+      }
+    },
+    "listen_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "utterance_id",
+        "state",
+        "reason"
+      ],
+      "properties": {
+        "utterance_id": {
+          "$ref": "#/$defs/utterance_id"
+        },
+        "state": {
+          "$ref": "#/$defs/listen_state"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/listen_refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/listen_refusal"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
         }
       }
     },

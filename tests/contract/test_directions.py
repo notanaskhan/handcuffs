@@ -38,6 +38,10 @@ def plan_directions() -> dict[str, set[str]]:
     return out
 
 
+def plan_types() -> set[str]:
+    return set(plan_directions())
+
+
 def swift_wire_sets() -> dict[str, frozenset[str]]:
     text = SWIFT_TYPES.read_text(encoding="utf-8")
     enum = text.split("public enum HCMessageType", 1)[1].split("\n}", 1)[0]
@@ -53,7 +57,9 @@ def swift_wire_sets() -> dict[str, frozenset[str]]:
 def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
-    assert len(ALL) == 21
+    assert ALL == plan_types()  # F102: the count follows the plan table, never a hard-coded number
+    assert "listen_status" in directions.CLIENT_TO_BRAIN and "listen" in directions.BRAIN_TO_CLIENT
+    assert "listen" not in directions.CLIENT_TO_BRAIN and "listen_status" not in directions.BRAIN_TO_CLIENT
     assert "arm_result" in directions.CLIENT_TO_BRAIN
     assert {"arm", "disarm"} <= directions.BRAIN_TO_CLIENT
     assert not {"arm", "disarm"} & directions.CLIENT_TO_BRAIN
@@ -64,7 +70,7 @@ def test_post_handshake_filters_are_the_wire_sets_minus_the_hello_trio() -> None
     assert directions.HANDSHAKE == TRIO
     assert directions.CLIENT_SESSION == directions.CLIENT_TO_BRAIN - TRIO
     assert directions.BRAIN_SESSION == directions.BRAIN_TO_CLIENT - TRIO
-    assert len(directions.CLIENT_SESSION | directions.BRAIN_SESSION) == 18
+    assert len(directions.CLIENT_SESSION | directions.BRAIN_SESSION) == len(ALL) - 3
     assert not hasattr(hello, "CLIENT_TO_BRAIN")  # one home for the sets
 
 

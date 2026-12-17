@@ -64,6 +64,17 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "stopped--negative": (("minimum", "body/cancelled"), ("body", "cancelled")),
     "transcript--float-confidence": (("type", "body/confidence_pct"), ("body", "confidence_pct")),
     "transcript--agent-scoped": (("const", "agent"), ()),
+    # F102 (v1.7): push-to-talk relay; closed enums, ids bound, never free text, never a live field.
+    "listen--bad-id": (("pattern", "body/utterance_id"), ("body", "utterance_id")),
+    "listen--unknown-op": (("enum", "body/op"), ("body", "op")),
+    "listen--agent-scoped": (("const", "agent"), ()),
+    "listen--live-field": (("additionalProperties", "body"), ("body", "live")),
+    "listen_status--unknown-state": (("enum", "body/state"), ("body", "state")),
+    "listen_status--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "listen_status--finished-with-reason": (("type", "body/reason"), ("body",)),
+    "listen_status--free-text-reason": (("enum", "body/reason"), ("body", "reason")),
+    "listen_status--agent-scoped": (("const", "agent"), ()),
+    "listen_status--text-field": (("additionalProperties", "body"), ("body", "text")),
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
@@ -111,7 +122,7 @@ SCOPE = {
          "confirm_reply"], "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
-         "transcript"],
+         "transcript", "listen", "listen_status"],
         "session"),
     **dict.fromkeys(["overlay", "focus_changed", "user_activity"], "any"),
 }  # fmt: skip
@@ -126,6 +137,7 @@ COVERAGE = {
     ("confirm_reply", "answer"): ("confirm_reply", "answer"),
     ("stop", "source"): ("stop", "source"),
     ("arm_result", "status"): ("arm_result", "status"),
+    ("listen", "op"): ("listen", "op"),
 }
 
 
@@ -306,6 +318,17 @@ def test_arm_result_fixtures_cover_every_refusal_reason() -> None:
     assert expected == {"stop_tap_unhealthy", "secure_input", "stopped", "not_trusted", "unavailable"}
     seen = {load(p)["body"]["reason"] for p in valid() if type_of(p) == "arm_result"}
     assert seen == expected | {None}
+
+
+def test_listen_status_fixtures_cover_every_state_and_refusal_reason() -> None:
+    """F102: one valid fixture per state and per refusal reason; `max_duration` is a state, not a reason."""
+    states = set(defs()["listen_state"]["enum"])
+    reasons = set(defs()["listen_refusal"]["enum"])
+    assert {"max_duration", "finishing", "finished", "refused"} <= states
+    assert {"private_mode_invalid", "speech_failed", "audio_failed"} <= reasons
+    bodies = [load(p)["body"] for p in valid() if type_of(p) == "listen_status"]
+    assert {b["state"] for b in bodies} == states
+    assert {b["reason"] for b in bodies} == reasons | {None}
 
 
 def test_act_without_ticket_is_invalid() -> None:

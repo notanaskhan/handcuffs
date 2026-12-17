@@ -119,6 +119,7 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 | B→C | `overlay` | cursor move, avatar, colour, notice text |
 | B→C | `confirm_show` / C→B `confirm_reply` | Phase 4 pill UI (CLI handles confirms itself before that) |
 | C→B | `transcript` | partial / final, confidence, audio timing |
+| B→C | `listen` / C→B `listen_status` | push-to-talk relay (F102, ADR 0043): `listen{utterance_id, op: start/end/cancel}`; `listen_status{utterance_id, state, reason}` (one terminal per id; `max_duration` is finishing, not terminal; closed reason enum) |
 | both | `heartbeat` | every 500 ms both ways; liveness = `heartbeat` messages only; 2 missed (1 s) → peer lost → client stops + releases, brain closes the connection (F033) |
 
 ## 4. Data formats
