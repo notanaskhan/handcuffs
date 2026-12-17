@@ -84,7 +84,13 @@ Why speed first: from the brief, end-of-speech → first action → task done de
 - S-1 **One safety gate on every action path**: planner actions, instant commands, undo, confirmations' "Now", MCP tools, benchmark harness, future multi-agent and replays. No bypass, including error/retry paths. The client refuses any action that does not carry a gate decision.
 - S-2 Gate order: hard-deny → permission labels / allowed apps / app claim / private mode → always-confirm rules → risk check (decision model with timeout, offline fallback) → name floor. The most restrictive outcome wins.
 - S-3 **Hard-deny** (never, not even with confirmation): reading or typing into secure fields; acting in handcuffs's own windows/settings; changing system privacy/security/accessibility settings; acting on apps outside the agent's allowed list; acting while Rehearsal is on (rehearsal "would do" only).
-- S-4 **Always-confirm**: send, delete, quit, purchase/pay, credential entry, typed text containing a newline, and targets named Send/Delete/Pay/Submit (name floor, includes close variants such as "Send now", "Delete…"). These never auto-proceed (Q6).
+- S-4 **Always-confirm**: send, delete, quit, purchase/pay, credential entry, **grants** (pressing a
+  control that allows, authorises, approves, trusts, accepts, installs, downloads or runs something,
+  such as Allow, Always Allow, Authorize, Grant, Approve, Trust, Accept, Install, Download, Run, Open
+  Anyway; and Open, OK, Continue, Yes or Enable inside a sheet, dialog, popover or consent page), typed
+  text containing a newline, and targets named Send/Delete/Pay/Submit (name floor, includes close
+  variants such as "Send now", "Delete…"). These never auto-proceed (Q6), under every permission-label
+  profile, and are always must-approve, never heads-up.
 - S-5 **Confirmations** show which agent asks, the app, the target and the exact text. "Must-approve" confirmations wait for Yes; timeout = cancel. Lower-risk "heads-up" confirmations may show a countdown with Cancel / Now. Pending confirmations queue in order.
 - S-6 **Rehearsal is the default** everywhere (CLI, app first run). Live needs `--live` (CLI) or the app switch, plus an explicit confirmation, per session; it ends on stop, quit or crash.
 - S-7 **Global stop**: stops all agents, cancels in-flight model streams and pending confirmations, releases held keys/buttons, within the latency target. The client refuses to go Live if the stop gesture cannot be installed (e.g. Input Monitoring denied).

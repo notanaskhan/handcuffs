@@ -95,6 +95,8 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 
 `v` is the protocol major version; mismatched major → `hello_err` and both sides exit. Minor, additive changes bump `protocol/CHANGELOG.md` and require new golden fixtures. Schema dialect: JSON Schema 2020-12.
 
+**v1.1 (unreleased, lockstep with F136; ADR 0023, ADR 0025).** F136 bumps the minor to 1. F137 adds, in the same minor, a required `Element.container` on every observation element: `"none" | "sheet" | "dialog" | "popover"`, never null, from the nearest modal ancestor (the node itself included), computed from role/subrole reads the walker already makes (no extra AX reads). Brain and client ship together (lockstep), so a required field needs no bump of its own. The brain treats any value other than exactly `"none"` (including a missing value on directly built rows) as modal, fail closed; it feeds the grant class (§4.2). The planner prompt does not show `container`.
+
 **Message types (v1).**
 
 | Direction | Type | Purpose |
@@ -153,11 +155,33 @@ Grammar notes: double-quoted strings with `\"`, `\\`, `\n` escapes; unknown verb
 
 Each verb maps to an `Action` with an **intent class** used by the gate: `read`, `navigate`, `type`, `send`, `delete`, `quit`, `spend`, `credential`, `launch`. Class comes from the verb plus target (label/role) plus content (newline in text → confirm), never from the model's own claim.
 
+Always-confirm classes (spec S-4): send, delete, quit, spend, credential, newline in typed text, the name floor, and **grant** (F137, ADR 0025; rule `always_confirm.grant`). Grant is not an intent class: `AlwaysConfirmStage` derives it from the target's label/item/near/focus and its `container` context (§3), using hard-coded word lists in `safety/grant.py` (context-free words such as Allow, Authorize, Install, Run, Open Anyway confirm anywhere; Open, OK, Continue, Yes, Enable confirm only in a sheet, dialog, popover or consent page). It applies to `tap`, `pick`, `keys return`/`keys space` and `put` into a non-editable target (or with a line break into a modal target), and it is always must-approve.
+
 ### 4.3 Gate decision and ticket
 `GateDecision {decision_id, action_id, agent, app, outcome: allow|confirm_must|confirm_heads_up|deny|rehearse, rule_ids[], reasons[], elapsed_ms}`. For `allow` (and confirmed actions after a Yes), `safety` issues a `GateTicket = HMAC-SHA256(session_key, action_id ‖ decision_id ‖ canonical(op,args,fingerprint))`. The session key is created in `hello` and held only by `safety`. The client recomputes and refuses any `act` whose ticket is missing or wrong (spec S-1). Python `hmac`/`hashlib` stdlib; Swift CryptoKit `HMAC<SHA256>`.
 
 ### 4.4 Timing log (local JSONL, one line per span)
-`{ts_ns, agent, turn, step, action, span, ms, model?, provider?, app?, outcome?}` with `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify, bring_forward, feedback, stop}`. No screen text, no prompts, no keys. File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.
+`{ts_ns, agent, turn, step, action, span, ms, model?, provider?, app?, outcome?}` plus typed counts on
+two kinds of span only: the `prompt` span carries `prompt_chars`, `est_tokens`, `trimmed_rows` (F098);
+the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, and `cost_musd`,
+`prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
+`span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
+bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
+decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request}`.
+Each name in backticks:
+- turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
+  `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
+- planner prompt (F098): `prompt`;
+- decision checks (F046, F092): `decision` (risk), `decision_addressed`, `decision_step_done`,
+  `decision_plan_stale`, with outcome no_risk/ask/deny, yes/no/unsure, done/not_done/unsure,
+  fresh/stale/unsure, or timeout, malformed, error, heuristic (no model call), offline (no decisions
+  route);
+- connections and checks (F089, F090): `warm`, `probe_ttft`, `probe`;
+- cost (F116, F151): `cost` (one per planner call), `decision_cost` (one per decisions-model call);
+- speech (F095): `stt_request`.
+
+No screen text, no prompts, no answers, no keys: ids, names from closed sets, and numbers only.
+File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.
 
 ### 4.5 Undo journal
 Per agent, per session, in memory (+ optional local file, Q21): `{action_id, app, element fingerprint, range, old_text, new_text, ts}`. "Undo" re-observes, checks the current text at that range still equals `new_text`, then restores `old_text` via an `act` that goes through the gate like any other action. If the text changed since, it refuses and says so.
@@ -197,7 +221,7 @@ Session end (F033): every other way a client session ends goes through `HCClient
 Stop tap health (F035, ADR 0020): `HCClient.StopTapMonitor` builds the one `StopController` on the real tap before the bridge connects (3 creation tries, 100 ms apart, then `absent`; `HC_STOP_TAP=off` makes it `absent`, tests only). Health is polled by every heartbeat and by the 1 s timer: never created → `absent`; disabled → one re-enable per poll, at most 3 failed polls, then `unhealthy` for good; Secure Event Input on → `unhealthy`; else `ok`. No wire change: `stop_tap` in `hello.capabilities` while ok, and the heartbeat's `tap`. The brain mirrors it in `hc.session.TapWatch` (hello via the Link, heartbeats via the Router); `refusal()` is what F036 checks before arming. While Live, a non-ok tap ends it on both sides: the client `SessionGuard.stop(.tapLost)` → `stop{permission_lost}`, the brain `StopSwitch.stop("permission_lost")`. Rehearsal ignores tap health. The double-Esc goes through the guard too: `StopRelease.handler` releases at once on the stop queue, then `SessionGuard.latched(.doubleEsc)` logs, sends `stop{gesture}` through the acknowledger and releases the AX flags.
 
 ### 5.4 Confirmation (Q6)
-`confirm_must` (always-confirm list, name floor): waits for explicit Yes; timeout (30 s) = cancel. `confirm_heads_up` (risk check says medium): shows a 3 s countdown with Cancel / Now; expiry proceeds. Both show agent name, app, target, exact text; persona wording comes from `agents.persona`, outcome logic does not. Queue is FIFO across agents. Before Phase 4 the CLI renders confirmations in the terminal.
+`confirm_must` (always-confirm list: send, delete, quit, spend, credential, newline, grant (F137); name floor): waits for explicit Yes; timeout (30 s) = cancel. `confirm_heads_up` (risk check says medium): shows a 3 s countdown with Cancel / Now; expiry proceeds. Both show agent name, app, target, exact text; persona wording comes from `agents.persona`, outcome logic does not. Queue is FIFO across agents. Before Phase 4 the CLI renders confirmations in the terminal.
 
 ### 5.5 Instant command
 Transcript/typed text → `instant` matcher (exact patterns: scroll, open app, undo, stop, switch target, "again") → `Action` → **same gate** → dispatcher. No model call. If the match is ambiguous it falls through to the planner.
