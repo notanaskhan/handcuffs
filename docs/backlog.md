@@ -136,3 +136,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · fix-focus-flag eval · focusedUIElementIsReadInOnePlace scans only HCAccess sources for the constant; a raw "AXFocusedUIElement" string or a read in HCClient would slip past · Widen the scan to app/Sources and the raw string.
 - 2026-12-18 · fix-focus-flag eval · Walker.readAppFocus' `return !stopped` is redundant (call() already no-ops once stopped; equivalent mutant survives) · Drop it or pin it with a test.
 - 2026-12-18 · tests · test_parser::test_long_line_parses_fast fails under load ~250 (passes alone) · Mark it timing or loosen its ratio bound.
+- 2026-12-18 · F102-SEC · The route is warmed right after listen{start} is sent, so a press the client then refuses (mic denied, assets missing) still reads the Keychain and connects · Warm on the client's 'listening' report instead (check R7 latency).
