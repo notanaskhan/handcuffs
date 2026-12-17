@@ -9,8 +9,9 @@ Single-line fields also escape blank look-alikes: every Zs character except U+00
 U+2800 and variation selectors, so a field can't pad itself out to look like two fields.
 Everywhere, at most MARK_CAP combining marks (Mn/Me) stay on one base character; the rest of the run
 becomes one MARKS marker, so stacked marks can't draw over the lines around them.
-Every line is hard-wrapped at the terminal width (default 80). Text lines and every continuation line
-start with `│ `, so no untrusted string can start a visual line that looks like a footer or the prompt.
+Every line is hard-wrapped at the terminal width (default 80), counting every non-ASCII character as
+2 columns. Text lines and every continuation line start with `│ `, so no untrusted string can start a
+visual line that looks like a footer or the prompt.
 Text is shown in full or not at all: above TEXT_LIMIT bytes of UTF-8 the confirmation is cancelled.
 Persona wording comes later (F112) and never changes what is shown here.
 """
@@ -96,11 +97,12 @@ def escape_text(text: str) -> str:
 
 @functools.lru_cache(maxsize=4096)
 def _columns(piece: str) -> int:
-    if len(piece) != 1:
-        return len(piece)  # escapes and the marks marker are ASCII
-    if unicodedata.category(piece) in ("Mn", "Me"):
-        return 0
-    return 2 if unicodedata.east_asian_width(piece) in ("W", "F") else 1
+    """A conservative column estimate: ASCII 1, combining marks 0 (capped per base), anything else 2.
+
+    Over-estimating only wraps early; under-estimating (emoji presentation, East Asian ambiguous width)
+    would let the terminal wrap again and start a visual row with untrusted text.
+    """
+    return sum(0 if unicodedata.category(c) in ("Mn", "Me") else 1 if c.isascii() else 2 for c in piece)
 
 
 def _fit(pieces: list[str], first: str, width: int) -> list[str]:
@@ -109,13 +111,14 @@ def _fit(pieces: list[str], first: str, width: int) -> list[str]:
     The first line starts with `first`; every continuation line starts with BAR.
     """
     lines: list[str] = []
-    prefix, current, used = first, [first], len(first)
+    start = _columns(first)
+    current, used = [first], start
     for piece in pieces:
         cols = _columns(piece)
-        if used + cols > width and used > len(prefix):
+        if used + cols > width and used > start:
             lines.append("".join(current))
-            prefix = BAR
-            current, used = [BAR], len(BAR)
+            start = _columns(BAR)
+            current, used = [BAR], start
         current.append(piece)
         used += cols
     lines.append("".join(current))

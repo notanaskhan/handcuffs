@@ -91,7 +91,9 @@ def test_footer_repeats_agent_app_target_and_counts() -> None:
 
 def test_size_limit_is_64_kib_of_utf8_and_never_truncates() -> None:
     assert TEXT_LIMIT == 64 * 1024
-    full = render(request(text="a" * TEXT_LIMIT), width=TEXT_LIMIT + 2)
+    full = render(
+        request(text="a" * TEXT_LIMIT), width=TEXT_LIMIT + 3
+    )  # the bar prefix counts as 3 estimated columns
     assert full is not None and "a" * TEXT_LIMIT in full
     assert render(request(text="a" * (TEXT_LIMIT + 1))) is None
     assert render(request(text="é" * (TEXT_LIMIT // 2 + 1))) is None  # 2 bytes each in UTF-8
