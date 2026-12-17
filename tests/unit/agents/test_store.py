@@ -14,6 +14,7 @@ import pytest
 import hc.agents.store as store_module
 from hc.agents import ProfileError, ProfileStore, parse_profile, to_json
 from hc.agents.store import DEFAULT_DIR, MAX_PROFILES
+from hc.core import owned_file
 from hc.core.owned_file import FileAccess
 from unit.agents.support import AID, full
 
@@ -225,6 +226,34 @@ def test_over_64_kib_refused(tmp_path: Path) -> None:
     store, path = _saved(tmp_path)
     path.write_bytes(b" " * (64 * 1024 + 1))
     _load_refused(store, "agent profile is larger than 64 KiB")
+
+
+@pytest.mark.parametrize("planted", ["file", "symlink"])
+def test_planted_temp_name_is_refused_and_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planted: str
+) -> None:
+    """O_EXCL (evaluator, F108): a file already at the temp name is never opened, written, renamed or
+    removed; save refuses with the fixed message."""
+    store, path = _saved(tmp_path)
+    old = path.read_bytes()
+    monkeypatch.setattr(owned_file.secrets, "token_hex", lambda n: "00112233aabbccdd")
+    temp = tmp_path / "agents" / f".{AID}.00112233aabbccdd.tmp"
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"keep")
+    if planted == "file":
+        temp.write_bytes(b"planted")
+        os.chmod(temp, 0o600)
+    else:
+        temp.symlink_to(victim)
+    with pytest.raises(ProfileError) as info:
+        store.save(dataclasses.replace(PROFILE, name="Bea"))
+    assert str(info.value) == "agent profile could not be saved"
+    assert info.value.__cause__ is None and info.value.__context__ is None
+    if planted == "file":
+        assert temp.read_bytes() == b"planted"
+    else:
+        assert temp.is_symlink()
+    assert victim.read_bytes() == b"keep" and path.read_bytes() == old
 
 
 def test_planted_symlink_at_destination_is_not_replaced(tmp_path: Path) -> None:
