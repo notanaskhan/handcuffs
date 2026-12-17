@@ -77,6 +77,7 @@ public final class SessionHost: @unchecked Sendable {
         let stop: StopWriting
         let channel: ChannelEnd
         var facts: TreeFacts
+        var spec = SessionSpec(brain: BrainLocation(path: ""), env: BrainEnvironment(from: [:]))
         var lastSeq: Int64 = -1
         var ready = false
         var ended: AppChannelCodec.EndReason?
@@ -102,6 +103,7 @@ public final class SessionHost: @unchecked Sendable {
     let scheduler: Scheduler & HostClock
     let locate: () -> Result<BrainLocation, BrainLocator.Refusal>
     let appEnvironment: [String: String]
+    let keys: KeySource
     let makeStop: (Int32) -> StopWriting
     let makeChannel: (Int32) -> ChannelEnd
     let timing: Timing
@@ -123,6 +125,7 @@ public final class SessionHost: @unchecked Sendable {
         queue: DispatchQueue, launcher: ProcessLauncher, group: GroupControl,
         scheduler: Scheduler & HostClock,
         locate: @escaping () -> Result<BrainLocation, BrainLocator.Refusal>, environment: [String: String],
+        keys: KeySource = NoKeys(),
         makeStop: @escaping (Int32) -> StopWriting = { StopLine(fd: $0) },
         makeChannel: ((Int32) -> ChannelEnd)? = nil, timing: Timing = Timing(),
         onChange: @escaping (Snapshot) -> Void
@@ -133,6 +136,7 @@ public final class SessionHost: @unchecked Sendable {
         self.scheduler = scheduler
         self.locate = locate
         appEnvironment = environment
+        self.keys = keys
         self.makeStop = makeStop
         self.makeChannel = makeChannel ?? { TreeChannel(fd: $0, queue: queue) }
         self.timing = timing

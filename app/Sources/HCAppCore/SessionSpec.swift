@@ -13,6 +13,8 @@ public struct SessionSpec: Sendable, Equatable {
 
     /// The brain's argv: `<brain> session` (it takes no arguments; F036's phrase path can't run without one).
     public var arguments: [String] { [brain.path, "session"] }
+
+    func withoutKeys() -> SessionSpec { self }
 }
 
 /// The brain executable `BrainLocator` accepted (its memberwise init is internal: only the locator makes one).
@@ -28,8 +30,9 @@ public struct BrainEnvironment: Sendable, Equatable {
     public static let stopFD: Int32 = 4
 
     public let values: [String: String]
+    let keys: KeySet = .empty
 
-    public init(from app: [String: String]) {
+    public init(from app: [String: String], keys: KeySet = .empty) {
         var values: [String: String] = [:]
         for key in Self.keep {
             if let value = app[key] { values[key] = value }
@@ -41,4 +44,12 @@ public struct BrainEnvironment: Sendable, Equatable {
 
     /// `KEY=value` strings, sorted (stable for tests).
     public var strings: [String] { values.keys.sorted().map { "\($0)=\(values[$0]!)" } }
+
+    func withEnvp<R>(_ body: ([UnsafeMutablePointer<CChar>?]) throws -> R) rethrows -> R {
+        let envp = strings.map { strdup($0) } + [nil]
+        defer { for pointer in envp { free(pointer) } }
+        return try body(envp)
+    }
+
+    static func wipe(_ pointer: UnsafeMutablePointer<CChar>, _ count: Int) {}
 }

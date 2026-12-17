@@ -7,6 +7,8 @@ usage: python -m e2e.app_session_wrapper MODE RUN_DIR REPORT
   hang   - blocks the event loop forever once the tree is ready (the lifeline must hard-exit it)
   pty    - first takes its stdin (a pty slave) as its controlling terminal, then runs a normal tree; the
            report says whether /dev/tty was openable and counts confirmations and /dev/tty opens
+  keyed-* - F107: the real Anthropic adapter over a mock transport, the brain's whole env as the client's base
+           env, a timing log under HOME and the brain's stderr kept in HOME (e2e/app_session_keyed.py)
 """
 
 import asyncio
@@ -20,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from e2e import app_session_keyed
 from e2e.app_side import answering
 from e2e.support import FakeSpawner
 from hc.cli import session_cmd
@@ -67,20 +70,26 @@ def main() -> int:
     client = run_dir.parent / "hc-client-stub"
     client.write_text("#!/bin/sh\nexit 99\n")
     client.chmod(0o755)
+    keyed = mode.startswith("keyed")
+    spawner = FakeSpawner(answering)
+    stderr = io.StringIO()
+    if mode == "keyed-leak":
+        stderr.write(os.environ[app_session_keyed.ENV])  # the planted leak the scan must catch
     cfg = SessionConfig(
         run_dir=run_dir,
-        timing_dir=None,
+        timing_dir=run_dir.parent / "Library/Logs/handcuffs" if keyed else None,
         client=client,
-        spawn=FakeSpawner(answering),
+        spawn=spawner,
         clock=FakeClock(),
-        base_env={"HOME": str(run_dir.parent)},
+        base_env=dict(os.environ) if keyed else {"HOME": str(run_dir.parent)},  # keyed: as production does
         stdout=io.StringIO(),
-        stderr=io.StringIO(),
+        stderr=stderr,
         hello_timeout_s=10.0,
         host=lambda: frozenset({"dev.handcuffs.app"}),
         settings=RunSettings(
-            provider=FakeProvider([Text("tap e1\n"), Text("keys cmd+backspace\n")]),
-            model="fake-model",
+            provider=app_session_keyed.provider(mode, report) if keyed
+            else FakeProvider([Text("tap e1\n"), Text("keys cmd+backspace\n")]),
+            model="claude-test" if keyed else "fake-model",
             reply_grace_s=1.0,
         ),
         app_fd=fds[0],
@@ -89,6 +98,9 @@ def main() -> int:
     )
     code = asyncio.run(run_session(cfg))
     report["code"] = code
+    if keyed:
+        report["client_env_names"] = app_session_keyed.client_env_names(spawner.children)
+        (run_dir.parent / "brain-stderr.txt").write_text(stderr.getvalue())
     report_path.write_text(json.dumps(report))
     return code
 

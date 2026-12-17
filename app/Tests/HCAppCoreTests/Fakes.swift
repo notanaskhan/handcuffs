@@ -203,14 +203,17 @@ final class Rig: @unchecked Sendable {
     private(set) var host: SessionHost!
     var replies = 0
 
-    init(environment: [String: String] = ["HOME": "/Users/test"], timing: SessionHost.Timing = .init()) {
+    init(
+        environment: [String: String] = ["HOME": "/Users/test"], timing: SessionHost.Timing = .init(),
+        keys: KeySource = NoKeys()
+    ) {
         group = FakeGroup(log: log)
         launcher = FakeLauncher(log: log, group: group)
         let launcher = launcher
         group.onKilled = { pid in launcher.exit(pid, code: 128 + 15) }
         host = SessionHost(
             queue: DispatchQueue(label: "test.host"), launcher: launcher, group: group, scheduler: scheduler,
-            locate: { [unowned self] in located }, environment: environment,
+            locate: { [unowned self] in located }, environment: environment, keys: keys,
             makeStop: { launcher.makeStop($0) }, makeChannel: { launcher.makeChannel($0) }, timing: timing,
             onChange: { [unowned self] in snapshots.append($0) })
     }
