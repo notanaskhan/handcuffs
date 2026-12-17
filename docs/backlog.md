@@ -115,3 +115,14 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · F064 · On an .unknown start an up is still posted, and stale entries aren't purged from its flags (accepted in the ADR) · Optionally drop non-matching entries from flags only.
 - 2026-12-18 · tests · make test takes ~363 s in a fresh copy (cold build plus slow plantedFlagBypassesAreCaught 66 s and CorpusTests 25 s) against a 2-min budget · Time main, then speed up those suites or revise the budget.
 - 2026-12-18 · F107 · G-K7 walks only hc.* modules; third-party code in the session closure that spawns with the inherited env isn't scanned · Runtime test patching subprocess/os.posix_spawn during a keyed e2e session, asserting no spawn besides hc-client.
+- 2026-12-18 · F050-SEC · A truncated walk with exactly one match passes (brain step_check verdict; client ActWalk ignores walked.truncated), so the target's uniqueness is unproven · Refuse targeted ops on a truncated walk, or report truncation to ActChecks.
+- 2026-12-18 · F050-SEC · StepRecords/verified are keyed per pid, not per agent (ActWorld.swift, ObserveService) · Key them by (agent, pid) when multi-agent lands.
+- 2026-12-18 · F050-SEC · GenFloor is per TurnIO, but the inbox is shared across hc session/app tasks (task_body.py) · One floor per client connection before those paths can go Live.
+- 2026-12-18 · F050-SEC · A hostile app can force ≤2 extra provider calls per run by toggling a twin (bounded, ADR 0038) · F067 retry policy keeps the cap.
+- 2026-12-18 · F050 · M20 survives: dropping session.end_turn() at the re-plan boundary goes unnoticed (B17 checks run after the run's finally) · Assert empty outbox, empty _held and a cleared resolver inside the second planner request (fake provider callback).
+- 2026-12-18 · F050 · When the re-plan cap is hit, the run exits 11 after up to 3 priced calls with no cost line · Decide whether the cap path prints the cost line; pin it in B15.
+- 2026-12-18 · F050 · The cache allow-list in test_step_reach_static is a count per file; _columns keeps up to 4096 entries · Allow-list by function name.
+- 2026-12-18 · F050 · session.py is at exactly 400 lines · The next feature touching Session splits it first (_before_step/_refuse* to a helper).
+- 2026-12-18 · F050 · No measured per-step observe latency yet (budget p50 ≤150 ms / p95 ≤300 ms) · Batch B: 50 step observes on FixtureApp in Live; record in ADR 0038 and benchmarks.md.
+- 2026-12-18 · F107 · The keyed e2e scans only what's left after the tree ends; the run dir is removed, so a leak written there and then deleted is missed · Scan the run dir before bye, or keep it in keyed mode.
+- 2026-12-18 · F107 · Changing withEnvp's `wipe:` default to a no-op keeps every test green (the new test always passes its own closure) · G-K2 source-scan clause: the default is BrainEnvironment.wipe and nothing under app/Sources passes `wipe:`.

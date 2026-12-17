@@ -115,7 +115,7 @@ async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the no
                reply: Any = "default", session: Session | None = None, budget: int | None = None,
                grace: float = 0.2, model: str = "fake-model", custom_host: bool = False,
                spans: Any = None, confirm: Any = None, link: FakeLink | None = None,
-               limit_s: float = 10) -> Turn:  # fmt: skip
+               limit_s: float = 10, floor: Any = None) -> Turn:  # fmt: skip
     session = session or new_session()
     out: list[str] = session.printed  # type: ignore[attr-defined]  # events and turn lines, in order
     err: list[str] = []
@@ -127,6 +127,8 @@ async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the no
         settings.budget_tokens = budget
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
                 out=out.append, err=err.append, confirm=confirm)  # fmt: skip
+    if floor is not None:
+        io.floor = floor  # F050/F051 Rev 2 § 11.1: the run's one gen floor, for tests that inspect it
     outcome = await asyncio.wait_for(run_turn(session, task, io, settings), limit_s)
     if outcome.stderr:
         err.append(outcome.stderr)
@@ -142,3 +144,19 @@ def action(verb: Verb, target: str | None = None, *, n: int = 1, turn_id: str = 
            **args: str | int) -> Action:  # fmt: skip
     return Action(id=ActionId.new(), agent=RUN_AGENT, app=app, verb=verb, target=target, args=args,
                   turn=TurnId(turn_id), line_no=n)  # fmt: skip
+
+
+def steady(session: Session, table: Any, pid: int = 42) -> None:
+    """F051: an armed-Live unit test that calls `Session.submit` directly (no run_once) gets a step observer
+    that sees the turn's own screen again (gen + 1, + 2, ... for `pid`), and the turn's verified pid."""
+    rows = [element(r.ref, r.role, r.label, flags=sorted(r.flags), fp=r.fingerprint,
+                    container=r.container or "none") for r in table.rows]  # fmt: skip
+    later = iter(range(1, 10_000))
+    session._turn_pid = pid
+
+    async def observe(_action: Any = None) -> Any:
+        body = observation(elements=rows).body
+        return body.model_copy(update={"gen": table.gen + next(later),
+                                       "app": body.app.model_copy(update={"pid": pid})})  # fmt: skip
+
+    session.steps.observe = observe

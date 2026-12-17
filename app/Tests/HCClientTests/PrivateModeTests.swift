@@ -24,7 +24,7 @@ func privateMessage(bundle: String = appID, pid: Int? = nil, privateApp: String?
     let privateText = privateApp.map { "\"\($0)\"" } ?? "null"
     let json =
         "{\"agent\":\"agt_cli\",\"body\":{\"app\":{\"bundle_id\":\"\(bundle)\",\"pid\":\(pidText)},"
-        + "\"budget_ms\":250,\"find\":null,\"private_app\":\(privateText)},\"id\":\"msg_0001observe\","
+        + "\"budget_ms\":250,\"find\":null,\"private_app\":\(privateText),\"step\":false},\"id\":\"msg_0001observe\","
         + "\"ts_ns\":1,\"type\":\"observe\",\"v\":1}"
     return try HCMessage.decode(line: Data(json.utf8))
 }

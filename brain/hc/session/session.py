@@ -1,23 +1,20 @@
 """One `Session` per run (F030): the single Gate, the claims, the fence tag, the one path to the dispatcher.
 
 Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
-to exit 10, F018 eval). It holds:
-- one `Gate(default_stages())` (the risk stage keeps per-turn memory; no other `Gate(` under hc/session,
-  F045); one `ClaimRegistry` (target claimed before the first decide, F041); one `fence.new_tag()` (F015);
-- the agent `agt_cli` with `CLI_RUN_PROFILE` (Reads/Types on, Sends/Spends off; F040; Live never looser);
-- a pre-built `GateContext`: Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus
-  host (F018, F043), claims, labels, the shown-view resolver, the fence tag (`deny.fence_text`, F047).
-  `ui_language` (F179 (b)): the target app's own, per turn (`_turn_language`), None = non-English, never the
-  Mac's (the init argument is a test seam). `checks`: the DecisionChecks (F092).
+to exit 10, F018 eval). It holds one `Gate(default_stages())` (no other `Gate(` under hc/session, F045), one
+`ClaimRegistry` (target claimed before the first decide, F041), one `fence.new_tag()` (F015); `agt_cli` with
+`CLI_RUN_PROFILE` (Reads/Types on, Sends/Spends off; F040; Live never looser); a pre-built `GateContext`:
+Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus host (F018, F043), claims,
+labels, the shown-view resolver, the fence tag (F047), `ui_language` (F179 (b): the target app's own, per
+turn; None = non-English, never the Mac's) and `checks` (F092).
 Private mode (F042): one app, no warm-up. F049: `acts` (act_send) sends a `ready` act inside the lock.
 `submit()` / `submit_confirmed()` alone call `dispatch` / `dispatch_confirmed` (guardrail): unknown refs are
 refused first (`deny.unknown_ref`, F098), one action at a time per agent (an asyncio.Lock), and they wait
 while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
 Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
-waiters and revokes all tickets; both paths and the dispatcher re-check it. Other agents get the rebound
-`CLI_RUN_PROFILE`.
-After a wait (F179 (c), refocus.py: `ask`, `wait`, any confirm via `mark_waited`, `submit_confirmed`) the
-next app-touching action in armed Live re-observes first (`deny.focus_moved`/`recheck_failed`, `replan`).
+waiters and revokes all tickets; both paths and the dispatcher re-check it.
+Armed Live (F050/F051, step_check.py): every act step, and after a wait (F179 (c): `ask`, `wait`, any confirm)
+every app-touching action, observes afresh before the gate; a refusal sets `replan` (and `unreachable`).
 """
 
 import asyncio
@@ -41,7 +38,6 @@ from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
-from hc.safety.focus_moved import FOCUS_MOVED
 from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError
 from hc.safety.private_mode import PRIVATE
@@ -58,6 +54,7 @@ from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
+from hc.session.step_check import StepCheck, needs_check
 from hc.session.stop import StopSwitch
 from hc.telemetry.cost import CostMeter
 
@@ -141,8 +138,10 @@ class Session:
         self._emit = emit
         self._live, self._acts = live, acts
         self._halted = False
-        self.barrier = WaitBarrier()  # F179 (c); the run wires `barrier.reobserve` (run_once)
-        self.replan: str | None = None  # F179 (c): the refusal rule that ended the turn
+        self.barrier = WaitBarrier()  # F179 (c)
+        self.steps = StepCheck()  # F050/F051: the run wires `steps.observe` (run_once)
+        self.replan: str | None = None  # F179 (c), F050/F051: the refusal rule that ended the turn
+        self.unreachable: str | None = None  # F051: the reach code of a step refused as unreachable (F053)
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None))  # fmt: skip
@@ -188,7 +187,7 @@ class Session:
         self.resolver.load(table, shown_refs)
         self._turn_pid = pid
         self.barrier.reset()
-        self.replan = None
+        self.replan = self.unreachable = None
 
     def _turn_language(self, language: object) -> None:
         code = None if is_browser(self.target.bundle_id) else app_language(language)
@@ -298,7 +297,7 @@ class Session:
         async with self._lock(action):
             await self._unheld.wait()
             judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None
-            refused = self._refused_first(action) or await self._after_wait(action, judged)
+            refused = self._refused_first(action) or await self._before_step(action, judged)
             if refused is not None:
                 return refused
             try:
@@ -318,7 +317,7 @@ class Session:
             self.barrier.mark()
             await self._unheld.wait()
             judged = self.barrier.take(action) if isinstance(action, Action) else None
-            refused = self._refused_first(action) or await self._after_wait(action, judged)
+            refused = self._refused_first(action) or await self._before_step(action, judged)
             if refused is not None:
                 return refused
             try:
@@ -336,27 +335,28 @@ class Session:
             return self._refuse(action, PRIVATE, "private mode: one app only")
         return None
 
-    async def _after_wait(self, action: Action, judged: Judged | None) -> Dispatched | None:
-        """F179 (c): in armed Live, after a wait, an app-touching action re-observes before anything else."""
-        if not (self.barrier.waited and isinstance(action, Action) and action.verb in APP_TOUCHING
+    async def _before_step(self, action: Action, judged: Judged | None) -> Dispatched | None:
+        """F050/F051 + F179 (c): in armed Live, the fresh observe before the gate (step_check.py)."""
+        waited = self.barrier.waited
+        if not (isinstance(action, Action) and needs_check(action, waited=waited, app_touching=APP_TOUCHING)
                 and self.ctx.mode is Mode.LIVE and self._dispatcher.armed_now()):  # fmt: skip
             return None
-        rule = await self.barrier.recheck(judged, action, bundle=self.target.bundle_id, pid=self._turn_pid,
-                                          clock=self._clock, timing=self._timing)  # fmt: skip
+        got = await self.steps.run(judged, action, bundle=self.target.bundle_id, pid=self._turn_pid,
+                                   waited=waited, clock=self._clock, timing=self._timing)  # fmt: skip
         if self.stopped:
             return self._refuse_stopped(action)
-        if rule is None:
+        if got.rule is None:
+            self.barrier.waited = False
             return None
-        self.replan = rule
-        return self._refuse(action, rule, text.FOCUS_MOVED_WHY if rule == FOCUS_MOVED else text.RECHECK_WHY)
+        self.replan, self.unreachable = got.rule, got.code
+        return self._refuse(action, got.rule, text.step_why(got.rule, waited=waited))
 
     async def _deliver(self, done: Dispatched) -> Dispatched:
         return done if self._acts is None else await self._acts.deliver(done)  # F049: send a `ready` act
 
     def _refuse_stopped(self, action: Action) -> Dispatched:
-        if not isinstance(action, Action):
-            return Dispatched(None, "denied")
-        return self._refuse(action, STOPPED, "stopped")
+        denied = Dispatched(None, "denied")
+        return self._refuse(action, STOPPED, "stopped") if isinstance(action, Action) else denied
 
     def _lock(self, action: Action) -> asyncio.Lock:
         key = action.agent.id if isinstance(action, Action) else AgentId("agt_unknown")

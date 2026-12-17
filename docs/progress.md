@@ -796,6 +796,45 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
     (`RealFrontmost.report()`, from the dev timing line), then again after submit. `hc observe` can't run beside
     the app's tree: it exits 7 on the run-dir lock.
 
+## 2026-12-18: F050 + F051 built (branch f050, on main 50c6c09; pending evaluator + security review)
+
+- **Contract:** docs/sprints/F050.md, Rev 1 + Rev 2 (approved). ADR 0038 (per-step observe, exact re-verify,
+  stale re-plan); ADR 0008's tolerance paragraph is marked superseded. Protocol v1.4: `observe.step`.
+- **Client:**
+  - `ActWalk.rows` is now the act path's one walk (`ActWiring` calls it; guardrail ReverifyGuardrailTests).
+  - ReverifyTests (C1–C5, C9) drive the real observe and act walks on one FakeAXBackend.
+  - A step observe leaves the turn's `StepRecords` entry and `verified` alone, so rows 10–12 still compare
+    against the turn (StepObserveTests C6–C8; coordinator decision, F051 note).
+- **Brain:**
+  - `hc.session.step_check` observes before every armed act step (tap/put/keys/scroll/pick) and, after a
+    wait, before every app-touching action. Outcomes:
+    - `deny.unreachable`: the reach line, exit 4. The client's own `unreachable` is now exit 4 too (was 11).
+    - `deny.stale_target`: re-plan.
+    - `deny.recheck_failed`: exit 11, or exit 6 when the client is lost.
+  - `session.unreachable` holds the reach code for F053.
+  - Re-plan on stale: at most 2 per run, with a fixed note carrying only n and m (`hc.session.replan`).
+  - One `GenFloor` per run, and the inbox is emptied before each request: no stale observation reuse.
+  - Observe spans name their action.
+- **Test changes (§ 11.2), all listed in the contract:**
+  - Observe counts: `test_live_confirm` 2→4 and 2→3; e2e `test_cancels` 1→2; e2e `test_app_changed_during_card`
+    2→3, plus a new `change_from=1` case.
+  - `off stage` after a wait is now exit 4.
+  - Refocus `Watch` labels plain step observes `step`; `change` applies only to the re-check.
+  - The "equal gen" param names gen 41.
+  - Armed-Live unit tests that call `submit` directly get `run_support.steady()`, a same-screen step observer.
+    Without one, an armed step fails closed (`recheck_failed`).
+  - The fake e2e clients count gens up.
+- **Proposals for the planner:**
+  - **P1:** a reach-only observe (protocol minor) if batch B shows the per-step observe over p50 150 ms.
+  - **P2:** F067 should also re-plan after `deny.focus_moved`.
+  - **P3:** an `hcfp3` fingerprint without the "— Edited" title suffix (an edit-driven re-plan driver,
+    ADR 0038).
+- **Batch B (manual, FixtureApp, Live):**
+  - Two-step task. Move FixtureApp to the Stage Manager strip between the steps: step 2 is not acted, and the
+    reach line is printed.
+  - Rename a FixtureApp button between observe and act: `refused (stale)`, then a re-plan.
+  - Record per-step observe p50 and p95 over 50 steps in ADR 0038 and docs/benchmarks.md.
+
 ## 2026-12-18 CHECKPOINT (in-flight state)
 On main and pushed: F036, F138, F174, F052, F179, F101, F165, F049 Slice 1, F183, F180, plus tooling-xdist and fixes. Merged but awaiting batch B (docs/batches/batch-b.md) to close: F049, F179, F183, F101, F165, F180.
 
@@ -842,6 +881,66 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
   3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
   4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).
+## 2026-12-18: F107 Keychain provider keys built (branch f107, on main 4265ed3; pending evaluator + security review)
+- **Contract:** docs/sprints/F107.md, Rev 1 + Rev 2. The evaluator approved Rev 2 (REVISE items 1–11 and the ADR
+  notes). **ADR 0042.**
+- **App (HCAppCore):**
+  - **`ProviderKeys`:** the eight brain providers; the service is `handcuffs-<provider>` and the env name is
+    `HC_<PROVIDER>_KEY`. `ProviderKey` is redacted everywhere and compares in constant time.
+  - **`KeyStore`:** a serial queue that refuses main. A read counts the items by service, then reads the one item's
+    data by service and its account. If more than one item matches, it returns `ambiguous`. `set` deletes, then
+    adds. The denial memo is value-free and has `resetDenials`.
+  - **`RealKeychain`:** the only Security importer. It uses the file-based login keychain with the default ACL:
+    no data protection, no sync, no access group or access object.
+  - **`KeychainKeySource`:** loads keys off-main at every spawn.
+  - **`SessionHostSpawn`:**
+    - the key load happens before each spawn, with a generation counter;
+    - `.starting` is published at load start;
+    - the ready timeout is armed only after the spawn;
+    - stale or post-Quit completions are dropped;
+    - the host keeps `spec.withoutKeys()`.
+  - **`BrainEnvironment`:** carries the keys. `strings` is redacted; `withEnvp` builds the real envp and wipes it
+    with `memset_s`.
+  - **`RealSpawnLauncher`:** uses `withEnvp` only.
+  - **AppDelegate:** wires `KeychainKeySource(store: KeyStore(backend: RealKeychain()))`.
+  - No brain production change.
+- **Tests (offline; no test touches the real keychain, G-K5):**
+  - **Swift:** KeyStoreTests (round trip per provider), KeychainQueryTests (exact SecItem dictionaries via the raw
+    CFString values), KeyEnvTests, KeySpawnTests (R5 states), RealLauncherKeyTests (a stand-in brain gets the
+    canary in env, not in argv, and no file holds it), and KeyGuardrailTests (G-K1/2/3/5/6 plus planted meta
+    tests).
+  - **Python:** `test_key_providers_parity` (G-K4); `test_key_env_spawn` (G-K7: only `cli/spawn.py`'s Popen, with
+    an explicit filtered env, is reachable from `hc session`); `e2e/test_app_session_keys`. The e2e test runs
+    `hc session` with the real Anthropic adapter over a MockTransport, under 401 and 200 answers. It confirms the
+    key was sent, then scans the app-channel lines, the brain's stderr, the timing log and every file under
+    HOME/TMPDIR, and finds no key. It also checks that the client env holds no `HC_*_KEY` and that a planted leak
+    is caught.
+- **Setting a key until F154:**
+  - set with `security add-generic-password -U -s handcuffs-<provider> -a "$USER" -w`;
+  - delete with `security delete-generic-password -s handcuffs-<provider>`;
+  - then Stop or relaunch.
+- **Batch B:** new checks 4.8 K1–K5 cover which prompt appears (possibly the login password, because of the
+  partition list), whether it returns after a rebuild, the launch delay, the ACL dump, and rotation/deletion. MC2
+  should now plan.
+- **For the planner (F154):**
+  - narrow the injected keys to the routed providers;
+  - add UI calling `KeyStore.set/delete/status/resetDenials` off-main;
+  - keep the entered value in the field if delete-then-add fails;
+  - custom `key_env` names get nothing from the app.
+- **2026-12-18, F107 security review CLEAR; three LOWs fixed (red c56c010, then green):**
+  - **L1:** G-K5 now bans the bare real-backend identifier in every test file, and in every source except its
+    own file and a single mention in AppDelegate. Planted cases cover `.init()`, a type annotation and a factory.
+  - **L2:** ADR 0042 and batch B 4.8 now say to relaunch the app after a denied or cancelled prompt (-128 or
+    -25293); Stop doesn't clear the denial memo until F154 wires `resetDenials`.
+  - **L4:** a Stop while a key load is pending drops that load's keys unspawned, and the next tree gets a fresh
+    load.
+  - L3 (inject keys only for routed providers) is now an F154 acceptance item; L5 goes to the backlog
+    (coordinator files both).
+- **2026-12-18, F107 evaluator FAIL (mutant 14 survived) fixed (red 83ddbe6, then green):** `withEnvp` takes an
+  internal `wipe:` seam that defaults to `BrainEnvironment.wipe`. A new test checks it is called once per envp
+  buffer, with the buffer's full size and while the line is still intact (before free). With the wipe line
+  deleted, that test fails (checked by hand). LOW 2: `theKeychainSourceLoadsOffTheCallersQueue` now dispatches
+  asynchronously and waits with timeouts, so a load that turned synchronous fails instead of hanging.
 
 ## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
 - **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043

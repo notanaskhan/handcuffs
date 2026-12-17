@@ -1,4 +1,5 @@
-"""Refusals after a wait (F179 (c), ADR 0031): the app may have changed while the user looked at a card.
+"""Refusals from the fresh observe right before an act step: after a wait (F179 (c), ADR 0031) the app may
+have changed while the user looked at a card; and every act step in armed Live (F050/F051, ADR 0038).
 
 `deny.focus_moved`: the fresh observation after the wait shows another focused element, or the target's
 fingerprint is gone or no longer unique. `deny.recheck_failed`: the fresh observation could not be had or
@@ -10,3 +11,8 @@ from typing import Final
 
 FOCUS_MOVED: Final = "deny.focus_moved"
 RECHECK_FAILED: Final = "deny.recheck_failed"
+# F050/F051 (ADR 0038): the per-step observe right before an act. `deny.stale_target`: the judged target's
+# fingerprint is gone (a complete walk) or not unique, so the run re-plans from a fresh look.
+# `deny.unreachable`: the app isn't reachable right now; the run ends with the reach line (exit 4).
+STALE_TARGET: Final = "deny.stale_target"
+UNREACHABLE: Final = "deny.unreachable"

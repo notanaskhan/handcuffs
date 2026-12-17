@@ -115,8 +115,9 @@ public struct FingerprintInput: Equatable, Sendable {
 }
 
 /// Element fingerprints: `fp_` + the first 8 bytes of SHA-256 over the canonical encoding, lowercase hex
-/// (schema `^fp_[0-9a-f]{16}$`). An exact identity token; tolerant re-verify compares `FingerprintInput`
-/// fields instead (ADR 0008). Uses CryptoKit `SHA256` (macOS 10.15+):
+/// (schema `^fp_[0-9a-f]{16}$`). An exact identity token: the act path re-verifies a target by this exact
+/// value, found exactly once in a fresh walk (ADR 0038, superseding ADR 0008's tolerance). Uses CryptoKit
+/// `SHA256` (macOS 10.15+):
 /// https://developer.apple.com/documentation/cryptokit/sha256
 public enum Fingerprint {
     /// Domain tag, the first canonical field.
@@ -148,7 +149,8 @@ public enum Fingerprint {
     }
 
     /// Floor division by `bucketSize`, so -1 → -1 (not 0). A move across an edge changes the bucket even
-    /// by one point (103 → 104); a 2-point move inside a bucket keeps it. Re-verify tolerates neighbours.
+    /// by one point (103 → 104); a 2-point move inside a bucket keeps it. Re-verify is exact (ADR 0038): a
+    /// move across an edge reads `stale` and the brain re-plans from a fresh look.
     public static func bucket(_ value: Int) -> Int {
         let quotient = value / bucketSize
         return value % bucketSize != 0 && value < 0 ? quotient - 1 : quotient

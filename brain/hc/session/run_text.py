@@ -10,6 +10,8 @@ stays 6) · 16 vision refused (F089: the model can't take images, or hasn't said
 """
 
 from hc.core.printable import safe_text
+from hc.safety.focus_moved import FOCUS_MOVED as FOCUS_MOVED_RULE
+from hc.safety.focus_moved import STALE_TARGET, UNREACHABLE
 from hc.session import observe_text as observe
 from hc.session.observe_once import Outcome
 
@@ -50,6 +52,37 @@ FOCUS_MOVED_WHY = "the app changed while waiting"
 RECHECK_WHY = "couldn't re-check the app after waiting"
 FOCUS_MOVED = "the app changed while waiting for you; nothing was done. Re-planning from a fresh look."
 RECHECK_FAILED = "couldn't re-check the app after waiting; nothing was done."
+# F050/F051 (ADR 0038): the fresh observe right before every act step in armed Live.
+STEP_RECHECK_WHY = "couldn't look at the app again right before this step"
+STEP_RECHECK_FAILED = "couldn't look at the app again right before the step; nothing was done."
+STALE_WHY = "the target changed on screen"
+UNREACHABLE_WHY = "the app isn't reachable right now"
+MAX_STALE_REPLANS = 2  # F050: re-plans after a `stale` step, per run (F067 generalises the retry policy)
+REPLAN_CAP = (
+    f"the screen kept changing; stopped after {MAX_STALE_REPLANS} fresh looks. Nothing more was done."
+)
+
+
+def step_why(rule: str, *, waited: bool) -> str:
+    """The fixed reason on a step refusal's denied line (never app text)."""
+    if rule == UNREACHABLE:
+        return UNREACHABLE_WHY
+    if rule == STALE_TARGET:
+        return STALE_WHY
+    if rule == FOCUS_MOVED_RULE:
+        return FOCUS_MOVED_WHY
+    return RECHECK_WHY if waited else STEP_RECHECK_WHY
+
+
+def replanning(step: int, attempt: int) -> str:
+    return f"the screen changed before step {step}; looking again ({attempt} of {MAX_STALE_REPLANS})."
+
+
+def client_unreachable(app: str) -> str:
+    """F051: the client's own pre-act check said unreachable (it sends no code)."""
+    return f"hc: {safe_text(app, 80)} stopped being reachable just before the step ran; nothing was done."
+
+
 # F183: a Live confirm card ended without a Yes (never a stop). Keyed by CancelReason value; no app text.
 DECLINED_WHY = {
     "declined": "you said no",

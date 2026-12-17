@@ -21,6 +21,7 @@ DENY_RULES: Final = (
     | LABEL_RULES
     | {fence_text.FENCE_TEXT, private_mode.PRIVATE, scope.CLAIM, scope.UNCLAIMED, stopped.STOPPED}
     | {focus_moved.FOCUS_MOVED, focus_moved.RECHECK_FAILED}  # F179 (c): refusals after a wait
+    | {focus_moved.STALE_TARGET, focus_moved.UNREACHABLE}  # F050/F051: the per-step observe
     | {INTERNAL_ERROR, "gate.no_stages", MODEL_DENY, VIEW_CHANGED}
 )
 # Every id a stage can return with CONFIRM_MUST.

@@ -10,32 +10,21 @@ stale, so the next app-touching action in armed Live re-observes **before** anyt
 - `snapshot()` records what the gate judges against: the table gen, the target's fingerprint and the focused
   element's fingerprint. A decision held for a confirm keeps its snapshot (`remember`, at most 64 per turn)
   until `submit_confirmed` takes it (`take`).
-- `recheck()` asks the injected observer for one fresh observation (the run builds it from
-  `fetch_observation`, so `act.observe.build_observe` stays the only observe builder) and returns None when
-  it shows the same thing, else the refusal's rule id. Same thing means: reach ok, the same bundle and
-  process, a newer gen, exactly the judged focused fingerprint (None against a value, or several focused
-  rows, is a change), and the judged target fingerprint exactly once (never matched by ref; F025 twin rule).
-  A pass keeps the judged gen and fingerprints: the act's ticket still names them, and the client
-  re-verifies by fingerprint in its own walk.
+- The re-check itself is the step check's (hc.session.step_check, F050/F051): one fresh observation, the
+  same comparison as every armed act step, plus the focus rule while the barrier is set. A pass clears it.
 
 Rehearsal and an unarmed Live never re-check: nothing there can become a ticket.
 """
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from hc.core.action import Action
-from hc.core.clock import Clock
 from hc.core.ids import ActionId
-from hc.core.spans import SpanRecorder
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED
-from hc.session.observe_once import record_span
 from hc.session.resolver import ShownResolver
-from hc.wire.observe import ObservationBody
 
 RECHECK_CODES: dict[str | None, str] = {None: "ok", FOCUS_MOVED: "stale", RECHECK_FAILED: "error"}
 
-Reobserve = Callable[[], Awaitable[ObservationBody | None]]
 MAX_REMEMBERED = 64
 
 
@@ -49,7 +38,6 @@ class Judged:
 class WaitBarrier:
     def __init__(self) -> None:
         self.waited = False
-        self.reobserve: Reobserve | None = None
         self._held: dict[ActionId, Judged] = {}
 
     def mark(self) -> None:
@@ -80,41 +68,3 @@ class WaitBarrier:
 
     def take(self, action: Action) -> Judged | None:
         return self._held.pop(action.id, None)
-
-    async def recheck(
-        self, judged: Judged | None, action: Action, *, bundle: str, pid: int | None, clock: Clock,
-        timing: SpanRecorder | None,
-    ) -> str | None:  # fmt: skip
-        start = clock.monotonic_ns()
-        verdict = await self._verdict(judged, action, bundle=bundle, pid=pid)
-        ms = (clock.monotonic_ns() - start) / 1e6
-        # F183 fix: span names and outcome codes are closed sets (telemetry.timing); a rule id is no outcome.
-        record_span(timing, "recheck", ms, app=bundle, outcome=RECHECK_CODES.get(verdict, "error"),
-                    agent=action.agent)  # fmt: skip
-        if verdict is None:
-            self.waited = False
-        return verdict
-
-    async def _verdict(
-        self, judged: Judged | None, action: Action, *, bundle: str, pid: int | None
-    ) -> str | None:
-        if judged is None or judged.gen is None or self.reobserve is None or pid is None:
-            return RECHECK_FAILED
-        try:
-            body = await self.reobserve()
-        except Exception:
-            return RECHECK_FAILED
-        if type(body) is not ObservationBody or body.reach != "ok":
-            return RECHECK_FAILED
-        if body.app.bundle_id != bundle or body.app.pid != pid or body.gen <= judged.gen:
-            return RECHECK_FAILED
-        focused = [e.fingerprint for e in body.elements if "focused" in e.flags]
-        now_focused = focused[0] if len(focused) == 1 else None
-        if len(focused) > 1 or now_focused != judged.focused_fp:
-            return FOCUS_MOVED
-        if action.target is not None:
-            if judged.target_fp is None:
-                return FOCUS_MOVED
-            if sum(e.fingerprint == judged.target_fp for e in body.elements) != 1:
-                return FOCUS_MOVED
-        return None
