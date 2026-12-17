@@ -222,3 +222,57 @@ def test_planned_request_repr_has_no_key() -> None:
     planned = plan_request(route("anthropic"), "fake-claude-model")
     assert planned is not None
     assert DUMMY_KEY not in repr(planned)
+
+
+# --- F089 security review LOWs 2 and 4 --------------------------------------------------------------------
+
+ODD_BASES = ["https://api.anthropic.com/%C3%A9", "https://api.anthropic.com/a%23x", "https://api.anthropic.com/a%3Fb"]
+
+
+@pytest.mark.parametrize("base", ODD_BASES)
+def test_encoded_base_paths_never_crash_and_stay_paths(base: str) -> None:
+    rec = Recorder()
+    got = asyncio.run(lookup(route("anthropic", base_url=base), mock_client(rec)))
+    assert got is None  # the mock knows only the plain path: unknown, no crash
+    for sent in rec.seen:
+        assert sent.url.query == b"" and sent.url.fragment == ""
+        assert sent.url.raw_path.startswith(httpx.URL(base).raw_path)
+
+
+@pytest.mark.parametrize("base", ODD_BASES)
+def test_plan_request_keeps_the_encoded_base_path(base: str) -> None:
+    planned = plan_request(route("anthropic", base_url=base), "fake-claude-model")
+    assert planned is not None
+    raw = httpx.URL(base).raw_path.decode("ascii")
+    assert planned.url.raw_path.decode("ascii") == raw + "/v1/models/fake-claude-model"
+
+
+@pytest.mark.parametrize("provider", ["openrouter", "ollama", "lmstudio"])
+def test_encoded_base_paths_for_other_providers(provider: str) -> None:
+    host = {"openrouter": "https://openrouter.ai", "ollama": "http://localhost:11434",
+            "lmstudio": "http://localhost:1234"}[provider]  # fmt: skip
+    for suffix in ("/a%3Fb/v1", "/a%23x/v1", "/%C3%A9/v1"):
+        custom = {"allow_custom_host": True} if provider == "openrouter" else {}
+        planned = plan_request(route(provider, base_url=host + suffix, **custom), "m")
+        assert planned is not None
+        assert planned.url.query == b"" and planned.url.fragment == ""
+        prefix = suffix if provider == "openrouter" else suffix.removesuffix("/v1")
+        assert planned.url.raw_path.decode("ascii").startswith(prefix + "/")
+
+
+def test_plan_request_errors_are_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*_: object, **__: object) -> None:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(metadata, "plan_request", boom)
+    rec = Recorder()
+    assert asyncio.run(lookup(route("anthropic"), mock_client(rec))) is None and rec.seen == []
+
+
+def test_duplicate_json_keys_are_unknown() -> None:
+    body = b'{"id": "fake-claude-model", "capabilities": {"image_input": {"supported": false, "supported": true}}}'
+    reply = httpx.Response(200, content=body, headers={"content-type": "application/json"})
+    assert run("anthropic", Recorder({ANTHROPIC_PATH: reply})) is None
+    nested = b'{"capabilities": {"image_input": {"supported": true}}, "capabilities": null}'
+    reply = httpx.Response(200, content=nested, headers={"content-type": "application/json"})
+    assert run("anthropic", Recorder({ANTHROPIC_PATH: reply})) is None

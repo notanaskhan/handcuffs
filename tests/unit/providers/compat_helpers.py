@@ -130,9 +130,10 @@ class Env:
     def run(self, provider: Any, req: ProviderRequest | None = None) -> AsyncGenerator[Chunk]:
         req = req or request()
         # F089: these tests exercise the adapter's image encoding, so images come with a supported verdict
-        support = vision._make("planner", provider.name, req.model, True, "config") if req.images else None
+        support = (vision._make("planner", provider.name, req.model, provider.url_hash, True, "config")
+                   if req.images else None)  # fmt: skip
         return stream_turn(provider, req, timing=self.log, clock=self.clock, first_chunk_timeout_s=5,
-                           idle_timeout_s=5, image_support=support)  # fmt: skip
+                           idle_timeout_s=5, image_support=support, job="planner")  # fmt: skip
 
     def spans(self) -> list[dict[str, Any]]:
         if not self.path.exists():

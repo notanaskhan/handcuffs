@@ -277,7 +277,7 @@ def request(model: str = "fake-model", images: tuple[bytes, ...] = (PNG,)) -> Pr
 
 class Spy(FakeProvider):
     def __init__(self) -> None:
-        super().__init__([Text("ok")])
+        super().__init__([Text("ok")], url_hash=URL_HASH)
         self.entered = 0
 
     def stream(self, request: ProviderRequest) -> Any:
@@ -285,15 +285,20 @@ class Spy(FakeProvider):
         return super().stream(request)
 
 
-async def drain(provider: Any, req: ProviderRequest, support: ImageSupport | None, spans: Spans) -> list[str]:
+async def drain(provider: Any, req: ProviderRequest, support: ImageSupport | None, spans: Spans,
+                job: str | None = "planner") -> list[str]:  # fmt: skip
     chunks = stream_turn(provider, req, timing=spans, clock=FakeClock(), first_chunk_timeout_s=1,
-                         idle_timeout_s=1, image_support=support)  # fmt: skip
+                         idle_timeout_s=1, image_support=support, job=job)  # fmt: skip
     async with aclosing(chunks):
         return [chunk.text async for chunk in chunks]
 
 
-def fake_verdict(supported: bool, model: str = "fake-model", provider: str = "fake") -> ImageSupport:
-    return caps_module._make("planner", provider, model, supported, "config")
+URL_HASH = "0123456789abcdef"
+
+
+def fake_verdict(supported: bool, model: str = "fake-model", provider: str = "fake", url: str = URL_HASH,
+                 job: str = "planner") -> ImageSupport:  # fmt: skip
+    return caps_module._make(job, provider, model, url, supported, "config")
 
 
 @pytest.mark.parametrize(
@@ -303,6 +308,8 @@ def fake_verdict(supported: bool, model: str = "fake-model", provider: str = "fa
         fake_verdict(False),
         fake_verdict(True, model="other-model"),
         fake_verdict(True, provider="anthropic"),
+        fake_verdict(True, url="fedcba9876543210"),  # same provider and model, another host (F089 security)
+        fake_verdict(True, job="decisions"),  # a decisions verdict used for the planner job
     ],
 )
 def test_stream_turn_refuses_images_before_the_provider(support: ImageSupport | None) -> None:
@@ -323,3 +330,36 @@ def test_stream_turn_without_images_ignores_the_verdict() -> None:
     spy, spans = Spy(), Spans()
     assert asyncio.run(drain(spy, request(images=()), None, spans)) == ["ok"]
     assert asyncio.run(drain(Spy(), request(images=()), fake_verdict(False), spans)) == ["ok"]
+
+
+def test_planner_verdict_refused_for_a_decisions_job() -> None:
+    spy, spans = Spy(), Spans()
+    with pytest.raises(VisionRefused):
+        asyncio.run(drain(spy, request(), fake_verdict(True), spans, job="decisions"))
+    assert spy.entered == 0
+
+
+def test_images_need_a_job_and_a_provider_host() -> None:
+    with pytest.raises(VisionRefused):
+        asyncio.run(drain(Spy(), request(), fake_verdict(True), Spans(), job=None))
+    hostless = FakeProvider([Text("ok")])  # no url_hash: can't be bound to a route
+    with pytest.raises(VisionRefused):
+        asyncio.run(drain(hostless, request(), fake_verdict(True), Spans()))
+
+
+def test_verdict_carries_the_routes_url_hash_and_job() -> None:
+    cfg = config("gemini", vision=True)
+    got = verdict(cfg, Recorder())
+    key = key_for(cfg.route("planner"))  # type: ignore[arg-type]
+    assert key is not None and (got.url, got.job) == (key.url, "planner")
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini", "openai", "ollama"])
+def test_adapters_expose_the_same_url_hash_as_the_cache_key(provider: str) -> None:
+    from hc.core.clock import FakeClock as Clock
+    from hc.providers.routing import Router
+
+    cfg = config(provider)
+    adapter = Router(cfg, clock=Clock()).provider_for("planner")
+    key = key_for(cfg.route("planner"))  # type: ignore[arg-type]
+    assert key is not None and adapter.url_hash == key.url  # type: ignore[attr-defined]

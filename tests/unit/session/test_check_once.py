@@ -218,3 +218,13 @@ def test_no_key_or_key_env_in_output_or_cache(tmp_path: Path) -> None:
     for text in ("\n".join(out.lines + err.lines), raw):
         assert DUMMY_KEY not in text
         assert KEY_ENVS["anthropic"] not in text
+
+
+def test_hc_check_with_an_encoded_base_path_exits_normally(tmp_path: Path) -> None:
+    clock = FakeClock()
+    routing = ('[planner]\nprovider = "anthropic"\nmodel = "fake-claude-model"\n'
+               'base_url = "https://api.anthropic.com/a%3Fb"\n')  # fmt: skip
+    providers = {"planner": FakeProvider([Text("ok")], name="anthropic")}
+    cfg, out, _ = setup(tmp_path, providers, clock, Recorder(dict(REPLIES)), routing)
+    assert asyncio.run(check_models(cfg)) == 0
+    assert "images: unknown, counts as no" in out.lines[1]
