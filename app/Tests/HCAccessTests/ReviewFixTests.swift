@@ -63,6 +63,50 @@ extension HCAccessBudgetTests {
         }
     }
 
+    /// Re-check MEDIUM: the cut backs off a surrogate pair to 127 units, so "reached the cut" missed it.
+    /// Validity decides instead: over 64 scalars or 64 UTF-16 units is unverifiable, so secure.
+    static let surrogatePadded = String(repeating: "\u{200B}", count: 127) + "\u{1F600}" + "AXSecureTextField"
+
+    /// A text field whose role or subrole is `text`; returns (is secure, value read, child read).
+    private func probe(role text: String, inRole: Bool) throws -> (Bool, Bool, Bool) {
+        let (fake, indices) = groupOf([
+            element(
+                inRole ? text : "AXTextField", title: "Password", subrole: inRole ? nil : text,
+                value: .string("SENTINEL"))
+        ])
+        fake.update(indices[0]) { $0.valueSettable = true }
+        let child = fake.add(element("AXStaticText", value: .string("SENTINEL-child")), under: indices[0])
+        let row = try #require(walk(fake).rows.last)
+        return (row.secure, fake.requested(.value, at: indices[0]), fake.readIndices.contains(child))
+    }
+
+    @Test(arguments: [true, false])
+    func surrogateBackedOffCutIsSecure(_ inRole: Bool) throws {
+        let (secure, valueRead, childRead) = try probe(role: Self.surrogatePadded, inRole: inRole)
+        #expect(secure)
+        #expect(!valueRead)
+        #expect(!childRead)
+    }
+
+    @Test(arguments: [true, false])
+    func roleValidityBoundaryIsSixtyFourUnits(_ inRole: Bool) throws {
+        let letters64 = "AX" + String(repeating: "a", count: 62)
+        let (atLimit, atLimitRead, _) = try probe(role: letters64, inRole: inRole)
+        #expect(!atLimit)
+        // In the subrole slot the AXTextField value is read; a 64-letter role is not a value-carrying role.
+        #expect(atLimitRead == !inRole)
+        for over in [
+            letters64 + "b",  // 65 scalars
+            String(repeating: "\u{1F600}", count: 33),  // 33 scalars, 66 UTF-16 units
+            String(repeating: "\u{200B}", count: 65),  // 65 invisible scalars
+        ] {
+            let (secure, valueRead, childRead) = try probe(role: over, inRole: inRole)
+            #expect(secure, "\(over.unicodeScalars.count) scalars")
+            #expect(!valueRead)
+            #expect(!childRead)
+        }
+    }
+
     @Test func roleAndSubroleUseASmallBound() {
         let (fake, _) = groupOf([element("AXButton", title: "B")])
         _ = walk(fake)
