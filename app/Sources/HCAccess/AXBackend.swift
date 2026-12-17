@@ -1,6 +1,8 @@
 import Foundation
 
-/// The attributes the walk may read. Closed on purpose: no text-content attributes
+/// The attributes the walk may read. `focused` (an element's own `AXFocused`) is not read for the flag: apps
+/// report it on many elements at once (fix-focus-flag); the flag follows `AXBackend.focusedElement`.
+/// Closed on purpose: no text-content attributes
 /// (no selected text, no ranges), so the walk can never pull more user text than a row needs.
 /// F023 adds element-list attributes only: `visibleChildren` (lists, grids) and `header` (tables, outlines,
 /// columns). The frame is two attributes, `position` and `size`, so each is one IPC call behind its own
@@ -112,6 +114,10 @@ public protocol AXBackend {
     func rootWindowCount(of app: AXNode) throws -> Int?
     /// Up to `max` of the app's windows, in the order the app reports them; nil when unsupported.
     func rootWindows(of app: AXNode, max: Int) throws -> [AXNode]?
+    /// The app element's `kAXFocusedUIElementAttribute`; nil when there is none. The walk flags `focused`
+    /// on this element only (an element's own `AXFocused` can be true on many at once), and the act path's
+    /// per-key focus check reads the same attribute (fix-focus-flag).
+    func focusedElement(of app: AXNode) throws -> AXNode?
     /// How many elements an element-array attribute holds; nil when unsupported or empty.
     func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int?
     /// One attribute. Returns `.missing` when unsupported or empty; throws when the call fails. A string is

@@ -6,18 +6,18 @@ import Foundation
 // attribute is set here, nothing is performed, never the system-wide element). Docs (checked at build, see
 // ADR 0033 for the versions):
 // https://developer.apple.com/documentation/applicationservices/axuielement_h
-// - AXUIElementCopyAttributeValue with kAXFocusedUIElementAttribute, kAXSelectedTextRangeAttribute (an
+// - The app's focused UI element through RealAXBackend.focusedElement (one reader, fix-focus-flag);
+// - AXUIElementCopyAttributeValue with kAXSelectedTextRangeAttribute (an
 //   AXValue of type CFRange) and kAXValueAttribute; AXUIElementIsAttributeSettable; AXUIElementGetPid;
 //   AXUIElementSetAttributeValue with kAXSelectedTextAttribute (AXAttributeConstants.h).
 
 public struct RealAXEditBackend: AXEditBackend, Sendable {
     public init() {}
 
+    /// The same read as the walk's focused flag (fix-focus-flag), so the focus the gate judged and the focus
+    /// checked per key come from one source: the app's focused UI element.
     public func focusedElement(of app: AXNode) throws -> AXNode? {
-        guard let raw = try copy(Self.element(app), kAXFocusedUIElementAttribute),
-            CFGetTypeID(raw) == AXUIElementGetTypeID()
-        else { return nil }
-        return AXNode(AXElementHandle(element: unsafeDowncast(raw, to: AXUIElement.self)))
+        try RealAXBackend().focusedElement(of: app)
     }
 
     public func ownerPID(of node: AXNode) throws -> Int32? {

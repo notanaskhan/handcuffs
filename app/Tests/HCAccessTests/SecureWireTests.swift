@@ -45,6 +45,7 @@ extension HCAccessSecureTests {
             }
         }
         fake.update(passcode) { $0.focused = true }
+        fake.appFocused = passcode
         return fake
     }
 

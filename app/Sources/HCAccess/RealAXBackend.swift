@@ -69,6 +69,16 @@ public struct RealAXBackend: AXBackend, Sendable {
         try values(Self.element(app), kAXWindowsAttribute, max: max)
     }
 
+    /// fix-focus-flag: the one place HCAccess reads `kAXFocusedUIElementAttribute` (the walk and, through
+    /// `RealAXEditBackend`, the act path's per-key focus check).
+    /// https://developer.apple.com/documentation/applicationservices/kaxfocuseduielementattribute
+    public func focusedElement(of app: AXNode) throws -> AXNode? {
+        guard let raw = try copy(Self.element(app), kAXFocusedUIElementAttribute),
+            CFGetTypeID(raw) == AXUIElementGetTypeID()
+        else { return nil }
+        return AXNode(AXElementHandle(element: unsafeDowncast(raw, to: AXUIElement.self)))
+    }
+
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {
         let element = try Self.element(node)
         switch name {
