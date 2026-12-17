@@ -60,5 +60,5 @@ disallow_untyped_defs = true
 
 # plan.md section 9: strict on the modules that carry safety or the wire format.
 [[tool.mypy.overrides]]
-module = ["hc.core.*", "hc.safety.*", "hc.act.*", "hc.lang.*", "hc.wire.*", "hc.observe.*", "hc.providers.*", "hc.prompts.*", "hc.server.*", "hc.session.*"]
+module = ["hc.core.*", "hc.safety.*", "hc.act.*", "hc.lang.*", "hc.wire.*", "hc.observe.*", "hc.providers.*", "hc.prompts.*", "hc.server.*", "hc.session.*", "hc.agents.*"]
 strict = true

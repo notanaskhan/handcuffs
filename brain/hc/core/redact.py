@@ -38,6 +38,12 @@ Known limits (not masked, or not reliably):
 - URL-credential passwords longer than 256 characters that contain punctuation (the cap that keeps the
   URL pattern linear).
 
+`has_secret(text)` answers "would anything here be masked?" for values that must never hold a key (agent
+profiles, F108). It uses the same folded pattern set, but compares only the values of **key-shaped** env
+names, `HC_<PROVIDER>_*` (the routing rule every key env follows), so non-secret variables such as
+`HC_PRIVATE_APP` never make a value fail (F108 Rev 2 item 2). `scrub`/`scrub_text` still mask every `HC_*`
+value. `long_runs=False` skips only the generic 32+ `[A-Za-z0-9_-]` run (model ids, F108 ADR 0012).
+
 `ScrubHandlerFilter` applies `scrub_text` to log records. It goes on handlers (`install(handler)`), never
 on loggers: a record logged on a child logger such as `hc.server` skips the filters of `hc`. `install`
 moves the handler's level into the filter, so every record that reaches the handler is scrubbed before
@@ -48,6 +54,7 @@ import logging
 import os
 import re
 import unicodedata
+from collections.abc import Sequence
 
 MASK = "[redacted]"
 TOO_LARGE = "[log record too large]"
@@ -66,12 +73,17 @@ _SECRETS = re.compile(
     r"|\b[a-z][a-z0-9+.\-]{0,30}://[^\s@]{1,256}@\S*|[A-Za-z0-9_\-]{32,})"
 )
 _TAIL = re.compile(r"\S*$")
+_NO_LONG_RUN = re.compile(_SECRETS.pattern.replace(r"|[A-Za-z0-9_\-]{32,})", ")"))
+KEY_PROVIDERS = ("anthropic", "gemini", "openai", "openrouter", "ollama", "lmstudio", "vllm")
+_KEY_ENV_NAME = re.compile(rf"HC_(?:{'|'.join(p.upper() for p in KEY_PROVIDERS)})_[A-Z0-9_]+")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 _CONTROL_BUT_NEWLINE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029]+")
 
 
 def _plain(text: str) -> str:
     """NFKC (full-width key prefixes become ASCII), then format characters (zero-width, bidi) removed."""
+    if text.isascii():
+        return text  # NFKC leaves ASCII as it is, and ASCII has no format (Cf) characters
     folded = unicodedata.normalize("NFKC", text)
     return "".join(c for c in folded if c.isascii() or unicodedata.category(c) != "Cf")
 
@@ -125,6 +137,38 @@ def scrub_text(text: str) -> str:
     if len(plain) > LOG_CAP:
         return TOO_LARGE
     return _mask(_CONTROL_BUT_NEWLINE.sub(" ", plain))
+
+
+def _bare(text: str) -> str:
+    """For `has_secret` only: NFKD with combining marks (Mn) and format characters removed, so neither can
+    split a key (`s\u0301k-…`). `scrub` keeps `_plain`, so its output never loses accents."""
+    if text.isascii():
+        return text
+    folded = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in folded if c.isascii() or unicodedata.category(c) not in ("Mn", "Cf"))
+
+
+def key_env_values() -> tuple[str, ...]:
+    """Current values of set key-shaped `HC_<PROVIDER>_*` variables, 8+ characters, trimmed."""
+    values = (v.strip(" \t") for name, v in os.environ.items() if _KEY_ENV_NAME.fullmatch(name))
+    return tuple(v for v in values if len(v) >= MIN_ENV_VALUE)
+
+
+def has_secret(text: str, *, long_runs: bool = True, keys: Sequence[str] | None = None) -> bool:
+    """True if `text` holds anything shaped like a secret, or one of `keys` (default: `key_env_values()`,
+    read now; pass them in to check many values against one reading). Linear in the length of `text`;
+    callers cap the length first."""
+    plain = _CONTROL_BUT_NEWLINE.sub(" ", _bare(text))
+    if (_SECRETS if long_runs else _NO_LONG_RUN).search(plain):
+        return True
+    return contains_key(text, key_env_values() if keys is None else keys)
+
+
+def contains_key(text: str, keys: Sequence[str]) -> bool:
+    """True if `text` holds one of `keys`, both folded by `_bare`, so NFC and NFD forms (and combining marks
+    or format characters inside either) still match (F108 security re-check)."""
+    plain = _CONTROL_BUT_NEWLINE.sub(" ", _bare(text))
+    return any(bare in plain for bare in (_bare(value) for value in keys) if bare)
 
 
 _FORMATTER = logging.Formatter()

@@ -127,6 +127,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
     ("bench/warm_l1.py", "main", "write"): "the bench's own result-file writer (bench/results/warm.json)",
+    ("brain/hc/core/owned_file.py", "_write_temp", "os.write"): "an agent profile's 0600 temp file (F108), "
+    "renamed into the agents folder; a local file, never the client socket",
 }
 
 # Rev 3 MEDIUM 2: what the gate is fed. Stores to these attributes only in Session.__init__; no stores to
@@ -198,6 +200,10 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "never looser)",
     ("brain/hc/session/observe_once.py", "fetch_observation"): "F034: the observe request, its reply filter "
     "and its span carry the session's own agent, passed in by run_once (read-only)",
+    ("brain/hc/agents/schema.py", "_id"): "a stored profile's own id, read from its file (F108); it names a "
+    "profile and builds no Action. Nothing loads disk profiles into a run yet (F109/F123)",
+    ("brain/hc/session/profile_labels.py", "labels_for"): "Labels bound to the agent passed in, which must "
+    "already be the profile's (F108); propagates, never mints",
 }
 # Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
 AGENT_CALLEES = frozenset({"Session", "build_session"})

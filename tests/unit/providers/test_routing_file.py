@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from hc.providers.fs_acl import has_extended_acl
+from hc.core.fs_acl import has_extended_acl
 from hc.providers.routing import DEFAULT_PATH, FileAccess, RoutingError, load_routing
 from unit.providers.routing_helpers import (
     CLOUD_PLANNER_LOCAL_DECISIONS,

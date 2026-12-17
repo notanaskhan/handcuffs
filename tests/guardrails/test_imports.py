@@ -235,7 +235,7 @@ def test_aliased_modules_and_dict_access(tree: Path, source: str) -> None:
 
 def test_ctypes_only_in_the_acl_reader(tree: Path) -> None:
     """F088 security review: one module may call libSystem's ACL functions; ctypes stays banned elsewhere."""
-    assert not check(tree, "providers/fs_acl.py", "import ctypes\n")
+    assert not check(tree, "core/fs_acl.py", "import ctypes\n")
     assert check(tree, "providers/routing_file.py", "import ctypes\n")
-    assert check(tree, "providers/fs_acl.py", "import ctypes.util\n")
-    assert check(tree, "providers/fs_acl.py", "import pickle\n")
+    assert check(tree, "core/fs_acl.py", "import ctypes.util\n")
+    assert check(tree, "core/fs_acl.py", "import pickle\n")
