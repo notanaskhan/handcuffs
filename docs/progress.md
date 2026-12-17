@@ -462,3 +462,14 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - **Stop:** the stop latch and stopNow switch the mic off on every path. A HIGH found in security review (an interrupt during start left the mic running) is fixed, and transition-table and random-walk tests now cover it.
   - **Wire:** partials and finals go over the existing `transcript` message.
 - **Pending, human:** `hc-stt-check listen` once the speech assets are installed. Wiring into the app and hello comes with F102; see the F102 notes.
+
+## 2026-12-17 — F065 merged (passes pending the human fixture check)
+- **F065 Electron capability probe.**
+  - **Detection:** an app counts as Electron if it ships the Electron Framework folder; detection is read-only.
+  - **Write:** `AXManualAccessibility` is set only on the claimed app element, and only from RealAXFlagBackend.
+  - **Settle:** non-blocking, checked at 2.5 s and 6.0 s.
+  - **Release:** a balanced `false` on the next target, after 30 s idle, or on stop or exit, through F033's SessionGuard `afterRelease` hook within a 0.5 s budget.
+  - **Crash journal:** hardened, with next-start replay.
+  - **Refusals:** stop, private mode, our own app, untrusted, the cap, pid reuse, and the off switch.
+- **Rehearsal write decision:** ADR 0017. The human may reverse it.
+- **For the human:** a manual check on the ElectronLike fixture, opened on stage.
