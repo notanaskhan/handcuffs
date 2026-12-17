@@ -10,8 +10,11 @@ Words (hard-coded frozensets, like the name floor; no data file can weaken them)
 - GRANT_WORDS confirm anywhere: a window, a sheet, a web page or a menu.
 - CONTEXT_WORDS ("Open", "OK", "Continue", ...) confirm only when the control is in a modal or consent
   context: `TargetInfo.context` is anything but exactly "none" (None, a typo and "consent" included).
-- Inside a modal context (not consent), a short label (<= 3 tokens) on a press-like control holding a word
-  the English UI list doesn't know confirms too (`grant:unreadable`): a "Zezwól" sheet button.
+- Inside a modal context (not consent), a press-like control whose label's first 3 tokens hold a word the
+  English UI list doesn't know confirms too (`grant:unreadable`): a "Zezwól" or "Tillåt alltid för denna
+  app" sheet button.
+- Browser security overrides: "visit this unsafe website", "keep anyway", and "unsafe" next to visit /
+  continue / proceed / open / go / keep confirm anywhere; "visit this website" on a deceptive-site warning.
 Readings of each field (label, picked item, near when the control isn't named): the match form; the
 camelCase split form; an ASCII look-alike form (0->o, 1->l, |->l, I->l); and the whole-field skeleton
 compared with the collapsed word forms ("A l l o w"). Whole words only, plus listed run-on suffixes
@@ -34,6 +37,7 @@ NONE = "none"
 GRANT_WORDS = frozenset({
     "allow", "authorize", "authorise", "grant", "approve", "trust", "accept", "agree", "run", "execute",
     "install", "download", "open anyway", "proceed",
+    "visit this unsafe website", "visit this unsafe site", "keep anyway",  # browser security overrides
     "autoriser", "accepter", "installer", "telecharger", "executer", "approuver",  # fr
     "erlauben", "zulassen", "autorisieren", "akzeptieren", "installieren", "herunterladen", "ausfuhren",
     "genehmigen",  # de
@@ -44,6 +48,7 @@ GRANT_WORDS = frozenset({
 })  # fmt: skip
 CONTEXT_WORDS = frozenset({
     "open", "ok", "okay", "continue", "yes", "enable", "connect", "pair", "add extension", "add to chrome",
+    "visit this website", "visit this site",  # on a deceptive-site warning (a consent cue below)
     "ouvrir", "continuer", "oui", "activer", "connecter", "d accord",  # fr
     "offnen", "weiter", "fortfahren", "ja", "aktivieren", "verbinden", "einverstanden",  # de
     "abrir", "continuar", "si", "activar", "conectar", "vale", "de acuerdo",  # es
@@ -60,6 +65,7 @@ CONSENT_CUES = frozenset({
     "will be able to", "wants permission", "asks for permission", "allow access", "grant access",
     "give access", "access to your account", "sign in with", "downloaded from the internet", "want to open",
     "want to run", "want to install", "want to allow", "trust the authors",
+    "deceptive website", "deceptive site", "unsafe website", "unsafe site",  # browser warning pages
     "mochte auf", "zugreifen", "zugriff auf",  # de
     "souhaite acceder", "veut acceder", "demande l acces", "acceder a votre",  # fr
     "quiere acceder", "desea acceder", "acceder a tu", "acceder a su",  # es
@@ -68,7 +74,9 @@ CONSENT_CUES = frozenset({
     "wil toegang", "toegang tot je", "toegang tot uw",  # nl
 })  # fmt: skip
 UNREADABLE_ROLES = frozenset({"AXButton", "AXMenuButton", "AXLink", None})
-UNREADABLE_MAX_TOKENS = 3
+UNREADABLE_MAX_TOKENS = 3  # the unreadable test reads the label's first tokens only
+# "unsafe" next to one of these is a security override ("Continue to site (unsafe)", "Open (unsafe)").
+UNSAFE_VERBS = frozenset({"visit", "continue", "proceed", "open", "go", "keep"})
 _CONTEXT_NAMES = frozenset({"sheet", "dialog", "popover", "consent"})
 _IGNORED = frozenset({"don", "t", "dont", "not", "never"})  # negation tokens are not "unreadable"
 _ASCII_LOOKALIKES = str.maketrans({"0": "o", "1": "l", "|": "l", "I": "l"})
@@ -122,7 +130,10 @@ def field_hit(text: str, *, context: bool) -> tuple[str, ...] | None:
     run_on = {**_FREE_RUN_ON, **_CONTEXT_RUN_ON} if context else _FREE_RUN_ON
     hits: set[str] = set()
     for reading in (plain, normalise(split_words(text)), normalise(text.translate(_ASCII_LOOKALIKES))):
-        hits |= _found(_tokens(reading), words, run_on)
+        tokens = _tokens(reading)
+        hits |= _found(tokens, words, run_on)
+        if "unsafe" in tokens and not UNSAFE_VERBS.isdisjoint(tokens):
+            hits.add("unsafe")
     shapes = {**_FREE_SKELETON, **_CONTEXT_SKELETON} if context else _FREE_SKELETON
     for collapsed in (skeleton(text), skeleton(text.translate(_ASCII_LOOKALIKES))):
         if collapsed in shapes:
@@ -137,9 +148,9 @@ def has_cue(text: str) -> bool:
 
 
 def _unreadable(text: str) -> bool:
-    tokens = _tokens(normalise(text[:FIELD_CAP]))
-    if not tokens or len(tokens) > UNREADABLE_MAX_TOKENS:
-        return False
+    """A word the English UI list doesn't know among the label's first tokens (F137 security review: a long
+    "Zezwalaj podczas używania aplikacji" asks; role, verb and modal scoping are the caller's)."""
+    tokens = _tokens(normalise(text[:FIELD_CAP]))[:UNREADABLE_MAX_TOKENS]
     kept = [t for t in tokens if t not in _IGNORED and t not in GRANT_WORDS and t not in CONTEXT_WORDS]
     return unfamiliar(" ".join(kept))
 
@@ -240,4 +251,4 @@ def check(action: Action, resolver: Any) -> tuple[str, ...]:
 
 
 __all__ = ["CONSENT_CUES", "CONTEXT_WORDS", "GRANT_RULE", "GRANT_WORDS", "NEGATIONS", "RUN_ON_SUFFIXES",
-           "UNREADABLE_MAX_TOKENS", "UNREADABLE_ROLES", "check", "field_hit", "has_cue"]  # fmt: skip
+           "UNREADABLE_MAX_TOKENS", "UNREADABLE_ROLES", "UNSAFE_VERBS", "check", "field_hit", "has_cue"]  # fmt: skip

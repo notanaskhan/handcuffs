@@ -55,7 +55,7 @@
   cause confirm fatigue:
   - only press-like roles (`AXButton`, `AXMenuButton`, `AXLink`, or no role);
   - only `tap`, space and put-as-press, never `pick`;
-  - only labels of at most 3 tokens;
+  - only the label's first 3 tokens are read, however long the label (security review MEDIUM);
   - only in a modal context, not consent.
 - **Return** gets the grant id in two cases:
   - the view has any modal or consent row;
@@ -81,6 +81,12 @@
     or Add-extension dialog, and a Preview Inspector panel.
   - **A main window that reports a non-standard subrole becomes a planner item before F036.**
 
+**Browser security overrides** (security review LOW).
+- "Visit this unsafe website/site" and "Keep anyway" ask anywhere.
+- "unsafe" together with visit, continue, proceed, open, go or keep asks anywhere.
+- "Visit this website" asks on a deceptive-site warning page. The consent cues include "deceptive website"
+  and "unsafe website".
+
 **Not grant words.**
 - **"Block"** (coordinator decision): denying a permission fails safe, and blocking a contact belongs to a
   different class. F036 prerequisite (2) is closed by F137 with this documented exception.
@@ -89,7 +95,9 @@
 
 **Residuals.**
 - A full-page (non-modal) consent screen in a language other than English and the six listed, with every
-  label on and an English `ui_language`. The fix is F036 note (c): the client reports the app's language.
+  label on and an English `ui_language`. Inside a sheet, dialog or popover any language asks: the unreadable
+  test reads the first 3 tokens of a button's label, however long the label is. The fix for full pages is
+  F036 note (c): the client reports the app's language.
 - A consent page whose wording misses every cue phrase keeps its "Continue" or "OK" plain while labels
   allow it. "Allow", "Accept", "Authorize" and the like still ask anywhere.
 - There is no end-of-word matching ("Rerun", "Reinstall"). A label split across two named controls ("Al" +
