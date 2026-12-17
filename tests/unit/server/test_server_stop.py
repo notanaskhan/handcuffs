@@ -6,6 +6,8 @@ import json
 import secrets
 from pathlib import Path
 
+import pytest
+
 from hc.server.server import SessionEvent
 from hc.wire.codec import Stop
 from unit.server.support import closed, line, running, until
@@ -54,6 +56,7 @@ def nested_stop(depth: int) -> bytes:
     return (head + '"v":1,"x":' + "[" * depth + "]" * depth + "}\n").encode()
 
 
+@pytest.mark.timing  # waits on a 2 s deadline; starves under xdist load (failed on main at load ~220)
 def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(short_tmp: Path) -> None:
     """Security re-check LOW 2: nesting that fails validation but still decodes stops as `button`; nesting
     too deep to decode at all (RecursionError) is one bad line, never a torn-down connection."""
