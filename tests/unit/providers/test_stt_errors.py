@@ -58,6 +58,7 @@ def test_config_refuses_bad_settings(settings: dict[str, Any]) -> None:
         SttConfig(**{"base_url": OPENAI, "key_env": ENV, "name": "openai", **settings})
 
 
+@pytest.mark.timing
 def test_stalled_server_hits_the_total_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env = SttEnv(tmp_path, monkeypatch)
     started = time.monotonic()

@@ -93,6 +93,7 @@ async def test_a_failed_warm_does_not_affect_the_turn(short_tmp: Path) -> None:
     assert [row["outcome"] for row in spans.rows] == ["error"]
 
 
+@pytest.mark.timing
 @pytest.mark.asyncio
 async def test_a_warm_timeout_does_not_hold_the_turn(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch

@@ -175,6 +175,7 @@ def _byte_at_a_time(size: int) -> tuple[int, float]:
     return count, time.perf_counter() - start
 
 
+@pytest.mark.timing
 def test_one_mib_one_byte_at_a_time_is_linear() -> None:
     """No quadratic rescan: 4x the input takes well under 16x the time. A wall-clock budget alone flakes
     under parallel-build load, so the ratio is the real check and 5 s is only a backstop."""

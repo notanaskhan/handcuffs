@@ -149,6 +149,7 @@ def _assert_fast_and_linear(label: str) -> None:
     assert t_small < 0.05
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize(
     "label",
     ["row label words here", "送信するボタン", "Café crème brûlée",
@@ -206,6 +207,7 @@ def test_fold_table_matches_its_generator_everywhere() -> None:
         assert folded.get(cp) == expected, hex(cp)
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize(
     "label",
     [

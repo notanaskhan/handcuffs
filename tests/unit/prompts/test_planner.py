@@ -158,6 +158,7 @@ def test_budget_arithmetic_and_reporting() -> None:
     assert big.trimmed_rows > 0 and not big.over_budget and big.est_tokens <= PLANNER_BUDGET_TOKENS
 
 
+@pytest.mark.timing
 def test_deterministic_and_fast() -> None:
     table = big_table()
     first = build_planner_prompt(task="Add bread", table=table, tag=TAG)
