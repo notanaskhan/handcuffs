@@ -133,3 +133,6 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · fix-focus-flag-SEC (pre-existing) · ActChecks.judgeFocus `.none` lets cmd/ctrl keys through without focus_fp when the app reports no focused element; the brain's hard-deny is the only guard · Refuse at the client too (defence in depth).
 - 2026-12-18 · fix-confirm-tty eval · tty_child.py and test_confirm_terminal_real_tty.py module docstrings still say "the /dev/tty opener"; it's now ttyname(stdin) (ADR 0046) · Update the docstrings.
 - 2026-12-18 · fix-confirm-tty eval · ADR 0046 should say tcgetpgrp(fd) in same_terminal is redundant once st_rdev matches (equivalent mutant survives) and that is_foreground(fd) also covers it · One ADR sentence.
+- 2026-12-18 · fix-focus-flag eval · focusedUIElementIsReadInOnePlace scans only HCAccess sources for the constant; a raw "AXFocusedUIElement" string or a read in HCClient would slip past · Widen the scan to app/Sources and the raw string.
+- 2026-12-18 · fix-focus-flag eval · Walker.readAppFocus' `return !stopped` is redundant (call() already no-ops once stopped; equivalent mutant survives) · Drop it or pin it with a test.
+- 2026-12-18 · tests · test_parser::test_long_line_parses_fast fails under load ~250 (passes alone) · Mark it timing or loosen its ratio bound.
