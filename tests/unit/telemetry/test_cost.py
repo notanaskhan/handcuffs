@@ -9,12 +9,13 @@ import pytest
 
 from hc.core.ids import AgentId
 from hc.core.spans import COST_MUSD_MAX, COUNT_MAX
-from hc.telemetry.cost import STALE_DAYS, CostMeter, Estimate, estimate, money
+from hc.telemetry.cost import STALE_DAYS, CostMeter, Estimate, estimate, failed, money
 from hc.telemetry.prices import PriceTable, load_prices
 from hc.telemetry.usage import Usage
 
 TODAY = datetime.date(2026, 12, 17)
 A, B = AgentId("agt_a"), AgentId("agt_b")
+MODEL_ID = "claude-sonnet-5-5"
 
 
 def row(**kw: Any) -> dict[str, Any]:
@@ -137,7 +138,7 @@ def test_one_agent_summary_says_estimate_and_date() -> None:
     meter.add(A, est(Usage(1000, 200)))  # 0.002 + 0.002 = 0.004
     line, note = meter.summary(TODAY)
     assert meter.total() == Decimal("0.018")
-    assert line == "cost estimate (session): ~$0.018 · prices as of 2026-12-17"
+    assert line == "cost estimate (session): ~$0.018 · prices as of 2026-12-17 · tokens provider-reported"
     assert note is None
 
 
@@ -149,7 +150,7 @@ def test_two_agents_sum_with_breakdown() -> None:
     assert meter.total() == Decimal("0.025")
     line, _ = meter.summary(TODAY)
     assert line == ("cost estimate (session, 2 agents): ~$0.025 (agt_a ~$0.016, agt_b ~$0.009) · "
-                    "prices as of 2026-12-17")  # fmt: skip
+                    "prices as of 2026-12-17 · tokens provider-reported")  # fmt: skip
 
 
 def test_approximate_tokens_are_labelled() -> None:
@@ -230,8 +231,33 @@ def test_oldest_row_date_is_shown() -> None:
     meter = CostMeter(table)
     meter.add(A, est(Usage(10, 1), table=table))
     meter.add(B, est(Usage(10, 1), model="old", table=table))
-    assert meter.summary(TODAY)[0].endswith("prices as of 2026-12-01")
+    assert meter.summary(TODAY)[0].endswith("prices as of 2026-12-01 · tokens provider-reported")
 
 
 def test_empty_meter_says_nothing_priced_yet() -> None:
     assert CostMeter(prices()).summary(TODAY)[0] == "cost estimate (session): no model calls yet"
+
+
+def test_mixed_sources_say_approximate() -> None:
+    meter = CostMeter(prices())
+    meter.add(A, est(Usage(10, 1)))
+    meter.add(A, est(Usage(10, 1), approx=True))
+    assert meter.summary(TODAY)[0].endswith("· tokens approximate")
+
+
+def test_failed_estimate_is_unknown() -> None:
+    meter = CostMeter(prices())
+    meter.add(A, est(Usage(5000, 600)))
+    meter.add(A, failed("anthropic", MODEL_ID))
+    assert meter.total() is None
+    line, _ = meter.summary(TODAY)
+    assert line == "cost estimate (session): unknown (priced part ~$0.016) — the estimate failed for a turn"
+
+
+def test_openrouter_is_never_priced_even_with_a_planted_row() -> None:
+    """Security LOW 4: OpenRouter's price depends on the upstream route."""
+    planted = row(provider="openrouter", model="claude-sonnet-5-5")
+    raw = json.dumps({"about": "t", "currency": "USD", "unit": "per_1m_tokens", "rows": [planted]})
+    assert not load_prices(TODAY, raw=raw).available
+    got = est(Usage(10, 1), provider="openrouter")
+    assert got.usd is None and got.reason == "unknown_model"

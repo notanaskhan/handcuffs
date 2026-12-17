@@ -75,7 +75,9 @@ async def test_ok_turn_with_provider_usage_records_span_and_prints_line_after_ti
     assert span["agent"] == "agt_cli" and span["app"] == "com.apple.Notes" and span["model"] == MODEL
     assert span["provider"] == "anthropic" and span["turn"] is not None
     (line,) = cost_lines(t)
-    assert line == f"{WHO} cost estimate (session): ~$0.008 · prices as of 2025-12-01"
+    assert (
+        line == f"{WHO} cost estimate (session): ~$0.008 · prices as of 2025-12-01 · tokens provider-reported"
+    )
     humans = t.humans()
     assert humans.index(line) == len(humans) - 1 and "timing:" in humans[-2]
 
@@ -225,3 +227,17 @@ async def test_a_raising_cost_path_changes_nothing_else(breakage: str, monkeypat
     assert broken.code == clean.code == 0
     assert others(broken) == others(clean)
     assert [e["verb"] for e in broken.events] == [e["verb"] for e in clean.events]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_estimate_makes_the_session_total_unknown(monkeypatch: Any) -> None:
+    """Security LOW 5: a turn whose estimate failed is never silently left out of the total."""
+    session = priced_session()
+    await run(Text(LINE), Report(Usage(10, 1)), session=session)
+    assert session.cost.total() is not None
+    monkeypatch.setattr(cost, "estimate", _boom)
+    t = await run(Text(LINE), Report(Usage(10, 1)), session=session)
+    assert t.code == 0 and session.cost.total() is None
+    (line,) = cost_lines(t)
+    assert "unknown (priced part ~$" in line and "the estimate failed for a turn" in line
+    assert cost_spans(t) == []  # no made-up counts in the timing log

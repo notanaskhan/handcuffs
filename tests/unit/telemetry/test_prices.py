@@ -113,6 +113,7 @@ def test_mixed_unknown_and_number_refused() -> None:
         {"provider": "fake"},
         {"provider": "whisper_cpp"},
         {"provider": "acme"},
+        {"provider": "openrouter"},
         {"model": "https://evil.example/x"},
         {"model": ""},
         {"source": "http://platform.claude.com/docs/en/about-claude/pricing"},
