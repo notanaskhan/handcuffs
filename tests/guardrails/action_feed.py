@@ -19,31 +19,93 @@ from guardrails.action_paths import FED, GUARDED_CLASSES, PATHS, ROOTS, SESSION,
 
 FIX = "Fix: feed the gate only through Session.__init__'s context (tests/guardrails/action_paths.py, F048)"
 SETTERS = frozenset({"setattr", "delattr", "__setattr__", "__delattr__"})
+DICT_WRITES = frozenset({"update", "setdefault", "pop", "popitem", "clear", "__setitem__", "__delitem__"})
 PY_HOMES = (*ROOTS, "tests", "spikes", "protocol")
 SKIP_DIRS = frozenset(
     {".git", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".build"}
 )
 
 
-def check_stores(module: str, tree: ast.AST) -> list[str]:
-    where, out = scopes(tree), []
+def _guarded_aliases(tree: ast.AST) -> set[str]:
+    """Guarded class names as bound in this module: the names themselves plus any import alias."""
+    bound = set(GUARDED_CLASSES)
     for node in ast.walk(tree):
-        scope = scope_key(*where.get(id(node), (None, None)))
+        if isinstance(node, ast.ImportFrom):
+            bound |= {a.asname for a in node.names if a.name in GUARDED_CLASSES and a.asname}
+    return bound
+
+
+def _class_object(node: ast.AST, guarded: set[str]) -> bool:
+    """A guarded class written as a bare name or alias, as `x.Name`, or any `type(...)`."""
+    if isinstance(node, ast.Name):
+        return node.id in guarded
+    if isinstance(node, ast.Attribute):
+        return node.attr in GUARDED_CLASSES
+    return isinstance(node, ast.Call) and name_of(node.func) == "type"
+
+
+def _vars_call(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "vars"
+
+
+def check_stores(module: str, tree: ast.AST) -> list[str]:
+    where, out, guarded = scopes(tree), [], _guarded_aliases(tree)
+    for node in ast.walk(tree):
+        cls, func = where.get(id(node), (None, None))
+        scope = scope_key(cls, func)
+        at = f"{module}:{getattr(node, 'lineno', 0)}: {scope}"
+        init = (module, scope) == (SESSION, "Session.__init__")
         if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store | ast.Del):
-            if node.attr in FED and (module, scope) != (SESSION, "Session.__init__"):
-                out.append(f"{module}:{node.lineno}: {scope} stores `{dotted(node)}`: only Session.__init__ "
-                           f"sets the gate and its context. {FIX}")  # fmt: skip
-            if isinstance(node.value, ast.Name) and node.value.id in GUARDED_CLASSES:
-                out.append(f"{module}:{node.lineno}: {scope} stores class attribute `{dotted(node)}`. {FIX}")
-        if isinstance(node, ast.Call) and name_of(node.func) in SETTERS:
-            target = _target(node)
-            if target is None or (isinstance(target, ast.Name) and target.id == "self"):
-                continue  # `self`, or super() inside a class's own __setattr__
-            shown = ast.unparse(target)
-            if (module, scope, shown) not in SETATTR_SITES:
-                out.append(f"{module}:{node.lineno}: {scope} calls {name_of(node.func)}({shown}, ...): only "
-                           f"`self` (or a SETATTR_SITES entry with a reason). {FIX}")  # fmt: skip
+            if node.attr in FED and not init:
+                out.append(f"{at} stores `{dotted(node)}`: only Session.__init__ sets the gate and its "
+                           f"context. {FIX}")  # fmt: skip
+            if _class_object(node.value, guarded):
+                out.append(f"{at} stores class attribute `{ast.unparse(node)}`. {FIX}")
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.ctx, ast.Store | ast.Del)
+            and _vars_call(node.value)
+        ):
+            out.append(f"{at} stores into `{ast.unparse(node.value)}`: an instance dict write. {FIX}")
+        if not isinstance(node, ast.Call):
+            continue
+        if (
+            isinstance(node.func, ast.Attribute)
+            and _vars_call(node.func.value)
+            and node.func.attr in DICT_WRITES
+        ):
+            out.append(f"{at} calls `{ast.unparse(node.func)}`: an instance dict write. {FIX}")
+        if name_of(node.func) not in SETTERS:
+            continue
+        target, attr = _target(node), _attr_name(node)
+        if attr is not None and attr in FED and not init:
+            out.append(
+                f"{at} sets `{attr}` by name: only Session.__init__ sets the gate and its context. {FIX}"
+            )
+        if target is None or (isinstance(target, ast.Name) and target.id == "self"):
+            if attr is None and cls in GUARDED_CLASSES:
+                out.append(
+                    f"{at} calls {name_of(node.func)} with a computed name on a {cls}: name the "
+                    f"attribute (F048 Rev 4). {FIX}"
+                )
+            continue  # `self`, or super() inside a class's own __setattr__
+        shown = ast.unparse(target)
+        if (module, scope, shown) not in SETATTR_SITES:
+            out.append(f"{at} calls {name_of(node.func)}({shown}, ...): only `self` (or a SETATTR_SITES "
+                       "entry "
+                       f"with a reason). {FIX}")  # fmt: skip
     return out
+
+
+def _attr_name(call: ast.Call) -> str | None:
+    """The literal attribute name a setter changes, or None when it is computed."""
+    func = call.func
+    unbound = isinstance(func, ast.Name) or (
+        isinstance(func, ast.Attribute) and dotted(func.value) in {"object", "type"}
+    )
+    args = call.args[1:2] if unbound else call.args[:1]
+    value = args[0] if args else None
+    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None
 
 
 def _target(call: ast.Call) -> ast.AST | None:

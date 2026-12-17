@@ -16,9 +16,21 @@ problem, in five groups:
   annotations and bare string constants never count; literals in getattr, methodcaller, attrgetter or
   `vars(x)[...]` always do. Class- and module-level references are reported under `<class X>` / `<module>`.
 - multi_agent: any agent id literal other than agt_cli, in `AgentId(...)`, `AgentRef(id=...)` or `agent=`.
-Known limits (as the other AST guardrails): computed names, aliasing through containers, runtime-loaded
-code, and `dataclasses.replace` / `model_copy` on an Action are not traced. A nested def is charged to its
-outermost enclosing function, so a closure inside a registered caller counts as that caller.
+- Wire, feed and codec (Rev 3/4): socket-level sends and writer calls are allowed only in the server
+  (check_wire); the gate's inputs are pinned (action_feed); and so are codec internals, wire validators and
+  the resolver load (action_codec).
+
+This guardrail is a tripwire, not a sandbox. It catches the ordinary ways a new path could skip the gate,
+and it says how to register a real one. It does not stop determined code. The real defence is the runtime
+ticket chain (only a gate-recorded decision can be ticketed) plus F049's client-side ticket verification.
+Known limits:
+- Edits inside safety/gate.py itself, such as a decorator on `decide`, are for gate review; this scan does
+  not judge the gate's own body.
+- Computed names, getattr with a computed string, aliasing through containers and runtime-loaded code are
+  not traced.
+- `dataclasses.replace` / `model_copy` on an Action are not traced.
+- A nested def is charged to its outermost enclosing function, so a closure inside a registered caller
+  counts as that caller.
 """
 
 import ast
@@ -32,6 +44,7 @@ from guardrails.action_ast import literal as _literal
 from guardrails.action_ast import name_of as _name
 from guardrails.action_ast import scopes as _scopes
 from guardrails.action_chain import check_chain
+from guardrails.action_codec import check_codec, check_resolver
 from guardrails.action_feed import check_entry_feed, check_stores, stray_python  # noqa: F401  (re-export)
 from guardrails.action_paths import (
     AGENT,
@@ -47,7 +60,9 @@ from guardrails.action_paths import (
     PRIVATE,
     PRIVATE_ALIASES,
     ROOTS,
+    SELF_OK,
     SESSION,
+    SOCKET_READERS,
     SOURCES,
     WRITE_SITES,
     WRITERS,
@@ -56,7 +71,10 @@ from guardrails.action_paths import (
 TRACKED = frozenset({"Act", "ActBody", "_act_from_ticket", "Dispatcher", "dispatch", "dispatch_confirmed",
                      "submit", "submit_confirmed", "ConfirmedDecision", "BringForward",
                      "BringForwardBody", "parse", "Message"})  # fmt: skip
-WIRE_IO = frozenset({"write", "drain", "writelines"})  # Rev 3 MEDIUM 1: client writer calls
+# Rev 3 MEDIUM 1 and Rev 4 item 1: client writer and socket-level sends.
+WIRE_IO = frozenset({"write", "drain", "writelines", "send", "sendall", "sendmsg", "sendto", "sendfile",
+                     "sock_sendall", "sock_sendfile", "writev", "pwrite", "get_extra_info"})  # fmt: skip
+NAME_SKIP = frozenset({"send"})  # a bare `send` is a sender callable passed around, not a socket method
 BUILDERS = frozenset({"Action", "to_action"})  # tracked as calls only: `Action` is named widely in checks
 REFLECT = frozenset({"getattr", "methodcaller", "attrgetter", "__getattribute__"})
 ENTRY_CALLS = frozenset({"dispatch", "dispatch_confirmed"})
@@ -140,6 +158,8 @@ def uses(module: str, tree: ast.AST) -> list[Use]:
         if name is None:
             continue
         kind = "call" if id(node) in calls else "ref"
+        if isinstance(node, ast.Name) and name in NAME_SKIP:
+            continue
         if name in watched or (name in BUILDERS and kind == "call"):
             add(node, name, kind)
     return out
@@ -187,9 +207,12 @@ def check_wire(found: list[Use]) -> list[str]:
     for use in found:
         if use.name not in WIRE_IO:
             continue
-        ok = use.kind != "reflect" and (
-            (use.module, use.scope) in WRITERS or (use.module, use.scope, use.chain) in WRITE_SITES
-        )
+        if use.name == "get_extra_info":
+            ok = use.kind != "reflect" and use.module in SOCKET_READERS
+        else:
+            ok = use.kind != "reflect" and (
+                (use.module, use.scope) in WRITERS or (use.module, use.scope, use.chain) in WRITE_SITES
+            )
         if not ok:
             out.append(f"{use.module}:{use.line}: {use.scope} uses `{use.chain}` ({use.kind}): only "
                        "BrainServer.send/_reply/_shut write wire frames, so an act can't skip the "
@@ -208,6 +231,7 @@ def check_private(found: list[Use]) -> list[str]:
             owner, cls = PRIVATE[use.name]
             ok = use.kind != "reflect" and use.module == owner and use.cls == cls
             ok = ok or (use.module, use.scope, use.name) in PRIVATE_ALIASES
+            ok = ok or (use.kind != "reflect" and use.name in SELF_OK and use.chain == f"self.{use.name}")
         else:
             continue
         if not ok:
@@ -282,6 +306,7 @@ def _analyse(module: str, text: str) -> tuple[ast.Module, tuple[Use, ...], tuple
     """One file's tree, uses and per-file violations, cached by content (the meta tests rescan copies)."""
     tree = ast.parse(text, filename=module)
     found = check_subclasses(module, tree) + check_agents(module, tree) + check_stores(module, tree)
+    found += check_codec(module, tree) + check_resolver(module, tree)
     return tree, tuple(uses(module, tree)), tuple(found)
 
 

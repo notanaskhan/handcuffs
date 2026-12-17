@@ -31,6 +31,7 @@ from hc.core.action import Action
 from hc.core.clock import FakeClock
 from hc.safety import ledger
 from hc.safety.gate import Gate, GateDecision, Mode, Outcome, allowed_live
+from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketIssuer, TicketKeys
 from hc.safety.tiers import tier_for
 from hc.session.confirm import COUNTDOWN_S, ConfirmQueue, ConfirmRequest
@@ -46,7 +47,7 @@ SENDS_ON = dataclasses.replace(CLI_RUN_PROFILE, sends=True)
 CONFIRMS = frozenset({Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP})
 OUTSIDE = "an act was built outside a registered path"
 FIX = "Fix: route it through a registered Session entry (tests/guardrails/action_paths.py, F048)"
-REAL_DECIDE = Gate.decide  # captured at import (Rev 3 MEDIUM 2)
+REAL_DECIDE, REAL_INIT = Gate.decide, Gate.__init__  # captured at import (Rev 3 MEDIUM 2, Rev 4 item 3)
 
 
 def assert_real_gate(session: Session) -> None:
@@ -55,6 +56,13 @@ def assert_real_gate(session: Session) -> None:
     assert decide is REAL_DECIDE, "Gate.decide was replaced"
     assert (decide.__module__, decide.__qualname__) == ("hc.safety.gate", "Gate.decide"), "Gate.decide moved"
     assert type(session.gate) is Gate and "decide" not in vars(session.gate), "Gate.decide overridden"
+    init = Gate.__init__
+    assert init is REAL_INIT, "Gate.__init__ was replaced"
+    assert (init.__module__, init.__qualname__) == ("hc.safety.gate", "Gate.__init__"), "Gate.__init__ moved"
+    stages = [type(stage) for stage in session.gate._stages]
+    assert stages == [type(stage) for stage in default_stages()], (
+        "the gate's stages differ from default_stages()"
+    )
 
 
 ROWS = [

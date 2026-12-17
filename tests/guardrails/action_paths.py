@@ -23,6 +23,13 @@ DISPATCHER = "brain/hc/act/dispatcher.py"
 RUN_ONCE = "brain/hc/session/run_once.py"
 SERVER = "brain/hc/server/server.py"
 HELLO = "brain/hc/server/hello.py"
+GATE = "brain/hc/safety/gate.py"
+SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_info (Rev 4 item 1)
+# Rev 4 item 2: wire validators called on a codec or wire name, allowed only here (and inside hc/wire).
+VALIDATE_SITES: dict[tuple[str, str], str] = {
+    (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
+}
+RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
 CONFIRM = "brain/hc/session/confirm.py"
 FIX = "Fix: register it in tests/guardrails/action_paths.py (docs/sprints/F048.md)"
 
@@ -108,6 +115,14 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
         "TerminalPrompter._write",
         "os.write",
     ): "a confirmation card to the tty",
+    ("brain/hc/cli/link.py", "Link._run", "handle.send"): "SessionHandle.send, which is BrainServer.send, "
+    "handed to the observe body",
+    ("brain/hc/providers/pool.py", "ClientPool._head", "client.send"): "the httpx client's warm HEAD to the "
+    "model provider, not the client socket",
+    (SERVER, "BrainServer._accept", "self.send"): "BrainServer.send itself, bound into the SessionHandle",
+    ("brain/hc/session/observe_once.py", "fetch_observation", "sender.send"): "the Sender wrapper, which "
+    "accepts only build_observe outputs (F030 rev 2 item 6)",
+    (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
     ("bench/warm_l1.py", "main", "write"): "the bench's own result-file writer (bench/results/warm.json)",
 }
@@ -127,7 +142,13 @@ PRIVATE: dict[str, tuple[str, str]] = {
     "_armed": (DISPATCHER, "Dispatcher"),
     "_tickets": (DISPATCHER, "Dispatcher"),
     "_dispatcher": (SESSION, "Session"),
+    "_gate": (DISPATCHER, "Dispatcher"),
+    "_stages": (GATE, "Gate"),  # Rev 4 item 3: gutting the gate
+    "_timeout_s": (GATE, "Gate"),
+    "_clock": (GATE, "Gate"),
 }
+# Private names other classes also define for themselves: `self.<name>` in any class is its own attribute.
+SELF_OK = frozenset({"_clock"})
 # (module, scope, attribute) -> why a same-named attribute of another class is not the dispatcher's.
 PRIVATE_ALIASES: dict[tuple[str, str, str], str] = {
     ("brain/hc/safety/tickets.py", "TicketIssuer.issue", "_ready"): "TicketKeys._ready: whether the "
