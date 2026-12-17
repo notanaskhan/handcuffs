@@ -465,7 +465,7 @@
    "description": "Client STT on-device (SpeechAnalyzer on macOS 26+, SFSpeechRecognizer on-device otherwise) behind an AudioBackend fake; partial and final transcripts sent over the protocol",
    "depends_on": ["F021"],
    "test_steps": ["Fake audio backend + fake recognizer -> transcript partials then final with timings", "On-device unavailable -> reports capability, never silently uses network recognition", "Mic permission missing -> clear status"],
-   "passes": false, "evidence": "", "notes": "Depends on Q8"},
+   "passes": false, "evidence": "", "notes": "Depends on Q8 From F093 contract review: hello capability wiring (on_device_stt, microphone state) deliberately deferred — Bridge hello still sends empty capabilities until ClientApp can actually listen; owned by F102/F104. Q8 (plan §13): SpeechAnalyzer only; DictationTranscriber is the on-device fallback in place of SFSpeechRecognizer."},
   {"id": "F094", "phase": 3, "priority": 2, "category": "audio",
    "description": "Endpointing and early transcription: start finalising during the trailing pause; record stt_tail span (end of speech -> final transcript)",
    "depends_on": ["F093"],
