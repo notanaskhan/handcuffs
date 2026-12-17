@@ -67,7 +67,8 @@ async def test_real_client_refuses_arm_and_act_while_not_armed(
 
     outcome = await asyncio.wait_for(link.main(body), 30)
     assert outcome.code == 0, spawned.stderr.read_text() if spawned.stderr.exists() else ""
-    assert outcomes == [ArmOutcome(False, "stop_tap_unhealthy")]
+    # not_trusted when this host hasn't granted the client Accessibility (checked first), else the absent tap
+    assert outcomes in ([ArmOutcome(False, "stop_tap_unhealthy")], [ArmOutcome(False, "not_trusted")])
     assert [(r.body.action_id, r.body.status, r.body.reason) for r in results] == [
         ("act_1", "refused", "not_armed")]  # fmt: skip
     assert spawned.children[0].returncode == 0
