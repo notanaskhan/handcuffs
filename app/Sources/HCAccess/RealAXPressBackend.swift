@@ -82,6 +82,8 @@ public struct RealAXPressBackend: AXPressBackend, Sendable {
         return result
     }
 
+    public func identifier(of node: AXNode) throws -> String? { nil }  // F057 LOW-3 red stub
+
     public func linked(_ node: AXNode, _ link: AXLink) throws -> AXNode? {
         let name =
             switch link {

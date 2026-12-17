@@ -242,6 +242,46 @@ import Testing
         bench.noOtherEffects()
     }
 
+    /// LOW-2: a button relabelled between row 14 and the press (Cancel → Delete) is stale and never pressed.
+    @Test func aRelabelBeforeThePressIsStale() throws {
+        let bench = PressBench(PressScene(title: "Cancel"))
+        let scene = bench.scene
+        bench.beforeSnapshot = { k in if k == 0 { scene.backend.update(scene.target) { $0.title = "Delete" } }
+        }
+        let outcome = try bench.press()
+        #expect(outcome.status == .refused && outcome.reason == .stale, "\(outcome.label)")
+        #expect(bench.backend.presses.isEmpty)
+    }
+
+    /// LOW-2: labels from description or help, and long labels, still match and press.
+    @Test(arguments: ["description", "help", "long"]) func anUnchangedLabelPresses(_ kind: String) throws {
+        let scene = PressScene(title: kind == "long" ? String(repeating: "Increment ", count: 30) : "")
+        scene.backend.update(scene.target) { element in
+            if kind == "description" { element.description = "Add one" }
+            if kind == "help" { element.help = "Add one" }
+        }
+        scene.pressIncrements()
+        let outcome = try PressBench(scene).press()
+        #expect(outcome.status == .verified, "\(kind): \(outcome.label)")
+    }
+
+    /// LOW-3: window controls found by identifier or by a title-bar parent, even with no subrole.
+    @Test(arguments: ["close-id", "zoom-id", "titlebar-subrole", "titlebar-id"])
+    func windowControlsByIdentifierOrParentAreUnsupported(_ kind: String) throws {
+        let scene = PressScene(title: "")
+        scene.backend.update(scene.target) { $0.description = "close button" }
+        switch kind {
+        case "close-id": scene.backend.update(scene.target) { $0.axIdentifier = "_XCUI:CloseWindow" }
+        case "zoom-id": scene.backend.update(scene.target) { $0.axIdentifier = "_XCUI:ZoomWindow" }
+        case "titlebar-subrole": scene.backend.update(scene.group) { $0.subrole = "AXTitlebar" }
+        default: scene.backend.update(scene.group) { $0.axIdentifier = "_NSTitlebarContainerView" }
+        }
+        let bench = PressBench(scene)
+        let outcome = try bench.press()
+        #expect(outcome.status == .failed && outcome.reason == .unsupported, "\(kind): \(outcome.label)")
+        #expect(bench.backend.presses.isEmpty)
+    }
+
     @Test func anotherOwnerIsWrongApp() throws {
         let bench = PressBench()
         bench.backend.owners[bench.scene.target] = 999

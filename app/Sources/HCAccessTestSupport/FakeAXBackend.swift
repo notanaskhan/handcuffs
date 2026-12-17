@@ -34,13 +34,15 @@ public final class FakeAXBackend: AXBackend {
         case actions(Int)
         case link(Int, AXLink)
         case press(Int)
+        case identifier(Int)
 
         /// The node the call touches (the app element for `windowCount` / `rootWindows`).
         public var index: Int {
             switch self {
             case .setTimeout(let index, _), .read(let index, _), .count(let index, _),
                 .values(let index, _, _),
-                .settable(let index, _), .actions(let index), .link(let index, _), .press(let index):
+                .settable(let index, _), .actions(let index), .link(let index, _), .press(let index),
+                .identifier(let index):
                 index
             case .windowCount, .rootWindows: FakeAXBackend.appIndex
             }
@@ -86,6 +88,8 @@ public final class FakeAXBackend: AXBackend {
         public var header: Int?
         /// F057: `AXUIElementCopyActionNames`; nil reads as unsupported.
         public var actions: [String]?
+        /// F057 LOW-3: `kAXIdentifierAttribute`; nil reads as unsupported.
+        public var axIdentifier: String?
 
         public init(
             id: String? = nil, role: String? = nil, subrole: String? = nil, title: String? = nil,

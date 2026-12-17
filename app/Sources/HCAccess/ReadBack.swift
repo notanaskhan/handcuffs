@@ -48,6 +48,12 @@ public enum ReadBack {
         public internal(set) var actions: Field<[String]> = .unknown
         public internal(set) var title: Field<AXAttrValue> = .unknown
         public internal(set) var description: Field<AXAttrValue> = .unknown
+        /// LOW-2/LOW-3, before the press only (`.missing` after): help (read only when title and description
+        /// give no label), the target's identifier, and its parent's subrole and identifier.
+        public internal(set) var help: Field<AXAttrValue> = .missing
+        public internal(set) var identifier: Field<String> = .missing
+        public internal(set) var parentSubrole: Field<String> = .missing
+        public internal(set) var parentIdentifier: Field<String> = .missing
         public internal(set) var value: Field<AXAttrValue> = .unknown
         public internal(set) var selected: Field<AXAttrValue> = .unknown
         public internal(set) var expanded: Field<AXAttrValue> = .unknown
@@ -76,6 +82,12 @@ public enum ReadBack {
             return !fields.contains(true) && !neighboursCapped && siblings.allSatisfy(\.isComplete)
         }
     }
+
+    /// LOW-2 red stub.
+    public static func label(_ shot: Snapshot) -> String? { nil }
+
+    /// LOW-3 red stub.
+    public static func isWindowControl(_ shot: Snapshot) -> Bool { false }
 
     public enum Verdict: Equatable, Sendable {
         case changed

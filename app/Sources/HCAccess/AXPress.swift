@@ -55,6 +55,8 @@ public protocol AXPressBackend: AXBackend {
     func ownerPID(of node: AXNode) -> Int32?
     /// `AXUIElementCopyActionNames`; nil when unsupported.
     func actionNames(of node: AXNode) throws -> [String]?
+    /// `kAXIdentifierAttribute` (at most 64 UTF-16 units bridged); nil when unsupported or longer.
+    func identifier(of node: AXNode) throws -> String?
     /// One element-valued attribute; nil when there is none.
     func linked(_ node: AXNode, _ link: AXLink) throws -> AXNode?
     /// `AXUIElementPerformAction(node, kAXPressAction)`: the only action anywhere in app/Sources. Callers call it

@@ -16,6 +16,13 @@ extension FakeAXBackend: AXPressBackend {
         return elements[index].actions
     }
 
+    public func identifier(of node: AXNode) throws -> String? {
+        let index = try resolve(node)
+        record(.identifier(index))
+        checkTimed(node)
+        return elements[index].axIdentifier
+    }
+
     public func linked(_ node: AXNode, _ link: AXLink) throws -> AXNode? {
         guard let handle = node.handle(as: Handle.self) else { throw AXBackendError(code: -25202) }
         if handle.index == Self.appIndex {

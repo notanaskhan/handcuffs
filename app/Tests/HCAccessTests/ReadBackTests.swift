@@ -124,10 +124,10 @@ import Testing
         #expect(!shot.targetGone && shot.role == .unknown && !shot.isComplete)
     }
 
-    @Test func moreThanTenSiblingsAreCapped() {
+    @Test func moreThanEightSiblingsAreCapped() {
         let scene = PressScene(extras: 14)
         let shot = Self.take(scene)
-        #expect(shot.neighboursCapped && shot.siblings.count == 10 && !shot.isComplete)
+        #expect(shot.neighboursCapped && shot.siblings.count == 8 && !shot.isComplete)
     }
 
     // R5 (M12): no value is read from text-entry, secure or unknown-role elements, target or sibling.
@@ -165,9 +165,14 @@ import Testing
         #expect(!secure.backend.requested(.value, at: secure.target))
     }
 
-    // R6 (M21): ≤ 48 IPC calls, and the 10 siblings read are the nearest.
+    // R6 (M21, LOW-2/LOW-3): ≤ 48 IPC calls in the worst case (a check box, so its value is read; a help-only
+    // label; S0's identifier and parent reads), and the 8 siblings read are the nearest.
     @Test func aSnapshotMakesAtMost48CallsAndReadsTheNearestSiblings() {
-        let scene = PressScene(extras: 0)
+        let scene = PressScene(role: "AXCheckBox", title: "", extras: 0)
+        scene.backend.update(scene.target) { element in
+            element.value = .number(0)
+            element.help = "Agree"
+        }
         var before: [Int] = []
         for n in 0..<20 { before.append(scene.addSibling(.init(role: "AXButton", title: "B\(n)"))) }
         let group = scene.group
@@ -177,9 +182,15 @@ import Testing
         }
         let shot = Self.take(scene, actions: true)
         #expect(Self.ipc(scene.backend).count <= 48)
-        #expect(shot.neighboursCapped && shot.siblings.count == 10)
+        #expect(shot.neighboursCapped && shot.siblings.count == 8)
+        #expect(
+            scene.backend.requested(.help, at: scene.target)
+                && scene.backend.requested(.value, at: scene.target))
+        #expect(scene.backend.calls.contains(.identifier(scene.target)))
+        #expect(
+            scene.backend.calls.contains(.identifier(group)) && scene.backend.requested(.subrole, at: group))
         let children = scene.backend.elements[group].children
-        let nearest = Set([9, 11, 8, 12, 7, 13, 6, 14, 5, 15].map { children[$0] })
+        let nearest = Set([9, 11, 8, 12, 7, 13, 6, 14].map { children[$0] })
         let readRoles = Set(
             scene.backend.calls.compactMap { call -> Int? in
                 if case .read(let index, .role) = call, index != scene.target { return index }
@@ -235,6 +246,43 @@ import Testing
         _ = Self.take(scene, actions: true)
         let last = Self.ipc(scene.backend).last
         #expect(last == .read(scene.target, .title))
+    }
+
+    /// LOW-2: S0's label is the walker's (title > description > help, trimmed); help is read only when needed,
+    /// and after the press none of these extra reads happen.
+    @Test func theLabelIsReadLikeTheWalker() {
+        let scene = PressScene(title: "  Increment \n")
+        let shot = Self.take(scene, actions: true)
+        #expect(ReadBack.label(shot) == "Increment")
+        #expect(!scene.backend.requested(.help, at: scene.target))
+        let help = PressScene(title: "")
+        help.backend.update(help.target) { $0.help = "Add one" }
+        #expect(ReadBack.label(Self.take(help, actions: true)) == "Add one")
+        let after = PressScene()
+        _ = Self.take(after)
+        #expect(!after.backend.calls.contains(.identifier(after.target)))
+        #expect(!after.backend.requested(.subrole, at: after.group))
+    }
+
+    /// LOW-3: the window-control family by identifier, and a title-bar parent by subrole or identifier.
+    @Test func windowControlHintsAreRead() {
+        let close = PressScene(title: "")
+        close.backend.update(close.target) { $0.axIdentifier = "_XCUI:CloseWindow" }
+        #expect(ReadBack.isWindowControl(Self.take(close, actions: true)))
+        for id in ["_XCUI:MinimizeWindow", "_XCUI:ZoomWindow", "_XCUI:FullScreenWindow"] {
+            let scene = PressScene()
+            scene.backend.update(scene.target) { $0.axIdentifier = id }
+            #expect(ReadBack.isWindowControl(Self.take(scene, actions: true)), "\(id)")
+        }
+        let bySubrole = PressScene()
+        bySubrole.backend.update(bySubrole.group) { $0.subrole = "AXTitlebar" }
+        #expect(ReadBack.isWindowControl(Self.take(bySubrole, actions: true)))
+        let byID = PressScene()
+        byID.backend.update(byID.group) { $0.axIdentifier = "_NSTitlebarContainerView" }
+        #expect(ReadBack.isWindowControl(Self.take(byID, actions: true)))
+        let plain = PressScene()
+        plain.backend.update(plain.target) { $0.axIdentifier = "_XCUI:Increment" }
+        #expect(!ReadBack.isWindowControl(Self.take(plain, actions: true)))
     }
 
     @Test func mayReadValueIsClosed() {
