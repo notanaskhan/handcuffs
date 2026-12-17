@@ -292,3 +292,8 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - codesign refused the FixtureApp bundle over File Provider xattrs. `make-fixture-app.sh` now runs `xattr -cr` before signing.
   - The venv's `.pth` files keep getting the macOS `hidden` flag, and Python 3.14 skips hidden `.pth` files, so `uv run hc` fails with `No module named 'hc'`. Workaround: `PYTHONPATH=brain .venv/bin/python -m hc.cli …`, or `chflags nohidden .venv/lib/python3.14/site-packages/*.pth`.
   - Real fix (user's choice): move the repo out of iCloud-synced `~/Documents`.
+
+## 2026-12-17 — F037 closed
+- **F037 gate tickets:** safety mints `HMAC-SHA256(session key, canonical {v, type, agent, body-without-ticket})` only for decisions it recorded itself. They are one-shot and stamped with the session epoch, and confirmed decisions come only via the queue's recorded approval and runtime registry. The Swift `HCTicket` verifies them in constant time and never normalises text. Keys live only in safety and are dropped on disconnect. ADR 0009 and its addendum have the details.
+- **Merge:** `brain/hc/cli.py` became the package `hc/cli/` (`__init__.py`, `serve.py`) to stay under 400 lines. `hc observe` now uses the real ticket keys.
+- **Notes for F049:** one ticket per confirmed decision (bring_forward before act); refuse a repeated action_id. **For F030:** resolver `table_gen()`/`fingerprint(ref)`.
