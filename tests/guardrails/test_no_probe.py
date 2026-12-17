@@ -44,3 +44,25 @@ def test_hc_check_files_may_probe(tree: Path) -> None:
         path = tree / rel
         path.write_text(path.read_text() + "\nfrom hc.providers.probe import probe_latency\n")
     assert violations(tree) == []
+
+
+# --- F095: no speech-to-text in hc run or hc check ---
+
+
+@pytest.mark.parametrize(
+    ("rel", "source"),
+    [
+        ("brain/hc/session/run_once.py", "from hc.audio.stt import transcribe_utterance\n"),
+        ("brain/hc/session/run_once.py", "import hc.audio.stt\n"),
+        ("brain/hc/session/planner_route.py", "from hc import audio\n"),
+        ("brain/hc/session/check_once.py", "from hc.audio import stt\n"),
+        ("brain/hc/cli/check_cmd.py", "def f(p, r):\n    return p.transcribe(r)\n"),
+        ("brain/hc/cli/run_cmd.py", "def f(m):\n    return getattr(m, 'transcribe_utterance')\n"),
+        ("brain/hc/session/x.py", "import importlib\nm = importlib.import_module('hc.audio.stt')\n"),
+    ],
+)
+def test_planted_speech_cases_are_found(tree: Path, rel: str, source: str) -> None:
+    path = tree / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text((path.read_text() + "\n" if path.exists() else "") + source)
+    assert any(v.startswith(f"{rel}:") and "speech-to-text" in v for v in violations(tree))

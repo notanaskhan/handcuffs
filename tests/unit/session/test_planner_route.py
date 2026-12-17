@@ -33,11 +33,14 @@ class Router:
     def provider_for(self, job: str) -> Any:
         return self.provider if job == "planner" else None
 
-    def labels(self) -> str:
+    def labels(self, *, private: bool = False) -> str:
         return "planner: cloud (anthropic), decisions: local (heuristics), speech: local"
 
-    def destinations(self) -> tuple[str, ...]:
+    def model_destinations(self) -> tuple[str, ...]:  # F095: the model sentence's hosts
         return self.hosts
+
+    def speech_destination(self, *, private: bool) -> str | None:
+        return None
 
 
 def test_cloud_route_carries_the_disclosure(monkeypatch: pytest.MonkeyPatch) -> None:

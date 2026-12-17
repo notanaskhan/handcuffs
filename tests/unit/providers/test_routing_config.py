@@ -68,9 +68,17 @@ def test_default_urls_and_key_envs(tmp_path: Path) -> None:
         assert route.adapter_config.key_env == f"HC_{provider.upper()}_KEY"
 
 
-@pytest.mark.parametrize("provider", sorted(PROVIDERS - {"on_device"}))
+@pytest.mark.parametrize("provider", sorted(PROVIDERS - {"on_device", "openai", "whisper_cpp"}))
 def test_stt_only_on_device(tmp_path: Path, provider: str) -> None:
-    refused(tmp_path, PLANNER + job("stt", provider, model=None), r"\[stt\] provider: must be on_device")
+    """F095 rev 2 item 7: every non-STT provider stays refused, with or without a model."""
+    for model in (None, "m"):
+        refused(tmp_path, PLANNER + job("stt", provider, model=model),
+                r"\[stt\] provider: must be on_device, openai or whisper_cpp")  # fmt: skip
+
+
+@pytest.mark.parametrize("provider", ["openai", "whisper_cpp"])
+def test_stt_http_provider_without_model(tmp_path: Path, provider: str) -> None:
+    refused(tmp_path, PLANNER + job("stt", provider, model=None), r"\[stt\] model: required")
 
 
 def test_stt_on_device_and_default(tmp_path: Path) -> None:
