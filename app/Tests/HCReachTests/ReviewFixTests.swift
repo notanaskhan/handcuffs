@@ -138,7 +138,8 @@ extension HCReachTests {
         let ok = try check(workspace([window(onScreen: true)]), FakeAXCounter(count: 1))
         let element = Element(
             ref: "e1", role: "AXButton", label: "SENTINEL", value: nil, near: nil,
-            frame: Rect(x: 1, y: 2, w: 3, h: 4), flags: [], fingerprint: "fp_00000000000000a1", secure: false)
+            frame: Rect(x: 1, y: 2, w: 3, h: 4), flags: [], fingerprint: "fp_00000000000000a1", secure: false,
+            container: .none)
         let body = ObservationGate.assemble(
             gen: 3, app: AppRef(bundleId: "com.apple.Safari", pid: Int(notesPID), name: "Safari"), reach: ok,
             window: WindowInfo(title: "SENTINEL", frame: Rect(x: 0, y: 0, w: 9, h: 9)), capability: .axRich,

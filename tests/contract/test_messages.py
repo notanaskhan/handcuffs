@@ -66,6 +66,15 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("uniqueItems", "body/elements/0/flags"),
         ("body", "elements", 0, "flags"),
     ),
+    "observation--container-missing": (("required", "body/elements/0"), ("body", "elements", 0, "container")),
+    "observation--container-null": (
+        ("type", "body/elements/0/container"),
+        ("body", "elements", 0, "container"),
+    ),
+    "observation--container-unknown": (
+        ("enum", "body/elements/0/container"),
+        ("body", "elements", 0, "container"),
+    ),
     "confirm_show--heads-up-no-countdown": (("type", "body/countdown_ms"), ("body",)),
     "confirm_show--must-with-countdown": (("type", "body/countdown_ms"), ("body",)),
     "confirm_reply--timeout-answer": (("enum", "body/answer"), ("body", "answer")),

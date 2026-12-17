@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from hc.core.action import Action, Verb
 from hc.observe.table import ElementTable, Row
+from hc.safety.grant import NONE, has_cue
 from hc.safety.hard_deny import EXEMPT
 from hc.safety.intent import TargetInfo
 
@@ -32,12 +33,30 @@ KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | (EXEMPT - {Verb.W
 class _View:
     gen: int
     rows: dict[str, Row]
+    consent: bool  # a consent cue anywhere in the table (trimmed rows included)
+    modal: bool  # any row of the table in a sheet, dialog or popover, or with an unknown container
 
 
-def _info(row: Row) -> TargetInfo:
-    secure = row.secure or row.role == "AXSecureTextField"
+def _secure(row: Row) -> bool:
+    return row.secure or row.role == "AXSecureTextField"
+
+
+def _context(row: Row, consent: bool) -> str | None:
+    """F137: the row's container; only a "none" row on a page with a consent cue becomes "consent"."""
+    if row.container == NONE:
+        return "consent" if consent else NONE
+    return row.container  # sheet, dialog, popover, None or anything unexpected: modal, never overridden
+
+
+def _info(row: Row, consent: bool) -> TargetInfo:
+    secure = _secure(row)
     value = None if secure else row.value
-    return TargetInfo(role=row.role, label=row.label, value=value, near=row.near, secure=secure)
+    return TargetInfo(role=row.role, label=row.label, value=value, near=row.near, secure=secure,
+                      context=_context(row, consent))  # fmt: skip
+
+
+def _cue(rows: tuple[Row, ...]) -> bool:
+    return any(not _secure(r) and any(has_cue(t) for t in (r.label, r.value, r.near) if t) for r in rows)
 
 
 class ShownResolver:
@@ -52,7 +71,9 @@ class ShownResolver:
         if type(table) is not ElementTable or type(shown_refs) is not frozenset:
             raise TypeError("load() needs an ElementTable and the prompt's shown refs")
         rows = {row.ref: row for row in table.rows if row.ref in shown_refs}
-        self._view = _View(table.gen, rows)
+        consent = _cue(table.rows)  # over the whole table, before the shown-refs filter (F137 Rev 2 item 11)
+        modal = any(row.container != NONE for row in table.rows)
+        self._view = _View(table.gen, rows, consent, modal)
         self._stale = False
 
     def clear(self) -> None:
@@ -64,13 +85,18 @@ class ShownResolver:
     def resolve(self, ref: str) -> TargetInfo | None:
         if self._view is None or ref not in self._view.rows:
             return None
-        return _info(self._view.rows[ref])
+        return _info(self._view.rows[ref], self._view.consent)
 
     def focused(self) -> TargetInfo | None:
         if self._view is None or self._stale:
             return None
         rows = [row for row in self._view.rows.values() if "focused" in row.flags]
-        return _info(rows[0]) if len(rows) == 1 else None  # none or several: unknown
+        return _info(rows[0], self._view.consent) if len(rows) == 1 else None  # none or several: unknown
+
+    def grant_view(self) -> bool:
+        """F137: whether the table shows a modal or consent row (Return may press a sheet's default button).
+        True when nothing is loaded (fail closed)."""
+        return self._view is None or self._view.modal or self._view.consent
 
     def table_gen(self) -> int:
         if self._view is None:

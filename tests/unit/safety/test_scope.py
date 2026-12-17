@@ -29,7 +29,7 @@ B = AgentRef(id=AgentId("agt_b"), name="Kit")
 NOTES = AppRef(bundle_id="com.apple.Notes", pid=10, name="Notes")
 LOWER_NOTES = AppRef(bundle_id="com.apple.notes", pid=10, name="Notes")
 SAFARI = AppRef(bundle_id="com.apple.Safari", pid=11, name="Safari")
-BUTTON = TargetInfo("AXButton", "Open")
+BUTTON = TargetInfo("AXButton", "Open", context="none")  # a standard window (F137)
 SECRET = TargetInfo("AXSecureTextField", "Password", secure=True)
 
 

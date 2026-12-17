@@ -20,6 +20,9 @@ from hc.wire.common import (
 )
 
 Flag = Literal["enabled", "focused", "editable", "selected", "expanded", "offscreen"]
+# F137: the element's nearest modal container, from the client walk (ADR 0025). "none" only under a verified
+# standard window with no sheet, popover or web dialog above it.
+Container = Literal["none", "sheet", "dialog", "popover"]
 
 
 class ObserveBody(Wire):
@@ -44,6 +47,7 @@ class Element(Wire):
     flags: Annotated[list[Flag], Unique]
     fingerprint: Fingerprint
     secure: bool
+    container: Container
 
     @model_validator(mode="after")
     def _secure_has_no_value(self) -> Self:

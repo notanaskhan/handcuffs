@@ -73,6 +73,9 @@ class TargetInfo:
     value: str | None = None
     near: str | None = None
     secure: bool = False
+    # F137: the row's modal container ("none", "sheet", "dialog", "popover") or "consent" (a page with a
+    # consent cue). Every resolver must set it; None (unset) is treated as modal, so it only over-asks.
+    context: str | None = None
 
 
 class TargetResolver(Protocol):
@@ -111,7 +114,7 @@ def _done(intent: IntentClass, reasons: list[str], confirm: bool = False) -> Cla
 def _valid(t: object) -> bool:
     if not isinstance(t, TargetInfo):
         return False
-    return all(x is None or isinstance(x, str) for x in (t.role, t.label, t.value, t.near))
+    return all(x is None or isinstance(x, str) for x in (t.role, t.label, t.value, t.near, t.context))
 
 
 def _ask(resolver: Any, method: str, *args: object) -> tuple[TargetInfo | None, bool]:

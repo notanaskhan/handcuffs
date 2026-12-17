@@ -24,7 +24,8 @@ extension HCAccessSecureTests {
     /// Window holding the three secure variants of the fixture, in its order, with its labels and frames.
     private func fixtureTree() -> FakeAXBackend {
         let fake = FakeAXBackend()
-        let window = fake.add(element("AXWindow", title: "Sign in"))
+        // A standard window: the fixture's rows carry container "none" (F137).
+        let window = fake.add(element("AXWindow", title: "Sign in", subrole: "AXStandardWindow"))
         let password = fake.add(
             element(
                 "AXSecureTextField", title: "Password", value: .string("SENTINEL"),
@@ -106,7 +107,7 @@ extension HCAccessSecureTests {
                     ref: "e3", role: "AXTextField", label: nil, value: "typed", near: "Name",
                     frame: Rect(x: 5, y: 6, w: 7, h: 8),
                     flags: [.enabled, .focused, .editable, .selected, .expanded],
-                    fingerprint: Self.fingerprint, secure: false))
+                    fingerprint: Self.fingerprint, secure: false, container: .dialog))
     }
 
     @Test func mappedElementsPassTheSchema() throws {

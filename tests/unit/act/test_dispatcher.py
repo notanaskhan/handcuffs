@@ -26,9 +26,9 @@ NOTES = AppRef(bundle_id="com.apple.Notes", pid=10, name="Notes")
 SAFARI = AppRef(bundle_id="com.apple.Safari", pid=11, name="Safari")
 TURN = TurnId("trn_1")
 TARGETS = {
-    "e1": TargetInfo("AXButton", "Open"),
-    "e2": TargetInfo("AXButton", "Send"),
-    "e3": TargetInfo("AXTextField", "Title"),
+    "e1": TargetInfo("AXButton", "Open", context="none"),  # a standard Notes window (F137)
+    "e2": TargetInfo("AXButton", "Send", context="none"),
+    "e3": TargetInfo("AXTextField", "Title", context="none"),
     "e9": TargetInfo("AXSecureTextField", "Password", secure=True),
 }
 

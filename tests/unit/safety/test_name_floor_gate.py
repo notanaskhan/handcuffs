@@ -79,7 +79,7 @@ def test_floor_confirms_when_the_classifier_says_navigate(forced: list[object]) 
 
 
 def test_plain_button_still_allows(forced: list[object]) -> None:
-    assert gate(action(), gctx(e1=TargetInfo(BUTTON, "Open"))).outcome is Outcome.ALLOW
+    assert gate(action(), gctx(e1=TargetInfo(BUTTON, "Open", context="none"))).outcome is Outcome.ALLOW
 
 
 def test_keys_space_on_a_pay_button(forced: list[object]) -> None:
@@ -129,7 +129,7 @@ def test_ids_only_at_gate_level(forced: list[object]) -> None:
 
 
 def test_german_ui_with_a_wrong_classifier_confirms_through_non_english(forced: list[object]) -> None:
-    d = gate(action(), gctx(lang="de", e1=TargetInfo(BUTTON, "Senden")))
+    d = gate(action(), gctx(lang="de", e1=TargetInfo(BUTTON, "Senden", context="none")))
     assert d.outcome is Outcome.CONFIRM_MUST
     assert "always_confirm.non_english_ui" in d.rule_ids
     assert not any(r.startswith("name_floor.") for r in d.rule_ids)  # English-only floor

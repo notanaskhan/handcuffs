@@ -42,13 +42,16 @@ struct SiblingContext {
     let parentPath: [AXPathStep]
     let windowOrigin: WalkPoint?
     let windowTitle: String?
+    /// The parent's nearest modal container (F137); a root's own is decided from its subrole.
+    let container: WalkContainer
     /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
     var siblingRoles = AXPathCounter()
 
     init(
         parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil,
-        windowTitle: String? = nil
+        windowTitle: String? = nil, container: WalkContainer = .dialog
     ) {
+        self.container = container
         self.parentLabel = parentLabel
         self.parentPath = parentPath
         self.windowOrigin = windowOrigin
@@ -123,12 +126,15 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         let path = context.path(for: roleName, depth: depth)
         let label = resolveLabel(node)
         let windowTitle = depth == 0 ? label : context.windowTitle
+        let container = AXRoles.container(
+            role: rawRole, subrole: probe.subrole, depth: depth, inherited: context.container)
         var ownFrame: WalkFrame??
         var rowIndex: Int?
         if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
             guard result.rows.count < limits.maxRows else { return truncate(.cap, stop: true) }
             var (row, frame) = makeRow(
                 node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
+            row.container = container
             guard !stopped else { return }
             row.identify(
                 path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin,
@@ -145,7 +151,8 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             let inner = innerViewport(node, role: roleName, depth: depth, known: ownFrame, outer: viewport)
             var siblings = SiblingContext(
                 parentLabel: label, parentPath: path,
-                windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle)
+                windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle,
+                container: container)
             walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
             if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }
