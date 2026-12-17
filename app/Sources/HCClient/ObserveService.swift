@@ -32,7 +32,8 @@ public enum ObserveResult: Sendable, Equatable {
 ///
 /// Private mode (F042): `PrivateLatch.admits` runs first, before any workspace, AX or walk call. A refused
 /// request sends nothing, never terminates and only calls `refused` (a fixed line in the real client). In
-/// Private mode the walk also needs a pid that Reach pinned for exactly the private app.
+/// Private mode the walk also needs a pid that Reach pinned for exactly the private app; otherwise the
+/// no-elements observation is sent (contract Rev 3).
 ///
 /// Deferred: `onStop` → wire `stop` is F034; re-running Reach before acting (launchDate + bundle id) is F049.
 public final class ObserveService: @unchecked Sendable {
@@ -55,19 +56,34 @@ public final class ObserveService: @unchecked Sendable {
     /// Touched only on `queue`.
     private var privacy: PrivateLatch
 
-    public init<
+    public convenience init<
         Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
     >(
         workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {}
     ) {
+        self.init(
+            workspace: workspace, counter: counter, backend: backend, clock: clock, send: send,
+            terminate: terminate, privateMode: privateMode, refused: refused, reachOverride: nil)
+    }
+
+    /// `reachOverride` is for tests only (internal): it stands in for `Reach.check`.
+    init<
+        Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
+    >(
+        workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
+        send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
+        privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
+        reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
+    ) {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
         queue.setSpecific(key: Self.queueKey, value: Self.queueLabel)
         self.queue = queue
-        reach = { pid, bundleID throws(ReachError) in
-            try Reach.check(pid: pid, bundleID: bundleID, workspace: workspace, ax: counter)
-        }
+        reach =
+            reachOverride ?? { pid, bundleID throws(ReachError) in
+                try Reach.check(pid: pid, bundleID: bundleID, workspace: workspace, ax: counter)
+            }
         walk = { pid, limits in Walker.walk(pid: pid, backend: backend, limits: limits, clock: clock) }
         appName = { pid in workspace.runningApp(pid: pid)?.name }
         self.send = send
@@ -99,17 +115,18 @@ public final class ObserveService: @unchecked Sendable {
         dispatchPrecondition(condition: .onQueue(queue))
         guard privacy.admits(request) else { return .refused }
         let bundleID = request.app.bundleId
-        let checked: ReachResult
+        var checked: ReachResult
         do {
             checked = try reach(request.app.pid.flatMap { Int32(exactly: $0) }, bundleID)
         } catch {
             return .notTrusted
         }
-        if let only = privacy.app, checked.code == .ok,
-            checked.pid == nil || !PrivateLatch.same(checked.bundleID, only)
-        {
-            return .refused  // S-13: never walk a process not pinned to the private app
+        // S-13: in Private mode, never walk a process not pinned to exactly the private app. `ok` becomes
+        // `off_space` (no elements); a result for another bundle is then reported `not_running` by assemble.
+        let pinned = privacy.app.map { only in
+            checked.pid != nil && PrivateLatch.same(checked.bundleID, only)
         }
+        if pinned == false { checked = checked.reconciled(walkedRootWindows: 0) }
         let gen = gens.next()
         let name = checked.pid.flatMap(appName).map { Self.capped($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let app = AppRef(bundleId: bundleID, pid: nil, name: name ?? Self.capped(bundleID))
