@@ -85,7 +85,11 @@ public enum ClientApp {
                 refused: { fputs("handcuffs client: observe refused (private mode)\n", stderr) },
                 isStopped: { latch.isStopped },
                 stopped: { fputs("handcuffs client: observe not sent (stopped)\n", stderr) },
-                probe: probe.probe, privacyMirror: privacyMirror)
+                probe: probe.probe, privacyMirror: privacyMirror, language: Self.appLanguage,
+                preActSpan: { code, micros in
+                    ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
+                        .recordPreAct(code: code, us: micros)
+                })
             probe.lease.startTicker(on: service.queue)
             let monitor = StopTapMonitor(
                 backend: StopTapMonitor.enabled(environment: environment) ? RealTapBackend() : nil,
@@ -108,13 +112,14 @@ public enum ClientApp {
                 ActWiring.Parts(
                     latch: latch, arming: arming, ledger: ledger, workspace: workspace,
                     privacy: privacyMirror,
-                    own: OwnApps.current(), steps: steps, queue: service.queue,
+                    own: OwnApps.current(), steps: steps, service: service,
                     bringForwardInProgress: { bringForward.inProgress },
                     endLive: { sessionGuard.stop(.error) },
                     onSleep: { sessionGuard.stop(.sleep) }))
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
-                trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() }, log: log,
+                trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },
+                reachable: { body in service.queue.sync { service.preAct(body.app) == .reachable } }, log: log,
                 acts: acts)
             return SessionHandlers(
                 onMessage: sessionGuard.dispatch { message in
@@ -126,6 +131,13 @@ public enum ClientApp {
                 onStarted: { close in sessionGuard.attach(close: close) },
                 tap: { monitor.state() }, capabilities: { monitor.capabilities() })
         })
+    }
+
+    /// F179 (b): the target app's own language (`AppLanguage`), nil for Electron apps.
+    static let appLanguage: @Sendable (RunningApp) -> String? = { app in
+        AppLanguage.resolve(
+            app: app, electron: ElectronDetect.isElectron(bundlePath: app.bundlePath, fs: RealBundleFS()),
+            facts: RealLanguageFacts())
     }
 
     /// F065 (ADR 0017): the real AX flag backend, the replay of an earlier client's unbalanced writes (right

@@ -23,6 +23,9 @@ final class LiveRig: @unchecked Sendable {
     let replies = Replies()
     var health: StopTapHealth = .ok
     var trusted = true
+    /// F179 (d): what the pre-act reach check answers, and how often it was asked.
+    var reachable = true
+    private(set) var reachChecks = 0
     /// Runs inside `armRefusal()` (a test can stop or change the tap there, as a race would).
     var duringRefusal: (@Sendable () -> Void)?
     private(set) var refusalCalls = 0
@@ -55,6 +58,12 @@ final class LiveRig: @unchecked Sendable {
             armRefusal: { [unowned self] in self.refusal() },
             trusted: { [unowned self] in self.lock.withLock { self.trusted } },
             send: { replies.add($0) }, disarmed: { guardian.disarmed() },
+            reachable: { [unowned self] _ in
+                self.lock.withLock {
+                    self.reachChecks += 1
+                    return self.reachable
+                }
+            },
             log: { [book] in book.add("log \($0)") },
             clock: { 1 })
     }()

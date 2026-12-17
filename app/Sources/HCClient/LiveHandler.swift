@@ -10,12 +10,15 @@ import HCStop
 ///   `unavailable`; then, armed, the latch and the tap are checked again (a stop or a tap loss that landed
 ///   meanwhile ends it: `stopped` / the tap reason). A failed `armed` send ends Live and releases.
 /// - `disarm` → Live ends and the ledger is released through `SessionGuard.disarmed` (no latch, no wire stop).
-/// - `act` → exactly one `act_result`. F049: with an `ActPath`, the act goes to the act queue: sleep check,
-///   the ordered last-line checks (`ActChecks`, stopped first), then the executor. Without one (F036 tests):
-///   latch set → `refused/stopped`; not Live → `refused/not_armed`; else `failed/unsupported`. An act from
-///   `agt_session` is dropped (acts are agent-scoped). The ticket is never logged.
-/// - F049 (Rev 2 V12): `arm` sets the `ArmTag` once, after the pre-checks and before `tryArm()`, and marks
-///   the sleep gap when armed.
+/// - `act` → exactly one `act_result`: latch set → `refused/stopped`; not Live → `refused/not_armed`; the
+///   F179 (d) pre-act reach check (`reachable`, fresh every act: window-server stage evidence, the verified
+///   pid's launch date) fails → `refused/unreachable`; else `failed/unsupported`: this client runs no acts
+///   yet (F049 replaces that branch; stopped, armed and reachable stay first). Nothing is posted here; the
+///   ticket is neither verified nor logged.
+/// - F049: with an `ActPath` (production), an act goes to the act queue instead: sleep check, the ordered
+///   last-line checks (`ActChecks`, stopped first, F179's `PreActReach` inside), then the executor. An act from
+///   `agt_session` is dropped there (acts are agent-scoped). `arm` sets the `ArmTag` once, after the
+///   pre-checks and before `tryArm()`, and marks the sleep gap when armed (Rev 2 V4, V12).
 ///
 /// Holds no event sink or ledger (guardrail G12); every release goes through `disarmed`. Runs on the bridge
 /// callback queue; `armRefusal()` is called with no lock held here.
@@ -26,6 +29,7 @@ public final class LiveHandler: Sendable {
     private let trusted: @Sendable () -> Bool
     private let send: @Sendable (HCMessage) -> Bool
     private let disarmed: @Sendable () -> Void
+    private let reachable: @Sendable (ActBody) -> Bool
     private let log: @Sendable (String) -> Void
     private let clock: @Sendable () -> Int64
     private let acts: ActPath?
@@ -33,7 +37,8 @@ public final class LiveHandler: Sendable {
     public init(
         latch: StopLatch, arming: LiveArming, armRefusal: @escaping @Sendable () -> StopTapRefusal?,
         trusted: @escaping @Sendable () -> Bool, send: @escaping @Sendable (HCMessage) -> Bool,
-        disarmed: @escaping @Sendable () -> Void, log: @escaping @Sendable (String) -> Void,
+        disarmed: @escaping @Sendable () -> Void, reachable: @escaping @Sendable (ActBody) -> Bool,
+        log: @escaping @Sendable (String) -> Void,
         clock: @escaping @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
         acts: ActPath? = nil
     ) {
@@ -43,21 +48,19 @@ public final class LiveHandler: Sendable {
         self.trusted = trusted
         self.send = send
         self.disarmed = disarmed
+        self.reachable = reachable
         self.log = log
         self.clock = clock
         self.acts = acts
     }
 
     public func handle(_ message: HCMessage) {
-        // Security review LOW (as the brain's Router): `arm` and `disarm` count only from the session agent.
-        let sessionLevel = message.agent == HCMessage.sessionAgent
         switch message.body {
-        case .arm where !sessionLevel, .disarm where !sessionLevel: return
         case .arm: arm(message)
-        case .act where sessionLevel && acts != nil: return
         case .disarm:
             arming.end()
             disarmed()
+        case .act where acts != nil && message.agent == HCMessage.sessionAgent: return
         case .act(let body): act(message, body)
         default: return
         }
@@ -119,6 +122,10 @@ public final class LiveHandler: Sendable {
             reply = .actResult(
                 tsNs: clock(), agent: message.agent, actionId: body.actionId, status: .refused,
                 reason: .notArmed)
+        } else if !reachable(body) {
+            reply = .actResult(
+                tsNs: clock(), agent: message.agent, actionId: body.actionId, status: .refused,
+                reason: .unreachable)
         } else {
             reply = .actResult(
                 tsNs: clock(), agent: message.agent, actionId: body.actionId, status: .failed,

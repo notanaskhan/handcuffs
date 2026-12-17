@@ -71,5 +71,7 @@ let package = Package(
         .executableTarget(name: "hc-stop-check", dependencies: ["HCClient", "HCStop"]),
         // F052 bring-forward (ADR 0024): the batch A activation probe and manual check; never run by `make test`.
         .executableTarget(name: "hc-bring-check", dependencies: ["HCReach", "HCProtocol"]),
+        // F179 batch B manual check (read-only): pre-act reach, stage evidence, app language; never run by tests.
+        .executableTarget(name: "hc-reach-check", dependencies: ["HCClient", "HCReach", "HCProtocol"]),
     ]
 )

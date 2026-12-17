@@ -133,7 +133,7 @@ async def test_focus_moved_while_a_card_waited_refuses_and_replans(monkeypatch: 
     assert watch.order.index("waited") < watch.order.index("observe")
     assert "dispatch_confirmed" not in watch.order
     assert r.session.replan == FOCUS_MOVED
-    assert run.code == text.EXIT_TURN and any(text.FOCUS_MOVED in line for line in run.err)
+    assert run.code == text.EXIT_TURN and sum(text.FOCUS_MOVED in line for line in run.err) == 1
     assert len([a for _, a, _ in r.log.submits if a.target == "e8"]) == 0  # the rest of the turn is dropped
 
 
@@ -174,6 +174,16 @@ async def test_after_an_ask_a_changed_app_refuses(monkeypatch: pytest.MonkeyPatc
     await play(r, 'ask "which one?"', "tap e8")
     assert readies(r) == [] and r.log.minted == []
     assert watch.order == ["dispatch", "observe"]  # the tap never reached the gate
+    assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
+
+
+async def test_after_a_wait_verb_the_next_tap_re_observes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Security review LOW: `wait` lets the app change too, so it marks the barrier like `ask`."""
+    r = rig(monkeypatch, Case("wait", (), 0))
+    watch = Watch(change=moved)
+    watch.install(monkeypatch, r)
+    run = await play(r, "wait 1", "tap e8")
+    assert readies(run) == [] and watch.order == ["dispatch", "observe"]
     assert records(r)[-1]["rule_ids"] == [FOCUS_MOVED]
 
 
@@ -236,6 +246,8 @@ FAILURES = [
         lambda b: b.model_copy(update={"app": b.app.model_copy(update={"pid": 9999})}), id="other pid"
     ),
     pytest.param(lambda b: b.model_copy(update={"gen": 0}), id="not newer"),
+    # FakeLink answers the re-observe with the turn's gen + 1: minus one is exactly the judged gen.
+    pytest.param(lambda b: b.model_copy(update={"gen": b.gen - 1}), id="equal gen"),
 ]
 
 
@@ -268,6 +280,22 @@ async def test_a_stop_during_the_re_observe_wins(monkeypatch: pytest.MonkeyPatch
     await play(r, "tap e5")
     assert readies(r) == [] and r.log.minted == []
     assert STOPPED in [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"]
+
+
+async def test_a_stop_during_a_re_observe_that_shows_moved_focus_is_still_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    r = rig(monkeypatch, Case("yes", ("tap e5",), 0, answers=(YES,)))
+
+    def stop_and_move(body: ObservationBody) -> ObservationBody:
+        r.session.stop_switch.stop("gesture")
+        return moved(body)
+
+    Watch(change=stop_and_move).install(monkeypatch, r)
+    run = await play(r, "tap e5")
+    denied = [rec["rule_ids"][0] for rec in records(r) if rec["event"] == "denied"]
+    assert readies(run) == [] and denied == [STOPPED] and FOCUS_MOVED not in denied
+    assert r.session.replan is None
 
 
 @pytest.mark.parametrize("live", [False, True])

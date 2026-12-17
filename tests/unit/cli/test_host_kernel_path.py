@@ -35,16 +35,53 @@ class Chain:
         self.proc_calls: list[int] = []
 
     def proc(self, pid: int) -> ProcInfo | None:
+        """Rows are listed child first, so a parent started earlier: start = 10000 - its position."""
         self.proc_calls.append(pid)
         row = self.rows.get(pid)
-        return None if row is None else ProcInfo(ppid=row[0], start_sec=1000 + pid, start_usec=0)
+        order = list(self.rows).index(pid) if row is not None else 0
+        return None if row is None else ProcInfo(ppid=row[0], start_sec=10000 - order, start_usec=0)
 
     def path(self, pid: int) -> str | None:
         row = self.rows.get(pid)
         return None if row is None else row[1]
 
     def lookup(self, start: int) -> host.HostLookup:
-        return host.host_lookup(start, proc=self.proc, path=self.path, plist=plist)
+        return host.host_lookup(start, proc=self.proc, path=self.path, plist=plist, interpreters=INTERPRETERS)
+
+
+PYTHON_APP = (
+    "/opt/homebrew/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python"
+)
+PLISTS["/opt/homebrew/Frameworks/Python.framework/Versions/3.14/Resources/Python.app"] = "org.python.python"
+INTERPRETERS = frozenset({"org.python.python"})
+
+
+def test_an_interpreter_app_alone_is_no_host() -> None:
+    """Security review MEDIUM 1: hc under ipython/Jupyter in tmux (chain: Python.app, python, hc)."""
+    chain = Chain({9: (8, "/bin/zsh"), 8: (7, PYTHON_APP), 7: (1, "/opt/homebrew/bin/tmux")})
+    assert chain.lookup(9) == host.HostLookup(None, "host_none")
+
+
+def test_an_interpreter_app_under_terminal_stays_in_the_self_ids() -> None:
+    chain = Chain({9: (8, PYTHON_APP), 8: (7, "/bin/zsh"), 7: (1, TERMINAL)})
+    got = chain.lookup(9)
+    assert got.reason == "ok" and got.bundles == frozenset({"org.python.python", "com.apple.Terminal"})
+
+
+def test_the_running_interpreters_own_app_counts_as_an_interpreter() -> None:
+    own = host.interpreter_bundles(path=lambda _: PYTHON_APP, plist=plist)
+    assert own == frozenset({"org.python.python"})
+    assert host.interpreter_bundles(path=lambda _: "/usr/bin/python3", plist=plist) == frozenset(
+        {"org.python.python"}
+    )
+
+
+def test_a_parent_started_after_its_child_is_unreadable() -> None:
+    """Security review LOW: a reused parent pid (started after the child) is not the real parent."""
+    reads = {9: ProcInfo(8, 100, 0), 8: ProcInfo(1, 200, 0)}
+    got = host.host_lookup(9, proc=lambda pid: reads.get(pid), path=lambda _: TERMINAL, plist=plist,
+                           interpreters=INTERPRETERS)  # fmt: skip
+    assert got == host.HostLookup(None, "host_unreadable")
 
 
 def test_comm_says_zsh_but_the_kernel_path_is_terminal() -> None:
@@ -60,7 +97,7 @@ def test_comm_names_an_app_but_the_kernel_path_is_a_plain_binary() -> None:
 
 def test_the_readers_have_no_comm_parameter() -> None:
     for fn in (host.host_lookup, host.host_bundle_ids):
-        assert set(inspect.signature(fn).parameters) == {"start", "proc", "path", "plist"}
+        assert set(inspect.signature(fn).parameters) == {"start", "proc", "path", "plist", "interpreters"}
 
 
 @pytest.mark.parametrize("rows", [
@@ -71,6 +108,12 @@ def test_the_readers_have_no_comm_parameter() -> None:
 def test_an_unreadable_hop_refuses_even_with_an_app_further_up(rows: Rows) -> None:
     assert Chain(rows).lookup(501) == host.HostLookup(None, "host_unreadable")
     assert host.host_bundle_ids(501, proc=Chain(rows).proc, path=Chain(rows).path, plist=plist) is None
+
+
+def test_an_unreadable_hop_after_an_app_refuses() -> None:
+    """I1 / mutant M2: an app found below an unreadable hop must not make the chain `ok`."""
+    chain = Chain({501: (500, HELPER), 500: (400, None), 400: (1, TERMINAL)})
+    assert chain.lookup(501) == host.HostLookup(None, "host_unreadable")
 
 
 def test_depth_over_64_refuses() -> None:

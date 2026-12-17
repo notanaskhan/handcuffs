@@ -158,7 +158,9 @@ final class ProbeRig: @unchecked Sendable {
         workspace = FakeWorkspace(
             apps: running,
             windows: running.map {
-                FakeWindow(facts: WindowFacts(ownerPID: $0.pid, onScreen: true, layer: 0, bounds: bounds))
+                FakeWindow(
+                    facts: WindowFacts(ownerPID: $0.pid, onScreen: true, layer: 0, bounds: bounds, alpha: 1.0)
+                )
             })
         let facts = Unchecked(value: workspace)
         let store = HeldInputStore(directory: runDir ?? dir.path)

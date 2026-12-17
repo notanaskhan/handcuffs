@@ -18,7 +18,7 @@ enum ActWiring {
         let privacy: PrivacyMirror
         let own: OwnApps
         let steps: StepRecords
-        let queue: DispatchQueue
+        let service: ObserveService
         let bringForwardInProgress: @Sendable () -> Bool
         let endLive: @Sendable () -> Void
         let onSleep: @Sendable () -> Void
@@ -85,7 +85,7 @@ enum ActWiring {
             latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
             world: world)
         return ActPath(
-            queue: parts.queue, checks: checks,
+            queue: parts.service.queue, checks: checks,
             executor: ActExecutor(checks: checks, ledger: parts.ledger, endLive: parts.endLive),
             sleepGap: SleepGap(), armTag: armTag, onSleep: parts.onSleep)
     }

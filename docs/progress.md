@@ -579,6 +579,38 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
   next start replays held input.
 
+## 2026-12-17: F179 Live pre-act hardening built (branch f179, pending evaluator + security review)
+- **Contract:** docs/sprints/F179.md Rev 3 (+ build notes); ADR 0031. Base f036@03e1214 + main. Commits: slice B
+  (protocol v1.2 `observation.app_language`, minor 2), slice A (brain), slice C (client) + docs.
+- **(a)** host apps from kernel facts only (`hc/core/proc_path.py`: sysctl kinfo_proc read before and after
+  `proc_pidpath`; works for root `login`/`sshd`); `ps`/comm gone; any unreadable hop → exit 8.
+- **(b)** the gate's language is the app's own (client `AppLanguage`: bundle localizations vs per-app/global
+  `AppleLanguages`, null if prefs changed after launch, Electron null); the Mac's is no longer a source.
+- **(c)** wait barrier: `ask`, every confirm resolution (`confirm(waited=)` required) and `submit_confirmed` → the
+  next app-touching armed-Live action re-observes first; `deny.focus_moved` / `deny.recheck_failed`, no ticket,
+  turn ends (exit 11).
+- **(d)** `Reach.stageEvidence` (window server + displays, no Screen Recording) gates `ok` and F052's
+  `reachableNow`; `PreActReach` re-checks fresh before every act on the observe queue (+ launch-date pid reuse
+  check) → `refused/unreachable`; `pre_act_reach` lines in client-events.jsonl.
+- **For the planner (F049 notes, proposals):** (1) the client accepts an act whose table_gen is older than its
+  latest walk only if the fingerprint is unique in a fresh walk, never by ref; (2) when the act path gains the
+  sink, PreActReach must run before any sink call (keep a red-first order test); (3) consider a "settled" second
+  pre-act read ~50 ms later (animation frames without AX).
+- **Finding:** R1 (prefs newer than launch → null language) makes most long-running apps non-English here (the
+  global plist changes often). Fail closed, but noisy: batch B measures; a follow-up could compare values.
+- **Batch B (manual):** docs/sprints/F179.md § 10 + R6 + S1/S2 (Stage Manager strip and thumbnails, armed pre-act
+  refusal, `exec -a` and the login hop, ssh, TextEdit per-app language and TCC, one Electron app).
+- **Security review delta (2 MEDIUM + 4 LOW fixed):** interpreter apps (Python.app) alone are no host (exit 8);
+  sandboxed apps report null unless their own `AppleLanguages` domain is read (entitlements via Security
+  framework, no TCC); Java/JetBrains/Qt/Flutter/CEF bundles null; parent start ≤ child; `wait` marks the
+  barrier; unknown launch date unverified; language only for the verified launch. Backlog per coordinator:
+  first-sight AppleLanguages value, stage-evidence transparency/occlusion, unfamiliar-label confirm defence.
+- **Evaluator FAIL at 4742e17 (surviving mutants), tests-only delta:** I1/M2 (unreadable hop after an app →
+  host_unreadable), I4/M32 and M23 (a large window mostly off every display; a 40/40/20 split across two
+  displays: no evidence), M35 (ok reach with no walked root window → off_space, no language, nothing verified),
+  refocus equal-gen boundary, stop during a re-observe that shows moved focus → deny.stopped, FOCUS_MOVED printed
+  once, `tests/unit/session/test_f179_texts.py` (canary never in an F179 line/record/span). Each mutant (M2, M32,
+  M23, M35, `<=`→`<` on gen) was applied in place, seen red, and reverted with git checkout before commit.
 ## 2026-12-17: F049 Slice 1 built (branch f049, on f179 ebb8332 + f036 fe975de; pending evaluator + security review)
 - **Contract:** docs/sprints/F049.md, Rev 3 approved. ADR 0033. Protocol v1.3 (lockstep minor 3): `act.arm_id`, `expires_ns` and `focus_fp`; `bring_forward.arm_id` and `expires_ns`; refusal reasons `expired`, `replayed`, `busy` and `private_mode`; `test_harness` capability; `hello_err test_client`.
 - **Brain:**

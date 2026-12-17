@@ -13,7 +13,9 @@ extension HCReachTests {
     static let stripThumbnail = Rect(x: -177, y: 238, w: 95, h: 115)
 
     static func thumbnailWindow() -> FakeWindow {
-        FakeWindow(facts: WindowFacts(ownerPID: notesPID, onScreen: true, layer: 0, bounds: stripThumbnail))
+        FakeWindow(
+            facts: WindowFacts(
+                ownerPID: notesPID, onScreen: true, layer: 0, bounds: stripThumbnail, alpha: 1.0))
     }
 
     /// Notes in the strip: one AX window at its full frame, only the thumbnail on screen.
@@ -165,10 +167,14 @@ extension HCReachTests {
         #expect(now() == .notYet)
         s.workspace.stageManager = false
         let before = s.workspace.windowStateCalls.count
-        #expect(now() == .reachable)  // Stage Manager off: the CG-only test, no frame read
+        // F179 (d): the preference is writable by any app, so "off" never skips the window-server strip
+        // test: the thumbnail is still not reachable, and no frame is read for it.
+        #expect(now() == .notYet)
+        #expect(s.workspace.windowStateCalls.count == before)
+        s.workspace.windowsByPID[notesPID] = [window(onScreen: true)]
+        #expect(now() == .reachable)  // Stage Manager off with real stage evidence: no frame read
         #expect(s.workspace.windowStateCalls.count == before)
         s.workspace.stageManager = true
-        s.workspace.windowsByPID[notesPID] = [window(onScreen: true)]
         #expect(now() == .reachable)
         #expect(
             s.workspace.windowStateCalls.allSatisfy {
@@ -199,6 +205,15 @@ extension HCReachTests {
 
     @Test func theFrameReadStaysInsideTheRemainingWait() {
         let s = Self.stripScenario()
+        // F179 (d): a strip thumbnail is no stage evidence (no frame read for it), so the scenario uses a
+        // mid-animation window: evidence, but covering only 13% of the AX frame, read every poll.
+        s.workspace.windowsByPID[notesPID] = [
+            FakeWindow(
+                facts: WindowFacts(
+                    ownerPID: notesPID, onScreen: true, layer: 0,
+                    bounds: Rect(x: 600, y: 300, w: 300, h: 300),
+                    alpha: 1.0))
+        ]
         let slow = SlowWorkspace(inner: s.workspace, clock: s.clock)
         let counter = SlowCounter(inner: s.ax, clock: s.clock)
         let engine = BringForward(
@@ -240,6 +255,7 @@ final class SlowWorkspace: WorkspaceBackend {
     func runningApps(bundleID: String) -> [RunningApp] { inner.runningApps(bundleID: bundleID) }
     func windows(pid: Int32) -> [WindowFacts]? { inner.windows(pid: pid) }
     func stageManagerActive() -> Bool? { inner.stageManagerActive() }
+    func displays() -> [Rect]? { inner.displays() }
 
     func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
         if armed {

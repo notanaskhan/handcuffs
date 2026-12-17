@@ -72,6 +72,11 @@ struct LoggingWorkspace: WorkspaceBackend {
         return inner.stageManagerActive()
     }
 
+    func displays() -> [Rect]? {
+        log.add("workspace")
+        return inner.displays()
+    }
+
     func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {
         log.add("workspace")
         return inner.windowStates(pid: pid, timeout: timeout, budget: budget)
@@ -192,7 +197,9 @@ struct Scene {
         workspace = FakeWorkspace(
             apps: apps,
             windows: [
-                FakeWindow(facts: WindowFacts(ownerPID: appPID, onScreen: onScreen, layer: 0, bounds: bounds))
+                FakeWindow(
+                    facts: WindowFacts(
+                        ownerPID: appPID, onScreen: onScreen, layer: 0, bounds: bounds, alpha: 1.0))
             ]
         )
         self.counter = counter
