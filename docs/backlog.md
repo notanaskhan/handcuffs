@@ -124,3 +124,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · F050 · The cache allow-list in test_step_reach_static is a count per file; _columns keeps up to 4096 entries · Allow-list by function name.
 - 2026-12-18 · F050 · session.py is at exactly 400 lines · The next feature touching Session splits it first (_before_step/_refuse* to a helper).
 - 2026-12-18 · F050 · No measured per-step observe latency yet (budget p50 ≤150 ms / p95 ≤300 ms) · Batch B: 50 step observes on FixtureApp in Live; record in ADR 0038 and benchmarks.md.
+- 2026-12-18 · F107 · The keyed e2e scans only what's left after the tree ends; the run dir is removed, so a leak written there and then deleted is missed · Scan the run dir before bye, or keep it in keyed mode.
