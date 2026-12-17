@@ -26,12 +26,12 @@ class Router:
         self.config = self
         self.provider = object()
 
-    def route(self, job: str) -> Route:
-        assert job == "planner"
-        return Route(custom_host=self.custom_host)
+    def route(self, job: str) -> Route | None:
+        assert job in ("planner", "decisions")
+        return Route(custom_host=self.custom_host) if job == "planner" else None  # F092: no decisions job
 
     def provider_for(self, job: str) -> Any:
-        return self.provider
+        return self.provider if job == "planner" else None
 
     def labels(self) -> str:
         return "planner: cloud (anthropic), decisions: local (heuristics), speech: local"

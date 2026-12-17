@@ -19,6 +19,7 @@ from hc.safety.name_floor import NameFloorStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk import default_rules as default_risk_rules
+from hc.safety.risk_model import RiskModelStage
 from hc.safety.scope import CLAIM, UNCLAIMED, ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
 from unit.safety.gate_support import all_on
@@ -209,6 +210,7 @@ def test_default_stage_order() -> None:
         PrivateModeStage,
         AlwaysConfirmStage,
         RiskStage,
+        RiskModelStage,
         NameFloorStage,
     ]
     assert [type(s) for s in stages] == order

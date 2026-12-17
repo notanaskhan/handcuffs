@@ -47,8 +47,9 @@ def test_spans_are_json_lines_with_required_fields_before_close(tmp_path: Path) 
 
 def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     log, _, path = make(tmp_path)
-    # F046 "decision", F098 "prompt", F090 "warm", F089 "probe_ttft" and "probe", F116 "cost"
-    assert len(SPANS) == 19
+    # F046 "decision", F098 "prompt", F090 "warm", F089 "probe_ttft" and "probe", F116 "cost",
+    # F092 "decision_addressed", "decision_step_done" and "decision_plan_stale"
+    assert len(SPANS) == 22
     for name in sorted(SPANS):
         if name == "cost":  # an event with counts, never a duration (F116)
             log.span(agent=AGENT, span=name, ms=0, cost=CostCounts(in_tokens=1, out_tokens=1, approx=True))

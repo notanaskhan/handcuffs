@@ -270,7 +270,14 @@ def test_a_hostile_label_cannot_lower_a_high_risk_app_confirm() -> None:
 
 
 def test_safety_imports_only_the_decide_interface() -> None:
-    allowed = {"hc.decide", "hc.decide.verdict", "hc.decide.question"}
+    # F092: plus the provider-free check interface and the one question helper (never decide.model).
+    allowed = {
+        "hc.decide",
+        "hc.decide.verdict",
+        "hc.decide.question",
+        "hc.decide.checks",
+        "hc.decide.from_action",
+    }
     for path in (ROOT / "brain/hc/safety").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             names = [n.name for n in node.names] if isinstance(node, ast.Import) else []

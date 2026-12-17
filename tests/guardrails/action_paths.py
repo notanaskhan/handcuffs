@@ -178,7 +178,15 @@ AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
 AGENT_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "the act's envelope agent is the ticket's, bound by safety",
     ("brain/hc/act/observe.py", "build_observe"): "the observe envelope carries the requesting agent",
-    ("brain/hc/decide/check.py", "_record"): "a telemetry span field",
+    ("brain/hc/decide/check.py", "record_span"): "F092: a decision span field (all four checks)",
+    ("brain/hc/decide/addressed.py", "addressed_question"): "F092: the addressed question names the agent "
+    "it asks about (the caller's own AgentRef); a question never acts",
+    ("brain/hc/decide/from_action.py", "action_facts"): "F092: the one helper copies the action's own agent "
+    "into decision-question data; a question never acts",
+    ("brain/hc/decide/from_action.py", "risk_question"): "F092: the risk question built from action_facts "
+    "(the action's own agent)",
+    ("brain/hc/session/decisions_wiring.py", "request_factory"): "F092: the decisions provider request's "
+    "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
