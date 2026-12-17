@@ -267,3 +267,9 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **F098 prompt budget:** the system prompt is a fixed constant, first in every provider body, for caching. The element table is trimmed to fit by priority, from flags never text: focused, then selected/secure/editable, labelled, unlabelled, offscreen. Refs are kept, there's one "N of M shown" header, and the screen fence stays intact. A `prompt` timing span carries counts only.
 - **F030 hard prerequisite:** refuse any ref not in `PlannerPrompt.shown_refs`.
 - **Merge note:** the F046 + F098 telemetry conflict was resolved. `SpanRecorder` gains the optional prompt count fields, and the span count is now asserted as `len(SPANS)`.
+
+## 2026-12-17 — F043 closed
+- **F043 CLI confirmations:** `ConfirmQueue` (FIFO across agents) plus `TerminalPrompter`.
+  - Only an exact `y`/`Y` typed into the user's own terminal (`/dev/tty`, same device as stdin) after a 0.4 s dwell and a re-flush approves. Type-ahead and stale lines are discarded; non-TTY, background, timeout and stop all cancel.
+  - Every untrusted field is escaped by Unicode category and conservatively hard-wrapped with a fixed prefix, so screen text can't fake a prompt.
+- **Left to later features:** ticket issuance on Yes (F037, from the queue's own record only), turn discard on decline (F067/F068), and hard-denying the terminal hosting `hc` plus holding dispatch while a prompt is open (F030/F068/F122–127).

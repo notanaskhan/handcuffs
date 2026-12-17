@@ -214,7 +214,7 @@
    "description": "CLI confirmation for confirm_must: shows agent, app, target label and exact text; requires explicit 'y'; timeout 30 s or any other input = cancel; queue FIFO",
    "depends_on": ["F038", "F039"],
    "test_steps": ["Scripted stdin 'y' -> action proceeds (ticket issued)", "Stdin 'n' -> cancelled, rest of turn discarded, planner told 'user declined'", "No input for 30 s (fake clock) -> cancelled", "Two pending confirmations show in order", "Exact multi-line text shown verbatim, untrusted content escaped for terminal control chars"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": true, "evidence": "Evaluator PASS (3f6d114, plus hygiene 6acf8b3); security CLEAR (incl. two re-checks). brain/hc/session/confirm*.py: scripted/pty stdin 'y' -> approved(action_id, decision_id) (ticket issuance deferred to F037 by contract); 'n' -> cancelled(declined), TurnOutcome.declined, planner told 'user declined' (turn-discard wired by F067/F068); 30 s timeout (queue clock) -> cancelled; FIFO across agents; exact multi-line text shown verbatim with every untrusted field escaped by Unicode category, hard-wrapped with a fixed prefix on every visual line. Hardening: flush + 0.4 s dwell + re-flush before reading, one /dev/tty fd for prompt and answer (stdin must be the same tty), non-TTY/background -> cancel, 64 KiB text cap, stop cancels all.", "notes": ""},
   {"id": "F044", "phase": 2, "priority": 2, "category": "safety",
    "description": "Heads-up confirmation tier: 3 s countdown with Cancel / Now; expiry proceeds; never used for confirm_must outcomes",
    "depends_on": ["F043"],
