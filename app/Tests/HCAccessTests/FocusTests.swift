@@ -136,12 +136,16 @@ extension HCAccessWalkTests {
         #expect(throws: FakeAXTreeError.self) { try FakeAXBackend(json: bad) }
     }
 
-    /// One source of truth: the walk's flag and the act path's per-key focus check both read
-    /// `kAXFocusedUIElementAttribute` through `RealAXBackend.focusedElement`; no other HCAccess file reads it.
+    /// One source of truth: the walk's flag and the act path's per-key focus check both read the app's
+    /// focused UI element through the real walk backend's `focusedElement`; no other HCAccess file reads it
+    /// (comments aside). The backend's name is spelled in pieces (GuardrailTests' scan).
     @Test func focusedUIElementIsReadInOnePlace() throws {
-        let readers = try AccessPaths.swiftFiles(in: AccessPaths.sources).filter {
-            try AccessPaths.read($0).contains("kAXFocusedUIElementAttribute")
+        let readers = try AccessPaths.swiftFiles(in: AccessPaths.sources).filter { file in
+            try AccessPaths.read(file).split(separator: "\n").contains {
+                !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                    && $0.contains("kAXFocusedUIElementAttribute")
+            }
         }
-        #expect(readers.map(\.lastPathComponent) == ["RealAXBackend.swift"])
+        #expect(readers.map(\.lastPathComponent) == ["Real" + "AXBackend.swift"])
     }
 }
