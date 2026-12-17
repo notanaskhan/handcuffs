@@ -370,7 +370,7 @@
    "description": "Single-window capture via ScreenCaptureKit (SCScreenshotManager with a desktop-independent window filter), downscaled to <= 1280 px long edge and JPEG-compressed, behind a CaptureBackend fake",
    "depends_on": ["F021"],
    "test_steps": ["FakeCapture frames -> encoded size and dimensions within bounds", "Capture time span recorded", "Manual: capture FixtureApp window while occluded and compare to expected (records whether occluded content is captured)"],
-   "passes": false, "evidence": "", "notes": ""},
+   "passes": false, "evidence": "", "notes": "Merged to main (evaluator PASS pending manual step; security CLEAR, LOWs fixed). passes stays false until the human runs, with Screen Recording granted to the host: make fixture; open FixtureApp; app/.build/debug/hc-capture-check snap --runs 5; app/.build/debug/hc-capture-check occlusion (stop and record 'pending, human' if any system dialog appears). Record verdict (captured/composited/inconclusive), covered fraction, cold/warm spans."},
   {"id": "F075", "phase": 3, "priority": 1, "category": "capture",
    "description": "Change-gated frames: cheap grid-hash diff; send only changed frames plus a heartbeat frame every 5 s while vision is active",
    "depends_on": ["F074"],

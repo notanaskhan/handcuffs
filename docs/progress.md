@@ -391,3 +391,10 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **A runtime checker** proves every act has its own recorded gate decision and an HMAC-verified, one-shot ticket.
 - **Documented limits:** it is a tripwire, not a sandbox. Computed names and edits inside gate.py are for review. The real defence is the ticket chain plus F049's client verification.
 - **For F049:** `BrainServer.send` must accept an Act only if it is identical to a `Dispatched.act` from this session, and only once.
+
+## 2026-12-17 — F074 merged (passes pending the human occlusion check)
+- **HCCapture** captures one window via ScreenCaptureKit: preflight, then SCShareableContent, then the desktop-independent filter, then captureImage. Frames go to ≤1280 px and an in-memory JPEG on a quality ladder with a 400 KiB cap (too_large otherwise).
+- **Fail-closed refusals, in order:** private mode, own process, no Screen Recording, window not the claimed app's, off-screen.
+- **Guardrails:** ScreenCaptureKit appears only in RealCaptureBackend. Banned: prompting APIs, runtime class or symbol lookup, and titles.
+- **Not reachable from production** until F075/F077.
+- **For the human:** run `hc-capture-check snap --runs 5` and `occlusion` with Screen Recording granted. See the F074 notes.
