@@ -143,7 +143,7 @@ def test_a_key_past_the_scan_length_is_masked() -> None:
 
 def test_one_token_longer_than_the_scan_is_a_fixed_mask() -> None:
     assert scrub("Q" + "w.x" * SCAN_LEN) == "[redacted]"
-    assert scrub(" " * (SCAN_LEN + 5)) == "[redacted]"
+    assert scrub(" " * (SCAN_LEN + 5)) == ""  # nothing but blanks: nothing to mask
 
 
 def test_a_key_across_the_short_scan_length_is_masked() -> None:

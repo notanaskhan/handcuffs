@@ -24,8 +24,24 @@ Before matching, text is NFKC-folded (full-width letters become ASCII), format c
 bidi) are removed and controls become spaces (`scrub_text` keeps `\\n`), so none of them can split a key.
 Every pattern is bounded or anchored, so the time is linear in the (capped) input length.
 
+Exact `HC_*` values and pattern matches are found on the same text and their union is masked, so an
+env value that overlaps a pattern (or another value) can't break a match apart.
+
+Known limits (not masked, or not reliably):
+- keys under 8 characters that match no pattern (the exact-value rule skips them);
+- percent-encoded or JSON-escaped forms that split a key or a header name (`sk%2D...`, `x\\u002dapi-key`),
+  including JSON-escaped URL credentials (`https:\\/\\/user:pw@host`);
+- bare base64 with `+` or `/` and no key word before it, when no `[A-Za-z0-9_-]` run reaches 32;
+- a key split by a newline (`scrub_text` keeps lines) or by a character that is not a format (Cf)
+  character, such as a space inside the key;
+- homoglyph prefixes that NFKC doesn't fold (`sk-` spelled with a Cyrillic s);
+- URL-credential passwords longer than 256 characters that contain punctuation (the cap that keeps the
+  URL pattern linear).
+
 `ScrubHandlerFilter` applies `scrub_text` to log records. It goes on handlers (`install(handler)`), never
-on loggers: a record logged on a child logger such as `hc.server` skips the filters of `hc`. Stdlib only.
+on loggers: a record logged on a child logger such as `hc.server` skips the filters of `hc`. `install`
+moves the handler's level into the filter, so every record that reaches the handler is scrubbed before
+its level is checked and can't go on, raw, to a later handler. Stdlib only.
 """
 
 import logging
@@ -66,10 +82,26 @@ def _env_values() -> list[str]:
     return sorted((v for v in values if len(v) >= MIN_ENV_VALUE), key=len, reverse=True)
 
 
-def _mask(text: str) -> str:
+def _spans(text: str) -> list[tuple[int, int]]:
+    """Every exact HC_* value occurrence (overlaps included) and every pattern match, in the same text."""
+    spans = [m.span() for m in _SECRETS.finditer(text)]
     for value in _env_values():
-        text = text.replace(value, MASK)
-    return _SECRETS.sub(MASK, text)
+        at = text.find(value)
+        while at != -1:
+            spans.append((at, at + len(value)))
+            at = text.find(value, at + 1)
+    return sorted(spans)
+
+
+def _mask(text: str) -> str:
+    """One MASK per merged run of overlapping or touching spans."""
+    out: list[str] = []
+    done = 0
+    for start, end in _spans(text):
+        if start > done or not out:
+            out += [text[done:start], MASK]
+        done = max(done, end)
+    return "".join(out) + text[done:]
 
 
 def scrub(text: str) -> str:
@@ -79,6 +111,8 @@ def scrub(text: str) -> str:
         cut = _TAIL.sub("", cut)  # a token cut in half can't be recognised: drop the partial word
     spaced = _CONTROL.sub(" ", _plain(cut))  # before matching, so a control can't split a key
     cleaned = _mask(spaced).strip()
+    if not cleaned and text.strip():
+        return MASK  # e.g. one token longer than SCAN_LEN, dropped whole: say so, never return ""
     return cleaned if len(cleaned) <= MAX_LEN else cleaned[: MAX_LEN - 1] + "…"
 
 
@@ -106,7 +140,12 @@ def _safe_str(value: object) -> str:
 class ScrubHandlerFilter(logging.Filter):
     """Formats the record's message, exception and stack, scrubs them and leaves only scrubbed text:
     `msg` is the scrubbed message, `args` is `()`, `exc_text` holds the scrubbed exception and stack,
-    and `exc_info`/`stack_info` are cleared so no later formatter or handler sees the originals."""
+    and `exc_info`/`stack_info` are cleared so no later formatter or handler sees the originals. Then
+    the record passes only at `level` or above (the handler's own level, moved here by `install`)."""
+
+    def __init__(self, level: int = logging.NOTSET) -> None:
+        super().__init__()
+        self.level = level
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
@@ -125,11 +164,16 @@ class ScrubHandlerFilter(logging.Filter):
         record.exc_info = None
         record.exc_text = scrub_text("\n".join(extra)) if extra else None
         record.stack_info = None
-        return True
+        return record.levelno >= self.level
 
 
-def install[H: logging.Handler](handler: H) -> H:
-    """Put a ScrubHandlerFilter first on `handler` (once) and return the handler."""
-    if not any(isinstance(f, ScrubHandlerFilter) for f in handler.filters):
-        handler.filters.insert(0, ScrubHandlerFilter())
+def install[H: logging.Handler](handler: H, level: int = logging.NOTSET) -> H:
+    """Put a ScrubHandlerFilter first on `handler` (once), move the handler's level (or `level`, if
+    higher) into it, set the handler to NOTSET, and return the handler."""
+    scrubber = next((f for f in handler.filters if isinstance(f, ScrubHandlerFilter)), None)
+    if scrubber is None:
+        scrubber = ScrubHandlerFilter()
+        handler.filters.insert(0, scrubber)
+    scrubber.level = max(scrubber.level, handler.level, level)
+    handler.setLevel(logging.NOTSET)
     return handler
