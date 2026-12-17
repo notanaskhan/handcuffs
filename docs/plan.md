@@ -205,7 +205,7 @@ File (F108, ADR 0012):
 ## 5. Key flows
 
 ### 5.1 One step (Live)
-1. `observe` (fresh every step) → client checks **reachability first** (AX windows non-empty and window on screen); returns `reach: ok | off_space | minimized | fullscreen | off_stage | not_running`.
+1. `observe` (fresh every step) → client checks **reachability first** (AX windows non-empty and window on screen; with Stage Manager on or unknown, the on-screen window must also cover an AX window frame, since a strip thumbnail is on screen too, ADR 0001 update); returns `reach: ok | off_space | minimized | fullscreen | off_stage | not_running`.
 2. Not `ok` → brain asks the gate for a `bring_forward` action (it's an action: focus change). If policy allows (Q11), client: record home app → activate target (`NSRunningApplication.activate(from:options:)`, macOS 14 cooperative activation) → wait for AX window (≤ 300 ms) → reactivate home app → report. Overlay notice shown throughout. Typing is held until the home app is front again. Otherwise tell the user (ADR 0001, spec B-2).
 3. Planner turn streams lines → parser → gate → dispatcher sends `act` while the model keeps streaming.
 4. Client last-line checks: armed, not stopped, ticket valid, fingerprint matches (else `refused: stale`), not secure, still reachable, frontmost unchanged since step start (else pause, `refused: focus_changed`).

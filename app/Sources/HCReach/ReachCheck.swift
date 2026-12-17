@@ -30,7 +30,9 @@ extension Reach {
     ///
     /// Identity first, with no AX call: a pid owned by another bundle (pid reuse) or no running instance
     /// → `not_running`; no pid and several instances → `off_space` (fail closed). Then `ok` needs AX
-    /// windows ≥ 1 **and** a layer-0, on-screen, larger-than-1×1 window owned by the pid. Otherwise the strongest evidence
+    /// windows ≥ 1 **and** a layer-0, on-screen, larger-than-1×1 window owned by the pid; with Stage Manager on
+    /// or unknown that window must also cover one of the app's AX window frames (`onStage`), since a strip
+    /// thumbnail is on screen too. Otherwise the strongest evidence
     /// wins: minimized > fullscreen > off_stage > off_space. `nil` signals are never evidence, and any
     /// failure to read (AX count, window list) is `off_space`: never `ok` without evidence.
     ///
@@ -77,21 +79,26 @@ extension Reach {
     }
 
     /// `ok` needs AX ≥ 1 and a qualifying window: owned by `pid`, layer 0, on screen, wider and taller than
-    /// 1 pt. Only when that fails are the per-window AX states read (time-boxed), matched to CG windows by
-    /// identical bounds; no unique match, or a window left unread, is unknown.
+    /// 1 pt. With Stage Manager off that is enough and no per-window AX state is read. Otherwise the AX
+    /// states are read once (time-boxed): `ok` then also needs a qualifying window covering an AX frame
+    /// (`onStage`, the strip check). For the other codes the states are matched to CG windows by identical
+    /// bounds; no unique match, or a window left unread, is unknown.
     private static func classify(pid: Int32, axCount: Int?, workspace: some WorkspaceBackend) -> ReachCode {
         guard let axCount, let all = workspace.windows(pid: pid) else { return .offSpace }
         let own = all.filter { $0.ownerPID == pid && $0.layer == 0 }
-        let qualifying = own.contains { $0.onScreen && $0.bounds.w > 1 && $0.bounds.h > 1 }
-        if axCount >= 1 && qualifying { return .ok }
+        let visible = own.filter { $0.onScreen && $0.bounds.w > 1 && $0.bounds.h > 1 }.map(\.bounds)
+        let stageManager = workspace.stageManagerActive()
+        if axCount >= 1 && !visible.isEmpty && stageManager == false { return .ok }
         let states = workspace.windowStates(pid: pid, timeout: axMessagingTimeout, budget: windowStateBudget)
+        // Stage Manager on or unknown: a strip thumbnail is on screen too, so it must cover an AX frame.
+        if axCount >= 1 && onStage(visible: visible, axFrames: states.compactMap(\.bounds)) { return .ok }
         let matched = own.compactMap { window -> AXWindowState? in
             let hits = states.filter { $0.bounds == window.bounds }
             return hits.count == 1 ? hits[0] : nil
         }
         if matched.contains(where: { $0.minimized == true }) { return .minimized }
         if matched.contains(where: { $0.fullscreen == true }) { return .fullscreen }
-        if !own.isEmpty && workspace.stageManagerActive() == true { return .offStage }
+        if !own.isEmpty && stageManager == true { return .offStage }
         return .offSpace
     }
 }
