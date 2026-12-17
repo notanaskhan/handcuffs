@@ -7,12 +7,15 @@ import Foundation
 /// timed-out call ends it (the rest stays `.unknown`). Read order: the target (role, subrole, enabled, action
 /// names before the press only, title, description, value under `mayReadValue`, selected, expanded, children
 /// count), its window (title, children count), the app (windows count, focused window, focused element), and
-/// the 10 siblings nearest the target (role, subrole, and the value of static text or else the title).
+/// the 8 siblings nearest the target (role, subrole, and the value of static text or else the title). Before the
+/// press (S0) it also reads help when title and description give no label, the identifier, and the parent's
+/// subrole and identifier (security LOW-2/LOW-3).
 /// Values are read only for value-carrying, non-text-entry roles that are known not to be secure. Nothing here
 /// is ever printed, logged or sent: the snapshot only feeds `compare`.
 public enum ReadBack {
     public static let budgetNs: Int64 = 100_000_000
-    public static let maxSiblings = 10
+    /// 8 (was 10): LOW-2/LOW-3 add up to 5 reads to S0 and the snapshot stays at 48 calls or fewer.
+    public static let maxSiblings = 8
     /// The parent's children are copied up to this many; the target must be among them.
     public static let maxChildren = 64
     /// Strings are cut at this many scalars (at most 200 UTF-16 units reach memory).
@@ -83,11 +86,48 @@ public enum ReadBack {
         }
     }
 
-    /// LOW-2 red stub.
-    public static func label(_ shot: Snapshot) -> String? { nil }
+    /// LOW-2: the target's label as the walker resolves it (title > description > help, first non-empty after
+    /// trimming); nil when none of them has one.
+    public static func label(_ shot: Snapshot) -> String? {
+        for field in [shot.title, shot.description, shot.help] {
+            if case .value(let value) = field, let label = WalkNormalize.label(value) { return label }
+        }
+        return nil
+    }
 
-    /// LOW-3 red stub.
-    public static func isWindowControl(_ shot: Snapshot) -> Bool { false }
+    /// LOW-2: the walked label and S0's label agree on their first `textScalars` scalars (S0's reads are cut
+    /// there; a longer walked label is compared on that prefix).
+    public static func sameLabel(walked: String?, now: String?) -> Bool {
+        func head(_ text: String?) -> [Unicode.Scalar] {
+            Array((text ?? "").unicodeScalars.prefix(textScalars))
+        }
+        return head(walked) == head(now)
+    }
+
+    /// The window-control identifiers AppKit gives the standard title-bar buttons.
+    public static let windowControlIDs: Set<String> = [
+        "_XCUI:CloseWindow", "_XCUI:MinimizeWindow", "_XCUI:ZoomWindow", "_XCUI:FullScreenWindow",
+    ]
+
+    /// LOW-3: S0 says the target is a window control by identifier, or its parent is a title-bar group (its
+    /// subrole or identifier, folded to ASCII letters, contains "titlebar").
+    public static func isWindowControl(_ shot: Snapshot) -> Bool {
+        if case .value(let id) = shot.identifier, windowControlIDs.contains(id) { return true }
+        for field in [shot.parentSubrole, shot.parentIdentifier] {
+            if case .value(let text) = field, folded(text).contains("titlebar") { return true }
+        }
+        return false
+    }
+
+    static func folded(_ text: String) -> String {
+        let options: String.CompareOptions = [.caseInsensitive, .widthInsensitive, .diacriticInsensitive]
+        return String(
+            String.UnicodeScalarView(
+                text.folding(options: options, locale: nil).unicodeScalars.prefix(256).filter {
+                    ("a"..."z").contains($0) || ("A"..."Z").contains($0)
+                })
+        ).lowercased()
+    }
 
     public enum Verdict: Equatable, Sendable {
         case changed
@@ -143,7 +183,7 @@ public enum ReadBack {
         if shot.targetGone { return shot }
         reader.readWindow(of: target, into: &shot)
         reader.readApp(pid: pid, into: &shot)
-        reader.readNeighbours(of: target, into: &shot)
+        reader.readNeighbours(of: target, into: &shot, withHints: withActions)
         return shot
     }
 }

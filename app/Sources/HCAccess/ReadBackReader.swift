@@ -95,9 +95,13 @@ final class ReadBackReader<Backend: AXPressBackend> {
         shot.enabled = keep(value(target, .enabled), &gone)
         if withActions {
             shot.actions = keep(actionNames(target), &gone)
+            shot.identifier = keep(identifier(target), &gone)
         }
         shot.title = keep(value(target, .title), &gone)
         shot.description = keep(value(target, .description), &gone)
+        if withActions, ReadBack.label(shot) == nil {
+            shot.help = keep(value(target, .help), &gone)
+        }
         if ReadBack.mayReadValue(role: shot.role, subrole: shot.subrole) {
             shot.value = keep(value(target, .value), &gone)
         } else {
@@ -107,6 +111,13 @@ final class ReadBackReader<Backend: AXPressBackend> {
         shot.expanded = keep(value(target, .expanded), &gone)
         shot.childCount = keep(count(target, .children), &gone)
         shot.targetGone = gone
+    }
+
+    private func identifier(_ node: AXNode) -> Outcome<Field<String>> {
+        switch call({ try backend.identifier(of: node) }) {
+        case .ok(let id): .ok(id.map { .value($0) } ?? .missing)
+        case .failed(let invalid): .failed(invalid: invalid)
+        }
     }
 
     private func actionNames(_ node: AXNode) -> Outcome<Field<[String]>> {
@@ -141,17 +152,30 @@ final class ReadBackReader<Backend: AXPressBackend> {
         shot.focus = link(app, .focusedElement)
     }
 
-    /// The 10 siblings nearest the target, alternating before and after it.
-    func readNeighbours(of target: AXNode, into shot: inout ReadBack.Snapshot) {
+    /// The `maxSiblings` siblings nearest the target, alternating before and after it. With `withHints` (S0
+    /// only, LOW-3) the parent's subrole and identifier are read first.
+    func readNeighbours(of target: AXNode, into shot: inout ReadBack.Snapshot, withHints: Bool) {
+        if withHints {
+            shot.parentSubrole = .unknown
+            shot.parentIdentifier = .unknown
+        }
         let parent: AXNode
         switch link(target, .parent) {
         case .value(let found): parent = found
         case .missing:
             shot.siblingCount = .missing
+            if withHints {
+                shot.parentSubrole = .missing
+                shot.parentIdentifier = .missing
+            }
             return
         case .unknown: return
         }
         timed(parent)
+        if withHints {
+            shot.parentSubrole = field(text(parent, .subrole))
+            shot.parentIdentifier = field(identifier(parent))
+        }
         let list: [AXNode]
         switch call({ try backend.attributeValues(parent, .children, max: ReadBack.maxChildren + 1) }) {
         case .ok(let found?): list = found

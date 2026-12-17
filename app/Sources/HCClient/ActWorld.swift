@@ -15,8 +15,11 @@ public struct ActWorld: Sendable {
         public var fingerprint: String
         public var role: String
         public var secure: Bool
+        /// F057 LOW-2: the walker's label (title > description > help), compared with the press's S0.
+        public var label: String?
 
-        public init(node: AXNode, fingerprint: String, role: String, secure: Bool) {
+        public init(node: AXNode, fingerprint: String, role: String, secure: Bool, label: String? = nil) {
+            self.label = label
             self.node = node
             self.fingerprint = fingerprint
             self.role = role

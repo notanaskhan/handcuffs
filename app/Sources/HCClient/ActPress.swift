@@ -77,7 +77,8 @@ struct ActPress {
         guard io.ownerPID(target) == pid else { return early(.wrongApp, failed: false) }
         let stop: () -> Bool = { checks.held() != nil }
         let before = io.snapshot(target, pid, true, stop)
-        if let (reason, failed) = Self.judge(before, walkedRole: walkedRole) {
+        if let (reason, failed) = Self.judge(before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
+        {
             return early(reason, failed: failed)
         }
         io.setTimeout(target, Self.pressTimeoutS)
@@ -98,10 +99,14 @@ struct ActPress {
         }
     }
 
-    /// P4–P8 on S0 (§ 2.2, § 14.1, § 14.6): gone → stale; role unreadable → ax_error; role changed → stale;
-    /// subrole unreadable or secure → secure_field; enabled or actions unreadable → ax_error; window control,
-    /// disabled, or no AXPress → unsupported. Returns the reason and whether it is a failure (else a refusal).
-    static func judge(_ shot: ReadBack.Snapshot, walkedRole: String) -> (ActReason, Bool)? {
+    /// P4–P8 on S0 (§ 2.2, § 14.1, § 14.6, security LOW-2/LOW-3): gone → stale; role unreadable → ax_error;
+    /// role changed → stale; subrole unreadable or secure → secure_field; enabled, actions, label reads,
+    /// identifier or parent hints unreadable → ax_error; label changed since the walk → stale; window control
+    /// (subrole, identifier, title-bar parent), disabled, or no AXPress → unsupported. Returns the reason and
+    /// whether it is a failure (else a refusal).
+    static func judge(_ shot: ReadBack.Snapshot, walkedRole: String, walkedLabel: String?) -> (
+        ActReason, Bool
+    )? {
         if shot.targetGone { return (.stale, false) }
         if shot.role.isUnknown { return (.axError, true) }
         guard case .value(let role) = shot.role, ActChecks.same(role, walkedRole) else {
@@ -114,8 +119,17 @@ struct ActPress {
         case .value(let text): subrole = text
         }
         if SecureGuard.isSecure(role: role, subrole: subrole) { return (.secureField, false) }
-        if shot.enabled.isUnknown || shot.actions.isUnknown { return (.axError, true) }
+        let core = [
+            shot.enabled.isUnknown, shot.actions.isUnknown, shot.title.isUnknown, shot.description.isUnknown,
+            shot.help.isUnknown, shot.identifier.isUnknown, shot.parentSubrole.isUnknown,
+            shot.parentIdentifier.isUnknown,
+        ]
+        if core.contains(true) { return (.axError, true) }
+        // LOW-2: relabelled since the walk (e.g. Cancel -> Delete): the gate judged another control.
+        if !ReadBack.sameLabel(walked: walkedLabel, now: ReadBack.label(shot)) { return (.stale, false) }
+        // § 14.6 and LOW-3: window controls by subrole, identifier, or a title-bar parent.
         if let subrole, windowControls.contains(subrole) { return (.unsupported, true) }
+        if ReadBack.isWindowControl(shot) { return (.unsupported, true) }
         guard shot.enabled == .value(.bool(true)) else { return (.unsupported, true) }
         guard case .value(let names) = shot.actions, names.contains(Self.action) else {
             return (.unsupported, true)

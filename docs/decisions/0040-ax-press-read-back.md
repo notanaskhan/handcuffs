@@ -59,10 +59,10 @@ without doing anything (FixtureApp `--lying-set` reproduces this).
     expanded and child count;
   - **its window:** title and child count (a sheet adds a child);
   - **the app:** window count, and the focused window and focused element as handles compared with `CFEqual`;
-  - **the 10 siblings nearest the target:** role, subrole, and the text (a static text's value, otherwise the
+  - **the 8 siblings nearest the target (10 before security LOW-2/LOW-3):** role, subrole, and the text (a static text's value, otherwise the
     title).
   - **Neighbour limits.** The parent's children are copied up to 65. If the target isn't among the first 64,
-    no siblings are read and the snapshot is capped. More than 10 siblings also marks it capped.
+    no siblings are read and the snapshot is capped. More than 8 siblings also marks it capped.
 - **Values.** They are read only when `ReadBack.mayReadValue` allows it: a check box, radio button, disclosure
   triangle, static text or slider whose subrole is known and not secure. Never from a text-entry, secure or
   unknown-role element, which keeps typed text and secrets out (guardrail `readBackValueReadsAreGatedByMayReadValue`).
@@ -116,7 +116,7 @@ No new dependency.
 
 - **An unrelated change can read as `verified`.** A label that changes on its own (a clock, a progress label)
   can make a no-op press look verified. The scope is limited to the target, its window, the app's windows and
-  focus, and 10 siblings, and the brain's next step observes anyway. F061 owns the outcome model.
+  focus, and 8 siblings, and the brain's next step observes anyway. F061 owns the outcome model.
 - **The label can change before the press.** P5 and P6 re-read role and subrole between the row-14 walk and the
   press, but not the label.
 - **A press may activate the app.** The next act is then refused at row 11 (`focus_changed`).

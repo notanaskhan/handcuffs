@@ -12,6 +12,7 @@ import Foundation
 //   https://developer.apple.com/documentation/applicationservices/1462091-axuielementperformaction
 // - kAXPressAction = "AXPress", "Simulate clicking the UIElement, such as a button" (AXActionConstants.h).
 //   https://developer.apple.com/documentation/applicationservices/kaxpressaction
+// - kAXIdentifierAttribute (AXAttributeConstants.h; F057 LOW-3: the _XCUI:CloseWindow family).
 // - AXUIElementCopyActionNames, AXUIElementGetPid, kAXParentAttribute, kAXWindowAttribute,
 //   kAXFocusedWindowAttribute, kAXFocusedUIElementAttribute (AXUIElement.h, AXAttributeConstants.h).
 //   https://developer.apple.com/documentation/applicationservices/axuielement_h
@@ -82,7 +83,20 @@ public struct RealAXPressBackend: AXPressBackend, Sendable {
         return result
     }
 
-    public func identifier(of node: AXNode) throws -> String? { nil }  // F057 LOW-3 red stub
+    public func identifier(of node: AXNode) throws -> String? {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(
+            try Self.element(node), kAXIdentifierAttribute as CFString, &value)
+        switch error {
+        case .success: break
+        case .attributeUnsupported, .noValue: return nil
+        default: throw AXBackendError(code: error.rawValue)
+        }
+        guard let value, CFGetTypeID(value) == CFStringGetTypeID() else { return nil }
+        let string = unsafeDowncast(value, to: CFString.self)
+        guard CFStringGetLength(string) <= Self.nameCap else { return nil }
+        return string as String
+    }
 
     public func linked(_ node: AXNode, _ link: AXLink) throws -> AXNode? {
         let name =
