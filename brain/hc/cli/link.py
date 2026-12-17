@@ -2,8 +2,9 @@
 
 `Link.main(body)` starts the server, checks and spawns the client, waits for its hello, records the
 `transport` span and hands the authenticated `send` to `body`. SIGINT, SIGTERM and SIGHUP become a
-cancel (exit 130); cleanup (kill and reap the child, close the server, drop the run dir if empty) always
-runs before the outcome returns, and the previous signal handlers are put back.
+cancel (exit 130); cleanup always runs before the outcome returns: close the server first (the client gets
+EOF and leaves by itself; the server drops the run dir if empty, under its lock), then reap the child
+(SIGTERM only if it hasn't exited within CLOSE_GRACE_S), and the previous signal handlers are put back.
 
 Stop (F034): the link owns the run's `StopSwitch`. A signal stops it (source `signal`) before the main task
 is cancelled; a lost client (a disconnect other than the server's own close, or the child exiting) stops it
@@ -16,7 +17,6 @@ message is dispatched, so the hello always precedes the heartbeats the Router fe
 """
 
 import asyncio
-import contextlib
 import os
 import signal
 import sys
@@ -26,7 +26,17 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from hc.cli.serve import build_server
-from hc.cli.spawn import Child, Spawner, exit_within, reap, spawn_client, start_client, trusted_client, usable
+from hc.cli.spawn import (
+    CLOSE_GRACE_S,
+    Child,
+    Spawner,
+    exit_within,
+    reap,
+    spawn_client,
+    start_client,
+    trusted_client,
+    usable,
+)
 from hc.core.clock import Clock, SystemClock
 from hc.server.paths import RunDirError
 from hc.server.server import SessionEvent, SessionHandle
@@ -74,7 +84,6 @@ class Link:
         self.lost = asyncio.Event()
         self.authed: asyncio.Future[SessionHandle] = asyncio.get_running_loop().create_future()
         self.child: Child | None = None
-        self.started = False
         self.timing = observe_once.open_timing(cfg.timing_dir, cfg.clock)
         # F037: real per-session ticket keys; the issuer goes to the session's dispatcher.
         self.server, wiring = build_server(cfg.run_dir, self.token, handler=handler, clock=cfg.clock,
@@ -149,7 +158,6 @@ class Link:
             await self.server.start()
         except RunDirError:
             return Outcome(text.EXIT_BRAIN_RUNNING, stderr=text.BRAIN_RUNNING)
-        self.started = True
         path, socket = self.cfg.client, self.server.path
         if path is None or socket is None or not usable(path):
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_MISSING)
@@ -206,14 +214,14 @@ class Link:
 
     async def _cleanup(self) -> None:
         await self.switch.drained()  # bounded: the stopped tasks unwind before the server closes
-        if self.child is not None:
-            await reap(self.child)
+        # Batch A: close the session first. A connected client sees EOF, releases what it holds and exits 0
+        # (F033), so it never sends a `stop{signal}` into a run that already ended; SIGTERM is the fallback
+        # after CLOSE_GRACE_S. A client that never said hello gets SIGTERM at once, as before.
         await self.server.close()
+        if self.child is not None:
+            await reap(self.child, CLOSE_GRACE_S if self.authed.done() else 0.0)
         if self.timing is not None:
             self.timing.close()
-        if self.started:
-            with contextlib.suppress(OSError):
-                os.rmdir(self.cfg.run_dir)
 
 
 def emit(cfg: LinkConfig, outcome: Outcome) -> int:

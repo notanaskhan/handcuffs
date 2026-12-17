@@ -104,6 +104,7 @@ class FakeChild:
     heartbeats = True  # F033: a behaviour may turn them off (`no_heartbeats`)
     capabilities: tuple[str, ...] = ()  # F035: the hello's capabilities (hc-client sends "stop_tap" when ok)
     tap: str | None = "absent"  # F035: every heartbeat's `tap`
+    leaves_on_eof = True  # batch A: like hc-client; a behaviour may turn it off to test the SIGTERM fallback
 
     def __init__(self, behaviour: Behaviour, path: Path, env: dict[str, str], token_fd: int) -> None:
         FakeChild._next_pid += 1
@@ -144,6 +145,13 @@ class FakeChild:
         return request
 
     def poll(self) -> int | None:
+        """Like hc-client (F033 `peerLost`), a connected child leaves with 0 once its connection has ended
+        (the brain closes the session before it reaps)."""
+        if (self.returncode is None and self.leaves_on_eof and self.conn is not None
+                and getattr(self.conn.reader, "_eof", False)):  # fmt: skip
+            self.returncode = 0
+            self._task.cancel()
+            self.conn.close()
         return self.returncode
 
     def _end(self, name: str, code: int) -> None:

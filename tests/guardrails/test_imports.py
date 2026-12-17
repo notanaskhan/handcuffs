@@ -20,13 +20,14 @@ def test_clean_tree_has_no_violations() -> None:
 
 def test_matrix_parsed_from_plan() -> None:
     m = parse_matrix(PLAN)
-    assert len(m) == 16
+    assert len(m) == 17  # batch A added `entry` (the console script)
     assert m["prompts"] == {"core", "observe", "lang"}
     assert m["core"] == {"core"}
     assert {"server", "cli"}.isdisjoint(m["session"])
     assert m["session"] >= {"core", "wire", "lang", "safety", "act", "agents", "prompts", "audio"}
     assert "providers" not in m["safety"]
     assert m["cli"] == {"core", "session", "server", "agents"}
+    assert m["entry"] == {"core", "cli"}  # stdlib + cli only: nothing heavy before its try
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ dependencies = [
 ]
 
 [project.scripts]
-hc = "hc.cli:main"
+hc = "hc.entry:main"
 
 [dependency-groups]
 dev = [

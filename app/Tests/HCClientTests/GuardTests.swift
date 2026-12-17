@@ -28,6 +28,11 @@ import Testing
             case .badLines: peer.write(String(repeating: "not json\n", count: 16))
             }
         }
+
+        /// Batch A: a clean EOF is the brain's normal end of a session, so it prints no line.
+        var lines: [String] {
+            self == .eof ? [] : ["log hc-client: stopped: lost the brain connection"]
+        }
     }
 
     @Test(arguments: PeerSide.allCases)
@@ -40,9 +45,7 @@ import Testing
         #expect(rig.waitForExit())
         #expect(rig.latch.reason == .peerLost)
         #expect(
-            rig.afterDowns == Self.ups + [
-                "log hc-client: stopped: lost the brain connection", "close", "exit 0",
-            ])
+            rig.afterDowns == Self.ups + side.lines + ["close", "exit 0"])
         #expect(rig.ledger.held.isEmpty)
         #expect(!rig.dir.exists(GuardRig.fileName))
     }

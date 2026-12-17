@@ -14,7 +14,8 @@ import HCStop
 /// 1. sets the HCStop latch, synchronously on the caller's thread (from here every ledger down is
 ///    `.sealed` and every act is refused);
 /// 2. then, on the guard queue, `releaseAll()` (seals, posts the ups last in first out);
-/// 3. then logs one fixed line for the trigger, plus the count-only failure line if any up failed;
+/// 3. then logs one fixed line for the trigger (none for the brain's clean EOF, see `peerLost`), plus the
+///    count-only failure line if any up failed;
 /// 4. then, for a reason with a wire source (`.signal`, `.doubleEsc`, `.manual`, `.tapLost`), tells the brain
 ///    (`tell`: the acknowledger's `stop`).
 /// Only the call that sets the latch does 2–4, so the line and the `stop` go out at most once.
@@ -44,6 +45,8 @@ public final class SessionGuard: @unchecked Sendable {
     /// Set (under `lock`) by whichever path schedules the one release: `stop` when its own trigger wins,
     /// or `latched` for a latch StopController set (F035).
     private var releaseScheduled = false
+    /// Set (under `lock`) when the brain closed the connection cleanly (EOF): the `.peerLost` line is skipped.
+    private var quietPeerLost = false
     /// Touched only on `queue`.
     private var exited = false
 
@@ -114,8 +117,11 @@ public final class SessionGuard: @unchecked Sendable {
         }
     }
 
-    /// The bridge's `onPeerLost`: stop, release and exit 0.
+    /// The bridge's `onPeerLost`: stop, release and exit 0. A plain EOF is how the brain ends every session
+    /// (it closes the socket first and SIGTERMs only as a fallback), so its `peerLost` line is not printed;
+    /// the release, the failure line and the after-release step are unchanged. Every other loss prints it.
     public func peerLost(_ lost: PeerLostReason) {
+        if lost == .eof { lock.withLock { quietPeerLost = true } }
         leave(0, reason: Self.reason(for: lost))
     }
 
@@ -136,7 +142,7 @@ public final class SessionGuard: @unchecked Sendable {
 
     private func release(_ reason: StopReason) {
         let report = ledger.releaseAll()
-        log(Self.line(for: reason))
+        if !(reason == .peerLost && lock.withLock({ quietPeerLost })) { log(Self.line(for: reason)) }
         if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
         if Self.wireSource(for: reason) != nil { tell(reason) }
         lock.withLock { afterRelease }?(reason)

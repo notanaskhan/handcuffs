@@ -22,6 +22,7 @@ _APP_BUILD = Path(__file__).resolve().parents[3] / "app" / ".build"
 CLIENT_CANDIDATES = (_APP_BUILD / "debug" / "hc-client", _APP_BUILD / "release" / "hc-client")
 DEFAULT_RUN_DIR = Path.home() / "Library/Application Support/handcuffs/run"
 REAP_S = 1.0
+CLOSE_GRACE_S = 1.0  # a connected client leaves on the brain's EOF (F033) well within this
 POLL_S = 0.01
 
 
@@ -105,7 +106,11 @@ async def exit_within(child: Child, seconds: float | None) -> int | None:
     return code
 
 
-async def reap(child: Child) -> None:
+async def reap(child: Child, grace_s: float = 0.0) -> None:
+    """Wait up to `grace_s` for the child to exit on its own (its session was closed first: batch A fix),
+    then SIGTERM, then SIGKILL after REAP_S."""
+    if grace_s > 0 and await exit_within(child, grace_s) is not None:
+        return
     if child.poll() is not None:
         return
     child.terminate()

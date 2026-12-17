@@ -23,7 +23,7 @@ from typing import Any, Literal
 from hc.core.clock import Clock
 from hc.server.hello import check_hello, hello_err, hello_ok
 from hc.server.liveness import HEARTBEAT_INTERVAL_S, PEER_TIMEOUT_S, Liveness, Sleep, cancel
-from hc.server.paths import RunDirError, clear_stale, prepare_run_dir, socket_path
+from hc.server.paths import RunDirError, bind_socket, clear_stale, lock_run_dir, socket_path, unlock_run_dir
 from hc.server.peer import peer_uid
 from hc.server.token import is_key
 from hc.wire.codec import Hello, Message, Stop, dump, parse
@@ -100,6 +100,7 @@ class BrainServer:
         self._server: asyncio.Server | None = None
         self._path: Path | None = None
         self._inode: tuple[int, int] | None = None
+        self._lock: int | None = None  # the run dir's lock descriptor while started
         self._conn: asyncio.StreamWriter | None = None  # the one connection, authenticated or not
         self._task: asyncio.Task[None] | None = None
         self._authed = False
@@ -110,16 +111,25 @@ class BrainServer:
         return self._path
 
     async def start(self) -> None:
-        path = socket_path(prepare_run_dir(self._run_dir))
+        # Batch A: the run dir's lock is held from before the stale check until close(), so two brains
+        # started together can't both pass the check; the loser gets RunDirError and touches nothing.
+        self._lock = lock_run_dir(self._run_dir)
+        try:
+            await self._listen(socket_path(self._run_dir))
+        except BaseException:
+            unlock_run_dir(self._lock)
+            self._lock = None
+            raise
+
+    async def _listen(self, path: Path) -> None:
         clear_stale(path)
         old = os.umask(0o177)  # the socket is born 0600; start() runs before any threads exist
         try:
-            # Small limit until hello is done (a pre-auth client can't make us buffer 4 MiB); raised after.
-            self._server = await asyncio.start_unix_server(
-                self._accept, path=os.fspath(path), limit=PRE_HELLO_MAX
-            )
+            sock = bind_socket(path)  # never unlinks what is there (asyncio's path= would)
         finally:
             os.umask(old)
+        # Small limit until hello is done (a pre-auth client can't make us buffer 4 MiB); raised after.
+        self._server = await asyncio.start_unix_server(self._accept, sock=sock, limit=PRE_HELLO_MAX)
         os.chmod(path, 0o600, follow_symlinks=os.chmod not in os.supports_follow_symlinks)
         info = os.lstat(path)
         if stat.S_IMODE(info.st_mode) != 0o600:
@@ -150,6 +160,11 @@ class BrainServer:
                 info = os.lstat(self._path)
                 if (info.st_dev, info.st_ino) == self._inode:  # never remove a newer server's socket
                     os.unlink(self._path)
+        if self._lock is not None:  # still ours: drop the run dir if empty, then let the next brain in
+            with contextlib.suppress(OSError):
+                os.rmdir(self._run_dir)
+            unlock_run_dir(self._lock)
+            self._lock = None
 
     async def send(self, message: Message) -> None:
         if self._conn is None or not self._authed or self._conn.is_closing():
