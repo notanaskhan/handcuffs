@@ -173,8 +173,12 @@ import Testing
         #expect(rig.waitForAck())
         let logs = rig.order.values.filter { $0.hasPrefix("log ") }
         #expect(logs == ["log " + StopRelease.failureLine(count: 1)])
-        #expect(StopRelease.failureLine(count: 1) == "hc-client: stop: 1 held key or button could not be released")
-        #expect(StopRelease.failureLine(count: 3) == "hc-client: stop: 3 held keys or buttons could not be released")
+        #expect(
+            StopRelease.failureLine(count: 1) == "hc-client: stop: 1 held key or button could not be released"
+        )
+        #expect(
+            StopRelease.failureLine(count: 3)
+                == "hc-client: stop: 3 held keys or buttons could not be released")
         #expect(rig.order.values.last == "ack manual")
         #expect(rig.ledger.held.map(\.input) == [.key(5)])
     }
@@ -213,7 +217,8 @@ private func describe(_ input: HeldInput) -> String {
 /// "shift up {cmd} 4242": input, direction, flags held after the event, pid.
 private func describe(_ event: InputEvent) -> String {
     let flags = Modifier.allCases.filter(event.flags.contains).map { describe(.modifier($0)) }
-    return "\(describe(event.input)) \(event.down ? "down" : "up") {\(flags.joined(separator: ","))} \(event.pid)"
+    return
+        "\(describe(event.input)) \(event.down ? "down" : "up") {\(flags.joined(separator: ","))} \(event.pid)"
 }
 
 /// A thread-safe list of strings.

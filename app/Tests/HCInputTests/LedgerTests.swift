@@ -60,7 +60,9 @@ extension HCInputTests {
         rig.ledger.down(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 1, y: 2))
         rig.ledger.up(.button(.left), pid: pidA, agent: agent)
         #expect(
-            rig.sink.events.map(spell) == ["opt↓{opt}@4242", "left↓{opt}@4242 at 1,2", "left↑{opt}@4242 at 1,2"])
+            rig.sink.events.map(spell) == [
+                "opt↓{opt}@4242", "left↓{opt}@4242 at 1,2", "left↑{opt}@4242 at 1,2",
+            ])
     }
 
     @Test func invalidButtonsAndModifierKeycodesAreNeverRecordedOrPosted() {

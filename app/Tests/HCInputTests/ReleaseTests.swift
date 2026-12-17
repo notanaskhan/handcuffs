@@ -26,7 +26,9 @@ extension HCInputTests {
         rig.ledger.down(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 7, y: 8))
         rig.ledger.releaseAll()
         #expect(
-            Array(rig.sink.events.map(spell).suffix(3)) == ["left↑{cmd}@4242 at 7,8", "cmd↑{}@4242", "k0↑{}@4242"])
+            Array(rig.sink.events.map(spell).suffix(3)) == [
+                "left↑{cmd}@4242 at 7,8", "cmd↑{}@4242", "k0↑{}@4242",
+            ])
     }
 
     @Test func releaseFlagsAreComputedPerPid() {
@@ -34,7 +36,8 @@ extension HCInputTests {
         rig.ledger.down(.modifier(.control), pid: pidB, agent: agent)
         rig.ledger.down(.key(2), pid: pidA, agent: agent)
         rig.ledger.releaseAll()
-        #expect(rig.sink.events.map(spell) == ["ctrl↓{ctrl}@5151", "k2↓{}@4242", "k2↑{}@4242", "ctrl↑{}@5151"])
+        #expect(
+            rig.sink.events.map(spell) == ["ctrl↓{ctrl}@5151", "k2↓{}@4242", "k2↑{}@4242", "ctrl↑{}@5151"])
     }
 
     @Test func releaseWithinBudgetOnFakeClock() {
@@ -48,8 +51,11 @@ extension HCInputTests {
         for index in 0..<32 {
             let pid = index.isMultiple(of: 2) ? pidA : pidB
             let input: HeldInput =
-                index < 3 ? .button(buttons[index]) : index < 8 ? .modifier(Modifier.allCases[index - 3])
-                : .key(UInt16(index))
+                index < 3
+                ? .button(buttons[index])
+                : index < 8
+                    ? .modifier(Modifier.allCases[index - 3])
+                    : .key(UInt16(index))
             big.ledger.down(input, pid: pid, agent: agent, at: InputPoint(x: 1, y: 1))
         }
         #expect(big.ledger.held.count == 32)

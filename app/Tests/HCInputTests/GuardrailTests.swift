@@ -17,17 +17,27 @@ extension HCInputTests {
     /// APIs that build input events. Only the real sink may name them in app/Sources; in app/Tests only
     /// the F031 decoder test builds (never posts) a keyboard event.
     private static let building = [
-        "CGEvent" + "(keyboardEventSource", "CGEvent" + "(mouseEventSource", "CGEvent" + "CreateKeyboardEvent",
+        "CGEvent" + "(keyboardEventSource", "CGEvent" + "(mouseEventSource",
+        "CGEvent" + "CreateKeyboardEvent",
         "CGEvent" + "CreateMouseEvent", "CGEvent" + "(scrollWheelEvent",
     ]
 
     /// Guardrail files that list the tokens as strings.
     private static let tokenLists = ["HCStopTests/GuardrailTests.swift", "HCInputTests/GuardrailTests.swift"]
 
+    /// Token scans compare with all whitespace removed, so a line break inside a call can't hide it.
+    private static func squeeze(_ text: String) -> String {
+        text.filter { !$0.isWhitespace }
+    }
+
+    private static func compact(_ file: URL) throws -> String {
+        squeeze(try InputPaths.code(file))
+    }
+
     @Test func postingAndBuildingAPIsLiveOnlyInTheRealSink() throws {
         var hits: [String] = []
         for (dir, file) in try InputPaths.tree(InputPaths.allSources) {
-            let code = try InputPaths.code(file)
+            let code = try Self.compact(file)
             let path = "\(dir)/\(file.lastPathComponent)"
             for token in Self.posting + Self.building where code.contains(token) && path != Self.realPath {
                 hits.append("\(path): \(token)")
@@ -36,7 +46,7 @@ extension HCInputTests {
         for (dir, file) in try InputPaths.tree(InputPaths.allTests) {
             let path = "\(dir)/\(file.lastPathComponent)"
             guard !Self.tokenLists.contains(path) else { continue }
-            let code = try InputPaths.code(file)
+            let code = try Self.compact(file)
             for token in Self.posting where code.contains(token) { hits.append("\(path): \(token)") }
             for token in Self.building where code.contains(token) {
                 let allowed = path == "HCStopTests/DecoderTests.swift" && token == Self.building[0]
@@ -47,15 +57,18 @@ extension HCInputTests {
     }
 
     @Test func realSinkPostsOnlyToAPid() throws {
-        let code = try InputPaths.code(InputPaths.sources.appendingPathComponent("\(Self.realName).swift"))
+        let code = try Self.compact(InputPaths.sources.appendingPathComponent("\(Self.realName).swift"))
         for token in [
             "postToPid(", "CGEvent(keyboardEventSource:", "CGEvent(mouseEventSource:", ".leftMouseDown",
-            ".leftMouseUp", ".rightMouseDown", ".rightMouseUp", ".otherMouseDown", ".otherMouseUp", ".flags =",
+            ".leftMouseUp", ".rightMouseDown", ".rightMouseUp", ".otherMouseDown", ".otherMouseUp",
+            ".flags =",
         ] {
-            #expect(code.contains(token), "missing \(token)")
+            #expect(code.contains(Self.squeeze(token)), "missing \(token)")
         }
-        for token in ["post(tap:", ".cghidEventTap", ".cgSessionEventTap", ".cgAnnotatedSessionEventTap", "stateID"] {
-            #expect(!code.contains(token), "contains \(token)")
+        for token in [
+            "post(tap:", ".cghidEventTap", ".cgSessionEventTap", ".cgAnnotatedSessionEventTap", "stateID",
+        ] {
+            #expect(!code.contains(Self.squeeze(token)), "contains \(token)")
         }
     }
 
@@ -77,18 +90,20 @@ extension HCInputTests {
 
     @Test func onlyTheLedgerCallsPost() throws {
         var callers: [String] = []
-        for (dir, file) in try InputPaths.tree(InputPaths.allSources) where dir == "HCInput" || dir == "HCClient" {
+        for (dir, file) in try InputPaths.tree(InputPaths.allSources)
+        where dir == "HCInput" || dir == "HCClient" {
             let path = "\(dir)/\(file.lastPathComponent)"
-            if try InputPaths.code(file).contains(".post(") { callers.append(path) }
+            if try Self.compact(file).contains(".post(") { callers.append(path) }
         }
         #expect(callers == ["HCInput/HeldLedger.swift"], "\(callers)")
-        let sink = try InputPaths.code(InputPaths.sources.appendingPathComponent("EventSink.swift"))
-        #expect(sink.contains("func post(_ event: InputEvent) throws"))
+        let sink = try Self.compact(InputPaths.sources.appendingPathComponent("EventSink.swift"))
+        #expect(sink.contains(Self.squeeze("func post(_ event: InputEvent) throws")))
     }
 
     @Test func noTestFileNamesTheRealSink() throws {
         let files =
-            try InputPaths.tree(InputPaths.allTests).map(\.file) + InputPaths.swiftFiles(in: InputPaths.support)
+            try InputPaths.tree(InputPaths.allTests).map(\.file)
+            + InputPaths.swiftFiles(in: InputPaths.support)
         #expect(files.count >= 10)
         for file in files {
             #expect(!(try InputPaths.read(file)).contains(Self.realName), "\(file.lastPathComponent)")
@@ -105,22 +120,28 @@ extension HCInputTests {
             #expect(line.hasPrefix(".testTarget("), "\(line)")
         }
         for (dir, file) in try InputPaths.tree(InputPaths.allSources) where dir != "HCInputTestSupport" {
-            #expect(!(try InputPaths.read(file)).contains("HCInputTestSupport"), "\(dir)/\(file.lastPathComponent)")
+            #expect(
+                !(try InputPaths.read(file)).contains("HCInputTestSupport"),
+                "\(dir)/\(file.lastPathComponent)")
         }
     }
 
     @Test func inputAndStopNeverImportEachOther() throws {
         for (dir, file) in try InputPaths.tree(InputPaths.allSources) {
             let text = try InputPaths.read(file)
-            if dir.hasPrefix("HCInput") { #expect(!text.contains("import HCStop"), "\(dir)/\(file.lastPathComponent)") }
-            if dir.hasPrefix("HCStop") { #expect(!text.contains("import HCInput"), "\(dir)/\(file.lastPathComponent)") }
+            if dir.hasPrefix("HCInput") {
+                #expect(!text.contains("import HCStop"), "\(dir)/\(file.lastPathComponent)")
+            }
+            if dir.hasPrefix("HCStop") {
+                #expect(!text.contains("import HCInput"), "\(dir)/\(file.lastPathComponent)")
+            }
         }
     }
 
     @Test func theSealIsOnlyEverSetTrue() throws {
         let code = try InputPaths.code(InputPaths.sources.appendingPathComponent("HeldLedger.swift"))
         let assignments = code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("sealed =") || $0.contains(" sealed =") || $0.contains(".sealed =") }
+            .filter { $0.contains("sealed =") && !$0.hasPrefix("private var sealed") }
         #expect(assignments == ["sealed = true"], "\(assignments)")
         #expect(code.contains("private var sealed = false"))
     }
