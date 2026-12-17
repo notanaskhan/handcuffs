@@ -39,6 +39,7 @@ public final class HeldLedger: @unchecked Sendable {
     }
 
     private let sink: EventSink
+    private let processStart: @Sendable (Int32) -> ProcessStart
     private let clock: @Sendable () -> TimeInterval
     private let isStopped: @Sendable () -> Bool
     private let journal: LedgerJournal
@@ -48,12 +49,13 @@ public final class HeldLedger: @unchecked Sendable {
     private var sealed = false
 
     public init(
-        sink: EventSink,
+        sink: EventSink, processStart: @escaping @Sendable (Int32) -> ProcessStart,
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         isStopped: @escaping @Sendable () -> Bool = { false },
         journal: LedgerJournal = NoJournal()
     ) {
         self.sink = sink
+        self.processStart = processStart
         self.clock = clock
         self.isStopped = isStopped
         self.journal = journal
@@ -62,10 +64,11 @@ public final class HeldLedger: @unchecked Sendable {
     /// A sealed ledger holding `entries` (in down order), posting nothing. Invalid entries (bad input, a
     /// button without a point), repeats and anything past `capacity` are dropped. It can only release.
     public static func restoring(
-        _ entries: [HeldEntry], sink: EventSink, journal: LedgerJournal = NoJournal(),
+        _ entries: [HeldEntry], stamps: [Int32: Int64], processStart: @escaping @Sendable (Int32) -> ProcessStart,
+        sink: EventSink, journal: LedgerJournal = NoJournal(),
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) -> HeldLedger {
-        let ledger = HeldLedger(sink: sink, clock: clock, journal: journal)
+        let ledger = HeldLedger(sink: sink, processStart: processStart, clock: clock, journal: journal)
         ledger.lock.withLock {
             ledger.sealed = true
             for entry in entries where ledger.entries.count < capacity {
@@ -78,6 +81,12 @@ public final class HeldLedger: @unchecked Sendable {
             }
         }
         return ledger
+    }
+
+    /// Test seam (F064 R1): holds `entry` exactly as given, posting nothing. Never called from app sources
+    /// (scan).
+    func insertForTesting(_ entry: HeldEntry) {
+        lock.withLock { entries.append(entry) }
     }
 
     /// A snapshot in down order.

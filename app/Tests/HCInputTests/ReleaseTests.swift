@@ -69,7 +69,7 @@ extension HCInputTests {
     /// clock with a fake sink. The real-device number is owed by the L2 bench.
     @Test func releaseOf32HeldIsUnder100msWallClock() {
         let sink = FakeEventSink()
-        let ledger = HeldLedger(sink: sink)
+        let ledger = HeldLedger(sink: sink, processStart: FakeProcessStarts.alwaysRunning)
         for code in 0..<32 { ledger.down(.key(UInt16(code)), pid: pidA, agent: agent) }
         let start = ProcessInfo.processInfo.systemUptime
         let report = ledger.releaseAll()

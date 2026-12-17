@@ -59,14 +59,15 @@ public enum CrashReplay {
 
     public struct Context: Sendable {
         public var store: HeldInputStore
-        public var processStart: @Sendable (Int32) -> Int64?
+        /// F064: three-way (ADR 0039); `ProcessFacts.processStart(pid:)` in the client.
+        public var processStart: @Sendable (Int32) -> ProcessStart
         public var identity: @Sendable (Int32) -> AppIdentity?
         public var sink: EventSink
         public var log: @Sendable (String) -> Void
         public var record: @Sendable (ReplayReport) -> Void
 
         public init(
-            store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> Int64?,
+            store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> ProcessStart,
             identity: @escaping @Sendable (Int32) -> AppIdentity?, sink: EventSink,
             log: @escaping @Sendable (String) -> Void, record: @escaping @Sendable (ReplayReport) -> Void
         ) {
@@ -95,7 +96,7 @@ public enum CrashReplay {
             var slots = maxFiles
             for name in names {
                 if let writer = HeldInputStore.writer(fromName: name),
-                    context.processStart(writer.pid) == writer.startMs
+                    context.processStart(writer.pid) == .started(writer.startMs)
                 {
                     report.leftAlive += 1  // a running client's own file: not ours to read or release
                     continue
@@ -127,7 +128,7 @@ public enum CrashReplay {
             report.rejected += 1
             return
         }
-        if context.processStart(contents.writer.pid) == contents.writer.startMs {
+        if context.processStart(contents.writer.pid) == .started(contents.writer.startMs) {
             report.leftAlive += 1
             return
         }
@@ -147,7 +148,9 @@ public enum CrashReplay {
         let journal = HeldInputJournal(
             store: context.store, writer: contents.writer, isLive: { true },
             identity: { recorded[$0] })
-        let ledger = HeldLedger.restoring(kept.map(\.entry), sink: context.sink, journal: journal)
+        let ledger = HeldLedger.restoring(
+            kept.map(\.entry), stamps: [:], processStart: context.processStart, sink: context.sink,
+            journal: journal)
         let released = ledger.releaseAll()
         report.released += released.released.count
         report.failed += released.failed.count

@@ -84,17 +84,23 @@ public struct InputEvent: Equatable, Sendable {
 }
 
 /// One ledger row. `agent` flows with every action path; release on stop ignores it.
+/// F064: `startMs` is the process start of `pid` when the down was recorded (`ProcessStart.started`); an up
+/// is posted only while the pid still has that start. The ledger never holds an entry without one.
 public struct HeldEntry: Equatable, Sendable {
     public var input: HeldInput
     public var pid: Int32
     public var agent: String
     public var location: InputPoint?
+    public var startMs: Int64?
 
-    public init(input: HeldInput, pid: Int32, agent: String, location: InputPoint? = nil) {
+    public init(
+        input: HeldInput, pid: Int32, agent: String, location: InputPoint? = nil, startMs: Int64? = nil
+    ) {
         self.input = input
         self.pid = pid
         self.agent = agent
         self.location = location
+        self.startMs = startMs
     }
 }
 
@@ -115,6 +121,10 @@ public enum PostResult: Equatable, Sendable {
     /// F033: the journal write before the post failed (or the session isn't Live): nothing recorded or
     /// posted, because a down that a crash couldn't release later might stick for good.
     case unjournaled
+    /// F064: the pid has no process with the recorded start (it quit, or the pid was reused), or a down's
+    /// pid has no known start. Nothing posted; a held entry for it was removed. An up that is `.gone` counts
+    /// as released.
+    case gone
 }
 
 /// What `releaseAll()` did. `elapsed` is measured on the ledger's injected clock.
@@ -124,13 +134,17 @@ public struct ReleaseReport: Equatable, Sendable {
     public var elapsed: TimeInterval
     /// F033: the journal rewrite after the release failed (the stale entries cost a spare up later).
     public var journalFailed: Bool
+    /// F064: entries dropped without an up because their process is gone (quit, or pid reused).
+    public var skipped: [HeldEntry]
 
     public init(
-        released: [HeldEntry], failed: [HeldEntry], elapsed: TimeInterval, journalFailed: Bool = false
+        released: [HeldEntry], failed: [HeldEntry], elapsed: TimeInterval, journalFailed: Bool = false,
+        skipped: [HeldEntry] = []
     ) {
         self.released = released
         self.failed = failed
         self.elapsed = elapsed
         self.journalFailed = journalFailed
+        self.skipped = skipped
     }
 }

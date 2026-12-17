@@ -20,15 +20,17 @@ import HCStop
 public enum StopRelease {
     /// A ledger whose downs are sealed from the moment the stop latch is set.
     /// F033: `journal` is the client's held-input file (write-ahead; Live only).
+    /// F064: `processStart` is `ProcessFacts.processStart(pid:)` in the client (G-K1): ups go only to the process
+    /// instance that got the down.
     public static func ledger(
-        sink: EventSink, latch: StopLatch,
+        sink: EventSink, latch: StopLatch, processStart: @escaping @Sendable (Int32) -> ProcessStart,
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         journal: LedgerJournal = NoJournal(), isLive: (@Sendable () -> Bool)? = nil
     ) -> HeldLedger {
         // F049 security review LOW 6: with `isLive`, a down after Live ended is refused too (a disarm that lands
         // between the act path's last check and the post).
         HeldLedger(
-            sink: sink, clock: clock, isStopped: { latch.isStopped || isLive.map { !$0() } == true },
+            sink: sink, processStart: processStart, clock: clock, isStopped: { latch.isStopped || isLive.map { !$0() } == true },
             journal: journal)
     }
 

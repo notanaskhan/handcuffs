@@ -44,10 +44,20 @@ enum InputPaths {
 let pidA: Int32 = 4242
 let pidB: Int32 = 5151
 let agent = "agt_cli"
+/// F064: the start every pid reads in ledgers built with `FakeProcessStarts.alwaysRunning`.
+let start = FakeProcessStarts.defaultStart
+
+/// `entry` as the ledger holds it: with the process start it was recorded under.
+func stamped(_ entry: HeldEntry, _ ms: Int64 = start) -> HeldEntry {
+    var copy = entry
+    copy.startMs = ms
+    return copy
+}
 
 /// A ledger over a fake sink and a manual clock.
 struct LedgerRig {
     let clock = ManualInputClock()
+    let starts: FakeProcessStarts
     let sink: FakeEventSink
     let ledger: HeldLedger
 
@@ -56,7 +66,10 @@ struct LedgerRig {
         onPost: (@Sendable (InputEvent) -> Void)? = nil
     ) {
         sink = FakeEventSink(clock: clock, step: step, onPost: onPost)
-        ledger = HeldLedger(sink: sink, clock: clock.source, isStopped: isStopped)
+        let starts = FakeProcessStarts()
+        self.starts = starts
+        ledger = HeldLedger(
+            sink: sink, processStart: starts.source, clock: clock.source, isStopped: isStopped)
     }
 }
 

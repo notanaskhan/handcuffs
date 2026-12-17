@@ -197,6 +197,8 @@ final class ActRig: @unchecked Sendable {
     let replay = ReplayWindow()
     let steps = StepRecords()
     let sink = FakeEventSink()
+    /// F064: the process start of every pid the ledger reads (default: running, one start).
+    let starts = FakeProcessStarts()
     let ledger: HeldLedger
     var endedLive = 0
     var between: @Sendable (Int) -> Void = { _ in }
@@ -218,12 +220,15 @@ final class ActRig: @unchecked Sendable {
     }()
     static let armID = "msg_armarmarm0001"
     static let pid: Int32 = 4242
+    /// F064 T1: the frontmost app the whole time (row 11 compares "unchanged", not "the target").
+    static let otherPid: Int32 = 100
 
     init(armed: Bool = true) {
         let latch = latch
         let arming = arming
         // As in ClientApp (security LOW 6): the ledger refuses downs once the latch is set or Live ended.
-        ledger = StopRelease.ledger(sink: sink, latch: latch, isLive: { arming.isLive })
+        ledger = StopRelease.ledger(
+            sink: sink, latch: latch, processStart: starts.source, isLive: { arming.isLive })
         if armed {
             _ = armTag.setOnce(Self.armID)
             _ = arming.tryArm()
@@ -292,4 +297,18 @@ final class Ticker: @unchecked Sendable {
     var value: Int64 { lock.withLock { ns } }
 
     func withLock(_ change: (inout Int64) -> Void) { lock.withLock { change(&ns) } }
+}
+
+/// F064: a thread-safe value for what a test's callbacks see.
+final class Box<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T
+
+    init(_ value: T) {
+        self.value = value
+    }
+
+    var get: T { lock.withLock { value } }
+
+    func update(_ change: (inout T) -> Void) { lock.withLock { change(&value) } }
 }

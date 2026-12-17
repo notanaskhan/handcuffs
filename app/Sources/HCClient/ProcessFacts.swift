@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HCInput
 import HCReach
 
 /// Who a pid is, as far as the held-input file cares (F033): the app's bundle id and its launch time in
@@ -20,19 +21,25 @@ public enum ProcessFacts {
         Int64((date.timeIntervalSince1970 * 1000).rounded(.down))
     }
 
-    /// When `pid` started, in whole ms since 1970, from `sysctl` `CTL_KERN/KERN_PROC/KERN_PROC_PID`
-    /// (`kp_proc.p_starttime`); nil when there is no such process.
-    /// sysctl(3): https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctl.3.html
+    /// When `pid` started, in whole ms since 1970; nil when there is no such process or the read failed.
     public static func startMillis(pid: Int32) -> Int64? {
-        guard pid > 0 else { return nil }
+        if case .started(let ms) = processStart(pid: pid) { return ms }
+        return nil
+    }
+
+    /// F064 (ADR 0039): when `pid` started, three ways, from `sysctl` `CTL_KERN/KERN_PROC/KERN_PROC_PID`
+    /// (`kp_proc.p_starttime`). An empty answer, another pid's record or `ESRCH` is `.noProcess`; any other
+    /// failure is `.unknown` (never proof that the pid was reused).
+    /// sysctl(3): https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctl.3.html
+    public static func processStart(pid: Int32) -> ProcessStart {
+        guard pid > 0 else { return .noProcess }
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else {
-            return nil
-        }
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return errno == ESRCH ? .noProcess : .unknown }
+        guard size > 0, info.kp_proc.p_pid == pid else { return .noProcess }
         let start = info.kp_proc.p_un.__p_starttime
-        return Int64(start.tv_sec) * 1000 + Int64(start.tv_usec) / 1000
+        return .started(Int64(start.tv_sec) * 1000 + Int64(start.tv_usec) / 1000)
     }
 }
 
