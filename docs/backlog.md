@@ -115,3 +115,7 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · F064 · On an .unknown start an up is still posted, and stale entries aren't purged from its flags (accepted in the ADR) · Optionally drop non-matching entries from flags only.
 - 2026-12-18 · tests · make test takes ~363 s in a fresh copy (cold build plus slow plantedFlagBypassesAreCaught 66 s and CorpusTests 25 s) against a 2-min budget · Time main, then speed up those suites or revise the budget.
 - 2026-12-18 · F107 · G-K7 walks only hc.* modules; third-party code in the session closure that spawns with the inherited env isn't scanned · Runtime test patching subprocess/os.posix_spawn during a keyed e2e session, asserting no spawn besides hc-client.
+- 2026-12-18 · F050-SEC · A truncated walk with exactly one match passes (brain step_check verdict; client ActWalk ignores walked.truncated), so the target's uniqueness is unproven · Refuse targeted ops on a truncated walk, or report truncation to ActChecks.
+- 2026-12-18 · F050-SEC · StepRecords/verified are keyed per pid, not per agent (ActWorld.swift, ObserveService) · Key them by (agent, pid) when multi-agent lands.
+- 2026-12-18 · F050-SEC · GenFloor is per TurnIO, but the inbox is shared across hc session/app tasks (task_body.py) · One floor per client connection before those paths can go Live.
+- 2026-12-18 · F050-SEC · A hostile app can force ≤2 extra provider calls per run by toggling a twin (bounded, ADR 0038) · F067 retry policy keeps the cap.
