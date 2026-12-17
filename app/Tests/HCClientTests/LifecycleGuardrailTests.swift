@@ -50,6 +50,59 @@ import Testing
         let code = try #require(files.first { $0.path == only[0] }?.code)
         #expect(code.contains("makeSignalSource(signal:"))
         #expect(code.contains(".activate()"))
+        // Every disposition call outside the pin ignores the signal: no handler function, ever.
+        for file in files {
+            #expect(Self.badSignalCalls(file.code).isEmpty, "\(file.path): \(Self.badSignalCalls(file.code))")
+            let calls = Self.signalCalls(file.code).count
+            #expect(calls == file.code.components(separatedBy: "SIG_IGN").count - 1, "\(file.path)")
+        }
+    }
+
+    @Test func aPlantedSignalHandlerFunctionIsCaught() throws {
+        let path = Self.sources.appendingPathComponent("HCClient/ExitSignals.swift").path
+        let code = Self.stripComments(try String(contentsOfFile: path, encoding: .utf8))
+        #expect(Self.badSignalCalls(code).isEmpty)
+        let planted =
+            code + "\nprivate func onTerm(_ s: Int32) { _exit(143) }\n"
+            + "func plant(signal: Int32) { Darwin.signal(signal, onTerm) }\n"
+        #expect(Self.badSignalCalls(planted) == ["Darwin.signal(signal, onTerm)"])
+        #expect(Self.signalCalls(planted).count != planted.components(separatedBy: "SIG_IGN").count - 1)
+        #expect(Self.badSignalCalls("signal(SIGTERM, { _ in })") == ["signal(SIGTERM, { _ in })"])
+        #expect(Self.badSignalCalls("ready.signal()").isEmpty)
+    }
+
+    /// Every `signal(` / `Darwin.signal(` call (not `x.signal(` on another type) with its argument text.
+    static func signalCalls(_ code: String) -> [(text: String, args: [String])] {
+        let regex = try! Regex(#"(Darwin\.|^|[^A-Za-z0-9_.])signal\s*\("#)
+        return code.matches(of: regex).map { match in
+            let matched = code[match.range]
+            let start =
+                matched.hasPrefix("Darwin.") || matched.hasPrefix("signal")
+                ? match.range.lowerBound : code.index(after: match.range.lowerBound)
+            var depth = 1
+            var index = match.range.upperBound
+            var args: [String] = []
+            var current = ""
+            while index < code.endIndex, depth > 0 {
+                let char = code[index]
+                if "([{".contains(char) { depth += 1 }
+                if ")]}".contains(char) { depth -= 1 }
+                if depth == 1, char == "," {
+                    args.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+                    current = ""
+                } else if depth > 0 {
+                    current.append(char)
+                }
+                index = code.index(after: index)
+            }
+            args.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+            return (String(code[start..<index]), args)
+        }
+    }
+
+    /// Calls whose second argument isn't exactly `SIG_IGN`.
+    static func badSignalCalls(_ code: String) -> [String] {
+        signalCalls(code).filter { $0.args.count != 2 || $0.args[1] != "SIG_IGN" }.map(\.text)
     }
 
     @Test func clientExitsOnlyThroughTheGuardWiring() throws {

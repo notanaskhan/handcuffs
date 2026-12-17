@@ -52,6 +52,8 @@ class LinkConfig:
     private_app: str | None = None  # F042: Private mode's one app, handed to the client as HC_PRIVATE_APP
     # F033: False for --no-release-replay (the client then leaves held-input files from earlier sessions)
     release_replay: bool = True
+    # F033: the server's liveness sleep (heartbeats, watchdog); tests pair it with their FakeClock
+    server_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)
 
 
 class Link:
@@ -71,6 +73,7 @@ class Link:
         self.timing = observe_once.open_timing(cfg.timing_dir, cfg.clock)
         # F037: real per-session ticket keys; the issuer goes to the session's dispatcher.
         self.server, wiring = build_server(cfg.run_dir, self.token, handler=handler, clock=cfg.clock,
+                                           sleep=cfg.server_sleep,
                                            on_session=self._on_session)  # fmt: skip
         self.issuer = wiring.issuer
 

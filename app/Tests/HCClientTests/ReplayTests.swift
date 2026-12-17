@@ -159,6 +159,16 @@ import Testing
         #expect(ProcessFacts.millis(date.addingTimeInterval(0.001)) != ms)
     }
 
+    @Test(arguments: ["true", "TRUE", "0", " 1", "1\n", "", "1 ", "01", "yes"])
+    func onlyExactlyOneTurnsTheReplayOff(_ value: String) {
+        #expect(CrashReplay.enabled(environment: [CrashReplay.disabledEnvironmentKey: value]))
+    }
+
+    @Test func exactlyOneTurnsTheReplayOff() {
+        #expect(!CrashReplay.enabled(environment: [CrashReplay.disabledEnvironmentKey: "1"]))
+        #expect(CrashReplay.enabled(environment: ["HC_NO_RELEASE_REPLAY_X": "1"]))
+    }
+
     @Test func theKillSwitchLeavesTheFileAndPostsNothing() throws {
         let dir = TempDir()
         try Self.leave([Self.cmd], in: dir)

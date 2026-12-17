@@ -239,8 +239,8 @@ def test_heartbeat_silence_reaches_the_stop_switch_as_peer_lost(short_tmp: Path)
         async def ignore(message: Any) -> None:
             return None
 
-        link = Link(LinkConfig(run_dir=short_tmp / "run", clock=clock), "com.example.Sample", ignore, switch)
-        link.server._sleep = sleep  # the injected fake sleep (the server's own clock is `clock`)
+        cfg = LinkConfig(run_dir=short_tmp / "run", clock=clock, server_sleep=sleep)
+        link = Link(cfg, "com.example.Sample", ignore, switch)
         link._body_running = True  # as inside Link.main, while the run's body is going
         await link.server.start()
         try:
