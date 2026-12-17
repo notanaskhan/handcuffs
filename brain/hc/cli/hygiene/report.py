@@ -85,16 +85,20 @@ class Collector:
                 self.add(hit.rule, where, path, hit.line, hit.value, order)
             return
         # History text: a line this path already had in an earlier version was scanned then, and its
-        # findings sit at that earlier commit (first commit wins), so only new lines are scanned.
-        numbers, fresh = [], []
-        for n, line in enumerate(text.split("\n"), 1):
+        # findings sit at that earlier commit (first commit wins), so only new lines are scanned. A match
+        # can span a newline (`password:` then the value on the next line), so each run of new lines is
+        # scanned together with the line before it, and each run on its own.
+        lines = text.split("\n")
+        fresh = []
+        for i, line in enumerate(lines):
             key = hash((path, line))
             if key not in self._lines:
                 self._lines.add(key)
-                numbers.append(n)
-                fresh.append(line)
-        for hit in self.det.scan("\n".join(fresh)):
-            self.add(hit.rule, where, path, numbers[hit.line - 1], hit.value, order)
+                fresh.append(i)
+        for start, end in _runs(fresh):
+            first = max(start - 1, 0)
+            for hit in self.det.scan("\n".join(lines[first : end + 1])):
+                self.add(hit.rule, where, path, first + hit.line, hit.value, order)
 
     def large(self, where: str, path: str, order: int) -> None:
         self.add("scan.large", where, path, 0, path, order)
@@ -118,6 +122,17 @@ class Collector:
             for f in self.found.values()
         ]
         return sorted(out, key=lambda f: (f.order, f.path, f.line, f.rule))
+
+
+def _runs(indexes: list[int]) -> list[tuple[int, int]]:
+    """Sorted indexes as (first, last) runs of consecutive values."""
+    runs: list[tuple[int, int]] = []
+    for i in indexes:
+        if runs and runs[-1][1] == i - 1:
+            runs[-1] = (runs[-1][0], i)
+        else:
+            runs.append((i, i))
+    return runs
 
 
 def _with_head(f: Finding) -> Finding:

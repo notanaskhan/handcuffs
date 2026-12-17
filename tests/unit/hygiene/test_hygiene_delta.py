@@ -44,7 +44,7 @@ def test_symlinked_parent_directory_is_not_followed(kit: Kit) -> None:
     mail = kit.canary(f"o.ut{rand(4)}{AT}corp-mail.io")
     (outside / "notes.txt").write_text(f"{mail}\n")
     shutil.rmtree(r.path / "sub")
-    os.symlink(outside, r.path / "sub")
+    os.symlink("../outside", r.path / "sub")  # relative: its target string holds no local path
     run = kit.run("--repo", str(r.path))
     assert run.code == 0
     assert "(1 not regular)" in run.out

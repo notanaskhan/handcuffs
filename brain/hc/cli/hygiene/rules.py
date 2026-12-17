@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from hc.core import redact
 
 RULES = ("secret.key", "secret.assign", "secret.env", "pii.email", "pii.name", "path.local", "scan.large")
-VALUE_RULES = frozenset({"pii.email", "pii.name", "path.local"})  # allow entries must name one value (fp)
 MASK = "[redacted]"
 MIN_KEY_BODY = 16
 MIN_ASSIGN = 12
@@ -31,6 +30,17 @@ _VENDOR = re.compile(
     r"|\bSG\.[A-Za-z0-9_\-]{16,32}\.[A-Za-z0-9_\-]{16,64}"
     r"|\beyJ[A-Za-z0-9_\-]{10,4096}\.eyJ[A-Za-z0-9_\-]{10,8192}\.[A-Za-z0-9_\-]{10,2048}"
     r"|-----BEGIN (?:[A-Z0-9]+ ){0,3}PRIVATE KEY(?: BLOCK)?-----"
+    # Slack app-level, rotating and workflow tokens, and incoming webhook URLs (docs.slack.dev, 2026-12-17)
+    r"|\bxapp-\d-[A-Za-z0-9\-]{10,255}"
+    r"|\bxoxe\.x[a-z]{3}-[A-Za-z0-9\-]{10,255}"
+    r"|\bxwfp-[A-Za-z0-9\-]{10,255}"
+    r"|\bhooks\.slack\.com/(?:services|triggers|workflows)/T[A-Z0-9]{6,32}/[A-Za-z0-9/]{8,128}"
+    # Stripe webhook signing secret (docs.stripe.com/webhooks, 2026-12-17)
+    r"|\bwhsec_[A-Za-z0-9+/=]{20,128}"
+    # Not on the vendors' pages (ADR 0028): Google OAuth refresh tokens, Amazon Bedrock API keys
+    r"|(?<![\w:/])1//[0-9A-Za-z_\-]{30,512}"
+    r"|\bABSK[A-Za-z0-9+/=]{32,1024}"
+    r"|\bbedrock-api-key-[A-Za-z0-9+/=%._\-]{20,4096}"
 )
 # Where an assignment's value starts: after the first `:`/`=` (or `bearer`), quotes and an auth scheme.
 _VALUE_START = re.compile(

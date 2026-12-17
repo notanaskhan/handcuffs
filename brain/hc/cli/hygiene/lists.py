@@ -7,27 +7,45 @@ import os
 import re
 import stat
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 from hc.cli.hygiene.gitproc import HygieneError
-from hc.cli.hygiene.rules import RULES, VALUE_RULES
+from hc.cli.hygiene.rules import RULES
 
 ALLOW_FILE = ".hygiene-allow"
 MAX_LIST = 1024 * 1024
 MIN_NAME = 3
 _FP = re.compile(r"fp:([0-9a-f]{12})")
-_WILD = frozenset("*?[]")
+_WILD = frozenset("*?")
+
+
+def glob_pattern(glob: str) -> re.Pattern[str]:
+    """`**` crosses `/`; `*` and `?` stay inside one path segment; everything else is literal."""
+    out, i = [], 0
+    while i < len(glob):
+        if glob.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif glob[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif glob[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(glob[i]))
+            i += 1
+    return re.compile("".join(out))
 
 
 @dataclass(frozen=True)
 class AllowEntry:
     rule: str
     glob: str
-    fp: str | None
+    fp: str
 
     def matches(self, rule: str, path: str, fp: str) -> bool:
-        return rule == self.rule and fnmatchcase(path, self.glob) and (self.fp is None or self.fp == fp)
+        return rule == self.rule and fp == self.fp and glob_pattern(self.glob).fullmatch(path) is not None
 
 
 def _allow_error(n: int, why: str) -> HygieneError:
@@ -58,8 +76,8 @@ def parse_allow(text: str) -> list[AllowEntry]:
             if m is None:
                 raise _allow_error(n, "fp must be fp: and 12 lowercase hex")
             fp = m.group(1)
-        if fp is None and (rule in VALUE_RULES or glob.startswith("@")):
-            raise _allow_error(n, "this rule or pseudo-path needs an fp")
+        if fp is None:  # a glob alone would hide every future value in those files (F174 security LOW)
+            raise _allow_error(n, "every entry needs fp:<12 hex> naming the one value it allows")
         entries.append(AllowEntry(rule, glob, fp))
     return entries
 

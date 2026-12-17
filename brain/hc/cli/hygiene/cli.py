@@ -36,12 +36,16 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _preflight(git: Git) -> str:
-    """The repo's top-level path. Refuses shallow and partial clones (their history is incomplete)."""
+    """The repo's top-level path. Refuses shallow and partial clones (their history is incomplete) and
+    a repo with `info/grafts` (it rewrites parents, so history can hide commits)."""
     try:
-        out = git.run(["rev-parse", "--show-toplevel", "--is-shallow-repository"])[1]
+        args = ["rev-parse", "--show-toplevel", "--is-shallow-repository", "--git-path", "info/grafts"]
+        out = git.run(args)[1]
     except GitError:
         raise HygieneError("not a git repository (git rev-parse failed)") from None
-    top, shallow = out.split(b"\n")[:2]
+    top, shallow, grafts = out.split(b"\n")[:3]
+    if os.path.lexists(os.path.join(os.fsencode(git.repo), grafts)):
+        raise HygieneError("info/grafts is present: history may be hidden; scan a clean clone instead")
     _, config = git.run(["config", "-z", "--get-regexp", _PARTIAL_KEYS], ok=(0, 1))
     partial = False
     for item in config.split(b"\0"):
