@@ -65,6 +65,8 @@ public final class ObserveService: @unchecked Sendable {
     private var gens = GenCounter()
     /// Touched only on `queue`.
     private var privacy: PrivateLatch
+    /// F065: the Electron capability probe; nil leaves every capability native.
+    private let probe: ElectronProbe?
 
     public convenience init<
         Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: AXBackend, WalkClock: Clock<Duration>
@@ -72,12 +74,13 @@ public final class ObserveService: @unchecked Sendable {
         workspace: Workspace, counter: Counter, backend: Backend, clock: WalkClock,
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
-        isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {}
+        isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
+        probe: ElectronProbe? = nil
     ) {
         self.init(
             workspace: workspace, counter: counter, backend: backend, clock: clock, send: send,
             terminate: terminate, privateMode: privateMode, refused: refused, isStopped: isStopped,
-            stopped: stopped, reachOverride: nil)
+            stopped: stopped, probe: probe, reachOverride: nil)
     }
 
     /// `reachOverride` is for tests only (internal): it stands in for `Reach.check`.
@@ -88,7 +91,7 @@ public final class ObserveService: @unchecked Sendable {
         send: @escaping @Sendable (HCMessage) -> Void, terminate: @escaping @Sendable (Int32) -> Void,
         privateMode: PrivateLatch = PrivateLatch(), refused: @escaping @Sendable () -> Void = {},
         isStopped: @escaping @Sendable () -> Bool = { false }, stopped: @escaping @Sendable () -> Void = {},
-        reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
+        probe: ElectronProbe? = nil, reachOverride: ((Int32?, String) throws(ReachError) -> ReachResult)?
     ) {
         let queue = DispatchQueue(label: Self.queueLabel, qos: .userInitiated)
         queue.setSpecific(key: Self.queueKey, value: Self.queueLabel)
@@ -112,6 +115,7 @@ public final class ObserveService: @unchecked Sendable {
         self.refused = refused
         self.isStopped = isStopped
         self.stoppedNotice = stopped
+        self.probe = probe
     }
 
     /// The bridge's `onMessage`: hands `observe` requests to the observe queue; ignores everything else.
@@ -123,7 +127,7 @@ public final class ObserveService: @unchecked Sendable {
 
     private func respond(to request: ObserveBody, agent: String) {
         let body: ObservationBody
-        switch observe(request) {
+        switch observe(request, agent: agent) {
         case .observed(let observed): body = observed
         case .notTrusted: return terminate(ClientExit.exitAccessibilityNotTrusted)
         case .refused: return refused()
@@ -136,11 +140,13 @@ public final class ObserveService: @unchecked Sendable {
     }
 
     /// One observation, `notTrusted` for Accessibility, or `refused` by Private mode. Runs on `queue` only.
-    public func observe(_ request: ObserveBody) -> ObserveResult {
+    /// `agent` is the request's agent id (F065: it holds the Electron flag lease); nil never sets the flag.
+    public func observe(_ request: ObserveBody, agent: String? = nil) -> ObserveResult {
         dispatchPrecondition(condition: .onQueue(queue))
         guard !isStopped() else { return .stopped }
         guard privacy.admits(request) else { return .refused }
         let bundleID = request.app.bundleId
+        probe?.note(agent: agent, bundleID: bundleID)
         var checked: ReachResult
         do {
             checked = try reach(request.app.pid.flatMap { Int32(exactly: $0) }, bundleID)
@@ -177,8 +183,16 @@ public final class ObserveService: @unchecked Sendable {
         return .observed(
             ObservationGate.assemble(
                 gen: gen, app: app, reach: checked.reconciled(walkedRootWindows: roots.count), window: window,
-                capability: Self.capability(walked), elements: ObservationRows.elements(from: walked.rows),
+                capability: capability(walked, pid: pid, agent: agent),
+                elements: ObservationRows.elements(from: walked.rows),
                 truncated: walked.truncated, walkUs: Int64(walked.walkMicros)))
+    }
+
+    /// The probe's class for an Electron app, else the native one.
+    private func capability(_ walked: WalkResult, pid: Int32, agent: String?) -> ObservationCapability {
+        let electron = probe?.capability(
+            agent: agent, pid: pid, walked: walked, privateMode: privacy.state != .off, stopped: isStopped())
+        return electron ?? Self.capability(walked)
     }
 
     /// `opaque` when the walk found nothing, `ax_partial` when it was cut short or had failed reads.

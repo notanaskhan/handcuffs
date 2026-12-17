@@ -75,7 +75,8 @@ extension HCAccessSecureTests {
         }
         let support = AccessPaths.app.appendingPathComponent("Sources/\(Self.testSupport)")
         let names = try AccessPaths.swiftFiles(in: support).map(\.lastPathComponent)
-        #expect(names == ["FakeAXBackend.swift", "FakeAXTree.swift"])
+        // F065 adds the AX flag fake.
+        #expect(names == ["FakeAXBackend.swift", "FakeAXFlagBackend.swift", "FakeAXTree.swift"])
         for file in try AccessPaths.swiftFiles(in: support) {
             #expect(!(try AccessPaths.read(file)).contains("Real" + "AXBackend"), "\(file.lastPathComponent)")
         }

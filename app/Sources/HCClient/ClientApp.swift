@@ -52,6 +52,11 @@ public enum ClientApp {
                             .record($0)
                     }),
                 enabled: CrashReplay.enabled(environment: environment))
+            let privateMode = PrivateLatch(environment: environment)
+            let probe = electronProbe(
+                store: store, writer: writer, workspace: workspace, identity: identity, latch: latch,
+                sessionGuard: sessionGuard, log: log, environment: environment,
+                privateMode: privateMode.state != .off)
             let service = ObserveService(
                 workspace: workspace, counter: RealAXCounter(), backend: RealAXBackend(),
                 clock: ContinuousClock(),
@@ -61,14 +66,63 @@ public enum ClientApp {
                     }
                 },
                 terminate: { code in sessionGuard.leave(code) },
-                privateMode: PrivateLatch(environment: environment),
+                privateMode: privateMode,
                 refused: { fputs("handcuffs client: observe refused (private mode)\n", stderr) },
                 isStopped: { latch.isStopped },
-                stopped: { fputs("handcuffs client: observe not sent (stopped)\n", stderr) })
+                stopped: { fputs("handcuffs client: observe not sent (stopped)\n", stderr) },
+                probe: probe.probe)
+            probe.lease.startTicker(on: service.queue)
             return SessionHandlers(
                 onMessage: sessionGuard.dispatch { message in service.handle(message) },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) })
         })
     }
+
+    /// F065 (ADR 0017): the real AX flag backend, the replay of an earlier client's unbalanced writes (right
+    /// after `CrashReplay`, before the bridge connects, same off switch), the lease released by every stop
+    /// and exit through the guard's after-release step, and the probe the observe handler consults.
+    static func electronProbe(
+        store: HeldInputStore, writer: HeldInputContents.Writer, workspace: RealWorkspace,
+        identity: @escaping @Sendable (Int32) -> AppIdentity?, latch: StopLatch, sessionGuard: SessionGuard,
+        log: @escaping @Sendable (String) -> Void, environment: [String: String], privateMode: Bool
+    ) -> (probe: ElectronProbe, lease: AXFlagLease) {
+        let backend = RealAXFlagBackend()
+        let facts = WorkspaceFacts(workspace)
+        let own = OwnApps.current()
+        AXFlagReplay.run(
+            AXFlagReplay.Context(
+                store: store, processStart: { ProcessFacts.startMillis(pid: $0) },
+                appFacts: { facts.app($0) }, fs: RealBundleFS(), backend: backend, own: own, log: log,
+                record: {
+                    ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
+                        .recordFlags($0)
+                }),
+            enabled: CrashReplay.enabled(environment: environment), privateMode: privateMode)
+        let clock = ContinuousClock()
+        let origin = clock.now
+        let now: @Sendable () -> Duration = { origin.duration(to: clock.now) }
+        let lease = AXFlagLease(
+            backend: backend, records: AXFlagJournal(store: store, writer: writer), identity: identity,
+            now: now,
+            isStopped: { latch.isStopped })
+        sessionGuard.attach(afterRelease: { reason in lease.releaseAll(reason) })
+        let probe = ElectronProbe(
+            lease: lease, backend: backend, fs: RealBundleFS(), appFacts: { facts.app($0) }, own: own,
+            now: now,
+            newSetsOff: ElectronProbe.offSwitch(environment: environment))
+        return (probe, lease)
+    }
+}
+
+/// A workspace's `RunningApp` facts behind a `@Sendable` closure (the real workspace reads
+/// `NSRunningApplication`, which is safe off the main thread).
+struct WorkspaceFacts<Workspace: WorkspaceBackend>: @unchecked Sendable {
+    let workspace: Workspace
+
+    init(_ workspace: Workspace) {
+        self.workspace = workspace
+    }
+
+    func app(_ pid: Int32) -> RunningApp? { workspace.runningApp(pid: pid) }
 }

@@ -39,6 +39,16 @@ public struct ClientEventLog: Sendable {
         append(Self.line(report, tsNs: tsNs))
     }
 
+    /// F065: the record for one AX flag replay, counts only.
+    public static func flagsLine(_ report: AXFlagReplayReport, tsNs: Int64) -> String {
+        "{\"event\":\"ax_flag_replay\",\"failed\":\(report.failed),\"released\":\(report.released),"
+            + "\"skipped\":\(report.skipped),\"ts_ns\":\(tsNs),\"v\":1}\n"
+    }
+
+    public func recordFlags(_ report: AXFlagReplayReport) {
+        append(Self.flagsLine(report, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
+    }
+
     func append(_ line: String) {
         try? FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

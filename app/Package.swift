@@ -63,5 +63,8 @@ let package = Package(
         .target(name: "HCAudioTestSupport", dependencies: ["HCAudio"]),
         .executableTarget(name: "hc-stt-check", dependencies: ["HCAudio"]),
         .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
+        // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
+        .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
+        .executableTarget(name: "ElectronLikeFixture"),
     ]
 )
