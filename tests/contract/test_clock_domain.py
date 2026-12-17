@@ -15,6 +15,7 @@ import pytest
 BIN = Path(__file__).resolve().parents[2] / "app/.build/debug/hc-clock-check"
 
 
+@pytest.mark.timing  # reads the real monotonic clock around a process spawn (serial pass, ADR 0029)
 def test_the_client_uptime_lies_inside_the_brain_monotonic_bracket() -> None:
     if not BIN.exists():
         pytest.fail(
