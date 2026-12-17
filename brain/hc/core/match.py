@@ -23,6 +23,10 @@ BLANKS = _BLANKS  # public: the name floor (F039) also reads them as a word gap
 _NARROW = re.compile("[\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f]+")
 _APOSTROPHES = frozenset("\u2018\u2019\u02bc\uff07\u2032")
 FIELD_CAP = 4096
+# Letters with no Unicode decomposition that confusables.txt doesn't list (F047 Rev 4): regional indicator
+# symbols (U+1F1E6-1F1FF), negative circled (U+1F150-1F169) and negative squared (U+1F170-1F189) capitals.
+# A flag emoji therefore reads as its two letters ("us"), which only ever over-matches.
+_ENCLOSED = {base + i: chr(ord("a") + i) for base in (0x1F1E6, 0x1F150, 0x1F170) for i in range(26)}
 
 
 def _data() -> dict[str, object]:
@@ -57,7 +61,7 @@ def normalise(text: str) -> str:
 def _fold(text: str) -> str:
     table = _table()
     # Fold once before NFKD too: NFKD turns some look-alikes into other letters (lunate sigma -> final sigma).
-    decomposed = unicodedata.normalize("NFKD", text.translate(table))
+    decomposed = unicodedata.normalize("NFKD", text.translate(_ENCLOSED).translate(table))
     kept = []
     for c in decomposed:
         category = unicodedata.category(c)
