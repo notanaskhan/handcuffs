@@ -117,20 +117,34 @@ import Testing
         #expect(rig.refused(try rig.act()) == .wrongApp)
     }
 
-    @Test func aReusedPidOrAnUnobservedPidIsWrongApp() throws {
+    /// F179's PreActReach owns pid identity (verified pid, bundle and launch date) and the stage rule: a reused
+    /// pid, another app or an unobserved pid all read `unreachable` there, before any effect.
+    @Test func preActReachRefusalIsUnreachable() throws {
         let rig = ActRig()
-        rig.fake.running[ActRig.pid] = ("com.apple.Notes", Date(timeIntervalSince1970: 2000))
-        #expect(rig.refused(try rig.act()) == .wrongApp)  // mutant M11
-        let other = ActRig()
-        other.fake.running[ActRig.pid] = ("com.apple.TextEdit", Date(timeIntervalSince1970: 1000))
-        #expect(other.refused(try other.act()) == .wrongApp)
+        rig.fake.preActOK = false
+        #expect(rig.refused(try rig.act()) == .unreachable)  // mutant M11 (pid reuse lives in PreActReach)
+        #expect(rig.fake.preActApps.map(\.bundleId) == ["com.apple.Notes"])
         let unobserved = ActRig()
         var message = try unobserved.act()
         var body = unobserved.body(message)
         body.app.pid = 4343
         message.body = .act(body)
-        unobserved.fake.running[4343] = ("com.apple.Notes", Date(timeIntervalSince1970: 1000))
-        #expect(unobserved.refused(message) == .wrongApp)
+        #expect(unobserved.refused(message) == .unreachable)  // no step record for the pid: never reachable
+        #expect(unobserved.sink.attempts == 0)
+    }
+
+    /// F179 security note for F049: PreActReach runs once per act, before any sink call, and the latch and
+    /// Live are read again after it, right before the effect.
+    @Test func preActRunsOnceBeforeAnyPostAndStopAfterItWins() throws {
+        let rig = ActRig()
+        #expect(rig.answer(try rig.act()).status == .verified)
+        let calls = rig.fake.calls
+        #expect(calls.filter { $0 == "preAct" }.count == 1)
+        let stopped = ActRig()
+        let stoppedLatch = stopped.latch
+        stopped.fake.hooks["preAct"] = { stoppedLatch.trigger(reason: .doubleEsc) }
+        #expect(stopped.refused(try stopped.act()) == .stopped)
+        #expect(stopped.sink.attempts == 0)
     }
 
     @Test func aChangedOrUnknownFrontmostIsFocusChanged() throws {
@@ -144,7 +158,7 @@ import Testing
 
     @Test func notReachableIsUnreachable() throws {
         let rig = ActRig()
-        rig.fake.reachOK = false
+        rig.fake.preActOK = false
         #expect(rig.refused(try rig.act()) == .unreachable)
         noEffects(rig)
     }
@@ -160,7 +174,7 @@ import Testing
         rig.fake.bounds = [Rect(x: 23, y: 207, w: 484, h: 429)]  // an animation frame (F179 R13)
         rig.fake.secondBounds = [Rect(x: 40, y: 198, w: 655, h: 556)]
         #expect(rig.refused(try rig.act()) == .unreachable)  // mutant M14
-        #expect(rig.fake.calls.filter { $0 == "reach" }.count == 2)
+        #expect(rig.fake.calls.filter { $0 == "preAct" }.count == 2)  // the settled read is PreActReach again
     }
 
     @Test func settledReadAtRestAfterAMovePasses() throws {
@@ -284,7 +298,7 @@ import Testing
             (.privateMode, { $0.fake.privacy = .invalid }),
             (.wrongApp, { $0.fake.ownPIDs = [ActRig.pid] }),
             (.focusChanged, { $0.fake.frontmost = 7 }),
-            (.unreachable, { $0.fake.reachOK = false }),
+            (.unreachable, { $0.fake.preActOK = false }),
             (.secureField, { $0.fake.secureInput = true }),
         ]
         for index in tail.indices {
@@ -296,7 +310,7 @@ import Testing
     }
 
     /// Rev 2 V14: a stop or a disarm during each OS-reading check wins over that check's own answer.
-    @Test(arguments: ["running", "frontmost", "reach", "walk", "secure", "focus"])
+    @Test(arguments: ["frontmost", "preAct", "bounds", "walk", "secure", "focus"])
     func aStopDuringAnOSReadWins(_ read: String) throws {
         let rig = ActRig()
         let latch = rig.latch

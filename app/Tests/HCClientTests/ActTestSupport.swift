@@ -61,9 +61,10 @@ final class FakeWorld: @unchecked Sendable {
     var bringForwardBusy = false
     var privacy: PrivateLatch.State = .off
     var ownPIDs: Set<Int32> = []
-    var running: [Int32: (String, Date)] = [4242: ("com.apple.Notes", Date(timeIntervalSince1970: 1000))]
     var frontmost: Int32? = 100
-    var reachOK = true
+    /// F179's `PreActReach` answer (window-server stage evidence, verified pid and launch date).
+    var preActOK = true
+    var preActApps: [AppTarget] = []
     var bounds: [Rect] = [Rect(x: 51, y: 207, w: 900, h: 732)]
     var secondBounds: [Rect]?
     var rows: [ActWorld.WalkedRow]? = [
@@ -111,11 +112,16 @@ final class FakeWorld: @unchecked Sendable {
             bringForwardInProgress: { self.read("bring") { self.bringForwardBusy } },
             privacy: { self.read("privacy") { self.privacy } },
             isOwn: { pid, _ in self.read("own") { pid.map { self.ownPIDs.contains($0) } ?? false } },
-            running: { pid in self.read("running") { self.running[pid].map { ($0.0, $0.1) } } },
             frontmostPID: { self.read("frontmost") { self.frontmost } },
-            reach: { _, _ in
-                self.read("reach") {
-                    let read = ActWorld.ReachRead(ok: self.reachOK, bounds: self.bounds)
+            preAct: { app in
+                self.read("preAct") {
+                    self.preActApps.append(app)
+                    return self.preActOK
+                }
+            },
+            bounds: { _ in
+                self.read("bounds") {
+                    let read = self.bounds
                     if let next = self.secondBounds { self.bounds = next }
                     return read
                 }
@@ -184,8 +190,7 @@ final class ActRig: @unchecked Sendable {
         }
         steps.note(
             pid: Self.pid,
-            StepRecords.Entry(
-                launchDate: Date(timeIntervalSince1970: 1000), frontmostPID: 100, bounds: fake.bounds),
+            StepRecords.Entry(frontmostPID: 100, bounds: fake.bounds),
             gen: 41)
     }
 
