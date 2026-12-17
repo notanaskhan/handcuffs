@@ -51,13 +51,13 @@ def test_default_is_rehearsal_and_never_armed() -> None:
     s = Session(
         target=NOTES, self_bundle_ids=frozenset(), emit=[].append, ui_language="en", stop=StopSwitch()
     )
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     assert s.ctx.mode is Mode.REHEARSAL
 
 
 def test_unarmed_live_state_keeps_rehearsal() -> None:
     s = session_with(LiveState())
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     assert s.ctx.mode is Mode.REHEARSAL
 
 
@@ -66,7 +66,7 @@ def test_armed_live_state_makes_the_turn_live_with_the_run_profile() -> None:
     moves."""
     s = session_with(armed_state())
     before = s.ctx
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     assert s.ctx.mode is Mode.LIVE
     assert s.ctx.labels == CLI_RUN_PROFILE == before.labels
     assert s.labels == CLI_RUN_PROFILE
@@ -77,7 +77,7 @@ def test_armed_live_state_makes_the_turn_live_with_the_run_profile() -> None:
 @pytest.mark.asyncio
 async def test_live_send_press_is_never_plain_allowed() -> None:
     s = session_with(armed_state())
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     done = await s.submit(action(Verb.TAP, "e2", app=NOTES))
     assert done.decision is not None and done.decision.mode is Mode.LIVE
     assert (
@@ -89,7 +89,7 @@ async def test_live_send_press_is_never_plain_allowed() -> None:
 async def test_grant_press_confirms_in_live() -> None:
     """F137 (F047 prerequisite 2) under Live: `Allow` in a sheet is confirm_must."""
     s = session_with(armed_state())
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     done = await s.submit(action(Verb.TAP, "e4", app=NOTES))
     assert done.decision is not None and done.decision.outcome in (Outcome.CONFIRM_MUST, Outcome.DENY)
     assert "always_confirm.grant" in done.decision.rule_ids or done.decision.outcome is Outcome.DENY
@@ -100,7 +100,7 @@ async def test_focus_stale_after_action_in_live() -> None:
     """F030 sec (a): after an app-touching action the focus is unknown for the rest of the turn, in Live
     too."""
     s = session_with(armed_state())
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     assert s.resolver.focused() is not None
     await s.submit(action(Verb.TAP, "e1", app=NOTES))
     assert s.resolver.focus_stale and s.resolver.focused() is None
@@ -111,7 +111,7 @@ async def test_the_dispatcher_rereads_armed_per_action() -> None:
     live = armed_state()
     lines: list[str] = []
     s = session_with(live, lines)
-    s.begin_turn(TABLE, SHOWN)
+    s.begin_turn(TABLE, SHOWN, language="en")
     first = await s.submit(action(Verb.TAP, "e1", app=NOTES, n=1))
     live.end()  # disarmed mid-turn (a stop would also cancel the turn)
     second = await s.submit(action(Verb.TAP, "e1", app=NOTES, n=2))

@@ -75,6 +75,12 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("enum", "body/elements/0/container"),
         ("body", "elements", 0, "container"),
     ),
+    # F179 (v1.2): the key is required (null when unknown); the string is bounded and has no control chars.
+    "observation--app-language-missing": (("required", "body"), ("body", "app_language")),
+    "observation--app-language-too-long": (("maxLength", "body/app_language"), ("body", "app_language")),
+    "observation--app-language-control": (("pattern", "body/app_language"), ("body", "app_language")),
+    "observation--app-language-newline": (("pattern", "body/app_language"), ("body", "app_language")),
+    "observation--app-language-number": (("anyOf", "body/app_language"), ("body", "app_language")),
     "confirm_show--heads-up-no-countdown": (("type", "body/countdown_ms"), ("body",)),
     "confirm_show--must-with-countdown": (("type", "body/countdown_ms"), ("body",)),
     "confirm_reply--timeout-answer": (("enum", "body/answer"), ("body", "answer")),

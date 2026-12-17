@@ -5,7 +5,7 @@ import pytest
 from hc.core.action import Verb
 from hc.observe.table import ElementTable, Row
 from hc.safety.intent import TargetInfo
-from hc.session.resolver import ShownResolver
+from hc.session.resolver import KEEPS_FOCUS, ShownResolver
 from unit.session.run_support import action
 
 ROWS = (
@@ -81,11 +81,29 @@ def test_every_other_key_makes_focus_stale(combo: str) -> None:
     assert resolver.focused() is None
 
 
-@pytest.mark.parametrize("verb", [Verb.SCROLL, Verb.LOOK, Verb.FIND, Verb.SAY, Verb.ASK])
+@pytest.mark.parametrize("verb", [Verb.SCROLL, Verb.LOOK, Verb.FIND, Verb.SAY])
 def test_scroll_look_find_and_exempt_verbs_keep_focus(verb: Verb) -> None:
     resolver = loaded()
     resolver.after(action(verb))
     assert resolver.focused() is not None
+
+
+def test_ask_marks_focus_stale() -> None:
+    """F179 (c): an ask waits for the user's answer; the app may move focus meanwhile."""
+    assert Verb.ASK not in KEEPS_FOCUS and Verb.WAIT not in KEEPS_FOCUS
+    resolver = loaded()
+    resolver.after(action(Verb.ASK, text="which one?"))
+    assert resolver.focused() is None
+
+
+def test_focused_fingerprint_is_the_observed_one_even_when_stale() -> None:
+    resolver = loaded()
+    observed = resolver.focused_fingerprint()
+    assert observed is not None
+    resolver.after(action(Verb.TAP, "e1"))
+    assert resolver.focused() is None and resolver.focused_fingerprint() == observed
+    resolver.clear()
+    assert resolver.focused_fingerprint() is None
 
 
 def test_only_one_character_per_observation_is_judged_with_known_focus() -> None:

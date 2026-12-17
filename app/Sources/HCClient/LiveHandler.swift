@@ -10,9 +10,11 @@ import HCStop
 ///   `unavailable`; then, armed, the latch and the tap are checked again (a stop or a tap loss that landed
 ///   meanwhile ends it: `stopped` / the tap reason). A failed `armed` send ends Live and releases.
 /// - `disarm` → Live ends and the ledger is released through `SessionGuard.disarmed` (no latch, no wire stop).
-/// - `act` → exactly one `act_result`: latch set → `refused/stopped`; not Live → `refused/not_armed`; else
-///   `failed/unsupported`: this client runs no acts yet (F049 replaces that branch; armed and not-stopped stay
-///   first). Nothing is posted here; the ticket is neither verified nor logged.
+/// - `act` → exactly one `act_result`: latch set → `refused/stopped`; not Live → `refused/not_armed`; the
+///   F179 (d) pre-act reach check (`reachable`, fresh every act: window-server stage evidence, the verified
+///   pid's launch date) fails → `refused/unreachable`; else `failed/unsupported`: this client runs no acts
+///   yet (F049 replaces that branch; stopped, armed and reachable stay first). Nothing is posted here; the
+///   ticket is neither verified nor logged.
 ///
 /// Holds no event sink or ledger (guardrail G12); every release goes through `disarmed`. Runs on the bridge
 /// callback queue; `armRefusal()` is called with no lock held here.
@@ -23,13 +25,15 @@ public final class LiveHandler: Sendable {
     private let trusted: @Sendable () -> Bool
     private let send: @Sendable (HCMessage) -> Bool
     private let disarmed: @Sendable () -> Void
+    private let reachable: @Sendable (ActBody) -> Bool
     private let log: @Sendable (String) -> Void
     private let clock: @Sendable () -> Int64
 
     public init(
         latch: StopLatch, arming: LiveArming, armRefusal: @escaping @Sendable () -> StopTapRefusal?,
         trusted: @escaping @Sendable () -> Bool, send: @escaping @Sendable (HCMessage) -> Bool,
-        disarmed: @escaping @Sendable () -> Void, log: @escaping @Sendable (String) -> Void,
+        disarmed: @escaping @Sendable () -> Void, reachable: @escaping @Sendable (ActBody) -> Bool,
+        log: @escaping @Sendable (String) -> Void,
         clock: @escaping @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
     ) {
         self.latch = latch
@@ -38,12 +42,16 @@ public final class LiveHandler: Sendable {
         self.trusted = trusted
         self.send = send
         self.disarmed = disarmed
+        self.reachable = reachable
         self.log = log
         self.clock = clock
     }
 
     public func handle(_ message: HCMessage) {
+        // Security review LOW (as the brain's Router): `arm` counts only from the session agent. A `disarm`
+        // from any agent is honoured: ending Live is always safe (evaluator LOW).
         switch message.body {
+        case .arm where message.agent != HCMessage.sessionAgent: return
         case .arm: arm(message)
         case .disarm:
             arming.end()
@@ -98,6 +106,10 @@ public final class LiveHandler: Sendable {
             reply = .actResult(
                 tsNs: clock(), agent: message.agent, actionId: body.actionId, status: .refused,
                 reason: .notArmed)
+        } else if !reachable(body) {
+            reply = .actResult(
+                tsNs: clock(), agent: message.agent, actionId: body.actionId, status: .refused,
+                reason: .unreachable)
         } else {
             reply = .actResult(
                 tsNs: clock(), agent: message.agent, actionId: body.actionId, status: .failed,

@@ -4,11 +4,12 @@ default.
 the client (HC_PRIVATE_APP) all hold it, and the header says so.
 
 Start order, so every refusal comes before anything is spawned or claimed: arguments, the task's size, the
-target app, the host app (exit 8 if unknown or if it is the target), the planner route (routing.toml, exit 9),
-then the session with its one Gate (rules, exit 10). Then, only with `--live` (F036, ADR 0030), the typed
-phrase (hc.cli.live_phrase): a wrong phrase, no terminal or EOF prints a fixed line and the run rehearses;
-Ctrl-C exits 130. Only then the link starts the listener and the client; `hc.session.run_once` owns the turn
-and releases its claim on every exit. The session's end closes the run's connection pool (F090) on every exit.
+target app, the host app (kernel facts, hc.cli.host; exit 8 if unknown or if it is the target), the planner
+route (routing.toml, exit 9), then the session with its one Gate (rules, exit 10). Then, only with `--live`
+(F036, ADR 0030), the typed phrase (hc.cli.live_phrase): a wrong phrase, no terminal or EOF prints a fixed
+line and the run rehearses; Ctrl-C exits 130. Only then the link starts the listener and the client;
+`hc.session.run_once` owns the turn and releases its claim on every exit. The session's end closes the run's
+connection pool (F090) on every exit.
 With the phrase accepted, the run arms once the client said hello (`hc.session.live_arm.arm_live`) and the
 header (Live or Rehearsal) is printed after that answer; without `--live` the header is printed before the
 link starts, as always. The task is never echoed.
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hc.cli.host import host_bundle_ids, ui_language
+from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.live_phrase import PhraseReader, tty_reader
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
@@ -50,7 +51,6 @@ HostReader = Callable[[], frozenset[str] | None]
 @dataclass(kw_only=True)
 class RunConfig(LinkConfig):
     host: HostReader = host_bundle_ids
-    language: Callable[[], str | None] = ui_language
     # The session config: tests set settings.provider (a FakeProvider); the CLI never does.
     settings: RunSettings = field(default_factory=RunSettings)
     cache_dir: Path | None = None  # F089: `hc check` results, for the slow-model warning at start
@@ -134,7 +134,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     link = Link(cfg, found.bundle_id, router.handle, switch, tap=tap, arming=exchange)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
-                            tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),
+                            tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=args.private, stop=switch, decisions=route.decisions,
                             timing=link.timing, live=live)  # fmt: skip
     if isinstance(session, Outcome):
@@ -170,7 +170,8 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                 if verdict.text is not None:
                     _line(cfg.stderr, verdict.text)
                 armed_header = live_text.header(RUN_AGENT.name, found.name, private=args.private)
-                _line(cfg.stdout, armed_header if verdict.armed else rehearsal_header)
+                # Live only if still armed: the tap check right after arming may already have stopped the run.
+                _line(cfg.stdout, armed_header if verdict.armed and live.armed else rehearsal_header)
             outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
                                     lost=lost, clock=cfg.clock, timing=link.timing,
                                     out=lambda s: _line(cfg.stdout, s),

@@ -120,5 +120,92 @@ def flag_writes(root: Path) -> list[str]:
     return out
 
 
+LIVE_STORE = "self.ctx = replace(self.ctx, mode=Mode.LIVE)"
+LIVE_GUARD = "self._live() is True"
+FIX_STORE = (
+    "Fix: Session.begin_turn's only ctx store is `self.ctx = replace(self.ctx, mode=Mode.LIVE)` directly "
+    "under `if self._live() is True:` (F036; the F048 FED_STORE_SITES exception covers nothing else)"
+)
+
+
+def begin_turn_store(root: Path) -> list[str]:
+    """Evaluator MEDIUM 3: pin the F048 exception. In Session.begin_turn, exactly one store to `self.ctx`,
+    exactly `self.ctx = replace(self.ctx, mode=Mode.LIVE)`, as the only statement of
+    `if self._live() is True:`."""
+    rel = LIVE_SITE[0]
+    path = root / rel
+    if not path.is_file():
+        return [f"{rel} is missing (F036)"]
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    func = next(
+        (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "begin_turn"), None
+    )
+    if func is None:
+        return [f"{rel}: Session.begin_turn is missing. {FIX_STORE}"]
+    parents = {id(child): node for node in ast.walk(func) for child in ast.iter_child_nodes(node)}
+    stores = [n for n in ast.walk(func) if isinstance(n, ast.Attribute) and n.attr == "ctx"
+              and isinstance(n.ctx, ast.Store | ast.Del)]  # fmt: skip
+    setters = [n for n in ast.walk(func) if isinstance(n, ast.Call) and "setattr" in ast.unparse(n.func)]
+    if len(stores) != 1 or setters:
+        return [
+            f"{rel}: Session.begin_turn stores ctx {len(stores)} times (setattr: {len(setters)}). {FIX_STORE}"
+        ]
+    assign = parents.get(id(stores[0]))
+    guard = parents.get(id(assign)) if assign is not None else None
+    ok = (
+        isinstance(assign, ast.Assign) and ast.unparse(assign) == LIVE_STORE
+        and isinstance(guard, ast.If) and ast.unparse(guard.test) == LIVE_GUARD
+        and guard.body == [assign] and not guard.orelse
+    )  # fmt: skip
+    return (
+        []
+        if ok
+        else [f"{rel}:{stores[0].lineno}: Session.begin_turn's ctx store is not the Live one. {FIX_STORE}"]
+    )
+
+
+LANGUAGE_FIX = (
+    "Fix: Session._turn_language's only ctx store is `self.ctx = replace(self.ctx, ui_language=...)` with "
+    "ui_language as its one keyword (F179 (b); it may never drop Private mode, labels or arm Live)"
+)
+
+
+def language_store(root: Path) -> list[str]:
+    """F179 (b): the second registered ctx store (FED_STORE_SITES). In Session._turn_language exactly one
+    store to `self.ctx`, a `replace(self.ctx, ...)` call whose only keyword is `ui_language`."""
+    rel = LIVE_SITE[0]
+    path = root / rel
+    if not path.is_file():
+        return [f"{rel} is missing (F179)"]
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    func = next(
+        (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_turn_language"), None
+    )
+    if func is None:
+        return [f"{rel}: Session._turn_language is missing. {LANGUAGE_FIX}"]
+    kinds = (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)
+    stores = [n for n in ast.walk(func) if isinstance(n, kinds)
+              and any(isinstance(t, ast.Attribute) and t.attr == "ctx" for t in _targets(n))]  # fmt: skip
+    setters = [n for n in ast.walk(func) if isinstance(n, ast.Call) and "setattr" in ast.unparse(n.func)]
+    if len(stores) != 1 or setters:
+        return [f"{rel}: Session._turn_language stores ctx {len(stores)} times. {LANGUAGE_FIX}"]
+    value = getattr(stores[0], "value", None)
+    ok = (
+        isinstance(value, ast.Call) and ast.unparse(value.func) == "replace"
+        and [ast.unparse(a) for a in value.args] == ["self.ctx"]
+        and [k.arg for k in value.keywords] == ["ui_language"]
+    )  # fmt: skip
+    return [] if ok else [f"{rel}:{stores[0].lineno}: Session._turn_language stores more. {LANGUAGE_FIX}"]
+
+
+def _targets(node: ast.AST) -> list[ast.AST]:
+    if isinstance(node, ast.Assign | ast.Delete):
+        return list(node.targets)
+    return [node.target] if isinstance(node, ast.AugAssign | ast.AnnAssign) else []
+
+
 def all_problems(root: Path) -> list[str]:
-    return mode_live_producers(root) + begin_callers(root) + flag_writes(root)
+    return (
+        mode_live_producers(root) + begin_callers(root) + flag_writes(root) + begin_turn_store(root)
+        + language_store(root)
+    )  # fmt: skip

@@ -179,3 +179,19 @@ def _drain(fd: int) -> bytes:
     finally:
         os.set_blocking(fd, True)
     return data
+
+
+def test_prompt_and_answer_on_different_terminals_is_no_tty(pty: Pty) -> None:
+    """Security review LOW: stdin and stderr must be the same terminal (os.ttyname), or no prompt is read."""
+    other = Pty()
+    try:
+        io_ = PhraseIO(stdin_fd=pty.slave, stderr=other.err, stderr_fd=other.slave)
+        thread, out = ask_in_thread(pty, io_)
+        thread.join(1)
+        if thread.is_alive():  # it is reading: unblock it so the test fails instead of hanging
+            pty.type(b"go live\n")
+            thread.join(3)
+        assert out == ["no_tty"]
+        assert b"anything else rehearses" not in _drain(other.master)
+    finally:
+        other.close()

@@ -23,6 +23,17 @@ public final class MenuActions: NSObject {
         self.shortcut = shortcut
     }
 
+    /// The app's wiring (M35b): Stop and Try again go to the session host; Quit to the app.
+    /// F180: plus "Type a task…" and the shortcut submenu.
+    public convenience init(
+        control: SessionControl, quit: @escaping () -> Void, openTaskBar: @escaping () -> Void = {},
+        shortcut: @escaping (Int) -> Void = { _ in }
+    ) {
+        self.init(
+            stop: { control.stop() }, retry: { control.retry() }, quit: quit, openTaskBar: openTaskBar,
+            shortcut: shortcut)
+    }
+
     @objc public func stopItem(_ sender: Any?) { stop() }
     @objc public func retryItem(_ sender: Any?) { retry() }
     @objc public func quitItem(_ sender: Any?) { quit() }

@@ -103,7 +103,7 @@ class AppTasks:
             stage = "build"
             session = build_session(target=AppRef(bundle_id=target.bundle_id, pid=None, name=target.name),
                                     self_bundle_ids=hosts, emit=feed, tickets=link.issuer, clock=cfg.clock,
-                                    ui_language=cfg.language(), pool=route.pool, private=False,
+                                    pool=route.pool, private=False,
                                     stop=tree.switch, decisions=route.decisions,
                                     timing=link.timing)  # fmt: skip
             if isinstance(session, Outcome):

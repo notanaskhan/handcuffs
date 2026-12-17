@@ -92,9 +92,12 @@ class Wording:
 type Raise = Callable[[str], Exception]
 
 
-def open_folder(path: Path, access: FileAccess, wording: Wording, error: Raise) -> int:
-    """An open, checked descriptor of the folder `path`; the caller closes it."""
-    fd = _open(path, DIR_FLAGS, None, wording.folder_symlink, wording, error)
+def open_folder(
+    path: Path | str, access: FileAccess, wording: Wording, error: Raise, *, dir_fd: int | None = None
+) -> int:
+    """An open, checked descriptor of the folder `path` (relative to `dir_fd` when given); the caller
+    closes it."""
+    fd = _open(path, DIR_FLAGS, dir_fd, wording.folder_symlink, wording, error)
     try:
         _check(fd, access.dir_fstat, access, wording.folder, wording, error, regular=False)
     except BaseException:

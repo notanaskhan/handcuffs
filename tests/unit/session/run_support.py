@@ -47,18 +47,26 @@ def observation(agent: str = "agt_cli", name: str = "observation", **body: Any) 
 
 
 class FakeLink:
-    """Records every message sent; answers each observe with `reply` (None: never answers)."""
+    """Records every message sent; answers each observe with `reply` (None: never answers). A later observe
+    (F179: the wait barrier's re-check) gets the same reply with a newer gen, as a real client would; tests
+    may replace `reply` between observes (e.g. a focus change while a card waits)."""
 
     def __init__(self, reply: Observation | None) -> None:
         self.sent: list[Any] = []
         self.inbox = once.Inbox(stopped=lambda: False)
         self.lost = asyncio.Event()
         self.reply = reply
+        self.observes = 0
 
     async def send(self, message: Any) -> None:
         self.sent.append(message)
         if self.reply is not None and getattr(message, "type", None) == "observe":
-            await self.inbox.handle(self.reply)
+            reply = self.reply
+            if self.observes:
+                body = reply.body.model_copy(update={"gen": reply.body.gen + self.observes})
+                reply = reply.model_copy(update={"body": body})
+            self.observes += 1
+            await self.inbox.handle(reply)
 
     def types(self) -> list[str]:
         return [getattr(m, "type", "?") for m in self.sent]

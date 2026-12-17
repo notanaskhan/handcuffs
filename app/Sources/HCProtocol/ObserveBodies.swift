@@ -114,10 +114,13 @@ public struct ObservationBody: Codable, Sendable, Equatable {
     public var elements: [Element]
     public var truncated: Bool
     public var walkUs: Int64
+    /// F179 (v1.2): the target app's own UI language as the client resolved it; null when unknown (the
+    /// brain then treats the UI as non-English, fail closed).
+    @Nullable public var appLanguage: String?
 
     public init(
         gen: Int64, app: AppRef, window: WindowInfo?, reach: Reach, capability: ObservationCapability,
-        elements: [Element], truncated: Bool, walkUs: Int64
+        elements: [Element], truncated: Bool, walkUs: Int64, appLanguage: String? = nil
     ) {
         self.gen = gen
         self.app = app
@@ -127,5 +130,6 @@ public struct ObservationBody: Codable, Sendable, Equatable {
         self.elements = elements
         self.truncated = truncated
         self.walkUs = walkUs
+        self.appLanguage = appLanguage
     }
 }

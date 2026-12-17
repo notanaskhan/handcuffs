@@ -83,8 +83,9 @@ DEFINERS: dict[str, frozenset[str]] = {
 # example, a future `executor.submit` is "concurrent.futures executor: runs a callable, not an Action", and a
 # singledispatch `.dispatch` is "functools.singledispatch: a type-dispatched function, not the Dispatcher".
 NOT_PATHS: dict[tuple[str, str, str], str] = {
-    (CONFIRM, "ConfirmQueue.confirm", "self.submit"): "ConfirmQueue.submit: the prompt queue's own intake of "
-    "a ConfirmRequest, not Session.submit; it returns an answer, never an act",
+    (CONFIRM, "ConfirmQueue._confirm", "self.submit"): "ConfirmQueue.submit: the prompt queue's own intake "
+    "of a ConfirmRequest, not Session.submit; it returns an answer, never an act (F179: `confirm` wraps it "
+    "to mark the wait)",
     (SERVER, "_parse", "parse"): "codec.parse: the server's one read path for client lines (Rev 3 MEDIUM 1)",
     (HELLO, "check_hello", "parse"): "codec.parse: the hello handshake's read of the first client line",
     ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
@@ -141,6 +142,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/observe_once.py", "fetch_observation", "sender.send"): "the Sender wrapper, which "
     "accepts only build_observe outputs (F030 rev 2 item 6)",
     (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
+    (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
+    "(observe only, build_observe)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
     ("brain/hc/cli/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
     "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
@@ -184,6 +187,8 @@ FED = frozenset({"gate", "ctx", "decide"})
 FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     (SESSION, "Session.begin_turn", "ctx"): "F036: the one producer of Mode.LIVE, from the run's LiveState "
     "at turn start (only `replace(self.ctx, mode=Mode.LIVE)`; labels and everything else unchanged)",
+    (SESSION, "Session._turn_language", "ctx"): "F179 (b): the turn's ui_language from the observation "
+    "(only `replace(self.ctx, ui_language=...)`; pinned by tests/guardrails/live_path.py language_store)",
 }
 GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
 SETATTR_SITES: dict[tuple[str, str, str], str] = {
@@ -244,6 +249,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
     ("brain/hc/session/live_arm.py", "_span"): "F036: the `arm` telemetry span field (agt_session)",
+    ("brain/hc/session/refocus.py", "WaitBarrier.recheck"): "F179: the `recheck` telemetry span field (the "
+    "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
     ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
     ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",
@@ -253,6 +260,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/observe_once.py", "record_span"): "a telemetry span field",
     (RUN_ONCE, "_collect"): "the provider request's agent, for spans",
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
+    (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",

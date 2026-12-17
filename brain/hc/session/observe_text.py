@@ -54,7 +54,9 @@ CLIENT_UNTRUSTED = (
 
 _REACH = {
     "not_running": "{app} is not running.",
-    "off_space": "{app} isn't reachable right now (another Space, minimized, or several instances).",
+    # F179 R7: a small window hugging a screen edge looks like a Stage Manager thumbnail (fail closed).
+    "off_space": "{app} isn't reachable right now (another Space, minimized, several instances, "
+    "or too small to tell).",
     "minimized": "{app}'s window is minimized.",
     "fullscreen": "{app} is in full screen on its own Space.",
     "off_stage": "{app}'s window isn't showing right now.",

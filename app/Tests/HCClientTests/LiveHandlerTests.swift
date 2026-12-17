@@ -195,3 +195,37 @@ import Testing
         #expect(rig.replies.all.isEmpty)
     }
 }
+
+/// Security review LOW (defence in depth, as the brain's Router does): `arm` and `disarm` count only from
+/// the session agent.
+@Suite(.serialized) struct LiveHandlerAgentTests {
+    @Test func armFromAnotherAgentIsIgnored() {
+        let rig = LiveRig()
+        let arm = HCMessage(id: "msg_wrongagentarm1", agent: "agt_cli", tsNs: 1, body: .arm(ArmBody()))
+        rig.onBridge { rig.handler.handle(arm) }
+        #expect(rig.replies.all.isEmpty)
+        #expect(!rig.arming.isLive && rig.arming.isIdle)
+    }
+
+    /// Evaluator LOW: ending Live is always safe, so a `disarm` from any agent is honoured.
+    @Test func disarmFromAnyAgentEndsLive() throws {
+        let rig = LiveRig()
+        rig.onBridge { rig.handler.handle(rig.arm()) }
+        var wrong = try rig.disarm(.user)
+        wrong.agent = "agt_cli"
+        let disarm = wrong
+        rig.onBridge { rig.handler.handle(disarm) }
+        #expect(!rig.arming.isLive)
+        #expect(rig.book.values.contains("log " + SessionGuard.liveEndedLine))
+    }
+
+    /// Swift mutant 16: `stop()` ends Live even when the latch was already set by someone else.
+    @Test func stopWithTheLatchAlreadySetStillEndsLive() {
+        let rig = LiveRig()
+        rig.onBridge { rig.handler.handle(rig.arm()) }
+        rig.latch.trigger(reason: .doubleEsc)
+        #expect(rig.arming.isLive)
+        rig.onBridge { rig.guardian.stop(.manual) }
+        #expect(!rig.arming.isLive)
+    }
+}

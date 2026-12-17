@@ -6,7 +6,7 @@ new id that isn't named here fails a test instead of silently missing the tier p
 
 from typing import Final
 
-from hc.safety import fence_text, hard_deny, private_mode, scope, stopped
+from hc.safety import fence_text, focus_moved, hard_deny, private_mode, scope, stopped
 from hc.safety.gate import INTERNAL_ERROR, VIEW_CHANGED
 from hc.safety.labels import LABEL_RULES
 from hc.safety.name_floor import NAME_FLOOR_RULES
@@ -20,6 +20,7 @@ DENY_RULES: Final = (
     HARD_DENY_RULES
     | LABEL_RULES
     | {fence_text.FENCE_TEXT, private_mode.PRIVATE, scope.CLAIM, scope.UNCLAIMED, stopped.STOPPED}
+    | {focus_moved.FOCUS_MOVED, focus_moved.RECHECK_FAILED}  # F179 (c): refusals after a wait
     | {INTERNAL_ERROR, "gate.no_stages", MODEL_DENY, VIEW_CHANGED}
 )
 # Every id a stage can return with CONFIRM_MUST.

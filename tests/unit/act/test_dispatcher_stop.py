@@ -112,7 +112,9 @@ async def confirmed_grant() -> tuple[ConfirmedDecision, Action, GateContext]:
                              action_id=decision.action_id, decision_id=decision.decision_id,
                              rule_ids=decision.rule_ids,
                              turn_id=TURN)  # fmt: skip
-    grant = await ConfirmQueue(ScriptedPrompter([b"y\n"])).confirm(decision, request, claims)
+    grant = await ConfirmQueue(ScriptedPrompter([b"y\n"])).confirm(
+        decision, request, claims, waited=lambda: None
+    )
     assert type(grant) is ConfirmedDecision
     return grant, a, ctx
 

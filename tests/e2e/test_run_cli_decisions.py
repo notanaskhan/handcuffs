@@ -25,7 +25,6 @@ async def run_with(
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client,
                     spawn=FakeSpawner(recorder), clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
                     stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    language=lambda: "en",
                     settings=RunSettings(provider=FakeProvider(THREE), model="fake-model", reply_grace_s=1.0,
                                          decisions_provider=decisions,
                                          decisions_model="fake-decider"))  # fmt: skip

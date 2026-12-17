@@ -26,14 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
         menu.delegate = self
         item.menu = menu
-        let stop: () -> Void = { [weak self] in self?.host?.stop() }  // the one Stop: menu and task bar (I2)
-        actions = MenuActions(
-            stop: stop,
-            retry: { [weak self] in self?.host?.retry() },
-            quit: { NSApplication.shared.terminate(nil) },
-            openTaskBar: { [weak self] in self?.taskBar?.openFromMenu(captured: self?.capturedAtMenuOpen) },
-            shortcut: { [weak self] index in self?.chooseShortcut(index) })
-        AppSignals.install { NSApplication.shared.terminate(nil) }
         let info = info
         let host = SessionHost(
             queue: .main, launcher: RealSpawnLauncher(), group: RealGroupControl(),
@@ -47,12 +39,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             })
         self.host = host
+        // The one Stop for the menu and the task bar (I2): both call SessionHost.stop().
+        actions = MenuActions(
+            control: host, quit: { NSApplication.shared.terminate(nil) },
+            openTaskBar: { [weak self] in self?.taskBar?.openFromMenu(captured: self?.capturedAtMenuOpen) },
+            shortcut: { [weak self] index in self?.chooseShortcut(index) })
         let selfIDs = Set([Bundle.main.bundleIdentifier, TaskTarget.placeholderID].compactMap { $0 })
-        let taskBar = TaskBarWiring(host: host, workspace: workspace, selfIDs: selfIDs, stop: stop)
+        let taskBar = TaskBarWiring(
+            host: host, workspace: workspace, selfIDs: selfIDs, stop: { [weak host] in host?.stop() })
         self.taskBar = taskBar
         host.onTask = { [weak taskBar] event in MainActor.assumeIsolated { taskBar?.task(event) } }
         taskBar.startHotkey(store: AppSettings())
-        render()
+        render()  // the status item shows before any tree exists (a host spawns nothing until start())
+        AppSignals.install { NSApplication.shared.terminate(nil) }
         host.start()
     }
 

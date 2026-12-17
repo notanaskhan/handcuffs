@@ -36,6 +36,10 @@ public final class FakeWorkspace: WorkspaceBackend {
     public var stageManager: Bool?
     /// When set, replaces the AX states derived from the scripted windows.
     public var statesOverride: [AXWindowState]?
+    /// F179 (d): the active displays (default: one 1512×982 display at the origin, the batch A Mac); nil
+    /// reports them unreadable. Counted separately so `calls` stays as F026 tests expect.
+    public var displayFrames: [Rect]? = [Rect(x: 0, y: 0, w: 1512, h: 982)]
+    public private(set) var displaysCalls = 0
     public private(set) var calls: [Call] = []
 
     public init(apps: [RunningApp] = [], windows: [FakeWindow] = [], stageManager: Bool? = false) {
@@ -64,6 +68,19 @@ public final class FakeWorkspace: WorkspaceBackend {
     public func stageManagerActive() -> Bool? {
         calls.append(.stageManager)
         return stageManager
+    }
+
+    public func displays() -> [Rect]? {
+        displaysCalls += 1
+        return displayFrames
+    }
+
+    /// The count of `windows(pid:)` calls (F179: the pre-act check reads fresh every time).
+    public var windowsCalls: Int {
+        calls.filter {
+            if case .windows = $0 { return true }
+            return false
+        }.count
     }
 
     public func windowStates(pid: Int32, timeout: Double, budget: Double) -> [AXWindowState] {

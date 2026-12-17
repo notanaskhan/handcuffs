@@ -78,7 +78,6 @@ def main() -> int:
         stderr=io.StringIO(),
         hello_timeout_s=10.0,
         host=lambda: frozenset({"dev.handcuffs.app"}),
-        language=lambda: "en",
         settings=RunSettings(
             provider=FakeProvider([Text("tap e1\n"), Text("keys cmd+backspace\n")]),
             model="fake-model",

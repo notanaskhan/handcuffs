@@ -102,6 +102,15 @@ public protocol ProcessLauncher: Sendable {
         -> Cancellable
 }
 
+/// F101 (M35b): what the menu's actionable items drive. `SessionHost` is the one real conformer; the app wires
+/// the menu to it through `MenuActions(control:quit:)` (HCAppUI), which tests drive with a recording fake.
+public protocol SessionControl: AnyObject {
+    func stop()
+    func retry()
+}
+
+extension SessionHost: SessionControl {}
+
 /// Time for the host's bookkeeping (the crash window, the watchdog's deadlines).
 public protocol HostClock: Sendable {
     var now: Double { get }

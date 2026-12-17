@@ -85,3 +85,8 @@ def test_session_main_refuses_without_the_app(monkeypatch: pytest.MonkeyPatch,
     monkeypatch.delenv("HC_APP_STOP_FD", raising=False)
     assert session_cmd.session_main([]) == 2
     assert capsys.readouterr().err.strip() == NEEDS_APP
+
+
+def test_version_lists_session(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["--version"]) == 0
+    assert "session" in capsys.readouterr().out

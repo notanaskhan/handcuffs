@@ -558,6 +558,13 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
 - **Closed with hardware evidence:** F035, F065, F029, F030. Fixes merged: fix-batch-a, fix-off-stage, fix-ax-trust, fix-f065.
 - **F052:** live `--runs 5` passes after Rev 7 (focus is always restored; Stage Manager arrival is extended to 800 ms); it is in final review.
 - **Still needs the human:** F074 capture (Screen Recording for the host), F093 listen evidence (Dictation assets), F035 revoke mid-run (optional).
+## 2026-12-17: tooling-xdist (parallel pytest, launch R2)
+- `make test` runs pytest on pytest-xdist 3.9.0 workers (`-n auto --dist worksteal -m "not timing"`), then the 45 `timing` tests (wall-clock budgets) in a serial pass. `make test-serial` runs everything in one process. ADR 0029 has the measurements: best 52.6 s vs 208.6 s serial on the same loaded machine. Collected node ids are identical (9,670), and there were no failures or skips over 3+ runs each (final code).
+- New guardrails: every wall-clock test must be marked `timing` (AST scan), and the offline guard is active in every xdist worker (`--dist each` inner run).
+- **Test bug fixed:** 195bf13 had moved three `test_table.py` budget comparisons into a comment (`assert min(times)  # ... < 0.005`). The 5 ms budgets are back for 400 and 1,000 rows. Hostile text (~4.4 ms quiet) gets a 4x-rows linearity check plus a 50 ms backstop, like test_fence.
+- No isolation bugs showed up under xdist.
+- Evaluator MEDIUM fixed: the scan missed `loop.time()`, so `test_pool_drain` and `test_pool_warm` are now marked. The scan now catches any `.time()`, `.monotonic()` or `.perf_counter()` call (and the `_ns` variants), `from time import` and `import time as`. Tests that read a clock with no upper bound are listed in a reasoned `EXEMPT` map (8). After the rebase there are 10,125 tests, 47 marked timing.
+
 
 ## 2026-12-17: F036 Live arming built (branch f036, pending evaluator + security review)
 - **Contract:** docs/sprints/F036.md Rev 2 (+ Rev 2.1 build notes); ADR 0030. The pre-act obligations live in F179.
@@ -572,6 +579,37 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   → stopped + `disarm{stop}`; Secure Keyboard Entry → refusal text; `echo "go live" | hc run … --live` → needs a
   terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
   next start replays held input.
+
+## 2026-12-17 CHECKPOINT (human going offline; resume from here)
+Main locally = origin/main + F036 merge (7f63112) + backlog commit. **Not pushed yet:** two tests flake under xdist (hygiene canary 6-char window vs random hex output; F036 pty test output cut short). Push main once fix-xdist-flakes is merged and green.
+
+| Item | Branch @ tip | Worktree | State | Next step |
+|---|---|---|---|---|
+| F036 Live arming | f036 @ a7ec673 | agent-a0a2df52f16645585 | Evaluator PASS, security CLEAR; merged locally | after the flakes are fixed: push main, then `tools/features.py pass F036` |
+| xdist flakes | fix-xdist-flakes @ 7f63112 (base) | agent-a01ccf9c5e0c09bbf | builder working | merge, run make test, push |
+| F179 pre-act hardening | f179 @ 87f7458 | agent-aa0003838703a78f3 | security CLEAR; evaluator FAIL → tests-only delta 87f7458 sent for re-check | evaluator re-check → merge |
+| F049 real input (slice 1) | f049 @ f126a1e | agent-ae837c0a129df0eb8 | contract Rev 3 approved; building on f179 | finish build → evaluator + security; merge after F179 |
+| F101 menu-bar app | f101 @ dbbb1ac | agent-adf5680fdb2113ac9 | security CLEAR (incl. Stop delta); evaluator reviewing 0831c51 + dbbb1ac | evaluator verdict → merge; dev venv must be rebuilt on a uv-managed Python for live checks (BrainLocator refuses Homebrew Cellar) |
+| F180 task bar | f180 @ 78bfcbb | agent-a4fd9b162723d787b | contract Rev 2 approved; building (slice 1 done) on f101 | finish → evaluator + security |
+| F183 CLI Live confirm | f183 @ eace40c | agent-ad202d3861a63ae86 | contract Rev 2 approved; waiting | build on f049's tip once F049 is built |
+| F165 make demo | f165 @ 5d2e605 | agent-ac802b0e90dfdc9b0 | security CLEAR; LOW delta done; evaluator reviewing bd80fe1 | send the delta to the evaluator → merge |
+| Parked | f094, f110 | — | contracts intact | — |
+| Stale worktrees to remove | tooling-xdist, f138 | — | merged | `git worktree remove` |
+
+Open human decisions: L3 licence; history rewrite for the old repo path in docs/batches/batch-a.md (3 commits); L1–L16 remainder. Human-only checks: F074 (Screen Recording), F093 (Dictation), F035 revoke mid-run, batch B after F049.
+Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F184). Quit your own Chrome before `make demo`.
+## 2026-12-17: F165 `make demo` built (branch f165), awaiting evaluator + security review
+- Contract Rev 2 (docs/sprints/F165.md), ADR 0034. `hc.cli.demo` + `make demo` / `make demo-clean`. It is a
+  dry run unless `LIVE=1` is given on the command line and a `y` is typed at a tty. Its one folder is
+  `~/Library/Application Support/handcuffs/handcuffs-demo/`, which holds the TextEdit doc, the throwaway
+  Chrome profile (separate instance, `--user-data-dir`/`--disk-cache-dir`/`--use-mock-keychain`) and
+  `skills/`. Notes and Granola are never touched.
+- **Proposal for the planner (F140):** a skills-dir override, e.g. `HC_SKILLS_DIR`, that F167's script points
+  at `<root>/skills`, so demo skills never reach the real skills folder.
+- **F167 risks:** cmd+n in Notes goes to whatever app is frontmost, so the take must check that Notes is
+  frontmost first. The cmd+n note lands in the user's real (possibly iCloud) Notes account; demo-clean
+  can't remove it, so docs/demo.md must tell the human to delete it.
+- Manual check (contract §8) is batched with F167 and needs a tty.
 
 ## 2026-12-17: tooling-xdist (parallel pytest, launch R2)
 - `make test` runs pytest on pytest-xdist 3.9.0 workers (`-n auto --dist worksteal -m "not timing"`), then the 45 `timing` tests (wall-clock budgets) in a serial pass. `make test-serial` runs everything in one process. ADR 0029 has the measurements: best 52.6 s vs 208.6 s serial on the same loaded machine. Collected node ids are identical (9,670), and there were no failures or skips over 3+ runs each (final code).
@@ -644,6 +682,45 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
     - sign.sh deletes only a `*.app` under the build root. It honours HC_CODESIGN only in a dry run or with
       HC_SIGN_TEST_ROOT, and swaps bundles (old one aside, restored if the move fails).
     - The Swift task encoder enforces 1–2000 code points and a bundle id.
+## 2026-12-17: F179 Live pre-act hardening built (branch f179, pending evaluator + security review)
+- **Contract:** docs/sprints/F179.md Rev 3 (+ build notes); ADR 0031. Base f036@03e1214 + main. Commits: slice B
+  (protocol v1.2 `observation.app_language`, minor 2), slice A (brain), slice C (client) + docs.
+- **(a)** host apps from kernel facts only (`hc/core/proc_path.py`: sysctl kinfo_proc read before and after
+  `proc_pidpath`; works for root `login`/`sshd`); `ps`/comm gone; any unreadable hop → exit 8.
+- **(b)** the gate's language is the app's own (client `AppLanguage`: bundle localizations vs per-app/global
+  `AppleLanguages`, null if prefs changed after launch, Electron null); the Mac's is no longer a source.
+- **(c)** wait barrier: `ask`, every confirm resolution (`confirm(waited=)` required) and `submit_confirmed` → the
+  next app-touching armed-Live action re-observes first; `deny.focus_moved` / `deny.recheck_failed`, no ticket,
+  turn ends (exit 11).
+- **(d)** `Reach.stageEvidence` (window server + displays, no Screen Recording) gates `ok` and F052's
+  `reachableNow`; `PreActReach` re-checks fresh before every act on the observe queue (+ launch-date pid reuse
+  check) → `refused/unreachable`; `pre_act_reach` lines in client-events.jsonl.
+- **For the planner (F049 notes, proposals):** (1) the client accepts an act whose table_gen is older than its
+  latest walk only if the fingerprint is unique in a fresh walk, never by ref; (2) when the act path gains the
+  sink, PreActReach must run before any sink call (keep a red-first order test); (3) consider a "settled" second
+  pre-act read ~50 ms later (animation frames without AX).
+- **Finding:** R1 (prefs newer than launch → null language) makes most long-running apps non-English here (the
+  global plist changes often). Fail closed, but noisy: batch B measures; a follow-up could compare values.
+- **Batch B (manual):** docs/sprints/F179.md § 10 + R6 + S1/S2 (Stage Manager strip and thumbnails, armed pre-act
+  refusal, `exec -a` and the login hop, ssh, TextEdit per-app language and TCC, one Electron app).
+- **Security review delta (2 MEDIUM + 4 LOW fixed):** interpreter apps (Python.app) alone are no host (exit 8);
+  sandboxed apps report null unless their own `AppleLanguages` domain is read (entitlements via Security
+  framework, no TCC); Java/JetBrains/Qt/Flutter/CEF bundles null; parent start ≤ child; `wait` marks the
+  barrier; unknown launch date unverified; language only for the verified launch. Backlog per coordinator:
+  first-sight AppleLanguages value, stage-evidence transparency/occlusion, unfamiliar-label confirm defence.
+- **Evaluator FAIL at 4742e17 (surviving mutants), tests-only delta:** I1/M2 (unreadable hop after an app →
+  host_unreadable), I4/M32 and M23 (a large window mostly off every display; a 40/40/20 split across two
+  displays: no evidence), M35 (ok reach with no walked root window → off_space, no language, nothing verified),
+  refocus equal-gen boundary, stop during a re-observe that shows moved focus → deny.stopped, FOCUS_MOVED printed
+  once, `tests/unit/session/test_f179_texts.py` (canary never in an F179 line/record/span). Each mutant (M2, M32,
+  M23, M35, `<=`→`<` on gen) was applied in place, seen red, and reverted with git checkout before commit.
+- **Re-merge onto main b7cda49 (F036 final + xdist flake fixes), 4 failures fixed:** (1) F036's final live_path
+  guardrail pins `begin_turn`'s one ctx store to the Live mode; F179 stored `ui_language` there too. The store
+  moved to `Session._turn_language`, registered in `FED_STORE_SITES` and pinned by a new `language_store`
+  guardrail (one `replace(self.ctx, ...)` whose only keyword is `ui_language`; planted tests for private_app,
+  mode and a second store). (2) F036's pty e2e passed `RunConfig(language=...)`, the Mac-language seam F179
+  removed (TypeError in the child, not host detection: the test already injects `host=`); the argument is gone.
+
 
 ## 2026-12-17: F180 menu-bar task input built (branch f180, on f101@dbbb1ac; pending evaluator + security review)
 - **Contract:** docs/sprints/F180.md (Rev 1, Rev 2 approved, Rev 2.1 build notes). ADR 0036.

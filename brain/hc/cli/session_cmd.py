@@ -34,7 +34,7 @@ from typing import Any, Final
 from hc.app import channel
 from hc.cli.app_io import AppIO
 from hc.cli.app_tasks import AppTasks
-from hc.cli.host import host_bundle_ids, ui_language
+from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.session import observe_once, planner_route
@@ -94,7 +94,6 @@ def take_fds(environ: MutableMapping[str, str]) -> tuple[int, int] | str:
 class SessionConfig(LinkConfig):
     app_fd: int
     host: Callable[[], frozenset[str] | None] = host_bundle_ids
-    language: Callable[[], str | None] = ui_language
     settings: RunSettings = field(default_factory=RunSettings)  # tests inject a FakeProvider; the app never
     cache_dir: Any = None
     exit_now: Callable[[int], None] = field(default=os._exit, repr=False)  # the lifeline's hard exit
@@ -164,7 +163,7 @@ async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], 
         finally:
             for waiter in (getter, quitter):
                 waiter.cancel()
-        if getter not in done:
+        if getter not in done or tree.quit.is_set():  # a task and a bye in one read: the bye wins (M38)
             return Outcome(0)
         await tree.tasks.run(tree, link, router, hosts, getter.result(), send, lost)
 
