@@ -31,7 +31,7 @@ public enum ClientApp {
             let writer = HeldInputContents.Writer(pid: me, startMs: ProcessFacts.startMillis(pid: me) ?? 0)
             // Live is armed by F036; until then no down can be journaled, so none is posted.
             let journal = HeldInputJournal(
-                store: store, name: HeldInputStore.name(pid: me), writer: writer, isLive: { false },
+                store: store, writer: writer, isLive: { false },
                 identity: identity)
             let sink = RealEventSink()
             let latch = StopLatch()

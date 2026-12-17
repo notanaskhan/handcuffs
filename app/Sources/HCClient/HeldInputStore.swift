@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 import HCInput
 
-/// The held-input files in the run dir (F033, ADR 0011): `held-input-<writer pid>.json`, next to
-/// `brain.sock`. The only file in the client that reads, writes or removes them.
+/// The held-input files in the run dir (F033, ADR 0011): `held-input-<writer pid>-<writer start ms>.json`,
+/// next to `brain.sock`, so a later client that reuses a dead writer's pid never overwrites its file. The only file in the client that reads, writes or removes them.
 ///
 /// - Directory: opened `O_DIRECTORY | O_NOFOLLOW` before every operation, and it must be ours and 0700.
 ///   Otherwise writes throw (so a Live down is refused) and listing finds nothing.
@@ -30,14 +30,20 @@ public final class HeldInputStore: Sendable {
         self.directory = directory
     }
 
-    /// The file a client with this pid writes.
-    public static func name(pid: Int32) -> String { "held-input-\(pid).json" }
+    /// The file this writer (pid and process start) writes.
+    public static func name(writer: HeldInputContents.Writer) -> String {
+        "held-input-\(writer.pid)-\(writer.startMs).json"
+    }
 
-    /// True for exactly `held-input-<1 to 10 digits>.json`.
+    /// True for exactly `held-input-<1 to 10 digits>-<1 to 16 digits>.json`.
     public static func isName(_ name: String) -> Bool {
         guard name.hasPrefix("held-input-"), name.hasSuffix(".json") else { return false }
-        let digits = name.dropFirst("held-input-".count).dropLast(".json".count)
-        return (1...10).contains(digits.count) && digits.allSatisfy { $0.isASCII && $0.isNumber }
+        let parts = name.dropFirst("held-input-".count).dropLast(".json".count).split(
+            separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 2, (1...10).contains(parts[0].count), (1...16).contains(parts[1].count) else {
+            return false
+        }
+        return parts.allSatisfy { $0.allSatisfy { $0.isASCII && $0.isNumber } }
     }
 
     /// The held-input file names in the directory, sorted; empty when the directory is missing or unsafe.
@@ -142,7 +148,6 @@ public final class HeldInputJournal: LedgerJournal, @unchecked Sendable {
     public struct NotLive: Error {}
 
     private let store: HeldInputStore
-    private let name: String
     private let writer: HeldInputContents.Writer
     private let isLive: @Sendable () -> Bool
     private let identity: @Sendable (Int32) -> AppIdentity?
@@ -150,11 +155,10 @@ public final class HeldInputJournal: LedgerJournal, @unchecked Sendable {
     private var known: [Int32: AppIdentity] = [:]
 
     public init(
-        store: HeldInputStore, name: String, writer: HeldInputContents.Writer,
+        store: HeldInputStore, writer: HeldInputContents.Writer,
         isLive: @escaping @Sendable () -> Bool, identity: @escaping @Sendable (Int32) -> AppIdentity?
     ) {
         self.store = store
-        self.name = name
         self.writer = writer
         self.isLive = isLive
         self.identity = identity
@@ -166,7 +170,8 @@ public final class HeldInputJournal: LedgerJournal, @unchecked Sendable {
             HeldInputContents.Record(entry: entry, identity: lookup(entry.pid))
         }
         try store.write(
-            name, HeldInputContents(mode: HeldInputContents.live, writer: writer, records: records))
+            HeldInputStore.name(writer: writer),
+            HeldInputContents(mode: HeldInputContents.live, writer: writer, records: records))
     }
 
     private func lookup(_ pid: Int32) -> AppIdentity {

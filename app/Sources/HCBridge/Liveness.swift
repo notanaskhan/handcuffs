@@ -48,8 +48,10 @@ extension Bridge {
 
     private var expired: Bool { options.clock.now - lastPeerBeat >= options.peerTimeout }
 
-    /// Reads until the socket has nothing more (EAGAIN) or the session ends.
+    /// Reads until the socket has nothing more (EAGAIN), the session ends, or `maxDrainReads` reads
+    /// (64 KiB each) were taken this wake, so a peer that never stops talking can't hold the check.
     private func drainReadable() {
-        while readAvailable() {}
+        var reads = 0
+        while reads < Self.maxDrainReads, readAvailable() { reads += 1 }
     }
 }

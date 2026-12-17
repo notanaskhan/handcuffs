@@ -34,7 +34,8 @@ public struct DispatchSignalInstaller: SignalInstaller {
     }
 }
 
-/// SIGTERM (the brain's `reap`), SIGINT and SIGHUP end the client through `SessionGuard` (F033).
+/// SIGTERM (the brain's `reap`), SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2 end the client through
+/// `SessionGuard` (F033), exiting 128 + the signal number.
 ///
 /// The handler runs on `queue`, a dispatch queue, never in signal context: Apple's guide says "there are
 /// no restrictions on the functions you can call from your signal dispatch source's event handler", so it
@@ -48,7 +49,8 @@ public struct DispatchSignalInstaller: SignalInstaller {
 /// covers both at the next start.
 public enum ExitSignals {
     public static let queueLabel = "handcuffs.signals"
-    public static let watched: [Int32] = [SIGTERM, SIGINT, SIGHUP]
+    /// Every catchable signal whose default action would end the process without a release.
+    public static let watched: [Int32] = [SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1, SIGUSR2]
 
     /// The installed sources, kept alive for the life of the process.
     private final class Sources: @unchecked Sendable {

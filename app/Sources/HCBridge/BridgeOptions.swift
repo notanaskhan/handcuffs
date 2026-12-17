@@ -53,4 +53,6 @@ extension Bridge {
     public static let maxBadLines = 16
     /// Undelivered `onMessage` callbacks allowed before the session closes with `.backlog`.
     public static let maxInFlightCallbacks = 256
+    /// F033: the most reads (64 KiB each) the watchdog takes from the socket before it rechecks.
+    public static let maxDrainReads = 16
 }

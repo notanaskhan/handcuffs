@@ -24,7 +24,12 @@ public struct ReplayReport: Equatable, Sendable {
 /// Releases keys and buttons that an earlier client left held (F033, ADR 0011). Runs once at client start,
 /// after the token is taken and before the bridge connects.
 ///
-/// For every `held-input-<pid>.json` in the run dir:
+/// One bound for the whole start (security review MEDIUM, ADR 0011): at most `maxFiles` files are read
+/// (the rest stay for a later start and count as `rejected`), at most `HeldLedger.capacity` entries are
+/// released in total, and an (input, pid) already released from one file is not released again from
+/// another (counted as skipped). Entries past the total are dropped and counted as skipped.
+///
+/// For every `held-input-<pid>-<start ms>.json` in the run dir (its name must match the writer inside):
 /// - its writer still runs (that pid's start time equals the file's `start_ms`) → left alone;
 /// - invalid, or `mode` isn't `live` → deleted, one fixed line, nothing posted;
 /// - otherwise each entry is released only when its pid runs now with the same bundle id and the same
@@ -35,6 +40,19 @@ public struct ReplayReport: Equatable, Sendable {
 /// With `enabled` false (`--no-release-replay`) nothing is read, posted or removed.
 public enum CrashReplay {
     public static let disabledEnvironmentKey = "HC_NO_RELEASE_REPLAY"
+    /// The most files read per start.
+    public static let maxFiles = 8
+
+    /// What the whole replay has used of its one bound so far.
+    struct Budget {
+        var seen: Set<Slot> = []
+        var left = HeldLedger.capacity
+    }
+
+    struct Slot: Hashable {
+        var input: HeldInput
+        var pid: Int32
+    }
 
     public struct Context: Sendable {
         public var store: HeldInputStore
@@ -70,7 +88,9 @@ public enum CrashReplay {
         if !enabled {
             report.leftByFlag = names.count
         } else {
-            for name in names { replay(name, context, &report) }
+            var budget = Budget()
+            for name in names.prefix(maxFiles) { replay(name, context, &budget, &report) }
+            report.rejected += max(0, names.count - maxFiles)
         }
         if !report.isEmpty {
             for line in lines(report) { context.log(line) }
@@ -79,10 +99,14 @@ public enum CrashReplay {
         return report
     }
 
-    private static func replay(_ name: String, _ context: Context, _ report: inout ReplayReport) {
+    private static func replay(
+        _ name: String, _ context: Context, _ budget: inout Budget, _ report: inout ReplayReport
+    ) {
         let read = context.store.read(name)
         if case .missing = read { return }
-        guard case .file(let contents) = read, contents.mode == HeldInputContents.live else {
+        guard case .file(let contents) = read, contents.mode == HeldInputContents.live,
+            HeldInputStore.name(writer: contents.writer) == name
+        else {
             try? context.store.delete(name)
             report.rejected += 1
             return
@@ -92,15 +116,20 @@ public enum CrashReplay {
             return
         }
         report.replayed += 1
-        let kept = contents.records.filter { record in
-            guard let now = context.identity(record.entry.pid) else { return false }
-            return matches(recorded: record.identity, now: now)
+        var kept: [HeldInputContents.Record] = []
+        for record in contents.records {
+            guard let now = context.identity(record.entry.pid), matches(recorded: record.identity, now: now),
+                budget.left > 0,
+                budget.seen.insert(Slot(input: record.entry.input, pid: record.entry.pid)).inserted
+            else { continue }
+            budget.left -= 1
+            kept.append(record)
         }
         report.skipped += contents.records.count - kept.count
         let recorded = Dictionary(
             kept.map { ($0.entry.pid, $0.identity) }, uniquingKeysWith: { first, _ in first })
         let journal = HeldInputJournal(
-            store: context.store, name: name, writer: contents.writer, isLive: { true },
+            store: context.store, writer: contents.writer, isLive: { true },
             identity: { recorded[$0] })
         let ledger = HeldLedger.restoring(kept.map(\.entry), sink: context.sink, journal: journal)
         let released = ledger.releaseAll()

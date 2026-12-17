@@ -97,7 +97,15 @@ public final class HeldLedger: @unchecked Sendable {
             if !Self.isModifier(input), hasStuckModifier(pid) { return .stuck }
             let point = Self.isButton(input) ? location : nil
             if let existing {
-                if point != nil { entries[existing].location = point }
+                if let point, entries[existing].location != point {
+                    // A moved button: the journal must hold the point its up will go to.
+                    let before = entries[existing].location
+                    entries[existing].location = point
+                    guard persist() else {
+                        entries[existing].location = before
+                        return .unjournaled
+                    }
+                }
             } else {
                 entries.append(HeldEntry(input: input, pid: pid, agent: agent, location: point))
                 do {

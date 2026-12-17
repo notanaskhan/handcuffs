@@ -4,7 +4,7 @@
 
 **Context.** A client killed by SIGKILL or a crash can't release the keys and buttons it holds, so the
 target app keeps them held (a stuck ⌘ turns the user's next `q` into ⌘Q). F033 writes the held ledger to
-`<run dir>/held-input-<pid>.json` (one file per writing client) before each Live down, and the next client start releases what's in it. That
+`<run dir>/held-input-<pid>-<start ms>.json` (one file per writing client process) before each Live down, and the next client start releases what's in it. That
 start may be a Rehearsal session, and CLAUDE.md says nothing posts real input unless the session is Live
 and confirmed.
 
@@ -30,8 +30,9 @@ in effect against the user's will.
    replay and leaves the file in place.
 
 **Threat model (accepted by the user).**
-- A same-uid process, even one without Accessibility, can write a `held-input-<pid>.json` file. At the next
-  start, that gets up to 64 key and button ups delivered to running apps that match the recorded pid,
+- A same-uid process, even one without Accessibility, can write `held-input-*.json` files. At the next start, that
+  gets **at most 64 key and button ups in total per start** (across every file: at most 8 files read, (input, pid)
+  deduplicated) delivered to running apps that match the recorded pid,
   bundle id and launch time in ms.
 - The impact is releases only, to apps already running, under identity checks. A same-uid attacker already
   has stronger options.
