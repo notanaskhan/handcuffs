@@ -430,3 +430,12 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - SwiftUI `@State` macro has no plugin in the CLT: FixtureApp keeps its `@Observable` model in a plain `let`.
   - Two HCBridge test fd races from F033's process spawns: close-on-exec for the spawned client, and a test-side `spawnGate` lock.
 - The SpeechAnalyzer "Known gap" is closed.
+
+## 2026-12-17 — F033 closed; toolchain 27.3 merged
+- **F033 client liveness and release.** One SessionGuard exit path covers disconnect, two missed heartbeats, handler errors, six signals, other exits and an unsolicited `stopped`. Each exit releases held input and then exits once.
+  - **Crash journal and next-start replay:** ups only, bounded and identity-checked, with a kill switch (ADR 0011).
+  - **Brain heartbeats:** a 1 s silence closes the session and triggers F034's `peer_lost` stop.
+- **Toolchain:** CLT 27.3 (Swift 6.4.4, macOS 27.3 SDK).
+  - Fixes: a SILGen-crash workaround in ObserveService, and FixtureApp without `@State` (SwiftUIMacros isn't in CLT).
+  - Test-only fd-inheritance fixes in the HCBridge tests.
+  - ADR 0002 marks the SpeechAnalyzer gap closed.
