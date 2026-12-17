@@ -1,0 +1,21 @@
+{
+  "bench": "L1 warm vs cold ttft",
+  "cold_accepts": 20,
+  "cold_ttft_ms": {
+    "max": 90.89329099515453,
+    "min": 33.00541697535664,
+    "p50": 41.026478982530534,
+    "p95": 86.33779105730355
+  },
+  "connect_cost_ms": 30.0,
+  "note": "recorded, not asserted: thresholds arrive with the harness (F099/F100); a Unix socket has no TCP/TLS handshake, so connect_cost_ms stands in for it",
+  "rounds": 20,
+  "transport": "uds",
+  "warm_accepts": 20,
+  "warm_ttft_ms": {
+    "max": 38.73370902147144,
+    "min": 0.6535830325447023,
+    "p50": 5.81254149437882,
+    "p95": 30.57708399137482
+  }
+}

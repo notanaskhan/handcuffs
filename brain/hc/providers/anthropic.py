@@ -106,7 +106,8 @@ class AnthropicProvider:
         self._config = config
         self._core = HTTPStream(http.endpoint(url, "v1/messages"), clock=clock, client=client,
                                 new_client=self._new_client, total_s=config.total_s,
-                                describe=describe_error_body, end_events=END_EVENTS)  # fmt: skip
+                                describe=describe_error_body, end_events=END_EVENTS,
+                                timeout=http.request_timeout(config.connect_s, config.read_s))  # fmt: skip
 
     def __repr__(self) -> str:
         return f"AnthropicProvider(name={self.name!r})"  # no URL, header, key or key env (F087)

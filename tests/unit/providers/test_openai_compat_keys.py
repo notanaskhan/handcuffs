@@ -144,7 +144,7 @@ def test_new_client_settings() -> None:
     client = new_client(config.connect_s, config.read_s)
     try:
         assert client.follow_redirects is False and client.trust_env is False
-        assert client.timeout == httpx.Timeout(20, connect=3)
+        assert client.timeout == httpx.Timeout(20, connect=3, pool=2.0)  # F090 rev 2.1: explicit pool
     finally:
         asyncio.run(client.aclose())
 

@@ -22,6 +22,7 @@ from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
 from hc.providers.base import Provider
 from hc.providers.gemini import GeminiConfig, GeminiProvider
 from hc.providers.openai_compat import OpenAICompatConfig, OpenAICompatProvider
+from hc.providers.pool import check_client
 from hc.providers.routing_config import (
     JOBS,
     AdapterConfig,
@@ -52,8 +53,10 @@ def load_router(path: Path | None = None, *, clock: Clock, client_factory: Clien
 class Router:
     """One adapter per model job, built here from the validated config and reused for every call.
 
-    `client_factory(job, route)` may hand each adapter a shared client (tests: MockTransport; F090: a warm
-    client made with `http_common.new_client`). Without it each adapter makes its own client per call.
+    `client_factory(job, route)` may hand each adapter a shared client: in the app `ClientPool.
+    client_factory` (F090, warm keep-alive clients). Any client it returns must be one the pool issued, with
+    safe settings (`pool.check_client`), or construction fails with ValueError. Without a factory each
+    adapter makes its own client per call.
     """
 
     def __init__(self, config: RoutingConfig, *, clock: Clock,
@@ -66,8 +69,8 @@ class Router:
             route = config.route(job)
             if route is not None and route.adapter_config is not None:
                 client = client_factory(job, route) if client_factory is not None else None
-                if client is not None and client.follow_redirects:
-                    raise ValueError("a routed client must not follow redirects")
+                if client is not None:
+                    check_client(client)  # F090: pool-issued only, safe settings; else ValueError
                 self._providers[job] = _adapter(route.adapter_config, clock, client)
 
     @property

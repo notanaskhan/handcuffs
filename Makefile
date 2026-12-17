@@ -27,8 +27,10 @@ lint-client:
 	# Explicit file list: --recursive silently checks nothing inside .claude/worktrees/* (agent worktrees).
 	swift format lint --strict $$(find app/Sources app/Tests -name '*.swift' -not -path '*/.build/*')
 
+# The full harness arrives with its features (plan.md section 10, F099/F100). Until then: the F090 L1
+# micro-bench, warm vs cold ttft over an in-process Unix-socket server (offline), recorded, not asserted.
 bench:
-	@echo "No benchmarks yet: the harness arrives with its features (plan.md section 10)."
+	uv run --locked python bench/warm_l1.py
 
 fixture:
 	app/Support/make-fixture-app.sh

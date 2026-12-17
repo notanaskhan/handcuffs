@@ -93,8 +93,12 @@ def test_redirect_is_not_followed(tmp_path: Path, monkeypatch: Any) -> None:
     server = stream_server(Body([b""]), status=302, ctype="text/html", headers=redirect)
     err = asyncio.run(failure(env.provider(server).stream(request())))[1]
     assert str(err) == "HTTP 302" and len(server.requests) == 1
-    injected = server.client(follow_redirects=True)  # a caller's client can't make the adapter follow
-    err = asyncio.run(failure(env.provider(server, client=injected).stream(request())))[1]
+    with pytest.raises(ValueError, match="redirects"):  # F090: a redirect-following client is refused
+        env.provider(server, client=server.client(follow_redirects=True))
+    injected = server.client()
+    provider = env.provider(server, client=injected)
+    injected.follow_redirects = True  # a caller's client, changed later, still can't make the adapter follow
+    err = asyncio.run(failure(provider.stream(request())))[1]
     assert str(err) == "HTTP 302" and len(server.requests) == 2
 
 

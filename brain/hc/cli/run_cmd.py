@@ -4,7 +4,8 @@ Start order, so every refusal comes before anything is spawned or claimed: argum
 with exit 13 until F036), the task's size, the target app, the host app (exit 8 if unknown or if it is the
 target), the planner route (routing.toml, exit 9), then the session with its one Gate (rules, exit 10).
 Only then the link starts the listener and the client; `hc.session.run_once` owns the turn and releases
-its claim on every exit. The header always says Rehearsal. The task is never echoed.
+its claim on every exit. The session's end closes the run's connection pool (F090) on every exit too.
+The header always says Rehearsal. The task is never echoed.
 """
 
 import asyncio
@@ -91,9 +92,11 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     link = Link(cfg, found.bundle_id, inbox.handle)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: _line(cfg.stdout, s),
-                            tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language())  # fmt: skip
+                            tickets=link.issuer, clock=cfg.clock, ui_language=cfg.language(),
+                            pool=route.pool)  # fmt: skip
     if isinstance(session, Outcome):
         link.close_unstarted()
+        await route.aclose()
         return emit(cfg, session)
     ready: Session = session
     _line(cfg.stdout, text.header(RUN_AGENT.name, found.name))  # only once nothing can refuse at start
@@ -108,7 +111,10 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                     out=lambda s: _line(cfg.stdout, s), err=lambda s: _line(cfg.stderr, s))  # fmt: skip
         return await run_turn(ready, args.task, io, settings)
 
-    return emit(cfg, await link.main(body))
+    try:
+        return emit(cfg, await link.main(body))
+    finally:
+        await ready.aclose()
 
 
 def _line(stream: Any, line: str) -> None:

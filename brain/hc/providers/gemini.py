@@ -97,12 +97,12 @@ class GeminiProvider:
                  client: httpx.AsyncClient | None = None) -> None:  # fmt: skip
         if not isinstance(config, GeminiConfig):
             raise TypeError("GeminiProvider needs a GeminiConfig")
-        if client is not None and not isinstance(client, httpx.AsyncClient):
-            raise TypeError("client must be an httpx.AsyncClient")
         self._base, self._local = http.check_base_url(config.base_url)
         self._config = config
-        self._clock = clock
-        self._client = client
+        timeout = http.request_timeout(config.connect_s, config.read_s)
+        # Checks an injected client once (pool-issued, safe settings: F090); each turn re-targets it.
+        self._core = HTTPStream(self._base, clock=clock, client=client, new_client=self._new_client,
+                                total_s=config.total_s, timeout=timeout)  # fmt: skip
 
     def __repr__(self) -> str:
         return f"GeminiProvider(name={self.name!r})"  # no URL, header, key or key env (F087)
@@ -111,17 +111,15 @@ class GeminiProvider:
         return new_client(self._config.connect_s, self._config.read_s)  # looked up at call time
 
     def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
-        """The URL carries the model, so each turn gets its own core. A bad model segment is refused by
-        `_prepare`, before any request (the never-sent URL is then the bare base)."""
+        """The URL carries the model, so each turn gets the core at its own URL. A bad model segment is
+        refused by `_prepare`, before any request (the never-sent URL is then the bare base)."""
         if not isinstance(request, ProviderRequest):
             raise TypeError("stream needs a ProviderRequest")
         url = self._base
         if model_ok(request.model):
             url = http.endpoint(self._base, f"v1beta/models/{request.model}:streamGenerateContent")
             url = url.copy_merge_params({"alt": "sse"})
-        core = HTTPStream(url, clock=self._clock, client=self._client, new_client=self._new_client,
-                          total_s=self._config.total_s)  # fmt: skip
-        return core.stream(lambda: self._prepare(request), GeminiReader())
+        return self._core.at(url).stream(lambda: self._prepare(request), GeminiReader())
 
     def _prepare(self, request: ProviderRequest) -> Prepared:
         """Headers and body; a key problem is returned by `auth_headers` and raised here, in a frame that

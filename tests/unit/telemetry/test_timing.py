@@ -46,7 +46,7 @@ def test_spans_are_json_lines_with_required_fields_before_close(tmp_path: Path) 
 
 def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     log, _, path = make(tmp_path)
-    assert len(SPANS) == 15  # F046 added "decision", F098 added "prompt"
+    assert len(SPANS) == 16  # F046 added "decision", F098 added "prompt", F090 added "warm"
     for name in sorted(SPANS):
         log.span(agent=AGENT, span=name, ms=1)
     with pytest.raises(ValueError):

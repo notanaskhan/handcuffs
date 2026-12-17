@@ -13,6 +13,7 @@ from hc.providers.anthropic import AnthropicProvider
 from hc.providers.base import ProviderError
 from hc.providers.gemini import GeminiProvider
 from hc.providers.openai_compat import OpenAICompatProvider
+from hc.providers.pool import ClientPool
 from hc.providers.routing import JobRoute, OnDeviceSTT, Router, load_router
 from unit.providers import compat_helpers as compat
 from unit.providers.routing_helpers import (
@@ -41,7 +42,8 @@ class Factory:
 
     def __call__(self, job: str, route: JobRoute) -> httpx.AsyncClient:
         self.calls.append((job, route.provider_name))
-        return httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+        client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle), trust_env=False)
+        return ClientPool.register_for_tests(client)  # F090: only pool-issued clients are accepted
 
 
 async def _send(provider: object, model: str) -> None:
