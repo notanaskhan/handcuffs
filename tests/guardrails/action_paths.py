@@ -139,6 +139,10 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
+    ("brain/hc/cli/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
+    "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
+    ("brain/hc/cli/hygiene/gitproc.py", "CatFile.read_many", "stdin.write"): "F174: object ids to the "
+    "`git cat-file` child's stdin pipe; never the client socket",
     ("bench/launchbench/rows_stop.py", "one", "link.send"): "F139: FakeLink.send, the bench's in-memory test "
     "link (records messages, answers observe); never a socket. The turn's send, so the Sender wrapper "
     "applies",

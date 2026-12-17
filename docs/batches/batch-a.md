@@ -45,8 +45,9 @@ that take focus come last.
 function once per terminal tab. It works in zsh and bash.
 
 ```sh
-cd /Users/anaskhan/Documents/handcuffs
-hc() { uv run --project /Users/anaskhan/Documents/handcuffs hc "$@"; }
+export HC_REPO="$HOME/Documents/handcuffs"  # your checkout
+cd "$HC_REPO"
+hc() { uv run --project $HC_REPO hc "$@"; }
 hc --version
 ```
 Expected: `hc 0.0.0 (handcuffs) — commands: observe, run (Rehearsal: nothing is posted), check`, exit 0.
@@ -57,7 +58,7 @@ It's hidden right now, so this is likely. Use one of these two fixes:
 ```sh
 chflags nohidden .venv/lib/python3.14/site-packages/*.pth     # fix A (uv may hide it again on the next sync)
 # or fix B, which needs no uv:
-hc() { PYTHONPATH=/Users/anaskhan/Documents/handcuffs/brain /Users/anaskhan/Documents/handcuffs/.venv/bin/hc "$@"; }
+hc() { PYTHONPATH=$HC_REPO/brain $HC_REPO/.venv/bin/hc "$@"; }
 ```
 **(source differs)** Don't use `PYTHONPATH=brain .venv/bin/python -m hc.cli`. `hc.cli` is a package with no
 `__main__.py`, so it fails with "No module named hc.cli.__main__". The working form is fix B above, which was
@@ -68,7 +69,7 @@ verified with `--version`.
 make test; echo $?          # builds every Swift product (hc-client and all hc-*-check tools); expect 0
 make fixture                # app/.build/FixtureApp.app (bundle id dev.hcfixture.FixtureApp)
 make fixture-electron-like  # app/.build/ElectronLike.app (bundle id dev.hcfixture.ElectronLike)
-(cd /Users/anaskhan/Documents/handcuffs/.claude/worktrees/agent-afdb21a61b1ff9659/app && swift build --product hc-bring-check)
+(cd $HC_REPO/.claude/worktrees/agent-afdb21a61b1ff9659/app && swift build --product hc-bring-check)
 ```
 `make test` must be green. If it's red, stop: batch A runs on a green tree.
 
@@ -147,10 +148,10 @@ transport ____ ms
 `hc-bring-check` on branch `f052`. Its dry run is read-only, so it also counts as F052 step P2.
 
 ```sh
-cd /Users/anaskhan/Documents/handcuffs/.claude/worktrees/agent-afdb21a61b1ff9659/app
+cd $HC_REPO/.claude/worktrees/agent-afdb21a61b1ff9659/app
 swift run hc-bring-check; echo "exit=$?"
 swift run hc-bring-check; echo "exit=$?"      # second run = warm
-cd /Users/anaskhan/Documents/handcuffs
+cd $HC_REPO
 ```
 Expected:
 - `reach ok check_us=<N>` (target **< 20 ms**, so N < 20000);
@@ -296,8 +297,8 @@ All new grants go to **Terminal.app**, so Cursor (and Claude Code inside it) nev
 Make sure Terminal is **off** in System Settings → Privacy & Security → Accessibility (switch it off if
 it's on). In Terminal:
 ```sh
-cd /Users/anaskhan/Documents/handcuffs
-hc() { uv run --project /Users/anaskhan/Documents/handcuffs hc "$@"; }
+cd $HC_REPO
+hc() { uv run --project $HC_REPO hc "$@"; }
 hc observe --app FixtureApp; echo "exit=$?"
 ```
 Expected: `hc: the client isn't allowed to use Accessibility. Open System Settings > Privacy & Security >
@@ -409,13 +410,13 @@ the worktree's `docs/sprints/F052.md` "Manual check, part A".
     bundle id, so don't build or open a second copy from the worktree. One instance only.
 - **P2.** This is the dry run, already done in check 3. Re-run it if anything moved:
   ```sh
-  cd /Users/anaskhan/Documents/handcuffs/.claude/worktrees/agent-afdb21a61b1ff9659/app
+  cd $HC_REPO/.claude/worktrees/agent-afdb21a61b1ff9659/app
   swift run hc-bring-check; echo "exit=$?"
   ```
 - **P3.** The live probe takes about 15 s, and FixtureApp comes forward up to 6 times. Hands off:
   ```sh
   swift run hc-bring-check --live --probe; echo "exit=$?"
-  cd /Users/anaskhan/Documents/handcuffs
+  cd $HC_REPO
   ```
   Expected:
   - `reach … check_us=…`, `home com.todesktop.230313mzl4w4u92`;
@@ -498,7 +499,7 @@ in both terminals.
 Added after F035 merged (2026-12-17). Run these from Cursor first, since TCC grants go to the app running the terminal. Contract: docs/sprints/F035.md, "Manual check".
 
 ```
-cd /Users/anaskhan/Documents/handcuffs
+cd $HC_REPO
 swift run --package-path app hc-stop-check 60
 ```
 

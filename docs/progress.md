@@ -579,6 +579,24 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   terminal; Ctrl-C at the prompt → exit 130, no client; `kill -9` the client while armed → lost-client stop, run exits,
   next start replays held input.
 
+## 2026-12-17 CHECKPOINT (human going offline; resume from here)
+Main locally = origin/main + F036 merge (7f63112) + backlog commit. **Not pushed yet:** two tests flake under xdist (hygiene canary 6-char window vs random hex output; F036 pty test output cut short). Push main once fix-xdist-flakes is merged and green.
+
+| Item | Branch @ tip | Worktree | State | Next step |
+|---|---|---|---|---|
+| F036 Live arming | f036 @ a7ec673 | agent-a0a2df52f16645585 | Evaluator PASS, security CLEAR; merged locally | after the flakes are fixed: push main, then `tools/features.py pass F036` |
+| xdist flakes | fix-xdist-flakes @ 7f63112 (base) | agent-a01ccf9c5e0c09bbf | builder working | merge, run make test, push |
+| F179 pre-act hardening | f179 @ 87f7458 | agent-aa0003838703a78f3 | security CLEAR; evaluator FAIL → tests-only delta 87f7458 sent for re-check | evaluator re-check → merge |
+| F049 real input (slice 1) | f049 @ f126a1e | agent-ae837c0a129df0eb8 | contract Rev 3 approved; building on f179 | finish build → evaluator + security; merge after F179 |
+| F101 menu-bar app | f101 @ dbbb1ac | agent-adf5680fdb2113ac9 | security CLEAR (incl. Stop delta); evaluator reviewing 0831c51 + dbbb1ac | evaluator verdict → merge; dev venv must be rebuilt on a uv-managed Python for live checks (BrainLocator refuses Homebrew Cellar) |
+| F180 task bar | f180 @ 78bfcbb | agent-a4fd9b162723d787b | contract Rev 2 approved; building (slice 1 done) on f101 | finish → evaluator + security |
+| F183 CLI Live confirm | f183 @ eace40c | agent-ad202d3861a63ae86 | contract Rev 2 approved; waiting | build on f049's tip once F049 is built |
+| F165 make demo | f165 @ 5d2e605 | agent-ac802b0e90dfdc9b0 | security CLEAR; LOW delta done; evaluator reviewing bd80fe1 | send the delta to the evaluator → merge |
+| Parked | f094, f110 | — | contracts intact | — |
+| Stale worktrees to remove | tooling-xdist, f138 | — | merged | `git worktree remove` |
+
+Open human decisions: L3 licence; history rewrite for the old repo path in docs/batches/batch-a.md (3 commits); L1–L16 remainder. Human-only checks: F074 (Screen Recording), F093 (Dictation), F035 revoke mid-run, batch B after F049.
+Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F184). Quit your own Chrome before `make demo`.
 ## 2026-12-17: F179 Live pre-act hardening built (branch f179, pending evaluator + security review)
 - **Contract:** docs/sprints/F179.md Rev 3 (+ build notes); ADR 0031. Base f036@03e1214 + main. Commits: slice B
   (protocol v1.2 `observation.app_language`, minor 2), slice A (brain), slice C (client) + docs.
