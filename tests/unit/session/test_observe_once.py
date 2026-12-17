@@ -125,12 +125,15 @@ async def test_capability_is_ignored_unless_reach_is_ok() -> None:
 
 
 @pytest.mark.asyncio
-async def test_null_pid_off_space_adds_the_several_instances_line() -> None:
+async def test_null_pid_off_space_uses_only_the_neutral_line() -> None:
+    """Security review LOW: a null pid is not a report of several instances (the schema has no field for
+    that), so no extra line; the neutral off_space wording already names several instances."""
     app = {"bundle_id": "com.apple.Notes", "name": "Notes", "pid": None}
     outcome, _ = await run(observation("observation--off-space", app=app))
-    assert outcome.stderr == text.reach_line("off_space", "Notes") + "\n" + text.several_line("Notes")
+    assert outcome.stderr == text.reach_line("off_space", "Notes")
     single, _ = await run(observation("observation--off-space"))
     assert single.stderr == text.reach_line("off_space", "Notes")
+    assert not hasattr(text, "several_line")
 
 
 @pytest.mark.asyncio
@@ -147,6 +150,16 @@ async def test_hostile_screen_text_never_reaches_stdout_raw() -> None:
     for raw in ("\x1b", "\x07", "\x9b", "‮", "⁦", "\r"):
         assert raw not in outcome.stdout, repr(raw)
     assert outcome.stdout.count(f"DATA END {TAG}") == 1
+    assert "owned" not in outcome.stdout.splitlines()[1]
+
+
+@pytest.mark.asyncio
+async def test_header_names_the_brains_target_not_the_clients_app_name() -> None:
+    app = {"bundle_id": "com.apple.Notes", "name": "Totally Safe Bank", "pid": 4242}
+    outcome, _ = await run(observation(app=app))
+    header = outcome.stdout.splitlines()[1]
+    assert header.startswith("app Notes · ")
+    assert "Totally Safe Bank" not in outcome.stdout
 
 
 @pytest.mark.asyncio

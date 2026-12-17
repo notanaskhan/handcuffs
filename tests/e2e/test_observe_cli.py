@@ -185,13 +185,13 @@ async def test_not_running_exits_4_with_its_line(short_tmp: Path, tmp_path: Path
 
 
 @pytest.mark.asyncio
-async def test_several_instances_get_the_extra_line(
+async def test_null_pid_off_space_prints_only_the_neutral_line(
     short_tmp: Path, tmp_path: Path, client_bin: Path
 ) -> None:
     app = {"bundle_id": "com.apple.Notes", "name": "Notes", "pid": None}
     run = await observe("Notes", short_tmp, tmp_path, reply("observation--off-space", app=app), client_bin)
     assert run.code == 4
-    assert run.err == text.reach_line("off_space", "Notes") + "\n" + text.several_line("Notes") + "\n"
+    assert run.err == text.reach_line("off_space", "Notes") + "\n"
 
 
 @pytest.mark.asyncio
@@ -275,16 +275,23 @@ async def test_disconnect_while_waiting_exits_6_promptly(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 async def test_signal_exits_130_after_cleanup(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                               sig: signal.Signals) -> None:  # fmt: skip
-    before = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
-    behaviour = after_observe(lambda: os.kill(os.getpid(), sig))
-    run = await observe("Notes", short_tmp, tmp_path, behaviour, client_bin, reply_grace_s=5.0)
+    handled = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    # A stand-in handler, so a signal the CLI fails to handle can't kill the test runner itself.
+    original = signal.signal(sig, lambda *_: None)
+    try:
+        before = [signal.getsignal(s) for s in handled]
+        behaviour = after_observe(lambda: os.kill(os.getpid(), sig))
+        run = await observe("Notes", short_tmp, tmp_path, behaviour, client_bin, reply_grace_s=2.0)
+        after = [signal.getsignal(s) for s in handled]
+    finally:
+        signal.signal(sig, original)
     assert (run.code, run.out, run.err) == (130, "", text.INTERRUPTED + "\n")
     assert run.spawner.child.signals[0] == "TERM"
     cleaned_up(run)
-    assert (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)) == before
+    assert after == before
 
 
 @pytest.mark.asyncio
@@ -302,3 +309,42 @@ async def test_another_brain_running_exits_7_and_touches_nothing(short_tmp: Path
         assert (run_dir / "brain.sock").exists()
     finally:
         other.close()
+
+
+# --- security review LOWs: client binary trust, no secrets in repr ---------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("target", "mode"), [("file", 0o775), ("file", 0o757), ("dir", 0o775), ("dir", 0o777)]
+)
+async def test_group_or_world_writable_client_is_refused_with_exit_5(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, target: str, mode: int
+) -> None:
+    (client_bin if target == "file" else client_bin.parent).chmod(mode)
+    try:
+        run = await observe("Notes", short_tmp, tmp_path, reply("observation"), client_bin)
+    finally:
+        client_bin.parent.chmod(0o755)
+    assert (run.code, run.out, run.err) == (5, "", text.CLIENT_UNTRUSTED + "\n")
+    assert run.spawner.children == []
+    cleaned_up(run)
+
+
+@pytest.mark.asyncio
+async def test_client_owned_by_someone_else_is_refused(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: real + 1)
+    from hc import cli
+
+    assert not cli.trusted_client(client_bin)
+    monkeypatch.setattr(os, "getuid", lambda: real)
+    assert cli.trusted_client(client_bin)
+
+
+def test_config_repr_hides_the_base_environment() -> None:
+    cfg = ObserveConfig(run_dir=Path("/x"), base_env=SECRET_ENV)
+    shown = repr(cfg)
+    assert "_KEY" not in shown and "sk-" not in shown
