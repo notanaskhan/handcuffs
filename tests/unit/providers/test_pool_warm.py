@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hc.providers.pool import ClientPool
 
 from hc.core.clock import FakeClock
 from hc.providers import pool as pool_mod
+from hc.providers.pool import ClientPool
 from hc.telemetry.timing import SPANS, TimingLog
 from unit.providers.pool_helpers import (
     AGENT,
@@ -207,5 +207,6 @@ async def test_session_end_cancels_an_in_flight_warm(short_tmp: Path) -> None:
         await pool.aclose()
         assert task.done() and all(c.is_closed for c in pool.clients())
         assert pool.warm("planner", agent=AGENT, app=APP) is None  # closed: no new warm
+        never.set()  # the held server side now answers into a closed connection and sees it gone
         await until(lambda: server.open == 0)
     assert [row["outcome"] for row in spans.rows] == ["cancelled"]
