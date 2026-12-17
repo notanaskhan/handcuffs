@@ -270,6 +270,7 @@ public final class SessionHost: @unchecked Sendable {
             case .working: publish(phase: .working(app: state.app?.name ?? "?"))
             case .stopping: publish(phase: .stopping)
             }
+        case .progress, .result: break  // F180 routes these to the task bar (TaskRouter)
         }
     }
 

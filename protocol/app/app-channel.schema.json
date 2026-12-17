@@ -1,27 +1,32 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://handcuffs.dev/protocol/app/app-channel.schema.json",
-  "title": "handcuffs app channel v1 (menu-bar app <-> brain, F101, ADR 0032)",
-  "description": "One JSON object per line. app->brain: task, stop, bye. brain->app: state, ended. No live/arm/consent field in v1.",
+  "title": "handcuffs app channel v1.1 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036)",
+  "description": "One JSON object per line. app->brain: task, stop, bye. brain->app: state, ended, progress, result (1.1). No live/arm/consent field; no free-text summary.",
   "oneOf": [
     {"$ref": "#/$defs/task"},
     {"$ref": "#/$defs/stop"},
     {"$ref": "#/$defs/bye"},
     {"$ref": "#/$defs/state"},
-    {"$ref": "#/$defs/ended"}
+    {"$ref": "#/$defs/ended"},
+    {"$ref": "#/$defs/progress"},
+    {"$ref": "#/$defs/result"}
   ],
   "$defs": {
     "bundle_id": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,255}(?!\\n)$"},
     "name": {"type": "string", "minLength": 1, "maxLength": 255},
     "empty": {"type": "object", "additionalProperties": false, "properties": {}},
+    "task_id": {"type": "string", "pattern": "^tsk_[A-Za-z0-9]{16,32}(?!\\n)$"},
+    "agent_id": {"type": "string", "pattern": "^agt_[A-Za-z0-9_-]{1,64}(?!\\n)$"},
     "task": {
       "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
       "properties": {
         "v": {"const": 1},
         "type": {"const": "task"},
         "body": {
-          "type": "object", "additionalProperties": false, "required": ["text", "app"],
+          "type": "object", "additionalProperties": false, "required": ["id", "text", "app"],
           "properties": {
+            "id": {"$ref": "#/$defs/task_id"},
             "text": {"type": "string", "minLength": 1, "maxLength": 2000},
             "app": {"$ref": "#/$defs/bundle_id"}
           }
@@ -76,6 +81,49 @@
         "body": {
           "type": "object", "additionalProperties": false, "required": ["reason"],
           "properties": {"reason": {"enum": ["stopped", "quit", "peer_lost", "error"]}}
+        }
+      }
+    },
+    "progress": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "progress"},
+        "body": {
+          "type": "object", "additionalProperties": false,
+          "required": ["task", "agent", "app", "step", "verb", "kind", "label"],
+          "properties": {
+            "task": {"$ref": "#/$defs/task_id"},
+            "agent": {"$ref": "#/$defs/agent_id"},
+            "app": {"$ref": "#/$defs/bundle_id"},
+            "step": {"type": "integer", "minimum": 1, "maximum": 999},
+            "verb": {"enum": ["tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
+                              "done", "fail"]},
+            "kind": {"enum": ["would_do", "would_ask", "would_heads_up", "denied"]},
+            "label": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 80}]}
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "result"},
+        "body": {
+          "type": "object", "additionalProperties": false,
+          "required": ["task", "agent", "outcome", "reason", "planned", "denied"],
+          "properties": {
+            "task": {"$ref": "#/$defs/task_id"},
+            "agent": {"$ref": "#/$defs/agent_id"},
+            "outcome": {"enum": ["done", "partial", "failed", "stopped", "cancelled"]},
+            "reason": {"enum": [null, "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied",
+                                "busy", "bad_task", "unknown_app", "not_trusted", "unreachable", "self_target",
+                                "no_planner", "planner_failed", "rules", "claimed", "client_lost", "vision",
+                                "internal"]},
+            "planned": {"type": "integer", "minimum": 0, "maximum": 999},
+            "denied": {"type": "integer", "minimum": 0, "maximum": 999}
+          }
         }
       }
     }

@@ -72,6 +72,8 @@ class Tree:
                 return message
 
     def send(self, kind: str, **body: Any) -> None:
+        if kind == "task":
+            body.setdefault("id", "tsk_0000000000000001")
         self.app.sendall((json.dumps({"v": 1, "type": kind, "body": body}) + "\n").encode())
 
     def close(self) -> None:

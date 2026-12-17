@@ -1,0 +1,86 @@
+"""Per-task app-channel messages, brain → app (app channel v1.1, F180; protocol/app/app-channel.schema.json).
+
+- `progress{task, agent, app, step, verb, kind, label}`: one line per planned or denied step of a bar task.
+  `label` is the target element's own label (never `near`, values, typed text or model text), at most
+  LABEL_MAX Unicode scalars, or null when withheld (hc.app.progress decides; ADR 0036).
+- `result{task, agent, outcome, reason, planned, denied}`: exactly one per accepted task (hc.app.result).
+  There is no free-text summary: the app builds every sentence from fixed templates (ADR 0036).
+
+Encoding refuses anything out of range (ValueError) instead of sending it; it never truncates.
+"""
+
+from dataclasses import dataclass
+from typing import Final, Literal, get_args
+
+from hc.app.channel import AGENT_ID, BUNDLE, TASK_ID, encode_line
+
+LABEL_MAX: Final = 80  # Unicode scalars (Python len), the same count the Swift codec uses
+STEP_MAX: Final = 999
+COUNT_MAX: Final = 999
+
+Kind = Literal["would_do", "would_ask", "would_heads_up", "denied"]
+Outcome = Literal["done", "partial", "failed", "stopped", "cancelled"]
+Reason = Literal[
+    "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
+    "unknown_app", "not_trusted", "unreachable", "self_target", "no_planner", "planner_failed", "rules",
+    "claimed", "client_lost", "vision", "internal",
+]  # fmt: skip
+VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
+                "done", "fail")  # fmt: skip
+KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied")
+OUTCOMES: Final = ("done", "partial", "failed", "stopped", "cancelled")
+REASONS: Final = get_args(Reason)
+
+
+@dataclass(frozen=True, slots=True)
+class Progress:
+    task: str
+    agent: str
+    app: str
+    step: int
+    verb: str
+    kind: Kind
+    label: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    task: str
+    agent: str
+    outcome: Outcome
+    reason: Reason | None
+    planned: int
+    denied: int
+
+
+def _ids(task: str, agent: str) -> None:
+    if TASK_ID.fullmatch(task) is None:
+        raise ValueError("invalid task id")
+    if AGENT_ID.fullmatch(agent) is None:
+        raise ValueError("invalid agent id")
+
+
+def _int(value: object, low: int, high: int) -> bool:
+    return type(value) is int and low <= value <= high
+
+
+def encode_progress(p: Progress) -> bytes:
+    _ids(p.task, p.agent)
+    if BUNDLE.fullmatch(p.app) is None:
+        raise ValueError("invalid bundle id")
+    if not _int(p.step, 1, STEP_MAX) or p.verb not in VERBS or p.kind not in KINDS:
+        raise ValueError("invalid progress")
+    if p.label is not None and not (isinstance(p.label, str) and 1 <= len(p.label) <= LABEL_MAX):
+        raise ValueError("invalid label")
+    return encode_line("progress", {"task": p.task, "agent": p.agent, "app": p.app, "step": p.step,
+                                    "verb": p.verb, "kind": p.kind, "label": p.label})  # fmt: skip
+
+
+def encode_result(r: Result) -> bytes:
+    _ids(r.task, r.agent)
+    if r.outcome not in OUTCOMES or (r.reason is not None and r.reason not in REASONS):
+        raise ValueError("invalid result")
+    if not _int(r.planned, 0, COUNT_MAX) or not _int(r.denied, 0, COUNT_MAX):
+        raise ValueError("invalid counts")
+    return encode_line("result", {"task": r.task, "agent": r.agent, "outcome": r.outcome, "reason": r.reason,
+                                  "planned": r.planned, "denied": r.denied})  # fmt: skip
