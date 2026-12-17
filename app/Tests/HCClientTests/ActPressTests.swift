@@ -124,7 +124,9 @@ import Testing
             var plan: [Int: (Int, AXAttr, FakeAXBackend.Fault, Int)] = [:]
             for k in 0..<4 where next(2) == 0 {
                 let nodes = [scene.target, scene.counter, scene.window] + scene.extras
-                plan[k] = (nodes[next(nodes.count)], attrs[next(attrs.count)], faults[next(faults.count)], next(4))
+                plan[k] = (
+                    nodes[next(nodes.count)], attrs[next(attrs.count)], faults[next(faults.count)], next(4)
+                )
             }
             bench.beforeSnapshot = { k in
                 bench.clearFaults()
@@ -219,7 +221,10 @@ import Testing
             "now secure", .refused, .secureField,
             { s in s.backend.update(s.target) { $0.subrole = "AXSecureTextField" } }
         ),
-        ("subrole times out", .refused, .secureField, { s in s.backend.inject(.timeout, .subrole, at: s.target) }),
+        (
+            "subrole times out", .refused, .secureField,
+            { s in s.backend.inject(.timeout, .subrole, at: s.target) }
+        ),
         ("subrole throws", .refused, .secureField, { s in s.backend.inject(.throw, .subrole, at: s.target) }),
         ("core read fails", .failed, .axError, { s in s.backend.inject(.throw, .enabled, at: s.target) }),
         ("gone before", .refused, .stale, { s in s.backend.invalid.insert(s.target) }),

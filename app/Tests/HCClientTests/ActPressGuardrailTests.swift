@@ -20,7 +20,9 @@ struct ActPressGuardrailTests {
         "kAXPosition" + "Attribute", "kAXSize" + "Attribute", "AXUIElement" + "SetAttributeValue",
         "CreateSystem" + "Wide",
     ]
-    static let noOutput = ["pr" + "int(", "Log" + "ger", "os_" + "log", "ClientEvent" + "Log", "NS" + "Log", "du" + "mp("]
+    static let noOutput = [
+        "pr" + "int(", "Log" + "ger", "os_" + "log", "ClientEvent" + "Log", "NS" + "Log", "du" + "mp(",
+    ]
 
     static func violations(_ files: [SourceFile]) -> [String] {
         var found: [String] = []
@@ -39,9 +41,13 @@ struct ActPressGuardrailTests {
         }
         for file in files where pressFiles.contains(file.path) {
             let code = SwiftSource.code(file.text, keepStrings: true)
-            for token in noInputPath where code.contains(token) { found.append("G-P2 \(token) in \(file.path)") }
+            for token in noInputPath where code.contains(token) {
+                found.append("G-P2 \(token) in \(file.path)")
+            }
             if file.path != realFile {
-                for token in noOutput where code.contains(token) { found.append("G-P5 \(token) in \(file.path)") }
+                for token in noOutput where code.contains(token) {
+                    found.append("G-P5 \(token) in \(file.path)")
+                }
                 if code.contains("CustomStringConvertible") || code.contains("CustomDebugStringConvertible") {
                     found.append("G-P5 description in \(file.path)")
                 }
@@ -49,7 +55,9 @@ struct ActPressGuardrailTests {
         }
         found += gateViolations(files)
         let builds = ActGuardrailTests.hits("RealAXPress" + "Backend(", files)
-        if !builds.isSubset(of: ["HCClient/ActWiring.swift"]) { found.append("G-P4 built in \(builds.sorted())") }
+        if !builds.isSubset(of: ["HCClient/ActWiring.swift"]) {
+            found.append("G-P4 built in \(builds.sorted())")
+        }
         if let wiring = files.first(where: { $0.path == "HCClient/ActWiring.swift" }),
             !SwiftSource.squeezed(wiring.text).contains("press:ActPressIO(backend:")
         {
@@ -63,7 +71,9 @@ struct ActPressGuardrailTests {
     static func gateViolations(_ files: [SourceFile]) -> [String] {
         let client = files.filter { $0.path.hasPrefix("HCClient/") && $0.path != "HCClient/ActPress.swift" }
         var found: [String] = []
-        if !ActGuardrailTests.hits("io.press(", client).isEmpty { found.append("G-P3 press outside ActPress") }
+        if !ActGuardrailTests.hits("io.press(", client).isEmpty {
+            found.append("G-P3 press outside ActPress")
+        }
         guard let press = files.first(where: { $0.path == "HCClient/ActPress.swift" }) else { return found }
         let code = SwiftSource.squeezed(press.text)
         let gate = "iflet" + "refusal=executor.gate(passed){return.refused(refusal)}"

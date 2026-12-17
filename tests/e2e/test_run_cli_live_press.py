@@ -1,7 +1,7 @@
-"""F057 e2e (docs/sprints/F057.md § 4.3 E1–E4): `hc run --live` with `tap`, the real BrainServer, a fake spawner
-and an in-process fake client that answers `act` with a scripted status. The tap becomes one `press` act after
-its step observe; confirm classes (send/delete, F137 grants in a sheet) still need a Yes; Rehearsal sends none.
-Offline; nothing is posted."""
+"""F057 e2e (docs/sprints/F057.md § 4.3 E1 to E4): `hc run --live` with `tap`, the real BrainServer, a fake
+spawner and an in-process fake client that answers `act` with a scripted status. The tap becomes one `press`
+act after its step observe; confirm classes (send/delete, F137 grants in a sheet) still need a Yes; Rehearsal
+sends none. Offline; nothing is posted."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,7 +70,8 @@ TAP = [Text("tap e1\n")]
 
 
 # E1: one press act, after its step observe; verified -> done (checked)
-async def test_tap_is_one_press_act_after_a_step_observe(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+async def test_tap_is_one_press_act_after_a_step_observe(short_tmp: Path, tmp_path: Path,
+                                                         client_bin: Path) -> None:  # fmt: skip
     fake = PressClient()
     run = await live(short_tmp, tmp_path, client_bin, None, script=TAP, client=fake)
     assert run.code == text.EXIT_OK, run.err
@@ -92,8 +93,9 @@ async def test_tap_is_one_press_act_after_a_step_observe(short_tmp: Path, tmp_pa
     ("failed", "no_effect", "result: not done (no_effect)"),
     ("unverifiable", None, "result: may have happened (couldn't check)"),
 ])  # fmt: skip
-async def test_a_press_that_isnt_verified_ends_the_turn(short_tmp: Path, tmp_path: Path, client_bin: Path,
-                                                        status: str, reason: str | None, line: str) -> None:  # fmt: skip
+async def test_a_press_that_isnt_verified_ends_the_turn(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, status: str, reason: str | None, line: str
+) -> None:
     fake = PressClient(status=status, reason=reason)
     run = await live(short_tmp, tmp_path, client_bin, None, script=[Text("tap e1\n"), Text("tap e1\n")],
                      client=fake)  # fmt: skip
@@ -122,7 +124,8 @@ async def test_confirm_class_taps_need_a_yes(short_tmp: Path, tmp_path: Path, cl
                      client=PressClient(extra=(extra,)))  # fmt: skip
     assert yes.code == text.EXIT_OK, yes.err
     [act] = yes.acts()
-    assert act["body"]["args"] == {"op": "press"} and act["body"]["target"]["fingerprint"] == extra["fingerprint"]
+    assert act["body"]["args"] == {"op": "press"}
+    assert act["body"]["target"]["fingerprint"] == extra["fingerprint"]
 
 
 # E4: Rehearsal sends no act

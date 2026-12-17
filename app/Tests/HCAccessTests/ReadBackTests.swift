@@ -112,7 +112,8 @@ import Testing
         let after = Self.take(scene)
         #expect(after.windowCount == .unknown)
         #expect(
-            ReadBack.compare(before, after, target: scene.backend.node(scene.target)) == .same(complete: false))
+            ReadBack.compare(before, after, target: scene.backend.node(scene.target))
+                == .same(complete: false))
     }
 
     /// § 14.4 (M23): a timed-out target read after the press is unknown, never "gone".
@@ -139,7 +140,8 @@ import Testing
         }
         guarded.append(
             scene.addSibling(
-                .init(role: "AXTextField", subrole: "AXSecureTextField", title: "Pin", value: .string(canary))))
+                .init(role: "AXTextField", subrole: "AXSecureTextField", title: "Pin", value: .string(canary))
+            ))
         guarded.append(scene.addSibling(.init(role: "AXSecureTextField", value: .string(canary))))
         let thrown = scene.addSibling(.init(role: "AXStaticText", value: .string(canary)))
         scene.backend.inject(.throw, .subrole, at: thrown)
@@ -196,10 +198,11 @@ import Testing
         }
         let shot = Self.take(scene)
         #expect(shot.neighboursCapped && shot.siblings.isEmpty && shot.siblingCount == .value(65))
-        #expect(!scene.backend.calls.contains { call in
-            if case .read(let index, .role) = call { return index != scene.target }
-            return false
-        })
+        #expect(
+            !scene.backend.calls.contains { call in
+                if case .read(let index, .role) = call { return index != scene.target }
+                return false
+            })
     }
 
     @Test func aHugeListGrowingByOneIsNotAChange() {

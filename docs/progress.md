@@ -888,3 +888,25 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     auto-retry a confirm-class press (send, delete, quit, spend, grant) at all.
   - Revisit the brain line `result: not done (no_effect)` wording: a press with no visible effect may still have
     acted later (slow apps), so "not done" may overclaim.
+
+## 2026-12-18: F057 AX press with read-back built (branch f057, on main 3102b01; pending evaluator + security review)
+- **Contract:** docs/sprints/F057.md: Rev 1, Rev 2 (approved), and § 14.12 "As built" with six deviations, each
+  explained there. ADR 0040.
+- **Client:**
+  - `tap` → `ActPress`: pre-press checks on a fresh snapshot, then the effect gate, then one never-retried
+    `AXPress` on the target that row 14 re-verified, then the read-back (S1 at once, S2 at 8 ms, S3 at 55 ms).
+    Any change gives `verified`; complete and unchanged gives `failed/no_effect`; anything else gives
+    `unverifiable`.
+  - New files:
+    - `HCAccess`: `AXPress.swift`, `ReadBack.swift`, `ReadBackReader.swift`, `RealAXPressBackend.swift` (the
+      one perform call in app/Sources);
+    - `HCClient`: `ActPress.swift`.
+  - `ActWorld.press`, a one-line executor case, and the wiring.
+- **No brain or protocol change.** `readback` and `ax_error` stay null.
+- **Tests:**
+  - Swift: ReadBackTests, ActPressTests, ActPressGateTests, ActPressGuardrailTests (G-P1–G-P6, planted).
+  - Brain: `tests/e2e/test_run_cli_live_press.py` (E1–E4).
+  - Red tests landed first in their own commit.
+- **Batch B (FixtureApp only, human present):** contract § 10 B1–B7, plus § 14.6's close-button check.
+  - B1 records the real act+verify p50/p95 against the 30/150 ms budget.
+  - B2 is `--lying-set`: it must never read `verified`.

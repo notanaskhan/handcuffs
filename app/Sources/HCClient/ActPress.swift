@@ -15,7 +15,8 @@ public struct ActPressIO: Sendable {
     /// The one AXPress call.
     public var press: @Sendable (AXNode) -> PressCode
 
-    public init(backend: @escaping @Sendable () -> any AXPressBackend, nowNs: @escaping @Sendable () -> Int64) {
+    public init(backend: @escaping @Sendable () -> any AXPressBackend, nowNs: @escaping @Sendable () -> Int64)
+    {
         available = true
         ownerPID = { backend().ownerPID(of: $0) }
         setTimeout = { node, seconds in try? backend().setTimeout(node, seconds: seconds) }
@@ -65,6 +66,94 @@ struct ActPress {
     private var checks: ActChecks { executor.checks }
     private var world: ActWorld { executor.world }
 
-    /// F057 red stub: answers `failed/unsupported` until the executor lands.
-    func run(_ passed: ActChecks.Passed) -> Outcome { .failed(.unsupported) }
+    func run(_ passed: ActChecks.Passed) -> Outcome {
+        let io = world.press
+        guard io.available, let target = passed.target, let pid = passed.pid else {
+            return early(.unsupported, failed: true)
+        }
+        guard let walkedRole = passed.targetRole, Self.pressRoles.contains(walkedRole) else {
+            return early(.unsupported, failed: true)
+        }
+        guard io.ownerPID(target) == pid else { return early(.wrongApp, failed: false) }
+        let stop: () -> Bool = { checks.held() != nil }
+        let before = io.snapshot(target, pid, true, stop)
+        if let (reason, failed) = Self.judge(before, walkedRole: walkedRole) {
+            return early(reason, failed: failed)
+        }
+        io.setTimeout(target, Self.pressTimeoutS)
+        if let refusal = checks.held() { return .refused(refusal) }
+        let start = world.nowNs()
+        if let refusal = executor.gate(passed) { return .refused(refusal) }
+        let code = io.press(target)
+        io.setTimeout(target, WalkLimits.defaultCallTimeout)
+        let pressed = world.nowNs()
+        let act = ActExecutor.micros(pressed - start)
+        switch code {
+        case .actionUnsupported, .notImplemented:
+            return Outcome(status: .failed, reason: .unsupported, actUs: act)
+        case .invalidElement: return .refused(.stale)
+        case .other: return Outcome(status: .failed, reason: .axError, actUs: act)
+        case .success, .cannotComplete:
+            return readBack(code, target, pid: pid, before: before, pressed: pressed, act: act)
+        }
+    }
+
+    /// P4–P8 on S0 (§ 2.2, § 14.1, § 14.6): gone → stale; role unreadable → ax_error; role changed → stale;
+    /// subrole unreadable or secure → secure_field; enabled or actions unreadable → ax_error; window control,
+    /// disabled, or no AXPress → unsupported. Returns the reason and whether it is a failure (else a refusal).
+    static func judge(_ shot: ReadBack.Snapshot, walkedRole: String) -> (ActReason, Bool)? {
+        if shot.targetGone { return (.stale, false) }
+        if shot.role.isUnknown { return (.axError, true) }
+        guard case .value(let role) = shot.role, ActChecks.same(role, walkedRole) else {
+            return (.stale, false)
+        }
+        let subrole: String?
+        switch shot.subrole {
+        case .unknown: return (.secureField, false)  // fail closed, before any other core read counts
+        case .missing: subrole = nil
+        case .value(let text): subrole = text
+        }
+        if SecureGuard.isSecure(role: role, subrole: subrole) { return (.secureField, false) }
+        if shot.enabled.isUnknown || shot.actions.isUnknown { return (.axError, true) }
+        if let subrole, windowControls.contains(subrole) { return (.unsupported, true) }
+        guard shot.enabled == .value(.bool(true)) else { return (.unsupported, true) }
+        guard case .value(let names) = shot.actions, names.contains(Self.action) else {
+            return (.unsupported, true)
+        }
+        return nil
+    }
+
+    /// Before the press a stop or disarm that landed meanwhile wins over the row's own answer (§ 14.2).
+    private func early(_ reason: ActReason, failed: Bool) -> Outcome {
+        if let refusal = checks.held() { return .refused(refusal) }
+        return failed ? .failed(reason) : .refused(reason)
+    }
+
+    private func readBack(
+        _ code: PressCode, _ target: AXNode, pid: Int32, before: ReadBack.Snapshot, pressed: Int64, act: Int64
+    ) -> Outcome {
+        let io = world.press
+        let stop: () -> Bool = { checks.held() != nil }
+        let unverifiable = {
+            Outcome(status: .unverifiable, reason: nil, actUs: act, verifyUs: self.since(pressed))
+        }
+        var complete = true
+        for at in [0, Self.settleMs, Self.finalSettleMs] {
+            if stop() { return unverifiable() }
+            let wait = Int64(at) * 1_000_000 - (world.nowNs() - pressed)
+            if wait > 0 { world.sleepMs(Int((wait + 999_999) / 1_000_000)) }
+            if stop() { return unverifiable() }
+            let after = io.snapshot(target, pid, false, stop)
+            if stop() { return unverifiable() }
+            switch ReadBack.compare(before, after, target: target) {
+            case .changed:
+                return Outcome(status: .verified, reason: nil, actUs: act, verifyUs: since(pressed))
+            case .same(let whole): complete = complete && whole
+            }
+        }
+        guard code == .success, complete else { return unverifiable() }
+        return Outcome(status: .failed, reason: .noEffect, actUs: act, verifyUs: since(pressed))
+    }
+
+    private func since(_ start: Int64) -> Int64 { ActExecutor.micros(since: start, world) }
 }

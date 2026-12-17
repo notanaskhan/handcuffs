@@ -136,7 +136,8 @@ import Testing
         let tick = scene.backend.onCall
         scene.backend.onCall = { [unowned bench] call in
             tick?(call)
-            guard !applied, let at = bench.pressedAt, fake.lock.withLock({ fake.now }) - at >= 20_000_000 else {
+            guard !applied, let at = bench.pressedAt, fake.lock.withLock({ fake.now }) - at >= 20_000_000
+            else {
                 return
             }
             applied = true

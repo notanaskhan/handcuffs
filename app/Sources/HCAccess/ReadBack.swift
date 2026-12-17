@@ -69,7 +69,8 @@ public enum ReadBack {
             let fields = [
                 role.isUnknown, subrole.isUnknown, enabled.isUnknown, title.isUnknown, description.isUnknown,
                 value.isUnknown, selected.isUnknown, expanded.isUnknown, childCount.isUnknown,
-                windowTitle.isUnknown, windowChildren.isUnknown, windowCount.isUnknown, focusedWindow.isUnknown,
+                windowTitle.isUnknown, windowChildren.isUnknown, windowCount.isUnknown,
+                focusedWindow.isUnknown,
                 focus.isUnknown, siblingCount.isUnknown,
             ]
             return !fields.contains(true) && !neighboursCapped && siblings.allSatisfy(\.isComplete)
@@ -81,19 +82,56 @@ public enum ReadBack {
         case same(complete: Bool)
     }
 
-    /// F057 red stub: the real rule lands with the implementation.
-    public static func mayReadValue(role: Field<String>, subrole: Field<String>) -> Bool { false }
-
-    /// F057 red stub.
-    public static func compare(_ before: Snapshot, _ after: Snapshot, target: AXNode) -> Verdict {
-        .same(complete: false)
+    /// Whether a value may be read: a value-carrying role that is known, and a subrole known not to be secure.
+    public static func mayReadValue(role: Field<String>, subrole: Field<String>) -> Bool {
+        guard case .value(let role) = role, valueRoles.contains(role) else { return false }
+        switch subrole {
+        case .unknown: return false
+        case .missing: return !SecureGuard.isSecure(role: role, subrole: nil)
+        case .value(let subrole): return !SecureGuard.isSecure(role: role, subrole: subrole)
+        }
     }
 
-    /// F057 red stub: reads nothing.
+    /// `before` is the snapshot taken before the press, `after` one taken after it. A field counts only when
+    /// both sides are known; focus moving onto the target itself never counts.
+    public static func compare(_ before: Snapshot, _ after: Snapshot, target: AXNode) -> Verdict {
+        if after.targetGone { return .changed }
+        let a = before
+        let b = after
+        let moved =
+            differs(a.role, b.role) || differs(a.subrole, b.subrole) || differs(a.enabled, b.enabled)
+            || differs(a.title, b.title) || differs(a.description, b.description) || differs(a.value, b.value)
+            || differs(a.selected, b.selected) || differs(a.expanded, b.expanded)
+            || differs(a.childCount, b.childCount) || differs(a.windowTitle, b.windowTitle)
+            || differs(a.windowChildren, b.windowChildren) || differs(a.windowCount, b.windowCount)
+            || differs(a.focusedWindow, b.focusedWindow) || differs(a.siblingCount, b.siblingCount)
+            || zip(a.siblings, b.siblings).contains { x, y in
+                differs(x.role, y.role) || differs(x.subrole, y.subrole) || differs(x.text, y.text)
+            }
+        if moved { return .changed }
+        if differs(a.focus, b.focus) && b.focus != .value(target) { return .changed }
+        return .same(complete: a.isComplete && b.isComplete)
+    }
+
+    static func differs<T>(_ lhs: Field<T>, _ rhs: Field<T>) -> Bool {
+        !lhs.isUnknown && !rhs.isUnknown && lhs != rhs
+    }
+
+    /// One snapshot of `target` in app `pid`. `isCancelled` (the stop latch, Live) and the budget are checked
+    /// before every IPC call.
     public static func take<Backend: AXPressBackend>(
         _ target: AXNode, pid: Int32, backend: Backend, withActions: Bool, nowNs: @escaping () -> Int64,
         isCancelled: @escaping () -> Bool
     ) -> Snapshot {
-        Snapshot()
+        let reader = ReadBackReader(
+            backend: backend, deadline: nowNs() + budgetNs, nowNs: nowNs, isCancelled: isCancelled)
+        var shot = Snapshot()
+        if !withActions { shot.actions = .missing }
+        reader.readTarget(target, into: &shot, withActions: withActions)
+        if shot.targetGone { return shot }
+        reader.readWindow(of: target, into: &shot)
+        reader.readApp(pid: pid, into: &shot)
+        reader.readNeighbours(of: target, into: &shot)
+        return shot
     }
 }

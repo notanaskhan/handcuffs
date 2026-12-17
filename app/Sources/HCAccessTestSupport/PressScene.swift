@@ -28,7 +28,8 @@ public struct PressScene {
         self.extras =
             (0..<extras).map { n in
                 fake.add(
-                    .init(role: "AXButton", title: "Extra \(n)", frame: rect(420 + Double(n) * 90, 140, 80, 32)),
+                    .init(
+                        role: "AXButton", title: "Extra \(n)", frame: rect(420 + Double(n) * 90, 140, 80, 32)),
                     under: group)
             }
         fake.focusedWindow = window
@@ -40,7 +41,9 @@ public struct PressScene {
         let counter = counter
         backend.onPress = { fake, _ in
             fake.update(counter) { element in
-                if case .string(let text) = element.value, let n = Int(text) { element.value = .string("\(n + 1)") }
+                if case .string(let text) = element.value, let n = Int(text) {
+                    element.value = .string("\(n + 1)")
+                }
             }
         }
     }
