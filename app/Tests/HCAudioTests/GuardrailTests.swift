@@ -28,12 +28,12 @@ extension HCAudioTests {
             AudioScan.audioPath: [
                 "recordPermission", "outputFormat(forBus:", "AVAudioEngineConfigurationChange",
                 "removeTap(onBus:",
-                ".noDataNow", ".haveData",
+                ".noDataNow", ".haveData", "AudioLevel.dbfs(", "int16ChannelData", "floatChannelData",
             ],
             AudioScan.speechPath: [
                 "bestAvailableAudioFormat(compatibleWith:", "prepareToAnalyze(in:", "start(inputSequence:",
                 "finalizeAndFinishThroughEndOfInput()", "cancelAndFinishNow()", "bufferStartTime:",
-                "modelRetention:.lingering",
+                "modelRetention:.lingering", "finalize(through:",
             ],
             AudioScan.probePath: [
                 "status(forModules:", ".installed", "isAvailable", "supportedLocale(equivalentTo:",

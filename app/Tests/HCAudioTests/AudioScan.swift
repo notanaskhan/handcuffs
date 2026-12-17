@@ -43,7 +43,12 @@ enum AudioScan {
         "requestRecordPermission", "requestAccess(for:", "AVCaptureDevice", "AVAudioFile", "AVAudioRecorder",
         "ExtAudioFile", "AudioFileCreate", "start(inputAudioFile", "AssetInputSequenceProvider",
         "CaptureInputSequenceProvider", "dlsym", "dlopen", "@_silgen_name",
+        // F094: a VAD whose results stay empty (Apple docs) and that may drop speech.
+        "SpeechDetector",
     ]
+    /// F094 Rev 2 item 4: levels and the detector never reach the tool's output or the message builder.
+    static let levelLeak = [".level", "PauseDetector", "floorDb"]
+    static let levelFree: Set<String> = ["HCAudio/ListenFlow.swift"]
     /// HCAudio never logs or writes; the tool may only print to its terminal.
     static let writing = [
         "fputs", "NSLog", "os_log", "Logger(", "write(to:", "FileManager", "FileHandle", "fopen",
@@ -79,6 +84,7 @@ enum AudioScan {
                 if rawWrite(code) { hits.append("\(file.path): write(") }
             }
             if file.path.hasPrefix("HCAudio/") { hit(["print("]) }
+            if file.path.hasPrefix("hc-stt-check/") || levelFree.contains(file.path) { hit(levelLeak) }
             if !speechFiles.contains(file.path) { hit(speech) }
             if !realFiles.contains(file.path) { hit(avAudio) }
             if file.path != audioPath { hit(microphone) }
