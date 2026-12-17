@@ -85,4 +85,19 @@ extension HCInputTests {
             #expect(rig.ledger.down(.key(code), pid: pidA, agent: agent) == .posted)
         }
     }
+
+    /// Security re-check LOW: a button with no point is refused before anything is recorded.
+    @Test func buttonDownWithoutAPointIsInvalidAndNotRecorded() {
+        let rig = LedgerRig()
+        for button: MouseButton in [.left, .right, .other(3)] {
+            #expect(rig.ledger.down(.button(button), pid: pidA, agent: agent) == .invalid)
+            #expect(rig.ledger.up(.button(button), pid: pidA, agent: agent) == .invalid)
+        }
+        #expect(rig.ledger.held.isEmpty)
+        #expect(rig.sink.attempts == 0)
+        // A held button's up needs no point: the recorded one is used.
+        rig.ledger.down(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 3, y: 4))
+        #expect(rig.ledger.up(.button(.left), pid: pidA, agent: agent) == .posted)
+        #expect(rig.sink.events.map(spell) == ["left↓{}@4242 at 3,4", "left↑{}@4242 at 3,4"])
+    }
 }

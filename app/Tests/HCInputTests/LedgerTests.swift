@@ -75,8 +75,12 @@ extension HCInputTests {
             #expect(rig.ledger.down(.key(code), pid: pidA, agent: agent) == .invalid)
             #expect(rig.ledger.up(.key(code), pid: pidA, agent: agent) == .invalid)
         }
-        #expect(rig.ledger.down(.button(.other(2)), pid: pidA, agent: agent) == .posted)
-        #expect(rig.ledger.down(.button(.other(31)), pid: pidA, agent: agent) == .posted)
+        #expect(
+            rig.ledger.down(.button(.other(2)), pid: pidA, agent: agent, at: InputPoint(x: 1, y: 1))
+                == .posted)
+        #expect(
+            rig.ledger.down(.button(.other(31)), pid: pidA, agent: agent, at: InputPoint(x: 1, y: 1))
+                == .posted)
         #expect(rig.ledger.down(.key(53), pid: pidA, agent: agent) == .posted)
         #expect(rig.ledger.down(.key(64), pid: pidA, agent: agent) == .posted)
         #expect(rig.sink.attempts == 4)
