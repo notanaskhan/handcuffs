@@ -535,3 +535,16 @@ Newest entries at the bottom. Each session appends: date, feature worked on, wha
   - Real-binary e2e: `tests/e2e/test_session_end_real_client.py` (`make test-brain` now builds hc-client first, and the test passes `HC_STOP_TAP=off`). It checks that a normal end has no stop span and no noise lines, the client exits 0, and a stop from the client gives exactly one stop span.
 - **Ctrl-C during imports (LOW).** The console script is now `hc.entry:main` (stdlib only until it calls `cli.main`), so it exits 130 with "hc: interrupted.". A SIGINT before Python installs its own handler still gets the default action, silently.
 - The full pytest run took 163 s on this loaded machine (149 s before these tests were added). It was over the 2-minute budget before this change too.
+
+## 2026-12-17: F065 batch A deviations (branch fix-f065, not merged)
+- **Root cause (both).** `hc-ax-probe-check` timed its observes at 0 / 2.5 / 6.0 s from its own start. The probe
+  counts 2.5 s / 6.0 s from the set, which happens inside the first observe after its walk, bundle check, crash
+  record and AX write. On the loaded machine that put the "2.5 s" observe under 2.5 s after the set (no sample:
+  `ax_partial` per contract, rich only at 6.0) and the "6.0 s" inert observe under 6.0 s (no verdict, so no
+  `opaque` and the `false` only at release). The probe and the contract were right; the check tool was wrong.
+- Fix: `HCClient/ProbeCheckSampler` times later observes from the end of the first; the tool uses it and
+  prints `since_first` and `truncated`. Tests: `ProbeCheckTimingTests` replays the live sequences (set at
+  0.4 s; rows 5/49/49 and 5/5/5) with the old schedule and the fixed one.
+- Also: FlagGuardrailTests trailing closure in a `for … where` (warning under `--build-tests
+  -warnings-as-errors`) now `contains(where:)`.
+- Live re-check (check 11 in docs/batches/batch-a.md) still owed.

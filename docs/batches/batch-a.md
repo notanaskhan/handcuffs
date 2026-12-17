@@ -372,10 +372,14 @@ open -n app/.build/ElectronLike.app --args --inert         # click back into Cur
 app/.build/debug/hc-ax-probe-check --write; echo "exit=$?"
 osascript -e 'quit app id "dev.hcfixture.ElectronLike"'
 ```
+The tool times t=2.5 and t=6.0 from the end of the t=0 observe (where the flag was set), and prints that
+as `since_first` (fix-f065: timing them from the tool's start sampled before the probe's 2.5 s / 6.0 s on a
+busy machine). Lines read `t=<s> since_first <s> reach … rows … capability … walk_us … truncated …`.
 Expected for the responsive run:
 - `mode write`;
 - `t=0.0 reach ok rows <few> capability ax_partial walk_us …`, with `write true -> ok` printed around t=0;
-- `t=2.5 … capability ax_rich` with rows grown;
+- `t=2.5 … capability ax_rich` with rows grown (`ax_partial` here with `truncated true` means the walk was
+  cut by its 250 ms budget: record walk_us);
 - `t=6.0 …`;
 - `held 1 kept 0`, then one `write false -> ok`, then `after release: held 0 kept 0`;
 - exit 0.
