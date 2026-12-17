@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from e2e.test_run_cli import client_bin, run
-from hc.cli import run_cmd
+from hc.cli import run_cmd, task_body
 from hc.providers import probe
 from hc.providers.check_cache import LATENCY_TTL_S, CheckCache, key_for
 from hc.providers.probe import ProbeResult
@@ -39,7 +39,7 @@ async def run_with_cache(short_tmp: Path, tmp_path: Path, client_bin: Path, monk
     real = planner_route.load_planner
     monkeypatch.setattr(planner_route, "load_router", offline_router)
     monkeypatch.setattr(probe, "probe_latency", never)
-    monkeypatch.setattr(run_cmd, "load_planner",
+    monkeypatch.setattr(task_body, "load_planner",  # F101: the route moved to task_body
                         lambda clock, **kw: real(clock, cache_dir=tmp_path / "cache",
                                                  now=lambda: now))  # fmt: skip
     return await run(short_tmp, tmp_path, client_bin, None, monkeypatch=monkeypatch)

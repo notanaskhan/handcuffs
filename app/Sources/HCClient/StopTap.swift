@@ -25,6 +25,9 @@ public final class StopTapMonitor: @unchecked Sendable {
     static let offVariable = "HC_STOP_TAP"
 
     private let controller: StopController?
+    private let latch: StopLatch
+    private let onStop: @Sendable (StopReason) -> Void
+    private let manualQueue = DispatchQueue(label: "handcuffs.stop.manual", qos: .userInteractive)
     private let access: AccessRecorder?
     private let endLive: @Sendable () -> Void
     private let isLive: @Sendable () -> Bool
@@ -48,6 +51,8 @@ public final class StopTapMonitor: @unchecked Sendable {
         timer: HealthTimer = DispatchHealthTimer(),
         pause: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     ) {
+        self.latch = latch
+        self.onStop = onStop
         self.endLive = endLive
         self.isLive = isLive
         self.secureInput = secureInput
@@ -90,6 +95,21 @@ public final class StopTapMonitor: @unchecked Sendable {
                 lock.withLock { absentCause = denied ? .noListenAccess : .createFailed }
             }
         }
+    }
+
+    /// F101 (ADR 0032): the menu-bar Stop, from the app's stop line. The gesture's own path with source
+    /// `button`: with a tap, `StopController.triggerStop(.manual)` (same latch, same `onStop`, its queue);
+    /// without one (`HC_STOP_TAP=off`, or the tap could not be created) the latch is set here and, if that was
+    /// the first trigger, the same `onStop` runs on an equivalent `.userInteractive` serial queue. Either way:
+    /// latch, release, `hc-client: stopped`, `SessionGuard.latched` (ends Live), wire `stop{button}`.
+    public func manualStop() {
+        if let controller {
+            controller.triggerStop(reason: .manual)
+            return
+        }
+        guard latch.trigger(reason: .manual) else { return }
+        let onStop = onStop
+        manualQueue.async { onStop(.manual) }
     }
 
     /// The current health (polls; may end Live, see the type's notes).

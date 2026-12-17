@@ -40,7 +40,14 @@ import Testing
         #expect(toolCode.components(separatedBy: "SIG_IGN").count == 2)
         #expect(toolCode.contains("signal(SIGINT, SIG_IGN)"))
         #expect(toolCode.contains("makeSignalSource(signal: SIGINT"))
-        let files = all.filter { $0.path != tool }
+        // F101: the menu-bar app ignores SIGPIPE, SIGTERM, SIGINT and SIGHUP and watches the last three with
+        // dispatch sources (they start its bounded quit). Its exact lines are pinned here too.
+        let app = "HCMenuBar/AppSignals.swift"
+        let appCode = try #require(all.first { $0.path == app }?.code)
+        #expect(appCode.components(separatedBy: "SIG_IGN").count == 2)
+        #expect(appCode.contains("Darwin.signal(number, SIG_IGN)"))
+        #expect(appCode.contains("makeSignalSource(signal: number"))
+        let files = all.filter { $0.path != tool && $0.path != app }
         let only = ["HCClient/ExitSignals.swift"]
         #expect(Self.hits(#"(^|[^A-Za-z0-9_.])signal\s*\("#, in: files).isEmpty)
         #expect(Self.hits(#"Darwin\.signal\s*\("#, in: files) == only)

@@ -1,6 +1,6 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
 .PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
-	fixture-electron-like demo demo-clean
+	fixture-electron-like demo demo-clean app-dev
 
 # pytest-xdist worker count for test-brain (ADR 0029). Override: `make test PYTEST_WORKERS=4`.
 PYTEST_WORKERS ?= auto
@@ -81,3 +81,8 @@ demo:
 
 demo-clean:
 	uv run --locked python -m hc.cli.demo clean $(DEMO_LIVE)
+
+# F101 menu-bar app dev bundle (app/.build/handcuffs-dev.app): signed by app/Support/sign.sh (HC_SIGNING_MODE
+# or app/Support/signing.conf; default ad-hoc), verified, then moved into place.
+app-dev:
+	app/Support/make-menubar-app.sh

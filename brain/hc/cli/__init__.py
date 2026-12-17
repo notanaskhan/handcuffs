@@ -34,6 +34,7 @@ from hc.cli.run_cmd import RunConfig as RunConfig
 from hc.cli.run_cmd import run_main
 from hc.cli.run_cmd import run_task as run_task
 from hc.cli.serve import build_server as build_server  # F037 server + ticket-key wiring (re-exported)
+from hc.cli.session_cmd import session_main
 from hc.cli.spawn import CLIENT_CANDIDATES as CLIENT_CANDIDATES
 from hc.cli.spawn import client_env as client_env
 from hc.cli.spawn import client_path as client_path
@@ -117,8 +118,13 @@ def main(argv: list[str] | None = None) -> int:
         return run_main(args[1:])
     if args[:1] == ["check"]:
         return check_main(args[1:])
+    if args[:1] == ["session"]:  # F101: started by the menu-bar app only (ADR 0032)
+        return session_main(args[1:])
     if args in ([], ["--version"]):
-        print(f"hc {__version__} (handcuffs) — commands: observe, run (Rehearsal: nothing is posted), check")
+        print(
+            f"hc {__version__} (handcuffs) — commands: observe, run (Rehearsal: nothing is posted), "
+            "check, session (the menu-bar app's)"
+        )
         return 0
     print(f"hc: unknown command {redact.scrub(args[0])!r}", file=sys.stderr)
     return 2
