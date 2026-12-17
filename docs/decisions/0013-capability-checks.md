@@ -54,6 +54,10 @@ rev 2.
   - decisions 0.4 s: the decision check's own timeout (`brain/hc/decide/check.py:28`); a slower model just
     times out and the agent asks.
   - `hc run` prints the warning at start only from a fresh cache entry.
+  - Results and the warning live in `providers/latency.py`; only `providers/probe.py` sends anything. A
+    guardrail (tests/guardrails/no_probe.py) keeps every session/ and cli/ file except
+    `session/check_once.py` and `cli/check_cmd.py` from importing `hc.providers.probe` or naming
+    `probe_latency`.
 - **Cache: `~/Library/Caches/handcuffs/model-checks.json`.**
   - Entries are keyed by provider, model and `sha256(base_url)[:16]`: no URL, key or key env name.
   - TTLs: image verdicts 24 h, latency 1 h.

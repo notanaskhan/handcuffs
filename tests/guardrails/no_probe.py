@@ -22,7 +22,8 @@ def _hits(tree: ast.AST) -> list[int]:
             bad = any(a.name == MODULE or a.name.startswith(MODULE + ".") for a in node.names)
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
-            bad = module == MODULE or (module == "hc.providers" and any(a.name == "probe" for a in node.names))
+            named = any(a.name == "probe" for a in node.names)
+            bad = module == MODULE or (module == "hc.providers" and named)
         elif isinstance(node, ast.Name):
             bad = node.id == NAME
         elif isinstance(node, ast.Attribute):

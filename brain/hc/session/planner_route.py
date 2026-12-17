@@ -24,8 +24,8 @@ from hc.core.clock import Clock
 from hc.core.redact import scrub
 from hc.providers import check_cache
 from hc.providers.check_cache import CheckCache, key_for
+from hc.providers.latency import slow_warning
 from hc.providers.pool import ClientPool
-from hc.providers.probe import slow_warning
 from hc.providers.routing import Router, RoutingError, load_router
 from hc.session import run_text as text
 from hc.session.observe_once import Outcome

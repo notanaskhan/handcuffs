@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from hc.providers.base import url_hash
-from hc.providers.probe import OUTCOMES, ProbeResult
+from hc.providers.latency import OUTCOMES, ProbeResult
 from hc.providers.routing_config import JobRoute
 from hc.telemetry import files
 from hc.telemetry.timing import PROVIDERS, check_model

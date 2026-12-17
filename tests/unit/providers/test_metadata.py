@@ -226,7 +226,11 @@ def test_planned_request_repr_has_no_key() -> None:
 
 # --- F089 security review LOWs 2 and 4 --------------------------------------------------------------------
 
-ODD_BASES = ["https://api.anthropic.com/%C3%A9", "https://api.anthropic.com/a%23x", "https://api.anthropic.com/a%3Fb"]
+ODD_BASES = [
+    "https://api.anthropic.com/%C3%A9",
+    "https://api.anthropic.com/a%23x",
+    "https://api.anthropic.com/a%3Fb",
+]
 
 
 @pytest.mark.parametrize("base", ODD_BASES)
@@ -279,7 +283,7 @@ def test_plan_request_errors_are_unknown(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_duplicate_json_keys_are_unknown() -> None:
-    body = b'{"id": "fake-claude-model", "capabilities": {"image_input": {"supported": false, "supported": true}}}'
+    body = b'{"capabilities": {"image_input": {"supported": false, "supported": true}}}'
     reply = httpx.Response(200, content=body, headers={"content-type": "application/json"})
     assert run("anthropic", Recorder({ANTHROPIC_PATH: reply})) is None
     nested = b'{"capabilities": {"image_input": {"supported": true}}, "capabilities": null}'

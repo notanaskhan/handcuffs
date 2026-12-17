@@ -38,10 +38,13 @@ def tree(tmp_path: Path) -> Path:
         ("brain/hc/session/x.py", "def f(p):\n    return getattr(p, 'stream')\n"),
         ("brain/hc/session/x.py", "def f(p):\n    return getattr(p, 'stream', None)\n"),
         ("bench/other.py", "def f(provider, r):\n    return provider.stream(r)\n"),
-        # F089 security LOW 3: an alias is a load, not a call; and an allowlisted receiver in another function.
+        # F089 security LOW 3: an alias is a load, not a call; an allowlisted receiver in another function.
         ("brain/hc/session/x.py", "def f(provider):\n    s = provider.stream\n    return s\n"),
         ("brain/hc/providers/run.py", "def other(provider, r):\n    return provider.stream(r)\n"),
-        ("brain/hc/providers/run.py", "async def other(provider, r):\n    s = provider.stream\n    return s(r)\n"),
+        (
+            "brain/hc/providers/run.py",
+            "async def other(provider, r):\n    s = provider.stream\n    return s(r)\n",
+        ),
         ("brain/hc/providers/anthropic.py", "def f(self, r):\n    return self._core.stream(r)\n"),
         ("brain/hc/providers/base.py", "def f(provider):\n    return getattr(provider, 'stream')\n"),
     ],
