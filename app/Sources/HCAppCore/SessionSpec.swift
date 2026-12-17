@@ -62,7 +62,12 @@ public struct BrainEnvironment: Sendable, Equatable {
     }
 
     /// The real envp (NULL-terminated) for `body`; every buffer is wiped, then freed, when `body` returns.
-    func withEnvp<R>(_ body: ([UnsafeMutablePointer<CChar>?]) throws -> R) rethrows -> R {
+    /// `wipe` is a test seam (internal): it defaults to `Self.wipe` and is called once per buffer, with its full
+    /// size, before the buffer is freed (mutant 14).
+    func withEnvp<R>(
+        wipe: (UnsafeMutablePointer<CChar>, Int) -> Void = BrainEnvironment.wipe,
+        _ body: ([UnsafeMutablePointer<CChar>?]) throws -> R
+    ) rethrows -> R {
         var buffers: [(UnsafeMutablePointer<CChar>, Int)] = []
         defer {
             for (pointer, count) in buffers {

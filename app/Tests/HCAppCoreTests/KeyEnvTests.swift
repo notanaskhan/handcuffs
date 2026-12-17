@@ -82,6 +82,32 @@ import Testing
         #expect((0..<count).allSatisfy { buffer[$0] == 0 })
     }
 
+    /// Mutant 14: `withEnvp` wipes every envp buffer, once, with its full size (NUL included), while it still
+    /// holds its line (so before it is freed); the default wipe is `BrainEnvironment.wipe`.
+    @Test func withEnvpWipesEveryBufferBeforeFreeingIt() {
+        let canary = Canary.make()
+        let env = BrainEnvironment(from: ["HOME": "/h", "LANG": "C"], keys: Canary.keys([.openai: canary]))
+        var lines: [Int: String] = [:]
+        var wiped: [(address: Int, count: Int, line: String)] = []
+        env.withEnvp(
+            wipe: { pointer, count in
+                wiped.append((Int(bitPattern: pointer), count, String(cString: pointer)))
+                BrainEnvironment.wipe(pointer, count)
+            },
+            { envp in
+                #expect(envp.last! == nil)
+                for case let pointer? in envp { lines[Int(bitPattern: pointer)] = String(cString: pointer) }
+            })
+        #expect(lines.count == 5)  // HOME, LANG, HC_APP_FD, HC_APP_STOP_FD, HC_OPENAI_KEY
+        #expect(wiped.count == lines.count)
+        #expect(Set(wiped.map(\.address)) == Set(lines.keys))
+        for entry in wiped {
+            #expect(entry.line == lines[entry.address])  // still intact: wiped before it was freed
+            #expect(entry.count == entry.line.utf8.count + 1)  // the whole buffer, NUL included
+        }
+        #expect(wiped.contains { $0.line == "HC_OPENAI_KEY=" + canary })
+    }
+
     static func mirrorHolds(_ subject: Any, _ needle: String, depth: Int) -> Bool {
         if depth == 0 { return false }
         if let text = subject as? String, text.contains(needle) { return true }

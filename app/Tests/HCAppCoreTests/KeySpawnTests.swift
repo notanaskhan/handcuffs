@@ -215,11 +215,19 @@ import Testing
         }
         let source = KeychainKeySource(store: KeyStore(backend: keychain, account: "tester"))
         let got = DispatchSemaphore(value: 0)
+        let returned = DispatchSemaphore(value: 0)
+        let free = DispatchSemaphore(value: 0)
         let caller = DispatchQueue(label: "test.caller")
-        caller.sync { source.load { _ in got.signal() } }  // returns at once though the keychain blocks
+        // Every wait has a timeout, so a load that turned synchronous fails here instead of hanging (LOW 2).
+        caller.async {
+            source.load { _ in got.signal() }
+            returned.signal()  // load returned although the keychain call is still blocked
+        }
         #expect(entered.wait(timeout: .now() + 5) == .success)
-        #expect(caller.sync { true })  // the caller's queue is free while the keychain call blocks
-        for _ in 0..<KeyProvider.allCases.count * 2 { gate.signal() }
+        #expect(returned.wait(timeout: .now() + 2) == .success)
+        caller.async { free.signal() }  // the caller's queue is free while the keychain call blocks
+        #expect(free.wait(timeout: .now() + 2) == .success)
+        for _ in 0..<KeyProvider.allCases.count * 2 { gate.signal() }  // always release the fake
         #expect(got.wait(timeout: .now() + 5) == .success)
         #expect(source.delivery == .anyQueue)
     }
