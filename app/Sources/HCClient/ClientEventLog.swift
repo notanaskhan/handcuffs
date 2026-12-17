@@ -49,6 +49,23 @@ public struct ClientEventLog: Sendable {
         append(Self.flagsLine(report, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
     }
 
+    /// F179 (d): one pre-act reach check, the outcome code and its time only (no pid, bundle id or bounds).
+    /// The code is one of a fixed set (`PreActReach.Outcome.code`); anything else is written as `other`.
+    public static func preActLine(code: String, us: Int64, tsNs: Int64) -> String {
+        let known: Set<String> = [
+            "ok", "no_pid", "unverified", "pid_reused", "not_trusted", "minimized", "fullscreen", "off_space",
+            "off_stage", "not_running",
+        ]
+        let safe = known.contains(code) ? code : "other"
+        return
+            "{\"code\":\"\(safe)\",\"event\":\"pre_act_reach\",\"ts_ns\":\(tsNs),\"us\":\(max(us, 0)),\"v\":1}\n"
+    }
+
+    public func recordPreAct(code: String, us: Int64) {
+        append(
+            Self.preActLine(code: code, us: us, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
+    }
+
     func append(_ line: String) {
         try? FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

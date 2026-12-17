@@ -10,55 +10,39 @@ to exit 10, F018 eval). It holds:
   never a silent default; F040, Rev 2 item 4). Live (F036) must not inherit a looser profile;
 - a pre-built `GateContext`: Rehearsal, `allowed_apps` = the target, `self_bundle_ids` = the client plus
   the host terminal/editor (F018, F043), the claims, the labels, the shown-view resolver and the fence tag
-  (typed text holding it is denied, `deny.fence_text`, F047 Rev 4).
-  `ui_language` is the Mac's first preferred language, read by the CLI (the client doesn't report the
-  app's own yet); unknown stays None, and the gate then treats the UI as non-English (fail closed). A
-  known browser target (core/data/browsers.json) always gets None: web pages carry their own language.
-  `decision` stays None (the F046 seam); `checks` is the session's DecisionChecks (F092,
-  session/decisions_wiring.py): the routed decisions model, or heuristics only. The gate's `risk_model`
-  stage awaits it for every non-exempt action, on every path.
+  (typed text holding it is denied, `deny.fence_text`, F047 Rev 4). `ui_language` (F179 (b)): the app's own,
+  per turn (`_turn_language`); None is non-English; never the Mac's (the init argument is a test seam).
+  `checks` is the DecisionChecks (F092), awaited by the gate's `risk_model` stage on every path.
 
-Private mode (F042, `hc run --private`): `private_app` is the target's bundle id, set once in `__init__` and
-never cleared; the GateContext carries it (the `deny.private_mode` stage), `sender()` puts it in every
-observe, and both action paths refuse, before the gate, any action whose app isn't exactly that bundle or
-whose pid isn't the one this turn's observation verified (`begin_turn(..., pid=)`; none between turns).
-The warm-up is skipped while private: a warm HEAD would tell the provider the user's IP and timing early.
-
-Warm connections (F090): `on_input_started()` (push-to-talk down, or the user starts typing; `hc run` calls
-it when its turn starts, since the task arrives whole) asks the run's `ClientPool` to warm the planner's
-connection, and the decisions' one when routed. It never waits and never fails the caller. `aclose()` at the
-session's end cancels in-flight warms and closes the pool's clients.
-
-`submit()` is the only caller of `Dispatcher.dispatch` and `submit_confirmed()` of `dispatch_confirmed`
-under hc/ (guardrail). Both refuse, before the gate, a ref the model wasn't shown or the table doesn't have
-(`deny.unknown_ref`, F098 hard prerequisite), run one action at a time per agent (an asyncio.Lock per
-agent, so the risk stage sees actions in execution order) and wait while a confirm_must prompt holds input
-(`hold()` / `release_hold()`, F043; wiring it to prompts is F068/F036).
-
-Stop (F034): every Session registers with its run's `StopSwitch` (hc.session.stop). `halt()` latches the
-session stopped (there is no reset: only a new session clears it), releases its claim, clears the shown
-resolver, wakes hold waiters and revokes every decision made so far for tickets. Both action paths check the
-stop after the hold wait, immediately before the dispatcher (`deny.stopped`, the gate is never asked), and
-the dispatcher checks again after `decide` and before a ticket. `agent` defaults to agt_cli; another agent
-gets the same `CLI_RUN_PROFILE`, rebound to it (never a looser one).
+Private mode (F042): `private_app` is set once and never cleared; the GateContext carries it, `sender()`
+puts it in every observe, and both action paths refuse, before the gate, another bundle or a pid this
+turn's observation didn't verify. No warm-up while private (a warm HEAD leaks IP and timing early). F090:
+`on_input_started()` warms the model connections, never waits or fails; `aclose()` closes the pool.
+`submit()` / `submit_confirmed()` are the only callers of `dispatch` / `dispatch_confirmed` under hc/
+(guardrail). Both refuse unshown or unknown refs before the gate (`deny.unknown_ref`, F098), run one action
+at a time per agent (an asyncio.Lock, so the risk stage sees execution order) and wait while a confirm_must
+prompt holds input (`hold()` / `release_hold()`, F043).
+Stop (F034): `halt()` latches the session (no reset), releases its claim, clears the resolver and the wait
+barrier, wakes hold waiters and revokes every decision for tickets; both paths check it after the hold wait
+(`deny.stopped`), the dispatcher again after `decide`. Other agents get `CLI_RUN_PROFILE` rebound to them.
+After a wait (F179 (c), refocus.py: `ask`, `wait`, any confirm via `mark_waited`, `submit_confirmed`) the
+next app-touching action in armed Live re-observes first (`deny.focus_moved`/`recheck_failed`, `replan`).
 """
 
 import asyncio
 import contextlib
-import json
 import logging
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
 
 from hc.act.dispatcher import Dispatched, Dispatcher
 from hc.agents import CLI_PROFILE
-from hc.core.action import Action
+from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
 from hc.core.clock import Clock, SystemClock
-from hc.core.ids import AgentId, TurnId
-from hc.core.printable import safe_text
+from hc.core.ids import AgentId
+from hc.core.language import app_language
 from hc.core.refs import AgentRef, AppRef
 from hc.core.spans import SpanRecorder
 from hc.decide.checks import DecisionChecks
@@ -66,8 +50,9 @@ from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
+from hc.safety.focus_moved import FOCUS_MOVED
 from hc.safety.gate import Gate, GateContext, Mode
-from hc.safety.hard_deny import EXEMPT, RulesError
+from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError
 from hc.safety.private_mode import PRIVATE
 from hc.safety.stages import default_stages
 from hc.safety.stopped import STOPPED
@@ -77,6 +62,8 @@ from hc.session import run_text as text
 from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.profile_labels import labels_for
+from hc.session.refocus import Judged, WaitBarrier
+from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
 from hc.session.stop import StopSwitch
@@ -162,6 +149,8 @@ class Session:
         self._emit = emit
         self._live = live
         self._halted = False
+        self.barrier = WaitBarrier()  # F179 (c); the run wires `barrier.reobserve` (run_once)
+        self.replan: str | None = None  # F179 (c): the refusal rule that ended the turn
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped)  # fmt: skip
         self._locks: dict[AgentId, asyncio.Lock] = {}
@@ -190,22 +179,37 @@ class Session:
 
     # --- turns ---------------------------------------------------------------------------------------------
 
-    def begin_turn(self, table: ElementTable, shown_refs: frozenset[str], pid: int | None = None) -> None:
-        """Load the shown table; `pid` is the process this turn's observation verified (Private mode).
-        A stopped session loads nothing: every ref stays unknown."""
+    def begin_turn(
+        self, table: ElementTable, shown_refs: frozenset[str], pid: int | None = None, *, language: object
+    ) -> None:
+        """Load the shown table; `pid` is the process this turn's observation verified (Private mode) and
+        `language` its `app_language` (F179 (b); None, a browser or anything malformed: None). A fresh
+        observation clears the wait barrier. A stopped session loads nothing: every ref stays unknown."""
         if self.stopped:
             return
         # F036: the one place Mode.LIVE is produced (tests/guardrails/live_path.py); labels never loosen.
         # Never lowered here: a run stops or ends when it disarms; the dispatcher re-reads `armed` per action.
         if self._live() is True:
             self.ctx = replace(self.ctx, mode=Mode.LIVE)
+        self._turn_language(language)
         self.resolver.load(table, shown_refs)
         self._turn_pid = pid
+        self.barrier.reset()
+        self.replan = None
+
+    def _turn_language(self, language: object) -> None:
+        code = None if is_browser(self.target.bundle_id) else app_language(language)
+        self.ctx = replace(self.ctx, ui_language=code)  # F179 (b): live_path.language_store pins it
 
     def end_turn(self) -> None:
         self.resolver.clear()
         self._turn_pid = None
+        self.barrier.reset()
         self.flush_costs()
+
+    def mark_waited(self) -> None:
+        """F179 (c): the user was asked something; the next app-touching Live action re-observes first."""
+        self.barrier.mark()
 
     def flush_costs(self, *, final: bool = False) -> None:
         """F151: book the finished decisions-model calls into the running estimate (never on the gate path;
@@ -279,7 +283,12 @@ class Session:
         (F034 security review)."""
         self._halted = True
         self._unheld.set()  # hold waiters wake, see the stop and are refused
-        steps = (self._dispatcher.revoke_tickets, self.release_target, self.resolver.clear)
+        steps = (
+            self._dispatcher.revoke_tickets,
+            self.release_target,
+            self.resolver.clear,
+            self.barrier.reset,
+        )
         for step in steps:
             try:
                 step()
@@ -292,31 +301,58 @@ class Session:
     async def submit(self, action: Action) -> Dispatched:
         async with self._lock(action):
             await self._unheld.wait()
-            if self.stopped:
-                return self._refuse_stopped(action)
-            if not self._known(action):
-                return self._refuse(action, UNKNOWN_REF, "not in the shown table")
-            if self._private_refusal(action):
-                return self._refuse(action, PRIVATE, "private mode: one app only")
+            judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None
+            refused = self._refused_first(action) or await self._after_wait(action, judged)
+            if refused is not None:
+                return refused
             try:
-                return await self._dispatcher.dispatch(action, self.ctx)
+                done = await self._dispatcher.dispatch(action, self.ctx)
             finally:
                 self.resolver.after(action)
+                if isinstance(action, Action) and action.verb in (Verb.ASK, Verb.WAIT):
+                    self.barrier.mark()  # an answer or a pause: the app ran on (F179 (c))
+            if done.event == "held" and judged is not None:
+                self.barrier.remember(action, judged)  # what a later confirm is checked against
+            return done
 
     async def submit_confirmed(self, grant: ConfirmedDecision, action: Action) -> Dispatched:
-        """The confirmed path (F037): same ref checks, lock and hold as `submit`."""
+        """The confirmed path (F037): same ref checks, lock and hold as `submit`. A ConfirmedDecision exists
+        only after the user answered a card, so this always counts as after a wait (F179 (c))."""
         async with self._lock(action):
+            self.barrier.mark()
             await self._unheld.wait()
-            if self.stopped:
-                return self._refuse_stopped(action)
-            if not self._known(action):
-                return self._refuse(action, UNKNOWN_REF, "not in the shown table")
-            if self._private_refusal(action):
-                return self._refuse(action, PRIVATE, "private mode: one app only")
+            judged = self.barrier.take(action) if isinstance(action, Action) else None
+            refused = self._refused_first(action) or await self._after_wait(action, judged)
+            if refused is not None:
+                return refused
             try:
                 return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
             finally:
                 self.resolver.after(action)
+
+    def _refused_first(self, action: Action) -> Dispatched | None:
+        """Both paths, after the hold wait: a stop, an unshown or unknown ref, Private mode; else None."""
+        if self.stopped:
+            return self._refuse_stopped(action)
+        if not self._known(action):
+            return self._refuse(action, UNKNOWN_REF, "not in the shown table")
+        if self._private_refusal(action):
+            return self._refuse(action, PRIVATE, "private mode: one app only")
+        return None
+
+    async def _after_wait(self, action: Action, judged: Judged | None) -> Dispatched | None:
+        """F179 (c): in armed Live, after a wait, an app-touching action re-observes before anything else."""
+        if not (self.barrier.waited and isinstance(action, Action) and action.verb in APP_TOUCHING
+                and self.ctx.mode is Mode.LIVE and self._dispatcher.armed_now()):  # fmt: skip
+            return None
+        rule = await self.barrier.recheck(judged, action, bundle=self.target.bundle_id, pid=self._turn_pid,
+                                          clock=self._clock, timing=self._timing)  # fmt: skip
+        if self.stopped:
+            return self._refuse_stopped(action)
+        if rule is None:
+            return None
+        self.replan = rule
+        return self._refuse(action, rule, text.FOCUS_MOVED_WHY if rule == FOCUS_MOVED else text.RECHECK_WHY)
 
     def _refuse_stopped(self, action: Action) -> Dispatched:
         if not isinstance(action, Action):
@@ -333,22 +369,8 @@ class Session:
         return self.resolver.knows(action.target)
 
     def _refuse(self, action: Action, rule_id: str, why: str) -> Dispatched:
-        """A fixed denied line and record, before the gate: ids, names and the ref only (no pid, no title)."""
-        who = f"[{safe_text(action.agent.name, 40)} · {safe_text(action.app.name, 40)}]"
-        target = safe_text(action.target or "", 16)
-        self._emit(f"denied: {rule_id}  {who} {action.verb.value} {target}  ({why})")
-        record: dict[str, Any] = {
-            "event": "denied", "turn": _str(action.turn), "line_no": action.line_no, "action_id": None,
-            "decision_id": None, "agent": str(action.agent.id), "app": action.app.bundle_id,
-            "verb": action.verb.value, "target": target, "args": {}, "outcome": "deny", "would": None,
-            "rule_ids": [rule_id],
-        }  # fmt: skip
-        self._emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
-        return Dispatched(None, "denied")
-
-
-def _str(turn: TurnId | None) -> str | None:
-    return None if turn is None else str(turn)
+        """A fixed denied line and record, before the gate (hc.session.refusal)."""
+        return refuse(self._emit, action, rule_id, why)
 
 
 def build_session(

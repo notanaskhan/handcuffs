@@ -22,6 +22,7 @@ The session hold (no input dispatched while a prompt is pending) applies to both
 
 import asyncio
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from hc.core.claims import ClaimRegistry
@@ -112,6 +113,17 @@ class ConfirmQueue:
             raise
 
     async def confirm(
+        self, decision: GateDecision, request: ConfirmRequest, claims: ClaimRegistry, *,
+        waited: Callable[[], None],
+    ) -> ConfirmedDecision | Cancelled:  # fmt: skip
+        """Ask about one gate decision; `waited` (F179 (c): the session's `mark_waited`) is called on every
+        resolution, Yes, No, timeout, cancel or error: the user looked at a card while the app ran on."""
+        try:
+            return await self._confirm(decision, request, claims)
+        finally:
+            waited()
+
+    async def _confirm(
         self, decision: GateDecision, request: ConfirmRequest, claims: ClaimRegistry
     ) -> ConfirmedDecision | Cancelled:
         """Ask about one gate decision; on Yes, turn this queue's own approval into a ConfirmedDecision.

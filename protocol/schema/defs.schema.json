@@ -701,7 +701,8 @@
         "capability",
         "elements",
         "truncated",
-        "walk_us"
+        "walk_us",
+        "app_language"
       ],
       "properties": {
         "gen": {
@@ -772,6 +773,18 @@
         },
         "walk_us": {
           "$ref": "#/$defs/count"
+        },
+        "app_language": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]*(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "allOf": [

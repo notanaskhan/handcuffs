@@ -41,7 +41,8 @@ func window(
 ) -> FakeWindow {
     FakeWindow(
         facts: WindowFacts(
-            ownerPID: pid, onScreen: onScreen, layer: layer, bounds: Rect(x: x, y: 20, w: w, h: h)),
+            ownerPID: pid, onScreen: onScreen, layer: layer, bounds: Rect(x: x, y: 20, w: w, h: h), alpha: 1.0
+        ),
         minimized: minimized, fullscreen: fullscreen)
 }
 

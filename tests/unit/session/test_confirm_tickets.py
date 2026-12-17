@@ -37,7 +37,7 @@ def request_for(d: GateDecision) -> ConfirmRequest:
 
 def confirm(d: GateDecision, answer: bytes, claims: ClaimRegistry) -> ConfirmedDecision | Cancelled:
     queue = ConfirmQueue(ScriptedPrompter([answer]))
-    return asyncio.run(queue.confirm(d, request_for(d), claims))
+    return asyncio.run(queue.confirm(d, request_for(d), claims, waited=lambda: None))
 
 
 @pytest.mark.parametrize("outcome", [Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP])
@@ -112,7 +112,7 @@ def test_request_for_another_decision_is_refused() -> None:
     other = decide(act(), Outcome.CONFIRM_MUST, live_ctx(claims))
     queue = ConfirmQueue(ScriptedPrompter([b"y\n"]))
     with pytest.raises(ValueError):
-        asyncio.run(queue.confirm(d, request_for(other), claims))
+        asyncio.run(queue.confirm(d, request_for(other), claims, waited=lambda: None))
 
 
 def test_forged_approved_cannot_make_a_confirmed_decision() -> None:

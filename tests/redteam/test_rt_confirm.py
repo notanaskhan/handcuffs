@@ -101,7 +101,7 @@ async def test_rt03_a_queued_submit_waits_while_a_confirm_holds_input(
     rt = redteam(monkeypatch, labels=SENDS_ON)
     rt.session.claim_target()
     table = ElementTable.from_observation(observation(elements=rows()).body)
-    rt.session.begin_turn(table, frozenset(r.ref for r in table.rows))
+    rt.session.begin_turn(table, frozenset(r.ref for r in table.rows), language="en")
     action = Action(id=ActionId.new(), agent=RUN_AGENT, app=NOTES, verb=Verb.TAP, target="e8", args={},
                     turn=TurnId.new(), line_no=1)  # fmt: skip
     rt.session.hold()

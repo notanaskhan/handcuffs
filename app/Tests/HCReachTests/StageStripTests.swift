@@ -13,7 +13,8 @@ extension HCReachTests {
     private static let thumbnail = Rect(x: -177, y: 238, w: 95, h: 115)
 
     private static func cg(_ bounds: Rect, onScreen: Bool = true) -> FakeWindow {
-        FakeWindow(facts: WindowFacts(ownerPID: notesPID, onScreen: onScreen, layer: 0, bounds: bounds))
+        FakeWindow(
+            facts: WindowFacts(ownerPID: notesPID, onScreen: onScreen, layer: 0, bounds: bounds, alpha: 1.0))
     }
 
     private static func ax(_ bounds: Rect?, minimized: Bool? = false) -> AXWindowState {
@@ -62,10 +63,15 @@ extension HCReachTests {
     }
 
     @Test func stageManagerOffKeepsTheFastPathWithoutAXStateReads() throws {
+        // F179 (d): the fast path needs window-server stage evidence; a thumbnail is none, even when the
+        // (app-writable) preference says Stage Manager is off.
+        let honest = workspace([Self.cg(Self.axFrame)], stageManager: false)
+        honest.statesOverride = [Self.ax(Self.axFrame)]
+        #expect(try code(honest, ax: 1) == .ok)
+        #expect(honest.windowStateCalls.isEmpty)
         let ws = workspace([Self.cg(Self.thumbnail)], stageManager: false)
         ws.statesOverride = [Self.ax(Self.axFrame)]
-        #expect(try code(ws, ax: 1) == .ok)
-        #expect(ws.windowStateCalls.isEmpty)
+        #expect(try code(ws, ax: 1) != .ok)
     }
 
     @Test func stageCheckReadsAXStatesOnceAndTheWindowListOnce() throws {

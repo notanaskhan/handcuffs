@@ -61,7 +61,7 @@ def private_session(printed: list[str] | None = None, *, private: bool = True, p
 def ready(printed: list[str]) -> Session:
     session = private_session(printed)
     assert session.claim_target() is None
-    session.begin_turn(TABLE, frozenset({"e1"}), pid=PID)
+    session.begin_turn(TABLE, frozenset({"e1"}), pid=PID, language="en")
     return session
 
 
@@ -192,7 +192,7 @@ def test_submit_confirmed_refuses_too(app: AppRef) -> None:
 def test_off_mode_has_no_pre_check() -> None:
     session = private_session(private=False)
     assert session.claim_target() is None
-    session.begin_turn(TABLE, frozenset({"e1"}))
+    session.begin_turn(TABLE, frozenset({"e1"}), language="en")
     decided, _ = spy(session)
     asyncio.run(session.submit(act(Verb.TAP, AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes"))))
     assert len(decided) == 1

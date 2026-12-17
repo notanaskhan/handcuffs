@@ -94,7 +94,6 @@ async def run_with(short_tmp: Path, tmp_path: Path, client_path: Path, provider:
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_path,
                     spawn=spawner, clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
                     stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    language=lambda: "en",
                     settings=RunSettings(provider=provider, model="fake-model",
                                          reply_grace_s=1.0))  # fmt: skip
     code = await asyncio.wait_for(run_task(RunArgs("Say things", "Notes"), cfg), timeout)

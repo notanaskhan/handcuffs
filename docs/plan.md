@@ -99,6 +99,8 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 
 **v1.1 (unreleased, lockstep with F136; ADR 0023, ADR 0025).** F136 bumps the minor to 1. F137 adds, in the same minor, a required `Element.container` on every observation element: `"none" | "sheet" | "dialog" | "popover"`, never null, from the nearest modal ancestor (the node itself included), computed from role/subrole reads the walker already makes (no extra AX reads). Brain and client ship together (lockstep), so a required field needs no bump of its own. The brain treats any value other than exactly `"none"` (including a missing value on directly built rows) as modal, fail closed; it feeds the grant class (§4.2). The planner prompt does not show `container`.
 
+**v1.2 (F179, ADR 0031).** Lockstep minor 2. `observation` gains a required `app_language` (string ≤ 64 chars, no control characters, or null): the target app's own UI language as the client resolved it (bundle localizations against the per-app, else global, `AppleLanguages`; null for Electron apps, unreadable facts, or preferences changed after the app launched). The brain (`hc.core.language`) decides what counts; anything else is null, which the gate treats as non-English (fail closed). The Mac's own languages are no longer a source.
+
 **Message types (v1).**
 
 | Direction | Type | Purpose |
@@ -207,10 +209,10 @@ File (F108, ADR 0012):
 ## 5. Key flows
 
 ### 5.1 One step (Live)
-1. `observe` (fresh every step) → client checks **reachability first** (AX windows non-empty and window on screen; with Stage Manager on or unknown, the on-screen window must also cover an AX window frame, since a strip thumbnail is on screen too, ADR 0001 update); returns `reach: ok | off_space | minimized | fullscreen | off_stage | not_running`.
+1. `observe` (fresh every step) → client checks **reachability first** (AX windows non-empty and window-server **stage evidence**: an on-screen layer-0 window with alpha ≥ 0.5, at least half on one display, not strip-shaped, whatever the app-writable Stage Manager preference says; with Stage Manager on or unknown an evidence window must also cover an AX window frame, which refuses strip-to-stage animation frames; ADR 0001 update, ADR 0031); returns `reach: ok | off_space | minimized | fullscreen | off_stage | not_running`.
 2. Not `ok` → brain asks the gate for a `bring_forward` action (it's an action: focus change). If policy allows (Q11), client: record home app → activate target (`NSRunningApplication.activate(options: [])`, then `activate(from:options:)` as the fallback; ADR 0024, batch A evidence; only `off_stage` is brought forward; the frontmost app is read via AX only) → wait for AX window (≤ 300 ms) → reactivate home app → report. Overlay notice shown throughout. Typing is held until the home app is front again. Otherwise tell the user (ADR 0001, spec B-2).
 3. Planner turn streams lines → parser → gate → dispatcher sends `act` while the model keeps streaming.
-4. Client last-line checks: armed, not stopped, ticket valid, fingerprint matches (else `refused: stale`), not secure, still reachable, frontmost unchanged since step start (else pause, `refused: focus_changed`).
+4. Client last-line checks: armed, not stopped, ticket valid, fingerprint matches (else `refused: stale`), not secure, still reachable (F179: `Reach.check` fresh before every act, no cache, and the pid's launch date equal to the one the observation verified; else `refused: unreachable`), frontmost unchanged since step start (else pause, `refused: focus_changed`). Brain side (F179): after any wait for the user (an `ask`, any confirm resolution) the next app-touching Live action re-observes first and refuses `deny.focus_moved` / `deny.recheck_failed` if the focused element or the target fingerprint changed.
 5. Client acts (AX press / range insert / focus-then-set / postToPid keys), then **reads back** and returns `verified | failed | unverifiable`. AX error codes are recorded but never treated as success on their own (finding 9).
 6. `failed` → discard the rest of the turn's lines, re-observe, re-plan (max 2 retries per step, then ask). `unverifiable` → vision check (Phase 3) or ask.
 

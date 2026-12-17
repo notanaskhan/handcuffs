@@ -45,6 +45,16 @@ DISCARD_TRUNCATED = "turn discarded: the planner's answer was cut off (output li
 DISCARD_STREAM = "turn discarded: the planner's stream was inconsistent; nothing from it was planned."
 STOPPED = "hc: stopped: nothing more was planned or posted."
 OVER_BUDGET = "note: the screen is larger than the prompt budget; the planner sees part of it."
+# F179 (c): after a wait (a confirm card, a heads-up, an ask) the app changed or couldn't be re-checked.
+FOCUS_MOVED_WHY = "the app changed while waiting"
+RECHECK_WHY = "couldn't re-check the app after waiting"
+FOCUS_MOVED = "the app changed while waiting for you; nothing was done. Re-planning from a fresh look."
+RECHECK_FAILED = "couldn't re-check the app after waiting; nothing was done."
+
+
+def language_unknown(app: str) -> str:
+    """F179 R11: the first observation had no usable app language, so presses and typing always ask."""
+    return f"note: language of {safe_text(app, 40)} unknown: every press and typed text will ask first."
 
 
 def who(agent: str, app: str) -> str:

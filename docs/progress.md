@@ -682,3 +682,41 @@ Demo plan (L19): typed commands in `hc run --live` after F049 + F179 + F183 (+ F
     - sign.sh deletes only a `*.app` under the build root. It honours HC_CODESIGN only in a dry run or with
       HC_SIGN_TEST_ROOT, and swaps bundles (old one aside, restored if the move fails).
     - The Swift task encoder enforces 1–2000 code points and a bundle id.
+## 2026-12-17: F179 Live pre-act hardening built (branch f179, pending evaluator + security review)
+- **Contract:** docs/sprints/F179.md Rev 3 (+ build notes); ADR 0031. Base f036@03e1214 + main. Commits: slice B
+  (protocol v1.2 `observation.app_language`, minor 2), slice A (brain), slice C (client) + docs.
+- **(a)** host apps from kernel facts only (`hc/core/proc_path.py`: sysctl kinfo_proc read before and after
+  `proc_pidpath`; works for root `login`/`sshd`); `ps`/comm gone; any unreadable hop → exit 8.
+- **(b)** the gate's language is the app's own (client `AppLanguage`: bundle localizations vs per-app/global
+  `AppleLanguages`, null if prefs changed after launch, Electron null); the Mac's is no longer a source.
+- **(c)** wait barrier: `ask`, every confirm resolution (`confirm(waited=)` required) and `submit_confirmed` → the
+  next app-touching armed-Live action re-observes first; `deny.focus_moved` / `deny.recheck_failed`, no ticket,
+  turn ends (exit 11).
+- **(d)** `Reach.stageEvidence` (window server + displays, no Screen Recording) gates `ok` and F052's
+  `reachableNow`; `PreActReach` re-checks fresh before every act on the observe queue (+ launch-date pid reuse
+  check) → `refused/unreachable`; `pre_act_reach` lines in client-events.jsonl.
+- **For the planner (F049 notes, proposals):** (1) the client accepts an act whose table_gen is older than its
+  latest walk only if the fingerprint is unique in a fresh walk, never by ref; (2) when the act path gains the
+  sink, PreActReach must run before any sink call (keep a red-first order test); (3) consider a "settled" second
+  pre-act read ~50 ms later (animation frames without AX).
+- **Finding:** R1 (prefs newer than launch → null language) makes most long-running apps non-English here (the
+  global plist changes often). Fail closed, but noisy: batch B measures; a follow-up could compare values.
+- **Batch B (manual):** docs/sprints/F179.md § 10 + R6 + S1/S2 (Stage Manager strip and thumbnails, armed pre-act
+  refusal, `exec -a` and the login hop, ssh, TextEdit per-app language and TCC, one Electron app).
+- **Security review delta (2 MEDIUM + 4 LOW fixed):** interpreter apps (Python.app) alone are no host (exit 8);
+  sandboxed apps report null unless their own `AppleLanguages` domain is read (entitlements via Security
+  framework, no TCC); Java/JetBrains/Qt/Flutter/CEF bundles null; parent start ≤ child; `wait` marks the
+  barrier; unknown launch date unverified; language only for the verified launch. Backlog per coordinator:
+  first-sight AppleLanguages value, stage-evidence transparency/occlusion, unfamiliar-label confirm defence.
+- **Evaluator FAIL at 4742e17 (surviving mutants), tests-only delta:** I1/M2 (unreadable hop after an app →
+  host_unreadable), I4/M32 and M23 (a large window mostly off every display; a 40/40/20 split across two
+  displays: no evidence), M35 (ok reach with no walked root window → off_space, no language, nothing verified),
+  refocus equal-gen boundary, stop during a re-observe that shows moved focus → deny.stopped, FOCUS_MOVED printed
+  once, `tests/unit/session/test_f179_texts.py` (canary never in an F179 line/record/span). Each mutant (M2, M32,
+  M23, M35, `<=`→`<` on gen) was applied in place, seen red, and reverted with git checkout before commit.
+- **Re-merge onto main b7cda49 (F036 final + xdist flake fixes), 4 failures fixed:** (1) F036's final live_path
+  guardrail pins `begin_turn`'s one ctx store to the Live mode; F179 stored `ui_language` there too. The store
+  moved to `Session._turn_language`, registered in `FED_STORE_SITES` and pinned by a new `language_store`
+  guardrail (one `replace(self.ctx, ...)` whose only keyword is `ui_language`; planted tests for private_app,
+  mode and a second store). (2) F036's pty e2e passed `RunConfig(language=...)`, the Mac-language seam F179
+  removed (TypeError in the child, not host detection: the test already injects `host=`); the argument is gone.

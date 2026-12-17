@@ -63,7 +63,7 @@ async def go(short_tmp: Path, tmp_path: Path, client: Path, monkeypatch: pytest.
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client,
                     spawn=FakeSpawner(recorder), clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
                     stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    language=lambda: "en", settings=RunSettings(reply_grace_s=1.0))  # fmt: skip
+                    settings=RunSettings(reply_grace_s=1.0))  # fmt: skip
     await asyncio.wait_for(run_task(RunArgs("Add bread", "Notes", False, private), cfg), 20)
     return events, cfg.stdout.getvalue()  # type: ignore[attr-defined]
 
