@@ -73,7 +73,13 @@ def act(verb: Verb = Verb.TAP, target: str | None = "e1", **args: str | int) -> 
 
 
 def decide(action: Action, outcome: Outcome = Outcome.ALLOW, ctx: GateContext | None = None) -> GateDecision:
-    return asyncio.run(Gate([Fixed(outcome)]).decide(action, ctx or live_ctx()))
+    return asyncio.run(adecide(action, outcome, ctx))
+
+
+async def adecide(
+    action: Action, outcome: Outcome = Outcome.ALLOW, ctx: GateContext | None = None
+) -> GateDecision:
+    return await Gate([Fixed(outcome)]).decide(action, ctx or live_ctx())
 
 
 def mac_input(message: dict[str, Any]) -> bytes:

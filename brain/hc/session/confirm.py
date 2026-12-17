@@ -9,12 +9,18 @@ from that turn (the session also discards the rest of the turn on TurnOutcome.DE
 `cancel_all()` is the stop path (F034): it cancels the active prompt and everything queued, and every later
 submit returns cancelled(stopped) at once. Only the stop/session owner re-opens the queue, with the reset
 method; nothing on the submit or answer paths ever calls it.
+
+`confirm()` is the gate-ticket path (F037): it asks about one gate decision and, on Yes, hands the queue's
+own Approved to `safety.tickets.confirmed`, the only place a ConfirmedDecision can come from (guardrail).
 """
 
 import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 
+from hc.core.claims import ClaimRegistry
+from hc.safety.gate import GateDecision
+from hc.safety.tickets import ConfirmedDecision, TicketError, confirmed
 from hc.session.confirm_render import NOTICES, TOO_LARGE, render, too_large
 from hc.session.confirm_types import (
     TIMEOUT_S,
@@ -88,6 +94,28 @@ class ConfirmQueue:
         except asyncio.CancelledError:
             self._withdraw(entry)
             raise
+
+    async def confirm(
+        self, decision: GateDecision, request: ConfirmRequest, claims: ClaimRegistry
+    ) -> ConfirmedDecision | Cancelled:
+        """Ask about one gate decision; on Yes, turn this queue's own approval into a ConfirmedDecision.
+
+        The approval is never taken from the caller: it is what `submit` resolved for this request. The app
+        claim is re-checked after the wait (F041 note); a moved claim or any other refusal cancels.
+        """
+        if type(decision) is not GateDecision or type(request) is not ConfirmRequest:
+            raise TypeError("confirm takes a GateDecision and its ConfirmRequest")
+        if request.action_id != decision.action_id or request.decision_id != decision.decision_id:
+            raise ValueError("the request is not about this decision")
+        if request.agent.id != decision.agent.id:
+            raise ValueError("the request is not from this decision's agent")
+        result = await self.submit(request)
+        if not isinstance(result, Approved):
+            return result
+        try:
+            return confirmed(decision, result, claims)
+        except TicketError:
+            return Cancelled(CancelReason.OTHER)
 
     def cancel_all(self, reason: CancelReason = CancelReason.STOPPED) -> None:
         """Stop path: cancel the active prompt and every queued request; refuse new ones until re-opened."""

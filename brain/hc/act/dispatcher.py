@@ -1,8 +1,11 @@
-"""Dispatcher (F019): every action goes through the gate; in this build nothing is ever sent.
+"""Dispatcher (F019, F037): every action goes through the gate; in this build nothing is ever sent.
 
 Each event is emitted as two lines: a human line, then one JSON line. Rehearsal prints `planned:` with what
-Live would do; any deny prints `denied: <rule id>`; a Live decision is `held` until gate tickets exist
-(F037), which is also when the dispatcher first builds a wire act, from a GateTicket only. Every piece of
+Live would do; any deny prints `denied: <rule id>`. In Live, an allowed input action (or one the user
+confirmed, `dispatch_confirmed`) becomes `ready`: the dispatcher asks safety for a gate ticket and builds
+the wire act from that GateTicket only (the act producer guardrail). Sending it is F049's. Until F036 arms
+Live (`armed`), and for every other Live outcome, the event is `held`. A ticket or wire failure denies
+(`gate.ticket_refused`). The ticket itself is never printed. Every piece of
 screen or model text is escaped and capped (core.printable). Typed text is redacted whenever the gate saw a
 secure field or a credential anywhere in its rule ids, or when the outcome can't be trusted (gate error, bad
 input); redaction is decided from the decision, never from the text. Element values are never printed.
@@ -11,18 +14,25 @@ The dispatcher does not dedupe: callers pass lines through the F011 ledger first
 
 import asyncio
 import json
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from hc.core.action import Action, Verb
+from hc.core.canonical import canonical_bytes
+from hc.core.clock import Clock, SystemClock
 from hc.core.printable import safe_text
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
+from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketError, TicketIssuer
+from hc.wire.act import ActBody
+from hc.wire.codec import Act
 
-Event = Literal["planned", "denied", "held"]
-BAD_INPUT, INTERNAL = "gate.bad_input", "gate.internal_error"
+Event = Literal["planned", "denied", "held", "ready"]
+BAD_INPUT, INTERNAL, TICKET = "gate.bad_input", "gate.internal_error", "gate.ticket_refused"
+INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH})
 CREDENTIAL = "always_confirm.credential"
 NON_ENGLISH_FIELD = "always_confirm.non_english_field"  # e.g. an unmarked "Mot de passe" field (F038 review)
 REDACTING = frozenset({SECURE, CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL})
@@ -40,11 +50,27 @@ class Dispatched:
     decision: GateDecision | None
     event: Event
     sent: Literal[False] = False
+    act: Act | None = None  # `ready` only: the wire act, built from `ticket`, not yet sent (F049)
+    ticket: GateTicket | None = None
+
+
+def _never() -> bool:
+    return False
 
 
 class Dispatcher:
-    def __init__(self, gate: Gate, *, emit: Callable[[str], None]) -> None:
-        self._gate, self._emit = gate, emit
+    def __init__(
+        self,
+        gate: Gate,
+        *,
+        emit: Callable[[str], None],
+        tickets: TicketIssuer | None = None,
+        armed: Callable[[], bool] = _never,
+        clock: Clock | None = None,
+    ) -> None:
+        """`armed` says whether Live input is armed (F036); until then every Live decision is held."""
+        self._gate, self._emit, self._tickets, self._armed = gate, emit, tickets, armed
+        self._clock = clock or SystemClock()
 
     async def dispatch(self, action: Action, ctx: GateContext) -> Dispatched:
         if not _keyed(action) or not isinstance(ctx, GateContext):
@@ -62,6 +88,8 @@ class Dispatcher:
         if decision.outcome is Outcome.DENY and decision.rule_ids:
             return self._denied(action, ctx, decision, decision.rule_ids[0])
         redact = _redacting(decision.rule_ids)
+        if decision.mode is Mode.LIVE and decision.outcome is Outcome.ALLOW and self._live_ready(action):
+            return self._ready(decision, decision, action, ctx, redact)
         if decision.mode is Mode.LIVE and decision.outcome in WOULD:
             human = f"{HELD}  {_human(action, ctx, redact)}"
             self._out(human, _record("held", action, ctx, decision, redact=redact))
@@ -73,6 +101,44 @@ class Dispatcher:
             return Dispatched(decision, "planned")
         # An outcome or mode this build doesn't know: fail closed.
         return self._denied(action, ctx, decision, INTERNAL)
+
+    async def dispatch_confirmed(
+        self, grant: ConfirmedDecision, action: Action, ctx: GateContext
+    ) -> Dispatched:
+        """A decision the user approved through the ConfirmQueue (F043): ticket it and build the act."""
+        if type(grant) is not ConfirmedDecision or not _keyed(action) or not isinstance(ctx, GateContext):
+            return self._denied(action if isinstance(action, Action) else None, ctx, None, BAD_INPUT)
+        decision = grant.decision
+        if decision.action_id != action.id:
+            return self._denied(action, ctx, decision, BAD_INPUT)
+        redact = _redacting(decision.rule_ids)
+        if not self._live_ready(action):
+            record = _record("held", action, ctx, decision, redact=redact)
+            self._out(f"{HELD}  {_human(action, ctx, redact)}", record)
+            return Dispatched(decision, "held")
+        return self._ready(decision, grant, action, ctx, redact)
+
+    def _live_ready(self, action: Action) -> bool:
+        if self._tickets is None or action.verb not in INPUT_VERBS:
+            return False
+        try:
+            return self._armed() is True
+        except Exception:
+            return False
+
+    def _ready(
+        self, decision: GateDecision, grant: GateDecision | ConfirmedDecision, action: Action,
+        ctx: GateContext, redact: bool,
+    ) -> Dispatched:  # fmt: skip
+        assert self._tickets is not None
+        try:
+            ticket = self._tickets.issue(grant, action)
+            message = _act_from_ticket(ticket, f"msg_{secrets.token_hex(12)}", self._clock.monotonic_ns())
+        except TicketError, ValueError, TypeError:  # pydantic's ValidationError is a ValueError
+            return self._denied(action, ctx, decision, TICKET)
+        record = _record("ready", action, ctx, decision, redact=redact)
+        self._out(f"ready: {_human(action, ctx, redact)}", record)
+        return Dispatched(decision, "ready", act=message, ticket=ticket)
 
     def _denied(
         self, action: Action | None, ctx: Any, decision: GateDecision | None, rule: str
@@ -88,6 +154,16 @@ class Dispatcher:
     def _out(self, human: str, record: dict[str, Any]) -> None:
         self._emit(human)
         self._emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
+
+
+def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:
+    """The only place an Act is built: the body safety bound plus its ticket, validated strictly."""
+    if type(ticket) is not GateTicket or ticket.kind != "act":
+        raise TicketError("not an act ticket")
+    body = ActBody.model_validate({**ticket.body(), "ticket": ticket.ticket}, strict=True)
+    if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
+        raise TicketError("the wire body differs from the ticketed body")
+    return Act(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="act", body=body)
 
 
 def _keyed(action: object) -> bool:

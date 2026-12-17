@@ -3,7 +3,8 @@ GateTicket, and hc.act sends nothing.
 
 Outside hc/wire/act.py (defines ActBody) and hc/wire/codec.py (defines Act and the Message union), exactly
 one module may reference Act or ActBody: hc/act/dispatcher.py, and there only inside a function that takes a
-parameter annotated `GateTicket` (minted by hc.safety.tickets). The dispatcher may not use `model_construct`
+parameter annotated `GateTicket` (minted by hc.safety.tickets); type annotations may name them anywhere.
+The dispatcher may not use `model_construct`
 or `model_copy` (they skip validation, or keep a ticket over changed fields). Nothing outside hc/wire may use
 a pydantic `TypeAdapter`, and hc/act may not use the codec's `parse` or `dump`, so an Act can't be built
 without naming it. Separately, hc/act may not import hc.server or call .send / .write / .drain (sending is
@@ -61,9 +62,20 @@ def _ticket_scoped(tree: ast.AST) -> set[int]:
     return inside
 
 
+def _annotations(tree: ast.AST) -> set[int]:
+    """ids of every node inside a type annotation (naming a type builds nothing)."""
+    notes: list[ast.expr | None] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.AnnAssign | ast.arg):
+            notes.append(node.annotation)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            notes.append(node.returns)
+    return {id(n) for note in notes if note is not None for n in ast.walk(note)}
+
+
 def _producer(tree: ast.AST, rel: str) -> list[str]:
     found: list[str] = []
-    scoped = _ticket_scoped(tree)
+    scoped = _ticket_scoped(tree) | _annotations(tree)
     for node in ast.walk(tree):
         where = f"{rel}:{getattr(node, 'lineno', 0)}"
         named = (isinstance(node, ast.Name) and node.id in NAMES) or (

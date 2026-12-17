@@ -30,14 +30,20 @@ import Testing
         #expect(verifier.verify(nfc) == .badTicket)
         guard case .act(let a) = nfd.body, case .act(let b) = nfc.body,
             case .insert(let textA, _) = a.args, case .insert(let textB, _) = b.args
-        else { Issue.record("not inserts"); return }
+        else {
+            Issue.record("not inserts")
+            return
+        }
         #expect(textA == textB)
         #expect(!textA.utf8.elementsEqual(textB.utf8))
     }
 
     @Test func tamperedFieldsAreRefused() throws {
         let original = try golden.message("act-insert-nfd")
-        guard case .act(let body) = original.body else { Issue.record("not an act"); return }
+        guard case .act(let body) = original.body else {
+            Issue.record("not an act")
+            return
+        }
         let changes: [(inout ActBody) -> Void] = [
             { $0.args = .insert(text: "other", at: .end) },
             { $0.args = .press },
@@ -67,7 +73,8 @@ import Testing
     @Test func wrongMissingOrMalformedKeyIsRefused() throws {
         let message = try golden.message("act-insert-nfd")
         let keys: [String?] = [
-            String(repeating: "01", count: 32), nil, "", golden.key.uppercased(), String(golden.key.dropLast(2)),
+            String(repeating: "01", count: 32), nil, "", golden.key.uppercased(),
+            String(golden.key.dropLast(2)),
             golden.key + "00", String(golden.key.dropLast()) + "g",
         ]
         for key in keys {

@@ -59,7 +59,9 @@ def test_allowed_live_action_gets_a_ticket_the_reference_verifier_accepts() -> N
         (Verb.PICK, {"item": "Red"}, "e3"),
     ],
 )
-def test_body_is_derived_from_the_evaluated_action(line: Verb, args: dict[str, Any], target: str | None) -> None:
+def test_body_is_derived_from_the_evaluated_action(
+    line: Verb, args: dict[str, Any], target: str | None
+) -> None:
     keys, key = session()
     a = act(line, target, **args)
     ticket = keys.issuer().issue(decide(a), a)
@@ -175,7 +177,7 @@ def test_an_action_that_differs_from_the_one_decided_raises() -> None:
 
 
 def test_table_seen_at_decide_time_is_what_gets_bound() -> None:
-    keys, key = session()
+    keys, _ = session()
     table = Table()
     a = act()
     d = decide(a, ctx=live_ctx(resolver=table))
@@ -236,7 +238,7 @@ def test_key_and_ticket_never_appear_in_repr_str_logs_or_errors(caplog: pytest.L
     d: GateDecision = decide(a)
     issuer = keys.issuer()
     ticket = issuer.issue(d, a)
-    shown = " ".join(f"{repr(x)} {str(x)}" for x in (keys, issuer, ticket))
+    shown = " ".join(f"{x!r} {x!s}" for x in (keys, issuer, ticket))
     errors = []
     for bad in (d, object()):
         try:
@@ -307,5 +309,7 @@ def test_no_real_looking_key_or_ticket_is_committed() -> None:
         if rel.endswith(SKIP_SUFFIXES) or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
-        found += [f"{rel}: {v[:8]}..." for v in HEX64.findall(text) if v not in allowed and not _obviously_fake(v)]
+        found += [
+            f"{rel}: {v[:8]}..." for v in HEX64.findall(text) if v not in allowed and not _obviously_fake(v)
+        ]
     assert found == []

@@ -13,7 +13,9 @@ from hc.wire.codec import Act, dump, parse
 from unit.safety.ticket_support import Fixed, act, live_ctx, reference_verify
 
 
-def harness(outcome: Outcome = Outcome.ALLOW, *, armed: bool = True) -> tuple[Dispatcher, TicketKeys, str, list[str]]:
+def harness(
+    outcome: Outcome = Outcome.ALLOW, *, armed: bool = True
+) -> tuple[Dispatcher, TicketKeys, str, list[str]]:
     keys = TicketKeys()
     key = keys.new_session()
     lines: list[str] = []
@@ -29,7 +31,7 @@ def run(d: Dispatcher, *args: Any) -> Dispatched:
 
 def test_allowed_live_action_carries_a_ticket_that_verifies_on_the_wire_line() -> None:
     d, _, key, lines = harness()
-    a = act(Verb.PUT, "e3", text="Café \"q\"\nnext", at="end")
+    a = act(Verb.PUT, "e3", text='Café "q"\nnext', at="end")
     result = run(d, a, live_ctx())
     assert result.event == "ready" and type(result.act) is Act and result.ticket is not None
     line = dump(result.act)  # the wire line the client will receive

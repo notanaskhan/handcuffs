@@ -1,4 +1,4 @@
-"""F019/F037 guardrail: only the dispatcher builds a client action, from a GateTicket; hc.act sends nothing."""
+"""F019/F037 guardrail: only the dispatcher builds a client action, from a GateTicket; act sends nothing."""
 
 from pathlib import Path
 
@@ -73,3 +73,6 @@ def test_dispatcher_may_build_an_act_only_inside_a_gate_ticket_function(tmp_path
     assert plant(tmp_path / "a", "act/dispatcher.py", ok) == []
     assert plant(tmp_path / "b", "act/other.py", ok)  # any other module is still refused
     assert plant(tmp_path / "c", "wire/codec.py", "from pydantic import TypeAdapter\n") == []
+    typed = "from hc.wire.codec import Act\nx: Act | None = None\ndef g(a: Act) -> Act:\n    return a\n"
+    assert plant(tmp_path / "d", "act/dispatcher.py", typed) == []
+    assert plant(tmp_path / "e", "act/dispatcher.py", typed + "y: Act = Act()\n")  # the call is not a type

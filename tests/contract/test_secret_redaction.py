@@ -13,7 +13,11 @@ from hc.wire.session import HelloOkBody
 ROOT = Path(__file__).parents[2]
 VALID = ROOT / "protocol/fixtures/valid"
 SECRET = "5ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7"
-CASES = [("act--press.json", ("ticket",)), ("bring_forward.json", ("ticket",)), ("hello_ok.json", ("ticket_key",))]
+CASES = [
+    ("act--press.json", ("ticket",)),
+    ("bring_forward.json", ("ticket",)),
+    ("hello_ok.json", ("ticket_key",)),
+]
 
 
 def with_secret(name: str, field: str) -> dict[str, object]:

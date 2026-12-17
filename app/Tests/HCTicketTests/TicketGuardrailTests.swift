@@ -41,6 +41,9 @@ extension HCTicketTests {
         #expect(lines.contains(".target(name: \"HCTicket\", dependencies: [\"HCProtocol\", \"HCBridge\"]),"))
         let imports = try TicketRepo.swiftFiles(in: TicketRepo.sources.appendingPathComponent("HCTicket"))
             .flatMap { try TicketRepo.read($0).split(separator: "\n").filter { $0.hasPrefix("import ") } }
-        #expect(Set(imports).isSubset(of: ["import CryptoKit", "import Foundation", "import HCBridge", "import HCProtocol"]))
+        #expect(
+            Set(imports).isSubset(of: [
+                "import CryptoKit", "import Foundation", "import HCBridge", "import HCProtocol",
+            ]))
     }
 }

@@ -37,5 +37,8 @@ let package = Package(
         .target(name: "HCStop", dependencies: ["HCProtocol"]),
         .target(name: "HCStopTestSupport", dependencies: ["HCStop"]),
         .testTarget(name: "HCStopTests", dependencies: ["HCStop", "HCStopTestSupport", "HCProtocol"]),
+        // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
+        .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
+        .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),
     ]
 )

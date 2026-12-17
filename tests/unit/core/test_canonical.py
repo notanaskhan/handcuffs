@@ -20,7 +20,7 @@ def test_codec_dump_is_the_canonical_writer_plus_newline(path: Path) -> None:
 
 
 def test_canonical_format() -> None:
-    value = {"b": [1, None, True], "a": "café \"\\\n\u0001", "\U0001f600": 0, "｡": 1}
+    value = {"b": [1, None, True], "a": 'café "\\\n\u0001', "\U0001f600": 0, "｡": 1}
     assert canonical_bytes(value) == (
         '{"a":"café \\"\\\\\\n\\u0001","b":[1,null,true],"｡":1,"\U0001f600":0}'.encode()
     )

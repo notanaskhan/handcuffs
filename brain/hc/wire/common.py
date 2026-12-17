@@ -15,9 +15,10 @@ INT32_MAX = 2147483647
 
 
 class Wire(BaseModel):
-    """Base for every wire object: strict types, no unknown fields, immutable."""
+    """Base for every wire object: strict types, no unknown fields, immutable, and error text that never
+    echoes input (bodies carry the session token, the ticket key and tickets)."""
 
-    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
 def _id(prefix: str) -> StringConstraints:
@@ -46,6 +47,7 @@ UtteranceId = Annotated[str, _id("utt")]
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^fp_[0-9a-f]{16}$")]
 ElementRef = Annotated[str, StringConstraints(pattern=r"^e[0-9]{1,6}$")]
 Hex64 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+SecretHex64 = Annotated[Hex64, Field(repr=False)]  # tokens, ticket keys, tickets: never in repr (F037)
 BundleId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.-]{1,255}$")]
 Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-f]{6}$")]
 Version = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z.+-]{1,64}$")]

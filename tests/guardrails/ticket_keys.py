@@ -3,7 +3,8 @@
 Names (as a name, attribute, import, argument, keyword or getattr literal) and where they may appear:
 - `TicketKeys`, `new_session`: safety/tickets.py, and session/tickets_wiring.py, which builds the keys and
   hands `new_session` to the server as its key provider (cli may not import safety, plan.md 2.1).
-- `._key`, `._mint` (attributes): safety/tickets.py; `ledger` (the gate's decision records): hc.safety.
+- `._key`, `._mint` (attributes): safety/tickets.py; importing hc.safety.ledger (the gate's
+  decision records): hc.safety only.
 - `ticket_key`: the wire field (wire/session.py) and the hello_ok builder (server/hello.py).
 Calls and references:
 - `HelloOk` / `HelloOkBody`: built only in server/hello.py (defined in hc.wire).
@@ -32,7 +33,6 @@ ALLOWED: dict[str, frozenset[str]] = {
     "issue": frozenset({"act/dispatcher.py", TICKETS}),
     "confirmed": frozenset({"session/confirm.py", TICKETS}),
 }
-SAFETY_ONLY = frozenset({"ledger"})
 ATTRIBUTE_ONLY = frozenset({"_key", "_mint"})  # private attributes; a module-level `_key()` helper is fine
 
 
@@ -52,9 +52,15 @@ def _names(node: ast.AST) -> list[str]:
         return [node.name]
     if isinstance(node, ast.ImportFrom) and node.module:
         return node.module.split(".")
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr":
-        if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
-            return [node.args[1].value]
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) >= 2
+        and isinstance(node.args[1], ast.Constant)
+        and isinstance(node.args[1].value, str)
+    ):
+        return [node.args[1].value]
     return []
 
 
@@ -69,7 +75,24 @@ def violations(hc_root: Path) -> list[str]:
                     continue
                 where = f"{rel}:{getattr(node, 'lineno', 0)}"
                 if name in ALLOWED and rel not in ALLOWED[name]:
-                    found.append(f"{where} uses {name!r}: only {sorted(ALLOWED[name])} may (ticket key material)")
-                if name in SAFETY_ONLY and not rel.startswith("safety/"):
-                    found.append(f"{where} uses {name!r}: the gate's decision records stay inside hc.safety")
+                    found.append(
+                        f"{where} uses {name!r}: only {sorted(ALLOWED[name])} may (ticket key material)"
+                    )
+            if _imports_ledger(node) and not rel.startswith("safety/"):
+                found.append(
+                    f"{rel}:{node.lineno} imports hc.safety.ledger: the gate's records stay in hc.safety"
+                )
     return found
+
+
+def _imports_ledger(node: ast.AST) -> bool:
+    """`import hc.safety.ledger`, `from hc.safety import ledger`, `from hc.safety.ledger import x`, and the
+    relative forms (`from ..safety import ledger`, `from . import ledger`). Other names `ledger` are fine."""
+    if isinstance(node, ast.Import):
+        return any(a.name == "hc.safety.ledger" or a.name.startswith("hc.safety.ledger.") for a in node.names)
+    if isinstance(node, ast.ImportFrom):
+        module = node.module or ""
+        if module.endswith("safety.ledger") or module == "ledger":
+            return True
+        return (module.endswith("safety") or not module) and any(a.name == "ledger" for a in node.names)
+    return False

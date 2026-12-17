@@ -50,7 +50,8 @@ struct Golden {
             case .array(let cases)? = top["canonical"], case .array(let messages)? = top["messages"]
         else { throw GoldenError.shape }
         return Golden(
-            key: key, cases: try cases.map(Self.golden(case:)), messages: try messages.map(Self.golden(message:)))
+            key: key, cases: try cases.map(Self.golden(case:)),
+            messages: try messages.map(Self.golden(message:)))
     }
 
     private static func golden(case item: JSONValue) throws -> Case {

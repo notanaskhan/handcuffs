@@ -1,4 +1,4 @@
-"""F037: the cross-language ticket golden (protocol/fixtures/tickets/golden.json). Swift checks the same file."""
+"""F037: the cross-language ticket golden (protocol/fixtures/tickets/golden.json); Swift checks it too."""
 
 import hashlib
 import hmac

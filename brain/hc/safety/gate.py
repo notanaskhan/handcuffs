@@ -11,7 +11,8 @@ Stages are trusted code but are still handled defensively: mode and action ids a
 runs, results must be exact StageResult/tuple types and are copied before use, async stages get a time
 limit, and a sync stage must never block (it would hold the event loop and delay stop handling). Stages
 share the context, so a stage could change what later stages see; stages are our own reviewed code.
-Only `allowed_live()` may let a dispatcher post input without a confirmation ticket.
+Input is only ever sent with a gate ticket (hc.safety.tickets, F037): a Live decision that may lead to
+input is recorded in hc.safety.ledger, and only recorded decisions can be ticketed.
 """
 
 import asyncio
@@ -175,7 +176,7 @@ async def _run(stage: Any, action: Action, ctx: GateContext, timeout_s: float) -
 
 
 def allowed_live(decision: GateDecision) -> bool:
-    """The only test a dispatcher may use to post input without a confirmation ticket (F037)."""
+    """Whether a decision may be ticketed without a confirmation (hc.safety.tickets, F037)."""
     return type(decision) is GateDecision and decision.outcome is Outcome.ALLOW and decision.mode is Mode.LIVE
 
 
@@ -207,8 +208,13 @@ class Gate:
         if mode is not Mode.LIVE and outcome is not Outcome.DENY:
             outcome, would = Outcome.REHEARSE, outcome
         elapsed = (self._clock.monotonic_ns() - start) / 1e6
-        return GateDecision(new_decision_id(), action_id, agent, app, mode, outcome, would, rule_ids, reasons,
-                            elapsed)  # fmt: skip
+        decision = GateDecision(new_decision_id(), action_id, agent, app, mode, outcome, would, rule_ids,
+                                reasons, elapsed)  # fmt: skip
+        if mode is Mode.LIVE and outcome is not Outcome.DENY:
+            from hc.safety.ticket_body import remember  # ticket_body imports this module
+
+            remember(decision, action, ctx)  # F037: only decisions recorded here can be ticketed
+        return decision
 
 
 def _unique(items: Any) -> tuple[str, ...]:

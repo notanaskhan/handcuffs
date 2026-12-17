@@ -13,8 +13,18 @@ from hc.safety.gate import Gate, GateDecision, Outcome
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys, confirmed
 from hc.session.confirm import Approved, Cancelled, CancelReason, ConfirmQueue, ConfirmRequest
 from hc.wire.codec import dump, parse
-from unit.safety.ticket_support import AGENT, NOTES, OTHER, TURN, Fixed, act, claims_for, decide, live_ctx
-from unit.safety.ticket_support import reference_verify
+from unit.safety.ticket_support import (
+    AGENT,
+    NOTES,
+    OTHER,
+    TURN,
+    Fixed,
+    act,
+    claims_for,
+    decide,
+    live_ctx,
+    reference_verify,
+)
 from unit.session.support import ScriptedPrompter
 
 
@@ -52,7 +62,9 @@ def test_dispatcher_turns_a_confirmed_decision_into_an_act() -> None:
     result = confirm(d, b"y\n", claims)
     assert type(result) is ConfirmedDecision
     lines: list[str] = []
-    disp = Dispatcher(Gate([Fixed(Outcome.ALLOW)]), emit=lines.append, tickets=keys.issuer(), armed=lambda: True)
+    disp = Dispatcher(
+        Gate([Fixed(Outcome.ALLOW)]), emit=lines.append, tickets=keys.issuer(), armed=lambda: True
+    )
     out = asyncio.run(disp.dispatch_confirmed(result, a, ctx))
     assert out.event == "ready" and out.act is not None
     assert reference_verify(key, json.loads(dump(parse(dump(out.act)))))
