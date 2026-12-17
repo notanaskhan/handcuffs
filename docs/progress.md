@@ -866,3 +866,47 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     `ReservedShortcuts`.
 - **Lanes when built:** app, protocol, brain-session (`router.py`), client-safety (`ClientApp.swift`) and client-act
   (the `ReservedShortcuts` table only).
+
+## 2026-12-18: F102 push-to-talk built (branch f102, on main 9a7b05d; pending evaluator + security review)
+- **Contract:** docs/sprints/F102.md, Rev 1 to Rev 3.1, approved. ADR 0043. plan.md got § 2.2 (the push-to-talk
+  paragraph), the § 3 row and the § 4.4 spans.
+- **Slices** (each one red then green, except the minor bump):
+  - protocol v1.7: `listen` / `listen_status`, with the minor bump isolated in b7522c2;
+  - app channel 1.2: `listen` / `mic` / `heard`;
+  - brain: `VoiceRelay`, `WarmRoute`, `voice_support`, the AppIO voice lines, spans `ptt_start` / `ptt_relay`;
+  - HCAudio: `begin(id:)`, id-tagged `onStatus`, `.badID`;
+  - client: `VoiceWiring` / `VoiceLive`, the hello microphone permission;
+  - app: the hotkey roles, `HotkeyDispatch`, `PTTModel`, the indicator, the menu, `MicAccess`, the Info.plist key,
+    and the push-to-talk entries in `ReservedShortcuts`.
+- **Deviations from the contract:**
+  - The refusal reasons are `stt_assets_not_installed` (and the other stt names) so they match HCAudio's raw
+    values; the contract said `stt_assets_missing`.
+  - The minor bump is one commit, not red then green, so a rebase can renumber it in one place.
+  - The e2e proves the warmed route is reused at the route level: the factory is called once, the task takes the
+    held route, and the UDS server sees one accept, a HEAD before the final. The turn uses FakeProvider. That a
+    pool reuses its connection is F090's evidence.
+  - `hc.app` keeps its own copy of the listen states and reasons, because plan § 2.1 forbids `hc.app` from
+    importing wire. A test holds the copy equal.
+  - `max_duration` and `finishing` are reported as they come; the app maps both to `finishing`.
+- **Guardrails amended, each with a reason:**
+  - the F093 audio scan: the wiring file is now `HCClient/VoiceLive.swift`; the client links HCAudio while the app
+    targets still don't; `HCMenuBar/MicAccess.swift` may request the microphone permission;
+  - the action-path registry: `listen_message`, `warm_pool`, `Tree._warm_pool` and `Tree._span` (telemetry agent
+    fields);
+  - the type-count tests now follow the plan table instead of a hard-coded number;
+  - the F180 FakeRegistrar now registers per role.
+- **Rebase at merge:**
+  - protocol minor 7 waits for F050 (v1.4), F053 (v1.5) and F058 (v1.6), or renumbers;
+  - app channel 1.2 follows the first-merge-wins rule.
+- **Batch B (human, FixtureApp only, Rehearsal; install the speech assets first, see batch A F093):** MB1–MB10 in
+  the contract (§ 10, Rev 2). In short:
+  - MB1: the permission prompt, and whether the client's capture uses the app's grant;
+  - MB2: our indicator against the orange mic dot;
+  - MB3: real speech, "click Increment";
+  - MB4: timing;
+  - MB5: release with a modifier let go first, and key repeat;
+  - MB6: the defaults keys, and no audio files written;
+  - MB7: speech played from the speakers;
+  - MB8: `kill -9` while holding;
+  - MB9: Secure Event Input;
+  - MB10: cold-start latency.

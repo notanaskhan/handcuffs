@@ -85,6 +85,20 @@ Capture (F074, ADR 0015): `HCCapture` has no HC dependencies. `CaptureService` r
 
 Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController` runs one push-to-talk utterance over two seams: `AudioBackend` (the real one is the AVAudioEngine tap plus a converter, with a status-only mic permission) and `SpeechBackend` (the real one is SpeechAnalyzer with `SpeechTranscriber`, falling back to `DictationTranscriber`; installed assets only, never a download). It sends the existing v1 `transcript` message: partials, then one final. The stop latch drops everything after it. `SFSpeechRecognizer` is banned. No wire change.
 
+Push-to-talk (F102, ADR 0043):
+- **The app** holds the hold key, using Carbon pressed and released events. Both shortcuts share one registrar
+  and are routed by `HotkeyDispatch`.
+- **`PTTModel`** (HCAppCore) drives the mic indicator and submits the final transcript through the task bar's
+  `submitVoice`.
+- **`HCMenuBar/MicAccess.swift`** is the app's only `AVFAudio` file: one permission request, made on a press. The
+  app never captures audio.
+- **`HCClient` now links `HCAudio`:**
+  - `VoiceWiring` runs the one `ListenController` (`begin(id:)`; `onStatus` carries the id);
+  - `VoiceLive.swift` builds it on the real backends;
+  - the stop tap's `onStop` closes the mic first.
+- **The brain relays** (`hc.app.voice`) and warms a held route (`hc.cli.warm_route`, `hc.session.voice_support`).
+- **Wire:** v1.7 `listen` / `listen_status`; app channel 1.2 `listen` / `mic` / `heard`.
+
 ## 3. Protocol
 
 **Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/handcuffs/run/brain.sock`, directory mode 0700, socket 0600. One brain per run directory: the server holds an exclusive `flock` on the directory from before its stale-socket check until its socket and the (empty) directory are removed, and binds the socket itself (never unlinking what is there); a second brain gets exit 7 at once (batch A fix). Python: `asyncio.start_unix_server` (stdlib, given the bound socket). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child over an inherited pipe (descriptor number in `HC_SESSION_TOKEN_FD`; never the token itself in the environment — ADR 0003 addendum 2); the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
