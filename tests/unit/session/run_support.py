@@ -114,19 +114,20 @@ class Turn:
 async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the note",
                reply: Any = "default", session: Session | None = None, budget: int | None = None,
                grace: float = 0.2, model: str = "fake-model", custom_host: bool = False,
-               spans: Any = None) -> Turn:  # fmt: skip
+               spans: Any = None, confirm: Any = None, link: FakeLink | None = None,
+               limit_s: float = 10) -> Turn:  # fmt: skip
     session = session or new_session()
     out: list[str] = session.printed  # type: ignore[attr-defined]  # events and turn lines, in order
     err: list[str] = []
-    link = FakeLink(observation() if reply == "default" else reply)
+    link = link or FakeLink(observation() if reply == "default" else reply)
     spans = spans or Spans()
     provider = script if hasattr(script, "stream") else FakeProvider(list(script))
     settings = RunSettings(provider=provider, model=model, reply_grace_s=grace, custom_host=custom_host)
     if budget is not None:
         settings.budget_tokens = budget
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
-                out=out.append, err=err.append)  # fmt: skip
-    outcome = await asyncio.wait_for(run_turn(session, task, io, settings), 10)
+                out=out.append, err=err.append, confirm=confirm)  # fmt: skip
+    outcome = await asyncio.wait_for(run_turn(session, task, io, settings), limit_s)
     if outcome.stderr:
         err.append(outcome.stderr)
     events = [json.loads(line) for line in out if line.startswith("{")]

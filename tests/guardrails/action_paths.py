@@ -31,6 +31,7 @@ VALIDATE_SITES: dict[tuple[str, str], str] = {
 }
 RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
 CONFIRM = "brain/hc/session/confirm.py"
+LIVE_CONFIRM = "brain/hc/session/live_confirm.py"  # F183: the armed-Live card in hc run
 FIX = "Fix: register it in tests/guardrails/action_paths.py (docs/sprints/F048.md)"
 
 
@@ -53,9 +54,9 @@ PATHS = (
     ActionPath("planner", "F030", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{RUN_ONCE}:_turn"}), "", "planner"),
     ActionPath("confirm_yes", "F043", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
-               frozenset(), "F068/F036", "confirm_yes"),
+               frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_yes"),  # F183: hc run --live
     ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
-               frozenset(), "F068/F036", "confirm_now"),
+               frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -75,6 +76,7 @@ DEFINERS: dict[str, frozenset[str]] = {
     "brain/hc/safety/tickets.py": frozenset({"ConfirmedDecision"}),
     "brain/hc/safety/ticket_registry.py": frozenset({"ConfirmedDecision"}),
     CONFIRM: frozenset({"ConfirmedDecision"}),
+    LIVE_CONFIRM: frozenset({"ConfirmedDecision"}),  # F183: type checks of the queue's own result
     "brain/hc/core/action.py": frozenset({"Action"}),
 }
 
@@ -116,7 +118,8 @@ WRITERS = frozenset({(SERVER, "BrainServer.send"), (SERVER, "BrainServer._reply"
 WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/cli/link.py", "emit", "cfg.stdout.write"): "the CLI's own stdout",
     ("brain/hc/cli/link.py", "emit", "cfg.stderr.write"): "the CLI's own stderr",
-    ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout",
+    ("brain/hc/cli/run_cmd.py", "_line", "stream.write"): "a printed event line to stdout (through the "
+    "run's OutputHold, F183)",
     ("brain/hc/cli/__init__.py", "_write_crash", "sys.stderr.write"): "a scrubbed crash line to stderr",
     ("brain/hc/cli/spawn.py", "start_client", "os.write"): "the one-time session token to the child's pipe",
     ("brain/hc/cli/app_io.py", "AppIO._flush", "os.write"): "F101: an app-channel `state`/`ended` line to "
@@ -254,6 +257,10 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/live_arm.py", "_span"): "F036: the `arm` telemetry span field (agt_session)",
     ("brain/hc/session/act_send.py", "ActSender._spans"): "F049: the `dispatch`/`app_response` telemetry "
     "span fields (the sent act's own agent); a span never acts",
+    (LIVE_CONFIRM, "LiveConfirm.resolve"): "F183: the card request names the decided action's own agent "
+    "(ConfirmRequest checks it equals the action's); the card never acts",
+    (LIVE_CONFIRM, "LiveConfirm._span"): "F183: the `confirm` telemetry span field (the carded action's own "
+    "agent); a span never acts",
     ("brain/hc/session/refocus.py", "WaitBarrier.recheck"): "F179: the `recheck` telemetry span field (the "
     "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
