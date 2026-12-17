@@ -78,17 +78,27 @@ extension HCInputTests {
             ])
     }
 
-    @Test func tokensOnlyInCommentsOrStringsAreNotHits() {
-        let text = """
+    /// Comments are never hits. String text is not a hit in tests, but is in Sources (re-check item 1).
+    @Test func tokensOnlyInCommentsOrStringsAreNotHitsInTests() {
+        let comments = """
             // e.postToPid(1)
             /* CGEventPost( /* nested */ ) */
+            """
+        let strings = """
             let a = "postToPid"
             let b = #"s.post("x")"#
             let c = \"\"\"
                 CGEvent(keyboardEventSource: nil)
                 \"\"\"
             """
-        #expect(ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]).isEmpty)
+        #expect(ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: comments)]).isEmpty)
+        #expect(
+            ScanRules.testHits([SourceFile(path: "HCClientTests/A.swift", text: comments + strings)]).isEmpty)
+        #expect(
+            ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: strings)]) == [
+                "HCClient/A.swift: postToPid", "HCClient/A.swift: CGEvent(keyboardEventSource",
+                "HCClient/A.swift: .post",
+            ])
     }
 
     @Test func theLoaderFindsNestedFolders() throws {

@@ -17,7 +17,8 @@ import Foundation
 ///   modifier held, so `q` could land as Cmd+Q). Modifier downs are not blocked. A successful post
 ///   for the entry clears it.
 /// - Limits: at most `capacity` entries; a new down when full is `.invalid`. Keys are 0...127 minus
-///   the modifier codes (`HeldInput.isValid`).
+///   the modifier codes (`HeldInput.isValid`). A button needs a point: a button down without one, or
+///   an up for a button that isn't held and has no point, is `.invalid` before anything is recorded.
 /// - Thread-safe with one `NSLock`, held across the whole of `down`, `up` and `releaseAll`, including
 ///   the sink posts and the `isStopped` and `clock` calls. NSLock is not recursive: a sink,
 ///   `isStopped` or `clock` must never call back into this ledger, or it deadlocks.
@@ -56,7 +57,7 @@ public final class HeldLedger: @unchecked Sendable {
     public func down(_ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil)
         -> PostResult
     {
-        guard input.isValid else { return .invalid }
+        guard input.isValid, !Self.isButton(input) || location != nil else { return .invalid }
         return lock.withLock {
             guard !sealed, !isStopped() else { return .sealed }
             let slot = Slot(input: input, pid: pid)
@@ -88,6 +89,7 @@ public final class HeldLedger: @unchecked Sendable {
             let held = index(of: Slot(input: input, pid: pid))
             if sealed || isStopped(), held == nil { return .sealed }
             let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
+            if Self.isButton(input), point == nil { return .invalid }
             return releaseLocked(input: input, pid: pid, location: point) ? .posted : .failed
         }
     }
