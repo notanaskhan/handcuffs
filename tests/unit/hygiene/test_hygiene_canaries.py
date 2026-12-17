@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from hc.devtools.hygiene import report
-from unit.devtools.hygiene_kit import AT, PRIV, USERS, Found, Kit, Repo, Run, rand
+from hc.cli.hygiene import report
+from unit.hygiene.hygiene_kit import AT, PRIV, USERS, Found, Kit, Repo, Run, rand
 
 MAIL = "corp-mail.io"
 

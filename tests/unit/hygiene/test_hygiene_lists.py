@@ -2,8 +2,8 @@
 
 import pytest
 
-from hc.devtools.hygiene import lists
-from hc.devtools.hygiene.gitproc import HygieneError
+from hc.cli.hygiene import lists
+from hc.cli.hygiene.gitproc import HygieneError
 
 
 def test_valid_entries() -> None:

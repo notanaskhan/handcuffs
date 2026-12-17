@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from hc.devtools.hygiene import gitproc
-from unit.devtools.hygiene_kit import NOREPLY, Kit, Repo
+from hc.cli.hygiene import gitproc
+from unit.hygiene.hygiene_kit import NOREPLY, Kit, Repo
 
 
 def _fast_import(r: Repo, commits: int, files: int = 50, size: int = 3000) -> None:

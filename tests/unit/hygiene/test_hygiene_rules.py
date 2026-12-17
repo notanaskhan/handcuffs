@@ -5,8 +5,8 @@ from typing import Any
 import pytest
 
 from hc.core import redact
-from hc.devtools.hygiene import rules
-from unit.devtools.hygiene_kit import AT, PRIV, USERS
+from hc.cli.hygiene import rules
+from unit.hygiene.hygiene_kit import AT, PRIV, USERS
 
 # The literal `_SECRETS` source before the F174 split, kept here byte for byte (contract §1.3).
 OLD_SECRETS = (

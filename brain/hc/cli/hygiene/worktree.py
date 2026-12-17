@@ -6,8 +6,8 @@ import os
 import stat
 from dataclasses import dataclass
 
-from hc.devtools.hygiene.gitproc import MAX_BLOB, Git
-from hc.devtools.hygiene.report import Collector
+from hc.cli.hygiene.gitproc import MAX_BLOB, Git
+from hc.cli.hygiene.report import Collector
 
 _OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 

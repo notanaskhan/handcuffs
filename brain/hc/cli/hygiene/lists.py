@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from hc.devtools.hygiene.gitproc import HygieneError
-from hc.devtools.hygiene.rules import RULES, VALUE_RULES
+from hc.cli.hygiene.gitproc import HygieneError
+from hc.cli.hygiene.rules import RULES, VALUE_RULES
 
 ALLOW_FILE = ".hygiene-allow"
 MAX_LIST = 1024 * 1024

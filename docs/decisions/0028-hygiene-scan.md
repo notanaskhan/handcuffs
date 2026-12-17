@@ -36,6 +36,8 @@ it must never repeat what it found. Contract: docs/sprints/F174.md, Rev 2.
   - argument lists only; stderr never echoed.
 
   Shallow and partial clones are refused, because their history is incomplete.
+- **Where it lives:** `hc.cli.hygiene`, because only `hc.cli` may spawn processes (import guardrail). That
+  keeps the rule unchanged and needs no new plan.md package.
 - **Speed:** a fixed 7 git processes per run. One `cat-file --batch-check` and one `--batch` are fed by a
   writer thread. **Line dedupe in history:** a line this path already had in an earlier blob version is not
   scanned again. Its findings were already recorded at the earlier commit, and the first commit wins

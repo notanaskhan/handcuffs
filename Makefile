@@ -39,7 +39,7 @@ bench:
 # tree, for secrets, personal data and local paths. Reports file and commit, never the value. Exit 1 means
 # findings for the human; it never rewrites history. Local deny list: ~/.config/handcuffs/hygiene-deny.txt.
 hygiene:
-	uv run --locked python -m hc.devtools.hygiene
+	uv run --locked python -m hc.cli.hygiene
 
 fixture:
 	app/Support/make-fixture-app.sh

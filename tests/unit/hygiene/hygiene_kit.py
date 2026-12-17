@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from hc.devtools.hygiene import cli, rules
+from hc.cli.hygiene import cli, rules
 
 AT = "@"
 USERS = "/" + "Users/"

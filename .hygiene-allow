@@ -3,7 +3,7 @@
 # is NEVER allow-listed by fp in a public repo: fix it or rewrite history (the human decides).
 # Format: <rule> <path-glob> [fp:<12 hex>]  # reason (required)
 # pii.email, pii.name, path.local and @pseudo-path entries must name one value by its fp.
-secret.assign tests/unit/devtools/test_hygiene_*.py  # F174 tests: made-up assignment values
+secret.assign tests/unit/hygiene/test_hygiene_*.py  # F174 tests: made-up assignment values
 secret.key docs/sprints/F174.md  # F174 contract: made-up key example
 secret.assign docs/sprints/F174.md  # F174 contract: made-up password examples
 pii.email docs/sprints/F174.md fp:878126b8d195  # F174 contract: made-up example address

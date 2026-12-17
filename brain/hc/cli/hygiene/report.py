@@ -8,7 +8,7 @@ import hashlib
 import unicodedata
 from dataclasses import dataclass
 
-from hc.devtools.hygiene.rules import Detectors
+from hc.cli.hygiene.rules import Detectors
 
 _ESCAPE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp", "Cs", "Co", "Cn"})
 

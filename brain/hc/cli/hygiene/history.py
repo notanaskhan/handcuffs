@@ -8,8 +8,8 @@ introduced it. Raw commit and tag objects are scanned whole: every header and th
 import os
 from dataclasses import dataclass, field
 
-from hc.devtools.hygiene.gitproc import MAX_BLOB, CatFile, Git
-from hc.devtools.hygiene.report import Collector
+from hc.cli.hygiene.gitproc import MAX_BLOB, CatFile, Git
+from hc.cli.hygiene.report import Collector
 
 GITLINK = b"160000"
 TREE_MODE = b"40000"

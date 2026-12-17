@@ -68,7 +68,6 @@ spikes/              throwaway (never imported)
 | `session` | orchestration: turn loop, streaming dispatch, stop, confirmations | everything above |
 | `server` | Unix-socket transport to client; later loopback MCP with bearer token | core, wire, session |
 | `cli` | entry point, flags, Rehearsal/Live arming prompt | session, server, agents |
-| `devtools` | developer tools that never run inside the agent: `make hygiene` (F174, ADR 0028; local git subprocesses only, no sockets) | core |
 | `entry` | the `hc` console script: stdlib-only until it calls `cli.main`, so a Ctrl-C while importing exits 130 (batch A) | cli |
 
 Hard boundaries, enforced by `tests/guardrails/` with fix-it messages:

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from hc.devtools.hygiene import cli, history, report
-from unit.devtools.hygiene_kit import AT, Kit, Repo, rand
+from hc.cli.hygiene import cli, history, report
+from unit.hygiene.hygiene_kit import AT, Kit, Repo, rand
 
 
 @pytest.fixture

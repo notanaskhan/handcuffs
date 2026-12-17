@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from typing import NoReturn
 
 from hc.core import redact
-from hc.devtools.hygiene import history, lists, report, rules, worktree
-from hc.devtools.hygiene.gitproc import Git, GitError, HygieneError
+from hc.cli.hygiene import history, lists, report, rules, worktree
+from hc.cli.hygiene.gitproc import Git, GitError, HygieneError
 
 FOUND, CLEAN, ERROR, INTERRUPTED, BROKEN_PIPE = 1, 0, 2, 130, 141
 _PARTIAL_KEYS = "^(extensions\\.partialclone|remote\\..*\\.promisor)$"

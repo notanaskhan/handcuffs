@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from unit.devtools.hygiene_kit import AT, NOREPLY, USERS, Kit, Repo, rand
+from unit.hygiene.hygiene_kit import AT, NOREPLY, USERS, Kit, Repo, rand
 
 
 @pytest.fixture
