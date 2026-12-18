@@ -64,6 +64,12 @@ Before fix-confirm-tty every card cancelled itself on macOS (`/dev/tty` rdev 2/0
   `always_confirm.non_english_ui` line was not exercised. TextEdit Deutsch (S2) not run (needs a System Settings
   change by the human).
 
+## F057 / F053 (extra)
+- F057 press on Increment: denied `label.unknown` (Increment exposed as AXUnknown — fixture issue, fix-fixture-ax-roles).
+- F053 bring-forward: FixtureApp in the strip, TextEdit front → disclosure line, then `couldn't bring FixtureApp
+  forward (unknown)`, exit 4, no row, TextEdit stays front, no modifiers held. Safe failure; feature not working
+  live yet (suspected macOS cooperative activation) → fix-f053-activation investigation.
+
 ## Not run yet
 Part 4.4–4.7, Part 5 (`make demo`), Part 6 (language/host), Part 8; F053 bring-forward, F057 press (fixture roles),
 F102 PTT (MB1–MB10), F107 K1–K5, F069/F154/F061 checks.
