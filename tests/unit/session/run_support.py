@@ -29,12 +29,15 @@ CANARY = "CANARY-7f3a9e-do-not-log"
 
 def element(ref: str, role: str, label: str | None = None, *, flags: Sequence[str] = ("enabled",),
             value: str | None = None, near: str | None = None, secure: bool = False,
-            fp: str | None = None, container: str = "none") -> dict[str, Any]:  # fmt: skip
-    """One wire element. `container` defaults to "none": these fixtures model a standard window (F137)."""
+            fp: str | None = None, container: str = "none", subrole: str | None = None,
+            in_web: bool | None = False) -> dict[str, Any]:  # fmt: skip
+    """One wire element. `container` defaults to "none": these fixtures model a standard window (F137);
+    `subrole` null and `in_web` false: a native element with no subrole (F186)."""
     digits = "".join(c for c in ref if c.isdigit())
     return {"ref": ref, "role": role, "label": label, "value": value, "near": near, "secure": secure,
             "frame": {"x": 1, "y": 1, "w": 10, "h": 10}, "flags": list(flags),
-            "fingerprint": fp or f"fp_{int(digits):016x}", "container": container}  # fmt: skip
+            "fingerprint": fp or f"fp_{int(digits):016x}", "container": container, "subrole": subrole,
+            "in_web": in_web}  # fmt: skip
 
 
 def observation(agent: str = "agt_cli", name: str = "observation", **body: Any) -> Observation:

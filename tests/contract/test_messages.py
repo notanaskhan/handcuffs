@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 
 from contract.listen_expectations import LISTEN_EXPECTED
 from contract.range_expectations import RANGE_EXPECTED
+from contract.search_expectations import SEARCH_EXPECTED
 from hc.wire import codec
 
 ROOT = Path(__file__).parents[2]
@@ -77,6 +78,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "transcript--agent-scoped": (("const", "agent"), ()),
     **LISTEN_EXPECTED,  # F102 (v1.7): contract/listen_expectations.py
     **RANGE_EXPECTED,  # F062 (v1.8): contract/range_expectations.py
+    **SEARCH_EXPECTED,  # F186 (v1.9): contract/search_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
@@ -104,14 +106,6 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "observation--app-language-control": (("pattern", "body/app_language"), ("body", "app_language")),
     "observation--app-language-newline": (("pattern", "body/app_language"), ("body", "app_language")),
     "observation--app-language-number": (("anyOf", "body/app_language"), ("body", "app_language")),
-    # F186 (v1.9): both keys required; subrole is a role string or null, in_web a boolean or null.
-    "observation--subrole-space": (("anyOf", "body/elements/0/subrole"), ("body", "elements", 0, "subrole")),
-    "observation--subrole-too-long": (("anyOf", "body/elements/0/subrole"), ("body", "elements", 0, "subrole")),
-    "observation--subrole-number": (("anyOf", "body/elements/0/subrole"), ("body", "elements", 0, "subrole")),
-    "observation--subrole-missing": (("required", "body/elements/0"), ("body", "elements", 0, "subrole")),
-    "observation--in-web-string": (("anyOf", "body/elements/0/in_web"), ("body", "elements", 0, "in_web")),
-    "observation--in-web-number": (("anyOf", "body/elements/0/in_web"), ("body", "elements", 0, "in_web")),
-    "observation--in-web-missing": (("required", "body/elements/0"), ("body", "elements", 0, "in_web")),
     "confirm_show--heads-up-no-countdown": (("type", "body/countdown_ms"), ("body",)),
     "confirm_show--must-with-countdown": (("type", "body/countdown_ms"), ("body",)),
     "confirm_reply--timeout-answer": (("enum", "body/answer"), ("body", "answer")),

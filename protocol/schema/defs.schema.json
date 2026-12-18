@@ -715,7 +715,9 @@
         "flags",
         "fingerprint",
         "secure",
-        "container"
+        "container",
+        "subrole",
+        "in_web"
       ],
       "properties": {
         "ref": {
@@ -788,6 +790,26 @@
             "sheet",
             "dialog",
             "popover"
+          ]
+        },
+        "subrole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_web": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },

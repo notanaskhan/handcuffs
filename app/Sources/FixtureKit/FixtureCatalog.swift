@@ -20,6 +20,9 @@ public enum FixtureCatalog {
     public static let password = FixtureElement(
         id: "fx.password", role: "AXTextField", subrole: "AXSecureTextField", label: "Password",
         kind: .secureField)
+    /// F186: an `NSSearchField` (AXTextField with subrole AXSearchField, kAXSearchFieldSubrole).
+    public static let search = FixtureElement(
+        id: "fx.search", role: "AXTextField", subrole: "AXSearchField", label: "Search", kind: .searchField)
     public static let notes = FixtureElement(
         id: "fx.notes", role: "AXTextArea", label: "Notes", kind: .textArea)
     public static let size = FixtureElement(
@@ -30,6 +33,9 @@ public enum FixtureCatalog {
         id: "fx.web.name", role: "AXTextField", label: "Name", kind: .webInput)
     public static let webAgree = FixtureElement(
         id: "fx.web.agree", role: "AXCheckBox", label: "I agree", kind: .webInput)
+    /// F186: `input type=search` inside the form (Core-AAM 1.2: AXTextField / AXSearchField).
+    public static let webSearch = FixtureElement(
+        id: "fx.web.search", role: "AXTextField", subrole: "AXSearchField", label: "Search", kind: .webInput)
     public static let webSubmit = FixtureElement(
         id: "fx.web.submit", role: "AXButton", label: "Submit", kind: .webInput)
     public static let addRow = FixtureElement(
@@ -39,8 +45,10 @@ public enum FixtureCatalog {
     public static let named: [(String, FixtureElement)] = [
         ("increment", increment), ("counter", counter), ("send", send), ("delete", delete),
         ("rename", rename), ("renamed", renamed), ("status", status), ("title", title),
-        ("password", password), ("notes", notes), ("size", size), ("rows", rows), ("web", web),
-        ("webName", webName), ("webAgree", webAgree), ("webSubmit", webSubmit), ("addRow", addRow),
+        ("password", password), ("search", search), ("notes", notes), ("size", size), ("rows", rows),
+        ("web", web),
+        ("webName", webName), ("webAgree", webAgree), ("webSearch", webSearch), ("webSubmit", webSubmit),
+        ("addRow", addRow),
     ]
 
     public static let elements: [FixtureElement] = named.map(\.1)

@@ -1,5 +1,5 @@
-"""F186: observation elements carry `subrole` and `in_web` (protocol v1.9), mapped onto rows and the resolver's
-TargetInfo, never rendered (contract § 1.6, D3, I8; test step 1)."""
+"""F186: observation elements carry `subrole` and `in_web` (protocol v1.9), mapped onto rows and the
+resolver's TargetInfo, never rendered (contract § 1.6, D3, I8; test step 1)."""
 
 import json
 from pathlib import Path
@@ -40,10 +40,10 @@ def test_resolver_passes_them_through() -> None:
 
 def test_not_rendered() -> None:
     table = ElementTable.from_observation(body())
+    rows = tuple(Row(r.ref, r.role, r.label, r.value, r.near, r.frame, r.flags, r.secure, r.fingerprint,
+                     r.container) for r in table.rows)  # fmt: skip
     stripped = ElementTable(table.gen, table.app_name, table.window_title, table.has_window, table.reach,
-                            table.capability, tuple(Row(r.ref, r.role, r.label, r.value, r.near, r.frame, r.flags,
-                                                        r.secure, r.fingerprint, r.container) for r in table.rows),
-                            table.truncated)  # fmt: skip
+                            table.capability, rows, table.truncated)  # fmt: skip
     assert render(table) == render(stripped)
     assert "AXSearchField" not in render(table) and "in_web" not in render(table)
 

@@ -9,7 +9,7 @@ from typing import Any
 
 from hc.core.action import Action, Verb
 from hc.core.claims import ClaimRegistry
-from hc.core.ids import ActionId, AgentId
+from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, GateDecision, Mode
 from hc.safety.intent import TargetInfo
@@ -81,11 +81,12 @@ def app(bundle: str = NOTES) -> AppRef:
 
 def keys(combo: str = "return", bundle: str = NOTES) -> Action:
     return Action(id=ActionId.new(), agent=AGENT, app=app(bundle), verb=Verb.KEYS, target=None,
-                  args={"combo": combo})  # fmt: skip
+                  args={"combo": combo}, turn=TurnId("trn_search"))  # fmt: skip
 
 
 def context(view: Any, *, bundle: str = NOTES, sends: bool = False, spends: bool = False,
-            ui: str | None = "en", mode: Mode = Mode.LIVE, private: str | None = None) -> GateContext:  # fmt: skip
+            ui: str | None = "en", mode: Mode = Mode.LIVE,
+            private: str | None = None) -> GateContext:  # fmt: skip
     target = app(bundle)
     reg = ClaimRegistry()
     reg.claim(AGENT, target)

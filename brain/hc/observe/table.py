@@ -36,6 +36,7 @@ ROLE_ALIASES = {
 CAPABILITY = {"ax_rich": "rich", "ax_partial": "partial", "opaque": "opaque"}
 SECURE_ROLES = frozenset({"AXSecureTextField"})
 _REF = re.compile(r"e[0-9]{1,6}")
+_SUBROLE = re.compile(r"[A-Za-z]{1,64}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +52,9 @@ class Row:
     fingerprint: str = ""  # echoed back in act (plan 4.1); never rendered
     # F137: the wire `container` (never rendered). None (a row built directly) means unknown: modal.
     container: str | None = None
+    # F186: the wire `subrole` and `in_web` (never rendered). None (a row built directly) means unknown: send.
+    subrole: str | None = None
+    in_web: bool | None = None
 
     def __post_init__(self) -> None:
         """Rows may be built directly (tests, fakes), so the parts rendered unescaped are validated here."""
@@ -58,6 +62,12 @@ class Row:
             raise ValueError("Row.ref must be e<1-6 digits>")
         if len(self.frame) != 4 or any(not isinstance(v, int) or isinstance(v, bool) for v in self.frame):
             raise ValueError("Row.frame must be four ints")
+        if self.subrole is not None and (
+            type(self.subrole) is not str or not _SUBROLE.fullmatch(self.subrole)
+        ):
+            raise ValueError("Row.subrole must be a role string (1-64 ASCII letters) or None")
+        if self.in_web is not None and type(self.in_web) is not bool:
+            raise ValueError("Row.in_web must be a bool or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +90,7 @@ class ElementTable:
     def from_observation(cls, body: ObservationBody) -> ElementTable:
         rows = tuple(
             Row(e.ref, e.role, e.label, e.value, e.near, (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
-                frozenset(e.flags), e.secure, e.fingerprint, e.container)
+                frozenset(e.flags), e.secure, e.fingerprint, e.container, e.subrole, e.in_web)
             for e in body.elements
         )  # fmt: skip
         title = body.window.title if body.window else None

@@ -17,7 +17,7 @@ from hc.safety.tickets import TicketKeys
 from hc.session.session import Session
 from hc.session.stop import StopSwitch
 from unit.safety.search_support import CHROME_LABEL, SYNTHETIC_PINS
-from unit.session.run_support import action, element, lines, observation, steady, turn
+from unit.session.run_support import action, element, lines, observation, turn
 from unit.session.test_session_live_mode import armed_state
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
@@ -63,6 +63,24 @@ def session(target: AppRef, live: Any, sink: list[str]) -> Session:
     return s
 
 
+def steady(session: Session, table: ElementTable, target: AppRef) -> None:
+    """run_support.steady, but the step observation is the target app's and keeps every F186 fact."""
+    rows = [element(r.ref, r.role, r.label, flags=sorted(r.flags), fp=r.fingerprint, value=r.value,
+                    secure=r.secure, container=r.container or "none", subrole=r.subrole, in_web=r.in_web)
+            for r in table.rows]  # fmt: skip
+    later = iter(range(1, 10_000))
+    session._turn_pid = target.pid
+
+    async def observe(_action: Any = None) -> Any:
+        body = observation(elements=rows).body
+        app = body.app.model_copy(
+            update={"pid": target.pid, "bundle_id": target.bundle_id, "name": target.name}
+        )
+        return body.model_copy(update={"gen": table.gen + next(later), "app": app})
+
+    session.steps.observe = observe
+
+
 async def decide(name: str, live: bool) -> tuple[Any, list[str], Session]:
     target, row = ROWS[name]
     table = ElementTable(7, target.name, "Window", True, "ok", "ax_rich", (row,))
@@ -70,9 +88,9 @@ async def decide(name: str, live: bool) -> tuple[Any, list[str], Session]:
     s = session(target, armed_state() if live else None, sink)
     s.begin_turn(table, frozenset({"e1"}), language="en")
     assert s.ctx.mode is (Mode.LIVE if live else Mode.REHEARSAL)
-    steady(s, table)
+    steady(s, table, target)
     done = await s.submit(action(Verb.KEYS, app=target, combo="return"))
-    assert done.decision is not None
+    assert done.decision is not None, sink
     return done.decision, sink, s
 
 
@@ -112,6 +130,8 @@ async def test_live_outcomes(name: str, monkeypatch: pytest.MonkeyPatch) -> None
     assert d.outcome is outcome, (d.rule_ids, d.reasons)
     if reason is None:
         assert SEARCH_RETURN not in d.reasons and OMNIBOX_RETURN not in d.reasons
+    elif outcome is Outcome.ALLOW:
+        assert d.reasons == ()  # an allow carries no reasons
     else:
         assert reason in d.reasons
 
@@ -163,7 +183,7 @@ async def test_spans_and_output_carry_no_canary() -> None:
     from unit.session.run_support import new_session
 
     s = new_session()
-    t = await turn(lines("keys return"), session=s,
-                   reply=observation(elements=[wire(label="CANARYlabel42", value="CANARYvalue42")]))  # fmt: skip
+    reply = observation(elements=[wire(label="CANARYlabel42", value="CANARYvalue42")])
+    t = await turn(lines("keys return"), session=s, reply=reply)
     assert "CANARY" not in repr(t.spans.rows)
     assert "CANARY" not in repr(t.events)

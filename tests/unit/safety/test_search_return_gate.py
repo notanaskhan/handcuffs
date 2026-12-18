@@ -6,7 +6,7 @@ Labels Reads on, Types on, Sends off, Spends off; ui "en"; context "none"; unles
 
 import pytest
 
-from hc.safety.intent import TargetInfo
+from hc.safety.intent import TargetInfo, classify
 from hc.safety.label_stage import LabelStage
 from hc.safety.search_return import SEARCH_RETURN
 from hc.safety.stages import AlwaysConfirmStage
@@ -49,9 +49,8 @@ def test_qualifies(focus: TargetInfo, combo: str) -> None:
     ctx = context(View(focus))
     assert LabelStage()(keys(combo), ctx).outcome.value == "allow"
     assert "always_confirm.send" not in AlwaysConfirmStage()(keys(combo), ctx).rule_ids
-    d = judge(focus, combo)
-    assert short(d) == ALLOW
-    assert SEARCH_RETURN in d.reasons
+    assert short(judge(focus, combo)) == ALLOW
+    assert classify(keys(combo), View(focus)).reasons == (SEARCH_RETURN,)  # an allow carries no reasons
 
 
 def _today(name: str, sends: bool) -> tuple[str, tuple[str, ...]]:
@@ -73,7 +72,9 @@ def test_still_send(name: str, sends: bool) -> None:
 
 def test_focus_none_is_todays_send() -> None:
     assert short(judge(None)) == (
-        "deny", ("deny.secure_field", "label.sends", "always_confirm.send", "name_floor.unknown"))  # fmt: skip
+        "deny",
+        ("deny.secure_field", "label.sends", "always_confirm.send", "name_floor.unknown"),
+    )  # fmt: skip
 
 
 def test_resolver_error_is_send() -> None:
@@ -85,7 +86,9 @@ def test_resolver_error_is_send() -> None:
     assert decide(keys(), context(view)).outcome.value == "deny"
 
 
-@pytest.mark.parametrize("combo", ["cmd+return", "shift+return", "alt+return", "ctrl+return", "cmd+shift+return"])
+@pytest.mark.parametrize(
+    "combo", ["cmd+return", "shift+return", "alt+return", "ctrl+return", "cmd+shift+return"]
+)
 def test_modifiers_are_todays_send(combo: str) -> None:
     rule_ids = short(judge(search(), combo))
     assert rule_ids == SEND_OFF

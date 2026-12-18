@@ -67,11 +67,18 @@ public struct Element: Codable, Sendable, Equatable {
     public var fingerprint: String
     public var secure: Bool
     public var container: ElementContainer
+    /// F186 (v1.9): the raw AX subrole when it is a valid role string, else null. Not a fingerprint input.
+    @Nullable public var subrole: String?
+    /// F186 (v1.9): under an `AXWebArea`; null when the walk couldn't verify an ancestor's role.
+    @Nullable public var inWeb: Bool?
 
     public init(
         ref: String, role: String, label: String?, value: String?, near: String?, frame: Rect,
-        flags: [ElementFlag], fingerprint: String, secure: Bool, container: ElementContainer
+        flags: [ElementFlag], fingerprint: String, secure: Bool, container: ElementContainer,
+        subrole: String? = nil, inWeb: Bool? = nil
     ) {
+        self.subrole = subrole
+        self.inWeb = inWeb
         self.ref = ref
         self.role = role
         self.label = label

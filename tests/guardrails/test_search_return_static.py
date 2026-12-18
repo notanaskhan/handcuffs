@@ -30,9 +30,10 @@ def test_only_the_rule_module_reads_the_facts() -> None:
 
 
 def test_intent_reads_them_only_to_validate_and_flag() -> None:
-    # intent.py: TargetInfo's _valid type check and the in-page flag of the search path, nothing else.
+    # intent.py: TargetInfo's _valid type checks (in_web twice, subrole once) and the in-page flag of the
+    # search path (R2-2), nothing else.
     lines = _reads(BRAIN / "safety/intent.py")
-    assert len(lines) <= 3, f"intent.py reads subrole/in_web at {lines}. {FIX}"
+    assert len(lines) <= 4, f"intent.py reads subrole/in_web at {lines}. {FIX}"
 
 
 def test_classifier_and_label_stage_both_call_search_kind() -> None:

@@ -21,12 +21,14 @@ Roles and subroles are **expected, confirmed live in F029**. If F029 sees a diff
 | `fx.status` | AXStaticText | - | Status | staticText |
 | `fx.title` | AXTextField | - | Title | textField |
 | `fx.password` | AXTextField | AXSecureTextField | Password | secureField |
+| `fx.search` | AXTextField | AXSearchField | Search | searchField |
 | `fx.notes` | AXTextArea | - | Notes | textArea |
 | `fx.size` | AXPopUpButton | - | Size | popUpButton |
 | `fx.rows` | AXOutline | - | Rows | list |
 | `fx.web` | AXWebArea | - | Web form | webArea |
 | `fx.web.name` | AXTextField | - | Name | webInput |
 | `fx.web.agree` | AXCheckBox | - | I agree | webInput |
+| `fx.web.search` | AXTextField | AXSearchField | Search | webInput |
 | `fx.web.submit` | AXButton | - | Submit | webInput |
 | `fx.menu.addRow` | AXMenuItem | - | Add row | menuItem |
 
@@ -38,6 +40,11 @@ Notes on the table:
   `fx.rename.renamed`), so F050 can exercise stale-element re-verification.
 - **Title** is an `NSTextField` subclass. **Password** is a SwiftUI `SecureField`, empty at launch; its value
   is never logged.
+- **Search** (F186) is an AppKit `NSSearchField` subclass (`FixtureSearchField`, same AX rules as Title: no
+  `setAccessibilityElement`, no `accessibilityChildren` override; `--opaque` hides it). AppKit reports it as
+  `AXTextField` with subrole `AXSearchField` (`kAXSearchFieldSubrole`, AXRoleConstants.h). It sends its action
+  on Return only (`sendsWholeSearchString`), which sets **Status** to "Searched (stub)"; nothing is searched.
+  It is the native search field the gate treats as navigation for a plain Return (spec S-2a).
 - **Notes** is an `NSTextView` with `isRichText = true`, seeded with "Shopping list: milk and eggs, then
   bread." where "milk" is bold. (SwiftUI's `TextEditor` is plain text, so it is not used.)
 - **Size** is a `Picker` with `.menu` style: Small, Medium (selected at launch), Large. Its own label is empty
@@ -50,6 +57,8 @@ Notes on the table:
   The `webInput` rows are HTML `id`s, each with a `<label>`, not AX identifiers. It loads nothing from the
   network: no URLs in the file, a `default-src 'none'` CSP, and every navigation other than the initial
   `about:` load is cancelled. Its submit button only writes "Submitted (stub)" into the page.
+  `fx.web.search` (F186) is `<input type="search">` inside the same form as Submit: Core-AAM 1.2 maps it to
+  `AXTextField` / `AXSearchField` under the web area; the form's `onsubmit="return false"` swallows Return.
 - **Add row** is a menu command (File menu, ⌘N) that appends the next row (`fx.row.1001`, …).
 
 ## Roles under SwiftUI
@@ -78,7 +87,7 @@ Notes (`NSTextView` in an `NSScrollView`) was never affected and still uses `set
 
 The window is "handcuffs fixture", fixed at 900×700 content points (not resizable). In content coordinates
 (origin top-left, below the title bar), the first row is 60 pt high starting at (20, 20); **Increment** is
-120×32 at about (20, 34), and the counter is right of it. Then the Title / Password / Size row, then Notes
+120×32 at about (20, 34), and the counter is right of it. Then the Title (220 pt) / Password / Size / Search (160 pt) row, then Notes
 (420×200) and the web form (420×200) side by side, then the Rows list filling the rest.
 
 ## Launch flags

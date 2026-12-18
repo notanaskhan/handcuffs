@@ -71,6 +71,8 @@ let package = Package(
         .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
         // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
         .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
+        // F186 batch B (docs/sprints/F186.md § 1.10): read-only focused-element probe, closed bundle list.
+        .executableTarget(name: "hc-focus-probe", dependencies: ["HCAccess"]),
         .executableTarget(name: "ElectronLikeFixture"),
         // F101 menu-bar app (ADR 0032): a supervisor of one session tree; never HCClient/HCStop/HCInput/HCAccess
         // (G-A1). HCAppCore: logic, no AppKit; HCAppUI: AppKit renderers only; HCMenuBar: the app's entry.

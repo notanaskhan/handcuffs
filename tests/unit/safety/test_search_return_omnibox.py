@@ -4,14 +4,16 @@ test steps 8 and 9). Uses the SYNTHETIC_* pins (never shipped); batch B B1 adds 
 import pytest
 
 from hc.safety import omnibox_pins
-from hc.safety.intent import TargetInfo
+from hc.safety.intent import TargetInfo, classify
 from hc.safety.search_return import OMNIBOX_RETURN, search_kind, web_value
 from unit.safety.search_support import (
     CHROME,
     SAFARI,
     SEND_OFF,
     SYNTHETIC_PINS,
+    View,
     judge,
+    keys,
     omnibox,
     short,
 )
@@ -31,7 +33,7 @@ def test_gate_allows_pinned_address_bar_with_unknown_ui(bundle: str, monkeypatch
     monkeypatch.setattr(omnibox_pins, "PINS", SYNTHETIC_PINS)
     d = judge(omnibox(bundle), bundle=bundle, ui=None)  # a browser target: ui_language is always None
     assert short(d) == ("allow", ())
-    assert OMNIBOX_RETURN in d.reasons
+    assert classify(keys(bundle=bundle), View(omnibox(bundle))).reasons == (OMNIBOX_RETURN,)
 
 
 def test_default_pins_are_empty_so_chrome_stays_send() -> None:
@@ -40,7 +42,8 @@ def test_default_pins_are_empty_so_chrome_stays_send() -> None:
 
 
 @pytest.mark.parametrize("bundle", ["com.github.Electron", "com.example.Browser", "COM.GOOGLE.CHROME",
-                                    "com.google.Chrome.canary", "com.google.Chrome ", "com.google", None, 7])  # fmt: skip
+                                    "com.google.Chrome.canary", "com.google.Chrome ", "com.google", None,
+                                    7])  # fmt: skip
 def test_other_bundles_send(bundle: object) -> None:
     assert kind(omnibox(), bundle) is None
 

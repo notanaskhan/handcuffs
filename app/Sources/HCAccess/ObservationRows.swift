@@ -21,7 +21,9 @@ public enum ObservationRows {
             ref: ref, role: row.role, label: row.label, value: secure ? nil : row.value,
             near: secure ? nil : row.near,
             frame: Rect(x: row.frame.x, y: row.frame.y, w: row.frame.w, h: row.frame.h), flags: flags,
-            fingerprint: fingerprint, secure: secure, container: container(row.container))
+            fingerprint: fingerprint, secure: secure, container: container(row.container),
+            subrole: row.subrole,
+            inWeb: row.inWeb)
     }
 
     private static func container(_ container: WalkContainer) -> ElementContainer {

@@ -646,3 +646,16 @@ Record: snap cold/warm total_us ____ · size/bytes ____ · verdict ____ · cover
 4. **Option B in 4.3** may be undone by Homebrew. Option A changes the uv version, which needs a note in
    progress.md (exact-pin rule).
 5. **The TextEdit per-app language** may not be readable for a sandboxed app (S2). Either answer is useful.
+
+## F186 — Search boxes aren't sends (about 20 min; human present; contract docs/sprints/F186.md § 10)
+
+Build first: `make fixture` and `cd app && swift build --product hc-focus-probe`. Run from the terminal that
+holds the Accessibility grant, with the target window on the current Space. Nothing here posts input except
+B4 (Live, FixtureApp only). Nothing is written to the repo except the fixtures in B1.
+
+| # | What | Expected |
+|---|---|---|
+| B1 | Read-only probe. Chrome: a new window on a blank page (no personal URL), click the address bar (or ⌘L), then `app/.build/debug/hc-focus-probe --bundle com.google.Chrome`. Repeat for Safari (`--bundle com.apple.Safari`). Then put focus in Chrome's find bar (⌘F) and in any other native field you can reach, and probe again. | One JSON object each: `focused_row` (role, subrole, in_web, container, label, value length and scheme class only), `identifier`, `ancestry`, versions. Commit the address-bar outputs as `tests/fixtures/omnibox/<browser>-<version>-macos<ver>.json`. **Report which rule each address field hits**: a search field (subrole `AXSearchField`; stop and escalate, contract D4/R2-1), a pin (role/subrole/label), or neither. If another native field shares role, subrole and label with the address field, or the address field has no label: stop and escalate. |
+| B2 | Menu-bar app, Rehearsal, Sends off, Chrome: "open a new tab and search YouTube for lo-fi music". | Only after B1's pins land: the `keys return` line shows as would-do, not "Not allowed", when the Return is planned in a turn whose observation shows the address bar focused. If the Return shares a turn with the `put`, "Not allowed" is the correct F186 outcome (stale focus, contract R2-9): record it, don't fix it. |
+| B3 | `app/.build/debug/hc-focus-probe --bundle dev.hcfixture.FixtureApp` with focus in `fx.search`, then in `fx.web.search`. | `AXTextField` / `AXSearchField`, `in_web` false, then true. If AppKit or WebKit differ, fix ELEMENTS.md and the catalog, not the walker. |
+| B4 | Live, FixtureApp only. Click into `fx.search` and type `lo-fi`. `hc run "Press Return once in the focused search field." --app FixtureApp --live`, then `go live`. Then click into `fx.title` and `hc run "Press Return once in the focused field." --app FixtureApp --live`. | First: allowed and posted, Status reads "Searched (stub)", frontmost app unchanged. Second: "Not allowed" (`label.sends`, Sends off), nothing posted. |

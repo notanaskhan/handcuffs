@@ -13,6 +13,7 @@ from hc.core.action import Action, IntentClass, Verb
 from hc.safety import grant
 from hc.safety.gate import REASON, GateContext, Outcome, StageResult
 from hc.safety.intent import ALWAYS_CONFIRM, LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, classify
+from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN, keeps_send_card
 
 ALWAYS_CONFIRM_RULES = frozenset(
     {f"always_confirm.{c.value}" for c in ALWAYS_CONFIRM}
@@ -35,7 +36,9 @@ def _non_english_rule(action: Action, reasons: tuple[str, ...]) -> str | None:
         return "always_confirm.non_english_ui"
     if action.verb is Verb.PUT or any(r.startswith(TYPE_KEYS) for r in reasons):
         return "always_confirm.non_english_field"  # e.g. a "Mot de passe" field that isn't a secure field
-    return None
+    if SEARCH_RETURN in reasons:  # F186 D5: a native search field in an app whose UI language isn't English
+        return "always_confirm.non_english_field"
+    return None  # OMNIBOX_RETURN: its pin holds the browser's English label
 
 
 class AlwaysConfirmStage:
@@ -49,6 +52,8 @@ class AlwaysConfirmStage:
         rules: list[str] = []
         if result.needs_confirm and result.intent in ALWAYS_CONFIRM:
             rules.append(f"always_confirm.{result.intent.value}")
+        if _search(result.reasons) and keeps_send_card(ctx.labels, action.agent):
+            rules.append("always_confirm.send")  # F186 D2 (L21): with Sends on, today's card stays
         newline = _has_line_break(action)
         if newline:
             rules.append("always_confirm.newline")
@@ -66,6 +71,10 @@ class AlwaysConfirmStage:
         if rules:
             return StageResult(Outcome.CONFIRM_MUST, tuple(rules), reasons)
         return StageResult(Outcome.ALLOW, (), reasons)
+
+
+def _search(reasons: tuple[str, ...]) -> bool:
+    return SEARCH_RETURN in reasons or OMNIBOX_RETURN in reasons
 
 
 def _has_line_break(action: Action) -> bool:

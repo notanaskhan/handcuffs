@@ -8,7 +8,9 @@ import Testing
 /// No new AX read: the subrole comes from the read the walk already makes, and `inWeb` is inherited.
 extension HCAccessWalkTests {
     private func rows(_ fake: FakeAXBackend) -> [String: WalkRow] {
-        Dictionary(walk(fake).rows.compactMap { row in row.label.map { ($0, row) } }, uniquingKeysWith: { a, _ in a })
+        Dictionary(
+            walk(fake).rows.compactMap { row in row.label.map { ($0, row) } }, uniquingKeysWith: { a, _ in a }
+        )
     }
 
     private func standardWindow(_ fake: FakeAXBackend) -> Int {
@@ -86,7 +88,8 @@ extension HCAccessWalkTests {
     @Test func missingOrInvalidSubroleIsNil() {
         let fake = FakeAXBackend()
         let window = standardWindow(fake)
-        let missing = fake.add(element("AXTextField", title: "Missing", subrole: "AXSearchField"), under: window)
+        let missing = fake.add(
+            element("AXTextField", title: "Missing", subrole: "AXSearchField"), under: window)
         fake.inject(.missing, .subrole, at: missing)
         fake.add(element("AXTextField", title: "Spaced", subrole: "AX Search"), under: window)
         let numeric = fake.add(element("AXTextField", title: "Numeric"), under: window)
@@ -100,7 +103,8 @@ extension HCAccessWalkTests {
     @Test func aFailedOrOverCapSubroleReadIsSecureAndNil() {
         let fake = FakeAXBackend()
         let window = standardWindow(fake)
-        let thrown = fake.add(element("AXTextField", title: "Thrown", subrole: "AXSearchField"), under: window)
+        let thrown = fake.add(
+            element("AXTextField", title: "Thrown", subrole: "AXSearchField"), under: window)
         fake.inject(.throw, .subrole, at: thrown)
         fake.add(
             element("AXTextField", title: "Long", subrole: String(repeating: "A", count: 65)), under: window)

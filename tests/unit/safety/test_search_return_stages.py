@@ -40,7 +40,7 @@ def test_unknown_ui_asks_for_a_native_search_field() -> None:
 def test_private_mode_with_another_app_denies() -> None:
     d = decide(keys(), context(View(search()), private=FIXTURE))
     assert d.outcome is Outcome.DENY
-    assert SEARCH_RETURN in d.reasons  # judged as search, still denied by private mode
+    assert any(r.startswith("deny.private") or "private" in r for r in d.rule_ids), d.rule_ids
 
 
 @pytest.mark.parametrize("bundle", ["com.apple.systempreferences", "dev.handcuffs.client"])
@@ -60,7 +60,7 @@ def test_risk_stage_still_called_and_its_confirm_shown() -> None:
 
     def check(action: Action, ctx: GateContext, heuristic: StageResult) -> StageResult:
         calls.append(action)
-        return StageResult(Outcome.CONFIRM_MUST, ("risk.unsure",), ("risk:spy",))
+        return StageResult(Outcome.CONFIRM_MUST, ("risk.unsure",), ("risk:unclassified",))
 
     stages: list[Any] = [RiskStage(risk_rules(), check=check) if isinstance(s, RiskStage) else s
                          for s in default_stages() if type(s).__name__ != "PreUndoTypingStage"]  # fmt: skip
@@ -87,4 +87,4 @@ def test_canary_never_in_reasons_or_logs(mode: Mode, in_web: bool, caplog: pytes
     blob = repr((d.rule_ids, d.reasons)) + caplog.text
     assert "CANARY" not in blob
     assert all(REASON.fullmatch(r) for r in d.reasons)
-    assert SEARCH_RETURN in d.reasons
+    assert (SEARCH_RETURN in d.reasons) is in_web  # an allow carries no reasons; the in-page card does

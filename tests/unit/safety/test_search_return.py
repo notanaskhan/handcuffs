@@ -30,7 +30,6 @@ from unit.safety.search_support import (
     SYNTHETIC_PINS,
     View,
     keys,
-    omnibox,
     search,
 )
 
@@ -55,9 +54,10 @@ def test_plain_return(combo: str) -> None:
     assert plain_return(combo)
 
 
-@pytest.mark.parametrize("combo", ["cmd+return", "shift+return", "alt+return", "ctrl+return", "cmd+shift+return",
-                                   "return+return", "return+", "+return", " return", "return ", "return+a",
-                                   "fn+return", "space", "tab", "", "r", "kp_enter", "numpadenter"])  # fmt: skip
+@pytest.mark.parametrize("combo", ["cmd+return", "shift+return", "alt+return", "ctrl+return",
+                                   "cmd+shift+return", "return+return", "return+", "+return", " return",
+                                   "return ", "return+a", "fn+return", "space", "tab", "", "r", "kp_enter",
+                                   "numpadenter"])  # fmt: skip
 def test_not_plain_return(combo: str) -> None:
     assert not plain_return(combo)
 
@@ -145,8 +145,8 @@ def test_focus_none_and_not_ok() -> None:
     assert kind(search(), ok=False) is None
 
 
-@pytest.mark.parametrize("combo", ["cmd+return", "shift+return", "alt+return", "ctrl+return", "cmd+shift+return",
-                                   "return+return", "return+", "+return"])  # fmt: skip
+@pytest.mark.parametrize("combo", ["cmd+return", "shift+return", "alt+return", "ctrl+return",
+                                   "cmd+shift+return", "return+return", "return+", "+return"])  # fmt: skip
 def test_modifiers_send(combo: str) -> None:
     assert kind(search(), combo) is None
 
@@ -231,7 +231,9 @@ def oracle(role: Any, subrole: Any, in_web: Any, ctx: Any, secure: bool, bundle:
         return None
     if ctx != "none" or in_web not in (True, False):
         return None
-    searchy = role == "AXSearchField" or (role in ("AXTextField", "AXComboBox") and subrole == "AXSearchField")
+    searchy = role == "AXSearchField" or (
+        role in ("AXTextField", "AXComboBox") and subrole == "AXSearchField"
+    )
     browser = not isinstance(bundle, str) or is_browser(bundle)
     if searchy:
         if browser and in_web is False and not web_value(value):
@@ -254,14 +256,21 @@ def _check(role: Any, subrole: Any, in_web: Any, ctx: Any, secure: bool, bundle:
 
 
 def test_property_grid() -> None:
-    for role, subrole, in_web, ctx, secure in itertools.product(ROLES, SUBROLES, IN_WEB, CONTEXTS, (False, True)):
+    for role, subrole, in_web, ctx, secure in itertools.product(
+        ROLES, SUBROLES, IN_WEB, CONTEXTS, (False, True)
+    ):
         for bundle, combo in itertools.product(BUNDLES, COMBOS):
             _check(role, subrole, in_web, ctx, secure, bundle, combo, "Search", "lo-fi music")
 
 
 def test_property_omnibox_grid() -> None:
     for role, subrole, in_web, bundle, label, value in itertools.product(
-        ["AXTextField", "AXComboBox"], [None, "AXSearchField", "AXSearchFieldX"], IN_WEB, BUNDLES, LABELS, VALUES
+        ["AXTextField", "AXComboBox"],
+        [None, "AXSearchField", "AXSearchFieldX"],
+        IN_WEB,
+        BUNDLES,
+        LABELS,
+        VALUES,
     ):
         _check(role, subrole, in_web, "none", False, bundle, "return", label, value)
 
