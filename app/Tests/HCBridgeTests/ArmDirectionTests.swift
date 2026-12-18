@@ -110,7 +110,7 @@ import Testing
             }
         }
         _ = await peer.readLine()
-        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":7"#, with: "\"minor\":\(minor)"))
+        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":8"#, with: "\"minor\":\(minor)"))
         #expect(await task.value == .versionMismatch)
         #expect(bridge.ticketKey() == nil)
     }

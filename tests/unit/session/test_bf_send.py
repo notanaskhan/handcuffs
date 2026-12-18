@@ -12,6 +12,7 @@ import json
 from typing import Any
 
 import pytest
+from hc.act.journal import UndoJournal
 
 from hc.act import bring_forward as bf
 from hc.act.dispatcher import Dispatched, Dispatcher
@@ -49,7 +50,7 @@ class Rig:
                                      arm_id=lambda: ARM_ID)  # fmt: skip
         self.sender = ActSender(send=self.send, stopped=lambda: self.stopped, clock=self.clock,
                                 outbox=self.outbox, arm_id=lambda: ARM_ID, emit=self.out.append,
-                                timing=self.spans, overlay=overlay)  # fmt: skip
+                                timing=self.spans, overlay=overlay, journal=UndoJournal())  # fmt: skip
 
     async def send(self, message: Message) -> None:
         if message.type == "bring_forward":
