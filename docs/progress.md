@@ -1126,3 +1126,9 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   - Optional LOW: no re-bring after the card's `bring_back` came back `user_moved`.
 - **Batch B additions:** does opening the menu-bar Stop menu change the frontmost app (if so, a click-to-stop
   leaves home alone)?
+
+## 2026-12-18 CHECKPOINT 2 (coordinator)
+Merged and pushed since checkpoint 1: F064, F050+F051, F107, F057 (+ S0 test fix), F053 (hold, R1-conform stop restore, card-before-hold), fix-confirm-tty (ADR 0046; cards were broken on every Mac), fix-focus-flag (focused row = app AXFocusedUIElement), fix-child-session (TIOCSTI closed), make lint --no-cache, deeply-nested stop-line flake root-caused (3.14 stack-based JSON limit) and fixed. Main green: lint 0, 11776 + 75 timing, Swift green.
+Live batch B (run by the coordinator, human-authorized "you perform all tests", FixtureApp/TextEdit scratch only): 1.1 a–d,f,g as expected; 1.1e refused safely but showed the generic tap line (FixtureApp itself held secure input at client start) → note for F036; 3.1 as expected (p50 6.6 ms); 3.2 partial (strip reads off-screen x=-225; hover unmeasurable without SR); 4.1 as expected. Found live: confirm cards broken (fixed), focus flag (fixed), dev app freezes on main thread waiting for a ~/Documents TCC prompt (BrainLocator open() on main; backlog → F154/F101 fix), leaked "stubborn" stand-in brains from F101 tests (backlog).
+Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
+In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
