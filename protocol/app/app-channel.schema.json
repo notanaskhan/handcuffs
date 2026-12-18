@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://handcuffs.dev/protocol/app/app-channel.schema.json",
-  "title": "handcuffs app channel v1.2 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043)",
-  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2). brain->app: state, ended, progress, result (1.1), mic, heard (1.2). No live/arm/consent/confirm field. The only free text from the brain is heard.text: the user's own transcript, untrusted, sanitised on display (ADR 0043).",
+  "title": "handcuffs app channel v1.3 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043, F153 ADR 0053)",
+  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2), confirm_view, confirm_reply (1.3). brain->app: state, ended, progress, result (1.1), mic, heard (1.2), confirm_show, confirm_close (1.3). No live/arm/consent field. Free text from the brain: heard.text (the user's own transcript, ADR 0043) and confirm_show's untrusted fields (screen and plan text, pre-escaped by the brain, re-checked by the app, display only, never logged; ADR 0053).",
   "oneOf": [
     {"$ref": "#/$defs/task"},
     {"$ref": "#/$defs/stop"},
@@ -13,7 +13,11 @@
     {"$ref": "#/$defs/listen"},
     {"$ref": "#/$defs/mic"},
     {"$ref": "#/$defs/heard"},
-    {"$ref": "#/$defs/result"}
+    {"$ref": "#/$defs/result"},
+    {"$ref": "#/$defs/confirm_show"},
+    {"$ref": "#/$defs/confirm_close"},
+    {"$ref": "#/$defs/confirm_view"},
+    {"$ref": "#/$defs/confirm_reply"}
   ],
   "$defs": {
     "bundle_id": {"type": "string", "pattern": "^[A-Za-z0-9.-]{1,255}(?!\\n)$"},
@@ -179,9 +183,104 @@
             "reason": {"enum": [null, "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied",
                                 "busy", "bad_task", "unknown_app", "not_trusted", "unreachable", "self_target",
                                 "no_planner", "planner_failed", "rules", "claimed", "client_lost", "vision",
-                                "internal"]},
+                                "internal", "declined", "confirm_timeout"]},
             "planned": {"type": "integer", "minimum": 0, "maximum": 999},
             "denied": {"type": "integer", "minimum": 0, "maximum": 999}
+          },
+          "if": {"properties": {"reason": {"enum": ["declined", "confirm_timeout"]}}, "required": ["reason"]},
+          "then": {"properties": {"outcome": {"const": "cancelled"}}}
+        }
+      }
+    },
+    "card_id": {"type": "string", "pattern": "^cnf_[A-Za-z0-9]{20}(?!\\n)$"},
+    "field": {"type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb]*$"},
+    "text": {"type": "string", "pattern": "^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb]*$"},
+    "confirm_show": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "confirm_show"},
+        "body": {
+          "type": "object", "additionalProperties": false,
+          "required": ["card", "task", "action_id", "decision_id", "tier", "limit_ms", "action", "why", "more_why",
+                       "launch", "agent", "app", "target", "text", "lines", "chars", "waiting"],
+          "properties": {
+            "card": {"$ref": "#/$defs/card_id"},
+            "task": {"$ref": "#/$defs/task_id"},
+            "action_id": {"type": "string", "pattern": "^act_[A-Za-z0-9_-]{1,64}(?!\\n)$"},
+            "decision_id": {"type": "string", "pattern": "^dec_[A-Za-z0-9_-]{1,64}(?!\\n)$"},
+            "tier": {"enum": ["must", "heads_up"]},
+            "limit_ms": {"enum": [30000, 3000]},
+            "action": {"type": "string", "maxLength": 200, "pattern": "^[a-z]+( [a-z0-9+()]+)*(?!\\n)$"},
+            "why": {
+              "type": "array", "maxItems": 4,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["rule_id", "text"],
+                "properties": {
+                  "rule_id": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+(?!\\n)$"},
+                  "text": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[ -~]{1,80}(?!\\n)$"}]}
+                }
+              }
+            },
+            "more_why": {"type": "integer", "minimum": 0, "maximum": 99},
+            "launch": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+(?!\\n)$"}]},
+            "agent": {
+              "type": "object", "additionalProperties": false, "required": ["id", "name"],
+              "properties": {"id": {"$ref": "#/$defs/agent_id"}, "name": {"$ref": "#/$defs/field"}}
+            },
+            "app": {
+              "type": "object", "additionalProperties": false, "required": ["bundle_id", "name"],
+              "properties": {"bundle_id": {"$ref": "#/$defs/bundle_id"}, "name": {"$ref": "#/$defs/field"}}
+            },
+            "target": {"$ref": "#/$defs/field"},
+            "text": {"$ref": "#/$defs/text"},
+            "lines": {"type": "integer", "minimum": 1},
+            "chars": {"type": "integer", "minimum": 0},
+            "waiting": {"type": "integer", "minimum": 0, "maximum": 99}
+          },
+          "if": {"properties": {"tier": {"const": "must"}}},
+          "then": {"properties": {"limit_ms": {"const": 30000}}},
+          "else": {"properties": {"limit_ms": {"const": 3000}}}
+        }
+      }
+    },
+    "confirm_close": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "confirm_close"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["card", "reason"],
+          "properties": {
+            "card": {"$ref": "#/$defs/card_id"},
+            "reason": {"enum": ["approved", "now", "expiry", "declined", "timeout", "cancelled", "stopped", "replaced"]}
+          }
+        }
+      }
+    },
+    "confirm_view": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "confirm_view"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["card", "state"],
+          "properties": {"card": {"$ref": "#/$defs/card_id"}, "state": {"enum": ["shown", "hidden"]}}
+        }
+      }
+    },
+    "confirm_reply": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "confirm_reply"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["card", "action_id", "decision_id", "answer"],
+          "properties": {
+            "card": {"$ref": "#/$defs/card_id"},
+            "action_id": {"type": "string", "pattern": "^act_[A-Za-z0-9_-]{1,64}(?!\\n)$"},
+            "decision_id": {"type": "string", "pattern": "^dec_[A-Za-z0-9_-]{1,64}(?!\\n)$"},
+            "answer": {"enum": ["yes", "no", "now", "cancel", "expired"]}
           }
         }
       }

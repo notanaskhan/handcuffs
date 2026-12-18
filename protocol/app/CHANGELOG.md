@@ -33,3 +33,11 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   untrusted, sanitised on display, cleaned again before it can become a `task`, and never logged on either side.
   No other brain → app message carries free text.
 - Still no live, arm, consent or confirm field anywhere.
+
+## 1.3 (F153, ADR 0053)
+- **First merge wins** with F185 (which also claims 1.3) and F109: a later one renumbers at rebase (CHANGELOG and header only). Lockstep: the wire `v` stays `1`.
+- brain → app: `confirm_show{card, task, action_id, decision_id, tier, limit_ms, action, why[≤4], more_why, launch, agent{id, name}, app{bundle_id, name}, target, text, lines, chars, waiting}`. `card` is `cnf_` + 20 alphanumerics, fresh per card. Trusted fields come from brain code only (the action line, the WHY table, the gate's own launch id, ids, counts, `limit_ms` from the constants: 30000 must / 3000 heads-up). **This widens the free-text exception:** `agent.name`, `app.name`, `target` (screen text) and `text` (what would be typed) are untrusted, escaped by the brain with the terminal card's escaping (only printable characters, plus `\n` in `text`), refused by the app if any control, format, bidi, separator, private-use or unassigned character is left, display-only, never logged or persisted on either side.
+- brain → app: `confirm_close{card, reason}` (`approved | now | expiry | declined | timeout | cancelled | stopped | replaced`), display only; `stopped` hides every card.
+- app → brain: `confirm_view{card, shown | hidden}` and `confirm_reply{card, action_id, decision_id, answer}` (`yes | no | now | cancel | expired`). A reply only ever reaches the brain's ConfirmQueue judge; it is the only app → brain message that can lead to an act.
+- `result.reason` gains `declined` and `confirm_timeout`, valid only with `outcome: cancelled`.
+- Still no live, arm or consent field anywhere.
