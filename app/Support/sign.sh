@@ -14,9 +14,12 @@
 # 4. Sign, then `codesign --verify --strict`; only then is the staged bundle swapped into place (the previous
 #    bundle is moved aside first and put back if the move fails). On any failure the staged bundle is deleted,
 #    but only if it is a `*.app` directly inside the build root (app/.build), and <final.app> is left untouched.
+# 5. The entitlements are app/Support/HCMenuBar.entitlements: exactly com.apple.security.device.audio-input, the
+#    hardened runtime's resource-access entitlement without which tccd refuses the microphone prompt (ADR 0043 § 6).
+#    A missing or malformed file is refused before signing.
 # codesign is /usr/bin/codesign. HC_CODESIGN is honoured only in a dry run (where it is only printed) or with
-# HC_SIGN_TEST_ROOT (the tests' build root instead of app/.build). HC_SIGNING_DRY_RUN=1 prints every step (and
-# the exact codesign argv) and changes nothing.
+# HC_SIGN_TEST_ROOT (the tests' build root instead of app/.build); HC_SIGN_ENTITLEMENTS only with
+# HC_SIGN_TEST_ROOT. HC_SIGNING_DRY_RUN=1 prints every step (and the exact codesign argv) and changes nothing.
 # Ad-hoc re-signing changes the designated requirement, so macOS privacy grants (TCC) reset on every rebuild
 # (brief § 9); F106 fixes that with a stable self-signed identity.
 set -euo pipefail
@@ -27,10 +30,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 conf="${HC_SIGNING_CONF:-$here/signing.conf}"
 dry="${HC_SIGNING_DRY_RUN:-}"
 codesign="/usr/bin/codesign"
+entitlements="$here/HCMenuBar.entitlements"
 build_root="$here/../.build"
 if [ -n "${HC_SIGN_TEST_ROOT:-}" ]; then
     build_root="$HC_SIGN_TEST_ROOT"
     codesign="${HC_CODESIGN:-$codesign}"
+    entitlements="${HC_SIGN_ENTITLEMENTS:-$entitlements}"
 elif [ -n "$dry" ]; then
     codesign="${HC_CODESIGN:-$codesign}"
 fi
@@ -87,10 +92,13 @@ case "$mode" in
     *) fail "unknown signing mode (adhoc, self-signed:<name>)" ;;
 esac
 
+/usr/bin/plutil -lint -s "$entitlements" >/dev/null 2>&1 || fail "the entitlements file is missing or malformed"
+
 plist="$staged/Contents/Info.plist"
 if [ -n "$dry" ]; then
     echo "plist HCSigningMode=$mode"
-    printf 'sign'; printf ' %q' "$codesign" --force --sign "$identity" --options runtime --timestamp=none "$staged"; echo
+    printf 'sign'; printf ' %q' "$codesign" --force --sign "$identity" --options runtime \
+        --entitlements "$entitlements" --timestamp=none "$staged"; echo
     printf 'verify'; printf ' %q' "$codesign" --verify --strict "$staged"; echo
     echo "move $staged -> $final"
     exit 0
@@ -100,7 +108,8 @@ fi
 # iCloud/File Provider tags on files under ~/Documents (also re-added on the plist just written) make codesign
 # refuse with "resource fork, Finder information, or similar detritus not allowed".
 /usr/bin/xattr -cr "$staged" || fail "could not clear extended attributes"
-"$codesign" --force --sign "$identity" --options runtime --timestamp=none "$staged" || fail "codesign failed"
+"$codesign" --force --sign "$identity" --options runtime --entitlements "$entitlements" --timestamp=none \
+    "$staged" || fail "codesign failed"
 "$codesign" --verify --strict "$staged" || fail "codesign --verify failed"
 aside=""
 if [ -e "$final" ]; then

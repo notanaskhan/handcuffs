@@ -70,6 +70,17 @@ Before fix-confirm-tty every card cancelled itself on macOS (`/dev/tty` rdev 2/0
   forward (unknown)`, exit 4, no row, TextEdit stays front, no modifiers held. Safe failure; feature not working
   live yet (suspected macOS cooperative activation) → fix-f053-activation investigation.
 
+## F102 MB1 (push-to-talk permission)
+- Failed: holding ⌃⌥V in handcuffs-dev.app never showed the microphone prompt, and the app never appeared under
+  System Settings → Privacy & Security → Microphone. tccd logged "Prompting policy for hardened runtime; service:
+  kTCCServiceMicrophone requires entitlement com.apple.security.device.audio-input", then "Policy disallows prompt
+  for Sub:{dev.handcuffs.app}". HCMenuBar logged "AVAudioSession … Got Permission value 0".
+- Cause: `sign.sh` signs with the hardened runtime but without the audio-input entitlement. Fixed on branch
+  fix-mic-entitlement (`app/Support/HCMenuBar.entitlements`; ADR 0043 § 6). Rerun MB1 on a fresh `make app-dev`
+  after `tccutil reset Microphone dev.handcuffs.app`.
+- TCC responsibility: tccd's subject was the app, not hc-client, which supports the app's grant covering the
+  client's capture. The rerun confirms it.
+
 ## Not run yet
 Part 4.4–4.7, Part 5 (`make demo`), Part 6 (language/host), Part 8; F053 bring-forward, F057 press (fixture roles),
-F102 PTT (MB1–MB10), F107 K1–K5, F069/F154/F061 checks.
+F102 PTT (MB1 rerun after fix-mic-entitlement, MB2–MB10), F107 K1–K5, F069/F154/F061 checks.

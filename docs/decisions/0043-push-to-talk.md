@@ -123,6 +123,24 @@ client test pins these numbers to `ListenConfig.standard`.
     (https://developer.apple.com/documentation/bundleresources/information-property-list/nsmicrophoneusagedescription).
 - Whether the client's capture is covered by the app's grant (TCC responsibility) is checked in batch B (MB1). If
   it isn't, that is F104's to solve.
+- **The audio-input entitlement (fix-mic-entitlement, 2026-12-18).** `sign.sh` signs with the hardened runtime
+  (`--options runtime`). Under it, tccd refuses to prompt for the microphone unless the signature carries
+  `com.apple.security.device.audio-input`. Batch B MB1 found the prompt never appeared, and tccd logged "requires
+  entitlement com.apple.security.device.audio-input" then "Policy disallows prompt for Sub:{dev.handcuffs.app}".
+  - `app/Support/HCMenuBar.entitlements` holds exactly that one key, `true`. `sign.sh` passes it with
+    `--entitlements` in every mode, so F158's Developer ID path inherits it. No sandbox, no `cs.*` runtime
+    exception, and no other resource access. `test_sign_script.py` pins the file, the argv, and a real ad-hoc
+    signature (`flags=0x10002(adhoc,runtime)` plus exactly that entitlement).
+  - Apple: *Hardened Runtime*, Resource Access (https://developer.apple.com/documentation/security/hardened-runtime);
+    *Audio Input Entitlement* ("may record audio using the built-in microphone and access audio input using Core
+    Audio", Boolean, macOS 10.7+,
+    https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input).
+    Both read 2026-12-18.
+  - **hc-client needs nothing.** SwiftPM's linker signs it ad-hoc without the hardened runtime
+    (`flags=0x2(adhoc)`; the debug build carries only `get-task-allow`), and tccd judges the responsible process:
+    the log's subject is `dev.handcuffs.app`, not the client. If the client is ever signed with the runtime (F159
+    or F160 bundling it), it needs the same single entitlement, or the tree must stay attributed to the app. That
+    is F158/F159's to check.
 
 ### 7. Warm-up
 
