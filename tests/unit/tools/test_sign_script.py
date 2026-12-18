@@ -4,6 +4,7 @@ untouched (M28). Offline: codesign is a fake script named by HC_CODESIGN; nothin
 
 import os
 import plistlib
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -11,6 +12,11 @@ import pytest
 
 ROOT = Path(__file__).parents[3]
 SIGN = ROOT / "app/Support/sign.sh"
+ENTITLEMENTS = ROOT / "app/Support/HCMenuBar.entitlements"
+# fix-mic-entitlement: the hardened runtime (--options runtime) refuses the microphone prompt without this one
+# resource-access entitlement (tccd: "Policy disallows prompt"). Nothing broader is ever signed in.
+AUDIO_INPUT = {"com.apple.security.device.audio-input": True}
+SIGN_ARGV = f"--force --sign - --options runtime --entitlements {ENTITLEMENTS} --timestamp=none"
 
 
 def staged(tmp_path: Path) -> Path:
@@ -68,7 +74,7 @@ def test_dry_run_prints_every_step_in_order_and_changes_nothing(tmp_path: Path) 
     lines = result.stdout.splitlines()
     assert lines[0] == "signing: adhoc (from signing.conf)"
     assert [line.split(" ")[0] for line in lines[1:]] == ["plist", "sign", "verify", "move"]
-    assert lines[2] == f"sign /usr/bin/codesign --force --sign - --options runtime --timestamp=none {app}"
+    assert lines[2] == f"sign /usr/bin/codesign {SIGN_ARGV} {app}"
     assert lines[3] == f"verify /usr/bin/codesign --verify --strict {app}"
     assert plistlib.loads((app / "Contents/Info.plist").read_bytes())["HCSigningMode"] == ""
 
@@ -137,7 +143,7 @@ def test_a_real_run_records_the_mode_before_signing_then_moves(tmp_path: Path) -
         and plistlib.loads((final / "Contents/Info.plist").read_bytes())["HCSigningMode"] == "adhoc"
     )
     log = (tmp_path / "codesign.log").read_text().splitlines()
-    assert log[0] == f"--force --sign - --options runtime --timestamp=none {app}"
+    assert log[0] == f"{SIGN_ARGV} {app}"
     assert log[1] == "adhoc"  # the plist already said adhoc when codesign ran
     assert log[2] == f"--verify --strict {app}"
 
@@ -224,3 +230,63 @@ def test_a_successful_swap_replaces_the_previous_bundle_and_leaves_nothing_aside
     assert result.returncode == 0, result.stderr
     assert not (final / "Contents/marker").exists()
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("final.app")) == ["final.app"]
+
+
+def test_the_entitlements_file_grants_exactly_audio_input() -> None:
+    """fix-mic-entitlement: one key, true. No sandbox, no cs.* runtime exceptions (allow-jit,
+    disable-library-validation, ...), no other resource access."""
+    assert plistlib.loads(ENTITLEMENTS.read_bytes()) == AUDIO_INPUT
+
+
+def test_a_missing_entitlements_file_is_refused_before_signing(tmp_path: Path) -> None:
+    app = staged(tmp_path)
+    codesign = fake_codesign(tmp_path)
+    result = run(
+        tmp_path, {"HC_CODESIGN": str(codesign), "HC_SIGN_ENTITLEMENTS": str(tmp_path / "missing.plist")}
+    )
+    assert result.returncode == 2 and "entitlements" in result.stderr
+    assert not app.exists() and not (tmp_path / "codesign.log").exists()
+
+
+def test_entitlements_override_is_honoured_only_under_a_test_root(tmp_path: Path) -> None:
+    """Like HC_CODESIGN: outside a test root or dry run, the committed file is always the one signed in."""
+    staged(tmp_path)
+    other = tmp_path / "other.plist"
+    other.write_bytes(plistlib.dumps({"com.apple.security.cs.allow-jit": True}))
+    dry = run(tmp_path, {"HC_SIGNING_DRY_RUN": "1", "HC_SIGN_ENTITLEMENTS": str(other)})
+    assert dry.returncode == 0 and f"--entitlements {ENTITLEMENTS} " in dry.stdout
+
+
+def entitlements_of(app: Path) -> dict[str, object]:
+    out = subprocess.run(
+        ["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", str(app)],
+        capture_output=True,
+        timeout=30,
+        check=True,
+    ).stdout
+    return plistlib.loads(out) if out.strip() else {}
+
+
+def test_a_real_signature_carries_audio_input_and_the_hardened_runtime(tmp_path: Path) -> None:
+    """The real /usr/bin/codesign ad-hoc signs a throwaway bundle (offline, like the test above); its
+    signature then holds exactly the audio-input entitlement, with the runtime flag still set."""
+    app = staged(tmp_path)
+    (app / "Contents/MacOS").mkdir()
+    shutil.copy("/usr/bin/true", app / "Contents/MacOS/HCMenuBar")
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    (app / "Contents/Info.plist").write_bytes(plistlib.dumps({**info, "CFBundleExecutable": "HCMenuBar"}))
+    final = tmp_path / "final.app"
+    result = run(tmp_path, {"HC_CODESIGN": "/usr/bin/codesign", "no_test_root": "1"}, final=final)
+    assert result.returncode == 0, result.stderr
+    assert entitlements_of(final) == AUDIO_INPUT
+    flags = subprocess.run(
+        ["/usr/bin/codesign", "-dv", str(final)], capture_output=True, text=True, timeout=30, check=True
+    ).stderr
+    assert "flags=0x10002(adhoc,runtime)" in flags
+
+
+@pytest.mark.skipif(
+    not (ROOT / "app/.build/handcuffs-dev.app").is_dir(), reason="needs `make app-dev` (local build only)"
+)
+def test_the_built_dev_bundle_carries_exactly_audio_input() -> None:
+    assert entitlements_of(ROOT / "app/.build/handcuffs-dev.app") == AUDIO_INPUT

@@ -1258,3 +1258,28 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - MB8: `kill -9` while holding;
   - MB9: Secure Event Input;
   - MB10: cold-start latency.
+
+## 2026-12-18: fix-mic-entitlement (branch fix-mic-entitlement, on main 923c6d3; pending evaluator + security review)
+- **Bug (batch B MB1):** holding ⌃⌥V in handcuffs-dev.app never showed the microphone prompt. tccd said
+  kTCCServiceMicrophone "requires entitlement com.apple.security.device.audio-input" under the hardened runtime,
+  then "Policy disallows prompt for Sub:{dev.handcuffs.app}". `sign.sh` used `--options runtime` with no
+  entitlements.
+- **Fix:** added `app/Support/HCMenuBar.entitlements`, which holds exactly `com.apple.security.device.audio-input`
+  = true. `sign.sh` passes `--entitlements` in every mode, so F158's Developer ID path inherits it.
+  - A missing or malformed file is refused before signing.
+  - `HC_SIGN_ENTITLEMENTS` is honoured only under `HC_SIGN_TEST_ROOT`; dry runs print the committed path.
+- **Tests (red first), all in `tests/unit/tools/test_sign_script.py`:**
+  - the file is exactly that one key;
+  - the dry-run and fake-codesign argv include `--entitlements`;
+  - a missing file is refused;
+  - the override is ignored outside a test root;
+  - the real `/usr/bin/codesign` ad-hoc signs a throwaway bundle (a copy of /usr/bin/true, offline), giving
+    `flags=0x10002(adhoc,runtime)` and exactly that entitlement;
+  - the built `app/.build/handcuffs-dev.app` is checked the same way, skipped when `make app-dev` hasn't run.
+- **hc-client:** it is linker-signed ad-hoc without the hardened runtime (`flags=0x2(adhoc)`; the debug build
+  carries only `get-task-allow`), and tccd's subject was the app. So the client needs nothing now. Bundling it under the runtime (F159/F160) must
+  revisit this.
+- **Docs:** ADR 0043 § 6, with Apple's *Hardened Runtime* and *Audio Input Entitlement* pages read 2026-12-18; an
+  ADR 0032 risk-4 note; the F102 MB1 step; the batch B record.
+- **Still open:** the MB1 rerun is human or live. Run `tccutil reset Microphone dev.handcuffs.app`, then a fresh
+  `make app-dev`, then hold ⌃⌥V.
