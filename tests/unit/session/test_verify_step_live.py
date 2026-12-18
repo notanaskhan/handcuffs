@@ -117,8 +117,8 @@ async def test_no_screen_text_reaches_the_decisions_model_or_any_output(
         assert marker not in caplog.text
         if marker != "TYPED-MARKER":  # the typed text is the planner's own; the acting line shows it (F049)
             assert marker not in "\n".join(run.printed)
-    # M19: the target's label (e8 "Bold", e2 "Name"; a made-up label would be denied by the label stage) may go
-    # to the decisions model, never into our records
+    # M19: the target's label (e8 "Bold", e2 "Name"; a made-up label would be denied by the label stage) may
+    # go to the decisions model, never into our records
     assert "Bold" not in ours and "Name" not in ours
     if script == ["tap e8"]:
         assert "value=none" in asked and "window title=none" in asked

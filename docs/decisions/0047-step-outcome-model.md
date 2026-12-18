@@ -90,6 +90,11 @@ accordingly (dated note there). Widening the Readback needs ADR 0018 Consequence
   - The JSON record adds per-app counts.
   - F068 owns done / partly / could not.
 
+- **A cancelled wait.** If a tracked stop cancels the turn while it waits for a sent act's result, the act is
+  still settled. `ActSender.take_written()` hands back the written act once and prints the stopped `result:`
+  line. The run's `finally` records it as unverifiable / stopped / maybe before the summary. F062 reuses this
+  hook.
+
 ### 5. The failure note (built, not wired)
 
 `failure_note(step, outcome, done, consecutive)` is one fixed line with integers and enum values only. F067 sends

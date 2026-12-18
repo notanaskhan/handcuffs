@@ -10,11 +10,11 @@ import pytest
 
 from guardrails.action_path_drivers import YES
 from hc.cli.out_hold import OutputHold
+from hc.safety.stopped import STOPPED
 from hc.session.act_send import RESULT_LINES
 from hc.session.confirm import ConfirmQueue
 from hc.session.live_confirm import LiveConfirm
 from hc.session.stop import run_tracked
-from hc.safety.stopped import STOPPED
 from unit.session.run_support import lines, turn
 from unit.session.step_support import NO_REPLY, LiveRun
 from unit.session.support import FakeAsyncClock, ScriptedPrompter
@@ -32,7 +32,9 @@ def card(run: LiveRun) -> LiveConfirm:
 
 async def stopped_while_waiting(run: LiveRun, script: list[str], confirm: Any = None) -> int:
     switch = run.session.stop_switch
-    work = turn(lines(*script), session=run.session, link=run.link, spans=run.spans, confirm=confirm, grace=5.0)
+    work = turn(
+        lines(*script), session=run.session, link=run.link, spans=run.spans, confirm=confirm, grace=5.0
+    )
 
     async def outcome() -> Any:
         return (await work).outcome

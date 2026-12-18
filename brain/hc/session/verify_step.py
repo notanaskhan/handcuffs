@@ -70,7 +70,14 @@ async def settle(session: Any, io: Any, action: object, done: object) -> None:
 
 
 def run_summary(session: Any, io: Any, tag: str) -> None:
-    """Once per run, on every return path; only with at least one record. Never raises."""
+    """Once per run, on every return path; only with at least one record. Never raises. First, an act that
+    was written but whose result never came back (a tracked stop cancelled the wait) is settled as stopped."""
+    try:
+        written = session.acts.take_written() if session.acts is not None else None
+        if written is not None:
+            _record_stopped(session, io, *written)
+    except Exception as err:
+        log.warning("unsettled act not recorded: %s", type(err).__name__)
     try:
         lines = summary_lines(session.outcomes, str(session.agent.id), tag)
         if lines is None or not session.outcomes.take_summary_turn():
@@ -81,13 +88,22 @@ def run_summary(session: Any, io: Any, tag: str) -> None:
         log.warning("summary not printed: %s", type(err).__name__)
 
 
+def _record_stopped(session: Any, io: Any, action: object, done: Dispatched) -> None:
+    """Synchronous (a cancelled run's `finally`): no observe, no check; unverifiable / stopped / maybe."""
+    if not isinstance(action, Action) or not is_step(done) or done.act is None:
+        return
+    bound = done.act.body.action_id == str(action.id) and done.act.agent == str(action.agent.id)
+    outcome = classify(action.verb, done.status, done.reason, None, bound=bound)
+    _record(session, io, action, outcome, FIRST[outcome.kind], None)
+
+
 def model_exempt(action: Action, target: TargetText, session: Any) -> bool:
     """Rev 2 § 11.8: these steps never reach the decisions model."""
     if target.secure or session.private_app is not None or action.verb in TYPED_VERBS:
         return True
-    if action.target is not None and session.resolver.resolve(action.target) is None:
-        return True  # the target can't be read any more: secure or not is unknown (fail closed)
-    return action.verb in TYPED_VERBS and session.resolver.any_secure()
+    return (
+        action.target is not None and session.resolver.resolve(action.target) is None
+    )  # unknown: fail closed
 
 
 async def _check(session: Any, io: Any, action: Action, before: Readback) -> tuple[Judged, str | None]:

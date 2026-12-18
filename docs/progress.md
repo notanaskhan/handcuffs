@@ -1185,6 +1185,11 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Planner proposals (features.json not edited):**
   - Widen the step_done Readback with value/title only after ADR 0018 Consequences and the S-14 disclosure are extended.
   - Reword `result: not done (no_effect)` (the F057 proposal still stands).
+- **Evaluator FAIL on e482cc9, fixed (contract § 12):**
+  - **A tracked stop during the result wait** now settles the written act through `ActSender.take_written()`. It records unverifiable/stopped and prints the stopped `result:` line, then the summary. This covers the plain and confirm paths (test_verify_stop.py).
+  - **M19:** the target label is asserted absent from the outcome and summary records.
+  - **T15:** `judged_source` is asserted None for the keys record.
+  - **Dead code:** the last line of `model_exempt` and `ShownResolver.any_secure` are removed.
 
 ## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
 - **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043

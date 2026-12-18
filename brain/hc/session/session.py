@@ -315,7 +315,7 @@ class Session:
                     self.barrier.mark()  # an answer or a pause: the app ran on (F179 (c))
             if done.event == "held" and judged is not None:
                 self.barrier.remember(action, judged)  # what a later confirm is checked against
-            return await self._deliver(done)
+            return await self._deliver(done, action)
 
     async def submit_confirmed(self, grant: ConfirmedDecision, action: Action) -> Dispatched:
         """The confirmed path (F037): same ref checks, lock and hold as `submit`. A ConfirmedDecision exists
@@ -328,7 +328,8 @@ class Session:
             if refused is not None:
                 return refused
             try:
-                return await self._deliver(await self._dispatcher.dispatch_confirmed(grant, action, self.ctx))
+                done = await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
+                return await self._deliver(done, action)
             finally:
                 self.resolver.after(action)
 
@@ -347,8 +348,8 @@ class Session:
     def acts(self) -> ActSender | None:
         return self._acts  # F053: the turn end's bring_back goes through the run's sender
 
-    async def _deliver(self, done: Dispatched) -> Dispatched:
-        return done if self._acts is None else await self._acts.deliver(done)  # F049: send a `ready` act
+    async def _deliver(self, done: Dispatched, action: Action) -> Dispatched:
+        return done if self._acts is None else await self._acts.deliver(done, action)  # F049; F061
 
     def _refuse_stopped(self, action: Action) -> Dispatched:
         return session_steps.refuse_stopped(self, action)
