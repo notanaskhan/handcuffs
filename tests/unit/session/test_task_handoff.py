@@ -107,3 +107,28 @@ async def test_the_message_is_agent_scoped_and_carries_no_text() -> None:
 
 async def test_the_bound_covers_the_client_release() -> None:  # Rev 2 R3
     assert task_handoff.REPLACE_ACK_S == 2.0
+
+
+@pytest.mark.timing
+async def test_a_hung_unwind_is_a_replace_timeout_stop() -> None:  # security review L1, M44
+    clock, switch, spans = FakeClock(), StopSwitch(), Spans()
+    client = Client(CancelAcks(), clock)
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    ok = await handoff(send=client.send, acks=client.acks, agent=AGENT, seq=3, start_ns=clock.monotonic_ns(),
+                       clock=clock, timing=spans, app="com.apple.Notes", switch=switch, client_ok=True,
+                       limit_s=0.2, unwound=asyncio.Event())  # fmt: skip
+    assert not ok and switch.source == "replace_timeout" and loop.time() - start < 1.0
+    assert spans.spans[0]["outcome"] == "timeout"
+
+
+@pytest.mark.timing
+async def test_the_hand_off_waits_for_the_unwind() -> None:  # L1
+    clock, switch, spans = FakeClock(), StopSwitch(), Spans()
+    client = Client(CancelAcks(), clock)
+    unwound = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.05, unwound.set)
+    ok = await handoff(send=client.send, acks=client.acks, agent=AGENT, seq=3, start_ns=clock.monotonic_ns(),
+                       clock=clock, timing=spans, app="com.apple.Notes", switch=switch, client_ok=True,
+                       limit_s=1.0, unwound=unwound)  # fmt: skip
+    assert ok and unwound.is_set() and not switch.stopped and spans.spans[0]["outcome"] == "acked"
