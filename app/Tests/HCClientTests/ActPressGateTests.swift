@@ -25,10 +25,14 @@ import Testing
         let scene = bench.scene
         let latch = bench.rig.latch
         bench.beforeSnapshot = { k in if k == 0 { change(scene) } }
+        // The parent's identifier is read by S0 only (never by the ladder's walk or a later snapshot), after
+        // every read `judge` uses: the row's own reason is real when the stop lands.
+        let group = scene.group
         scene.backend.onCall = { call in
-            if call == .focusedElement { _ = latch.trigger(reason: .manual) }
+            if call == .identifier(group) { _ = latch.trigger(reason: .manual) }
         }
         let outcome = try bench.press()
+        #expect(bench.snapshots == 1, "\(name): the press code must run (S0 taken)")
         #expect(outcome.status == .refused && outcome.reason == .stopped, "\(name): \(outcome.label)")
         #expect(bench.backend.presses.isEmpty)
     }
