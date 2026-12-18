@@ -50,6 +50,24 @@ Notes on the table:
   `about:` load is cancelled. Its submit button only writes "Submitted (stub)" into the page.
 - **Add row** is a menu command (File menu, ⌘N) that appends the next row (`fx.row.1001`, …).
 
+## Roles under SwiftUI
+
+Increment, Counter and Title are AppKit controls (`FixtureButton`, `FixtureTextField`) inside SwiftUI
+`NSViewRepresentable`s. They keep AppKit's built-in roles only if the subclasses leave AppKit's accessibility
+alone ([Accessibility for AppKit](https://developer.apple.com/documentation/appkit/accessibility-for-appkit):
+"AppKit controls and views come with built-in accessibility"):
+- they never call [`setAccessibilityElement(_:)`](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/setaccessibilityelement(_:))
+  (doing so made them read as **AXUnknown** — batch B, macOS 27.2: `e2 unknown "Increment"`), and
+- they never override [`accessibilityChildren()`](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/accessibilitychildren())
+  (doing so made each control list itself as its own AX child).
+
+`--opaque` hides them through the [`isAccessibilityElement()`](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/isaccessibilityelement())
+override only. `ControlRoleScanTests` guards both rules. Confirmed with a read-only AX dump of a launched
+fixture (macOS 27.2, SDK 27.3): Increment `AXButton` with `AXPress`; Counter `AXStaticText`, value the count;
+Title `AXTextField` with a settable `AXValue` and `AXSelectedTextRange`. Title's `setAccessibilityValue(_:)`
+sets `stringValue` itself, because NSTextField's own setter left it unchanged once Title had its real role.
+Notes (`NSTextView` in an `NSScrollView`) was never affected and still uses `setAccessibilityElement(_:)`.
+
 ## Layout
 
 The window is "handcuffs fixture", fixed at 900×700 content points (not resizable). In content coordinates
