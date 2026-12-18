@@ -11,6 +11,7 @@ from pydantic import ValidationError as ModelError
 from referencing import Registry, Resource
 
 from contract.listen_expectations import LISTEN_EXPECTED
+from contract.range_expectations import RANGE_EXPECTED
 from hc.wire import codec
 
 ROOT = Path(__file__).parents[2]
@@ -75,6 +76,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "transcript--float-confidence": (("type", "body/confidence_pct"), ("body", "confidence_pct")),
     "transcript--agent-scoped": (("const", "agent"), ()),
     **LISTEN_EXPECTED,  # F102 (v1.7): contract/listen_expectations.py
+    **RANGE_EXPECTED,  # F062 (v1.8): contract/range_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),

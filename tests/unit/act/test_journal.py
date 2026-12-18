@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
+
+from hc.act import journal as journal_mod
 from hc.act.journal import (
     APPLIED,
     NON_TEXT_OPS,
@@ -22,8 +24,6 @@ from hc.act.journal import (
     JournalRefused,
     UndoJournal,
 )
-
-from hc.act import journal as journal_mod
 from hc.wire.act import Args
 from unit.act.journal_support import CANARY, FP, leaks, make_act, planted, utf16_len
 

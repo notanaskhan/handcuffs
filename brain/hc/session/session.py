@@ -246,11 +246,14 @@ class Session:
             self.pool.warm(job, agent=self.agent.id, app=self.target.bundle_id, timing=timing)
 
     async def aclose(self) -> None:
-        """The session's end: in-flight warms are cancelled and awaited, then the clients closed."""
+        """The session's end: in-flight warms are cancelled and awaited, then the clients closed. The undo
+        journal (F062) is dropped here, never earlier: a stop keeps it, so "undo that" works after a stop."""
         try:
             if self.pool is not None:
                 await self.pool.aclose()
         finally:
+            if self._acts is not None:
+                self._acts.journal.clear()
             self.flush_costs(final=True)
 
     # --- confirm_must hold (F043) --------------------------------------------------------------------------

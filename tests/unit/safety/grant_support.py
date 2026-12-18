@@ -11,7 +11,8 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, GateDecision, Mode, Outcome
 from hc.safety.intent import TargetInfo
 from hc.safety.labels import Labels
-from hc.safety.stages import AlwaysConfirmStage, default_stages
+from hc.safety.stages import AlwaysConfirmStage
+from unit.safety.stage_support import stages_without_pre_undo
 
 GRANT = "always_confirm.grant"
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
@@ -84,7 +85,7 @@ def stage(a: Action, resolver: Any, lang: str = "en") -> tuple[Outcome, tuple[st
 
 
 def gate(a: Action, resolver: Any, **kw: Any) -> GateDecision:
-    return asyncio.run(Gate(default_stages()).decide(a, ctx(resolver, **kw)))
+    return asyncio.run(Gate(stages_without_pre_undo()).decide(a, ctx(resolver, **kw)))
 
 
 def outcome(d: GateDecision) -> Outcome:

@@ -11,11 +11,11 @@ The matrix is built from the wire enums and F061's own sets, never from a hand-w
 from typing import get_args
 
 import pytest
-from hc.act.journal import APPLIED, NOT_APPLIED, UNCERTAIN, UndoJournal
-from hc.session.act_journal import settle_result
 
+from hc.act.journal import APPLIED, NOT_APPLIED, UNCERTAIN, UndoJournal
 from hc.core.action import Verb
 from hc.safety.stopped import STOPPED
+from hc.session.act_journal import settle_result
 from hc.session.outcome import FAILURE_REASONS, NO_ANSWER, REFUSAL_REASONS, Effect, classify
 from hc.wire.act import ActResultBody
 from unit.act.journal_support import make_act, utf16_len
@@ -40,7 +40,7 @@ def matrix() -> list[tuple[str, str | None, int | None]]:
 
 def test_the_matrix_covers_the_wire() -> None:
     assert set(STATUSES) == {"verified", "failed", "unverifiable", "refused"}
-    assert len(matrix()) == 2 * (2 + 1 + len(FAILURE_REASONS) + len(REFUSAL_REASONS) + 2)
+    assert len(matrix()) == 2 * (4 + len(FAILURE_REASONS) + len(REFUSAL_REASONS))
 
 
 def settle(status: str, reason: str | None, act_us: int | None, rng: tuple[int, int] | None) -> str:

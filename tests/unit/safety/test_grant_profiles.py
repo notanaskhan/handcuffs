@@ -1,6 +1,6 @@
 """F137 contract sections 6 and 12: a grant is must-approve under every label profile, and stricter-only.
 
-Every decision here comes from the real Gate(default_stages()).
+Every decision here comes from the real Gate(stages_without_pre_undo()).
 """
 
 import asyncio
@@ -12,10 +12,10 @@ import pytest
 from hc.core.action import Action
 from hc.decide.checks import DecisionChecks
 from hc.safety.gate import STRICTNESS, Gate, GateDecision, Mode, Outcome
-from hc.safety.stages import default_stages
 from hc.safety.tiers import Tier, tier_for
 from unit.decide.check_support import CountingProvider, answering, checks
 from unit.safety.grant_support import GRANT, Resolver, button, ctx, keys, labels, outcome, pick, put, tap
+from unit.safety.stage_support import stages_without_pre_undo
 
 POSITIVES: dict[str, tuple[Action, Resolver]] = {
     "allow": (tap(), Resolver(e1=button("Allow"))),
@@ -38,7 +38,7 @@ PROFILES = list(itertools.product([False, True], repeat=4))
 def decide(a: Action, r: Resolver, mode: Mode, flags: tuple[bool, ...], chk: DecisionChecks | None = None
            ) -> GateDecision:  # fmt: skip
     c = dataclasses.replace(ctx(r, mode=mode, lab=labels(*flags)), checks=chk)
-    return asyncio.run(Gate(default_stages()).decide(a, c))
+    return asyncio.run(Gate(stages_without_pre_undo()).decide(a, c))
 
 
 @pytest.mark.parametrize("name", sorted(POSITIVES))

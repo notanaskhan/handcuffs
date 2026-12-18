@@ -21,6 +21,14 @@ from hc.providers.fake import FakeProvider, Text
 from hc.session import live_text, tap_watch
 from hc.session import run_text as text
 from hc.session.run_once import RunSettings
+from unit.safety.stage_support import lift_pre_undo_guard
+
+
+@pytest.fixture(autouse=True)
+def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F062: these Live tests are about other defences; the pre-undo guard has its own tests."""
+    lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
+
 
 THREE = [Text("tap e1\n"), Text('put e7 "bread" at end\n'), Text('say "Added bread."\n')]
 HOSTS = frozenset({"com.apple.Terminal"})

@@ -18,6 +18,14 @@ from hc.core.clock import FakeClock
 from hc.providers.fake import FakeProvider, Text
 from hc.safety.tickets import TICKET_TTL_NS
 from hc.session.run_once import RunSettings
+from unit.safety.stage_support import lift_pre_undo_guard
+
+
+@pytest.fixture(autouse=True)
+def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F062: these Live tests are about other defences; the pre-undo guard has its own tests."""
+    lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
+
 
 PUT = [Text('put e7 "bread" at end\n')]
 

@@ -13,9 +13,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from hc.act.journal import UndoJournal
-
 from e2e.support import fixture
+from hc.act.journal import UndoJournal
 from hc.core.clock import FakeClock
 from hc.core.refs import AppRef
 from hc.providers.fake import FakeProvider

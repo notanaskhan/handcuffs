@@ -10,9 +10,9 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from hc.act.journal import UndoJournal
 
 from hc.act.dispatcher import Dispatched, Dispatcher
+from hc.act.journal import UndoJournal
 from hc.core.clock import FakeClock
 from hc.safety.gate import Gate, Outcome
 from hc.safety.tickets import TICKET_TTL_NS, TicketKeys

@@ -1243,6 +1243,27 @@
         }
       ]
     },
+    "text_range": {
+      "description": "F062 (v1.8, ADR 0048): an insert's proven span in UTF-16 units; numbers only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "location",
+        "length"
+      ],
+      "properties": {
+        "location": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      }
+    },
     "act_result": {
       "type": "object",
       "additionalProperties": false,
@@ -1253,7 +1274,8 @@
         "ax_error",
         "readback",
         "act_us",
-        "verify_us"
+        "verify_us",
+        "range"
       ],
       "properties": {
         "action_id": {
@@ -1339,6 +1361,16 @@
               "type": "null"
             }
           ]
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text_range"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "allOf": [
@@ -1395,6 +1427,26 @@
             "properties": {
               "reason": {
                 "$ref": "#/$defs/failure_reason"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "failed",
+                  "unverifiable",
+                  "refused"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "range": {
+                "type": "null"
               }
             }
           }

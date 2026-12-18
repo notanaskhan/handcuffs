@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from hc.act.journal import APPLIED, UndoJournal
 
 from e2e.support import FakeChild, FakeSpawner, forever, observation_for
 from e2e.test_run_cli_live import ARM_TYPES, HOSTS
+from hc.act.journal import APPLIED, Entry, UndoJournal
 from hc.cli import _write_crash, run_cmd
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
@@ -83,11 +83,17 @@ class Recording(FakeProvider):
 class Journals(UndoJournal):
     """run_cmd's journal, kept for the test to read (the class run_cmd builds is swapped in)."""
 
-    built: ClassVar[list[UndoJournal]] = []
+    built: ClassVar[list[Journals]] = []
     plant = False
+
+    def clear(self) -> None:
+        """Session.aclose drops the journal at the run's end; keep what it held for the test (T16 too)."""
+        self.held = {agent: self.entries(agent) for agent in list(self._by_agent)}
+        super().clear()
 
     def __init__(self, private_app: str | None = None, **kw: Any) -> None:
         super().__init__(private_app=private_app, **kw)
+        self.held: dict[str, tuple[Entry, ...]] = {}
         Journals.built.append(self)
         if Journals.plant:  # I12: an entry whose text no model ever produced
             self.record(make_act(text=CANARY, agent="agt_zz", action_id="act_planted", bundle=FIXTURE), 1)
@@ -135,7 +141,8 @@ async def test_the_journal_never_reaches_disk_or_logs(short_tmp: Path, tmp_path:
     acts = [m for m in spawner.child.requests if m["type"] == "act"]
     assert len(acts) == 1 and acts[0]["body"]["args"]["text"] == CANARY
     [journal] = Journals.built
-    [entry] = journal.entries(acts[0]["agent"])
+    assert len(journal) == 0  # cleared at the session's end (T16)
+    [entry] = journal.held[acts[0]["agent"]]
     assert entry.status == APPLIED and entry.location == LOCATION and entry.new_text == CANARY
     assert '"journal":"applied"' in out
     files = files_under(tmp_path, short_tmp)
@@ -189,7 +196,7 @@ async def test_journal_text_never_reaches_a_model(short_tmp: Path, tmp_path: Pat
     Journals.plant = True
     code, _, err, _ = await live_run(short_tmp, tmp_path, client_bin, "bread")
     assert code == 0, err
-    assert Journals.built[0].entries("agt_zz")[0].new_text == CANARY
+    assert Journals.built[0].held["agt_zz"][0].new_text == CANARY
     assert Recording.requests, "the planner was asked at least once"
     for request in Recording.requests:
         assert leaks(f"{request.system}\n{request.prompt}") == []

@@ -83,7 +83,9 @@ def test_nothing_is_awaited_between_the_journal_entry_and_the_write() -> None:
 def test_planted_await_after_record_is_caught() -> None:
     source = (HC / "session/act_send.py").read_text(encoding="utf-8")
     planted = source.replace(
-        "        send = self._send\n", "        await asyncio.sleep(0)\n        send = self._send\n", 1
+        "            send = self._send\n",
+        "            await asyncio.sleep(0)\n            send = self._send\n",
+        1,
     )
     assert planted != source and awaits_between_record_and_send(planted) != []
 

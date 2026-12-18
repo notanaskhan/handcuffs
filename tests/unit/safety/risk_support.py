@@ -10,8 +10,8 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, GateDecision, Mode, StageResult
 from hc.safety.intent import TargetInfo
 from hc.safety.risk import RiskStage, default_rules
-from hc.safety.stages import default_stages
 from unit.safety.gate_support import all_on
+from unit.safety.stage_support import stages_without_pre_undo
 
 A = AgentRef(id=AgentId("agt_a"), name="Nova")
 B = AgentRef(id=AgentId("agt_b"), name="Kit")
@@ -94,4 +94,4 @@ def decide(gate: Gate, a: Action, c: GateContext) -> GateDecision:
 
 def new_gate() -> Gate:
     """One Gate per session: the risk stage's memory lives on it."""
-    return Gate(default_stages())
+    return Gate(stages_without_pre_undo())

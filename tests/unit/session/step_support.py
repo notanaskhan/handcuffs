@@ -14,7 +14,6 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from hc.act.journal import UndoJournal
-
 from hc.core.clock import FakeClock
 from hc.providers.base import ProviderRequest
 from hc.providers.fake import FakeProvider, Step

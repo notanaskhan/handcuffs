@@ -28,7 +28,7 @@ import Testing
         let bench = TextBench([("Title\n", true), ("body", false)], caret: caret)
         let outcome = try bench.run(text, at)
         #expect(outcome.status == .verified)
-        #expect(outcome.range == TextRange(location: location, length: text.utf16.count))
+        #expect(outcome.range == InsertedRange(location: location, length: text.utf16.count))
         let after = Self.afterWrite(bench.model.calls)
         // The order: the read-back value, then our one caret read, then (end/start) the restore's reads.
         #expect(after.first == "value" && after.dropFirst().first == "range-get")  // M16
@@ -41,7 +41,7 @@ import Testing
     @Test func aSurrogatePairCountsTwoUnits() throws {
         let bench = TextBench("ab", caret: 2)
         let outcome = try bench.run("m\u{E1}s \u{1F600}", .end)
-        #expect(outcome.status == .verified && outcome.range == TextRange(location: 2, length: 6))
+        #expect(outcome.status == .verified && outcome.range == InsertedRange(location: 2, length: 6))
     }
 
     // MARK: T20: verified, but where can't be proven -> nil, still verified
@@ -52,7 +52,9 @@ import Testing
             ("selection", { @Sendable (m: FakeTextModel) in m.select(3, 1) }),
             ("caret unreadable", { @Sendable (m: FakeTextModel) in m.update { $0.rangeReadable = false } }),
         ] as [(String, @Sendable (FakeTextModel) -> Void)])
-    func anUnprovenCaretGivesNoRange(_ name: String, _ change: @Sendable (FakeTextModel) -> Void) throws {
+    func anUnprovenCaretGivesNoRange(_ name: String, _ change: @escaping @Sendable (FakeTextModel) -> Void)
+        throws
+    {
         let bench = TextBench("ab", caret: 2)
         let model = bench.model
         model.after["text-set"] = { change(model) }
@@ -94,7 +96,8 @@ import Testing
     // MARK: T37: act_us is set on a failed insert iff the text write was attempted (Rev 2 R6)
 
     @Test func actUsMarksAnAttemptedTextWrite() throws {
-        func run(_ role: String = "AXTextArea", _ text: String = "cd", _ setup: (FakeTextModel) -> Void) throws
+        func run(_ role: String = "AXTextArea", _ text: String = "cd", _ setup: (FakeTextModel) -> Void)
+            throws
             -> ActExecutor.Outcome
         {
             let bench = TextBench("ab", caret: 2, role: role)
@@ -107,7 +110,10 @@ import Testing
         #expect(unsupported.reason == .unsupported && unsupported.actUs == nil)
         let stale = try run { m in m.after["range-set"] = { m.replaceValue("zz") } }
         #expect(stale.reason == .stale && stale.actUs == nil)
-        let rereadNoEffect = try run { $0.ignoresRange = true; $0.select(0, 0) }
+        let rereadNoEffect = try run { m in
+            m.ignoresRange = true
+            m.select(0, 0)
+        }
         #expect(rereadNoEffect.reason == .noEffect && rereadNoEffect.actUs == nil)
         let rangeError = try run { $0.rangeResult = .failed }
         #expect(rangeError.reason == .axError && rangeError.actUs == nil)
@@ -125,7 +131,9 @@ import Testing
 
     @Test func theRangeNeverPassesInt32() {
         let max = Int(Int32.max)
-        #expect(ActExecutor.provenRange(location: 5, count: 2, caret: (7, 0)) == TextRange(location: 5, length: 2))
+        #expect(
+            ActExecutor.provenRange(location: 5, count: 2, caret: (7, 0))
+                == InsertedRange(location: 5, length: 2))
         #expect(ActExecutor.provenRange(location: max - 2, count: 2, caret: (max, 0)) != nil)
         #expect(ActExecutor.provenRange(location: max - 1, count: 2, caret: (max + 1, 0)) == nil)  // M28
         #expect(ActExecutor.provenRange(location: 5, count: 2, caret: (6, 0)) == nil)
@@ -139,17 +147,19 @@ import Testing
         let bench = TextBench("ab", caret: 2)
         let insert = try bench.message("cd", .end)
         let withRange = ActExecutor.Outcome(
-            status: .verified, reason: nil, actUs: 1, verifyUs: 1, range: TextRange(location: 2, length: 2))
+            status: .verified, reason: nil, actUs: 1, verifyUs: 1,
+            range: InsertedRange(location: 2, length: 2))
         let insertReply = ActPath.reply(insert, bench.rig.body(insert), withRange, tsNs: 1)
         guard case .actResult(let insertResult) = insertReply.body else { throw LiveRigError.noAct }
-        #expect(insertResult.range == TextRange(location: 2, length: 2))
+        #expect(insertResult.range == InsertedRange(location: 2, length: 2))
         #expect(try insertReply.encodeCanonical().count > 0)
         let press = try bench.rig.act(.press, target: TextBench.target)
         let pressReply = ActPath.reply(press, bench.rig.body(press), withRange, tsNs: 1)
         guard case .actResult(let pressResult) = pressReply.body else { throw LiveRigError.noAct }
         #expect(pressResult.range == nil)
         let failed = ActExecutor.Outcome(
-            status: .failed, reason: .mismatch, actUs: 1, verifyUs: 1, range: TextRange(location: 2, length: 2))
+            status: .failed, reason: .mismatch, actUs: 1, verifyUs: 1,
+            range: InsertedRange(location: 2, length: 2))
         let failedReply = ActPath.reply(insert, bench.rig.body(insert), failed, tsNs: 1)
         guard case .actResult(let failedResult) = failedReply.body else { throw LiveRigError.noAct }
         #expect(failedResult.range == nil)  // never on anything but verified

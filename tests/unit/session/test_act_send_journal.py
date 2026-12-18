@@ -10,9 +10,9 @@ import json
 from typing import Any
 
 import pytest
-from hc.act.journal import APPLIED, NOT_APPLIED, PENDING, PER_AGENT_CAP, UNCERTAIN, UndoJournal
 
 from hc.act.dispatcher import Dispatched, Dispatcher
+from hc.act.journal import APPLIED, NOT_APPLIED, PENDING, PER_AGENT_CAP, UNCERTAIN, UndoJournal
 from hc.core.action import Verb
 from hc.core.clock import FakeClock
 from hc.core.refs import AppRef

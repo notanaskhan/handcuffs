@@ -12,7 +12,6 @@ import json
 from pathlib import Path
 
 import pytest
-from hc.safety.pre_undo import PRE_UNDO_LIVE_APPS, RULE, PreUndoTypingStage
 
 from hc.act.dispatcher import PRE_UNDO_NOTE, PRE_UNDO_REHEARSAL_NOTE, Dispatcher
 from hc.core.action import Action, Verb
@@ -20,11 +19,15 @@ from hc.core.ids import ActionId
 from hc.core.refs import AppRef
 from hc.safety.gate import Gate, Mode, Outcome
 from hc.safety.intent import DELETE_KEYS, TYPE_KEYS, TargetInfo
+from hc.safety.pre_undo import PRE_UNDO_LIVE_APPS, RULE, PreUndoTypingStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import default_stages
 from unit.act.test_dispatcher import AGENT, NOTES, action_for, ctx, held
 from unit.safety.gate_support import AGENT as GATE_AGENT
 from unit.safety.gate_support import ctx as gate_ctx
+from unit.session.step_support import ROWS, play
+from unit.session.verify_support import FIELD as FIELD_ROW
+from unit.session.verify_support import rig
 
 ROOT = Path(__file__).parents[3]
 FIXTURE = AppRef(bundle_id="dev.hcfixture.FixtureApp", pid=12, name="FixtureApp")
@@ -131,3 +134,15 @@ def test_the_notes_are_persona_free() -> None:
         for path in (ROOT / "brain/hc" / package).rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             assert "undo is ready" not in text and "practice app" not in text, path
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("line", ['put e2 "milk"', "keys cmd+v", 'put e2 "a\\nb"'])
+async def test_a_live_session_never_sends_typing_into_notes(line: str) -> None:
+    """T25 (F048 action paths, planner path; the confirm path is the newline row): the real Session, Gate,
+    Dispatcher and ActSender, armed Live on Notes: denied with the fixed line, no card, zero acts."""
+    run = rig([("verified", None)], rows=[*ROWS, FIELD_ROW])
+    done = await play(run, [line])
+    assert run.link.act_messages() == []
+    assert any(h.startswith(f"denied: {RULE}") and h.endswith(PRE_UNDO_NOTE) for h in done.humans())
+    assert not any("approve" in h.lower() for h in done.humans())
