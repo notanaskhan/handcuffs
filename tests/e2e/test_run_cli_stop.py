@@ -51,7 +51,7 @@ class Streaming:
 
     async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
         try:
-            yield Chunk(0, 'say "one"\n')
+            yield Chunk(0, 'say "one"')  # F066: no newline, so no line is complete (it would run at once)
             self.streaming.set()
             await asyncio.Event().wait()
         finally:

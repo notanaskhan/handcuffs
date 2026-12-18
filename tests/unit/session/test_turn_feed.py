@@ -1,5 +1,5 @@
-"""F066 TurnFeed unit tests (docs/sprints/F066.md § 1.4-1.7, § 4.3; Rev 2 R2, R4, R5, R9, R11; security LOWs L1,
-L4, L5): the reader, its queue, its end kinds and its close."""
+"""F066 TurnFeed unit tests (docs/sprints/F066.md § 1.4-1.7, § 4.3; Rev 2 R2, R4, R5, R9, R11; security LOWs
+L1, L4, L5): the reader, its queue, its end kinds and its close."""
 
 import asyncio
 import gc
@@ -31,14 +31,18 @@ class Boom(BaseException):
 
 
 def request() -> ProviderRequest:
-    return ProviderRequest(agent=AgentId("agt_cli"), turn=TurnId.new(), app=APP, model="fake-model", system="s",
+    return ProviderRequest(agent=AgentId("agt_cli"), turn=TurnId.new(), app=APP, model="fake-model",
+                           system="s",
                            prompt="p", max_output_tokens=1024)  # fmt: skip
 
 
-def make(provider: Any, *, close_s: float = turn_feed.FEED_CLOSE_S) -> tuple[TurnFeed, DispatchLedger, list[Tally]]:
+def make(
+    provider: Any, *, close_s: float = turn_feed.FEED_CLOSE_S
+) -> tuple[TurnFeed, DispatchLedger, list[Tally]]:
     ledger = DispatchLedger()
     priced: list[Tally] = []
-    feed = TurnFeed(provider, request(), ledger=ledger, clock=FakeClock(), timing=Spans(), record=priced.append,
+    feed = TurnFeed(provider, request(), ledger=ledger, clock=FakeClock(), timing=Spans(),
+                    record=priced.append,
                     first_chunk_timeout_s=5.0, idle_timeout_s=5.0, close_s=close_s)  # fmt: skip
     return feed, ledger, priced
 
@@ -77,7 +81,7 @@ class Chunks:
 
 
 async def test_lines_come_in_order_then_ok() -> None:
-    feed, _, priced = make(FakeProvider([Text("tap e1\ntap"), Text(" e2\n"), Text("say \"x\"")]))
+    feed, _, priced = make(FakeProvider([Text("tap e1\ntap"), Text(" e2\n"), Text('say "x"')]))
     feed.start()
     lines, end = await drain(feed)
     assert [(n.line_no, n.text) for n in lines] == [(1, "tap e1"), (2, "tap e2"), (3, 'say "x"')]
@@ -88,7 +92,7 @@ async def test_lines_come_in_order_then_ok() -> None:
 
 async def test_truncated_chunk_text_is_never_fed() -> None:  # Rev 2 R2, mutant 23
     provider = Chunks(Chunk(0, "tap e8\n"), Chunk(1, "tap e9\n", truncated=True))
-    feed, ledger, _ = make(provider)
+    feed, _, _ = make(provider)
     feed.start()
     first = await feed.next()
     assert isinstance(first, NumberedLine) and first.text == "tap e8"
@@ -162,8 +166,8 @@ async def test_blank_line_flood_is_not_queued() -> None:  # Rev 2 R9
 
 
 async def test_only_spaces_and_tabs_count_as_blank() -> None:  # a pure whitespace check, not a parse
-    odd = [" ", "\r", "\x0b", " x", "#"]
-    feed, _, _ = make(FakeProvider([Text("".join(f"{x}\n" for x in odd))]))
+    odd = ["\u00a0", "\r", "\x0b", "\u2028x", "#"]  # "\r\r\n": the splitter takes one \r with the newline
+    feed, _, _ = make(FakeProvider([Text("".join(f"{x}\r\n" if x == "\r" else f"{x}\n" for x in odd))]))
     feed.start()
     lines, end = await drain(feed)
     assert end is End.OK and [n.text for n in lines] == odd
@@ -226,6 +230,7 @@ def hung(*, hold_s: float, then: BaseException | None, started: asyncio.Event) -
     return stream_turn
 
 
+@pytest.mark.timing
 async def test_abandoned_reader_is_priced_once(monkeypatch: pytest.MonkeyPatch) -> None:  # R5, L4, mutant 25
     started = asyncio.Event()
     monkeypatch.setattr(turn_feed, "stream_turn", hung(hold_s=0.4, then=None, started=started))
@@ -234,14 +239,18 @@ async def test_abandoned_reader_is_priced_once(monkeypatch: pytest.MonkeyPatch) 
     await started.wait()
     begun = time.monotonic()
     await feed.aclose()
-    assert time.monotonic() - begun < 0.2  # bounded: asyncio.wait, never wait_for (which waits the cancel out)
+    assert (
+        time.monotonic() - begun < 0.2
+    )  # bounded: asyncio.wait, never wait_for (which waits the cancel out)
     assert len(priced) == 1
     await asyncio.sleep(0.6)  # the abandoned reader finishes now
     assert len(priced) == 1
 
 
-async def test_double_cancel_during_aclose(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
-                                           capsys: pytest.CaptureFixture[str]) -> None:  # R4, L5, mutant 24
+@pytest.mark.timing
+async def test_double_cancel_during_aclose(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:  # R4, L5, mutant 24
     started = asyncio.Event()
     monkeypatch.setattr(turn_feed, "stream_turn", hung(hold_s=0.3, then=Boom(CANARY), started=started))
     feed, ledger, _ = make(None, close_s=5.0)
@@ -268,14 +277,26 @@ async def test_double_cancel_during_aclose(monkeypatch: pytest.MonkeyPatch, capl
 
 
 async def test_stream_end_instant_is_kept() -> None:  # Rev 2 R10
-    clock = FakeClock()
+    clock = FakeClock(start_ns=5_000)
     ledger = DispatchLedger()
     feed = TurnFeed(FakeProvider([Text("tap e1\n")]), request(), ledger=ledger, clock=clock, timing=Spans(),
                     record=lambda _t: None, first_chunk_timeout_s=5.0, idle_timeout_s=5.0)  # fmt: skip
     feed.start()
-    assert feed.requested_ns == clock.monotonic_ns()
+    assert feed.requested_ns == 5_000
     clock.advance(900_000_000)
     await drain(feed)
     assert feed.ended_ns == feed.requested_ns + 900_000_000
     assert feed.model_ms() == 900.0
+    await feed.aclose()
+
+
+@pytest.mark.parametrize("ending", ["truncated", "provider"])
+async def test_a_failure_never_flushes_the_partial_line(ending: str) -> None:  # mutant 6
+    provider = (Chunks(Chunk(0, "tap e8\ntap e9"), Chunk(1, "", truncated=True)) if ending == "truncated"
+                else FakeProvider([Text("tap e8\ntap e9"), Fail("x")]))  # fmt: skip
+    feed, _, _ = make(provider)
+    feed.start()
+    await ended(feed)
+    assert feed.complete == 1  # `tap e9` never became a line
+    assert await feed.next() is (End.TRUNCATED if ending == "truncated" else End.PROVIDER)
     await feed.aclose()

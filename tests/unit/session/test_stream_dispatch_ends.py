@@ -1,5 +1,5 @@
-"""F066 turn ends while the planner streams (docs/sprints/F066.md § 1.4, § 1.7, § 4.2; Rev 2 R1, R4, R6; security
-LOW L1): which lines ran, the fixed end line, and that every way out closes the stream."""
+"""F066 turn ends while the planner streams (docs/sprints/F066.md § 1.4, § 1.7, § 4.2; Rev 2 R1, R4, R6;
+security LOW L1): which lines ran, the fixed end line, and that every way out closes the stream."""
 
 import asyncio
 from typing import Any
@@ -15,7 +15,7 @@ CANARY = "CANARY-66f0-do-not-print"
 
 
 def acted(r: Running) -> list[str]:
-    return [a.body.target for a in r.acts()]
+    return [a.body.target.ref for a in r.acts()]
 
 
 def cost_spans(r: Running) -> list[dict[str, Any]]:
@@ -91,7 +91,9 @@ async def test_a_refusal_after_lines_ran_has_its_own_line_and_record() -> None: 
                    "end": "refused", "ran": 1}  # fmt: skip
 
 
-@pytest.mark.parametrize("message", ["provider stopped the response (SAFETY)", "provider stopped the response"])
+@pytest.mark.parametrize(
+    "message", ["provider stopped the response (SAFETY)", "provider stopped the response"]
+)
 async def test_a_gemini_or_anthropic_stop_before_any_line_is_refused(message: str) -> None:
     r, provider = await begin()
     provider.fail(message)
@@ -133,7 +135,11 @@ async def test_a_failure_before_any_line_keeps_todays_line(kind: str) -> None:  
     else:
         provider.chunk("tap e9\n", seq=0)
     got = await r.outcome()
-    old = {"provider": text.DISCARD_PROVIDER, "truncated": text.DISCARD_TRUNCATED, "stream": text.DISCARD_STREAM}
+    old = {
+        "provider": text.DISCARD_PROVIDER,
+        "truncated": text.DISCARD_TRUNCATED,
+        "stream": text.DISCARD_STREAM,
+    }
     assert got.code == text.EXIT_TURN and r.err == [f"{TAG} {old[kind]}"]
     assert r.acts() == [] and r.events("turn_end") == []
 
@@ -180,7 +186,8 @@ async def test_a_replan_closes_the_old_stream() -> None:
     assert closed_turn_of(r, 0) and provider.requests[0].turn != provider.requests[1].turn
     provider.chunk('say "x"\n')
     provider.end()
-    assert (await r.outcome()).code == 0
+    got = await r.outcome()
+    assert got.code == 0, (r.err, r.out[-8:])
 
 
 EXITS = ["ok", "provider", "truncated", "stream", "refused", "stop", "cancel", "stale", "act_failed"]

@@ -1,5 +1,5 @@
-"""F066 L3 (docs/sprints/F066.md § 2): the reader -> consumer hand-off is fast. Wall clock, so `timing` (run in
-the serial pass, ADR 0029)."""
+"""F066 L3 (docs/sprints/F066.md § 2): the reader -> consumer hand-off is fast. Wall clock, so it is marked
+`timing` (run in the serial pass, ADR 0029)."""
 
 import asyncio
 import time
@@ -40,7 +40,8 @@ class Stamped:
 async def test_the_hand_off_p95_is_under_2_ms() -> None:
     provider = Stamped()
     request = ProviderRequest(agent=AgentId("agt_cli"), turn=TurnId.new(),
-                              app=AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes"), model="fake-model",
+                              app=AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes"),
+                              model="fake-model",
                               system="s", prompt="p", max_output_tokens=1024)  # fmt: skip
     feed = TurnFeed(provider, request, ledger=DispatchLedger(), clock=FakeClock(), timing=Spans(),
                     record=lambda _t: None, first_chunk_timeout_s=5.0, idle_timeout_s=5.0)  # fmt: skip

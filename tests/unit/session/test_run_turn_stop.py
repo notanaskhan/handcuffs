@@ -60,8 +60,9 @@ def events(out: list[str]) -> list[dict[str, Any]]:
 @pytest.mark.parametrize("tracked", [True, False])
 @pytest.mark.asyncio
 async def test_stop_after_line_3_of_20_gives_no_event_for_lines_4_on_and_no_act(tracked: bool) -> None:
-    """Test step 1. Tracked: the stop cancels the turn and the stream is aclosed mid-way. Untracked: the
-    stream ends and the post-stream check discards it. Either way nothing is planned and nothing is sent."""
+    """Test step 1. Tracked: the stop cancels the turn and the stream is aclosed mid-way. Untracked: the check
+    after the next line closes the stream. F066: lines 1-3 may run as they arrive (streaming dispatch), so the
+    check is that nothing of lines 4 on is planned and nothing is sent."""
     switch, out = StopSwitch(), []
     session = session_on(switch, out)
     provider = FakeProvider(TWENTY, sleep=stop_before_chunk(switch, 4))
@@ -69,11 +70,11 @@ async def test_stop_after_line_3_of_20_gives_no_event_for_lines_4_on_and_no_act(
     work = run_turn(session, "Say twenty things", io_for(link, out), settings(provider))
     got: Outcome = await (run_tracked(switch, session.agent.id, work) if tracked else work)
     assert (got.code, got.stderr) == (15, text.STOPPED)
-    assert not any(e["event"] in ("planned", "denied", "ready") for e in events(out))
-    assert not any(line.startswith(("planned:", "ready:")) for line in out)
+    assert len([e for e in events(out) if e["event"] in ("planned", "denied", "ready")]) <= 3
+    assert len([line for line in out if line.startswith(("planned:", "ready:"))]) <= 3
     assert link.types() == ["observe"]  # no act was ever sent
     assert provider.closed
-    assert provider.pulls == (3 if tracked else 20)
+    assert 3 <= provider.pulls < 20  # F066: the reader runs on until the turn's close cancels it
     assert session.claims.holder(NOTES.bundle_id) is None
 
 

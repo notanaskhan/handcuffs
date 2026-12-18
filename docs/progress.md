@@ -1497,3 +1497,46 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
     guard; the quit has its own reason and line.
   - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).
+
+## 2026-12-18: F066 streaming dispatch (built; contract Rev 2 757f5f8 approved, contract security review CLEAR; awaiting evaluator + security review)
+
+- **What:** `hc.session.turn_feed.TurnFeed` (new). A reader task streams the planner into `TurnStream` and queues
+  each complete line at once. `run_once._turn` is the only consumer: it takes lines in order, one at a time,
+  through the unchanged path (stop check → parse → `to_action` → `Session.submit` → settle → card →
+  `_ended`). ADR 0054.
+- **Failures:** a stream failure ends the turn after the lines that ran, with fixed `after {n}` lines
+  (`run_text.ended_after`). With n = 0 the old lines are kept byte for byte.
+- **Contract security LOWs folded in:**
+  - L1: `End.refused` is told by comparing with our adapters' `STOPPED` text, never kept. It has its own
+    fixed line and a `turn_end` JSON record (ids, kind, count). **Deviation to review:** I put the record in
+    the run's JSON record stream, not `OutcomeLog`. `OutcomeLog` is step-scoped and outside this lane.
+  - L3: the reader gets the ledger and a cost callable, never the Session. `getattr`, `__import__`,
+    `eval`, `exec` and the like are banned.
+  - L4: the close wait uses `asyncio.wait`, never `wait_for`.
+  - L5: a done-callback retrieves the reader's result.
+  - L6: the ADR 0054 paragraph on why dropping the rest is safe.
+- **Builder's mutation pass** (isolated copy): contract mutants 1–27 plus M28 (blank filter `strip()`
+  instead of `strip(" \t")`) are all killed.
+  - The first pass had survivors: 6, 19, 24, 27, and 11 (a stale `.pyc` artefact).
+  - 19 and 24 were mis-written mutants, and 24 and 27 were masked by redundant clearing in `_finish`.
+  - Now `next()` is the one place the failure-first ordering lives, and `aclose` is the one sync ledger
+    close for an early end.
+- **L3 numbers:**
+  - hand-off p95 ≤ 2 ms (timing test green);
+  - three-line Rehearsal `run_turn` p50: main 1.42/1.45 ms, f066 1.34/1.37 ms, so no regression.
+- **Amended existing tests** (each has an `F066` comment):
+  - test_run_turn (provider error, truncated and conflicting resend now fail before the first newline);
+  - test_run_cost (three cases use a partial line);
+  - test_run_turn_safety canary;
+  - e2e test_run_cli (provider error; the SIGINT provider sends a partial line);
+  - e2e test_run_cli_stop (`Streaming` sends a partial line);
+  - redteam RT17/RT18 (partial line only);
+  - F034's test_run_turn_stop step 1: lines 1–3 may run; nothing of lines 4 on, no act, pulls 3–19;
+  - test_run_cost/test_vision_and_warnings: the vision monkeypatch now targets `turn_feed.stream_turn`.
+- **Guardrail registry:** agent sites `run_once._feed` (was `_collect`) and `run_once._parse_span`.
+- **Not mine to edit:** `run_cost.py`'s docstring still says "`_collect`'s `finally`". Fix it the next
+  time that file is touched.
+- **Hand-offs:**
+  - `plan_stale` between lines → F067 (REQUIRED note on main `3c12d37`);
+  - security L2 (refusal is terminal) → F067 (coordinator).
+- **Batch B:** SB1–SB3 per the contract § 8.

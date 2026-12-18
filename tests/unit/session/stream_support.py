@@ -42,6 +42,7 @@ class Gated:
 
     async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
         self.requests.append(request)
+        self._seq = 0  # each planner request is its own stream (a re-plan starts again at chunk 0)
         try:
             while True:
                 self.waiting = True

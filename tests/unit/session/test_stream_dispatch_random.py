@@ -30,7 +30,9 @@ class Random:
 
     async def stream(self, _request: ProviderRequest) -> AsyncGenerator[Chunk]:
         try:
-            cuts = sorted(self.rng.sample(range(1, len(self.text)), k=min(len(self.text) - 1, self.rng.randint(0, 6))))
+            cuts = sorted(
+                self.rng.sample(range(1, len(self.text)), k=min(len(self.text) - 1, self.rng.randint(0, 6)))
+            )
             pieces = [self.text[a:b] for a, b in zip([0, *cuts], [*cuts, len(self.text)], strict=True)]
             for seq, piece in enumerate(pieces):
                 if self.rng.random() < 0.3:
@@ -84,15 +86,22 @@ async def one(seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
     provider = Random(rng, body, ending)
     r = start(provider, session=session)
     if rng.random() < 0.3:
-        asyncio.get_running_loop().call_later(rng.choice((0, 0.001, 0.002)), session.stop_switch.stop, "gesture")
+        asyncio.get_running_loop().call_later(
+            rng.choice((0, 0.001, 0.002)), session.stop_switch.stop, "gesture"
+        )
     await r.outcome()
     total = count + (1 if tail else 0)
     assert submitted == list(range(1, len(submitted) + 1)), f"seed {seed}: {submitted}"
     assert len(submitted) <= total
     if tail and len(submitted) == total:
-        assert ending == "ok" and feeds[-1].end is End.OK, f"seed {seed}: the partial line ran without a clean end"
+        assert ending == "ok" and feeds[-1].end is End.OK, (
+            f"seed {seed}: the partial line ran without a clean end"
+        )
     if ending == "ok" and not session.stopped:
         assert len(submitted) == total, f"seed {seed}: a clean turn ran {submitted} of {total}"
+    if not feeds:  # stopped before the planner was asked: nothing ran, nothing to price
+        assert session.stopped and submitted == [] and priced == [], f"seed {seed}"
+        return
     feed = feeds[-1]
     assert provider.closed and feed.closed, f"seed {seed}"
     assert session.ledger.accept(feed.turn, 999, "x") is False, f"seed {seed}"

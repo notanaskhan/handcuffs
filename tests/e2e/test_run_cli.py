@@ -215,7 +215,7 @@ class Interrupting:
     name = "fake"
 
     async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
-        yield Chunk(0, "tap e1\n")
+        yield Chunk(0, "tap e1")  # F066: no newline, so no line is complete (it would run at once)
         os.kill(os.getpid(), signal.SIGINT)
         await asyncio.Event().wait()
 

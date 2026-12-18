@@ -16,7 +16,7 @@ TAG = "[cli · Notes]"
 
 def acted(r: Running) -> list[str]:
     """The target ref of every act written, in order."""
-    return [a.body.target for a in r.acts()]
+    return [a.body.target.ref for a in r.acts()]
 
 
 async def test_line_1_act_is_written_before_line_2_arrives() -> None:  # TS1
@@ -193,7 +193,7 @@ async def test_stop_while_act_1_waits_ends_with_act_1_stopped() -> None:  # TS3 
     rig.session.stop_switch.stop("gesture")
     got = await r.outcome()
     assert got.code == 15 and acted(r) == ["e8"]
-    assert [e["status"] for e in r.events("result")] == ["stopped"]
+    assert [e["status"] for e in r.events("result")] == ["deny.stopped"]  # act_send: "it may have acted"
     assert provider.closed
 
 
@@ -330,7 +330,12 @@ async def test_parse_spans_one_per_content_line_with_ids_only() -> None:  # muta
     spans = [s for s in rig.spans.rows if s["span"] == "parse"]
     assert [s["outcome"] for s in spans] == ["ok", "error", "ok", "ok"]
     acts = [a.body.action_id for a in r.acts()]
-    assert [str(s.get("action")) if s.get("action") else None for s in spans] == [acts[0], None, None, acts[1]]
+    assert [str(s.get("action")) if s.get("action") else None for s in spans] == [
+        acts[0],
+        None,
+        None,
+        acts[1],
+    ]
     assert all(s["agent"] == "agt_cli" and s["turn"] is not None and s["app"] == "com.apple.Notes"
                for s in spans)  # fmt: skip
     assert all(set(s) <= {"agent", "span", "ms", "turn", "action", "app", "outcome"} for s in spans)
