@@ -94,6 +94,13 @@ def test_swift_wire_sets_match_the_brain() -> None:
     assert swift["handshake"] == directions.HANDSHAKE
 
 
+def test_lockstep_minor_is_the_same_on_both_sides() -> None:
+    # F058 renumber rule (contract Rev 2 R1): the two sides agree; v1.6 (mismatch, failed/stale) or later.
+    swift = re.search(r"public static let minor = (\d+)\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+    assert swift is not None and int(swift.group(1)) == hello.PROTOCOL_MINOR
+    assert hello.PROTOCOL_MINOR >= 6
+
+
 def test_lockstep_minor_is_seven_on_both_sides() -> None:
     # F102 (v1.7; v1.4-1.6 are F050/F053/F058's): the push-to-talk relay. Renumber rule: ADR 0043.
     assert hello.PROTOCOL_MINOR == 7
@@ -133,6 +140,15 @@ def test_changelog_records_the_v1_5_bump() -> None:
     assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.5' section (F053)"
     body = section[1].split("\n## ", 1)[0]
     for needle in ("hold", "bring_back", "bring_back_done", "minor 5", "left_alone", "user_moved"):
+        assert needle in body, needle
+
+
+def test_changelog_records_the_v1_6_bump() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    section = text.split("## v1.6", 1)
+    assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.6' section (F058)"
+    body = section[1].split("\n## ", 1)[0]
+    for needle in ("minor 6", "mismatch", "stale", "failure_reason", "no_effect"):
         assert needle in body, needle
 
 

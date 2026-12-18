@@ -2,9 +2,10 @@ import ApplicationServices
 import Foundation
 
 // F049 (contract § 2.5, ADR 0033): the act path's AX calls. Compiled and type-checked; never called by tests
-// (it needs the Accessibility permission). Its one write is `kAXSelectedTextAttribute` (guardrails: no other
-// attribute is set here, nothing is performed, never the system-wide element). Docs (checked at build, see
-// ADR 0033 for the versions):
+// (it needs the Accessibility permission). Its two writes are `kAXSelectedTextAttribute` and (F058, ADR 0041)
+// `kAXSelectedTextRangeAttribute` (guardrails: no other attribute is set here, never the value, nothing is
+// performed, never the system-wide element). Docs (checked at build, see ADRs 0033 and 0041 for the versions;
+// AXValueCreate: https://developer.apple.com/documentation/applicationservices/1459351-axvaluecreate):
 // https://developer.apple.com/documentation/applicationservices/axuielement_h
 // - The app's focused UI element through RealAXBackend.focusedElement (one reader, fix-focus-flag);
 // - AXUIElementCopyAttributeValue with kAXSelectedTextRangeAttribute (an
@@ -40,9 +41,28 @@ public struct RealAXEditBackend: AXEditBackend, Sendable {
     }
 
     public func canSetSelectedText(_ node: AXNode) throws -> Bool {
+        try Self.settable(node, kAXSelectedTextAttribute)
+    }
+
+    public func canSetSelectedRange(_ node: AXNode) throws -> Bool {
+        try Self.settable(node, kAXSelectedTextRangeAttribute)
+    }
+
+    /// F058 (ADR 0041): `AXValueCreate(.cfRange, &range)`, then the one range write.
+    public func setSelectedRange(_ node: AXNode, location: Int, length: Int) throws {
+        guard location >= 0, length >= 0 else { throw AXBackendError(code: AXError.illegalArgument.rawValue) }
+        var range = CFRange(location: location, length: length)
+        guard let value = AXValueCreate(.cfRange, &range) else {
+            throw AXBackendError(code: AXError.illegalArgument.rawValue)
+        }
+        let error = AXUIElementSetAttributeValue(
+            try Self.element(node), kAXSelectedTextRangeAttribute as CFString, value)
+        guard error == .success else { throw AXBackendError(code: error.rawValue) }
+    }
+
+    private static func settable(_ node: AXNode, _ attribute: String) throws -> Bool {
         var settable = DarwinBoolean(false)
-        let error = AXUIElementIsAttributeSettable(
-            try Self.element(node), kAXSelectedTextAttribute as CFString, &settable)
+        let error = AXUIElementIsAttributeSettable(try element(node), attribute as CFString, &settable)
         switch error {
         case .success: return settable.boolValue
         case .attributeUnsupported, .noValue: return false

@@ -70,17 +70,15 @@ enum ActWiring {
             edit: ActEdit(
                 selectedRange: { try? editor.selectedRange(of: timed($0)) ?? nil },
                 canSetSelectedText: { (try? editor.canSetSelectedText(timed($0))) ?? false },
-                setSelectedText: { node, text in
-                    do {
-                        try editor.setSelectedText(timed(node), text)
-                        return .written
-                    } catch let error as AXBackendError where error.isTimeout {
-                        return .timedOut
-                    } catch {
-                        return .failed
-                    }
+                setSelectedText: { node, text in Self.write { try editor.setSelectedText(timed(node), text) }
                 },
-                value: { try? editor.stringValue(of: timed($0), maxUTF16: ActExecutor.readBackMax) ?? nil }),
+                value: { try? editor.stringValue(of: timed($0), maxUTF16: ActExecutor.readBackMax) ?? nil },
+                canSetSelectedRange: { (try? editor.canSetSelectedRange(timed($0))) ?? false },
+                setSelectedRange: { node, location, length in
+                    Self.write {
+                        try editor.setSelectedRange(timed(node), location: location, length: length)
+                    }
+                }),
             launcher: AppLauncher(
                 trusted: { id in
                     switch Budget.run(ms: ActExecutor.trustBudgetMs, { LaunchTrust.trustedURL(bundleID: id) })
@@ -102,8 +100,20 @@ enum ActWiring {
             queue: parts.service.queue, checks: checks,
             executor: ActExecutor(
                 checks: checks, ledger: parts.ledger, endLive: parts.endLive, sleepGap: sleepGap,
-                onSleep: parts.onSleep),
+                onSleep: parts.onSleep, note: { fputs($0 + "\n", stderr) }),
             sleepGap: sleepGap, armTag: armTag, onSleep: parts.onSleep)
+    }
+
+    /// One AX write's report: a timeout or cannot-complete may still have written (ADR 0033 LOW 2).
+    private static func write(_ body: () throws -> Void) -> ActEdit.Write {
+        do {
+            try body()
+            return .written
+        } catch let error as AXBackendError where error.isTimeout {
+            return .timedOut
+        } catch {
+            return .failed
+        }
     }
 }
 

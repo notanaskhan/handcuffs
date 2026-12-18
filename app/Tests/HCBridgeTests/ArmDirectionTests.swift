@@ -97,7 +97,7 @@ import Testing
         bridge.close()
     }
 
-    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 8])
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 8])  // F058 holds 6, F102 7: every other minor
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))

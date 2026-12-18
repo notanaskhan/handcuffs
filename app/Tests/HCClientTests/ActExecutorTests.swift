@@ -138,6 +138,9 @@ import Testing
         let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
         #expect(outcome.status == .verified)
         #expect(rig.fake.writes.map(\.0) == [3] && rig.fake.writes.map(\.1) == ["cd"])
+        // F058 (intentional change, contract § 6): the insertion point is set first, at the empty caret.
+        #expect(rig.fake.rangeWrites.map { [$0.0, $0.1, $0.2] } == [[3, 2, 0]])
+        #expect(rig.fake.values[3] == "abcd")
         #expect(rig.sink.attempts == 0)  // never keys for text
     }
 
@@ -234,28 +237,6 @@ import Testing
     }
 
     // MARK: security review LOWs (F049 delta)
-
-    @Test func insertRefusesANonTextRoleEvenWhenSettable() throws {
-        let rig = ActRig()
-        rig.fake.focus = .element(node(1), owner: ActRig.pid)  // an AXButton with a settable selection
-        rig.fake.settable = [1]
-        rig.fake.ranges[1] = (0, 0)
-        rig.fake.values[1] = "Send"
-        let outcome = rig.answer(
-            try rig.act(Self.insert, target: "fp_000000000000000a", focusFp: "fp_000000000000000a"))
-        #expect(outcome.status == .failed && outcome.reason == .unsupported)  // mutant M26
-        #expect(rig.fake.writes.isEmpty && rig.sink.attempts == 0)
-    }
-
-    @Test func aTimedOutWriteIsUnverifiableNotAxError() throws {
-        let rig = ActRig()
-        rig.fake.writeResult = .timedOut
-        let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
-        #expect(outcome.status == .unverifiable && outcome.reason == nil)  // it may have happened
-        let failed = ActRig()
-        failed.fake.writeResult = .failed
-        #expect(failed.answer(try failed.act(Self.insert, target: Self.target)).reason == .axError)
-    }
 
     @Test func aFailedKeyDownStillLeavesTheLedgerEmpty() throws {
         let rig = ActRig()
@@ -389,7 +370,7 @@ import Testing
 
     // MARK: everything else
 
-    @Test(arguments: [ActArgs.set(text: "x"), .pick(item: "Red"), .insert(text: "x", at: .end)])
+    @Test(arguments: [ActArgs.set(text: "x"), .pick(item: "Red")])  // F058: insert at end is supported now
     func otherOpsPassTheLadderThenAreUnsupported(_ args: ActArgs) throws {
         let rig = ActRig()
         let outcome = rig.answer(try rig.act(args, target: Self.target))

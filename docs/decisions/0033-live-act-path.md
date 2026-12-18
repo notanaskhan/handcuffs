@@ -99,6 +99,8 @@ asked for:
 
 ### Typing (Slice 1)
 
+*Superseded for `insert` by ADR 0041 (F058: range insert at end, start or selection, byte-exact read-back).*
+
 `insert at:"selection"` checks, in order:
 1. the target is an editable role, is focused, and has an empty selection;
 2. `kAXSelectedText` is settable;

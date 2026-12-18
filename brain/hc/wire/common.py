@@ -83,7 +83,7 @@ RefusalReason = Literal[
     "busy",
     "private_mode",
 ]
-FailureReason = Literal["no_effect", "ax_error", "unsupported", "timeout"]
+FailureReason = Literal["no_effect", "ax_error", "unsupported", "timeout", "mismatch", "stale"]  # F058 v1.6
 
 
 class AppTarget(Wire):

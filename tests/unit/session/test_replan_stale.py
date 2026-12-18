@@ -104,6 +104,7 @@ async def test_re_plan_is_bounded() -> None:  # mutant M8
 @pytest.mark.parametrize("answer", [
     ("refused", "secure_field"), ("refused", "focus_changed"), ("refused", "wrong_app"), ("refused", "busy"),
     ("refused", "expired"), ("failed", "unsupported"), ("unverifiable", None), NO_REPLY,
+    ("failed", "stale"), ("failed", "mismatch"),  # F058 v1.6: a failed insert ends the turn (F061/F067 retry)
 ])  # fmt: skip
 async def test_only_stale_re_plans(answer: tuple[str, str | None]) -> None:  # mutant M9
     run = live_rig(results=[answer], act_timeout_s=0.05)

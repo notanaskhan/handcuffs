@@ -48,15 +48,19 @@ enum FlagScan {
         var found: [String] = []
         let set = hits(setCall, files)
         if set.sorted() != [editPath, realPath] { found.append("set call in \(set)") }
-        // F049: the edit backend sets only kAXSelectedText; never the flag attribute (checked below too).
+        // F049/F058: the edit backend sets exactly kAXSelectedText and kAXSelectedTextRange, once each; never
+        // the value or the flag attribute (checked below too).
         for file in files where file.path == editPath {
             let code = SwiftSource.code(file.text, keepStrings: true)
-            if code.components(separatedBy: setCall).count != 2 {
-                found.append("edit file: more than one set")
+            if code.components(separatedBy: setCall).count != 3 {
+                found.append("edit file: not exactly two sets")
             }
-            if !code.contains("kAXSelectedTextAttribute as CFString, text") {
+            if !code.contains("kAXSelectedTextAttribute as CFString, text")
+                || !code.contains("kAXSelectedTextRangeAttribute as CFString, value")
+            {
                 found.append("edit file sets another")
             }
+            if code.contains("kAXValueAttribute as CFString,") { found.append("edit file sets the value") }
         }
         let attr = hits(attribute, files)
         if !Set(attr).isSubset(of: [realPath, fixturePath]) || !attr.contains(realPath) {

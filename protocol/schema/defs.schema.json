@@ -124,7 +124,9 @@
         "no_effect",
         "ax_error",
         "unsupported",
-        "timeout"
+        "timeout",
+        "mismatch",
+        "stale"
       ]
     },
     "arm_refusal": {
@@ -1286,7 +1288,8 @@
                 "no_effect",
                 "ax_error",
                 "unsupported",
-                "timeout"
+                "timeout",
+                "mismatch"
               ]
             },
             {

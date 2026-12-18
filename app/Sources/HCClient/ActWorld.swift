@@ -100,18 +100,27 @@ public struct ActEdit: Sendable {
     }
 
     public var setSelectedText: @Sendable (AXNode, String) -> Write
+    /// The value as a string, nil when unreadable, timed out, not a string or over `ActExecutor.readBackMax`.
     public var value: @Sendable (AXNode) -> String?
+    /// F058: `kAXSelectedTextRange` is settable on the element.
+    public var canSetSelectedRange: @Sendable (AXNode) -> Bool
+    /// F058: sets the selected range (location, length) in UTF-16 units.
+    public var setSelectedRange: @Sendable (AXNode, Int, Int) -> Write
 
     public init(
         selectedRange: @escaping @Sendable (AXNode) -> (location: Int, length: Int)?,
         canSetSelectedText: @escaping @Sendable (AXNode) -> Bool,
         setSelectedText: @escaping @Sendable (AXNode, String) -> Write,
-        value: @escaping @Sendable (AXNode) -> String?
+        value: @escaping @Sendable (AXNode) -> String?,
+        canSetSelectedRange: @escaping @Sendable (AXNode) -> Bool,
+        setSelectedRange: @escaping @Sendable (AXNode, Int, Int) -> Write
     ) {
         self.selectedRange = selectedRange
         self.canSetSelectedText = canSetSelectedText
         self.setSelectedText = setSelectedText
         self.value = value
+        self.canSetSelectedRange = canSetSelectedRange
+        self.setSelectedRange = setSelectedRange
     }
 }
 
