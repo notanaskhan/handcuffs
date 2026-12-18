@@ -1151,3 +1151,28 @@ Merged and pushed since checkpoint 1: F064, F050+F051, F107, F057 (+ S0 test fix
 Live batch B (run by the coordinator, human-authorized "you perform all tests", FixtureApp/TextEdit scratch only): 1.1 a–d,f,g as expected; 1.1e refused safely but showed the generic tap line (FixtureApp itself held secure input at client start) → note for F036; 3.1 as expected (p50 6.6 ms); 3.2 partial (strip reads off-screen x=-225; hover unmeasurable without SR); 4.1 as expected. Found live: confirm cards broken (fixed), focus flag (fixed), dev app freezes on main thread waiting for a ~/Documents TCC prompt (BrainLocator open() on main; backlog → F154/F101 fix), leaked "stubborn" stand-in brains from F101 tests (backlog).
 Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
 In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
+## 2026-12-18: F154 contract Rev 2 (model setup; evaluator REVISE on 79db08b)
+- **Contract:** docs/sprints/F154.md Rev 2 (full rewrite). ADR 0050 to be written at build time.
+- **Coordinator decisions:**
+  - D1: Stop is not greyed out (F101 I1/M22 stand). F154's required item R-C ("grey out Stop during a pending key
+    load") is met by F107 L4 (a Stop during the load drops its keys unspawned) plus the menu line "Waiting for the
+    keychain…".
+  - D2: with no saved `setup.v1` choice, the routed provider comes from `routing.toml`'s `[planner] provider`. It is
+    read through fd checks and a strict scanner, fails closed to no key, and is never persisted. Hand-written
+    setups (batch B) keep working.
+  - D3: any non-usual host is labelled "custom host: <ascii host>".
+  - Test connection is split out of F154 (no brain change in F154).
+- **Planner proposal (features.json not edited): "Test saved setup" in the app (follow-up to F154).**
+  The requirements are the evaluator's items 11a–11e. They are reconstructed here from the Rev 1 design; check them
+  against the evaluator's review before filing:
+  - 11a: the app spawns `[brain, "check", "--brief"]` with only the routed provider's key, through `withEnvp`.
+    G-K2 is amended to exactly two callers.
+  - 11b: the brain's `--brief` output is one `check <job> <reason>` line per job from a fixed set (ok, no_model,
+    key_missing, key_refused, not_found, rate_limited, unreachable, timeout, error), with no number. The reason
+    comes from a structured `ProviderError.kind` set where the error is raised, never from message text.
+  - 11c: the app uses only allowlisted stdout lines. stderr is read (bounded) and discarded, never shown or logged.
+    Anything else gives "doesn't understand".
+  - 11d: the check runs off-main with its own process group and a 30 s deadline (SIGTERM, then SIGKILL). Closing
+    the panel cancels it, and it feeds the denial memo like any read.
+  - 11e: a one-line disclosure ("sends one short fixed message to <host>") is shown before the first test. A canary
+    secret scan covers stdout, stderr, the timing log, the check cache and HOME/TMPDIR under 401 and 200 answers.
