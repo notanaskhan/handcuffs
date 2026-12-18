@@ -1521,3 +1521,32 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     the cancel can't be confirmed in time, or leaves input held, it becomes the global stop. Double-Esc and the Stop
     button still end everything, including Live (S-6, S-7 unchanged)." F180's busy rule ("submit disabled while
     working") is replaced by the replace rule.
+
+## 2026-12-18: F185 built (branch f185, on main 3dfda0f; pending evaluator + security review)
+- **Contract:** docs/sprints/F185.md (Rev 1, Rev 2, Rev 2.1, build notes), evaluator-approved. ADR 0051. plan § 3
+  (two types), § 4.4 (`replace` span), § 5.3 (the replacement paragraph). ADR 0036 / 0043 superseded in part.
+- **Protocol:** lockstep minor 9 (v1.9) after F062's 8, renumber rule as F062 R1; `task_seq` on `act` /
+  `bring_forward` (MAC), `task_cancel` / `task_cancelled`, refusal `replaced`. App channel 1.3: `result.reason`
+  `replaced` (only with `stopped`; first merge wins with F153 / F109).
+- **Slices (red then green):** protocol (minor bump isolated; wire types), app (SubmitRule `.replace`, the bar's
+  bounded `replacing` list, "Stop and send", push-to-talk press opens the mic while working), client (TaskFence,
+  TaskCancelHandler, `HeldLedger.release(agent:)`, ActChecks row 4b + `held(for:)`, BringForwardService fence and
+  `cancel(agent:)`, HCReach per-request `cancelled`), brain (TaskScope, AppTasks replace + serve loop, app_turn,
+  task_handoff, task_seq into tickets, ActSender.watch, no turn-end bring_back after a replace).
+- **Deviations from the contract:**
+  - The hand-off lives in `hc/session/task_handoff.py`, not `hc/cli/` (plan § 2.1: cli may not import wire).
+    G-R2 names that file.
+  - The tree-wide gen floor carry (Rev 2 R4, optional) is not built: each task gets a fresh `GenFloor`, whose
+    drain plus the client's queue order (ack after earlier observes) is what I14 rests on. A shared floor broke
+    every fake client that reuses the fixture's gen.
+  - The brain's no-cancel check is `check_task` plus "something besides whitespace and control/format
+    characters" (a control-only text never cancels), slightly stricter than the contract's `check_task`.
+  - Step 9 in Rehearsal: a turn's lines come out together once its stream ends (B-14), so a task replaced while
+    running has shown no would-do lines; the e2e checks A's `stopped/replaced` before B's lines; the line order
+    with A's lines is the app's test (TaskReplaceBarTests) and the serve-loop test.
+  - App: a host-refused replacement puts the replaced task back as pending (never loses the running task).
+  - Client: the red commit needs the green commit's APIs to compile; `TaskCancelHandler` holds the ledger so
+    G-R1 can scan that `release(agent:)` is only called there.
+- **Batch B (human, FixtureApp only):** Rehearsal MB1–MB4 and MB6 now (contract § 10, MB1 expects home restored
+  per Rev 2 R12); **MB5 (Live) after F120** (recorded in F120's notes). F185 stays `passes: false` until then.
+- **Still open:** the planner's L18 spec amendment (text proposed above) before F185 closes.
