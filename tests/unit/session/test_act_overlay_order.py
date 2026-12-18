@@ -271,16 +271,22 @@ async def test_the_cursor_adds_well_under_half_a_millisecond_per_act() -> None:
     import statistics
     import time
 
-    async def per_act(overlay: bool) -> float:
-        r = Rig(overlay=overlay)
-        times = []
-        for _ in range(200):
-            done = await r.ready(cursor=Point(x=1, y=2))
-            start = time.perf_counter()
-            await r.sender.deliver(done)
-            times.append(time.perf_counter() - start)
-        return statistics.median(times)
+    """Load-robust (evaluator): on and off batches are interleaved, so both see the same load, and each side
+    is the lower quartile of its per-act times (preempted acts only ever add time). The real cost is one
+    overlay message built and written; ADR 0049 records the measured figure."""
+    rigs = {False: Rig(overlay=False), True: Rig(overlay=True)}
+    times: dict[bool, list[float]] = {False: [], True: []}
+    for _ in range(20):
+        for overlay in (False, True):
+            r = rigs[overlay]
+            for _ in range(20):
+                done = await r.ready(cursor=Point(x=1, y=2))
+                start = time.perf_counter()
+                await r.sender.deliver(done)
+                times[overlay].append(time.perf_counter() - start)
 
-    off = await per_act(False)
-    on = await per_act(True)
-    assert (on - off) * 1000 < 0.5, f"p50 on {on * 1000:.3f} ms vs off {off * 1000:.3f} ms"
+    def low(values: list[float]) -> float:
+        return statistics.quantiles(values, n=4)[0]
+
+    off, on = low(times[False]), low(times[True])
+    assert (on - off) * 1000 < 0.5, f"lower quartile on {on * 1000:.3f} ms vs off {off * 1000:.3f} ms"

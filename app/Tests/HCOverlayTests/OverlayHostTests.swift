@@ -73,17 +73,34 @@ import Testing
     @Test func aBurstIsOneMainTurnWithOnlyTheNewestState() throws {
         let rig = HostRig()
         let messages = try (0..<1000).map { try overlayMessage(agent: "agt_nova", cursor: ($0, $0)) }
-        let start = DispatchTime.now().uptimeNanoseconds
         DispatchQueue.concurrentPerform(iterations: 4) { part in
             for index in stride(from: part, to: 1000, by: 4) { rig.host.handle(messages[index]) }
         }
-        let perCallNs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1000
-        #expect(perCallNs < 10_000_000)  // a lock and an append; generous for a loaded machine
         #expect(rig.main.count == 1)
         rig.main.drain()
         let drawn = rig.renderer.all
         #expect(drawn.filter(isPlace).count == 1)
         #expect(drawn.first == .create(agent: "agt_nova"))
+    }
+
+    /// I-6: `handle` never blocks its caller. Each call is timed on one thread; a lock and an append take
+    /// microseconds, so the 90th percentile stays far under 5 ms even on a loaded machine (a few preempted calls
+    /// can't move it), while any per-call wait of milliseconds turns it red.
+    @Test func eachHandleReturnsAtOnce() throws {
+        let rig = HostRig()
+        let messages = try (0..<1000).map { try overlayMessage(agent: "agt_nova", cursor: ($0, $0)) }
+        var times: [UInt64] = []
+        times.reserveCapacity(messages.count)
+        for message in messages {
+            let start = DispatchTime.now().uptimeNanoseconds
+            rig.host.handle(message)
+            times.append(DispatchTime.now().uptimeNanoseconds - start)
+        }
+        let sorted = times.sorted()
+        let median = sorted[sorted.count / 2]
+        let p90 = sorted[sorted.count * 9 / 10]
+        #expect(median < 1_000_000, "median \(median) ns")
+        #expect(p90 < 5_000_000, "p90 \(p90) ns")
     }
 
     @Test func hideAllLatchesSoLaterShowsAreIgnored() throws {

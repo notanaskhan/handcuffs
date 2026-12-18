@@ -139,8 +139,12 @@
 - `HCClient.main(handlers:park:)` became `HCClient.park(with:)` (a trailing argument re-indented all of ClientApp).
 - First hooks take no `StopReason` (`disarmed()` has none).
 - The quit e2e lives in `tests/e2e/test_link_client_quit.py` (it needs the e2e fake child).
-- § 8a measured: the brain's p50 cost of the cursor per act is asserted under 0.5 ms
-  (`test_the_cursor_adds_well_under_half_a_millisecond_per_act`); B9 measures it live.
+- § 8a measured: the brain's cost of the cursor per act is one overlay message built and written. On
+  2026-12-18, with the machine's load average about 16, the lower quartile over 400 interleaved acts was
+  0.034 ms with the overlay off and 0.272 ms with it on, so about 0.24 ms per act. Under heavy load (around 60)
+  the median difference reached 0.54-0.60 ms. The test asserts that the lower-quartile difference over
+  interleaved on/off batches stays under 0.5 ms (`test_the_cursor_adds_well_under_half_a_millisecond_per_act`).
+  B9 measures it live.
 
 ## Consequences
 - `.statusBar` sits above `.floating` (the F180 task bar) and below `.popUpMenu`, so an open menu, including
