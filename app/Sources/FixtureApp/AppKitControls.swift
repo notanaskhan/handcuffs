@@ -10,7 +10,8 @@ import FixtureKit
 // the `isAccessibilityElement()` override, so AppKit's own AXButton / AXTextField / AXStaticText role shows.
 
 /// The counter label and the Title field. `--slow-ax` delays `accessibilityValue()`; under `--lying-set`
-/// the Title field's `setAccessibilityValue(_:)` returns without changing anything.
+/// the Title field's AX writes (`setAccessibilityValue(_:)`, `setAccessibilitySelectedText(_:)`,
+/// `setAccessibilitySelectedTextRange(_:)`) return without changing anything.
 final class FixtureTextField: NSTextField {
     weak var model: FixtureModel?
     var slowAXMilliseconds: Int?
@@ -33,6 +34,31 @@ final class FixtureTextField: NSTextField {
         let text = (value as? String) ?? (value as? NSAttributedString)?.string ?? ""
         stringValue = text
         model.accept(text)
+    }
+
+    /// An AX insert (`kAXSelectedText`): replaces the field editor's selection, starting editing if needed.
+    /// Once overridden, NSTextField's own setter no longer inserts (seen live), so the fixture does it through
+    /// the field editor, which also tells the delegate (model). --lying-set: reports success, changes nothing.
+    override func setAccessibilitySelectedText(_ text: String?) {
+        guard acceptsAXValueSets, let model else { return super.setAccessibilitySelectedText(text) }
+        guard model.allowsAXWrites else { return }
+        if currentEditor() == nil { window?.makeFirstResponder(self) }
+        guard let editor = currentEditor() as? NSTextView else { return }
+        editor.insertText(text ?? "", replacementRange: editor.selectedRange())
+    }
+
+    /// An AX selection move (`kAXSelectedTextRange`): starts editing Title if needed, then selects in the field
+    /// editor, so a following insert lands there. --lying-set: reports success, changes nothing.
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) {
+        guard acceptsAXValueSets, let model else { return super.setAccessibilitySelectedTextRange(range) }
+        guard model.allowsAXWrites else { return }
+        if currentEditor() == nil { window?.makeFirstResponder(self) }
+        currentEditor()?.selectedRange = clamped(range, length: (stringValue as NSString).length)
+    }
+
+    private func clamped(_ range: NSRange, length: Int) -> NSRange {
+        let location = min(max(range.location, 0), length)
+        return NSRange(location: location, length: min(max(range.length, 0), length - location))
     }
 
     override func isAccessibilityElement() -> Bool {

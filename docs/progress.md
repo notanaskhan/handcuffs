@@ -1282,3 +1282,12 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     sets (a fixture behaviour change) or fix those batch expectations.
   - Pre-existing: under `--opaque` the Size picker's "Size" `AXStaticText` still shows in the tree (seen on main
     too), against ELEMENTS.md's "only the window … stay visible".
+- **Follow-up (coordinator decision on open issue 1):** `--lying-set` now also lies on Title's
+  `kAXSelectedText` and `kAXSelectedTextRange` sets (success reported, nothing changed), so batch-b 1.3 and F061
+  B1 (`not done (no_effect)`) stay meaningful. F058 § 9 item 4 now expects `no_effect` too. Overriding those
+  setters turned off NSTextField's own insert, so without the flag the fixture inserts through the field editor
+  (starting editing first if needed). Checked with AX only on our own fixture: value "abcd", range (2,0), insert
+  "XY" → "abXYcd", caret (4,0), result 0, both focused and unfocused; `--lying-set` → result 0, value and range
+  unchanged. A debug `NSLog` that called the range getter inside the setter made AX return -25205
+  (attribute unsupported) even though the insert worked; the shipped code has no such call. New scan test
+  `lyingSetAlsoIgnoresSelectedTextWrites` (red on the previous source).

@@ -54,3 +54,23 @@ func classBody(_ declaration: String, in source: String) -> String? {
     #expect(classBody("B: Y", in: source) == "\n    func b() {}")
     #expect(classBody("C: Z", in: source) == nil)
 }
+
+@Test func lyingSetAlsoIgnoresSelectedTextWrites() throws {
+    // --lying-set covers the client's insert path too: kAXSelectedText and kAXSelectedTextRange sets on Title
+    // report success and change nothing (batch B 1.3 and F061 B1 expect `no_effect`).
+    let source = try SourcePaths.read(fixtureFile: "AppKitControls.swift")
+    let body = try #require(classBody("FixtureTextField: NSTextField", in: source))
+    let setters = [
+        "setAccessibilitySelectedText(_ text: String?)",
+        "setAccessibilitySelectedTextRange(_ range: NSRange)",
+    ]
+    for setter in setters {
+        let start = try #require(body.range(of: "override func \(setter) {"), "\(setter) not overridden")
+        let end = try #require(body.range(of: "\n    }\n", range: start.upperBound..<body.endIndex))
+        let method = body[start.upperBound..<end.lowerBound]
+        let lie = try #require(
+            method.range(of: "guard model.allowsAXWrites else { return }"), "\(setter): no lie")
+        let edit = try #require(method.range(of: "currentEditor()"), "\(setter): no field editor write")
+        #expect(lie.upperBound <= edit.lowerBound, "\(setter): the --lying-set guard must come first")
+    }
+}
