@@ -265,7 +265,28 @@ extension HCClientTests {
             $0.reachUs = nil
             $0.returnUs = 0
         }
-        #expect(never.status == .failed && never.returnUs == 0)
+        // fix-f053-activation (C0): an accepted activation that never landed and needed no restore is no focus
+        // change: return_us is null (the brain neither counts it nor records focus_change).
+        #expect(never.status == .failed && never.returnUs == nil)
+        let restored = body(.timedOut) {
+            $0.targetFrontUs = nil
+            $0.reachUs = nil
+            $0.restore = .restored
+            $0.returnUs = 30_000
+        }
+        #expect(restored.status == .failed && restored.returnUs == 30_000)  // a restore activation ran
+        let failedRestore = body(.failed(.homeNotRestored)) {
+            $0.targetFrontUs = nil
+            $0.restore = .failed
+            $0.returnUs = 210_000
+        }
+        #expect(failedRestore.returnUs == 210_000)
+        let landed = body(.timedOut) {
+            $0.targetFrontUs = 20_000
+            $0.restore = .notNeeded
+            $0.returnUs = 0
+        }
+        #expect(landed.returnUs == 0)  // it came to the front: a focus change, even with nothing to restore
         #expect(body(.refused(.stopped)).reason == .stopped)
         #expect(body(.refused(.userSwitched)) { $0.returnUs = 0 }.reason == .focusChanged)
         #expect(body(.refused(.ownApp)).reason == .wrongApp)
