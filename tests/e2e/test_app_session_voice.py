@@ -114,7 +114,7 @@ async def started(side: AppSide, cfg: Any) -> asyncio.Task[int]:
 
 @pytest.mark.asyncio
 async def test_press_relays_warms_and_the_task_takes_the_warmed_route(
-    short_tmp: Path, tmp_path: Path, client_bin: Path
+    short_tmp: Path, tmp_path: Path, client_bin: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
     log: list[str] = []
 
@@ -151,6 +151,8 @@ async def test_press_relays_warms_and_the_task_takes_the_warmed_route(
             await asyncio.wait_for(task, 10)
             assert factory.routes[0].pool.closed  # closed at the task's end
             assert CANARY not in cfg.stderr.getvalue()
+            out, err = capfd.readouterr()  # evaluator item 3: the process's own stdout/stderr too
+            assert CANARY not in out and CANARY not in err
             for path in (tmp_path / "logs").rglob("*"):
                 if path.is_file():
                     assert CANARY not in path.read_text(encoding="utf-8", errors="replace")
@@ -184,6 +186,29 @@ async def test_a_task_while_the_mic_is_open_is_refused_busy_until_finishing(
         await asyncio.wait_for(task, 10)
     finally:
         await side.close(cfg)
+
+
+@pytest.mark.asyncio
+async def test_the_tree_end_closes_an_unused_warmed_route(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:  # evaluator item 3 (M12): `_end` awaits `tree.warm.aclose()`
+    async with UDSServer(short_tmp / "s", sse_reply) as server:
+        side = AppSide()
+        factory = Factory(str(server.path), FakeProvider(PLAN))
+        spawn = voice_child([])
+        cfg = side.config(short_tmp, tmp_path, client_bin, spawn, route_factory=factory,
+                          routing_loader=stt("on_device"))  # fmt: skip
+        try:
+            task = await started(side, cfg)
+            side.send("listen", id=UTT, op="start", app="com.apple.Notes")
+            assert (await side.until("mic"))["body"]["state"] == "listening"
+            await until(lambda: server.accepts == 1)
+            assert factory.calls == 1 and not factory.routes[0].pool.closed
+            side.send("bye")  # no task ever takes it
+            await asyncio.wait_for(task, 10)
+            assert factory.routes[0].pool.closed
+        finally:
+            await side.close(cfg)
 
 
 @pytest.mark.asyncio

@@ -2,6 +2,7 @@ import Foundation
 import HCAudio
 import HCAudioTestSupport
 import HCProtocol
+import HCStop
 import Testing
 
 @testable import HCClient
@@ -178,10 +179,10 @@ import Testing
         #expect(rig.sent.statuses.last?.2 == .busy)
     }
 
-    @Test func aQuickTapIsOneCancelledStatus() async {  // R4 silent path, mutant 23
+    @Test func aQuickTapWhileStartingIsOneCancelledStatus() async {  // R4 silent path, mutant 23
         let rig = Rig { _, speech in speech.startTakes = .milliseconds(50) }
         rig.listen(.start)
-        await Self.until { rig.clock.sleeping == 1 }
+        await Self.until { rig.clock.sleeping == 1 }  // begin is inside the controller, starting
         rig.listen(.end)
         rig.clock.advance(by: .milliseconds(50))
         await Self.until { !rig.sent.statuses.isEmpty }
@@ -189,6 +190,93 @@ import Testing
         #expect(rig.sent.statuses.map(\.1) == [.cancelled])
         #expect(rig.sent.statuses.first?.0 == Self.utt)
         #expect(!rig.audio.isRunning)
+    }
+
+    /// Evaluator item 2: `end` right after `start`, with no await between, so it can arrive before `begin`
+    /// reaches the controller. The mic must never be left running; one terminal per id.
+    @Test func startThenEndWithNoAwaitNeverLeavesTheMicOpen() async {
+        for _ in 0..<30 {
+            let rig = Rig()
+            rig.listen(.start)
+            rig.listen(.end)
+            await Self.until("terminal") { rig.sent.statuses.contains { $0.1.isTerminal } }
+            try? await Task.sleep(for: .milliseconds(5))
+            #expect(!rig.audio.isRunning)
+            #expect(rig.sent.statuses.filter { $0.1.isTerminal }.count == 1)
+            #expect(rig.sent.statuses.allSatisfy { $0.0 == Self.utt })
+        }
+    }
+
+    /// Cancel wins: nothing is sent but the statuses, never a transcript.
+    @Test func startThenCancelWithNoAwaitClosesTheMicAndSendsNoTranscript() async {
+        for _ in 0..<30 {
+            let rig = Rig { _, speech in
+                speech.finishResults = [
+                    .fake("should never go", startMs: 0, endMs: 100, finalizedThroughMs: 100)
+                ]
+            }
+            rig.listen(.start)
+            rig.listen(.cancel)
+            await Self.until("terminal") { rig.sent.statuses.contains { $0.1.isTerminal } }
+            try? await Task.sleep(for: .milliseconds(5))
+            #expect(!rig.audio.isRunning)
+            #expect(rig.sent.transcripts.isEmpty)
+            #expect(rig.sent.statuses.filter { $0.1.isTerminal }.map(\.1) == [.cancelled])
+        }
+    }
+
+    @Test func endThenCancelBeforeBeginCancels() async {
+        let rig = Rig()
+        rig.listen(.start)
+        rig.listen(.end)
+        rig.listen(.cancel)
+        await Self.until("terminal") { rig.sent.statuses.contains { $0.1.isTerminal } }
+        try? await Task.sleep(for: .milliseconds(5))
+        #expect(!rig.audio.isRunning && rig.sent.transcripts.isEmpty)
+    }
+
+    /// Evaluator item 3 (M13): the real stop composition closes the mic before the key release runs, and the
+    /// real configuration starts the ticker (the 32 s backstop fires with no manual tick).
+    @Test func theStopHandlerClosesTheMicFirst() async {
+        let rig = Rig()
+        rig.listen(.start)
+        await Self.until { rig.audio.isRunning }
+        rig.latch.trigger()
+        let order = OrderLog()
+        let handler = VoiceWiring<ManualAudioClock>.stopHandler(voice: rig.wiring) { _ in
+            order.add(rig.audio.isRunning ? "release, mic open" : "release, mic closed")
+        }
+        handler(.doubleEsc)
+        #expect(order.all == ["release, mic closed"])
+    }
+
+    @Test func theLiveConfigurationRunsTheTicker() async {
+        let rig = Rig()
+        rig.wiring.configure()
+        rig.listen(.start)
+        await Self.until { rig.audio.isRunning }
+        await Self.until { rig.clock.sleeping >= 1 }
+        rig.clock.advance(by: .milliseconds(32_000))
+        await Self.until("max_duration from the ticker") {
+            rig.sent.statuses.contains { $0.1 == .maxDuration }
+        }
+        rig.wiring.close()
+    }
+
+    @Test func clientAppUsesTheStopHandlerAndTheLiveConfiguration() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/HCClient").standardizedFileURL
+        let app = try String(contentsOf: sources.appendingPathComponent("ClientApp.swift"), encoding: .utf8)
+        let live = try String(contentsOf: sources.appendingPathComponent("VoiceLive.swift"), encoding: .utf8)
+        #expect(app.contains("onStop: VoiceWiring.stopHandler(voice: voice"))
+        #expect(live.contains(".configure()"))
+    }
+
+    final class OrderLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String] = []
+        var all: [String] { lock.withLock { items } }
+        func add(_ item: String) { lock.withLock { items.append(item) } }
     }
 
     @Test func maxDurationIsFinishingThenOneFinalThenFinished() async {  // R3

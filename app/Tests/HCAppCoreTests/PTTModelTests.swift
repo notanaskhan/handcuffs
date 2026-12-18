@@ -65,6 +65,25 @@ import Testing
         #expect(rig.ptt.indicator == .finishing)
     }
 
+    /// Evaluator item 2: the client reports `listening` after the key is already up (its start raced the
+    /// release). The app says `end` again (or `cancel`, after a bar close), so the mic never stays open.
+    @Test func listeningAfterTheReleaseResendsTheEnd() {
+        let rig = Rig()
+        rig.press()
+        rig.release()
+        rig.mic(.listening)
+        #expect(
+            rig.listens.suffix(2) == [
+                .listen(id: Self.first, op: .end, app: nil), .listen(id: Self.first, op: .end, app: nil),
+            ])
+        #expect(rig.ptt.indicator == .finishing)
+        let closed = Rig()
+        closed.press()
+        closed.bar.driver.perform(closed.bar.model.escape())
+        closed.mic(.listening)
+        #expect(closed.listens.last == .listen(id: Self.first, op: .cancel, app: nil))
+    }
+
     @Test func aReleaseWithNoPressDoesNothing() {
         let rig = Rig()
         rig.release()
