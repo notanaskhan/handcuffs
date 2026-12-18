@@ -77,7 +77,8 @@ import Testing
         // `allowed` (so `… || key == X` or a second store can't slip in beside it).
         let allowed = "{ key == Hotkey.defaultsKey || key == SetupStore.key }"
         let declarations = file.code.split(separator: "\n").filter { $0.contains("func allowed(") }
-        let exact = declarations.count == 1
+        let exact =
+            declarations.count == 1
             && declarations[0].trimmingCharacters(in: .whitespaces)
                 == "private func allowed(_ key: String) -> Bool " + allowed
         let fenced = file.code.components(separatedBy: "key ==").count - 1 == 2
@@ -146,7 +147,8 @@ import Testing
         let settings = File(
             path: "HCMenuBar/NSTaskWorkspace.swift", code: "key == Hotkey.defaultsKey || true")
         #expect(!Self.gs3([settings]).isEmpty)
-        let good = "private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }"
+        let good =
+            "private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }"
         #expect(Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: good)]).isEmpty)
         let widened = good.replacingOccurrences(of: " }", with: " || key == \"x\" }")
         #expect(!Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: widened)]).isEmpty)

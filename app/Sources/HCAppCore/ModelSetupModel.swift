@@ -125,10 +125,18 @@ public final class ModelSetupModel: @unchecked Sendable {
     public func setAddress(_ text: String) { update { address = text } }
     public func setKey(_ secret: SecretText) { update { key = secret } }
     /// The host's snapshot changed. A reload postponed by a running task (security L1) runs once it's idle.
+    /// `refresh` is called from inside the host's own snapshot callback, so the reload is dispatched (L-f): the
+    /// host never re-enters itself.
     public func refresh() {
         if reloadPending && !taskActive {
             reloadPending = false
-            host.reload()
+            worker.deliver.async { [weak self] in
+                guard let self, !taskActive else {
+                    self?.reloadPending = true  // a task began in between: wait for the next idle
+                    return
+                }
+                host.reload()
+            }
         }
         changed()
     }

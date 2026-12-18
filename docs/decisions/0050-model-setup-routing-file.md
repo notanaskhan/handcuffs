@@ -131,3 +131,9 @@ Rehearsal: no spec, file or setting carries a mode.
     `IsSecureEventInputEnabled()` (and `ioreg … SecureInput`) with the key field focused.
   - If secure input is off, the fallback is to activate the app only while the key field has focus, and give
     focus back when it ends. That needs a documented exception to G-T5. **Result: _pending batch B_.**
+- **An invalid `setup.v1` (evaluator L-e).** A stored value that doesn't split into three fields, or no longer
+  validates (an unknown provider, a model that's no longer pinned, an address that's now refused), reads as
+  "nothing saved". Resolution then falls back to the strict scan of routing.toml, exactly as if no choice had been
+  saved, so a corrupt or tampered setting can never widen what is injected.
+- **The postponed reload (evaluator L-f)** is dispatched asynchronously on the model's queue, never run inside the
+  host's own snapshot callback. If a task starts again before it runs, it waits for the next idle.
