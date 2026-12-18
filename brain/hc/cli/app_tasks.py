@@ -10,6 +10,10 @@
   never leaves the brain except the feed's `progress` lines (hc.app.progress).
 - Exactly one `result` per accepted id (`finish`); `abandon` gives a queued or unfinished one its `stopped`
   (or `client_lost`) result before the tree's `ended`.
+- A lost client (`peer_lost`) is never classified inside `run`: the stop cancels the task before the link can
+  read the client's exit code. `run` leaves the result to `abandon(code)` at the tree's end, which gets the
+  link's outcome (hc.cli.link: exit 3 when the client left because Accessibility isn't granted), so the bar
+  says not_trusted, not "the connection to the app was lost" (live finding 2026-12-18).
 """
 
 import asyncio
@@ -43,6 +47,7 @@ class AppTasks:
         self.current: str | None = None  # queued or running
         self.started = False
         self._seen: deque[str] = deque(maxlen=SEEN_MAX)
+        self._counts = Counts()  # the running task's, for a result `abandon` gives after a lost client
 
     @property
     def busy(self) -> bool:
@@ -58,7 +63,7 @@ class AppTasks:
             self._err(BUSY)
             self._send(task.id, "failed", "busy", Counts())
             return
-        self.current, self.started = task.id, False
+        self.current, self.started, self._counts = task.id, False, Counts()
         self.queue.put_nowait(task)
 
     def finish(self, stage: Stage, code: int, counts: Counts) -> None:
@@ -70,9 +75,13 @@ class AppTasks:
         outcome, reason = classify(stage, code, counts, stop)
         self._send(task_id, outcome, reason, counts)
 
-    def abandon(self) -> None:
-        """At the tree's end: a task that never started is `stopped`; a running one gets its result now."""
-        self.finish("turn" if self.started else "queued", 0, Counts())
+    def abandon(self, code: int = 0) -> None:
+        """At the tree's end: a task that never started is `stopped`; a running one gets its result now.
+        `code` is the tree's own outcome (the link's: 3 for a client that left without Accessibility)."""
+        self.finish("turn" if self.started else "queued", code, self._counts)
+
+    def _lost(self) -> bool:
+        return self.switch.stopped and self.switch.source == "peer_lost"
 
     def _send(self, task_id: str, outcome: Any, reason: Any, counts: Counts) -> None:
         result = Result(task=task_id, agent=str(RUN_AGENT.id), outcome=outcome, reason=reason,
@@ -124,7 +133,9 @@ class AppTasks:
             finally:
                 await session.aclose()
         finally:
-            self.finish(stage, code, feed.counts)
+            self._counts = feed.counts
+            if not self._lost():  # a lost client's task gets its result from `abandon` (module doc)
+                self.finish(stage, code, feed.counts)
             if not tree.switch.stopped:
                 tree.state("ready")
 

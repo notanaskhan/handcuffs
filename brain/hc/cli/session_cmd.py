@@ -269,7 +269,7 @@ async def _end(tree: Tree, outcome: Outcome) -> int:
     """`ended{reason}` (drained, bounded), then the exit code: 4 for a bad channel line, 0 for a quit, else
     the run's own outcome (15 stopped, 7 another brain holds the run dir, 5 no client, ...)."""
     reason = tree.reason()
-    tree.tasks.abandon()  # a queued or unfinished task's one result goes out before `ended` (F180)
+    tree.tasks.abandon(outcome.code)  # a queued or unfinished task's result goes out before `ended` (F180)
     await tree.warm.aclose()  # F102: a held, unused route closes with the tree
     if tree.io is not None:
         tree.io.send_ended(reason)

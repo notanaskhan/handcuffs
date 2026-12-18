@@ -1325,3 +1325,22 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   push-to-talk key choice isn't persisted across launches. F154 doesn't change it. It's a one-line follow-up if
   wanted (G-S3 would then list it).
 - **Batch B:** contract § 11, S-B1, S-B2 and S-B4 to S-B10.
+
+## 2026-12-18 — fix: bar tasks misreported as "the connection to the app was lost" (branch fix-app-unreachable-misreport)
+- **Root cause (live, handcuffs-dev.app):** every app-tree task ended `failed/client_lost`. Timing log: no `observe` span
+  in any app tree, only `stop` (peer_lost) then `warm` cancelled. The unified log for the app's hc-client (pid 92150)
+  shows tccd `kTCCServiceAccessibility` authValue=0 (denied) with responsible process dev.handcuffs.app; at the first
+  observe, `Reach.check` threw `accessibilityNotTrusted` and ObserveService terminated the client with exit 3. The
+  brain saw a lost client; `AppTasks.run`'s `finally` classified the task at the stop, before `Link._run` could read
+  the client's exit code (which `hc run` already turns into exit 3 + "grant Accessibility"). `hc run` from Cursor
+  worked because its client's TCC responsible process is Cursor (granted). Not off-stage related: the off-stage
+  Rehearsal path already reports `failed/unreachable` (now covered by an app-tree e2e test).
+- **Fix:** a lost client's task result is deferred to `AppTasks.abandon(code)` at the tree's end with the link's
+  outcome; `classify` maps peer_lost + code 3 → `failed/not_trusted`; other lost clients stay `client_lost`.
+  Task bar texts: not_trusted "…doesn't have Accessibility access — turn it on in System Settings"; unreachable
+  "the app's window isn't showing right now — bring it on screen and try again".
+- **Human action:** grant Accessibility to handcuffs-dev.app again (System Settings › Privacy & Security ›
+  Accessibility; remove and re-add after a rebuild if the ad-hoc signature changed). Input Monitoring
+  (ListenEvent) was also authValue=0 for it.
+- The tree still ends when its client exits (one client per tree); the app respawns one. Proposed (planner):
+  surface not_trusted in the app before a task is typed (client hello could report AX trust).
