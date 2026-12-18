@@ -116,7 +116,10 @@ final class BringRig: @unchecked Sendable {
     let replay: ReplayWindow
     private let lock = NSLock()
     private var state = (now: bfNow, ticketOK: true, slept: false, sleeps: 0, secure: false)
+    private var reported: [BringForwardReport] = []
     private(set) var service: BringForwardService!
+    /// fix-f053-activation D5: every report the service handed to its event hook.
+    var reports: [BringForwardReport] { lock.withLock { reported } }
 
     init(
         runner: FakeRunner = FakeRunner(), armed: Bool = true, privacy: [String: String] = [:],
@@ -146,7 +149,8 @@ final class BringRig: @unchecked Sendable {
             secureInput: { [unowned self] in
                 self.lock.withLock { self.secureRead }?()
                 return self.read { $0.secure }
-            })
+            },
+            onReport: { [unowned self] report in self.lock.withLock { self.reported.append(report) } })
         service = BringForwardService(
             runner: runner, gates: gates, privacy: mirror, own: own, send: { outbox.send($0) })
     }
