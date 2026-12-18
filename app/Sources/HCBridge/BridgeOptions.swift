@@ -20,6 +20,9 @@ public struct BridgeOptions: Sendable {
     public var tap: @Sendable () -> TapState? = { .absent }
     /// The hello's `capabilities`, read once when the hello is built (F035: `stop_tap` while the tap is ok).
     public var capabilities: @Sendable () -> [ClientCapability] = { [] }
+    /// F102: the hello's `permissions.microphone`, read once when the hello is built (status only, never a
+    /// prompt; the client's real record permission).
+    public var microphone: @Sendable () -> PermissionState = { .notDetermined }
     public var clientVersion = "0.0.0"
     public var helloTimeout: Duration = .seconds(2)
     public var heartbeatInterval: Duration = .milliseconds(500)

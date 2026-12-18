@@ -25,23 +25,39 @@ public struct HotkeySpec: Sendable, Equatable, Hashable {
     }
 }
 
-/// The keys no shortcut may take: the stop gesture's key and (F102) the push-to-talk key.
+/// The keys no shortcut may take: the stop gesture's key, and the other shortcut's key code (F102: the task
+/// bar's for push-to-talk, push-to-talk's for the task bar). Each controller is given the other one's.
 public struct ReservedKeys: Sendable, Equatable {
     public static let escKeyCode: UInt32 = 53
     public var pushToTalk: HotkeySpec?
+    public var taskBar: HotkeySpec?
 
-    public init(pushToTalk: HotkeySpec? = nil) { self.pushToTalk = pushToTalk }
+    public init(pushToTalk: HotkeySpec? = nil, taskBar: HotkeySpec? = nil) {
+        self.pushToTalk = pushToTalk
+        self.taskBar = taskBar
+    }
 }
 
 public enum HotkeyAPI: Sendable, Equatable {
     case carbonRegisterEventHotKey
 }
 
-/// Registers one global shortcut. The real one is Carbon (HCMenuBar); tests use a recording fake.
+/// F102: the two shortcuts the app registers. The Carbon hot key ID is the role's (signature 'hctb').
+public enum HotkeyRole: Sendable, Equatable, Hashable {
+    case taskBar
+    case pushToTalk
+
+    public var carbonID: UInt32 { self == .taskBar ? 1 : 2 }
+}
+
+/// Registers global shortcuts, one per role. The real one is Carbon (HCMenuBar); tests use a recording fake.
+/// `onRelease` is nil for the task bar (it ignores key-up); push-to-talk needs it.
 public protocol HotkeyRegistrar: AnyObject {
     var api: HotkeyAPI { get }
-    func register(_ spec: HotkeySpec, onPress: @escaping () -> Void) -> Bool
-    func unregister()
+    func register(
+        _ spec: HotkeySpec, id role: HotkeyRole, onPress: @escaping () -> Void, onRelease: (() -> Void)?
+    ) -> Bool
+    func unregister(id role: HotkeyRole)
 }
 
 /// The one setting the app stores: the shortcut, as "keyCode:modifiers" (or "none").
@@ -79,6 +95,9 @@ public enum Hotkey {
         if spec.keyCode == ReservedKeys.escKeyCode { return .refused(AppText.escIsStop) }
         if let ptt = reserved.pushToTalk, ptt.keyCode == spec.keyCode {
             return .refused(AppText.isPushToTalk)
+        }
+        if let bar = reserved.taskBar, bar.keyCode == spec.keyCode {
+            return .refused(AppText.isTaskBarKey)
         }
         if spec.modifiers.isDisjoint(with: [.command, .control]) {
             return .refused(AppText.needsCommandOrControl)

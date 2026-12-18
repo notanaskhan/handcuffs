@@ -96,6 +96,23 @@ extension HCMessage {
         return HCMessage(id: id, agent: agent, tsNs: tsNs, body: .actResult(body))
     }
 
+    /// Brain → client push-to-talk control (F102, v1.7): session-level.
+    public static func listen(id: String = makeID(), tsNs: Int64, utteranceId: String, op: ListenOp)
+        -> HCMessage
+    {
+        let body = ListenBody(utteranceId: utteranceId, op: op)
+        return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .listen(body))
+    }
+
+    /// Client → brain push-to-talk status (F102, v1.7): session-level; a reason iff refused.
+    public static func listenStatus(
+        id: String = makeID(), tsNs: Int64, utteranceId: String, state: ListenState,
+        reason: ListenRefusalReason?
+    ) -> HCMessage {
+        let body = ListenStatusBody(utteranceId: utteranceId, state: state, reason: reason)
+        return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .listenStatus(body))
+    }
+
     /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
     public static func transcript(id: String = makeID(), tsNs: Int64, body: TranscriptBody) -> HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .transcript(body))

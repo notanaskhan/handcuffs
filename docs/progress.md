@@ -1151,6 +1151,74 @@ Merged and pushed since checkpoint 1: F064, F050+F051, F107, F057 (+ S0 test fix
 Live batch B (run by the coordinator, human-authorized "you perform all tests", FixtureApp/TextEdit scratch only): 1.1 a–d,f,g as expected; 1.1e refused safely but showed the generic tap line (FixtureApp itself held secure input at client start) → note for F036; 3.1 as expected (p50 6.6 ms); 3.2 partial (strip reads off-screen x=-225; hover unmeasurable without SR); 4.1 as expected. Found live: confirm cards broken (fixed), focus flag (fixed), dev app freezes on main thread waiting for a ~/Documents TCC prompt (BrainLocator open() on main; backlog → F154/F101 fix), leaked "stubborn" stand-in brains from F101 tests (backlog).
 Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
 In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
+
+## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
+- **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043
+  planned.
+- **Design:**
+  - The app owns the Carbon hold key (press and release), the mic indicator and the one microphone request.
+  - The client captures and transcribes (`HCAudio`; the new `begin(id:)` seam).
+  - The brain relays, then warms a held route.
+  - The final transcript is submitted through the task bar's one submit path.
+- **Deviation from launch.md 4.1b (coordinator decision 2026-12-18):** F102 is not gated on F185 for build or merge.
+  - Until F185 lands, a push-to-talk press while a task runs is refused busy with a clear line.
+  - **F185** owns press-while-working semantics. It changes `PTTModel.press` and `SubmitRule` together.
+- **Protocol:** brain ↔ client goes to v1.7 (after F050 = 4, F053 = 5, F058 = 6). The renumber rule is in the
+  contract (Rev 2 R1).
+- **App channel 1.2, first merge wins:** F102 (`listen`/`mic`/`heard`), F109 (parked, also claims 1.2), F153 and
+  F185. Whichever merges first keeps 1.2; later ones renumber at rebase (CHANGELOG and header only).
+- **Hand-offs:**
+  - **F153:** never accept voice (`heard`) as a confirmation answer.
+  - **F104:** owns the onboarding Microphone step and batch B MB1's TCC-responsibility finding.
+  - **F094:** endpointing and its setting.
+  - **Shortcut recorder:** a future recorder must update both reserved tables, including F064's client
+    `ReservedShortcuts`.
+- **Lanes when built:** app, protocol, brain-session (`router.py`), client-safety (`ClientApp.swift`) and client-act
+  (the `ReservedShortcuts` table only).
+
+## 2026-12-18: F102 push-to-talk built (branch f102, on main 9a7b05d; pending evaluator + security review)
+- **Contract:** docs/sprints/F102.md, Rev 1 to Rev 3.1, approved. ADR 0043. plan.md got § 2.2 (the push-to-talk
+  paragraph), the § 3 row and the § 4.4 spans.
+- **Slices** (each one red then green, except the minor bump):
+  - protocol v1.7: `listen` / `listen_status`, with the minor bump isolated in b7522c2;
+  - app channel 1.2: `listen` / `mic` / `heard`;
+  - brain: `VoiceRelay`, `WarmRoute`, `voice_support`, the AppIO voice lines, spans `ptt_start` / `ptt_relay`;
+  - HCAudio: `begin(id:)`, id-tagged `onStatus`, `.badID`;
+  - client: `VoiceWiring` / `VoiceLive`, the hello microphone permission;
+  - app: the hotkey roles, `HotkeyDispatch`, `PTTModel`, the indicator, the menu, `MicAccess`, the Info.plist key,
+    and the push-to-talk entries in `ReservedShortcuts`.
+- **Deviations from the contract:**
+  - The refusal reasons are `stt_assets_not_installed` (and the other stt names) so they match HCAudio's raw
+    values; the contract said `stt_assets_missing`.
+  - The minor bump is one commit, not red then green, so a rebase can renumber it in one place.
+  - The e2e proves the warmed route is reused at the route level: the factory is called once, the task takes the
+    held route, and the UDS server sees one accept, a HEAD before the final. The turn uses FakeProvider. That a
+    pool reuses its connection is F090's evidence.
+  - `hc.app` keeps its own copy of the listen states and reasons, because plan § 2.1 forbids `hc.app` from
+    importing wire. A test holds the copy equal.
+  - `max_duration` and `finishing` are reported as they come; the app maps both to `finishing`.
+- **Guardrails amended, each with a reason:**
+  - the F093 audio scan: the wiring file is now `HCClient/VoiceLive.swift`; the client links HCAudio while the app
+    targets still don't; `HCMenuBar/MicAccess.swift` may request the microphone permission;
+  - the action-path registry: `listen_message`, `warm_pool`, `Tree._warm_pool` and `Tree._span` (telemetry agent
+    fields);
+  - the type-count tests now follow the plan table instead of a hard-coded number;
+  - the F180 FakeRegistrar now registers per role.
+- **Rebase at merge:**
+  - protocol minor 7 waits for F050 (v1.4), F053 (v1.5) and F058 (v1.6), or renumbers;
+  - app channel 1.2 follows the first-merge-wins rule.
+- **Batch B (human, FixtureApp only, Rehearsal; install the speech assets first, see batch A F093):** MB1–MB10 in
+  the contract (§ 10, Rev 2). In short:
+  - MB1: the permission prompt, and whether the client's capture uses the app's grant;
+  - MB2: our indicator against the orange mic dot;
+  - MB3: real speech, "click Increment";
+  - MB4: timing;
+  - MB5: release with a modifier let go first, and key repeat;
+  - MB6: the defaults keys, and no audio files written;
+  - MB7: speech played from the speakers;
+  - MB8: `kill -9` while holding;
+  - MB9: Secure Event Input;
+  - MB10: cold-start latency.
 ## 2026-12-18: F154 contract Rev 2 (model setup; evaluator REVISE on 79db08b)
 - **Contract:** docs/sprints/F154.md Rev 2 (full rewrite). ADR 0050 to be written at build time.
 - **Coordinator decisions:**

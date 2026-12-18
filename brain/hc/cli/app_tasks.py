@@ -22,7 +22,7 @@ from hc.app import channel
 from hc.app.progress import Counts, ProgressFeed
 from hc.app.result import Stage, classify
 from hc.app.task_messages import Result
-from hc.cli.task_body import route_for, run_one, settings_for
+from hc.cli.task_body import run_one, settings_for
 from hc.core.refs import AppRef
 from hc.session import observe_once
 from hc.session.observe_once import Outcome
@@ -48,12 +48,13 @@ class AppTasks:
     def busy(self) -> bool:
         return self.current is not None
 
-    def accept(self, task: channel.Task) -> None:
+    def accept(self, task: channel.Task, *, blocked: bool = False) -> None:
+        """`blocked` (F102 LOW L2): the mic is open; the task is refused as busy, like a second one."""
         if task.id == self.current or task.id in self._seen:
             self._err(DUPLICATE)
             return
         self._seen.append(task.id)
-        if self.current is not None:
+        if self.current is not None or blocked:
             self._err(BUSY)
             self._send(task.id, "failed", "busy", Counts())
             return
@@ -97,7 +98,7 @@ class AppTasks:
                 code = target.code
                 return
             stage = "route"
-            route = route_for(cfg.settings, cfg.clock, cfg.cache_dir, False)
+            route = tree.route(task.app)  # F102: the press's warmed route for this app, else a fresh one
             if isinstance(route, Outcome):
                 code = route.code
                 return

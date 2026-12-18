@@ -272,6 +272,10 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
+    ("brain/hc/cli/session_cmd.py", "Tree._warm_pool"): "F102: the push-to-talk warm's `warm` telemetry span "
+    "field (the tree's one agent); a warm never acts",
+    ("brain/hc/cli/session_cmd.py", "Tree._span"): "F102: the ptt_start / ptt_relay telemetry span field; "
+    "a span never acts",
     ("brain/hc/session/live_arm.py", "_span"): "F036: the `arm` telemetry span field (agt_session)",
     ("brain/hc/session/act_send.py", "ActSender._spans"): "F049: the `dispatch`/`app_response` telemetry "
     "span fields (the sent act's own agent); a span never acts",
@@ -304,6 +308,10 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (SERVER, "_fallback_stop"): "F034: the fixed session agent of the stop the brain builds for a "
     "schema-invalid client `stop` line",
     ("brain/hc/session/router.py", "stopped_message"): "F034: the fixed session agent of the `stopped` reply",
+    ("brain/hc/session/voice_support.py", "listen_message"): "F102: the fixed session agent of a push-to-talk"
+    " `listen` (session-level; a listen never acts)",
+    ("brain/hc/session/voice_support.py", "warm_pool"): "F102: the caller's agent, passed on as the `warm` "
+    "telemetry span field (as Session.on_input_started); a warm never acts",
     ("brain/hc/session/arming.py", "ArmExchange.request"): "F136: the fixed session agent of `arm` "
     "(session-level; never an acting agent)",
     ("brain/hc/session/arming.py", "ArmExchange.disarm_message"): "F136: the fixed session agent of `disarm`",

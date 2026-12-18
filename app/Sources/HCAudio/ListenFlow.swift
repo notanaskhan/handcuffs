@@ -5,9 +5,9 @@ import HCProtocol
 extension ListenController {
     // MARK: - Starting
 
-    func refuse(_ refusal: ListenRefusal) -> ListenStatus {
+    func refuse(_ refusal: ListenRefusal, id: String) -> ListenStatus {
         let status = ListenStatus.refused(refusal)
-        onStatus(status)
+        onStatus(id, status)
         return status
     }
 
@@ -19,7 +19,7 @@ extension ListenController {
                 phase = .idle
             }
         }
-        return refuse(refusal)
+        return refuse(refusal, id: lock.withLock { utterance.id })
     }
 
     /// After an await in `begin`: a stop or a cancel/end/stopNow that ran meanwhile wins.
@@ -36,7 +36,7 @@ extension ListenController {
         guard let abort else { return nil }
         if let session { await session.cancel() }
         let (status, outcome) = Self.closing(abort)
-        onStatus(status)
+        onStatus(lock.withLock { utterance.id }, status)
         onSpan(span(utterance, outcome))
         return status
     }
@@ -58,18 +58,18 @@ extension ListenController {
     // MARK: - Finishing and closing
 
     /// Under the lock: listening → finishing. Returns the session to finish.
-    func beginFinishingLocked() -> (session: any SpeechSession, gen: Int)? {
+    func beginFinishingLocked() -> (session: any SpeechSession, gen: Int, id: String)? {
         guard phase == .listening, let utterance = current, let session = utterance.session else {
             return nil
         }
         phase = .finishing
         utterance.ended = clock.now
-        return (session, utterance.generation)
+        return (session, utterance.generation, utterance.id)
     }
 
-    func finishStarted(_ session: any SpeechSession, _ gen: Int, status: ListenStatus) {
+    func finishStarted(_ session: any SpeechSession, _ gen: Int, _ id: String, status: ListenStatus) {
         audio.stop()
-        onStatus(status)
+        onStatus(id, status)
         Task { [weak self] in
             do throws(SpeechBackendError) {
                 try await session.finish()
@@ -127,7 +127,7 @@ extension ListenController {
         guard let closing else { return }
         audio.stop()
         if let session = closing.session { Task { await session.cancel() } }
-        onStatus(status)
+        onStatus(lock.withLock { closing.id }, status)
         onSpan(span(closing, outcome))
     }
 
@@ -184,13 +184,13 @@ extension ListenController {
             guard utterance.fedUs >= Self.micros(config.maxAudio), let action = beginFinishingLocked() else {
                 return .none
             }
-            return .maxDuration(action.session)
+            return .maxDuration(action.session, action.id)
         }
         // Called on the tap thread: stopping the engine happens on the audio queue instead.
         switch next {
         case .stop: audioQueue.async { [weak self] in self?.terminate(.stopped, gen: gen) }
-        case .maxDuration(let session):
-            audioQueue.async { [weak self] in self?.finishStarted(session, gen, status: .maxDuration) }
+        case .maxDuration(let session, let id):
+            audioQueue.async { [weak self] in self?.finishStarted(session, gen, id, status: .maxDuration) }
         default: break
         }
     }
@@ -303,7 +303,7 @@ extension ListenController {
         if isStopped() {
             audio.stop()
             if let session = claimed.session { Task { await session.cancel() } }
-            onStatus(.stopped)
+            onStatus(lock.withLock { claimed.id }, .stopped)
             onSpan(span(claimed, .stopped))
             return
         }
@@ -312,7 +312,7 @@ extension ListenController {
             if !sent { claimed.sendFailures += 1 }
             return claimed.ended.map { Self.micros($0.duration(to: clock.now)) }
         }
-        onStatus(.finished)
+        onStatus(lock.withLock { claimed.id }, .finished)
         onSpan(span(claimed, .finalSent, tailUs: tailUs))
     }
 }

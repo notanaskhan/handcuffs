@@ -67,6 +67,12 @@
       "$ref": "messages/confirm_reply.schema.json"
     },
     {
+      "$ref": "messages/listen.schema.json"
+    },
+    {
+      "$ref": "messages/listen_status.schema.json"
+    },
+    {
       "$ref": "messages/transcript.schema.json"
     },
     {

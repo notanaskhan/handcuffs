@@ -24,6 +24,8 @@ from hc.wire.session import (
     HelloBody,
     HelloErrBody,
     HelloOkBody,
+    ListenBody,
+    ListenStatusBody,
     StopBody,
     StoppedBody,
     TranscriptBody,
@@ -175,6 +177,18 @@ class ConfirmReply(Envelope):
     body: ConfirmReplyBody
 
 
+class Listen(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["listen"]
+    body: ListenBody
+
+
+class ListenStatus(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["listen_status"]
+    body: ListenStatusBody
+
+
 class Transcript(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["transcript"]
@@ -191,7 +205,7 @@ Message = Annotated[
     Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
     | BringBack | BringBackDone
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
-    | ConfirmReply | Transcript | Heartbeat,
+    | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat,
     Field(discriminator="type"),
 ]  # fmt: skip
 # Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).

@@ -38,6 +38,10 @@ def plan_directions() -> dict[str, set[str]]:
     return out
 
 
+def plan_types() -> set[str]:
+    return set(plan_directions())
+
+
 def swift_wire_sets() -> dict[str, frozenset[str]]:
     text = SWIFT_TYPES.read_text(encoding="utf-8")
     enum = text.split("public enum HCMessageType", 1)[1].split("\n}", 1)[0]
@@ -53,9 +57,12 @@ def swift_wire_sets() -> dict[str, frozenset[str]]:
 def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
-    assert len(ALL) == 23
+    assert plan_types() == ALL  # F102: the count follows the plan table, never a hard-coded number
+    assert len(ALL) == 25  # F053 v1.5 (+2), F102 v1.7 (+2)
     assert "bring_back" in directions.BRAIN_TO_CLIENT - directions.CLIENT_TO_BRAIN
     assert "bring_back_done" in directions.CLIENT_TO_BRAIN - directions.BRAIN_TO_CLIENT
+    assert "listen_status" in directions.CLIENT_TO_BRAIN and "listen" in directions.BRAIN_TO_CLIENT
+    assert "listen" not in directions.CLIENT_TO_BRAIN and "listen_status" not in directions.BRAIN_TO_CLIENT
     assert "arm_result" in directions.CLIENT_TO_BRAIN
     assert {"arm", "disarm"} <= directions.BRAIN_TO_CLIENT
     assert not {"arm", "disarm"} & directions.CLIENT_TO_BRAIN
@@ -66,7 +73,7 @@ def test_post_handshake_filters_are_the_wire_sets_minus_the_hello_trio() -> None
     assert directions.HANDSHAKE == TRIO
     assert directions.CLIENT_SESSION == directions.CLIENT_TO_BRAIN - TRIO
     assert directions.BRAIN_SESSION == directions.BRAIN_TO_CLIENT - TRIO
-    assert len(directions.CLIENT_SESSION | directions.BRAIN_SESSION) == 20
+    assert len(directions.CLIENT_SESSION | directions.BRAIN_SESSION) == len(ALL) - 3
     assert not hasattr(hello, "CLIENT_TO_BRAIN")  # one home for the sets
 
 
@@ -92,6 +99,12 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
     swift = re.search(r"public static let minor = (\d+)\b", SWIFT_VERSION.read_text(encoding="utf-8"))
     assert swift is not None and int(swift.group(1)) == hello.PROTOCOL_MINOR
     assert hello.PROTOCOL_MINOR >= 6
+
+
+def test_lockstep_minor_is_seven_on_both_sides() -> None:
+    # F102 (v1.7; v1.4-1.6 are F050/F053/F058's): the push-to-talk relay. Renumber rule: ADR 0043.
+    assert hello.PROTOCOL_MINOR == 7
+    assert re.search(r"public static let minor = 7\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:
@@ -136,4 +149,13 @@ def test_changelog_records_the_v1_6_bump() -> None:
     assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.6' section (F058)"
     body = section[1].split("\n## ", 1)[0]
     for needle in ("minor 6", "mismatch", "stale", "failure_reason", "no_effect"):
+        assert needle in body, needle
+
+
+def test_changelog_records_the_v1_7_bump() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    section = text.split("## v1.7", 1)
+    assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.7' section (F102)"
+    body = section[1].split("\n## ", 1)[0]
+    for needle in ("listen", "listen_status", "lockstep", "minor 7", "max_duration", "utterance_id"):
         assert needle in body, needle

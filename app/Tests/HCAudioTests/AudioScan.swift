@@ -15,8 +15,13 @@ enum AudioScan {
     static let speechPath = "HCAudio/\(realSpeech).swift"
     static let probePath = "HCAudio/\(realProbe).swift"
     static let toolMain = "hc-stt-check/main.swift"
-    /// The future production wiring file (F102) may construct the real backends.
-    static let wiringPath = "HCClient/ClientApp.swift"
+    /// The production wiring file (F102, `VoiceWiring.live`) may construct the real backends.
+    static let wiringPath = "HCClient/VoiceLive.swift"
+    /// F102 (ADR 0043, G-V3): the menu-bar app's one microphone permission read and request. It never captures.
+    static let appMicPath = "HCMenuBar/MicAccess.swift"
+    static let appMicAllowed: Set<String> = [
+        "requestRecordPermission", "AVFAudio", "AVAudio", "AVAudioApplication",
+    ]
     static let speechFiles: Set<String> = [speechPath, probePath]
     static let realFiles: Set<String> = [audioPath, speechPath, probePath]
 
@@ -70,7 +75,10 @@ enum AudioScan {
         for file in files {
             let code = SwiftSource.squeezed(file.text, keepStrings: true)
             func hit(_ tokens: [String]) {
-                for token in tokens where code.contains(token) { hits.append("\(file.path): \(token)") }
+                for token in tokens where code.contains(token) {
+                    if file.path == appMicPath && appMicAllowed.contains(token) { continue }
+                    hits.append("\(file.path): \(token)")
+                }
             }
             hit(networkRecognition)
             hit(banned)

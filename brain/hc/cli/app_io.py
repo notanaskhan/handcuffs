@@ -11,9 +11,10 @@ Writing: from the loop only, never blocking. The fd is non-blocking; a short or 
 and waits for `add_writer`. The outbox is latest-wins for snapshots: at most one pending `state` (a newer
 snapshot replaces an unsent one) and one `ended`. F180 adds a FIFO for per-task messages, flushed first: at
 most PROGRESS_LIMIT pending `progress` lines (more are dropped and counted) and every `result` (one per
-task, never dropped). Flush order is FIFO, then `state`, then `ended`, so a task's result goes out before the
-`ready` that follows it and before `ended`. An app that stops reading can never block the brain. A write
-error (the app is gone) drops everything pending.
+task, never dropped). F102 adds `mic` (never dropped) and `heard` (a partial counts against
+PROGRESS_LIMIT and may be dropped; a final never is) to the same FIFO. Flush order is FIFO, then `state`,
+then `ended`, so a task's result goes out before the `ready` that follows it and before `ended`. An app that
+stops reading can never block the brain. A write error (the app is gone) drops everything pending.
 """
 
 import asyncio
@@ -26,7 +27,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Final
 
-from hc.app import channel, task_messages
+from hc.app import channel, task_messages, voice_messages
 
 EXIT_LIFELINE: Final = 3
 LIFELINE_GRACE_S: Final = 2.0
@@ -119,6 +120,23 @@ class AppIO:
         if self._dead:
             return
         self._fifo.append((False, line))
+        self._flush()
+
+    def send_mic(self, mic: voice_messages.Mic) -> None:
+        self._queue(voice_messages.encode_mic(mic), droppable=False)  # ValueError: never queued
+
+    def send_heard(self, heard: voice_messages.Heard) -> None:
+        self._queue(voice_messages.encode_heard(heard), droppable=not heard.final)
+
+    def _queue(self, line: bytes, *, droppable: bool) -> None:
+        if self._dead:
+            return
+        if droppable:
+            if self._progress_pending >= PROGRESS_LIMIT:
+                self.dropped += 1
+                return
+            self._progress_pending += 1
+        self._fifo.append((droppable, line))
         self._flush()
 
     def send_ended(self, reason: channel.EndReason) -> None:

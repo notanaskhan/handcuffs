@@ -19,6 +19,8 @@ public enum ListenRefusal: Sendable, Equatable {
     case sttUnavailable(SttUnavailable)
     case speechFailed(code: Int)
     case audioFailed(code: Int)
+    /// F102: `begin(id:)` was given something that isn't an utterance id. Never on the wire.
+    case badID
 
     /// Fixed user-facing text (F102's indicator shows it).
     public var message: String {
@@ -37,6 +39,7 @@ public enum ListenRefusal: Sendable, Equatable {
         case .sttUnavailable(.deviceUnsupported): "This Mac doesn't support on-device speech recognition."
         case .speechFailed: "Speech recognition failed to start."
         case .audioFailed: "The microphone couldn't start."
+        case .badID: "Voice input got a malformed request."
         }
     }
 }
