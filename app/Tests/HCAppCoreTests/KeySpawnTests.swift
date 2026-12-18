@@ -213,7 +213,10 @@ import Testing
             entered.signal()
             gate.wait()
         }
-        let source = KeychainKeySource(store: KeyStore(backend: keychain, account: "tester"))
+        // F154: the source reads only the routed provider (here the saved anthropic choice).
+        let routed = RoutedResolver(
+            saved: { SetupGoldens.choice("anthropic", "claude-opus-5-5") }, peek: { .missing })
+        let source = KeychainKeySource(store: KeyStore(backend: keychain, account: "tester"), routed: routed)
         let got = DispatchSemaphore(value: 0)
         let returned = DispatchSemaphore(value: 0)
         let free = DispatchSemaphore(value: 0)

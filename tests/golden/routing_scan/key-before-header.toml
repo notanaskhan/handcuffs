@@ -1,0 +1,4 @@
+provider = "openai"
+[planner]
+provider = "anthropic"
+model = "claude-opus-5-5"

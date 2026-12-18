@@ -1,0 +1,9 @@
+# Written by handcuffs model setup. Edits here are replaced the next time you save in the app.
+[planner]
+provider = "ollama"
+model = "llama3.2:3b"
+base_url = "https://gpu.lan.example/v1"
+allow_custom_host = true
+
+[stt]
+provider = "on_device"
