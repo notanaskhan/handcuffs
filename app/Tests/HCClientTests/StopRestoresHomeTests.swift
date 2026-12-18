@@ -14,6 +14,11 @@ import Testing
 /// restore step's own conditions. Input earlier than that, or a frontmost read naming another app, is a takeover
 /// and is left alone. A `bring_back` (the task's end) still treats any input during the hold as a takeover.
 /// The tap fires the stop before it calls the input hook (L2).
+private func clientAppSource() -> String {
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Sources/HCClient/ClientApp.swift").path
+}
+
 @Suite(.serialized) struct StopRestoresHomeTests {
     private static let user: Int64 = 0
     private static let second: UInt64 = 1_000_000_000
@@ -74,7 +79,7 @@ import Testing
         #expect(rig.reply(try bringMessage())?.status == .ok)
         let now = DispatchTime.now().uptimeNanoseconds
         rig.hold.noteTakeover(atNs: now)
-        rig.service.abort(atNs: now + Self.second / 2)
+        rig.service.abort(reason: .doubleEsc, atNs: now + Self.second / 2)
         #expect(rig.runner.releases.count == 1)
         #expect(rig.runner.releases.first?.movedAway == false)
     }
@@ -84,8 +89,49 @@ import Testing
         #expect(rig.reply(try bringMessage())?.status == .ok)
         let now = DispatchTime.now().uptimeNanoseconds
         rig.hold.noteTakeover(atNs: now)
-        rig.service.abort(atNs: now + 10 * Self.second)
+        rig.service.abort(reason: .doubleEsc, atNs: now + 10 * Self.second)
         #expect(rig.runner.releases.first?.movedAway == true)
+    }
+
+    /// Re-check item 8: the grace is for the user's own stop gestures only (doubleEsc, the menu/button Stop).
+    @Test func theMenuStopRestoresAfterTheGesture() throws {
+        let rig = BringRig(runner: .holding())
+        #expect(rig.reply(try bringMessage())?.status == .ok)
+        let now = DispatchTime.now().uptimeNanoseconds
+        rig.hold.noteTakeover(atNs: now)
+        rig.service.abort(reason: .manual, atNs: now + Self.second)
+        #expect(rig.runner.releases.first?.movedAway == false)
+    }
+
+    @Test(arguments: [StopReason.peerLost, .heartbeatMissed, .error, .signal, .brainStopped, .exit, .sleep])
+    func otherEndsAfterRecentInputLeaveTheUserAlone(reason: StopReason) throws {
+        let rig = BringRig(runner: .holding())
+        #expect(rig.reply(try bringMessage())?.status == .ok)
+        let now = DispatchTime.now().uptimeNanoseconds
+        rig.hold.noteTakeover(atNs: now)
+        rig.service.abort(reason: reason, atNs: now + Self.second / 2)
+        #expect(rig.runner.releases.first?.movedAway == true)  // a crash or disarm never activates home over typing
+    }
+
+    @Test func aDisarmAfterRecentInputLeavesTheUserAlone() throws {
+        let rig = BringRig(runner: .holding())
+        #expect(rig.reply(try bringMessage())?.status == .ok)
+        rig.hold.noteTakeover()
+        rig.service.abort()  // the after-disarm step passes no stop reason
+        #expect(rig.runner.releases.first?.movedAway == true)
+    }
+
+    @Test func aStopWithNoInputStillRestores() throws {
+        let rig = BringRig(runner: .holding())
+        #expect(rig.reply(try bringMessage())?.status == .ok)
+        rig.service.abort(reason: .peerLost)
+        #expect(rig.runner.releases.first?.movedAway == false)
+    }
+
+    @Test func clientAppPassesTheStopReason() throws {
+        let code = try String(contentsOfFile: clientAppSource(), encoding: .utf8)
+        #expect(code.contains("alsoAfterRelease: { reason in bringForward.abort(reason: reason) }"))
+        #expect(code.contains("sessionGuard.attach(afterDisarm: { bringForward.abort() })"))
     }
 
     @Test func theTapFiresTheStopBeforeTheInputHook() {

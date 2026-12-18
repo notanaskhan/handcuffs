@@ -19,8 +19,8 @@ import Testing
         #expect(bring.hold.isHolding)
         let service = bring.service!
         let after = tap.afterRelease
-        tap.guardian.attach(afterRelease: { _ in
-            service.abort()
+        tap.guardian.attach(afterRelease: { reason in
+            service.abort(reason: reason)
             after.signal()
         })
         tap.guardian.attach(afterDisarm: { service.abort() })
@@ -105,7 +105,7 @@ import Testing
     @Test func clientAppWiresEveryReleasePath() throws {
         let code = LifecycleGuardrailTests.stripComments(
             try ClientPaths.read(ClientPaths.sources.appendingPathComponent("ClientApp.swift")))
-        #expect(code.contains("alsoAfterRelease: { _ in bringForward.abort() }"))
+        #expect(code.contains("alsoAfterRelease: { reason in bringForward.abort(reason: reason) }"))
         #expect(code.contains("sessionGuard.attach(afterDisarm: { bringForward.abort() })"))
         #expect(code.contains("monitor.onUserInput = { holdSlot.noteTakeover() }"))
         #expect(code.contains("disarmed: { sessionGuard.disarmed() }"))

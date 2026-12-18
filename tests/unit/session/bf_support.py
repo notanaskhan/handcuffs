@@ -78,7 +78,7 @@ class BfLink:
 
     def __init__(
         self, reaches: Sequence[str], *, bring: Answer | None = None, bring_back: Answer | None = None,
-        act_status: str = "verified", pids: Sequence[int | None] | None = None,
+        act_status: str = "verified", pids: Sequence[int | None] | None = None, act_reason: str | None = None,
     ) -> None:  # fmt: skip
         self.sent: list[Any] = []
         self.inbox = once.Inbox(stopped=lambda: False)
@@ -88,12 +88,15 @@ class BfLink:
         self.bring = bring if bring is not None else (lambda m: done(m.body.action_id))
         self.bring_back = bring_back if bring_back is not None else (lambda m: back(m.body.action_id))
         self.act_status = act_status
+        self.act_reason = act_reason or ("focus_changed" if act_status != "verified" else None)
         self.sender: ActSender | None = None
 
     async def send(self, message: Any) -> None:
         self.sent.append(message)
         kind = getattr(message, "type", None)
         if kind == "observe":
+            if not self.reaches:  # a lost client answers nothing
+                return
             i = min(self.observes, len(self.reaches) - 1)
             pid = self.pids[min(self.observes, len(self.pids) - 1)]
             self.observes += 1
@@ -109,7 +112,7 @@ class BfLink:
         elif kind == "act" and self.sender is not None:
             timed = self.act_status != "refused"
             result = ActResultBody(action_id=message.body.action_id, status=self.act_status,  # type: ignore[arg-type]
-                                   reason=None if self.act_status == "verified" else "focus_changed",
+                                   reason=self.act_reason,
                                    ax_error=None, readback=None, act_us=900 if timed else None,
                                    verify_us=None)  # fmt: skip
             self.sender.results.deliver(ActResult(v=1, id="msg_actresult01", agent=message.agent, ts_ns=1,
@@ -176,7 +179,7 @@ def live_session(*, live: bool = True, ask_first: bool = False, private: bool = 
 
 async def run(
     link: BfLink, *script: str, session: Session | None = None, printed: list[str] | None = None,
-    confirm: Any = None, spans: Spans | None = None, limit_s: float = 10, **kw: Any,
+    confirm: Any = None, spans: Spans | None = None, limit_s: float = 10, provider: Any = None, **kw: Any,
 ) -> Run:  # fmt: skip
     if session is None:
         session, printed, _ = live_session(link=link, **kw)
@@ -186,7 +189,7 @@ async def run(
     sender = link.sender
     if sender is not None:
         sender._timing = spans  # the run's timing log (run_cmd passes it at construction)
-    provider = Recording(list(lines(*script)))
+    provider = provider if provider is not None else Recording(list(lines(*script)))
     settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=0.2)
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
                 out=printed.append, err=err.append, confirm=confirm)  # fmt: skip
