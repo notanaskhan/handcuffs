@@ -49,20 +49,9 @@ let package = Package(
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
         // F069 (ADR 0049): HCClient also joins HCOverlay (the character cursor and the client's main thread).
-        .target(
-            name: "HCClient",
-            dependencies: [
-                "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio",
-                "HCOverlay",
-            ]),
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio", "HCOverlay"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(
-            name: "HCClientTests",
-            dependencies: [
-                "HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol",
-                "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport",
-                "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport",
-            ]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport"]),
         // F069 character cursor overlay: HCProtocol only (AppKit renderers; the logic is AppKit-free and tested
         // without showing a window).
         .target(name: "HCOverlay", dependencies: ["HCProtocol"]),
@@ -74,18 +63,14 @@ let package = Package(
         .target(name: "HCCapture"),
         .target(name: "HCCaptureTestSupport", dependencies: ["HCCapture"]),
         .executableTarget(name: "hc-capture-check", dependencies: ["HCCapture"]),
-        .testTarget(
-            name: "HCCaptureTests", dependencies: ["HCCapture", "HCCaptureTestSupport", "hc-capture-check"]),
+        .testTarget(name: "HCCaptureTests", dependencies: ["HCCapture", "HCCaptureTestSupport", "hc-capture-check"]),
         // F093 on-device STT (ADR 0016). HCProtocol only; the real audio and speech backends are compiled, never run in tests.
         .target(name: "HCAudio", dependencies: ["HCProtocol"]),
         .target(name: "HCAudioTestSupport", dependencies: ["HCAudio"]),
         .executableTarget(name: "hc-stt-check", dependencies: ["HCAudio"]),
-        .testTarget(
-            name: "HCAudioTests",
-            dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
+        .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
         // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
-        .executableTarget(
-            name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
+        .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
         .executableTarget(name: "ElectronLikeFixture"),
         // F101 menu-bar app (ADR 0032): a supervisor of one session tree; never HCClient/HCStop/HCInput/HCAccess
         // (G-A1). HCAppCore: logic, no AppKit; HCAppUI: AppKit renderers only; HCMenuBar: the app's entry.
@@ -93,7 +78,7 @@ let package = Package(
         .target(name: "HCAppCore", dependencies: ["HCProtocol"]),
         .target(name: "HCAppUI", dependencies: ["HCAppCore"]),
         .executableTarget(name: "HCMenuBar", dependencies: ["HCAppCore", "HCAppUI"]),
-        // F153 batch B tool (ADR 0053): one fixed card in the real pop-up panel; no brain, posts nothing, not bundled.
+        // F153 batch B tool (ADR 0053): one fixed card in the real pop-up panel; posts nothing, never bundled.
         .executableTarget(name: "hc-card-check", dependencies: ["HCAppCore", "HCAppUI"]),
         .testTarget(name: "HCAppCoreTests", dependencies: ["HCAppCore", "HCProtocol"]),
         .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore", "hc-card-check"]),
