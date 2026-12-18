@@ -141,8 +141,8 @@ public final class StopController: @unchecked Sendable {
         switch event {
         case .keyDown(let key):
             let fired = lock.withLock { handle != nil && detector.observe(key) }
+            if fired { triggerStop(reason: .doubleEsc) }  // L2: the stop first, then the takeover hook
             if !key.autorepeat && key.sourcePID != ownPID { lock.withLock { userInput }?() }
-            if fired { triggerStop(reason: .doubleEsc) }
         case .mouseDown(let source):
             if source != ownPID { lock.withLock { userInput }?() }
         case .disabled:

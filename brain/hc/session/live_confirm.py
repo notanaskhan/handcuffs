@@ -84,6 +84,7 @@ class LiveConfirm:
                                  action=action, action_id=decision.action_id,
                                  decision_id=decision.decision_id, rule_ids=decision.rule_ids,
                                  turn_id=action.turn, tier=Tier.MUST)  # fmt: skip
+        released = await session.focus.before_card()  # F053 L5b: home back before the user is asked
         start = self._clock.monotonic()
         code = "error"
         session.hold()
@@ -104,6 +105,8 @@ class LiveConfirm:
             return Declined(result.reason)
         if session.stopped:  # a stop between the Yes and the confirmed path: never ticketed
             return Halted()
+        if released and not await session.focus.after_yes():  # F053 L5b: back in front through the gate
+            return Halted() if session.stopped else Dispatched(None, "denied")
         return await session.submit_confirmed(result, action)
 
     def _label(self, action: Action) -> str:

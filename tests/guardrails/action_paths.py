@@ -62,7 +62,7 @@ PATHS = (
     ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
                frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
-               frozenset({f"{BRING_STEP}:step"}), "", "bring_forward"),
+               frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -257,6 +257,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "sent message's own agent); a span never acts",
     (BRING_STEP, "focus_action"): "F053: the focus-change Action takes the session's own agent",
     (BRING_STEP, "_answered"): "F053: the hold record keeps the action's own agent for its bring_back",
+    (BRING_STEP, "rebring"): "F053 L5b: the re-bring's hold keeps the action's own agent for its bring_back",
     (FOCUS, "FocusState._report"): "F053: the `bring_back` span field (the hold's own agent)",
     (DISPATCHER, "_act_from_ticket"): "the act's envelope agent is the ticket's, bound by safety",
     ("brain/hc/act/observe.py", "build_observe"): "the observe envelope carries the requesting agent",

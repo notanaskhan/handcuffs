@@ -68,6 +68,7 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
         f"{RUN_ONCE}:_turn",
         "brain/hc/session/live_confirm.py:LiveConfirm.resolve",  # F183
         "brain/hc/session/bring_forward.py:step",
+        "brain/hc/session/bring_forward.py:rebring",  # L5b: after a card's Yes
     }  # F053
     assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 

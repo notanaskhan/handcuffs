@@ -137,3 +137,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · fix-focus-flag eval · Walker.readAppFocus' `return !stopped` is redundant (call() already no-ops once stopped; equivalent mutant survives) · Drop it or pin it with a test.
 - 2026-12-18 · tests · test_parser::test_long_line_parses_fast fails under load ~250 (passes alone) · Mark it timing or loosen its ratio bound.
 - 2026-12-18 · F102-SEC · The route is warmed right after listen{start} is sent, so a press the client then refuses (mic denied, assets missing) still reads the Keychain and connects · Warm on the client's 'listening' report instead (check R7 latency).
+- 2026-12-18 · F053 · L6: a stop mark that arrives after a disarm (the hold already released) is dropped silently · Log a count of late takeover marks for batch B, or ignore input once Live has ended.

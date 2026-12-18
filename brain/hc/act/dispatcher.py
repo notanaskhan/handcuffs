@@ -257,7 +257,7 @@ def disclosure(action: Action) -> str:
     """F053 (R5 wording): printed before a bring_forward is written, so no focus change is unannounced."""
     app = _app(action)
     return (f"bringing {app} forward until this task is done; your typing goes to {app} — touching the "
-            "keyboard or mouse stops the task (focus change)")  # fmt: skip
+            "keyboard or mouse ends the task after the current step (focus change)")  # fmt: skip
 
 
 def _keyed(action: object) -> bool:

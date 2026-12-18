@@ -122,20 +122,22 @@ public final class BringForwardService: @unchecked Sendable {
 
     /// Stops a bring step in flight and restores a hold (SessionGuard's after-release and after-disarm steps:
     /// every stop path, disarm, peer loss, signal exit). Idempotent.
-    public func abort() {
+    public func abort(atNs: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         runner.abort()
-        _ = releaseHold()
+        _ = releaseHold(stoppedAtNs: atNs)
     }
 
     /// F053: the restore step for this process's hold, once (take-once). With `agent` and `actionID`, only a
     /// matching hold (the `bring_back` path); without, any hold (the stop paths). Ungated: it works while
     /// stopped or unarmed, and only ever acts on the stored record. `.none` when there is nothing to restore.
-    public func releaseHold(agent: String? = nil, actionID: String? = nil) -> ReleaseResult {
+    public func releaseHold(agent: String? = nil, actionID: String? = nil, stoppedAtNs: UInt64? = nil)
+        -> ReleaseResult
+    {
         guard let entry = gates.hold.take(agent: agent, actionID: actionID) else { return .none }
         // Acts are refused `busy` while the restore step runs; a stop path never waits for the lease.
         let took = gates.lease.tryTake(.restore)
         defer { if took { gates.lease.release(.restore) } }
-        return runner.release(entry.record, movedAway: entry.movedAway)
+        return runner.release(entry.record, movedAway: entry.movedAway(stoppedAtNs: stoppedAtNs))
     }
 
     /// The bring step or a restore step is running (F054's typing hold reads this). Never the hold itself.

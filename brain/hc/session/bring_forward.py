@@ -79,6 +79,35 @@ async def step(session: Session, io: Any, body: ObservationBody, target: Target,
     return await _answered(session, io, done, action, target, fresh)
 
 
+MAX_REBRINGS = 2  # per task: a card's Yes after a hold may bring the app back, a bounded number of times
+
+
+async def rebring(session: Session, io: Any, target: Target) -> bool:
+    """Security review L5b: after a card's Yes, put the app back in front through the gate (a fresh focus
+    decision, its own bring_forward ticket and disclosure) before the confirmed act re-checks. Any other
+    outcome is one clear line and False: nothing is done."""
+    focus, pid = session.focus, session.turn_pid
+    if focus.rebrings >= MAX_REBRINGS or pid is None:
+        io.err(text.bf_line(text.BF_NOT_BACK, target.name))
+        return False
+    focus.rebrings += 1
+    action = focus_action(session, pid, target)
+    done = await session.submit(action)
+    if focus.not_needed:  # the re-check saw it in front already: nothing was sent, nothing to hold
+        focus.not_needed = False
+        return True
+    if done.event != "ready" or not done.sent or done.status != "ok":
+        if done.sent:
+            focus.count.add(session.agent.id, target.bundle_id, return_us=done.return_us)
+        io.err(text.bf_line(text.BF_NOT_BACK, target.name))
+        return False
+    focus.count.add(session.agent.id, target.bundle_id, return_us=done.return_us)
+    focus.hold = Hold(agent=str(action.agent.id), action_id=str(action.id), app_name=target.name,
+                      bundle_id=target.bundle_id, since_ns=io.clock.monotonic_ns())  # fmt: skip
+    io.out(text.bf_line(text.BF_OK, target.name))
+    return True
+
+
 async def _answered(
     session: Session, io: Any, done: Any, action: Action, target: Target, fresh: Fresh
 ) -> Any:

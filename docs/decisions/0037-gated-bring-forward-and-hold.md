@@ -124,3 +124,23 @@ already made; the rest is the design that implements it.
     back to keyboard only and the disclosure drops "or mouse".
 - **Residual.** Under Secure Event Input the tap sees no keys (TN2150), so a takeover typed into a password field
   goes unseen. The restore step refuses to activate under Secure Event Input anyway (`secure_input`).
+
+## Security review delta (2026-12-18)
+- **L5a, a stop restores home (the human's R1 decision: home comes back on ANY stop).** The stop gesture's own
+  keys and click are not a takeover: user input that came no earlier than `HoldSlot.stopGraceNs` (3 s) before a
+  stop is the gesture itself, so a stop's release (Esc Esc, the Stop button, a brain stop, disarm, peer loss,
+  signal exit) still restores home under the restore step's own conditions (target positively in front, home the
+  same live app, Secure Event Input off, the 650 ms cap). Earlier input, or a frontmost read naming another app,
+  is a takeover and is left alone. A `bring_back` at the task's end still treats any input during the hold as a
+  takeover, and acts are refused `focus_changed` after any input.
+- **L2:** the tap fires the stop before it calls the takeover hook.
+- **L5b, confirm cards after a bring-forward.** Before a card is shown the hold ends (`bring_back`: home comes
+  back), so the user answers in their own app and nothing they type is a takeover. After `y` a fresh gated
+  bring-forward (its own focus decision, ticket and disclosure; at most 2 per task; never a second card: a
+  toggle-on decision there is refused) puts the app back in front, then the confirmed act re-checks as usual.
+  Anything else prints one clear line and nothing is done. After `n` home is already back.
+- **L1:** the overlay notice escapes the app name. **L4:** the disclosure says touching the keyboard or mouse
+  "ends the task after the current step".
+- **L3 (residual, batch B B6):** the source-pid test that keeps our own posted events from counting as a takeover
+  is advisory: Apple doesn't document `eventSourceUnixProcessID` for `postToPid` events. If it fails, the effect
+  is a false takeover (the task ends early: the safe side).

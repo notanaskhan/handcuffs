@@ -244,7 +244,7 @@ async def test_overlay_notice_escapes_the_app_name() -> None:
 
     r = Rig(overlay=True)
     action = focus_act(AppRef(bundle_id="com.apple.Notes", pid=10, name="No\u202etes"))
-    ctx = live_ctx(allowed_apps=(action.app,))
+    ctx = live_ctx()
     d = await r.dispatcher.dispatch(action, ctx)
     await r.sender.deliver(d)
     notice = next(m for m in r.written if m.type == "overlay").body.notice  # type: ignore[union-attr]

@@ -336,6 +336,10 @@ class Session:
                                                clock=self._clock)  # fmt: skip
 
     @property
+    def turn_pid(self) -> int | None:
+        return self._turn_pid  # F053: the process this turn's observation verified
+
+    @property
     def acts(self) -> ActSender | None:
         return self._acts  # F053: the turn end's bring_back goes through the run's sender
 

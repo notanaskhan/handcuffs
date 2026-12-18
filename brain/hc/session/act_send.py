@@ -28,6 +28,7 @@ from hc.act.bring_forward import BRING_RESULT_TIMEOUT_S, BringResults, overlay_m
 from hc.act.dispatcher import Dispatched
 from hc.core.clock import Clock
 from hc.core.ids import ActionId, AgentId
+from hc.core.printable import safe_text
 from hc.core.spans import SpanRecorder
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import TICKET_TTL_NS
@@ -216,7 +217,8 @@ class ActSender:
         message = done.bring
         if done.event != "ready" or message is None or done.acting is None or done.decision is None:
             return done
-        agent, action_id, app = message.agent, message.body.action_id, done.decision.app.name
+        agent, action_id = message.agent, message.body.action_id
+        app = safe_text(done.decision.app.name, 40)  # security review L1: escaped like every printed name
         shown = await self._notice(agent, f"Bringing {app} forward until this task is done")
         try:
             future = self.bring_results.expect(agent, action_id, "bring_forward")

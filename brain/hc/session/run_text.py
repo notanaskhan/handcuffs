@@ -165,6 +165,7 @@ BF_REFUSED = "couldn't bring {app} forward ({reason})"
 BF_NO_ANSWER = "no answer from the app helper; {app} may have come forward"
 BF_STOPPED = "stopped; {app} may have come forward for a moment"
 BF_BACK_OK = "your app is back in front"
+BF_NOT_BACK = "{app} isn't in front any more and couldn't be brought back; nothing was done"
 BF_BACK_NO_ANSWER = "no answer from the app helper; {app} may still be in front"
 BF_LEFT = {
     "user_moved": "left you where you are (you switched apps)",
