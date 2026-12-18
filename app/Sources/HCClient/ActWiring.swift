@@ -26,6 +26,8 @@ enum ActWiring {
         let sleepGap: SleepGap
         let lease: FocusLease
         let hold: HoldSlot
+        /// F185: the process's one task fence (row 4b and every effect re-check).
+        let fence: TaskFence
     }
 
     static func live(_ parts: Parts) -> ActPath {
@@ -95,7 +97,7 @@ enum ActWiring {
         let sleepGap = parts.sleepGap
         let checks = ActChecks(
             latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
-            world: world, lease: parts.lease, hold: parts.hold)
+            world: world, lease: parts.lease, hold: parts.hold, fence: parts.fence)
         return ActPath(
             queue: parts.service.queue, checks: checks,
             executor: ActExecutor(

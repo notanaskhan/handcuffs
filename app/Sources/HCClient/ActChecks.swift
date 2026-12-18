@@ -9,7 +9,8 @@ import HCStop
 /// fixed order, first failure wins. Pure over `ActWorld`; runs on the act queue (never the stop tap's).
 ///
 /// Order (rows of the contract): 1 stopped · 2 not armed · 3 ticket MAC · 3b `live` and, for launch,
-/// `args.bundle_id == app.bundle_id` · 4 arm id · 5 expiry (and not far in the future) · 6 replay (recorded
+/// `args.bundle_id == app.bundle_id` · 4 arm id · 4b F185 task fence (`replaced`; before the replay record, so a
+/// fenced act never burns its id) · 5 expiry (and not far in the future) · 6 replay (recorded
 /// only now) · 7 bring-forward in progress · 8 Private mode · 9 own app — launch stops here — · 10 the pid
 /// was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
 /// same launch, window-server stage evidence; the one stage rule) plus the settled read · 13 gen not from the
@@ -70,10 +71,12 @@ public struct ActChecks: Sendable {
     /// F053: the process's one focus lease (row 7 takes it for the act; `ActPath` gives it back) and hold.
     let lease: FocusLease?
     let hold: HoldSlot?
+    /// F185: the process's one task fence (row 4b and `held(for:)`); nil only in tests that predate it.
+    let fence: TaskFence?
 
     public init(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, steps: StepRecords,
-        world: ActWorld, lease: FocusLease? = nil, hold: HoldSlot? = nil
+        world: ActWorld, lease: FocusLease? = nil, hold: HoldSlot? = nil, fence: TaskFence? = nil
     ) {
         self.latch = latch
         self.arming = arming
@@ -83,6 +86,7 @@ public struct ActChecks: Sendable {
         self.world = world
         self.lease = lease
         self.hold = hold
+        self.fence = fence
     }
 
     /// The latch, then Live: the re-read after every OS-reading check and before every effect.
@@ -91,6 +95,16 @@ public struct ActChecks: Sendable {
         if !arming.isLive { return .notArmed }
         return nil
     }
+
+    /// F185: `held()`, then the task fence for this act's agent and `task_seq`. The executors' re-check before
+    /// every down, every AX write and every launch poll: a `task_cancel` that landed meanwhile stops the act at
+    /// its next effect boundary.
+    public func held(for passed: Passed) -> ActReason? {
+        if let refusal = held() { return refusal }
+        return fenced(passed.agent, passed.body.taskSeq) ? .replaced : nil
+    }
+
+    func fenced(_ agent: String, _ seq: Int64) -> Bool { fence?.refuses(agent: agent, seq: seq) == true }
 
     public func run(_ message: HCMessage, _ body: ActBody) -> Verdict {
         if latch.checkAct() != nil { return .refused(.stopped) }
@@ -102,6 +116,7 @@ public struct ActChecks: Sendable {
             return .refused(.badTicket)
         }
         if !armTag.matches(body.armId) { return .refused(.badTicket) }
+        if fenced(message.agent, body.taskSeq) { return .refused(.replaced) }  // 4b (F185)
         let now = world.nowNs()
         if now > body.expiresNs || body.expiresNs - now > Self.ttlNs { return .refused(.expired) }
         switch replay.record(body.actionId, expiresNs: body.expiresNs, now: now) {
