@@ -103,7 +103,11 @@ import Testing
             }
         }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
-        #expect(outcome.status == .refused && outcome.reason == .stopped)
+        if step >= 3 {  // F061 § 11.1 (T25): the key down went out, so the answer is "may have acted"
+            #expect(outcome.status == .unverifiable && outcome.reason == nil && outcome.actUs != nil)
+        } else {
+            #expect(outcome.status == .refused && outcome.reason == .stopped && outcome.actUs == nil)
+        }
         let downs = rig.sink.events.filter { $0.down }.map(\.input)
         #expect(downs == Array(Self.cmdShiftN.prefix(min(step, 3))))
         #expect(Self.paired(rig.sink.events) && rig.sink.events.allSatisfy { $0.pid == ActRig.pid })
@@ -123,7 +127,7 @@ import Testing
             }
         }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
-        #expect(outcome.status == .refused && outcome.reason == .stopped)
+        #expect(outcome.status == .unverifiable && outcome.actUs != nil)  // F061 § 11.1: the key went out
         let ups = rig.sink.events.filter { !$0.down }.map(\.input)
         #expect(ups == [.key(45), .modifier(.shift), .modifier(.command)])
         #expect(rig.endedLive == 0 && rig.ledger.held.isEmpty && log.get.isEmpty)
