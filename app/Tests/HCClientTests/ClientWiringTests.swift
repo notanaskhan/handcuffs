@@ -36,7 +36,7 @@ final class BookHiding: OverlayHiding, @unchecked Sendable {
     }
 
     static func wait(_ book: Ledgerbook, for item: String) {
-        let deadline = Date().addingTimeInterval(3)
+        let deadline = Date().addingTimeInterval(10)  // load-tolerant: a loaded machine may be slow
         while !book.values.contains(item), Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
     }
 
@@ -99,7 +99,8 @@ final class BookHiding: OverlayHiding, @unchecked Sendable {
         let rig = GuardRig()
         ClientWiring.quit(rig.guardian, queue: DispatchQueue(label: "test.quit"))()
         #expect(rig.waitForExit())
-        #expect(rig.latch.reason == .signal)
+        #expect(rig.latch.reason == .quitEvent)
+        #expect(rig.book.values.contains("log hc-client: stopped: asked to quit"))
         #expect(rig.book.values.contains("tell signal"))  // the brain hears a stop before the close
         #expect(rig.book.values.suffix(2) == ["close", "exit \(ClientExit.quitEvent)"])
         #expect(ClientExit.quitEvent == 6)
@@ -229,7 +230,9 @@ final class BookHiding: OverlayHiding, @unchecked Sendable {
             code.components(separatedBy: "HCBridge.HCClient.main(handlers:{sendin").last)
         let body = try #require(factory.components(separatedBy: "returnSessionHandlers(").first)
         #expect(body.contains("overlay.prepare(environment:environment"))
-        #expect(code.contains("+(overlay.started?[.overlay]:[])}"))
+        #expect(
+            code.contains(
+                "capabilities:{monitor.capabilities()+voice.capabilities+(overlay.started?[.overlay]:[])}"))
         let parked = try #require(code.range(of: "HCBridge.HCClient.park(with:{overlay.park()})"))
         let main = try #require(code.range(of: "HCBridge.HCClient.main(handlers:"))
         #expect(parked.lowerBound < main.lowerBound)
@@ -270,5 +273,14 @@ final class BookHiding: OverlayHiding, @unchecked Sendable {
         let lease = values.firstIndex(of: "lease")
         #expect(closed != nil && lease != nil && closed! < lease!)
         #expect(values.contains("abort"))
+    }
+}
+
+/// Evaluator L-d: a quit Apple Event has its own fixed line and tells the brain a `signal` stop.
+@Suite struct QuitLineTests {
+    @Test func theQuitHasItsOwnLineAndASignalSource() {
+        #expect(SessionGuard.line(for: .quitEvent) == "hc-client: stopped: asked to quit")
+        #expect(StopRelease.source(for: .quitEvent) == .signal)
+        #expect(StopReason.quitEvent.rawValue == "quit_event")
     }
 }

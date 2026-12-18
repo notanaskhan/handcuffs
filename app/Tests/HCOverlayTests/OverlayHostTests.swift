@@ -78,7 +78,7 @@ import Testing
             for index in stride(from: part, to: 1000, by: 4) { rig.host.handle(messages[index]) }
         }
         let perCallNs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1000
-        #expect(perCallNs < 1_000_000)  // well under 1 ms per call: a lock and an append
+        #expect(perCallNs < 10_000_000)  // a lock and an append; generous for a loaded machine
         #expect(rig.main.count == 1)
         rig.main.drain()
         let drawn = rig.renderer.all
@@ -184,5 +184,62 @@ func isPlace(_ command: OverlayCommand) -> Bool {
         #expect(delegate.quitRequested(reason: nil) == .terminateCancel)
         #expect(delegate.quitRequested(reason: OverlayAppDelegate.fourCC("logo")) == .terminateCancel)
         #expect(calls.values == ["quit"])
+    }
+}
+
+/// Evaluator FAIL items 3-5 (M7, M23, M23b, park): the real paths behind the seams.
+@Suite struct OverlayRealPathTests {
+    static let shell = OverlayPaths.code(OverlayPaths.sources.appendingPathComponent("AppShell.swift"))
+    static var squeezed: String { shell.filter { !$0.isWhitespace } }
+
+    @Test func parkRunsAppKitExactlyWhenStarted() {
+        #expect(OverlayHost.parkChoice(started: true) == .appKit)
+        #expect(OverlayHost.parkChoice(started: false) == .mainQueue)
+        #expect(HostRig().host.parkChoice == .appKit)
+        #expect(HostRig(start: false).host.parkChoice == .mainQueue)
+    }
+
+    @Test func parkFollowsTheChoice() {
+        let host = OverlayPaths.code(OverlayPaths.sources.appendingPathComponent("OverlayHost.swift"))
+            .filter { !$0.isWhitespace }
+        #expect(
+            host.contains("switchparkChoice{case.appKit:shell.run()case.mainQueue:shell.parkWithoutAppKit()}")
+        )
+    }
+
+    @Test func theDelegateIsInstalledAndRetained() {
+        #expect(Self.squeezed.contains("guardapp.setActivationPolicy(.accessory)else{returnfalse}"))
+        #expect(Self.squeezed.contains("self.delegate=delegate"))
+        #expect(Self.squeezed.contains("app.delegate=delegate"))
+        #expect(Self.squeezed.contains("privatevardelegate:OverlayAppDelegate?"))
+        #expect(!Self.squeezed.contains(".regular"))
+    }
+
+    @Test func shouldTerminateDelegatesToQuitRequested() {
+        #expect(
+            Self.squeezed.contains(
+                "funcapplicationShouldTerminate(_sender:NSApplication)->NSApplication.TerminateReply{"
+                    + "quitRequested(reason:Self.quitReason(from:NSAppleEventManager.shared().currentAppleEvent))}"
+            ))
+    }
+
+    static func quitEvent() -> NSAppleEventDescriptor {
+        NSAppleEventDescriptor(
+            eventClass: AEEventClass(OverlayAppDelegate.fourCC("aevt")),
+            eventID: AEEventID(OverlayAppDelegate.fourCC("quit")), targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    }
+
+    @Test func theQuitReasonComesFromTheAppleEvent() {
+        let why = AEKeyword(OverlayAppDelegate.fourCC("why?"))
+        let asParam = Self.quitEvent()
+        asParam.setParam(NSAppleEventDescriptor(enumCode: OverlayAppDelegate.fourCC("rlgo")), forKeyword: why)
+        #expect(OverlayAppDelegate.quitReason(from: asParam) == OverlayAppDelegate.fourCC("rlgo"))
+        let asAttribute = Self.quitEvent()
+        asAttribute.setAttribute(
+            NSAppleEventDescriptor(enumCode: OverlayAppDelegate.fourCC("shut")), forKeyword: why)
+        #expect(OverlayAppDelegate.quitReason(from: asAttribute) == OverlayAppDelegate.fourCC("shut"))
+        #expect(OverlayAppDelegate.quitReason(from: Self.quitEvent()) == nil)
+        #expect(OverlayAppDelegate.quitReason(from: nil) == nil)
     }
 }

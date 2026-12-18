@@ -29,6 +29,7 @@ from unit.session.test_act_send import result_message
 
 pytestmark = pytest.mark.asyncio
 CANARY_X, CANARY_Y = 424242, 737373
+HARD_S = 2.0  # evaluator L-b: a regression (an unbounded wait) fails here instead of hanging the run
 
 
 class Rig:
@@ -179,7 +180,7 @@ async def test_a_hanging_hide_is_bounded() -> None:
     sender.bind(hang)
     loop = asyncio.get_running_loop()
     start = loop.time()
-    await sender.hide_bounded("agt_1")
+    await asyncio.wait_for(sender.hide_bounded("agt_1"), HARD_S)
     assert hang.calls == 1 and loop.time() - start < HIDE_LIMIT_S + 0.2
 
 
@@ -201,7 +202,7 @@ async def test_a_cancel_during_the_hide_still_hides_then_reraises() -> None:
     await asyncio.sleep(0)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await task
+        await asyncio.wait_for(task, HARD_S)
     assert hang.calls == 1
 
 
@@ -253,10 +254,33 @@ async def test_a_hanging_overlay_never_holds_the_act() -> None:
     r.sender.bind(send)
     loop = asyncio.get_running_loop()
     start = loop.time()
-    out = await r.sender.deliver(await r.ready(cursor=Point(x=1, y=2)))
+    out = await asyncio.wait_for(r.sender.deliver(await r.ready(cursor=Point(x=1, y=2))), HARD_S)
     assert hang.calls == 1 and out.sent is True and out.status == "verified"
     assert loop.time() - start < overlay_send.MOVE_LIMIT_S + 0.2
 
 
 async def test_the_move_limit_is_short() -> None:
     assert overlay_send.MOVE_LIMIT_S <= 0.05
+
+
+# --- contract § 8a: the brain's cost of the cursor per act -----------------------------------------------
+
+
+@pytest.mark.timing
+async def test_the_cursor_adds_well_under_half_a_millisecond_per_act() -> None:
+    import statistics
+    import time
+
+    async def per_act(overlay: bool) -> float:
+        r = Rig(overlay=overlay)
+        times = []
+        for _ in range(200):
+            done = await r.ready(cursor=Point(x=1, y=2))
+            start = time.perf_counter()
+            await r.sender.deliver(done)
+            times.append(time.perf_counter() - start)
+        return statistics.median(times)
+
+    off = await per_act(False)
+    on = await per_act(True)
+    assert (on - off) * 1000 < 0.5, f"p50 on {on * 1000:.3f} ms vs off {off * 1000:.3f} ms"
