@@ -57,16 +57,29 @@ class NoAnswer(Enum):
     EARLY = "early"  # heads-up: a line was entered during the dwell, before the card could be read
 
 
-Answer = bytes | NoAnswer  # bytes: the raw line as read, with its trailing b"\n" if one came
+class PanelAnswer(StrEnum):
+    """F153: the confirmation pop-up's typed answers (hc.app.prompter only; never bytes, never voice)."""
+
+    YES = "yes"
+    NO = "no"
+    NOW = "now"
+    CANCEL = "cancel"
+    EXPIRED = "expired"  # the app's own must-approve expiry; never stands in for the brain's countdown
+
+
+Answer = bytes | NoAnswer | PanelAnswer  # bytes: the raw terminal line, with its trailing b"\n" if one came
 
 
 class Prompter(Protocol):
-    async def ask(self, show: Callable[[int], str]) -> Answer:
+    async def ask(self, show: Callable[[int], str], request: ConfirmRequest) -> Answer:
         """Show `show(columns)` (already escaped, fitted to the terminal width) and return the one line
-        typed for it. Must be cancellable."""
+        typed for it. `request` (F153) is the card's own request, for a surface that renders the fields
+        itself (the app's pop-up); a terminal ignores it. Must be cancellable."""
         ...
 
-    async def countdown(self, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+    async def countdown(
+        self, show: Callable[[int], str], shown: Callable[[], None], request: ConfirmRequest
+    ) -> Answer:
         """Heads-up (F044): show the card, call `shown()` once it is all on screen, then return the one line
         typed for it (NoAnswer.EARLY for a line entered during the dwell). Must be cancellable; the queue
         runs the countdown."""
@@ -195,7 +208,17 @@ ConfirmResult = Approved | HeadsUpApproved | Cancelled
 
 def judge(request: ConfirmRequest, answer: object) -> ConfirmResult:
     """Only the exact bytes `y\\n` or `Y\\n` approve; exactly `n\\n`/`N\\n` declines (F183, F138 security
-    review (a): no stripping, so `y` without a newline, `y\\r\\n` or `Y \\n` is other input)."""
+    review (a): no stripping, so `y` without a newline, `y\\r\\n` or `Y \\n` is other input).
+    F153 pop-up answers: only YES approves (with the request's own ids); NO/CANCEL decline; EXPIRED is the
+    timeout; NOW (a heads-up button) on a must card is other input."""
+    if type(answer) is PanelAnswer:
+        if answer is PanelAnswer.YES:
+            return Approved(request.action_id, request.decision_id)
+        if answer in (PanelAnswer.NO, PanelAnswer.CANCEL):
+            return Cancelled(CancelReason.DECLINED)
+        if answer is PanelAnswer.EXPIRED:
+            return Cancelled(CancelReason.TIMEOUT)
+        return Cancelled(CancelReason.OTHER_INPUT)
     if type(answer) is NoAnswer:
         reason = CancelReason.OTHER if answer is NoAnswer.UNAVAILABLE else CancelReason.OTHER_INPUT
         return Cancelled(reason)
@@ -215,7 +238,15 @@ def judge_heads_up(request: ConfirmRequest, answer: object) -> ConfirmResult:
     with no newline (a chunk handed over by Ctrl-D, or raw mode) cancel. Enter alone and `n`/`N` are the
     Cancel answer (declined); any other bytes, a line entered during the dwell, end of input or an over-long
     line is other input; no terminal is `other`.
+    F153 pop-up answers: only NOW goes ahead now; NO/CANCEL decline; YES (a must button) and EXPIRED (a client
+    expiry never stands in for the brain's countdown, F112 note) are other input.
     """
+    if type(answer) is PanelAnswer:
+        if answer is PanelAnswer.NOW:
+            return HeadsUpApproved(request.action_id, request.decision_id, Proceed.NOW)
+        if answer in (PanelAnswer.NO, PanelAnswer.CANCEL):
+            return Cancelled(CancelReason.DECLINED)
+        return Cancelled(CancelReason.OTHER_INPUT)
     if type(answer) is NoAnswer:
         reason = CancelReason.OTHER if answer is NoAnswer.UNAVAILABLE else CancelReason.OTHER_INPUT
         return Cancelled(reason)

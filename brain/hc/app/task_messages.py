@@ -23,8 +23,9 @@ Outcome = Literal["done", "partial", "failed", "stopped", "cancelled"]
 Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
     "unknown_app", "not_trusted", "unreachable", "self_target", "no_planner", "planner_failed", "rules",
-    "claimed", "client_lost", "vision", "internal",
+    "claimed", "client_lost", "vision", "internal", "declined", "confirm_timeout",
 ]  # fmt: skip
+CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.3): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
                 "done", "fail")  # fmt: skip
 KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied")
@@ -79,6 +80,8 @@ def encode_progress(p: Progress) -> bytes:
 def encode_result(r: Result) -> bytes:
     _ids(r.task, r.agent)
     if r.outcome not in OUTCOMES or (r.reason is not None and r.reason not in REASONS):
+        raise ValueError("invalid result")
+    if r.reason in CARD_REASONS and r.outcome != "cancelled":
         raise ValueError("invalid result")
     if not _int(r.planned, 0, COUNT_MAX) or not _int(r.denied, 0, COUNT_MAX):
         raise ValueError("invalid counts")

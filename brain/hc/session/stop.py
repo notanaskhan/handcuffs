@@ -98,6 +98,11 @@ class StopSwitch:
         if self._stopped:
             _log_cancelled(queue.cancel_all(CancelReason.STOPPED), emit)
 
+    def unregister_queue(self, queue: ConfirmQueue) -> None:
+        """F153: a per-task queue leaves when its task ends (an app tree runs many tasks); a stop after that
+        never touches it. Unknown queues are ignored."""
+        self._queues = [(q, e) for q, e in self._queues if q is not queue]
+
     def track(self, agent: AgentId, task: asyncio.Future[Any]) -> None:
         """An agent's running task (its turn). Tracked after the stop, it is cancelled at once."""
         if self._stopped:

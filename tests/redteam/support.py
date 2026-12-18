@@ -70,7 +70,7 @@ class Prompter:
         self.shown: list[str] = []
         self.notices: list[str] = []
 
-    async def ask(self, show: Any) -> Answer:
+    async def ask(self, show: Any, request: Any = None) -> Answer:
         self.shown.append(show(80))
         return self.answer
 

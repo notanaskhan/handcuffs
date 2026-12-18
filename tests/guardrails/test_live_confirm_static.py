@@ -2,10 +2,15 @@
 
 - `hc/session/live_confirm.py` never names Tier.HEADS_UP, tier_for, Approved, HeadsUpApproved, approve or
   confirmed, never calls `.submit(`, `.reset(` or `.cancel_all(` (the queue's intake, re-open and stop belong
-  to the queue, the stop switch and the session owner), and builds its ConfirmRequest with `tier=Tier.MUST`.
+  to the queue, the stop switch and the session owner), and builds its ConfirmRequest with the injected policy
+  `tier=self._tier(decision)` (F153 G-C5; the default `must_only` returns Tier.MUST).
 - `ConfirmQueue(` is built in production only in `hc/cli/run_cmd.py::_live_confirm`, which is called only in
-  the `if armed:` block of `run_task`; no production code calls `ConfirmQueue.reset` (`queue.reset(`).
-- `run_main` never sets the `prompter` / `confirm_clock` test seams; only run_cmd passes `card=` to run_one.
+  the `if armed:` block of `run_task`, and (F153) per task in `hc/cli/app_tasks.py::_pop_up` with the pop-up's
+  AppPrompter; no production code calls `ConfirmQueue.reset` (`queue.reset(`).
+- `run_main` / `session_main` never set the `prompter` / `confirm_clock` test seams; only run_cmd and
+  app_tasks pass `card=` to run_one.
+- F153 G-C5: `pop_up_tier` is named only in `app/confirm_tier.py` (its definition) and `cli/app_tasks.py`;
+  run_cmd never passes `tier=` to LiveConfirm.
 Each check has a planted meta test.
 """
 
@@ -16,6 +21,9 @@ ROOT = Path(__file__).parents[2]
 HC = ROOT / "brain/hc"
 LIVE_CONFIRM = "session/live_confirm.py"
 RUN_CMD = "cli/run_cmd.py"
+APP_TASKS = "cli/app_tasks.py"
+QUEUE_SITES = {(RUN_CMD, "_live_confirm"), (APP_TASKS, "_pop_up")}
+POP_UP_TIER_FILES = {"app/confirm_tier.py", APP_TASKS}
 BANNED_NAMES = ("HEADS_UP", "tier_for", "Approved", "HeadsUpApproved", "approve", "confirmed")
 BANNED_CALLS = ("submit", "reset", "cancel_all")
 FIX = "Fix: the card only asks; approvals come from ConfirmQueue.confirm (docs/sprints/F183.md § 5)"
@@ -48,8 +56,10 @@ def card_violations(source: str) -> list[str]:
         if isinstance(func, ast.Name) and func.id == "ConfirmRequest":
             requests += 1
             tiers = [ast.unparse(k.value) for k in node.keywords if k.arg == "tier"]
-            if tiers != ["Tier.MUST"]:
-                found.append(f"{LIVE_CONFIRM}:{node.lineno}: ConfirmRequest without tier=Tier.MUST. {FIX}")
+            if tiers != ["self._tier(decision)"]:
+                found.append(
+                    f"{LIVE_CONFIRM}:{node.lineno}: ConfirmRequest without tier=self._tier(decision). {FIX}"
+                )
     if requests != 1:
         found.append(f"{LIVE_CONFIRM}: expected exactly one ConfirmRequest(, found {requests}. {FIX}")
     return found
@@ -69,13 +79,22 @@ def queue_violations(sources: dict[str, str]) -> list[str]:
             continue
         for call in _calls(tree, "ConfirmQueue"):
             scope = _scope(tree, call)
-            if (rel, scope) != (RUN_CMD, "_live_confirm"):
+            if (rel, scope) not in QUEUE_SITES:
                 found.append(f"{rel}:{call.lineno}: builds a ConfirmQueue in {scope}. Fix: only run_cmd's "
-                             "_live_confirm, after arming (F183)")  # fmt: skip
+                             "_live_confirm, after arming (F183), or app_tasks' _pop_up (F153)")  # fmt: skip
         for call in _calls(tree, "run_one"):
-            if rel != RUN_CMD and any(k.arg == "card" for k in call.keywords):
-                found.append(f"{rel}:{call.lineno}: passes a card to run_one. Fix: only `hc run`, once "
-                             "armed Live; the app tree has none until F153 (F183)")  # fmt: skip
+            if rel not in (RUN_CMD, APP_TASKS) and any(k.arg == "card" for k in call.keywords):
+                found.append(f"{rel}:{call.lineno}: passes a card to run_one. Fix: only `hc run` once armed "
+                             "Live (F183) and the app tree's pop-up (F153)")  # fmt: skip
+        if rel not in POP_UP_TIER_FILES and any(name == "pop_up_tier" for _, name in _names(tree)):
+            found.append(
+                f"{rel}: names pop_up_tier. Fix: only the app tree's pop-up may ask a heads-up (F153 G-C5)"
+            )
+        if rel == RUN_CMD:
+            for call in _calls(tree, "LiveConfirm"):
+                if any(k.arg == "tier" for k in call.keywords):
+                    found.append(f"{rel}:{call.lineno}: passes tier= to LiveConfirm. Fix: the terminal stays "
+                                 "must_only (F153 G-C5)")  # fmt: skip
         for call in _calls(tree, "reset"):
             if "queue" in ast.unparse(call.func).lower():
                 found.append(
@@ -93,6 +112,15 @@ def queue_violations(sources: dict[str, str]) -> list[str]:
                 found.append(
                     f"{RUN_CMD}: run_main sets a confirm test seam. Fix: production uses the defaults"
                 )
+    for fn in ast.walk(ast.parse(sources["cli/session_cmd.py"])):
+        if (
+            isinstance(fn, ast.FunctionDef)
+            and fn.name == "session_main"
+            and "confirm_clock" in ast.unparse(fn)
+        ):
+            found.append(
+                "cli/session_cmd.py: session_main sets a confirm test seam. Fix: production uses the defaults"
+            )
     return found
 
 
@@ -143,10 +171,31 @@ CARD = (HC / LIVE_CONFIRM).read_text(encoding="utf-8")
 
 
 def test_planted_heads_up_tier_fails() -> None:
-    planted = CARD.replace("tier=Tier.MUST", "tier=tier_for(decision)")
+    planted = CARD.replace("tier=self._tier(decision)", "tier=tier_for(decision)")
     assert planted != CARD
     found = card_violations(planted)
-    assert any("tier_for" in v for v in found) and any("without tier=Tier.MUST" in v for v in found)
+    assert any("tier_for" in v for v in found) and any("without tier=self._tier" in v for v in found)
+
+
+def test_planted_pop_up_tier_in_run_cmd_fails() -> None:  # mutant M29
+    sources = production()
+    before = sources[RUN_CMD]
+    sources[RUN_CMD] = before.replace(
+        "armed=lambda: live.armed,", "armed=lambda: live.armed, tier=pop_up_tier,"
+    )
+    assert sources[RUN_CMD] != before
+    found = queue_violations(sources)
+    assert any("names pop_up_tier" in v for v in found) and any("passes tier=" in v for v in found)
+
+
+def test_planted_session_main_clock_seam_fails() -> None:
+    sources = production()
+    before = sources["cli/session_cmd.py"]
+    sources["cli/session_cmd.py"] = before.replace(
+        "app_fd=app_fd, app_stop_fd=stop_fd)", "app_fd=app_fd, app_stop_fd=stop_fd, confirm_clock=None)"
+    )
+    assert sources["cli/session_cmd.py"] != before
+    assert any("session_main sets a confirm test seam" in v for v in queue_violations(sources))
 
 
 def test_planted_own_approval_fails() -> None:

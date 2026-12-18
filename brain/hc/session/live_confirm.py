@@ -4,8 +4,8 @@ F049 leaves a Live confirm-class decision `held`. When the run is armed Live, `r
 result here:
 1. `wants`: only a `held` Live `confirm_must` / `confirm_heads_up` gate decision for an input verb while the
    run is armed. Anything else keeps the old `held` behaviour (no card).
-2. `resolve` builds the F043/F138 card request with the tier always `Tier.MUST`: the CLI never runs a
-   heads-up countdown, so silence never goes ahead (F044 security review; the pop-up is F153). It holds the
+2. `resolve` builds the F043/F138 card request with the policy's tier (`must_only` in the CLI: it never runs a
+   heads-up countdown, so silence never goes ahead; F044 security review; the pop-up is F153). It holds the
    session's input (no agent is gated or dispatched, F043 security review) and the run's output (nothing
    scrolls the card away, F044 re-check) while the card is up, and releases both on every path.
 3. The queue's own `confirm` turns only an exact `y⏎`/`Y⏎` into a ConfirmedDecision and marks the session
@@ -13,6 +13,12 @@ result here:
    F049's send). Every other answer is `Declined`; a stop is `Halted`. Nothing here builds an approval,
    touches the queue's intake or resets it (guardrail tests/guardrails/test_live_confirm_static.py).
 One `confirm` span per card: how long it was up (the queue's clock) and a closed outcome code, never text.
+
+F153 (ADR 0053): the tier comes from an injected policy. `hc run` uses the default `must_only` (the terminal
+never runs a countdown); only the app tree passes `hc.app.confirm_tier.pop_up_tier`, with the pop-up's
+AppPrompter queue, so a heads-up decision counts down only on the pop-up (F044 security review). `on_end`
+reports each card's closed code (the app tree's result row); `NullHold` is the app tree's output hold (the
+app's progress lines never scroll a pop-up away).
 """
 
 import asyncio
@@ -44,6 +50,21 @@ class Hold(Protocol):
     def release(self) -> None: ...
 
 
+class NullHold:
+    """F153: nothing to hold (the app tree's output goes to the app, not over a terminal card)."""
+
+    def hold(self) -> None:
+        return None
+
+    def release(self) -> None:
+        return None
+
+
+def must_only(decision: GateDecision) -> Tier:
+    """The terminal's policy (F183): every card is must-approve; silence never goes ahead."""
+    return Tier.MUST
+
+
 @dataclass(frozen=True, slots=True)
 class Declined:
     """The card ended without a Yes (never a stop): nothing was done; the turn ends."""
@@ -58,9 +79,12 @@ class Halted:
 
 class LiveConfirm:
     def __init__(self, queue: ConfirmQueue, session: Session, *, armed: Callable[[], bool], out: Hold,
-                 clock: AsyncClock, timing: SpanRecorder | None = None) -> None:  # fmt: skip
+                 clock: AsyncClock, timing: SpanRecorder | None = None,
+                 tier: Callable[[GateDecision], Tier] = must_only,
+                 on_end: Callable[[str], None] | None = None) -> None:  # fmt: skip
         self._queue, self._session, self._is_armed = queue, session, armed
         self._out, self._clock, self._timing = out, clock, timing
+        self._tier, self._on_end = tier, on_end
 
     def wants(self, done: Dispatched, action: Action) -> bool:
         decision = done.decision
@@ -83,7 +107,7 @@ class LiveConfirm:
         request = ConfirmRequest(agent=action.agent, app=decision.app, target_label=self._label(action),
                                  action=action, action_id=decision.action_id,
                                  decision_id=decision.decision_id, rule_ids=decision.rule_ids,
-                                 turn_id=action.turn, tier=Tier.MUST)  # fmt: skip
+                                 turn_id=action.turn, tier=self._tier(decision))  # fmt: skip
         released = await session.focus.before_card()  # F053 L5b: home back before the user is asked
         start = self._clock.monotonic()
         code = "error"
@@ -99,6 +123,7 @@ class LiveConfirm:
             session.release_hold()
             self._out.release()
             self._span(action, start, code)
+            self._ended(code)
         if isinstance(result, Cancelled):
             if result.reason is CancelReason.STOPPED or session.stopped:
                 return Halted()
@@ -115,6 +140,14 @@ class LiveConfirm:
             return ""
         info = self._session.resolver.resolve(action.target)
         return (info.label or "") if info is not None else ""
+
+    def _ended(self, code: str) -> None:
+        if self._on_end is None:
+            return
+        try:
+            self._on_end(code)
+        except Exception:  # a broken hook never changes the card's outcome
+            return
 
     def _span(self, action: Action, start: float, code: str) -> None:
         if self._timing is None:
