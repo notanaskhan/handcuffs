@@ -27,15 +27,22 @@ struct ReservedShortcutDriftTests {
         return Set(converted.compactMap { $0 }) != Set(table) || table.count != Set(table).count
     }
 
-    @Test func theTableIsExactlyTheTaskBarPresets() {
-        let presets = Hotkey.presets.compactMap(\.spec)
+    /// F102: the push-to-talk presets are reserved too (the agent can never post them).
+    static var allPresets: [HotkeySpec] {
+        Hotkey.presets.compactMap(\.spec) + PushToTalk.presets.compactMap(\.spec)
+    }
+
+    @Test func theTableIsExactlyTheTaskBarAndPushToTalkPresets() {
+        let presets = Self.allPresets
+        #expect(PushToTalk.presets.compactMap(\.spec).count == 3)
+        #expect(Self.entry(PushToTalk.defaultSpec).map(ReservedShortcuts.entries.contains) == true)
         #expect(!presets.isEmpty)
         #expect(!Self.drift(presets: presets, table: ReservedShortcuts.entries))
         #expect(Self.entry(Hotkey.defaultSpec).map(ReservedShortcuts.entries.contains) == true)
     }
 
     @Test func aSameKeycodeWithOtherModifiersIsDrift() {  // K27
-        let presets = Hotkey.presets.compactMap(\.spec)
+        let presets = Self.allPresets
         var planted = ReservedShortcuts.entries
         guard let first = planted.first else {
             Issue.record("empty table")

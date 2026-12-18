@@ -83,7 +83,7 @@ case .listen(let seconds, let fast, let id):
             }
             return true
         },
-        onStatus: { print("status \($0)") }, onSpan: { spanBox.set($0) })
+        onStatus: { print("status \($1)") }, onSpan: { spanBox.set($0) })
     let ticker = Task { await controller.runTicker(every: .milliseconds(50)) }
     print("engine \(engine.kind.rawValue) \(engine.locale.identifier); speak now for \(seconds) s")
     guard await controller.begin() == .listening else { exit(5) }

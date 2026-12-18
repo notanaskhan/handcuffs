@@ -84,6 +84,8 @@ public struct SessionHandlers: Sendable {
     /// F035: the heartbeat's `tap` (polled every beat) and the hello's `capabilities`.
     public var tap: @Sendable () -> TapState?
     public var capabilities: @Sendable () -> [ClientCapability]
+    /// F102: the hello's microphone permission (status only).
+    public var microphone: @Sendable () -> PermissionState
 
     public init(
         onMessage: @escaping @Sendable (HCMessage) -> Void,
@@ -93,18 +95,21 @@ public struct SessionHandlers: Sendable {
         },
         onStarted: @escaping @Sendable (_ close: @escaping @Sendable () -> Void) -> Void = { _ in },
         tap: @escaping @Sendable () -> TapState? = { .absent },
-        capabilities: @escaping @Sendable () -> [ClientCapability] = { [] }
+        capabilities: @escaping @Sendable () -> [ClientCapability] = { [] },
+        microphone: @escaping @Sendable () -> PermissionState = { .notDetermined }
     ) {
         self.onMessage = onMessage
         self.onPeerLost = onPeerLost
         self.onStarted = onStarted
         self.tap = tap
         self.capabilities = capabilities
+        self.microphone = microphone
     }
 
     /// Copies the tap and capability providers into the bridge's options.
     public func apply(to options: inout BridgeOptions) {
         options.tap = tap
         options.capabilities = capabilities
+        options.microphone = microphone
     }
 }

@@ -50,8 +50,9 @@ def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     # F046 "decision", F098 "prompt", F090 "warm", F089 "probe_ttft" and "probe", F116 "cost",
     # F092 "decision_addressed", "decision_step_done" and "decision_plan_stale", F095 "stt_request",
     # F151 added "decision_cost", F036 "arm", F183 "confirm" and F179's "recheck" (named but never allowed),
-    # F053 "bring_back"
-    assert len(SPANS) == 28
+    # F053 "bring_back", F102 "ptt_start" and "ptt_relay"
+    assert len(SPANS) == 30
+    assert {"ptt_start", "ptt_relay", "bring_back"} <= SPANS
     for name in sorted(SPANS):
         if name in ("cost", "decision_cost"):  # an event with counts, never a duration (F116)
             log.span(agent=AGENT, span=name, ms=0, cost=CostCounts(in_tokens=1, out_tokens=1, approx=True))

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://handcuffs.dev/protocol/app/app-channel.schema.json",
-  "title": "handcuffs app channel v1.1 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036)",
-  "description": "One JSON object per line. app->brain: task, stop, bye. brain->app: state, ended, progress, result (1.1). No live/arm/consent field; no free-text summary.",
+  "title": "handcuffs app channel v1.2 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043)",
+  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2). brain->app: state, ended, progress, result (1.1), mic, heard (1.2). No live/arm/consent/confirm field. The only free text from the brain is heard.text: the user's own transcript, untrusted, sanitised on display (ADR 0043).",
   "oneOf": [
     {"$ref": "#/$defs/task"},
     {"$ref": "#/$defs/stop"},
@@ -10,6 +10,9 @@
     {"$ref": "#/$defs/state"},
     {"$ref": "#/$defs/ended"},
     {"$ref": "#/$defs/progress"},
+    {"$ref": "#/$defs/listen"},
+    {"$ref": "#/$defs/mic"},
+    {"$ref": "#/$defs/heard"},
     {"$ref": "#/$defs/result"}
   ],
   "$defs": {
@@ -101,6 +104,62 @@
                               "done", "fail"]},
             "kind": {"enum": ["would_do", "would_ask", "would_heads_up", "denied"]},
             "label": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 80}]}
+          }
+        }
+      }
+    },
+    "utterance_id": {"type": "string", "pattern": "^utt_[A-Za-z0-9]{16,32}(?!\\n)$"},
+    "listen": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "listen"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["id", "op", "app"],
+          "properties": {
+            "id": {"$ref": "#/$defs/utterance_id"},
+            "op": {"enum": ["start", "end", "cancel"]},
+            "app": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/bundle_id"}]}
+          },
+          "if": {"properties": {"op": {"const": "start"}}},
+          "then": {"properties": {"app": {"$ref": "#/$defs/bundle_id"}}},
+          "else": {"properties": {"app": {"type": "null"}}}
+        }
+      }
+    },
+    "mic": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "mic"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["id", "state", "reason"],
+          "properties": {
+            "id": {"$ref": "#/$defs/utterance_id"},
+            "state": {"enum": ["listening", "finishing", "max_duration", "finished", "cancelled", "stopped",
+                               "timed_out", "speech_failed", "audio_failed", "refused"]},
+            "reason": {"enum": [null, "stopped", "private_mode_invalid", "busy", "microphone_denied",
+                                "microphone_not_determined", "stt_assets_not_installed", "stt_assets_downloading",
+                                "stt_locale_unsupported", "stt_device_unsupported", "speech_failed", "audio_failed",
+                                "stt_not_on_device", "routing_unavailable", "no_client_voice"]}
+          },
+          "if": {"properties": {"state": {"const": "refused"}}},
+          "then": {"properties": {"reason": {"type": "string"}}},
+          "else": {"properties": {"reason": {"type": "null"}}}
+        }
+      }
+    },
+    "heard": {
+      "type": "object", "additionalProperties": false, "required": ["v", "type", "body"],
+      "properties": {
+        "v": {"const": 1},
+        "type": {"const": "heard"},
+        "body": {
+          "type": "object", "additionalProperties": false, "required": ["id", "final", "text"],
+          "properties": {
+            "id": {"$ref": "#/$defs/utterance_id"},
+            "final": {"type": "boolean"},
+            "text": {"type": "string", "maxLength": 4000}
           }
         }
       }

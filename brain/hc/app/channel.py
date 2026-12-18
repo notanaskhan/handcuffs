@@ -1,7 +1,8 @@
 """The app channel codec (F101, ADR 0032; schema protocol/app/app-channel.schema.json, v1).
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
-- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`. There is no
+- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, and (v1.2,
+  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only). There is no
   live, arm or consent field (F101 I5); F120 adds its own message with its own review.
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null}` (a full snapshot each
   time), `ended{reason}`, and (v1.1, F180) `progress` / `result` per task (hc.app.task_messages).
@@ -24,10 +25,13 @@ NAME_MAX: Final = 255
 BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
 AGENT_ID = re.compile(r"agt_[A-Za-z0-9_-]{1,64}")
 TASK_ID = re.compile(r"tsk_[A-Za-z0-9]{16,32}")
+UTT_ID = re.compile(r"utt_[A-Za-z0-9]{16,32}")  # F102: minted by the app; also a valid v1 utterance_id
 
 Phase = Literal["starting", "ready", "working", "stopping"]
 Mode = Literal["rehearsal", "live"]
 EndReason = Literal["stopped", "quit", "peer_lost", "error"]
+ListenOp = Literal["start", "end", "cancel"]
+LISTEN_OPS: Final = ("start", "end", "cancel")
 PHASES: Final = ("starting", "ready", "working", "stopping")
 MODES: Final = ("rehearsal", "live")
 END_REASONS: Final = ("stopped", "quit", "peer_lost", "error")
@@ -54,7 +58,16 @@ class Bye:
     pass
 
 
-AppMessage = Task | Stop | Bye
+@dataclass(frozen=True, slots=True)
+class Listen:
+    """F102: push-to-talk for one utterance. The brain relays it; it never becomes a task by itself."""
+
+    id: str
+    op: ListenOp
+    app: str | None  # the target bundle id on `start`; None otherwise
+
+
+AppMessage = Task | Stop | Bye | Listen
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +135,8 @@ def decode(line: bytes) -> AppMessage:
         if BUNDLE.fullmatch(app) is None:
             raise ChannelError("task.app: not a bundle id")
         return Task(id=task_id, text=text, app=app)
+    if kind == "listen":
+        return _listen(top["body"])
     if kind == "stop":
         _exact(top["body"], set(), "stop")
         return Stop()
@@ -129,6 +144,24 @@ def decode(line: bytes) -> AppMessage:
         _exact(top["body"], set(), "bye")
         return Bye()
     raise ChannelError("unknown type")
+
+
+def _listen(raw: Any) -> Listen:
+    body = _exact(raw, {"id", "op", "app"}, "listen")
+    utt = body["id"]
+    if not isinstance(utt, str) or UTT_ID.fullmatch(utt) is None:
+        raise ChannelError("listen.id: not an utterance id")
+    op = body["op"]
+    if op not in LISTEN_OPS:
+        raise ChannelError("listen.op: unknown")
+    app = body["app"]
+    if op == "start":
+        app = _text(app, 1, NAME_MAX, "listen.app")
+        if BUNDLE.fullmatch(app) is None:
+            raise ChannelError("listen.app: not a bundle id")
+    elif app is not None:
+        raise ChannelError("listen.app: only on start")
+    return Listen(id=utt, op=op, app=app)
 
 
 def encode_line(kind: str, body: dict[str, Any]) -> bytes:

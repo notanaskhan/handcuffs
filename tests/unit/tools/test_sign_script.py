@@ -182,7 +182,9 @@ def test_the_bundle_plist_is_an_accessory_app_with_the_placeholder_id() -> None:
         "NSHighResolutionCapable",
         "HCBrainExecutable",
         "HCSigningMode",
+        "NSMicrophoneUsageDescription",  # F102: the push-to-talk permission prompt's text
     }
+    assert info["NSMicrophoneUsageDescription"].startswith("handcuffs listens only while you hold")
     assert info["HCBrainExecutable"] == "" and info["HCSigningMode"] == ""  # filled by the scripts only
 
 
