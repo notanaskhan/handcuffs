@@ -13,8 +13,8 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from hc.cli.warm_route import IDLE_S, WarmRoute
 
+from hc.cli.warm_route import IDLE_S, WarmRoute
 from hc.session.observe_once import Outcome
 
 
