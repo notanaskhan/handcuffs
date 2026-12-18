@@ -21,7 +21,7 @@ FIXTURES = ROOT / "protocol/fixtures/valid"
 GOLDEN = ROOT / "tests/golden/observe_cli"
 TAG = "0123456789ab"
 HELLO_BODY: dict[str, Any] = {
-    "capabilities": [], "client_version": "0.0.0", "minor": 8,
+    "capabilities": [], "client_version": "0.0.0", "minor": 9,
     "permissions": {"accessibility": "not_determined", "input_monitoring": "not_determined",
                     "microphone": "not_determined", "screen_recording": "not_determined"},
     "types": ["hello", "observe", "observation"],
