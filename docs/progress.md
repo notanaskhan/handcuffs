@@ -1084,3 +1084,28 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     (EOF, then SIGTERM, then SIGKILL). Batch B should confirm live that the client keeps its Accessibility trust and
     that `pgrep -fl hc-client || echo none` prints `none` after Ctrl-C.
   - `new_session` was taken by the ticket-keys guardrail (G ticket_keys), so the predicate is `own_session`.
+## 2026-12-18: F053 review deltas (security review, evaluator FAIL at 6f55a59, security re-check)
+- **Merges of main:** 7e27379 (fix-confirm-tty, fix-focus-flag, F107) and ad16f1f (F057, fix-child-session, ruff
+  --no-cache). One code conflict, `ActWiring.swift`: F057's `press:` IO kept alongside F053's shared ArmTag,
+  SleepGap, FocusLease and HoldSlot. ActChecks merged cleanly: row 7 (lease) and 7b (hold moved away) sit with
+  F057's press rows.
+- **Security review (c1545ed red / 4fc13f0 green):**
+  - L5a: a stop restores home; input within 3 s before the stop is the gesture itself.
+  - L5b: a confirm card during a hold ends the hold first; `y` re-brings through the gate (cap 2 per task).
+  - L1 / L2 / L4: the notice name is escaped; the tap fires the stop before the takeover hook; the disclosure
+    wording is "ends the task after the current step".
+- **Evaluator FAIL items (55d7377, e2dd568, 47ff933):**
+  - I001 import order (a stale ruff cache had hidden it);
+  - the pty e2e `tests/e2e/test_run_cli_bring_forward.py`;
+  - the parse_args test;
+  - `bring_back` on every exit code;
+  - one bring-forward per task across a re-plan;
+  - `test_app_tree_never_brings_forward`, `test_bring_forward_and_act_serialised`,
+    `test_slow_done_inside_window_is_used`;
+  - the card-during-a-hold ordering test.
+- **Security re-check (47ff933):**
+  - Item 8: the stop grace applies only to double Esc and the manual Stop (`abort(reason:)`). Peer loss, disarm,
+    signal and errors after recent input leave the user alone.
+  - Optional LOW: no re-bring after the card's `bring_back` came back `user_moved`.
+- **Batch B additions:** does opening the menu-bar Stop menu change the frontmost app (if so, a click-to-stop
+  leaves home alone)?
