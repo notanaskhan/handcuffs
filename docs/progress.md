@@ -1497,3 +1497,41 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
     guard; the quit has its own reason and line.
   - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).
+
+## 2026-12-18: F153 confirmation pop-up v1 built (branch f153; contract Rev 2.1 b75c246 approved; ADR 0053; pending evaluator + security review)
+- **Stands in for F112** (launch.md L10). Contract docs/sprints/F153.md (Rev 1 a500e0a, Rev 2 136c6d1, Rev 2.1
+  b75c246, build notes). ADR 0053. spec S-5, plan § 2.1 (app may import session) and § 5.4, ADR 0049 consequence.
+- **App channel 1.3** (first merge wins with F185, which also claims 1.3; whichever lands second renumbers,
+  CHANGELOG and header only): `confirm_show` / `confirm_close`, `confirm_view` / `confirm_reply`, result reasons
+  `declined` / `confirm_timeout`. Widens the free-text exception (untrusted card fields, escaped, display only).
+- **Brain:** `hc.app.prompter.AppPrompter` (typed `PanelAnswer` through the one judge; reply rules r6 > r5 > r1 >
+  r2 > r3 > r4; heads-up hidden once never goes ahead), `hc.app.confirm_card`, `hc.app.confirm_messages`,
+  `hc.app.confirm_tier.pop_up_tier`; `LiveConfirm(tier=, on_end=)`, `NullHold`, `must_only`; one queue per app
+  task (`StopSwitch.unregister_queue`); `AppTreePrompter` removed; `Tree.live` / `Tree.act_sender` are F120's
+  literal seams (G-C6). Rehearsal would-ask steps count as planned.
+- **App:** `AppChannelConfirm`, `CardText`, `ConfirmCardModel` (arming 0.6 s, epochs, one reply, must expiry),
+  `ConfirmClick` (origin pid 0 + HID state, assistive facts, ClickGate, placement under the pointer),
+  `ConfirmDriver`, `ConfirmText`; HCAppUI `ConfirmPanel` (borderless non-activating, never key, `.statusBar + 1`),
+  `ConfirmButton` (a view: mouse-down/up only, no AX press), `ConfirmRenderer`; HCMenuBar `ConfirmWiring`;
+  `SubmitRule(cardUp:)` ("Answer the confirmation first."); `hc-card-check` (batch B only, never bundled).
+- **Production reachability:** none until F120 (app trees are Rehearsal; the seams return False/None). F120
+  hand-offs: replace the two seams, teach the progress feed Live records (today a Live tree's act result reads
+  `failed/internal`), add the card frame to the self-window check, carry C7. L19's voice demo needs F120 too.
+- **Merge with F185:** the card-up refusal comes before F185's replace rule in `SubmitRule`; whichever lands second
+  adds `scope.register_queue` / `unregister_queue` and replaces F185's "no queue in an app tree" test with T4b.
+- **Batch B (human present; FixtureApp and `swift run hc-card-check` only; nothing posted to real apps):**
+  - **C1:** FixtureApp frontmost, `cd app && swift run hc-card-check`: card top right of the pointer's screen,
+    above everything but menus; `lsappinfo front` stays FixtureApp; typing still lands in FixtureApp;
+    `shown_ms` ≤ 250 ms p95 over 10 runs.
+  - **C2:** click Yes under 0.6 s: nothing (`accepted=false`); after 0.6 s: `accepted=true`, `reply=yes`. Record
+    `origin_pid`, `state_id`, `user_data`, `subtype`. FixtureApp still frontmost and key.
+  - **C3:** `--heads-up`: Now works after arming; Cancel works.
+  - **C4:** a scratch `handcuffs-spike` poster outside the repo (never committed) clicks Yes: (a) default
+    `CGEventPost`; (b) HID-state source, field 41 = 0, posted at the HID tap; (c) `postToPid` to the card with the
+    same. All must print `accepted=false`. **If (b) or (c) is accepted: F153 is blocked, escalate to the human.**
+  - **C5:** VoiceOver VO-Space on Yes → nothing. **C5b:** Voice Control "click Yes", Switch Control, Mouse Keys,
+    dwell click → each `accepted=false`; record the facts. Any accepted → residual for the human (ADR 0053).
+  - **C6:** `--hostile`: the fake "Action:" text and bidi only inside the box; trusted lines intact; 3000 lines
+    scroll; marks capped.
+  - **C7 (after F120, carried to its batch):** Live app tree, "quit FixtureApp" → card → No → still running →
+    again → Yes → quits; Esc Esc with a card up → gone at once (≤ 300 ms p95 over 10), result Stopped.
