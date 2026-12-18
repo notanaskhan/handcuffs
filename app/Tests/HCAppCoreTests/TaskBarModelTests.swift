@@ -136,36 +136,36 @@ import Testing
         #expect(rig.host.sent.count == 1)
     }
 
-    @Test func doubleSubmitSendsOne() {  // M7
+    @Test func doubleSubmitSendsOne() {  // M7; F185: the field is cleared, so the second Enter sends nothing
         let rig = BarRig()
         rig.ready()
         rig.open()
         rig.type("one")
-        rig.type("two")
-        #expect(rig.host.sent.count == 1 && rig.model.notice == AppText.sending)
+        rig.driver.handle(.submit)
+        #expect(rig.host.sent.count == 1 && rig.model.replacing.isEmpty)
     }
 
-    @Test func readyReenablesOnlyAfterTheResult() {  // M8
+    @Test func readyReenablesOnlyAfterTheResult() {  // M8; F185: while a task is pending the bar replaces it
         let rig = BarRig()
         rig.ready()
         rig.open()
         rig.type("one")
         rig.model.snapshot(BarRig.snap(.working(app: "Notes")))
-        #expect(rig.view.reason == AppText.busy)
+        #expect(rig.view.reason == AppText.replaceHint && rig.view.submitTitle == AppText.stopAndSend)
         rig.model.snapshot(BarRig.snap(.ready))
-        #expect(!rig.view.submitEnabled)
+        #expect(rig.view.submitEnabled && rig.view.submitTitle == AppText.stopAndSend)
         rig.model.task(result("tsk_0000000000000001", .done))
-        #expect(rig.view.submitEnabled)
+        #expect(rig.view.submitEnabled && rig.view.submitTitle == AppText.submit && rig.view.reason == nil)
     }
 
-    @Test func readyWithoutResultPointsToStop() {
+    @Test func readyWithoutResultOffersToReplace() {  // F185: was "points to Stop" (waitingForLast)
         let rig = BarRig()
         rig.ready()
         rig.open()
         rig.type("one")
         rig.model.snapshot(BarRig.snap(.working(app: "Notes")))
         rig.model.snapshot(BarRig.snap(.ready))
-        #expect(rig.view.reason == AppText.waitingForLast)
+        #expect(rig.view.reason == AppText.replaceHint && rig.model.decision == .replace)
     }
 
     @Test func aRefusedSendClearsPendingWithAFixedNotice() {
@@ -180,9 +180,8 @@ import Testing
         #expect(rig.host.sent.count == 1)
     }
 
-    @Test(arguments: [
-        SessionHost.Phase.starting, .working(app: "Notes"), .stopping, .failed(.noBrain), .otherSession,
-        .quitting,
+    @Test(arguments: [  // F185: `working` left this list (a task while working is sent; the brain replaces)
+        SessionHost.Phase.starting, .stopping, .failed(.noBrain), .otherSession, .quitting,
     ])
     func busyPhasesQueueNothing(_ phase: SessionHost.Phase) {
         let rig = BarRig()

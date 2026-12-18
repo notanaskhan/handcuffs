@@ -91,7 +91,8 @@ import Testing
     }
 
     @Test(arguments: [
-        (SessionHost.Phase.starting, AppText.starting), (.working(app: "Notes"), AppText.busy),
+        // F185: `working` left this list (a press while working opens the mic; PTTReplaceTests).
+        (SessionHost.Phase.starting, AppText.starting), (.otherSession, AppText.otherSession),
         (.stopping, AppText.stopping), (.failed(.noBrain), AppText.brainNotRunning),
     ])
     func aPressTheSubmitRuleRefusesOpensNoMic(_ phase: SessionHost.Phase, _ line: String) {  // R10, mutant 8
@@ -102,13 +103,8 @@ import Testing
         #expect(rig.ptt.indicator == .off)
     }
 
-    @Test func aPressWithAPendingTaskSaysSending() {
-        let rig = Rig()
-        rig.bar.open()
-        rig.bar.type("Add bread")
-        rig.press()
-        #expect(rig.listens.isEmpty && rig.bar.model.notice == AppText.sending)
-    }
+    // F185: `aPressWithAPendingTaskSaysSending` is replaced by
+    // PTTReplaceTests.pressWhileWorkingOpensTheMicWithTheNotice (a press with a task pending opens the mic).
 
     @Test func noTargetNoMic() {
         let rig = Rig()
@@ -266,22 +262,15 @@ import Testing
         let rig = Rig()
         rig.press()
         rig.release()
-        rig.bar.model.snapshot(BarRig.snap(.working(app: "Notes")))  // refused: the field keeps it
+        rig.bar.model.snapshot(BarRig.snap(.stopping))  // refused: the field keeps it (F185: was `working`)
         rig.heard("click\u{202E} In\u{200B}crement\u{2066}\nnow", final: true)
         #expect(rig.bar.model.field == "click Increment now")
         #expect(rig.bar.model.field == TaskInput.clean("click\u{202E} In\u{200B}crement\u{2066}\nnow"))
         #expect(rig.tasks.isEmpty)
     }
 
-    @Test func aFinalThatArrivesWhileATaskRunsIsKeptNotSent() {  // R10
-        let rig = Rig()
-        rig.press()
-        rig.release()
-        rig.bar.model.snapshot(BarRig.snap(.working(app: "Notes")))
-        rig.heard("click Increment", final: true)
-        #expect(rig.tasks.isEmpty)
-        #expect(rig.bar.model.notice == AppText.busy && rig.bar.model.field == "click Increment")
-    }
+    // F185: `aFinalThatArrivesWhileATaskRunsIsKeptNotSent` (R10) is replaced by
+    // PTTReplaceTests.finalWhileWorkingReplaces (a final while a task runs replaces it).
 
     // --- max_duration and the cap (Rev 2 R3, Rev 3 S7) -------------------------------------------------------
 
