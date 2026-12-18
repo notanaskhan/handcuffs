@@ -124,3 +124,8 @@ No new dependency.
 - **`invalidUIElement` from the press call re-plans.** If the app performed the press and then tore the element
   down before replying, a re-plan may press again. It is mitigated by the fresh observe, the gate, confirm
   classes asking again, and F050's cap of two re-plans. F061/F067 own the retry policy (progress.md proposals).
+
+## Update 2026-12-18 (F061, ADR 0047)
+`invalidElement` from the press call now answers `unverifiable` (with `act_us`) instead of `refused/stale`, so F050's
+automatic re-plan can't press an equivalent control again. The table row above and the last residual are
+superseded by this. A target gone before the press (P-checks on S0) stays `refused/stale`.

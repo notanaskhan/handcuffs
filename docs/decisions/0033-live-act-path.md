@@ -205,3 +205,8 @@ The bring-forward handler no longer fails closed. Its ladder: sleep gap, stopped
 its own replay window, the shared focus lease (an act and a bring step are never in flight together), Private
 mode (`private_mode`), own app, Secure Event Input, a latch/Live re-read, then the engine. Ticket rule tightened:
 a focus decision mints only a `bring_forward` ticket, any other decision only an `act` ticket.
+
+## Update 2026-12-18 (F061, ADR 0047)
+Keys: once the key down went out, a stop, a disarm or a sealed down answers `unverifiable` with `act_us`, never
+`refused`. A refusal before the key went out is unchanged. The brain treats a keys `verified` as "sent, not
+checked" (no read-back exists) and a keys `refused` as "may have changed".

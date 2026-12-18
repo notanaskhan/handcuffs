@@ -11,9 +11,17 @@ from pathlib import Path
 
 import pytest
 
+from e2e import test_run_cli_bring_forward as bf
 from e2e.test_run_cli_bring_forward import Client, client_bin, live  # noqa: F401 (client_bin is a fixture)
+from hc.providers.fake import Text
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def tap_script(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tap (Live typing outside the practice app is refused until undo is ready, F062)."""
+    monkeypatch.setattr(bf, "PUT", [Text("tap e1\n")])
 
 
 async def test_every_act_is_preceded_by_its_cursor(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:  # noqa: F811

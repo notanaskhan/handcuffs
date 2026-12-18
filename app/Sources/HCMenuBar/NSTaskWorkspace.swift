@@ -23,17 +23,20 @@ final class NSTaskWorkspace: TaskWorkspace {
     }
 }
 
-/// F180 (G-T3): the app's one stored setting, the task bar shortcut (`Hotkey.defaultsKey`). The only file in the
+/// F180 (G-T3): the app's stored settings: the task bar shortcut (`Hotkey.defaultsKey`) and, F154 (G-S3), the
+/// saved setup choice (`SetupStore.key`: provider, typed name and address; never a key). The only file in the
 /// app that touches UserDefaults; it refuses every other key.
 final class AppSettings: SettingsStore {
     private let defaults = UserDefaults.standard
 
     func string(forKey key: String) -> String? {
-        key == Hotkey.defaultsKey ? defaults.string(forKey: key) : nil
+        allowed(key) ? defaults.string(forKey: key) : nil
     }
 
     func set(_ value: String, forKey key: String) {
-        guard key == Hotkey.defaultsKey else { return }
+        guard allowed(key) else { return }
         defaults.set(value, forKey: key)
     }
+
+    private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }
 }

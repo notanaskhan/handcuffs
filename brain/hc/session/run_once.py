@@ -64,7 +64,7 @@ from hc.providers.base import ProviderError, ProviderRequest
 from hc.providers.run import stream_turn
 from hc.providers.vision import VisionRefused
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
-from hc.session import bring_forward, observe_text, run_cost
+from hc.session import bring_forward, observe_text, run_cost, verify_step
 from hc.session import run_text as text
 from hc.session.live_confirm import Declined, Halted, LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
@@ -169,19 +169,23 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
     progress = Progress()
     notes: tuple[str, ...] = ()
     tag = text.who(session.agent.name, session.target.name)
-    while True:
-        got = await _turn(session, task, io, settings, notes=notes, progress=progress)
-        if not isinstance(got, Stale):
-            return got
-        if progress.replans >= MAX_STALE_REPLANS:
-            io.err(f"{tag} {text.REPLAN_CAP}")
-            return Outcome(text.EXIT_TURN)
-        session.end_turn()  # nothing of the stale turn (tickets, outbox, resolver, barrier) reaches the next
-        if session.stopped:
-            return _stopped(session)
-        progress.replans += 1
-        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
-        notes = (note(got.step, progress.verified),)
+    session.outcomes.begin_run()
+    try:
+        while True:
+            got = await _turn(session, task, io, settings, notes=notes, progress=progress)
+            if not isinstance(got, Stale):
+                return got
+            if progress.replans >= MAX_STALE_REPLANS:
+                io.err(f"{tag} {text.REPLAN_CAP}")
+                return Outcome(text.EXIT_TURN)
+            session.end_turn()  # nothing of the stale turn (tickets, outbox, resolver, barrier) goes on
+            if session.stopped:
+                return _stopped(session)
+            progress.replans += 1
+            io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
+            notes = (note(got.step, progress.verified),)
+    finally:  # F061: one summary per run, on every return path (cancel and internal error included)
+        verify_step.run_summary(session, io, tag)
 
 
 async def _turn(
@@ -254,6 +258,7 @@ async def _turn(
             action = to_action(parsed, agent=session.agent, app=app, turn=turn)
             step += action.verb in INPUT_VERBS
             done = await session.submit(action)
+            await verify_step.settle(session, io, action, done)  # F061: a held decision isn't sent: no-op
             if io.confirm is not None and io.confirm.wants(done, action):
                 after = await _after_card(session, io, io.confirm, tag, action, done, step)
                 if not isinstance(after, Dispatched):
@@ -303,6 +308,7 @@ async def _after_card(session: Session, io: TurnIO, confirm: LiveConfirm, tag: s
                      done: Dispatched, step: int) -> Dispatched | Outcome | Stale:  # fmt: skip
     """F183: the card, then the confirmed path; only a confirmed act that went out lets the turn go on."""
     got = await confirm.resolve(action, done)
+    await verify_step.settle(session, io, action, got)  # F061 Rev 2 § 11.3: a sent act, before any return
     if isinstance(got, Halted) or session.stopped:
         return _stopped(session)
     if isinstance(got, Declined):

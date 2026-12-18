@@ -88,6 +88,8 @@ it never triggers F184. `readback` stays `null`.
   FixtureApp and `handcuffs-*` targets.
 - **What F062 must do.** It journals the `InsertPlan` at `onPlan`, before the range write. F063's undo must
   read back the range before restoring, because the plan records `oldText: ""`.
+- **Superseded in part by ADR 0048 (F062).** The journal lives in the brain, recorded before the act is
+  written; the client reports only the proven range (`act_result.range`). `onPlan` stays a test seam.
 
 ## Residuals (for the security review)
 

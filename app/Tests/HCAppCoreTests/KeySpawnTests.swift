@@ -213,7 +213,12 @@ import Testing
             entered.signal()
             gate.wait()
         }
-        let source = KeychainKeySource(store: KeyStore(backend: keychain, account: "tester"))
+        // F154: the source reads only the routed provider (here the saved anthropic choice).
+        // F154 L2: the saved choice counts only while routing.toml is still its rendering.
+        let choice = SetupGoldens.choice("anthropic", "claude-opus-5-5")
+        let rendered = RoutingRender.render(choice) ?? []
+        let routed = RoutedResolver(saved: { choice }, peek: { .bytes(rendered) })
+        let source = KeychainKeySource(store: KeyStore(backend: keychain, account: "tester"), routed: routed)
         let got = DispatchSemaphore(value: 0)
         let returned = DispatchSemaphore(value: 0)
         let free = DispatchSemaphore(value: 0)

@@ -25,7 +25,7 @@ re-verifies by fingerprint in its own walk), and the language, pid and shown tab
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from hc.act.dispatcher import INPUT_VERBS
 from hc.core.action import Action, Verb
@@ -45,6 +45,8 @@ StepObserve = Callable[[ActionId], Awaitable[ObservationBody | None]]
 class StepVerdict:
     rule: str | None  # None: the step may go on to the gate
     code: str | None = None  # the observation's reach code, for `deny.unreachable` only
+    # F061 (Rev 2 § 11.11): the matched target row's `selected` flag, on a pass (not part of the verdict)
+    selected: bool | None = field(default=None, compare=False)
 
 
 PASS = StepVerdict(None)
@@ -71,9 +73,10 @@ def verdict(body: ObservationBody | None, judged: Judged | None, action: Action,
         return PASS
     if judged.target_fp is None:
         return StepVerdict(FOCUS_MOVED if waited else RECHECK_FAILED)
-    matches = sum(e.fingerprint == judged.target_fp for e in body.elements)
-    if matches == 1:
-        return PASS
+    matched = [e for e in body.elements if e.fingerprint == judged.target_fp]
+    if len(matched) == 1:
+        return StepVerdict(None, selected="selected" in matched[0].flags)
+    matches = len(matched)
     if waited:
         return StepVerdict(FOCUS_MOVED)
     if matches == 0 and body.truncated:

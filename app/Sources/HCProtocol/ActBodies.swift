@@ -61,6 +61,18 @@ public enum ActStatus: String, Codable, Sendable {
     case verified, failed, unverifiable, refused
 }
 
+/// F062 (v1.8, ADR 0048): where an insert's text landed, in UTF-16 units, proven right after the write.
+/// Numbers only; never text from the app.
+public struct InsertedRange: Codable, Sendable, Equatable {
+    public var location: Int
+    public var length: Int
+
+    public init(location: Int, length: Int) {
+        self.location = location
+        self.length = length
+    }
+}
+
 public struct ActResultBody: Codable, Sendable, Equatable {
     public var actionId: String
     public var status: ActStatus
@@ -69,6 +81,8 @@ public struct ActResultBody: Codable, Sendable, Equatable {
     @Nullable public var readback: String?
     @Nullable public var actUs: Int64?
     @Nullable public var verifyUs: Int64?
+    /// F062 (v1.8): only with `verified` (the schema and `HCMessage.actResult` both hold it).
+    @Nullable public var range: InsertedRange?
 }
 
 public struct BringForwardBody: Codable, Sendable, Equatable {

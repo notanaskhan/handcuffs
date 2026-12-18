@@ -30,12 +30,18 @@ public struct ActExecutor: Sendable {
         public var reason: ActReason?
         public var actUs: Int64?
         public var verifyUs: Int64?
+        /// F062: an insert's range, proven by the read-back and one caret read (`provenRange`); else nil.
+        public var range: InsertedRange?
 
-        public init(status: ActStatus, reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil) {
+        public init(
+            status: ActStatus, reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil,
+            range: InsertedRange? = nil
+        ) {
             self.status = status
             self.reason = reason
             self.actUs = actUs
             self.verifyUs = verifyUs
+            self.range = range
         }
 
         static func refused(_ reason: ActReason) -> Outcome { Outcome(status: .refused, reason: reason) }
@@ -50,7 +56,8 @@ public struct ActExecutor: Sendable {
     let onSleep: @Sendable () -> Void
     /// Test seam (Rev 2 V10): runs after each ledger call returns, outside the ledger lock. Production: none.
     let betweenEvents: @Sendable (Int) -> Void
-    /// F058: the insert plan, before the first write (F062 journals it here). Production: none yet.
+    /// F058: the insert plan, before the first write. A test seam only: F062 journals in the brain (ADR 0048),
+    /// so production passes none and the client keeps no copy of typed text.
     let onPlan: @Sendable (InsertPlan) -> Void
     /// F058: one fixed log line (ids and cause codes only, never field text).
     let note: @Sendable (String) -> Void
@@ -73,6 +80,17 @@ public struct ActExecutor: Sendable {
     }
 
     var world: ActWorld { checks.world }
+
+    /// F062 (docs/sprints/F062.md § 2, Rev 2 R10): the inserted span, only if the caret read right after the
+    /// byte-exact read-back sits exactly after it (empty selection) and the span fits the wire's Int32.
+    public static func provenRange(location: Int, count: Int, caret: (location: Int, length: Int)?)
+        -> InsertedRange?
+    {
+        guard let caret, caret.length == 0, location >= 0, count >= 0,
+            location <= Int(Int32.max) - count, caret.location == location + count
+        else { return nil }
+        return InsertedRange(location: location, length: count)
+    }
 
     /// The effect gate: latch, Live, the sleep gap, then the ticket's expiry, right before an effect.
     func gate(_ passed: ActChecks.Passed) -> ActReason? {
@@ -202,6 +220,10 @@ public struct ActExecutor: Sendable {
         if ups.failed {
             endLive()
             return Outcome(status: .failed, reason: .axError, actUs: act)
+        }
+        // F061 § 11.1: once the key went out, a stop can't make it "nothing happened": it may have acted.
+        if keyPosted, sealedDown || checks.held() != nil {
+            return Outcome(status: .unverifiable, reason: nil, actUs: act)
         }
         if let after = checks.held() { return .refused(after) }
         if sealedDown { return .refused(.stopped) }

@@ -39,7 +39,7 @@ def test_nothing_is_awaited_between_the_bring_checks_and_the_write() -> None:
 
 def test_planted_await_in_the_bring_branch_is_caught() -> None:
     source = (HC / "session/act_send.py").read_text(encoding="utf-8")
-    anchor = "            human, record = done.acting\n"
+    anchor = "            human, record = done.acting\n            self._emit(human)  # disclosed before"
     assert anchor in source
     planted = source.replace(anchor, "            await asyncio.sleep(0)\n" + anchor, 1)
     assert awaits_between(planted, "_deliver_bring") != []

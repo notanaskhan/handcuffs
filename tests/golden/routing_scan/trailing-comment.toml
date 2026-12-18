@@ -1,0 +1,3 @@
+[planner] # the planner
+provider = "gemini" # cloud
+model = "gemini-4-neon"

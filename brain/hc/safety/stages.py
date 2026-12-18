@@ -82,6 +82,7 @@ def default_stages() -> list[Any]:
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
+    from hc.safety.pre_undo import PreUndoTypingStage
     from hc.safety.private_mode import PrivateModeStage
     from hc.safety.risk import RiskStage
     from hc.safety.risk import default_rules as risk_rules
@@ -94,9 +95,10 @@ def default_stages() -> list[Any]:
     # Private mode (F042) sits with labels, scope and claims (spec S-2) and only ever denies.
     # risk_model (F092) is stage 4's model call, right after the heuristics; skipped once anything denied.
     # Focus change (F053) sits right after private mode: a bring-forward is judged as a focus change.
-    return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(), PrivateModeStage(),
-            FocusChangeStage(), AlwaysConfirmStage(), RiskStage(risk_rules()), RiskModelStage(),
-            NameFloorStage()]  # fmt: skip
+    # Pre-undo typing (F062, temporary until F063) sits right after scope, in group 2: it only ever denies.
+    return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
+            PreUndoTypingStage(), PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(),
+            RiskStage(risk_rules()), RiskModelStage(), NameFloorStage()]  # fmt: skip
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]

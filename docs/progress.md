@@ -1152,6 +1152,45 @@ Live batch B (run by the coordinator, human-authorized "you perform all tests", 
 Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
 In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
 
+## 2026-12-18: F061 build (step outcome model, ADR 0047; branch f061 on main f83f1bd; pending evaluator + security review)
+- **Contract:** docs/sprints/F061.md, Rev 1 + Rev 2 (§ 11, evaluator approved 73f5383; the stricter `model_exempt` accepted as written).
+- **Built:**
+  - `hc/session/outcome.py`: `classify` (kind / cause / effect, pair checks, fail closed) and `failure_note` (built, not wired; F067 wires it).
+  - `hc/session/outcome_log.py`: per-session records, per-(agent, app) counts and `consecutive`, the run summary line + record.
+  - `hc/session/verify_step.py`: `settle` (one record per sent act; the unverifiable check with a bounded step after-observe and the model exemption) and `run_summary` (from a `finally` in `_turns`).
+  - Small wiring:
+    - `Dispatched.act_us` (one line, plus one in act_send);
+    - `StepVerdict.selected` (not part of equality), passed to `session.step_before`;
+    - `ShownResolver.selected` / `any_secure`;
+    - `run_once` call sites (389 lines).
+  - Client:
+    - the press `invalidElement` answers `unverifiable`;
+    - keys: once the key down went out, a stop, disarm or sealed down answers `unverifiable` with `act_us`.
+  - ADR 0047. Dated notes in ADR 0018 ("Later checks"), 0033 and 0040. The two F057 backlog items are marked taken.
+- **Deviations from the contract (for the evaluator):**
+  - **`settle_card` dropped:** `_after_card` calls `settle` directly right after `resolve`. A generic wrapper returned Any under mypy strict.
+  - **No after-observe for model-exempt actions:** the heuristic can't use it (no value is sent), so it would only add latency. This is stricter and faster than § 11.7.
+  - **T33 is a bounded real-time test, not a FakeClock one:** the observe wait runs on asyncio's clock. It covers `AFTER_OBSERVE_LIMIT_S` 2.25 and `WORST_CASE_S` 2.70 as constants, a 5 s grace cut by a patched bound, and `@pytest.mark.timing`.
+  - **The T34 "secure target" case is a direct `model_exempt` test:** the gate denies a tap on a secure row before any act is sent.
+  - **T35 is the direct settle test** (Dispatched with `act=None` / with `bring`), not a full off-stage turn.
+  - **T13 typed text:** the existing `acting:` line already prints `put` text (F049). So `TYPED-MARKER` is asserted absent from decisions requests, outcome/summary records, spans and logs, not from every printed line.
+- **Intentional test changes:**
+  - Swift: ActPressTests `anInvalidElementAtThePressIsUnverifiable` (was …IsStale).
+  - Swift, keys tests that stop after the key down now expect `unverifiable` with `act_us`, where they expected `refused/stopped` or `refused/not_armed` before:
+    - ActExecutorTests `releaseAllBetweenKeyUpAndModifierUpsIsNotAFailure`;
+    - ActKeysTests `aStopAtEveryStepPostsEveryUp` steps 3–6, `aStopDuringAnUpRetry` and `upsAreNeverGated`.
+  - step_support: StepLink `readback` / `act_us`, live_rig `decisions`.
+  - Guardrails: action_paths AGENT_SITES gains verify_step `_record`.
+- **Batch B:** docs/sprints/F061.md § 9 B1–B3, § 11.16 B4–B5. B5 (planner informed) waits for F067.
+- **Planner proposals (features.json not edited):**
+  - Widen the step_done Readback with value/title only after ADR 0018 Consequences and the S-14 disclosure are extended.
+  - Reword `result: not done (no_effect)` (the F057 proposal still stands).
+- **Evaluator FAIL on e482cc9, fixed (contract § 12):**
+  - **A tracked stop during the result wait** now settles the written act through `ActSender.take_written()`. It records unverifiable/stopped and prints the stopped `result:` line, then the summary. This covers the plain and confirm paths (test_verify_stop.py).
+  - **M19:** the target label is asserted absent from the outcome and summary records.
+  - **T15:** `judged_source` is asserted None for the keys record.
+  - **Dead code:** the last line of `model_exempt` and `ShownResolver.any_secure` are removed.
+
 ## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
 - **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043
   planned.
@@ -1219,6 +1258,73 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - MB8: `kill -9` while holding;
   - MB9: Secure Event Input;
   - MB10: cold-start latency.
+## 2026-12-18: F154 contract Rev 2 (model setup; evaluator REVISE on 79db08b)
+- **Contract:** docs/sprints/F154.md Rev 2 (full rewrite). ADR 0050 to be written at build time.
+- **Coordinator decisions:**
+  - D1: Stop is not greyed out (F101 I1/M22 stand). F154's required item R-C ("grey out Stop during a pending key
+    load") is met by F107 L4 (a Stop during the load drops its keys unspawned) plus the menu line "Waiting for the
+    keychain…".
+  - D2: with no saved `setup.v1` choice, the routed provider comes from `routing.toml`'s `[planner] provider`. It is
+    read through fd checks and a strict scanner, fails closed to no key, and is never persisted. Hand-written
+    setups (batch B) keep working.
+  - D3: any non-usual host is labelled "custom host: <ascii host>".
+  - Test connection is split out of F154 (no brain change in F154).
+- **Planner proposal (features.json not edited): "Test saved setup" in the app (follow-up to F154).**
+  Requirements (evaluator's list, Rev 2 review):
+  - the app drains stdout and stderr past their caps (test: 64 KiB on stderr never blocks the child);
+  - `waitpid` and both pipes closed on every path (success, timeout, cancel, spawn failure);
+  - exactly one `check planner` line and at most one `check decisions` line, else "doesn't understand";
+  - the stand-in brain stub runs with a temp HOME/TMPDIR;
+  - G-K2 amended to exactly two `withEnvp` callers.
+  Rev 1's design (one `check <job> <reason>` line per job from a fixed set, no numbers, reason from a structured
+  `ProviderError.kind`, stderr discarded, 30 s deadline, process group kill, disclosure before the first test,
+  canary scan) is the starting point.
+## 2026-12-18: F154 model setup built (branch f154; contract Rev 2.1 approved; ADR 0050; pending evaluator + security review)
+- **Base:** f154 from main f83f1bd, with main 97f4e7c (F102 push-to-talk) merged in at eeb61b0. The red commit is
+  4138dd2, then green.
+- **App (HCAppCore):**
+  - Choices and the file:
+    - `ModelCatalog`: pinned cloud ids, checked 2026-12-18.
+    - `SetupAddress`: httpx-parity normalisation, refusing more than the brain does.
+    - `ModelChoice`: the custom-host rule and labels.
+    - `RoutingRender`: the only producer of routing.toml bytes.
+  - Files:
+    - `SetupFiles` / `RoutingPeek`: descriptor-checked owned-file reads.
+    - `RoutingWriter`: atomic, 0600/0700, flock'd single writer, off-main, confirms a foreign file, and calls a hook
+      right after the rename.
+  - Routing:
+    - `RoutingScan`: a strict TOML subset; `key_env` in `[planner]` means no key.
+    - `RoutedResolver`: the saved choice, else the scanned file, else none. Never persisted.
+  - Keys and setup:
+    - `SetupStore`: `setup.v1`.
+    - `SecretText`: redacted, one consumer.
+    - `ModelSetupModel` / `ModelSetupViewModel`.
+    - `KeyStore.loadAll(only:)` and `stored()`.
+    - `KeychainKeySource(store:routed:)` with value-free `KeyFacts`.
+  - Host and menu:
+    - `Snapshot.keysPending/keyIssue/routing`.
+    - `SessionHost.reload()`: retry in `.failed`.
+    - The menu gains the waiting line, the model line, "Model setup…" and "Try the keychain again". Stop is never
+      greyed out (D1).
+- **App (HCAppUI / HCMenuBar):** `ModelSetupPanel` (non-activating, NSSecureTextField). `ModelSetupWiring` builds
+  the only Application Support path. AppDelegate shares one `KeyStore` between the key source and setup. The
+  AppSettings allowlist gains `setup.v1`.
+- **Tests (offline; FakeKeychain, temp folders; never the real keychain or the real Application Support):**
+  - Goldens, under tests/golden:
+    - `routing_setup`: 23 goldens, plus refused.json (23) and vectors.json (86).
+    - `routing_scan`: 75 files, 43 adversarial.
+  - Python `tests/unit/setup/`: every golden passes the brain's strict loader with the manifest's route, label and
+    host; refusals are matched by the brain or marked stricter, and each stricter mark is proven; vectors agree
+    with `check_model`, `check_base_url` and httpx; the scanner's answers agree with `tomllib`.
+  - Swift tests: listed in contract "Build notes". Intentional F107/F101 test changes:
+    - KeySpawnTests: the keychain source takes `routed:`.
+    - KeyGuardrailTests G-K6: the wiring is the shared `keyStore` plus `routed: setup.resolver`, with a planted
+      unrouted source; G-K3 key files += SecretText, ModelSetupModel, SetupStore, RoutedProviders.
+- **Mutants checked by hand:** 29 (`reload` calls `start()` in `.failed`) turns `reloadInFailedUsesRetry` red.
+- **For the coordinator:** F102's `PushToTalk.defaultsKey` isn't in AppSettings' allowlist on main, so the
+  push-to-talk key choice isn't persisted across launches. F154 doesn't change it. It's a one-line follow-up if
+  wanted (G-S3 would then list it).
+- **Batch B:** contract § 11, S-B1, S-B2 and S-B4 to S-B10.
 ## 2026-12-18: F069 character cursor overlay (built; contract Rev 2.1 8d5550c approved; awaiting evaluator + security review)
 - **Client (ADR 0049).**
   - New `HCOverlay` target (HCProtocol only):

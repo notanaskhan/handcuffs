@@ -13,6 +13,7 @@ from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from hc.act.journal import UndoJournal
 from hc.core.clock import FakeClock
 from hc.providers.base import ProviderRequest
 from hc.providers.fake import FakeProvider, Step
@@ -78,6 +79,8 @@ class StepLink:
         self.sender: ActSender | None = None
         self.before_reply: dict[int, list[Observation]] = {}  # observe index -> observations queued first
         self.after_act: dict[int, Callable[[], None]] = {}  # act index -> hook after its result
+        self.readback: str | None = None  # F061: what every act_result's `readback` carries (screen text)
+        self.act_us: dict[int, int | None] = {}  # F061: act index -> its act_us (default: 1200, refused None)
 
     def body(self, index: int) -> ObservationBody | None:
         body = self.reply.body.model_copy(update={"gen": self.reply.body.gen + index})
@@ -100,7 +103,9 @@ class StepLink:
             self.acts += 1
             status, reason = self.results[index] if index < len(self.results) else ("verified", None)
             if (status, reason) != NO_REPLY:
-                self.sender.results.deliver(result(message, status, reason))
+                timed = self.act_us.get(index, 1200 if status != "refused" else None)
+                self.sender.results.deliver(result(message, status, reason, readback=self.readback,
+                                                   act_us=timed))  # fmt: skip
             hook = self.after_act.get(index)
             if hook is not None:
                 hook()
@@ -115,10 +120,11 @@ class StepLink:
         return [m for m in self.sent if getattr(m, "type", None) == "act"]
 
 
-def result(a: Act, status: str, reason: str | None) -> ActResult:
-    timed = status != "refused"
+def result(a: Act, status: str, reason: str | None, *, readback: str | None = None,
+           act_us: int | str | None = "default") -> ActResult:  # fmt: skip
+    timed = (1200 if status != "refused" else None) if act_us == "default" else act_us
     body = ActResultBody(action_id=a.body.action_id, status=status, reason=reason, ax_error=None,  # type: ignore[arg-type]
-                         readback=None, act_us=1200 if timed else None, verify_us=None)  # fmt: skip
+                         readback=readback, act_us=timed, verify_us=None, range=None)  # fmt: skip
     return ActResult(v=1, id="msg_resultaaaa1", agent=a.agent, ts_ns=1, type="act_result", body=body)
 
 
@@ -157,7 +163,7 @@ class LiveRun:
 
 def live_rig(*, change: Change | None = None, results: Sequence[tuple[str, str | None]] = (),
              rows: list[dict[str, Any]] | None = None, private: bool = False, live: bool = True,
-             act_timeout_s: float = 1.0) -> LiveRun:  # fmt: skip
+             act_timeout_s: float = 1.0, decisions: Any = None) -> LiveRun:  # fmt: skip
     printed: list[str] = []
     spans = Spans()
     keys = TicketKeys()
@@ -167,11 +173,12 @@ def live_rig(*, change: Change | None = None, results: Sequence[tuple[str, str |
     clock = FakeClock()
     sender = ActSender(send=link.send, stopped=switch.is_stopped, clock=clock, outbox=ActOutbox(),
                        arm_id=lambda: ARM, emit=printed.append, timing=spans,
-                       timeout_s=act_timeout_s)  # fmt: skip
+                       timeout_s=act_timeout_s, journal=UndoJournal())  # fmt: skip
     link.sender = sender
     session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=printed.append, tickets=keys.issuer(),
                       clock=clock, ui_language="en", stop=switch, private=private, timing=spans,
-                      live=(lambda: True) if live else (lambda: False), acts=sender)  # fmt: skip
+                      live=(lambda: True) if live else (lambda: False), acts=sender,
+                      decisions=decisions)  # fmt: skip
     session.ctx = replace(session.ctx, labels=SENDS_ON)
     session.printed = printed  # type: ignore[attr-defined]
     return LiveRun(session, link, spans, printed, keys)

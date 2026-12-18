@@ -108,32 +108,38 @@ def test_the_cursor_goes_first_and_the_write_stays_check_close() -> None:
     assert order_problems(_source()) == [], FIX
 
 
+def _line(source: str, text: str) -> str:
+    """The whole source line holding `text`, with its own indentation."""
+    return next(line for line in source.splitlines() if line.strip().startswith(text))
+
+
 def test_planted_await_after_the_last_check_is_caught() -> None:
-    planted = _source().replace(
-        "        send = self._send\n", "        await asyncio.sleep(0)\n        send = self._send\n", 1
-    )
-    assert planted != _source() and order_problems(planted) != []
+    source = _source()
+    line = _line(source, "send = self._send")
+    indent = line[: len(line) - len(line.lstrip())]
+    planted = source.replace(line + "\n", f"{indent}await asyncio.sleep(0)\n{line}\n", 1)
+    assert planted != source and order_problems(planted) == [
+        "nothing may be awaited between the last stop check and the write"
+    ]
 
 
 def test_planted_overlay_after_the_write_is_caught() -> None:
     source = _source()
-    move = "        await self.overlay.move(agent, done.cursor)"
-    line = next(line for line in source.splitlines() if line.startswith(move))
-    planted = source.replace(line + "\n", "", 1).replace(
-        "        human, record = done.acting\n        self._emit(human)\n",
-        "        human, record = done.acting\n" + line + "\n        self._emit(human)\n",
-        1,
-    )
-    assert planted != source and order_problems(planted) != []
+    move = _line(source, "await self.overlay.move(agent, done.cursor)")
+    human = _line(source, "human, record = done.acting")
+    moved = human[: len(human) - len(human.lstrip())] + move.lstrip()  # at the write's own indentation
+    planted = source.replace(move + "\n", "", 1).replace(human + "\n", human + "\n" + moved + "\n", 1)
+    assert planted != source and len(_lines(_deliver(planted), "move")) == 1
+    assert "the cursor's overlay must come before the result is registered" in order_problems(planted)
 
 
 def test_planted_overlay_between_register_and_check_is_caught() -> None:
     source = _source()
-    move = "        await self.overlay.move(agent, done.cursor)"
-    line = next(line for line in source.splitlines() if line.startswith(move))
-    expect = "        future = self.results.expect(agent, action_id)\n"
-    planted = source.replace(line + "\n", "", 1).replace(expect, expect + line + "\n", 1)
-    assert planted != source and order_problems(planted) != []
+    move = _line(source, "await self.overlay.move(agent, done.cursor)")
+    expect = _line(source, "future = self.results.expect(agent, action_id)")
+    planted = source.replace(move + "\n", "", 1).replace(expect + "\n", expect + "\n" + move + "\n", 1)
+    assert planted != source and len(_lines(_deliver(planted), "move")) == 1
+    assert "the cursor's overlay must come before the result is registered" in order_problems(planted)
 
 
 # --- G-O10 ------------------------------------------------------------------------------------------------

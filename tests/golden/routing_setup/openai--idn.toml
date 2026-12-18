@@ -1,0 +1,9 @@
+# Written by handcuffs model setup. Edits here are replaced the next time you save in the app.
+[planner]
+provider = "openai"
+model = "gpt-6.2-sol"
+base_url = "https://xn--bcher-kva.example/v1"
+allow_custom_host = true
+
+[stt]
+provider = "on_device"

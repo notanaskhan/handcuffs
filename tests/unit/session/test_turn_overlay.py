@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from hc.act.dispatcher import Dispatcher
+from hc.act.journal import UndoJournal
 from hc.core.action import Verb
 from hc.core.clock import FakeClock
 from hc.observe.table import ElementTable, Row
@@ -43,7 +44,7 @@ class Rig:
         self.link = FakeLink(observation())
         self.acts = ActSender(send=self.link.send, stopped=self.switch.is_stopped, clock=FakeClock(),
                               outbox=ActOutbox(), arm_id=lambda: None, emit=self.printed.append,
-                              overlay=overlay)  # fmt: skip
+                              overlay=overlay, journal=UndoJournal())  # fmt: skip
         self.session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=self.printed.append,
                                clock=FakeClock(), ui_language="en", stop=self.switch,
                                acts=self.acts)  # fmt: skip
@@ -152,5 +153,5 @@ async def test_a_keys_act_at_focus_points_at_the_focused_row() -> None:
     table = ElementTable(gen=7, app_name="Notes", window_title=None, has_window=True, reach="ok",
                          capability="ax_full", rows=rows)  # fmt: skip
     session.resolver.load(table, frozenset({"e1", "e2"}))
-    out = await session._deliver(done)
+    out = await session._deliver(done, act(Verb.KEYS, None, combo="cmd+b"))
     assert out.cursor == Point(x=120, y=210)

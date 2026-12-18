@@ -21,6 +21,14 @@ from hc.providers.fake import FakeProvider, Text
 from hc.session import live_text, tap_watch
 from hc.session import run_text as text
 from hc.session.run_once import RunSettings
+from unit.safety.stage_support import lift_pre_undo_guard
+
+
+@pytest.fixture(autouse=True)
+def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F062: these Live tests are about other defences; the pre-undo guard has its own tests."""
+    lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
+
 
 THREE = [Text("tap e1\n"), Text('put e7 "bread" at end\n'), Text('say "Added bread."\n')]
 HOSTS = frozenset({"com.apple.Terminal"})
@@ -60,7 +68,7 @@ def client(answer: str | None = "armed", reason: str | None = None, *, caps: tup
                                  "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
-                                          "verify_us": 300}})  # fmt: skip
+                                          "verify_us": 300, "range": None}})  # fmt: skip
             elif message["type"] == "observe":
                 await conn.send(observation_for(message, "observation", gen=41 + observes))
                 observes += 1

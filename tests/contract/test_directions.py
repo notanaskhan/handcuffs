@@ -101,10 +101,10 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
     assert hello.PROTOCOL_MINOR >= 6
 
 
-def test_lockstep_minor_is_seven_on_both_sides() -> None:
-    # F102 (v1.7; v1.4-1.6 are F050/F053/F058's): the push-to-talk relay. Renumber rule: ADR 0043.
-    assert hello.PROTOCOL_MINOR == 7
-    assert re.search(r"public static let minor = 7\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_eight_on_both_sides() -> None:
+    # F062 (v1.8; v1.7 is F102's): act_result.range. Renumber rule: docs/sprints/F062.md Rev 2 R1.
+    assert hello.PROTOCOL_MINOR == 8
+    assert re.search(r"public static let minor = 8\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:

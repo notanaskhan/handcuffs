@@ -94,7 +94,8 @@ EXPECTED = [
     ('planned: [Ada · Notes] tap e1 "Open"  (would do)', "rehearse", "allow"),
     ('planned: [Ada · Notes] tap e2 "Send"  (would ask you first)', "rehearse", "confirm_must"),
     (
-        'planned: [Ada · Notes] put e3 "Title" at="end" text="Groceries"  (would do)',
+        'planned: [Ada · Notes] put e3 "Title" at="end" text="Groceries"  (would do)  '
+        "(Live: blocked until undo is ready)",
         "rehearse",
         "allow",
     ),

@@ -1,0 +1,7 @@
+# Written by handcuffs model setup. Edits here are replaced the next time you save in the app.
+[planner]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+
+[stt]
+provider = "on_device"

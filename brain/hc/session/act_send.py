@@ -13,6 +13,10 @@ For a `ready` act, in this order:
    RESULT_TIMEOUT_S; a stop resolves every pending wait at once (`halt`, registered on the StopSwitch).
 One fixed `result:` line and one JSON record follow. Nothing in them comes from the client except closed
 enum values: `readback` (screen text) is never printed or logged. Anything but `verified` ends the turn.
+F062 (ADR 0048): a text act gets an undo journal entry before step 2's checks, with no await before the
+write; any failure to record means not sent (`act.journal_refused`). The entry is settled exactly once:
+from F061's effect when the result comes back, else not_applied (never written) or uncertain (a raising
+send, a cancel or an error once the write had started). The record gains only `journal` (a closed value).
 """
 
 import asyncio
@@ -25,12 +29,14 @@ from typing import Any
 
 from hc.act.bring_forward import BRING_RESULT_TIMEOUT_S, BringResults
 from hc.act.dispatcher import Dispatched
+from hc.act.journal import UndoJournal as UndoJournal  # re-exported for cli.run_cmd (cli may not import act)
 from hc.core.clock import Clock
 from hc.core.ids import ActionId, AgentId
 from hc.core.printable import safe_text
 from hc.core.spans import SpanRecorder
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import TICKET_TTL_NS
+from hc.session.act_journal import settle_abandoned, settle_result
 from hc.session.overlay_send import OverlaySender
 from hc.wire.codec import ActResult, Message
 from hc.wire.outbox import ActOutbox
@@ -39,6 +45,7 @@ log = logging.getLogger("hc.session.act_send")
 LAUNCH_WAIT_S = 1.5  # the client's longest effect (F049 Rev 2 V3)
 RESULT_TIMEOUT_S = TICKET_TTL_NS / 1e9 + LAUNCH_WAIT_S + 1.0  # 4.5 s: the client's worst case plus margin
 TICKET_REFUSED = "gate.ticket_refused"
+JOURNAL_REFUSED = "act.journal_refused"  # F062: no undo entry, no act
 NO_ANSWER = "no_answer"
 BRING_NOT_SENT = "not sent: nothing was brought forward"
 BRING_STOPPED = "stopped"  # a stop ended the bring-forward wait (the client restores home itself)
@@ -96,8 +103,13 @@ class ActSender:
         self, *, send: Send | None = None, stopped: Callable[[], bool], clock: Clock, outbox: ActOutbox,
         arm_id: Callable[[], str | None], emit: Callable[[str], None], timing: SpanRecorder | None = None,
         results: ActResults | None = None, timeout_s: float = RESULT_TIMEOUT_S, overlay: bool = False,
+        journal: UndoJournal,
     ) -> None:  # fmt: skip
-        """`overlay` (F053): the client's hello announced `overlay`; a bring-forward also shows a notice."""
+        """`overlay` (F053): the client's hello announced `overlay`; a bring-forward also shows a notice.
+        `journal` (F062): required, so no sender can send a text act without an undo entry."""
+        if not isinstance(journal, UndoJournal):
+            raise TypeError("ActSender needs the session's UndoJournal")
+        self._journal = journal
         self._send, self._stopped, self._clock = send, stopped, clock
         self.outbox, self.arm_id = outbox, arm_id  # the Dispatcher's two F049 inputs
         self._emit, self._timing = emit, timing
@@ -108,6 +120,12 @@ class ActSender:
         self.overlay = OverlaySender(clock=clock, stopped=stopped, announced=overlay)  # F069: cursor + notice
         if send is not None:
             self.overlay.bind(send)
+        self._written: tuple[Any, Dispatched] | None = None  # F061: (action, act) written, no result yet
+
+    @property
+    def journal(self) -> UndoJournal:
+        """F062: the session's undo journal (F063 reads it; Session.aclose clears it)."""
+        return self._journal
 
     def bound_send(self) -> Send | None:
         """F053: the turn end's bring_back (session_focus) writes through the same bound send."""
@@ -134,7 +152,7 @@ class ActSender:
         except Exception:
             return True  # fail closed
 
-    async def deliver(self, done: Dispatched) -> Dispatched:
+    async def deliver(self, done: Dispatched, action: Any = None) -> Dispatched:
         if done.bring is not None:
             return await self._deliver_bring(done)  # F053
         act = done.act  # built only by the dispatcher, from a GateTicket (act_producer guardrail)
@@ -143,38 +161,68 @@ class ActSender:
         agent, action_id = act.agent, act.body.action_id
         await self.overlay.move(agent, done.cursor)  # F069: the cursor first (awaited, so before the checks)
         future = self.results.expect(agent, action_id)
-        # No await from here to the write (F034): the stop and expiry checks and `send`'s own write.
-        if self._is_stopped():
-            return self._not_sent(done, act, STOPPED)
-        if self._clock.monotonic_ns() > act.body.expires_ns:
-            return self._not_sent(done, act, TICKET_REFUSED)
-        start = self._clock.monotonic_ns()
-        send = self._send
-        if send is None:
-            return self._not_sent(done, act, TICKET_REFUSED)
+        # No await from here to the write (F034): the journal entry, the stop and expiry checks, the write.
         try:
-            await send(act)
-        except Exception as err:  # NotConnected, WrongDirection, OSError: not written (or not known to be)
-            log.warning("act not sent: %s", type(err).__name__)
-            return self._not_sent(done, act, STOPPED if self._is_stopped() else TICKET_REFUSED)
-        human, record = done.acting
-        self._emit(human)
-        self._emit(record)
-        status, reason, act_us = await self._wait(future)
-        self.results.forget(agent, action_id)
-        self._result(agent, action_id, status, reason, act_us)
-        self._spans(agent, action_id, start, status, act_us)
-        return replace(done, sent=True, status=status, reason=reason)
+            self._journal.record(act, self._clock.monotonic_ns())  # F062: before anything can be written
+        except Exception:  # Rev 2 R3: any failure means no act; nothing from the exception is printed
+            return self._not_sent(done, act, JOURNAL_REFUSED)
+        written = False
+        try:
+            if self._is_stopped():
+                return self._not_sent(done, act, STOPPED)
+            if self._clock.monotonic_ns() > act.body.expires_ns:
+                return self._not_sent(done, act, TICKET_REFUSED)
+            start = self._clock.monotonic_ns()
+            send = self._send
+            if send is None:
+                return self._not_sent(done, act, TICKET_REFUSED)
+            self._written = (action, replace(done, sent=True, status=STOPPED))  # F061: set before the write
+            written = True
+            try:
+                await send(act)
+            except (
+                Exception
+            ) as err:  # NotConnected, WrongDirection, OSError: not written (or not known to be)
+                self._written = None
+                log.warning("act not sent: %s", type(err).__name__)
+                return self._not_sent(done, act, STOPPED if self._is_stopped() else TICKET_REFUSED)
+            human, record = done.acting
+            self._emit(human)
+            self._emit(record)
+            status, reason, act_us, range_ = await self._wait(future)
+            self._written = None
+            self.results.forget(agent, action_id)
+            journal = settle_result(self._journal, agent, action_id, status, reason, act_us, range_)
+            self._result(agent, action_id, status, reason, act_us, journal)
+            self._spans(agent, action_id, start, status, act_us)
+            return replace(done, sent=True, status=status, reason=reason, act_us=act_us)
+        finally:  # Rev 2 R2: a cancel or an error still settles the entry (then propagates)
+            settle_abandoned(self._journal, agent, action_id, written=written)
 
-    async def _wait(self, future: asyncio.Future[ActResult | None]) -> tuple[str, str | None, int | None]:
+    async def _wait(
+        self, future: asyncio.Future[ActResult | None]
+    ) -> tuple[str, str | None, int | None, tuple[int, int] | None]:
         try:
             answer = await asyncio.wait_for(asyncio.shield(future), self._result_wait_s)
         except TimeoutError:
-            return NO_ANSWER, None, None
+            return NO_ANSWER, None, None, None
         if answer is None:
-            return STOPPED, None, None
+            return STOPPED, None, None, None
         body = answer.body
-        return body.status, body.reason, body.act_us
+        proven = None if body.range is None else (body.range.location, body.range.length)
+        return body.status, body.reason, body.act_us, proven
+
+    def take_written(self) -> tuple[Any, Dispatched] | None:
+        """F061 (F062 reuses it): the act that was written but whose result never reached its caller (a
+        tracked stop cancelled the wait). Once: prints the stopped `result:` line and returns (action, the act
+        as `stopped`), or None."""
+        written, self._written = self._written, None
+        if written is None:
+            return None
+        act = written[1].act
+        if act is not None:
+            self._result(act.agent, act.body.action_id, STOPPED, None, None)
+        return written
 
     def _not_sent(self, done: Dispatched, act: Any, rule: str) -> Dispatched:
         self.outbox.discard(act)
@@ -185,8 +233,9 @@ class ActSender:
         return replace(done, event="denied", act=None, ticket=None, acting=None)
 
     def _result(
-        self, agent: str, action_id: str, status: str, reason: str | None, act_us: int | None
-    ) -> None:
+        self, agent: str, action_id: str, status: str, reason: str | None, act_us: int | None,
+        journal: str | None = None,
+    ) -> None:  # fmt: skip
         if status in RESULT_LINES:
             line = RESULT_LINES[status]
         elif status == "failed":
@@ -194,8 +243,11 @@ class ActSender:
         else:
             line = f"result: refused ({reason})"
         self._emit(line)
-        self._emit(_json({"event": "result", "action_id": action_id, "agent": agent, "status": status,
-                          "reason": reason, "act_us": act_us}))  # fmt: skip
+        record: dict[str, object] = {"event": "result", "action_id": action_id, "agent": agent,
+                                     "status": status, "reason": reason, "act_us": act_us}  # fmt: skip
+        if journal is not None:
+            record["journal"] = journal  # F062: a closed value; never the range or any text
+        self._emit(_json(record))
 
     def _spans(self, agent: str, action_id: str, start: int, status: str, act_us: int | None) -> None:
         if self._timing is None:

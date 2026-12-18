@@ -32,6 +32,8 @@ from hc.safety.fence_text import FENCE_TEXT
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
+from hc.safety.pre_undo import RULE as PRE_UNDO
+from hc.safety.pre_undo import blocks_live
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
@@ -52,6 +54,9 @@ WOULD = {
 }
 HELD = "held: live input needs gate tickets (F037)"
 FENCE_TEXT_NOTE = "(typed text matched handcuffs' screen-text fence marker; it is never typed)"
+# F062 (contract R14): fixed, persona-free; temporary until F063's undo.
+PRE_UNDO_NOTE = "(Live typing only works in the practice app until undo is ready)"
+PRE_UNDO_REHEARSAL_NOTE = "(Live: blocked until undo is ready)"
 Redact = frozenset[str]  # the arg keys whose values are never printed for one decision
 LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 
@@ -68,6 +73,7 @@ class Dispatched:
     reason: str | None = None  # F050: the act_result reason (a closed enum value), once sent
     bring: BringForward | None = None  # F053 `ready` only: the bring_forward from `ticket`, in the outbox
     return_us: int | None = None  # F053: bring_forward_done's return_us (not None: a focus change)
+    act_us: int | None = None  # F061: the act_result's act_us, once sent (the outcome model reads it)
     # F069: where the character cursor goes right before the write (the target's frame centre, set by the
     # session); not a gate input, not in the ticket or the act body; never in a repr or a log line.
     cursor: Point | None = field(default=None, repr=False)
@@ -132,6 +138,8 @@ class Dispatcher:
         if rehearsed and decision.would in WOULD:
             shown = _would_bring(action) if action.verb is Verb.BRING_FORWARD else _human(action, ctx, redact)
             human = f"planned: {shown}  ({WOULD[decision.would]})"
+            if _pre_undo_blocks(action, ctx):  # F062: Rehearsal shows the Live gap (until F063)
+                human += f"  {PRE_UNDO_REHEARSAL_NOTE}"
             self._out(human, _record("planned", action, ctx, decision, redact=redact))
             return Dispatched(decision, "planned")
         # An outcome or mode this build doesn't know: fail closed.
@@ -226,6 +234,8 @@ class Dispatcher:
         record = _record("denied", action, ctx, decision, redact=redact)
         record["outcome"], record["rule_ids"] = "deny", [rule, *others]
         note = f"  {FENCE_TEXT_NOTE}" if rule == FENCE_TEXT else ""  # F036 (F047 evaluation): say why
+        if rule == PRE_UNDO:
+            note = f"  {PRE_UNDO_NOTE}"  # F062: say why
         self._out(f"denied: {rule}  {human}{note}", record)
         return Dispatched(decision, "denied")
 
@@ -246,6 +256,13 @@ def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:
     if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
         raise TicketError("the wire body differs from the ticketed body")
     return Act(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="act", body=body)
+
+
+def _pre_undo_blocks(action: Action, ctx: GateContext) -> bool:
+    try:
+        return blocks_live(action, ctx.resolver)
+    except Exception:
+        return False  # a display suffix only; the Live gate decides
 
 
 def _app(action: Action) -> str:

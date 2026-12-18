@@ -2,9 +2,12 @@ import Foundation
 import HCAccess
 import HCProtocol
 
-/// F058: what an insert is about to do, made before its first write. F062 journals this value at the
-/// executor's `onPlan` seam; until then nothing records it (the undo gap, ADR 0041).
-public struct InsertPlan: Sendable, Equatable {
+/// F058: what an insert is about to do, made before its first write (the executor's `onPlan` test seam).
+/// F062 journals in the brain instead (ADR 0048), so production records nothing here. It carries the typed
+/// text, so its description, debug description and mirror show ids and offsets only (contract § 5 I8).
+public struct InsertPlan: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
+    CustomReflectable
+{
     public let agent: String
     public let actionID: String
     public let pid: Int32
@@ -15,6 +18,21 @@ public struct InsertPlan: Sendable, Equatable {
     public let length: Int
     public let oldText: String
     public let newText: String
+
+    public var description: String {
+        "InsertPlan(\(agent) \(actionID) pid \(pid) \(bundleID) at \(location) length \(length))"
+    }
+
+    public var debugDescription: String { description }
+
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "agent": agent, "actionID": actionID, "pid": pid, "bundleID": bundleID, "location": location,
+                "length": length,
+            ], displayStyle: .struct)
+    }
 }
 
 /// F058 Rev 2 R2: field text is compared code unit by code unit. Swift `String ==` compares canonical
@@ -109,10 +127,14 @@ struct TextInsert {
         }
         guard let readBack else { return result(.unverifiable, nil) }
         if UTF16Bytes.same(readBack, target) {
+            // F062 (REQUIRED item (b)): one caret read right after the read-back proves where the text landed.
+            let caret = edit.selectedRange(node)
+            var verified = result(.verified, nil)
+            verified.range = ActExecutor.provenRange(location: location, count: typed.count, caret: caret)
             if at != .selection, range.location != location || range.length > 0 {
                 restore(node, range, location: location, count: typed.count, target, passed)
             }
-            return result(.verified, nil)
+            return verified
         }
         guard UTF16Bytes.same(readBack, units) else { return result(.failed, .mismatch) }
         switch write {

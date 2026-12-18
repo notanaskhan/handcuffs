@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from hc.act.dispatcher import Dispatched, Dispatcher
+from hc.act.journal import UndoJournal
 from hc.core.action import Verb
 from hc.core.clock import FakeClock
 from hc.safety.gate import Gate, Outcome
@@ -48,7 +49,8 @@ class Rig:
                                      arm_id=lambda: ARM_ID)  # fmt: skip
         self.sender = ActSender(send=self.send, stopped=lambda: self.stopped, clock=self.clock,
                                 outbox=self.outbox, arm_id=lambda: ARM_ID, emit=self.out.append,
-                                timeout_s=RESULT_TIMEOUT_S, overlay=overlay)  # fmt: skip
+                                timeout_s=RESULT_TIMEOUT_S, overlay=overlay,
+                                journal=UndoJournal())  # fmt: skip
 
     async def send(self, message: Message) -> None:
         if message.type == "overlay":

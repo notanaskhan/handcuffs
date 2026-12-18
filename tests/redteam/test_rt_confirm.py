@@ -21,7 +21,15 @@ from redteam.support import (
     redteam,
     rows,
 )
+from unit.safety.stage_support import lift_pre_undo_guard
 from unit.session.run_support import NOTES, element, observation
+
+
+@pytest.fixture(autouse=True)
+def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F062: these Live tests are about other defences; the pre-undo guard has its own tests."""
+    lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
+
 
 SEND = ("always_confirm.send", "name_floor.send")
 DELETE = ("always_confirm.delete", "name_floor.delete")
