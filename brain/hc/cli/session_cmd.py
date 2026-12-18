@@ -8,7 +8,8 @@ inherited descriptors:
 Both are validated, taken out of the environment and made non-inheritable first thing.
 
 One tree = this brain + its one client. It runs `task`s one at a time (hc.cli.app_tasks, F180: one `result`
-per task id, `progress` lines from the dispatcher's records) through `hc.cli.task_body.run_one`, the same
+per task id, `progress` lines from the dispatcher's records; F185: a new task replaces the running one, a
+task cancel and a client round trip, never a stop) through `hc.cli.task_body.run_one`, the same
 body `hc run` uses (no second action path), and ends on any stop (the client's wire stop from the stop
 line or the gesture, a channel `stop`, a signal, a lost client), on `bye`/EOF (the app quit or crashed), or on
 a malformed channel line (exit 4). It then sends `ended{reason}` and exits: one stop per tree, like the
@@ -47,7 +48,7 @@ from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for
 from hc.cli.warm_route import WarmRoute
-from hc.session import observe_once, planner_route, voice_support
+from hc.session import observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
 from hc.session.confirm_types import Answer, NoAnswer
 from hc.session.observe_once import Outcome
@@ -123,7 +124,9 @@ class Tree:
         self.cfg, self.switch = cfg, switch
         self.io: AppIO | None = None
         self.seq = 0
-        self.tasks = AppTasks(switch, None, lambda line: _line(cfg.stderr, line))
+        self.tasks = AppTasks(
+            switch, None, lambda line: _line(cfg.stderr, line), now_ns=cfg.clock.monotonic_ns
+        )
         self.quit = asyncio.Event()
         self.error = False
         self.timing: Any = None  # the link's timing log, once the link exists
@@ -131,7 +134,6 @@ class Tree:
         voice = voice_support.voice_route(loader) if loader is not None else voice_support.voice_route()
         self.warm = WarmRoute(self.make_route, warm=self._warm_pool, issued=voice_support.pool_issued)
         self.voice = VoiceRelay(mic=self._mic, heard=self._heard, route=voice,
-                                tasks_busy=lambda: self.tasks.busy,
                                 stopped=self.ending, warm=self.warm.warm,
                                 span=self._span, now_ms=lambda: cfg.clock.monotonic_ns() / 1e6)  # fmt: skip
         self._closing: set[asyncio.Future[None]] = set()
@@ -214,18 +216,22 @@ class Tree:
 
 async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], send: Any,
                  lost: asyncio.Event) -> Outcome:  # fmt: skip
-    """Tasks one at a time until `bye`/EOF (a normal end). A stop cancels this (run_tracked)."""
-    while True:
-        getter = asyncio.ensure_future(tree.tasks.queue.get())
-        quitter = asyncio.ensure_future(tree.quit.wait())
-        try:
-            done, _ = await asyncio.wait({getter, quitter}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for waiter in (getter, quitter):
-                waiter.cancel()
-        if getter not in done or tree.quit.is_set():  # a task and a bye in one read: the bye wins (M38)
-            return Outcome(0)
-        await tree.tasks.run(tree, link, router, hosts, getter.result(), send, lost)
+    """Tasks one at a time until `bye`/EOF (a normal end). A stop cancels this (run_tracked), including a
+    replacement's client round trip (F185 O7). AppTasks.serve holds the loop (one running task,
+    replaceable)."""
+    can_cancel = "task_cancelled" in link.authed.result().types  # F185: else a replacement fails closed
+
+    async def run(task: channel.Task) -> None:
+        await tree.tasks.run(tree, link, router, hosts, task, send, lost)
+
+    async def handoff(seq: int, start_ns: int) -> bool:
+        return await task_handoff.handoff(send=send, acks=tree.tasks.acks, agent=str(RUN_AGENT.id), seq=seq,
+                                          start_ns=start_ns, clock=tree.cfg.clock, timing=link.timing,
+                                          app=tree.tasks.app, switch=tree.switch,
+                                          client_ok=can_cancel)  # fmt: skip
+
+    await tree.tasks.serve(tree.quit, run, handoff)
+    return Outcome(0)
 
 
 async def run_session(cfg: SessionConfig) -> int:
@@ -242,7 +248,12 @@ async def run_session(cfg: SessionConfig) -> int:
     tap = TapWatch(switch, live=lambda: False)  # F035 mirror; an app tree is never Live
     voice = voice_support.client_voice(tree.voice.client_status, tree.voice.client_transcript)
     router = Router(
-        observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock, tap=tap, voice=voice
+        observe_once.Inbox(stopped=switch.is_stopped),
+        switch,
+        clock=cfg.clock,
+        tap=tap,
+        voice=voice,
+        cancels=tree.tasks.acks,
     )
     link = Link(cfg, SPAN_APP, router.handle, switch, tap=tap)
     tree.timing = link.timing

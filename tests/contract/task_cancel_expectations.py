@@ -1,5 +1,6 @@
-"""F185 (protocol v1.9): the invalid `task_cancel` / `task_cancelled` and `task_seq` fixtures' expected reasons, for
-test_messages (kept here so that file stays under the size limit). Agent-scoped, closed values, no text."""
+"""F185 (protocol v1.9): the invalid `task_cancel` / `task_cancelled` and `task_seq` fixtures' expected
+reasons, for test_messages (kept here so that file stays under the size limit). Agent-scoped, closed
+values, no text."""
 
 TASK_CANCEL_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "task_cancel--agt-session": (("not", "agent"), ()),

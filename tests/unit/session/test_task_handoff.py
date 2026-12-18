@@ -1,16 +1,16 @@
-"""F185 hand-off (hc.cli.task_handoff; contract § 0.3, § 2.2, § 2.4, Rev 2 R1, T-H1): write `task_cancel`, wait for
-the matching `task_cancelled` within REPLACE_ACK_S, record the `replace` span; a timeout, `failed > 0`, or a client
-that can't take the cancel stops the tree (`replace_timeout`) and B never starts."""
+"""F185 hand-off (hc.session.task_handoff; contract § 0.3, § 2.2, § 2.4, Rev 2 R1, T-H1): write `task_cancel`,
+wait for the matching `task_cancelled` within REPLACE_ACK_S, record the `replace` span; a timeout, `failed >
+0`, or a client that can't take the cancel stops the tree (`replace_timeout`) and B never starts."""
 
 import asyncio
 from typing import Any
 
 import pytest
 
-from hc.cli import task_handoff
-from hc.cli.task_handoff import CancelAcks, handoff, task_cancel_message
 from hc.core.clock import FakeClock
+from hc.session import task_handoff
 from hc.session.stop import StopSwitch
+from hc.session.task_handoff import CancelAcks, handoff, task_cancel_message
 from hc.wire.act import TaskCancelledBody
 from hc.wire.codec import TaskCancelled
 
@@ -105,5 +105,5 @@ async def test_the_message_is_agent_scoped_and_carries_no_text() -> None:
     assert set(message.body.model_dump()) == {"task_seq"}
 
 
-def test_the_bound_covers_the_client_release() -> None:  # Rev 2 R3
+async def test_the_bound_covers_the_client_release() -> None:  # Rev 2 R3
     assert task_handoff.REPLACE_ACK_S == 2.0

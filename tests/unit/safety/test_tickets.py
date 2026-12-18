@@ -47,7 +47,7 @@ def test_allowed_live_action_gets_a_ticket_the_reference_verifier_accepts() -> N
         "action_id": a.id, "decision_id": d.decision_id, "live": True,
         "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "gen": 7,
         "target": {"ref": "e1", "fingerprint": FP}, "args": {"op": "press"},
-        "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS, "focus_fp": None,
+        "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS, "focus_fp": None, "task_seq": 1,
     }  # fmt: skip
     assert reference_verify(key, wire_message(ticket))
 
@@ -221,7 +221,8 @@ def test_bring_forward_ticket_is_separate_from_the_act_ticket() -> None:
     assert bf.kind == "bring_forward"
     assert bf.body() == {"action_id": f.id, "decision_id": d.decision_id,
                          "app": {"bundle_id": "com.apple.Notes", "pid": 10}, "wait_ms": 500, "hold": True,
-                         "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS}  # fmt: skip
+                         "arm_id": BIND.arm_id, "expires_ns": BIND.now_ns + TICKET_TTL_NS,
+                         "task_seq": 1}  # fmt: skip
     assert reference_verify(key, wire_message(bf))
     a = act()
     act_ticket = keys.issuer().issue(decide(a), a, binding=BIND)

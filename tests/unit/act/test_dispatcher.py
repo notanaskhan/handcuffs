@@ -135,8 +135,9 @@ def test_five_line_script_prints_five_planned_events_and_sends_nothing() -> None
         "stopped",
         "outbox",
         "arm_id",
+        "task_seq",  # F185: the task epoch every ticket binds
     ]
-    for name in ("emit", "tickets", "armed", "clock", "outbox", "arm_id"):
+    for name in ("emit", "tickets", "armed", "clock", "outbox", "arm_id", "task_seq"):
         assert inspect.signature(Dispatcher).parameters[name].kind is inspect.Parameter.KEYWORD_ONLY
     assert not any("client" in name or "send" in name for name in vars(d))
 

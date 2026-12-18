@@ -40,6 +40,7 @@ from hc.wire.codec import (
     Observation,
     Stop,
     Stopped,
+    TaskCancelled,
     Transcript,
 )
 from hc.wire.common import SESSION_AGENT
@@ -71,10 +72,14 @@ class Router:
         acts: ActResults | None = None,
         brings: BringResults | None = None,
         voice: Callable[[Any], None] | None = None,
+        cancels: Any = None,
     ) -> None:
         self.inbox, self.switch, self._clock, self.tap = inbox, switch, clock, tap
         self.arming, self.acts, self.brings = arming, acts, brings
         self.voice = voice  # F102: an app tree's push-to-talk relay (hc.session.voice_support.client_voice)
+        self.cancels = (
+            cancels  # F185: an app tree's CancelAcks (hc.session.task_handoff); agent-scoped acks only
+        )
         self._send: Send | None = None
         self._timing: SpanRecorder | None = None
         self._repeats = 0
@@ -98,6 +103,9 @@ class Router:
         elif isinstance(message, BringForwardDone | BringBackDone):  # F053: only a pending wait's answer
             if self.brings is not None and message.agent != SESSION_AGENT:
                 self.brings.deliver(message)
+        elif isinstance(message, TaskCancelled):  # F185: only an expected (agent, task_seq) is taken
+            if self.cancels is not None and message.agent != SESSION_AGENT:
+                self.cancels.deliver(message)
         elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
             if self.voice is not None:
                 self.voice(message)

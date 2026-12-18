@@ -102,7 +102,8 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
 
 
 def test_lockstep_minor_is_nine_on_both_sides() -> None:
-    # F185 (v1.9; v1.8 is F062's): task_cancel / task_cancelled, task_seq. Renumber rule: docs/sprints/F185.md 1.1.
+    # F185 (v1.9; v1.8 is F062's): task_cancel / task_cancelled, task_seq. Renumber rule: docs/sprints/F185.md
+    # 1.1.
     assert hello.PROTOCOL_MINOR == 9
     assert re.search(r"public static let minor = 9\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 

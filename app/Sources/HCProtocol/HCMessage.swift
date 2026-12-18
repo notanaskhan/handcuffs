@@ -114,9 +114,9 @@ extension HCMessage {
     }
 
     /// Client → brain `task_cancelled` (F185, v1.9): agent-scoped, the cancelled task's own agent.
-    public static func taskCancelled(id: String = makeID(), tsNs: Int64, agent: String, body: TaskCancelledBody)
-        -> HCMessage
-    {
+    public static func taskCancelled(
+        id: String = makeID(), tsNs: Int64, agent: String, body: TaskCancelledBody
+    ) -> HCMessage {
         HCMessage(id: id, agent: agent, tsNs: tsNs, body: .taskCancelled(body))
     }
 

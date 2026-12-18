@@ -49,6 +49,7 @@ class Cause(StrEnum):
     REPLAYED = "replayed"
     BUSY = "busy"
     PRIVATE_MODE = "private_mode"
+    REPLACED = "replaced"  # F185 v1.9: the task fence refused it before any effect
     NO_EFFECT = "no_effect"
     AX_ERROR = "ax_error"
     UNSUPPORTED = "unsupported"
@@ -65,7 +66,7 @@ class Cause(StrEnum):
 REFUSAL_REASONS = frozenset({
     "stale", "not_armed", "stopped", "bad_ticket", "secure_field", "unreachable", "focus_changed",
     "wrong_app",
-    "expired", "replayed", "busy", "private_mode",
+    "expired", "replayed", "busy", "private_mode", "replaced",
 })  # fmt: skip
 FAILURE_REASONS = frozenset({"no_effect", "ax_error", "unsupported", "timeout", "mismatch", "stale"})
 NO_CHANGE_FAILURES = frozenset({"stale", "unsupported"})  # ADR 0041: the client wrote nothing

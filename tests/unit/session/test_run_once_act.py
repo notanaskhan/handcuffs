@@ -72,6 +72,9 @@ class SpySender:
     def halt(self) -> None:
         self.halted += 1
 
+    def watch(self, stopped: Any) -> None:  # F185 Rev 2 R5: the session adds its own halt
+        self.watched = stopped
+
     async def deliver(self, done: Dispatched) -> Dispatched:
         return done
 

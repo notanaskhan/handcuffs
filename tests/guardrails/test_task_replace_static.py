@@ -1,10 +1,10 @@
 """F185 guardrails (contract § 5.3 G-R2/G-R3, Rev 2 R9 G-R5, R16 G-R6), each with a planted meta test:
 
-- G-R2: a `task_cancel` is built in exactly one place (hc/cli/task_handoff.py); `hc run` never imports the hand-off.
+- G-R2: a `task_cancel` is built in exactly one place (hc/session/task_handoff.py); `hc run` never imports the
+  hand-off.
 - G-R3: `TaskScope.cancel` and `AppTasks.accept` are plain functions with no `await` (nothing interleaves).
 - G-R5: `hc run` never passes a `scope=`; only hc/cli/app_tasks.py constructs a `TaskScope`.
-- G-R6: a ConfirmQueue registered with the switch in an app tree is registered with the task's scope too.
-"""
+- G-R6: a ConfirmQueue registered with the switch in an app tree is registered with the task's scope too."""
 
 import ast
 from pathlib import Path
@@ -28,7 +28,9 @@ def builds_task_cancel(src: str) -> bool:
 
 
 def g_r2(files: dict[str, str]) -> list[str]:
-    bad = [name for name, src in files.items() if builds_task_cancel(src) and name != "cli/task_handoff.py"]
+    bad = [
+        name for name, src in files.items() if builds_task_cancel(src) and name != "session/task_handoff.py"
+    ]
     run_cmd = files.get("cli/run_cmd.py", "")
     if "task_handoff" in run_cmd:
         bad.append("cli/run_cmd.py imports task_handoff")
@@ -42,7 +44,11 @@ def awaits_in(src: str, cls: str, method: str) -> list[str]:
                 if isinstance(item, ast.AsyncFunctionDef) and item.name == method:
                     return [f"{cls}.{method} is async"]
                 if isinstance(item, ast.FunctionDef) and item.name == method:
-                    return [f"{cls}.{method} awaits"] if any(isinstance(n, ast.Await) for n in ast.walk(item)) else []
+                    return (
+                        [f"{cls}.{method} awaits"]
+                        if any(isinstance(n, ast.Await) for n in ast.walk(item))
+                        else []
+                    )
     return [f"{cls}.{method} not found"]
 
 
@@ -69,7 +75,11 @@ def g_r5(files: dict[str, str]) -> list[str]:
 def register_queue_receivers(src: str) -> list[str]:
     out: list[str] = []
     for node in ast.walk(ast.parse(src)):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "register_queue":
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "register_queue"
+        ):
             out.append(ast.unparse(node.func.value))
     return out
 
@@ -105,7 +115,9 @@ def test_planted_violations_are_caught() -> None:
     files = sources()
     planted = dict(files)
     planted["session/other.py"] = "x = TaskCancel(v=1)\n"
-    planted["cli/run_cmd.py"] = files["cli/run_cmd.py"] + "\nfrom hc.cli import task_handoff\nrun_one(scope=s)\n"
+    planted["cli/run_cmd.py"] = (
+        files["cli/run_cmd.py"] + "\nfrom hc.session import task_handoff\nrun_one(scope=s)\n"
+    )
     assert len(g_r2(planted)) == 2 and g_r5(planted)
     planted = dict(files)
     planted["session/task_scope.py"] = "class TaskScope:\n    async def cancel(self):\n        await x\n"

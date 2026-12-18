@@ -13,7 +13,7 @@ import pytest
 
 from e2e.app_side import AppSide, spawner, task_id
 from e2e.support import FakeSpawner, fixture, observation_for
-from hc.cli import app_tasks
+from hc.cli import app_turn
 from hc.cli.session_cmd import run_session
 from hc.providers.fake import FakeProvider, Stall, Text
 from hc.safety.gate import Gate
@@ -331,13 +331,13 @@ async def test_a_turn_that_raises_after_a_planned_step_is_never_done(
 ) -> None:
     """Evaluator finding: the outcome code must come only from run_one's return. A probe runs the real turn
     (one planned tap reaches the feed) and then raises: the result is failed/internal, never done."""
-    real = app_tasks.run_one
+    real = app_turn.run_one  # F185: the task body lives in hc.cli.app_turn
 
     async def raising(*args: Any, **kwargs: Any) -> Any:
         await real(*args, **kwargs)
         raise RuntimeError("probe: after the planned step")
 
-    monkeypatch.setattr(app_tasks, "run_one", raising)
+    monkeypatch.setattr(app_turn, "run_one", raising)
     side = AppSide()
     cfg = side.config(short_tmp, tmp_path, client_bin, spawner(), FakeProvider([Text("tap e1\n")]))
     try:

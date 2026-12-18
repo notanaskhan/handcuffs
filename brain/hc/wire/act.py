@@ -197,8 +197,8 @@ class BringBackDoneBody(Wire):
 
 
 class TaskCancelBody(Wire):
-    """F185 v1.9 (ADR 0051): cancel one task of this agent; acts and bring-forwards with `task_seq` <= this are
-    refused from now on. No ticket: it only stops and releases."""
+    """F185 v1.9 (ADR 0051): cancel one task of this agent; acts and bring-forwards with `task_seq` <= this
+    are refused from now on. No ticket: it only stops and releases."""
 
     task_seq: TaskSeq
 

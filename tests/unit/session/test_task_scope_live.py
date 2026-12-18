@@ -1,7 +1,7 @@
-"""F185 on the armed Live rig (step_support.live_rig: real Gate, Dispatcher, ticket issuer and ActSender; contract
-§ 0.2, § 0.4, Rev 2 R3/R5, Rev 2.1 M39): a scope cancel writes no act of the task after its instant, not even one
-already built (the sender reads the session's halt), never ends Live, suppresses the turn-end `bring_back` (the
-client owns the hold), and every ticket carries its task's `task_seq`."""
+"""F185 on the armed Live rig (step_support.live_rig: real Gate, Dispatcher, ticket issuer and ActSender;
+contract § 0.2, § 0.4, Rev 2 R3/R5, Rev 2.1 M39): a scope cancel writes no act of the task after its instant,
+not even one already built (the sender reads the session's halt), never ends Live, suppresses the turn-end
+`bring_back` (the client owns the hold), and every ticket carries its task's `task_seq`."""
 
 from dataclasses import replace
 from typing import Any
@@ -13,8 +13,8 @@ from hc.core.ids import AgentId
 from hc.session.session import Session
 from hc.session.session_focus import Hold
 from hc.session.task_scope import TaskScope
-from unit.session.step_support import ARM, SENDS_ON, LiveRun, live_rig, play
 from unit.session.run_support import NOTES
+from unit.session.step_support import ARM, SENDS_ON, LiveRun, live_rig, play
 
 pytestmark = pytest.mark.asyncio
 THREE = ["tap e8", "tap e9", "tap e12"]

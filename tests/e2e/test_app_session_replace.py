@@ -1,8 +1,9 @@
-"""F185 e2e_fake: `hc session` with the real BrainServer, the e2e FakeSpawner/FakeChild and a per-task scripted
-planner; the test plays the menu-bar app. A task submitted while one runs replaces it: A's stream is closed, A gets
-`result{stopped, replaced}` before B's `working`, the client gets one `task_cancel` (agent-scoped) and B observes only
-after the client's `task_cancelled`; a late observation of A never feeds B; three quick submits run only the last;
-a Stop during the hand-off wins. Rehearsal: no act, bring_forward, bring_back or arm is ever sent."""
+"""F185 e2e_fake: `hc session` with the real BrainServer, the e2e FakeSpawner/FakeChild and a per-task
+scripted planner; the test plays the menu-bar app. A task submitted while one runs replaces it: A's stream
+is closed, A gets `result{stopped, replaced}` before B's `working`, the client gets one `task_cancel`
+(agent-scoped) and B observes only after the client's `task_cancelled`; a late observation of A never feeds
+B; three quick submits run only the last; a Stop during the hand-off wins. Rehearsal: no act,
+bring_forward, bring_back or arm is ever sent."""
 
 import asyncio
 import copy
@@ -28,8 +29,9 @@ class Scripts:
     name = "fake"
     url_hash = None
 
-    def __init__(self, *scripts: Sequence[Step]) -> None:
+    def __init__(self, *scripts: Sequence[Step], by_task: dict[str, Sequence[Step]] | None = None) -> None:
         self.scripts = [list(s) for s in scripts]
+        self.by_task = {k: list(v) for k, v in (by_task or {}).items()}  # a task text in the prompt picks it
         self.streams = 0
         self.closed: list[bool] = []
 
@@ -37,7 +39,8 @@ class Scripts:
         index = self.streams
         self.streams += 1
         self.closed.append(False)
-        fake = FakeProvider(self.scripts[min(index, len(self.scripts) - 1)])
+        picked = [s for key, s in self.by_task.items() if key in request.prompt]
+        fake = FakeProvider(picked[0] if picked else self.scripts[min(index, len(self.scripts) - 1)])
         try:
             async for chunk in fake.stream(request):
                 yield chunk
@@ -77,9 +80,10 @@ class Client:
                     self.held = None
                 if self.ack_gate is not None:
                     await self.ack_gate.wait()
-                ack = {"agent": message["agent"], "body": {"task_seq": message["body"]["task_seq"], "released": 0,
-                                                            "failed": 0, "hold": "none"},
-                       "id": "msg_" + "a" * 16, "ts_ns": 2, "type": "task_cancelled", "v": 1}  # fmt: skip
+                seq = message["body"]["task_seq"]
+                body = {"task_seq": seq, "released": 0, "failed": 0, "hold": "none"}
+                ack = {"agent": message["agent"], "body": body, "id": "msg_" + "a" * 16, "ts_ns": 2,
+                       "type": "task_cancelled", "v": 1}  # fmt: skip
                 self.log.append(("sent", copy.deepcopy(ack)))
                 await conn.send(ack)
 
@@ -98,7 +102,9 @@ async def until_streams(planner: Scripts, n: int) -> None:
 
 @pytest.mark.asyncio
 async def test_a_task_mid_stream_is_replaced_after_the_client_ack(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     side, client = AppSide(), Client()
     planner = Scripts([Text("look\n"), Stall()], [Text("tap e1\n"), Text('done "ok"\n')])
@@ -109,11 +115,11 @@ async def test_a_task_mid_stream_is_replaced_after_the_client_ack(
         side.send("task", text="first", app="com.apple.Notes")
         await until_streams(planner, 1)
         side.send("task", text="second", app="com.apple.Notes")
-        a_progress, a, order_a = await task_messages(side, task_id(1))
+        a_progress, a, _ = await task_messages(side, task_id(1))
         assert (a["outcome"], a["reason"], a["agent"]) == ("stopped", "replaced", "agt_cli")
         assert a_progress == [] and planner.closed[0]
         working = await side.until("state", phase="working")
-        b_progress, b, order_b = await task_messages(side, task_id(2))
+        b_progress, b, _ = await task_messages(side, task_id(2))
         assert (b["outcome"], b["reason"]) == ("done", None) and [p["verb"] for p in b_progress] == ["tap"]
         assert working["body"]["app"]["bundle_id"] == "com.apple.Notes"
         assert client.order() == ["got:observe", "got:task_cancel", "sent:task_cancelled", "got:observe"]
@@ -129,7 +135,7 @@ async def test_a_task_mid_stream_is_replaced_after_the_client_ack(
 @pytest.mark.asyncio
 async def test_no_ready_between_a_and_b(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:  # noqa: F811
     side, client = AppSide(), Client()
-    planner = Scripts([Stall()], [Text('look\n')])
+    planner = Scripts([Stall()], [Text("look\n")])
     spawn = FakeSpawner(client)
     cfg = side.config(short_tmp, tmp_path, client_bin, spawn, planner)
     try:
@@ -178,15 +184,17 @@ async def test_a_late_observation_of_a_is_not_bs(short_tmp: Path, tmp_path: Path
 
 @pytest.mark.asyncio
 async def test_three_quick_submits_run_only_the_last(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     side, client = AppSide(), Client()
-    planner = Scripts([Stall()], [Text("tap e1\n")])
+    planner = Scripts([Stall()], by_task={"third task": [Text("tap e1\n")]})  # one and two never finish
     spawn = FakeSpawner(client)
     cfg = side.config(short_tmp, tmp_path, client_bin, spawn, planner)
     try:
         task = await started(side, cfg)
-        for text in ("one", "two", "three"):
+        for text in ("first task", "second task", "third task"):
             side.send("task", text=text, app="com.apple.Notes")
             await asyncio.sleep(0.03)
         results: dict[str, dict[str, Any]] = {}
@@ -200,7 +208,7 @@ async def test_three_quick_submits_run_only_the_last(
         assert [(results[task_id(n)]["outcome"], results[task_id(n)]["reason"]) for n in (1, 2)] == [
             ("stopped", "replaced"), ("stopped", "replaced")]  # fmt: skip
         assert results[task_id(3)]["outcome"] == "done" and set(progress) == {task_id(3)}
-        assert [m["type"] for m in spawn.child.requests].count("task_cancel") <= 1
+        assert [m["type"] for m in spawn.child.requests].count("task_cancel") <= 2  # one per started task
         side.send("bye")
         await asyncio.wait_for(task, 10)
     finally:
@@ -236,27 +244,30 @@ async def test_stop_during_the_handoff_wins(short_tmp: Path, tmp_path: Path, cli
 
 @pytest.mark.asyncio
 async def test_rehearsal_sequence(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:  # noqa: F811
-    """Step 9: A's would-do lines, A stopped (replaced), then B's would-do lines; nothing that acts is sent."""
-    side, client = AppSide(), Client(hold_observe=2)  # A's `look` re-observes; that one is left unanswered
-    planner = Scripts([Text("tap e1\nlook\n")], [Text("tap e1\n")])
+    """Step 9: whatever A showed, then A stopped (replaced), then B's would-do lines; nothing that acts is
+    sent.
+    In Rehearsal a turn's lines come out together once its stream ends (B-14), so a task still running when it
+    is replaced has shown none: the line order with A's lines is the app's (TaskReplaceBarTests) and the real
+    serve loop's (test_app_tasks_replace)."""
+    side, client = AppSide(), Client()
+    planner = Scripts([Stall()], [Text("tap e1\nlook\n")])
     spawn = FakeSpawner(client)
     cfg = side.config(short_tmp, tmp_path, client_bin, spawn, planner)
     try:
         task = await started(side, cfg)
         side.send("task", text="first", app="com.apple.Notes")
-        first = await side.until("progress")
-        assert first["body"]["task"] == task_id(1)
+        await until_streams(planner, 1)
         side.send("task", text="second", app="com.apple.Notes")
-        seq: list[tuple[str, str]] = [("progress", task_id(1))]
+        seq: list[tuple[str, str, Any]] = []
         while True:
             message = await side.recv()
             if message["type"] in ("progress", "result"):
-                seq.append((message["type"], message["body"]["task"]))
-                if message["type"] == "result" and message["body"]["task"] == task_id(2):
+                body = message["body"]
+                seq.append((message["type"], body["task"], body.get("kind") or body.get("reason")))
+                if message["type"] == "result" and body["task"] == task_id(2):
                     break
-        a_result = seq.index(("result", task_id(1)))
-        assert all(t == task_id(1) for _, t in seq[:a_result]) and all(t == task_id(2) for _, t in seq[a_result + 1:])
-        assert ("progress", task_id(2)) in seq
+        assert seq == [("result", task_id(1), "replaced"), ("progress", task_id(2), "would_do"),
+                       ("progress", task_id(2), "would_do"), ("result", task_id(2), None)]  # fmt: skip
         side.send("bye")
         await asyncio.wait_for(task, 10)
         assert not NEVER & {m["type"] for m in spawn.child.requests}

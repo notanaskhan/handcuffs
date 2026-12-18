@@ -1,7 +1,8 @@
-"""F185 AppTasks replacement (hc.cli.app_tasks; contract § 2.2, O5/O6, Rev 2 R6/R10/R11, Rev 2.1 R2.1-4): a valid
-task while one runs cancels it at once (its scope) and waits as `next`; a queued one is replaced with no round trip;
-refused texts never cancel; one result per id; the serve loop re-checks after dequeue; a randomised schedule keeps
-at most one running task and never an act of a replaced task after its cancel instant."""
+"""F185 AppTasks replacement (hc.cli.app_tasks; contract § 2.2, O5/O6, Rev 2 R6/R10/R11, Rev 2.1 R2.1-4): a
+valid task while one runs cancels it at once (its scope) and waits as `next`; a queued one is replaced with
+no round trip; refused texts never cancel; one result per id; the serve loop re-checks after dequeue; a
+randomised schedule keeps at most one running task and never an act of a replaced task after its cancel
+instant."""
 
 import asyncio
 import random
@@ -181,7 +182,7 @@ async def test_a_task_that_already_finished_keeps_its_outcome() -> None:  # Rev 
         await asyncio.sleep(0.001)
     quit.set()
     await asyncio.wait_for(serving, 5)
-    got = dict(((r.task, (r.outcome, r.reason)) for r in io.results))
+    got = dict((r.task, (r.outcome, r.reason)) for r in io.results)
     assert got[task(1).id] == ("failed", "nothing_planned") and cancels == []
     assert [r.task for r in io.results].count(task(2).id) == 1
 

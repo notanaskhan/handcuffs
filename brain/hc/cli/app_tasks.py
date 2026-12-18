@@ -1,84 +1,155 @@
-"""The task slot of an `hc session` tree (F180, ADR 0036; F101 ADR 0032).
+"""The task slot of an `hc session` tree (F180, ADR 0036; F101 ADR 0032; F185, ADR 0051).
 
-`AppTasks` owns the one task at a time a tree runs for the menu-bar app's task bar:
-- `accept` (the F185 seam: replacing a running task changes this one function) takes a channel `task`:
-  a duplicate id (the current one or one of the last SEEN_MAX) is dropped with a fixed stderr line and no
-  result; a task while another is current gets `result{failed, busy}` at once and the current one runs on;
-  otherwise it becomes current and is queued.
-- `run` is the task body: `check_task`, `resolve_target`, the planner route, `build_session` with the progress
-  feed as its `emit`, then `task_body.run_one` (the one body `hc run` uses; no second action path). Run text
-  never leaves the brain except the feed's `progress` lines (hc.app.progress).
-- Exactly one `result` per accepted id (`finish`); `abandon` gives a queued or unfinished one its `stopped`
-  (or `client_lost`) result before the tree's `ended`.
+`AppTasks` owns the one running task a tree has for the menu-bar app (typed or a final voice transcript):
+- `accept` takes a channel `task` (synchronous, no `await`: guardrail G-R3):
+  - a duplicate id (the current one or one of the last SEEN_MAX) is dropped with a fixed stderr line, no
+    result;
+  - `blocked` (the mic is open and not finishing, F102 L2) → `result{failed, busy}`; the running task is
+    untouched;
+  - nothing running or waiting → it becomes current and is queued;
+  - otherwise it **replaces** (launch.md L18), once its text passes `check_task` and has something besides
+    whitespace and control characters (else `result{failed, bad_task}`, and nothing is cancelled):
+    - a task already waiting as `next` gets `result{stopped, replaced}`; the new one waits instead (O5/O6);
+    - the current task still queued (not started) gets `result{stopped, replaced}` at once; no client round
+      trip;
+    - the current task's turn has returned (`turn_done`, only `session.aclose()` left): the new one waits as
+      `next` and the current one keeps its own outcome (Rev 2.1 R2.1-4);
+    - the current task is running: its `TaskScope` is cancelled now (the cancel instant,
+      hc.session.task_scope), it is marked replaced, the new one waits as `next`, and the client round trip is
+      due (`pending_cancel`).
+- `serve` runs tasks one at a time until `quit`: each dequeued task is re-checked before it starts (Rev 2 R6);
+  after a run, a due round trip (hc.session.task_handoff) must succeed before `next` starts; no `ready` is
+  sent while a task waits.
+- `run_body` is one task: the scope, the feed, the `task_seq`, then `turn` (the seam;
+  hc.cli.app_turn.real_turn).
+- Exactly one `result` per accepted id (`finish`; a replaced task's is `stopped/replaced`, hc.app.result row
+  0); `abandon` gives a queued, unfinished or waiting one its result before the tree's `ended`.
 - A lost client (`peer_lost`) is never classified inside `run`: the stop cancels the task before the link can
   read the client's exit code. `run` leaves the result to `abandon(code)` at the tree's end, which gets the
   link's outcome (hc.cli.link: exit 3 when the client left because Accessibility isn't granted), so the bar
-  says not_trusted, not "the connection to the app was lost" (live finding 2026-12-18).
-"""
+  says not_trusted, not "the connection to the app was lost" (live finding 2026-12-18)."""
 
 import asyncio
 import contextlib
+import unicodedata
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
 from hc.app import channel
 from hc.app.progress import Counts, ProgressFeed
 from hc.app.result import Stage, classify
 from hc.app.task_messages import Result
-from hc.cli.task_body import run_one, settings_for
-from hc.core.refs import AppRef
-from hc.session import observe_once
-from hc.session.observe_once import Outcome
+from hc.cli.app_turn import NO_OUTCOME, TurnCtx, TurnEnv, real_turn
+from hc.session.observe_once import GenFloor, Outcome
 from hc.session.run_once import check_task
-from hc.session.session import RUN_AGENT, build_session
+from hc.session.session import RUN_AGENT
 from hc.session.stop import StopSwitch
+from hc.session.task_handoff import CancelAcks
+from hc.session.task_scope import REPLACED_LINE, TaskScope
+
+__all__ = ["BUSY", "DUPLICATE", "NO_OUTCOME", "REPLACED", "SEEN_MAX", "AppTasks", "TurnCtx", "TurnEnv"]
 
 BUSY: Final = "hc: session busy"
 DUPLICATE: Final = "hc: session: duplicate task id"
+REPLACED: Final = REPLACED_LINE
 SEEN_MAX: Final = 64
-NO_OUTCOME: Final = -1  # no stage returned an outcome (it raised): classify gives failed/internal
+Handoff = Callable[[int, int], Awaitable[bool]]  # (task_seq, cancel instant ns) -> the next task may start
 
 
 class AppTasks:
-    def __init__(self, switch: StopSwitch, io: Any, err: Callable[[str], None]) -> None:
+    def __init__(self, switch: StopSwitch, io: Any, err: Callable[[str], None], *,
+                 now_ns: Callable[[], int] | None = None) -> None:  # fmt: skip
         self.switch, self.io, self._err = switch, io, err
+        self._now_ns = now_ns or (lambda: 0)
         self.queue: asyncio.Queue[channel.Task] = asyncio.Queue(maxsize=1)
-        self.current: str | None = None  # queued or running
+        self.current: str | None = None  # queued or running (its result not sent yet)
         self.started = False
+        self.next: channel.Task | None = None  # waits for the current one's end (and its round trip)
+        self.task_seq = 0  # the tree's task epoch (ADR 0051): every started task gets the next one
+        self.acks = CancelAcks()
+        self.turn: Callable[[TurnCtx], Awaitable[None]] = real_turn
+        self.app: str | None = None  # the running task's target (the `replace` span)
         self._seen: deque[str] = deque(maxlen=SEEN_MAX)
         self._counts = Counts()  # the running task's, for a result `abandon` gives after a lost client
+        self._scope: TaskScope | None = None
+        self._turn_done = False
+        self._replaced = False
+        self._cancel: tuple[int, int] | None = None  # (task_seq, cancel instant) of a replaced running task
 
     @property
     def busy(self) -> bool:
-        return self.current is not None
+        return self.current is not None or self.next is not None
+
+    @property
+    def pending_cancel(self) -> tuple[int, int] | None:
+        return self._cancel
+
+    # --- from the app
+    # ----------------------------------------------------------------------------------------
 
     def accept(self, task: channel.Task, *, blocked: bool = False) -> None:
-        """`blocked` (F102 LOW L2): the mic is open; the task is refused as busy, like a second one."""
         if task.id == self.current or task.id in self._seen:
             self._err(DUPLICATE)
             return
         self._seen.append(task.id)
-        if self.current is not None or blocked:
+        if blocked:
             self._err(BUSY)
             self._send(task.id, "failed", "busy", Counts())
             return
+        if not self.busy:
+            self.current, self.started, self._counts = task.id, False, Counts()
+            self.queue.put_nowait(task)
+            return
+        if not _runnable(task.text):  # nothing that can't run ever cancels (I7)
+            self._send(task.id, "failed", "bad_task", Counts())
+            return
+        if self.next is not None:
+            self._send(self.next.id, "stopped", "replaced", Counts())
+            self.next = task
+            return
+        if self.current is not None and not self.started:
+            self._replace_queued(task)
+            return
+        self.next = task
+        if self._turn_done or self.current is None:
+            return  # its turn already returned: it keeps its outcome (R2.1-4)
+        self._replaced = True
+        self._cancel = (self.task_seq, self._now_ns())
+        if self._scope is not None:
+            self._scope.cancel()  # the cancel instant
+        else:
+            self._err(REPLACED)
+
+    def _replace_queued(self, task: channel.Task) -> None:
+        assert self.current is not None
+        self._send(self.current, "stopped", "replaced", Counts())
+        with contextlib.suppress(asyncio.QueueEmpty):
+            self.queue.get_nowait()  # gone already if the serve loop took it (it re-checks: R6)
         self.current, self.started, self._counts = task.id, False, Counts()
         self.queue.put_nowait(task)
+
+    # --- results
+    # ---------------------------------------------------------------------------------------------
 
     def finish(self, stage: Stage, code: int, counts: Counts) -> None:
         """The current task's one result; a no-op when there is none (already finished)."""
         if self.current is None:
             return
         task_id, self.current = self.current, None
+        replaced, self._replaced = self._replaced, False
         stop = self.switch.source if self.switch.stopped else None
-        outcome, reason = classify(stage, code, counts, stop)
+        outcome, reason = classify(stage, code, counts, stop, replaced=replaced)
         self._send(task_id, outcome, reason, counts)
 
     def abandon(self, code: int = 0) -> None:
-        """At the tree's end: a task that never started is `stopped`; a running one gets its result now.
-        `code` is the tree's own outcome (the link's: 3 for a client that left without Accessibility)."""
+        """At the tree's end: a task that never started is `stopped`; a running one gets its result now; a
+        waiting one (never started) is `stopped` (Rev 2 R10). `code` is the tree's own outcome (the link's: 3
+        for a client that left without Accessibility)."""
         self.finish("turn" if self.started else "queued", code, self._counts)
+        waiting, self.next = self.next, None
+        if waiting is not None:
+            self._send(waiting.id, "stopped", None, Counts())
 
     def _lost(self) -> bool:
         return self.switch.stopped and self.switch.source == "peer_lost"
@@ -90,59 +161,79 @@ class AppTasks:
             with contextlib.suppress(ValueError):
                 self.io.send_result(result)
 
-    async def run(self, tree: Any, link: Any, router: Any, hosts: frozenset[str], task: channel.Task,
-                  send: Any, lost: asyncio.Event) -> None:  # fmt: skip
-        cfg, self.started = tree.cfg, True
-        feed = ProgressFeed(task.id, self._progress)
-        stage: Stage = "check"
-        code = NO_OUTCOME  # set only from a returned Outcome: an exception is never "done"
-        try:
-            bad = check_task(task.text)
-            if isinstance(bad, Outcome):
-                code = bad.code
-                return
-            stage = "resolve"
-            target = observe_once.resolve_target(task.app)
-            if isinstance(target, Outcome):
-                code = target.code
-                return
-            stage = "route"
-            route = tree.route(task.app)  # F102: the press's warmed route for this app, else a fresh one
-            if isinstance(route, Outcome):
-                code = route.code
-                return
-            stage = "build"
-            session = build_session(target=AppRef(bundle_id=target.bundle_id, pid=None, name=target.name),
-                                    self_bundle_ids=hosts, emit=feed, tickets=link.issuer, clock=cfg.clock,
-                                    pool=route.pool, private=False,
-                                    stop=tree.switch, decisions=route.decisions,
-                                    timing=link.timing)  # fmt: skip
-            if isinstance(session, Outcome):
-                code = session.code
-                await route.aclose()
-                return
-            feed.bind(session)
-            stage = "turn"
-            tree.state("working", channel.AppInfo(bundle_id=target.bundle_id, name=target.name))
-            try:
-                outcome = await run_one(session, task.text, settings_for(route, cfg.settings),
-                                        switch=tree.switch, send=send, inbox=router.inbox, lost=lost,
-                                        clock=cfg.clock, timing=link.timing, out=_discard,
-                                        err=_discard)  # fmt: skip
-                code = outcome.code
-            finally:
-                await session.aclose()
-        finally:
-            self._counts = feed.counts
-            if not self._lost():  # a lost client's task gets its result from `abandon` (module doc)
-                self.finish(stage, code, feed.counts)
-            if not tree.switch.stopped:
-                tree.state("ready")
-
     def _progress(self, progress: Any) -> None:
         if self.io is not None:
             self.io.send_progress(progress)
 
+    # --- running
+    # ---------------------------------------------------------------------------------------------
 
-def _discard(_: str) -> None:
-    return None
+    async def serve(self, quit: asyncio.Event, run: Callable[[channel.Task], Awaitable[None]],
+                    handoff: Handoff) -> None:  # fmt: skip
+        """Tasks one at a time until `quit` (a `bye`): a task and a bye in one read, the bye wins (M38)."""
+        while True:
+            getter = asyncio.ensure_future(self.queue.get())
+            quitter = asyncio.ensure_future(quit.wait())
+            try:
+                done, _ = await asyncio.wait({getter, quitter}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for waiter in (getter, quitter):
+                    waiter.cancel()
+            if getter not in done or quit.is_set():
+                return
+            task: channel.Task | None = getter.result()
+            while task is not None and not quit.is_set():
+                await run(task)
+                task = await self._after(handoff)
+            if self.switch.stopped:
+                return  # one stop per tree (in a tree, run_tracked cancels this first)
+
+    async def _after(self, handoff: Handoff) -> channel.Task | None:
+        """After a run: the due client round trip first (it must succeed), then the waiting task, if any."""
+        cancel, self._cancel = self._cancel, None
+        if cancel is not None and not await handoff(*cancel):
+            return None
+        if self.switch.stopped:
+            return None
+        task, self.next = self.next, None
+        if task is not None:
+            self.current, self.started, self._counts = task.id, False, Counts()
+        return task
+
+    async def run_body(
+        self, task: channel.Task, state: Callable[..., None], env: TurnEnv | None = None
+    ) -> None:
+        if task.id != self.current or self.started or self.switch.stopped:
+            return  # replaced (or the tree stopped) between dequeue and start: nothing of it runs (R6)
+        self.task_seq += 1
+        self.started, self._turn_done, self._replaced, self.app = True, False, False, None
+        scope = TaskScope(RUN_AGENT.id, err=self._err)
+        feed = ProgressFeed(task.id, self._progress)
+        scope.register_feed(feed)
+        self._scope = scope
+        ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=GenFloor(),
+                      state=state,
+                      turn_done=self._mark_turn_done, env=env)  # fmt: skip
+        try:
+            await self.turn(ctx)
+        finally:
+            self._scope, self._counts, self.app = None, feed.counts, ctx.app
+            if self._replaced or not self._lost():  # a lost client's result comes from `abandon` (module doc)
+                self.finish(ctx.stage, ctx.code, feed.counts)
+            if not self.switch.stopped and self.next is None and self._cancel is None:
+                state("ready")
+
+    def _mark_turn_done(self) -> None:
+        self._turn_done = True
+
+    async def run(self, tree: Any, link: Any, router: Any, hosts: frozenset[str], task: channel.Task,
+                  send: Any, lost: asyncio.Event) -> None:  # fmt: skip
+        await self.run_body(task, tree.state, TurnEnv(tree, link, router, hosts, send, lost))
+
+
+def _runnable(text: str) -> bool:
+    """`check_task` passes and something is left besides whitespace and control or format characters (the app
+    removes those before sending; a text of nothing else never replaces a running task)."""
+    if isinstance(check_task(text), Outcome):
+        return False
+    return any(not ch.isspace() and unicodedata.category(ch) not in ("Cc", "Cf") for ch in text)

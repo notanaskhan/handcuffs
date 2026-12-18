@@ -119,8 +119,8 @@ async def test_a_replan_that_sees_off_stage_never_brings_forward_again() -> None
 
 
 async def test_app_tree_never_brings_forward() -> None:
-    """The app tree's session (hc.cli.app_tasks) has no Live reader and no act sender: never Live."""
-    source = (ROOT / "brain/hc/cli/app_tasks.py").read_text(encoding="utf-8")
+    """The app tree's session (hc.cli.app_turn, F185) has no Live reader and no act sender: never Live."""
+    source = (ROOT / "brain/hc/cli/app_turn.py").read_text(encoding="utf-8")
     calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call)
              and getattr(n.func, "id", None) == "build_session"]  # fmt: skip
     assert calls and all({k.arg for k in c.keywords}.isdisjoint({"live", "acts"}) for c in calls)

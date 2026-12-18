@@ -1,6 +1,7 @@
-"""F185 TaskScope (hc.session.task_scope; contract § 0.2, § 2.1, Rev 2 R8, Rev 2.1 M38/M39): one task's own cancel.
-Synchronous, in a fixed order (halt, mute, confirmations, tasks, log), each step on its own; it never touches the
-StopSwitch flag or its hooks; confirmations end `replaced`, never approved; B's cards are fresh."""
+"""F185 TaskScope (hc.session.task_scope; contract § 0.2, § 2.1, Rev 2 R8, Rev 2.1 M38/M39): one task's own
+cancel. Synchronous, in a fixed order (halt, mute, confirmations, tasks, log), each step on its own; it never
+touches the StopSwitch flag or its hooks; confirmations end `replaced`, never approved; B's cards are fresh.
+"""
 
 import asyncio
 import json
@@ -163,7 +164,9 @@ async def test_b_gets_its_own_card() -> None:
     b_prompter = ScriptedPrompter([b"y\n"])
     b_queue = ConfirmQueue(b_prompter, clock=FakeAsyncClock())
     TaskScope(AGENT, err=lambda _: None).register_queue(b_queue, lambda _: None)
-    assert await asyncio.wait_for(b_queue.submit(request(2)), 2) == Approved(action_id="act_2", decision_id="dec_2")
+    assert await asyncio.wait_for(b_queue.submit(request(2)), 2) == Approved(
+        action_id="act_2", decision_id="dec_2"
+    )
     assert len(b_prompter.shown) == 1 and a_prompter.shown and b_prompter.shown[0] != ""
 
 
