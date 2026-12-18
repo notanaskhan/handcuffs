@@ -927,6 +927,35 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
 - **Batch B:** docs/sprints/F053.md Rev 3 § 3.14 (B1-B9, record held_ms) plus: no new TCC prompt from the tap's
   mouse mask; an act's own `keys` step does not count as a takeover (eventSourceUnixProcessID for postToPid is
   not documented by Apple; ADR 0037 "Takeover sources").
+## 2026-12-18: F057 contract Rev 2 (branch f057; build waits for F050 to merge)
+- **Contract:** docs/sprints/F057.md § 14 (evaluator REVISE on 7af5c3d, items 1–8 applied). ADR 0040 reserved.
+- **Proposals for the planner (from F057 Rev 2 item 5):**
+  - F061/F067: never auto-retry a press after `no_effect` or `unverifiable` without a fresh observe first, and never
+    auto-retry a confirm-class press (send, delete, quit, spend, grant) at all.
+  - Revisit the brain line `result: not done (no_effect)` wording: a press with no visible effect may still have
+    acted later (slow apps), so "not done" may overclaim.
+
+## 2026-12-18: F057 AX press with read-back built (branch f057, on main 3102b01; pending evaluator + security review)
+- **Contract:** docs/sprints/F057.md: Rev 1, Rev 2 (approved), and § 14.12 "As built" with six deviations, each
+  explained there. ADR 0040.
+- **Client:**
+  - `tap` → `ActPress`: pre-press checks on a fresh snapshot, then the effect gate, then one never-retried
+    `AXPress` on the target that row 14 re-verified, then the read-back (S1 at once, S2 at 8 ms, S3 at 55 ms).
+    Any change gives `verified`; complete and unchanged gives `failed/no_effect`; anything else gives
+    `unverifiable`.
+  - New files:
+    - `HCAccess`: `AXPress.swift`, `ReadBack.swift`, `ReadBackReader.swift`, `RealAXPressBackend.swift` (the
+      one perform call in app/Sources);
+    - `HCClient`: `ActPress.swift`.
+  - `ActWorld.press`, a one-line executor case, and the wiring.
+- **No brain or protocol change.** `readback` and `ax_error` stay null.
+- **Tests:**
+  - Swift: ReadBackTests, ActPressTests, ActPressGateTests, ActPressGuardrailTests (G-P1–G-P6, planted).
+  - Brain: `tests/e2e/test_run_cli_live_press.py` (E1–E4).
+  - Red tests landed first in their own commit.
+- **Batch B (FixtureApp only, human present):** contract § 10 B1–B7, plus § 14.6's close-button check.
+  - B1 records the real act+verify p50/p95 against the 30/150 ms budget.
+  - B2 is `--lying-set`: it must never read `verified`.
 ## 2026-12-18: F107 Keychain provider keys built (branch f107, on main 4265ed3; pending evaluator + security review)
 - **Contract:** docs/sprints/F107.md, Rev 1 + Rev 2. The evaluator approved Rev 2 (REVISE items 1–11 and the ADR
   notes). **ADR 0042.**
@@ -1038,3 +1067,20 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     this load, so it is a pre-existing load flake.
   - **Mutant check:** with the per-node `AXFocused` read restored, nine walk tests fail.
   - **Live re-check:** `hc observe --app FixtureApp` should show one `focused` row.
+- **2026-12-18, fix-child-session (security LOW from the fix-confirm-tty review; ADR 0046 addendum, ADR 0035 residual).**
+  - Finding: on macOS, TIOCSTI lets any process in hc's session push `y⏎` into the terminal the Live confirm card
+    reads. hc started its children in its own session.
+  - Fix: every child leads its own session (`start_new_session=True`, so no controlling terminal and TIOCSTI gets
+    EACCES). Sites: the client (`cli/spawn.py`), git for hygiene (`cli/hygiene/gitproc.py`), and `open`/`ps` for the
+    demo (`cli/demo/apps.py`). Exception: an app tree's client stays in the tree's group (`spawn.own_session(env)`
+    is False only when the app's stop line is set). The app signals that group (ADR 0032), and the tree has no
+    terminal.
+  - Tests: G-S1 guardrail (every starter under brain/hc; planted metas; each real site with its keyword
+    stripped). G-B3 now allows only `start_new_session=own_session(env)`. A real-pty test shows an `hc run`-shaped
+    client gets EACCES, an app-tree client gets EACCES, and the control (same session) injects `y\n`. An e2e on a
+    real controlling terminal: Ctrl-C reaches only the brain, which exits 130 with `hc: interrupted.`, the client
+    never sees SIGINT and none is left.
+  - Behaviour change: terminal Ctrl-C/Ctrl-Z/hangup no longer reach the client. The brain's own teardown ends it
+    (EOF, then SIGTERM, then SIGKILL). Batch B should confirm live that the client keeps its Accessibility trust and
+    that `pgrep -fl hc-client || echo none` prints `none` after Ctrl-C.
+  - `new_session` was taken by the ticket-keys guardrail (G ticket_keys), so the predicate is `own_session`.

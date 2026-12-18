@@ -31,6 +31,8 @@ extension HCAccessWalkTests {
                 case "RealAXFlagBackend.swift": ["import ApplicationServices", "import Foundation"]
                 // F049: the act path's AX calls (one write: kAXSelectedText).
                 case "RealAXEditBackend.swift": ["import ApplicationServices", "import Foundation"]
+                // F057: the one AXPress call and the read-back's links (ADR 0040).
+                case "RealAXPressBackend.swift": ["import ApplicationServices", "import Foundation"]
                 case "ElectronShape.swift": ["import Foundation", "import HCProtocol"]
                 default: ["import Foundation"]
                 }

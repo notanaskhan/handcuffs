@@ -389,7 +389,7 @@ import Testing
 
     // MARK: everything else
 
-    @Test(arguments: [ActArgs.press, .set(text: "x"), .pick(item: "Red"), .insert(text: "x", at: .end)])
+    @Test(arguments: [ActArgs.set(text: "x"), .pick(item: "Red"), .insert(text: "x", at: .end)])
     func otherOpsPassTheLadderThenAreUnsupported(_ args: ActArgs) throws {
         let rig = ActRig()
         let outcome = rig.answer(try rig.act(args, target: Self.target))

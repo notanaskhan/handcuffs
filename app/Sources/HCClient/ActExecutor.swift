@@ -16,7 +16,8 @@ import HCStop
 ///   An up that fails twice ends Live (`endLive`). Reporting order: docs/sprints/F064.md Rev 2 R8.
 /// - `insert at:"selection"`: an empty selection on the focused, editable target, then one
 ///   `kAXSelectedText` write and a read-back. Never keys as a fallback.
-/// Everything else answers `failed/unsupported` without an effect (§ 0: F057–F060 own them).
+/// - `press` (F057): `ActPress`: one AXPress on the re-verified target, then the read-back.
+/// Everything else answers `failed/unsupported` without an effect (§ 0: F058–F060 own them).
 public struct ActExecutor: Sendable {
     public static let launchWaitMs = 1500
     /// W2 (Rev 3): the location and signature check's own budget, well under the 2 s ticket TTL.
@@ -78,6 +79,7 @@ public struct ActExecutor: Sendable {
     public func execute(_ passed: ActChecks.Passed) -> Outcome {
         switch passed.body.args {
         case .launch(let bundleID): return launch(bundleID, passed)
+        case .press: return ActPress(executor: self).run(passed)
         case .keys: return keys(passed)
         case .insert(let text, .selection): return insert(text, passed)
         default: return .failed(.unsupported)

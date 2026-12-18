@@ -37,14 +37,17 @@ public struct ActChecks: Sendable {
         public let focus: AXNode?
         /// The resolved target's AX role (insert: only `ActChecks.textRoles`).
         public let targetRole: String?
+        /// F057 LOW-2: the resolved target's label in that walk (the press compares it with S0).
+        public let targetLabel: String?
         public let combo: KeyCombo?
         public let keycode: UInt16?
 
         fileprivate init(
             body: ActBody, agent: String, pid: Int32?, target: AXNode?, focus: AXNode?, combo: KeyCombo?,
-            keycode: UInt16?, targetRole: String? = nil
+            keycode: UInt16?, targetRole: String? = nil, targetLabel: String? = nil
         ) {
             self.targetRole = targetRole
+            self.targetLabel = targetLabel
             self.body = body
             self.agent = agent
             self.pid = pid
@@ -170,7 +173,7 @@ public struct ActChecks: Sendable {
             return .passed(
                 Passed(
                     body: body, agent: message.agent, pid: pid, target: target?.node, focus: focus,
-                    combo: nil, keycode: nil, targetRole: target?.role))
+                    combo: nil, keycode: nil, targetRole: target?.role, targetLabel: target?.label))
         }
         guard let combo else { return .failed(.unsupported) }
         if SystemCombos.isSystem(combo) { return .refused(.wrongApp) }

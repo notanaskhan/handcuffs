@@ -56,7 +56,7 @@ def nested_stop(depth: int) -> bytes:
     return (head + '"v":1,"x":' + "[" * depth + "]" * depth + "}\n").encode()
 
 
-@pytest.mark.timing  # waits on a 2 s deadline; starves under xdist load (failed on main at load ~220)
+@pytest.mark.timing  # decoding 200000-deep nesting is slow under load; generous deadlines, no speed claim
 def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(short_tmp: Path) -> None:
     """Security re-check LOW 2: nesting that fails validation but still decodes stops as `button`; nesting
     too deep to decode at all (RecursionError) is one bad line, never a torn-down connection."""
@@ -71,12 +71,12 @@ def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(shor
             writer.write(nested_stop(200_000))  # too deep for any JSON decoder here
             writer.write(bad_stop())  # the connection is still up and still reading
             await writer.drain()
-            await until(lambda: len(h.got) == 2)
+            await until(lambda: len(h.got) == 2, timeout=20.0)
             assert h.events == [SessionEvent("authenticated")]
             writer.write(b"x\n" * 13)  # 400-deep, 200000-deep, bad_stop + 13 = 16 bad lines in a row
             await writer.drain()
-            await closed(reader)
-            await until(lambda: len(h.events) == 2)
+            await closed(reader, timeout=20.0)
+            await until(lambda: len(h.events) == 2, timeout=20.0)
             assert h.events[1] == SessionEvent("disconnected", "bad_lines")
 
     asyncio.run(main())
