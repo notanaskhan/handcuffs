@@ -19,8 +19,20 @@ extension VoiceWiring where C == ContinuousClock {
             audio: RealAudioBackend(), speech: RealSpeechBackend(), clock: ContinuousClock(),
             privacy: listenPrivacy, isStopped: { latch.isStopped },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, send: send)
-        voice.startProbe()
-        voice.startTicker()
+        voice.configure()
         return voice
+    }
+}
+
+extension VoiceWiring {
+    /// The stop tap's `onStop` (F093 note 1, evaluator item 3): the latch is already set, so the mic closes
+    /// first, then the held keys are released and the stop is acknowledged.
+    static func stopHandler(
+        voice: VoiceWiring, release: @escaping @Sendable (StopReason) -> Void
+    ) -> @Sendable (StopReason) -> Void {
+        { reason in
+            voice.stopNow()
+            release(reason)
+        }
     }
 }

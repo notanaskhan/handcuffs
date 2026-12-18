@@ -113,10 +113,7 @@ public enum ClientApp {
             let monitor = StopTapMonitor(
                 backend: StopTapMonitor.enabled(environment: environment) ? RealTapBackend() : nil,
                 latch: latch,
-                onStop: { reason in
-                    voice.stopNow()  // the latch is already set: the mic closes first (F093 note 1)
-                    release(reason)
-                },
+                onStop: VoiceWiring.stopHandler(voice: voice, release: release),
                 endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
                 secureInput: { RealSecureInput.isOn() })
             monitor.onUserInput = { holdSlot.noteTakeover() }  // F053: a user key or click during a hold

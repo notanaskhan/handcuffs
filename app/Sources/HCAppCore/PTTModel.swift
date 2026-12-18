@@ -142,8 +142,12 @@ public final class PTTModel: @unchecked Sendable {
         guard let id = activeID, mic.id == id else { return [] }
         switch mic.state {
         case .listening:
-            if case .opening = phase { phase = .listening(id) }
             watch(PTTWatchdog.listeningWindow)
+            if case .finishing = phase {
+                // The client's start raced the key-up (or a bar close): say it again, so the mic closes.
+                return [.send(.listen(id: id, op: cancelled ? .cancel : .end, app: nil))]
+            }
+            if case .opening = phase { phase = .listening(id) }
         case .finishing, .maxDuration:
             phase = .finishing(id)  // after the cap the key-up sends nothing (S7)
             watch(PTTWatchdog.finishingWindow)

@@ -6,6 +6,9 @@ import HCProtocol
 ///
 /// - The brain's `listen{start}` starts the one `ListenController` with the menu-bar app's utterance id;
 ///   `end` / `cancel` reach it only for the active id. Mic, recognizer, caps and the stop latch are HCAudio's.
+/// - `begin` runs in a task, so an `end` / `cancel` can arrive before it reaches the controller (where it would
+///   be a no-op on an idle controller). Each one is also recorded for its id and applied again the moment
+///   `begin` returns `.listening`; a cancel wins over an end. The mic is never left open by that race.
 /// - Every status leaves as one `listen_status` with that id. Statuses come from `onStatus`, which carries the
 ///   id; `begin`'s return value is reported too (its silent `.cancelled` has no `onStatus`), and the one
 ///   terminal per id rule (the last 64 ids) drops the second report. `max_duration` isn't terminal. A
@@ -23,6 +26,8 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     let locale: Locale
     private let lock = NSLock()
     private var active: String?
+    /// An end or cancel seen for an id whose begin may not have reached the controller yet.
+    private var pending: [String: ListenOp] = [:]
     private var closed: [String] = []
     private var probed = false
     private var tasks: [Task<Void, Never>] = []
@@ -57,12 +62,35 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
             track(
                 Task { [weak self] in
                     let status = await controller.begin(id: id)
-                    if status != .listening { self?.report(id, status) }
+                    if status == .listening {
+                        self?.applyPending(id)
+                    } else {
+                        self?.report(id, status)
+                    }
                 })
         case .end:
-            if lock.withLock({ active == id }) { controller.end() }
+            if record(id, .end) { controller.end() }
         case .cancel:
-            if lock.withLock({ active == id }) { controller.cancel() }
+            if record(id, .cancel) { controller.cancel() }
+        }
+    }
+
+    /// Records an end or cancel for the active id (a cancel is never downgraded); false for another id.
+    private func record(_ id: String, _ op: ListenOp) -> Bool {
+        lock.withLock {
+            guard active == id else { return false }
+            if pending[id] != .cancel { pending[id] = op }
+            return true
+        }
+    }
+
+    /// Right after `begin` reached listening: an end or cancel that came first is applied now.
+    private func applyPending(_ id: String) {
+        let op = lock.withLock { pending[id] }
+        switch op {
+        case .cancel?: controller.cancel()
+        case .end?: controller.end()
+        default: break
         }
     }
 
@@ -71,6 +99,12 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
 
     /// The deadlines (30 s cap, 32 s backstop, finalize timeout) need ticks.
     public func tick() { controller.tick() }
+
+    /// The probe and the ticker, as `hc-client` runs them (VoiceLive.swift).
+    public func configure() {
+        startProbe()
+        startTicker()
+    }
 
     public func startTicker(every interval: Duration = .milliseconds(100)) {
         let controller = controller
@@ -87,6 +121,7 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
                 closed.append(id)
                 if closed.count > 64 { closed.removeFirst() }
                 if active == id { active = nil }
+                pending[id] = nil
             }
             return true
         }
