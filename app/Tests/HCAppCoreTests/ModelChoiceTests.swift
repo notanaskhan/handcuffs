@@ -16,7 +16,7 @@ import Testing
                 continue
             }
             #expect(RoutingRender.render(choice) == (try SetupGoldens.golden(entry.name)), "\(entry.name)")
-            #expect(choice.customHost == entry.custom_host, "\(entry.name)")
+            #expect(choice.customHost == entry.customHost, "\(entry.name)")
             #expect(choice.host == entry.host, "\(entry.name)")
             #expect(choice.address?.url == entry.normalised, "\(entry.name)")
         }
@@ -27,9 +27,10 @@ import Testing
             ModelCatalog.providers.flatMap { provider in provider.models.map { "\(provider.id) \($0)" } })
         let goldens = Set(try SetupGoldens.manifest().filter(\.catalog).map { "\($0.provider) \($0.model)" })
         #expect(catalog == goldens)
-        #expect(ModelCatalog.providers.map(\.id) == [
-            "anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
-        ])
+        #expect(
+            ModelCatalog.providers.map(\.id) == [
+                "anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
+            ])
         for provider in ModelCatalog.providers {
             #expect((provider.access == .apiKey) == !provider.models.isEmpty, "\(provider.id)")
             #expect((provider.access == .apiKey) == (provider.keyProvider != nil), "\(provider.id)")
@@ -81,7 +82,10 @@ import Testing
             ("anthropic", "claude-opus-5-5", "https://proxy.example.com", "custom host: proxy.example.com"),
             ("openai", "gpt-6.2-sol", "https://bücher.example/v1", "custom host: xn--bcher-kva.example"),
             ("anthropic", "claude-opus-5-5", "https://API.Anthropic.com:443", nil),
-            ("anthropic", "claude-opus-5-5", "https://api.anthropic.com:8443", "custom host: api.anthropic.com"),
+            (
+                "anthropic", "claude-opus-5-5", "https://api.anthropic.com:8443",
+                "custom host: api.anthropic.com"
+            ),
             ("ollama", "llama3.2:3b", "", "runs on this Mac (localhost)"),
             ("ollama", "llama3.2:3b", "http://[::1]:11434/v1", "runs on this Mac (::1)"),
             ("ollama", "llama3.2:3b", "https://gpu.lan.example/v1", "custom host: gpu.lan.example"),
@@ -97,7 +101,8 @@ import Testing
 
     @Test func theRendererRefusesAChoiceThatSkippedValidation() {  // mutant 3, S3
         let provider = ModelCatalog.provider("ollama")!
-        let forged = ModelChoice(provider: provider, model: "x\"\n[planner]\nprovider = \"openai", address: nil)
+        let forged = ModelChoice(
+            provider: provider, model: "x\"\n[planner]\nprovider = \"openai", address: nil)
         #expect(RoutingRender.render(forged) == nil)
         let forgedURL = ModelChoice(
             provider: provider, model: "llama3.2:3b",

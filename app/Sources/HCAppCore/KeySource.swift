@@ -24,17 +24,29 @@ public struct NoKeys: KeySource {
 }
 
 /// The app's source: reads the Keychain at each spawn (never cached), on a background queue, so a blocking
-/// keychain call or an open system prompt never holds the main queue (K5).
+/// keychain call or an open system prompt never holds the main queue (K5). F154 (R-A): only the routed
+/// provider is read (`RoutedResolver`, resolved on the same queue at each load); the load also carries the
+/// routing summary and the routed key's issue, both value-free.
 public final class KeychainKeySource: KeySource, @unchecked Sendable {
     let store: KeyStore
+    let routed: RoutedResolver
     private let queue = DispatchQueue(label: "dev.handcuffs.keysource", qos: .userInitiated)
 
-    public init(store: KeyStore) { self.store = store }
+    public init(store: KeyStore, routed: RoutedResolver) {
+        self.store = store
+        self.routed = routed
+    }
 
     public var delivery: KeyDelivery { .anyQueue }
 
     public func load(_ done: @escaping @Sendable (KeySet) -> Void) {
         let store = store
-        queue.async { done(store.loadAll().keys) }
+        let routed = routed
+        queue.async {
+            let (providers, summary) = routed.resolve()
+            let loaded = store.loadAll(only: providers)
+            let issue = providers.lazy.compactMap { KeyIssue(loaded.statuses[$0]) }.first
+            done(KeySet(loaded.keys.keys, facts: KeyFacts(routing: summary, issue: issue)))
+        }
     }
 }

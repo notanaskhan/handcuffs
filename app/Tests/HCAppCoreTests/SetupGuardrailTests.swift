@@ -27,10 +27,12 @@ import Testing
             if file.code.contains(writeOpen) && file.path != "HCAppCore/RoutingWriter.swift"
                 && setupFiles.contains(file.path)
             {
-                out.append("\(file.path): opens for writing. Fix: only RoutingWriter writes routing.toml (F154 S4)")
+                out.append(
+                    "\(file.path): opens for writing. Fix: only RoutingWriter writes routing.toml (F154 S4)")
             }
             if file.code.contains("\"" + renderTag) && file.path != "HCAppCore/RoutingRender.swift" {
-                out.append("\(file.path): renders routing. Fix: only RoutingRender produces its bytes (F154 S3)")
+                out.append(
+                    "\(file.path): renders routing. Fix: only RoutingRender produces its bytes (F154 S3)")
             }
             let names = file.code.contains("\"" + routingName + "\"")
             if names && file.path != "HCAppCore/SetupFiles.swift" {
@@ -51,11 +53,14 @@ import Testing
             if line.contains("-> String") || line.contains("-> [UInt8]") || line.contains("var value")
                 || line.contains("let value")
             {
-                out.append("SecretText: public reveal `\(line)`. Fix: only save(into:) consumes it (F154 G-S2)")
+                out.append(
+                    "SecretText: public reveal `\(line)`. Fix: only save(into:) consumes it (F154 G-S2)")
             }
         }
         for other in files where other.path != "HCAppCore/SecretText.swift" {
-            if other.code.contains(".value") && other.code.contains("SecretText") && other.path.hasPrefix("HCAppUI") {
+            if other.code.contains(".value") && other.code.contains("SecretText")
+                && other.path.hasPrefix("HCAppUI")
+            {
                 out.append("\(other.path): reads a SecretText. Fix: the UI only builds one (F154 G-S2)")
             }
         }
@@ -69,7 +74,8 @@ import Testing
             return ["NSTaskWorkspace.swift missing"]
         }
         let allowed = "key == Hotkey.defaultsKey || key == SetupStore.key"
-        return file.code.contains(allowed) ? [] : ["AppSettings: allowlist changed. Fix: exactly \(allowed) (G-S3)"]
+        return file.code.contains(allowed)
+            ? [] : ["AppSettings: allowlist changed. Fix: exactly \(allowed) (G-S3)"]
     }
 
     // --- G-S5 / G-S6 / G-S7 ---------------------------------------------------------------------------------
@@ -110,7 +116,13 @@ import Testing
 
     @Test func testsNeverNameTheRealApplicationSupportOrDefaults() throws {  // G-K5 extended
         for file in try KeyGuardrailTests.testFiles() where file.path.contains("HCAppCoreTests") {
-            for banned in ["Application " + "Support", "UserDefaults" + ".standard"] {
+            // Reading defaults to scan them for a key (RealLauncherKeyTests) is fine; building the real folder
+            // or writing the real defaults is not.
+            let banned = [
+                "applicationSupport" + "Directory", "Library/Application " + "Support",
+                "UserDefaults" + ".standard.set",
+            ]
+            for banned in banned {
                 #expect(!file.code.contains(banned), "\(file.path): \(banned)")
             }
         }
@@ -121,9 +133,12 @@ import Testing
         #expect(!Self.gs1([writer]).isEmpty)
         let render = File(path: "HCAppCore/ModelChoice.swift", code: "let t = \"" + Self.renderTag + "\\n\"")
         #expect(!Self.gs1([render]).isEmpty)
-        let reveal = File(path: "HCAppCore/SecretText.swift", code: "public var text: String { value }\npublic func reveal() -> String")
+        let reveal = File(
+            path: "HCAppCore/SecretText.swift",
+            code: "public var text: String { value }\npublic func reveal() -> String")
         #expect(!Self.gs2([reveal]).isEmpty)
-        let settings = File(path: "HCMenuBar/NSTaskWorkspace.swift", code: "key == Hotkey.defaultsKey || true")
+        let settings = File(
+            path: "HCMenuBar/NSTaskWorkspace.swift", code: "key == Hotkey.defaultsKey || true")
         #expect(!Self.gs3([settings]).isEmpty)
         let base = File(path: "HCAppCore/Other.swift", code: "RoutingLocation(base: \"/x\")")
         #expect(!Self.gs5([base]).isEmpty)

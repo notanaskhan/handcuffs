@@ -22,7 +22,8 @@ import Testing
         #expect(RoutingScan.plannerProvider(Array(plain.utf8)) == "anthropic")
         let named = plain + "key_env = \"HC_ANTHROPIC_KEY\"\n"
         #expect(RoutingScan.plannerProvider(Array(named.utf8)) == nil)
-        let other = "[decisions]\nkey_env = \"HC_OPENAI_KEY\"\n" + plain  // another table's key_env is not ours
+        // Another table's key_env is not the planner's.
+        let other = "[decisions]\nkey_env = \"HC_OPENAI_KEY\"\n" + plain
         #expect(RoutingScan.plannerProvider(Array(other.utf8)) == "anthropic")
     }
 
@@ -80,7 +81,9 @@ import Testing
         let old = umask(0)
         defer { umask(old) }
         var renamed = 0
-        let outcome = RoutingWriter(location: temp.location).write(Self.bytes, lastSaved: nil) { renamed += 1 }
+        let outcome = RoutingWriter(location: temp.location).write(Self.bytes, lastSaved: nil) {
+            renamed += 1
+        }
         #expect(outcome == .written && renamed == 1)
         #expect(temp.mode(temp.folder) == 0o700 && temp.mode(temp.file) == 0o600)
         #expect(temp.fileBytes == Self.bytes)
@@ -178,7 +181,9 @@ import Testing
     }
 
     @Test func theWriterSourceRunsOffMainAndNeverTruncatesInPlace() throws {  // mutants 6, 7, 11
-        let file = try AppSources.files(in: ["HCAppCore"]).first { $0.path == "HCAppCore/RoutingWriter.swift" }
+        let file = try AppSources.files(in: ["HCAppCore"]).first {
+            $0.path == "HCAppCore/RoutingWriter.swift"
+        }
         let code = try #require(file?.code)
         #expect(code.contains("dispatchPrecondition(condition: .notOnQueue(.main))"))
         #expect(!code.contains("O_TRUNC"))

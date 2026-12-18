@@ -12,6 +12,9 @@ public final class MenuActions: NSObject {
     let openTaskBar: () -> Void
     let shortcut: (Int) -> Void
     let pushToTalk: (Int) -> Void
+    /// F154: "Model setup…" and "Try the keychain again" (set by the app after model setup is wired).
+    public var openSetup: () -> Void = {}
+    public var tryKeychain: () -> Void = {}
 
     public init(
         stop: @escaping () -> Void, retry: @escaping () -> Void, quit: @escaping () -> Void,
@@ -43,6 +46,8 @@ public final class MenuActions: NSObject {
     @objc public func openTaskBarItem(_ sender: Any?) { openTaskBar() }
     @objc public func shortcutItem(_ sender: NSMenuItem) { shortcut(sender.tag) }
     @objc public func pushToTalkItem(_ sender: NSMenuItem) { pushToTalk(sender.tag) }
+    @objc public func openSetupItem(_ sender: Any?) { openSetup() }
+    @objc public func tryKeychainItem(_ sender: Any?) { tryKeychain() }
 }
 
 @MainActor
@@ -76,6 +81,8 @@ public enum MenuRenderer {
         case .pushToTalkKey(let index):
             menuItem.action = #selector(MenuActions.pushToTalkItem(_:))
             menuItem.tag = index
+        case .openSetup: menuItem.action = #selector(MenuActions.openSetupItem(_:))
+        case .tryKeychain: menuItem.action = #selector(MenuActions.tryKeychainItem(_:))
         }
         if item.action != .none { menuItem.target = actions }
         menuItem.isEnabled = item.enabled

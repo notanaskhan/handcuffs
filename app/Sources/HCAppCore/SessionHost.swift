@@ -58,6 +58,11 @@ public final class SessionHost: @unchecked Sendable {
         public var mode: Mode
         public var agentName: String?
         public var unexpectedLive: Bool
+        /// F154 (§ 0.7, D1): a key load is pending (no tree yet); the menu says so, Stop stays enabled.
+        public var keysPending = false
+        /// F154: the routed key's problem in the last load, and where the routed provider came from.
+        public var keyIssue: KeyIssue?
+        public var routing: RoutingSummary = .unknown
 
         public init(phase: Phase, mode: Mode, agentName: String?, unexpectedLive: Bool) {
             self.phase = phase
@@ -126,7 +131,9 @@ public final class SessionHost: @unchecked Sendable {
     public internal(set) var spawned = 0
     /// F107 (R5): one key load per generation; a completion from an older one is ignored.
     var generation = 0
-    var loadPending = false
+    var loadPending = false {
+        didSet { snapshot.keysPending = loadPending }
+    }
     /// F107 L4: Stop was clicked while this generation's load was pending; its keys are never spawned with.
     var stopDuringLoad = false
 
@@ -349,6 +356,12 @@ public final class SessionHost: @unchecked Sendable {
     }
 
     // --- snapshot -----------------------------------------------------------------------------------------
+
+    /// F154: the last load's value-free facts, shown from the next publish on.
+    func record(_ facts: KeyFacts) {
+        snapshot.routing = facts.routing
+        snapshot.keyIssue = facts.issue
+    }
 
     func publish(phase: Phase) {
         snapshot.phase = phase

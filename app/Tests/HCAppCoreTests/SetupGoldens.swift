@@ -15,9 +15,14 @@ enum SetupGoldens {
         let model: String
         let entered: String
         let normalised: String?
-        let custom_host: Bool
+        let customHost: Bool
         let host: String
         let catalog: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case name, provider, model, entered, normalised, host, catalog
+            case customHost = "custom_host"
+        }
     }
 
     struct Refused: Decodable {

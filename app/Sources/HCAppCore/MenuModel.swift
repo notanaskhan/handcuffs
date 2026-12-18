@@ -11,6 +11,8 @@ public struct MenuModel: Sendable, Equatable {
         case openTaskBar  // F180
         case shortcut(Int)  // F180: an index into `Hotkey.presets`
         case pushToTalkKey(Int)  // F102: an index into `PushToTalk.presets`
+        case openSetup  // F154: "Model setup…"
+        case tryKeychain  // F154 (R-B): reset the denial memo and reload
     }
 
     public struct Item: Sendable, Equatable {
@@ -57,7 +59,7 @@ public struct MenuModel: Sendable, Equatable {
             items.append(Item(title: title, action: .none, enabled: false, separatorBefore: false))
         }
         switch snapshot.phase {
-        case .starting: line(AppText.starting)
+        case .starting: line(snapshot.keysPending ? AppText.waitingForKeychain : AppText.starting)  // F154 D1
         case .ready: line(AppText.ready)
         case .working(let app): line(AppText.working(in: app))
         case .stopping, .quitting: line(AppText.stopping)
@@ -69,9 +71,18 @@ public struct MenuModel: Sendable, Equatable {
             items.append(Item(title: AppText.retry, action: .retry, enabled: true, separatorBefore: false))
         }
         if snapshot.unexpectedLive { line(AppText.unexpectedLive) }
+        Self.setupLines(snapshot).forEach(line)
         items.append(Item(title: AppText.stop, action: .stop, enabled: true, separatorBefore: true))
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))
+        items.append(
+            Item(title: AppText.modelSetup, action: .openSetup, enabled: true, separatorBefore: false))
+        if snapshot.keyIssue == .denied {
+            items.append(
+                Item(
+                    title: AppText.tryKeychainAgain, action: .tryKeychain, enabled: true,
+                    separatorBefore: false))
+        }
         if !shortcuts.isEmpty {
             items.append(Self.submenu(AppText.shortcutMenu, shortcuts, MenuModel.Action.shortcut))
         }
@@ -82,6 +93,26 @@ public struct MenuModel: Sendable, Equatable {
             Item(title: AppText.build(signing: build), action: .none, enabled: false, separatorBefore: true))
         items.append(Item(title: AppText.quit, action: .quit, enabled: true, separatorBefore: false))
         self.items = items
+    }
+
+    /// F154: the model line and the routed key's problem, as status lines (never a value).
+    static func setupLines(_ snapshot: SessionHost.Snapshot) -> [String] {
+        var out: [String] = []
+        switch snapshot.routing {
+        case .unknown: break
+        case .notSetUp: out.append(AppText.modelNotSetUp)
+        case .saved(let provider, let model, let custom):
+            out.append(AppText.modelSaved(provider, model, customHost: custom))
+        case .fromFile(let provider): out.append(AppText.modelFromFile(provider))
+        }
+        switch snapshot.keyIssue {
+        case .denied: out.append(AppText.keychainDenied)
+        case .locked: out.append(AppText.keychainLocked)
+        case .ambiguous: out.append(AppText.keyAmbiguousMenu)
+        case .invalid: out.append(AppText.keyInvalidMenu)
+        case nil: break
+        }
+        return out
     }
 
     static func submenu(_ title: String, _ rows: [ShortcutRow], _ action: (Int) -> Action) -> Item {

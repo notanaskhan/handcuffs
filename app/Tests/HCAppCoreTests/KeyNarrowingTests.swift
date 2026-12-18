@@ -21,7 +21,8 @@ import Testing
     }
 
     static func load(_ keychain: FakeKeychain, _ resolver: RoutedResolver) -> KeySet {
-        let source = KeychainKeySource(store: KeyStore(backend: keychain, account: "tester"), routed: resolver)
+        let source = KeychainKeySource(
+            store: KeyStore(backend: keychain, account: "tester"), routed: resolver)
         let done = DispatchSemaphore(value: 0)
         let box = LockedBox<KeySet>()
         source.load { keys in
@@ -33,16 +34,19 @@ import Testing
     }
 
     static func env(_ keys: KeySet) -> [String: String] {
-        spawnedEnv(SessionSpec(brain: BrainLocation(path: "/x"), env: BrainEnvironment(from: [:], keys: keys)))
+        spawnedEnv(
+            SessionSpec(brain: BrainLocation(path: "/x"), env: BrainEnvironment(from: [:], keys: keys)))
     }
 
     @Test func aSavedCloudChoiceReadsAndInjectsOnlyItsProvider() {  // mutant 1
         let keychain = Self.keychain()
-        let keys = Self.load(keychain, Self.resolver(saved: SetupGoldens.choice("anthropic", "claude-opus-5-5")))
+        let keys = Self.load(
+            keychain, Self.resolver(saved: SetupGoldens.choice("anthropic", "claude-opus-5-5")))
         #expect(keys.providers == [.anthropic])
         #expect(Self.env(keys).keys.filter { $0.hasSuffix("_KEY") } == ["HC_ANTHROPIC_KEY"])
         #expect(keychain.log.allSatisfy { $0.contains("handcuffs-anthropic") })
-        #expect(keys.facts.routing == .saved(provider: "anthropic", model: "claude-opus-5-5", customHost: nil))
+        #expect(
+            keys.facts.routing == .saved(provider: "anthropic", model: "claude-opus-5-5", customHost: nil))
     }
 
     @Test func aLocalChoiceOrNothingSavedAndNoFileReadsNoKeychainItem() {  // mutant 2
@@ -77,7 +81,9 @@ import Testing
     }
 
     @Test func theResolverNeverPersistsTheDerivedProvider() throws {  // mutant 37, G-S7
-        let file = try AppSources.files(in: ["HCAppCore"]).first { $0.path == "HCAppCore/RoutedProviders.swift" }
+        let file = try AppSources.files(in: ["HCAppCore"]).first {
+            $0.path == "HCAppCore/RoutedProviders.swift"
+        }
         let code = try #require(file?.code)
         #expect(!code.contains(".save(") && !code.contains("SetupStore"))
     }
@@ -85,7 +91,8 @@ import Testing
     @Test func aDeniedRoutedProviderIsReportedAsAnIssue() {
         let keychain = Self.keychain()
         keychain.failData("handcuffs-anthropic", KeychainCode.userCanceled)
-        let keys = Self.load(keychain, Self.resolver(saved: SetupGoldens.choice("anthropic", "claude-opus-5-5")))
+        let keys = Self.load(
+            keychain, Self.resolver(saved: SetupGoldens.choice("anthropic", "claude-opus-5-5")))
         #expect(keys.providers.isEmpty && keys.facts.issue == .denied)
     }
 
@@ -105,19 +112,21 @@ import Testing
     // --- the host (R-B / item 8, R-C / D1) ------------------------------------------------------------------
 
     @Test func reloadInFailedUsesRetry() {  // item 8, mutant 29
-        let rig = Rig()
         var timing = SessionHost.Timing()
-        timing.crashLimit = 1
-        let failing = Rig(timing: timing)
-        failing.ready()
-        failing.launcher.exit(failing.launcher.lastPid, code: 1)  // unexplained: the crash guard trips
-        #expect(failing.phase == .failed(.wontStart))
-        failing.host.reload()
-        #expect(failing.launcher.specs.count == 2 && failing.phase == .starting)
-        failing.launcher.channel.state(.ready, seq: 1)
-        failing.launcher.exit(failing.launcher.lastPid, code: 1)  // retry cleared the guard: one crash fails again
-        #expect(failing.phase == .failed(.wontStart))
-        _ = rig
+        timing.crashLimit = 2
+        let rig = Rig(timing: timing)
+        rig.ready()
+        rig.launcher.exit(rig.launcher.lastPid, code: 1)  // unexplained crash 1: backoff, then a respawn
+        rig.scheduler.advance(30)
+        rig.launcher.channel.state(.ready, seq: 1)
+        rig.launcher.exit(rig.launcher.lastPid, code: 1)  // crash 2: the guard trips
+        #expect(rig.phase == .failed(.wontStart))
+        let spawned = rig.launcher.specs.count
+        rig.host.reload()
+        #expect(rig.launcher.specs.count == spawned + 1 && rig.phase == .starting)
+        rig.launcher.channel.state(.ready, seq: 1)
+        rig.launcher.exit(rig.launcher.lastPid, code: 1)  // retry cleared the guard: one crash isn't a loop
+        #expect(rig.phase != .failed(.wontStart))
     }
 
     @Test func reloadWithATreeStopsItAndTheNextTreeGetsAFreshLoad() {
@@ -144,7 +153,8 @@ import Testing
         #expect(rig.launcher.specs.isEmpty && keys.loads == 2)
         keys.complete(.empty)
         #expect(rig.launcher.specs.count == 1 && !rig.snapshot.keysPending)
-        #expect(!MenuModel(rig.snapshot, build: "x").items.contains { $0.title == AppText.waitingForKeychain })
+        #expect(
+            !MenuModel(rig.snapshot, build: "x").items.contains { $0.title == AppText.waitingForKeychain })
     }
 
     @Test func theLoadFactsReachTheSnapshot() {

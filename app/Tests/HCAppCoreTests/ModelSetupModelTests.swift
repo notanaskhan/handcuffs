@@ -67,8 +67,10 @@ import Testing
         h.keychain.put("handcuffs-anthropic", Canary.make())
         let gate = DispatchSemaphore(value: 0)
         let entered = DispatchSemaphore(value: 0)
+        let once = LockedBox<Bool>()
         h.keychain.during = {
-            if Thread.current.name == "test.blocking.read" {
+            if Thread.current.name == "test.blocking.read" && once.value == nil {
+                once.set(true)
                 entered.signal()
                 gate.wait()
             }
@@ -82,7 +84,6 @@ import Testing
         #expect(h.read(\.presence) == .checking)
         #expect(h.view.keyLine == AppText.keyChecking && !h.view.saveEnabled)
         gate.signal()
-        h.keychain.during = nil
         for _ in 0..<200 where h.read(\.presence) == .checking { usleep(5000) }
         h.settle()
         #expect(h.read(\.presence) == .present)
@@ -201,7 +202,8 @@ import Testing
             store: h.store,
             routed: RoutedResolver(
                 saved: { [settings = h.settings] in SetupStore(settings: settings).load() },
-                peek: { [location = h.temp.location] in RoutingPeek.peek(location, files: RealSetupFiles()) }))
+                peek: { [location = h.temp.location] in RoutingPeek.peek(location, files: RealSetupFiles()) })
+        )
         let rig = Rig(keys: keys)
         let model = ModelSetupModel(
             keyStore: h.store, writer: h.writer, store: SetupStore(settings: h.settings), host: rig.host,
@@ -209,7 +211,9 @@ import Testing
         h.model = model
         h.act { $0.open() }
         h.act { $0.setKey(SecretText(canary)) }
-        let described = h.read { String(describing: $0) + String(reflecting: $0) + String(describing: $0.key) }
+        let described = h.read {
+            String(describing: $0) + String(reflecting: $0) + String(describing: $0.key)
+        }
         h.act { $0.save() }
         rig.host.start()
         for _ in 0..<200 where rig.launcher.specs.isEmpty { usleep(5000) }
@@ -218,7 +222,8 @@ import Testing
         #expect(h.keychain.all.contains { String(decoding: $0.data, as: UTF8.self) == canary })
         var texts = [described, h.temp.fileText, h.settings.snapshot.description]
         texts += h.temp.names.map { name in
-            String(decoding: (try? Data(contentsOf: URL(fileURLWithPath: h.temp.folder + "/" + name))) ?? Data(),
+            String(
+                decoding: (try? Data(contentsOf: URL(fileURLWithPath: h.temp.folder + "/" + name))) ?? Data(),
                 as: UTF8.self)
         }
         texts += rig.launcher.specs.flatMap { $0.arguments + $0.env.strings }

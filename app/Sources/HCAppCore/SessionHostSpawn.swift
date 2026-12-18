@@ -47,6 +47,7 @@ extension SessionHost {
     func keysLoaded(_ loaded: KeySet, brain: BrainLocation, generation current: Int) {
         guard current == generation, loadPending else { return }
         loadPending = false
+        record(loaded.facts)
         if case .failed = snapshot.phase { return }
         guard !quitting, tree == nil else { return }
         if stopDuringLoad {  // L4: Stop came first; like any Stop, the next tree gets a fresh load
@@ -54,6 +55,16 @@ extension SessionHost {
             return start()
         }
         spawn(SessionSpec(brain: brain, env: BrainEnvironment(from: appEnvironment, keys: loaded)))
+    }
+
+    /// F154 (§ 0.6, § 0.10): after a saved setup or "Try again", the next tree reads the routing file and the
+    /// keychain afresh. A tree or a pending load is stopped (the R1a/L4 path then spawns with a fresh load); in
+    /// `.failed` it is `retry()` (item 8: `start()` alone keeps the crash guard); otherwise a spawn now.
+    public func reload() {
+        guard !quitting else { return }
+        if case .failed = snapshot.phase { return retry() }
+        stop()
+        start()
     }
 
     private func spawn(_ spec: SessionSpec) {
