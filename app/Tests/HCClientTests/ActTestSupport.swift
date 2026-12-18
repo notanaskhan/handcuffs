@@ -106,6 +106,8 @@ final class FakeWorld: @unchecked Sendable {
     var appearAfterMs: Int?
     var openedAt: Int64?
     var calls: [String] = []
+    /// F057: the press seam (`PressBench` sets it over a FakeAXBackend); default: no press backend.
+    var press: ActPressIO = .unavailable
     /// Runs when the named read happens (inside it), e.g. to set the latch mid-check.
     var hooks: [String: @Sendable () -> Void] = [:]
     let layout = FakeLayout()
@@ -190,7 +192,8 @@ final class FakeWorld: @unchecked Sendable {
                         self.openedAt = self.now
                         return true
                     }
-                }))
+                }),
+            press: lock.withLock { press })
     }
 
     static func id(_ node: AXNode) -> Int { node.handle(as: TestNode.self)?.id ?? -1 }
