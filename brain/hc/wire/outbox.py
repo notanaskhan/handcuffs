@@ -1,5 +1,5 @@
-"""The act outbox (F049, F048 security note): the server writes an `act` only if it is one the dispatcher
-built in this session, and only once.
+"""The act outbox (F049, F048 security note): the server writes an `act` (and, since F053, a
+`bring_forward`) only if it is one the dispatcher built in this session, and only once.
 
 `put` is called only by `Dispatcher._ready` (guardrail tests/guardrails/act_send.py), right after the Act
 was built from its GateTicket. `take` (BrainServer.send) removes it on a byte-identical match of the
@@ -10,6 +10,7 @@ on disconnect, so an Act built and never sent can never go out later.
 from hc.wire.codec import Message, dump
 
 CAPACITY = 16
+TYPES = frozenset({"act", "bring_forward"})  # F053: both carry a gate ticket
 
 
 class ActOutbox:
@@ -20,15 +21,15 @@ class ActOutbox:
         return len(self._items)
 
     def put(self, act: Message) -> None:
-        if act.type != "act":
-            raise TypeError("only an act goes in the outbox")
+        if act.type not in TYPES:
+            raise TypeError("only an act or a bring_forward goes in the outbox")
         if len(self._items) >= CAPACITY:
             raise ValueError("outbox full")  # the dispatcher denies (gate.ticket_refused)
         self._items[act.id] = dump(act)
 
     def take(self, message: Message) -> bool:
-        """True and removed iff `message` is exactly an Act in the outbox."""
-        if message.type != "act":
+        """True and removed iff `message` is exactly an outbox message (act or bring_forward)."""
+        if message.type not in TYPES:
             return False
         stored = self._items.get(message.id)
         if stored is None or stored != dump(message):

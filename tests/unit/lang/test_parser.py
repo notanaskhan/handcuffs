@@ -54,7 +54,8 @@ def test_every_plan_example_parses(line: str) -> None:
 
 
 def test_plan_examples_cover_every_verb() -> None:
-    assert {line.split()[0] for line in plan_examples()} == {v.value for v in Verb}
+    runtime_only = {"bring_forward"}  # F053: never a planner line
+    assert {line.split()[0] for line in plan_examples()} == {v.value for v in Verb} - runtime_only
 
 
 @pytest.mark.parametrize(

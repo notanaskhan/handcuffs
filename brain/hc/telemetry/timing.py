@@ -28,8 +28,9 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
      "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request",
-     "decision_cost", "arm", "confirm", "recheck"}
+     "decision_cost", "arm", "confirm", "recheck", "bring_back"}
 )  # fmt: skip
+FOCUS_SPANS = frozenset({"bring_forward", "bring_back"})  # F053: they carry `focus_change`
 COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls
 # F089: `probe_ttft` and `probe` are the latency check's own spans (`hc check`), kept apart from real turns.
 PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", "lmstudio", "vllm",
@@ -168,8 +169,14 @@ class TimingLog:
         est_tokens: int | None = None,
         trimmed_rows: int | None = None,
         cost: CostCounts | None = None,
+        focus_change: bool | None = None,
     ) -> None:
         require(agent, AgentId, "agent")
+        if focus_change is not None:  # F053: a typed bool, on the two focus spans only
+            if type(focus_change) is not bool:
+                raise TypeError("focus_change must be a bool")
+            if span not in FOCUS_SPANS:
+                raise ValueError("focus_change belongs to the bring_forward and bring_back spans only")
         if not isinstance(span, str) or span not in SPANS:
             raise ValueError(f"unknown span name; allowed: {sorted(SPANS)}")
         _ms(ms)
@@ -202,6 +209,8 @@ class TimingLog:
         record.update({k: v for k, v in counts.items() if v is not None})
         if cost is not None:
             record.update(cost.fields())
+        if focus_change is not None:
+            record["focus_change"] = focus_change
         with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
             record["ts_ns"] = self._clock.monotonic_ns()
             line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()

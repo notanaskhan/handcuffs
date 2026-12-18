@@ -24,7 +24,7 @@
         "hello", "hello_ok", "hello_err",
         "observe", "observation",
         "act", "act_result",
-        "bring_forward", "bring_forward_done",
+        "bring_forward", "bring_forward_done", "bring_back", "bring_back_done",
         "arm", "disarm", "arm_result",
         "stop", "stopped",
         "focus_changed", "user_activity",

@@ -28,8 +28,8 @@ EXIT_VISION = 16  # F089
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 
 USAGE = (
-    'usage: hc run "<task>" --app <name or bundle id> [--private] [--live] [--no-release-replay]   '
-    "(Rehearsal by default: nothing is posted)"
+    'usage: hc run "<task>" --app <name or bundle id> [--private] [--live] [--no-release-replay] '
+    "[--ask-before-bring-forward]   (Rehearsal by default: nothing is posted)"
 )
 TASK_EMPTY = "hc: the task is empty."
 TASK_TOO_LONG = "hc: the task is too long (at most {limit} characters)."
@@ -149,9 +149,47 @@ def observed(tag: str, rows: int, shown: int) -> str:
     return f"{tag} observed {rows} elements; the planner sees {shown}."
 
 
-def timing(tag: str, observe_ms: float, prompt_ms: float, model_ms: float) -> str:
+def timing(tag: str, observe_ms: float, prompt_ms: float, model_ms: float, brought: int = 0) -> str:
+    """F053: `· brought forward: N` only when this task brought an app forward (benchmark step 4)."""
+    tail = f" · brought forward: {brought}" if brought > 0 else ""
     return (f"{tag} timing: observe {observe_ms:.1f} ms · prompt {prompt_ms:.1f} ms · "
-            f"planner {model_ms:.1f} ms")  # fmt: skip
+            f"planner {model_ms:.1f} ms{tail}")  # fmt: skip
+
+
+# --- F053 bring-forward (ADR 0037): fixed lines; the app name is the brain's own, escaped -------------------
+BF_OK = "brought {app} forward; it stays in front until this task is done"
+BF_DECLINED = "not brought forward (you said no): {app} isn't showing, so nothing was done"
+BF_USER_SWITCHED = "you switched apps, so {app} wasn't brought forward again"
+BF_TIMEOUT = "{app} didn't come forward in time"
+BF_REFUSED = "couldn't bring {app} forward ({reason})"
+BF_NO_ANSWER = "no answer from the app helper; {app} may have come forward"
+BF_STOPPED = "stopped; {app} may have come forward for a moment"
+BF_BACK_OK = "your app is back in front"
+BF_NOT_BACK = "{app} isn't in front any more and couldn't be brought back; nothing was done"
+BF_BACK_NO_ANSWER = "no answer from the app helper; {app} may still be in front"
+BF_LEFT = {
+    "user_moved": "left you where you are (you switched apps)",
+    "secure_input": "left you where you are (secure input is on)",
+    "home_gone": "left you where you are (your app quit)",
+    "unknown_front": "left you where you are (couldn't tell which app is in front)",
+}
+
+
+def bf_line(template: str, app: str, reason: str | None = None) -> str:
+    return template.format(app=safe_text(app, 40), reason=safe_text(reason or "unknown", 40))
+
+
+def bf_back_no_answer(app: str) -> str:
+    return bf_line(BF_BACK_NO_ANSWER, app)
+
+
+def bf_back_line(app: str, status: str | None, reason: str | None) -> str | None:
+    """The turn end's line: home back, left alone (with why), nothing for `none`, or no answer."""
+    if status == "restored":
+        return BF_BACK_OK
+    if status == "left_alone":
+        return BF_LEFT.get(reason or "", BF_LEFT["unknown_front"])
+    return None if status == "none" else bf_back_no_answer(app)
 
 
 def vision_refused(err: BaseException) -> Outcome:

@@ -32,6 +32,14 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "act--focus-fp-missing": (("required", "body"), ("body", "focus_fp")),
     "bring_forward--arm-id-missing": (("required", "body"), ("body", "arm_id")),
     "bring_forward--expires-missing": (("required", "body"), ("body", "expires_ns")),
+    "bring_forward--hold-missing": (("required", "body"), ("body", "hold")),  # F053 v1.5
+    "bring_forward--hold-string": (("type", "body/hold"), ("body", "hold")),
+    "bring_back--extra-field": (("additionalProperties", "body"), ("body", "extra")),
+    "bring_back--agt-session": (("not", "agent"), ()),
+    "bring_back_done--left-alone-no-reason": (("type", "body/reason"), ("body",)),
+    "bring_back_done--restored-with-reason": (("type", "body/reason"), ("body",)),
+    "bring_back_done--restored-no-return": (("type", "body/return_us"), ("body",)),
+    "bring_back_done--home-bundle": (("additionalProperties", "body"), ("body", "home_bundle_id")),
     "act--agt-session": (("not", "agent"), ()),
     "act--ticket-trailing-newline": (("pattern", "body/ticket"), ("body", "ticket")),
     "act--unknown-op": (("oneOf", "body/args"), ("body", "args")),
@@ -110,7 +118,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
 SCOPE = {
     **dict.fromkeys(
         ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
-         "confirm_reply"], "agent"),
+         "confirm_reply", "bring_back", "bring_back_done"], "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
          "transcript"],
@@ -128,6 +136,7 @@ COVERAGE = {
     ("confirm_reply", "answer"): ("confirm_reply", "answer"),
     ("stop", "source"): ("stop", "source"),
     ("arm_result", "status"): ("arm_result", "status"),
+    ("bring_back_done", "status"): ("bring_back_done", "status"),
 }
 
 
@@ -371,3 +380,12 @@ def test_observation_element_cap_is_400_in_schema_and_model() -> None:
             codec.parse(json.dumps(msg))
         else:
             assert ("body", "elements") in model_error_locs(json.dumps(msg))
+
+
+def test_bring_back_done_fixtures_cover_every_left_alone_reason() -> None:
+    """F053 (v1.5): one valid fixture per closed `left_alone` reason; never free text, never a bundle id."""
+    reasons = defs()["bring_back_done"]["properties"]["reason"]["anyOf"][0]["enum"]
+    assert set(reasons) == {"user_moved", "secure_input", "home_gone", "unknown_front"}
+    seen = {load(p)["body"]["reason"] for p in valid() if type_of(p) == "bring_back_done"}
+    assert seen == set(reasons) | {None}
+    assert "home_bundle_id" not in defs()["bring_back_done"]["properties"]

@@ -63,6 +63,7 @@ SYMBOL_NAME = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)+")
 VERB_CLASS = {
     Verb.SCROLL: IC.NAVIGATE, Verb.FIND: IC.READ, Verb.LOOK: IC.READ, Verb.WAIT: IC.READ, Verb.ASK: IC.READ,
     Verb.SAY: IC.READ, Verb.DONE: IC.READ, Verb.FAIL: IC.READ, Verb.LAUNCH: IC.LAUNCH,
+    Verb.BRING_FORWARD: IC.FOCUS_CHANGE,
 }  # fmt: skip
 
 

@@ -37,7 +37,7 @@ def test_round_trip_is_equal_and_byte_stable() -> None:
     again = parse_profile(loads(raw), file_id=AID)
     assert again == p
     assert to_json(again) == raw
-    assert raw.endswith(b"\n") and loads(raw)["schema"] == 2
+    assert raw.endswith(b"\n") and loads(raw)["schema"] == 3  # F053
 
 
 def test_minimal_profile_gets_documented_defaults() -> None:
@@ -110,7 +110,7 @@ def test_required_fields(field: str) -> None:
 
 def test_newer_schema_is_refused_never_guessed() -> None:
     data = full()
-    data["schema"] = 3
+    data["schema"] = 4  # F053: 3 is current
     refused(data, "agent profile schema: made by a newer version of handcuffs")
 
 

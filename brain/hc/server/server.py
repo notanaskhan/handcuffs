@@ -29,6 +29,7 @@ from hc.server.token import is_key
 from hc.wire.codec import Hello, Message, Stop, dump, parse
 from hc.wire.common import SESSION_AGENT
 from hc.wire.directions import BRAIN_SESSION, CLIENT_SESSION
+from hc.wire.outbox import TYPES as OUTBOX_TYPES
 from hc.wire.outbox import ActOutbox
 from hc.wire.session import StopBody
 
@@ -178,8 +179,8 @@ class BrainServer:
             raise NotConnected("no authenticated client")
         if message.type not in BRAIN_SESSION:  # an allow-list (F136); hello replies go through _reply
             raise WrongDirection(f"the brain does not send {message.type}")
-        if message.type == "act" and not self.outbox.take(message):
-            raise WrongDirection("act not issued")  # F048 security note: only a dispatcher act, once
+        if message.type in OUTBOX_TYPES and not self.outbox.take(message):
+            raise WrongDirection("not issued")  # F048/F053: only a dispatcher act or bring_forward, once
         self._conn.write(dump(message).encode("utf-8"))
         await self._conn.drain()
 

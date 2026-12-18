@@ -84,7 +84,7 @@ def test_secret_scan_covers_every_string_field() -> None:
     profile = parse_profile(full(), file_id=AID)
     paths = {path for path, _value, _runs in secrets_module._values(profile)}
     for f in dataclasses.fields(profile):
-        if f.name not in ("id", "labels", "models", "allowed_apps"):
+        if f.name not in ("id", "labels", "models", "allowed_apps", "ask_before_bring_forward"):
             assert f.name in paths, f.name
     assert {"allowed_apps[0]", "allowed_apps[1]"} <= paths
     for job in ("planner", "decisions", "stt"):

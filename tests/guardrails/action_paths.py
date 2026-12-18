@@ -26,8 +26,12 @@ HELLO = "brain/hc/server/hello.py"
 GATE = "brain/hc/safety/gate.py"
 SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_info (Rev 4 item 1)
 # Rev 4 item 2: wire validators called on a codec or wire name, allowed only here (and inside hc/wire).
+BRING = "brain/hc/act/bring_forward.py"  # F053: the bring_forward / bring_back wire builders
+BRING_STEP = "brain/hc/session/bring_forward.py"  # F053: the bring-forward step of hc run
+FOCUS = "brain/hc/session/session_focus.py"  # F053: the hold and the turn end's bring_back
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
+    (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
 }
 RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
 CONFIRM = "brain/hc/session/confirm.py"
@@ -57,17 +61,21 @@ PATHS = (
                frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_yes"),  # F183: hc run --live
     ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
                frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
+    ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
+               frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
 SOURCES: dict[str, frozenset[str]] = {
     "brain/hc/lang/actions.py:to_action": frozenset({"Action"}),  # planner: the runtime mints the ids
     f"{RUN_ONCE}:_turn": frozenset({"to_action"}),
+    f"{BRING_STEP}:focus_action": frozenset({"Action"}),  # F053: the runtime-only bring_forward Action
 }
 
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
 DEFINERS: dict[str, frozenset[str]] = {
-    DISPATCHER: frozenset({"Act", "ActBody", "_act_from_ticket", "ConfirmedDecision"}),
+    DISPATCHER: frozenset({"Act", "ActBody", "_act_from_ticket", "ConfirmedDecision", "BringForward"}),
+    BRING: frozenset({"BringForward", "BringForwardBody"}),  # F053: message_from_ticket, from a GateTicket
     "brain/hc/wire/codec.py": frozenset(
         {"Act", "ActBody", "BringForward", "BringForwardBody", "parse", "Message"}
     ),
@@ -242,6 +250,15 @@ AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
 # is an agent the session already holds, propagated; none mints a new one.
 AGENT_SITES: dict[tuple[str, str], str] = {
+    (BRING, "message_from_ticket"): "F053: the bring_forward's envelope agent is the ticket's (safety)",
+    (BRING, "bring_back_message"): "F053: the bring_back names the hold's own agent (the bring_forward's)",
+    (BRING, "overlay_message"): "F053: the overlay notice names the bring_forward's own agent",
+    ("brain/hc/session/act_send.py", "ActSender._bring_record"): "F053: the `bring_forward` span field (the "
+    "sent message's own agent); a span never acts",
+    (BRING_STEP, "focus_action"): "F053: the focus-change Action takes the session's own agent",
+    (BRING_STEP, "_answered"): "F053: the hold record keeps the action's own agent for its bring_back",
+    (BRING_STEP, "rebring"): "F053 L5b: the re-bring's hold keeps the action's own agent for its bring_back",
+    (FOCUS, "FocusState._report"): "F053: the `bring_back` span field (the hold's own agent)",
     (DISPATCHER, "_act_from_ticket"): "the act's envelope agent is the ticket's, bound by safety",
     ("brain/hc/act/observe.py", "build_observe"): "the observe envelope carries the requesting agent",
     ("brain/hc/decide/check.py", "record_span"): "F092: a decision span field (all four checks)",
@@ -332,9 +349,6 @@ FUTURE = (
                "local matcher -> Action -> same gate (plan.md 5.5)"),
     FuturePath("undo", "F063", ("brain/hc/act/undo.py", "brain/hc/act/journal.py"),
                "undo restores old text through the gate (plan.md 4.5)"),
-    FuturePath("bring_forward", "F053",
-               ("brain/hc/act/bring_forward.py", "brain/hc/session/bring_forward.py"),
-               "a gated focus change with a bring_forward ticket (ADR 0001)"),
     FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
     FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),
                "MCP tool calls, each through the gate with its own agent id"),

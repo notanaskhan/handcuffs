@@ -10,15 +10,15 @@ from hc.safety.gate import Gate, GateContext, Outcome, StageResult
 from hc.safety.tickets import ConfirmedDecision, TicketError, TicketKeys
 from hc.session.confirm import ConfirmQueue, ConfirmRequest
 from unit.safety.binding import BIND
-from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, live_ctx
+from unit.safety.ticket_support import AGENT, NOTES, TURN, act, claims_for, decide, focus_act, live_ctx
 from unit.session.support import ScriptedPrompter
 
 
-def confirmed_pair() -> tuple[TicketKeys, ConfirmedDecision, Action]:
+def confirmed_pair(a: Action | None = None) -> tuple[TicketKeys, ConfirmedDecision, Action]:
     keys = TicketKeys()
     keys.new_session()
     claims = claims_for()
-    a = act()
+    a = a or act()
     d = decide(a, Outcome.CONFIRM_MUST, live_ctx(claims))
     request = ConfirmRequest(agent=AGENT, app=NOTES, target_label="Send", action=a, action_id=d.action_id,
                              decision_id=d.decision_id, rule_ids=d.rule_ids, turn_id=TURN)  # fmt: skip
@@ -43,7 +43,19 @@ def test_a_confirmed_decision_is_one_shot() -> None:
     keys, real, a = confirmed_pair()
     keys.issuer().issue(real, a, binding=BIND)
     with pytest.raises(TicketError):
-        keys.issuer().issue(real, a, kind="bring_forward", wait_ms=100, binding=BIND)
+        keys.issuer().issue(real, a, binding=BIND)
+
+
+def test_a_confirmed_focus_decision_is_one_shot_and_bring_forward_only() -> None:
+    """F053 (ADR 0037): a confirmed focus decision mints exactly one bring_forward ticket and never an act."""
+    keys, real, f = confirmed_pair(focus_act())
+    bf = keys.issuer().issue(real, f, kind="bring_forward", wait_ms=800, binding=BIND)
+    assert bf.kind == "bring_forward"
+    with pytest.raises(TicketError):
+        keys.issuer().issue(real, f, kind="bring_forward", wait_ms=800, binding=BIND)
+    keys2, real2, f2 = confirmed_pair(focus_act())
+    with pytest.raises(TicketError):
+        keys2.issuer().issue(real2, f2, binding=BIND)
 
 
 def test_a_new_session_forgets_confirmed_decisions() -> None:

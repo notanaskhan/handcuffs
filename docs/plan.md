@@ -111,6 +111,7 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 | B→C | `act` | `action_id`, `ticket` (gate HMAC), `live` flag, op, args, target `fingerprint`, `gen` |
 | C→B | `act_result` | `status`: verified / failed / unverifiable / refused, `reason`, `readback` (redacted), timings |
 | B→C | `bring_forward` / C→B `bring_forward_done` | ADR 0001 flow with measured times |
+| B→C | `bring_back` / C→B `bring_back_done` | F053 (ADR 0037): end a bring-forward hold; `restored` / `left_alone` + closed reason / `none`; no bundle ids |
 | B→C | `arm` / `disarm` | Live session on/off (client also tracks it); the client answers `arm` with `arm_result` |
 | C→B | `arm_result` | `reply_to` (the arm's id), `armed` / `refused` + reason enum; fail closed: no matching answer within 1 s = refused (F136, ADR 0023) |
 | C→B | `stop` | source: gesture / button / signal |
@@ -158,7 +159,7 @@ fail "The note is locked"
 ```
 Grammar notes: double-quoted strings with `\"`, `\\`, `\n` escapes; unknown verbs or bad args produce a `ParseError` item (reported to the planner on the next turn), never an exception; a line is dispatchable only after its terminating newline (or end of stream). Each line gets `(turn_id, line_no)`; the dispatcher executes each key at most once (dedupe across resent/reordered chunks, spec B-14).
 
-Each verb maps to an `Action` with an **intent class** used by the gate: `read`, `navigate`, `type`, `send`, `delete`, `quit`, `spend`, `credential`, `launch`. Class comes from the verb plus target (label/role) plus content (newline in text → confirm), never from the model's own claim.
+Each verb maps to an `Action` with an **intent class** used by the gate: `read`, `navigate`, `type`, `send`, `delete`, `quit`, `spend`, `credential`, `launch`, and `focus_change` for the one runtime-only verb `bring_forward` (F053, ADR 0037: the runtime builds it when an observation says `off_stage`; the parser never accepts it and the planner prompt never names it). Class comes from the verb plus target (label/role) plus content (newline in text → confirm), never from the model's own claim.
 
 Always-confirm classes (spec S-4): send, delete, quit, spend, credential, newline in typed text, the name floor, and **grant** (F137, ADR 0025; rule `always_confirm.grant`). Grant is not an intent class: `AlwaysConfirmStage` derives it from the target's label/item/near/focus and its `container` context (§3), using hard-coded word lists in `safety/grant.py` (context-free words such as Allow, Authorize, Install, Run, Open Anyway confirm anywhere; Open, OK, Continue, Yes, Enable confirm only in a sheet, dialog, popover or consent page). It applies to `tap`, `pick`, `keys return`/`keys space` and `put` into a non-editable target (or with a line break into a modal target), and it is always must-approve.
 
@@ -172,7 +173,8 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
-decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck}`.
+decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck,
+bring_back}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
@@ -188,6 +190,11 @@ Each name in backticks:
 - F179 (c) re-check after a wait: `recheck`, outcome ok / stale (focus moved) / error (couldn't re-check);
 - Live confirm card in `hc run` (F183): `confirm`, how long the card was up, outcome yes / no / timeout /
   cancelled / stopped / error. It is the user's wait, never agent latency: no latency row or total reads it.
+- Bring-forward (F053, ADR 0037): `bring_forward` (the bring step's brain round trip; outcome ok / timeout /
+  refused / failed / stopped) and `bring_back` (the restore at turn end; outcome ok / cancelled / timeout).
+  Both carry a typed `focus_change` bool, the only spans that may: true on `bring_forward` iff the client
+  activated the target (`return_us` not null), on `bring_back` iff home was restored. The benchmark's
+  "steps needing bring-forward" count is the `bring_forward` spans with `focus_change: true`.
 
 No screen text, no prompts, no answers, no keys: ids, names from closed sets, and numbers only.
 File: `~/Library/Logs/handcuffs/timing-YYYYMMDD.jsonl`, rotated daily.
@@ -214,7 +221,7 @@ File (F108, ADR 0012):
 ### 5.1 One step (Live)
 1. `observe` (fresh every step: in armed Live the session observes again right before every act step, as a
    step observe, `observe.step`, protocol v1.4; F050/F051, ADR 0038) → client checks **reachability first** (AX windows non-empty and window-server **stage evidence**: an on-screen layer-0 window with alpha ≥ 0.5, at least half on one display, not strip-shaped, whatever the app-writable Stage Manager preference says; with Stage Manager on or unknown an evidence window must also cover an AX window frame, which refuses strip-to-stage animation frames; ADR 0001 update, ADR 0031); returns `reach: ok | off_space | minimized | fullscreen | off_stage | not_running`.
-2. Not `ok` → brain asks the gate for a `bring_forward` action (it's an action: focus change). If policy allows (Q11), client: record home app → activate target (`NSRunningApplication.activate(options: [])`, then `activate(from:options:)` as the fallback; ADR 0024, batch A evidence; only `off_stage` is brought forward; the frontmost app is read via AX only) → wait for AX window (≤ 300 ms) → reactivate home app → report. Overlay notice shown throughout. Typing is held until the home app is front again. Otherwise tell the user (ADR 0001, spec B-2).
+2. Not `ok` → brain asks the gate for a `bring_forward` action (it's an action: focus change). If policy allows (Q11), client: record home app → activate target (`NSRunningApplication.activate(options: [])`, then `activate(from:options:)` as the fallback; ADR 0024, batch A evidence; only `off_stage` is brought forward; the frontmost app is read via AX only) → wait for AX window (≤ 300 ms) → reactivate home app → report. Overlay notice shown throughout. Typing is held until the home app is front again. Otherwise tell the user (ADR 0001, spec B-2). Since F053 (ADR 0037, the human's R1 decision of 2026-12-18) the target is held in front until the turn ends and home comes back at the turn's end or on any stop path (`bring_back`, protocol v1.5); the spec wording follows through the planner (progress.md 2026-12-18).
 3. Planner turn streams lines → parser → gate → dispatcher sends `act` while the model keeps streaming.
 4. Client last-line checks: armed, not stopped, ticket valid, fingerprint matches (else `refused: stale`), not secure, still reachable (F179: `Reach.check` fresh before every act, no cache, and the pid's launch date equal to the one the observation verified; else `refused: unreachable`), frontmost unchanged since step start (else pause, `refused: focus_changed`). Brain side (F179): after any wait for the user (an `ask`, any confirm resolution) the next app-touching Live action re-observes first and refuses `deny.focus_moved` / `deny.recheck_failed` if the focused element or the target fingerprint changed. Brain side (F050/F051, ADR 0038): every armed act step observes first (`hc.session.step_check`); reach not ok is `deny.unreachable` (the reach line, exit 4); the judged target's fingerprint gone or twinned is `deny.stale_target`; a stale step (that, or the client's `refused: stale`) re-plans from a fresh observation, at most twice per run.
 5. Client acts (AX press / range insert / focus-then-set / postToPid keys), then **reads back** and returns `verified | failed | unverifiable`. AX error codes are recorded but never treated as success on their own (finding 9). Press (F057, ADR 0040): one never-retried `AXPress` on the re-verified target, only for button, check box, radio, link and disclosure roles (no window controls); a bounded before/after snapshot of the target, its window, the app's windows/focus and the 8 nearest siblings decides (`verified` on a change; `failed/no_effect` only when every read was complete; otherwise `unverifiable`).

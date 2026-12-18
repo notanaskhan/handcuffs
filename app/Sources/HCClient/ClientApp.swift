@@ -64,16 +64,25 @@ public enum ClientApp {
                     }),
                 enabled: CrashReplay.enabled(environment: environment))
             let privateMode = PrivateLatch(environment: environment)
-            // F052 (ADR 0024): the bring-forward handler, fail closed until F036/F049 (BringForwardWiring).
+            // F053 (ADR 0037): one ArmTag, SleepGap, FocusLease and HoldSlot per process, shared by the act path
+            // and the bring-forward handler (BringForwardWiring: the F052 engine behind the F053 ladder).
             let privacyMirror = PrivacyMirror(privateMode)
+            let armTag = ArmTag()
+            let sleepGap = SleepGap()
+            let focusLease = FocusLease()
+            let holdSlot = HoldSlot(isLive: isLive, armTag: armTag)
             let bringForward = BringForwardWiring.live(
-                workspace: workspace, latch: latch, privacy: privacyMirror, own: OwnApps.current(),
-                send: send,
-                log: log)
+                BringForwardWiring.Parts(
+                    workspace: workspace, latch: latch, arming: arming, armTag: armTag, lease: focusLease,
+                    hold: holdSlot, sleepGap: sleepGap, onSleep: { sessionGuard.stop(.sleep) },
+                    privacy: privacyMirror, own: OwnApps.current()),
+                send: send, log: log)
+            sessionGuard.attach(afterDisarm: { bringForward.abort() })
             let probe = electronProbe(
                 store: store, writer: writer, workspace: workspace, identity: identity, latch: latch,
                 sessionGuard: sessionGuard, log: log, environment: environment,
-                privateMode: privateMode.state != .off, alsoAfterRelease: { _ in bringForward.abort() })
+                privateMode: privateMode.state != .off,
+                alsoAfterRelease: { reason in bringForward.abort(reason: reason) })
             let service = ObserveService(
                 workspace: workspace, counter: RealAXCounter(), backend: RealAXBackend(),
                 clock: ContinuousClock(),
@@ -100,6 +109,7 @@ public enum ClientApp {
                     ledger: ledger, log: log, acknowledge: { sessionGuard.latched($0) }),
                 endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
                 secureInput: { RealSecureInput.isOn() })
+            monitor.onUserInput = { holdSlot.noteTakeover() }  // F053: a user key or click during a hold
             monitor.start()
             // F101 (ADR 0032): in a menu-bar app tree, the app's Stop reaches the gesture's path directly.
             appStopLine(environment: environment, monitor: monitor, sessionGuard: sessionGuard)
@@ -112,6 +122,8 @@ public enum ClientApp {
             service.stepFacts = (
                 frontmost: { frontmost.ax() }, bounds: { PreActBounds.of(windows.base.windows(pid: $0)) }
             )
+            // F053: every observe (turn or step) during a hold reads the front; another app marks it moved away.
+            service.frontWatch = { if holdSlot.isHolding { holdSlot.noteFront(frontmost.ax()) } }
             let acts = ActWiring.live(
                 ActWiring.Parts(
                     latch: latch, arming: arming, ledger: ledger, workspace: workspace,
@@ -119,7 +131,8 @@ public enum ClientApp {
                     own: OwnApps.current(), steps: steps, service: service,
                     bringForwardInProgress: { bringForward.inProgress },
                     endLive: { sessionGuard.stop(.error) },
-                    onSleep: { sessionGuard.stop(.sleep) }))
+                    onSleep: { sessionGuard.stop(.sleep) }, armTag: armTag, sleepGap: sleepGap,
+                    lease: focusLease, hold: holdSlot))
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
                 trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },

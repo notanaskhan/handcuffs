@@ -1,5 +1,6 @@
 """Gate stages that exist so far. Order and owners: hard-deny (F018), fence text (F047), permission labels
-(F040), scope / allowed apps (F041), private mode (F042), always-confirm (F038, this file; F137 adds the
+(F040), scope / allowed apps (F041), private mode (F042), focus change (F053), always-confirm (F038, this
+file; F137 adds the
 grant class from hc.safety.grant), risk
 (F045/F046), risk_model (F092: the decisions-model part of the risk check), name floor (F039).
 default_stages() grows with them.
@@ -77,6 +78,7 @@ def _has_line_break(action: Action) -> bool:
 def default_stages() -> list[Any]:
     """Spec S-2 order: hard-deny first. The rules are read once per process (shared object)."""
     from hc.safety.fence_text import FenceTextStage
+    from hc.safety.focus_change import FocusChangeStage
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
@@ -91,8 +93,10 @@ def default_stages() -> list[Any]:
     # per-turn memory, so build one Gate from this list per session and reuse it (F030).
     # Private mode (F042) sits with labels, scope and claims (spec S-2) and only ever denies.
     # risk_model (F092) is stage 4's model call, right after the heuristics; skipped once anything denied.
+    # Focus change (F053) sits right after private mode: a bring-forward is judged as a focus change.
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(), PrivateModeStage(),
-            AlwaysConfirmStage(), RiskStage(risk_rules()), RiskModelStage(), NameFloorStage()]  # fmt: skip
+            FocusChangeStage(), AlwaysConfirmStage(), RiskStage(risk_rules()), RiskModelStage(),
+            NameFloorStage()]  # fmt: skip
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]

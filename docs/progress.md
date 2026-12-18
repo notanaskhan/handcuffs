@@ -881,6 +881,52 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
   3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
   4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).
+## 2026-12-18: F053 contract (Rev 3), proposal for the planner
+- **Human decision (R1, 2026-12-18):** a brought-forward app stays in front until the task (today: the turn) ends.
+  Home comes back at turn end and on every stop path (ADR 0037).
+- **Proposal: amend these docs to match** (planner; F053 doesn't edit spec or plan):
+  - spec B-2: "focus returned to the user's app at the end of the task, or at once if the bring-forward fails";
+  - spec B-3 and F054: define "a bring-forward is in progress" as the bring step and the restore step only, never
+    the hold in between;
+  - ADR 0001 § 3: "act from behind" becomes "act in front until the task ends, disclosed";
+  - plan § 5.1 step 2: point to ADR 0037.
+- **R4, for F054:** while the target is held in front, the user's own keystrokes land in it. It is disclosed.
+  F053 ends the turn on a user key down during the hold. F054/F056 own the full typing hold, and mouse handling
+  if the mouse isn't watched.
+## 2026-12-18: F053 bring-forward through the gate built (branch f053; pending evaluator + security review)
+- **Contract:** docs/sprints/F053.md Rev 3 (approved), ADR 0037 (proposed). Base main 3102b01 (F050/F051, v1.4).
+- **Commits:** session.py split 40bb953; brain phase 1 red a8b27ed / green eb82180; protocol v1.5 red 6100985 /
+  green bc3dfd8; brain phase 2 red ebe7817 / green 917c825; client phase 1 red 7f97010 / green fbce6e7; client
+  phase 2 red 392f05e / green aebd507; docs (this entry, ADR amendments).
+- **Brain:** runtime-only verb `bring_forward` (intent `focus_change`, never parseable); `FocusChangeStage`
+  (no verified pid denies, toggle -> confirm_must `focus_change.ask_first`); one ticket kind per decision
+  (`safety/ticket_kinds.py`); profile schema 3 (`ask_before_bring_forward`, Q11 off) and `hc run
+  --ask-before-bring-forward` (stricter only); `hc.session.bring_forward.step` at the turn's first off_stage
+  observation, once per task; F183 card first with the toggle and the post-card re-check
+  (`step_check.focus_verdict`); disclosure before the write; outbox-only bring_forward writes; BringResults apart
+  from act results; `bring_forward` / `bring_back` spans with `focus_change`; FocusCount and `brought forward: N`;
+  hold recorded on ok and `bring_back` from run_turn's finally on every exit (bounded, shielded, also when stopped).
+- **Protocol v1.5 (lockstep minor 5):** `bring_forward.hold`, `bring_back`, `bring_back_done` (closed reasons, no
+  bundle ids).
+- **Client:** bring step with hold + bounded release (650 ms cap; system-wide + per-app agreement; sticky moved-away;
+  home launch date; Secure Event Input); live bf ladder (sleep gap, latch, Live, MAC, arm id, expiry, own replay
+  window, FocusLease, private_mode, own app, secure input); HoldSlot (take-once, Live- and arm-bound); release on
+  stop, disarm, every Live end, peer loss and signal exit; takeover via the stop tap (key and mouse down, own posted
+  events excluded by source pid).
+- **Deviations (for the evaluator):**
+  - The re-observe after a bring-forward is a turn observe (not F050's step observe): the client must record the
+    held target as the step's frontmost for row 11 (Rev 2 R2.2 said "StepCheck observe path").
+  - `focus_verdict` lives in step_check.py (Rev 3 said session_focus.py): a session_focus <-> step_check import
+    cycle otherwise.
+  - The F048 "bound once" mutant anchor moved (the dispatcher now issues both kinds from one `issue(...)` call).
+  - Client: no separate connection epoch (Live + arm tag cover it: peer loss ends Live); no settle watch in the
+    restore step; an unconfirmed home activation reports `left_alone unknown_front`; the service honours the
+    body's `hold` (the brain only sends true); a release never waits for the act's lease.
+  - Mutants H1-H22 / M18-M23 are killed by the named tests; the evaluator runs them in an isolated copy.
+- **Checks:** `make lint` 0; `make test` 0 (pytest 11676 + timing 69; every swift suite passed).
+- **Batch B:** docs/sprints/F053.md Rev 3 § 3.14 (B1-B9, record held_ms) plus: no new TCC prompt from the tap's
+  mouse mask; an act's own `keys` step does not count as a takeover (eventSourceUnixProcessID for postToPid is
+  not documented by Apple; ADR 0037 "Takeover sources").
 ## 2026-12-18: F057 contract Rev 2 (branch f057; build waits for F050 to merge)
 - **Contract:** docs/sprints/F057.md § 14 (evaluator REVISE on 7af5c3d, items 1–8 applied). ADR 0040 reserved.
 - **Proposals for the planner (from F057 Rev 2 item 5):**
@@ -1055,3 +1101,28 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     `fstat` of both fds, the client's write-buffer size and live thread names. That tells apart "bytes never
     arrived" (client transport error, stolen or closed fd) from "the server is stuck elsewhere". Leave the test
     in the timing pass with its 20 s deadlines until that is known.
+## 2026-12-18: F053 review deltas (security review, evaluator FAIL at 6f55a59, security re-check)
+- **Merges of main:** 7e27379 (fix-confirm-tty, fix-focus-flag, F107) and ad16f1f (F057, fix-child-session, ruff
+  --no-cache). One code conflict, `ActWiring.swift`: F057's `press:` IO kept alongside F053's shared ArmTag,
+  SleepGap, FocusLease and HoldSlot. ActChecks merged cleanly: row 7 (lease) and 7b (hold moved away) sit with
+  F057's press rows.
+- **Security review (c1545ed red / 4fc13f0 green):**
+  - L5a: a stop restores home; input within 3 s before the stop is the gesture itself.
+  - L5b: a confirm card during a hold ends the hold first; `y` re-brings through the gate (cap 2 per task).
+  - L1 / L2 / L4: the notice name is escaped; the tap fires the stop before the takeover hook; the disclosure
+    wording is "ends the task after the current step".
+- **Evaluator FAIL items (55d7377, e2dd568, 47ff933):**
+  - I001 import order (a stale ruff cache had hidden it);
+  - the pty e2e `tests/e2e/test_run_cli_bring_forward.py`;
+  - the parse_args test;
+  - `bring_back` on every exit code;
+  - one bring-forward per task across a re-plan;
+  - `test_app_tree_never_brings_forward`, `test_bring_forward_and_act_serialised`,
+    `test_slow_done_inside_window_is_used`;
+  - the card-during-a-hold ordering test.
+- **Security re-check (47ff933):**
+  - Item 8: the stop grace applies only to double Esc and the manual Stop (`abort(reason:)`). Peer loss, disarm,
+    signal and errors after recent input leave the user alone.
+  - Optional LOW: no re-bring after the card's `bring_back` came back `user_moved`.
+- **Batch B additions:** does opening the menu-bar Stop menu change the frontmost app (if so, a click-to-stop
+  leaves home alone)?

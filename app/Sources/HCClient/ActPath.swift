@@ -36,6 +36,7 @@ public struct ActPath: Sendable {
             onSleep()
             return ActExecutor.Outcome(status: .refused, reason: .stopped)
         }
+        defer { checks.lease?.release(.act) }  // F053: taken at row 7, held through the executor
         switch checks.run(message, body) {
         case .refused(let reason): return ActExecutor.Outcome(status: .refused, reason: reason)
         case .failed(let reason): return ActExecutor.Outcome(status: .failed, reason: reason)

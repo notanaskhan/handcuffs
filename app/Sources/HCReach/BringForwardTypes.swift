@@ -11,13 +11,19 @@ public struct BringForwardRequest: Sendable, Equatable {
     public var pid: Int32?
     /// The brain's wait (schema 1…2000 ms); the engine caps it at `BringForwardLimits.maxWait`.
     public var waitMs: Int
+    /// F053: on `ok`, keep the target in front and hand back a `HoldRecord` (no restore). False is the F052
+    /// combined path (bring, restore, settle), used by `hc-bring-check`.
+    public var hold: Bool
 
-    public init(agent: String, actionID: String, bundleID: String, pid: Int32?, waitMs: Int) {
+    public init(
+        agent: String, actionID: String, bundleID: String, pid: Int32?, waitMs: Int, hold: Bool = false
+    ) {
         self.agent = agent
         self.actionID = actionID
         self.bundleID = bundleID
         self.pid = pid
         self.waitMs = waitMs
+        self.hold = hold
     }
 }
 
@@ -137,10 +143,13 @@ public struct BringForwardSpan: Sendable, Equatable {
 public struct BringForwardReport: Sendable, Equatable {
     public var outcome: BringForwardOutcome
     public var span: BringForwardSpan
+    /// F053: set only for a `hold` request that ended `ok`; the target is still in front.
+    public var hold: HoldRecord?
 
-    public init(outcome: BringForwardOutcome, span: BringForwardSpan) {
+    public init(outcome: BringForwardOutcome, span: BringForwardSpan, hold: HoldRecord? = nil) {
         self.outcome = outcome
         self.span = span
+        self.hold = hold
     }
 }
 
@@ -167,6 +176,8 @@ public protocol BringForwardRunner: AnyObject {
     func run(_ request: BringForwardRequest) -> BringForwardReport
     /// Stop now and put the user back (idempotent; safe with nothing in flight).
     func abort()
-    /// True from the activate call through settle.
+    /// F053: the one bounded restore step for a hold (ungated; it only ever acts on `record`).
+    func release(_ record: HoldRecord, movedAway: Bool) -> ReleaseResult
+    /// True during the bring step (activate call through settle) and the restore step, never the hold.
     var inProgress: Bool { get }
 }

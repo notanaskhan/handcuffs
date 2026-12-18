@@ -41,8 +41,8 @@ async def test_send_writes_every_brain_session_type(short_tmp: Path, type_name: 
     async with running(short_tmp / "run") as h:
         reader, _, _ = await h.authed()
         sent = message(type_name)
-        if type_name == "act":
-            h.server.outbox.put(sent)  # F049: the server writes only an act the dispatcher put there
+        if type_name in ("act", "bring_forward"):
+            h.server.outbox.put(sent)  # F049/F053: only an act or bring_forward the dispatcher put there
         await h.server.send(sent)
         got = await asyncio.wait_for(reader.readline(), 2)
         assert got == fixture_line(type_name)  # one canonical line, byte for byte
@@ -94,7 +94,7 @@ async def test_handle_carries_the_hello_minor_and_types(short_tmp: Path) -> None
         await until(lambda: len(h.events) == 1)
         handle = h.events[0].handle
         assert handle is not None
-        assert handle.minor == 4
+        assert handle.minor == 5
         assert handle.types == frozenset({"hello", "hello_ok", "hello_err"})
 
 

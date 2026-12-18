@@ -22,6 +22,10 @@ enum ActWiring {
         let bringForwardInProgress: @Sendable () -> Bool
         let endLive: @Sendable () -> Void
         let onSleep: @Sendable () -> Void
+        let armTag: ArmTag
+        let sleepGap: SleepGap
+        let lease: FocusLease
+        let hold: HoldSlot
     }
 
     static func live(_ parts: Parts) -> ActPath {
@@ -88,11 +92,12 @@ enum ActWiring {
                 }, isRunning: { LaunchTrust.isRunning($0) },
                 open: { LaunchTrust.open($0) }),
             press: ActPressIO(backend: { presser }, nowNs: uptime))
-        let armTag = ArmTag()
-        let sleepGap = SleepGap()
+        // F053: the process's one ArmTag, SleepGap, FocusLease and HoldSlot, shared with the bring-forward path.
+        let armTag = parts.armTag
+        let sleepGap = parts.sleepGap
         let checks = ActChecks(
             latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
-            world: world)
+            world: world, lease: parts.lease, hold: parts.hold)
         return ActPath(
             queue: parts.service.queue, checks: checks,
             executor: ActExecutor(

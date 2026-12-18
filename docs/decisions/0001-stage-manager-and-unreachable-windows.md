@@ -26,3 +26,12 @@ Rule (`Reach.onStage`, `app/Sources/HCReach/StageMatch.swift`): with Stage Manag
 
 ## Update 2026-12-17: window-server stage evidence (F179, ADR 0031)
 The AX-overlap rule above trusts the target app's own AX frames, and a hostile app in the strip can report a frame equal to its thumbnail. F179 adds a window-server-only rule in front of it (`Reach.stageEvidence`, app/Sources/HCReach/StageEvidence.swift): `ok` needs an on-screen layer-0 window with alpha ≥ 0.5, at least half on one display, and not strip-shaped (≤ 240 × 240 and wholly inside a 240 pt band at the display's left or right edge), whatever the Stage Manager preference says (any app can write it). The AX-overlap rule still runs, against evidence windows only, and refuses strip-to-stage animation frames. `Reach.reachableNow` (F052) uses the same function. ADR 0031 has the reasoning, the measurements and the residual risks.
+
+## Update 2026-12-18: point 3 amended by the human (R1, F053, ADR 0037)
+Human decision (2026-12-18, recorded in F053's features.json notes): **keep the target on stage until the task
+ends; give home back at turn end and on every stop path.** With Stage Manager on, giving focus back at once parks
+the target in the strip, and since F179 it then reads `off_stage`, so "act from behind" can't work there. So
+point 3 now reads: not reachable -> a gated, disclosed bring-forward; the app stays in front while the task acts
+on it; the user's app comes back at the turn's end, or at once if the bring-forward fails or anything stops.
+The disclosure says the user's typing goes to the app and that touching the keyboard or mouse stops the task
+(ADR 0037 decision 9). Points 1, 2, 4 and 5 are unchanged.

@@ -67,10 +67,13 @@ public struct ActChecks: Sendable {
     let replay: ReplayWindow
     let steps: StepRecords
     let world: ActWorld
+    /// F053: the process's one focus lease (row 7 takes it for the act; `ActPath` gives it back) and hold.
+    let lease: FocusLease?
+    let hold: HoldSlot?
 
     public init(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, steps: StepRecords,
-        world: ActWorld
+        world: ActWorld, lease: FocusLease? = nil, hold: HoldSlot? = nil
     ) {
         self.latch = latch
         self.arming = arming
@@ -78,6 +81,8 @@ public struct ActChecks: Sendable {
         self.replay = replay
         self.steps = steps
         self.world = world
+        self.lease = lease
+        self.hold = hold
     }
 
     /// The latch, then Live: the re-read after every OS-reading check and before every effect.
@@ -104,7 +109,11 @@ public struct ActChecks: Sendable {
         case .replayed: return .refused(.replayed)
         case .full: return .refused(.busy)
         }
+        // Row 7 (F053): a bring or restore step running, or the focus lease taken, is `busy`. Row 7b: a hold the
+        // user moved away from (or took over) refuses every further act.
         if world.bringForwardInProgress() { return .refused(.busy) }
+        if let lease, !lease.tryTake(.act) { return .refused(.busy) }
+        if hold?.movedAway == true { return .refused(.focusChanged) }
         if let refusal = privacy(body.app.bundleId) { return .refused(refusal) }
         let rawPID = body.app.pid.flatMap { Int32(exactly: $0) }
         if world.isOwn(rawPID, body.app.bundleId) { return .refused(.wrongApp) }
@@ -121,7 +130,10 @@ public struct ActChecks: Sendable {
     /// Rows 10–17: the checks that read the app and the screen.
     private func local(_ message: HCMessage, _ body: ActBody, pid rawPID: Int32?) -> Verdict {
         guard let pid = rawPID, let step = steps.entry(pid: pid) else { return .refused(.unreachable) }
-        guard let front = world.frontmostPID(), front == step.frontmostPID else {
+        let front = world.frontmostPID()
+        // F053: a switch away seen here makes the hold's release leave everything alone.
+        hold?.noteFront(front)
+        guard let front, front == step.frontmostPID else {
             return .refused(held() ?? .focusChanged)
         }
         if let refusal = held() { return .refused(refusal) }

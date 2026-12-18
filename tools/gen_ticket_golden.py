@@ -51,7 +51,8 @@ def _bring_forward() -> dict[str, Any]:
     return {"v": 1, "id": "msg_golden0002", "agent": "agt_golden", "ts_ns": 2, "type": "bring_forward",
             "body": {"action_id": "act_golden2", "decision_id": "dec_golden2",
                      "arm_id": "msg_goldenarm1", "expires_ns": 2000000002,
-                     "app": {"bundle_id": "com.example.Golden", "pid": 4242}, "wait_ms": 300}}  # fmt: skip
+                     "app": {"bundle_id": "com.example.Golden", "pid": 4242}, "wait_ms": 300,
+                     "hold": True}}  # fmt: skip  # F053 v1.5: hold is in the MAC
 
 
 def canonical(value: object) -> bytes:

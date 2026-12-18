@@ -12,7 +12,16 @@ from hc.safety.gate import Outcome
 from hc.safety.intent import TargetInfo
 from hc.safety.tickets import TICKET_TTL_NS, LiveBinding, TicketError, TicketKeys
 from unit.safety.binding import ARM_ID, BIND
-from unit.safety.ticket_support import FP2, Table, act, decide, live_ctx, reference_verify, wire_message
+from unit.safety.ticket_support import (
+    FP2,
+    Table,
+    act,
+    decide,
+    focus_act,
+    live_ctx,
+    reference_verify,
+    wire_message,
+)
 
 
 def session() -> tuple[TicketKeys, str]:
@@ -63,19 +72,20 @@ def test_a_bad_binding_does_not_burn_the_decision() -> None:
     assert keys.issuer().issue(d, a, binding=BIND).body()["arm_id"] == ARM_ID
 
 
-def test_a_bring_forward_ticket_needs_an_act_body() -> None:
-    """F037 security note: bring-forward only for a decision that will act. `look` has no act body."""
+def test_a_bring_forward_ticket_needs_a_focus_decision() -> None:
+    """F053 (ADR 0037): bring-forward only for a focus-change decision; an act decision or `look` can't mint
+    one (the gate never judged them as a focus change)."""
     keys, _ = session()
-    a = act(Verb.LOOK, None)
-    d = decide(a)
-    with pytest.raises(TicketError):
-        keys.issuer().issue(d, a, kind="bring_forward", wait_ms=300, binding=BIND)
+    for a in (act(Verb.LOOK, None), act()):
+        d = decide(a)
+        with pytest.raises(TicketError):
+            keys.issuer().issue(d, a, kind="bring_forward", wait_ms=300, binding=BIND)
 
 
 def test_a_bring_forward_ticket_binds_the_same_fields() -> None:
     keys, key = session()
-    a = act()
-    bf = keys.issuer().issue(decide(a), a, kind="bring_forward", wait_ms=300, binding=BIND)
+    f = focus_act()
+    bf = keys.issuer().issue(decide(f), f, kind="bring_forward", wait_ms=300, binding=BIND)
     assert bf.body()["arm_id"] == ARM_ID and bf.body()["expires_ns"] == TICKET_TTL_NS
     assert reference_verify(key, wire_message(bf))
 

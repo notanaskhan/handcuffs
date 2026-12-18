@@ -12,7 +12,9 @@ from hc.core.refs import AgentRef, AppRef, require
 
 
 class Verb(StrEnum):
-    """Command language verbs (plan.md section 4.2)."""
+    """Command language verbs (plan.md section 4.2), plus one runtime-only verb: `bring_forward` (F053,
+    ADR 0037), a focus change the gate judges. The parser and `to_action` never produce it; only
+    hc.session.session_focus builds one."""
 
     TAP = "tap"
     PUT = "put"
@@ -27,6 +29,7 @@ class Verb(StrEnum):
     SAY = "say"
     DONE = "done"
     FAIL = "fail"
+    BRING_FORWARD = "bring_forward"  # runtime-only (F053): never parsed from a planner line
 
 
 class IntentClass(StrEnum):
@@ -41,6 +44,7 @@ class IntentClass(StrEnum):
     SPEND = "spend"
     CREDENTIAL = "credential"
     LAUNCH = "launch"
+    FOCUS_CHANGE = "focus_change"  # F053: bringing an app forward (the runtime's bring_forward verb)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

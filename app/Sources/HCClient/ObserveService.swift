@@ -79,6 +79,8 @@ public final class ObserveService: @unchecked Sendable {
     public var steps: StepRecords?
     /// F049: the frontmost pid (AX) and the target's window bounds at that observation.
     public var stepFacts: (frontmost: @Sendable () -> Int32?, bounds: @Sendable (Int32) -> [Rect])?
+    /// F053: run once per observe (turn or step) after the reach check: a held bring-forward's switch-away read.
+    public var frontWatch: (@Sendable () -> Void)?
     /// F179 (b): the app's own language for a verified process; nil (the default) reports null.
     private let language: (@Sendable (RunningApp) -> String?)?
     private let appFacts: (Int32) -> RunningApp?
@@ -187,6 +189,7 @@ public final class ObserveService: @unchecked Sendable {
         } catch {
             return .notTrusted
         }
+        frontWatch?()
         // S-13: in Private mode, never walk a process not pinned to exactly the private app. `ok` becomes
         // `off_space` (no elements); a result for another bundle is then reported `not_running` by assemble.
         let pinned = privacy.app.map { only in

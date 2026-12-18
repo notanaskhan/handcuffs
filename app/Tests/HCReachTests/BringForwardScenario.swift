@@ -18,6 +18,8 @@ final class BringForwardScenario {
     let ax = FakeAXCounter(count: 0)
     let activator: FakeActivator
     var stopped = false
+    /// F053: Secure Event Input as the restore step reads it.
+    var secureInput = false
     var ownPIDs: Set<Int32> = [999]
     var limits = BringForwardLimits()
     private var built: BringForward<FakeWorkspace, FakeAXCounter, FakeActivator, ManualReachClock>?
@@ -59,14 +61,18 @@ final class BringForwardScenario {
         let made = BringForward(
             workspace: workspace, ax: ax, activator: activator, clock: clock,
             pause: { [timeline] in timeline.pause($0) }, isStopped: { [unowned self] in self.stopped },
-            isOwn: { [unowned self] pid, _ in self.ownPIDs.contains(pid) }, limits: limits)
+            isOwn: { [unowned self] pid, _ in self.ownPIDs.contains(pid) }, limits: limits,
+            secureInput: { [unowned self] in self.secureInput })
         built = made
         return made
     }
 
-    func run(waitMs: Int = 300, pid: Int32? = notesPID, agent: String = "agt_main") -> BringForwardReport {
+    func run(waitMs: Int = 300, pid: Int32? = notesPID, agent: String = "agt_main", hold: Bool = false)
+        -> BringForwardReport
+    {
         engine.run(
-            BringForwardRequest(agent: agent, actionID: "act_1", bundleID: notesID, pid: pid, waitMs: waitMs))
+            BringForwardRequest(
+                agent: agent, actionID: "act_1", bundleID: notesID, pid: pid, waitMs: waitMs, hold: hold))
     }
 
     /// The pid frontmost now (read without logging a call).

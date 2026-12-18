@@ -39,12 +39,10 @@ from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
 from hc.safety.gate import Gate, GateContext, Mode
-from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError
-from hc.safety.private_mode import PRIVATE
+from hc.safety.hard_deny import EXEMPT, RulesError
 from hc.safety.stages import default_stages
-from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
-from hc.session import decision_cost
+from hc.session import decision_cost, session_steps
 from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
@@ -54,7 +52,8 @@ from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
 from hc.session.sender import Send, Sender
-from hc.session.step_check import StepCheck, needs_check
+from hc.session.session_focus import FocusState
+from hc.session.step_check import StepCheck
 from hc.session.stop import StopSwitch
 from hc.telemetry.cost import CostMeter
 
@@ -67,7 +66,7 @@ CLI_RUN_PROFILE = labels_for(CLI_PROFILE, RUN_AGENT)
 # The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
 # hard-deny `dev.handcuffs` self prefix) stands for it.
 CLIENT_BUNDLE_ID = "dev.handcuffs.client"
-UNKNOWN_REF = "deny.unknown_ref"
+UNKNOWN_REF = session_steps.UNKNOWN_REF
 SELF_PREFIX = "dev.handcuffs"
 
 
@@ -100,8 +99,10 @@ class Session:
         timing: SpanRecorder | None = None,
         live: Callable[[], bool] = _never,
         acts: ActSender | None = None,
+        ask_before_bring_forward: bool = False,
     ) -> None:
-        """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`)."""
+        """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`).
+        `ask_before_bring_forward` (F053): the agent's toggle; `self.focus` keeps the run's bring-forwards."""
         if type(private) is not bool:
             raise TypeError("Session private must be a bool")
         if type(stop) is not StopSwitch:
@@ -134,7 +135,9 @@ class Session:
         self.ctx = GateContext(resolver=self.resolver, mode=Mode.REHEARSAL, ui_language=ui_language,
                                allowed_apps=(target,), self_bundle_ids=self.self_bundle_ids,
                                claims=self.claims, labels=self.labels, fence_tag=self.tag,
-                               private_app=self._private_app, checks=self.checks)  # fmt: skip
+                               private_app=self._private_app, checks=self.checks,
+                               ask_before_bring_forward=ask_before_bring_forward)  # fmt: skip
+        self.focus = FocusState(ask_first=ask_before_bring_forward)  # F053 (session_focus.py)
         self._emit = emit
         self._live, self._acts = live, acts
         self._halted = False
@@ -326,46 +329,29 @@ class Session:
                 self.resolver.after(action)
 
     def _refused_first(self, action: Action) -> Dispatched | None:
-        """Both paths, after the hold wait: a stop, an unshown or unknown ref, Private mode; else None."""
-        if self.stopped:
-            return self._refuse_stopped(action)
-        if not self._known(action):
-            return self._refuse(action, UNKNOWN_REF, "not in the shown table")
-        if self._private_refusal(action):
-            return self._refuse(action, PRIVATE, "private mode: one app only")
-        return None
+        return session_steps.refused_first(self, action)
 
     async def _before_step(self, action: Action, judged: Judged | None) -> Dispatched | None:
-        """F050/F051 + F179 (c): in armed Live, the fresh observe before the gate (step_check.py)."""
-        waited = self.barrier.waited
-        if not (isinstance(action, Action) and needs_check(action, waited=waited, app_touching=APP_TOUCHING)
-                and self.ctx.mode is Mode.LIVE and self._dispatcher.armed_now()):  # fmt: skip
-            return None
-        got = await self.steps.run(judged, action, bundle=self.target.bundle_id, pid=self._turn_pid,
-                                   waited=waited, clock=self._clock, timing=self._timing)  # fmt: skip
-        if self.stopped:
-            return self._refuse_stopped(action)
-        if got.rule is None:
-            self.barrier.waited = False
-            return None
-        self.replan, self.unreachable = got.rule, got.code
-        return self._refuse(action, got.rule, text.step_why(got.rule, waited=waited))
+        return await session_steps.before_step(self, action, judged, armed=self._dispatcher.armed_now,
+                                               clock=self._clock)  # fmt: skip
+
+    @property
+    def turn_pid(self) -> int | None:
+        return self._turn_pid  # F053: the process this turn's observation verified
+
+    @property
+    def acts(self) -> ActSender | None:
+        return self._acts  # F053: the turn end's bring_back goes through the run's sender
 
     async def _deliver(self, done: Dispatched) -> Dispatched:
         return done if self._acts is None else await self._acts.deliver(done)  # F049: send a `ready` act
 
     def _refuse_stopped(self, action: Action) -> Dispatched:
-        denied = Dispatched(None, "denied")
-        return self._refuse(action, STOPPED, "stopped") if isinstance(action, Action) else denied
+        return session_steps.refuse_stopped(self, action)
 
     def _lock(self, action: Action) -> asyncio.Lock:
         key = action.agent.id if isinstance(action, Action) else AgentId("agt_unknown")
         return self._locks.setdefault(key, asyncio.Lock())
-
-    def _known(self, action: Action) -> bool:
-        if not isinstance(action, Action) or action.target is None:
-            return True  # not a ref problem; the dispatcher refuses bad input itself
-        return self.resolver.knows(action.target)
 
     def _refuse(self, action: Action, rule_id: str, why: str) -> Dispatched:
         """A fixed denied line and record, before the gate (hc.session.refusal)."""
@@ -387,6 +373,7 @@ def build_session(
     timing: SpanRecorder | None = None,
     live: Callable[[], bool] = _never,
     acts: ActSender | None = None,
+    ask_before_bring_forward: bool = False,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -395,6 +382,7 @@ def build_session(
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool, private=private,
-                       stop=stop, decisions=decisions, timing=timing, live=live, acts=acts)  # fmt: skip
+                       stop=stop, decisions=decisions, timing=timing, live=live, acts=acts,
+                       ask_before_bring_forward=ask_before_bring_forward)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

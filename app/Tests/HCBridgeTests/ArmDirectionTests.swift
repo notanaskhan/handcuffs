@@ -9,7 +9,7 @@ import Testing
 @Suite struct ArmDirectionTests {
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
-        #expect(all.count == 21)
+        #expect(all.count == 23)
         #expect(HCMessageType.clientToBrain.union(HCMessageType.brainToClient) == all)
         #expect(HCMessageType.clientToBrain.intersection(HCMessageType.brainToClient) == [.heartbeat])
         #expect(HCMessageType.handshake == [.hello, .helloOk, .helloErr])
@@ -23,7 +23,7 @@ import Testing
         #expect(!Bridge.clientToBrain.contains(.arm) && !Bridge.clientToBrain.contains(.disarm))
         #expect(Bridge.clientToBrain.contains(.armResult) && !Bridge.brainToClient.contains(.armResult))
         #expect(Bridge.brainToClient.isSuperset(of: [.arm, .disarm]))
-        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == 18)
+        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == 20)
     }
 
     @Test func clientOriginatedArmAndDisarmAreRefused() async throws {
@@ -77,7 +77,7 @@ import Testing
     }
 
     @Test func helloCarriesTheLockstepMinorAndListsArmResult() async throws {
-        #expect(ProtocolVersion.minor == 4)
+        #expect(ProtocolVersion.minor == 5)
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
         async let started: Void = bridge.start()
@@ -90,7 +90,7 @@ import Testing
         bridge.close()
     }
 
-    @Test(arguments: [0, 1, 2, 3, 5])
+    @Test(arguments: [0, 1, 2, 3, 4, 6])
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
@@ -103,7 +103,7 @@ import Testing
             }
         }
         _ = await peer.readLine()
-        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":4"#, with: "\"minor\":\(minor)"))
+        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":5"#, with: "\"minor\":\(minor)"))
         #expect(await task.value == .versionMismatch)
         #expect(bridge.ticketKey() == nil)
     }

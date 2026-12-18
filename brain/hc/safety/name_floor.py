@@ -47,7 +47,7 @@ from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_named, lookup, norma
 FLOOR_WORDS = ("send", "delete", "pay", "submit")  # rule id order
 NAME_FLOOR_RULES = frozenset(f"name_floor.{w}" for w in (*FLOOR_WORDS, "unknown", "oversized"))
 EXEMPT = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT, Verb.SCROLL, Verb.FIND, Verb.LOOK,
-                    Verb.LAUNCH})  # fmt: skip
+                    Verb.LAUNCH, Verb.BRING_FORWARD})  # fmt: skip
 RUN_ON_SUFFIXES = frozenset({"now", "all", "message", "messages", "order", "orders", "it", "form", "payment",
                              "request", "email", "mail", "item", "items", "file", "files", "account",
                              "money"})  # fmt: skip

@@ -42,7 +42,7 @@ from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
 from hc.wire.codec import Act, Envelope, dump, parse
 from unit.safety.ticket_support import reference_verify
-from unit.session.run_support import NOTES, Turn, element, lines, observation, turn
+from unit.session.run_support import NOTES, FakeLink, Turn, element, lines, observation, turn
 from unit.session.support import HANG, FakeAsyncClock, ScriptedPrompter, settle
 
 SUBMIT, CONFIRMED = "submit", "submit_confirmed"
@@ -85,6 +85,7 @@ class Case:
     during: str | None = None  # while the prompt is up: "expire" (run out the countdown) or "stop"
     repeat: int = 1  # submit the same ConfirmedDecision this many times
     wired: bool = False  # F183: the real hc run wiring (LiveConfirm in the turn) instead of drive_confirm
+    off_stage: bool = False  # F053: the turn's first observation says off_stage (the bring-forward path)
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
@@ -94,6 +95,8 @@ DRIVERS: dict[str, tuple[Case, ...]] = {
                     Case("yes, stand-in", ("tap e5",), 1, answers=(YES,))),
     "confirm_now": (Case("now", ("tap e10",), 1, answers=(YES,)),
                     Case("expiry", ("tap e10",), 1, answers=(HANG,), during="expire")),
+    # F053: off stage -> one gated bring_forward (no sender in the rig: it ends `ready`, nothing is sent)
+    "bring_forward": (Case("off stage, allow", ("tap e8",), 1, off_stage=True),),
 }  # fmt: skip
 FAILURES = (
     Case("declined", ("tap e5",), 0, answers=(NO,)),
@@ -201,6 +204,7 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
     real_submit, real_confirmed_submit = session.submit, session.submit_confirmed
     real_decide, real_confirmed = session.gate.decide, confirm_module.confirmed
     real_make, real_issue = dispatcher_module._act_from_ticket, TicketIssuer.issue
+    real_bring = dispatcher_module.message_from_ticket
 
     async def submit(action: Action) -> Dispatched:
         result = await real_submit(action)
@@ -231,6 +235,11 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
         log.built.append(act)
         return act
 
+    def bring(*args: Any, **kwargs: Any) -> Any:
+        message = real_bring(*args, **kwargs)
+        log.built.append(message)
+        return message
+
     def issue(self: TicketIssuer, *args: Any, **kwargs: Any) -> GateTicket:
         ticket = real_issue(self, *args, **kwargs)
         log.minted.append(ticket)
@@ -241,12 +250,26 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
     monkeypatch.setattr(session.gate, "decide", decide)
     monkeypatch.setattr(confirm_module, "confirmed", confirmed)
     monkeypatch.setattr(dispatcher_module, "_act_from_ticket", make)
+    monkeypatch.setattr(dispatcher_module, "message_from_ticket", bring)
     monkeypatch.setattr(TicketIssuer, "issue", issue)
 
 
+class _OffStageFirst(FakeLink):
+    """F053: the first observe answers off_stage (verified pid), every later one the rig's screen."""
+
+    async def send(self, message: Any) -> None:
+        if self.observes == 0 and getattr(message, "type", None) == "observe":
+            self.sent.append(message)
+            self.observes += 1
+            await self.inbox.handle(observation(name="observation--off-stage"))
+            return
+        await super().send(message)
+
+
 async def play(r: Rig) -> Turn:
+    link = _OffStageFirst(observation(elements=ROWS)) if r.case.off_stage else None
     run = await turn(lines(*r.case.script), session=r.session, reply=observation(elements=ROWS),
-                     confirm=r.live_confirm())  # fmt: skip
+                     confirm=r.live_confirm(), link=link)  # fmt: skip
     r.log.client = list(run.link.sent)
     if r.log.errors:
         raise r.log.errors[0]
@@ -255,7 +278,9 @@ async def play(r: Rig) -> Turn:
 
 def ready(log: Log) -> list[tuple[str, Action, Dispatched]]:
     return [
-        (entry, a, done) for entry, a, done in log.submits if done.act is not None or done.ticket is not None
+        (entry, a, done)
+        for entry, a, done in log.submits
+        if done.act is not None or done.bring is not None or done.ticket is not None
     ]
 
 
@@ -263,7 +288,7 @@ def assert_every_act_gated(log: Log) -> None:
     """Every act produced has a recorded gate decision and a valid ticket, through a registered entry."""
     results = [done for _, _, done in log.submits]
     for act in log.built:
-        assert sum(done.act is act for done in results) == 1, f"{OUTSIDE}. {FIX}"
+        assert sum(done.act is act or done.bring is act for done in results) == 1, f"{OUTSIDE}. {FIX}"
     for ticket in log.minted:
         assert sum(done.ticket is ticket for done in results) == 1, (
             f"a ticket was minted outside a path. {FIX}"
@@ -273,9 +298,10 @@ def assert_every_act_gated(log: Log) -> None:
     seen_decisions: set[str] = set()
     seen_tickets: set[str] = set()
     for entry, action, done in ready(log):
-        ticket, act = done.ticket, done.act
+        ticket, act = done.ticket, done.act or done.bring  # F053: a bring_forward is checked like an act
+        kind = "bring_forward" if done.bring is not None else "act"
         assert done.event == "ready" and act is not None, f"an act or ticket on a non-ready event. {FIX}"
-        assert type(ticket) is GateTicket and ticket.kind == "act", f"an act without a gate ticket. {FIX}"
+        assert type(ticket) is GateTicket and ticket.kind == kind, f"an act without a gate ticket. {FIX}"
         assert ticket.action_id == str(action.id), f"the ticket is for another action. {FIX}"
         assert ticket.decision_id not in seen_decisions, "one gate decision produced two acts"
         assert ticket.ticket not in seen_tickets, "one ticket on two acts"
@@ -289,7 +315,7 @@ def assert_every_act_gated(log: Log) -> None:
         else:
             assert ticket.decision_id in granted, "a confirmed act without the queue's ConfirmedDecision"
         record = ledger.peek(ticket.decision_id)
-        assert record is not None and "act" in record.used, "the gate's decision record wasn't consumed"
+        assert record is not None and kind in record.used, "the gate's decision record wasn't consumed"
         assert act.body.ticket == ticket.ticket and act.agent == str(action.agent.id) == ticket.agent
         assert reference_verify(log.key, json.loads(dump(act))), "the act's ticket doesn't verify"
     _client_acts(log)
@@ -297,11 +323,11 @@ def assert_every_act_gated(log: Log) -> None:
 
 def _client_acts(log: Log) -> None:
     """Every client message is a parsed wire model; each produced act reaches the client at most once."""
-    unsent = [dump(done.act) for _, _, done in ready(log) if done.act is not None]
+    unsent = [dump(m) for _, _, done in ready(log) for m in (done.act, done.bring) if m is not None]
     for message in log.client:
         assert isinstance(message, Envelope), f"a client message is not a parsed wire message. {FIX}"
         line = dump(message)  # type: ignore[arg-type]
         assert parse(line) == message, "a client message is not a parsed wire message"
-        if message.type == "act":
+        if message.type in ("act", "bring_forward"):
             assert line in unsent, f"{OUTSIDE} (client: unknown or repeated act). {FIX}"
             unsent.remove(line)

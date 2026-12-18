@@ -90,8 +90,9 @@ def test_every_verb_has_an_example_that_parses() -> None:
     parsed = [parse_line(line, n) for n, line in enumerate(examples, 1)]
     assert all(isinstance(c, Command) for c in parsed), [c for c in parsed if not isinstance(c, Command)]
     commands = [c for c in parsed if isinstance(c, Command)]
-    assert {c.verb for c in commands} == set(Verb)
-    for verb in Verb:
+    planner_verbs = set(Verb) - {Verb.BRING_FORWARD}  # F053: runtime-only, never in the prompt
+    assert {c.verb for c in commands} == planner_verbs
+    for verb in planner_verbs:
         assert re.search(rf"(?m)^{verb.value}\b", SYSTEM_PROMPT), verb
     text = "\n".join(examples)
     for needed in ("at end", "at start", "at selection", "replace", "keys cmd+", "wait 2000", "scroll e3 down 3",

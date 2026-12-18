@@ -10,17 +10,21 @@ public final class BringForward<
 >: BringForwardRunner, @unchecked Sendable {
     private let workspace: Workspace
     private let ax: Counter
-    private let activator: Backend
-    private let clock: C
-    private let pause: (Duration) -> Void
+    let activator: Backend
+    let clock: C
+    let pause: (Duration) -> Void
     private let isStopped: () -> Bool
+    /// F053: Secure Event Input is on (the restore step never activates then).
+    let secureInput: () -> Bool
     private let isOwn: (Int32, String?) -> Bool
     /// Rev 7: one call per poll of the wait (the manual tool's `--trace`); nil in the client.
     private let onPoll: ((BringForwardPoll) -> Void)?
     let limits: BringForwardLimits
-    private let lock = NSLock()
+    let lock = NSLock()
     /// The run in flight, shared with `abort()` (under `lock`).
     private var flight: Flight?
+    /// F053: restore steps running now (under `lock`); counted by `inProgress`.
+    var releasing = 0
     /// Set by `abort()` with nothing in flight (under `lock`): every later run is refused as stopped, the same
     /// as the stop latch. Security review MEDIUM.
     private var stopMark = false
@@ -28,7 +32,8 @@ public final class BringForward<
     public init(
         workspace: Workspace, ax: Counter, activator: Backend, clock: C, pause: @escaping (Duration) -> Void,
         isStopped: @escaping () -> Bool, isOwn: @escaping (Int32, String?) -> Bool,
-        onPoll: ((BringForwardPoll) -> Void)? = nil, limits: BringForwardLimits = BringForwardLimits()
+        onPoll: ((BringForwardPoll) -> Void)? = nil, limits: BringForwardLimits = BringForwardLimits(),
+        secureInput: @escaping () -> Bool = { false }
     ) {
         precondition(BringForwardLimits.valid(limits), "bring-forward limits out of range")
         self.workspace = workspace
@@ -40,9 +45,11 @@ public final class BringForward<
         self.isOwn = isOwn
         self.limits = limits
         self.onPoll = onPoll
+        self.secureInput = secureInput
     }
 
-    public var inProgress: Bool { lock.withLock { flight != nil } }
+    /// The bring step (activate call through settle) and the restore step; never the hold between them.
+    public var inProgress: Bool { lock.withLock { flight != nil || releasing > 0 } }
 
     public func run(_ request: BringForwardRequest) -> BringForwardReport {
         let start = clock.now
@@ -85,6 +92,12 @@ public final class BringForward<
             span.stage = .wait
             outcome = wait(request, pair, since: t0, span: &span)
         }
+        if request.hold, case .ok = outcome, let record = handOff(request) {
+            span.returnUs = 0  // activated, not yet restored (ADR 0037): focus_change stays true
+            span.totalUs = micros(start)
+            span.stage = .done
+            return BringForwardReport(outcome: .ok, span: span, hold: record)
+        }
         span.stage = .restore
         let restore = restoreAfterReturn(pair, outcome: outcome)
         span.restore = restore.result
@@ -126,6 +139,17 @@ public final class BringForward<
             return flight?.settledAfterReturn == false
         }
         if settleNow { settle(claim.pair) }
+    }
+
+    /// F053: hands the reached target over as a hold, unless an abort already claimed the run (then the
+    /// normal restore runs). Clears the flight, so a later `abort()` finds nothing in flight.
+    private func handOff(_ request: BringForwardRequest) -> HoldRecord? {
+        lock.withLock {
+            guard let current = flight, !current.aborted, !current.restoredAfterReturn else { return nil }
+            flight = nil
+            return HoldRecord(
+                agent: request.agent, actionID: request.actionID, target: current.target, home: current.home)
+        }
     }
 
     // MARK: - Steps
