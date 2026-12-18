@@ -48,7 +48,7 @@ class Spawned:
         self.children: list[subprocess.Popen[bytes]] = []
 
     def __call__(self, path: Path, env: dict[str, str], token_fd: int) -> Child:
-        env = dict(env, HC_STOP_TAP="off")  # never a real tap in a test (ClientProcessTests does the same)
+        env = dict(env, HC_STOP_TAP="off", HC_OVERLAY="off")  # no real tap or window (as ClientProcessTests)
         with self.stderr.open("ab") as err:
             child = subprocess.Popen(
                 [str(path)], env=env, pass_fds=(token_fd,), close_fds=True,

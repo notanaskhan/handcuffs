@@ -152,7 +152,11 @@ async def test_overlay_notice_only_with_the_capability(
     run = await live(short_tmp, tmp_path, client_bin, client=Client(caps=("stop_tap", "overlay")))
     assert run.code == 0, run.err
     overlays = [m for m in run.client.seen if m["type"] == "overlay"]
-    assert len(overlays) == 2 and overlays[0]["body"]["notice"] and overlays[1]["body"]["notice"] is None
+    notices = [m["body"]["notice"] for m in overlays]
+    shown = [i for i, notice in enumerate(notices) if notice]
+    assert len(shown) == 1 and notices[shown[0] + 1] is None  # one notice, cleared by the next overlay
+    # F069: the turn's first and last overlays hide the cursor (its panel is created hidden, then hidden again)
+    assert overlays[0]["body"]["cursor"] is None and overlays[-1]["body"]["cursor"] is None
 
 
 async def test_ask_before_bring_forward_shows_the_card_first(

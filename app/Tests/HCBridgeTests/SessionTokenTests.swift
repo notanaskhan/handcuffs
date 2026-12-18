@@ -145,7 +145,8 @@ private final class ProductsAnchor {}
     static func runClient(environment: [String: String]) throws -> (status: Int32, stderr: String) {
         let process = Process()
         process.executableURL = try clientBinary()
-        process.environment = environment
+        // F069: a real client in a test never opens a window.
+        process.environment = environment.merging(["HC_OVERLAY": "off"]) { mine, _ in mine }
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice

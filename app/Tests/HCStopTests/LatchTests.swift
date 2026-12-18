@@ -115,3 +115,31 @@ extension HCStopTests {
         #expect(sawReturnBeforeRelease.values == [true])
     }
 }
+
+/// F069 Rev 2.1 R2.1.3 (M32): trigger observers run once, for the winning trigger, outside the latch's lock.
+@Suite struct LatchObserverTests {
+    @Test func observerReadsTheLatchWithoutDeadlock() {
+        let latch = StopLatch()
+        let seen = Recorder<String>()
+        latch.onTrigger { reason in
+            seen.append("\(reason.rawValue) stopped=\(latch.isStopped) \(latch.reason?.rawValue ?? "-")")
+        }
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue(label: "test.latch").async {
+            latch.trigger(reason: .doubleEsc)
+            done.signal()
+        }
+        #expect(done.wait(timeout: .now() + 1) == .success)
+        #expect(seen.values == ["double_esc stopped=true double_esc"])
+    }
+
+    @Test func onlyTheWinningTriggerRunsThem() {
+        let latch = StopLatch()
+        let seen = Recorder<StopReason>()
+        latch.onTrigger { seen.append($0) }
+        latch.onTrigger { seen.append($0) }
+        #expect(latch.trigger(reason: .manual))
+        #expect(!latch.trigger(reason: .signal))
+        #expect(seen.values == [.manual, .manual])
+    }
+}

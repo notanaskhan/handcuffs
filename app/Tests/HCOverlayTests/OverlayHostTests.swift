@@ -1,0 +1,151 @@
+import AppKit
+import Dispatch
+import Foundation
+import HCProtocol
+import Testing
+
+@testable import HCOverlay
+
+/// F069 § 2.4, R2.3-R2.5, R2.18, Rev 2.1 R2.1.2: the host's start-up, its main-thread hand-off and the quit
+/// delegate, through a recording shell (no application, no loop, no window).
+@Suite struct OverlayHostTests {
+    @Test func prepareMakesAnAccessoryAppAndHoldsAnIdleSleepFriendlyActivity() throws {
+        let rig = HostRig()
+        #expect(rig.host.started)
+        #expect(rig.shell.calls.values == ["session", "accessory", "activity"])
+        let options = try #require(rig.shell.activityOptions)
+        #expect(options == [.userInitiatedAllowingIdleSystemSleep, .latencyCritical])
+        #expect(!options.contains(.idleSystemSleepDisabled))
+        #expect(options != [.userInitiated, .latencyCritical])
+    }
+
+    @Test func noSessionNeverTouchesAppKit() {
+        let rig = HostRig(start: false)
+        rig.shell.session = false
+        let prepared = rig.host.prepare(environment: [:], onQuit: {})
+        #expect(!prepared)
+        #expect(!rig.host.started)
+        #expect(rig.shell.calls.values == ["session"])
+    }
+
+    @Test func aRefusedPolicyIsNotStarted() {
+        let rig = HostRig(start: false)
+        rig.shell.policyAccepted = false
+        let prepared = rig.host.prepare(environment: [:], onQuit: {})
+        #expect(!prepared)
+        #expect(!rig.host.started)
+        #expect(!rig.shell.calls.values.contains("activity"))
+    }
+
+    @Test func theOffSwitchNeverTouchesAppKit() {
+        let rig = HostRig(start: false)
+        let prepared = rig.host.prepare(environment: ["HC_OVERLAY": "off"], onQuit: {})
+        #expect(!prepared)
+        #expect(!rig.shell.calls.values.contains("accessory"))
+    }
+
+    /// R2.18 (M29): only the exact value `off` disables; every near-miss keeps the disclosure on.
+    @Test(arguments: ["OFF", "Off", " off", "off ", "off\n", "0", "false", "no", "", "on", "offf"])
+    func nearMissesKeepItOn(_ value: String) {
+        #expect(OverlayHost.enabled(environment: ["HC_OVERLAY": value], session: true))
+        #expect(!OverlayHost.enabled(environment: ["HC_OVERLAY": value], session: false))
+    }
+
+    @Test func onlyExactOffDisables() {
+        #expect(!OverlayHost.enabled(environment: ["HC_OVERLAY": "off"], session: true))
+        #expect(OverlayHost.enabled(environment: [:], session: true))
+        #expect(!OverlayHost.enabled(environment: [:], session: false))
+    }
+
+    @Test func handleNeverDrawsOnTheCallersThread() throws {
+        let rig = HostRig()
+        rig.host.handle(try overlayMessage(agent: "agt_nova", cursor: (10, 20)))
+        #expect(rig.renderer.drawn.isEmpty)
+        #expect(rig.main.count == 1)
+        rig.main.drain()
+        let expected: [OverlayCommand] = [
+            .create(agent: "agt_nova"),
+            .place(agent: "agt_nova", x: 10, y: 20, colour: OverlayModelTests.blue),
+        ]
+        #expect(rig.renderer.drawn == [expected])
+    }
+
+    @Test func aBurstIsOneMainTurnWithOnlyTheNewestState() throws {
+        let rig = HostRig()
+        let messages = try (0..<1000).map { try overlayMessage(agent: "agt_nova", cursor: ($0, $0)) }
+        let start = DispatchTime.now().uptimeNanoseconds
+        DispatchQueue.concurrentPerform(iterations: 4) { part in
+            for index in stride(from: part, to: 1000, by: 4) { rig.host.handle(messages[index]) }
+        }
+        let perCallNs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1000
+        #expect(perCallNs < 1_000_000)  // well under 1 ms per call: a lock and an append
+        #expect(rig.main.count == 1)
+        rig.main.drain()
+        let drawn = rig.renderer.all
+        #expect(drawn.filter(isPlace).count == 1)
+        #expect(drawn.first == .create(agent: "agt_nova"))
+    }
+
+    @Test func hideAllLatchesSoLaterShowsAreIgnored() throws {
+        let rig = HostRig()
+        rig.host.handle(try overlayMessage(agent: "agt_nova", cursor: (10, 20)))
+        rig.main.drain()
+        rig.host.hideAll()
+        rig.host.handle(try overlayMessage(agent: "agt_nova", cursor: (30, 40)))
+        rig.main.drain()
+        #expect(rig.renderer.drawn.last == [.hideAll])
+    }
+
+    @Test func aStopBeforeAnyOverlayStillLatches() throws {
+        let rig = HostRig()
+        rig.host.hideAll()
+        rig.host.handle(try overlayMessage(agent: "agt_nova", cursor: (10, 20)))
+        rig.main.drain()
+        #expect(!rig.renderer.all.contains(where: isPlace))
+    }
+
+    @Test func aDisabledHostIgnoresEverything() throws {
+        let rig = HostRig(start: false)
+        rig.host.handle(try overlayMessage(agent: "agt_nova", cursor: (10, 20)))
+        rig.host.hideAll()
+        #expect(rig.main.count == 0)
+        #expect(rig.renderer.drawn.isEmpty)
+    }
+
+    @Test func nonOverlayMessagesAreIgnored() throws {
+        let rig = HostRig()
+        rig.host.handle(HCMessage.heartbeat(tsNs: 1, seq: 1, tap: nil))
+        #expect(rig.main.count == 0)
+    }
+
+    @Test func oneAgentTooManyIsLoggedOnce() throws {
+        let rig = HostRig()
+        for index in 0..<10 { rig.host.handle(try overlayMessage(agent: "agt_\(index)", cursor: (1, 1))) }
+        #expect(rig.logs.values == [OverlayHost.overflowLine])
+    }
+
+    /// R2.3 (M23): a quit Apple Event goes to the guard once and AppKit is told to cancel.
+    @MainActor
+    @Test func quitRoutesToTheGuardAndCancels() {
+        let calls = Calls()
+        let delegate = OverlayAppDelegate(onQuit: { calls.add("quit") })
+        #expect(delegate.quitRequested() == .terminateCancel)
+        #expect(delegate.quitRequested() == .terminateCancel)
+        #expect(calls.values == ["quit"])
+    }
+
+    @Test func prepareHandsTheQuitHookToTheShell() throws {
+        let rig = HostRig(start: false)
+        let calls = Calls()
+        let prepared = rig.host.prepare(environment: [:], onQuit: { calls.add("quit") })
+        #expect(prepared)
+        let quit = try #require(rig.shell.onQuit)
+        quit()
+        #expect(calls.values == ["quit"])
+    }
+}
+
+func isPlace(_ command: OverlayCommand) -> Bool {
+    if case .place = command { return true }
+    return false
+}
