@@ -24,6 +24,7 @@ from hc.wire.common import Point
 
 log = logging.getLogger("hc.session.overlay_send")
 HIDE_LIMIT_S: Final = 0.1
+MOVE_LIMIT_S: Final = 0.05  # security review L4: a slow overlay write never holds an act past its ticket
 Send = Callable[[Any], Awaitable[None]]
 
 
@@ -51,7 +52,12 @@ class OverlaySender:
         target = point if point is not None else self.state.of(agent).last
         if target is None:
             return False
-        return await self._write(agent, self.state.moved(agent, target))
+        task = asyncio.ensure_future(self._write(agent, self.state.moved(agent, target)))
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), MOVE_LIMIT_S)
+        except TimeoutError:
+            log.warning("overlay move not confirmed: TimeoutError")
+            return False
 
     async def notice(self, agent: str, notice: str | None) -> bool:
         """F053's bring-forward notice; True when shown (a failed show still asks for its clear)."""

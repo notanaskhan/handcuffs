@@ -1264,3 +1264,12 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   Stage Manager, hide on every stop, no TCC prompt, `pmset -g assertions`, App Nap, quit event, 20 starts).
 - **Merge note:** `act_send.py` is shared with F061. F069 adds the `OverlaySender` attribute, the `move` line
   before `results.expect` and a one-line `_notice`. `session.py` gains one line in `_deliver`.
+- **F069 follow-ups (2026-12-18):**
+  - Merged main (F102 push-to-talk, F058) in `b744244`. ClientApp keeps both `VoiceWiring.stopHandler` and
+    the overlay hooks. `ComposedStopTests` shows that one double Esc runs, in order: hide, mic closed before
+    the key release, AX flag lease, bring-forward abort.
+  - Security review CLEAR. The LOWs are done red then green:
+    - L1: pending is compacted and bounded; `hideAll` replaces it.
+    - L2: a session-end quit reason gets `.terminateLater`.
+    - L4: `overlay.move` is capped at 50 ms.
+  - L3 is batch B check B13 (non-US layout with automatic input-source switching).

@@ -129,8 +129,8 @@ import Testing
     @Test func quitRoutesToTheGuardAndCancels() {
         let calls = Calls()
         let delegate = OverlayAppDelegate(onQuit: { calls.add("quit") })
-        #expect(delegate.quitRequested() == .terminateCancel)
-        #expect(delegate.quitRequested() == .terminateCancel)
+        #expect(delegate.quitRequested(reason: nil) == .terminateCancel)
+        #expect(delegate.quitRequested(reason: nil) == .terminateCancel)
         #expect(calls.values == ["quit"])
     }
 

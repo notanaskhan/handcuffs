@@ -52,10 +52,17 @@ public final class RealAppShell: AppShell, @unchecked Sendable {
     }
 }
 
-/// F069 R2.3: a `quit` Apple Event (logout, `osascript … quit`) never terminates the app directly: it goes to
-/// the session guard (release, close, exit with `ClientExit.quitEvent`), and AppKit is told to cancel.
+/// F069 R2.3: a `quit` Apple Event never terminates the app directly: it goes to the session guard (release,
+/// close, exit with `ClientExit.quitEvent`). Security review L2: when the quit is the session ending (the
+/// event's `kAEQuitReason` is shut down, restart, log out or quit all), AppKit is told `.terminateLater`, so the
+/// logout is never interrupted: the guard's own exit ends the process moments later. Any other quit
+/// (`osascript … quit`) is cancelled; the guard still ends the session.
+/// AERegistry.h: kAEQuitReason 'why?', "the reason the quit is being sent. The possible values are kAEQuitAll,
+/// kAEShutDown, kAERestart, kAEReallyLogOut" ('quia', 'shut', 'rest', 'rlgo').
 @MainActor
 public final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
+    public static let sessionEndReasons: Set<UInt32> = Set(["quia", "shut", "rest", "rlgo"].map(fourCC))
+
     private let onQuit: @Sendable () -> Void
     private var asked = false
 
@@ -63,17 +70,31 @@ public final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
         self.onQuit = onQuit
     }
 
-    /// `onQuit` once, however often asked; always cancel.
-    public func quitRequested() -> NSApplication.TerminateReply {
+    public nonisolated static func fourCC(_ code: String) -> UInt32 {
+        code.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
+    }
+
+    /// `onQuit` once, however often asked; later for a session end, else cancel.
+    public func quitRequested(reason: UInt32?) -> NSApplication.TerminateReply {
         if !asked {
             asked = true
             onQuit()
         }
-        return .terminateCancel
+        guard let reason, Self.sessionEndReasons.contains(reason) else { return .terminateCancel }
+        return .terminateLater
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        quitRequested()
+        quitRequested(reason: Self.currentQuitReason())
+    }
+
+    /// The current quit event's reason, as a parameter or an attribute; nil when absent.
+    private static func currentQuitReason() -> UInt32? {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return nil }
+        let keyword = AEKeyword(fourCC("why?"))
+        let found =
+            event.paramDescriptor(forKeyword: keyword) ?? event.attributeDescriptor(forKeyword: keyword)
+        return found.map { $0.enumCodeValue }
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

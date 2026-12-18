@@ -97,9 +97,15 @@ public final class OverlayHost: OverlayHiding, @unchecked Sendable {
         enqueue { $0.stopAll() }
     }
 
+    /// The commands waiting for main (tests: bounded however long main stalls).
+    var pendingCount: Int { lock.withLock { pending.count } }
+
+    /// Security review L1: `pending` is compacted on every enqueue (at most one create and one place/hide per
+    /// agent, so bounded by `OverlayModel.maxPanels`), and a stop replaces it with a single `hideAll`.
     private func enqueue(_ change: (inout OverlayModel) -> [OverlayCommand]) {
         let (needsFlush, overflowNow) = lock.withLock { () -> (Bool, Bool) in
-            pending.append(contentsOf: change(&model))
+            let commands = change(&model)
+            pending = commands.contains(.hideAll) ? [.hideAll] : OverlayCommand.compact(pending + commands)
             let overflowNow = model.overflowed && !overflowLogged
             if overflowNow { overflowLogged = true }
             guard renderer != nil, !flushScheduled, !pending.isEmpty else { return (false, overflowNow) }

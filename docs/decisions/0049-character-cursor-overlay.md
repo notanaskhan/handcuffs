@@ -58,11 +58,21 @@
    - idempotent `afterRelease` and `afterDisarm` hooks. These lists now append instead of replacing (before
      this change a second `attach` silently overwrote the first).
    - Each layer only calls `hideAll()`: a lock, a latch on the model, and `main.async`.
+   - Security review L1: pending commands are compacted on every enqueue (at most one create and one
+     place/hide per agent), and a stop replaces them with a single `hideAll`, so a stalled main thread never
+     grows memory.
    - After a stop nothing is shown again in that process, consistent with one Live period per process.
    - `LiveArming` is not touched (G8).
 7. **The quit Apple Event.**
-   - `applicationShouldTerminate` returns `.terminateCancel` and sends the quit through the guard:
-     `leave(ClientExit.quitEvent, reason: .signal)`, run off main.
+   - `applicationShouldTerminate` sends the quit through the guard: `leave(ClientExit.quitEvent,
+     reason: .signal)`, run off main.
+   - Security review L2: when the event's `kAEQuitReason` ('why?') is a session end (`kAEShutDown`,
+     `kAERestart`, `kAEReallyLogOut`, `kAEQuitAll`), the reply is `.terminateLater`, so a logout is never
+     interrupted. The guard's exit ends the process moments later, and `reply(toApplicationShouldTerminate:)`
+     is never needed. Any other quit gets `.terminateCancel`. AERegistry.h:602 lists the reasons;
+     `terminateLater` "causes Cocoa to run the run loop in the NSModalPanelRunLoopMode until your app
+     subsequently calls reply(toApplicationShouldTerminate:)".
+     https://developer.apple.com/documentation/appkit/nsapplication/terminatereply/terminatelater
    - The `.signal` reason means the brain hears `stop{signal}` before the session closes, so `hc run` and an
      app tree both report a stop.
    - Nothing calls `terminate` (G-O6).
@@ -81,6 +91,8 @@
      cursor goes to the agent's last point; with no point at all nothing is sent.
    - The F034 rule holds: nothing is awaited between the last stop check and the write.
    - A stopped run moves no cursor. A failed overlay is logged by type name only and never changes the act.
+   - Security review L4: the move is capped at 50 ms (`MOVE_LIMIT_S`), so a slow overlay write can't eat into
+     the act's 2 s ticket.
    - The turn's start and end each send a hide, bounded to 100 ms and shielded.
 10. **Never observed as a target.**
     - An observe whose reach resolves to our own pid or bundle walks nothing, sends nothing and prints its own
