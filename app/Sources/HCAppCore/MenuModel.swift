@@ -103,7 +103,8 @@ public struct MenuModel: Sendable, Equatable {
         case .notSetUp: out.append(AppText.modelNotSetUp)
         case .saved(let provider, let model, let custom):
             out.append(AppText.modelSaved(provider, model, customHost: custom))
-        case .fromFile(let provider): out.append(AppText.modelFromFile(provider))
+        case .fromFile(let provider, let custom):
+            out.append(AppText.modelFromFile(provider, customHost: custom))
         }
         switch snapshot.keyIssue {
         case .denied: out.append(AppText.keychainDenied)

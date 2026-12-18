@@ -94,6 +94,8 @@ public struct ModelSetupViewModel: Sendable, Equatable {
         switch notice {
         case .saved: AppText.saved
         case .savedUnsynced: AppText.savedUnsynced
+        case .savedRestartLater: AppText.savedRestartLater
+        case .keySavedFileUnchanged: AppText.keySavedFileUnchanged
         case .keyNotSaved: AppText.keyNotSaved
         case .keyDeleted: AppText.keyDeleted
         case .write(.folderUnsafe): AppText.folderUnsafe

@@ -16,8 +16,8 @@ extension AppText {
         return customHost.map { base + " · " + Self.customHost($0) } ?? base
     }
 
-    public static func modelFromFile(_ provider: String) -> String {
-        "Model: \(sanitise(provider)) (from your routing file)"
+    public static func modelFromFile(_ provider: String, customHost: Bool) -> String {
+        "Model: \(sanitise(provider)) (from your routing file)" + (customHost ? " · custom host" : "")
     }
 
     // Labels.
@@ -78,6 +78,8 @@ extension AppText {
     // Notices after an action.
     public static let saved = "Saved. The agent restarts with this model."
     public static let savedUnsynced = "Saved, but the disk didn't confirm it."
+    public static let savedRestartLater = "Saved. The agent switches models when the current task ends."
+    public static let keySavedFileUnchanged = "Key saved; routing file unchanged."
     public static let keyNotSaved = "The key couldn't be saved in your Keychain. It's still in the field."
     public static let keyDeleted = "The key was deleted from your Keychain."
     public static let fileNotWritten = "The routing file couldn't be written. Nothing changed."
@@ -98,7 +100,8 @@ extension AppText {
             keyMissing,
             keyAmbiguous, keyError, keyNotNeeded, save, deleteKey, tryAgain, replace, close, confirmReplace,
             saveWhileWorking, notAKey, needKey, modelNotOffered, modelInvalid, unknownProvider, saved,
-            savedUnsynced, keyNotSaved, keyDeleted, fileNotWritten, folderUnsafe, fileNotOwned, fileNotPlain,
+            savedUnsynced, savedRestartLater, keySavedFileUnchanged, keyNotSaved, keyDeleted, fileNotWritten,
+            folderUnsafe, fileNotOwned, fileNotPlain,
             fileTooLarge, writerBusy,
         ]
         + [

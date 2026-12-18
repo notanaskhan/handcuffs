@@ -1,9 +1,11 @@
 /// F154 R-A and D2 (docs/sprints/F154.md § 0.4): which provider's key a spawn may get, resolved at every key
 /// load on the key source's queue and never cached:
 ///
-/// 1. the choice saved in model setup: its provider if it is a cloud one, else none;
-/// 2. only with nothing saved: the routing file's `[planner] provider`, read through the fd checks
-///    (`RoutingPeek`) and the strict scanner (`RoutingScan`); a cloud id gives that provider, anything else none;
+/// 1. the choice saved in model setup, only while routing.toml's bytes are still exactly its rendering
+///    (security L2: a hand-edit or a delete after the save must not leave a stale key in place): its provider
+///    if it is a cloud one, else none;
+/// 2. otherwise the routing file's `[planner] provider`, read through the fd checks (`RoutingPeek`) and the
+///    strict scanner (`RoutingScan`); a cloud id gives that provider, anything else none;
 /// 3. otherwise none.
 ///
 /// At most one provider. The derived provider is never written anywhere (G-S7): it is recomputed each load,
@@ -13,7 +15,7 @@ public enum RoutingSummary: Sendable, Equatable {
     case unknown
     case notSetUp
     case saved(provider: String, model: String, customHost: String?)
-    case fromFile(provider: String)
+    case fromFile(provider: String, customHost: Bool)
 }
 
 public struct RoutedResolver: Sendable {
@@ -26,14 +28,15 @@ public struct RoutedResolver: Sendable {
     }
 
     public func resolve() -> (providers: Set<KeyProvider>, summary: RoutingSummary) {
-        if let choice = saved() {
+        guard case .bytes(let bytes) = peek() else { return ([], .notSetUp) }
+        if let choice = saved(), RoutingRender.render(choice) == bytes {
             let key = choice.provider.keyProvider.map { Set([$0]) } ?? []
             let custom = choice.customHost ? choice.host : nil
             return (key, .saved(provider: choice.provider.id, model: choice.model, customHost: custom))
         }
-        guard case .bytes(let bytes) = peek(), let id = RoutingScan.plannerProvider(bytes),
-            let provider = ModelCatalog.provider(id)
+        guard let scanned = RoutingScan.planner(bytes), let provider = ModelCatalog.provider(scanned.provider)
         else { return ([], .notSetUp) }
-        return (provider.keyProvider.map { Set([$0]) } ?? [], .fromFile(provider: id))
+        let key = provider.keyProvider.map { Set([$0]) } ?? []
+        return (key, .fromFile(provider: scanned.provider, customHost: scanned.customHost))
     }
 }

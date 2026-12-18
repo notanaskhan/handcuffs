@@ -45,7 +45,7 @@ public final class ModelSetupModel: @unchecked Sendable {
     }
 
     public enum Notice: Sendable, Equatable {
-        case saved, savedUnsynced, keyNotSaved, keyDeleted
+        case saved, savedUnsynced, savedRestartLater, keySavedFileUnchanged, keyNotSaved, keyDeleted
         case write(WriteRefusal)
     }
 
@@ -75,6 +75,10 @@ public final class ModelSetupModel: @unchecked Sendable {
     public private(set) var notice: Notice?
     public var onChange: (() -> Void)?
     private var presenceToken = 0
+    /// L1: a save finished while a task ran; the host reloads when it is idle.
+    private var reloadPending = false
+    /// L4: the key went into the Keychain, and the routing file is waiting for the replace confirmation.
+    private var keyStoredAwaitingConfirm = false
 
     public init(
         keyStore: KeyStore, writer: RoutingWriter, store: SetupStore, host: SetupHostControl,
@@ -120,13 +124,25 @@ public final class ModelSetupModel: @unchecked Sendable {
     public func setModel(_ text: String) { update { model = text } }
     public func setAddress(_ text: String) { update { address = text } }
     public func setKey(_ secret: SecretText) { update { key = secret } }
-    public func refresh() { changed() }
+    /// The host's snapshot changed. A reload postponed by a running task (security L1) runs once it's idle.
+    public func refresh() {
+        if reloadPending && !taskActive {
+            reloadPending = false
+            host.reload()
+        }
+        changed()
+    }
+
+    /// A task runs or the session is Live: nothing here may stop it.
+    var taskActive: Bool {
+        if case .working = snapshot.phase { return true }
+        return snapshot.mode == .live
+    }
 
     /// Why Save is off, or nil when it may run.
     public var block: Block? {
         if busy { return .busy }
-        if case .working = snapshot.phase { return .working }
-        if snapshot.mode == .live { return .working }
+        if taskActive { return .working }
         if case .failure(let refusal) = choice { return .refusal(refusal) }
         guard provider.access == .apiKey else { return nil }
         if !key.isEmpty { return key.looksLikeKey ? nil : .notAKey }
@@ -163,7 +179,14 @@ public final class ModelSetupModel: @unchecked Sendable {
 
     public func confirmReplace() { save(confirmed: true) }
 
-    public func cancelReplace() { update { confirming = false } }
+    /// Security L4: the key may already be in the Keychain when the replace is cancelled; say so.
+    public func cancelReplace() {
+        update {
+            confirming = false
+            if keyStoredAwaitingConfirm { notice = .keySavedFileUnchanged }
+            keyStoredAwaitingConfirm = false
+        }
+    }
 
     public func deleteKey() {
         guard let provider = provider.keyProvider, !busy else { return }
@@ -199,11 +222,21 @@ public final class ModelSetupModel: @unchecked Sendable {
             notice = .keyNotSaved  // the value stays in the field (ADR 0042 residual risk 3)
         case .wrote(let outcome, let keySaved):
             if keySaved { key = .empty }
+            keyStoredAwaitingConfirm = false
             switch outcome {
             case .written, .writtenUnsynced:
                 notice = outcome == .written ? .saved : .savedUnsynced
-                host.reload()
-            case .needsConfirm: confirming = true
+                // Security L1: a task may have started (or Live begun) while the save waited, e.g. on a
+                // keychain prompt. Never stop it for a setting: reload once the host is idle again.
+                if taskActive {
+                    reloadPending = true
+                    notice = .savedRestartLater
+                } else {
+                    host.reload()
+                }
+            case .needsConfirm:
+                confirming = true
+                keyStoredAwaitingConfirm = keySaved
             case .refused(let refusal): notice = .write(refusal)
             }
             if keySaved { return checkPresence() }

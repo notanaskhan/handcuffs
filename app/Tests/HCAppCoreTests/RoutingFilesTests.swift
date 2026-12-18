@@ -24,7 +24,8 @@ import Testing
         }
         #expect(RoutingScan.planner(try SetupGoldens.scanFile("custom-host-flag.toml"))?.customHost == true)
         #expect(RoutingScan.planner(try SetupGoldens.scanFile("custom-host-in-stt.toml"))?.customHost == true)
-        #expect(RoutingScan.planner(try SetupGoldens.scanFile("handwritten-batch-b.toml"))?.customHost == false)
+        #expect(
+            RoutingScan.planner(try SetupGoldens.scanFile("handwritten-batch-b.toml"))?.customHost == false)
         let off = "[planner]\nprovider = \"anthropic\"\nallow_custom_host = false\n"
         #expect(RoutingScan.planner(Array(off.utf8))?.customHost == false)
     }

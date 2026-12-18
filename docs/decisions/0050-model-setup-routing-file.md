@@ -116,3 +116,18 @@ Rehearsal: no spec, file or setting carries a mode.
    kept after a failed one so the user can retry (ADR 0042 residual risk 3).
 3. `flock` on the folder excludes other app instances. It does not exclude a person editing the file at the same
    moment. That edit is either replaced after the confirmation, or lands after our rename.
+
+## Security review follow-ups (F154 review CLEAR, LOWs L1–L5)
+
+- **L1:** a save never stops a task that started while it was in flight. The reload waits until the host is idle.
+- **L2:** the saved choice decides the injected key only while routing.toml is byte-for-byte its rendering.
+  Otherwise the strict scanner decides, and a missing or unsafe file means no key. This keeps a stale saved
+  choice from outliving a hand-edit or a delete.
+- **L3:** a routing file with `allow_custom_host = true` in any table is shown as "custom host" in the menu.
+- **L4:** a cancelled replace after the key was stored says "Key saved; routing file unchanged."
+- **L5 (open until batch B S-B11):** secure event input for the key field.
+  - `NSSecureTextField` turns on secure event input while it is first responder. The panel is non-activating, so
+    whether macOS honours that while another app is active is not documented. Batch B checks
+    `IsSecureEventInputEnabled()` (and `ioreg … SecureInput`) with the key field focused.
+  - If secure input is off, the fallback is to activate the app only while the key field has focus, and give
+    focus back when it ends. That needs a documented exception to G-T5. **Result: _pending batch B_.**

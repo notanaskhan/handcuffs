@@ -13,7 +13,16 @@
 /// The answer is `[planner] provider`, which must be exactly one catalog id, with no `key_env` in that table
 /// (a custom key name gets nothing from the app: ADR 0042 residual risk 7). Anything else is nil.
 public enum RoutingScan {
-    public static func plannerProvider(_ bytes: [UInt8]) -> String? {
+    /// What the scan found: the planner's provider, and (security L3) whether any table sets
+    /// `allow_custom_host = true`, so the menu can say "custom host".
+    public struct Planner: Sendable, Equatable {
+        public let provider: String
+        public let customHost: Bool
+    }
+
+    public static func plannerProvider(_ bytes: [UInt8]) -> String? { planner(bytes)?.provider }
+
+    public static func planner(_ bytes: [UInt8]) -> Planner? {
         guard !bytes.isEmpty, !bytes.starts(with: [0xEF, 0xBB, 0xBF]), !bytes.contains(0),
             let text = String(validating: bytes, as: UTF8.self)
         else { return nil }
@@ -43,7 +52,9 @@ public enum RoutingScan {
             raw.count >= 2, let quote = raw.first, quote == "\"" || quote == "'", raw.last == quote
         else { return nil }
         let id = String(raw.dropFirst().dropLast())
-        return ModelCatalog.provider(id) != nil ? id : nil
+        guard ModelCatalog.provider(id) != nil else { return nil }
+        let custom = tables.values.contains { $0["allow_custom_host"] == "true" }
+        return Planner(provider: id, customHost: custom)
     }
 
     enum Line: Equatable {
