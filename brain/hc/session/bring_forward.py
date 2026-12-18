@@ -127,6 +127,8 @@ async def _answered(
         line = text.BF_USER_SWITCHED
     elif status == "timeout":
         line = text.BF_TIMEOUT
+    elif status == "failed" and reason is None:
+        line = text.BF_NOT_ACTIVATED
     else:
         line = text.BF_REFUSED
     return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.bf_line(line, name, reason))

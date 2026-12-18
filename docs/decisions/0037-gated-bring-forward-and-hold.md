@@ -144,3 +144,10 @@ already made; the rest is the design that implements it.
 - **L3 (residual, batch B B6):** the source-pid test that keeps our own posted events from counting as a takeover
   is advisory: Apple doesn't document `eventSourceUnixProcessID` for `postToPid` events. If it fails, the effect
   is a false takeover (the task ends early: the safe side).
+
+## Amendment 2026-12-18 (fix-f053-activation C0)
+- **Counting.** `focus_change` (and the per-app counter) now follow the amended wire rule (ADR 0024, 2026-12-18):
+  true only when the target was seen in front or a restore activation ran. Before, any accepted activate call
+  counted, so an activation macOS dropped counted as a focus change.
+- **Wording.** A `failed` bring-forward with no reason prints "macOS didn't bring <App> forward; click <App> once,
+  then run again" (it was "(unknown)").

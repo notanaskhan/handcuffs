@@ -61,8 +61,15 @@ case .dryRun:
     }
     print("dry run: nothing activated (--live --probe for the activation probe, --live --runs N for runs)")
 case .probe:
-    let probe = ActivationProbe(backend: activator, clock: clock, pause: { CheckFixture.sleep($0) })
-    print("probe: from_source x3 then plain x3, about 15 s; don't touch the keyboard or mouse")
+    var limits = ProbeLimits()
+    // fix-f053-activation: plus the probe-only ax_frontmost and workspace_open rungs
+    limits.rungs = ProbeRung.allCases
+    let probe = ActivationProbe(
+        backend: activator, clock: clock, pause: { CheckFixture.sleep($0) }, limits: limits,
+        extra: { rung, target, home in ProbeOnlyRungs.request(rung, target: target, home: home) })
+    print(
+        "probe: from_source, plain, ax_frontmost, workspace_open x3 each, about 30 s; "
+            + "don't touch the keyboard or mouse")
     let run = probe.run(target: fixture.pid)
     for (index, attempt) in run.attempts.enumerated() {
         print(

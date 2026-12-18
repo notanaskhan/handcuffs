@@ -73,7 +73,10 @@ struct ActGuardrailTests {
     @Test func launchNeverActivates() throws {
         let files = try SwiftSource.files(under: Self.sources)
         let squeezed = files.map { ($0.path, SwiftSource.squeezed($0.text, keepStrings: true)) }
-        #expect(squeezed.filter { $0.1.contains(".activates=true") }.isEmpty)
+        // fix-f053-activation: only the manual tool's probe-only rung (`workspace_open`) asks LaunchServices to
+        // activate; it is never linked into the client (BringForwardScan).
+        let activating = squeezed.filter { $0.1.contains(".activates=true") }.map(\.0)
+        #expect(activating == ["hc-bring-check/ProbeOnly" + "Rungs.swift"])
         let trust = try #require(squeezed.first { $0.0 == "HCClient/LaunchTrust.swift" })
         #expect(trust.1.contains("configuration.activates=false"))
     }

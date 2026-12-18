@@ -304,9 +304,14 @@ extension HCClientTests {
         for failure: BringForwardFailure in [.activationDenied, .targetQuit, .homeNotRestored] {
             #expect(body(.failed(failure)).status == .failed)
         }
-        // Focus-change rule: return_us is non-null iff the target was activated (0 when nothing was restored).
+        // Focus-change rule (C0, amending F052 Rev 2 item 7): return_us is non-null iff something moved.
         let activated = body(.refused(.stopped)) { $0.returnUs = nil }
-        #expect(activated.returnUs == 0)
+        #expect(activated.returnUs == nil)  // accepted, never seen in front, nothing restored
+        let stoppedAfterLanding = body(.refused(.stopped)) {
+            $0.targetFrontUs = 30_000
+            $0.returnUs = nil
+        }
+        #expect(stoppedAfterLanding.returnUs == 0)
         let notActivated = body(.refused(.stopped)) {
             $0.focusChange = false
             $0.returnUs = nil

@@ -162,6 +162,9 @@ BF_DECLINED = "not brought forward (you said no): {app} isn't showing, so nothin
 BF_USER_SWITCHED = "you switched apps, so {app} wasn't brought forward again"
 BF_TIMEOUT = "{app} didn't come forward in time"
 BF_REFUSED = "couldn't bring {app} forward ({reason})"
+# fix-f053-activation C0: the request was accepted but macOS never brought the app forward (cooperative
+# activation, macOS 14+): say what helps instead of "(unknown)".
+BF_NOT_ACTIVATED = "macOS didn't bring {app} forward; click {app} once, then run again"
 BF_NO_ANSWER = "no answer from the app helper; {app} may have come forward"
 BF_STOPPED = "stopped; {app} may have come forward for a moment"
 BF_BACK_OK = "your app is back in front"

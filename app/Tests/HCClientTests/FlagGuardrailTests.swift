@@ -47,7 +47,17 @@ enum FlagScan {
     static func violations(_ files: [SourceFile]) -> [String] {
         var found: [String] = []
         let set = hits(setCall, files)
-        if set.sorted() != [editPath, realPath] { found.append("set call in \(set)") }
+        // fix-f053-activation: the manual tool's probe-only file makes one AX write (kAXFrontmostAttribute);
+        // never linked into the client (BringForwardScan pins it).
+        let probeOnly = "hc-bring-check/ProbeOnly" + "Rungs.swift"
+        if set.filter({ $0 != probeOnly }).sorted() != [editPath, realPath] {
+            found.append("set call in \(set)")
+        }
+        for file in files where file.path == probeOnly {
+            if SwiftSource.code(file.text, keepStrings: true).components(separatedBy: setCall).count > 2 {
+                found.append("probe-only file: more than one set")
+            }
+        }
         // F049/F058: the edit backend sets exactly kAXSelectedText and kAXSelectedTextRange, once each; never
         // the value or the flag attribute (checked below too).
         for file in files where file.path == editPath {
