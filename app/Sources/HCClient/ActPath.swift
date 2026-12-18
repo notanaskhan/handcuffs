@@ -51,9 +51,11 @@ public struct ActPath: Sendable {
     {
         let refused = outcome.status == .refused
         let reasonless = outcome.status == .verified || outcome.status == .unverifiable
+        var range: InsertedRange?  // F062 (Rev 2 R10): an insert's proven range only, and only when verified
+        if case .insert = body.args, outcome.status == .verified { range = outcome.range }
         return .actResult(
             tsNs: tsNs, agent: message.agent, actionId: body.actionId, status: outcome.status,
             reason: reasonless ? nil : outcome.reason, actUs: refused ? nil : outcome.actUs,
-            verifyUs: refused ? nil : outcome.verifyUs)
+            verifyUs: refused ? nil : outcome.verifyUs, range: range)
     }
 }

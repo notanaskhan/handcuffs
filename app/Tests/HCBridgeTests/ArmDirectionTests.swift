@@ -84,7 +84,7 @@ import Testing
     }
 
     @Test func helloCarriesTheLockstepMinorAndListsArmResult() async throws {
-        #expect(ProtocolVersion.minor == 7)
+        #expect(ProtocolVersion.minor == 8)
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
         async let started: Void = bridge.start()
@@ -97,7 +97,7 @@ import Testing
         bridge.close()
     }
 
-    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 8])  // F058 holds 6, F102 7: every other minor
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 7, 9])  // F058 holds 6, F102 7, F062 8: every other minor
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
@@ -110,7 +110,7 @@ import Testing
             }
         }
         _ = await peer.readLine()
-        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":7"#, with: "\"minor\":\(minor)"))
+        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":8"#, with: "\"minor\":\(minor)"))
         #expect(await task.value == .versionMismatch)
         #expect(bridge.ticketKey() == nil)
     }

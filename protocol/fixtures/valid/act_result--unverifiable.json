@@ -1,1 +1,1 @@
-{"agent":"agt_fixture","body":{"act_us":5200,"action_id":"act_1","ax_error":-25212,"readback":null,"reason":null,"status":"unverifiable","verify_us":300},"id":"msg_0029actresult","ts_ns":402077651757529,"type":"act_result","v":1}
+{"agent":"agt_fixture","body":{"act_us":5200,"action_id":"act_1","ax_error":-25212,"range":null,"readback":null,"reason":null,"status":"unverifiable","verify_us":300},"id":"msg_0029actresult","ts_ns":402077651757529,"type":"act_result","v":1}

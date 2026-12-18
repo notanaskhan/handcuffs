@@ -260,6 +260,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (BRING_STEP, "rebring"): "F053 L5b: the re-bring's hold keeps the action's own agent for its bring_back",
     (FOCUS, "FocusState._report"): "F053: the `bring_back` span field (the hold's own agent)",
     (DISPATCHER, "_act_from_ticket"): "the act's envelope agent is the ticket's, bound by safety",
+    ("brain/hc/act/journal.py", "UndoJournal.record"): "F062: the undo entry keeps the sent act's own "
+    "envelope agent (entries are per agent); the journal never acts",
     ("brain/hc/act/observe.py", "build_observe"): "the observe envelope carries the requesting agent",
     ("brain/hc/decide/check.py", "record_span"): "F092: a decision span field (all four checks)",
     ("brain/hc/decide/addressed.py", "addressed_question"): "F092: the addressed question names the agent "
@@ -357,7 +359,7 @@ class FuturePath:
 FUTURE = (
     FuturePath("instant", "F091", ("brain/hc/instant/__init__.py", "brain/hc/instant/matcher.py"),
                "local matcher -> Action -> same gate (plan.md 5.5)"),
-    FuturePath("undo", "F063", ("brain/hc/act/undo.py", "brain/hc/act/journal.py"),
+    FuturePath("undo", "F063", ("brain/hc/act/undo.py",),
                "undo restores old text through the gate (plan.md 4.5)"),
     FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
     FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),

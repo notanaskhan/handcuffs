@@ -14,6 +14,7 @@ import pytest
 from hc.providers.fake import Stall, Step, Text
 from hc.session import run_text as text
 from hc.wire.observe import ObservationBody, Window
+from unit.safety.stage_support import lift_pre_undo_guard
 from unit.session.step_support import NO_REPLY, ROWS, Turns, live_rig, play
 from unit.session.verify_support import (
     FIELD,
@@ -28,6 +29,13 @@ from unit.session.verify_support import (
     summaries,
     summary_records,
 )
+
+
+@pytest.fixture(autouse=True)
+def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F062: these Live tests are about other defences; the pre-undo guard has its own tests."""
+    lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
+
 
 pytestmark = pytest.mark.asyncio
 

@@ -187,6 +187,7 @@ def normalise_combo(combo: str) -> frozenset[str] | None:
 
 PRESS_KEYS = "keys:press:"  # reason prefix: a key that presses the focused control (space)
 TYPE_KEYS = "keys:type:"  # reason prefix: a key that types into or edits the focused field
+DELETE_KEYS = "keys:delete:"  # reason prefix: a key that deletes (text or items)
 
 
 def _field_flags(target: TargetInfo) -> tuple[str | None, list[str]]:
@@ -231,11 +232,11 @@ def _keys(combo: str, resolver: Any) -> Classification:
     if key in ("delete", "forwarddelete"):
         if mods <= {"alt", "ctrl"} and _editable_focus(resolver):  # plain or word-delete while typing
             return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}"])
-        return _done(IC.DELETE, [f"keys:delete:{tag}"])
+        return _done(IC.DELETE, [f"{DELETE_KEYS}{tag}"])
     if mods == {"cmd", "shift"} and key == "d":  # Mail: Send
         return _done(IC.SEND, [f"keys:send:{tag}"])
     if "cmd" in mods and key in ("d", "x"):
-        return _done(IC.DELETE, [f"keys:delete:{tag}"])
+        return _done(IC.DELETE, [f"{DELETE_KEYS}{tag}"])
     if mods == {"cmd"} and key == "v":
         focused, ok = _ask(resolver, "focused")  # one read: the element checked is the one classified
         if ok and focused is not None and not _secure(focused) and focused.role in EDITABLE_ROLES:

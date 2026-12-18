@@ -28,6 +28,7 @@ from unit.safety.label_support import (
     put,
     stage,
 )
+from unit.safety.stage_support import stages_without_pre_undo
 
 DENY = Outcome.DENY
 
@@ -198,7 +199,7 @@ def test_exempt_verbs_pass_the_full_gate_with_no_labels() -> None:
 
 def test_label_deny_stays_deny_in_rehearsal() -> None:
     c = gctx(off("sends"), mode=Mode.REHEARSAL, e1=TargetInfo(BUTTON, "Send"))
-    d = asyncio.run(Gate(default_stages()).decide(action(), c))
+    d = asyncio.run(Gate(stages_without_pre_undo()).decide(action(), c))
     assert (d.outcome, d.would, d.rule_ids[0]) == (DENY, None, "label.sends")
 
 

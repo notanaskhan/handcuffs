@@ -13,8 +13,9 @@ from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.intent import LINE_BREAKS, TEXT_MAX, TargetInfo
-from hc.safety.stages import ALWAYS_CONFIRM_RULES, AlwaysConfirmStage, default_stages
+from hc.safety.stages import ALWAYS_CONFIRM_RULES, AlwaysConfirmStage
 from unit.safety.gate_support import all_on
+from unit.safety.stage_support import stages_without_pre_undo
 
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
 APP = AppRef(bundle_id="com.apple.Notes", pid=1, name="Notes")
@@ -81,7 +82,7 @@ CLASS_TABLE = [
 @pytest.mark.parametrize(("action", "rule"), CLASS_TABLE)
 def test_each_intent_class_confirms_with_its_rule(action: Action, rule: str) -> None:
     assert stage(action) == (Outcome.CONFIRM_MUST, (rule,))
-    d = asyncio.run(Gate(default_stages()).decide(action, ctx()))
+    d = asyncio.run(Gate(stages_without_pre_undo()).decide(action, ctx()))
     assert (d.outcome, d.rule_ids[0]) == (Outcome.CONFIRM_MUST, rule)
 
 
@@ -100,7 +101,9 @@ def test_a_break_past_the_text_cap_is_still_seen() -> None:
 def test_single_line_put_in_a_plain_field_is_allowed() -> None:
     assert stage(act(Verb.PUT, "e5", text="hello", at="end")) == (Outcome.ALLOW, ())
     d = asyncio.run(
-        Gate(default_stages()).decide(act(Verb.PUT, "e5", text="hello", at="end"), ctx(Mode.REHEARSAL))
+        Gate(stages_without_pre_undo()).decide(
+            act(Verb.PUT, "e5", text="hello", at="end"), ctx(Mode.REHEARSAL)
+        )
     )
     assert (d.outcome, d.would) == (Outcome.REHEARSE, Outcome.ALLOW)
 
@@ -112,7 +115,8 @@ def test_int_text_is_treated_as_text() -> None:
 def test_non_english_field_text_is_redacted_by_the_dispatcher() -> None:
     lines: list[str] = []
     french = ctx(Mode.REHEARSAL, lang="fr")
-    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False).dispatch(
+    gate = Gate(stages_without_pre_undo())
+    asyncio.run(Dispatcher(gate, emit=lines.append, stopped=lambda: False).dispatch(
         act(Verb.PUT, "e5", text="motdepasse1", at="end"), french))  # fmt: skip
     assert "motdepasse1" not in "".join(lines) and "<redacted 11 chars>" in lines[0]
 
@@ -131,7 +135,8 @@ def test_combinations_are_pinned() -> None:
 
 def test_credential_with_newline_is_still_redacted_by_the_dispatcher() -> None:
     lines: list[str] = []
-    asyncio.run(Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False).dispatch(
+    gate = Gate(stages_without_pre_undo())
+    asyncio.run(Dispatcher(gate, emit=lines.append, stopped=lambda: False).dispatch(
         act(Verb.PUT, "e6", text="s3cret\nline", at="end"), ctx(Mode.REHEARSAL)))  # fmt: skip
     assert "s3cret" not in "".join(lines) and "<redacted 11 chars>" in lines[0]
     assert json.loads(lines[1])["rule_ids"][:2] == ["always_confirm.credential", "always_confirm.newline"]
@@ -139,15 +144,15 @@ def test_credential_with_newline_is_still_redacted_by_the_dispatcher() -> None:
 
 @pytest.mark.parametrize(("action", "rule"), CLASS_TABLE)
 def test_rehearsal_reports_would_ask(action: Action, rule: str) -> None:
-    d = asyncio.run(Gate(default_stages()).decide(action, ctx(Mode.REHEARSAL)))
+    d = asyncio.run(Gate(stages_without_pre_undo()).decide(action, ctx(Mode.REHEARSAL)))
     assert (d.outcome, d.would) == (Outcome.REHEARSE, Outcome.CONFIRM_MUST)
     lines: list[str] = []
     asyncio.run(
-        Dispatcher(Gate(default_stages()), emit=lines.append, stopped=lambda: False).dispatch(
+        Dispatcher(Gate(stages_without_pre_undo()), emit=lines.append, stopped=lambda: False).dispatch(
             action, ctx(Mode.REHEARSAL)
         )
     )
-    assert lines[0].endswith("(would ask you first)")
+    assert lines[0].removesuffix("  (Live: blocked until undo is ready)").endswith("(would ask you first)")
 
 
 BROAD = [a for a, _ in CLASS_TABLE] + [

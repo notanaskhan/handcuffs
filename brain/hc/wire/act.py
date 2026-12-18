@@ -1,4 +1,5 @@
-"""Action bodies: act, its result, bring-forward and bring-back (plan.md sections 3, 4.3, 5.1, 5.2)."""
+"""Action bodies: act, its result, bring-forward and bring-back (plan.md sections 3, 4.3, 5.1, 5.2).
+F062 (v1.8): `act_result.range`, the proven span of an insert."""
 
 from typing import Annotated, Literal, Self, get_args
 
@@ -106,6 +107,14 @@ class ActBody(Wire):
         return self
 
 
+class TextRange(Wire):
+    """F062 (v1.8, ADR 0048): where an insert's text landed, in UTF-16 units, proven by the client's read-back
+    and caret read right after the write. Numbers only; never text from the app."""
+
+    location: Utf16Offset
+    length: Utf16Offset
+
+
 class ActResultBody(Wire):
     action_id: ActionId
     status: Literal["verified", "failed", "unverifiable", "refused"]
@@ -114,6 +123,7 @@ class ActResultBody(Wire):
     readback: Label | None
     act_us: Count | None
     verify_us: Count | None
+    range: TextRange | None  # F062 (v1.8): only with `verified`
 
     @model_validator(mode="after")
     def _status_rules(self) -> Self:
@@ -126,6 +136,8 @@ class ActResultBody(Wire):
                 raise ValueError("refused actions have no timings")
         if self.status == "failed" and self.reason not in get_args(FailureReason):
             raise ValueError("failed needs a failure reason")
+        if self.range is not None and self.status != "verified":
+            raise ValueError("only a verified result carries a range")
         return self
 
 

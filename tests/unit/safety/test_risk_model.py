@@ -1,7 +1,7 @@
 """F092 test step 3: the risk check's model part in gate stage 4 (safety/risk_model.py) can only raise.
 
-Every gate here is the real `Gate(default_stages())`; the decisions model is the real ModelDecider over a
-FakeProvider (or a FakeDecider for the failure kinds), through the session's DecisionChecks.
+Every gate here is the real gate (minus F062's pre-undo stage); the decisions model is the real ModelDecider
+over a FakeProvider (or a FakeDecider for the failure kinds), through the session's DecisionChecks.
 """
 
 import asyncio
@@ -33,6 +33,7 @@ from unit.safety.risk_support import (
     ctx,
     keys,
 )
+from unit.safety.stage_support import stages_without_pre_undo
 
 TAG = "0123456789ab"
 SEND = TargetInfo("AXButton", "Send")
@@ -52,7 +53,7 @@ def decider_checks(decider: Any) -> DecisionChecks:
 
 def decide_all(steps: list[tuple[Action, GateContext]], chk: DecisionChecks | None) -> GateDecision:
     """One gate (its risk memory) through a sequence; the last decision."""
-    gate = Gate(default_stages())
+    gate = Gate(stages_without_pre_undo())
 
     async def go() -> GateDecision:
         decision = None
@@ -287,7 +288,7 @@ def test_a_hanging_check_times_out_to_ask_inside_the_gate_limit() -> None:
         chk = DecisionChecks(decider=FakeDecider([Hang()]), clock=timer.clock, timing=Spans(),
                              gate_limit_s=STAGE_TIMEOUT_S, sleep=timer.sleep)  # fmt: skip
         task = asyncio.create_task(
-            Gate(default_stages()).decide(act(Verb.TAP, "e1"), with_checks(ctx(e1=BUTTON), chk))
+            Gate(stages_without_pre_undo()).decide(act(Verb.TAP, "e1"), with_checks(ctx(e1=BUTTON), chk))
         )
         for _ in range(50):
             await asyncio.sleep(0)
