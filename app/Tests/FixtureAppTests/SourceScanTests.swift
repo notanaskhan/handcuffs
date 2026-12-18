@@ -105,6 +105,18 @@ private func identifierNames(in source: String) throws -> [String] {
     #expect(all.components(separatedBy: ".accessibilityHidden(").count == 2, "one hidden container only")
 }
 
+@Test func sizePickerLabelCannotEscapeOpaque() throws {
+    // The menu Picker's own label stayed in the AX tree under --opaque (the container's .accessibilityHidden
+    // did not reach it), so the Picker hides its label and a plain Text draws it instead.
+    let source = try SourcePaths.read(fixtureFile: "FixtureView.swift")
+    let picker = try #require(source.range(of: "Picker(selection: $model.selection)"))
+    let tail = source[picker.upperBound...]
+    let labelsHidden = try #require(tail.range(of: ".labelsHidden()"))
+    let nextView = tail.range(of: "\n    private var ")?.lowerBound ?? tail.endIndex
+    #expect(labelsHidden.upperBound <= nextView, ".labelsHidden() must be on the Size picker")
+    #expect(source.contains("Text(FixtureCatalog.size.label)"))
+}
+
 @Test func noPreviewsAnywhere() throws {
     for dir in ["FixtureApp", "FixtureKit"] {
         for file in try SourcePaths.swiftFiles(in: SourcePaths.sources.appendingPathComponent(dir)) {

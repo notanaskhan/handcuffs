@@ -53,14 +53,27 @@ struct FixtureView: View {
                 .frame(width: 200)
                 .accessibilityIdentifier(FixtureCatalog.password.id)
                 .accessibilityLabel(FixtureCatalog.password.label)
-            Picker(FixtureCatalog.size.label, selection: $model.selection) {
+            sizePicker
+        }
+    }
+
+    /// The menu's built-in label escaped the container's `.accessibilityHidden` under `--opaque`, so the Picker
+    /// has an empty, hidden label and a plain SwiftUI `Text` (which the container does hide) draws "Size".
+    /// An empty label keeps the popup's AX description "Size", not "Size, Size".
+    private var sizePicker: some View {
+        HStack(spacing: 6) {
+            Text(FixtureCatalog.size.label)
+            Picker(selection: $model.selection) {
                 ForEach(FixtureSize.allCases) { size in Text(size.label).tag(size) }
+            } label: {
+                EmptyView()
             }
             .pickerStyle(.menu)
-            .frame(width: 180)
+            .labelsHidden()
             .accessibilityIdentifier(FixtureCatalog.size.id)
             .accessibilityLabel(FixtureCatalog.size.label)
         }
+        .frame(width: 180)
     }
 
     /// No web view at all in opaque mode; a plain placeholder keeps the layout fixed.

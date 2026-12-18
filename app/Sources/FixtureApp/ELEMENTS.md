@@ -40,7 +40,9 @@ Notes on the table:
   is never logged.
 - **Notes** is an `NSTextView` with `isRichText = true`, seeded with "Shopping list: milk and eggs, then
   bread." where "milk" is bold. (SwiftUI's `TextEditor` is plain text, so it is not used.)
-- **Size** is a `Picker` with `.menu` style: Small, Medium (selected at launch), Large.
+- **Size** is a `Picker` with `.menu` style: Small, Medium (selected at launch), Large. Its own label is empty
+  and hidden (`.labelsHidden()`); a plain `Text` beside it draws "Size" (an `AXStaticText`, not a catalog
+  element). The Picker's built-in label escaped `--opaque` (seen live 2026-12-18); the `Text` does not.
 - **Rows** is a SwiftUI `List` of 1,000 rows. SwiftUI may expose it as `AXOutline` or `AXTable`; either is
   accepted, F029 records which. Rows are `AXRow` with ids `fx.row.0001` … `fx.row.1000` and labels
   "Row 0001" … "Row 1000" (`FixtureCatalog.row(_:)`).

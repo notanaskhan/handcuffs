@@ -1291,3 +1291,11 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   unchanged. A debug `NSLog` that called the range getter inside the setter made AX return -25205
   (attribute unsupported) even though the insert worked; the shipped code has no such call. New scan test
   `lyingSetAlsoIgnoresSelectedTextWrites` (red on the previous source).
+- **Follow-up: `--opaque` leak fixed (separate commit).** The Size Picker's built-in label stayed in the AX
+  tree under `--opaque` (the container's `.accessibilityHidden` didn't reach it). The Picker now has an empty,
+  hidden label (`.labelsHidden()`) and a plain `Text("Size")` draws it, which the container does hide. An empty
+  label (not the catalog label) keeps the popup's AX description "Size"; with `.labelsHidden()` alone it read
+  "Size, Size". Read-only AX dump: `--opaque` now shows only the hosting group, window buttons and title; normal
+  mode is unchanged (static text "Size", `AXPopUpButton` `fx.size` "Size" = Medium). Scan test
+  `sizePickerLabelCannotEscapeOpaque` (red on the old source). Note: the screen locked mid-check once, and AX
+  then returned the app as its own child for every app; re-checked after unlock.
