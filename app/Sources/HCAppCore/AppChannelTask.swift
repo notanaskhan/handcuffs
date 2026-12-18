@@ -42,6 +42,8 @@ extension AppChannelCodec {
         case clientLost = "client_lost"
         case vision
         case `internal`
+        case declined  // F153 (1.3): only with `cancelled`
+        case confirmTimeout = "confirm_timeout"
     }
 
     public struct Progress: Sendable, Equatable {
@@ -134,6 +136,9 @@ extension AppChannelCodec {
             guard let known = Reason(rawValue: raw) else { throw Invalid(what: "result.reason") }
             reason = known
         default: throw Invalid(what: "result.reason")
+        }
+        if reason == .declined || reason == .confirmTimeout, outcome != .cancelled {
+            throw Invalid(what: "result.reason")
         }
         return TaskResult(
             task: task, agent: agent, outcome: outcome, reason: reason,

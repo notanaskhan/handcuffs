@@ -43,6 +43,8 @@ public final class TaskBarModel {
     public internal(set) var heard: String?
     /// F102: whether an utterance is open (PTTModel), and what closing the bar adds (its cancel).
     var voiceActive: () -> Bool = { false }
+    /// F153: whether a confirmation card is up (ConfirmWiring); submits are refused while it is.
+    public var cardUp: () -> Bool = { false }
     var onClose: (() -> [Effect])?
 
     public init(workspace: TaskWorkspace, ids: TaskIDSource, selfIDs: Set<String>) {
@@ -95,7 +97,9 @@ public final class TaskBarModel {
 
     // --- submitting ---------------------------------------------------------------------------------------
 
-    public var decision: SubmitRule.Decision { SubmitRule.decide(phase: phase, pending: pending) }
+    public var decision: SubmitRule.Decision {
+        SubmitRule.decide(phase: phase, pending: pending, cardUp: cardUp())
+    }
 
     /// Typed: the field. Refused while push-to-talk has an utterance open (Rev 2 R11a).
     public func submit() -> [Effect] {

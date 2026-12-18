@@ -19,7 +19,7 @@ extension SessionHost: TaskSubmitting {
         switch message {
         case .task: guard snapshot.phase == .ready else { return false }
         case .listen: break  // F102: the press already asked SubmitRule; end/cancel go whatever the phase
-        case .stop, .bye: return false
+        case .stop, .bye, .confirmView, .confirmReply: return false  // F153: the pop-up has its own path
         }
         guard let tree, !tree.gone, !tree.stopIssued, !tree.quitIssued, tree.ended == nil else {
             return false

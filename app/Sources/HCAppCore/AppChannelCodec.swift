@@ -1,8 +1,9 @@
 import Foundation
 import HCProtocol
 
-/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.2; brain: hc/app/channel.py).
-/// F102 adds `listen` (app → brain) and `mic` / `heard` (brain → app), in AppChannelVoice.swift.
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.3; brain: hc/app/channel.py).
+/// F102 adds `listen` (app → brain) and `mic` / `heard` (brain → app), in AppChannelVoice.swift; F153 the
+/// confirmation pop-up's four messages, in AppChannelConfirm.swift.
 /// Strict decoding of the brain's messages (`state`, `ended`; F180 adds `progress` and `result`, decoded in
 /// AppChannelTask.swift) with HCProtocol's StrictJSON (duplicate keys, floats, bools-as-ints, extra or missing
 /// keys all refused); canonical encoding of the app's three (`task`, `stop`, `bye`), byte for byte what the
@@ -42,6 +43,8 @@ public enum AppChannelCodec {
         case result(TaskResult)
         case mic(Mic)
         case heard(Heard)
+        case confirmShow(ConfirmShow)  // F153 (1.3)
+        case confirmClose(card: String, reason: CloseReason)
     }
 
     public enum AppMessage: Sendable, Equatable {
@@ -49,6 +52,8 @@ public enum AppChannelCodec {
         case stop
         case bye
         case listen(id: String, op: ListenOp, app: String?)
+        case confirmView(card: String, state: ViewState)  // F153 (1.3): built only by ConfirmCardModel
+        case confirmReply(card: String, actionID: String, decisionID: String, answer: ReplyAnswer)
     }
 
     public struct Invalid: Error, Equatable {
@@ -82,6 +87,10 @@ public enum AppChannelCodec {
         case "result": return .result(try result(body))
         case "mic": return .mic(try mic(body))
         case "heard": return .heard(try heard(body))
+        case "confirm_show": return .confirmShow(try confirmShow(body))
+        case "confirm_close":
+            let (card, reason) = try confirmClose(body)
+            return .confirmClose(card: card, reason: reason)
         default: throw Invalid(what: "unknown type")
         }
     }
@@ -148,6 +157,7 @@ public enum AppChannelCodec {
             }
         }
         if case .listen(let id, let op, let app) = message { try checkListen(id: id, op: op, app: app) }
+        try checkConfirm(message)
         let (type, body): (String, [(String, JSONValue)]) =
             switch message {
             case .task(let id, let text, let app):
@@ -158,6 +168,16 @@ public enum AppChannelCodec {
                     [
                         ("id", .string(id)), ("op", .string(op.rawValue)),
                         ("app", app.map { .string($0) } ?? .null),
+                    ]
+                )
+            case .confirmView(let card, let state):
+                ("confirm_view", [("card", .string(card)), ("state", .string(state.rawValue))])
+            case .confirmReply(let card, let actionID, let decisionID, let answer):
+                (
+                    "confirm_reply",
+                    [
+                        ("card", .string(card)), ("action_id", .string(actionID)),
+                        ("decision_id", .string(decisionID)), ("answer", .string(answer.rawValue)),
                     ]
                 )
             case .stop: ("stop", [])
