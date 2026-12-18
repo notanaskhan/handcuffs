@@ -1163,16 +1163,12 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - D3: any non-usual host is labelled "custom host: <ascii host>".
   - Test connection is split out of F154 (no brain change in F154).
 - **Planner proposal (features.json not edited): "Test saved setup" in the app (follow-up to F154).**
-  The requirements are the evaluator's items 11a–11e. They are reconstructed here from the Rev 1 design; check them
-  against the evaluator's review before filing:
-  - 11a: the app spawns `[brain, "check", "--brief"]` with only the routed provider's key, through `withEnvp`.
-    G-K2 is amended to exactly two callers.
-  - 11b: the brain's `--brief` output is one `check <job> <reason>` line per job from a fixed set (ok, no_model,
-    key_missing, key_refused, not_found, rate_limited, unreachable, timeout, error), with no number. The reason
-    comes from a structured `ProviderError.kind` set where the error is raised, never from message text.
-  - 11c: the app uses only allowlisted stdout lines. stderr is read (bounded) and discarded, never shown or logged.
-    Anything else gives "doesn't understand".
-  - 11d: the check runs off-main with its own process group and a 30 s deadline (SIGTERM, then SIGKILL). Closing
-    the panel cancels it, and it feeds the denial memo like any read.
-  - 11e: a one-line disclosure ("sends one short fixed message to <host>") is shown before the first test. A canary
-    secret scan covers stdout, stderr, the timing log, the check cache and HOME/TMPDIR under 401 and 200 answers.
+  Requirements (evaluator's list, Rev 2 review):
+  - the app drains stdout and stderr past their caps (test: 64 KiB on stderr never blocks the child);
+  - `waitpid` and both pipes closed on every path (success, timeout, cancel, spawn failure);
+  - exactly one `check planner` line and at most one `check decisions` line, else "doesn't understand";
+  - the stand-in brain stub runs with a temp HOME/TMPDIR;
+  - G-K2 amended to exactly two `withEnvp` callers.
+  Rev 1's design (one `check <job> <reason>` line per job from a fixed set, no numbers, reason from a structured
+  `ProviderError.kind`, stderr discarded, 30 s deadline, process group kill, disclosure before the first test,
+  canary scan) is the starting point.
