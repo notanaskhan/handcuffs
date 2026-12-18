@@ -139,7 +139,10 @@ import Testing
         #expect(Self.hits("held-input-", in: client) == ["HCClient/HeldInputStore.swift"])
         // F065: the AX flag record's name lives in its journal; only the store's raw writes fsync.
         #expect(Self.hits("ax-flags-", in: try Self.tree()) == ["HCClient/AXFlagJournal.swift"])
-        #expect(Self.hits(#"\bfsync\s*\("#, in: try Self.tree()) == ["HCClient/HeldInputStore.swift"])
+        // F154: the app's routing.toml writer (HCAppCore, atomic temp + rename) is the one other fsync.
+        #expect(
+            Self.hits(#"\bfsync\s*\("#, in: try Self.tree()).sorted()
+                == ["HCAppCore/RoutingWriter.swift", "HCClient/HeldInputStore.swift"])
     }
 
     // MARK: - The replay can't press anything (Rev 2 item 1)

@@ -69,8 +69,13 @@ public struct KeySet: Sendable, Equatable, CustomStringConvertible, CustomDebugS
     CustomReflectable
 {
     let keys: [KeyProvider: ProviderKey]
+    /// F154: value-free facts about this load (where the routed provider came from, a key problem).
+    public let facts: KeyFacts
 
-    init(_ keys: [KeyProvider: ProviderKey]) { self.keys = keys }
+    init(_ keys: [KeyProvider: ProviderKey], facts: KeyFacts = .none) {
+        self.keys = keys
+        self.facts = facts
+    }
 
     public static let empty = KeySet([:])
 
@@ -106,4 +111,35 @@ public enum KeyStatus: Sendable, Equatable, CustomStringConvertible {
         case .error(let code): "error " + String(code)
         }
     }
+}
+
+/// F154 (docs/sprints/F154.md § 0.7): a problem with the routed provider's key in the last load. Never a value.
+public enum KeyIssue: Sendable, Equatable {
+    case denied
+    case locked
+    case ambiguous
+    case invalid
+
+    init?(_ status: KeyStatus?) {
+        switch status {
+        case .denied: self = .denied
+        case .locked: self = .locked
+        case .ambiguous: self = .ambiguous
+        case .invalid: self = .invalid
+        default: return nil
+        }
+    }
+}
+
+/// F154: what a key load found besides the keys: the routing summary for the menu and the routed key's issue.
+public struct KeyFacts: Sendable, Equatable {
+    public var routing: RoutingSummary
+    public var issue: KeyIssue?
+
+    public init(routing: RoutingSummary, issue: KeyIssue?) {
+        self.routing = routing
+        self.issue = issue
+    }
+
+    public static let none = KeyFacts(routing: .unknown, issue: nil)
 }

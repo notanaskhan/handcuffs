@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let workspace = NSTaskWorkspace()
     private var taskBar: TaskBarWiring?
     private var ptt: PTTWiring?
+    private var setup: ModelSetupWiring?
     private var capturedAtMenuOpen: TaskApp?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -30,25 +31,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         let info = info
+        let settings = AppSettings()
+        // F154: one key store, shared by the key source and model setup (its "Try again" resets this memo);
+        // a spawn gets only the routed provider's key (R-A).
+        let keyStore = KeyStore(backend: RealKeychain())
+        let setup = ModelSetupWiring(keyStore: keyStore, settings: settings)
+        self.setup = setup
         let host = SessionHost(
             queue: .main, launcher: RealSpawnLauncher(), group: RealGroupControl(),
             scheduler: DispatchScheduler(queue: .main), locate: { BrainLocator.locate(info: info) },
             environment: ProcessInfo.processInfo.environment,
-            keys: KeychainKeySource(store: KeyStore(backend: RealKeychain())),
+            keys: KeychainKeySource(store: keyStore, routed: setup.resolver),
             onChange: { [weak self] snapshot in
                 MainActor.assumeIsolated {
                     self?.snapshot = snapshot
                     self?.taskBar?.snapshot(snapshot)
+                    self?.setup?.refresh()
                     self?.render()
                 }
             })
         self.host = host
+        setup.attach(host: host)
         // The one Stop for the menu and the task bar (I2): both call SessionHost.stop().
         actions = MenuActions(
             control: host, quit: { NSApplication.shared.terminate(nil) },
             openTaskBar: { [weak self] in self?.taskBar?.openFromMenu(captured: self?.capturedAtMenuOpen) },
             shortcut: { [weak self] index in self?.chooseShortcut(index) },
             pushToTalk: { [weak self] index in self?.choosePushToTalk(index) })
+        actions?.openSetup = { [weak setup] in setup?.open() }
+        actions?.tryKeychain = { [weak setup] in setup?.tryKeychainAgain() }
         let selfIDs = Set([Bundle.main.bundleIdentifier, TaskTarget.placeholderID].compactMap { $0 })
         let taskBar = TaskBarWiring(
             host: host, workspace: workspace, selfIDs: selfIDs, stop: { [weak host] in host?.stop() })
@@ -63,7 +74,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         host.onVoice = { [weak ptt] message in MainActor.assumeIsolated { ptt?.voice(message) } }
         let registrar = CarbonHotkeyRegistrar()
-        let settings = AppSettings()
         taskBar.startHotkey(
             registrar: registrar, store: settings, pushToTalk: { [weak ptt] in ptt?.hotkeys?.spec })
         ptt.startHotkey(
