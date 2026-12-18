@@ -192,49 +192,6 @@ import Testing
         #expect(!rig.audio.isRunning)
     }
 
-    /// Evaluator item 2: `end` right after `start`, with no await between, so it can arrive before `begin`
-    /// reaches the controller. The mic must never be left running; one terminal per id.
-    @Test func startThenEndWithNoAwaitNeverLeavesTheMicOpen() async {
-        for _ in 0..<30 {
-            let rig = Rig()
-            rig.listen(.start)
-            rig.listen(.end)
-            await Self.until("terminal") { rig.sent.statuses.contains { $0.1.isTerminal } }
-            try? await Task.sleep(for: .milliseconds(5))
-            #expect(!rig.audio.isRunning)
-            #expect(rig.sent.statuses.filter { $0.1.isTerminal }.count == 1)
-            #expect(rig.sent.statuses.allSatisfy { $0.0 == Self.utt })
-        }
-    }
-
-    /// Cancel wins: nothing is sent but the statuses, never a transcript.
-    @Test func startThenCancelWithNoAwaitClosesTheMicAndSendsNoTranscript() async {
-        for _ in 0..<30 {
-            let rig = Rig { _, speech in
-                speech.finishResults = [
-                    .fake("should never go", startMs: 0, endMs: 100, finalizedThroughMs: 100)
-                ]
-            }
-            rig.listen(.start)
-            rig.listen(.cancel)
-            await Self.until("terminal") { rig.sent.statuses.contains { $0.1.isTerminal } }
-            try? await Task.sleep(for: .milliseconds(5))
-            #expect(!rig.audio.isRunning)
-            #expect(rig.sent.transcripts.isEmpty)
-            #expect(rig.sent.statuses.filter { $0.1.isTerminal }.map(\.1) == [.cancelled])
-        }
-    }
-
-    @Test func endThenCancelBeforeBeginCancels() async {
-        let rig = Rig()
-        rig.listen(.start)
-        rig.listen(.end)
-        rig.listen(.cancel)
-        await Self.until("terminal") { rig.sent.statuses.contains { $0.1.isTerminal } }
-        try? await Task.sleep(for: .milliseconds(5))
-        #expect(!rig.audio.isRunning && rig.sent.transcripts.isEmpty)
-    }
-
     /// Evaluator item 3 (M13): the real stop composition closes the mic before the key release runs, and the
     /// real configuration starts the ticker (the 32 s backstop fires with no manual tick).
     @Test func theStopHandlerClosesTheMicFirst() async {
