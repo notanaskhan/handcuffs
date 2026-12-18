@@ -137,6 +137,8 @@ async def test_a_raising_send_is_denied_and_never_prints_acting() -> None:
         ("refused", "replayed", "result: refused (replayed)"),
         ("refused", "focus_changed", "result: refused (focus_changed)"),
         ("failed", "no_effect", "result: not done (no_effect)"),
+        ("failed", "mismatch", "result: not done (mismatch)"),  # F058 v1.6
+        ("failed", "stale", "result: not done (stale)"),  # F058 v1.6: the field changed before the write
         ("unverifiable", None, "result: may have happened (couldn't check)"),
     ],
 )

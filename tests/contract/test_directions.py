@@ -126,3 +126,12 @@ def test_changelog_records_the_v1_5_bump() -> None:
     body = section[1].split("\n## ", 1)[0]
     for needle in ("hold", "bring_back", "bring_back_done", "minor 5", "left_alone", "user_moved"):
         assert needle in body, needle
+
+
+def test_changelog_records_the_v1_6_bump() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    section = text.split("## v1.6", 1)
+    assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.6' section (F058)"
+    body = section[1].split("\n## ", 1)[0]
+    for needle in ("minor 6", "mismatch", "stale", "failure_reason", "no_effect"):
+        assert needle in body, needle
