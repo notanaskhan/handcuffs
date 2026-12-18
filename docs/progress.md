@@ -1497,3 +1497,27 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
     guard; the quit has its own reason and line.
   - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).
+
+## 2026-12-18: F185 contract Rev 2 (branch f185; evaluator REVISE on b0f59ca, 17 items; security review flagged)
+- **Contract:** docs/sprints/F185.md, Rev 1 + Rev 2 (R1–R17, invariants I14–I16, mutants 26–37). ADR 0051 is reserved
+  and gets written during the build.
+- **Coordinator choices recorded:**
+  - a failed up on cancel → global stop (`task_cancelled.failed`);
+  - the client's `cancel(agent:)` is the single owner of A's hold (the brain suppresses its turn-end `bring_back`);
+  - the replace gesture is forgiven within the 3 s stop grace (home is restored when the target is still front).
+- **Bookkeeping:**
+  - F185 stays `passes: false` until batch B. **MB5** (Live replacement in FixtureApp) needs F120 and is recorded in
+    F120's notes.
+  - **T-J1** (journal entry of a replaced insert stays `uncertain`) is recorded in F062's notes.
+- **Proposed spec amendment for the planner (L18; must be in spec.md before F185 closes):**
+  - **§ 4.4 (behaviour):** "A new task (typed or a final voice transcript) submitted while the agent's task is queued
+    or running replaces it. The running task is cancelled at once: its planner stream, pending steps and
+    confirmations end; an act already inside the client finishes only if it is a single atomic write; held keys are
+    released; and a bring-forward hold ends. The old task is reported 'stopped (replaced)'. The new task starts only
+    after the client confirms the cancel. Pressing push-to-talk alone never cancels anything; an empty or refused
+    submission never cancels anything."
+  - **§ 5 (safety):** "A replacement is a task cancel, not a stop. Live stays on, but every ticket, confirmation,
+    grant, claim and hold of the old task dies with it, and the client refuses the old task's acts by task epoch. If
+    the cancel can't be confirmed in time, or leaves input held, it becomes the global stop. Double-Esc and the Stop
+    button still end everything, including Live (S-6, S-7 unchanged)." F180's busy rule ("submit disabled while
+    working") is replaced by the replace rule.
