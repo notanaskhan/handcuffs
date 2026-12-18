@@ -17,6 +17,18 @@ import Testing
         }
     }
 
+    @Test func theScannerReportsACustomHost() throws {  // security L3, mutant 46
+        for entry in try SetupGoldens.manifest() {
+            let scanned = RoutingScan.planner(try SetupGoldens.golden(entry.name))
+            #expect(scanned?.customHost == entry.customHost, "\(entry.name)")
+        }
+        #expect(RoutingScan.planner(try SetupGoldens.scanFile("custom-host-flag.toml"))?.customHost == true)
+        #expect(RoutingScan.planner(try SetupGoldens.scanFile("custom-host-in-stt.toml"))?.customHost == true)
+        #expect(RoutingScan.planner(try SetupGoldens.scanFile("handwritten-batch-b.toml"))?.customHost == false)
+        let off = "[planner]\nprovider = \"anthropic\"\nallow_custom_host = false\n"
+        #expect(RoutingScan.planner(Array(off.utf8))?.customHost == false)
+    }
+
     @Test func keyEnvInThePlannerFailsClosed() {  // note 4, mutant 44
         let plain = "[planner]\nprovider = \"anthropic\"\nmodel = \"x\"\n"
         #expect(RoutingScan.plannerProvider(Array(plain.utf8)) == "anthropic")

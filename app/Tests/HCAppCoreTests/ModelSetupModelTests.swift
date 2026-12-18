@@ -157,6 +157,50 @@ import Testing
         #expect(!h.view.confirmVisible && h.temp.fileText.contains("[planner]"))
     }
 
+    @Test func cancellingTheReplaceAfterTheKeyWasStoredSaysSo() throws {  // security L4, mutant 47
+        let h = try Harness()
+        try h.temp.makeFolder()
+        try h.temp.writeFile("# mine\n")
+        h.act { $0.open() }
+        h.act { $0.setKey(SecretText(Canary.make())) }
+        h.act { $0.save() }
+        #expect(h.view.confirmVisible && h.keychain.all.count == 1)
+        h.act { $0.cancelReplace() }
+        #expect(!h.view.confirmVisible && h.view.notice == AppText.keySavedFileUnchanged)
+        #expect(h.temp.fileText == "# mine\n" && h.settings.snapshot.isEmpty)
+    }
+
+    @Test func aTaskThatStartsDuringASavePostponesTheReload() throws {  // security L1, mutant 48
+        let h = try Harness()
+        h.rig.ready()
+        h.act { $0.open() }
+        h.act { $0.setKey(SecretText(Canary.make())) }
+        let gate = DispatchSemaphore(value: 0)
+        let entered = DispatchSemaphore(value: 0)
+        let once = LockedBox<Bool>()
+        h.keychain.during = {
+            if once.value == nil {
+                once.set(true)
+                entered.signal()
+                gate.wait()  // the keychain prompt is up
+            }
+        }
+        h.ui.sync { h.model.save() }
+        #expect(entered.wait(timeout: .now() + 5) == .success)
+        h.rig.launcher.channel.state(.working, seq: 2, app: "Notes")  // a task starts meanwhile
+        gate.signal()
+        h.settle()
+        #expect(h.rig.launcher.stop.writes == 0)  // the running task is not stopped by the save
+        #expect(h.view.notice == AppText.savedRestartLater && h.settings.snapshot.count == 1)
+        h.act { $0.refresh() }
+        #expect(h.rig.launcher.stop.writes == 0)  // still working: still postponed
+        h.rig.launcher.channel.state(.ready, seq: 3)
+        h.act { $0.refresh() }
+        #expect(h.rig.launcher.stop.writes == 1)  // idle again: the postponed reload runs, once
+        h.act { $0.refresh() }
+        #expect(h.rig.launcher.stop.writes == 1)
+    }
+
     @Test func saveIsRefusedWhileATaskRunsOrLive() throws {  // step 5, mutant 21
         let h = try Harness()
         h.keychain.put("handcuffs-anthropic", Canary.make())

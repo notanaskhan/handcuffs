@@ -16,8 +16,10 @@ import Testing
         return keychain
     }
 
-    static func resolver(saved: ModelChoice?, file: PeekResult = .missing) -> RoutedResolver {
-        RoutedResolver(saved: { saved }, peek: { file })
+    /// By default the file on disk is the saved choice's own rendering (what a save leaves behind).
+    static func resolver(saved: ModelChoice?, file: PeekResult? = nil) -> RoutedResolver {
+        let onDisk = file ?? saved.flatMap(RoutingRender.render).map(PeekResult.bytes) ?? .missing
+        return RoutedResolver(saved: { saved }, peek: { onDisk })
     }
 
     static func load(_ keychain: FakeKeychain, _ resolver: RoutedResolver) -> KeySet {
@@ -69,15 +71,36 @@ import Testing
         let keys = Self.load(keychain, Self.resolver(saved: nil, file: file))
         #expect(keys.providers == [.openai])
         #expect(keychain.log.allSatisfy { $0.contains("handcuffs-openai") })
-        #expect(keys.facts.routing == .fromFile(provider: "openai"))
+        #expect(keys.facts.routing == .fromFile(provider: "openai", customHost: false))
     }
 
-    @Test func theSavedChoiceWinsOverTheFile() {  // mutant 36
-        let file = PeekResult.bytes(Array("[planner]\nprovider = \"openai\"\n".utf8))
-        let keychain = Self.keychain()
-        let keys = Self.load(
-            keychain, Self.resolver(saved: SetupGoldens.choice("gemini", "gemini-4-neon"), file: file))
-        #expect(keys.providers == [.gemini])
+    @Test func theSavedChoiceCountsOnlyWhileTheFileIsItsRendering() {  // mutant 36, security L2 (mutant 45)
+        let saved = SetupGoldens.choice("gemini", "gemini-4-neon")
+        #expect(Self.load(Self.keychain(), Self.resolver(saved: saved)).providers == [.gemini])
+        // Hand-edited after the save: the file decides (through the scanner), not the stale choice.
+        let edited = PeekResult.bytes(Array("[planner]\nprovider = \"openai\"\nmodel = \"gpt-6-luna\"\n".utf8))
+        let keys = Self.load(Self.keychain(), Self.resolver(saved: saved, file: edited))
+        #expect(keys.providers == [.openai] && keys.facts.routing == .fromFile(provider: "openai", customHost: false))
+        // Deleted after the save: no file, no key.
+        let gone = Self.load(Self.keychain(), Self.resolver(saved: saved, file: .missing))
+        #expect(gone.providers.isEmpty && gone.facts.routing == .notSetUp)
+        // An unsafe file never counts as the saved one either.
+        let unsafe = Self.load(Self.keychain(), Self.resolver(saved: saved, file: .refused(.notOwned)))
+        #expect(unsafe.providers.isEmpty)
+    }
+
+    @Test func aFileWithACustomHostSaysSoInTheMenu() {  // security L3
+        let file = PeekResult.bytes(
+            Array(
+                "[planner]\nprovider = \"anthropic\"\nbase_url = \"https://proxy.example.com\"\nallow_custom_host = true\n"
+                    .utf8))
+        let keys = Self.load(Self.keychain(), Self.resolver(saved: nil, file: file))
+        #expect(keys.facts.routing == .fromFile(provider: "anthropic", customHost: true))
+        var snapshot = SessionHost.Snapshot(phase: .ready, mode: .rehearsal, agentName: nil, unexpectedLive: false)
+        snapshot.routing = keys.facts.routing
+        let menu = MenuModel(snapshot, build: "x")
+        #expect(menu.items.contains { $0.title == AppText.modelFromFile("anthropic", customHost: true) })
+        #expect(AppText.modelFromFile("anthropic", customHost: true).contains("custom host"))
     }
 
     @Test func theResolverNeverPersistsTheDerivedProvider() throws {  // mutant 37, G-S7
@@ -158,13 +181,13 @@ import Testing
     }
 
     @Test func theLoadFactsReachTheSnapshot() {
-        let facts = KeyFacts(routing: .fromFile(provider: "openai"), issue: .denied)
+        let facts = KeyFacts(routing: .fromFile(provider: "openai", customHost: false), issue: .denied)
         let rig = Rig(keys: FactsKeySource(facts: facts))
         rig.host.start()
-        #expect(rig.snapshot.keyIssue == .denied && rig.snapshot.routing == .fromFile(provider: "openai"))
+        #expect(rig.snapshot.keyIssue == .denied && rig.snapshot.routing == .fromFile(provider: "openai", customHost: false))
         let menu = MenuModel(rig.snapshot, build: "x")
         #expect(menu.items.contains { $0.action == .tryKeychain && $0.enabled })
-        #expect(menu.items.contains { $0.title == AppText.modelFromFile("openai") })
+        #expect(menu.items.contains { $0.title == AppText.modelFromFile("openai", customHost: false) })
     }
 }
 

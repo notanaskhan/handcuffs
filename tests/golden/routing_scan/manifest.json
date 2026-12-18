@@ -6,6 +6,8 @@
  "comment-del.toml": null,
  "cr-only.toml": null,
  "crlf.toml": "anthropic",
+ "custom-host-flag.toml": "anthropic",
+ "custom-host-in-stt.toml": "anthropic",
  "cyrillic-lookalike.toml": null,
  "date-value.toml": null,
  "dotted-key-in-table.toml": null,
