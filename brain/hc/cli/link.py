@@ -209,8 +209,12 @@ class Link:
                 result = await body(handle.send, self.lost, ms)
             finally:
                 self._body_running = False
-            if result.lost and await exit_within(self.child, LOST_GRACE_S) == text.CLIENT_NOT_TRUSTED:
-                return Outcome(text.EXIT_NOT_TRUSTED, stderr=text.GRANT_ACCESSIBILITY)
+            if result.lost:
+                code = await exit_within(self.child, LOST_GRACE_S)
+                if code == text.CLIENT_NOT_TRUSTED:
+                    return Outcome(text.EXIT_NOT_TRUSTED, stderr=text.GRANT_ACCESSIBILITY)
+                if code == text.CLIENT_QUIT_EVENT:  # F069: a quit Apple Event is a stop, not a crash
+                    return Outcome(text.EXIT_STOPPED, stderr=text.CLIENT_QUIT)
             return result
         finally:
             exited.cancel()
@@ -224,6 +228,8 @@ class Link:
         if exited in done:
             if exited.result() == text.CLIENT_NOT_TRUSTED:
                 return Outcome(text.EXIT_NOT_TRUSTED, stderr=text.GRANT_ACCESSIBILITY)
+            if exited.result() == text.CLIENT_QUIT_EVENT:
+                return Outcome(text.EXIT_STOPPED, stderr=text.CLIENT_QUIT)
             return Outcome(text.EXIT_NO_CLIENT, stderr=text.CLIENT_EXITED)
         return Outcome(text.EXIT_NO_CLIENT, stderr=text.NO_HELLO)
 

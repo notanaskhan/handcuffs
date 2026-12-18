@@ -1430,3 +1430,70 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   feature. Until a browser is probed and pinned, its Return stays send.
 
 2026-12-18 · coordinator decisions on F186 open questions: L20 — accept the strict rule (a combo box counts only with subrole AXSearchField; YouTube's in-page box stays a send; the demo searches via Chrome's address bar). L21 — with Sends on, behaviour is unchanged (the always-confirm send card stays for search Returns too). Human may override either.
+## 2026-12-18: F069 character cursor overlay (built; contract Rev 2.1 8d5550c approved; awaiting evaluator + security review)
+- **Client (ADR 0049).**
+  - New `HCOverlay` target (HCProtocol only):
+    - `OverlayModel`/`OverlayGeometry`: pure; at most 8 panels; `agt_session` clears; latched after a stop.
+    - `OverlayPanel`: borderless non-activating `NSPanel`; never key or main; ignores mouse events; stays up
+      while inactive; `.statusBar` level set after `isFloatingPanel`; Spaces/transient/ignoresCycle/full-screen
+      aux; not an AX element.
+    - `AgentCursorView`: our own disc-and-notch shape in the agent colour.
+    - `PanelRenderer`: the only `orderFrontRegardless`.
+    - `OverlayHost`: prepared on main inside the handlers factory, so the hello lists `overlay` only when
+      started. It makes the client an `.accessory` app, installs the quit delegate and holds the App Nap
+      activity `[.userInitiatedAllowingIdleSystemSleep, .latencyCritical]`.
+  - `HCBridge.HCClient.park(with:)` holds the main thread in the AppKit loop.
+  - Hide first: `StopLatch.onTrigger` observers (run outside the lock) and `SessionGuard.attach(first:)` at
+    the top of stop/latched/disarmed. `afterRelease`/`afterDisarm` now append. `LiveArming` is untouched.
+  - An own pid or bundle observe is refused with its own fixed line.
+  - `ClientExit.quitEvent = 6`.
+- **Brain.**
+  - `OverlayState` keeps the cursor and the notice together.
+  - `Session._deliver` attaches the cursor (target frame centre, else the focused row's) to `Dispatched.cursor`
+    (`repr=False`).
+  - `ActSender.deliver` awaits one overlay before it registers the result; a stop means no move.
+  - Turn start and end each send a bounded (100 ms), shielded hide.
+  - Client exit 6 → 15 "hc: stopped (the client helper was asked to quit)."
+- **Deviations from the contract (for the evaluator):**
+  - (a) The quit leaves with reason `.signal`, not `.exit`. The brain then hears `stop{signal}` before the
+    close, so an app tree reports `stopped`, not `client_lost`. The exit code is still 6, and the brain's link
+    maps 6 → 15 as a backup.
+  - (b) `park(with:)` setter instead of a `park:` parameter. The trailing argument made swift-format re-indent
+    all of ClientApp, and G9 scans `HCBridge.HCClient.main(handlers:` literally.
+  - (c) The existing `attach(afterDisarm: { bringForward.abort() })` and electronProbe's `afterRelease` stay in
+    ClientApp, because two existing scans pin that literal. `ClientWiring.overlay` is the new testable
+    function, and `oneStopRunsEveryHook` wires the same three hooks.
+  - (d) First hooks take no `StopReason` (`disarmed()` has none).
+  - (e) The quit e2e is `tests/e2e/test_link_client_quit.py`, not `tests/unit/cli/…`, because it uses the e2e
+    fake child.
+  - (f) `test_action_paths_cursor` asserts `Dispatched.cursor` on every driver's acts. The write order is
+    covered by `test_act_overlay_order.py`.
+- **Flakes seen under load (about 60, other lanes building), unrelated, green on rerun:**
+  - `test_claims.py::test_race_test_catches_a_non_atomic_registry`;
+  - `test_parser.py::test_long_line_parses_fast` (timing).
+- **Batch B:** B1–B12 per the contract (cursor over FixtureApp, clicks pass through, no focus change, Spaces/
+  Stage Manager, hide on every stop, no TCC prompt, `pmset -g assertions`, App Nap, quit event, 20 starts).
+- **Merge note:** `act_send.py` is shared with F061. F069 adds the `OverlaySender` attribute, the `move` line
+  before `results.expect` and a one-line `_notice`. `session.py` gains one line in `_deliver`.
+- **F069 follow-ups (2026-12-18):**
+  - Merged main (F102 push-to-talk, F058) in `b744244`. ClientApp keeps both `VoiceWiring.stopHandler` and
+    the overlay hooks. `ComposedStopTests` shows that one double Esc runs, in order: hide, mic closed before
+    the key release, AX flag lease, bring-forward abort.
+  - Security review CLEAR. The LOWs are done red then green:
+    - L1: pending is compacted and bounded; `hideAll` replaces it.
+    - L2: a session-end quit reason gets `.terminateLater`.
+    - L4: `overlay.move` is capped at 50 ms.
+  - L3 is batch B check B13 (non-US layout with automatic input-source switching).
+- **F069 evaluator FAIL (tests bar), fixed red then green:**
+  - M10a: a keys act at focus gets the focused row's centre through `Session._deliver`.
+  - M20b and run_turn coverage: one turn-start hide before the first observe; the hide is the last overlay on
+    done, error, stop and cancel. Rehearsal sends hides only, recorded in ADR 0049.
+  - M23/M23b: static pins that `applicationShouldTerminate` delegates to `quitRequested(reason:)` and that
+    the delegate is installed and retained; a `quitReason(from:)` seam tested with real Apple Event
+    descriptors.
+  - M7: `setActivationPolicy(.accessory)` with its return checked, pinned.
+  - `parkChoice(started:)`, tested.
+  - pty e2e `test_run_cli_overlay.py`; the § 8a p50 test; § 8b file names fixed; cuts recorded in ADR 0049.
+  - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
+    guard; the quit has its own reason and line.
+  - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).

@@ -42,7 +42,7 @@ from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import EXEMPT, RulesError
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
-from hc.session import decision_cost, session_steps
+from hc.session import cursor_target, decision_cost, session_steps
 from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
@@ -352,6 +352,7 @@ class Session:
         return self._acts  # F053: the turn end's bring_back goes through the run's sender
 
     async def _deliver(self, done: Dispatched, action: Action) -> Dispatched:
+        done = cursor_target.attach(done, self.resolver)  # F069: every path's act carries its cursor point
         return done if self._acts is None else await self._acts.deliver(done, action)  # F049; F061
 
     def _refuse_stopped(self, action: Action) -> Dispatched:

@@ -1,5 +1,6 @@
 """F036 test steps 3-4 with the REAL hc-client binary (offline, like test_session_end_real_client.py):
-`HC_STOP_TAP=off` (no real tap), fresh HOME and run dir, no observe (no AX read). The client refuses `arm`
+`HC_STOP_TAP=off` and `HC_OVERLAY=off` (no real tap, no window), fresh HOME and run dir, no observe
+(no AX read). The client refuses `arm`
 with `stop_tap_unhealthy` (its tap is absent), and an `act` while not armed gets `act_result refused
 not_armed`. Nothing can be posted. The binary is built by `make test-brain` before pytest runs."""
 

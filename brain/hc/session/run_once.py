@@ -68,6 +68,7 @@ from hc.session import bring_forward, observe_text, run_cost, verify_step
 from hc.session import run_text as text
 from hc.session.live_confirm import Declined, Halted, LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
+from hc.session.overlay_send import hide_cursor
 from hc.session.replan import MAX_STALE_REPLANS, Progress, Stale, note
 from hc.session.session import Session
 from hc.session.session_focus import release_bounded
@@ -136,6 +137,7 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     if refused is not None:
         return refused
     try:
+        await hide_cursor(session.acts, str(session.agent.id))  # F069 R2.12: its panel exists, hidden
         session.focus.new_task()
         target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
         session.focus.card_hooks(  # F053 L5b: a card ends the hold first; its Yes brings the app back, gated
@@ -151,11 +153,15 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         io.err(text.INTERNAL)  # never the exception's text: it could hold the prompt or screen text
         return Outcome(text.EXIT_TURN)
     finally:
-        try:  # F053: home comes back at every turn end, before the run disarms; bounded, survives a cancel
-            await release_bounded(session.focus, session.acts, out=io.out, clock=io.clock, timing=io.timing)
-        finally:
-            session.end_turn()
-            session.release_target()
+        try:  # F069 R2.14: the cursor goes first, at most 100 ms, also when cancelled
+            await hide_cursor(session.acts, str(session.agent.id))
+        finally:  # F053: home comes back at every turn end, before the run disarms; bounded, survives cancel
+            try:
+                await release_bounded(session.focus, session.acts, out=io.out, clock=io.clock,
+                                      timing=io.timing)  # fmt: skip
+            finally:
+                session.end_turn()
+                session.release_target()
 
 
 async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:

@@ -49,11 +49,15 @@ public final class SessionGuard: @unchecked Sendable {
     private let schedule: (@Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void)?
     private let lock = NSLock()
     private var close: (@Sendable () -> Void)?
-    /// F065: runs after the held keys are released, on the guard queue (the AX flag release).
-    private var afterRelease: (@Sendable (StopReason) -> Void)?
-    /// F053: runs after `disarmed()`'s release, on the guard queue (a held bring-forward is restored). With
+    /// F065: run after the held keys are released, on the guard queue (the AX flag release). F069: a list,
+    /// run in the order attached (each `attach` appends; nothing replaces an earlier step).
+    private var afterRelease: [@Sendable (StopReason) -> Void] = []
+    /// F053: run after `disarmed()`'s release, on the guard queue (a held bring-forward is restored). With
     /// `afterRelease`, every end of Live reaches the hold: stops of every kind, peer loss, exit, and disarm.
-    private var afterDisarm: (@Sendable () -> Void)?
+    private var afterDisarm: [@Sendable () -> Void] = []
+    /// F069 (contract Rev 2.1 § R2.1.1): run synchronously on the caller's thread at the top of `stop`,
+    /// `latched` and `disarmed`, before any guard-queue work (the overlay's hide). Never block.
+    private var firstHooks: [@Sendable () -> Void] = []
     /// Set (under `lock`) by whichever path schedules the one release: `stop` when its own trigger wins,
     /// or `latched` for a latch StopController set (F035).
     private var releaseScheduled = false
@@ -87,17 +91,33 @@ public final class SessionGuard: @unchecked Sendable {
     /// F065: a step after every release, on the guard queue: last in `release`, and in `leave` after the
     /// ledger's release and retry, before the close and the exit. Held keys first, AX flags second.
     public func attach(afterRelease: @escaping @Sendable (StopReason) -> Void) {
-        lock.withLock { self.afterRelease = afterRelease }
+        lock.withLock { self.afterRelease.append(afterRelease) }
     }
 
     /// F053: a step after every `disarmed()` release, on the guard queue (skipped once `leave` has exited).
     public func attach(afterDisarm: @escaping @Sendable () -> Void) {
-        lock.withLock { self.afterDisarm = afterDisarm }
+        lock.withLock { self.afterDisarm.append(afterDisarm) }
+    }
+
+    /// F069: a step that runs first, on the caller's thread, for every `stop`, `latched` and `disarmed`
+    /// (so also every `leave` and `peerLost`). It must not block or call back into a wait on the guard.
+    public func attach(first: @escaping @Sendable () -> Void) {
+        lock.withLock { self.firstHooks.append(first) }
+    }
+
+    /// Copied under the lock, run outside it (a hook may call into the guard).
+    private func runFirst() {
+        for hook in lock.withLock({ firstHooks }) { hook() }
+    }
+
+    private func runAfterRelease(_ reason: StopReason) {
+        for hook in lock.withLock({ afterRelease }) { hook(reason) }
     }
 
     public func stop(_ reason: StopReason) {
         dispatchPrecondition(condition: .notOnQueue(queue))
         arming?.end()  // F036: first, whatever set the latch
+        runFirst()  // F069: the overlay hides before any release
         guard latch.trigger(reason: reason) else { return }
         lock.withLock { releaseScheduled = true }
         queue.async { self.release(reason) }
@@ -110,6 +130,7 @@ public final class SessionGuard: @unchecked Sendable {
     public func latched(_ reason: StopReason) {
         dispatchPrecondition(condition: .notOnQueue(queue))
         arming?.end()  // F036: the gesture ends Live too
+        runFirst()
         guard latch.reason == reason else { return }
         let first = lock.withLock {
             defer { releaseScheduled = true }
@@ -134,7 +155,7 @@ public final class SessionGuard: @unchecked Sendable {
                 report = ledger.releaseAll()
                 if !report.failed.isEmpty { log(StopRelease.failureLine(count: report.failed.count)) }
             }
-            lock.withLock { afterRelease }?(reason)
+            runAfterRelease(reason)
             lock.withLock { close }?()
             exit(code)
         }
@@ -169,6 +190,7 @@ public final class SessionGuard: @unchecked Sendable {
     public func disarmed() {
         dispatchPrecondition(condition: .notOnQueue(queue))
         arming?.end()
+        runFirst()
         queue.async {
             guard !self.exited else { return }
             let report = self.ledger.releaseAll()
@@ -177,7 +199,7 @@ public final class SessionGuard: @unchecked Sendable {
                 self.log(StopRelease.failureLine(count: report.failed.count))
                 self.retryLater()
             }
-            self.lock.withLock { self.afterDisarm }?()
+            for hook in self.lock.withLock({ self.afterDisarm }) { hook() }
         }
     }
 
@@ -206,7 +228,7 @@ public final class SessionGuard: @unchecked Sendable {
             retryLater()
         }
         if Self.wireSource(for: reason) != nil { tell(reason) }
-        lock.withLock { afterRelease }?(reason)
+        runAfterRelease(reason)
     }
 
     public static func reason(for lost: PeerLostReason) -> StopReason {
@@ -232,6 +254,7 @@ public final class SessionGuard: @unchecked Sendable {
         case .exit: "hc-client: stopped: exiting"
         case .tapLost: "hc-client: stopped: the stop gesture stopped working"
         case .sleep: "hc-client: stopped: the Mac slept"
+        case .quitEvent: "hc-client: stopped: asked to quit"
         }
     }
 }
