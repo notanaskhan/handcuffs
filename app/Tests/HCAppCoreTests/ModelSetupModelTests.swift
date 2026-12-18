@@ -201,7 +201,7 @@ import Testing
         let keys = KeychainKeySource(
             store: h.store,
             routed: RoutedResolver(
-                saved: { [settings = h.settings] in SetupStore(settings: settings).load() },
+                saved: { [settings = h.settings] in SetupStore(settings: settings).saved() },
                 peek: { [location = h.temp.location] in RoutingPeek.peek(location, files: RealSetupFiles()) })
         )
         let rig = Rig(keys: keys)

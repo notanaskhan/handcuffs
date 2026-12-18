@@ -98,7 +98,7 @@ public final class ModelSetupModel: @unchecked Sendable {
         notice = nil
         confirming = false
         key = .empty
-        if let saved = store.load() {
+        if let saved = store.saved() {
             providerID = saved.provider.id
             model = saved.model
             address = saved.address?.url ?? ""
@@ -140,7 +140,7 @@ public final class ModelSetupModel: @unchecked Sendable {
         notice = nil
         confirming = false
         let secret = key
-        let lastSaved = store.load().flatMap(RoutingRender.render)
+        let lastSaved = store.saved().flatMap(RoutingRender.render)
         let (keyStore, writer, store) = (keyStore, writer, store)
         worker.run(
             {

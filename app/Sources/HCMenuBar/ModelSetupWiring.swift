@@ -24,7 +24,7 @@ final class ModelSetupWiring {
         self.store = store
         let location = location
         resolver = RoutedResolver(
-            saved: { store.load() }, peek: { RoutingPeek.peek(location, files: RealSetupFiles()) })
+            saved: { store.saved() }, peek: { RoutingPeek.peek(location, files: RealSetupFiles()) })
     }
 
     func attach(host: SessionHost) {

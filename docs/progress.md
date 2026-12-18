@@ -1240,3 +1240,49 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   Rev 1's design (one `check <job> <reason>` line per job from a fixed set, no numbers, reason from a structured
   `ProviderError.kind`, stderr discarded, 30 s deadline, process group kill, disclosure before the first test,
   canary scan) is the starting point.
+## 2026-12-18: F154 model setup built (branch f154; contract Rev 2.1 approved; ADR 0050; pending evaluator + security review)
+- **Base:** f154 from main f83f1bd, with main 97f4e7c (F102 push-to-talk) merged in at eeb61b0. The red commit is
+  4138dd2, then green.
+- **App (HCAppCore):**
+  - Choices and the file:
+    - `ModelCatalog`: pinned cloud ids, checked 2026-12-18.
+    - `SetupAddress`: httpx-parity normalisation, refusing more than the brain does.
+    - `ModelChoice`: the custom-host rule and labels.
+    - `RoutingRender`: the only producer of routing.toml bytes.
+  - Files:
+    - `SetupFiles` / `RoutingPeek`: descriptor-checked owned-file reads.
+    - `RoutingWriter`: atomic, 0600/0700, flock'd single writer, off-main, confirms a foreign file, and calls a hook
+      right after the rename.
+  - Routing:
+    - `RoutingScan`: a strict TOML subset; `key_env` in `[planner]` means no key.
+    - `RoutedResolver`: the saved choice, else the scanned file, else none. Never persisted.
+  - Keys and setup:
+    - `SetupStore`: `setup.v1`.
+    - `SecretText`: redacted, one consumer.
+    - `ModelSetupModel` / `ModelSetupViewModel`.
+    - `KeyStore.loadAll(only:)` and `stored()`.
+    - `KeychainKeySource(store:routed:)` with value-free `KeyFacts`.
+  - Host and menu:
+    - `Snapshot.keysPending/keyIssue/routing`.
+    - `SessionHost.reload()`: retry in `.failed`.
+    - The menu gains the waiting line, the model line, "Model setup…" and "Try the keychain again". Stop is never
+      greyed out (D1).
+- **App (HCAppUI / HCMenuBar):** `ModelSetupPanel` (non-activating, NSSecureTextField). `ModelSetupWiring` builds
+  the only Application Support path. AppDelegate shares one `KeyStore` between the key source and setup. The
+  AppSettings allowlist gains `setup.v1`.
+- **Tests (offline; FakeKeychain, temp folders; never the real keychain or the real Application Support):**
+  - Goldens, under tests/golden:
+    - `routing_setup`: 23 goldens, plus refused.json (23) and vectors.json (86).
+    - `routing_scan`: 75 files, 43 adversarial.
+  - Python `tests/unit/setup/`: every golden passes the brain's strict loader with the manifest's route, label and
+    host; refusals are matched by the brain or marked stricter, and each stricter mark is proven; vectors agree
+    with `check_model`, `check_base_url` and httpx; the scanner's answers agree with `tomllib`.
+  - Swift tests: listed in contract "Build notes". Intentional F107/F101 test changes:
+    - KeySpawnTests: the keychain source takes `routed:`.
+    - KeyGuardrailTests G-K6: the wiring is the shared `keyStore` plus `routed: setup.resolver`, with a planted
+      unrouted source; G-K3 key files += SecretText, ModelSetupModel, SetupStore, RoutedProviders.
+- **Mutants checked by hand:** 29 (`reload` calls `start()` in `.failed`) turns `reloadInFailedUsesRetry` red.
+- **For the coordinator:** F102's `PushToTalk.defaultsKey` isn't in AppSettings' allowlist on main, so the
+  push-to-talk key choice isn't persisted across launches. F154 doesn't change it. It's a one-line follow-up if
+  wanted (G-S3 would then list it).
+- **Batch B:** contract § 11, S-B1, S-B2 and S-B4 to S-B10.

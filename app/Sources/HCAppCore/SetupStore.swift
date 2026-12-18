@@ -10,7 +10,7 @@ public final class SetupStore: @unchecked Sendable {
 
     public init(settings: SettingsStore) { self.settings = settings }
 
-    public func load() -> ModelChoice? {
+    public func saved() -> ModelChoice? {
         let raw = lock.withLock { settings.string(forKey: Self.key) }
         guard let raw else { return nil }
         let parts = raw.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
