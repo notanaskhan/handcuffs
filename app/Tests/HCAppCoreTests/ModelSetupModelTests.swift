@@ -153,6 +153,9 @@ import Testing
         h.act { $0.open() }
         h.act { $0.save() }
         #expect(h.view.confirmVisible && h.temp.fileText == "# mine\n" && h.settings.snapshot.isEmpty)
+        h.act { $0.cancelReplace() }  // no key was stored by this save: no "Key saved" notice (47b)
+        #expect(!h.view.confirmVisible && h.view.notice == nil)
+        h.act { $0.save() }
         h.act { $0.confirmReplace() }
         #expect(!h.view.confirmVisible && h.temp.fileText.contains("[planner]"))
     }
@@ -214,6 +217,67 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: h.temp.file))
     }
 
+    @Test func saveIsRefusedInLive() throws {  // step 5, mutant 21b
+        let h = try Harness()
+        let host = FakeSetupHost()
+        h.model = ModelSetupModel(
+            keyStore: h.store, writer: h.writer, store: SetupStore(settings: h.settings), host: host,
+            worker: SetupWorker(work: h.work, deliver: h.ui))
+        h.keychain.put("handcuffs-anthropic", Canary.make())
+        h.act { $0.open() }
+        #expect(h.view.saveEnabled)
+        host.setupSnapshot.mode = .live
+        h.act { $0.refresh() }
+        #expect(!h.view.saveEnabled && h.view.reason == AppText.saveWhileWorking)
+        h.act { $0.save() }
+        #expect(!FileManager.default.fileExists(atPath: h.temp.file) && host.reloads == 0)
+    }
+
+    @Test func liveBeginningDuringASavePostponesTheReload() throws {  // security L1, mutant 48d; L-f
+        let h = try Harness()
+        let host = FakeSetupHost()
+        h.model = ModelSetupModel(
+            keyStore: h.store, writer: h.writer, store: SetupStore(settings: h.settings), host: host,
+            worker: SetupWorker(work: h.work, deliver: h.ui))
+        h.act { $0.open() }
+        h.act { $0.setKey(SecretText(Canary.make())) }
+        let gate = DispatchSemaphore(value: 0)
+        let entered = DispatchSemaphore(value: 0)
+        let once = LockedBox<Bool>()
+        h.keychain.during = {
+            if once.value == nil {
+                once.set(true)
+                entered.signal()
+                gate.wait()
+            }
+        }
+        h.ui.sync { h.model.save() }
+        #expect(entered.wait(timeout: .now() + 5) == .success)
+        host.setupSnapshot.mode = .live
+        gate.signal()
+        h.settle()
+        #expect(host.reloads == 0 && h.view.notice == AppText.savedRestartLater)
+        host.setupSnapshot.mode = .rehearsal
+        // L-f: refresh() is called from the host's own onChange; the reload must not run inside it.
+        h.ui.sync { h.model.refresh() }
+        #expect(host.reloads == 0)
+        h.settle()
+        #expect(host.reloads == 1)
+        h.act { $0.refresh() }
+        #expect(host.reloads == 1)
+    }
+
+    @Test func deleteKeyRemovesTheItemAndSaysSo() throws {  // L-g
+        let h = try Harness()
+        h.keychain.put("handcuffs-anthropic", Canary.make())
+        h.act { $0.open() }
+        #expect(h.read(\.presence) == .present && h.view.deleteEnabled)
+        h.act { $0.deleteKey() }
+        #expect(h.keychain.all.isEmpty && h.read(\.presence) == .missing)
+        #expect(h.view.notice == AppText.keyDeleted && !h.view.deleteEnabled && !h.view.saveEnabled)
+        #expect(h.keychain.mainThreadCalls == 0)
+    }
+
     @Test func afterSaveTheRespawnedTreeIsRehearsal() throws {  // step 5, S8
         let h = try Harness()
         h.keychain.put("handcuffs-anthropic", Canary.make())
@@ -255,8 +319,11 @@ import Testing
         h.model = model
         h.act { $0.open() }
         h.act { $0.setKey(SecretText(canary)) }
-        let described = h.read {
-            String(describing: $0) + String(reflecting: $0) + String(describing: $0.key)
+        let described = h.read { model -> String in
+            var dumped = String(describing: model) + String(reflecting: model) + String(describing: model.key)
+            dump(model, to: &dumped)  // mutant 16b: the model's and the secret's reflection hold no key
+            dump(model.key, to: &dumped)
+            return dumped
         }
         h.act { $0.save() }
         rig.host.start()
@@ -300,6 +367,23 @@ import Testing
         }
         #expect(h.view.metricsLine == AppText.notMeasured)
     }
+}
+
+/// A host whose snapshot the test sets (Live can't be reached through the F101 host: it stops an unasked Live).
+final class FakeSetupHost: SetupHostControl, @unchecked Sendable {
+    private let lock = NSLock()
+    private var snapshot = SessionHost.Snapshot(
+        phase: .ready, mode: .rehearsal, agentName: nil, unexpectedLive: false)
+    private var count = 0
+
+    var setupSnapshot: SessionHost.Snapshot {
+        get { lock.withLock { snapshot } }
+        set { lock.withLock { snapshot = newValue } }
+    }
+
+    var reloads: Int { lock.withLock { count } }
+
+    func reload() { lock.withLock { count += 1 } }
 }
 
 final class LockedSettings: SettingsStore, @unchecked Sendable {

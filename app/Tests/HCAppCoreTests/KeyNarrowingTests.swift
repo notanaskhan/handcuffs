@@ -107,6 +107,25 @@ import Testing
         #expect(AppText.modelFromFile("anthropic", customHost: true).contains("custom host"))
     }
 
+    @Test func resolutionRunsOnTheKeySourceQueue() {  // L-d (X3): never the caller's or the main queue
+        let labels = LockedBox<[String]>()
+        let note: @Sendable () -> Void = {
+            let label = String(cString: __dispatch_queue_get_label(nil))
+            labels.set((labels.value ?? []) + [label + (Thread.isMainThread ? " main" : "")])
+        }
+        let resolver = RoutedResolver(
+            saved: {
+                note()
+                return nil
+            },
+            peek: {
+                note()
+                return .bytes(Array("[planner]\nprovider = \"openai\"\n".utf8))
+            })
+        _ = Self.load(Self.keychain(), resolver)
+        #expect(labels.value == ["dev.handcuffs.keysource", "dev.handcuffs.keysource"])
+    }
+
     @Test func theResolverNeverPersistsTheDerivedProvider() throws {  // mutant 37, G-S7
         let file = try AppSources.files(in: ["HCAppCore"]).first {
             $0.path == "HCAppCore/RoutedProviders.swift"

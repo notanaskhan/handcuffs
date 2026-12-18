@@ -73,9 +73,15 @@ import Testing
         guard let file = files.first(where: { $0.path == "HCMenuBar/NSTaskWorkspace.swift" }) else {
             return ["NSTaskWorkspace.swift missing"]
         }
-        let allowed = "key == Hotkey.defaultsKey || key == SetupStore.key"
-        return file.code.contains(allowed)
-            ? [] : ["AppSettings: allowlist changed. Fix: exactly \(allowed) (G-S3)"]
+        // L-a: the allowlist expression must be exactly this one, the whole body of `allowed`, and the only
+        // `allowed` (so `… || key == X` or a second store can't slip in beside it).
+        let allowed = "{ key == Hotkey.defaultsKey || key == SetupStore.key }"
+        let declarations = file.code.split(separator: "\n").filter { $0.contains("func allowed(") }
+        let exact = declarations.count == 1
+            && declarations[0].trimmingCharacters(in: .whitespaces)
+                == "private func allowed(_ key: String) -> Bool " + allowed
+        let fenced = file.code.components(separatedBy: "key ==").count - 1 == 2
+        return exact && fenced ? [] : ["AppSettings: allowlist changed. Fix: exactly \(allowed) (G-S3)"]
     }
 
     // --- G-S5 / G-S6 / G-S7 ---------------------------------------------------------------------------------
@@ -140,6 +146,12 @@ import Testing
         let settings = File(
             path: "HCMenuBar/NSTaskWorkspace.swift", code: "key == Hotkey.defaultsKey || true")
         #expect(!Self.gs3([settings]).isEmpty)
+        let good = "private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }"
+        #expect(Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: good)]).isEmpty)
+        let widened = good.replacingOccurrences(of: " }", with: " || key == \"x\" }")
+        #expect(!Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: widened)]).isEmpty)
+        let elsewhere = good + "\nfunc read(_ key: String) -> Bool { key == \"other\" }"
+        #expect(!Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: elsewhere)]).isEmpty)
         let base = File(path: "HCAppCore/Other.swift", code: "RoutingLocation(base: \"/x\")")
         #expect(!Self.gs5([base]).isEmpty)
         let live = File(path: "HCAppCore/ModelChoice.swift", code: "if mode == Mode." + "live {}")

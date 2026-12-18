@@ -15,6 +15,8 @@
  "duplicate-other-table.toml": null,
  "duplicate-planner.toml": null,
  "empty-file.toml": null,
+ "escape-other-key-invalid.toml": null,
+ "escape-other-key-valid.toml": null,
  "escape.toml": null,
  "exponent.toml": null,
  "handwritten-batch-b.toml": "anthropic",
