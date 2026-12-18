@@ -149,3 +149,40 @@ func isPlace(_ command: OverlayCommand) -> Bool {
     if case .place = command { return true }
     return false
 }
+
+/// Security review L1 and L2 (F069): pending work stays bounded while main is stalled, a stop drops it, and a
+/// logout, restart or shutdown quit is answered "later" (the guard's exit ends the process) so the session
+/// end is never interrupted.
+@Suite struct OverlayReviewTests {
+    @Test func aStalledMainKeepsPendingBounded() throws {
+        let rig = HostRig()
+        let agents = ["agt_a", "agt_b", "agt_c"]
+        for index in 0..<10_000 {
+            rig.host.handle(try overlayMessage(agent: agents[index % 3], cursor: (index, index)))
+        }
+        #expect(rig.main.count == 1)  // one main turn queued, however long main stalls
+        #expect(rig.host.pendingCount <= 2 * agents.count)
+        rig.host.hideAll()
+        #expect(rig.host.pendingCount == 1)
+        rig.main.drain()
+        #expect(rig.renderer.drawn == [[.hideAll]])
+    }
+
+    @MainActor
+    @Test(arguments: ["shut", "rest", "rlgo", "quia"])
+    func aSessionEndQuitIsAnsweredLater(_ code: String) {
+        let calls = Calls()
+        let delegate = OverlayAppDelegate(onQuit: { calls.add("quit") })
+        #expect(delegate.quitRequested(reason: OverlayAppDelegate.fourCC(code)) == .terminateLater)
+        #expect(calls.values == ["quit"])
+    }
+
+    @MainActor
+    @Test func anyOtherQuitIsCancelled() {
+        let calls = Calls()
+        let delegate = OverlayAppDelegate(onQuit: { calls.add("quit") })
+        #expect(delegate.quitRequested(reason: nil) == .terminateCancel)
+        #expect(delegate.quitRequested(reason: OverlayAppDelegate.fourCC("logo")) == .terminateCancel)
+        #expect(calls.values == ["quit"])
+    }
+}

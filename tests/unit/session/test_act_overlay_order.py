@@ -234,3 +234,29 @@ def _strip(lines: list[str]) -> list[str]:
         else:
             out.append(" ".join(w for w in line.split() if not w.startswith(("act_", "dec_"))))
     return out
+
+
+# --- security review L4: a slow overlay write never holds the act ------------------------------------------
+
+
+@pytest.mark.timing
+async def test_a_hanging_overlay_never_holds_the_act() -> None:
+    r = Rig()
+    hang = Hanging()
+    real = r.send
+
+    async def send(message: Message) -> None:
+        if message.type == "overlay":
+            await hang(message)
+        await real(message)
+
+    r.sender.bind(send)
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    out = await r.sender.deliver(await r.ready(cursor=Point(x=1, y=2)))
+    assert hang.calls == 1 and out.sent is True and out.status == "verified"
+    assert loop.time() - start < overlay_send.MOVE_LIMIT_S + 0.2
+
+
+async def test_the_move_limit_is_short() -> None:
+    assert overlay_send.MOVE_LIMIT_S <= 0.05
