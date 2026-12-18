@@ -155,7 +155,7 @@ async def test_overlay_notice_only_with_the_capability(
     notices = [m["body"]["notice"] for m in overlays]
     shown = [i for i, notice in enumerate(notices) if notice]
     assert len(shown) == 1 and notices[shown[0] + 1] is None  # one notice, cleared by the next overlay
-    # F069: the turn's first and last overlays hide the cursor (its panel is created hidden, then hidden again)
+    # F069: the turn's first and last overlays hide the cursor (created hidden, hidden again at the end)
     assert overlays[0]["body"]["cursor"] is None and overlays[-1]["body"]["cursor"] is None
 
 
