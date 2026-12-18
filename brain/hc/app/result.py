@@ -3,7 +3,9 @@ stage, exit code and count combination maps to exactly one (outcome, reason) fro
 
 First match wins:
 1. queued but never started (a stop, `bye` or channel error came first) → stopped;
-2. stopped while it ran: a lost client → failed/client_lost; any other stop source → stopped;
+2. stopped while it ran: a lost client that exited "not trusted" (code 3: no Accessibility; the link reads the
+   client's exit code and the tree passes it to AppTasks.abandon) → failed/not_trusted; any other lost client
+   → failed/client_lost; any other stop source → stopped;
 3. a pre-turn stage failed → its fixed reason;
 4. the turn ended with a non-zero code → one row per code;
 5. code 0 → from the counts: internal, then confirmations (an app tree can't answer one: F101 I6; F153
@@ -23,6 +25,7 @@ TURN: Final[dict[int, Reason]] = {
     8: "self_target", 9: "no_planner", 10: "rules", 11: "planner_failed", 12: "claimed", 14: "internal",
     16: "vision",
 }  # fmt: skip
+LOST_NOT_TRUSTED: Final = 3  # observe_text.EXIT_NOT_TRUSTED: a client that left with no Accessibility
 PRE: Final[dict[str, Reason]] = {"check": "bad_task", "resolve": "unknown_app", "route": "no_planner"}
 
 
@@ -31,7 +34,9 @@ def classify(stage: Stage, code: int, counts: Counts, stop: str | None) -> tuple
     if stage == "queued":
         return "stopped", None
     if stop is not None or (stage == "turn" and code in STOP_CODES):
-        return ("failed", "client_lost") if stop == "peer_lost" else ("stopped", None)
+        if stop != "peer_lost":
+            return "stopped", None
+        return ("failed", "not_trusted") if code == LOST_NOT_TRUSTED else ("failed", "client_lost")
     if stage in PRE:
         return "failed", PRE[stage]
     if stage == "build":

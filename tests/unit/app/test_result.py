@@ -27,6 +27,10 @@ def c(**kw: int) -> Counts:
         ("turn", 130, c(), None, ("stopped", None)),
         ("turn", 15, c(), None, ("stopped", None)),
         ("turn", 6, c(), "peer_lost", ("failed", "client_lost")),
+        # 2a. the client left because Accessibility isn't granted (it exited 3): not_trusted, not client_lost
+        ("turn", 3, c(), "peer_lost", ("failed", "not_trusted")),
+        ("turn", 3, c(planned=1), "peer_lost", ("failed", "not_trusted")),
+        ("turn", 3, c(), "button", ("stopped", None)),
         ("build", 0, c(), "signal", ("stopped", None)),
         # 3. pre-turn stages
         ("check", 2, c(), None, ("failed", "bad_task")),

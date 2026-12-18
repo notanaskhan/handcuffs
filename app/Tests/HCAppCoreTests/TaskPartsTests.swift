@@ -111,6 +111,22 @@ import Testing
         }
     }
 
+    /// Live finding 2026-12-18: an off-stage or unreachable target and a client without Accessibility each say
+    /// what to do, never "the connection to the app was lost".
+    @Test func unreachableAndNotTrustedSayWhatToDo() {
+        #expect(
+            TaskLines.result(Self.r(.failed, .unreachable), mode: .rehearsal)
+                == "Could not do it: the app's window isn't showing right now — bring it on screen and try again"
+        )
+        #expect(
+            TaskLines.result(Self.r(.failed, .notTrusted), mode: .rehearsal)
+                == "Could not do it: handcuffs doesn't have Accessibility access — turn it on in System Settings"
+        )
+        #expect(
+            TaskLines.result(Self.r(.failed, .clientLost), mode: .rehearsal)
+                == "Could not do it: the connection to the app was lost")
+    }
+
     @Test func everyReasonHasItsOwnText() {
         let texts = AppChannelCodec.Reason.allCases.map { TaskLines.why($0) }
         #expect(Set(texts).count == texts.count)
