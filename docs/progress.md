@@ -1535,3 +1535,9 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     scroll; marks capped.
   - **C7 (after F120, carried to its batch):** Live app tree, "quit FixtureApp" → card → No → still running →
     again → Yes → quits; Esc Esc with a card up → gone at once (≤ 300 ms p95 over 10), result Stopped.
+- **Checks (load average 150–420 from other lanes):** `make lint` exit 0. Python: 13039 passed + 86 timing passed.
+  Swift: every F153 suite and the package guardrails pass. HCClientTests wall-clock concurrency tests
+  (`GuardTests.suppressedBrainHeartbeatsStopReleaseAndExit`, `GuardTests.everythingAtOnceReleasesOnceAndExitsOnce`,
+  `HoldSlotTests.abortVsReleaseOneActivation`, `StopTapReviewTests.anIsLiveThatTakesAnotherLockCannotDeadlockAPoll`)
+  timed out under that load and pass alone (28/28); F153 touches no HCClient code. Seen at baseline too:
+  `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload` (F154).
