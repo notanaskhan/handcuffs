@@ -5,9 +5,9 @@
 """
 
 import pytest
-from hc.telemetry.focus_count import FocusCount
 
 from hc.core.ids import AgentId
+from hc.telemetry.focus_count import FocusCount
 
 CLI = AgentId("agt_cli")
 OTHER = AgentId("agt_bo")

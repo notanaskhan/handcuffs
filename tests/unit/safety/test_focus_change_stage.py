@@ -9,11 +9,11 @@ import asyncio
 import dataclasses
 
 import pytest
-from hc.safety.focus_change import ASK_FIRST, UNVERIFIED, FocusChangeStage
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
+from hc.safety.focus_change import ASK_FIRST, UNVERIFIED, FocusChangeStage
 from hc.safety.gate import Gate, GateContext, GateDecision, Mode, Outcome, StageResult
 from hc.safety.intent import classify
 from hc.safety.stages import default_stages
