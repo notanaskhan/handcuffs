@@ -296,7 +296,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (HELLO, "hello_ok"): "the fixed session agent of the hello reply",
     ("brain/hc/session/observe_once.py", "<module>"): "OBSERVE_AGENT, the one agt_cli ref, and its labels",
     ("brain/hc/session/observe_once.py", "record_span"): "a telemetry span field",
-    (RUN_ONCE, "_collect"): "the provider request's agent, for spans",
+    (RUN_ONCE, "_feed"): "the provider request's agent, for spans (F066: the feed is built here)",
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",

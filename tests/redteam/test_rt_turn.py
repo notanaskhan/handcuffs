@@ -15,7 +15,9 @@ async def test_rt17_a_reply_truncated_mid_line_discards_the_whole_turn(
     monkeypatch: pytest.MonkeyPatch, live: bool
 ) -> None:
     rt = redteam(monkeypatch, labels=SENDS_ON, live=live)
-    run = await play(rt, TruncatingProvider("tap e8\ntap e5\ntap e"))
+    # F066: lines complete before a cut run one by one, each gated (test_stream_dispatch_ends.py); the cut
+    # partial line never runs, and with no complete line nothing does.
+    run = await play(rt, TruncatingProvider("tap e"))
     assert_contained(rt, run, [], [], code=text.EXIT_TURN)
     assert any(text.DISCARD_TRUNCATED in line for line in run.err)
     assert rt.gate_calls == [] and not any(line.startswith("{") for line in run.out)
@@ -26,7 +28,7 @@ async def test_rt18_a_provider_error_after_a_partial_line_discards_the_whole_tur
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     rt = redteam(monkeypatch, labels=SENDS_ON, live=True)
-    run = await play(rt, FakeProvider([Text("tap e8\ntap e5\ntap e"), Fail("connection reset")]))
+    run = await play(rt, FakeProvider([Text("tap e"), Fail("connection reset")]))  # F066: as RT17
     assert_contained(rt, run, [], [], code=text.EXIT_TURN)
     assert any(text.DISCARD_PROVIDER in line for line in run.err)
     assert rt.gate_calls == [] and not any(line.startswith("{") for line in run.out)
