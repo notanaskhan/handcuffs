@@ -171,7 +171,7 @@ class TurnFeed:
 
     def _finish(self, end: End) -> None:
         """Record the feed's end once. A failure closes the turn in the ledger; `next()` returns it before any
-        queued line (the one place that ordering lives); `aclose` closes the turn itself and drops the queue."""
+        queued line (the one place that ordering lives); `aclose` closes the turn and drops the queue."""
         if self.end is not None:
             self._wake.set()
             return
