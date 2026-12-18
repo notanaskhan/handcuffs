@@ -67,7 +67,8 @@ import Testing
     func emptyWhileWorkingSendsNothingAndKeepsThePending(_ text: String) {
         let rig = Self.working()
         rig.type(text)
-        #expect(rig.host.sent.count == 1 && rig.model.pending?.id == Self.first && rig.model.replacing.isEmpty)
+        #expect(
+            rig.host.sent.count == 1 && rig.model.pending?.id == Self.first && rig.model.replacing.isEmpty)
     }
 
     @Test func refusalsWhileWorkingSendNothing() {  // I7: too long, target gone
@@ -168,7 +169,8 @@ import Testing
         #expect(AppText.replaceNotice == "Your new task will replace the current one.")
         let line = TaskLines.result(
             AppChannelCodec.TaskResult(
-                task: Self.first, agent: "agt_cli", outcome: .stopped, reason: .replaced, planned: 1, denied: 0),
+                task: Self.first, agent: "agt_cli", outcome: .stopped, reason: .replaced, planned: 1,
+                denied: 0),
             mode: .rehearsal)
         #expect(line == AppText.replacedResult)
     }
@@ -184,7 +186,9 @@ import Testing
     }
 
     @Test func stoppedReplacedDecodes() throws {
-        guard case .result(let r) = try AppChannelCodec.decode(try Self.line("valid/result_stopped_replaced.json"))
+        guard
+            case .result(let r) = try AppChannelCodec.decode(
+                try Self.line("valid/result_stopped_replaced.json"))
         else {
             Issue.record()
             return

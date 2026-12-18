@@ -2,10 +2,11 @@
 /// app, without AppKit. Confined to the main queue like the task bar. Returns the task bar's effects; the
 /// driver performs them (a `listen` goes to the host like a `task`).
 ///
-/// - Press: the task bar's submit rule first (F185 later changes that rule; until then a running task refuses
-///   the press with its fixed line and the mic never opens), then the microphone permission (asked once, only
-///   here), then the target (captured like the task bar's shortcut), then `listen{start}` with a fresh id.
-///   Auto-repeat presses do nothing.
+/// - Press: the task bar's submit rule first (a refusal shows its fixed line and the mic never opens), then the
+///   microphone permission (asked once, only here), then the target (captured like the task bar's shortcut), then
+///   `listen{start}` with a fresh id. Auto-repeat presses do nothing. F185 (ADR 0051): while a task is pending the
+///   rule says `.replace`: the mic opens with the notice "Your new task will replace the current one."; the press
+///   itself never cancels anything; only a non-empty final, submitted like typing, replaces the task.
 /// - Release: `listen{end}`, once, and never after the client hit its cap (`max_duration`) or after a cancel.
 /// - The client's reports for the active id drive the indicator (`MicIndicator`); anything for another id is
 ///   ignored. The final transcript is submitted through `TaskBarModel.submitVoice` (the bar's one submit path)
@@ -94,6 +95,8 @@ public final class PTTModel: @unchecked Sendable {
         submitted = false
         bar.heard = nil
         bar.notice = nil
+        // F185 (Rev 2 R14): set after the clear above, so the replace notice stays visible.
+        if bar.decision == .replace { bar.notice = AppText.replaceNotice }
         phase = .opening(id)
         watch(PTTWatchdog.startWindow)
         effects.append(.send(.listen(id: id, op: .start, app: target.bundleID)))

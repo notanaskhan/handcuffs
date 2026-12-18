@@ -42,6 +42,7 @@ extension AppChannelCodec {
         case clientLost = "client_lost"
         case vision
         case `internal`
+        case replaced  // F185 (app channel 1.3): only with outcome `stopped`
     }
 
     public struct Progress: Sendable, Equatable {
@@ -135,6 +136,7 @@ extension AppChannelCodec {
             reason = known
         default: throw Invalid(what: "result.reason")
         }
+        if reason == .replaced, outcome != .stopped { throw Invalid(what: "result.reason") }  // F185
         return TaskResult(
             task: task, agent: agent, outcome: outcome, reason: reason,
             planned: try int(fields["planned"], 0...countMax, "result.planned"),

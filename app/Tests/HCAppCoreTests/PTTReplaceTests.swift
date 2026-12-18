@@ -20,7 +20,8 @@ import Testing
 
     @Test func pressWhileWorkingOpensTheMicWithTheNotice() {
         let rig = Self.working()
-        rig.bar.model.notice = AppText.busyRetry  // a stale notice is cleared first, then the replace notice set
+        // A stale notice is cleared first, then the replace notice is set (mutant: set before the clear).
+        rig.bar.model.notice = AppText.busyRetry
         rig.press()
         #expect(rig.listens == [.listen(id: Self.first, op: .start, app: "com.apple.Notes")])
         #expect(rig.bar.model.notice == AppText.replaceNotice)

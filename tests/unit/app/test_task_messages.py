@@ -89,8 +89,7 @@ def test_replaced_is_only_ever_a_stopped_reason(outcome: str) -> None:
 
 
 def test_the_schema_ties_replaced_to_stopped() -> None:
-    body = json.loads((FIXTURES.parent / "app-channel.schema.json").read_text())["$defs"]["result"]["properties"][
-        "body"
-    ]
+    schema = json.loads((FIXTURES.parent / "app-channel.schema.json").read_text())
+    body = schema["$defs"]["result"]["properties"]["body"]
     assert body["if"] == {"properties": {"reason": {"const": "replaced"}}, "required": ["reason"]}
     assert body["then"] == {"properties": {"outcome": {"const": "stopped"}}}

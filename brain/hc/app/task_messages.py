@@ -4,6 +4,7 @@
   `label` is the target element's own label (never `near`, values, typed text or model text), at most
   LABEL_MAX Unicode scalars, or null when withheld (hc.app.progress decides; ADR 0036).
 - `result{task, agent, outcome, reason, planned, denied}`: exactly one per accepted task (hc.app.result).
+  F185 (app channel 1.3): `reason` `replaced` goes with `outcome` `stopped` only.
   There is no free-text summary: the app builds every sentence from fixed templates (ADR 0036).
 
 Encoding refuses anything out of range (ValueError) instead of sending it; it never truncates.
@@ -23,7 +24,7 @@ Outcome = Literal["done", "partial", "failed", "stopped", "cancelled"]
 Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
     "unknown_app", "not_trusted", "unreachable", "self_target", "no_planner", "planner_failed", "rules",
-    "claimed", "client_lost", "vision", "internal",
+    "claimed", "client_lost", "vision", "internal", "replaced",
 ]  # fmt: skip
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
                 "done", "fail")  # fmt: skip
@@ -79,6 +80,8 @@ def encode_progress(p: Progress) -> bytes:
 def encode_result(r: Result) -> bytes:
     _ids(r.task, r.agent)
     if r.outcome not in OUTCOMES or (r.reason is not None and r.reason not in REASONS):
+        raise ValueError("invalid result")
+    if r.reason == "replaced" and r.outcome != "stopped":  # F185 (app channel 1.3): the schema's if/then
         raise ValueError("invalid result")
     if not _int(r.planned, 0, COUNT_MAX) or not _int(r.denied, 0, COUNT_MAX):
         raise ValueError("invalid counts")

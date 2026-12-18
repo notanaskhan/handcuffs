@@ -12,6 +12,9 @@
 /// - F102: push-to-talk (PTTModel) submits a final transcript through `submitVoice`, the same private submit
 ///   as typing; a typed submit while the mic is open is refused ("Already listening."). Closing the bar tells
 ///   push-to-talk (`onClose`), which cancels an utterance in progress.
+/// - F185 (ADR 0051): a submit while a task is pending is `.replace`: the new task goes out the same way and the
+///   brain stops the old one first. The old id's `stopped/replaced` result is shown once ("Stopped: replaced by your
+///   new task.") and its history row finished; a refused send puts the old task back as pending.
 public final class TaskBarModel {
     public enum Effect: Sendable, Equatable {
         case show
@@ -35,6 +38,9 @@ public final class TaskBarModel {
     public private(set) var mode: Mode = .rehearsal
     public private(set) var agentName: String?
     public private(set) var pending: SubmitRule.Pending?
+    /// F185: ids this bar replaced whose `stopped/replaced` result hasn't arrived yet (oldest first, at most
+    /// `TaskHistory.capacity`): each one's result line is shown once and its history row finished.
+    public private(set) var replacing: [String] = []
     public private(set) var lines: [String] = []
     public private(set) var history = TaskHistory()
     public internal(set) var notice: String?
@@ -44,6 +50,8 @@ public final class TaskBarModel {
     /// F102: whether an utterance is open (PTTModel), and what closing the bar adds (its cancel).
     var voiceActive: () -> Bool = { false }
     var onClose: (() -> [Effect])?
+    /// F185: the last replacement (the replaced pending task, the new id), so a refused send can undo it.
+    private var replacedBy: (SubmitRule.Pending, String)?
 
     public init(workspace: TaskWorkspace, ids: TaskIDSource, selfIDs: Set<String>) {
         self.workspace = workspace
@@ -117,7 +125,8 @@ public final class TaskBarModel {
     var targetUsable: Bool { TaskTarget.refusal(target, selfIDs: selfIDs, workspace: workspace) == nil }
 
     private func submit(text raw: String) -> [Effect] {
-        if case .refuse(let line) = decision {
+        let decided = decision
+        if case .refuse(let line) = decided {
             notice = line
             return []
         }
@@ -140,6 +149,18 @@ public final class TaskBarModel {
         }
         guard let target else { return [] }
         let id = ids.next()
+        if decided == .replace, let replaced = pending {  // F185: shown once its `stopped/replaced` arrives
+            replacedBy = (replaced, id)
+            replacing.append(replaced.id)
+            if replacing.count > TaskHistory.capacity {
+                for old in replacing.prefix(replacing.count - TaskHistory.capacity) {
+                    history.finish(taskID: old, outcome: .stopped)
+                }
+                replacing.removeFirst(replacing.count - TaskHistory.capacity)
+            }
+        } else {
+            replacedBy = nil
+        }
         pending = SubmitRule.Pending(id: id)
         lines = []
         notice = nil
@@ -149,10 +170,16 @@ public final class TaskBarModel {
     }
 
     /// The host didn't queue the task (not ready any more, or its outbox was full).
+    /// F185: a refused replacement never reached the brain, so the task it would have replaced is still pending.
     public func sendRefused() {
         guard let pending else { return }
         history.finish(taskID: pending.id, outcome: nil)
         self.pending = nil
+        if let (replaced, by) = replacedBy, by == pending.id {
+            self.pending = replaced
+            replacing.removeAll { $0 == replaced.id }
+        }
+        replacedBy = nil
         notice = AppText.busyRetry
     }
 
@@ -172,13 +199,21 @@ public final class TaskBarModel {
         case .brain(.progress(let p)):
             guard p.task == pending?.id, lines.count < Self.maxLines else { return }
             lines.append(TaskLines.progress(p))
+        case .brain(.result(let r)) where replacing.contains(r.task):  // F185: once, then forgotten
+            replacing.removeAll { $0 == r.task }
+            if lines.count < Self.maxLines { lines.append(TaskLines.result(r, mode: mode)) }
+            history.finish(taskID: r.task, outcome: r.outcome)
         case .brain(.result(let r)):
             guard r.task == pending?.id else { return }
             lines.append(TaskLines.result(r, mode: mode))
             history.finish(taskID: r.task, outcome: r.outcome)
             pending = nil
+            replacedBy = nil
         case .brain: break
         case .treeEnded(let reason, let stopIssued):
+            for replaced in replacing { history.finish(taskID: replaced, outcome: .stopped) }
+            replacing = []
+            replacedBy = nil
             guard let pending else { return }
             let stopped = stopIssued || reason == .stopped
             lines.append(stopped ? AppText.stopped : TaskLines.ended)
