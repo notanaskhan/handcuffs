@@ -81,8 +81,8 @@ import Testing
 
     @Test func focusMovingOntoTheTargetIsStillNoEffect() throws {
         let scene = PressScene()
-        scene.backend.focusedElement = scene.extras[0]
-        scene.backend.onPress = { fake, index in fake.focusedElement = index }
+        scene.backend.appFocused = scene.extras[0]
+        scene.backend.onPress = { fake, index in fake.appFocused = index }
         let outcome = try PressBench(scene).press()
         #expect(outcome.status == .failed && outcome.reason == .noEffect, "\(outcome.label)")
     }

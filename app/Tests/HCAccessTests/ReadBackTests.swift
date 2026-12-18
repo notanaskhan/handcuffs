@@ -74,15 +74,15 @@ import Testing
     /// R2 (§ 14.7, M30): focus moving from one other element to another counts.
     @Test func focusMovingFromAToBIsChanged() {
         let scene = PressScene()
-        scene.backend.focusedElement = scene.extras[0]
-        #expect(Self.verdict(scene) { $0.backend.focusedElement = $0.extras[1] } == .changed)
+        scene.backend.appFocused = scene.extras[0]
+        #expect(Self.verdict(scene) { $0.backend.appFocused = $0.extras[1] } == .changed)
     }
 
     /// R3 (M10): focus moving onto the target itself never counts.
     @Test func focusMovingOntoTheTargetIsNotAChange() {
         let scene = PressScene()
-        scene.backend.focusedElement = scene.extras[0]
-        #expect(Self.verdict(scene) { $0.backend.focusedElement = $0.target } == .same(complete: true))
+        scene.backend.appFocused = scene.extras[0]
+        #expect(Self.verdict(scene) { $0.backend.appFocused = $0.target } == .same(complete: true))
     }
 
     // R4

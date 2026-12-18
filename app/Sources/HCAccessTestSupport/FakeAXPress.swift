@@ -31,7 +31,6 @@ extension FakeAXBackend: AXPressBackend {
             try raise(focusFault)
             let found =
                 switch link {
-                case .focusedElement: focusedElement
                 case .focusedWindow: focusedWindow
                 case .parent, .window: nil as Int?
                 }
@@ -45,7 +44,7 @@ extension FakeAXBackend: AXPressBackend {
         switch link {
         case .parent: return parent(of: index).map(self.node)
         case .window: return root(of: index).map(self.node)
-        case .focusedElement, .focusedWindow: return nil
+        case .focusedWindow: return nil
         }
     }
 

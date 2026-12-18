@@ -35,6 +35,8 @@ public final class FakeAXBackend: AXBackend {
         case link(Int, AXLink)
         case press(Int)
         case identifier(Int)
+        /// `kAXFocusedUIElementAttribute` of the app element (fix-focus-flag).
+        case focusedElement
 
         /// The node the call touches (the app element for `windowCount` / `rootWindows`).
         public var index: Int {
@@ -44,7 +46,7 @@ public final class FakeAXBackend: AXBackend {
                 .settable(let index, _), .actions(let index), .link(let index, _), .press(let index),
                 .identifier(let index):
                 index
-            case .windowCount, .rootWindows: FakeAXBackend.appIndex
+            case .windowCount, .rootWindows, .focusedElement: FakeAXBackend.appIndex
             }
         }
 
@@ -73,6 +75,8 @@ public final class FakeAXBackend: AXBackend {
         public var focused: Bool?
         public var selected: Bool?
         public var expanded: Bool?
+        // `focused` is the element's own `AXFocused`, which an app may report on many elements at once (live
+        // batch B: every visible FixtureApp outline cell). The walk's flag follows `appFocused` instead.
         public var valueSettable = false
         /// Throws from `isSettable` when set to `.throw` (or `.timeout`).
         public var settableFault: Fault?
@@ -137,19 +141,24 @@ public final class FakeAXBackend: AXBackend {
     /// F057: elements that no longer exist (every call on them throws kAXErrorInvalidUIElement).
     public var invalid: Set<Int> = []
     /// F057 press seam (`FakeAXPress.swift`): the app's pid, per-element owner overrides, what `press`
-    /// returns, the effect it has (runs inside the call), the presses made, and the app's focus.
+    /// returns, the effect it has (runs inside the call), the presses made, and the app's focused window (its
+    /// focused element is `appFocused`, the walk's one source of truth).
     public var pid: Int32 = 4242
     public var owners: [Int: Int32] = [:]
     public var pressCode: PressCode = .success
     public var onPress: ((FakeAXBackend, Int) -> Void)?
     public internal(set) var presses: [Int] = []
-    public var focusedElement: Int?
     public var focusedWindow: Int?
-    /// Faults on the app's focused-element / focused-window reads.
+    /// Faults on the app's focused-window read.
     public var focusFault: Fault?
     /// Faults on `linked` calls from a node (parent, window), by node index.
     public var linkFaults: [Int: Fault] = [:]
     public var windowsFault: Fault?
+    /// The app element's `AXFocusedUIElement`: an element index (it need not be in the tree), or nil for
+    /// none. The walk flags `focused` on this element only (fix-focus-flag).
+    public var appFocused: Int?
+    /// A failure injected on the app's focused-element read.
+    public var appFocusedFault: Fault?
     /// Faults on `setTimeout`, by node index (`appIndex` for the app element).
     public var setTimeoutFaults: [Int: Fault] = [:]
     /// When false, string reads ignore `maxScalars` and return the whole string (to test the walker's own
@@ -234,6 +243,15 @@ public final class FakeAXBackend: AXBackend {
         if windowsFault == .missing { return nil }
         try raise(windowsFault)
         return windows.prefix(Swift.max(0, max)).map(node)
+    }
+
+    public func focusedElement(of app: AXNode) throws -> AXNode? {
+        record(.focusedElement)
+        checkTimed(app)
+        try requireApp(app)
+        if appFocusedFault == .missing { return nil }
+        try raise(appFocusedFault)
+        return appFocused.map(node)
     }
 
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {

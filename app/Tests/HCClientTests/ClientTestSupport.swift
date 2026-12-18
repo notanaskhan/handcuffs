@@ -116,6 +116,11 @@ struct LoggingBackend: AXBackend {
         return try inner.rootWindows(of: app, max: max)
     }
 
+    func focusedElement(of app: AXNode) throws -> AXNode? {
+        log.add("ax")
+        return try inner.focusedElement(of: app)
+    }
+
     func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int? {
         log.add("ax")
         return try inner.attributeCount(node, name)

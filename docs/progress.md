@@ -910,3 +910,114 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
 - **Batch B (FixtureApp only, human present):** contract § 10 B1–B7, plus § 14.6's close-button check.
   - B1 records the real act+verify p50/p95 against the 30/150 ms budget.
   - B2 is `--lying-set`: it must never read `verified`.
+## 2026-12-18: F107 Keychain provider keys built (branch f107, on main 4265ed3; pending evaluator + security review)
+- **Contract:** docs/sprints/F107.md, Rev 1 + Rev 2. The evaluator approved Rev 2 (REVISE items 1–11 and the ADR
+  notes). **ADR 0042.**
+- **App (HCAppCore):**
+  - **`ProviderKeys`:** the eight brain providers; the service is `handcuffs-<provider>` and the env name is
+    `HC_<PROVIDER>_KEY`. `ProviderKey` is redacted everywhere and compares in constant time.
+  - **`KeyStore`:** a serial queue that refuses main. A read counts the items by service, then reads the one item's
+    data by service and its account. If more than one item matches, it returns `ambiguous`. `set` deletes, then
+    adds. The denial memo is value-free and has `resetDenials`.
+  - **`RealKeychain`:** the only Security importer. It uses the file-based login keychain with the default ACL:
+    no data protection, no sync, no access group or access object.
+  - **`KeychainKeySource`:** loads keys off-main at every spawn.
+  - **`SessionHostSpawn`:**
+    - the key load happens before each spawn, with a generation counter;
+    - `.starting` is published at load start;
+    - the ready timeout is armed only after the spawn;
+    - stale or post-Quit completions are dropped;
+    - the host keeps `spec.withoutKeys()`.
+  - **`BrainEnvironment`:** carries the keys. `strings` is redacted; `withEnvp` builds the real envp and wipes it
+    with `memset_s`.
+  - **`RealSpawnLauncher`:** uses `withEnvp` only.
+  - **AppDelegate:** wires `KeychainKeySource(store: KeyStore(backend: RealKeychain()))`.
+  - No brain production change.
+- **Tests (offline; no test touches the real keychain, G-K5):**
+  - **Swift:** KeyStoreTests (round trip per provider), KeychainQueryTests (exact SecItem dictionaries via the raw
+    CFString values), KeyEnvTests, KeySpawnTests (R5 states), RealLauncherKeyTests (a stand-in brain gets the
+    canary in env, not in argv, and no file holds it), and KeyGuardrailTests (G-K1/2/3/5/6 plus planted meta
+    tests).
+  - **Python:** `test_key_providers_parity` (G-K4); `test_key_env_spawn` (G-K7: only `cli/spawn.py`'s Popen, with
+    an explicit filtered env, is reachable from `hc session`); `e2e/test_app_session_keys`. The e2e test runs
+    `hc session` with the real Anthropic adapter over a MockTransport, under 401 and 200 answers. It confirms the
+    key was sent, then scans the app-channel lines, the brain's stderr, the timing log and every file under
+    HOME/TMPDIR, and finds no key. It also checks that the client env holds no `HC_*_KEY` and that a planted leak
+    is caught.
+- **Setting a key until F154:**
+  - set with `security add-generic-password -U -s handcuffs-<provider> -a "$USER" -w`;
+  - delete with `security delete-generic-password -s handcuffs-<provider>`;
+  - then Stop or relaunch.
+- **Batch B:** new checks 4.8 K1–K5 cover which prompt appears (possibly the login password, because of the
+  partition list), whether it returns after a rebuild, the launch delay, the ACL dump, and rotation/deletion. MC2
+  should now plan.
+- **For the planner (F154):**
+  - narrow the injected keys to the routed providers;
+  - add UI calling `KeyStore.set/delete/status/resetDenials` off-main;
+  - keep the entered value in the field if delete-then-add fails;
+  - custom `key_env` names get nothing from the app.
+- **2026-12-18, F107 security review CLEAR; three LOWs fixed (red c56c010, then green):**
+  - **L1:** G-K5 now bans the bare real-backend identifier in every test file, and in every source except its
+    own file and a single mention in AppDelegate. Planted cases cover `.init()`, a type annotation and a factory.
+  - **L2:** ADR 0042 and batch B 4.8 now say to relaunch the app after a denied or cancelled prompt (-128 or
+    -25293); Stop doesn't clear the denial memo until F154 wires `resetDenials`.
+  - **L4:** a Stop while a key load is pending drops that load's keys unspawned, and the next tree gets a fresh
+    load.
+  - L3 (inject keys only for routed providers) is now an F154 acceptance item; L5 goes to the backlog
+    (coordinator files both).
+- **2026-12-18, F107 evaluator FAIL (mutant 14 survived) fixed (red 83ddbe6, then green):** `withEnvp` takes an
+  internal `wipe:` seam that defaults to `BrainEnvironment.wipe`. A new test checks it is called once per envp
+  buffer, with the buffer's full size and while the line is still intact (before free). With the wipe line
+  deleted, that test fails (checked by hand). LOW 2: `theKeychainSourceLoadsOffTheCallersQueue` now dispatches
+  asynchronously and waits with timeouts, so a load that turned synchronous fails instead of hanging.
+- **2026-12-18, fix-confirm-tty (launch-blocking, batch B): Live cards and heads-ups cancelled at once (ADR 0046).**
+  - Cause 1: `TerminalPrompter` compared stdin's `st_rdev` with an fd opened from `/dev/tty`. On macOS that fd
+    is the generic `/dev/tty` device (2/0), never the pty's, so every card was UNAVAILABLE.
+  - Cause 2 (found by the new real-pty test): kqueue rejects a `/dev/tty` fd (`EINVAL` from `add_reader`), so even
+    with the check fixed, the shown card cancelled with `OTHER`.
+  - Fix: open `os.ttyname(stdin)` (`O_NOCTTY`) and check the opened fd: the same `st_rdev` as stdin, and
+    `tcgetpgrp` succeeds on both and agrees (`ENOTTY` unless it is our controlling terminal). The foreground
+    check is unchanged.
+  - Tests: `test_confirm_terminal_real_tty.py` runs the unfaked prompter in a child whose controlling terminal is
+    a pty. Positives: `y⏎` approves a card; a heads-up is visible and takes `y⏎`. Negatives (cancel unshown):
+    stdin on another pty, stdin a pipe, a background group, no controlling terminal. Mutant: `/dev/tty` with
+    `st_rdev` fails both positives.
+  - The `--live` phrase prompt never used `/dev/tty` (ttyname of stdin vs stderr, blocking reads), so it was
+    unaffected.
+  - Lesson: in-process pty fakes can't stand in for the controlling terminal. Any terminal check needs a
+    real-ctty child test.
+- **2026-12-18, fix-focus-flag (live batch B; red 75e37be, then green):** FixtureApp reports `AXFocused = true`
+  on every visible outline cell as well as on the focused Title field, so `hc observe` showed 16 rows
+  `focused`, the brain counted several as unknown focus, and hard-deny denied every non-safe `keys` action
+  (`deny.secure_field`). This blocked F049's live checks.
+  - **Fix:** `AXBackend.focusedElement(of:)` reads the app element's `kAXFocusedUIElementAttribute` once per
+    walk, after the app's timeout is set and before the windows. Only the row whose element is equal to it
+    (`CFEqual`, via `AXNode ==`) is flagged `focused`. No element's own `AXFocused` is read any more. If the
+    app reports no focused element, the read fails, or the element isn't in the walked tree, nothing is
+    flagged, and the brain stays fail-closed (unknown focus denies non-safe keys). A timeout stops the walk.
+  - **One source of truth:** `RealAXEditBackend.focusedElement` (the act path's per-key check, ActWorld
+    `focus`) now calls `RealAXBackend.focusedElement`. A guardrail test checks that the attribute is read in
+    one HCAccess file only, so the focus the gate judged and the focus checked at act time can't diverge.
+  - **Unchanged:** the brain's rule (several focused rows = unknown), kept as defence in depth.
+  - **Consumers checked:**
+    - F049 `focus_fp` per key: ActChecks `judgeFocus` matches the AX focused node against the walked rows.
+    - F179 `focused_fingerprint`: the refocus snapshot and the step_check wait barrier both want exactly one
+      focused row.
+    - Resolver `focused()`, plus hard-deny `_secure` and intent classification of keys/paste.
+    - The `insert` path: the target must be the focused node.
+    All of these read the flag or AXFocusedUIElement, and now agree. Fingerprints don't include flags, so
+    no fingerprint changed.
+  - **Performance:** one app-level call per walk instead of one `AXFocused` read per row. The F137 container
+    tree went from 160 to 146 calls, and its pinned count was updated.
+  - **Tests:** FocusTests uses a FixtureApp-shaped fake with 15 self-focused cells, and covers a focused
+    element outside the tree, nil, missing, throw, timeout, a secure focused field, one read per walk, and
+    the one-reader guardrail. Reverting to per-node `AXFocused` fails the FixtureApp test (16 rows flagged).
+    The brain's `test_focus_rows` checks that one focused row allows `cmd+b`, and that several rows, none, or
+    a secure one deny it.
+  - **Test run:** `make lint` was 0. `make test` was red only on load flakes, with the load average at 60–190
+    from parallel sessions: `test_server_stop::test_a_deeply_nested_stop_line…` (a 2 s `until` while
+    decoding 200k-deep JSON), plus `test_sse_limits` linearity and the Swift `LargeArrayTests` ratio once.
+    Each passes when run alone. The server-stop test also fails on main (3736065) under `make test-brain` at
+    this load, so it is a pre-existing load flake.
+  - **Mutant check:** with the per-node `AXFocused` read restored, nine walk tests fail.
+  - **Live re-check:** `hc observe --app FixtureApp` should show one `focused` row.

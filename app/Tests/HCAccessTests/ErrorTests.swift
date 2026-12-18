@@ -54,7 +54,7 @@ extension HCAccessWalkTests {
             (.position, { $0.frame == .zero }),
             (.size, { $0.frame == .zero }),
             (.enabled, { !$0.flags.contains(.enabled) }),
-            (.focused, { !$0.flags.contains(.focused) }),
+            (.selected, { !$0.flags.contains(.selected) }),
         ]
         for (attr, check) in cases {
             let (fake, indices) = groupOf([
@@ -64,7 +64,7 @@ extension HCAccessWalkTests {
             ])
             fake.update(indices[0]) {
                 $0.enabled = true
-                $0.focused = true
+                $0.selected = true
             }
             fake.inject(.throw, attr, at: indices[0])
             let result = walk(fake)

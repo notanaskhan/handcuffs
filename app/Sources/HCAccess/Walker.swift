@@ -15,6 +15,8 @@ import Foundation
 /// Tables, outlines, lists and grids contribute only their visible rows (`VisibleChildren.swift`).
 /// Stop (F034): `isCancelled` is checked at the same points as the budget, before every backend call; once
 /// it says true the walk stops with `cancelled` set and reads nothing more.
+/// Focus (fix-focus-flag): the app's focused UI element is read once, before the windows, and only the row
+/// whose element is equal to it (`CFEqual`) is flagged `focused`; no element's own `AXFocused` is read.
 public enum Walker {
     /// `clock` is monotonic: `ContinuousClock` in production, a fake in tests.
     public static func walk(
@@ -23,7 +25,7 @@ public enum Walker {
     ) -> WalkResult {
         var session = WalkSession(backend: backend, limits: limits, clock: clock, isCancelled: isCancelled)
         let app = backend.application(pid: pid)
-        if session.enter(app), let windows = session.windows(of: app) {
+        if session.enter(app), session.readAppFocus(app), let windows = session.windows(of: app) {
             var siblings = SiblingContext(parentLabel: nil)
             for window in windows where !session.stopped {
                 session.visit(window, depth: 0, context: &siblings, viewport: nil)
@@ -84,6 +86,8 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var visits = 0
     var visited = Set<AXNode>()
     var stopped = false
+    /// The app's focused UI element, read once per walk before any window; the only node flagged `focused`.
+    var appFocused: AXNode?
     let isCancelled: () -> Bool
 
     init(
@@ -234,7 +238,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         for flag in WalkFlag.allCases {
             switch flag {
             case .enabled: if read(node, .enabled) == .bool(true) { flags.append(flag) }
-            case .focused: if read(node, .focused) == .bool(true) { flags.append(flag) }
+            case .focused: if let appFocused, node == appFocused { flags.append(flag) }
             case .selected: if read(node, .selected) == .bool(true) { flags.append(flag) }
             case .expanded: if read(node, .expanded) == .bool(true) { flags.append(flag) }
             case .editable:
@@ -242,6 +246,16 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             }
         }
         return flags
+    }
+
+    /// fix-focus-flag: one budgeted call on the app element. An element's own `AXFocused` can be true on
+    /// many elements at once (FixtureApp's outline cells), so the flag follows the app's focused UI element,
+    /// compared by element identity (`CFEqual`). None, unsupported or a failed read flags nothing (the brain
+    /// then treats focus as unknown); false only when the walk stopped.
+    mutating func readAppFocus(_ app: AXNode) -> Bool {
+        let backend = self.backend
+        appFocused = call { try backend.focusedElement(of: app) } ?? nil
+        return !stopped
     }
 
     private mutating func settable(_ node: AXNode, _ attr: AXAttr) -> Bool {

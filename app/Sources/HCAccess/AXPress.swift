@@ -42,10 +42,9 @@ public enum AXLink: Sendable, Equatable {
     case parent
     /// `kAXWindowAttribute` of an element.
     case window
-    /// `kAXFocusedWindowAttribute` of the app element.
+    /// `kAXFocusedWindowAttribute` of the app element. (The focused element is `AXBackend.focusedElement`, the
+    /// one reader of `kAXFocusedUIElementAttribute`, fix-focus-flag.)
     case focusedWindow
-    /// `kAXFocusedUIElementAttribute` of the app element.
-    case focusedElement
 }
 
 /// F057: the walk's read-only seam plus the press. Separate from `AXBackend` so the walk can never press.

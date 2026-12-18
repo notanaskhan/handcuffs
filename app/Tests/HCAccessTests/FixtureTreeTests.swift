@@ -6,8 +6,8 @@ extension HCAccessWalkTests {
     @Test func notesLikeProducesThePinnedRows() throws {
         let result = walk(try loadTree("notes_like"))
         let expected: [WalkRow] = [
-            WalkRow(
-                role: "AXWindow", label: "Sample Notes", frame: frame(0, 0, 1200, 800), flags: [.focused]),
+            // The window's own AXFocused is true, but the app's focused element is the editor (fix-focus-flag).
+            WalkRow(role: "AXWindow", label: "Sample Notes", frame: frame(0, 0, 1200, 800)),
             WalkRow(role: "AXToolbar", frame: frame(0, 0, 1200, 52)),
             WalkRow(role: "AXButton", label: "New Note", frame: frame(612, 48, 28, 28), flags: [.enabled]),
             WalkRow(role: "AXButton", label: "Share note", frame: frame(650, 48, 28, 28), flags: [.enabled]),

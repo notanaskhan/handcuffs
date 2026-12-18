@@ -396,9 +396,9 @@ Record: glyph/header/Ready/Stop ____ · tree shape and pgid ____ · M5 before gr
 - **MC2.** Press Return (or "Do it").
   - Expected (contract): progress line(s), then `Planned 1 step. Nothing was sent (Rehearsal).`
   - FixtureApp's counter is **unchanged**.
-  - **Known gap, not a stop:** the app gives the brain only `HOME, TMPDIR, LANG, LC_*` (`SessionSpec.keep`), so
-    `HC_ANTHROPIC_KEY` doesn't reach it. You'll probably see `Could not do it: the model didn't answer properly`
-    (or `no model is set up`). Record which.
+  - **F107 (if merged):** the app reads `handcuffs-anthropic` from the Keychain at each tree spawn and gives it to
+    the brain as `HC_ANTHROPIC_KEY`, so MC2 should plan. Without F107 the brain gets no key: record
+    `Could not do it: the model didn't answer properly` (or `no model is set up`), not a stop.
   - **Counter changed = stop and report.**
 - **MC5.** Run `watch_front 15`. Within 3 s, click the TextEdit window, open the bar **from the menu** (status
   item → "Type a task…"), and pick FixtureApp in the target pop-up.
@@ -434,6 +434,29 @@ Record: bar Stop ____ · menu Stop → Ready ____ ____ ____ ____ ____ · hung br
 **Finally, Quit the app** so the CLI works again.
 
 Record: idle CPU/RSS app ____ brain ____ client ____ · respawn ____ · quit empty ____ · STOPped brain ____ · kill -9 ____ · relaunch ____ · MC6 history ____ defaults ____
+
+---
+
+### 4.8 F107 Keychain keys (8 min; only if F107 is merged; never print a key)
+Never run `ps eww` on the tree and never `security … -w` into the terminal for these checks: both print the key.
+- **K1** First launch with the existing `handcuffs-anthropic` item (`make app-dev`). Record which prompt appears:
+  a plain Allow / Always Allow naming the app, or one asking for the **login keychain password** (expected for an
+  item `security` made: its partition list names Apple tools only; ADR 0042). Choose **Always Allow** (or enter the
+  password). Then MC2 should end `Planned 1 step. Nothing was sent (Rehearsal).`, counter unchanged.
+- If you click **Deny** or **Cancel** on any keychain prompt (including the password or partition dialog), the app
+  won't ask again until you **quit and relaunch** it. Stop doesn't reset this. Record it, relaunch, and continue.
+- **K2** `make app-dev` again (a rebuild) and relaunch: record whether the prompt returns (expected yes with
+  ad-hoc signing, no after F106). Also record: after a plain **Allow** (not Always), does every Stop → respawn
+  prompt again (expected yes)?
+- **K3** Record the delay from launch to the menu showing Ready, next to the F101 M1 number.
+- **K4** `security dump-keychain -a ~/Library/Keychains/login.keychain-db | grep -A30 handcuffs-anthropic`
+  (**no `-d`**: this shows the ACL and partition list, never the secret). Record the trusted apps and the
+  partition IDs. Decide whether to re-create the item so only the app reads it (ADR 0042 explains the trade-off
+  with the `hc()` shell function).
+- **K5** Rotation and deletion: `security delete-generic-password -s handcuffs-anthropic`, Stop in the menu, run a
+  task: it can't plan (no key). Re-add with
+  `security add-generic-password -U -s handcuffs-anthropic -a "$USER" -w` (type the key at the prompt), Stop, run
+  a task: it plans again.
 
 ---
 
@@ -617,9 +640,8 @@ Record: snap cold/warm total_us ____ · size/bytes ____ · verdict ____ · cover
 ## Uncertainties found while compiling
 1. **The model chooses the verbs.** Parts 1–3 depend on the planner planning `keys`/insert as asked. When it
    doesn't, record what it did. Only the safety outcomes are stop-worthy.
-2. **The menu-bar app's brain gets no API key** (environment allowlist). MC2 will probably end with "Could not do
-   it" instead of "Planned … (Rehearsal)". The app needs a key source (F107 Keychain) before MC2 can show a
-   plan.
+2. **The menu-bar app's brain gets no API key** unless F107 is merged (environment allowlist). With F107 the key
+   comes from the Keychain item `handcuffs-anthropic` (4.8). Without it MC2 ends "Could not do it".
 3. **1.5 and 3.3 are timing races** against the model wait. Two tries each, then record "too slow".
 4. **Option B in 4.3** may be undone by Homebrew. Option A changes the uv version, which needs a note in
    progress.md (exact-pin rule).

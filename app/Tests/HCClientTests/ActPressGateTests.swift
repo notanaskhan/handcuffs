@@ -26,7 +26,7 @@ import Testing
         let latch = bench.rig.latch
         bench.beforeSnapshot = { k in if k == 0 { change(scene) } }
         scene.backend.onCall = { call in
-            if call == .link(FakeAXBackend.appIndex, .focusedElement) { _ = latch.trigger(reason: .manual) }
+            if call == .focusedElement { _ = latch.trigger(reason: .manual) }
         }
         let outcome = try bench.press()
         #expect(outcome.status == .refused && outcome.reason == .stopped, "\(name): \(outcome.label)")

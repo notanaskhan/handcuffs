@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             queue: .main, launcher: RealSpawnLauncher(), group: RealGroupControl(),
             scheduler: DispatchScheduler(queue: .main), locate: { BrainLocator.locate(info: info) },
             environment: ProcessInfo.processInfo.environment,
+            keys: KeychainKeySource(store: KeyStore(backend: RealKeychain())),
             onChange: { [weak self] snapshot in
                 MainActor.assumeIsolated {
                     self?.snapshot = snapshot

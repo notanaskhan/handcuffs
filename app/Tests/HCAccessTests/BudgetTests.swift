@@ -111,7 +111,8 @@ import Testing
             call == .windowCount ? ms(300) : .zero
         }
         #expect(stopped.reason == .budget)
-        #expect(windows.calls == [.setTimeout(FakeAXBackend.appIndex, 0.15), .windowCount])
+        #expect(
+            windows.calls == [.setTimeout(FakeAXBackend.appIndex, 0.15), .focusedElement, .windowCount])
     }
 
     /// Every backend call is one IPC call behind its own check, so with every call taking the full 150 ms
@@ -148,11 +149,11 @@ import Testing
 
     @Test func timeoutMidWalkKeepsEarlierRowsAndDropsTheHalfReadRow() throws {
         let fake = Self.buttons(5)
-        fake.inject(.timeout, .focused, at: 3)
+        fake.inject(.timeout, .selected, at: 3)
         let result = walk(fake)
         #expect(result.rows.map(\.label) == [nil, "b0", "b1"])
         #expect(result.reason == .timeout)
-        #expect(fake.calls.last == .read(3, .focused))
+        #expect(fake.calls.last == .read(3, .selected))
         #expect(!fake.readIndices.contains(4))
     }
 

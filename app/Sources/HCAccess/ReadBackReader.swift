@@ -149,7 +149,10 @@ final class ReadBackReader<Backend: AXPressBackend> {
         case .failed: shot.windowCount = .unknown
         }
         shot.focusedWindow = link(app, .focusedWindow)
-        shot.focus = link(app, .focusedElement)
+        switch call({ try backend.focusedElement(of: app) }) {
+        case .ok(let found): shot.focus = found.map { .value($0) } ?? .missing
+        case .failed: shot.focus = .unknown
+        }
     }
 
     /// The `maxSiblings` siblings nearest the target, alternating before and after it. With `withHints` (S0

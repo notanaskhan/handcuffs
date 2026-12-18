@@ -43,5 +43,5 @@ is now an allowed span with outcomes ok / stale / error (`refocus.RECHECK_CODES`
 - F068 absorbs `LiveConfirm` into the turn loop (re-plan after a decline instead of ending the run) and keeps
   these tests. F153 replaces the terminal with the pop-up, where heads-up countdowns may come back.
 - The heads-up action path `confirm_now` stays unwired (`wired_by="F153"` in the action-path registry).
-- Residual: the card goes to `/dev/tty` and the run's output to stdout; other processes writing to the same
+- Residual: the card goes to the controlling terminal (stdin's device, ADR 0046) and the run's output to stdout; other processes writing to the same
   terminal are not held (the client writes nothing there today).

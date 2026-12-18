@@ -14,7 +14,8 @@ import Foundation
 //   https://developer.apple.com/documentation/applicationservices/kaxpressaction
 // - kAXIdentifierAttribute (AXAttributeConstants.h; F057 LOW-3: the _XCUI:CloseWindow family).
 // - AXUIElementCopyActionNames, AXUIElementGetPid, kAXParentAttribute, kAXWindowAttribute,
-//   kAXFocusedWindowAttribute, kAXFocusedUIElementAttribute (AXUIElement.h, AXAttributeConstants.h).
+//   kAXFocusedWindowAttribute (AXUIElement.h, AXAttributeConstants.h). The app's focused element comes from
+//   RealAXBackend.focusedElement, the one reader (fix-focus-flag).
 //   https://developer.apple.com/documentation/applicationservices/axuielement_h
 
 public struct RealAXPressBackend: AXPressBackend, Sendable {
@@ -38,6 +39,8 @@ public struct RealAXPressBackend: AXPressBackend, Sendable {
     public func rootWindows(of app: AXNode, max: Int) throws -> [AXNode]? {
         try base.rootWindows(of: app, max: max)
     }
+
+    public func focusedElement(of app: AXNode) throws -> AXNode? { try base.focusedElement(of: app) }
 
     public func attributeCount(_ node: AXNode, _ name: AXAttr) throws -> Int? {
         try base.attributeCount(node, name)
@@ -104,7 +107,6 @@ public struct RealAXPressBackend: AXPressBackend, Sendable {
             case .parent: kAXParentAttribute
             case .window: kAXWindowAttribute
             case .focusedWindow: kAXFocusedWindowAttribute
-            case .focusedElement: kAXFocusedUIElementAttribute
             }
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(try Self.element(node), name as CFString, &value)

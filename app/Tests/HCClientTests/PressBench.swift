@@ -78,6 +78,7 @@ final class PressBench: @unchecked Sendable {
         for index in backend.elements.indices { backend.update(index) { $0.faults = [:] } }
         backend.windowsFault = nil
         backend.focusFault = nil
+        backend.appFocusedFault = nil
         backend.linkFaults = [:]
     }
 

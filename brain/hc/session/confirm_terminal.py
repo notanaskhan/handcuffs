@@ -1,10 +1,13 @@
 """Terminal Prompter for CLI confirmations (F043; plan.md 5.4: the CLI asks in the terminal before Phase 4).
 
-- One terminal: the prompter opens /dev/tty itself (O_RDWR | O_NONBLOCK | O_NOCTTY) and both writes the
-  prompt to it and reads the answer from it. Without /dev/tty it answers UNAVAILABLE (cancel); it never
-  falls back to stderr and never writes to stdout.
-- stdin must be that same terminal (same device), so piped or redirected input can never approve. Only
-  injected test Prompters bypass this.
+- One terminal: the prompter opens the terminal device stdin names (`os.ttyname(stdin)`, O_RDWR |
+  O_NONBLOCK | O_NOCTTY) and both writes the prompt to it and reads the answer from it. Without a terminal
+  it answers UNAVAILABLE (cancel); it never falls back to stderr and never writes to stdout. Not /dev/tty:
+  on macOS an fd opened from /dev/tty reports the generic /dev/tty device (st_rdev major 2, minor 0) and
+  kqueue rejects it (EINVAL), so asyncio can't wait on it (ADR 0046).
+- That fd must be stdin's device and our controlling terminal, so piped or redirected input, or another
+  terminal, can never approve: same st_rdev, and `os.tcgetpgrp` succeeds on both (ENOTTY on any fd that
+  isn't the caller's controlling terminal) with the same answer. Only injected test Prompters bypass this.
 - A background job (terminal foreground process group isn't ours) answers UNAVAILABLE before touching the
   terminal, so tcflush can't stop us with SIGTTOU.
 - Pending input is flushed before the prompt is shown, then again after a DWELL_S pause, and only then is
@@ -32,7 +35,7 @@ Heads-up (F044, `countdown`): silence goes ahead, so every check fails toward "n
   `n` handed over by Ctrl-D (no newline) cancels.
 - Documented residual: input typed during the dwell and never ended with Enter is lost, the same "no Enter,
   no answer" limit as the whole countdown (the card says Enter is needed).
-- `visible()` re-checks at expiry: still a tty, stdin's device, foreground, canonical + ICRNL, and nothing
+- `visible()` re-checks at expiry: still a tty, stdin's terminal, foreground, canonical + ICRNL, and nothing
   waiting in the output queue. The output-queue part is defence in depth: the drain wait before `shown()`
   is the real guard (tested), and we write nothing between `shown()` and expiry, so the queue can only be
   non-empty then if something else writes to the terminal while output is paused.
@@ -55,14 +58,28 @@ DRAIN_POLL_S: Final = 0.01  # real time: how often a heads-up checks that its ca
 TTY_FLAGS: Final = os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY
 
 
-def open_tty() -> int:
-    return os.open("/dev/tty", TTY_FLAGS)
+def open_tty(stdin_fd: int = 0) -> int:
+    """The terminal device stdin names, opened for the card (OSError when stdin isn't a terminal)."""
+    return os.open(os.ttyname(stdin_fd), TTY_FLAGS)
 
 
 def is_foreground(fd: int) -> bool:
     """Whether our process group is the terminal's foreground group (False on any error)."""
     try:
         return os.tcgetpgrp(fd) == os.getpgrp()
+    except OSError:
+        return False
+
+
+def same_terminal(stdin_fd: int, fd: int) -> bool:
+    """Whether `fd` is stdin's device and both are our controlling terminal (False on any error).
+
+    tcgetpgrp fails with ENOTTY unless the fd is the caller's controlling terminal (POSIX tcgetpgrp; macOS
+    tcgetpgrp(3)), so the card's fd is checked itself, not the path it was opened by."""
+    try:
+        return os.fstat(stdin_fd).st_rdev == os.fstat(fd).st_rdev and os.tcgetpgrp(stdin_fd) == os.tcgetpgrp(
+            fd
+        )
     except OSError:
         return False
 
@@ -79,14 +96,16 @@ class TerminalPrompter:
         self,
         *,
         clock: AsyncClock | None = None,
-        opener: Callable[[], int] = open_tty,
+        opener: Callable[[], int] | None = None,
         stdin_fd: int = 0,
         foreground: Callable[[int], bool] = is_foreground,
+        same: Callable[[int, int], bool] = same_terminal,
     ) -> None:
         self._clock: AsyncClock = clock or LoopClock()
-        self._opener = opener
+        self._opener = opener or (lambda: open_tty(stdin_fd))
         self._stdin_fd = stdin_fd
         self._foreground = foreground
+        self._same = same
         self._active: int | None = None  # the fd of the heads-up card on screen
 
     async def ask(self, show: Callable[[int], str]) -> Answer:
@@ -113,7 +132,7 @@ class TerminalPrompter:
             os.close(fd)
 
     def visible(self) -> bool:
-        """The heads-up card's terminal is still open, a tty, stdin's device and in the foreground."""
+        """The heads-up card's terminal is still open, a tty, stdin's terminal and in the foreground."""
         fd = self._active
         return fd is not None and self._usable(fd) and _line_mode(fd) and _drained(fd)
 
@@ -146,7 +165,7 @@ class TerminalPrompter:
             return (
                 os.isatty(fd)
                 and os.isatty(self._stdin_fd)
-                and os.fstat(self._stdin_fd).st_rdev == os.fstat(fd).st_rdev
+                and self._same(self._stdin_fd, fd) is True
                 and self._foreground(fd) is True
             )
         except OSError:
