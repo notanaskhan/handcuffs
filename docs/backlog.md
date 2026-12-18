@@ -162,3 +162,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · F102 eval · The earlier F102 LOWs still stand (R14 canary scope, silent .badID drop, VoiceWiring.close() at exit, decode-error canary, second terminal for a reused id, accessibility label while listening) · See the entries above.
 - 2026-12-18 · F061-SEC · Dead clause in verify_step.model_exempt (`TYPED_VERBS and any_secure()` never runs; put/keys already return) · Delete it (and any_secure if unused), or state the rule and test it.
 - 2026-12-18 · F061-SEC · A stop doesn't cancel the after-observe or step_done wait in verify_step._check, so exit can take up to 2.25 s longer (the client kill switch is unaffected) · Race the observe against the stop switch; test a stop mid-observe.
+- 2026-12-18 · tests · test_claims::test_race_test_catches_a_non_atomic_registry (a race meta-test) failed once under xdist load and passes alone · Mark it timing, or make the race deterministic.
