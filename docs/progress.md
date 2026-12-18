@@ -1273,3 +1273,16 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     - L2: a session-end quit reason gets `.terminateLater`.
     - L4: `overlay.move` is capped at 50 ms.
   - L3 is batch B check B13 (non-US layout with automatic input-source switching).
+- **F069 evaluator FAIL (tests bar), fixed red then green:**
+  - M10a: a keys act at focus gets the focused row's centre through `Session._deliver`.
+  - M20b and run_turn coverage: one turn-start hide before the first observe; the hide is the last overlay on
+    done, error, stop and cancel. Rehearsal sends hides only, recorded in ADR 0049.
+  - M23/M23b: static pins that `applicationShouldTerminate` delegates to `quitRequested(reason:)` and that
+    the delegate is installed and retained; a `quitReason(from:)` seam tested with real Apple Event
+    descriptors.
+  - M7: `setActivationPolicy(.accessory)` with its return checked, pinned.
+  - `parkChoice(started:)`, tested.
+  - pty e2e `test_run_cli_overlay.py`; the § 8a p50 test; § 8b file names fixed; cuts recorded in ADR 0049.
+  - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
+    guard; the quit has its own reason and line.
+  - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).

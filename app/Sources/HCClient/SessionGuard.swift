@@ -254,6 +254,7 @@ public final class SessionGuard: @unchecked Sendable {
         case .exit: "hc-client: stopped: exiting"
         case .tapLost: "hc-client: stopped: the stop gesture stopped working"
         case .sleep: "hc-client: stopped: the Mac slept"
+        case .quitEvent: "hc-client: stopped: asked to quit"
         }
     }
 }

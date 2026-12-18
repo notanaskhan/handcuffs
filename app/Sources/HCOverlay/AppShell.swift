@@ -85,12 +85,12 @@ public final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        quitRequested(reason: Self.currentQuitReason())
+        quitRequested(reason: Self.quitReason(from: NSAppleEventManager.shared().currentAppleEvent))
     }
 
-    /// The current quit event's reason, as a parameter or an attribute; nil when absent.
-    private static func currentQuitReason() -> UInt32? {
-        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return nil }
+    /// The quit event's `kAEQuitReason`, as a parameter or an attribute; nil when absent.
+    public nonisolated static func quitReason(from event: NSAppleEventDescriptor?) -> UInt32? {
+        guard let event else { return nil }
         let keyword = AEKeyword(fourCC("why?"))
         let found =
             event.paramDescriptor(forKeyword: keyword) ?? event.attributeDescriptor(forKeyword: keyword)

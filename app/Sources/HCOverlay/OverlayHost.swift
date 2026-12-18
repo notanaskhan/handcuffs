@@ -80,8 +80,18 @@ public final class OverlayHost: OverlayHiding, @unchecked Sendable {
         return true
     }
 
+    /// Where the main thread goes: the AppKit loop exactly when the overlay started (and so was announced).
+    public enum ParkChoice: Equatable, Sendable { case appKit, mainQueue }
+
+    public static func parkChoice(started: Bool) -> ParkChoice { started ? .appKit : .mainQueue }
+
+    public var parkChoice: ParkChoice { Self.parkChoice(started: started) }
+
     public func park() -> Never {
-        started ? shell.run() : shell.parkWithoutAppKit()
+        switch parkChoice {
+        case .appKit: shell.run()
+        case .mainQueue: shell.parkWithoutAppKit()
+        }
     }
 
     /// The bridge's `onMessage`: only `overlay` matters, and only once started.

@@ -22,6 +22,8 @@ public enum StopReason: String, Equatable, Sendable {
     case tapLost = "tap_lost"
     /// F049 (ADR 0033): the Mac slept (or woke) while Live; tickets use uptime, which stops in sleep.
     case sleep
+    /// F069 (ADR 0049): a `quit` Apple Event reached the overlay's app delegate (told to the brain as `signal`).
+    case quitEvent = "quit_event"
 }
 
 /// Once triggered, every act is refused with `.stopped` until a new session clears it.

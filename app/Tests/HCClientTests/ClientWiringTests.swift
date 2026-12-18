@@ -101,7 +101,7 @@ final class BookHiding: OverlayHiding, @unchecked Sendable {
         #expect(rig.waitForExit())
         #expect(rig.latch.reason == .quitEvent)
         #expect(rig.book.values.contains("log hc-client: stopped: asked to quit"))
-        #expect(rig.book.values.contains("tell signal"))  // the brain hears a stop before the close
+        #expect(rig.book.values.contains("tell quit_event"))  // the brain hears a stop before the close
         #expect(rig.book.values.suffix(2) == ["close", "exit \(ClientExit.quitEvent)"])
         #expect(ClientExit.quitEvent == 6)
     }

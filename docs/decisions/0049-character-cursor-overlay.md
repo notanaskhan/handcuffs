@@ -65,7 +65,8 @@
    - `LiveArming` is not touched (G8).
 7. **The quit Apple Event.**
    - `applicationShouldTerminate` sends the quit through the guard: `leave(ClientExit.quitEvent,
-     reason: .signal)`, run off main.
+     reason: .quitEvent)`, run off main. `.quitEvent` logs its own line (`hc-client: stopped: asked to
+     quit`) and is told to the brain as a `signal` stop.
    - Security review L2: when the event's `kAEQuitReason` ('why?') is a session end (`kAEShutDown`,
      `kAERestart`, `kAEReallyLogOut`, `kAEQuitAll`), the reply is `.terminateLater`, so a logout is never
      interrupted. The guard's exit ends the process moments later, and `reply(toApplicationShouldTerminate:)`
@@ -94,6 +95,11 @@
    - Security review L4: the move is capped at 50 ms (`MOVE_LIMIT_S`), so a slow overlay write can't eat into
      the act's 2 s ticket.
    - The turn's start and end each send a hide, bounded to 100 ms and shielded.
+   - In Rehearsal no act is written, so the cursor never moves; the two hides still go out when the client
+     announced `overlay`. That is harmless (the panel is created hidden and stays hidden) and keeps one code
+     path for both modes (test_turn_overlay.py).
+   - `park` runs the AppKit loop exactly when the host started (`parkChoice(started:)`), the same flag the
+     hello reads, so `overlay` is never announced without the AppKit loop running.
 10. **Never observed as a target.**
     - An observe whose reach resolves to our own pid or bundle walks nothing, sends nothing and prints its own
       fixed line: `handcuffs client: observe refused (handcuffs's own app)`.
@@ -125,6 +131,16 @@
 | `DispatchQueue.main` in HCClient, HCReach, HCAccess | none, so the act path never lands on the AppKit thread | G-O8 |
 | `ExitSignals` (DispatchSource) | unchanged: not on main | existing tests; B5 |
 | `exit()` from the guard queue while main runs AppKit | atexit handlers run beside a possible draw; the overlay holds nothing to flush | B5/B11 exit codes and no new crash reports |
+
+## Cuts from the contract (recorded)
+- `ClientWiring.stopHooks(guard:lease:bringForward:overlay:)` became `ClientWiring.overlay(_:latch:sessionGuard:)`:
+  the lease release and the bring-forward abort stay where ClientApp already attaches them (two existing scans pin
+  those lines). `ComposedStopTests` shows one stop runs the mic close, the hide, the lease release and the abort.
+- `HCClient.main(handlers:park:)` became `HCClient.park(with:)` (a trailing argument re-indented all of ClientApp).
+- First hooks take no `StopReason` (`disarmed()` has none).
+- The quit e2e lives in `tests/e2e/test_link_client_quit.py` (it needs the e2e fake child).
+- § 8a measured: the brain's p50 cost of the cursor per act is asserted under 0.5 ms
+  (`test_the_cursor_adds_well_under_half_a_millisecond_per_act`); B9 measures it live.
 
 ## Consequences
 - `.statusBar` sits above `.floating` (the F180 task bar) and below `.popUpMenu`, so an open menu, including

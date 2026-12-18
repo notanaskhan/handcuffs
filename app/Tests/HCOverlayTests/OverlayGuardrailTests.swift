@@ -155,7 +155,7 @@ import Testing
 /// Evaluator L-c (G-O4, Swift side): every Swift test that spawns the real hc-client turns its overlay off.
 @Suite struct SwiftSpawnerGuardrailTests {
     static func spawnersWithoutTheSwitch(_ files: [(name: String, code: String)]) -> [String] {
-        files.filter { $0.code.contains("clientBinary()") && !$0.code.contains("HC_" + "OVERLAY") }.map(
+        files.filter { $0.code.contains("clientBinary" + "()") && !$0.code.contains("HC_" + "OVERLAY") }.map(
             \.name)
     }
 
@@ -170,7 +170,7 @@ import Testing
     }
 
     @Test func aPlantedSpawnerIsCaught() {
-        let planted = [(name: "X.swift", code: "process.executableURL = try clientBinary()")]
+        let planted = [(name: "X.swift", code: "process.executableURL = try clientBinary" + "()")]
         #expect(Self.spawnersWithoutTheSwitch(planted) == ["X.swift"])
     }
 }

@@ -203,7 +203,8 @@ func isPlace(_ command: OverlayCommand) -> Bool {
         let host = OverlayPaths.code(OverlayPaths.sources.appendingPathComponent("OverlayHost.swift"))
             .filter { !$0.isWhitespace }
         #expect(
-            host.contains("switchparkChoice{case.appKit:shell.run()case.mainQueue:shell.parkWithoutAppKit()}")
+            host.contains(
+                "switchparkChoice{case.appKit:shell.run" + "()case.mainQueue:shell.parkWithoutAppKit()}")
         )
     }
 
