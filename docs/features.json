@@ -309,7 +309,7 @@
    "description": "Undo journal: every text change records action_id, app, fingerprint, range, old_text, new_text before acting; in memory per agent per session",
    "depends_on": ["F058"],
    "test_steps": ["Insert action -> journal entry exists before act is sent (ordering test)", "Failed action -> entry marked not_applied", "Journal never written to disk by default", "Journal entries contain agent id"],
-   "passes": false, "evidence": "", "notes": "From F049 contract review: Live insert has no undo until F062 (B-12); F049 refuses insert over a non-empty selection and keeps Live inserts batch-B-only until F062 lands. F062 must journal every F049/F184 insert."},
+   "passes": false, "evidence": "", "notes": "From F049 contract review: Live insert has no undo until F062 (B-12); F049 refuses insert over a non-empty selection and keeps Live inserts batch-B-only until F062 lands. F062 must journal every F049/F184 insert. REQUIRED (F058 security review 2026-12-18): (a) until F062 ships, Live inserts are batch-B-only by process — add a code-level guard (refuse Live insert outside FixtureApp/handcuffs-* bundle ids, or a build flag) unless the human decides otherwise for the demo; (b) journal the range read back after the write (covers the re-read→write window and oldText \"\"); (c) the InsertPlan journal (carries newText) is never logged/spanned/crash-reported, honours Private mode, keeps only what undo needs."},
   {"id": "F063", "phase": 2, "priority": 1, "category": "act",
    "description": "Undo command restores old text via AX through the gate; refuses if the text at that range no longer equals new_text; never suggests Cmd-Z",
    "depends_on": ["F062", "F048"],
