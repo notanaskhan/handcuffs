@@ -94,6 +94,11 @@ final class FakeWorld: @unchecked Sendable {
     var values: [Int: String] = [3: "ab"]
     var ranges: [Int: (Int, Int)] = [3: (2, 0)]
     var settable: Set<Int> = [3]
+    /// F058: elements whose `kAXSelectedTextRange` is settable, and every range write (id, location, length).
+    var rangeSettable: Set<Int> = [3]
+    var rangeWrites: [(Int, Int, Int)] = []
+    /// F058: when set, the act path's AX edit calls go to this model (`FakeTextModel.edit`) instead.
+    var editOverride: ActEdit?
     var lyingSet = false
     /// What the AX write reports (security LOW 2: a timeout may still have written).
     var writeResult: ActEdit.Write = .written
@@ -157,18 +162,7 @@ final class FakeWorld: @unchecked Sendable {
             },
             focus: { _ in self.read("focus") { self.focus } },
             secureInputOn: { self.read("secure") { self.secureInput } }, layout: layout,
-            edit: ActEdit(
-                selectedRange: { n in self.read("range") { self.ranges[Self.id(n)].map { ($0.0, $0.1) } } },
-                canSetSelectedText: { n in self.read("settable") { self.settable.contains(Self.id(n)) } },
-                setSelectedText: { n, text in
-                    self.read("set") {
-                        let id = Self.id(n)
-                        self.writes.append((id, text))
-                        if !self.lyingSet, let old = self.values[id] { self.values[id] = old + text }
-                        return self.writeResult
-                    }
-                },
-                value: { n in self.read("value") { self.values[Self.id(n)] } }),
+            edit: lock.withLock { editOverride } ?? defaultEdit,
             launcher: AppLauncher(
                 trusted: { id in
                     self.read("trusted") {
@@ -197,6 +191,38 @@ final class FakeWorld: @unchecked Sendable {
     }
 
     static func id(_ node: AXNode) -> Int { node.handle(as: TestNode.self)?.id ?? -1 }
+
+    /// The plain edit model: `values` and `ranges` per element; a text write replaces the selected range
+    /// (F058: range-aware), a range write moves it.
+    private var defaultEdit: ActEdit {
+        ActEdit(
+            selectedRange: { n in self.read("range") { self.ranges[Self.id(n)].map { ($0.0, $0.1) } } },
+            canSetSelectedText: { n in self.read("settable") { self.settable.contains(Self.id(n)) } },
+            setSelectedText: { n, text in
+                self.read("set") {
+                    let id = Self.id(n)
+                    self.writes.append((id, text))
+                    if !self.lyingSet, let old = self.values[id], let range = self.ranges[id] {
+                        var units = Array(old.utf16)
+                        units.replaceSubrange(range.0..<range.0 + range.1, with: Array(text.utf16))
+                        self.values[id] = String(decoding: units, as: UTF16.self)
+                        self.ranges[id] = (range.0 + text.utf16.count, 0)
+                    }
+                    return self.writeResult
+                }
+            },
+            value: { n in self.read("value") { self.values[Self.id(n)] } },
+            canSetSelectedRange: { n in self.read("rangeSettable") { self.rangeSettable.contains(Self.id(n)) }
+            },
+            setSelectedRange: { n, location, length in
+                self.read("rangeSet") {
+                    let id = Self.id(n)
+                    self.rangeWrites.append((id, location, length))
+                    self.ranges[id] = (location, length)
+                    return .written
+                }
+            })
+    }
 }
 
 /// The ladder and executor over a FakeWorld, a FakeEventSink and a real ledger gated on the real latch.
@@ -213,6 +239,9 @@ final class ActRig: @unchecked Sendable {
     let ledger: HeldLedger
     var endedLive = 0
     var between: @Sendable (Int) -> Void = { _ in }
+    /// F058: the insert plan seam (F062 journals here) and the executor's log lines.
+    var onPlan: @Sendable (InsertPlan) -> Void = { _ in }
+    let notes = Box<[String]>([])
     // ActLadderTests: per-rung changes to the act itself.
     var liveFlag = true
     var armIDOverride: String?
@@ -262,7 +291,8 @@ final class ActRig: @unchecked Sendable {
     var executor: ActExecutor {
         ActExecutor(
             checks: checks, ledger: ledger, endLive: { [self] in endedLive += 1 }, sleepGap: sleepGap,
-            onSleep: { [self] in slept += 1 }, betweenEvents: { [self] in between($0) })
+            onSleep: { [self] in slept += 1 }, betweenEvents: { [self] in between($0) },
+            onPlan: { [self] in onPlan($0) }, note: { [notes] line in notes.update { $0.append(line) } })
     }
 
     /// An act from the `act--keys` fixture, made valid for this rig (arm id, expiry, pid 4242).

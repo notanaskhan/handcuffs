@@ -94,7 +94,7 @@ async def test_handle_carries_the_hello_minor_and_types(short_tmp: Path) -> None
         await until(lambda: len(h.events) == 1)
         handle = h.events[0].handle
         assert handle is not None
-        assert handle.minor == 5
+        assert handle.minor == 6
         assert handle.types == frozenset({"hello", "hello_ok", "hello_err"})
 
 

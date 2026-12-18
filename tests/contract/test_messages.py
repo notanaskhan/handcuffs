@@ -50,6 +50,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "act_result--refused-with-timing": (("type", "body/act_us"), ("body",)),
     "act_result--verified-with-reason": (("type", "body/reason"), ("body",)),
     "act_result--failed-refusal-reason": (("enum", "body/reason"), ("body",)),
+    "act_result--refused-mismatch": (("enum", "body/reason"), ("body",)),  # F058 v1.6
     "act_result--readback-too-long": (("maxLength", "body/readback"), ("body", "readback")),
     "bring_forward--agt-session": (("not", "agent"), ()),
     "bring_forward_done--ok-with-reason": (("type", "body/reason"), ("body",)),

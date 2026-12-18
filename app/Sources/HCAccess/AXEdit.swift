@@ -16,4 +16,8 @@ public protocol AXEditBackend {
     func setSelectedText(_ node: AXNode, _ text: String) throws
     /// The element's value attribute as a string, cut at `maxUTF16` units; nil when it isn't a string.
     func stringValue(of node: AXNode, maxUTF16: Int) throws -> String?
+    /// F058: `AXUIElementIsAttributeSettable(kAXSelectedTextRangeAttribute)`.
+    func canSetSelectedRange(_ node: AXNode) throws -> Bool
+    /// F058: sets `kAXSelectedTextRangeAttribute` to an `AXValue` of type CFRange (UTF-16 units).
+    func setSelectedRange(_ node: AXNode, location: Int, length: Int) throws
 }

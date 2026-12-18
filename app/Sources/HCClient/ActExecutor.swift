@@ -14,10 +14,10 @@ import HCStop
 ///   reused pid never gets the rest of the combo (F064 H1). Any failure posts the ups for what is held. A
 ///   `.sealed` up was already released by `releaseAll`, a `.gone` one has no process left to release it in.
 ///   An up that fails twice ends Live (`endLive`). Reporting order: docs/sprints/F064.md Rev 2 R8.
-/// - `insert at:"selection"`: an empty selection on the focused, editable target, then one
-///   `kAXSelectedText` write and a read-back. Never keys as a fallback.
+/// - `insert` (F058): `TextInsert`: set the insertion point, then one `kAXSelectedText` write, read back
+///   byte-exact. Never keys as a fallback.
 /// - `press` (F057): `ActPress`: one AXPress on the re-verified target, then the read-back.
-/// Everything else answers `failed/unsupported` without an effect (§ 0: F058–F060 own them).
+/// Everything else answers `failed/unsupported` without an effect (§ 0: F059–F060 own them).
 public struct ActExecutor: Sendable {
     public static let launchWaitMs = 1500
     /// W2 (Rev 3): the location and signature check's own budget, well under the 2 s ticket TTL.
@@ -50,11 +50,17 @@ public struct ActExecutor: Sendable {
     let onSleep: @Sendable () -> Void
     /// Test seam (Rev 2 V10): runs after each ledger call returns, outside the ledger lock. Production: none.
     let betweenEvents: @Sendable (Int) -> Void
+    /// F058: the insert plan, before the first write (F062 journals it here). Production: none yet.
+    let onPlan: @Sendable (InsertPlan) -> Void
+    /// F058: one fixed log line (ids and cause codes only, never field text).
+    let note: @Sendable (String) -> Void
 
     public init(
         checks: ActChecks, ledger: HeldLedger, endLive: @escaping @Sendable () -> Void,
         sleepGap: SleepGap? = nil, onSleep: @escaping @Sendable () -> Void = {},
-        betweenEvents: @escaping @Sendable (Int) -> Void = { _ in }
+        betweenEvents: @escaping @Sendable (Int) -> Void = { _ in },
+        onPlan: @escaping @Sendable (InsertPlan) -> Void = { _ in },
+        note: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.checks = checks
         self.ledger = ledger
@@ -62,6 +68,8 @@ public struct ActExecutor: Sendable {
         self.sleepGap = sleepGap
         self.onSleep = onSleep
         self.betweenEvents = betweenEvents
+        self.onPlan = onPlan
+        self.note = note
     }
 
     var world: ActWorld { checks.world }
@@ -81,7 +89,7 @@ public struct ActExecutor: Sendable {
         case .launch(let bundleID): return launch(bundleID, passed)
         case .press: return ActPress(executor: self).run(passed)
         case .keys: return keys(passed)
-        case .insert(let text, .selection): return insert(text, passed)
+        case .insert(let text, let at): return TextInsert(executor: self).run(text, at: at, passed)
         default: return .failed(.unsupported)
         }
     }
@@ -132,7 +140,7 @@ public struct ActExecutor: Sendable {
     private static let modifierOrder: [Modifier] = [.command, .shift, .option, .control, .function]
 
     /// The focus the ladder judged is still the app's focus (same element, same owner), or still none.
-    private func focusHolds(_ passed: ActChecks.Passed) -> ActReason? {
+    func focusHolds(_ passed: ActChecks.Passed) -> ActReason? {
         guard let pid = passed.pid else { return .wrongApp }
         switch world.focus(pid) {
         case .unreadable: return .focusChanged
@@ -225,42 +233,6 @@ public struct ActExecutor: Sendable {
             if result == .gone { gone = true }
         }
         return (failed, gone)
-    }
-
-    // MARK: insert
-
-    private func insert(_ text: String, _ passed: ActChecks.Passed) -> Outcome {
-        guard let node = passed.target, passed.focus == node,
-            let role = passed.targetRole, ActChecks.textRoles.contains(role)
-        else { return .failed(.unsupported) }  // security review LOW 1 / F058 note: text roles only
-        let edit = world.edit
-        let before = edit.value(node)
-        if let refusal = checks.held() { return .refused(refusal) }
-        guard let range = edit.selectedRange(node), range.length == 0 else { return .failed(.unsupported) }
-        guard edit.canSetSelectedText(node) else { return .failed(.unsupported) }
-        if let refusal = checks.held() { return .refused(refusal) }
-        if let refusal = focusHolds(passed) { return .refused(refusal) }
-        if world.secureInputOn() { return .refused(.secureField) }  // security review LOW 5
-        if let refusal = gate(passed) { return .refused(refusal) }
-        let start = world.nowNs()
-        switch edit.setSelectedText(node, text) {
-        case .written: break
-        case .timedOut:  // security review LOW 2: it may still have written
-            return Outcome(status: .unverifiable, reason: nil, actUs: Self.micros(since: start, world))
-        case .failed: return .failed(.axError)
-        }
-        let wrote = world.nowNs()
-        let after = edit.value(node)
-        let verify = Self.micros(since: wrote, world)
-        let act = Self.micros(wrote - start)
-        guard let before, let after else {
-            return Outcome(status: .unverifiable, reason: nil, actUs: act, verifyUs: verify)
-        }
-        let grew = after.utf16.count == before.utf16.count + text.utf16.count
-        let present = after.contains(text)
-        return grew && present
-            ? Outcome(status: .verified, reason: nil, actUs: act, verifyUs: verify)
-            : Outcome(status: .failed, reason: .noEffect, actUs: act, verifyUs: verify)
     }
 
     static func micros(_ ns: Int64) -> Int64 { max(0, ns) / 1000 }

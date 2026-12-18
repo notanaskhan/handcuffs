@@ -55,7 +55,8 @@ struct ActGuardrailTests {
     @Test func effectsHappenOnlyInTheExecutor() throws {
         let files = try SwiftSource.files(under: Self.sources).filter { $0.path.hasPrefix("HCClient/") }
         #expect(Self.hits("ledger.down(", files) == ["HCClient/ActExecutor.swift"])
-        #expect(Self.hits("edit.setSelectedText(", files) == ["HCClient/ActExecutor.swift"])
+        #expect(Self.hits("edit.setSelectedText(", files) == ["HCClient/TextInsert.swift"])  // F058
+        #expect(Self.hits("edit.setSelectedRange(", files) == ["HCClient/TextInsert.swift"])
         #expect(Self.hits("launcher.open(", files) == ["HCClient/ActExecutor.swift"])
         let checks = try #require(files.first { $0.path == "HCClient/ActChecks.swift" })
         #expect(SwiftSource.code(checks.text).contains("fileprivate init("))
@@ -82,6 +83,7 @@ struct ActGuardrailTests {
         let token = "AXUIElement" + "CreateSystemWide"
         let files = try SwiftSource.files(under: Self.sources).filter {
             $0.path.hasPrefix("HCClient/Act") || $0.path == "HCAccess/RealAXEditBackend.swift"
+                || $0.path == "HCClient/TextInsert.swift"
                 || $0.path == "HCAccess/RealAXPressBackend.swift"
         }
         #expect(files.count >= 5)

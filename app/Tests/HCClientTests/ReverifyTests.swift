@@ -53,6 +53,7 @@ import Testing
             rig.fake.values = [-1: "ab"]
             rig.fake.ranges = [-1: (2, 0)]
             rig.fake.settable = [-1]
+            rig.fake.rangeSettable = [-1]  // F058: the insert sets the insertion point first
         }
 
         func insert(_ fingerprint: String) throws -> HCMessage {
