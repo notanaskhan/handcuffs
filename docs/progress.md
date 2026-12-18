@@ -1152,6 +1152,45 @@ Live batch B (run by the coordinator, human-authorized "you perform all tests", 
 Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
 In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
 
+## 2026-12-18: F061 build (step outcome model, ADR 0047; branch f061 on main f83f1bd; pending evaluator + security review)
+- **Contract:** docs/sprints/F061.md, Rev 1 + Rev 2 (§ 11, evaluator approved 73f5383; the stricter `model_exempt` accepted as written).
+- **Built:**
+  - `hc/session/outcome.py`: `classify` (kind / cause / effect, pair checks, fail closed) and `failure_note` (built, not wired; F067 wires it).
+  - `hc/session/outcome_log.py`: per-session records, per-(agent, app) counts and `consecutive`, the run summary line + record.
+  - `hc/session/verify_step.py`: `settle` (one record per sent act; the unverifiable check with a bounded step after-observe and the model exemption) and `run_summary` (from a `finally` in `_turns`).
+  - Small wiring:
+    - `Dispatched.act_us` (one line, plus one in act_send);
+    - `StepVerdict.selected` (not part of equality), passed to `session.step_before`;
+    - `ShownResolver.selected` / `any_secure`;
+    - `run_once` call sites (389 lines).
+  - Client:
+    - the press `invalidElement` answers `unverifiable`;
+    - keys: once the key down went out, a stop, disarm or sealed down answers `unverifiable` with `act_us`.
+  - ADR 0047. Dated notes in ADR 0018 ("Later checks"), 0033 and 0040. The two F057 backlog items are marked taken.
+- **Deviations from the contract (for the evaluator):**
+  - **`settle_card` dropped:** `_after_card` calls `settle` directly right after `resolve`. A generic wrapper returned Any under mypy strict.
+  - **No after-observe for model-exempt actions:** the heuristic can't use it (no value is sent), so it would only add latency. This is stricter and faster than § 11.7.
+  - **T33 is a bounded real-time test, not a FakeClock one:** the observe wait runs on asyncio's clock. It covers `AFTER_OBSERVE_LIMIT_S` 2.25 and `WORST_CASE_S` 2.70 as constants, a 5 s grace cut by a patched bound, and `@pytest.mark.timing`.
+  - **The T34 "secure target" case is a direct `model_exempt` test:** the gate denies a tap on a secure row before any act is sent.
+  - **T35 is the direct settle test** (Dispatched with `act=None` / with `bring`), not a full off-stage turn.
+  - **T13 typed text:** the existing `acting:` line already prints `put` text (F049). So `TYPED-MARKER` is asserted absent from decisions requests, outcome/summary records, spans and logs, not from every printed line.
+- **Intentional test changes:**
+  - Swift: ActPressTests `anInvalidElementAtThePressIsUnverifiable` (was …IsStale).
+  - Swift, keys tests that stop after the key down now expect `unverifiable` with `act_us`, where they expected `refused/stopped` or `refused/not_armed` before:
+    - ActExecutorTests `releaseAllBetweenKeyUpAndModifierUpsIsNotAFailure`;
+    - ActKeysTests `aStopAtEveryStepPostsEveryUp` steps 3–6, `aStopDuringAnUpRetry` and `upsAreNeverGated`.
+  - step_support: StepLink `readback` / `act_us`, live_rig `decisions`.
+  - Guardrails: action_paths AGENT_SITES gains verify_step `_record`.
+- **Batch B:** docs/sprints/F061.md § 9 B1–B3, § 11.16 B4–B5. B5 (planner informed) waits for F067.
+- **Planner proposals (features.json not edited):**
+  - Widen the step_done Readback with value/title only after ADR 0018 Consequences and the S-14 disclosure are extended.
+  - Reword `result: not done (no_effect)` (the F057 proposal still stands).
+- **Evaluator FAIL on e482cc9, fixed (contract § 12):**
+  - **A tracked stop during the result wait** now settles the written act through `ActSender.take_written()`. It records unverifiable/stopped and prints the stopped `result:` line, then the summary. This covers the plain and confirm paths (test_verify_stop.py).
+  - **M19:** the target label is asserted absent from the outcome and summary records.
+  - **T15:** `judged_source` is asserted None for the keys record.
+  - **Dead code:** the last line of `model_exempt` and `ShownResolver.any_secure` are removed.
+
 ## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
 - **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043
   planned.

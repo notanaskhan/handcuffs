@@ -67,6 +67,7 @@ class Dispatched:
     reason: str | None = None  # F050: the act_result reason (a closed enum value), once sent
     bring: BringForward | None = None  # F053 `ready` only: the bring_forward from `ticket`, in the outbox
     return_us: int | None = None  # F053: bring_forward_done's return_us (not None: a focus change)
+    act_us: int | None = None  # F061: the act_result's act_us, once sent (the outcome model reads it)
 
 
 def _no_arm() -> str | None:

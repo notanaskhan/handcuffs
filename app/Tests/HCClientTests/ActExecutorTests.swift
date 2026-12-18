@@ -110,7 +110,8 @@ import Testing
             }
         }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
-        #expect(outcome.status == .refused && outcome.reason == .stopped)  // not ax_error (mutant M47)
+        // F061 § 11.1: the key went out before the stop, so it may have acted (not ax_error, mutant M47)
+        #expect(outcome.status == .unverifiable && outcome.reason == nil && outcome.actUs != nil)
         #expect(rig.endedLive == 0 && rig.ledger.held.isEmpty)
     }
 

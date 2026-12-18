@@ -47,6 +47,7 @@ from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
+from hc.session.outcome_log import OutcomeLog
 from hc.session.profile_labels import labels_for
 from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
@@ -145,6 +146,8 @@ class Session:
         self.steps = StepCheck()  # F050/F051: the run wires `steps.observe` (run_once)
         self.replan: str | None = None  # F179 (c), F050/F051: the refusal rule that ended the turn
         self.unreachable: str | None = None  # F051: the reach code of a step refused as unreachable (F053)
+        self.outcomes = OutcomeLog()  # F061: step outcomes and per-app failure counters (in memory only)
+        self.step_before: tuple[str, bool | None] | None = None  # F061: (action id, selected) at step check
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None))  # fmt: skip
@@ -198,6 +201,7 @@ class Session:
 
     def end_turn(self) -> None:
         self.resolver.clear()
+        self.step_before = None
         self._turn_pid = None
         self.barrier.reset()
         if self._acts is not None:
@@ -311,7 +315,7 @@ class Session:
                     self.barrier.mark()  # an answer or a pause: the app ran on (F179 (c))
             if done.event == "held" and judged is not None:
                 self.barrier.remember(action, judged)  # what a later confirm is checked against
-            return await self._deliver(done)
+            return await self._deliver(done, action)
 
     async def submit_confirmed(self, grant: ConfirmedDecision, action: Action) -> Dispatched:
         """The confirmed path (F037): same ref checks, lock and hold as `submit`. A ConfirmedDecision exists
@@ -324,7 +328,8 @@ class Session:
             if refused is not None:
                 return refused
             try:
-                return await self._deliver(await self._dispatcher.dispatch_confirmed(grant, action, self.ctx))
+                done = await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
+                return await self._deliver(done, action)
             finally:
                 self.resolver.after(action)
 
@@ -343,8 +348,8 @@ class Session:
     def acts(self) -> ActSender | None:
         return self._acts  # F053: the turn end's bring_back goes through the run's sender
 
-    async def _deliver(self, done: Dispatched) -> Dispatched:
-        return done if self._acts is None else await self._acts.deliver(done)  # F049: send a `ready` act
+    async def _deliver(self, done: Dispatched, action: Action) -> Dispatched:
+        return done if self._acts is None else await self._acts.deliver(done, action)  # F049; F061
 
     def _refuse_stopped(self, action: Action) -> Dispatched:
         return session_steps.refuse_stopped(self, action)

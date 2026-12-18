@@ -203,6 +203,10 @@ public struct ActExecutor: Sendable {
             endLive()
             return Outcome(status: .failed, reason: .axError, actUs: act)
         }
+        // F061 § 11.1: once the key went out, a stop can't make it "nothing happened": it may have acted.
+        if keyPosted, sealedDown || checks.held() != nil {
+            return Outcome(status: .unverifiable, reason: nil, actUs: act)
+        }
         if let after = checks.held() { return .refused(after) }
         if sealedDown { return .refused(.stopped) }
         if goneDown { return .refused(.unreachable) }

@@ -106,6 +106,7 @@ class ActSender:
         self.bring_results = BringResults()  # F053: bring_forward_done / bring_back_done, apart from acts
         self._bring_wait_s = BRING_RESULT_TIMEOUT_S
         self._overlay = overlay is True
+        self._written: tuple[Any, Dispatched] | None = None  # F061: (action, act) written, no result yet
 
     def bound_send(self) -> Send | None:
         """F053: the turn end's bring_back (session_focus) writes through the same bound send."""
@@ -131,7 +132,7 @@ class ActSender:
         except Exception:
             return True  # fail closed
 
-    async def deliver(self, done: Dispatched) -> Dispatched:
+    async def deliver(self, done: Dispatched, action: Any = None) -> Dispatched:
         if done.bring is not None:
             return await self._deliver_bring(done)  # F053
         act = done.act  # built only by the dispatcher, from a GateTicket (act_producer guardrail)
@@ -154,13 +155,15 @@ class ActSender:
             log.warning("act not sent: %s", type(err).__name__)
             return self._not_sent(done, act, STOPPED if self._is_stopped() else TICKET_REFUSED)
         human, record = done.acting
+        self._written = (action, replace(done, sent=True, status=STOPPED))  # F061: until the result is back
         self._emit(human)
         self._emit(record)
         status, reason, act_us = await self._wait(future)
+        self._written = None
         self.results.forget(agent, action_id)
         self._result(agent, action_id, status, reason, act_us)
         self._spans(agent, action_id, start, status, act_us)
-        return replace(done, sent=True, status=status, reason=reason)
+        return replace(done, sent=True, status=status, reason=reason, act_us=act_us)
 
     async def _wait(self, future: asyncio.Future[ActResult | None]) -> tuple[str, str | None, int | None]:
         try:
@@ -171,6 +174,18 @@ class ActSender:
             return STOPPED, None, None
         body = answer.body
         return body.status, body.reason, body.act_us
+
+    def take_written(self) -> tuple[Any, Dispatched] | None:
+        """F061 (F062 reuses it): the act that was written but whose result never reached its caller (a
+        tracked stop cancelled the wait). Once: prints the stopped `result:` line and returns (action, the act
+        as `stopped`), or None."""
+        written, self._written = self._written, None
+        if written is None:
+            return None
+        act = written[1].act
+        if act is not None:
+            self._result(act.agent, act.body.action_id, STOPPED, None, None)
+        return written
 
     def _not_sent(self, done: Dispatched, act: Any, rule: str) -> Dispatched:
         self.outbox.discard(act)

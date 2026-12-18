@@ -112,6 +112,12 @@ class ShownResolver:
         True when nothing is loaded (fail closed)."""
         return self._view is None or self._view.modal or self._view.consent
 
+    def selected(self, ref: str) -> bool | None:
+        """F061: whether the shown row is selected as observed this turn; None for an unknown ref."""
+        if self._view is None or ref not in self._view.rows:
+            return None
+        return "selected" in self._view.rows[ref].flags
+
     def table_gen(self) -> int:
         if self._view is None:
             raise LookupError("no table loaded")

@@ -163,11 +163,14 @@ import Testing
         #expect(bench.snapshots == 1)
     }
 
-    @Test func anInvalidElementAtThePressIsStale() throws {
+    /// F061 D9 (backlog F057 LOW-1): the element was gone after a press call that may have landed, so the
+    /// answer is `unverifiable` (no automatic re-plan that could press again), never `refused/stale`.
+    @Test func anInvalidElementAtThePressIsUnverifiable() throws {
         let bench = PressBench()
         bench.backend.pressCode = .invalidElement
         let outcome = try bench.press()
-        #expect(outcome.status == .refused && outcome.reason == .stale && bench.snapshots == 1)
+        #expect(outcome.status == .unverifiable && outcome.reason == nil && bench.snapshots == 1)
+        #expect(outcome.actUs != nil && bench.backend.presses.count == 1)
     }
 
     @Test func anotherPressErrorIsAnAXError() throws {

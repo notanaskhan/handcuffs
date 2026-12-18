@@ -92,7 +92,8 @@ struct ActPress {
         switch code {
         case .actionUnsupported, .notImplemented:
             return Outcome(status: .failed, reason: .unsupported, actUs: act)
-        case .invalidElement: return .refused(.stale)
+        // F061 D9: gone after a press call that may have landed: never "nothing happened" (no auto re-plan).
+        case .invalidElement: return Outcome(status: .unverifiable, reason: nil, actUs: act)
         case .other: return Outcome(status: .failed, reason: .axError, actUs: act)
         case .success, .cannotComplete:
             return readBack(code, target, pid: pid, before: before, pressed: pressed, act: act)
