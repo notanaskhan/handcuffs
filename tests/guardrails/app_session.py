@@ -4,8 +4,9 @@
 - G-B1: the app's descriptor variables (HC_APP_FD, HC_APP_STOP_FD) are named only in cli/session_cmd.py and
   cli/spawn.py (which writes the stop fd for the client), and nothing in hc/ calls `os.read` on a name
   containing "stop" (the brain never reads the stop line).
-- G-B3: `subprocess.Popen` in cli/spawn.py never gets `start_new_session`, `process_group`, `preexec_fn` or
-  `setsid`-like keywords, so the client stays in the tree's process group (the app signals the group).
+- G-B3: `subprocess.Popen` in cli/spawn.py never gets `process_group`, `preexec_fn` or `setsid`-like keywords,
+  and `start_new_session` only as `own_session(env)` (False in an app tree), so an app tree's client stays in
+  the tree's process group (the app signals the group). Elsewhere it leads its own session (ADR 0046).
 - G-B4: no HC_TEST_* environment variable is named anywhere in hc/ (no test seam in production code).
 - G-B5: the app path (APP_PATH: session_cmd, task_body and, F180, app_tasks, app/progress, app/result)
   imports neither hc.session.confirm_terminal (the terminal prompter opens /dev/tty) nor hc.cli.live_phrase
@@ -80,6 +81,8 @@ def violations(hc_root: Path) -> list[str]:
                 found.append(f"{shown}:{node.lineno}: G-B1 reads the stop line. {FIX_FD}")
             if rel == "cli/spawn.py" and isinstance(node, ast.Call) and _dotted(node.func).endswith("Popen"):
                 for kw in node.keywords:
+                    if kw.arg == "start_new_session" and ast.unparse(kw.value) == "own_session(env)":
+                        continue
                     if kw.arg in GROUP_KEYWORDS:
                         found.append(
                             f"{shown}:{node.lineno}: G-B3 detaches the client ({kw.arg}). {FIX_GROUP}"

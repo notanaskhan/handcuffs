@@ -46,3 +46,40 @@
   no-ctty real-pty cases.
 - The `--live` phrase prompt (`hc.cli.live_phrase`) never opened `/dev/tty`. It compares
   `ttyname(stdin)` with `ttyname(stderr)` and reads stdin with blocking reads, which is why it worked live.
+
+**Addendum (fix-child-session, 2026-12-18; security review LOW of fix-confirm-tty).**
+- Residual: on macOS (Darwin 27.2), TIOCSTI works for any process whose controlling terminal is the target,
+  even a background process group that ignores SIGTTOU, so a child left in hc's session could push `y⏎` into
+  the terminal and approve a card. A process in another session gets `EACCES` (checked in a scratch pty, and
+  now in `tests/unit/cli/test_child_tiocsti_real_tty.py`, whose control case shows the injection landing).
+- Decision: every process hc starts leads its own session (`start_new_session=True`: CPython calls
+  `setsid()` in the child before exec, in C; Python 3.14 `subprocess.Popen`,
+  https://docs.python.org/3.14/library/subprocess.html#subprocess.Popen). The sites today: the client
+  (`cli/spawn.py`), the version-control child processes for `make hygiene` (`cli/hygiene/gitproc.py`), and
+  `open`/`ps` for `make demo` (`cli/demo/apps.py`). Guardrail G-S1 (`tests/guardrails/child_session.py`):
+  every starter under brain/hc passes a literal `start_new_session=True` (`posix_spawn`: `setsid=True`);
+  starters that can't (`os.system`, `os.fork`, `os.exec*`, `pty.*`, loop `subprocess_exec`, ...) or a starter
+  used without being called are refused; planted metas, plus each real site with its keyword stripped.
+- One exception, by design: an app tree's client (`hc session`, ADR 0032) keeps the tree's session and
+  process group (`spawn.own_session(env)` is False only when `client_env` wrote the app's stop line). The app
+  stops a tree with `killpg` and waits for the group to empty, so a detached client would escape both. That
+  tree can't be typed into: the app spawns the brain with `POSIX_SPAWN_SETSID`, so it has no controlling
+  terminal, and `AppTreePrompter` never reads one (G-B5). G-B3 allows only `start_new_session=own_session(env)`
+  on the client's `Popen`. The real-pty test covers this shape too (EACCES).
+- Consequences for `hc run`:
+  - Ctrl-C (SIGINT to the terminal's foreground group), Ctrl-Z and a terminal hangup no longer reach the
+    client. They never had to: the brain handles SIGINT/SIGTERM/SIGHUP (stop first, then cleanup), closes the
+    session so a connected client sees EOF, releases what it holds and exits 0 (F033, batch A), and SIGTERMs,
+    then SIGKILLs, a client that doesn't leave (`spawn.reap`). If the brain dies outright, the client sees the
+    peer gone (socket EOF / missed heartbeats) and leaves. New e2e `tests/e2e/test_run_cli_ctrl_c_ctty.py`: on
+    a real controlling terminal, Ctrl-C reaches only the brain, `hc: interrupted.` exit 130, the client never
+    sees SIGINT and is gone afterwards.
+  - The client's `stopped: signal` path now runs only for a signal sent to the client itself; a terminal
+    Ctrl-C is the brain's `signal` stop.
+  - The client still writes to the inherited stderr (the terminal); writing needs no controlling terminal.
+  - The F036 stop tap / double-Esc is a CGEventTap in the client, not the terminal: unaffected.
+  - Hygiene already sets `GIT_TERMINAL_PROMPT=0`, so losing `/dev/tty` changes nothing there.
+- Not covered: processes the user starts in the same terminal session (the shell's other jobs) can still
+  inject, as with any terminal prompt; F153's pop-up replaces the terminal card. Live checks for batch B: the
+  detached client keeps the terminal's Accessibility trust (TCC attributes it to the responsible process, which
+  setsid doesn't change), and `pgrep -fl hc-client || echo none` prints `none` after Ctrl-C.

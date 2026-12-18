@@ -84,6 +84,7 @@ class Git:
                 stderr=subprocess.DEVNULL,
                 env=self.env,
                 shell=False,
+                start_new_session=True,  # no controlling terminal (ADR 0046 addendum)
             )
         except FileNotFoundError:
             raise HygieneError("git not found") from None
