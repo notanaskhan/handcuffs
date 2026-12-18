@@ -1038,3 +1038,20 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
     (EOF, then SIGTERM, then SIGKILL). Batch B should confirm live that the client keeps its Accessibility trust and
     that `pgrep -fl hc-client || echo none` prints `none` after Ctrl-C.
   - `new_session` was taken by the ticket-keys guardrail (G ticket_keys), so the predicate is `own_session`.
+- **2026-12-18, fix-server-long-line (investigation only, no code change; stuck → writing down what's missing).**
+  - Flake: `test_server_stop::test_a_deeply_nested_stop_line…` times out at `until(len(h.got) == 2)` (a clean
+    TimeoutError after the deadline, not a blocked loop: the failing timing pass ran ~20 s longer) only inside
+    loaded `make test` runs. No `hc.server` warning was captured, so the server task did not die with an exception.
+  - Refuted: "the line reader depends on chunk boundaries". The 400 KB line is under MAX_LINE (4 MiB), so
+    `readuntil` never takes the limit path; a deterministic fuzz feeding 400-deep + 200 000-deep + bad stop to
+    `_read_line` in random chunk sizes (1 B to 256 KB, with yields) found both stops in 100/100 runs.
+  - Also refuted: GC running at depth during the decode (0 collections happen inside the C decoder on 3.14);
+    slow decode (2–17 ms, RecursionError after ~8 MB of C stack); ENOBUFS on loaded AF_UNIX sends (24 parallel
+    hammers, none).
+  - Not reproduced: 200–600 reps under `-n 8/16` with 40 CPU burners, 600 reps inside a full parallel pass, the
+    timing pass ×7 with a concurrent full parallel pass (load 30–60). 0 failures.
+  - Missing: failure-time state. Next step is a diagnostic in the test that, on timeout, prints `h.events`,
+    the server task's stack, the server reader's buffer length / `_paused` / transport `is_reading()`, an
+    `fstat` of both fds, the client's write-buffer size and live thread names. That tells apart "bytes never
+    arrived" (client transport error, stolen or closed fd) from "the server is stuck elsewhere". Leave the test
+    in the timing pass with its 20 s deadlines until that is known.

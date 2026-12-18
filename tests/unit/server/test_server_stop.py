@@ -10,6 +10,7 @@ import pytest
 
 from hc.server.server import SessionEvent
 from hc.wire.codec import Stop
+from unit.server.stall import until_or_snapshot
 from unit.server.support import closed, line, running, until
 
 
@@ -71,7 +72,7 @@ def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(shor
             writer.write(nested_stop(200_000))  # too deep for any JSON decoder here
             writer.write(bad_stop())  # the connection is still up and still reading
             await writer.drain()
-            await until(lambda: len(h.got) == 2, timeout=20.0)
+            await until_or_snapshot(h, writer, lambda: len(h.got) == 2, timeout=20.0)  # flake diagnostic
             assert h.events == [SessionEvent("authenticated")]
             writer.write(b"x\n" * 13)  # 400-deep, 200000-deep, bad_stop + 13 = 16 bad lines in a row
             await writer.drain()
