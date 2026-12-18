@@ -213,7 +213,7 @@ async def test_a_client_lost_mid_task_is_client_lost(
 
 
 @pytest.mark.asyncio
-async def test_a_task_while_busy_gets_busy_and_the_first_completes(
+async def test_a_task_while_busy_replaces_it_and_a_client_without_cancel_stops_the_tree(
     short_tmp: Path, tmp_path: Path, client_bin: Path
 ) -> None:
     side = AppSide()
@@ -230,20 +230,21 @@ async def test_a_task_while_busy_gets_busy_and_the_first_completes(
 
     spawn = FakeSpawner(slow)
     cfg = side.config(short_tmp, tmp_path, client_bin, spawn, FakeProvider([Text("tap e1\n")]))
-    try:
+    try:  # F185 (ADR 0051): the second task replaces the first; this client's hello lacks task_cancelled,
+        # so the hand-off fails closed: the tree stops and the second task never runs (contract § 0.3)
         task = await started(side, cfg)
         side.send("task", text="first", app="com.apple.Notes")
         await side.until("state", phase="working")
         side.send("task", text="second", app="com.apple.Notes")
-        _, busy, _ = await task_messages(side, task_id(2))
-        assert (busy["outcome"], busy["reason"]) == ("failed", "busy")
-        gate.set()
         _, first, _ = await task_messages(side, task_id(1))
-        assert first["outcome"] == "done"
-        side.send("bye")
+        assert (first["outcome"], first["reason"]) == ("stopped", "replaced")
+        _, second, _ = await task_messages(side, task_id(2))
+        assert (second["outcome"], second["reason"]) == ("stopped", None)
+        assert (await side.until("ended"))["body"]["reason"] == "stopped"
         await asyncio.wait_for(task, 10)
-        assert types(spawn).count("observe") == 1
+        assert types(spawn).count("observe") == 1 and "task_cancel" not in types(spawn)
     finally:
+        gate.set()
         await side.close(cfg)
 
 
