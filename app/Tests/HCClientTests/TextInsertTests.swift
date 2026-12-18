@@ -10,10 +10,14 @@ final class TextBench: @unchecked Sendable {
     let rig = ActRig()
     let model: FakeTextModel
 
-    init(_ runs: [(String, Bool)], caret: Int, length: Int = 0, role: String = "AXTextArea", secure: Bool = false) {
+    init(
+        _ runs: [(String, Bool)], caret: Int, length: Int = 0, role: String = "AXTextArea",
+        secure: Bool = false
+    ) {
         model = FakeTextModel(runs, caret: caret, length: length)
         rig.fake.rows = [
-            ActWorld.WalkedRow(node: node(1), fingerprint: "fp_000000000000000a", role: "AXButton", secure: false),
+            ActWorld.WalkedRow(
+                node: node(1), fingerprint: "fp_000000000000000a", role: "AXButton", secure: false),
             ActWorld.WalkedRow(node: node(3), fingerprint: Self.target, role: role, secure: secure),
         ]
         rig.fake.editOverride = model.edit
@@ -77,7 +81,8 @@ final class TextBench: @unchecked Sendable {
         #expect(bench.model.value == "Note: Title\nbody")
         #expect(bench.model.boldFlags(of: "Title\n") == Array(repeating: true, count: 6))
         #expect(bench.model.rangeWrites.first == "range-set(0,0)")
-        #expect(bench.model.selection.location == 16 && bench.model.selection.length == 0)  // the caret, shifted
+        // The caret, shifted past the insert.
+        #expect(bench.model.selection.location == 16 && bench.model.selection.length == 0)
     }
 
     /// Test step 2 (T3): at selection (empty caret); a non-empty selection is refused before any write.
@@ -105,11 +110,13 @@ final class TextBench: @unchecked Sendable {
         #expect(bench.noRangeWriteAfterText())
     }
 
-    @Test(arguments: [
-        ("wrong place", { (m: FakeTextModel) in m.writesAt = 0 }),
-        ("extra text", { (m: FakeTextModel) in m.appendsExtra = "!" }),
-    ] as [(String, @Sendable (FakeTextModel) -> Void)])
-    func readBackChangedButWrongIsMismatch(_ name: String, _ change: @Sendable (FakeTextModel) -> Void) throws {
+    @Test(
+        arguments: [
+            ("wrong place", { @Sendable (m: FakeTextModel) in m.writesAt = 0 }),
+            ("extra text", { @Sendable (m: FakeTextModel) in m.appendsExtra = "!" }),
+        ] as [(String, @Sendable (FakeTextModel) -> Void)])
+    func readBackChangedButWrongIsMismatch(_ name: String, _ change: @Sendable (FakeTextModel) -> Void) throws
+    {
         let bench = TextBench("ab", caret: 2, role: "AXTextField")
         bench.model.update(change)
         let outcome = try bench.run("cd", .end)
@@ -163,14 +170,17 @@ final class TextBench: @unchecked Sendable {
         #expect(bench.model.textWrites == 0 && bench.model.rangeWrites.count == 1)
     }
 
-    @Test(arguments: [
-        ("user typed", { (m: FakeTextModel) in m.type("x") }),
-        ("app selected text", { (m: FakeTextModel) in m.select(0, 3) }),
-        ("equivalent form", { (m: FakeTextModel) in m.replaceValue("cafe\u{301}") }),
-        ("range unreadable", { (m: FakeTextModel) in m.update { $0.rangeReadable = false } }),
-        ("value unreadable", { (m: FakeTextModel) in m.update { $0.valueReadable = false } }),
-    ] as [(String, @Sendable (FakeTextModel) -> Void)])
-    func aChangeOrFailedReadBeforeTheTextWriteIsStale(_ name: String, _ change: @Sendable (FakeTextModel) -> Void)
+    @Test(
+        arguments: [
+            ("user typed", { @Sendable (m: FakeTextModel) in m.type("x") }),
+            ("app selected text", { @Sendable (m: FakeTextModel) in m.select(0, 3) }),
+            ("equivalent form", { @Sendable (m: FakeTextModel) in m.replaceValue("cafe\u{301}") }),
+            ("range unreadable", { @Sendable (m: FakeTextModel) in m.update { $0.rangeReadable = false } }),
+            ("value unreadable", { @Sendable (m: FakeTextModel) in m.update { $0.valueReadable = false } }),
+        ] as [(String, @Sendable (FakeTextModel) -> Void)])
+    func aChangeOrFailedReadBeforeTheTextWriteIsStale(
+        _ name: String, _ change: @escaping @Sendable (FakeTextModel) -> Void
+    )
         throws
     {
         let bench = TextBench("caf\u{E9}", caret: 4, role: "AXTextField")
@@ -228,14 +238,17 @@ final class TextBench: @unchecked Sendable {
         #expect(bench.model.value == "ab\nnext")
     }
 
-    @Test(arguments: [
-        ("range not settable", { (m: FakeTextModel) in m.rangeSettable = false }),  // M25
-        ("text not settable", { (m: FakeTextModel) in m.textSettable = false }),
-        ("no selected range", { (m: FakeTextModel) in m.rangeReadable = false }),
-        ("value unreadable", { (m: FakeTextModel) in m.valueReadable = false }),
-        ("range outside the value", { (m: FakeTextModel) in m.selection = (9, 0) }),  // M38
-    ] as [(String, @Sendable (FakeTextModel) -> Void)])
-    func aFieldThatCantBePlannedGetsNoWrite(_ name: String, _ change: @Sendable (FakeTextModel) -> Void) throws {
+    @Test(
+        arguments: [
+            ("range not settable", { @Sendable (m: FakeTextModel) in m.rangeSettable = false }),  // M25
+            ("text not settable", { @Sendable (m: FakeTextModel) in m.textSettable = false }),
+            ("no selected range", { @Sendable (m: FakeTextModel) in m.rangeReadable = false }),
+            ("value unreadable", { @Sendable (m: FakeTextModel) in m.valueReadable = false }),
+            ("range outside the value", { @Sendable (m: FakeTextModel) in m.selection = (9, 0) }),  // M38
+        ] as [(String, @Sendable (FakeTextModel) -> Void)])
+    func aFieldThatCantBePlannedGetsNoWrite(_ name: String, _ change: @Sendable (FakeTextModel) -> Void)
+        throws
+    {
         let bench = TextBench("abc", caret: 3, role: "AXTextField")
         bench.model.update(change)
         let outcome = try bench.run("d", .end)
@@ -307,7 +320,8 @@ final class TextBench: @unchecked Sendable {
         #expect(seen.get.count == 1)
         #expect(!before.contains { $0.hasSuffix("-set") || $0.contains("-set(") })  // M20
         #expect(before.last == "can-text")
-        #expect(plan.agent == "agt_agentb" && plan.pid == 5151 && plan.bundleID == "dev.hcfixture.FixtureApp")  // M31
+        // M31
+        #expect(plan.agent == "agt_agentb" && plan.pid == 5151 && plan.bundleID == "dev.hcfixture.FixtureApp")
         #expect(plan.actionID == body.actionId && plan.fingerprint == TextBench.target)
         #expect(plan.location == 2 && plan.length == 0 && plan.oldText == "" && plan.newText == "cd")
     }
@@ -317,7 +331,8 @@ final class TextBench: @unchecked Sendable {
     @Test func aTwinFingerprintIsStaleForARangeInsert() throws {
         let bench = TextBench("ab", caret: 2, role: "AXTextField")
         bench.rig.fake.rows?.append(
-            ActWorld.WalkedRow(node: node(7), fingerprint: TextBench.target, role: "AXTextField", secure: false))
+            ActWorld.WalkedRow(
+                node: node(7), fingerprint: TextBench.target, role: "AXTextField", secure: false))
         #expect(bench.rig.refused(try bench.message("cd", .end)) == .stale)
         #expect(bench.model.calls.isEmpty)
     }

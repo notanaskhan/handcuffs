@@ -1126,3 +1126,22 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   - Optional LOW: no re-bring after the card's `bring_back` came back `user_moved`.
 - **Batch B additions:** does opening the menu-bar Stop menu change the frontmost app (if so, a click-to-stop
   leaves home alone)?
+## 2026-12-18: F058 build (range text insert, protocol v1.6, ADR 0041)
+- **Base:** f058 rebased onto main 5563ffd (F050 v1.4, F053 v1.5, F057, F064 merged). Contract Rev 2 approved plus one LOW (a failed step 6 re-read → `failed/stale`).
+- **Built:**
+  - `HCClient/TextInsert.swift` handles all three `insert` modes. `ActExecutor` only dispatches to it, and Slice 1's insert body is gone.
+  - `ActEdit` and `AXEditBackend` gain `canSetSelectedRange` and `setSelectedRange`. The real one is `AXValueCreate(.cfRange)` + `kAXSelectedTextRangeAttribute`.
+  - The executor gains an `onPlan` seam (F062 journals here) and `note` (the cause-only `insert.restore_skipped` line).
+  - Protocol v1.6: `failure_reason` += `mismatch`, `stale`.
+- **Intentional test changes:**
+  - ActExecutorTests: the insert writes the range first; erroring writes that read back unchanged; `at end` left the unsupported list.
+  - Guardrails: the selected-text write now lives in TextInsert.swift; the edit backend does exactly two sets.
+  - ReverifyTests: the Name field's range is settable.
+  - Minor-6 goldens and parametrizes.
+  - `act_result--failed-refusal-reason` now uses `not_armed`.
+- **Undo gap:** F062 blocks any user-facing build that enables Live inserts. Until then Live insert is batch-B-only (FixtureApp, `handcuffs-*`). Text selected by the user between the step 6 re-read and the write is lost and can't be undone until F062. F062 must journal F058's `InsertPlan` at `onPlan` (as well as the F049/F184 inserts its note already names).
+- **Batch B (FixtureApp Notes, Live, human present):** docs/sprints/F058.md § 9, items 1–8. They cover the bold run kept at end and start; at selection with and without a selection; a Title newline refused; Password refused; 50 inserts p50/p95; and a ⌘Z check.
+- **Planner proposals (features.json not edited):**
+  - P1: range insert into a target that isn't focused (would amend ADR 0033 row 16).
+  - P2: bounded read-back for documents over 20,000 units.
+  - P3: an anchor-based `put … at after "<text>"`.

@@ -212,7 +212,8 @@ final class FakeWorld: @unchecked Sendable {
                 }
             },
             value: { n in self.read("value") { self.values[Self.id(n)] } },
-            canSetSelectedRange: { n in self.read("rangeSettable") { self.rangeSettable.contains(Self.id(n)) } },
+            canSetSelectedRange: { n in self.read("rangeSettable") { self.rangeSettable.contains(Self.id(n)) }
+            },
             setSelectedRange: { n, location, length in
                 self.read("rangeSet") {
                     let id = Self.id(n)

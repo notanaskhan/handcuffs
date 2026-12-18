@@ -12,7 +12,8 @@ extension HCAccessFingerprintTests {
             role: "AX#1", label: "Save", frame: WalkFrame(x: 1, y: 2, w: 3, h: 4), content: nil,
             path: [AXPathStep(role: "a/b", index: 0), AXPathStep(role: "AX#1", index: 2)], window: "Doc")
         var mutated = FingerprintInput(
-            role: "AXButton", label: "Save", frame: WalkFrame(x: 1, y: 2, w: 3, h: 4), content: nil, path: path,
+            role: "AXButton", label: "Save", frame: WalkFrame(x: 1, y: 2, w: 3, h: 4), content: nil,
+            path: path,
             window: "Doc")
         mutated.role = "AX#1"
         mutated.path[0].role = "a/b"

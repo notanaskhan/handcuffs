@@ -13,7 +13,8 @@ struct TextInsertGuardrailTests {
         let code = SwiftSource.code(text)
         var found = bannedTokens.filter { code.contains($0) }
         for name in textNames {
-            for op in ["==", "!="] where code.contains("\(name) \(op) ") || code.contains(" \(op) \(name)\n")
+            for op in ["==", "!="]
+            where code.contains("\(name) \(op) ") || code.contains(" \(op) \(name)\n")
                 || code.contains(" \(op) \(name) ") || code.contains(" \(op) \(name))")
             {
                 found.append("\(name) \(op)")

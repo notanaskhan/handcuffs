@@ -54,6 +54,7 @@ public enum ActReason: String, Codable, Sendable {
     case privateMode = "private_mode"
     case noEffect = "no_effect"
     case axError = "ax_error"
+    case mismatch  // F058 (v1.6): the field changed, but not to the expected text
 }
 
 public enum ActStatus: String, Codable, Sendable {

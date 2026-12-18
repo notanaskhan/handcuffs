@@ -59,7 +59,8 @@ final class FakeTextModel: @unchecked Sendable {
         lock.withLock {
             let needle = Array(text.utf16)
             guard needle.count <= units.count else { return nil }
-            for start in 0...(units.count - needle.count) where Array(units[start..<start + needle.count]) == needle {
+            for start in 0...(units.count - needle.count)
+            where Array(units[start..<start + needle.count]) == needle {
                 return Array(bold[start..<start + needle.count])
             }
             return nil
@@ -90,7 +91,8 @@ final class FakeTextModel: @unchecked Sendable {
     private func splice(at location: Int, length: Int, _ inserted: [UInt16]) {
         let attribute = location > 0 ? bold[location - 1] : (bold.first ?? false)
         units.replaceSubrange(location..<location + length, with: inserted)
-        bold.replaceSubrange(location..<location + length, with: Array(repeating: attribute, count: inserted.count))
+        bold.replaceSubrange(
+            location..<location + length, with: Array(repeating: attribute, count: inserted.count))
         selection = (location + inserted.count, 0)
     }
 

@@ -48,3 +48,12 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - New type `bring_back` (brain→client, agent-scoped, never `agt_session`): `{"action_id"}`, the action whose hold ends. No ticket: it can only return focus to the home app the client itself recorded, and only while the target it brought forward is still front.
 - New type `bring_back_done` (client→brain, agent-scoped): `{"action_id", "status": "restored" | "left_alone" | "none", "reason": "user_moved" | "secure_input" | "home_gone" | "unknown_front" | null, "return_us": count | null}`. `reason` is non-null iff `left_alone`; `return_us` is non-null iff `restored`; `none` means no matching hold. No bundle ids anywhere.
 - Wire directions now cover 23 types (post-handshake 20). Fixtures: `bring_forward*` carry `hold`; new `bring_back`, `bring_back_done--restored`, one `bring_back_done--left-alone-<reason>` per reason, `bring_back_done--none`; invalid `bring_forward--hold-{missing,string}`, `bring_back--{agt-session,extra-field}`, `bring_back_done--{left-alone-no-reason,restored-with-reason,restored-no-return,home-bundle}`.
+
+## v1.6 (F058, ADR 0041)
+- Lockstep minor 6 on both sides; golden `hello` / `hello_ok` carry `minor: 6`. A minor-5 peer is refused with `version_mismatch` / `.versionMismatch`.
+- `failure_reason` (the reasons a `failed` `act_result` may carry) gains `mismatch` and `stale`:
+  - `mismatch`: the text write happened and the field changed, but not to the expected value (byte-exact UTF-16 compare). Retry owners must re-observe first.
+  - `stale` (already a refusal reason): the field or its selection changed between the client's plan and the text write, or the re-read right before the write failed. No text was written (`act_us` is `null`); at most the caret moved.
+  - `no_effect` is kept for an ignored range write (no text written, `act_us` `null`) and for a text write that read back unchanged (`act_us` set). F184's keystroke fallback keys only on the second.
+- `refused` still takes only refusal reasons, so `refused` with `mismatch` is invalid. `readback` stays `null` on every insert result.
+- Fixtures: new `act_result--failed-mismatch`, `act_result--failed-stale`; invalid `act_result--refused-mismatch`. `act_result--failed-refusal-reason` now uses `not_armed`, because `stale` is a valid failure reason from this minor on.

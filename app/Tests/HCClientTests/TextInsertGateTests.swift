@@ -13,14 +13,26 @@ import Testing
         ("stop", .stopped, { $0.rig.latch.trigger(reason: .manual) }),
         ("live ended", .notArmed, { $0.rig.arming.end() }),
         ("mac slept", .stopped, { bench in bench.rig.gapContinuous.withLock { $0 += 600_000_000 } }),
-        ("expired", .expired, { bench in bench.rig.fake.lock.withLock { bench.rig.fake.now += 2_000_000_000 } }),
-        ("secure input", .secureField, { bench in bench.rig.fake.lock.withLock { bench.rig.fake.secureInput = true } }),
-        ("focus moved", .focusChanged, { bench in
-            bench.rig.fake.lock.withLock { bench.rig.fake.focus = .element(node(1), owner: ActRig.pid) }
-        }),
-        ("focus owner changed", .wrongApp, { bench in
-            bench.rig.fake.lock.withLock { bench.rig.fake.focus = .element(node(3), owner: 999) }
-        }),
+        (
+            "expired", .expired,
+            { bench in bench.rig.fake.lock.withLock { bench.rig.fake.now += 2_000_000_000 } }
+        ),
+        (
+            "secure input", .secureField,
+            { bench in bench.rig.fake.lock.withLock { bench.rig.fake.secureInput = true } }
+        ),
+        (
+            "focus moved", .focusChanged,
+            { bench in
+                bench.rig.fake.lock.withLock { bench.rig.fake.focus = .element(node(1), owner: ActRig.pid) }
+            }
+        ),
+        (
+            "focus owner changed", .wrongApp,
+            { bench in
+                bench.rig.fake.lock.withLock { bench.rig.fake.focus = .element(node(3), owner: 999) }
+            }
+        ),
     ]
 
     static func bench() -> TextBench {
@@ -74,10 +86,14 @@ import Testing
             ("stop", "stopped", { $0.rig.latch.trigger(reason: .manual) }),
             ("live ended", "not_live", { $0.rig.arming.end() }),
             ("expired", "expired", { b in b.rig.fake.lock.withLock { b.rig.fake.now += 2_000_000_000 } }),
-            ("secure input", "secure", { b in b.rig.fake.lock.withLock { b.rig.fake.secureInput = true } }),  // M34
-            ("focus moved", "focus", { b in  // M33
-                b.rig.fake.lock.withLock { b.rig.fake.focus = .element(node(1), owner: ActRig.pid) }
-            }),
+            // M34
+            ("secure input", "secure", { b in b.rig.fake.lock.withLock { b.rig.fake.secureInput = true } }),
+            (
+                "focus moved", "focus",
+                { b in  // M33
+                    b.rig.fake.lock.withLock { b.rig.fake.focus = .element(node(1), owner: ActRig.pid) }
+                }
+            ),
             ("caret moved", "moved", { $0.model.select(0, 0) }),  // M18
             ("value changed", "value", { $0.model.replaceValue("Hello wor1d secret!") }),
         ]
@@ -94,7 +110,10 @@ import Testing
             let notes = bench.rig.notes.get
             #expect(notes.count == 1, "\(name)")
             let line = try #require(notes.first)
-            #expect(line == "insert.restore_skipped \(bench.rig.body(try bench.message("x", .end)).actionId) \(cause)")
+            #expect(
+                line
+                    == "insert.restore_skipped \(bench.rig.body(try bench.message("x", .end)).actionId) \(cause)"
+            )
             #expect(!line.contains("secret") && !line.contains("Hello"), "\(name)")
         }
     }
