@@ -20,7 +20,7 @@ import asyncio
 import json
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from hc.act.bring_forward import BRING_WAIT_MS, message_from_ticket
@@ -36,6 +36,7 @@ from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
 from hc.wire.codec import Act, BringForward
+from hc.wire.common import Point
 from hc.wire.outbox import ActOutbox
 
 Event = Literal["planned", "denied", "held", "ready", "acting"]
@@ -67,6 +68,9 @@ class Dispatched:
     reason: str | None = None  # F050: the act_result reason (a closed enum value), once sent
     bring: BringForward | None = None  # F053 `ready` only: the bring_forward from `ticket`, in the outbox
     return_us: int | None = None  # F053: bring_forward_done's return_us (not None: a focus change)
+    # F069: where the character cursor goes right before the write (the target's frame centre, set by the
+    # session); not a gate input, not in the ticket or the act body; never in a repr or a log line.
+    cursor: Point | None = field(default=None, repr=False)
 
 
 def _no_arm() -> str | None:

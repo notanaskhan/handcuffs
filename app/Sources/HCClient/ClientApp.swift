@@ -3,6 +3,7 @@ import Foundation
 import HCAccess
 import HCBridge
 import HCInput
+import HCOverlay
 import HCProtocol
 import HCReach
 import HCStop
@@ -23,8 +24,14 @@ import HCStop
 /// held-input file, Live only) and `SessionGuard`; the exit signals; then the release replay of any held
 /// keys an earlier client left. Every session end then goes through the guard: the brain's `onPeerLost`,
 /// a handler error, a signal and the observe `terminate`.
+///
+/// F069 (ADR 0049): the character cursor (`OverlayHost`) hides first on every stop path (`ClientWiring`,
+/// wired before the tap starts and the signal handlers exist), is prepared on main before the bridge task
+/// exists (so the hello lists `overlay` only when it draws), and then owns the main thread (`park`).
 public enum ClientApp {
     public static func main() -> Never {
+        let overlay = OverlayHost.live()
+        HCBridge.HCClient.park(with: { overlay.park() })
         HCBridge.HCClient.main(handlers: { send in
             let environment = ProcessInfo.processInfo.environment
             let log: @Sendable (String) -> Void = { fputs($0 + "\n", stderr) }
@@ -51,6 +58,8 @@ public enum ClientApp {
                 latch: latch, ledger: ledger, log: log,
                 tell: StopRelease.acknowledger(send: send, log: log),
                 exit: { code in Darwin.exit(code) }, arming: arming)
+            ClientWiring.overlay(overlay, latch: latch, sessionGuard: sessionGuard)
+            overlay.prepare(environment: environment, onQuit: ClientWiring.quit(sessionGuard))
             ExitSignals.install { signal in
                 sessionGuard.leave(ExitSignals.exitCode(signal), reason: .signal)
             }
@@ -102,6 +111,7 @@ public enum ClientApp {
                         .recordPreAct(code: code, us: micros)
                 })
             probe.lease.startTicker(on: service.queue)
+            service.own = OwnApps.current()  // F069: our own windows (the overlay) are never observed
             let monitor = StopTapMonitor(
                 backend: StopTapMonitor.enabled(environment: environment) ? RealTapBackend() : nil,
                 latch: latch,
@@ -144,13 +154,14 @@ public enum ClientApp {
                     service.handle(message)
                     bringForward.handle(message)
                     live.handle(message)
+                    overlay.handle(message)
                 },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
                 tap: {
                     acts.heartbeat()  // F049 V4: the sleep gap, at every heartbeat
                     return monitor.state()
-                }, capabilities: { monitor.capabilities() })
+                }, capabilities: { monitor.capabilities() + (overlay.started ? [.overlay] : []) })
         })
     }
 

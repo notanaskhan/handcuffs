@@ -104,6 +104,20 @@ class ShownResolver:
         rows = [row for row in self._view.rows.values() if "focused" in row.flags]
         return rows[0].fingerprint if len(rows) == 1 else None
 
+    def frame(self, ref: str) -> tuple[int, int, int, int] | None:
+        """F069: the shown row's frame as observed, for the character cursor only (never a gate input)."""
+        if self._view is None or ref not in self._view.rows:
+            return None
+        return self._view.rows[ref].frame
+
+    def focused_frame(self) -> tuple[int, int, int, int] | None:
+        """F069: the frame of the one focused shown row as observed (as `focused_fingerprint`); the cursor's
+        target for an act at focus. None for none or several."""
+        if self._view is None:
+            return None
+        rows = [row for row in self._view.rows.values() if "focused" in row.flags]
+        return rows[0].frame if len(rows) == 1 else None
+
     def knows_any(self) -> bool:
         return self._view is not None
 

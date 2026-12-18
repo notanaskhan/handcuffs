@@ -31,17 +31,30 @@ public enum StopReason: String, Equatable, Sendable {
 public final class StopLatch: @unchecked Sendable {
     private let lock = NSLock()
     private var stoppedBy: StopReason?
+    /// F069 (contract Rev 2.1 § R2.1.3): run once, by the caller that set the latch, after the lock is
+    /// released. They may run inside the stop tap's callback, so they must never block.
+    private var observers: [@Sendable (StopReason) -> Void] = []
 
     public init() {}
 
-    /// Sets the latch. Idempotent: returns true only for the call that set it.
+    /// Sets the latch. Idempotent: returns true only for the call that set it. That call then runs the
+    /// trigger observers, outside the lock (an observer may read the latch).
     @discardableResult
     public func trigger(reason: StopReason) -> Bool {
-        lock.withLock {
-            guard stoppedBy == nil else { return false }
+        let won: [@Sendable (StopReason) -> Void]? = lock.withLock {
+            guard stoppedBy == nil else { return nil }
             stoppedBy = reason
-            return true
+            return observers
         }
+        guard let won else { return false }
+        for observer in won { observer(reason) }
+        return true
+    }
+
+    /// F069: adds an observer for the one trigger (the overlay's hide). Register before anything can
+    /// trigger (before the stop tap starts and the signal handlers are installed).
+    public func onTrigger(_ observer: @escaping @Sendable (StopReason) -> Void) {
+        lock.withLock { observers.append(observer) }
     }
 
     public var isStopped: Bool { lock.withLock { stoppedBy != nil } }

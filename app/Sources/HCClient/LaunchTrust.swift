@@ -13,7 +13,8 @@ import Security
 ///   `identifier "<bundle id>" and anchor apple generic` (Apple, App Store and Developer ID; never ad hoc).
 ///   The kernel and Gatekeeper still check the executable that actually runs.
 /// - **Running:** from the kernel (`proc_listallpids` + `proc_pidpath` inside `Contents/MacOS/`), never
-///   NSWorkspace's running list, which goes stale without an AppKit run loop.
+///   NSWorkspace's running list, which goes stale without an AppKit run loop (F069: hc-client runs one when
+///   its overlay is on, but this read stays on the kernel either way, ADR 0049).
 /// - **Open:** `NSWorkspace.openApplication(at:configuration:)` with `activates = false` and
 ///   `addsToRecentItems = false`. An app may still activate itself when it starts (ADR 0033).
 /// Compiled and type-checked; never called by tests (G2: built only in ClientApp).

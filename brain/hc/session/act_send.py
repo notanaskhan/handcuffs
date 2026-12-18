@@ -18,13 +18,12 @@ enum values: `readback` (screen text) is never printed or logged. Anything but `
 import asyncio
 import json
 import logging
-import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from functools import partial
 from typing import Any
 
-from hc.act.bring_forward import BRING_RESULT_TIMEOUT_S, BringResults, overlay_message
+from hc.act.bring_forward import BRING_RESULT_TIMEOUT_S, BringResults
 from hc.act.dispatcher import Dispatched
 from hc.core.clock import Clock
 from hc.core.ids import ActionId, AgentId
@@ -32,6 +31,7 @@ from hc.core.printable import safe_text
 from hc.core.spans import SpanRecorder
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import TICKET_TTL_NS
+from hc.session.overlay_send import OverlaySender
 from hc.wire.codec import ActResult, Message
 from hc.wire.outbox import ActOutbox
 
@@ -105,7 +105,9 @@ class ActSender:
         self._result_wait_s = timeout_s
         self.bring_results = BringResults()  # F053: bring_forward_done / bring_back_done, apart from acts
         self._bring_wait_s = BRING_RESULT_TIMEOUT_S
-        self._overlay = overlay is True
+        self.overlay = OverlaySender(clock=clock, stopped=stopped, announced=overlay)  # F069: cursor + notice
+        if send is not None:
+            self.overlay.bind(send)
 
     def bound_send(self) -> Send | None:
         """F053: the turn end's bring_back (session_focus) writes through the same bound send."""
@@ -113,11 +115,12 @@ class ActSender:
 
     def show_overlay(self, on: bool) -> None:
         """F053: whether the client's hello announced `overlay` (set once the client said hello)."""
-        self._overlay = on is True
+        self.overlay.announce(on)
 
     def bind(self, send: Send) -> None:
         """The server's send, once the client said hello (the run's `body`)."""
         self._send = send
+        self.overlay.bind(send)
 
     def halt(self) -> None:
         """StopSwitch registration (Halting): nothing built is ever sent; every wait ends at once."""
@@ -138,6 +141,7 @@ class ActSender:
         if done.event != "ready" or act is None or done.acting is None:
             return done
         agent, action_id = act.agent, act.body.action_id
+        await self.overlay.move(agent, done.cursor)  # F069: the cursor first (awaited, so before the checks)
         future = self.results.expect(agent, action_id)
         # No await from here to the write (F034): the stop and expiry checks and `send`'s own write.
         if self._is_stopped():
@@ -249,17 +253,9 @@ class ActSender:
                 await self._notice(agent, None)
 
     async def _notice(self, agent: str, notice: str | None) -> bool:
-        """The overlay notice (F070 renders it), only when the client announced `overlay`; never raises."""
-        send = self._send
-        if not self._overlay or send is None:
-            return False
-        try:
-            now = self._clock.monotonic_ns()
-            await send(overlay_message(agent, notice, f"msg_{secrets.token_hex(12)}", now))
-        except Exception as err:
-            log.warning("overlay notice not sent: %s", type(err).__name__)
-            return notice is not None  # still try to clear it
-        return True
+        """The overlay notice (F070 renders it), only when the client announced `overlay`; never raises. F069:
+        through the agent's overlay state, so the notice keeps the cursor."""
+        return await self.overlay.notice(agent, notice)
 
     async def _bring_wait(self, future: asyncio.Future[Any]) -> tuple[str, str | None, int | None]:
         try:

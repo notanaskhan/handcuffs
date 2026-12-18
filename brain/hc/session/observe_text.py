@@ -25,6 +25,11 @@ EXIT_INTERRUPTED = 130
 # The client exits with this code, printing nothing, when it is not trusted for Accessibility
 # (HCClient ClientExit.exitAccessibilityNotTrusted).
 CLIENT_NOT_TRUSTED = 3
+# F069 (ADR 0049): the client exits with this code after a `quit` Apple Event went through its session guard
+# (ClientExit.quitEvent). It is a stop, reported as EXIT_STOPPED (15) and never as the brain's own exit 6
+# (EXIT_NO_OBSERVATION), which only shares the number.
+CLIENT_QUIT_EVENT = 6
+CLIENT_QUIT = "hc: stopped (the client helper was asked to quit)."
 
 USAGE = "usage: hc observe --app <name or bundle id> [--no-release-replay]"
 GRANT_ACCESSIBILITY = (

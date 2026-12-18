@@ -1151,3 +1151,48 @@ Merged and pushed since checkpoint 1: F064, F050+F051, F107, F057 (+ S0 test fix
 Live batch B (run by the coordinator, human-authorized "you perform all tests", FixtureApp/TextEdit scratch only): 1.1 a–d,f,g as expected; 1.1e refused safely but showed the generic tap line (FixtureApp itself held secure input at client start) → note for F036; 3.1 as expected (p50 6.6 ms); 3.2 partial (strip reads off-screen x=-225; hover unmeasurable without SR); 4.1 as expected. Found live: confirm cards broken (fixed), focus flag (fixed), dev app freezes on main thread waiting for a ~/Documents TCC prompt (BrainLocator open() on main; backlog → F154/F101 fix), leaked "stubborn" stand-in brains from F101 tests (backlog).
 Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
 In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
+## 2026-12-18: F069 character cursor overlay (built; contract Rev 2.1 8d5550c approved; awaiting evaluator + security review)
+- **Client (ADR 0049).**
+  - New `HCOverlay` target (HCProtocol only):
+    - `OverlayModel`/`OverlayGeometry`: pure; at most 8 panels; `agt_session` clears; latched after a stop.
+    - `OverlayPanel`: borderless non-activating `NSPanel`; never key or main; ignores mouse events; stays up
+      while inactive; `.statusBar` level set after `isFloatingPanel`; Spaces/transient/ignoresCycle/full-screen
+      aux; not an AX element.
+    - `AgentCursorView`: our own disc-and-notch shape in the agent colour.
+    - `PanelRenderer`: the only `orderFrontRegardless`.
+    - `OverlayHost`: prepared on main inside the handlers factory, so the hello lists `overlay` only when
+      started. It makes the client an `.accessory` app, installs the quit delegate and holds the App Nap
+      activity `[.userInitiatedAllowingIdleSystemSleep, .latencyCritical]`.
+  - `HCBridge.HCClient.park(with:)` holds the main thread in the AppKit loop.
+  - Hide first: `StopLatch.onTrigger` observers (run outside the lock) and `SessionGuard.attach(first:)` at
+    the top of stop/latched/disarmed. `afterRelease`/`afterDisarm` now append. `LiveArming` is untouched.
+  - An own pid or bundle observe is refused with its own fixed line.
+  - `ClientExit.quitEvent = 6`.
+- **Brain.**
+  - `OverlayState` keeps the cursor and the notice together.
+  - `Session._deliver` attaches the cursor (target frame centre, else the focused row's) to `Dispatched.cursor`
+    (`repr=False`).
+  - `ActSender.deliver` awaits one overlay before it registers the result; a stop means no move.
+  - Turn start and end each send a bounded (100 ms), shielded hide.
+  - Client exit 6 → 15 "hc: stopped (the client helper was asked to quit)."
+- **Deviations from the contract (for the evaluator):**
+  - (a) The quit leaves with reason `.signal`, not `.exit`. The brain then hears `stop{signal}` before the
+    close, so an app tree reports `stopped`, not `client_lost`. The exit code is still 6, and the brain's link
+    maps 6 → 15 as a backup.
+  - (b) `park(with:)` setter instead of a `park:` parameter. The trailing argument made swift-format re-indent
+    all of ClientApp, and G9 scans `HCBridge.HCClient.main(handlers:` literally.
+  - (c) The existing `attach(afterDisarm: { bringForward.abort() })` and electronProbe's `afterRelease` stay in
+    ClientApp, because two existing scans pin that literal. `ClientWiring.overlay` is the new testable
+    function, and `oneStopRunsEveryHook` wires the same three hooks.
+  - (d) First hooks take no `StopReason` (`disarmed()` has none).
+  - (e) The quit e2e is `tests/e2e/test_link_client_quit.py`, not `tests/unit/cli/…`, because it uses the e2e
+    fake child.
+  - (f) `test_action_paths_cursor` asserts `Dispatched.cursor` on every driver's acts. The write order is
+    covered by `test_act_overlay_order.py`.
+- **Flakes seen under load (about 60, other lanes building), unrelated, green on rerun:**
+  - `test_claims.py::test_race_test_catches_a_non_atomic_registry`;
+  - `test_parser.py::test_long_line_parses_fast` (timing).
+- **Batch B:** B1–B12 per the contract (cursor over FixtureApp, clicks pass through, no focus change, Spaces/
+  Stage Manager, hide on every stop, no TCC prompt, `pmset -g assertions`, App Nap, quit event, 20 starts).
+- **Merge note:** `act_send.py` is shared with F061. F069 adds the `OverlaySender` attribute, the `move` line
+  before `results.expect` and a one-line `_notice`. `session.py` gains one line in `_deliver`.

@@ -48,9 +48,14 @@ let package = Package(
         // F029 client session logic. HCAccess and HCReach still never import each other; only HCClient joins them.
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
-        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket"]),
+        // F069 (ADR 0049): HCClient also joins HCOverlay (the character cursor and the client's main thread).
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCOverlay"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport"]),
+        // F069 character cursor overlay: HCProtocol only (AppKit renderers; the logic is AppKit-free and tested
+        // without showing a window).
+        .target(name: "HCOverlay", dependencies: ["HCProtocol"]),
+        .testTarget(name: "HCOverlayTests", dependencies: ["HCOverlay", "HCProtocol"]),
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),

@@ -16,6 +16,7 @@ public enum HCClient {
     public typealias Sender = @Sendable (HCMessage) -> Bool
 
     private static let session = Mutex<Bridge?>(nil)
+    private static let parker = Mutex<(@Sendable () -> Never)?>(nil)
     /// The queue `onMessage` and `onPeerLost` run on.
     public static let callbackQueueLabel = "handcuffs.client"
 
@@ -33,6 +34,8 @@ public enum HCClient {
     /// returns the session's callbacks. Brain → client messages are held until the session is stored, so
     /// the callback can always `send` a reply. `onPeerLost` owns what happens when the session ends (F033:
     /// stop, release, exit); `onStarted` gets a closure that closes the stored session.
+    /// F069: `handlers` runs on the calling (main) thread before the bridge task is created; then the main
+    /// thread is parked: `dispatchMain()`, or what `park(with:)` set (the client's AppKit loop, ADR 0049).
     public static func main(handlers: (_ send: @escaping Sender) -> SessionHandlers) -> Never {
         // First, before any thread exists: unsetenv is not thread-safe.
         let token: SessionToken
@@ -70,7 +73,13 @@ public enum HCClient {
                 exit(1)
             }
         }
+        if let park = parker.withLock({ $0 }) { park() }
         dispatchMain()
+    }
+
+    /// F069 (ADR 0049): what holds the main thread once the session is set up. Set before `main`.
+    public static func park(with park: @escaping @Sendable () -> Never) {
+        parker.withLock { $0 = park }
     }
 }
 
