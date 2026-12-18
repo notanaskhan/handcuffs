@@ -41,6 +41,9 @@ extension HCAccessWalkTests {
             got.windowOrigin = nil
             got.windowTitle = nil
             got.childText = nil
+            // F186: no web area and no subrole in this tree (pinned in SearchFactsTests).
+            #expect(got.inWeb == false && got.subrole == nil, "row \(index)")
+            got.inWeb = nil
             #expect(got == want, "row \(index)")
         }
         #expect(result.errors == 0)
@@ -74,6 +77,14 @@ extension HCAccessWalkTests {
                 #expect(carriers.contains(role), "\(tree): value requested for \(role)")
             }
         }
+    }
+
+    /// F186: the window and its scroll area are outside the web; the web area and every row under it are in it.
+    @Test func webLikeRowsUnderTheWebAreaAreInWeb() throws {
+        let rows = walk(try loadTree("web_like")).rows
+        let start = try #require(rows.firstIndex { $0.role == "AXWebArea" })
+        #expect(rows[..<start].allSatisfy { $0.inWeb == false })
+        #expect(rows[start...].allSatisfy { $0.inWeb == true })
     }
 
     @Test func webLikeUnlabelledInputGetsNearFromStaticText() throws {

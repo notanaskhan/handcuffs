@@ -7,7 +7,9 @@ import Testing
 // controls must hide only through their `isAccessibilityElement()` override.
 
 /// The NSControl subclasses in AppKitControls.swift whose AppKit role must reach the AX tree.
-private let controlClasses = ["FixtureTextField: NSTextField", "FixtureButton: NSButton"]
+private let controlClasses = [
+    "FixtureTextField: NSTextField", "FixtureButton: NSButton", "FixtureSearchField: NSSearchField",
+]
 
 /// The body of `final class <declaration> { … }`, up to the first line that is a bare `}`.
 func classBody(_ declaration: String, in source: String) -> String? {

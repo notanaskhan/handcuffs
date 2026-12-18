@@ -15,7 +15,7 @@ func captures(_ pattern: String, in text: String) throws -> [[String]] {
 @Test func formIdsAndLabelsMatchCatalogWebEntries() throws {
     let html = try SourcePaths.read(SourcePaths.formHTML)
     let web = FixtureCatalog.elements.filter { $0.kind == .webInput }
-    #expect(web.map(\.id) == ["fx.web.name", "fx.web.agree", "fx.web.submit"])
+    #expect(web.map(\.id) == ["fx.web.name", "fx.web.agree", "fx.web.search", "fx.web.submit"])
     let labels = try captures(#"<label for="([^"]+)"[^>]*>([^<]+)</label>"#, in: html)
     #expect(Set(labels.map { $0[0] }) == Set(web.map(\.id)))
     #expect(labels.count == web.count)
@@ -23,6 +23,18 @@ func captures(_ pattern: String, in text: String) throws -> [[String]] {
         #expect(labels.contains([element.id, element.label]), "\(element.id)")
         #expect(html.contains("id=\"\(element.id)\""), "\(element.id)")
     }
+}
+
+/// F186: the in-page search box is `input type=search` inside the form that also holds Submit; Return in it is
+/// swallowed by the form's `onsubmit="return false"`, and the CSP is unchanged.
+@Test func webSearchIsASearchInputInsideTheForm() throws {
+    let html = try SourcePaths.read(SourcePaths.formHTML)
+    #expect(html.contains(#"<input id="fx.web.search" type="search" autocomplete="off">"#))
+    let form = try #require(html.range(of: #"<form onsubmit="return false">"#))
+    let end = try #require(html.range(of: "</form>"))
+    let search = try #require(html.range(of: #"id="fx.web.search""#))
+    #expect(form.upperBound <= search.lowerBound && search.upperBound <= end.lowerBound)
+    #expect(html.contains("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"))
 }
 
 @Test func formLoadsNothingFromOutside() throws {
