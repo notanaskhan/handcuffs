@@ -8,6 +8,7 @@ import Foundation
 ///
 /// The table is every F180 task-bar preset (`HCAppCore.Hotkey.presets`), whichever is active: the app stores
 /// presets only, so the client needs no cross-process read. A drift test in HCClientTests keeps the two equal.
+/// F102 (ADR 0043): plus every push-to-talk preset (`HCAppCore.PushToTalk.presets`), in the same drift test.
 public enum ReservedShortcuts {
     public struct Entry: Hashable, Sendable {
         public var keycode: UInt16
@@ -19,11 +20,14 @@ public enum ReservedShortcuts {
         }
     }
 
-    /// kVK_Space 49, kVK_ANSI_T 17.
+    /// kVK_Space 49, kVK_ANSI_T 17, kVK_ANSI_V 9, kVK_ANSI_M 46.
     public static let entries: [Entry] = [
         Entry(keycode: 49, modifiers: [.control, .option]),  // ⌃⌥Space (the default)
         Entry(keycode: 49, modifiers: [.control, .option, .command]),  // ⌃⌥⌘Space
         Entry(keycode: 17, modifiers: [.control, .option, .command]),  // ⌃⌥⌘T
+        Entry(keycode: 9, modifiers: [.control, .option]),  // ⌃⌥V (push-to-talk, the default)
+        Entry(keycode: 9, modifiers: [.control, .option, .command]),  // ⌃⌥⌘V
+        Entry(keycode: 46, modifiers: [.control, .option, .command]),  // ⌃⌥⌘M
     ]
 
     public static func isReserved(_ combo: KeyCombo, keycode: UInt16) -> Bool {

@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import HCAccess
+import HCAudio
 import HCBridge
 import HCInput
 import HCOverlay
@@ -28,6 +29,10 @@ import HCStop
 /// F069 (ADR 0049): the character cursor (`OverlayHost`) hides first on every stop path (`ClientWiring`,
 /// wired before the tap starts and the signal handlers exist), is prepared on main before the bridge task
 /// exists (so the hello lists `overlay` only when it draws), and then owns the main thread (`park`).
+///
+/// F102 (ADR 0043): push-to-talk (`VoiceWiring.live`): the brain's `listen` drives the one ListenController on
+/// the real mic and on-device recognizer; the stop path closes the mic right after the latch; the hello's
+/// microphone permission and `on_device_stt` come from it without waiting.
 public enum ClientApp {
     public static func main() -> Never {
         let overlay = OverlayHost.live()
@@ -112,11 +117,13 @@ public enum ClientApp {
                 })
             probe.lease.startTicker(on: service.queue)
             service.own = OwnApps.current()  // F069: our own windows (the overlay) are never observed
+            let voice = VoiceWiring.live(latch: latch, privacy: privateMode.state, send: send)
+            let release = StopRelease.handler(
+                ledger: ledger, log: log, acknowledge: { sessionGuard.latched($0) })
             let monitor = StopTapMonitor(
                 backend: StopTapMonitor.enabled(environment: environment) ? RealTapBackend() : nil,
                 latch: latch,
-                onStop: StopRelease.handler(
-                    ledger: ledger, log: log, acknowledge: { sessionGuard.latched($0) }),
+                onStop: VoiceWiring.stopHandler(voice: voice, release: release),
                 endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
                 secureInput: { RealSecureInput.isOn() })
             monitor.onUserInput = { holdSlot.noteTakeover() }  // F053: a user key or click during a hold
@@ -155,13 +162,18 @@ public enum ClientApp {
                     bringForward.handle(message)
                     live.handle(message)
                     overlay.handle(message)
+                    voice.handle(message)
                 },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
                 onStarted: { close in sessionGuard.attach(close: close) },
                 tap: {
                     acts.heartbeat()  // F049 V4: the sleep gap, at every heartbeat
                     return monitor.state()
-                }, capabilities: { monitor.capabilities() + (overlay.started ? [.overlay] : []) })
+                },
+                capabilities: {
+                    monitor.capabilities() + voice.capabilities + (overlay.started ? [.overlay] : [])
+                },
+                microphone: { voice.microphone })
         })
     }
 

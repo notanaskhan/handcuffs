@@ -76,8 +76,13 @@ extension HCAudioTests {
         for line in support where !line.hasPrefix(".target(name: \"HCAudioTestSupport\"") {
             #expect(line.hasPrefix(".testTarget("), "\(line)")
         }
+        // F102: the client links HCAudio (push-to-talk); the app targets never do (G-A1).
         let client = try #require(lines.first { $0.hasPrefix(".target(name: \"HCClient\"") })
-        #expect(!client.contains("HCAudio"))
+        #expect(client.contains("\"HCAudio\""))
+        for app in ["HCAppCore", "HCAppUI", "HCMenuBar"] {
+            let line = try #require(lines.first { $0.contains("name: \"\(app)\"") && $0.hasPrefix(".") })
+            #expect(!line.contains("HCAudio"), "\(app)")
+        }
         for file in try Self.sourceFiles where !file.path.hasPrefix("HCAudioTestSupport/") {
             #expect(!file.text.contains("HCAudioTestSupport"), "\(file.path)")
         }

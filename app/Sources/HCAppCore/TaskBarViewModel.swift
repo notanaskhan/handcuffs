@@ -24,6 +24,8 @@ public struct TaskBarViewModel: Sendable, Equatable {
     public let lines: [String]
     public let history: [String]
     public let stopTitle: String
+    /// F102: "Listening…" / "Finishing…" and the sanitised partial transcript, or nil when the mic is off.
+    public let voiceLine: String?
 
     public init(_ model: TaskBarModel) {
         placeholder = AppText.placeholder(agent: model.agentName)
@@ -45,6 +47,9 @@ public struct TaskBarViewModel: Sendable, Equatable {
         lines = model.lines
         history = model.history.entries.map(TaskHistory.row)
         stopTitle = AppText.stop
+        voiceLine = MicIndicator.line(model.voice).map { line in
+            model.heard.map { line + " " + AppText.sanitise($0, max: AppText.heardShown) } ?? line
+        }
     }
 
     /// One title per target, in order. Two apps whose shown names collide are told apart by bundle id (the
@@ -66,6 +71,8 @@ public final class TaskBarDriver {
     let stop: () -> Void
     weak var host: TaskSubmitting?
     let present: (TaskBarModel.Effect) -> Void
+    /// F102: push-to-talk, told when the host refuses one of its `listen` lines.
+    public weak var voice: PTTModel?
 
     public init(
         model: TaskBarModel, stop: @escaping () -> Void, host: TaskSubmitting?,
@@ -82,7 +89,12 @@ public final class TaskBarDriver {
             switch effect {
             case .stop: stop()
             case .send(let message):
-                if host?.submit(message) != true { model.sendRefused() }
+                guard host?.submit(message) != true else { continue }
+                if case .listen = message {
+                    perform(voice?.sendFailed(message) ?? [])
+                } else {
+                    model.sendRefused()
+                }
             case .show, .hide, .focus: present(effect)
             }
         }

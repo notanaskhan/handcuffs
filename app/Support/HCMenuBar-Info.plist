@@ -24,6 +24,8 @@
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>handcuffs listens only while you hold the push-to-talk key.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>HCBrainExecutable</key>

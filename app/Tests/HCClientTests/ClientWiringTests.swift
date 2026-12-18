@@ -229,9 +229,46 @@ final class BookHiding: OverlayHiding, @unchecked Sendable {
             code.components(separatedBy: "HCBridge.HCClient.main(handlers:{sendin").last)
         let body = try #require(factory.components(separatedBy: "returnSessionHandlers(").first)
         #expect(body.contains("overlay.prepare(environment:environment"))
-        #expect(code.contains("monitor.capabilities()+(overlay.started?[.overlay]:[])"))
+        #expect(code.contains("+(overlay.started?[.overlay]:[])}"))
         let parked = try #require(code.range(of: "HCBridge.HCClient.park(with:{overlay.park()})"))
         let main = try #require(code.range(of: "HCBridge.HCClient.main(handlers:"))
         #expect(parked.lowerBound < main.lowerBound)
+    }
+}
+
+/// Merge of F102 into F069: one double-Esc runs the whole composed stop as ClientApp wires it: the overlay hides
+/// on the latch, the stop tap's handler closes the mic (`VoiceWiring.stopHandler`) before the key release, the
+/// guard's first hook hides again, and the after-release step releases the AX flag lease and aborts the
+/// bring-forward.
+@Suite(.serialized) struct ComposedStopTests {
+    @Test func oneStopRunsVoiceOverlayLeaseAndBringForward() async {
+        let voice = VoiceWiringTests.Rig()
+        voice.listen(.start)
+        await VoiceWiringTests.until("mic open") { voice.audio.isRunning }
+        let rig = GuardRig()
+        let book = rig.book
+        rig.guardian.attach(afterRelease: { _ in
+            book.add("lease")
+            book.add("abort")
+        })
+        ClientWiring.overlay(BookHiding(book), latch: rig.latch, sessionGuard: rig.guardian)
+        let guardian = rig.guardian
+        let release = StopRelease.handler(
+            ledger: rig.ledger, log: { book.add("log \($0)") }, acknowledge: { guardian.latched($0) })
+        let audio = voice.audio
+        let onStop = VoiceWiring.stopHandler(voice: voice.wiring) { reason in
+            book.add(audio.isRunning ? "release, mic open" : "release, mic closed")
+            release(reason)
+        }
+        #expect(rig.latch.trigger(reason: .doubleEsc))  // the tap thread sets the latch
+        onStop(.doubleEsc)  // then StopController's onStop, on its queue
+        ClientWiringTests.wait(book, for: "abort")
+        let values = book.values
+        #expect(values.first == "hide")
+        #expect(!voice.audio.isRunning)
+        let closed = values.firstIndex(of: "release, mic closed")
+        let lease = values.firstIndex(of: "lease")
+        #expect(closed != nil && lease != nil && closed! < lease!)
+        #expect(values.contains("abort"))
     }
 }

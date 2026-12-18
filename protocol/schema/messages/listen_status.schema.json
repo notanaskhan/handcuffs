@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/listen_status.schema.json",
+  "title": "handcuffs protocol v1 listen_status message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "listen_status"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/listen_status"
+        },
+        "agent": {
+          "const": "agt_session"
+        }
+      }
+    }
+  ]
+}

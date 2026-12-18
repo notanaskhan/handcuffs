@@ -29,7 +29,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     /// What to do after the lock is released (decided under it).
     enum Step {
         case none, stop, overflow, early
-        case maxDuration(any SpeechSession)
+        case maxDuration(any SpeechSession, String)
         case partial(HCMessage)
         case final(HCMessage)
     }
@@ -46,7 +46,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case orphan
         case stop(Int)
         case timeout(Int)
-        case maxDuration(any SpeechSession, Int)
+        case maxDuration(any SpeechSession, Int, String)
     }
 
     /// Mutable per-utterance state, only touched under `lock`.
@@ -83,7 +83,9 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     let isStopped: @Sendable () -> Bool
     let uptimeNs: @Sendable () -> Int64
     let send: @Sendable (HCMessage) -> Bool
-    let onStatus: @Sendable (ListenStatus) -> Void
+    /// F102: every status with its utterance id (a refusal: the id `begin` was given; empty for a plain
+    /// `begin()` refused before it minted one).
+    let onStatus: @Sendable (String, ListenStatus) -> Void
     let onSpan: @Sendable (ListenSpan) -> Void
 
     let lock = NSLock()
@@ -101,7 +103,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         privacy: ListenPrivacy = .off, ids: UtteranceIDs = UtteranceIDs(),
         isStopped: @escaping @Sendable () -> Bool, uptimeNs: @escaping @Sendable () -> Int64,
         send: @escaping @Sendable (HCMessage) -> Bool,
-        onStatus: @escaping @Sendable (ListenStatus) -> Void = { _ in },
+        onStatus: @escaping @Sendable (String, ListenStatus) -> Void = { _, _ in },
         onSpan: @escaping @Sendable (ListenSpan) -> Void = { _ in }
     ) {
         self.audio = audio
@@ -133,24 +135,45 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         lock.withLock { cachedProbe = nil }
     }
 
-    /// Push-to-talk down. Returns `.listening` or why not.
-    public func begin() async -> ListenStatus {
-        if isStopped() { return refuse(.stopped) }
-        if privacy == .invalid { return refuse(.privateModeInvalid) }
+    /// Push-to-talk down with an id this controller mints (the manual check tool, the F093 tests).
+    public func begin() async -> ListenStatus { await start(id: nil) }
+
+    /// F102 (Rev 2 R5, Rev 3 S6): push-to-talk down for the utterance id the menu-bar app minted. Every status
+    /// for it carries that id. A malformed id is `.refused(.badID)`; nothing is read or started.
+    public func begin(id: String) async -> ListenStatus {
+        guard Self.isUtteranceID(id) else { return refuse(.badID, id: id) }
+        return await start(id: id)
+    }
+
+    /// `utt_` + 1…64 of A–Z, a–z, 0–9, `_`, `-` (the v1 `utterance_id`).
+    public static func isUtteranceID(_ id: String) -> Bool {
+        let bytes = Array(id.utf8)
+        guard id.hasPrefix("utt_"), bytes.count > 4, bytes.count <= 68 else { return false }
+        return bytes.dropFirst(4).allSatisfy {
+            (0x30...0x39).contains($0) || (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0)
+                || $0 == 0x5F
+                || $0 == 0x2D
+        }
+    }
+
+    func start(id given: String?) async -> ListenStatus {
+        if isStopped() { return refuse(.stopped, id: given ?? "") }
+        if privacy == .invalid { return refuse(.privateModeInvalid, id: given ?? "") }
         let utterance: Utterance? = lock.withLock {
             guard phase == .idle else { return nil }
             generation += 1
             phase = .starting
             current = Utterance(generation: generation, began: clock.now)
+            current?.id = given ?? ""
             return current
         }
-        guard let utterance else { return refuse(.busy) }
+        guard let utterance else { return refuse(.busy, id: given ?? "") }
         switch audio.microphonePermission() {
         case .granted: break
         case .denied: return abandon(utterance, .microphoneDenied)
         case .notDetermined: return abandon(utterance, .microphoneNotDetermined)
         }
-        lock.withLock { utterance.id = ids.next() }
+        if given == nil { lock.withLock { utterance.id = ids.next() } }
         let probe: SpeechProbe
         if let cached = lock.withLock({ cachedProbe }) {
             probe = cached
@@ -207,20 +230,20 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             return .cancelled
         }
         consume(session.results, gen)
-        onStatus(.listening)
+        onStatus(utterance.id, .listening)
         return .listening
     }
 
     /// Push-to-talk up: stop the mic, then finalize; one final follows when the results end.
     public func end() {
-        let action: (session: any SpeechSession, gen: Int)? = lock.withLock {
+        let action: (session: any SpeechSession, gen: Int, id: String)? = lock.withLock {
             if phase == .starting {
                 current?.abort = current?.abort ?? .cancelled
                 return nil
             }
             return beginFinishingLocked()
         }
-        if let action { finishStarted(action.session, action.gen, status: .finishing) }
+        if let action { finishStarted(action.session, action.gen, action.id, status: .finishing) }
     }
 
     /// Drop this utterance: nothing more is sent.
@@ -251,7 +274,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
                 if let started = utterance.audioStarted, started.duration(to: now) >= config.backstop,
                     let action = beginFinishingLocked()
                 {
-                    return .maxDuration(action.session, action.gen)
+                    return .maxDuration(action.session, action.gen, action.id)
                 }
                 return .none
             case .finishing:
@@ -266,7 +289,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case .none: break
         case .orphan: audio.stop()
         case .stop(let gen): terminate(.stopped, gen: gen)
-        case .maxDuration(let session, let gen): finishStarted(session, gen, status: .maxDuration)
+        case .maxDuration(let session, let gen, let id): finishStarted(session, gen, id, status: .maxDuration)
         case .timeout(let gen): close(gen, status: .timedOut, outcome: .timedOut)
         }
     }

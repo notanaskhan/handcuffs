@@ -32,7 +32,10 @@ public enum AppText {
 
     /// Drops C0/C1 controls, bidi controls and other format characters, collapses whitespace, caps the length.
     /// Empty after that → "?".
-    public static func sanitise(_ text: String) -> String {
+    public static func sanitise(_ text: String) -> String { sanitise(text, max: maxShown) }
+
+    /// F102: the same rule with another cap (the bar's partial transcript shows up to 200 scalars).
+    public static func sanitise(_ text: String, max: Int) -> String {
         var kept = ""
         var lastWasSpace = false
         for scalar in text.unicodeScalars {
@@ -47,7 +50,7 @@ public enum AppText {
         }
         while kept.hasSuffix(" ") { kept.removeLast() }
         if kept.isEmpty { return "?" }
-        if kept.count > maxShown { return String(kept.prefix(maxShown)) + "…" }
+        if kept.count > max { return String(kept.prefix(max)) + "…" }
         return kept
     }
 

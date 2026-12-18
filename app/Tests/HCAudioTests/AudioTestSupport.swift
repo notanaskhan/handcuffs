@@ -61,6 +61,8 @@ final class Rig: @unchecked Sendable {
     let latch = Flag()
     let sent = Box<HCMessage>()
     let statuses = Box<ListenStatus>()
+    /// F102: every status with the utterance id `onStatus` carried.
+    let tagged = Box<(String, ListenStatus)>()
     let spans = Box<ListenSpan>()
     var sendSucceeds = true
     var privacy: ListenPrivacy = .off
@@ -82,7 +84,10 @@ final class Rig: @unchecked Sendable {
                 sent.add(message)
                 return self?.sendSucceeds ?? true
             },
-            onStatus: { [statuses] in statuses.add($0) }, onSpan: { [spans] in spans.add($0) })
+            onStatus: { [statuses, tagged] id, status in
+                statuses.add(status)
+                tagged.add((id, status))
+            }, onSpan: { [spans] in spans.add($0) })
         built = made
         return made
     }
