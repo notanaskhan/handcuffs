@@ -105,3 +105,38 @@ settles H3.
 ## 6. Not decided here
 
 Adopting C1 or C2 in the engine (ADR 0024 amendment, human), and any change to the F053 hold semantics.
+
+## 7. Update 2026-12-18: D3 and D4 results, and D5
+
+**Results.**
+- **D3** (`hc-bring-check` through a pty, TextEdit in front): plain, ax_frontmost and workspace_open all landed
+  3/3; from_source did not. `--runs 3 --trace` came out ok.
+- **D4** (`hc run --live`, same setup): failed, with `focus_change: true`.
+
+**What D4's focus_change says.** Under C0, a `failed` bring with `return_us` set comes from only one of these:
+- the target was seen in front;
+- a restore activation ran (`restored` or `failed`).
+
+Given that TextEdit stayed in front, the likely path is the engine's Rev 7 rule: "an unknown front never stops
+the restore". With every frontmost read unknown, it activates home, can't confirm it, and reports
+`failed(home_not_restored)`. So in hc-client the frontmost reads may be failing (H3 inside the client), and that
+hides whether the target ever came forward.
+
+**Differences between hc-bring-check (works) and hc-client (fails):**
+
+| | hc-bring-check (D3) | hc-client (D4) |
+|---|---|---|
+| thread | main thread, top-level code | `handcuffs.bring` GCD queue; main parked in `dispatchMain()` |
+| session | `script`'s session, a controlling tty | its own session (`start_new_session=True`), no ctty, stdin /dev/null |
+| environment | the shell's (`__CFBundleIdentifier`, `XPC_SERVICE_NAME`, …) | `CLIENT_ENV_KEEP` only, plus `HC_*` |
+| before the bring | nothing | an observe walk, the stop tap (listen-only CGEventTap) and other AX readers in the same process |
+| identity | the same unsigned debug build directory, no Info.plist | the same |
+| ladder | the same `RealActivator` (plain first) | the same |
+
+**Built for D5:**
+1. **Client:** one `bring_forward` line per engine run in `~/Library/Logs/handcuffs/client-events.jsonl`, with
+   codes and numbers only:
+   - outcome, rung, activate / target-front / reach / return / total µs, and restore;
+   - per-source read counts: per-app target and home yes/no/unknown, and the system-wide target/home/other/unknown.
+2. **Tool:** `hc-bring-check --live --runs N [--trace] --queue` runs the engine the way hc-client does (a background
+   queue, main parked in `dispatchMain()`). Every run prints the same read counts and the thread it ran on.

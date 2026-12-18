@@ -26,6 +26,8 @@ struct Flight {
     var targetSeen = false
     /// The target's activate call returned `.denied` (nothing was requested of the system).
     var activationDenied = false
+    /// D5: every frontmost decision's answers, copied into the span at the end.
+    var reads = FrontReads()
 }
 
 extension FrontKind {

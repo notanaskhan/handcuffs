@@ -20,8 +20,11 @@ extension HCReachTests {
 
     @Test func unreadableFrontsAreCountedAsUnknown() {
         let s = BringForwardScenario()
-        s.activator.perAppUnknown = true
-        s.activator.systemWideUnknown = true
+        let fake = s.activator
+        fake.onActivate = { _ in  // the reads fail from the activate call on (home was known before it)
+            fake.perAppUnknown = true
+            fake.systemWideUnknown = true
+        }
         let report = s.run()
         let reads = report.span.reads
         #expect(reads.polls > 0)

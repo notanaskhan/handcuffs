@@ -15,13 +15,15 @@ import HCReach
 //                                     FixtureApp is re-resolved before each run; one line per run. Dev-only
 //                                     `--trace` adds one line per poll (timestamps, reachableNow, onStage,
 //                                     the three frontmost reads, window sizes); its extra reads slow each
-//                                     poll a little.
+//                                     poll a little. fix-f053-activation D5: `--queue` runs the engine on a
+//                                     background queue with the main thread parked in dispatchMain(), the way
+//                                     hc-client runs it; each run also prints its frontmost read counts.
 //
 // Exit codes: 0 done (any verdict or outcome), 2 usage, 3 Accessibility not granted, 4 FixtureApp not
 // running, more than one instance, or a different instance between runs.
 
 let fixtureID = "dev.hcfixture.FixtureApp"
-let usage = "usage: hc-bring-check [--live --probe | --live [--runs N] [--trace]]"
+let usage = "usage: hc-bring-check [--live --probe | --live [--runs N] [--trace] [--queue]]"
 
 func fail(_ text: String, _ code: Int32) -> Never {
     FileHandle.standardError.write(Data((text + "\n").utf8))
@@ -31,7 +33,7 @@ func fail(_ text: String, _ code: Int32) -> Never {
 enum Mode {
     case dryRun
     case probe
-    case runs(Int, trace: Bool)
+    case runs(Int, trace: Bool, queue: Bool)
 }
 
 guard let mode = CheckArgs.parse(Array(CommandLine.arguments.dropFirst())) else { fail(usage, 2) }
@@ -77,24 +79,42 @@ case .probe:
                 attempt, index: index + 1, home: home ?? -1, target: fixture.pid))
     }
     print("verdict: \(run.verdict)")
-case .runs(let count, let trace):
-    let me = getpid()
-    let tracer = CheckTrace(
-        workspace: workspace, activator: activator, target: fixture.pid, home: home ?? -1)
-    let engine = BringForward(
-        workspace: workspace, ax: RealAXCounter(), activator: activator, clock: clock,
-        pause: { CheckFixture.sleep($0) }, isStopped: { false }, isOwn: { pid, _ in pid == me },
-        onPoll: trace ? { print(tracer.line($0)) } : nil)
-    for index in 1...count {
-        if index > 1 { CheckFixture.sleep(.seconds(2)) }
-        CheckFixture.same(fixture, CheckFixture.resolve(workspace, fixtureID))
-        let report = engine.run(
-            BringForwardRequest(
-                agent: "agt_check", actionID: "check_\(index)", bundleID: fixtureID, pid: fixture.pid,
-                waitMs: 1000))
-        let after = tracer.frontLabel()
-        print(
-            CheckFixture.line(report, index: index, frontAfter: after, home: home ?? -1, target: fixture.pid))
+case .runs(let count, let trace, let queue):
+    let runAll = {
+        let me = getpid()
+        let tracer = CheckTrace(
+            workspace: workspace, activator: activator, target: fixture.pid, home: home ?? -1)
+        let engine = BringForward(
+            workspace: workspace, ax: RealAXCounter(), activator: activator, clock: clock,
+            pause: { CheckFixture.sleep($0) }, isStopped: { false }, isOwn: { pid, _ in pid == me },
+            onPoll: trace ? { print(tracer.line($0)) } : nil)
+        for index in 1...count {
+            if index > 1 { CheckFixture.sleep(.seconds(2)) }
+            CheckFixture.same(fixture, CheckFixture.resolve(workspace, fixtureID))
+            let report = engine.run(
+                BringForwardRequest(
+                    agent: "agt_check", actionID: "check_\(index)", bundleID: fixtureID, pid: fixture.pid,
+                    waitMs: 1000))
+            let after = tracer.frontLabel()
+            print(
+                CheckFixture.line(
+                    report, index: index, frontAfter: after, home: home ?? -1, target: fixture.pid))
+            let r = report.span.reads
+            print(
+                "reads run=\(index) outcome=\(report.outcome.code) polls=\(r.polls) "
+                    + "target=\(r.targetYes)/\(r.targetNo)/\(r.targetUnknown) "
+                    + "home=\(r.homeYes)/\(r.homeNo)/\(r.homeUnknown) "
+                    + "wide=T\(r.wideTarget)/H\(r.wideHome)/O\(r.wideOther)/?\(r.wideUnknown) "
+                    + "thread=\(Thread.isMainThread ? "main" : "queue")")
+        }
     }
+    if queue {
+        DispatchQueue(label: "handcuffs.bring", qos: .userInitiated).async {
+            runAll()
+            exit(0)
+        }
+        dispatchMain()
+    }
+    runAll()
 }
 exit(0)

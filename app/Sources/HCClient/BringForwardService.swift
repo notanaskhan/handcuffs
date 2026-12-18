@@ -19,12 +19,15 @@ public struct BringForwardGates: Sendable {
     public var slept: @Sendable () -> Bool
     public var onSleep: @Sendable () -> Void
     public var secureInput: @Sendable () -> Bool
+    /// fix-f053-activation D5: each engine run's report, for the client's event log (counts and codes only).
+    public var onReport: @Sendable (BringForwardReport) -> Void
 
     public init(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, lease: FocusLease,
         hold: HoldSlot, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
         nowNs: @escaping @Sendable () -> Int64, slept: @escaping @Sendable () -> Bool,
-        onSleep: @escaping @Sendable () -> Void, secureInput: @escaping @Sendable () -> Bool
+        onSleep: @escaping @Sendable () -> Void, secureInput: @escaping @Sendable () -> Bool,
+        onReport: @escaping @Sendable (BringForwardReport) -> Void = { _ in }
     ) {
         self.latch = latch
         self.arming = arming
@@ -37,6 +40,7 @@ public struct BringForwardGates: Sendable {
         self.slept = slept
         self.onSleep = onSleep
         self.secureInput = secureInput
+        self.onReport = onReport
     }
 }
 
@@ -193,6 +197,7 @@ public final class BringForwardService: @unchecked Sendable {
             BringForwardRequest(
                 agent: agent, actionID: body.actionId, bundleID: bundleID, pid: pid, waitMs: body.waitMs,
                 hold: body.hold))
+        gates.onReport(report)
         if let record = report.hold, !gates.hold.store(record, armID: body.armId) {
             // Live ended (or another hold appeared) during the bring step: never leave the user stranded.
             let undone = runner.release(record, movedAway: false)

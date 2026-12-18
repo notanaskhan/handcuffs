@@ -80,7 +80,11 @@ public enum ClientApp {
                 BringForwardWiring.Parts(
                     workspace: workspace, latch: latch, arming: arming, armTag: armTag, lease: focusLease,
                     hold: holdSlot, sleepGap: sleepGap, onSleep: { sessionGuard.stop(.sleep) },
-                    privacy: privacyMirror, own: OwnApps.current()),
+                    privacy: privacyMirror, own: OwnApps.current(),
+                    record: { report in
+                        ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
+                            .recordBring(report)
+                    }),
                 send: send, log: log)
             sessionGuard.attach(afterDisarm: { bringForward.abort() })
             let probe = electronProbe(
