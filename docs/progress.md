@@ -1369,3 +1369,44 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   ADR 0032 risk-4 note; the F102 MB1 step; the batch B record.
 - **Still open:** the MB1 rerun is human or live. Run `tccutil reset Microphone dev.handcuffs.app`, then a fresh
   `make app-dev`, then hold ⌃⌥V.
+
+## 2026-12-18: FixtureApp AX roles fix (branch fix-fixture-ax-roles, on main 9ddec73; fixture only)
+- **Found live in batch B (macOS 27.2):** `hc observe --app FixtureApp` showed Increment, Counter and Title as
+  `unknown`, so the gate's label stage denied taps and puts on them (blocked F049 item 3, F057 B2/B3, F061 B1).
+- **Cause (reproduced with a read-only AX dump of a launched fixture, no input posted):** the NSControl
+  subclasses called `setAccessibilityElement(!opaque)` → AXUnknown inside the `NSViewRepresentable` host; with
+  that removed, their `accessibilityChildren()` override made each control list itself as its own child.
+- **Fix:** `FixtureButton` / `FixtureTextField` hide for `--opaque` only through the `isAccessibilityElement()`
+  override; no `setAccessibilityElement`, no `accessibilityChildren` override. Now Increment `AXButton`
+  (`AXPress`), Counter `AXStaticText` (value = count), Title `AXTextField` (settable `AXValue` and
+  `AXSelectedTextRange`). Title's `setAccessibilityValue` now sets `stringValue` itself (NSTextField's own setter
+  left it unchanged once Title had its real role). Tried and rejected first: wrapping the button in a plain
+  container NSView, and `.accessibilityElement(children: .contain)` on the representable — both still AXUnknown.
+  ELEMENTS.md "Roles under SwiftUI" (Apple doc links). New `ControlRoleScanTests` (red on the old sources).
+- **Checked with AX only on our own fixture pid (no CGEvents):** AXPress → counter 0→1; `--lying-set` AXPress →
+  success, counter stays 0; AXValue set on Title → "hc check"; `--lying-set` → success, Title stays empty;
+  `--opaque` → none of the three in the tree; `--slow-ax=1000` → both value reads delayed ~1 s.
+- **Open, not changed here (propose to planner / batch owner):**
+  - `--lying-set` lies only on Title's `setAccessibilityValue` (documented). The client's insert writes
+    `kAXSelectedText`, so an insert into Title under `--lying-set` will **verify**. F058 § 9 item 4 expects
+    that, but batch-b.md 1.3 and F061 B1 expect `not done (no_effect)`. Either extend the lie to selected-text
+    sets (a fixture behaviour change) or fix those batch expectations.
+  - Pre-existing: under `--opaque` the Size picker's "Size" `AXStaticText` still shows in the tree (seen on main
+    too), against ELEMENTS.md's "only the window … stay visible".
+- **Follow-up (coordinator decision on open issue 1):** `--lying-set` now also lies on Title's
+  `kAXSelectedText` and `kAXSelectedTextRange` sets (success reported, nothing changed), so batch-b 1.3 and F061
+  B1 (`not done (no_effect)`) stay meaningful. F058 § 9 item 4 now expects `no_effect` too. Overriding those
+  setters turned off NSTextField's own insert, so without the flag the fixture inserts through the field editor
+  (starting editing first if needed). Checked with AX only on our own fixture: value "abcd", range (2,0), insert
+  "XY" → "abXYcd", caret (4,0), result 0, both focused and unfocused; `--lying-set` → result 0, value and range
+  unchanged. A debug `NSLog` that called the range getter inside the setter made AX return -25205
+  (attribute unsupported) even though the insert worked; the shipped code has no such call. New scan test
+  `lyingSetAlsoIgnoresSelectedTextWrites` (red on the previous source).
+- **Follow-up: `--opaque` leak fixed (separate commit).** The Size Picker's built-in label stayed in the AX
+  tree under `--opaque` (the container's `.accessibilityHidden` didn't reach it). The Picker now has an empty,
+  hidden label (`.labelsHidden()`) and a plain `Text("Size")` draws it, which the container does hide. An empty
+  label (not the catalog label) keeps the popup's AX description "Size"; with `.labelsHidden()` alone it read
+  "Size, Size". Read-only AX dump: `--opaque` now shows only the hosting group, window buttons and title; normal
+  mode is unchanged (static text "Size", `AXPopUpButton` `fx.size` "Size" = Medium). Scan test
+  `sizePickerLabelCannotEscapeOpaque` (red on the old source). Note: the screen locked mid-check once, and AX
+  then returned the app as its own child for every app; re-checked after unlock.

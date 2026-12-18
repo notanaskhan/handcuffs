@@ -16,16 +16,11 @@ struct IncrementButtonView: NSViewRepresentable {
         button.model = model
         button.setAccessibilityIdentifier(FixtureCatalog.increment.id)
         button.setAccessibilityLabel(FixtureCatalog.increment.label)
-        hide(button, model.isOpaque)
+        button.axHidden = model.isOpaque
         return button
     }
 
     func updateNSView(_ button: FixtureButton, context: Context) {}
-
-    private func hide(_ button: FixtureButton, _ hidden: Bool) {
-        button.axHidden = hidden
-        button.setAccessibilityElement(!hidden)
-    }
 
     @MainActor final class Coordinator: NSObject {
         let model: FixtureModel
@@ -47,7 +42,6 @@ struct CounterView: NSViewRepresentable {
         label.setAccessibilityIdentifier(FixtureCatalog.counter.id)
         label.setAccessibilityLabel(FixtureCatalog.counter.label)
         label.axHidden = isOpaque
-        label.setAccessibilityElement(!isOpaque)
         return label
     }
 
@@ -74,7 +68,6 @@ struct TitleFieldView: NSViewRepresentable {
         field.setAccessibilityIdentifier(FixtureCatalog.title.id)
         field.setAccessibilityLabel(FixtureCatalog.title.label)
         field.axHidden = model.isOpaque
-        field.setAccessibilityElement(!model.isOpaque)
         return field
     }
 

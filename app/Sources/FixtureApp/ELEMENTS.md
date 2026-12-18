@@ -40,7 +40,9 @@ Notes on the table:
   is never logged.
 - **Notes** is an `NSTextView` with `isRichText = true`, seeded with "Shopping list: milk and eggs, then
   bread." where "milk" is bold. (SwiftUI's `TextEditor` is plain text, so it is not used.)
-- **Size** is a `Picker` with `.menu` style: Small, Medium (selected at launch), Large.
+- **Size** is a `Picker` with `.menu` style: Small, Medium (selected at launch), Large. Its own label is empty
+  and hidden (`.labelsHidden()`); a plain `Text` beside it draws "Size" (an `AXStaticText`, not a catalog
+  element). The Picker's built-in label escaped `--opaque` (seen live 2026-12-18); the `Text` does not.
 - **Rows** is a SwiftUI `List` of 1,000 rows. SwiftUI may expose it as `AXOutline` or `AXTable`; either is
   accepted, F029 records which. Rows are `AXRow` with ids `fx.row.0001` … `fx.row.1000` and labels
   "Row 0001" … "Row 1000" (`FixtureCatalog.row(_:)`).
@@ -49,6 +51,28 @@ Notes on the table:
   network: no URLs in the file, a `default-src 'none'` CSP, and every navigation other than the initial
   `about:` load is cancelled. Its submit button only writes "Submitted (stub)" into the page.
 - **Add row** is a menu command (File menu, ⌘N) that appends the next row (`fx.row.1001`, …).
+
+## Roles under SwiftUI
+
+Increment, Counter and Title are AppKit controls (`FixtureButton`, `FixtureTextField`) inside SwiftUI
+`NSViewRepresentable`s. They keep AppKit's built-in roles only if the subclasses leave AppKit's accessibility
+alone ([Accessibility for AppKit](https://developer.apple.com/documentation/appkit/accessibility-for-appkit):
+"AppKit controls and views come with built-in accessibility"):
+- they never call [`setAccessibilityElement(_:)`](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/setaccessibilityelement(_:))
+  (doing so made them read as **AXUnknown** — batch B, macOS 27.2: `e2 unknown "Increment"`), and
+- they never override [`accessibilityChildren()`](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/accessibilitychildren())
+  (doing so made each control list itself as its own AX child).
+
+`--opaque` hides them through the [`isAccessibilityElement()`](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/isaccessibilityelement())
+override only. `ControlRoleScanTests` guards both rules. Confirmed with a read-only AX dump of a launched
+fixture (macOS 27.2, SDK 27.3): Increment `AXButton` with `AXPress`; Counter `AXStaticText`, value the count;
+Title `AXTextField` with a settable `AXValue` and `AXSelectedTextRange`. Title overrides its three AX
+setters (for `--lying-set`), and NSTextField's own setters then left the text unchanged, so the fixture does
+the write itself: a value set sets `stringValue`; a selected-text set inserts through the field editor (which
+tells the model); a range set selects in the field editor. Both selection setters start editing Title first if
+it isn't already (it becomes first responder). Checked live: value "abcd", range (2,0), insert "XY" → "abXYcd",
+caret (4,0), AX result success.
+Notes (`NSTextView` in an `NSScrollView`) was never affected and still uses `setAccessibilityElement(_:)`.
 
 ## Layout
 
@@ -61,7 +85,7 @@ The window is "handcuffs fixture", fixed at 900×700 content points (not resizab
 
 | flag | effect |
 |---|---|
-| `--lying-set` | AX lies about writes: the **Title** field's `setAccessibilityValue(_:)` and the **Increment** button's `accessibilityPerformPress()` return without changing anything, so AX reports success but the read-back is unchanged. Keyboard typing and mouse clicks still work. |
+| `--lying-set` | AX lies about writes: the **Title** field's value, selected-text and selected-range sets (`setAccessibilityValue(_:)`, `setAccessibilitySelectedText(_:)` — the client's insert — and `setAccessibilitySelectedTextRange(_:)`) and the **Increment** button's `accessibilityPerformPress()` return without changing anything, so AX reports success but the read-back is unchanged. Keyboard typing and mouse clicks still work. |
 | `--opaque` | The SwiftUI content container is `.accessibilityHidden(true)`, every AppKit control hides itself and its children from AX, and the web view is not created. Only the window, its title, the standard window buttons and the menu bar (including "Add row" ⌘N) stay visible to AX. |
 | `--slow-ax[=<ms>]` | The **Counter** and **Title** (only those two) sleep on the main thread for `<ms>` before answering `accessibilityValue()`. Default 300 ms, deliberately above the 150 ms per-call walk timeout (plan.md section 4.1); clamped to 1–5000. `--slow-ax 50` (space-separated) is an error; use `--slow-ax=50`. |
 | `--print-elements` | Prints this catalog as JSON to stdout and exits 0 without opening a window. |
