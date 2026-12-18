@@ -91,7 +91,8 @@ def test_summary_line_and_record_golden() -> None:
     data = json.loads(record)
     assert data == {"event": "summary", "agent": A, "checked": 2, "judged_done": 1, "unverified": 1,
                     "sent_not_checked": 1, "not_done": 1, "refused": 1,
-                    "apps": {NOTES: {"verified": 2, "unverifiable": 3, "failed": 1, "refused": 1}}}  # fmt: skip
+                    "apps": {NOTES: {"verified": 2, "unverifiable": 3, "failed": 1,
+                                     "refused": 1}}}  # fmt: skip
 
 
 def test_zero_categories_are_omitted_and_done_is_never_claimed() -> None:

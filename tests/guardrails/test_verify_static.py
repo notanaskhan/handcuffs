@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SESSION = ROOT / "brain/hc/session"
 OUTCOME_MODULES = ("outcome.py", "outcome_log.py", "verify_step.py")
-BANNED_CALLS = frozenset({"submit", "submit_confirmed", "deliver", "send", "open", "write_text", "write_bytes",
-                          "dispatch", "dispatch_confirmed"})  # fmt: skip
+BANNED_CALLS = frozenset({"submit", "submit_confirmed", "deliver", "send", "open", "write_text",
+                          "write_bytes", "dispatch", "dispatch_confirmed"})  # fmt: skip
 BANNED_IMPORTS = frozenset({"Act", "Dispatcher", "ActSender", "ActOutbox"})
 FIX = "Fix: outcome code records and reports; it never acts, sends or writes (F061 safety invariants 2 and 8)"
 
@@ -24,7 +24,7 @@ def call_violations(source: str, name: str) -> list[str]:
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call):
             func = node.func
-            called = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
+            called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
             if called in BANNED_CALLS:
                 found.append(f"{name}:{node.lineno} {called}()")
         if isinstance(node, ast.ImportFrom):

@@ -160,7 +160,7 @@ class ActSender:
         self.results.forget(agent, action_id)
         self._result(agent, action_id, status, reason, act_us)
         self._spans(agent, action_id, start, status, act_us)
-        return replace(done, sent=True, status=status, reason=reason)
+        return replace(done, sent=True, status=status, reason=reason, act_us=act_us)
 
     async def _wait(self, future: asyncio.Future[ActResult | None]) -> tuple[str, str | None, int | None]:
         try:

@@ -177,7 +177,8 @@ import Testing
             }
         }
         let outcome = rig.answer(try rig.act(.keys(combo: "cmd+shift+n")))
-        #expect(outcome.status == .refused && outcome.reason == .notArmed)
+        // F061 § 11.1: the disarm landed after the key down, so the key may have acted (was refused/not_armed)
+        #expect(outcome.status == .unverifiable && outcome.reason == nil && outcome.actUs != nil)
         #expect(rig.sink.events.filter { !$0.down }.count == 3 && Self.paired(rig.sink.events))
         #expect(rig.ledger.held.isEmpty && rig.endedLive == 0)
     }

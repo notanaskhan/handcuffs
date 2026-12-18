@@ -120,7 +120,7 @@ class StepLink:
 
 
 def result(a: Act, status: str, reason: str | None, *, readback: str | None = None,
-           act_us: int | None | str = "default") -> ActResult:  # fmt: skip
+           act_us: int | str | None = "default") -> ActResult:  # fmt: skip
     timed = (1200 if status != "refused" else None) if act_us == "default" else act_us
     body = ActResultBody(action_id=a.body.action_id, status=status, reason=reason, ax_error=None,  # type: ignore[arg-type]
                          readback=readback, act_us=timed, verify_us=None)  # fmt: skip

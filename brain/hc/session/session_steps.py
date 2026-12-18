@@ -53,6 +53,7 @@ async def before_step(
         return refuse_stopped(session, action)
     if got.rule is None:
         session.barrier.waited = False
+        session.step_before = (str(action.id), got.selected)  # F061: the "before" of this step's outcome
         return None
     if got.rule == FOCUS_NOT_NEEDED:  # F053: the app is on screen now; the step goes on without a bring
         session.barrier.waited = False

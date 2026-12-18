@@ -92,7 +92,7 @@ def expected(verb: Verb, status: str, reason: str | None, act_us: int | None) ->
     return Kind.FAILED, (NONE if no_change else MAYBE)
 
 
-REASONS = sorted(SCHEMA_FAILURE | SCHEMA_REFUSAL) + [None, "zz_unknown"]
+REASONS = [*sorted(SCHEMA_FAILURE | SCHEMA_REFUSAL), None, "zz_unknown"]
 
 
 @pytest.mark.parametrize(("status", "reason"), list(product(STATUSES, REASONS)))
@@ -163,9 +163,9 @@ def test_step_outcome_validates_its_types() -> None:
 
 # --- T27, T28: the failure note (Rev 2 § 11.5) -------------------------------------------------------------
 
-GOLDEN = ("Your previous plan stopped at its step 2: the step was failed (no_effect); the app may have changed. "
-          "1 step(s) of this task are done so far; 1 failed in a row in this app. Look at the screen below "
-          "before planning what is left.")  # fmt: skip
+GOLDEN = ("Your previous plan stopped at its step 2: the step was failed (no_effect); the app may have "
+          "changed. 1 step(s) of this task are done so far; 1 failed in a row in this app. Look at the "
+          "screen below before planning what is left.")  # fmt: skip
 ALLOW = re.compile(
     r"^Your previous plan stopped at its step \d+: the step was (verified|failed|unverifiable|refused) "
     r"\([a-z_]+\); the app (did not change|may have changed|changed)\. \d+ step\(s\) of this task are done "
@@ -207,7 +207,7 @@ def unvalidated(kind: object, cause: object, effect: object) -> StepOutcome:
 
 def test_failure_note_allow_list() -> None:
     seen = set()
-    for status, reason, verb, act_us in product(STATUSES + ["no_answer", "deny.stopped"], REASONS, INPUT,
+    for status, reason, verb, act_us in product([*STATUSES, "no_answer", "deny.stopped"], REASONS, INPUT,
                                                 (None, 1200)):  # fmt: skip
         for bound in (True, False):
             outcome = classify(verb, status, reason, act_us, bound=bound)
