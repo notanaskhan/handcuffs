@@ -6,8 +6,6 @@ import json
 import secrets
 from pathlib import Path
 
-import pytest
-
 from hc.server.server import SessionEvent
 from hc.wire.codec import Stop
 from unit.server.stall import until_or_snapshot
@@ -57,7 +55,6 @@ def nested_stop(depth: int) -> bytes:
     return (head + '"v":1,"x":' + "[" * depth + "]" * depth + "}\n").encode()
 
 
-@pytest.mark.timing  # decoding 200000-deep nesting is slow under load; generous deadlines, no speed claim
 def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(short_tmp: Path) -> None:
     """Security re-check LOW 2: nesting that fails validation but still decodes stops as `button`; nesting
     too deep to decode at all (RecursionError) is one bad line, never a torn-down connection."""
@@ -69,10 +66,12 @@ def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(shor
             await writer.drain()
             await until(lambda: len(h.got) == 1)
             assert isinstance(h.got[0], Stop) and h.got[0].body.source == "button"
-            writer.write(nested_stop(200_000))  # too deep for any JSON decoder here
+            writer.write(nested_stop(200_000))  # usually too deep to decode (3.14's limit is stack-based)
             writer.write(bad_stop())  # the connection is still up and still reading
             await writer.drain()
-            await until_or_snapshot(h, writer, lambda: len(h.got) == 2, timeout=20.0)  # flake diagnostic
+            # Either way a bad line; if it decodes it also stops as `button`: 2 or 3 stops, never fewer.
+            await until_or_snapshot(h, writer, lambda: len(h.got) >= 2, timeout=20.0)
+            assert all(isinstance(s, Stop) and s.body.source == "button" for s in h.got)
             assert h.events == [SessionEvent("authenticated")]
             writer.write(b"x\n" * 13)  # 400-deep, 200000-deep, bad_stop + 13 = 16 bad lines in a row
             await writer.drain()
