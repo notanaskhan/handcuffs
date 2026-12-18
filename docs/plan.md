@@ -178,6 +178,14 @@ Each verb maps to an `Action` with an **intent class** used by the gate: `read`,
 
 Always-confirm classes (spec S-4): send, delete, quit, spend, credential, newline in typed text, the name floor, and **grant** (F137, ADR 0025; rule `always_confirm.grant`). Grant is not an intent class: `AlwaysConfirmStage` derives it from the target's label/item/near/focus and its `container` context (§3), using hard-coded word lists in `safety/grant.py` (context-free words such as Allow, Authorize, Install, Run, Open Anyway confirm anywhere; Open, OK, Continue, Yes, Enable confirm only in a sheet, dialog, popover or consent page). It applies to `tap`, `pick`, `keys return`/`keys space` and `put` into a non-editable target (or with a line break into a modal target), and it is always must-approve.
 
+**Search-box Return (F186, spec S-2a; human decision 2026-12-18).** One function in `hc.safety` decides whether a plain `keys return` (or its alias `enter`) lands in a search field. The classifier (`intent._keys`, reason `keys:search-return` / `keys:omnibox-return`, class navigate) and the label stage (no `sends` finding and no default-button `unsure` on that path) both call it. It uses AX facts only, read from the focused row in one read:
+- role AXTextField or AXComboBox with subrole exactly `AXSearchField`, or role `AXSearchField`; or
+- a pinned browser address bar: Chrome or Safari bundle, `in_web` false, and role, subrole and identifier as recorded by a read-only probe, per browser version. Its value must not start with a scheme other than http(s).
+
+It never applies with modifiers, a secure flag/role/subrole, a context that isn't `none`, or any null or unknown fact; those stay send.
+
+New wire facts: observation elements gain `subrole` and `in_web` (protocol minor bump). They aren't fingerprint inputs. An older client's observation reads them as null, which means send. Core-AAM 1.2 (W3C CRD 2026-12-16, https://www.w3.org/TR/core-aam-1.2/) maps ARIA searchbox → AXTextField/AXSearchField and combobox → AXComboBox with no subrole. In-page roles are page-controlled (S-10). The page already sees every typed character, so a Return adds little beyond the put that Types allows. That residual risk is accepted by the human's decision, narrowed by the modal, secure, modifier and scheme checks, and logged as launch L20/L21.
+
 ### 4.3 Gate decision and ticket
 `GateDecision {decision_id, action_id, agent, app, outcome: allow|confirm_must|confirm_heads_up|deny|rehearse, rule_ids[], reasons[], elapsed_ms}`. For `allow` (and confirmed actions after a Yes), `safety` issues a `GateTicket = HMAC-SHA256(session_key, action_id ‖ decision_id ‖ canonical(op,args,fingerprint))`. The session key is created in `hello` and held only by `safety`. The client recomputes and refuses any `act` whose ticket is missing or wrong (spec S-1). Python `hmac`/`hashlib` stdlib; Swift CryptoKit `HMAC<SHA256>`.
 

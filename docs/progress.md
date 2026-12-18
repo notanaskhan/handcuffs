@@ -1410,3 +1410,23 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   mode is unchanged (static text "Size", `AXPopUpButton` `fx.size` "Size" = Medium). Scan test
   `sizePickerLabelCannotEscapeOpaque` (red on the old source). Note: the screen locked mid-check once, and AX
   then returned the app as its own child for every app; re-checked after unlock.
+
+## 2026-12-18: Planner: F186 "search boxes aren't sends" added (docs only)
+- **Trigger:** found live in the menu-bar app. "Open a new tab and search YouTube for lo-fi music" in Chrome
+  planned put + `keys return`, and the label stage denied the Return ("Not allowed: press keys in (hidden)"). The
+  human's decision is "Search boxes aren't sends".
+- **Added F186** (phase 2, priority 1, safety; depends on F040, F038, F039, F137, F064):
+  - A plain Return in a field whose AX role/subrole says search, or in a pinned Chrome/Safari address bar
+    outside the web area, is navigation.
+  - Everything else stays send, and so does any case with unknown facts, a modal, a secure field, modifiers or a
+    non-http(s) scheme in the address bar.
+  - It needs a protocol minor bump: elements gain `subrole` and `in_web`. Today the wire carries only the role,
+    and NSSearchField reports AXTextField.
+  - FixtureApp gains `fx.search` and `fx.web.search`.
+  - Security review required.
+- **Docs:** spec S-2a, plan § 4.2 paragraph, launch.md (slice row 1.11b, decision entry, open questions L20
+  browser combo boxes and L21 Sends-on card).
+- **Builder:** the Chrome/Safari address-bar AX facts come from a read-only probe; none are guessed in the
+  feature. Until a browser is probed and pinned, its Return stays send.
+
+2026-12-18 · coordinator decisions on F186 open questions: L20 — accept the strict rule (a combo box counts only with subrole AXSearchField; YouTube's in-page box stays a send; the demo searches via Chrome's address bar). L21 — with Sends on, behaviour is unchanged (the always-confirm send card stays for search Returns too). Human may override either.

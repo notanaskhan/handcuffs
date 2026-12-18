@@ -1,7 +1,7 @@
 # v1.0 launch plan
 
 Status: **draft by the planner, 2026-12-17**, from the human's launch decisions of the same day. Inputs: `docs/project-brief.md`, `docs/spec.md`, `docs/plan.md`, `docs/workflow.md`, `docs/features.json`, `docs/progress.md`, `docs/decisions/`.
-Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17) and **F180** (menu-bar task input, from the F101 contract on 2026-12-17), plus **F181–F185** (2026-12-17: F049 contract proposals P1–P3 and the demo's "new task replaces the running one").
+Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17) and **F180** (menu-bar task input, from the F101 contract on 2026-12-17), plus **F181–F185** (2026-12-17: F049 contract proposals P1–P3 and the demo's "new task replaces the running one"), plus **F186** (2026-12-18: search boxes aren't sends).
 
 ---
 
@@ -30,6 +30,8 @@ None of these block the first wave. Each one has a proposal that the plan assume
 | L17 | **Typed tasks in the app: target app and history.** F180 needs a rule for which app a typed task acts in, and whether typed tasks are kept. | The target is the app that was frontmost when the task bar opened, shown in the bar and changeable to another running app; never handcuffs itself. History keeps the last 10 tasks in memory only, cleared on Quit; nothing typed is written to disk (persisted history stays with F118, deferred). | F180 contract |
 | L18 | **Does Live survive "a new task replaces the running one"?** Spec S-6 and F036 end Live on stop, and nothing in the spec covers a new command arriving mid-task. F180's busy rule currently disables submit while a task runs. | A replacement is a task cancel, not the global stop: the old task is stopped (streams, queue, confirmations cancelled, held input released, its tickets refused) and the Live period continues for the new task. Double-Esc and the Stop button still end Live. The planner amends the spec (new behaviour under § 4.4/§ 5) and F180's busy rule after your answer. | F185 contract |
 | L19 | **Which surface runs the demo?** "Quit Chrome" with a confirm works in `hc run` once F183 passes. In the menu-bar app, confirm-class steps stay "cancelled" until F153, and voice needs F102 (app only). | Typed demo in `hc run --live` first (F049, F064, F060/F184, F183). Voice demo in the app after F102, F153 and F185. | demo order |
+| L20 | **Browser combo boxes as search boxes (F186).** Your decision named "AXComboBox search role in browsers". Under the W3C Core-AAM 1.2 mapping, an ARIA combobox is AXComboBox with no subrole, so nothing in AX marks it as search. Only `searchbox` / `input type=search` gets AXTextField + AXSearchField. A search landmark (AXGroup / AXLandmarkSearch) is set by the page too. | AXComboBox counts only with subrole AXSearchField. A page's combobox-style search box (YouTube's in-page box among them) stays a send: denied with Sends off. The demo uses Chrome's address bar, which F186 covers. Alternative: also accept an AXComboBox inside an AXLandmarkSearch group (page-controlled, so weaker). | F186 contract |
+| L21 | **Does a search Return still ask when Sends is on?** F186 classifies it as navigation ("treated as navigation"), so with Sends on it loses today's always-confirm send card. | Navigation in every profile. The outcome is the same with Sends on or off, and other stages, such as unknown language, still ask. Alternative: keep the must-approve card in every profile. The app demo would then end "cancelled" until F153. | F186 contract |
 
 ---
 
@@ -76,6 +78,7 @@ Prerequisites folded in from logged proposals. These run first because F036 can'
 | 1.10a | F181 scroll executor → F182 pick executor | N | F049, F050, F057 | client-act | F049 proposal P1. Not needed for the demo (priority 2); take after F059/F060 unless a slot is idle. |
 | 1.11 | F059 replace · F060 web focus-first · F062 undo journal | E | F058 | client-act / brain-act | F062 (brain) runs in parallel with F059/F060 (client). |
 | 1.11a | F184 keystroke typing fallback | N | F060, F064, F062 | client-act | F049 proposal P3. Only after F060's focus-first write is read back unchanged. Demo's YouTube search if F060 alone doesn't take in Chrome. Security review. |
+| 1.11b | F186 search boxes aren't sends | N | F040, F038, F039, F137, F064 | protocol (subrole/in_web) → brain-safety; fixture | Human decision 2026-12-18. Demo-critical: the app's "search YouTube" Return was denied with Sends off. Security review. L20, L21. |
 | 1.12 | F061 verify outcome model | E | F057, F058 | brain-act | |
 | 1.13 | F066 streaming dispatch | E | F011, F034, F049 | brain-session | Can start right after F049, in parallel with 1.9–1.12. |
 | 1.14 | F055 unreachable messages · F056 user takeover | E | F051 / F031, F054 | brain-session / client-reach | |
@@ -348,3 +351,6 @@ Re-check every version at build time, and pin the exact version in the feature's
 ## Decisions recorded 2026-12-17 (evening)
 - L18: Live survives a task replacement (F185); double-Esc and Stop still end Live.
 - L19: the first demo runs typed in `hc run --live`; voice in the app follows after F102, F153 and F185.
+
+## Decisions recorded 2026-12-18
+- L15 amended, "Search boxes aren't sends" (human, verbatim choice): Sends stays off by default. With Sends off, a plain Return is navigation, not a send, in either of two fields: a field macOS reports as a search field (role/subrole AXSearchField), or a known browser's address bar. It is allowed, and other rules still ask as today. Return in other fields (chat inputs, email bodies, forms, single-line fields not identified as search) is still a send and stays denied. Feature F186; spec S-2a; plan § 4.2. Open points: L20 and L21.
