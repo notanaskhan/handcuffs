@@ -117,8 +117,12 @@ async def test_no_screen_text_reaches_the_decisions_model_or_any_output(
         assert marker not in caplog.text
         if marker != "TYPED-MARKER":  # the typed text is the planner's own; the acting line shows it (F049)
             assert marker not in "\n".join(run.printed)
+    # M19: the target's label (e8 "Bold", e2 "Name"; a made-up label would be denied by the label stage) may go
+    # to the decisions model, never into our records
+    assert "Bold" not in ours and "Name" not in ours
     if script == ["tap e8"]:
         assert "value=none" in asked and "window title=none" in asked
+        assert "target: Bold" in asked  # the target's label is risk.v1's field too (allowed)
 
 
 @pytest.mark.parametrize(
@@ -178,6 +182,7 @@ async def test_keys_verified_is_sent_not_checked_and_the_turn_goes_on() -> None:
     done = await play(run, planner)
     assert done.code == text.EXIT_OK, done.err
     assert kind(run)[0] == ("unverifiable", "no_readback", "maybe", "unverified")
+    assert outcomes(run)[0]["judged_source"] is None  # M23: no check ran for a posted key
     assert step_spans(run) == []
     assert "1 step(s) of this task are done so far" in planner.requests[1].prompt  # M18: m still counts keys
     assert summaries(run) == [f"{TAG} steps: 1 checked; 1 sent, not checked; 1 refused"]
