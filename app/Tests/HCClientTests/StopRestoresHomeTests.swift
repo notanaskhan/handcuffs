@@ -110,7 +110,8 @@ private func clientAppSource() -> String {
         let now = DispatchTime.now().uptimeNanoseconds
         rig.hold.noteTakeover(atNs: now)
         rig.service.abort(reason: reason, atNs: now + Self.second / 2)
-        #expect(rig.runner.releases.first?.movedAway == true)  // a crash or disarm never activates home over typing
+        // a crash or disarm never activates home over the user's typing
+        #expect(rig.runner.releases.first?.movedAway == true)
     }
 
     @Test func aDisarmAfterRecentInputLeavesTheUserAlone() throws {

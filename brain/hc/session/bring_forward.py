@@ -82,12 +82,12 @@ async def step(session: Session, io: Any, body: ObservationBody, target: Target,
 MAX_REBRINGS = 2  # per task: a card's Yes after a hold may bring the app back, a bounded number of times
 
 
-async def rebring(session: Session, io: Any, target: Target) -> bool:
+async def rebring(session: Session, io: Any, target: Target, *, refuse: bool = False) -> bool:
     """Security review L5b: after a card's Yes, put the app back in front through the gate (a fresh focus
     decision, its own bring_forward ticket and disclosure) before the confirmed act re-checks. Any other
     outcome is one clear line and False: nothing is done."""
     focus, pid = session.focus, session.turn_pid
-    if focus.rebrings >= MAX_REBRINGS or pid is None:
+    if refuse or focus.rebrings >= MAX_REBRINGS or pid is None:  # refuse: the user moved away (re-check LOW)
         io.err(text.bf_line(text.BF_NOT_BACK, target.name))
         return False
     focus.rebrings += 1

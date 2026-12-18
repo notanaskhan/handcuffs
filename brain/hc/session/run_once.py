@@ -141,7 +141,8 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         session.focus.card_hooks(  # F053 L5b: a card ends the hold first; its Yes brings the app back, gated
             release=lambda: release_bounded(session.focus, session.acts, out=io.out, clock=io.clock,
                                             timing=io.timing),
-            rebring=lambda: bring_forward.rebring(session, io, target))  # fmt: skip
+            rebring=lambda refuse=False: bring_forward.rebring(session, io, target,
+                                                               refuse=refuse))  # fmt: skip
         session.on_input_started(io.timing)
         return await _turns(session, task, io, settings)
     except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16

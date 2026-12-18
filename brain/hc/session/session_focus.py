@@ -49,11 +49,12 @@ class FocusState:
         self.tried = False
         self.not_needed = False  # set by the post-card re-check (E12): on screen, nothing to bring
         self.rebrings = 0  # security review L5b: re-brings after a confirm card, capped per task
+        self.last_back: tuple[str | None, str | None] | None = None  # the last bring_back's (status, reason)
         self._card_release: Callable[[], Awaitable[None]] | None = None
-        self._card_rebring: Callable[[], Awaitable[bool]] | None = None
+        self._card_rebring: Callable[..., Awaitable[bool]] | None = None
 
     def card_hooks(
-        self, *, release: Callable[[], Awaitable[None]], rebring: Callable[[], Awaitable[bool]]
+        self, *, release: Callable[[], Awaitable[None]], rebring: Callable[..., Awaitable[bool]]
     ) -> None:
         """Set per task by run_once: what a confirm card does around a hold (security review L5b)."""
         self._card_release, self._card_rebring = release, rebring
@@ -69,10 +70,12 @@ class FocusState:
     async def after_yes(self) -> bool:
         """The card said Yes after a hold was released: a fresh gated bring-forward puts the app back in
         front, or False (with its own clear line) and nothing is done."""
+        if self.last_back == ("left_alone", "user_moved"):  # the user moved away: never pull it back
+            return self._card_rebring is not None and await self._card_rebring(refuse=True)
         return self._card_rebring is not None and await self._card_rebring()
 
     def new_task(self) -> None:
-        self.tried, self.not_needed, self.rebrings = False, False, 0
+        self.tried, self.not_needed, self.rebrings, self.last_back = False, False, 0, None
 
     async def release(self, sender: Any, *, out: Any, clock: Clock, timing: SpanRecorder | None) -> None:
         """Send one `bring_back` for the hold, if any, and print what happened. Never raises (bar cancel)."""
@@ -102,6 +105,7 @@ class FocusState:
         now = clock.monotonic_ns()
         status = None if answer is None else answer.body.status
         reason = None if answer is None else answer.body.reason
+        self.last_back = (status, reason)
         line = text.bf_back_line(hold.app_name, status, reason)
         if line:
             out(line)

@@ -81,7 +81,8 @@ public enum ClientApp {
             let probe = electronProbe(
                 store: store, writer: writer, workspace: workspace, identity: identity, latch: latch,
                 sessionGuard: sessionGuard, log: log, environment: environment,
-                privateMode: privateMode.state != .off, alsoAfterRelease: { _ in bringForward.abort() })
+                privateMode: privateMode.state != .off,
+                alsoAfterRelease: { reason in bringForward.abort(reason: reason) })
             let service = ObserveService(
                 workspace: workspace, counter: RealAXCounter(), backend: RealAXBackend(),
                 clock: ContinuousClock(),

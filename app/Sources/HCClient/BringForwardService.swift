@@ -122,9 +122,13 @@ public final class BringForwardService: @unchecked Sendable {
 
     /// Stops a bring step in flight and restores a hold (SessionGuard's after-release and after-disarm steps:
     /// every stop path, disarm, peer loss, signal exit). Idempotent.
-    public func abort(atNs: UInt64 = DispatchTime.now().uptimeNanoseconds) {
+    /// `reason`: the stop that ended the session. Only the user's own stop gestures (double Esc, the menu or
+    /// button Stop) forgive the input that was the gesture itself (security re-check item 8); a crash, peer
+    /// loss, signal or disarm (no reason) never activates home over the user's typing.
+    public func abort(reason: StopReason? = nil, atNs: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         runner.abort()
-        _ = releaseHold(stoppedAtNs: atNs)
+        let userStop = reason == .doubleEsc || reason == .manual
+        _ = releaseHold(stoppedAtNs: userStop ? atNs : nil)
     }
 
     /// F053: the restore step for this process's hold, once (take-once). With `agent` and `actionID`, only a
