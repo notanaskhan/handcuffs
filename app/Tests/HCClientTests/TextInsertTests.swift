@@ -256,6 +256,19 @@ final class TextBench: @unchecked Sendable {
         #expect(bench.model.rangeWrites.isEmpty && bench.model.textWrites == 0, "\(name)")
     }
 
+    /// Security review L1: a hostile app's CFRange (location Int.max) is refused, never an overflow trap.
+    @Test func aHostileRangeIsRefusedWithoutOverflow() throws {
+        for (location, length) in [(Int.max, 1), (Int.max, Int.max), (1, Int.max), (Int.max - 1, 2)] {
+            for at in [InsertPosition.end, .start, .selection] {
+                let bench = TextBench("abc", caret: 0, role: "AXTextField")
+                bench.model.update { $0.selection = (location, length) }
+                let outcome = try bench.run("d", at)
+                #expect(outcome.status == .failed && outcome.reason == .unsupported, "\(location) \(length) \(at)")
+                #expect(bench.model.rangeWrites.isEmpty && bench.model.textWrites == 0)
+            }
+        }
+    }
+
     @Test func aValueOverTheBoundOrEmptyTextGetsNoWrite() throws {
         let long = TextBench(String(repeating: "a", count: ActExecutor.readBackMax + 1), caret: 0)
         #expect(try long.run("b", .end).reason == .unsupported)  // M21
