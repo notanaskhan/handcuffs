@@ -59,7 +59,10 @@ struct TextInsert {
             edit.canSetSelectedText(node)
         else { return checks.held().map(Outcome.refused) ?? .failed(.unsupported) }
         let units = Array(original.utf16)
-        guard range.location >= 0, range.length >= 0, range.location + range.length <= units.count else {
+        // Security review L1: no addition, so a hostile CFRange (location Int.max) can't overflow and trap.
+        guard range.location >= 0, range.length >= 0, range.location <= units.count,
+            range.length <= units.count - range.location
+        else {
             return .failed(.unsupported)  // the app's value and selection disagree: don't guess
         }
         // Never over the user's selection.
