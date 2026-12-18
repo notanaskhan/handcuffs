@@ -60,6 +60,7 @@ public final class TaskBarRenderer {
     public let targetLabel = TaskBarRenderer.label()
     public let reasonLabel = TaskBarRenderer.label()
     public let noticeLabel = TaskBarRenderer.label()
+    public let voiceLabel = TaskBarRenderer.label()  // F102: "Listening…" and the partial, plain text
     public let linesStack = NSStackView()
 
     public init(panel: TaskBarPanel, actions: TaskBarActions) {
@@ -86,7 +87,8 @@ public final class TaskBarRenderer {
         linesStack.alignment = .leading
         let buttons = NSStackView(views: [submitButton, stopButton, historyPopUp])
         let stack = NSStackView(views: [
-            modeLabel, targetLabel, targetPopUp, field, buttons, reasonLabel, noticeLabel, linesStack,
+            modeLabel, targetLabel, targetPopUp, voiceLabel, field, buttons, reasonLabel, noticeLabel,
+            linesStack,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -133,6 +135,7 @@ public final class TaskBarRenderer {
         stopButton.isEnabled = true
         reasonLabel.stringValue = model.reason ?? ""
         noticeLabel.stringValue = model.notice ?? ""
+        voiceLabel.stringValue = model.voiceLine ?? ""
         for view in linesStack.arrangedSubviews { view.removeFromSuperview() }
         for line in model.lines {
             let label = Self.label()

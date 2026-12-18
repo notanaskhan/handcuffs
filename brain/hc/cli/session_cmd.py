@@ -18,6 +18,12 @@ No Live here: no arguments, no `live` anywhere, no phrase prompt (F036 lives in 
 Confirmations: an app tree has no terminal; `AppTreePrompter` answers UNAVAILABLE (cancel) for every prompt,
 for whoever wires a ConfirmQueue into this path (F068/F153). Run text (planned events carry screen text) is
 discarded here, never written anywhere (S-14); only the F180 progress feed's fields reach the app (ADR 0036).
+
+Push-to-talk (F102, ADR 0043): the app's `listen` goes to the tree's VoiceRelay (hc.app.voice), which relays
+it to the client and the client's statuses and transcripts back as `mic` / `heard`. The [stt] route is read
+once, here, when the tree starts. A press warms a route that WarmRoute holds for the next task for the same
+app; `Tree.route` is the one place an app tree gets its planner route. A transcript never becomes a task
+here: only the app's `task` does.
 """
 
 import asyncio
@@ -32,12 +38,16 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from hc.app import channel
+from hc.app.voice import VoiceRelay
+from hc.app.voice_messages import Heard, Mic
 from hc.cli.app_io import AppIO
 from hc.cli.app_tasks import AppTasks
 from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
-from hc.session import observe_once, planner_route
+from hc.cli.task_body import route_for
+from hc.cli.warm_route import WarmRoute
+from hc.session import observe_once, planner_route, voice_support
 from hc.session import run_text as text
 from hc.session.confirm_types import Answer, NoAnswer
 from hc.session.observe_once import Outcome
@@ -56,6 +66,7 @@ USAGE: Final = "hc: usage: hc session (takes no arguments; the menu-bar app star
 NEEDS_APP: Final = "hc: session needs the app (start it from the menu-bar app)"
 STOP_LINE_BAD: Final = "hc: session: the app's stop line is unusable"
 CHANNEL_BAD: Final = "hc: session: the app sent a malformed message; ending the session"
+ROUTE_REFUSED: Final = "hc: the routing config couldn't be used"
 _FD = re.compile(r"[0-9]{1,6}")
 
 
@@ -98,6 +109,10 @@ class SessionConfig(LinkConfig):
     cache_dir: Any = None
     exit_now: Callable[[int], None] = field(default=os._exit, repr=False)  # the lifeline's hard exit
     lifeline_grace_s: float = 2.0
+    # F102 test seams (never passed outside tests; tests/guardrails/test_route_factory.py): the planner route
+    # factory (default `route_for`) and the routing.toml reader for the [stt] check (default `load_routing`).
+    route_factory: Callable[[RunSettings, Any, Any, bool], Any] | None = field(default=None, repr=False)
+    routing_loader: Callable[[], Any] | None = field(default=None, repr=False)
     drain_s: float = 0.5
 
 
@@ -111,6 +126,49 @@ class Tree:
         self.tasks = AppTasks(switch, None, lambda line: _line(cfg.stderr, line))
         self.quit = asyncio.Event()
         self.error = False
+        self.timing: Any = None  # the link's timing log, once the link exists
+        loader = cfg.routing_loader
+        voice = voice_support.voice_route(loader) if loader is not None else voice_support.voice_route()
+        self.warm = WarmRoute(self.make_route, warm=self._warm_pool, issued=voice_support.pool_issued)
+        self.voice = VoiceRelay(mic=self._mic, heard=self._heard, route=voice,
+                                tasks_busy=lambda: self.tasks.busy,
+                                stopped=self.ending, warm=self.warm.warm,
+                                span=self._span, now_ms=lambda: cfg.clock.monotonic_ns() / 1e6)  # fmt: skip
+        self._closing: set[asyncio.Future[None]] = set()
+
+    def ending(self) -> bool:
+        """The run's real stop check, or a bye: nothing more is relayed (F102)."""
+        return self.switch.is_stopped() or self.quit.is_set()
+
+    def make_route(self) -> Any:
+        factory = self.cfg.route_factory or route_for
+        return factory(self.cfg.settings, self.cfg.clock, self.cfg.cache_dir, False)
+
+    def route(self, app: str) -> Any:
+        """The one place an app tree gets a task's planner route: the press's warmed one, else a fresh one."""
+        taken = self.warm.take(app)
+        route = taken if taken is not None else self.make_route()
+        if not isinstance(route, Outcome) and not voice_support.pool_issued(route):
+            closing = asyncio.ensure_future(route.aclose())
+            self._closing.add(closing)
+            closing.add_done_callback(self._closing.discard)
+            return Outcome(text.EXIT_ROUTING, stderr=ROUTE_REFUSED)
+        return route
+
+    def _warm_pool(self, route: Any, app: str) -> None:
+        voice_support.warm_pool(route, agent=RUN_AGENT.id, app=app, timing=self.timing)
+
+    def _mic(self, mic: Mic) -> None:
+        if self.io is not None:
+            self.io.send_mic(mic)
+
+    def _heard(self, heard: Heard) -> None:
+        if self.io is not None:
+            self.io.send_heard(heard)
+
+    def _span(self, name: str, ms: float, outcome: str) -> None:
+        if self.timing is not None:
+            self.timing.span(agent=RUN_AGENT.id, span=name, ms=ms, outcome=outcome)
 
     def state(self, phase: channel.Phase, app: channel.AppInfo | None = None) -> None:
         self.seq += 1
@@ -120,14 +178,16 @@ class Tree:
                                              app=app))  # fmt: skip
 
     def on_message(self, message: channel.AppMessage) -> None:
-        if isinstance(message, channel.Stop):
+        if isinstance(message, channel.Listen):
+            self.voice.listen(message)  # the relay refuses a start after a stop or a bye itself
+        elif isinstance(message, channel.Stop):
             self.switch.stop("button")
         elif isinstance(message, channel.Bye):
             self._quit()
         elif self.switch.stopped or self.quit.is_set():
             return  # nothing runs after a stop or a bye (M38)
-        else:
-            self.tasks.accept(message)
+        elif isinstance(message, channel.Task):
+            self.tasks.accept(message, blocked=self.voice.blocks_task())  # F102 L2: not while the mic is open
 
     def on_eof(self) -> None:
         self._quit()
@@ -180,12 +240,22 @@ async def run_session(cfg: SessionConfig) -> int:
     if hosts is None:
         return await _end(tree, Outcome(text.EXIT_SELF, stderr=text.HOST_UNKNOWN))
     tap = TapWatch(switch, live=lambda: False)  # F035 mirror; an app tree is never Live
-    router = Router(observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock, tap=tap)
+    voice = voice_support.client_voice(tree.voice.client_status, tree.voice.client_transcript)
+    router = Router(
+        observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock, tap=tap, voice=voice
+    )
     link = Link(cfg, SPAN_APP, router.handle, switch, tap=tap)
+    tree.timing = link.timing
     tree.state("starting")
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)
+
+        async def to_client(utt: str, op: str) -> bool:
+            await send(voice_support.listen_message(utt, op, cfg.clock.monotonic_ns()))
+            return True
+
+        tree.voice.bind(to_client, client_voice="listen_status" in link.authed.result().types)
         tree.state("ready")
         return await run_tracked(switch, RUN_AGENT.id, _serve(tree, link, router, hosts, send, lost))
 
@@ -200,6 +270,7 @@ async def _end(tree: Tree, outcome: Outcome) -> int:
     the run's own outcome (15 stopped, 7 another brain holds the run dir, 5 no client, ...)."""
     reason = tree.reason()
     tree.tasks.abandon()  # a queued or unfinished task's one result goes out before `ended` (F180)
+    await tree.warm.aclose()  # F102: a held, unused route closes with the tree
     if tree.io is not None:
         tree.io.send_ended(reason)
         await tree.io.drain(tree.cfg.drain_s)

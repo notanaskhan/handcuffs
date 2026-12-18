@@ -17,7 +17,7 @@ def test_fixture_sets_are_not_empty() -> None:
     assert len(VALID) >= 6 and len(INVALID) >= 12
 
 
-APP_TO_BRAIN = [p for p in VALID if json.loads(p.read_text())["type"] in ("task", "stop", "bye")]
+APP_TO_BRAIN = [p for p in VALID if json.loads(p.read_text())["type"] in ("task", "stop", "bye", "listen")]
 
 
 @pytest.mark.parametrize("path", APP_TO_BRAIN, ids=lambda p: p.stem)

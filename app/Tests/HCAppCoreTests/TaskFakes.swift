@@ -33,22 +33,69 @@ final class CountingIDs: TaskIDSource {
     }
 }
 
+/// F102: one registrar for both roles (as the Carbon one), logged per role. The task bar's lines keep F180's
+/// wording; push-to-talk's carry the role.
 final class FakeRegistrar: HotkeyRegistrar {
     let api = HotkeyAPI.carbonRegisterEventHotKey
     var accept = true
+    var refuse: Set<HotkeyRole> = []
     private(set) var log: [String] = []
     private(set) var registered: [HotkeySpec] = []
-    var onPress: (() -> Void)?
+    private(set) var active: [HotkeyRole: HotkeySpec] = [:]
+    private(set) var presses: [HotkeyRole: () -> Void] = [:]
+    private(set) var releases: [HotkeyRole: () -> Void] = [:]
+    var onPress: (() -> Void)? { presses[.taskBar] }
 
-    func register(_ spec: HotkeySpec, onPress: @escaping () -> Void) -> Bool {
-        log.append("register \(Hotkey.encode(spec))")
-        guard accept else { return false }
+    static func tag(_ role: HotkeyRole) -> String { role == .taskBar ? "" : " ptt" }
+
+    func register(
+        _ spec: HotkeySpec, id role: HotkeyRole, onPress: @escaping () -> Void, onRelease: (() -> Void)?
+    ) -> Bool {
+        log.append("register\(Self.tag(role)) \(Hotkey.encode(spec))")
+        guard accept, !refuse.contains(role) else { return false }
         registered.append(spec)
-        self.onPress = onPress
+        active[role] = spec
+        presses[role] = onPress
+        releases[role] = onRelease
         return true
     }
 
-    func unregister() { log.append("unregister") }
+    func unregister(id role: HotkeyRole) {
+        log.append("unregister\(Self.tag(role))")
+        active[role] = nil
+        presses[role] = nil
+        releases[role] = nil
+    }
+}
+
+/// F102: a counting utterance id source (`utt_` + 20 digits).
+final class CountingUtterances: UtteranceIDSource {
+    private var n = 0
+    func next() -> String {
+        n += 1
+        let digits = String(n)
+        return "utt_" + String(repeating: "0", count: 20 - digits.count) + digits
+    }
+}
+
+/// F102: the microphone permission, scripted; `request` records and answers only when told.
+final class FakeMic: MicAccess {
+    var current: MicStatus = .granted
+    private(set) var requests = 0
+    private var pending: ((Bool) -> Void)?
+
+    func status() -> MicStatus { current }
+
+    func request(_ done: @escaping (Bool) -> Void) {
+        requests += 1
+        pending = done
+    }
+
+    func answer(_ granted: Bool) {
+        current = granted ? .granted : .denied
+        pending?(granted)
+        pending = nil
+    }
 }
 
 final class FakeSettings: SettingsStore {
@@ -65,9 +112,11 @@ final class FakeSettings: SettingsStore {
 
 final class FakeSubmitter: TaskSubmitting {
     var accept = true
+    var acceptListen = true
     private(set) var sent: [AppChannelCodec.AppMessage] = []
 
     func submit(_ message: AppChannelCodec.AppMessage) -> Bool {
+        if case .listen = message, !acceptListen { return false }
         guard accept else { return false }
         sent.append(message)
         return true

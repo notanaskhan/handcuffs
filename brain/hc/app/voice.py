@@ -1,0 +1,153 @@
+"""The brain's push-to-talk relay for an app tree (F102, ADR 0043; docs/sprints/F102.md § 2, Rev 2 to 3.1).
+
+Between the app channel and the client, for one utterance at a time:
+- app `listen{start}` is checked in a fixed order: the tree stopped (`stopped`), an utterance already active
+  (`busy`), a task waiting or running (`busy`), the [stt] route read at tree start (`stt_not_on_device` or
+  `routing_unavailable`), a client that can listen (`no_client_voice`). A refusal is one `mic{refused}` and
+  nothing else. Otherwise `listen{start}` goes to the client first, and only then is the route warmed.
+- app `listen{end|cancel}` goes to the client for the active id only.
+- the client's `listen_status` / `transcript` come back as `mic` / `heard` for the active id only. Exactly one
+  terminal state per id; `listening`, `finishing` and `max_duration` are not terminal. After a stop nothing
+  more is forwarded (the tree is ending; the app turns its indicator off when the tree is gone).
+
+While an utterance is open and the client hasn't reported `finishing` (or `max_duration`), `blocks_task()` is
+true and the tree refuses a `task` as busy (security review LOW L2, V14): no typed task runs while the mic is
+open. A final, which comes after `finishing`, is allowed.
+
+The transcript is the user's own speech, untrusted: it is passed to the app as it came and never logged here.
+The relay holds no task slot: a transcript becomes a task only when the app sends `task`.
+"""
+
+import asyncio
+import contextlib
+from collections import deque
+from collections.abc import Awaitable, Callable
+from typing import Any, Final, Literal
+
+from hc.app import channel
+from hc.app.voice_messages import TERMINAL, Heard, Mic
+
+VoiceRoute = Literal["on_device", "not_on_device", "unavailable"]
+ToClient = Callable[[str, str], Awaitable[bool]]
+SEEN_MAX: Final = 64
+
+
+class VoiceRelay:
+    def __init__(
+        self, *, mic: Callable[[Mic], None], heard: Callable[[Heard], None], route: VoiceRoute,
+        tasks_busy: Callable[[], bool], stopped: Callable[[], bool], warm: Callable[[str], None],
+        span: Callable[[str, float, str], None] | None = None, now_ms: Callable[[], float] | None = None,
+    ) -> None:  # fmt: skip
+        self._mic, self._heard, self._route = mic, heard, route
+        self._tasks_busy, self._stopped, self._warm = tasks_busy, stopped, warm
+        self._span, self._now_ms = span, now_ms
+        self._to_client: ToClient | None = None
+        self._client_voice = False
+        self.active: str | None = None
+        self._finishing = False
+        self._closed: deque[str] = deque(maxlen=SEEN_MAX)
+        self._pending: set[asyncio.Task[None]] = set()
+
+    def bind(self, to_client: ToClient, *, client_voice: bool) -> None:
+        """Once the client is connected: how to reach it, and whether its hello said it can listen."""
+        self._to_client, self._client_voice = to_client, client_voice
+
+    # --- from the app ---------------------------------------------------------------------------------------
+
+    def listen(self, message: channel.Listen) -> None:
+        if message.op == "start":
+            self._start(message.id, message.app or "")
+        elif message.id == self.active and self._to_client is not None and not self._stopped():
+            self._track(self._send(message.id, message.op))
+
+    def _start(self, utt: str, app: str) -> None:
+        began = self._now_ms() if self._now_ms is not None else 0.0
+        reason = self._refusal(utt)
+        if reason is not None:
+            self._close(utt, "refused", reason)
+            self._record("ptt_start", began, "refused")
+            return
+        self.active, self._finishing = utt, False
+        self._track(self._open(utt, app, began))
+
+    def _refusal(self, utt: str) -> str | None:
+        if self._stopped():
+            return "stopped"
+        if self.active is not None or utt in self._closed or self._tasks_busy():
+            return "busy"
+        if self._route == "not_on_device":
+            return "stt_not_on_device"
+        if self._route != "on_device":
+            return "routing_unavailable"
+        if self._to_client is None or not self._client_voice:
+            return "no_client_voice"
+        return None
+
+    async def _open(self, utt: str, app: str, began: float) -> None:
+        sent = await self._send(utt, "start")
+        self._record("ptt_start", began, "ok" if sent else "error")
+        if not sent:
+            if self.active == utt:
+                self.active = None
+                self._close(utt, "stopped", None)
+            return
+        with contextlib.suppress(Exception):  # a warm problem never touches the utterance
+            self._warm(app)
+
+    async def _send(self, utt: str, op: str) -> bool:
+        if self._to_client is None:
+            return False
+        try:
+            return await self._to_client(utt, op)
+        except Exception:  # the client is gone: the tree is ending
+            return False
+
+    # --- from the client ------------------------------------------------------------------------------------
+
+    def client_status(self, utt: str, state: Any, reason: Any) -> None:
+        if utt != self.active or self._stopped():
+            return
+        if state in TERMINAL:
+            self.active = None
+            self._close(utt, state, reason)
+        else:
+            if state in ("finishing", "max_duration"):
+                self._finishing = True
+            self._mic(Mic(id=utt, state=state, reason=None))
+
+    def blocks_task(self) -> bool:
+        """An utterance is open and the client hasn't reported finishing: a `task` now is refused as busy."""
+        return self.active is not None and not self._finishing
+
+    def client_transcript(self, utt: str, final: bool, text: str) -> None:
+        if utt != self.active or self._stopped():
+            return
+        began = self._now_ms() if self._now_ms is not None else 0.0
+        self._heard(Heard(id=utt, final=final, text=text))
+        if final:
+            self._record("ptt_relay", began, "ok")
+
+    # --- helpers --------------------------------------------------------------------------------------------
+
+    def _close(self, utt: str, state: Any, reason: Any) -> None:
+        """The one terminal `mic` for this id; a second one is dropped."""
+        if utt in self._closed:
+            return
+        self._closed.append(utt)
+        self._mic(Mic(id=utt, state=state, reason=reason if state == "refused" else None))
+
+    def _record(self, span: str, began: float, outcome: str) -> None:
+        if self._span is None or self._now_ms is None:
+            return
+        with contextlib.suppress(Exception):  # a timing problem never reaches the relay
+            self._span(span, max(0.0, self._now_ms() - began), outcome)
+
+    def _track(self, work: Awaitable[Any]) -> None:
+        task = asyncio.ensure_future(work)
+        self._pending.add(task)
+        task.add_done_callback(self._pending.discard)
+
+    async def settle(self) -> None:
+        """Wait for in-flight sends (tests, and the tree's end)."""
+        while self._pending:
+            await asyncio.gather(*list(self._pending), return_exceptions=True)

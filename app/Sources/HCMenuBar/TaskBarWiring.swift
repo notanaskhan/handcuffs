@@ -39,10 +39,14 @@ final class TaskBarWiring: NSObject, NSWindowDelegate {
         refresh = { [weak self] in self?.render() }
     }
 
-    func startHotkey(store: SettingsStore) {
-        let hotkeys = HotkeyController(registrar: CarbonHotkeyRegistrar(), store: store) { [weak self] in
-            self?.hotkeyPressed()
-        }
+    /// F102: on the app's one registrar, with push-to-talk's current key reserved (read on every change).
+    func startHotkey(
+        registrar: HotkeyRegistrar, store: SettingsStore, pushToTalk: @escaping () -> HotkeySpec?
+    ) {
+        let hotkeys = HotkeyController(
+            registrar: registrar, store: store, role: .taskBar,
+            reserved: { ReservedKeys(pushToTalk: pushToTalk()) },
+            onPress: { [weak self] in self?.hotkeyPressed() })
         self.hotkeys = hotkeys
         hotkeys.start()
     }

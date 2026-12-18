@@ -136,7 +136,7 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
                 types: HCMessageType.allCases,
                 permissions: Permissions(
                     accessibility: .notDetermined, screenRecording: .notDetermined,
-                    inputMonitoring: .notDetermined, microphone: .notDetermined),
+                    inputMonitoring: .notDetermined, microphone: options.microphone()),
                 capabilities: options.capabilities()))
         guard let data = try? hello.encodeCanonical() else { return fail(.localClose, .encodeFailed) }
         scheduleHelloTimeout()

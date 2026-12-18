@@ -11,27 +11,30 @@ public final class MenuActions: NSObject {
     let quit: () -> Void
     let openTaskBar: () -> Void
     let shortcut: (Int) -> Void
+    let pushToTalk: (Int) -> Void
 
     public init(
         stop: @escaping () -> Void, retry: @escaping () -> Void, quit: @escaping () -> Void,
-        openTaskBar: @escaping () -> Void = {}, shortcut: @escaping (Int) -> Void = { _ in }
+        openTaskBar: @escaping () -> Void = {}, shortcut: @escaping (Int) -> Void = { _ in },
+        pushToTalk: @escaping (Int) -> Void = { _ in }
     ) {
         self.stop = stop
         self.retry = retry
         self.quit = quit
         self.openTaskBar = openTaskBar
         self.shortcut = shortcut
+        self.pushToTalk = pushToTalk
     }
 
     /// The app's wiring (M35b): Stop and Try again go to the session host; Quit to the app.
     /// F180: plus "Type a task…" and the shortcut submenu.
     public convenience init(
         control: SessionControl, quit: @escaping () -> Void, openTaskBar: @escaping () -> Void = {},
-        shortcut: @escaping (Int) -> Void = { _ in }
+        shortcut: @escaping (Int) -> Void = { _ in }, pushToTalk: @escaping (Int) -> Void = { _ in }
     ) {
         self.init(
             stop: { control.stop() }, retry: { control.retry() }, quit: quit, openTaskBar: openTaskBar,
-            shortcut: shortcut)
+            shortcut: shortcut, pushToTalk: pushToTalk)
     }
 
     @objc public func stopItem(_ sender: Any?) { stop() }
@@ -39,6 +42,7 @@ public final class MenuActions: NSObject {
     @objc public func quitItem(_ sender: Any?) { quit() }
     @objc public func openTaskBarItem(_ sender: Any?) { openTaskBar() }
     @objc public func shortcutItem(_ sender: NSMenuItem) { shortcut(sender.tag) }
+    @objc public func pushToTalkItem(_ sender: NSMenuItem) { pushToTalk(sender.tag) }
 }
 
 @MainActor
@@ -69,6 +73,9 @@ public enum MenuRenderer {
         case .shortcut(let index):
             menuItem.action = #selector(MenuActions.shortcutItem(_:))
             menuItem.tag = index
+        case .pushToTalkKey(let index):
+            menuItem.action = #selector(MenuActions.pushToTalkItem(_:))
+            menuItem.tag = index
         }
         if item.action != .none { menuItem.target = actions }
         menuItem.isEnabled = item.enabled
@@ -95,14 +102,19 @@ public enum StatusButtonRenderer {
 
     public static let rehearsalSymbol = "hand.raised"
     public static let liveSymbol = "record.circle.fill"
+    /// F102: shown while the microphone may be open (MicIndicator; an enum in, never a string).
+    public static let micSymbol = "mic.fill"
 
-    public static func look(mode: Mode, phase: SessionHost.Phase) -> Look {
-        switch mode {
-        case .rehearsal:
-            Look(title: "", symbol: rehearsalSymbol, accessibilityLabel: AppText.rehearsalLabel)
-        case .live:
-            Look(title: AppText.liveBadge, symbol: liveSymbol, accessibilityLabel: AppText.liveLabel)
-        }
+    public static func look(mode: Mode, phase: SessionHost.Phase, mic: MicIndicator.State = .off) -> Look {
+        let base =
+            switch mode {
+            case .rehearsal:
+                Look(title: "", symbol: rehearsalSymbol, accessibilityLabel: AppText.rehearsalLabel)
+            case .live:
+                Look(title: AppText.liveBadge, symbol: liveSymbol, accessibilityLabel: AppText.liveLabel)
+            }
+        guard mic != .off else { return base }
+        return Look(title: base.title, symbol: micSymbol, accessibilityLabel: AppText.listeningLabel)
     }
 
     @MainActor

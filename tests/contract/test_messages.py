@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from pydantic import ValidationError as ModelError
 from referencing import Registry, Resource
 
+from contract.listen_expectations import LISTEN_EXPECTED
 from hc.wire import codec
 
 ROOT = Path(__file__).parents[2]
@@ -73,6 +74,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "stopped--negative": (("minimum", "body/cancelled"), ("body", "cancelled")),
     "transcript--float-confidence": (("type", "body/confidence_pct"), ("body", "confidence_pct")),
     "transcript--agent-scoped": (("const", "agent"), ()),
+    **LISTEN_EXPECTED,  # F102 (v1.7): contract/listen_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
@@ -122,7 +124,7 @@ SCOPE = {
          "confirm_reply", "bring_back", "bring_back_done"], "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
-         "transcript"],
+         "transcript", "listen", "listen_status"],
         "session"),
     **dict.fromkeys(["overlay", "focus_changed", "user_activity"], "any"),
 }  # fmt: skip
@@ -138,6 +140,7 @@ COVERAGE = {
     ("stop", "source"): ("stop", "source"),
     ("arm_result", "status"): ("arm_result", "status"),
     ("bring_back_done", "status"): ("bring_back_done", "status"),
+    ("listen", "op"): ("listen", "op"),
 }
 
 

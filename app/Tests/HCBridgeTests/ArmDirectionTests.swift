@@ -9,7 +9,14 @@ import Testing
 @Suite struct ArmDirectionTests {
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
-        #expect(all.count == 23)
+        #expect(all.count == 25)  // F053 v1.5 (+2), F102 v1.7 (+2)
+        #expect(all.contains(.listen) && all.contains(.listenStatus))
+        #expect(
+            HCMessageType.brainToClient.contains(.listen)
+                && HCMessageType.clientToBrain.contains(.listenStatus))
+        #expect(
+            !HCMessageType.clientToBrain.contains(.listen)
+                && !HCMessageType.brainToClient.contains(.listenStatus))
         #expect(HCMessageType.clientToBrain.union(HCMessageType.brainToClient) == all)
         #expect(HCMessageType.clientToBrain.intersection(HCMessageType.brainToClient) == [.heartbeat])
         #expect(HCMessageType.handshake == [.hello, .helloOk, .helloErr])
@@ -23,7 +30,7 @@ import Testing
         #expect(!Bridge.clientToBrain.contains(.arm) && !Bridge.clientToBrain.contains(.disarm))
         #expect(Bridge.clientToBrain.contains(.armResult) && !Bridge.brainToClient.contains(.armResult))
         #expect(Bridge.brainToClient.isSuperset(of: [.arm, .disarm]))
-        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == 20)
+        #expect(Bridge.clientToBrain.union(Bridge.brainToClient).count == HCMessageType.allCases.count - 3)
     }
 
     @Test func clientOriginatedArmAndDisarmAreRefused() async throws {
@@ -77,7 +84,7 @@ import Testing
     }
 
     @Test func helloCarriesTheLockstepMinorAndListsArmResult() async throws {
-        #expect(ProtocolVersion.minor == 6)
+        #expect(ProtocolVersion.minor == 7)
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
         async let started: Void = bridge.start()
@@ -90,7 +97,7 @@ import Testing
         bridge.close()
     }
 
-    @Test(arguments: [0, 1, 2, 3, 4, 5])  // F058: every minor but 6
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 8])  // F058 holds 6, F102 7: every other minor
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
@@ -103,7 +110,7 @@ import Testing
             }
         }
         _ = await peer.readLine()
-        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":6"#, with: "\"minor\":\(minor)"))
+        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":7"#, with: "\"minor\":\(minor)"))
         #expect(await task.value == .versionMismatch)
         #expect(bridge.ticketKey() == nil)
     }

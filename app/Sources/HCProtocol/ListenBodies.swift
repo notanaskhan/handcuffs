@@ -1,0 +1,61 @@
+/// F102 (protocol v1.7, ADR 0043): the push-to-talk relay between brain and client. Closed enums only: no text,
+/// no live, arm or confirm field. The utterance id is minted by the menu-bar app and travels unchanged.
+public enum ListenOp: String, Codable, Sendable, CaseIterable {
+    case start, end, cancel
+}
+
+public struct ListenBody: Codable, Sendable, Equatable {
+    public var utteranceId: String
+    public var op: ListenOp
+
+    public init(utteranceId: String, op: ListenOp) {
+        self.utteranceId = utteranceId
+        self.op = op
+    }
+}
+
+/// Where an utterance is. `listening`, `finishing` and `maxDuration` are not terminal: after `maxDuration` the
+/// final transcript still follows, then `finished`. Every id gets exactly one terminal state.
+public enum ListenState: String, Codable, Sendable, CaseIterable {
+    case listening, finishing
+    case maxDuration = "max_duration"
+    case finished, cancelled, stopped
+    case timedOut = "timed_out"
+    case speechFailed = "speech_failed"
+    case audioFailed = "audio_failed"
+    case refused
+
+    public var isTerminal: Bool {
+        switch self {
+        case .listening, .finishing, .maxDuration: false
+        default: true
+        }
+    }
+}
+
+public enum ListenRefusalReason: String, Codable, Sendable, CaseIterable {
+    case stopped
+    case privateModeInvalid = "private_mode_invalid"
+    case busy
+    case microphoneDenied = "microphone_denied"
+    case microphoneNotDetermined = "microphone_not_determined"
+    case sttAssetsNotInstalled = "stt_assets_not_installed"
+    case sttAssetsDownloading = "stt_assets_downloading"
+    case sttLocaleUnsupported = "stt_locale_unsupported"
+    case sttDeviceUnsupported = "stt_device_unsupported"
+    case speechFailed = "speech_failed"
+    case audioFailed = "audio_failed"
+}
+
+public struct ListenStatusBody: Codable, Sendable, Equatable {
+    public var utteranceId: String
+    public var state: ListenState
+    /// Non-nil iff `state == .refused` (the schema enforces it).
+    @Nullable public var reason: ListenRefusalReason?
+
+    public init(utteranceId: String, state: ListenState, reason: ListenRefusalReason?) {
+        self.utteranceId = utteranceId
+        self.state = state
+        self.reason = reason
+    }
+}

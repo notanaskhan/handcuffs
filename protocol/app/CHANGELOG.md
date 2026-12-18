@@ -18,3 +18,18 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   `result{task, agent, outcome, reason|null, planned, denied}` (exactly one per accepted task).
 - No free-text summary and no typed text anywhere: the app renders fixed templates (ADR 0036). Still no live, arm
   or consent field.
+
+## 1.2 (F102, ADR 0043)
+- **First merge wins.** F102 claims 1.2; F109 (parked) also claims it and F153 / F185 may add messages. Whichever
+  merges first keeps 1.2; each later one renumbers to the next minor at rebase (CHANGELOG and header only, never a
+  schema redesign). Lockstep: the wire `v` stays `1`.
+- app → brain: `listen{id, op, app}`: `id` is an utterance id minted by the app (`utt_` + 16–32 alphanumerics),
+  `op` ∈ `start | end | cancel`, `app` is the target bundle id on `start` and `null` otherwise.
+- brain → app: `mic{id, state, reason}`: the client's `listen_status` for that id (same states; `listening`,
+  `finishing` and `max_duration` are not terminal), plus the brain's own refusals (`stt_not_on_device`,
+  `routing_unavailable`, `no_client_voice`); a reason iff `refused`.
+- brain → app: `heard{id, final, text}`: partials, then exactly one final per id (empty text when nothing was
+  said). **This reverses 1.1's "no free text" rule for this one message:** the text is the user's own transcript,
+  untrusted, sanitised on display, cleaned again before it can become a `task`, and never logged on either side.
+  No other brain → app message carries free text.
+- Still no live, arm, consent or confirm field anywhere.

@@ -85,6 +85,20 @@ Capture (F074, ADR 0015): `HCCapture` has no HC dependencies. `CaptureService` r
 
 Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController` runs one push-to-talk utterance over two seams: `AudioBackend` (the real one is the AVAudioEngine tap plus a converter, with a status-only mic permission) and `SpeechBackend` (the real one is SpeechAnalyzer with `SpeechTranscriber`, falling back to `DictationTranscriber`; installed assets only, never a download). It sends the existing v1 `transcript` message: partials, then one final. The stop latch drops everything after it. `SFSpeechRecognizer` is banned. No wire change.
 
+Push-to-talk (F102, ADR 0043):
+- **The app** holds the hold key, using Carbon pressed and released events. Both shortcuts share one registrar
+  and are routed by `HotkeyDispatch`.
+- **`PTTModel`** (HCAppCore) drives the mic indicator and submits the final transcript through the task bar's
+  `submitVoice`.
+- **`HCMenuBar/MicAccess.swift`** is the app's only `AVFAudio` file: one permission request, made on a press. The
+  app never captures audio.
+- **`HCClient` now links `HCAudio`:**
+  - `VoiceWiring` runs the one `ListenController` (`begin(id:)`; `onStatus` carries the id);
+  - `VoiceLive.swift` builds it on the real backends;
+  - the stop tap's `onStop` closes the mic first.
+- **The brain relays** (`hc.app.voice`) and warms a held route (`hc.cli.warm_route`, `hc.session.voice_support`).
+- **Wire:** v1.7 `listen` / `listen_status`; app channel 1.2 `listen` / `mic` / `heard`.
+
 ## 3. Protocol
 
 **Transport (Q5).** Newline-delimited JSON over a Unix domain socket at `~/Library/Application Support/handcuffs/run/brain.sock`, directory mode 0700, socket 0600. One brain per run directory: the server holds an exclusive `flock` on the directory from before its stale-socket check until its socket and the (empty) directory are removed, and binds the socket itself (never unlinking what is there); a second brain gets exit 7 at once (batch A fix). Python: `asyncio.start_unix_server` (stdlib, given the bound socket). Swift: `NWConnection` with `NWEndpoint.unix(path:)` (Network framework, macOS 10.14+). The parent passes a one-time 256-bit session token to the child over an inherited pipe (descriptor number in `HC_SESSION_TOKEN_FD`; never the token itself in the environment — ADR 0003 addendum 2); the first message (`hello`) must carry it. Rationale: local-only by construction, no TCP port to scan, no bearer token to leak into URLs. Any HTTP/MCP surface (Phase 5) is separate: loopback TCP + bearer token.
@@ -120,6 +134,7 @@ Speech (F093, ADR 0016): `HCAudio` depends only on HCProtocol. `ListenController
 | B→C | `overlay` | cursor move, avatar, colour, notice text |
 | B→C | `confirm_show` / C→B `confirm_reply` | Phase 4 pill UI (CLI handles confirms itself before that) |
 | C→B | `transcript` | partial / final, confidence, audio timing |
+| B→C | `listen` / C→B `listen_status` | push-to-talk relay (F102, ADR 0043): `listen{utterance_id, op: start/end/cancel}`; `listen_status{utterance_id, state, reason}` (one terminal per id; `max_duration` is finishing, not terminal; closed reason enum) |
 | both | `heartbeat` | every 500 ms both ways; liveness = `heartbeat` messages only; 2 missed (1 s) → peer lost → client stops + releases, brain closes the connection (F033) |
 
 ## 4. Data formats
@@ -174,7 +189,7 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
 decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck,
-bring_back}`.
+bring_back, ptt_start, ptt_relay}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
@@ -186,6 +201,9 @@ Each name in backticks:
 - connections and checks (F089, F090): `warm`, `probe_ttft`, `probe`;
 - cost (F116, F151): `cost` (one per planner call), `decision_cost` (one per decisions-model call);
 - speech (F095): `stt_request`;
+- push-to-talk in an app tree (F102): `ptt_start` (the app's `listen{start}` received → `listen` sent to the
+  client; excludes the route build; outcome ok / refused / error) and `ptt_relay` (the client's final transcript
+  received → `heard` queued to the app; outcome ok). Never the transcript;
 - Live arming (F036): `arm`, outcome armed / refused / timeout / stopped;
 - F179 (c) re-check after a wait: `recheck`, outcome ok / stale (focus moved) / error (couldn't re-check);
 - Live confirm card in `hc run` (F183): `confirm`, how long the card was up, outcome yes / no / timeout /
