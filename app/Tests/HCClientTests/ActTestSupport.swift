@@ -106,6 +106,8 @@ final class FakeWorld: @unchecked Sendable {
     var appearAfterMs: Int?
     var openedAt: Int64?
     var calls: [String] = []
+    /// F057: the press seam (`PressBench` sets it over a FakeAXBackend); default: no press backend.
+    var press: ActPressIO = .unavailable
     /// Runs when the named read happens (inside it), e.g. to set the latch mid-check.
     var hooks: [String: @Sendable () -> Void] = [:]
     let layout = FakeLayout()
@@ -190,7 +192,8 @@ final class FakeWorld: @unchecked Sendable {
                         self.openedAt = self.now
                         return true
                     }
-                }))
+                }),
+            press: lock.withLock { press })
     }
 
     static func id(_ node: AXNode) -> Int { node.handle(as: TestNode.self)?.id ?? -1 }
@@ -217,6 +220,9 @@ final class ActRig: @unchecked Sendable {
     var genOverride: Int64?
     var comboOverride: String?
     var slept = 0
+    /// F053: the process's focus lease and hold slot, when a test wires them (nil: the F049 ladder alone).
+    var lease: FocusLease?
+    var hold: HoldSlot?
     let gapUptime = Ticker()
     let gapContinuous = Ticker()
     lazy var sleepGap: SleepGap = {
@@ -249,7 +255,8 @@ final class ActRig: @unchecked Sendable {
 
     var checks: ActChecks {
         ActChecks(
-            latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world)
+            latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world,
+            lease: lease, hold: hold)
     }
 
     var executor: ActExecutor {

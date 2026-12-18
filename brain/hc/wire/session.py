@@ -18,8 +18,9 @@ from hc.wire.common import (
 
 TypeName = Literal[
     "hello", "hello_ok", "hello_err", "observe", "observation", "act", "act_result", "bring_forward",
-    "bring_forward_done", "arm", "disarm", "arm_result", "stop", "stopped", "focus_changed", "user_activity",
-    "overlay", "confirm_show", "confirm_reply", "listen", "listen_status", "transcript", "heartbeat",
+    "bring_forward_done", "bring_back", "bring_back_done", "arm", "disarm", "arm_result", "stop", "stopped",
+    "focus_changed", "user_activity", "overlay", "confirm_show", "confirm_reply", "listen", "listen_status",
+    "transcript", "heartbeat",
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
 Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt", "test_harness"]

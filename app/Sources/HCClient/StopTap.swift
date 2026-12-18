@@ -68,6 +68,13 @@ public final class StopTapMonitor: @unchecked Sendable {
         relay.monitor = self
     }
 
+    /// F053: the takeover hook, forwarded to the controller's tap (no tap: nothing is watched, and the hold's
+    /// other switch-away reads still apply).
+    public var onUserInput: (@Sendable () -> Void)? {
+        get { controller?.onUserInput }
+        set { controller?.onUserInput = newValue }
+    }
+
     /// Whether the environment allows a real tap (anything but exactly `HC_STOP_TAP=off`).
     public static func enabled(environment: [String: String]) -> Bool {
         environment[offVariable] != "off"

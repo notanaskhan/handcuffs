@@ -1,8 +1,8 @@
 """F136: one set of message directions everywhere (docs/sprints/F136.md, Rev 2 item 1).
 
-Wire directions cover all 21 types and are what plan.md section 3 states; the post-handshake filters are the
-wire sets minus the hello trio. Brain, Swift and the plan table must agree; protocol/CHANGELOG.md records the
-lockstep v1.1 bump.
+Wire directions cover all 23 types (F053 v1.5) and are what plan.md section 3 states; the post-handshake
+filters are the wire sets minus the hello trio. Brain, Swift and the plan table must agree;
+protocol/CHANGELOG.md records the lockstep v1.1 bump.
 """
 
 import re
@@ -58,6 +58,9 @@ def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
     assert plan_types() == ALL  # F102: the count follows the plan table, never a hard-coded number
+    assert len(ALL) == 25  # F053 v1.5 (+2), F102 v1.7 (+2)
+    assert "bring_back" in directions.BRAIN_TO_CLIENT - directions.CLIENT_TO_BRAIN
+    assert "bring_back_done" in directions.CLIENT_TO_BRAIN - directions.BRAIN_TO_CLIENT
     assert "listen_status" in directions.CLIENT_TO_BRAIN and "listen" in directions.BRAIN_TO_CLIENT
     assert "listen" not in directions.CLIENT_TO_BRAIN and "listen_status" not in directions.BRAIN_TO_CLIENT
     assert "arm_result" in directions.CLIENT_TO_BRAIN
@@ -81,6 +84,7 @@ def test_brain_sets_match_the_plan_table() -> None:
     assert {t for t, d in plan.items() if "B→C" in d} == directions.BRAIN_TO_CLIENT
     assert plan["arm"] == plan["disarm"] == {"B→C"}
     assert plan["arm_result"] == {"C→B"}
+    assert plan["bring_back"] == {"B→C"} and plan["bring_back_done"] == {"C→B"}
 
 
 def test_swift_wire_sets_match_the_brain() -> None:
@@ -120,6 +124,15 @@ def test_changelog_records_the_v1_3_bump() -> None:
     assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.3' section (F049)"
     body = section[1].split("\n## ", 1)[0]
     for needle in ("arm_id", "expires_ns", "focus_fp", "replayed", "test_harness", "bring_forward_done"):
+        assert needle in body, needle
+
+
+def test_changelog_records_the_v1_5_bump() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    section = text.split("## v1.5", 1)
+    assert len(section) == 2, "protocol/CHANGELOG.md needs a '## v1.5' section (F053)"
+    body = section[1].split("\n## ", 1)[0]
+    for needle in ("hold", "bring_back", "bring_back_done", "minor 5", "left_alone", "user_moved"):
         assert needle in body, needle
 
 

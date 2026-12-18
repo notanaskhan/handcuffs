@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from pydantic import ValidationError as ModelError
 from referencing import Registry, Resource
 
+from contract.listen_expectations import LISTEN_EXPECTED
 from hc.wire import codec
 
 ROOT = Path(__file__).parents[2]
@@ -32,6 +33,14 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "act--focus-fp-missing": (("required", "body"), ("body", "focus_fp")),
     "bring_forward--arm-id-missing": (("required", "body"), ("body", "arm_id")),
     "bring_forward--expires-missing": (("required", "body"), ("body", "expires_ns")),
+    "bring_forward--hold-missing": (("required", "body"), ("body", "hold")),  # F053 v1.5
+    "bring_forward--hold-string": (("type", "body/hold"), ("body", "hold")),
+    "bring_back--extra-field": (("additionalProperties", "body"), ("body", "extra")),
+    "bring_back--agt-session": (("not", "agent"), ()),
+    "bring_back_done--left-alone-no-reason": (("type", "body/reason"), ("body",)),
+    "bring_back_done--restored-with-reason": (("type", "body/reason"), ("body",)),
+    "bring_back_done--restored-no-return": (("type", "body/return_us"), ("body",)),
+    "bring_back_done--home-bundle": (("additionalProperties", "body"), ("body", "home_bundle_id")),
     "act--agt-session": (("not", "agent"), ()),
     "act--ticket-trailing-newline": (("pattern", "body/ticket"), ("body", "ticket")),
     "act--unknown-op": (("oneOf", "body/args"), ("body", "args")),
@@ -64,17 +73,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "stopped--negative": (("minimum", "body/cancelled"), ("body", "cancelled")),
     "transcript--float-confidence": (("type", "body/confidence_pct"), ("body", "confidence_pct")),
     "transcript--agent-scoped": (("const", "agent"), ()),
-    # F102 (v1.7): push-to-talk relay; closed enums, ids bound, never free text, never a live field.
-    "listen--bad-id": (("pattern", "body/utterance_id"), ("body", "utterance_id")),
-    "listen--unknown-op": (("enum", "body/op"), ("body", "op")),
-    "listen--agent-scoped": (("const", "agent"), ()),
-    "listen--live-field": (("additionalProperties", "body"), ("body", "live")),
-    "listen_status--unknown-state": (("enum", "body/state"), ("body", "state")),
-    "listen_status--refused-no-reason": (("type", "body/reason"), ("body",)),
-    "listen_status--finished-with-reason": (("type", "body/reason"), ("body",)),
-    "listen_status--free-text-reason": (("enum", "body/reason"), ("body", "reason")),
-    "listen_status--agent-scoped": (("const", "agent"), ()),
-    "listen_status--text-field": (("additionalProperties", "body"), ("body", "text")),
+    **LISTEN_EXPECTED,  # F102 (v1.7): contract/listen_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
@@ -121,7 +120,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
 SCOPE = {
     **dict.fromkeys(
         ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
-         "confirm_reply"], "agent"),
+         "confirm_reply", "bring_back", "bring_back_done"], "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
          "transcript", "listen", "listen_status"],
@@ -139,6 +138,7 @@ COVERAGE = {
     ("confirm_reply", "answer"): ("confirm_reply", "answer"),
     ("stop", "source"): ("stop", "source"),
     ("arm_result", "status"): ("arm_result", "status"),
+    ("bring_back_done", "status"): ("bring_back_done", "status"),
     ("listen", "op"): ("listen", "op"),
 }
 
@@ -322,17 +322,6 @@ def test_arm_result_fixtures_cover_every_refusal_reason() -> None:
     assert seen == expected | {None}
 
 
-def test_listen_status_fixtures_cover_every_state_and_refusal_reason() -> None:
-    """F102: one valid fixture per state and per refusal reason; `max_duration` is a state, not a reason."""
-    states = set(defs()["listen_state"]["enum"])
-    reasons = set(defs()["listen_refusal"]["enum"])
-    assert {"max_duration", "finishing", "finished", "refused"} <= states
-    assert {"private_mode_invalid", "speech_failed", "audio_failed"} <= reasons
-    bodies = [load(p)["body"] for p in valid() if type_of(p) == "listen_status"]
-    assert {b["state"] for b in bodies} == states
-    assert {b["reason"] for b in bodies} == reasons | {None}
-
-
 def test_act_without_ticket_is_invalid() -> None:
     assert ("required", "body") in schema_errors(INVALID / "act--missing-ticket.json")
     assert ("body", "ticket") in model_error_locs((INVALID / "act--missing-ticket.json").read_text())
@@ -394,3 +383,12 @@ def test_observation_element_cap_is_400_in_schema_and_model() -> None:
             codec.parse(json.dumps(msg))
         else:
             assert ("body", "elements") in model_error_locs(json.dumps(msg))
+
+
+def test_bring_back_done_fixtures_cover_every_left_alone_reason() -> None:
+    """F053 (v1.5): one valid fixture per closed `left_alone` reason; never free text, never a bundle id."""
+    reasons = defs()["bring_back_done"]["properties"]["reason"]["anyOf"][0]["enum"]
+    assert set(reasons) == {"user_moved", "secure_input", "home_gone", "unknown_front"}
+    seen = {load(p)["body"]["reason"] for p in valid() if type_of(p) == "bring_back_done"}
+    assert seen == set(reasons) | {None}
+    assert "home_bundle_id" not in defs()["bring_back_done"]["properties"]

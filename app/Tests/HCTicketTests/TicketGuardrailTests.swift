@@ -31,11 +31,12 @@ extension HCTicketTests {
             let path = file.path.replacingOccurrences(of: TicketRepo.sources.path + "/", with: "")
             guard try Self.code(file).contains(call) else { continue }
             // F049: HCBridge's `HCClient.ticketKey()` forwards the stored bridge's key to the act path's
-            // TicketVerifier (HCClient/ActWiring.swift builds the verifier with it as its key source).
+            // TicketVerifier (HCClient/ActWiring.swift builds the verifier with it as its key source). F053: the
+            // bring-forward wiring builds its own verifier on the same key (bring_forward tickets).
             let allowed =
                 path.hasPrefix("HCTicket/") || path == "HCBridge/Bridge.swift"
                 || path == "HCBridge/HCClient.swift"
-                || path == "HCClient/ActWiring.swift"
+                || path == "HCClient/ActWiring.swift" || path == "HCClient/BringForwardWiring.swift"
             #expect(allowed, "\(path) reads the ticket key")
         }
     }

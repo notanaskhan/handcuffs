@@ -88,6 +88,7 @@ class GateContext:
     fence_tag: str | None = None  # the session's fence tag (F047 Rev 4): typed text holding it is denied
     private_app: str | None = None  # F042: Private mode's one app (exact bundle id); None: off
     checks: DecisionChecks | None = None  # F092: the session's decision checks (risk_model); None: heuristics
+    ask_before_bring_forward: bool = False  # F053: the agent's toggle (Q11: off); on -> confirm_must first
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -106,6 +107,8 @@ class GateContext:
             raise TypeError("GateContext.labels must be Labels or None")
         if self.decision is not None and type(self.decision) is not Verdict:
             raise TypeError("GateContext.decision must be a Verdict or None")
+        if type(self.ask_before_bring_forward) is not bool:
+            raise TypeError("GateContext.ask_before_bring_forward must be a bool")
         if self.checks is not None and type(self.checks) is not DecisionChecks:
             raise TypeError("GateContext.checks must be DecisionChecks or None")
         if self.fence_tag is not None and (

@@ -30,15 +30,23 @@ public final class FakeAXBackend: AXBackend {
         case count(Int, AXAttr)
         case values(Int, AXAttr, max: Int)
         case settable(Int, AXAttr)
+        /// F057: `actionNames`, `linked`, `press` (AXPressBackend).
+        case actions(Int)
+        case link(Int, AXLink)
+        case press(Int)
+        case identifier(Int)
+        /// `kAXFocusedUIElementAttribute` of the app element (fix-focus-flag).
+        case focusedElement
 
         /// The node the call touches (the app element for `windowCount` / `rootWindows`).
         public var index: Int {
             switch self {
             case .setTimeout(let index, _), .read(let index, _), .count(let index, _),
                 .values(let index, _, _),
-                .settable(let index, _):
+                .settable(let index, _), .actions(let index), .link(let index, _), .press(let index),
+                .identifier(let index):
                 index
-            case .windowCount, .rootWindows: FakeAXBackend.appIndex
+            case .windowCount, .rootWindows, .focusedElement: FakeAXBackend.appIndex
             }
         }
 
@@ -67,6 +75,8 @@ public final class FakeAXBackend: AXBackend {
         public var focused: Bool?
         public var selected: Bool?
         public var expanded: Bool?
+        // `focused` is the element's own `AXFocused`, which an app may report on many elements at once (live
+        // batch B: every visible FixtureApp outline cell). The walk's flag follows `appFocused` instead.
         public var valueSettable = false
         /// Throws from `isSettable` when set to `.throw` (or `.timeout`).
         public var settableFault: Fault?
@@ -80,6 +90,10 @@ public final class FakeAXBackend: AXBackend {
         public var visibleChildren: [Int]?
         /// `AXHeader`; nil reads as `.missing`.
         public var header: Int?
+        /// F057: `AXUIElementCopyActionNames`; nil reads as unsupported.
+        public var actions: [String]?
+        /// F057 LOW-3: `kAXIdentifierAttribute`; nil reads as unsupported.
+        public var axIdentifier: String?
 
         public init(
             id: String? = nil, role: String? = nil, subrole: String? = nil, title: String? = nil,
@@ -112,16 +126,39 @@ public final class FakeAXBackend: AXBackend {
         func hash(into hasher: inout Hasher) { hasher.combine(index) }
     }
 
-    public private(set) var elements: [Element] = []
+    public internal(set) var elements: [Element] = []
     public private(set) var requests: [Request] = []
     public private(set) var calls: [Call] = []
     /// Indices read through a reference whose own timeout was never set (must stay empty).
     public private(set) var untimedReads: [Int] = []
     private var nextInstance = 0
-    private var timedInstances = Set<Int>()
+    /// The messaging timeout set on each element reference (by instance).
+    var instanceTimeouts: [Int: Double] = [:]
+    /// F057: the timeout in force on the reference each call in `calls` used (nil: none set, or a set-timeout).
+    public private(set) var callTimeouts: [Double?] = []
     public private(set) var boundedReads: [BoundedRead] = []
     public var windows: [Int] = []
+    /// F057: elements that no longer exist (every call on them throws kAXErrorInvalidUIElement).
+    public var invalid: Set<Int> = []
+    /// F057 press seam (`FakeAXPress.swift`): the app's pid, per-element owner overrides, what `press`
+    /// returns, the effect it has (runs inside the call), the presses made, and the app's focused window (its
+    /// focused element is `appFocused`, the walk's one source of truth).
+    public var pid: Int32 = 4242
+    public var owners: [Int: Int32] = [:]
+    public var pressCode: PressCode = .success
+    public var onPress: ((FakeAXBackend, Int) -> Void)?
+    public internal(set) var presses: [Int] = []
+    public var focusedWindow: Int?
+    /// Faults on the app's focused-window read.
+    public var focusFault: Fault?
+    /// Faults on `linked` calls from a node (parent, window), by node index.
+    public var linkFaults: [Int: Fault] = [:]
     public var windowsFault: Fault?
+    /// The app element's `AXFocusedUIElement`: an element index (it need not be in the tree), or nil for
+    /// none. The walk flags `focused` on this element only (fix-focus-flag).
+    public var appFocused: Int?
+    /// A failure injected on the app's focused-element read.
+    public var appFocusedFault: Fault?
     /// Faults on `setTimeout`, by node index (`appIndex` for the app element).
     public var setTimeoutFaults: [Int: Fault] = [:]
     /// When false, string reads ignore `maxScalars` and return the whole string (to test the walker's own
@@ -187,7 +224,7 @@ public final class FakeAXBackend: AXBackend {
         guard let handle = node.handle(as: Handle.self) else { throw AXBackendError(code: -25202) }
         record(.setTimeout(handle.index, seconds))
         try raise(setTimeoutFaults[handle.index])
-        timedInstances.insert(handle.instance)
+        instanceTimeouts[handle.instance] = seconds
     }
 
     public func rootWindowCount(of app: AXNode) throws -> Int? {
@@ -206,6 +243,15 @@ public final class FakeAXBackend: AXBackend {
         if windowsFault == .missing { return nil }
         try raise(windowsFault)
         return windows.prefix(Swift.max(0, max)).map(node)
+    }
+
+    public func focusedElement(of app: AXNode) throws -> AXNode? {
+        record(.focusedElement)
+        checkTimed(app)
+        try requireApp(app)
+        if appFocusedFault == .missing { return nil }
+        try raise(appFocusedFault)
+        return appFocused.map(node)
     }
 
     public func attribute(_ node: AXNode, _ name: AXAttr, maxScalars: Int) throws -> AXAttrValue {
@@ -250,10 +296,10 @@ public final class FakeAXBackend: AXBackend {
         }
     }
 
-    private func checkTimed(_ node: AXNode) {
-        guard let handle = node.handle(as: Handle.self), !timedInstances.contains(handle.instance) else {
-            return
-        }
+    func checkTimed(_ node: AXNode) {
+        guard let handle = node.handle(as: Handle.self) else { return }
+        if !callTimeouts.isEmpty { callTimeouts[callTimeouts.count - 1] = instanceTimeouts[handle.instance] }
+        guard instanceTimeouts[handle.instance] == nil else { return }
         untimedReads.append(handle.index)
     }
 
@@ -270,12 +316,13 @@ public final class FakeAXBackend: AXBackend {
         return name == .value && elements[index].valueSettable
     }
 
-    private func record(_ call: Call) {
+    func record(_ call: Call) {
         onCall?(call)
         calls.append(call)
+        callTimeouts.append(nil)
     }
 
-    private func raise(_ fault: Fault?) throws {
+    func raise(_ fault: Fault?) throws {
         switch fault {
         case .throw?: throw AXBackendError(code: -25200)
         case .timeout?: throw AXBackendError(code: AXBackendError.cannotComplete)
@@ -296,8 +343,10 @@ public final class FakeAXBackend: AXBackend {
         return String(view)
     }
 
-    private func resolve(_ node: AXNode) throws -> Int {
-        guard let handle = node.handle(as: Handle.self), elements.indices.contains(handle.index) else {
+    func resolve(_ node: AXNode) throws -> Int {
+        guard let handle = node.handle(as: Handle.self), elements.indices.contains(handle.index),
+            !invalid.contains(handle.index)
+        else {
             throw AXBackendError(code: -25202)
         }
         return handle.index

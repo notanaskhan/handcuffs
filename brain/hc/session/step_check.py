@@ -32,7 +32,7 @@ from hc.core.action import Action, Verb
 from hc.core.clock import Clock
 from hc.core.ids import ActionId
 from hc.core.spans import SpanRecorder
-from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
+from hc.safety.focus_moved import FOCUS_MOVED, FOCUS_NOT_NEEDED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
 from hc.session.observe_once import record_span
 from hc.session.refocus import RECHECK_CODES, Judged
 from hc.wire.observe import ObservationBody
@@ -52,6 +52,8 @@ PASS = StepVerdict(None)
 
 def verdict(body: ObservationBody | None, judged: Judged | None, action: Action, *, bundle: str,
             pid: int | None, waited: bool) -> StepVerdict:  # fmt: skip
+    if action.verb is Verb.BRING_FORWARD:
+        return focus_verdict(body, judged, bundle=bundle, pid=pid)
     if type(body) is not ObservationBody:
         return StepVerdict(RECHECK_FAILED)
     if body.reach != "ok":
@@ -77,6 +79,19 @@ def verdict(body: ObservationBody | None, judged: Judged | None, action: Action,
     if matches == 0 and body.truncated:
         return StepVerdict(RECHECK_FAILED)  # absence isn't proven: the walk stopped early (§ 11.6)
     return StepVerdict(STALE_TARGET)
+
+
+def focus_verdict(body: ObservationBody | None, judged: Judged | None, *, bundle: str,
+                  pid: int | None) -> StepVerdict:  # fmt: skip
+    """F053 (E12): a bring-forward re-checked after its card (never exempt from the barrier). The same app
+    and process, newer, still off stage -> go on; on screen now -> not needed; anything else -> refused."""
+    if type(body) is not ObservationBody or judged is None or judged.gen is None or pid is None:
+        return StepVerdict(RECHECK_FAILED)
+    if body.app.bundle_id != bundle or body.app.pid != pid or body.gen <= judged.gen:
+        return StepVerdict(RECHECK_FAILED)
+    if body.reach == "off_stage":
+        return PASS
+    return StepVerdict(FOCUS_NOT_NEEDED) if body.reach == "ok" else StepVerdict(RECHECK_FAILED)
 
 
 def needs_check(action: Action, *, waited: bool, app_touching: frozenset[Verb]) -> bool:

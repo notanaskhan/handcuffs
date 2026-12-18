@@ -197,3 +197,9 @@ No new dependency: Security, AppKit, Carbon.HIToolbox, ApplicationServices and l
 - The sleep gap is also read at every client heartbeat (`ActPath.heartbeat()` in ClientApp's `tap`).
 - Clock domain: `hc-clock-check` prints the client's uptime; a contract test checks it lies between two
   `time.monotonic_ns()` reads around the spawn.
+
+## Update 2026-12-18 (F053, ADR 0037)
+The bring-forward handler no longer fails closed. Its ladder: sleep gap, stopped, Live, MAC, arm id, expiry,
+its own replay window, the shared focus lease (an act and a bring step are never in flight together), Private
+mode (`private_mode`), own app, Secure Event Input, a latch/Live re-read, then the engine. Ticket rule tightened:
+a focus decision mints only a `bring_forward` ticket, any other decision only an `act` ticket.

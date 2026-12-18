@@ -37,14 +37,17 @@ public struct ActChecks: Sendable {
         public let focus: AXNode?
         /// The resolved target's AX role (insert: only `ActChecks.textRoles`).
         public let targetRole: String?
+        /// F057 LOW-2: the resolved target's label in that walk (the press compares it with S0).
+        public let targetLabel: String?
         public let combo: KeyCombo?
         public let keycode: UInt16?
 
         fileprivate init(
             body: ActBody, agent: String, pid: Int32?, target: AXNode?, focus: AXNode?, combo: KeyCombo?,
-            keycode: UInt16?, targetRole: String? = nil
+            keycode: UInt16?, targetRole: String? = nil, targetLabel: String? = nil
         ) {
             self.targetRole = targetRole
+            self.targetLabel = targetLabel
             self.body = body
             self.agent = agent
             self.pid = pid
@@ -64,10 +67,13 @@ public struct ActChecks: Sendable {
     let replay: ReplayWindow
     let steps: StepRecords
     let world: ActWorld
+    /// F053: the process's one focus lease (row 7 takes it for the act; `ActPath` gives it back) and hold.
+    let lease: FocusLease?
+    let hold: HoldSlot?
 
     public init(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, steps: StepRecords,
-        world: ActWorld
+        world: ActWorld, lease: FocusLease? = nil, hold: HoldSlot? = nil
     ) {
         self.latch = latch
         self.arming = arming
@@ -75,6 +81,8 @@ public struct ActChecks: Sendable {
         self.replay = replay
         self.steps = steps
         self.world = world
+        self.lease = lease
+        self.hold = hold
     }
 
     /// The latch, then Live: the re-read after every OS-reading check and before every effect.
@@ -101,7 +109,11 @@ public struct ActChecks: Sendable {
         case .replayed: return .refused(.replayed)
         case .full: return .refused(.busy)
         }
+        // Row 7 (F053): a bring or restore step running, or the focus lease taken, is `busy`. Row 7b: a hold the
+        // user moved away from (or took over) refuses every further act.
         if world.bringForwardInProgress() { return .refused(.busy) }
+        if let lease, !lease.tryTake(.act) { return .refused(.busy) }
+        if hold?.movedAway == true { return .refused(.focusChanged) }
         if let refusal = privacy(body.app.bundleId) { return .refused(refusal) }
         let rawPID = body.app.pid.flatMap { Int32(exactly: $0) }
         if world.isOwn(rawPID, body.app.bundleId) { return .refused(.wrongApp) }
@@ -118,7 +130,10 @@ public struct ActChecks: Sendable {
     /// Rows 10–17: the checks that read the app and the screen.
     private func local(_ message: HCMessage, _ body: ActBody, pid rawPID: Int32?) -> Verdict {
         guard let pid = rawPID, let step = steps.entry(pid: pid) else { return .refused(.unreachable) }
-        guard let front = world.frontmostPID(), front == step.frontmostPID else {
+        let front = world.frontmostPID()
+        // F053: a switch away seen here makes the hold's release leave everything alone.
+        hold?.noteFront(front)
+        guard let front, front == step.frontmostPID else {
             return .refused(held() ?? .focusChanged)
         }
         if let refusal = held() { return .refused(refusal) }
@@ -158,7 +173,7 @@ public struct ActChecks: Sendable {
             return .passed(
                 Passed(
                     body: body, agent: message.agent, pid: pid, target: target?.node, focus: focus,
-                    combo: nil, keycode: nil, targetRole: target?.role))
+                    combo: nil, keycode: nil, targetRole: target?.role, targetLabel: target?.label))
         }
         guard let combo else { return .failed(.unsupported) }
         if SystemCombos.isSystem(combo) { return .refused(.wrongApp) }

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from hc.act.dispatcher import INPUT_VERBS, Dispatched
-from hc.core.action import Action
+from hc.core.action import Action, Verb
 from hc.core.spans import SpanRecorder
 from hc.safety.gate import GateDecision, Mode, Outcome
 from hc.safety.tiers import Tier
@@ -68,7 +68,7 @@ class LiveConfirm:
             return False
         if decision.mode is not Mode.LIVE or decision.outcome not in CONFIRMS:
             return False
-        if action.verb not in INPUT_VERBS:
+        if action.verb not in INPUT_VERBS and action.verb is not Verb.BRING_FORWARD:  # F053: focus change
             return False
         try:
             return self._is_armed() is True
@@ -84,6 +84,7 @@ class LiveConfirm:
                                  action=action, action_id=decision.action_id,
                                  decision_id=decision.decision_id, rule_ids=decision.rule_ids,
                                  turn_id=action.turn, tier=Tier.MUST)  # fmt: skip
+        released = await session.focus.before_card()  # F053 L5b: home back before the user is asked
         start = self._clock.monotonic()
         code = "error"
         session.hold()
@@ -104,6 +105,8 @@ class LiveConfirm:
             return Declined(result.reason)
         if session.stopped:  # a stop between the Yes and the confirmed path: never ticketed
             return Halted()
+        if released and not await session.focus.after_yes():  # F053 L5b: back in front through the gate
+            return Halted() if session.stopped else Dispatched(None, "denied")
         return await session.submit_confirmed(result, action)
 
     def _label(self, action: Action) -> str:

@@ -275,7 +275,7 @@ def parse_line(text: str, line_no: int) -> Command | ParseError | None:
         if not tokens:
             return None
         head = tokens[0]
-        if head.quoted or head.text not in Verb.__members__.values():
+        if head.quoted or head.text not in _VERBS:  # F053: never a runtime-only verb (bring_forward)
             return ParseError(line_no, f"unknown verb {head.text[:20]!r}", excerpt)
         target, args, warnings = _VERBS[Verb(head.text)](tokens[1:])
         return Command(Verb(head.text), line_no, target, MappingProxyType(args), tuple(warnings))

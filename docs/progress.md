@@ -881,6 +881,81 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   2. `keys cmd+shift+n` → done, no row, no stuck modifiers.
   3. HCMenuBar on ⌃⌥Space: `keys ctrl+opt+space` → `refused (wrong_app)` and the bar stays closed. Repeat with ⌃⌥⌘T.
   4. 20× `keys cmd+n`: `act_us` p50/p95 (budget p50 < 5 ms).
+## 2026-12-18: F053 contract (Rev 3), proposal for the planner
+- **Human decision (R1, 2026-12-18):** a brought-forward app stays in front until the task (today: the turn) ends.
+  Home comes back at turn end and on every stop path (ADR 0037).
+- **Proposal: amend these docs to match** (planner; F053 doesn't edit spec or plan):
+  - spec B-2: "focus returned to the user's app at the end of the task, or at once if the bring-forward fails";
+  - spec B-3 and F054: define "a bring-forward is in progress" as the bring step and the restore step only, never
+    the hold in between;
+  - ADR 0001 § 3: "act from behind" becomes "act in front until the task ends, disclosed";
+  - plan § 5.1 step 2: point to ADR 0037.
+- **R4, for F054:** while the target is held in front, the user's own keystrokes land in it. It is disclosed.
+  F053 ends the turn on a user key down during the hold. F054/F056 own the full typing hold, and mouse handling
+  if the mouse isn't watched.
+## 2026-12-18: F053 bring-forward through the gate built (branch f053; pending evaluator + security review)
+- **Contract:** docs/sprints/F053.md Rev 3 (approved), ADR 0037 (proposed). Base main 3102b01 (F050/F051, v1.4).
+- **Commits:** session.py split 40bb953; brain phase 1 red a8b27ed / green eb82180; protocol v1.5 red 6100985 /
+  green bc3dfd8; brain phase 2 red ebe7817 / green 917c825; client phase 1 red 7f97010 / green fbce6e7; client
+  phase 2 red 392f05e / green aebd507; docs (this entry, ADR amendments).
+- **Brain:** runtime-only verb `bring_forward` (intent `focus_change`, never parseable); `FocusChangeStage`
+  (no verified pid denies, toggle -> confirm_must `focus_change.ask_first`); one ticket kind per decision
+  (`safety/ticket_kinds.py`); profile schema 3 (`ask_before_bring_forward`, Q11 off) and `hc run
+  --ask-before-bring-forward` (stricter only); `hc.session.bring_forward.step` at the turn's first off_stage
+  observation, once per task; F183 card first with the toggle and the post-card re-check
+  (`step_check.focus_verdict`); disclosure before the write; outbox-only bring_forward writes; BringResults apart
+  from act results; `bring_forward` / `bring_back` spans with `focus_change`; FocusCount and `brought forward: N`;
+  hold recorded on ok and `bring_back` from run_turn's finally on every exit (bounded, shielded, also when stopped).
+- **Protocol v1.5 (lockstep minor 5):** `bring_forward.hold`, `bring_back`, `bring_back_done` (closed reasons, no
+  bundle ids).
+- **Client:** bring step with hold + bounded release (650 ms cap; system-wide + per-app agreement; sticky moved-away;
+  home launch date; Secure Event Input); live bf ladder (sleep gap, latch, Live, MAC, arm id, expiry, own replay
+  window, FocusLease, private_mode, own app, secure input); HoldSlot (take-once, Live- and arm-bound); release on
+  stop, disarm, every Live end, peer loss and signal exit; takeover via the stop tap (key and mouse down, own posted
+  events excluded by source pid).
+- **Deviations (for the evaluator):**
+  - The re-observe after a bring-forward is a turn observe (not F050's step observe): the client must record the
+    held target as the step's frontmost for row 11 (Rev 2 R2.2 said "StepCheck observe path").
+  - `focus_verdict` lives in step_check.py (Rev 3 said session_focus.py): a session_focus <-> step_check import
+    cycle otherwise.
+  - The F048 "bound once" mutant anchor moved (the dispatcher now issues both kinds from one `issue(...)` call).
+  - Client: no separate connection epoch (Live + arm tag cover it: peer loss ends Live); no settle watch in the
+    restore step; an unconfirmed home activation reports `left_alone unknown_front`; the service honours the
+    body's `hold` (the brain only sends true); a release never waits for the act's lease.
+  - Mutants H1-H22 / M18-M23 are killed by the named tests; the evaluator runs them in an isolated copy.
+- **Checks:** `make lint` 0; `make test` 0 (pytest 11676 + timing 69; every swift suite passed).
+- **Batch B:** docs/sprints/F053.md Rev 3 § 3.14 (B1-B9, record held_ms) plus: no new TCC prompt from the tap's
+  mouse mask; an act's own `keys` step does not count as a takeover (eventSourceUnixProcessID for postToPid is
+  not documented by Apple; ADR 0037 "Takeover sources").
+## 2026-12-18: F057 contract Rev 2 (branch f057; build waits for F050 to merge)
+- **Contract:** docs/sprints/F057.md § 14 (evaluator REVISE on 7af5c3d, items 1–8 applied). ADR 0040 reserved.
+- **Proposals for the planner (from F057 Rev 2 item 5):**
+  - F061/F067: never auto-retry a press after `no_effect` or `unverifiable` without a fresh observe first, and never
+    auto-retry a confirm-class press (send, delete, quit, spend, grant) at all.
+  - Revisit the brain line `result: not done (no_effect)` wording: a press with no visible effect may still have
+    acted later (slow apps), so "not done" may overclaim.
+
+## 2026-12-18: F057 AX press with read-back built (branch f057, on main 3102b01; pending evaluator + security review)
+- **Contract:** docs/sprints/F057.md: Rev 1, Rev 2 (approved), and § 14.12 "As built" with six deviations, each
+  explained there. ADR 0040.
+- **Client:**
+  - `tap` → `ActPress`: pre-press checks on a fresh snapshot, then the effect gate, then one never-retried
+    `AXPress` on the target that row 14 re-verified, then the read-back (S1 at once, S2 at 8 ms, S3 at 55 ms).
+    Any change gives `verified`; complete and unchanged gives `failed/no_effect`; anything else gives
+    `unverifiable`.
+  - New files:
+    - `HCAccess`: `AXPress.swift`, `ReadBack.swift`, `ReadBackReader.swift`, `RealAXPressBackend.swift` (the
+      one perform call in app/Sources);
+    - `HCClient`: `ActPress.swift`.
+  - `ActWorld.press`, a one-line executor case, and the wiring.
+- **No brain or protocol change.** `readback` and `ax_error` stay null.
+- **Tests:**
+  - Swift: ReadBackTests, ActPressTests, ActPressGateTests, ActPressGuardrailTests (G-P1–G-P6, planted).
+  - Brain: `tests/e2e/test_run_cli_live_press.py` (E1–E4).
+  - Red tests landed first in their own commit.
+- **Batch B (FixtureApp only, human present):** contract § 10 B1–B7, plus § 14.6's close-button check.
+  - B1 records the real act+verify p50/p95 against the 30/150 ms budget.
+  - B2 is `--lying-set`: it must never read `verified`.
 ## 2026-12-18: F107 Keychain provider keys built (branch f107, on main 4265ed3; pending evaluator + security review)
 - **Contract:** docs/sprints/F107.md, Rev 1 + Rev 2. The evaluator approved Rev 2 (REVISE items 1–11 and the ADR
   notes). **ADR 0042.**
@@ -941,6 +1016,122 @@ Human pending: batch B Parts 1–3; L3 licence; Q1 agent name; interpreter choic
   buffer, with the buffer's full size and while the line is still intact (before free). With the wipe line
   deleted, that test fails (checked by hand). LOW 2: `theKeychainSourceLoadsOffTheCallersQueue` now dispatches
   asynchronously and waits with timeouts, so a load that turned synchronous fails instead of hanging.
+- **2026-12-18, fix-confirm-tty (launch-blocking, batch B): Live cards and heads-ups cancelled at once (ADR 0046).**
+  - Cause 1: `TerminalPrompter` compared stdin's `st_rdev` with an fd opened from `/dev/tty`. On macOS that fd
+    is the generic `/dev/tty` device (2/0), never the pty's, so every card was UNAVAILABLE.
+  - Cause 2 (found by the new real-pty test): kqueue rejects a `/dev/tty` fd (`EINVAL` from `add_reader`), so even
+    with the check fixed, the shown card cancelled with `OTHER`.
+  - Fix: open `os.ttyname(stdin)` (`O_NOCTTY`) and check the opened fd: the same `st_rdev` as stdin, and
+    `tcgetpgrp` succeeds on both and agrees (`ENOTTY` unless it is our controlling terminal). The foreground
+    check is unchanged.
+  - Tests: `test_confirm_terminal_real_tty.py` runs the unfaked prompter in a child whose controlling terminal is
+    a pty. Positives: `y⏎` approves a card; a heads-up is visible and takes `y⏎`. Negatives (cancel unshown):
+    stdin on another pty, stdin a pipe, a background group, no controlling terminal. Mutant: `/dev/tty` with
+    `st_rdev` fails both positives.
+  - The `--live` phrase prompt never used `/dev/tty` (ttyname of stdin vs stderr, blocking reads), so it was
+    unaffected.
+  - Lesson: in-process pty fakes can't stand in for the controlling terminal. Any terminal check needs a
+    real-ctty child test.
+- **2026-12-18, fix-focus-flag (live batch B; red 75e37be, then green):** FixtureApp reports `AXFocused = true`
+  on every visible outline cell as well as on the focused Title field, so `hc observe` showed 16 rows
+  `focused`, the brain counted several as unknown focus, and hard-deny denied every non-safe `keys` action
+  (`deny.secure_field`). This blocked F049's live checks.
+  - **Fix:** `AXBackend.focusedElement(of:)` reads the app element's `kAXFocusedUIElementAttribute` once per
+    walk, after the app's timeout is set and before the windows. Only the row whose element is equal to it
+    (`CFEqual`, via `AXNode ==`) is flagged `focused`. No element's own `AXFocused` is read any more. If the
+    app reports no focused element, the read fails, or the element isn't in the walked tree, nothing is
+    flagged, and the brain stays fail-closed (unknown focus denies non-safe keys). A timeout stops the walk.
+  - **One source of truth:** `RealAXEditBackend.focusedElement` (the act path's per-key check, ActWorld
+    `focus`) now calls `RealAXBackend.focusedElement`. A guardrail test checks that the attribute is read in
+    one HCAccess file only, so the focus the gate judged and the focus checked at act time can't diverge.
+  - **Unchanged:** the brain's rule (several focused rows = unknown), kept as defence in depth.
+  - **Consumers checked:**
+    - F049 `focus_fp` per key: ActChecks `judgeFocus` matches the AX focused node against the walked rows.
+    - F179 `focused_fingerprint`: the refocus snapshot and the step_check wait barrier both want exactly one
+      focused row.
+    - Resolver `focused()`, plus hard-deny `_secure` and intent classification of keys/paste.
+    - The `insert` path: the target must be the focused node.
+    All of these read the flag or AXFocusedUIElement, and now agree. Fingerprints don't include flags, so
+    no fingerprint changed.
+  - **Performance:** one app-level call per walk instead of one `AXFocused` read per row. The F137 container
+    tree went from 160 to 146 calls, and its pinned count was updated.
+  - **Tests:** FocusTests uses a FixtureApp-shaped fake with 15 self-focused cells, and covers a focused
+    element outside the tree, nil, missing, throw, timeout, a secure focused field, one read per walk, and
+    the one-reader guardrail. Reverting to per-node `AXFocused` fails the FixtureApp test (16 rows flagged).
+    The brain's `test_focus_rows` checks that one focused row allows `cmd+b`, and that several rows, none, or
+    a secure one deny it.
+  - **Test run:** `make lint` was 0. `make test` was red only on load flakes, with the load average at 60–190
+    from parallel sessions: `test_server_stop::test_a_deeply_nested_stop_line…` (a 2 s `until` while
+    decoding 200k-deep JSON), plus `test_sse_limits` linearity and the Swift `LargeArrayTests` ratio once.
+    Each passes when run alone. The server-stop test also fails on main (3736065) under `make test-brain` at
+    this load, so it is a pre-existing load flake.
+  - **Mutant check:** with the per-node `AXFocused` read restored, nine walk tests fail.
+  - **Live re-check:** `hc observe --app FixtureApp` should show one `focused` row.
+- **2026-12-18, fix-child-session (security LOW from the fix-confirm-tty review; ADR 0046 addendum, ADR 0035 residual).**
+  - Finding: on macOS, TIOCSTI lets any process in hc's session push `y⏎` into the terminal the Live confirm card
+    reads. hc started its children in its own session.
+  - Fix: every child leads its own session (`start_new_session=True`, so no controlling terminal and TIOCSTI gets
+    EACCES). Sites: the client (`cli/spawn.py`), git for hygiene (`cli/hygiene/gitproc.py`), and `open`/`ps` for the
+    demo (`cli/demo/apps.py`). Exception: an app tree's client stays in the tree's group (`spawn.own_session(env)`
+    is False only when the app's stop line is set). The app signals that group (ADR 0032), and the tree has no
+    terminal.
+  - Tests: G-S1 guardrail (every starter under brain/hc; planted metas; each real site with its keyword
+    stripped). G-B3 now allows only `start_new_session=own_session(env)`. A real-pty test shows an `hc run`-shaped
+    client gets EACCES, an app-tree client gets EACCES, and the control (same session) injects `y\n`. An e2e on a
+    real controlling terminal: Ctrl-C reaches only the brain, which exits 130 with `hc: interrupted.`, the client
+    never sees SIGINT and none is left.
+  - Behaviour change: terminal Ctrl-C/Ctrl-Z/hangup no longer reach the client. The brain's own teardown ends it
+    (EOF, then SIGTERM, then SIGKILL). Batch B should confirm live that the client keeps its Accessibility trust and
+    that `pgrep -fl hc-client || echo none` prints `none` after Ctrl-C.
+  - `new_session` was taken by the ticket-keys guardrail (G ticket_keys), so the predicate is `own_session`.
+- **2026-12-18, fix-server-long-line (investigation only, no code change; stuck → writing down what's missing).**
+  - Flake: `test_server_stop::test_a_deeply_nested_stop_line…` times out at `until(len(h.got) == 2)` (a clean
+    TimeoutError after the deadline, not a blocked loop: the failing timing pass ran ~20 s longer) only inside
+    loaded `make test` runs. No `hc.server` warning was captured, so the server task did not die with an exception.
+  - Refuted: "the line reader depends on chunk boundaries". The 400 KB line is under MAX_LINE (4 MiB), so
+    `readuntil` never takes the limit path; a deterministic fuzz feeding 400-deep + 200 000-deep + bad stop to
+    `_read_line` in random chunk sizes (1 B to 256 KB, with yields) found both stops in 100/100 runs.
+  - Also refuted: GC running at depth during the decode (0 collections happen inside the C decoder on 3.14);
+    slow decode (2–17 ms, RecursionError after ~8 MB of C stack); ENOBUFS on loaded AF_UNIX sends (24 parallel
+    hammers, none).
+  - Not reproduced: 200–600 reps under `-n 8/16` with 40 CPU burners, 600 reps inside a full parallel pass, the
+    timing pass ×7 with a concurrent full parallel pass (load 30–60). 0 failures.
+  - Missing: failure-time state. Next step is a diagnostic in the test that, on timeout, prints `h.events`,
+    the server task's stack, the server reader's buffer length / `_paused` / transport `is_reading()`, an
+    `fstat` of both fds, the client's write-buffer size and live thread names. That tells apart "bytes never
+    arrived" (client transport error, stolen or closed fd) from "the server is stuck elsewhere". Leave the test
+    in the timing pass with its 20 s deadlines until that is known.
+## 2026-12-18: F053 review deltas (security review, evaluator FAIL at 6f55a59, security re-check)
+- **Merges of main:** 7e27379 (fix-confirm-tty, fix-focus-flag, F107) and ad16f1f (F057, fix-child-session, ruff
+  --no-cache). One code conflict, `ActWiring.swift`: F057's `press:` IO kept alongside F053's shared ArmTag,
+  SleepGap, FocusLease and HoldSlot. ActChecks merged cleanly: row 7 (lease) and 7b (hold moved away) sit with
+  F057's press rows.
+- **Security review (c1545ed red / 4fc13f0 green):**
+  - L5a: a stop restores home; input within 3 s before the stop is the gesture itself.
+  - L5b: a confirm card during a hold ends the hold first; `y` re-brings through the gate (cap 2 per task).
+  - L1 / L2 / L4: the notice name is escaped; the tap fires the stop before the takeover hook; the disclosure
+    wording is "ends the task after the current step".
+- **Evaluator FAIL items (55d7377, e2dd568, 47ff933):**
+  - I001 import order (a stale ruff cache had hidden it);
+  - the pty e2e `tests/e2e/test_run_cli_bring_forward.py`;
+  - the parse_args test;
+  - `bring_back` on every exit code;
+  - one bring-forward per task across a re-plan;
+  - `test_app_tree_never_brings_forward`, `test_bring_forward_and_act_serialised`,
+    `test_slow_done_inside_window_is_used`;
+  - the card-during-a-hold ordering test.
+- **Security re-check (47ff933):**
+  - Item 8: the stop grace applies only to double Esc and the manual Stop (`abort(reason:)`). Peer loss, disarm,
+    signal and errors after recent input leave the user alone.
+  - Optional LOW: no re-bring after the card's `bring_back` came back `user_moved`.
+- **Batch B additions:** does opening the menu-bar Stop menu change the frontmost app (if so, a click-to-stop
+  leaves home alone)?
+
+## 2026-12-18 CHECKPOINT 2 (coordinator)
+Merged and pushed since checkpoint 1: F064, F050+F051, F107, F057 (+ S0 test fix), F053 (hold, R1-conform stop restore, card-before-hold), fix-confirm-tty (ADR 0046; cards were broken on every Mac), fix-focus-flag (focused row = app AXFocusedUIElement), fix-child-session (TIOCSTI closed), make lint --no-cache, deeply-nested stop-line flake root-caused (3.14 stack-based JSON limit) and fixed. Main green: lint 0, 11776 + 75 timing, Swift green.
+Live batch B (run by the coordinator, human-authorized "you perform all tests", FixtureApp/TextEdit scratch only): 1.1 a–d,f,g as expected; 1.1e refused safely but showed the generic tap line (FixtureApp itself held secure input at client start) → note for F036; 3.1 as expected (p50 6.6 ms); 3.2 partial (strip reads off-screen x=-225; hover unmeasurable without SR); 4.1 as expected. Found live: confirm cards broken (fixed), focus flag (fixed), dev app freezes on main thread waiting for a ~/Documents TCC prompt (BrainLocator open() on main; backlog → F154/F101 fix), leaked "stubborn" stand-in brains from F101 tests (backlog).
+Blocked: Mac locked (loginwindow front); Documents TCC dialog for handcuffs-dev pending human (Allow, or Don't Allow + move repo out of ~/Documents).
+In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2, 3.3, F057/F053 B-checks, Part 4 after the dialog.
 
 ## 2026-12-18: F102 contract Rev 2 (branch f102; contract only, not built)
 - **Contract:** docs/sprints/F102.md Rev 1 plus Rev 2 (evaluator REVISE on 4ca5c03, 18 items), with ADR 0043

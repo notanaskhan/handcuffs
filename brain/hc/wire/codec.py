@@ -6,7 +6,14 @@ from typing import Annotated, Any, ClassVar, Literal, Self
 from pydantic import ConfigDict, Field, TypeAdapter, model_validator
 
 from hc.core.canonical import canonical_bytes
-from hc.wire.act import ActBody, ActResultBody, BringForwardBody, BringForwardDoneBody
+from hc.wire.act import (
+    ActBody,
+    ActResultBody,
+    BringBackBody,
+    BringBackDoneBody,
+    BringForwardBody,
+    BringForwardDoneBody,
+)
 from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
 from hc.wire.observe import ObservationBody, ObserveBody
 from hc.wire.session import (
@@ -101,6 +108,18 @@ class BringForwardDone(Envelope):
     body: BringForwardDoneBody
 
 
+class BringBack(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["bring_back"]
+    body: BringBackBody
+
+
+class BringBackDone(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["bring_back_done"]
+    body: BringBackDoneBody
+
+
 class Arm(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["arm"]
@@ -184,6 +203,7 @@ class Heartbeat(Envelope):
 
 Message = Annotated[
     Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
+    | BringBack | BringBackDone
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
     | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat,
     Field(discriminator="type"),

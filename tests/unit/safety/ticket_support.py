@@ -72,6 +72,11 @@ def act(verb: Verb = Verb.TAP, target: str | None = "e1", **args: str | int) -> 
                   line_no=1)  # fmt: skip
 
 
+def focus_act(app: AppRef = NOTES) -> Action:
+    """F053: the runtime-only focus-change action a bring-forward ticket is minted from."""
+    return Action(id=ActionId.new(), agent=AGENT, app=app, verb=Verb.BRING_FORWARD, turn=TURN, line_no=1)
+
+
 def decide(action: Action, outcome: Outcome = Outcome.ALLOW, ctx: GateContext | None = None) -> GateDecision:
     return asyncio.run(adecide(action, outcome, ctx))
 

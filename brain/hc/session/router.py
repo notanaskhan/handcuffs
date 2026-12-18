@@ -21,6 +21,7 @@ import secrets
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from hc.act.bring_forward import BringResults
 from hc.core.clock import Clock
 from hc.core.spans import SpanRecorder
 from hc.session.act_send import ActResults
@@ -31,6 +32,8 @@ from hc.session.tap_watch import TapWatch
 from hc.wire.codec import (
     ActResult,
     ArmResult,
+    BringBackDone,
+    BringForwardDone,
     Heartbeat,
     ListenStatus,
     Message,
@@ -66,10 +69,11 @@ class Router:
         tap: TapWatch | None = None,
         arming: ArmExchange | None = None,
         acts: ActResults | None = None,
+        brings: BringResults | None = None,
         voice: Callable[[Any], None] | None = None,
     ) -> None:
         self.inbox, self.switch, self._clock, self.tap = inbox, switch, clock, tap
-        self.arming, self.acts = arming, acts
+        self.arming, self.acts, self.brings = arming, acts, brings
         self.voice = voice  # F102: an app tree's push-to-talk relay (hc.session.voice_support.client_voice)
         self._send: Send | None = None
         self._timing: SpanRecorder | None = None
@@ -91,6 +95,9 @@ class Router:
         elif isinstance(message, ActResult):
             if self.acts is not None and message.agent != SESSION_AGENT:
                 self.acts.deliver(message)
+        elif isinstance(message, BringForwardDone | BringBackDone):  # F053: only a pending wait's answer
+            if self.brings is not None and message.agent != SESSION_AGENT:
+                self.brings.deliver(message)
         elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
             if self.voice is not None:
                 self.voice(message)

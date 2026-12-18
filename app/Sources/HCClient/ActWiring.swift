@@ -22,6 +22,10 @@ enum ActWiring {
         let bringForwardInProgress: @Sendable () -> Bool
         let endLive: @Sendable () -> Void
         let onSleep: @Sendable () -> Void
+        let armTag: ArmTag
+        let sleepGap: SleepGap
+        let lease: FocusLease
+        let hold: HoldSlot
     }
 
     static func live(_ parts: Parts) -> ActPath {
@@ -29,6 +33,8 @@ enum ActWiring {
         let verifier = TicketVerifier(keySource: { HCBridge.HCClient.ticketKey() })
         let backend = RealAXBackend()
         let editor = RealAXEditBackend()
+        let presser = RealAXPressBackend()
+        let uptime: @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
         let workspace = SendableWorkspace(parts.workspace)
         let privacy = parts.privacy
         let own = parts.own
@@ -39,7 +45,7 @@ enum ActWiring {
             return node
         }
         let world = ActWorld(
-            nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
+            nowNs: uptime,
             verify: { verifier.verify($0) }, bringForwardInProgress: parts.bringForwardInProgress,
             privacy: { privacy.state },
             isOwn: { pid, bundle in own.contains(pid: pid ?? -1, bundleID: bundle) },
@@ -84,12 +90,14 @@ enum ActWiring {
                     case .some(.some(let url)): .trusted(url)
                     }
                 }, isRunning: { LaunchTrust.isRunning($0) },
-                open: { LaunchTrust.open($0) }))
-        let armTag = ArmTag()
-        let sleepGap = SleepGap()
+                open: { LaunchTrust.open($0) }),
+            press: ActPressIO(backend: { presser }, nowNs: uptime))
+        // F053: the process's one ArmTag, SleepGap, FocusLease and HoldSlot, shared with the bring-forward path.
+        let armTag = parts.armTag
+        let sleepGap = parts.sleepGap
         let checks = ActChecks(
             latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
-            world: world)
+            world: world, lease: parts.lease, hold: parts.hold)
         return ActPath(
             queue: parts.service.queue, checks: checks,
             executor: ActExecutor(

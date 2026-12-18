@@ -31,6 +31,12 @@
       "$ref": "messages/bring_forward_done.schema.json"
     },
     {
+      "$ref": "messages/bring_back.schema.json"
+    },
+    {
+      "$ref": "messages/bring_back_done.schema.json"
+    },
+    {
       "$ref": "messages/arm.schema.json"
     },
     {

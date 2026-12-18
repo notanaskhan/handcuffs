@@ -39,10 +39,14 @@ public struct TapHandle: Hashable, Sendable {
 public struct KeyDown: Equatable, Sendable {
     public var keycode: Int64
     public var autorepeat: Bool
+    /// F053: the Unix pid of the event's source (`eventSourceUnixProcessID`): our own posted keys carry ours.
+    /// https://developer.apple.com/documentation/coregraphics/cgeventfield/eventsourceunixprocessid
+    public var sourcePID: Int64
 
-    public init(keycode: Int64, autorepeat: Bool) {
+    public init(keycode: Int64, autorepeat: Bool, sourcePID: Int64 = 0) {
         self.keycode = keycode
         self.autorepeat = autorepeat
+        self.sourcePID = sourcePID
     }
 }
 
@@ -56,6 +60,8 @@ public enum TapDisableReason: Equatable, Sendable {
 /// What a tap delivers to its handler. Disabled notices go to re-enable, never to the detector.
 public enum TapEvent: Equatable, Sendable {
     case keyDown(KeyDown)
+    /// F053: a left or right mouse down (never counts toward a stop), with its source pid.
+    case mouseDown(sourcePID: Int64)
     case disabled(TapDisableReason)
 }
 

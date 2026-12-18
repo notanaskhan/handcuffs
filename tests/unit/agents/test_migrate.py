@@ -41,7 +41,7 @@ def test_v1_to_v2_adds_exactly_the_documented_defaults() -> None:
 
 
 def test_every_migration_step_output_validates_as_the_next_version() -> None:
-    assert SCHEMA_VERSION == 2 and set(MIGRATIONS) == {1}
+    assert SCHEMA_VERSION == 3 and set(MIGRATIONS) == {1, 2}
     migrated = MIGRATIONS[1](dict(V1))
     assert migrated["schema"] == 2
     assert parse_profile(migrated, file_id=AID) == parse_profile(V1, file_id=AID)
@@ -70,7 +70,7 @@ def test_loading_v1_never_rewrites_the_file_and_save_writes_v2(tmp_path: Path) -
     profile = store.load(AID)
     assert path.read_bytes() == raw and path.stat().st_mtime_ns == before
     store.save(profile)
-    assert loads(path.read_bytes())["schema"] == 2
+    assert loads(path.read_bytes())["schema"] == 3  # F053: schema 3 is written
 
 
 def test_builtin_cli_profile_is_the_migrated_phase1_core() -> None:

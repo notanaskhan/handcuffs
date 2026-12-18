@@ -11,6 +11,7 @@ from hc.core.claims import ClaimRegistry
 from hc.core.ids import ActionId, AgentId
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.fence_text import FenceTextStage
+from hc.safety.focus_change import FocusChangeStage
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, HardDenyStage
 from hc.safety.intent import TargetInfo
@@ -135,7 +136,8 @@ def test_may_observe_private_is_exact() -> None:
 def test_default_stages_order() -> None:
     kinds = [type(s) for s in default_stages()]
     assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage, PrivateModeStage,
-                     AlwaysConfirmStage, RiskStage, RiskModelStage, NameFloorStage]  # fmt: skip
+                     FocusChangeStage, AlwaysConfirmStage, RiskStage, RiskModelStage,
+                     NameFloorStage]  # fmt: skip
 
 
 @pytest.mark.parametrize("mode", list(Mode))

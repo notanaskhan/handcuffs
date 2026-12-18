@@ -13,7 +13,7 @@ from typing import Any
 from hc.agents import errors as e
 from hc.agents import limits as lim
 from hc.agents.jsonio import dumps
-from hc.agents.migrate import SCHEMA_VERSION, V2_FIELDS, upgrade
+from hc.agents.migrate import SCHEMA_VERSION, V3_FIELDS, upgrade
 from hc.agents.models import models_to_dict, parse_models
 from hc.agents.profile import Models, Profile, ProfileLabels
 from hc.agents.secrets import first_secret
@@ -34,7 +34,7 @@ def parse_profile(data: object, *, file_id: str) -> Profile:
         raise e.fail("", e.TYPE)
     _schema(data)
     data = upgrade(data)
-    if not set(data) <= V2_FIELDS:
+    if not set(data) <= V3_FIELDS:
         raise e.fail("", e.UNKNOWN)
     profile = Profile(
         id=_id(data, file_id),
@@ -48,6 +48,7 @@ def parse_profile(data: object, *, file_id: str) -> Profile:
         labels=_labels(data.get("labels", {})),
         models=parse_models(data["models"]) if "models" in data else Models(),
         notes=_text(data, "notes", lim.NOTES_MAX),
+        ask_before_bring_forward=_bool(data, "ask_before_bring_forward"),
     )
     secret = first_secret(profile)
     if secret is not None:
@@ -69,6 +70,7 @@ def to_dict(profile: Profile) -> dict[str, Any]:
         "labels": {flag: getattr(profile.labels, flag) for flag in LABELS},
         "models": models_to_dict(profile.models),
         "notes": profile.notes,
+        "ask_before_bring_forward": profile.ask_before_bring_forward,
     }
 
 
@@ -86,6 +88,14 @@ def _schema(data: dict[str, Any]) -> None:
         raise e.fail("schema", e.NEWER)
     if version < 1:
         raise e.fail("schema", e.FORMAT)
+
+
+def _bool(data: dict[str, Any], key: str) -> bool:
+    if key not in data:
+        raise e.fail(key, e.MISSING)
+    if type(data[key]) is not bool:
+        raise e.fail(key, e.TYPE)
+    return bool(data[key])
 
 
 def _required_str(data: dict[str, Any], key: str) -> str:

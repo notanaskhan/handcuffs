@@ -2,12 +2,14 @@ import Foundation
 import HCAccess
 
 /// JSON form of a synthetic tree for `FakeAXBackend`:
-/// `{"windows": [node, ...]}`, where a node is
+/// `{"windows": [node, ...], "focusedElement": "<id>"}` (the app's `AXFocusedUIElement`, optional), where a
+/// node is
 /// `{"id", "role", "subrole", "title", "description", "help", "value": string|bool|number,
 ///   "frame": [x, y, w, h], "enabled", "focused", "selected", "expanded", "settable": bool,
 ///   "faults": {"<attr>": "throw"|"missing"}, "children": [node, ...]}` (every key optional).
 struct FakeAXTree: Decodable {
     let windows: [FakeAXNodeSpec]
+    let focusedElement: String?
 }
 
 struct FakeAXNodeSpec: Decodable {
@@ -64,6 +66,10 @@ extension FakeAXBackend {
         let tree = try JSONDecoder().decode(FakeAXTree.self, from: json)
         for window in tree.windows {
             try load(window, under: nil)
+        }
+        if let id = tree.focusedElement {
+            guard let index = index(of: id) else { throw FakeAXTreeError(message: "no element \(id)") }
+            appFocused = index
         }
     }
 

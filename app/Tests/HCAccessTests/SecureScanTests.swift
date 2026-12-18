@@ -26,7 +26,9 @@ extension HCAccessSecureTests {
     @Test func valueIsReadAtExactlyOneSiteGatedByTheGuard() throws {
         let lines = try sourceLines()
         let calls = lines.filter { $0.2.contains(Self.valueCall) }
-        let reads = calls.filter { !$0.2.contains("settable(") && !$0.2.contains("isSettable(") }
+        let all = calls.filter { !$0.2.contains("settable(") && !$0.2.contains("isSettable(") }
+        // F057 (ADR 0040): the press read-back's own value reads are checked in `readBackValueReads...`.
+        let reads = all.filter { $0.0 != Self.readBackReader }
         #expect(reads.count == 1, "\(reads.map { "\($0.0):\($0.1 + 1)" })")
         let read = try #require(reads.first)
         // The read sits in the condition list of an `if`/`guard` that calls the guard first.
@@ -57,8 +59,27 @@ extension HCAccessSecureTests {
 
     @Test func everyAttributeReadGoesThroughOneHelper() throws {
         let calls = try sourceLines().filter { $0.2.contains("backend.attribute(") }
-        #expect(calls.count == 1)
-        #expect(calls.first?.0 == "Walker.swift")
+        // F057: the press read-back has its own single helper (`ReadBackReader.value`).
+        #expect(calls.map(\.0) == ["ReadBackReader.swift", "Walker.swift"])
+    }
+
+    static let readBackReader = "ReadBack" + "Reader.swift"
+    static let readBackGate = "ReadBack." + "mayReadValue("
+
+    /// F057 (ADR 0040, M12): the read-back reads a value at exactly two sites (the target, a static-text
+    /// sibling), each directly inside an `if` whose condition is `ReadBack.mayReadValue(...)`.
+    @Test func readBackValueReadsAreGatedByMayReadValue() throws {
+        let lines = try sourceLines().filter { $0.0 == Self.readBackReader }
+        let reads = lines.filter { $0.2.contains(Self.valueCall) }
+        #expect(reads.count == 2, "\(reads.map { $0.1 + 1 })")
+        let text = lines.map(\.2)
+        for read in reads {
+            let start = try #require(
+                (0...read.1).last { text[$0].trimmingCharacters(in: .whitespaces).hasPrefix("if ") })
+            let statement = text[start...read.1].joined(separator: "\n")
+            #expect(text[start].contains(Self.readBackGate), "\(statement)")
+            #expect(statement.filter { $0 == "{" }.count == 1 && !statement.contains("}"), "\(statement)")
+        }
     }
 
     @Test func valueAttributeNameAppearsOnlyInTheRealBackend() throws {
@@ -77,7 +98,12 @@ extension HCAccessSecureTests {
         let support = AccessPaths.app.appendingPathComponent("Sources/\(Self.testSupport)")
         let names = try AccessPaths.swiftFiles(in: support).map(\.lastPathComponent)
         // F065 adds the AX flag fake.
-        #expect(names == ["FakeAXBackend.swift", "FakeAXFlagBackend.swift", "FakeAXTree.swift"])
+        // F057 adds the press seam over the fake and its scene.
+        #expect(
+            names == [
+                "FakeAXBackend.swift", "FakeAXFlagBackend.swift", "FakeAXPress.swift", "FakeAXTree.swift",
+                "PressScene.swift",
+            ])
         for file in try AccessPaths.swiftFiles(in: support) {
             #expect(!(try AccessPaths.read(file)).contains("Real" + "AXBackend"), "\(file.lastPathComponent)")
         }

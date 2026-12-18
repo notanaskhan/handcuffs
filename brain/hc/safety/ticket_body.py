@@ -120,5 +120,6 @@ def remember(decision: GateDecision, action: Action, ctx: GateContext, epoch: in
         bundle_id=decision.app.bundle_id, pid=decision.app.pid, mode=decision.mode.value,
         outcome=decision.outcome.value, epoch=epoch, act_body=body,
         app_target={"bundle_id": decision.app.bundle_id, "pid": decision.app.pid},
+        focus=action.verb is Verb.BRING_FORWARD and type(action.app.pid) is int,  # F053
     )  # fmt: skip
     ledger.record(decision.decision_id, entry)

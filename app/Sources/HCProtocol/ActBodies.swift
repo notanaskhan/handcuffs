@@ -1,4 +1,5 @@
-// Action bodies (defs.schema.json): act, act_result, bring_forward, bring_forward_done.
+// Action bodies (defs.schema.json): act, act_result, bring_forward, bring_forward_done, bring_back,
+// bring_back_done.
 
 public struct ActTarget: Codable, Sendable, Equatable {
     public var ref: String
@@ -77,6 +78,8 @@ public struct BringForwardBody: Codable, Sendable, Equatable {
     public var expiresNs: Int64
     public var app: AppTarget
     public var waitMs: Int
+    /// F053 (v1.5, ADR 0037): keep the target in front until `bring_back`; covered by the ticket MAC.
+    public var hold: Bool
 }
 
 public enum BringForwardStatus: String, Codable, Sendable {
@@ -104,5 +107,56 @@ extension BringForwardDoneBody {
         self.homeBundleId = homeBundleId
         self.reachUs = reachUs
         self.returnUs = returnUs
+    }
+}
+
+/// F053 (v1.5, ADR 0037): the brain ends a bring-forward hold. No ticket, no bundle id.
+public struct BringBackBody: Codable, Sendable, Equatable {
+    public var actionId: String
+
+    public init(actionID actionId: String) {
+        self.actionId = actionId
+    }
+}
+
+public enum BringBackStatus: String, Codable, Sendable {
+    case restored
+    case leftAlone = "left_alone"
+    case none
+}
+
+/// Why a hold ended without activating home (closed set; never free text).
+public enum BringBackReason: String, Codable, Sendable {
+    case userMoved = "user_moved"
+    case secureInput = "secure_input"
+    case homeGone = "home_gone"
+    case unknownFront = "unknown_front"
+}
+
+/// `reason` is set iff `left_alone`, `return_us` iff `restored` (the schema's rules). The client builds one only
+/// through the three constructors below, so the rules hold by construction. Never a bundle id.
+public struct BringBackDoneBody: Codable, Sendable, Equatable {
+    public var actionId: String
+    public var status: BringBackStatus
+    @Nullable public var reason: BringBackReason?
+    @Nullable public var returnUs: Int64?
+
+    private init(actionId: String, status: BringBackStatus, reason: BringBackReason?, returnUs: Int64?) {
+        self.actionId = actionId
+        self.status = status
+        self.reason = reason
+        self.returnUs = returnUs
+    }
+
+    public static func restored(actionID: String, returnUs: Int64) -> BringBackDoneBody {
+        BringBackDoneBody(actionId: actionID, status: .restored, reason: nil, returnUs: max(0, returnUs))
+    }
+
+    public static func leftAlone(actionID: String, reason: BringBackReason) -> BringBackDoneBody {
+        BringBackDoneBody(actionId: actionID, status: .leftAlone, reason: reason, returnUs: nil)
+    }
+
+    public static func none(actionID: String) -> BringBackDoneBody {
+        BringBackDoneBody(actionId: actionID, status: .none, reason: nil, returnUs: nil)
     }
 }

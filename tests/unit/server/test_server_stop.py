@@ -8,6 +8,7 @@ from pathlib import Path
 
 from hc.server.server import SessionEvent
 from hc.wire.codec import Stop
+from unit.server.stall import until_or_snapshot
 from unit.server.support import closed, line, running, until
 
 
@@ -65,15 +66,17 @@ def test_a_deeply_nested_stop_line_stops_as_button_and_keeps_the_connection(shor
             await writer.drain()
             await until(lambda: len(h.got) == 1)
             assert isinstance(h.got[0], Stop) and h.got[0].body.source == "button"
-            writer.write(nested_stop(200_000))  # too deep for any JSON decoder here
+            writer.write(nested_stop(200_000))  # usually too deep to decode (3.14's limit is stack-based)
             writer.write(bad_stop())  # the connection is still up and still reading
             await writer.drain()
-            await until(lambda: len(h.got) == 2)
+            # Either way a bad line; if it decodes it also stops as `button`: 2 or 3 stops, never fewer.
+            await until_or_snapshot(h, writer, lambda: len(h.got) >= 2, timeout=20.0)
+            assert all(isinstance(s, Stop) and s.body.source == "button" for s in h.got)
             assert h.events == [SessionEvent("authenticated")]
             writer.write(b"x\n" * 13)  # 400-deep, 200000-deep, bad_stop + 13 = 16 bad lines in a row
             await writer.drain()
-            await closed(reader)
-            await until(lambda: len(h.events) == 2)
+            await closed(reader, timeout=20.0)
+            await until(lambda: len(h.events) == 2, timeout=20.0)
             assert h.events[1] == SessionEvent("disconnected", "bad_lines")
 
     asyncio.run(main())
