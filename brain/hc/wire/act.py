@@ -20,6 +20,7 @@ from hc.wire.common import (
     MessageId,
     RefusalReason,
     SecretHex64,
+    TaskSeq,
     Wire,
 )
 
@@ -96,6 +97,7 @@ class ActBody(Wire):
     gen: Count
     target: Target | None
     focus_fp: Fingerprint | None  # F049: the focused row the gate judged (keys/insert); checked per key
+    task_seq: TaskSeq  # F185 v1.9: the task epoch; the client refuses it after a task_cancel (MAC-covered)
     args: Args
 
     @model_validator(mode="after")
@@ -150,6 +152,7 @@ class BringForwardBody(Wire):
     app: AppTarget
     wait_ms: Annotated[int, Field(ge=1, le=2000)]
     hold: bool  # F053 v1.5: keep the target in front until `bring_back` (ADR 0037); covered by the MAC
+    task_seq: TaskSeq  # F185 v1.9 (ADR 0051)
 
 
 class BringForwardDoneBody(Wire):
@@ -191,3 +194,20 @@ class BringBackDoneBody(Wire):
         if (self.status == "restored") != (self.return_us is not None):
             raise ValueError("return_us is required when restored and only then")
         return self
+
+
+class TaskCancelBody(Wire):
+    """F185 v1.9 (ADR 0051): cancel one task of this agent; acts and bring-forwards with `task_seq` <= this are
+    refused from now on. No ticket: it only stops and releases."""
+
+    task_seq: TaskSeq
+
+
+class TaskCancelledBody(Wire):
+    """The client's answer after the agent's held input was released and its hold ended. Counts and a closed
+    enum only."""
+
+    task_seq: TaskSeq
+    released: Annotated[int, Field(ge=0, le=1024)]
+    failed: Annotated[int, Field(ge=0, le=1024)]
+    hold: Literal["restored", "left_alone", "none"]

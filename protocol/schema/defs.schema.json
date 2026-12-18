@@ -115,7 +115,8 @@
         "expired",
         "replayed",
         "busy",
-        "private_mode"
+        "private_mode",
+        "replaced"
       ]
     },
     "failure_reason": {
@@ -1124,7 +1125,8 @@
         "gen",
         "target",
         "focus_fp",
-        "args"
+        "args",
+        "task_seq"
       ],
       "properties": {
         "action_id": {
@@ -1186,6 +1188,9 @@
         },
         "args": {
           "$ref": "#/$defs/args"
+        },
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
         }
       },
       "allOf": [
@@ -1307,6 +1312,7 @@
                 "replayed",
                 "busy",
                 "private_mode",
+                "replaced",
                 "no_effect",
                 "ax_error",
                 "unsupported",
@@ -1464,7 +1470,8 @@
         "expires_ns",
         "app",
         "wait_ms",
-        "hold"
+        "hold",
+        "task_seq"
       ],
       "properties": {
         "action_id": {
@@ -1492,6 +1499,9 @@
         },
         "hold": {
           "type": "boolean"
+        },
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
         }
       }
     },
@@ -1898,6 +1908,56 @@
           "enum": [
             "key",
             "mouse"
+          ]
+        }
+      }
+    },
+    "task_seq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "task_cancel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_seq"
+      ],
+      "properties": {
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
+        }
+      }
+    },
+    "task_cancelled": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_seq",
+        "released",
+        "failed",
+        "hold"
+      ],
+      "properties": {
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
+        },
+        "released": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "hold": {
+          "type": "string",
+          "enum": [
+            "restored",
+            "left_alone",
+            "none"
           ]
         }
       }
