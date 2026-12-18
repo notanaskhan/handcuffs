@@ -165,3 +165,4 @@ One line each: date · feature · finding · suggested fix.
 - 2026-12-18 · tests · test_claims::test_race_test_catches_a_non_atomic_registry (a race meta-test) failed once under xdist load and passes alone · Mark it timing, or make the race deterministic.
 - 2026-12-18 · F069-SEC · With hc-client as an AppKit app, TIS layout reads may follow the client's own per-app input source (if 'automatically switch to a document's input source' is on), so keys could type other characters than the gate approved · Batch B check on a non-US layout; if it misreads, read the layout without the per-app context.
 - 2026-12-18 · tests · Swift GuardTests suppressedBrainHeartbeatsStopReleaseAndExit flakes under parallel load (passes alone) · Widen its timing margin or run it serially.
+- 2026-12-18 · F102 · PushToTalk.defaultsKey isn't in the app's stored-settings allowlist, so the chosen push-to-talk key isn't kept across launches · Add it to the allowlist, with a test (one line).
