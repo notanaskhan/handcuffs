@@ -263,7 +263,9 @@ final class TextBench: @unchecked Sendable {
                 let bench = TextBench("abc", caret: 0, role: "AXTextField")
                 bench.model.update { $0.selection = (location, length) }
                 let outcome = try bench.run("d", at)
-                #expect(outcome.status == .failed && outcome.reason == .unsupported, "\(location) \(length) \(at)")
+                #expect(
+                    outcome.status == .failed && outcome.reason == .unsupported, "\(location) \(length) \(at)"
+                )
                 #expect(bench.model.rangeWrites.isEmpty && bench.model.textWrites == 0)
             }
         }
