@@ -1,4 +1,4 @@
-"""F153 / F138 (b) (evaluator item): a launch card's trusted `launch` line is the gate's own resolved bundle id
+"""F153 / F138 (b), evaluator item: a launch card's trusted `launch` line is the gate's own resolved bundle id
 (`hard_deny.launch_target`), never the planner's app name; any other verb has none; a failure shows none."""
 
 import asyncio
