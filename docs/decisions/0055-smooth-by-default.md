@@ -3,8 +3,11 @@
 **Status:** proposed by the planner, 2026-12-20, from the human's launch decisions of the same day (relayed
 by the coordinator; recorded in `docs/progress.md`). It becomes accepted when F187 is built and evaluated.
 Open points L22–L31 (`docs/launch.md` § 0) can change details; until they are answered, the assumptions
-below hold. Numbering note: 0051 (F185) and 0053 (F153) are reserved by in-flight branches, and 0052 may
-be, so this ADR takes 0054.
+below hold. Numbering note: 0051 (F185) and 0053 (F153) are reserved by in-flight branches, 0052 may be,
+and F066's branch uses 0054, so this ADR is 0055. Revised 2026-12-20 after the security review of the
+spec (BLOCKED, 4 HIGH + 6 MEDIUM): H1 unreadable facts, H2/H3 never-ask-twice scope, H4 line breaks and
+high-risk apps, M1 unplaced keys, M2/M6 modal grants, M3 send flip floor, M4 Live click source, M5
+push-to-talk and input.
 
 Supersedes in part: ADR 0007 (decision timeout → ask) for actions outside the one-tap classes; the F044
 heads-up tier's place in the gate (ADR 0027 and the F044 evidence stay true for the code, which becomes
@@ -27,20 +30,28 @@ milliseconds".
 
 | Outcome | Classes | Rule ids (stable) |
 |---|---|---|
-| **Just runs** (allow; no card, no countdown) | typing, clicking, navigating, search + Return (S-2a), opening allowed apps; reversible changes (archive, move, mark, flag, snooze, toggles); typed text with a newline (except where a line break sends, below); non-English UI; anything the heuristics can't classify | `risk.reversible_change`, `always_confirm.newline`, `always_confirm.uncertain`, `always_confirm.non_english_ui`, `always_confirm.non_english_field` and `risk.unsure` stay as rule ids but yield **allow** with a `note:` reason (for the "did X" line and audit), never a card |
-| **One tap** (must-approve; exact Yes; expiry = cancel; never a countdown) | pay/buy/purchase/spend; delete (files or data, incl. "Don't Save", discard, select-all-then-erase); grants (S-4 list); **send** (single rule, on by default); quit (assumed, L23); any action in a high-risk app (assumed, L30); stage errors (`risk.error`) | `always_confirm.spend`, `always_confirm.delete`, `always_confirm.grant`, `always_confirm.send`, `always_confirm.quit`, `risk.select_all_erase` (delete family), `risk.high_risk_app`, `risk.error`; name floor `name_floor.send/submit` → send, `name_floor.delete` → delete, `name_floor.pay` → spend |
-| **Never** (deny, no override) | secure fields and passwords; **credential entry** (moved from always-confirm); handcuffs' own windows and settings; macOS privacy/security settings; apps outside the allowed list; fence text | `deny.secure_field`, `deny.credential` (new), `deny.self`, `deny.system_security`, `deny.not_allowed`, `deny.fence_text` |
+| **Just runs** (allow; no card, no countdown) | typing, clicking, navigating, search + Return (S-2a), opening allowed apps; reversible changes (archive, move, mark, flag, snooze, toggles); typed text with a line break only where § 2 allows it; non-English UI outside modals; a readable control that matches no one-tap signal ("can't classify" never covers facts the gate couldn't read: those are one tap) | `risk.reversible_change`, `always_confirm.newline`, `always_confirm.uncertain`, `always_confirm.non_english_ui`, `always_confirm.non_english_field` and `risk.unsure` stay as rule ids but yield **allow** with a `note:` reason (for the "did X" line and audit), never a card |
+| **One tap** (must-approve; exact Yes; expiry = cancel; never a countdown) | pay/buy/purchase/spend; delete (files or data, incl. "Don't Save", discard, select-all-then-erase, and any key combo the classifier can't place); grants (S-4 list, plus any unreadable or unnamed control inside a sheet, dialog, popover or consent page, in every UI language); **send** (single rule, on by default); quit (assumed, L23); any action in a high-risk app (terminals, code editors, IDEs and the five system apps; L30); **unreadable facts** (unresolved or missing target or focus, resolver or classifier error, malformed data, bidi controls, a field over FIELD_CAP); stage errors (`risk.error`) | `always_confirm.spend`, `always_confirm.delete` (incl. reason `keys:unplaced`), `always_confirm.grant` (incl. `grant:unreadable`), `always_confirm.send`, `always_confirm.quit`, `risk.select_all_erase` (delete family), `risk.high_risk_app`, `risk.error`, `name_floor.unknown`, `name_floor.oversized`; name floor `name_floor.send/submit` → send, `name_floor.delete` → delete, `name_floor.pay` → spend |
+| **Never** (deny, no override) | secure fields and passwords; **credential entry** (moved from always-confirm); handcuffs' own windows and settings (every handcuffs process by bundle id and pid); macOS privacy/security settings; apps outside the allowed list; fence text; unknown key names and odd combos | `deny.secure_field`, `deny.credential` (new), `deny.self`, `deny.system_security`, `deny.not_allowed`, `deny.fence_text`, `deny.unparseable_keys` (new) |
+
+Grant detection is never narrowed along with the other English word lists: in a modal context an
+unreadable or unnamed control is a grant whatever the language.
 
 `always_confirm.send` is one named rule in one place (`rules/*.toml`), so turning sends into "just runs"
-later is a one-line change plus its tests.
+later is a one-line change plus its tests. That flip never lowers Return outside a search field below one
+tap when the focused field or its window holds a money signal (spend) or a modal or consent context
+(grant) (M3).
 
-### 2. Where a line break or a Return is a send (L24, assumed)
+### 2. Where a line break or a Return is a send (L24; allowlist after the security review, H4)
 
-A newline in typed text just runs in a multi-line text area. Where a line break can only submit or send,
-it is judged like `keys return` and gets the send rule: a single-line field, a field inside a sheet,
-dialog, popover or consent page, and the compose field of a pinned messaging-app list (Messages, Mail
-compose with a recipient, Slack, WhatsApp, Discord, Telegram, Teams; bundle ids pinned in the rules file
-from read-only Info.plist reads). Return outside a search field (S-2a) stays a send.
+Typed text with a line break just runs only in a multi-line text area of an app on the pinned editor list
+(`rules/`: TextEdit, Notes, Pages, Mail compose body, and others listed by bundle id), or a web text area
+(AXTextArea, in_web true) outside a developer-tools or terminal context. Anywhere else a line break is
+judged like `keys return` (one tap). This replaces the earlier messaging-app denylist: an allowlist fails
+closed for chat apps, terminals and editors we haven't listed. Return outside a search field (S-2a) stays a
+send. High-risk apps (one tap for every action) include terminals, code editors and IDEs, pinned in
+`rules/risk.toml` (e.g. Terminal, iTerm2, Warp, Ghostty, kitty, WezTerm, Alacritty, VS Code, Cursor, Zed);
+the loader refuses dropping them.
 
 ### 3. Labels: Sends on and Spends on, both behind one tap (L15 amended)
 
@@ -71,19 +82,36 @@ An approved card's approval is remembered by `hc.safety` for the rest of the tas
 epoch, app bundle id, verb, canonical args, target fingerprint and rule ids. An identical action on retry
 or re-plan gets no new card: the gate still runs in full, and the confirmed path mints a fresh one-shot
 ticket. A declined or expired card refuses the identical action for the rest of the task (no second card).
-**One exception, on purpose:** if the earlier attempt may have taken effect (`act_result` verified,
-unverifiable or uncertain), an identical action asks again, so a retry can never pay or send twice
-silently. The memory dies with the task (end, stop, replacement S-7a, Live end) and is never stored or
-put in a skill. Replays ("again") are new tasks and ask fresh.
+**Exception (H2):** the approval carries over only if the client refused the first attempt before posting
+any input (`act_result` refused: stale, unreachable, focus_changed, or another pre-post refusal). Any other
+result asks again: verified, failed, unverifiable, a timeout, a lost or missing act_result, or an error. So
+nothing is paid or sent twice silently. **Scope (H3):** an approval matches only the next app-touching
+action that agent submits after the card resolves, and only if the app's pid, the focused window and the
+target fingerprint are unchanged. Any other app-touching act by that agent in between (put, tap, keys,
+pick, launch, bring-forward), or any change of window, clears it. The key also includes pid and window
+identity. The memory dies with the task (end, stop, replacement S-7a, Live end) and is never stored or put
+in a skill. Replays ("again") are new tasks and ask fresh.
 
 ### 7. Live in the app: one click (S-6)
 
 Every app launch starts in Rehearsal. One click on the switch turns Live on (the click is the explicit
 confirmation CLAUDE.md requires); the first time, one explanation is shown and must be dismissed with
 "Turn on Live". Live stays on until quit, stop (double-Esc, Stop button), crash or permission loss; a task
-replacement does not end it (S-7a). The switch accepts only a click in our own window: the agent can't act
-in handcuffs' windows (`deny.self`, client own-pid refusal), and the app channel and any automation path
-can't set Live (F120 note). The CLI keeps `--live` plus typed `go live`.
+replacement does not end it (S-7a). The CLI keeps `--live` plus typed `go live`.
+
+**Click source (M4).** Live (and the first-time "Turn on Live" button, and the B-22 Undo button) can be
+set only by a mouse-up event in our own panel that the client did not post: the event's source pid is not
+any handcuffs process and the agent is not mid-act. No keyboard shortcut, menu item, menu-bar item, URL
+scheme, AppleScript or Shortcuts action, accessibility action (accessibilityPerformPress) or stored
+preference sets Live; Live state is never persisted. `deny.self` covers every handcuffs process (app,
+client, helpers) by bundle id and pid.
+
+### 8. Push-to-talk and input (M5)
+
+No input is posted while the push-to-talk key (or any user key or button) is physically down; a voice
+task's first act waits for its release. Esc can't be the push-to-talk key. Double-Esc and the Stop button
+work during capture and while acting. Pressing push-to-talk during a running task pauses it (S-9) until the
+new transcript replaces it (S-7a) or is dropped.
 
 ## What still protects the user from prompt injection
 
@@ -91,8 +119,8 @@ A web page, email or document can tell the agent to do something (S-10). After t
 
 - **One tap** still guards money, deleting, grants and sends, and the tap's card shows trusted `action:`
   and `why:` lines built from the action itself (F138), never from screen text. Never-ask-twice can't be
-  used to replay consent: it matches the exact action, dies with the task and re-asks when the first
-  attempt may have gone through.
+  used to replay consent: it matches only the exact next action in the same pid and window, dies with the
+  task and carries over only after a pre-post client refusal.
 - **Never** rules are unchanged: secure fields, credentials, our own windows, privacy settings and apps
   outside the allowed list can't be reached by any wording.
 - **Undo** (F063) restores text the agent typed or replaced, through the gate.
@@ -110,12 +138,15 @@ A web page, email or document can tell the agent to do something (S-10). After t
 2. **Sends get one tap, not a review cycle.** A send injected mid-task shows one card; a user who taps
    through quickly sends it. The card's trusted lines are the defence.
 3. **Non-English UIs.** The word lists are English-only, so "Löschen" or "Senden" aren't recognised and
-   just run. Language-independent signals still tap: currency and prices (spend), the delete key chords,
-   grants in a modal with a consent row, Return outside a search field (send). L25.
-4. **Unclassifiable controls just run.** An unlabelled button that actually pays or deletes isn't
-   recognised. The money reading of the control's value and nearby text still taps when it shows a price.
+   just run outside modals. Language-independent signals still tap: currency and prices (spend), the delete
+   key chords and unplaced combos, any unreadable or unnamed control inside a modal (grant), Return outside a
+   search field (send). L25.
+4. **Readable but unmatched controls just run.** A labelled button whose label matches no one-tap word but
+   actually pays or deletes isn't recognised. Controls the gate can't read (no label, bidi, oversized,
+   unresolved) are one tap (H1), and the money reading of value and nearby text still taps on a price.
 5. **Voice.** A held push-to-talk key turns whatever it hears (including a video or call playing nearby)
-   into a task that acts without review (F102 security review L3 is superseded if L26 is confirmed).
+   into a task that acts without review (F102 security review L3 is superseded if L26 is confirmed). Bounded
+   by § 8: nothing is posted while the key is down, and the transcript is visible before the first act.
 6. **Reversible changes at scale.** "Archive everything" runs silently. The step cap (F068, 30 steps), the
    visible cursor and Stop bound it.
 
