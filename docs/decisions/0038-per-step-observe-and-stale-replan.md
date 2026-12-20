@@ -49,7 +49,8 @@ the hold wait and the session's own refusals, and before the gate and any ticket
 
 **A pass adopts nothing.** The ticket still names the turn's judged gen and fingerprints, and the client still
 runs rows 12 and 14. The brain check adds a layer; it never replaces the last line. The language, pid and
-shown table stay the turn's.
+shown table stay the turn's. (Amended by ADR 0056: a put whose fresh observation shows its own target as the one
+focused element takes that as its `focus_fp`.)
 
 **Confirm steps get two observes.** A confirm step is observed once before the gate (whether it will be held
 is only known after the gate) and once after the card (F179's re-check). The user's wait lies between them, so
