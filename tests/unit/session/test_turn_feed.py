@@ -300,3 +300,22 @@ async def test_a_failure_never_flushes_the_partial_line(ending: str) -> None:  #
     assert feed.complete == 1  # `tap e9` never became a line
     assert await feed.next() is (End.TRUNCATED if ending == "truncated" else End.PROVIDER)
     await feed.aclose()
+
+
+@pytest.mark.timing
+async def test_a_cancelled_aclose_still_prices_the_reader_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Security L3 (F066 build review): the bounded wait runs under try/finally, so a cancel of aclose itself
+    (a second stop, F185's scope cancel) still records the cost at once; the reader's later finish adds none."""
+    started = asyncio.Event()
+    monkeypatch.setattr(turn_feed, "stream_turn", hung(hold_s=0.3, then=None, started=started))
+    feed, _, priced = make(None, close_s=5.0)
+    feed.start()
+    await started.wait()
+    outer = asyncio.ensure_future(feed.aclose())
+    await asyncio.sleep(0.01)
+    outer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await outer
+    assert len(priced) == 1  # priced when the cancel ended the wait, not when the reader finishes
+    await asyncio.sleep(0.5)  # the reader finishes now and prices through the once-flag: a no-op
+    assert len(priced) == 1

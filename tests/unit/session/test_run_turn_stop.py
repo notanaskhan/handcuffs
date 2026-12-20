@@ -70,7 +70,8 @@ async def test_stop_after_line_3_of_20_gives_no_event_for_lines_4_on_and_no_act(
     work = run_turn(session, "Say twenty things", io_for(link, out), settings(provider))
     got: Outcome = await (run_tracked(switch, session.agent.id, work) if tracked else work)
     assert (got.code, got.stderr) == (15, text.STOPPED)
-    assert len([e for e in events(out) if e["event"] in ("planned", "denied", "ready")]) <= 3
+    ran = [e["line_no"] for e in events(out) if e["event"] in ("planned", "denied", "ready")]
+    assert set(ran) <= {1, 2, 3} and len(ran) == len(set(ran))  # F066 security L1: only lines 1-3, once each
     assert len([line for line in out if line.startswith(("planned:", "ready:"))]) <= 3
     assert link.types() == ["observe"]  # no act was ever sent
     assert provider.closed
