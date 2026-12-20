@@ -164,3 +164,4 @@ without its exact Yes, and no never-rule bypass" (spec § 7; F047 and F187 tests
 - The default-profile test rows in F040, F045, F047 and F108 that expect today's cards change in F187/F188
   (their features.json notes say which).
 - README (F169) states what asks, what doesn't, and the residuals above.
+- Web pages that act as terminals (and developer tools not on the pinned list) can't be recognised; a line break there is judged like `keys return` only when the developer-tools fact is known (spec S-4a).
