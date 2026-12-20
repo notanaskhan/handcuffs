@@ -118,8 +118,9 @@ Only then does it wait for the reader, with `asyncio.wait({reader}, timeout=clos
 cancels and then waits the cancel out, so a provider slow to close would hold the turn.
 
 **A reader still running is abandoned.**
-- **Pricing.** `aclose` prices it at once, with the tally so far. A once-flag makes the reader's own later
-  pricing a no-op, so there is one cost record per planner call (F116).
+- **Pricing.** `aclose` prices it at once, with the tally so far. It does this in a `finally` around the
+  bounded wait, so a cancel of `aclose` itself still prices it (build security review L3). A once-flag makes
+  the reader's own later pricing a no-op, so there is one cost record per planner call (F116).
 - **Its outcome.** A done-callback added in `start()` retrieves and discards whatever the reader ends with,
   so nothing from it is ever logged (security L5).
 

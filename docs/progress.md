@@ -1540,3 +1540,10 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - `plan_stale` between lines → F067 (REQUIRED note on main `3c12d37`);
   - security L2 (refusal is terminal) → F067 (coordinator).
 - **Batch B:** SB1–SB3 per the contract § 8.
+- **F066 build security review (CLEAR), LOWs done red then green:**
+  - L1: F034's stop test pins the planned line numbers to {1, 2, 3}, each once.
+  - L2: new e2e `test_a_stop_after_one_line_ran_gives_no_event_for_line_2`. One complete line runs, the wire
+    stop lands, then line 2 is released and gets no event.
+  - L3: `aclose` prices an abandoned reader in a `finally` around the bounded wait, so a cancelled `aclose`
+    still records the cost once.
+  - L1 and L2 pin behaviour that already held (green on arrival); L3 was red.

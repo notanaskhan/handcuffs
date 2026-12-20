@@ -304,8 +304,8 @@ async def test_a_failure_never_flushes_the_partial_line(ending: str) -> None:  #
 
 @pytest.mark.timing
 async def test_a_cancelled_aclose_still_prices_the_reader_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Security L3 (F066 build review): the bounded wait runs under try/finally, so a cancel of aclose itself
-    (a second stop, F185's scope cancel) still records the cost at once; the reader's later finish adds none."""
+    """Security L3 (F066 build review): the bounded wait runs under try/finally, so a cancel of aclose
+    itself (a second stop, F185's scope cancel) still records the cost at once; the reader adds none later."""
     started = asyncio.Event()
     monkeypatch.setattr(turn_feed, "stream_turn", hung(hold_s=0.3, then=None, started=started))
     feed, _, priced = make(None, close_s=5.0)

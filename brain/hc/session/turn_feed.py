@@ -121,9 +121,11 @@ class TurnFeed:
         self._ledger.close(self.turn)
         if reader is None or reader.done():
             return
-        await asyncio.wait({reader}, timeout=self._close_s)
-        if not reader.done():
-            self._price()  # abandoned: priced now with what it saw; its own later pricing is a no-op
+        try:
+            await asyncio.wait({reader}, timeout=self._close_s)
+        finally:  # also when this wait is itself cancelled (security L3)
+            if not reader.done():
+                self._price()  # abandoned: priced now with what it saw; its own later pricing is a no-op
 
     async def _read(self) -> None:
         try:
