@@ -24,6 +24,7 @@ ROOT = Path(__file__).parents[2]
 HC = ROOT / "brain/hc"
 SESSION_CMD = "cli/session_cmd.py"
 APP_TASKS = "cli/app_tasks.py"
+APP_TURN = "cli/app_turn.py"  # F185: the task body
 SEAMS = ("live", "act_sender")
 # Attributes named `live` that have nothing to do with the tree (pinned: a new one must be looked at).
 UNRELATED = {("safety/risk_memory.py", "slots.live"), ("session/confirm_heads_up.py", "self.live"),
@@ -99,13 +100,14 @@ def seam_violations(sources: dict[str, str]) -> list[str]:  # G-C6
 
 
 def wiring_violations(source: str) -> list[str]:  # G-C7
+    """`source` is cli/app_tasks.py and cli/app_turn.py together (F185 moved the task body to app_turn)."""
     found: list[str] = []
     tree = ast.parse(source)
     want = {"build_session": {"live": "tree.live", "acts": "tree.act_sender(link)"},
             "LiveConfirm": {"armed": "tree.live", "tier": "pop_up_tier"},
             "AppPrompter": {"retired": "self._retired"}}  # fmt: skip
     seen = {name: 0 for name in want}
-    registered = unregistered = False
+    calls = {ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.Call)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = ast.unparse(node.func).split(".")[-1]
@@ -114,16 +116,30 @@ def wiring_violations(source: str) -> list[str]:  # G-C7
                 got = {k.arg: ast.unparse(k.value) for k in node.keywords if k.arg in want[name]}
                 if got != want[name]:
                     found.append(f"{APP_TASKS}:{node.lineno}: {name} keywords {got} != {want[name]}. {FIX}")
-            if ast.unparse(node.func) == "self.switch.register_queue":
-                registered = True
-        if isinstance(node, ast.Try):
-            for stmt in node.finalbody:
-                if "self.switch.unregister_queue(queue)" in ast.unparse(stmt):
-                    unregistered = True
     found += [f"{APP_TASKS}: no {name}( call. {FIX}" for name, n in seen.items() if n != 1]
-    if not registered or not unregistered:
-        found.append(f"{APP_TASKS}: the task's queue must be registered and unregistered in a finally. {FIX}")
+    registered = {
+        "self.switch.register_queue(queue, self._err)",
+        "ctx.scope.register_queue(queue, self._err)",
+    }
+    closed = any(
+        isinstance(node, ast.FunctionDef) and node.name == "_close_card"
+        and "self.switch.unregister_queue(self._queue)" in ast.unparse(node)
+        for node in ast.walk(tree)
+    )  # fmt: skip
+    in_finally = any(
+        isinstance(node, ast.Try) and any("ctx.close_card()" in ast.unparse(stmt) for stmt in node.finalbody)
+        for node in ast.walk(tree)
+    )
+    if not registered <= calls or not closed or not in_finally:
+        found.append(f"{APP_TASKS}: the task's queue must be registered (switch and scope) and unregistered "
+                     "in a "
+                     f"finally. {FIX}")  # fmt: skip
     return found
+
+
+def wiring_source() -> str:
+    sources = production()
+    return sources[APP_TASKS] + "\n\n" + sources[APP_TURN]
 
 
 def route_violations(sources: dict[str, str]) -> list[str]:  # G-C2, G-C3, G-B5
@@ -174,7 +190,7 @@ def route_violations(sources: dict[str, str]) -> list[str]:  # G-C2, G-C3, G-B5
 def test_real_tree_is_clean() -> None:
     sources = production()
     assert seam_violations(sources) == []
-    assert wiring_violations(sources[APP_TASKS]) == []
+    assert wiring_violations(wiring_source()) == []
     assert route_violations(sources) == []
 
 
@@ -243,22 +259,22 @@ def test_planted_config_field_fails() -> None:  # mutant M36
 
 
 def test_planted_armed_lambda_fails() -> None:  # mutant M50
-    source = production()[APP_TASKS].replace("armed=tree.live,", "armed=lambda: True,")
+    source = wiring_source().replace("armed=tree.live,", "armed=lambda: True,")
     assert any("LiveConfirm keywords" in v for v in wiring_violations(source))
 
 
 def test_planted_dropped_live_fails() -> None:  # mutant M35
-    source = production()[APP_TASKS].replace("timing=link.timing, live=tree.live,", "timing=link.timing,")
+    source = wiring_source().replace(", live=tree.live,", ",")
     assert any("build_session keywords" in v for v in wiring_violations(source))
 
 
 def test_planted_must_only_fails() -> None:  # mutant M28
-    source = production()[APP_TASKS].replace("tier=pop_up_tier,", "tier=must_only,")
+    source = wiring_source().replace("tier=pop_up_tier,", "tier=must_only,")
     assert any("LiveConfirm keywords" in v for v in wiring_violations(source))
 
 
 def test_planted_missing_unregister_fails() -> None:
-    source = production()[APP_TASKS].replace("self.switch.unregister_queue(queue)", "pass")
+    source = wiring_source().replace("self.switch.unregister_queue(self._queue)", "pass")
     assert any("unregistered in a finally" in v for v in wiring_violations(source))
 
 
@@ -290,3 +306,13 @@ def test_planted_file_open_fails() -> None:
     sources = production()
     sources["app/prompter.py"] += "\n\ndef bad():\n    return open('/dev/tty')\n"
     assert any("opens a file" in v for v in route_violations(sources))
+
+
+def test_planted_missing_scope_registration_fails() -> None:  # F185 merge: the scope must cancel the cards
+    source = wiring_source().replace("ctx.scope.register_queue(queue, self._err)", "pass")
+    assert any("registered (switch and scope)" in v for v in wiring_violations(source))
+
+
+def test_planted_close_outside_finally_fails() -> None:
+    source = wiring_source().replace("        ctx.close_card()\n", "")
+    assert any("finally" in v for v in wiring_violations(source))

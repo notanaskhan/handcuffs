@@ -155,6 +155,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/observe_once.py", "fetch_observation", "sender.send"): "the Sender wrapper, which "
     "accepts only build_observe outputs (F030 rev 2 item 6)",
     (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
+    ("brain/hc/cli/app_turn.py", "real_turn", "env.send"): "F185: the tree's send, handed to run_one "
+    "(the F180 task body, moved from AppTasks.run); the turn wraps it in session.sender (observe only)",
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
@@ -296,7 +298,9 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (HELLO, "hello_ok"): "the fixed session agent of the hello reply",
     ("brain/hc/session/observe_once.py", "<module>"): "OBSERVE_AGENT, the one agt_cli ref, and its labels",
     ("brain/hc/session/observe_once.py", "record_span"): "a telemetry span field",
-    (RUN_ONCE, "_collect"): "the provider request's agent, for spans",
+    (RUN_ONCE, "_feed"): "the provider request's agent, for spans (F066: the feed is built here)",
+    (RUN_ONCE, "_parse_span"): "F066: the `parse` telemetry span field (the session's own agent); a span "
+    "never acts",
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
@@ -323,6 +327,11 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "dispatcher record's own agent for display; builds no Action",
     ("brain/hc/cli/app_tasks.py", "AppTasks._send"): "F180: the app-channel result names the tree's one "
     "agent (RUN_AGENT) for display; builds no Action",
+    ("brain/hc/cli/session_cmd.py", "_serve"): "F185: the tree's one agent (RUN_AGENT), passed to the "
+    "hand-off for its `task_cancel` and its `replace` span; a cancel only stops and releases, never acts",
+    ("brain/hc/session/task_handoff.py", "task_cancel_message"): "F185: the replaced task's own agent on its "
+    "`task_cancel` (agent-scoped, no ticket: it only stops and releases that agent's input, never acts)",
+    ("brain/hc/session/task_handoff.py", "_span"): "F185: the `replace` span field (the task's own agent)",
     ("brain/hc/server/liveness.py", "heartbeat"): "F033: the fixed session agent of the brain's own "
     "heartbeat (session-level, never an acting agent)",
     (

@@ -22,6 +22,7 @@ HC = ROOT / "brain/hc"
 LIVE_CONFIRM = "session/live_confirm.py"
 RUN_CMD = "cli/run_cmd.py"
 APP_TASKS = "cli/app_tasks.py"
+APP_TURN = "cli/app_turn.py"  # F185: the task body (run_one)
 QUEUE_SITES = {(RUN_CMD, "_live_confirm"), (APP_TASKS, "_pop_up")}
 POP_UP_TIER_FILES = {"app/confirm_tier.py", APP_TASKS}
 BANNED_NAMES = ("HEADS_UP", "tier_for", "Approved", "HeadsUpApproved", "approve", "confirmed")
@@ -83,7 +84,7 @@ def queue_violations(sources: dict[str, str]) -> list[str]:
                 found.append(f"{rel}:{call.lineno}: builds a ConfirmQueue in {scope}. Fix: only run_cmd's "
                              "_live_confirm, after arming (F183), or app_tasks' _pop_up (F153)")  # fmt: skip
         for call in _calls(tree, "run_one"):
-            if rel not in (RUN_CMD, APP_TASKS) and any(k.arg == "card" for k in call.keywords):
+            if rel not in (RUN_CMD, APP_TURN) and any(k.arg == "card" for k in call.keywords):
                 found.append(f"{rel}:{call.lineno}: passes a card to run_one. Fix: only `hc run` once armed "
                              "Live (F183) and the app tree's pop-up (F153)")  # fmt: skip
         if rel not in POP_UP_TIER_FILES and any(name == "pop_up_tier" for _, name in _names(tree)):

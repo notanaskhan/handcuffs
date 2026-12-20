@@ -7,7 +7,7 @@ ClientPool over an in-process Unix-socket server (the F090/F139 pattern). The te
 - nothing runs until the app sends a `task`: the brain never turns a transcript into a task;
 - the task then takes the held (warmed) route: the factory is called once in total;
 - the transcript never reaches stderr or the timing log;
-- a press while a task runs is refused busy; a non-on-device [stt] is refused with nothing built.
+- a press while a task runs opens the mic (F185); a non-on-device [stt] is refused with nothing built.
 """
 
 import asyncio
@@ -212,9 +212,9 @@ async def test_the_tree_end_closes_an_unused_warmed_route(
 
 
 @pytest.mark.asyncio
-async def test_a_press_while_a_task_runs_is_refused_busy(
+async def test_a_press_while_a_task_runs_opens_the_mic(
     short_tmp: Path, tmp_path: Path, client_bin: Path
-) -> None:  # R11b, mutant 25
+) -> None:  # F185 (F102 R11b withdrawn; contract § 0.5, T-V2, M13): a press never cancels the task
     side = AppSide()
     factory = Factory(None, FakeProvider([Stall()]))
     spawn = voice_child([])
@@ -225,9 +225,9 @@ async def test_a_press_while_a_task_runs_is_refused_busy(
         side.send("task", text="wait a while", app="com.apple.Notes")
         await side.until("state", phase="working")
         side.send("listen", id=UTT2, op="start", app="com.apple.Notes")
-        assert (await side.until("mic"))["body"] == {"id": UTT2, "state": "refused", "reason": "busy"}
-        assert "listen" not in [m["type"] for m in spawn.child.requests]
-        assert factory.calls == 1  # the task's own route; nothing warmed for the refused press
+        assert (await side.until("mic"))["body"] == {"id": UTT2, "state": "listening", "reason": None}
+        assert "listen" in [m["type"] for m in spawn.child.requests]
+        assert "task_cancel" not in [m["type"] for m in spawn.child.requests]  # the press cancels nothing
         side.send("bye")
         await asyncio.wait_for(task, 10)
     finally:

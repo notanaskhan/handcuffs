@@ -157,7 +157,9 @@ async def test_a_malformed_line_ends_the_tree_with_exit_4(
 
 
 @pytest.mark.asyncio
-async def test_a_task_while_busy_is_dropped(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+async def test_a_task_while_busy_replaces_it(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+    """F185 (ADR 0051): a second task replaces the first; this client's hello lacks `task_cancelled`, so the
+    hand-off fails closed and the tree ends stopped (the second never observes)."""
     side = AppSide()
     gate = asyncio.Event()
 
@@ -178,14 +180,12 @@ async def test_a_task_while_busy_is_dropped(short_tmp: Path, tmp_path: Path, cli
         side.send("task", text="first", app="com.apple.Notes")
         await side.until("state", phase="working")
         side.send("task", text="second", app="com.apple.Notes")
-        await asyncio.sleep(0.2)
-        gate.set()
-        await side.until("state", phase="ready")
-        side.send("bye")
+        assert (await side.until("ended"))["body"]["reason"] == "stopped"
         await asyncio.wait_for(task, 10)
         assert types(spawn).count("observe") == 1
-        assert app_tasks.BUSY in cfg.stderr.getvalue()  # type: ignore[attr-defined]
+        assert app_tasks.REPLACED in cfg.stderr.getvalue()  # type: ignore[attr-defined]
     finally:
+        gate.set()
         await side.close(cfg)
 
 

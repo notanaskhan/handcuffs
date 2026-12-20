@@ -2,13 +2,14 @@ import Testing
 
 @testable import HCAppCore
 
-/// F180 (Rev 2 R5): the host's task side. A task goes out only while ready; a full outbox refuses it; progress,
-/// result and each tree's end reach `onTask`; an invalid line stops the tree (and the bar then says Stopped).
+/// F180 (Rev 2 R5): the host's task side. A task goes out only while ready or working (F185); a full outbox
+/// refuses it; progress, result and each tree's end reach `onTask`; an invalid line stops the tree (and the bar
+/// then says Stopped).
 @Suite struct TaskRouterTests {
     static let task = AppChannelCodec.AppMessage.task(
         id: "tsk_0000000000000001", text: "hi", app: "com.apple.Notes")
 
-    @Test func submitRefusedUnlessReady() {
+    @Test func submitRefusedUnlessReadyOrWorking() {  // F185: a task while working goes out (it replaces)
         let rig = Rig()
         #expect(!rig.host.submit(Self.task))  // no tree
         rig.host.start()
@@ -16,7 +17,7 @@ import Testing
         rig.launcher.channel.state(.ready, seq: 1)
         #expect(rig.host.submit(Self.task) && rig.launcher.channel.sent == [Self.task])
         rig.launcher.channel.state(.working, seq: 2, app: "Notes")
-        #expect(!rig.host.submit(Self.task))
+        #expect(rig.host.submit(Self.task) && rig.launcher.channel.sent == [Self.task, Self.task])
         rig.launcher.channel.state(.ready, seq: 3)
         rig.host.stop()
         #expect(!rig.host.submit(Self.task))  // stopping

@@ -1,4 +1,4 @@
-"""The confirmation pop-up's app → brain messages (F153, app channel 1.3, ADR 0053).
+"""The confirmation pop-up's app → brain messages (F153, app channel 1.4, ADR 0053).
 
 - `confirm_view{card, state}`: the app's panel for that card is on screen (`shown`) or no longer visible
   (`hidden`: occluded, screen locked, ordered out by anything but a close).

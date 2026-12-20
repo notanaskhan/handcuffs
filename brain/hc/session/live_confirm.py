@@ -42,6 +42,7 @@ CODES = {
     CancelReason.OTHER_INPUT: "cancelled",
     CancelReason.OTHER: "cancelled",
     CancelReason.STOPPED: "stopped",
+    CancelReason.REPLACED: "replaced",  # F185: the card's task was replaced (never approved)
 }
 
 
@@ -125,7 +126,7 @@ class LiveConfirm:
             self._span(action, start, code)
             self._ended(code)
         if isinstance(result, Cancelled):
-            if result.reason is CancelReason.STOPPED or session.stopped:
+            if result.reason in (CancelReason.STOPPED, CancelReason.REPLACED) or session.stopped:
                 return Halted()
             return Declined(result.reason)
         if session.stopped:  # a stop between the Yes and the confirmed path: never ticketed

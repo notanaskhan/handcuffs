@@ -2,11 +2,11 @@
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
 - app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, (v1.2,
-  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.3, F153) `confirm_view` /
+  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
   `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
   field (F101 I5); F120 adds its own message with its own review.
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null}` (a full snapshot each
-  time), `ended{reason}`, (v1.1, F180) `progress` / `result` per task (hc.app.task_messages), and (v1.3,
+  time), `ended{reason}`, (v1.1, F180) `progress` / `result` per task (hc.app.task_messages), and (v1.4,
   F153) `confirm_show` / `confirm_close` (hc.app.confirm_card).
 
 Decoding is strict and total: anything that isn't exactly one of the three app messages raises ChannelError
@@ -141,7 +141,7 @@ def decode(line: bytes) -> AppMessage:
         return Task(id=task_id, text=text, app=app)
     if kind == "listen":
         return _listen(top["body"])
-    if kind == "confirm_view":  # F153 (1.3): hc.app.confirm_messages
+    if kind == "confirm_view":  # F153 (1.4): hc.app.confirm_messages
         return decode_view(_exact(top["body"], {"card", "state"}, "confirm_view"), ChannelError)
     if kind == "confirm_reply":
         body = _exact(top["body"], {"card", "action_id", "decision_id", "answer"}, "confirm_reply")

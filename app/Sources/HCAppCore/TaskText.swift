@@ -35,6 +35,13 @@ extension AppText {
     public static let busyResult = "Busy with another task."
     public static let answerCardFirst = "Answer the confirmation first."  // F153
 
+    // --- F185: a new task replaces the running one (contract § 0.6) ----------------------------------------
+
+    public static let stopAndSend = "Stop and send"
+    public static let replaceHint = "Sending a new task stops this one."
+    public static let replaceNotice = "Your new task will replace the current one."
+    public static let replacedResult = "Stopped: replaced by your new task."
+
     public static func planned(_ steps: Int) -> String {
         "Planned \(steps) \(steps == 1 ? "step" : "steps"). Nothing was sent (Rehearsal)."
     }

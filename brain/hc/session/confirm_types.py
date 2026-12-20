@@ -42,6 +42,7 @@ class CancelReason(StrEnum):
     OTHER_INPUT = "other_input"  # any other answer, end of input, or an over-long line
     OTHER = "other"  # no terminal to ask on, text too large to review, or the prompter failed
     STOPPED = "stopped"  # global stop (F034) or the submitter was cancelled
+    REPLACED = "replaced"  # F185: a new task replaced the one this card belonged to (never approved)
 
 
 class TurnOutcome(StrEnum):

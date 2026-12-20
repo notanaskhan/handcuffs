@@ -1,7 +1,7 @@
 import Foundation
 import HCProtocol
 
-/// F153 (app channel v1.3, ADR 0053): the confirmation pop-up on the app channel.
+/// F153 (app channel v1.4, ADR 0053): the confirmation pop-up on the app channel.
 ///
 /// - brain → app `confirm_show`: one card. Its trusted fields (the action line, the why lines, the launch bundle
 ///   id, the agent id, the app's bundle id, counts, tier and time limit) are pattern-checked here; its untrusted

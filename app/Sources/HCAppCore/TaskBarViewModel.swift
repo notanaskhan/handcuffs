@@ -34,11 +34,14 @@ public struct TaskBarViewModel: Sendable, Equatable {
         targetChoices = Self.choices(model.targets)
         selectedTarget = model.target.flatMap { model.targets.firstIndex(of: $0) }
         modeLine = model.mode == .live ? AppText.liveLine : AppText.rehearsalLine
-        submitTitle = AppText.submit
+        submitTitle = model.decision == .replace ? AppText.stopAndSend : AppText.submit
         switch model.decision {
         case .send:
             submitEnabled = model.target != nil
             reason = model.target == nil ? AppText.noTarget : nil
+        case .replace:  // F185: disclosed on the button and in the reason line
+            submitEnabled = model.target != nil
+            reason = model.target == nil ? AppText.noTarget : AppText.replaceHint
         case .refuse(let line):
             submitEnabled = false
             reason = line

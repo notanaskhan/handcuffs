@@ -42,8 +42,9 @@ extension AppChannelCodec {
         case clientLost = "client_lost"
         case vision
         case `internal`
-        case declined  // F153 (1.3): only with `cancelled`
+        case declined  // F153 (1.4): only with `cancelled`
         case confirmTimeout = "confirm_timeout"
+        case replaced  // F185 (app channel 1.3): only with outcome `stopped`
     }
 
     public struct Progress: Sendable, Equatable {
@@ -140,6 +141,7 @@ extension AppChannelCodec {
         if reason == .declined || reason == .confirmTimeout, outcome != .cancelled {
             throw Invalid(what: "result.reason")
         }
+        if reason == .replaced, outcome != .stopped { throw Invalid(what: "result.reason") }  // F185
         return TaskResult(
             task: task, agent: agent, outcome: outcome, reason: reason,
             planned: try int(fields["planned"], 0...countMax, "result.planned"),

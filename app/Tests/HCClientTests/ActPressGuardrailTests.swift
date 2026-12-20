@@ -83,7 +83,8 @@ struct ActPressGuardrailTests {
             found.append("G-P3 the press doesn't follow the gate")
         }
         let timeout = code.range(of: "io.setTimeout(target,Self.pressTimeoutS)")
-        let held = code.range(of: "iflet" + "refusal=checks.held(){return.refused(refusal)}")
+        // F185: the re-read is `held(for: passed)` (latch, Live, then the task fence).
+        let held = code.range(of: "iflet" + "refusal=checks.held(for:passed){return.refused(refusal)}")
         let ordered = timeout.flatMap { set in held.map { set.lowerBound < $0.lowerBound } } ?? false
         if !ordered { found.append("G-P3 the press timeout isn't set before the Live re-read") }
         return found

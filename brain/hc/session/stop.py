@@ -38,8 +38,8 @@ from hc.session.confirm_types import CancelReason, ConfirmRequest
 from hc.session.observe_once import Outcome
 
 log = logging.getLogger("hc.session.stop")
-Source = Literal["gesture", "button", "signal", "peer_lost", "permission_lost"]
-SOURCES: Final = frozenset({"gesture", "button", "signal", "peer_lost", "permission_lost"})
+Source = Literal["gesture", "button", "signal", "peer_lost", "permission_lost", "replace_timeout"]
+SOURCES: Final = frozenset({"gesture", "button", "signal", "peer_lost", "permission_lost", "replace_timeout"})
 STOP_UNWIND_S: Final = 1.0
 
 
@@ -211,18 +211,21 @@ def _halt(session: Halting) -> None:
         log.warning("stop: a session halt raised %s", type(err).__name__)
 
 
-def _log_cancelled(requests: list[ConfirmRequest], emit: Callable[[str], None]) -> None:
+def _log_cancelled(
+    requests: list[ConfirmRequest], emit: Callable[[str], None], event: str = "cancelled_by_stop"
+) -> None:
     """One human line and one JSON record per cancelled confirmation: ids, agent, app and tier only. Building
-    and writing them is all inside the try: nothing here can escape into the stop (security review)."""
+    and writing them is all inside the try: nothing here can escape into the stop (security review).
+    `event` is `cancelled_by_replace` for a task replacement (F185, hc.session.task_scope)."""
     for request in requests:
         try:
             who = f"[{safe_text(request.agent.name, 40)} · {safe_text(request.app.name, 40)}]"
             record = {
-                "event": "cancelled_by_stop", "kind": "confirmation", "agent": str(request.agent.id),
+                "event": event, "kind": "confirmation", "agent": str(request.agent.id),
                 "app": request.app.bundle_id, "action_id": str(request.action_id),
                 "decision_id": request.decision_id, "turn": str(request.turn_id), "tier": request.tier.value,
             }  # fmt: skip
-            emit(f"cancelled_by_stop: {who} confirmation ({request.tier.value})")
+            emit(f"{event}: {who} confirmation ({request.tier.value})")
             emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
         except Exception as err:
             log.warning("stop: log write failed: %s", type(err).__name__)
@@ -236,11 +239,26 @@ def stopped_outcome(source: str | None) -> Outcome:
     return Outcome(text.EXIT_STOPPED, stderr=text.STOPPED)
 
 
-async def run_tracked(switch: StopSwitch, agent: AgentId, work: Coroutine[Any, Any, Outcome]) -> Outcome:
+class Scope(Protocol):
+    """F185 (hc.session.task_scope.TaskScope): one task's own cancel, apart from the switch."""
+
+    @property
+    def cancelled(self) -> bool: ...
+
+    def track(self, task: asyncio.Future[Any]) -> None: ...
+
+
+async def run_tracked(
+    switch: StopSwitch, agent: AgentId, work: Coroutine[Any, Any, Outcome], scope: Scope | None = None
+) -> Outcome:
     """Run an agent's work as a task the switch can cancel. A switch cancel becomes the stopped outcome;
-    a cancel of the caller (a signal) cancels the work and propagates (exit 130)."""
+    a cancel of the caller (a signal) cancels the work and propagates (exit 130). F185: with a `scope` (app
+    trees only; never `hc run`), the scope's cancel (a replacement) becomes the stopped outcome too, with
+    `scope.cancelled` true, never a CancelledError escaping to the caller."""
     task = asyncio.ensure_future(work)
     switch.track(agent, task)
+    if scope is not None:
+        scope.track(task)
     try:
         await asyncio.wait({task})
     except asyncio.CancelledError:
@@ -254,5 +272,7 @@ async def run_tracked(switch: StopSwitch, agent: AgentId, work: Coroutine[Any, A
     if task.cancelled():
         if switch.stopped:
             return stopped_outcome(switch.source)
+        if scope is not None and scope.cancelled:
+            return stopped_outcome(None)
         raise asyncio.CancelledError
     return task.result()

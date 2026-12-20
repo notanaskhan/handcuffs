@@ -1,4 +1,4 @@
-"""The confirmation pop-up's brain → app lines (F153, app channel 1.3, ADR 0053).
+"""The confirmation pop-up's brain → app lines (F153, app channel 1.4, ADR 0053).
 
 `card_show` turns one ConfirmRequest into one canonical `confirm_show` line:
 - trusted fields come from brain code only, never from screen or model text: `action` is the request's

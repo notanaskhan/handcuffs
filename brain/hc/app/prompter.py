@@ -86,9 +86,11 @@ class AppPrompter:
     def __init__(self, *, send: Callable[[bytes], None], clock: AsyncClock, task: str,
                  stopped: Callable[[], bool], err: Callable[[str], None],
                  launch: Callable[[Action], str | None] = lambda _: None,
-                 retired: set[str] | None = None) -> None:  # fmt: skip
+                 retired: set[str] | None = None,
+                 replaced: Callable[[], bool] = lambda: False) -> None:  # fmt: skip
         self._send, self._clock, self._task = send, clock, task
         self._stopped, self._err, self._launch = stopped, err, launch
+        self._replaced = replaced  # F185: this card's task was replaced (the close says so)
         self.waiting: Callable[[], int] = lambda: 0  # set to the queue's `waiting` once the queue exists
         self._active: _Card | None = None
         # The tree's retired card ids (AppTasks owns the set, so a late reply from an earlier task is r6).
@@ -206,6 +208,8 @@ class AppPrompter:
         """Display only: the queue already judged it (a stop, the queue's own timeout, a heads-up expiry)."""
         if self._stopped():
             return "stopped"
+        if self._replaced():
+            return "replaced"
         elapsed = self._clock.monotonic() - card.started
         if card.request.tier is Tier.HEADS_UP:
             if card.first_at is not None and self.visible() and \

@@ -69,6 +69,8 @@ final class FakeWorld: @unchecked Sendable {
     let lock = NSLock()
     var now: Int64 = 1_000_000_000
     var ticketOK = true
+    /// F185: when set, the ticket check runs this (e.g. a real `TicketVerifier`) instead of `ticketOK`.
+    var verifyOverride: (@Sendable (HCMessage) -> RefusalReason?)?
     var bringForwardBusy = false
     var privacy: PrivateLatch.State = .off
     var ownPIDs: Set<Int32> = []
@@ -133,7 +135,10 @@ final class FakeWorld: @unchecked Sendable {
     var world: ActWorld {
         ActWorld(
             nowNs: { self.read("now") { self.now } },
-            verify: { _ in self.read("verify") { self.ticketOK ? nil : .badTicket } },
+            verify: { message in
+                let (override, ok) = self.read("verify") { (self.verifyOverride, self.ticketOK) }
+                return override.map { $0(message) } ?? (ok ? nil : .badTicket)
+            },
             bringForwardInProgress: { self.read("bring") { self.bringForwardBusy } },
             privacy: { self.read("privacy") { self.privacy } },
             isOwn: { pid, bundle in
@@ -252,6 +257,8 @@ final class ActRig: @unchecked Sendable {
     /// F053: the process's focus lease and hold slot, when a test wires them (nil: the F049 ladder alone).
     var lease: FocusLease?
     var hold: HoldSlot?
+    /// F185: the task fence, when a test wires one.
+    var fence: TaskFence?
     let gapUptime = Ticker()
     let gapContinuous = Ticker()
     lazy var sleepGap: SleepGap = {
@@ -285,7 +292,7 @@ final class ActRig: @unchecked Sendable {
     var checks: ActChecks {
         ActChecks(
             latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world,
-            lease: lease, hold: hold)
+            lease: lease, hold: hold, fence: fence)
     }
 
     var executor: ActExecutor {

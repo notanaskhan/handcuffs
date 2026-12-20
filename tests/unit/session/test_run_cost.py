@@ -24,6 +24,7 @@ from unit.session.run_support import CANARY, Spans, Turn, new_session, turn
 WHO = "[cli · Notes]"
 MODEL = "claude-sonnet-5-5"
 LINE = "tap e1\n"
+PARTIAL = "tap e1"  # F066: no newline, so a failure after it leaves zero lines run (one exact form)
 
 
 def priced_session() -> Any:
@@ -104,7 +105,7 @@ async def test_usage_is_assigned_not_added() -> None:
 
 @pytest.mark.asyncio
 async def test_provider_error_discard_still_records_and_prints_after_the_discard_line() -> None:
-    t = await run(Text(LINE), Report(Usage(50, 5)), Fail("boom"))
+    t = await run(Text(PARTIAL), Report(Usage(50, 5)), Fail("boom"))
     assert t.code == text.EXIT_TURN
     (span,) = cost_spans(t)
     assert span["cost"].in_tokens == 50 and span["cost"].approx is False
@@ -116,7 +117,7 @@ class Truncating:
     name = "anthropic"
 
     async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
-        yield Chunk(0, LINE)
+        yield Chunk(0, PARTIAL)
         yield Chunk(1, "", truncated=True, usage=Usage(77, 1024))
 
 
@@ -258,20 +259,20 @@ async def test_provider_error_before_any_chunk_is_unknown_not_approximate() -> N
 
 @pytest.mark.asyncio
 async def test_provider_error_after_a_chunk_is_still_priced() -> None:
-    t = await run(Text(LINE), Fail("boom"))
+    t = await run(Text(PARTIAL), Fail("boom"))
     assert cost_spans(t)[0]["cost"].cost_musd is not None
 
 
 @pytest.mark.asyncio
 async def test_a_vision_refusal_sent_nothing_so_nothing_is_priced(monkeypatch: Any) -> None:
     """F089 refuses a vision request before anything is sent: no cost span, nothing added to the meter."""
-    import hc.session.run_once as run_once
+    import hc.session.turn_feed as turn_feed  # F066: the turn's reader calls stream_turn
     from hc.providers import capabilities
 
     def refuse(*_: Any, **__: Any) -> Any:
         raise capabilities.VisionRefused(job=None, provider="anthropic", model=MODEL, source="unknown")
 
-    monkeypatch.setattr(run_once, "stream_turn", refuse)
+    monkeypatch.setattr(turn_feed, "stream_turn", refuse)
     t = await run(Text(LINE))
     assert t.code == 16
     assert cost_spans(t) == [] and cost_lines(t) == []

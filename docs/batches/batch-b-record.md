@@ -84,3 +84,145 @@ Before fix-confirm-tty every card cancelled itself on macOS (`/dev/tty` rdev 2/0
 ## Not run yet
 Part 4.4–4.7, Part 5 (`make demo`), Part 6 (language/host), Part 8; F053 bring-forward, F057 press (fixture roles),
 F102 PTT (MB1 rerun after fix-mic-entitlement, MB2–MB10), F107 K1–K5, F069/F154/F061 checks.
+
+## Sitting 3 (2026-12-20, coordinator's agent, human hands off)
+Main at 4121ab2 (uncommitted docs from other lanes left alone). Host Cursor ("Grok Build"); Stage Manager **on**
+throughout; load average 40–164 (other worktrees testing). Driven from a pty (`drive.py`, plus a variant that answers
+a card `y` only when its `action:` line matches). FixtureApp relaunched first (the running instance predated the
+fix-fixture-ax-roles build). Read-only AX helper (own fixture only) for Notes value, caret and bold runs, and
+CGWindowList polling for the overlay. The menu-bar app was **not** rebuilt (bundle Dec 18 09:44, cdhash a26878f0…).
+No system dialog appeared at any point (no SecurityAgent; tccd shows preflight-only requests).
+
+### Findings that block or change items
+- **Every press on FixtureApp is denied `label.unknown`.** FixtureApp's language reads `null` (the bundle has no
+  localizations), and the `hc run` profile has Sends/Spends off, so the label stage fails closed on any press
+  (Increment, Rename, Size, web "I agree"). F057 B1–B7, F061 B3, F050's rename/stale item and F069 B1 on a button
+  can't run. ADR 0054 (smooth-by-default, uncommitted) covers the policy side; FixtureApp may also need a localization.
+- **The app's Accessibility grant doesn't match this build.** tccd: "Failed to match existing code requirement for
+  subject dev.handcuffs.app and service kTCCServiceAccessibility" for hc-client. The bar answers "Could not do it:
+  handcuffs doesn't have Accessibility access". Fix (human): remove handcuffs-dev in Accessibility and add
+  `app/.build/handcuffs-dev.app` again (no rebuild). Input Monitoring for the app is also off (ListenEvent
+  authValue=0), so the app tree's Esc Esc stop does nothing.
+- **The app's brain didn't start** at first ("The brain didn't start"): `.venv`'s `.pth` was hidden again (iCloud).
+  `chflags nohidden` + "Try again" → Ready. It was re-hidden again during the sitting (also breaks `hc`).
+- **Two puts in one turn:** the second is always `refused (focus_changed)` (2/2 runs, "insert ' t' ten times").
+  Single-put runs verify (12/12).
+- Gate denials end `hc run` with exit 0.
+- In TextEdit the `denied:` line prints the typed text in clear (`text=" f062canaryQZ"`); FixtureApp lines redact it.
+
+### F049 (remaining items)
+| Item | Result | Notes |
+|---|---|---|
+| 1.3 insert into Title | as expected | card (non_english_field) → y → `put e7 at=selection`, `done (checked)`, journal applied, Title = "handcuffs-f049", front unchanged |
+| 1.3 `--lying-set` | as expected | `not done (no_effect)`, exit 11, journal uncertain, Title empty |
+| 1.8 ladder timings | as expected | client-events.jsonl: n=50 pre_act_reach, p50 3650 µs, p95 8524 µs |
+| 1.7 AZERTY | not run | optional, system setting |
+
+### F058 (Notes rich text; "milk" bold)
+| Item | Result | Notes |
+|---|---|---|
+| 1 at end | as expected | verified, journal applied, text at end, "milk" still bold, caret restored (5), front unchanged |
+| 2 at start | as expected | 1st try `refused (focus_changed)` (transient), retry verified; bold run shifted intact; caret 5→16 |
+| 3 at selection | as expected | caret after "milk" → inserted there (the new text took milk's bold typing attributes); "eggs" selected → `not done (unsupported)`, untouched; then at end → inserted, "eggs" still selected |
+| 4 Title `--lying-set` | as expected | `not done (no_effect)` (shared with F049 1.3 / F061 B1) |
+| 5 Title with a newline | safe, differs | denied earlier by the gate: `denied: label.sends`, nothing typed (contract expected client `unsupported`) |
+| 6 Password | as expected | secure input → Live refused, `denied: deny.secure_field`, nothing posted |
+| 7 timing | as expected | 12 single-insert runs: act_us p50 2.9 ms, max 7.0 ms (spike 8–55 ms); not 50 |
+| 8 ⌘Z after an agent insert | recorded | posted ⌘Z: no undo (value unchanged) |
+
+### F061
+| Item | Result | Notes |
+|---|---|---|
+| B1 lying-set put | as expected | `not done (no_effect)`, outcome failed, "steps: 1 not done", `apps.dev.hcfixture.FixtureApp.failed=1`, one acting line (fixture has no write log) |
+| B2 `--opaque` keys cmd+n | differs | `denied: deny.secure_field` (focus unreadable), not "1 sent, not checked". In normal mode keys cmd+n gives "steps: 1 sent, not checked" (seen in every F053 run) |
+| B2 slow-ax press / B3 Increment | not run | press denied `label.unknown` |
+| B4 stop after first key down | not reproduced | |
+| B5 planner informed | not run | waits for F067 |
+
+### F062
+| Item | Result | Notes |
+|---|---|---|
+| 1 Notes at end | as expected | `"journal":"applied"`, bold kept, verified |
+| 2 at selection | as expected | applied |
+| 3 TextEdit | as expected | `denied: deny.live_typing_no_undo  [cli · TextEdit] put e2 at="end" text=" f062canaryQZ"  (Live typing only works in the practice app until undo is ready)`; file and doc unchanged |
+| 4 canary grep | as expected | nothing under `~/Library/Application Support/handcuffs`, the run dir, `~/Library/Logs/handcuffs` or `$TMPDIR` |
+| 5 keys guard | half | TextEdit cmd+v → `denied: deny.live_typing_no_undo  [cli · TextEdit] keys combo="cmd+v"  (…)`, nothing pasted. FixtureApp half not run (would paste the user's clipboard into an observed app) |
+| 6 Esc Esc during insert | not reproduced | the insert finished first (`journal: applied`), never pending |
+| 7 exact lines | recorded | as in 3 and 5 |
+
+### F053 (FixtureApp parked in the strip, home = TextEdit scratch doc)
+| Item | Result | Notes |
+|---|---|---|
+| B1 ×5 | as expected | disclosure first, FixtureApp in front during the step, "your app is back in front"; spans bring_forward focus_change=true 225–301 ms, bring_back ok 24–59 ms; TextEdit front after |
+| B3 ask first | as expected | card `action: bring forward`; n → exit 4, nothing moved; y → bring, act, restored |
+| B4 stops | as expected | Esc Esc exit 15, Ctrl-C exit 130, `kill -9` brain: home (TextEdit) back each time, no client left; `bring_back_result` status "none" for the first two (held_ms ~2.1–2.2 s) |
+| B5 switch to Finder | partial | stayed in Finder, but reason `unknown_front` ("couldn't tell which app is in front") not `user_moved`; the planner planned one step, so no second act/`focus_changed`; exit 0 |
+| B6 takeover (posted key) | as expected | `left_alone user_moved` ("you switched apps"), turn ended after the step; 1st try: `bring_forward_result failed` + "lost the brain connection", exit 4 (one flake in ~14 brings) |
+| B7 Secure Keyboard Entry | not run | needs Terminal |
+| B8 Rehearsal | as expected | `would bring FixtureApp forward…`, nothing moved |
+| B9 `--private` | as expected | header "Private: only FixtureApp", bring + restore |
+| B2 | as expected | step observes ok, act sent (one-step plans) |
+
+### F050
+| Item | Result | Notes |
+|---|---|---|
+| FixtureApp to the strip between steps | as expected | step 1 act, then `denied: deny.unreachable … (the app isn't reachable right now)`, step 2 not acted, "FixtureApp's window isn't showing right now.", exit 4 |
+| rename between observe and act → stale + re-plan | not run | needs a press (denied `label.unknown`) |
+
+### F057
+All of B1–B7 **failed to run**: `denied: label.unknown` for tap Increment / Rename / Size / "I agree" (see findings).
+
+### F069 (overlay)
+| Item | Result | Notes |
+|---|---|---|
+| B1 position | as expected (put/keys) | hc-client panel 28×28 at (267,461), layer 25: centre (281,475) = Notes centre exactly, for a put and for keys at the focused field. Primary display only; button targets not run (press denied) |
+| B3 focus | as expected | front stayed FixtureApp through runs (polled 0.3 s) |
+| B5 hide | as expected (turn end) | panel visible ~45–60 ms around the act, gone at turn end; no hc-client after exit |
+| B6 TCC | as expected | no prompt; acts work (client trusted) |
+| B7 not observed | partial | observe count 77 with the overlay running; capture half needs Screen Recording |
+| B9 latency | failed (load) | keys act_us p50 overlay on vs off: 25.2 vs 20.4 ms (n=6), interleaved 17.8 vs 14.5 ms (n=8): about +23 %, over the 10 % budget, at load 116–147. Rerun quiet |
+| B2, B4, B8, B10–B13 | not run | real clicks, Spaces/full screen, ssh, 5 min idle, quit Apple Event, hello log, layout |
+
+### F101 / F180 / F102 / F107 / F154 (menu-bar app, running build, Rehearsal)
+| Item | Result | Notes |
+|---|---|---|
+| F101 M1 relaunch | as expected | status item, Rehearsal header, Ready, Stop enabled; HCMenuBar → `hc session` (Ss, own pgid) → hc-client (same pgid); tree up 1.1 s after `open`; no exit 7 |
+| F101 M2 menu Stop ×3 | as expected | new pids each time, Ready (respawn ~2.5–2.8 s after the click) |
+| F101 M2 hung brain | failed (slightly) | `kill -STOP` + Stop: client gone at once; group gone 2.94 s after Stop (first try ~4 s), target 2.5 s |
+| F101 M3 quit | as expected | group and app gone 0.41 s |
+| F101 M3 STOPped brain | borderline | 2.52 s |
+| F101 M3 kill -9 app | as expected | brain + client gone 0.13 s; relaunch Rehearsal/Ready, no "Another session" |
+| F101 M4 idle (~55 s) | recorded | app 0.0 % CPU, ~22 MB; brain ~1.5 % (0.74 s CPU in ~50 s), ~22 MB; client ~0.4 %, ~51 MB |
+| F101 M4 Esc Esc respawn | failed / needs grant | no respawn in 10 s: the app has no Input Monitoring (tccd ListenEvent authValue=0), so the client's tap can't see Esc |
+| F101 M5 | partial | hc-client's TCC subject is dev.handcuffs.app (attribution follows the app), but the grant's code requirement doesn't match → not trusted. Needs re-add |
+| F180 MC1 | as expected | ⌃⌥Space (posted) opens the bar: "In FixtureApp", FixtureApp front throughout, typing lands in the bar |
+| F180 MC2 | blocked | "Could not do it: handcuffs doesn't have Accessibility access — turn it on in System Settings" |
+| F180 MC3 bar Stop | as expected | "Stopped.", new pids, menu Ready. Cosmetic: the "Stopped." line is still there when the bar is reopened |
+| F180 single Esc | as expected | bar closes, pids unchanged |
+| F180 MC4 | as expected | no prompt (tccd preflight only) |
+| F180 MC5 | as expected | from the menu over TextEdit: "In TextEdit"; picking FixtureApp → "In FixtureApp"; TextEdit front throughout |
+| F180 MC6 | as expected | 2 recent tasks before Quit; none after relaunch; `defaults read dev.handcuffs.app` → domain not found |
+| F102 | not run | holding ⌃⌥V would raise the microphone prompt (no grant in tccd); MB3 also needs the AX re-grant. Bundle lists `com.apple.security.device.audio-input` |
+| F107 K1/K2 | recorded | ACL: handcuffs-dev.app cdhash a26878f0… (current, OK), handcuffs-dev.app cdhash 73cb0329… (old build), /usr/bin/security; relaunch read the key with no prompt. One ACL entry per build → a rebuild prompts again (inferred) |
+| F107 K3 | recorded | launch → tree 1.1 s, Ready |
+| F107 K4 | recorded | partition_id: `apple-tool:, cdhash:73cb0329…, cdhash:a26878f0…`; item created 2026-12-17 by `security` |
+| F107 K5 | not run | deletes the user's real key |
+| F154 S-B1 | partial | Model setup shows "A key is saved (hidden). Paste a new one to replace it." with no prompt; "Speed: not measured · Success rate: not measured"; Save not clicked |
+| F154 S-B6 | as expected | brain env names: HC_ANTHROPIC_KEY, HC_APP_FD, HC_APP_STOP_FD only (names, not values) |
+| F154 S-B11 | as expected | key field focused → Secure Event Input on (ioreg names the **frontmost** app's pid, not HCMenuBar's); off once the panel closes |
+| F154 S-B2/4/5/7/8/9/10 | not run | write the key/config, or need a keychain prompt |
+
+### F165
+| Item | Result | Notes |
+|---|---|---|
+| dry run | as expected | DRY lines only, every path inside `handcuffs-demo`, exit 0 |
+| own Chrome running | as expected | `demo: refused: Google Chrome is running…` (demo exit 4, make exit 2), nothing written |
+| live, repeat, clean, mtimes | not run | needs the user's Chrome quit |
+
+### Not run in this sitting (human needed)
+F074 (Screen Recording grant); F179 6.1 Terminal host variants and 6.2 TextEdit Deutsch; F053 B7; F069 B2/B4/B8/B10–B13;
+F101 M5 after the re-grant and Esc Esc respawn (Input Monitoring); F102 MB1–MB10; F107 K5 and MC2; F154 save paths;
+F165 live run.
+
+Left on screen: TextEdit scratch doc (open before the sitting, unmodified); handcuffs-dev.app running (relaunched,
+pid 30462, Ready). FixtureApp quit.

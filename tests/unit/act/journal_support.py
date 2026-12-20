@@ -63,7 +63,7 @@ def act_dict(*, text: str = "more", op: str = "insert", agent: str = "agt_a", ac
         "agent": agent, "id": "msg_0020actxyz01", "ts_ns": 1, "type": "act", "v": 1,
         "body": {"action_id": action_id, "app": {"bundle_id": bundle, "pid": pid}, "args": args,
                  "arm_id": "msg_0002armgolden", "decision_id": "dec_1", "expires_ns": 2_000_000_000,
-                 "focus_fp": None, "gen": 1, "live": True,
+                 "focus_fp": None, "gen": 1, "live": True, "task_seq": 1,
                  "target": {"fingerprint": FP, "ref": "e7"} if targeted else None,
                  "ticket": "0123456789abcdef" * 4},
     }  # fmt: skip

@@ -42,6 +42,15 @@ final class FakeRunner: BringForwardRunner, @unchecked Sendable {
         return report
     }
 
+    /// F185: the per-request stop the service passed (read by tests after the run).
+    private(set) var cancelled: (@Sendable () -> Bool)?
+
+    func run(_ request: BringForwardRequest, cancelled: @escaping @Sendable () -> Bool) -> BringForwardReport
+    {
+        lock.withLock { self.cancelled = cancelled }
+        return run(request)
+    }
+
     func release(_ record: HoldRecord, movedAway: Bool) -> ReleaseResult {
         lock.withLock {
             releases.append((record, movedAway))
@@ -72,13 +81,14 @@ func heldRecord(agent: String = "agt_main", action: String = "act_1") -> HoldRec
 /// A `bring_forward` as the brain sends it (decoded from wire JSON, so it went through the schema).
 func bringMessage(
     bundle: String = bfNotes, pid: Int? = 501, action: String = "act_1", agent: String = "agt_main",
-    wait: Int = 800, armID: String = bfArmID, expires: Int64 = bfNow + 1_000_000_000, hold: Bool = true
+    wait: Int = 800, armID: String = bfArmID, expires: Int64 = bfNow + 1_000_000_000, hold: Bool = true,
+    taskSeq: Int64 = 1
 ) throws -> HCMessage {
     let pidText = pid.map(String.init) ?? "null"
     let json =
         "{\"agent\":\"\(agent)\",\"body\":{\"action_id\":\"\(action)\",\"app\":{\"bundle_id\":\"\(bundle)\","
         + "\"pid\":\(pidText)},\"decision_id\":\"dec_1\",\"ticket\":\"" + String(repeating: "ab", count: 32)
-        + "\",\"arm_id\":\"\(armID)\",\"expires_ns\":\(expires)"
+        + "\",\"arm_id\":\"\(armID)\",\"expires_ns\":\(expires),\"task_seq\":\(taskSeq)"
         + ",\"wait_ms\":\(wait),\"hold\":\(hold)},\"id\":\"msg_0001bring\",\"ts_ns\":1,\"type\":\"bring_forward\""
         + ",\"v\":1}"
     return try HCMessage.decode(line: Data(json.utf8))
@@ -121,7 +131,7 @@ final class BringRig: @unchecked Sendable {
     init(
         runner: FakeRunner = FakeRunner(), armed: Bool = true, privacy: [String: String] = [:],
         own: OwnApps = OwnApps(pids: [999], bundleIDs: ["dev.handcuffs.client"]), replayCapacity: Int = 1024,
-        lease: FocusLease = FocusLease()
+        lease: FocusLease = FocusLease(), fence: TaskFence? = nil
     ) {
         self.lease = lease
         self.runner = runner
@@ -146,7 +156,7 @@ final class BringRig: @unchecked Sendable {
             secureInput: { [unowned self] in
                 self.lock.withLock { self.secureRead }?()
                 return self.read { $0.secure }
-            })
+            }, fence: fence)
         service = BringForwardService(
             runner: runner, gates: gates, privacy: mirror, own: own, send: { outbox.send($0) })
     }

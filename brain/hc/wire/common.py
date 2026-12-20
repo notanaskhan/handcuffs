@@ -82,8 +82,12 @@ RefusalReason = Literal[
     "replayed",
     "busy",
     "private_mode",
+    "replaced",  # F185 v1.9: the task this act belonged to was replaced (task fence)
 ]
 FailureReason = Literal["no_effect", "ax_error", "unsupported", "timeout", "mismatch", "stale"]  # F058 v1.6
+
+
+TaskSeq = Annotated[int, Field(ge=1, le=2147483647)]  # F185 v1.9: a tree's task epoch
 
 
 class AppTarget(Wire):

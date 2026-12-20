@@ -1,7 +1,7 @@
 import Foundation
 import HCProtocol
 
-/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.3; brain: hc/app/channel.py).
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.4; brain: hc/app/channel.py).
 /// F102 adds `listen` (app → brain) and `mic` / `heard` (brain → app), in AppChannelVoice.swift; F153 the
 /// confirmation pop-up's four messages, in AppChannelConfirm.swift.
 /// Strict decoding of the brain's messages (`state`, `ended`; F180 adds `progress` and `result`, decoded in
@@ -43,7 +43,7 @@ public enum AppChannelCodec {
         case result(TaskResult)
         case mic(Mic)
         case heard(Heard)
-        case confirmShow(ConfirmShow)  // F153 (1.3)
+        case confirmShow(ConfirmShow)  // F153 (1.4)
         case confirmClose(card: String, reason: CloseReason)
     }
 
@@ -52,7 +52,7 @@ public enum AppChannelCodec {
         case stop
         case bye
         case listen(id: String, op: ListenOp, app: String?)
-        case confirmView(card: String, state: ViewState)  // F153 (1.3): built only by ConfirmCardModel
+        case confirmView(card: String, state: ViewState)  // F153 (1.4): built only by ConfirmCardModel
         case confirmReply(card: String, actionID: String, decisionID: String, answer: ReplyAnswer)
     }
 

@@ -2,9 +2,11 @@
 
 Between the app channel and the client, for one utterance at a time:
 - app `listen{start}` is checked in a fixed order: the tree stopped (`stopped`), an utterance already active
-  (`busy`), a task waiting or running (`busy`), the [stt] route read at tree start (`stt_not_on_device` or
+  (`busy`), the [stt] route read at tree start (`stt_not_on_device` or
   `routing_unavailable`), a client that can listen (`no_client_voice`). A refusal is one `mic{refused}` and
-  nothing else. Otherwise `listen{start}` goes to the client first, and only then is the route warmed.
+  nothing else. F185 (ADR 0051): a running task no longer refuses a press; only the final transcript, sent
+  by the app as a `task`, replaces that task (a press alone cancels nothing). Otherwise `listen{start}` goes
+  to the client first, and only then is the route warmed.
 - app `listen{end|cancel}` goes to the client for the active id only.
 - the client's `listen_status` / `transcript` come back as `mic` / `heard` for the active id only. Exactly one
   terminal state per id; `listening`, `finishing` and `max_duration` are not terminal. After a stop nothing
@@ -35,11 +37,11 @@ SEEN_MAX: Final = 64
 class VoiceRelay:
     def __init__(
         self, *, mic: Callable[[Mic], None], heard: Callable[[Heard], None], route: VoiceRoute,
-        tasks_busy: Callable[[], bool], stopped: Callable[[], bool], warm: Callable[[str], None],
+        stopped: Callable[[], bool], warm: Callable[[str], None],
         span: Callable[[str, float, str], None] | None = None, now_ms: Callable[[], float] | None = None,
     ) -> None:  # fmt: skip
         self._mic, self._heard, self._route = mic, heard, route
-        self._tasks_busy, self._stopped, self._warm = tasks_busy, stopped, warm
+        self._stopped, self._warm = stopped, warm
         self._span, self._now_ms = span, now_ms
         self._to_client: ToClient | None = None
         self._client_voice = False
@@ -73,7 +75,7 @@ class VoiceRelay:
     def _refusal(self, utt: str) -> str | None:
         if self._stopped():
             return "stopped"
-        if self.active is not None or utt in self._closed or self._tasks_busy():
+        if self.active is not None or utt in self._closed:
             return "busy"
         if self._route == "not_on_device":
             return "stt_not_on_device"

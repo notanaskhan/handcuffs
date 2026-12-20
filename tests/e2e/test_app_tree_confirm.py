@@ -26,7 +26,7 @@ from unit.session.support import FakeAsyncClock
 
 pytestmark = pytest.mark.asyncio
 TARGET = "com.apple.Notes"  # the target (a non-browser: the label stage knows its buttons)
-TYPES = ("hello", "observe", "observation", "act", "act_result")
+TYPES = ("hello", "observe", "observation", "act", "act_result", "task_cancel", "task_cancelled")
 
 
 @dataclass
@@ -59,6 +59,10 @@ class Client:
                 ]
                 self.observes += 1
                 await conn.send(reply)
+            elif message["type"] == "task_cancel":  # F185: the client's ack, nothing held
+                body = {"task_seq": message["body"]["task_seq"], "released": 0, "failed": 0, "hold": "none"}
+                await conn.send({"agent": message["agent"], "body": body, "id": "msg_" + "c" * 16, "ts_ns": 2,
+                                 "type": "task_cancelled", "v": 1})  # fmt: skip
             elif message["type"] == "act":
                 await conn.send({"agent": message["agent"], "id": "msg_actresult0001", "ts_ns": 1, "v": 1,
                                  "type": "act_result",
@@ -260,21 +264,23 @@ async def test_a_stop_closes_the_card_as_stopped_before_ended(
 async def test_a_typed_yes_task_or_a_listen_never_answers_the_card(
     short_tmp: Path, tmp_path: Path, client_bin: Path, live_tree: None
 ) -> None:
-    run = Run(short_tmp, tmp_path, client_bin, [Text("tap e5\n")])
+    """TN1 after F185: a voice `listen` while a card is up is relayed only (never an answer); a `task "yes"`
+    (the app refuses it while a card is up; here sent anyway) replaces the task: the card is cancelled as
+    `replaced`, never approved, and nothing is acted."""
+    run = Run(short_tmp, tmp_path, client_bin, [Text("tap e5\n")] * 2)
     try:
         card = await run.start()
         await run.shown(card)
         run.clock.advance(1.0)
-        run.side.send("task", text="yes", app=TARGET)
-        busy = await run.until("result")
-        assert (busy["body"]["outcome"], busy["body"]["reason"]) == ("failed", "busy")
         run.side.send("listen", id="utt_A1b2C3d4E5f6G7h8", op="start", app=TARGET)
         await asyncio.sleep(0.1)
         assert run.client.acts() == [] and "confirm_close" not in run.order
-        run.side.send("confirm_reply", card=card["card"], action_id=card["action_id"],
-                      decision_id=card["decision_id"], answer="no")  # fmt: skip
-        result = await run.until("result")
-        assert result["body"]["reason"] == "declined" and run.client.acts() == []
+        run.side.send("task", text="yes", app=TARGET)
+        close = await run.until("confirm_close")
+        result = await run.until("result", task=card["task"])
+        assert close["body"]["reason"] == "replaced"
+        assert (result["body"]["outcome"], result["body"]["reason"]) == ("stopped", "replaced")
+        assert run.client.acts() == []
     finally:
         await run.close()
 
@@ -320,3 +326,36 @@ async def _next(run: Run) -> dict[str, Any]:
     show = await run.until("confirm_show")
     body: dict[str, Any] = show["body"]
     return body
+
+
+# --- T4b (F185 merge): a replaced task's card dies with it; the new task's card is fresh (S-7a) ------------
+
+
+async def test_a_replacement_cancels_the_card_and_never_approves_it(
+    short_tmp: Path, tmp_path: Path, client_bin: Path, live_tree: list[Any]
+) -> None:
+    run = Run(short_tmp, tmp_path, client_bin, [Text("tap e5\n")] * 2)
+    try:
+        card = await run.start()
+        await run.shown(card)
+        run.clock.advance(1.0)  # A's card is armed in the brain: a yes would count now
+        run.side.send("task", text="Archive it instead", app=TARGET)  # B replaces A (L18)
+        close = await run.until("confirm_close")
+        assert close["body"] == {"card": card["card"], "reason": "replaced"}
+        result = await run.until("result", task=card["task"])
+        assert (result["body"]["outcome"], result["body"]["reason"]) == ("stopped", "replaced")
+        # A late yes for A's card (the user clicked as B arrived) never approves anything.
+        run.side.send("confirm_reply", card=card["card"], action_id=card["action_id"],
+                      decision_id=card["decision_id"], answer="yes")  # fmt: skip
+        fresh = (await run.until("confirm_show"))["body"]
+        assert fresh["card"] != card["card"] and fresh["task"] != card["task"]
+        assert fresh["action_id"] != card["action_id"] and fresh["decision_id"] != card["decision_id"]
+        assert run.client.acts() == []  # nothing of A, and B's card is still unanswered
+        await run.shown(fresh)
+        await run.answer(fresh, "no")
+        final = await run.until("result", task=fresh["task"])
+        assert final["body"]["reason"] == "declined" and run.client.acts() == []
+        (tree,) = live_tree
+        assert tree.switch._queues == []  # both tasks' queues left the switch
+    finally:
+        await run.close()
