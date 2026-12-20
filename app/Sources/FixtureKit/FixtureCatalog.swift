@@ -38,6 +38,12 @@ public enum FixtureCatalog {
         id: "fx.web.search", role: "AXTextField", subrole: "AXSearchField", label: "Search", kind: .webInput)
     public static let webSubmit = FixtureElement(
         id: "fx.web.submit", role: "AXButton", label: "Submit", kind: .webInput)
+    /// F186 Rev 3 (`--pay-window`): a search field in a window whose default button is "Pay".
+    public static let paySearch = FixtureElement(
+        id: "fx.pay.search", role: "AXTextField", subrole: "AXSearchField", label: "Pay search",
+        kind: .searchField)
+    public static let payButton = FixtureElement(
+        id: "fx.pay.button", role: "AXButton", label: "Pay", kind: .button)
     public static let addRow = FixtureElement(
         id: "fx.menu.addRow", role: "AXMenuItem", label: "Add row", kind: .menuItem)
 
@@ -48,7 +54,7 @@ public enum FixtureCatalog {
         ("password", password), ("search", search), ("notes", notes), ("size", size), ("rows", rows),
         ("web", web),
         ("webName", webName), ("webAgree", webAgree), ("webSearch", webSearch), ("webSubmit", webSubmit),
-        ("addRow", addRow),
+        ("paySearch", paySearch), ("payButton", payButton), ("addRow", addRow),
     ]
 
     public static let elements: [FixtureElement] = named.map(\.1)

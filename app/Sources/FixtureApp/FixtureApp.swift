@@ -52,9 +52,14 @@ struct FixtureSwiftUIApp: App {
 
 /// A regular, activating app even when started as a bare executable.
 final class FixtureAppDelegate: NSObject, NSApplicationDelegate {
+    private var payWindow: PayWindow?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        if LaunchOptions.current.payWindow, !LaunchOptions.current.opaque {
+            payWindow = PayWindow()  // F186 Rev 3: only with --pay-window
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

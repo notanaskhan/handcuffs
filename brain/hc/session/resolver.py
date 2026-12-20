@@ -54,7 +54,8 @@ def _info(row: Row, consent: bool) -> TargetInfo:
     secure = _secure(row)
     value = None if secure else row.value
     return TargetInfo(role=row.role, label=row.label, value=value, near=row.near, secure=secure,
-                      context=_context(row, consent), subrole=row.subrole, in_web=row.in_web)  # fmt: skip
+                      context=_context(row, consent), subrole=row.subrole, in_web=row.in_web,
+                      window_default_button=row.window_default_button)  # fmt: skip
 
 
 def _cue(rows: tuple[Row, ...]) -> bool:

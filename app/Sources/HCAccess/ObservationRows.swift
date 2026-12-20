@@ -23,7 +23,7 @@ public enum ObservationRows {
             frame: Rect(x: row.frame.x, y: row.frame.y, w: row.frame.w, h: row.frame.h), flags: flags,
             fingerprint: fingerprint, secure: secure, container: container(row.container),
             subrole: row.subrole,
-            inWeb: row.inWeb)
+            inWeb: row.inWeb, windowDefaultButton: row.windowDefaultButton)
     }
 
     private static func container(_ container: WalkContainer) -> ElementContainer {

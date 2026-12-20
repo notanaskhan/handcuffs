@@ -75,5 +75,9 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - `observation` elements gain two required, nullable keys:
   - `subrole`: the raw AX subrole when it is a valid role string (`^[A-Za-z]{1,64}$`), else `null` (missing, not a string, invalid, over the cap or unreadable). From the read the walk already makes; no new AX call. A secure row keeps its subrole (secure wins in the brain).
   - `in_web`: `true` under an `AXWebArea` (the web area itself included; inherited at any depth), `false` when every ancestor's role was verified and none is a web area, `null` when an ancestor's role couldn't be verified (not a valid role string) and the node isn't already inside a web area.
-- Neither is a fingerprint input, and neither is rendered into the element table or the planner prompt. Only `hc.safety.search_return` decides on them (F186: a plain Return in a search field or a pinned browser address bar is navigation; spec S-2a). `null` always means send.
-- Fixtures: every valid `observation*` element carries both keys; new valid `observation--search-fields`; invalid `observation--subrole-{space,too-long,number,missing}`, `observation--in-web-{string,number,missing}`.
+  - `window_default_button` (Rev 3): the row's root window has a default button (`kAXDefaultButtonAttribute`
+    is an element: `true`), none (attribute missing: `false`), or the read failed or gave another value (`null`).
+    One read per root window, inherited by every row in it. Return fires a default button before the focused
+    field sees the key, so the brain treats anything but `false` as a send.
+- None of the three is a fingerprint input, and none is rendered into the element table or the planner prompt. Only `hc.safety.search_return` decides on them (F186: a plain Return in a search field or a pinned browser address bar is navigation; spec S-2a). `null` always means send.
+- Fixtures: every valid `observation*` element carries all three keys; new valid `observation--search-fields`; invalid `observation--subrole-{space,too-long,number,missing}`, `observation--in-web-{string,number,missing}`, `observation--window-default-button-{string,missing}`.

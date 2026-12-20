@@ -82,6 +82,8 @@ class TargetInfo:
     # AXWebArea (None: unknown). Only hc.safety.search_return decides on them; None always means send.
     subrole: str | None = None
     in_web: bool | None = None
+    # F186 Rev 3: the element's window has a default button (Return fires it first); None: unknown.
+    window_default_button: bool | None = None
 
 
 class TargetResolver(Protocol):
@@ -121,6 +123,8 @@ def _valid(t: object) -> bool:
     if not isinstance(t, TargetInfo):
         return False
     if not (t.in_web is None or type(t.in_web) is bool):
+        return False
+    if not (t.window_default_button is None or type(t.window_default_button) is bool):
         return False
     return all(
         x is None or isinstance(x, str) for x in (t.role, t.label, t.value, t.near, t.context, t.subrole)

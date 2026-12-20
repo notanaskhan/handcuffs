@@ -32,6 +32,9 @@ SEARCH_ROLE = "AXSearchField"
 SUBROLE_ROLES = frozenset({"AXTextField", "AXComboBox"})  # L20: a combo box only with the search subrole
 _RETURN_NAMES = frozenset({"return", "enter"})  # intent.KEY_ALIASES maps enter -> return (tested)
 _COMBO_MAX = 200
+# Rev 3 LOW: command launchers run their top result on Return (an app, a script, a URL). Casefolded, exact.
+LAUNCHERS = frozenset({"com.raycast.macos", "com.runningwithcrayons.alfred", "at.obdev.launchbar",
+                       "com.apple.spotlight", "com.apple.dt.xcode"})  # fmt: skip
 _SCHEME = re.compile(r"[a-z][a-z0-9+.\-]*:")
 _WEB_SCHEMES = frozenset({"http", "https"})
 
@@ -51,7 +54,7 @@ def web_value(value: object) -> bool:
         return False
     text = unicodedata.normalize("NFKC", value).casefold()
     text = "".join(c for c in text if unicodedata.category(c)[0] not in "CZ" and not c.isspace())
-    if not text:
+    if not text or text.startswith("@"):  # Rev 3 LOW: @ shortcuts (bookmarks, history, tabs) aren't web
         return False
     found = _SCHEME.match(text)
     return found is None or found.group()[:-1] in _WEB_SCHEMES
@@ -61,8 +64,8 @@ def _search_field(focus: Any) -> bool:
     return focus.role == SEARCH_ROLE or (focus.role in SUBROLE_ROLES and focus.subrole == SEARCH_SUBROLE)
 
 
-def _pinned(focus: Any, bundle_id: object, pins: tuple[OmniboxPin, ...]) -> bool:
-    if type(bundle_id) is not str or focus.in_web is not False:
+def _pinned(focus: Any, bundle_id: str, pins: tuple[OmniboxPin, ...]) -> bool:
+    if focus.in_web is not False:
         return False
     return any(
         pin.bundle_id == bundle_id and pin.role == focus.role and pin.subrole == focus.subrole
@@ -76,13 +79,16 @@ def _kind(
 ) -> str | None:
     if not plain_return(combo) or ok is not True or focus is None:
         return None
+    if type(bundle_id) is not str or bundle_id.casefold() in LAUNCHERS:
+        return None  # an unknown app may be a launcher
+    if focus.window_default_button is not False:
+        return None  # Rev 3: AppKit fires the window's default button on Return before the field sees it
     if focus.secure is not False or SECURE in (focus.role, focus.subrole):
         return None
     if focus.context != "none" or type(focus.in_web) is not bool:
         return None
     if _search_field(focus):
-        browser = type(bundle_id) is not str or is_browser(bundle_id)
-        if browser and focus.in_web is False and not web_value(focus.value):
+        if is_browser(bundle_id) and focus.in_web is False and not web_value(focus.value):
             return None  # R2-1: a browser-native search field navigates too
         return SEARCH_RETURN
     if _pinned(focus, bundle_id, pins) and web_value(focus.value):
@@ -110,5 +116,5 @@ def keeps_send_card(labels: object, agent: AgentRef) -> bool:
         return True
 
 
-__all__ = ["OMNIBOX_RETURN", "SEARCH_RETURN", "SEARCH_SUBROLE", "WEB_SEARCH_FLAG", "keeps_send_card",
-           "plain_return", "search_kind", "web_value"]  # fmt: skip
+__all__ = ["LAUNCHERS", "OMNIBOX_RETURN", "SEARCH_RETURN", "SEARCH_SUBROLE", "WEB_SEARCH_FLAG",
+           "keeps_send_card", "plain_return", "search_kind", "web_value"]  # fmt: skip

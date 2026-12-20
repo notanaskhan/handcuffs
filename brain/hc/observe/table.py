@@ -55,6 +55,7 @@ class Row:
     # F186: the wire `subrole` and `in_web` (never rendered). None (a row built directly) means unknown: send.
     subrole: str | None = None
     in_web: bool | None = None
+    window_default_button: bool | None = None  # F186 Rev 3; None (built directly): unknown, a send
 
     def __post_init__(self) -> None:
         """Rows may be built directly (tests, fakes), so the parts rendered unescaped are validated here."""
@@ -68,6 +69,8 @@ class Row:
             raise ValueError("Row.subrole must be a role string (1-64 ASCII letters) or None")
         if self.in_web is not None and type(self.in_web) is not bool:
             raise ValueError("Row.in_web must be a bool or None")
+        if self.window_default_button is not None and type(self.window_default_button) is not bool:
+            raise ValueError("Row.window_default_button must be a bool or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +93,8 @@ class ElementTable:
     def from_observation(cls, body: ObservationBody) -> ElementTable:
         rows = tuple(
             Row(e.ref, e.role, e.label, e.value, e.near, (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
-                frozenset(e.flags), e.secure, e.fingerprint, e.container, e.subrole, e.in_web)
+                frozenset(e.flags), e.secure, e.fingerprint, e.container, e.subrole, e.in_web,
+                e.window_default_button)
             for e in body.elements
         )  # fmt: skip
         title = body.window.title if body.window else None

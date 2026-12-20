@@ -59,6 +59,16 @@ enum AXRoles {
         return inherited
     }
 
+    /// F186 Rev 3: a window's default-button read: none (`.missing`) is false, one element is true, a failed
+    /// read (nil) or any other value is unknown (nil).
+    static func defaultButton(_ value: AXAttrValue?) -> Bool? {
+        switch value {
+        case .missing?: false
+        case .nodes(let nodes)? where !nodes.isEmpty: true
+        default: nil
+        }
+    }
+
     /// F186: the subrole the wire carries: the read's string when it is a valid role string, else nil.
     static func wireSubrole(_ subrole: AXAttrValue?) -> String? {
         guard case .string(let text)? = subrole, normalized(text) == text else { return nil }

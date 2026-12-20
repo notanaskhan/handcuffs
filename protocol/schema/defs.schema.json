@@ -717,7 +717,8 @@
         "secure",
         "container",
         "subrole",
-        "in_web"
+        "in_web",
+        "window_default_button"
       ],
       "properties": {
         "ref": {
@@ -803,6 +804,16 @@
           ]
         },
         "in_web": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window_default_button": {
           "anyOf": [
             {
               "type": "boolean"

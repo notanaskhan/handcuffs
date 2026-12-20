@@ -43,7 +43,9 @@ extension HCAccessWalkTests {
             got.childText = nil
             // F186: no web area and no subrole in this tree (pinned in SearchFactsTests).
             #expect(got.inWeb == false && got.subrole == nil, "row \(index)")
+            #expect(got.windowDefaultButton == false, "row \(index)")  // F186 Rev 3: no default button
             got.inWeb = nil
+            got.windowDefaultButton = nil
             #expect(got == want, "row \(index)")
         }
         #expect(result.errors == 0)

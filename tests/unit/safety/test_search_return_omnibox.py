@@ -92,7 +92,8 @@ NOT_WEB = [
     "ｊａｖａｓｃｒｉｐｔ：x", "java\nscript:x", " javascript:x",
     "data:text/html,<b>x</b>", "file:///etc/hosts", "vbscript:x", "blob:https://x.test/1", "chrome://settings",
     "about:blank", "view-source:https://x.test", "javascript\u0000:x", "jav­ascript:x", "ftp://x.test",
-    "localhost:3000", "how to: cook", "mailto:a@x.test", "@bookmarks", " @history lo-fi", "\uff20tabs", " javascript:x", "java\ud800script:x",
+    "localhost:3000", "how to: cook", "mailto:a@x.test",
+    "@bookmarks", " @history lo-fi", "\uff20tabs", " javascript:x", "java\ud800script:x",
     None, "", "   ", "​", "x" * 4097, 5, b"https://x.test",
 ]  # fmt: skip
 WEB = ["lo-fi music", "https://x.test", "HTTP://X.TEST", "youtube.com/results?q=a:b", "http:x", "a b c",

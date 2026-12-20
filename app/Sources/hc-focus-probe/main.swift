@@ -66,7 +66,10 @@ if let row = walked.rows.first(where: { $0.flags.contains(.focused) }) {
     var facts: [String: Any] = ["role": row.role, "container": row.container.rawValue, "secure": row.secure]
     facts["subrole"] = row.subrole ?? NSNull()
     facts["in_web"] = row.inWeb.map { $0 as Any } ?? NSNull()
-    facts["label"] = row.label.map { String($0.prefix(64)) } ?? NSNull()
+    // Rev 3 LOW: fixtures commit browser chrome only; a label inside (or maybe inside) the web area is page text.
+    let chromeLabel = row.inWeb == false ? row.label : nil
+    facts["label"] = chromeLabel.map { String($0.prefix(64)) } ?? NSNull()
+    facts["window_default_button"] = row.windowDefaultButton.map { $0 as Any } ?? NSNull()
     facts["value_length"] = row.value.map { $0.utf16.count as Any } ?? NSNull()
     facts["value_scheme"] = schemeClass(row.value)
     output["focused_row"] = facts

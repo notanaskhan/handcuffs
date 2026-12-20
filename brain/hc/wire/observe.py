@@ -59,6 +59,9 @@ class Element(Wire):
     # input or rendered; only hc.safety.search_return decides on them.
     subrole: Role | None
     in_web: StrictBool | None
+    # F186 Rev 3: the row's root window has a default button (true: Return fires it before the focused field
+    # sees the key), none (false), or the walk couldn't tell (null).
+    window_default_button: StrictBool | None
 
     @model_validator(mode="after")
     def _secure_has_no_value(self) -> Self:

@@ -48,15 +48,19 @@ struct SiblingContext {
     let container: WalkContainer
     /// F186: whether the parent is under (or is) a web area; nil when that couldn't be verified.
     let inWeb: Bool?
+    /// F186 Rev 3: the root window's default-button fact, inherited by every row in that window.
+    let windowDefaultButton: Bool?
     /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
     var siblingRoles = AXPathCounter()
 
     init(
         parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil,
-        windowTitle: String? = nil, container: WalkContainer = .dialog, inWeb: Bool? = false
+        windowTitle: String? = nil, container: WalkContainer = .dialog, inWeb: Bool? = false,
+        windowDefaultButton: Bool? = nil
     ) {
         self.container = container
         self.inWeb = inWeb
+        self.windowDefaultButton = windowDefaultButton
         self.parentLabel = parentLabel
         self.parentPath = parentPath
         self.windowOrigin = windowOrigin
@@ -136,6 +140,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         let container = AXRoles.container(
             role: rawRole, subrole: probe.subrole, depth: depth, inherited: context.container)
         let inWeb = AXRoles.inWeb(rawRole: rawRole, inherited: depth == 0 ? false : context.inWeb)
+        let windowDefaultButton =
+            depth == 0 ? AXRoles.defaultButton(read(node, .defaultButton)) : context.windowDefaultButton
+        guard !stopped else { return }
         var ownFrame: WalkFrame??
         var rowIndex: Int?
         if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
@@ -145,6 +152,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             row.container = container
             row.subrole = AXRoles.wireSubrole(probe.subrole)
             row.inWeb = inWeb
+            row.windowDefaultButton = windowDefaultButton
             guard !stopped else { return }
             row.identify(
                 path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin,
@@ -163,7 +171,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             var siblings = SiblingContext(
                 parentLabel: label, parentPath: path,
                 windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle,
-                container: container, inWeb: inWeb)
+                container: container, inWeb: inWeb, windowDefaultButton: windowDefaultButton)
             walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
             if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }

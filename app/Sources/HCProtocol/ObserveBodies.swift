@@ -71,14 +71,17 @@ public struct Element: Codable, Sendable, Equatable {
     @Nullable public var subrole: String?
     /// F186 (v1.9): under an `AXWebArea`; null when the walk couldn't verify an ancestor's role.
     @Nullable public var inWeb: Bool?
+    /// F186 Rev 3 (v1.9): the root window has a default button; null when the walk couldn't tell.
+    @Nullable public var windowDefaultButton: Bool?
 
     public init(
         ref: String, role: String, label: String?, value: String?, near: String?, frame: Rect,
         flags: [ElementFlag], fingerprint: String, secure: Bool, container: ElementContainer,
-        subrole: String? = nil, inWeb: Bool? = nil
+        subrole: String? = nil, inWeb: Bool? = nil, windowDefaultButton: Bool? = nil
     ) {
         self.subrole = subrole
         self.inWeb = inWeb
+        self.windowDefaultButton = windowDefaultButton
         self.ref = ref
         self.role = role
         self.label = label

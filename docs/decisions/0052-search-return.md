@@ -62,7 +62,31 @@
    label, shares its facts with another native field, or reports subrole `AXSearchField`, the builder stops and
    escalates.
 
+8. **A window default button keeps Return a send (Rev 3, security review MEDIUM).** AppKit sends a key
+   equivalent to the window before the focused field gets the key. A button whose key equivalent is Return
+   (`NSWindow.defaultButtonCell`, SwiftUI `.keyboardShortcut(.defaultAction)`) therefore fires on Return even
+   while a search field is focused. The walker reads each root window's `kAXDefaultButtonAttribute`
+   (`AXAttributeConstants.h`, MacOSX27.3.sdk) once and sends it on every row of that window as
+   `window_default_button`. A failed read, or a value that isn't an element, is null. `search_kind` is a send
+   unless the value is exactly false, so the label stage keeps `sends` and the default-button `unsure`, exactly
+   as before F186. FixtureApp's `--pay-window` (a search field next to a default "Pay" button) is checked in
+   batch B.
+9. **Launchers and unknown apps (Rev 3 LOW).** Return in Raycast, Alfred, LaunchBar, Spotlight or Xcode (bundle
+   ids casefolded, exact) runs the top result, so it stays a send. A target without a bundle id string is a send
+   too.
+10. **`@` shortcuts (Rev 3 LOW).** An address-bar or browser search value that starts with `@` (after
+    normalisation; Chrome's `@bookmarks`, `@history`, `@tabs`) is a send.
+
 ## Residual risks (accepted under the human's decision)
+- **Default buttons the AX tree doesn't report.** A key equivalent on a control that isn't the window's default
+  button cell (a custom `performKeyEquivalent:` or a menu item bound to Return) can still fire first. A search
+  Return there is navigation in our model. Batch B checks the AppKit and SwiftUI default-button cases on
+  FixtureApp.
+- **Embedded web engines that don't expose `AXWebArea`.** `in_web` is true only under an `AXWebArea`. An app that
+  embeds web content under some other role (a custom engine, some CEF builds) reports its in-page fields as
+  outside the web, so a page-set `role=searchbox` there is a native search field to us. Such apps aren't on an
+  allowlist and aren't detected. Accepted as residual; the in-page card (decision 4) covers WebKit, Chromium and
+  Electron, which do expose `AXWebArea`.
 - **Page-set roles (S-10).** A hostile page can mark a comment box `role=searchbox`. Its Return is never
   silently allowed, though: it gets a must-approve card (decision 4). What remains is one approved Return
   into a mislabelled box, and the card doesn't name it as a send.

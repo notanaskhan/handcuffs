@@ -18,18 +18,21 @@ public struct FixtureOptions: Equatable, Sendable {
     public static let defaultSlowAXMilliseconds = 300
     public static let slowAXRange = 1...5000
     public static let usage =
-        "usage: FixtureApp [--lying-set] [--opaque] [--slow-ax[=<ms>]] [--print-elements]"
+        "usage: FixtureApp [--lying-set] [--opaque] [--slow-ax[=<ms>]] [--print-elements] [--pay-window]"
 
     public var lyingSet: Bool
     public var opaque: Bool
     /// Delay before the counter and Title answer `accessibilityValue`, or nil for no delay.
     public var slowAXMilliseconds: Int?
     public var printElements: Bool
+    /// F186 Rev 3: also open the Pay window (a search field and a default "Pay" button).
+    public var payWindow: Bool
 
     public init(
         lyingSet: Bool = false, opaque: Bool = false, slowAXMilliseconds: Int? = nil,
-        printElements: Bool = false
+        printElements: Bool = false, payWindow: Bool = false
     ) {
+        self.payWindow = payWindow
         self.lyingSet = lyingSet
         self.opaque = opaque
         self.slowAXMilliseconds = slowAXMilliseconds
@@ -52,6 +55,7 @@ public struct FixtureOptions: Equatable, Sendable {
             case "--lying-set": options.lyingSet = true
             case "--opaque": options.opaque = true
             case "--print-elements": options.printElements = true
+            case "--pay-window": options.payWindow = true
             case "--slow-ax": options.slowAXMilliseconds = defaultSlowAXMilliseconds
             default:
                 guard arg.hasPrefix("--slow-ax=") else { throw FixtureOptionsError.unknownArgument(arg) }

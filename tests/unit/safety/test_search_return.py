@@ -225,8 +225,9 @@ def test_brain_built_target_without_the_fact_is_send() -> None:
 # --- Rev 3 LOW: command launchers run their top result on Return ------------------------------------------
 
 
-@pytest.mark.parametrize("bundle", ["com.raycast.macos", "com.runningwithcrayons.Alfred", "at.obdev.LaunchBar",
-                                    "com.apple.Spotlight", "com.apple.dt.Xcode", "COM.RAYCAST.MACOS"])  # fmt: skip
+@pytest.mark.parametrize("bundle", ["com.raycast.macos", "com.runningwithcrayons.Alfred",
+                                    "at.obdev.LaunchBar", "com.apple.Spotlight", "com.apple.dt.Xcode",
+                                    "COM.RAYCAST.MACOS"])  # fmt: skip
 def test_launchers_are_send(bundle: str) -> None:
     assert kind(search(value="lo-fi"), bundle=bundle) is None
 
@@ -244,8 +245,8 @@ IN_WEB = [False, True, None]
 DEFAULTS = [False, True, None]
 CONTEXTS = ["none", "sheet", "dialog", "popover", "consent", None]
 BUNDLES = [NOTES, CHROME, SAFARI, "com.google.Chrome.canary", "COM.GOOGLE.CHROME", "com.raycast.macos"]
-LAUNCHERS = {"com.raycast.macos", "com.runningwithcrayons.alfred", "at.obdev.launchbar", "com.apple.spotlight",
-             "com.apple.dt.xcode"}  # fmt: skip
+LAUNCHERS = {"com.raycast.macos", "com.runningwithcrayons.alfred", "at.obdev.launchbar",
+             "com.apple.spotlight", "com.apple.dt.xcode"}  # fmt: skip
 COMBOS = ["return", "enter", "cmd+return", "shift+return", "return+return", "return+", "tab", "Return"]
 LABELS = ["Search", CHROME_LABEL, None]
 VALUES = ["lo-fi music", "javascript:x", None, "https://x.test", ""]
