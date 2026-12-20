@@ -60,29 +60,35 @@ def task_cancel_message(agent: str, seq: int, ts_ns: int) -> TaskCancel:
 async def handoff(
     *, send: Callable[[Any], Awaitable[None]], acks: CancelAcks, agent: str, seq: int, start_ns: int,
     clock: Clock, timing: Any, app: str | None, switch: StopSwitch, client_ok: bool,
-    limit_s: float = REPLACE_ACK_S,
+    limit_s: float = REPLACE_ACK_S, unwound: asyncio.Event | None = None,
 ) -> bool:  # fmt: skip
-    """True iff the client acknowledged cleanly and nothing stopped meanwhile (the next task may start)."""
+    """True iff the client acknowledged cleanly, the replaced task unwound (`unwound`, set when its run has
+    returned: run_tracked's wait, the cursor hide, `session.aclose()` and the route's pool), both within
+    `limit_s` of the cancel instant (security review L1), and nothing stopped meanwhile."""
     if not client_ok:
         _span(timing, agent, app, clock, start_ns, "timeout")
         switch.stop(STOP_SOURCE)
         return False
     future = acks.expect(agent, seq)
     answer: TaskCancelled | None = None
+    done = False
     try:
         try:
-            async with asyncio.timeout(limit_s):  # one bound for the write and the ack together
+            async with asyncio.timeout(limit_s):  # one bound: the write, the ack and the old task's unwind
                 await send(task_cancel_message(agent, seq, clock.monotonic_ns()))
                 answer = await asyncio.shield(future)
+                if answer.body.failed == 0 and unwound is not None:
+                    await unwound.wait()
+                done = True
         except asyncio.CancelledError:
             _span(timing, agent, app, clock, start_ns, "stopped")
             raise
-        except Exception as err:  # a timeout, or the send failed: no clean ack
-            log.warning("task_cancel not acknowledged: %s", type(err).__name__)
+        except Exception as err:  # a timeout, or the send failed: no clean hand-off
+            log.warning("task hand-off not complete: %s", type(err).__name__)
     finally:
         acks.forget(agent, seq)
-    if answer is None or answer.body.failed > 0:
-        _span(timing, agent, app, clock, start_ns, "timeout" if answer is None else "failed")
+    if answer is None or answer.body.failed > 0 or not done:
+        _span(timing, agent, app, clock, start_ns, "failed" if answer and answer.body.failed else "timeout")
         switch.stop(STOP_SOURCE)
         return False
     _span(timing, agent, app, clock, start_ns, "acked")

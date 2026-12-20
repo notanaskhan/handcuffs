@@ -224,11 +224,11 @@ async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], 
     async def run(task: channel.Task) -> None:
         await tree.tasks.run(tree, link, router, hosts, task, send, lost)
 
-    async def handoff(seq: int, start_ns: int) -> bool:
+    async def handoff(seq: int, start_ns: int, unwound: asyncio.Event) -> bool:
         return await task_handoff.handoff(send=send, acks=tree.tasks.acks, agent=str(RUN_AGENT.id), seq=seq,
                                           start_ns=start_ns, clock=tree.cfg.clock, timing=link.timing,
                                           app=tree.tasks.app, switch=tree.switch,
-                                          client_ok=can_cancel)  # fmt: skip
+                                          client_ok=can_cancel, unwound=unwound)  # fmt: skip
 
     await tree.tasks.serve(tree.quit, run, handoff)
     return Outcome(0)

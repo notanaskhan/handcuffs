@@ -54,7 +54,8 @@ BUSY: Final = "hc: session busy"
 DUPLICATE: Final = "hc: session: duplicate task id"
 REPLACED: Final = REPLACED_LINE
 SEEN_MAX: Final = 64
-Handoff = Callable[[int, int], Awaitable[bool]]  # (task_seq, cancel instant ns) -> the next task may start
+# (task_seq, cancel instant ns, the replaced run has returned) -> the next task may start
+Handoff = Callable[[int, int, asyncio.Event], Awaitable[bool]]
 
 
 class AppTasks:
@@ -76,6 +77,10 @@ class AppTasks:
         self._turn_done = False
         self._replaced = False
         self._cancel: tuple[int, int] | None = None  # (task_seq, cancel instant) of a replaced running task
+        self._handoff: Handoff | None = None  # set by `serve`: started at the cancel instant (security L1)
+        self._handing: asyncio.Future[bool] | None = None
+        self._unwound: asyncio.Event | None = None  # set once the replaced task's run has returned
+        self._ctx: TurnCtx | None = None
 
     @property
     def busy(self) -> bool:
@@ -120,6 +125,20 @@ class AppTasks:
             self._scope.cancel()  # the cancel instant
         else:
             self._err(REPLACED)
+        if self._ctx is not None:
+            self.app = self._ctx.app
+        self._start_handoff()
+
+    def _start_handoff(self) -> None:
+        """The client round trip starts at the cancel instant (contract 0.2 step 5): the fence goes up while
+        the old task still unwinds, and one bound covers the ack and the unwind (security review L1). A
+        global stop cancels it (tracked by the switch)."""
+        if self._handoff is None or self._cancel is None or self._handing is not None:
+            return
+        seq, start = self._cancel
+        self._unwound = asyncio.Event()
+        self._handing = asyncio.ensure_future(self._handoff(seq, start, self._unwound))
+        self.switch.track(RUN_AGENT.id, self._handing)
 
     def _replace_queued(self, task: channel.Task) -> None:
         assert self.current is not None
@@ -171,6 +190,7 @@ class AppTasks:
     async def serve(self, quit: asyncio.Event, run: Callable[[channel.Task], Awaitable[None]],
                     handoff: Handoff) -> None:  # fmt: skip
         """Tasks one at a time until `quit` (a `bye`): a task and a bye in one read, the bye wins (M38)."""
+        self._handoff = handoff
         while True:
             getter = asyncio.ensure_future(self.queue.get())
             quitter = asyncio.ensure_future(quit.wait())
@@ -184,15 +204,26 @@ class AppTasks:
             task: channel.Task | None = getter.result()
             while task is not None and not quit.is_set():
                 await run(task)
-                task = await self._after(handoff)
+                task = await self._after()
             if self.switch.stopped:
                 return  # one stop per tree (in a tree, run_tracked cancels this first)
 
-    async def _after(self, handoff: Handoff) -> channel.Task | None:
-        """After a run: the due client round trip first (it must succeed), then the waiting task, if any."""
-        cancel, self._cancel = self._cancel, None
-        if cancel is not None and not await handoff(*cancel):
-            return None
+    async def _after(self) -> channel.Task | None:
+        """After a run: the due client round trip (started at the cancel instant) must succeed, then the
+        waiting task, if any."""
+        if self._cancel is not None:
+            self._start_handoff()  # serve sets the hand-off first, so this only covers a cancel before it
+        handing, self._handing, self._cancel = self._handing, None, None
+        if handing is not None:
+            try:
+                ok = await handing
+            except asyncio.CancelledError:
+                current = asyncio.current_task()
+                if current is not None and current.cancelling() > 0:
+                    raise
+                ok = False  # the switch cancelled the hand-off: a global stop
+            if not ok:
+                return None
         if self.switch.stopped:
             return None
         task, self.next = self.next, None
@@ -211,13 +242,16 @@ class AppTasks:
         feed = ProgressFeed(task.id, self._progress)
         scope.register_feed(feed)
         self._scope = scope
-        ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=GenFloor(),
+        ctx = self._ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=GenFloor(),
                       state=state,
                       turn_done=self._mark_turn_done, env=env)  # fmt: skip
         try:
             await self.turn(ctx)
         finally:
-            self._scope, self._counts, self.app = None, feed.counts, ctx.app
+            self._scope, self._ctx, self._counts, self.app = None, None, feed.counts, ctx.app
+            if self._unwound is not None:
+                self._unwound.set()  # the replaced task's run has returned (security review L1)
+                self._unwound = None
             if self._replaced or not self._lost():  # a lost client's result comes from `abandon` (module doc)
                 self.finish(ctx.stage, ctx.code, feed.counts)
             if not self.switch.stopped and self.next is None and self._cancel is None:
