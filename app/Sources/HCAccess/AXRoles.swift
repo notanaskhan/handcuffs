@@ -48,6 +48,8 @@ enum AXRoles {
     }
 
     static let webArea = "AXWebArea"
+    /// F186 Rev 4: SwiftUI's hosting view (an `AXGroup` with this subrole, probed on macOS 27.2.1).
+    static let hostingView = "AXHostingView"
 
     /// F186 (ADR 0052): whether a node is under (or is) a web area. True is inherited whatever lies below; a
     /// raw role that isn't a valid role string makes the node and its subtree unknown (nil) unless already

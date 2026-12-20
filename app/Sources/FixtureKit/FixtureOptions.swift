@@ -19,7 +19,7 @@ public struct FixtureOptions: Equatable, Sendable {
     public static let slowAXRange = 1...5000
     public static let usage =
         "usage: FixtureApp [--lying-set] [--opaque] [--slow-ax[=<ms>]] [--print-elements] [--pay-window]"
-        + " [--buy-window]"
+        + " [--buy-window] [--search-window]"
 
     public var lyingSet: Bool
     public var opaque: Bool
@@ -30,11 +30,15 @@ public struct FixtureOptions: Equatable, Sendable {
     public var payWindow: Bool
     /// F186 Rev 4: also open the SwiftUI Buy window (a search field and a `.defaultAction` "Buy" button).
     public var buyWindow: Bool
+    /// F186 Rev 4: also open the AppKit Search window (an NSSearchField, nothing that takes Return).
+    public var searchWindow: Bool
 
     public init(
         lyingSet: Bool = false, opaque: Bool = false, slowAXMilliseconds: Int? = nil,
-        printElements: Bool = false, payWindow: Bool = false, buyWindow: Bool = false
+        printElements: Bool = false, payWindow: Bool = false, buyWindow: Bool = false,
+        searchWindow: Bool = false
     ) {
+        self.searchWindow = searchWindow
         self.payWindow = payWindow
         self.buyWindow = buyWindow
         self.lyingSet = lyingSet
@@ -61,6 +65,7 @@ public struct FixtureOptions: Equatable, Sendable {
             case "--print-elements": options.printElements = true
             case "--pay-window": options.payWindow = true
             case "--buy-window": options.buyWindow = true
+            case "--search-window": options.searchWindow = true
             case "--slow-ax": options.slowAXMilliseconds = defaultSlowAXMilliseconds
             default:
                 guard arg.hasPrefix("--slow-ax=") else { throw FixtureOptionsError.unknownArgument(arg) }

@@ -95,6 +95,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var stopped = false
     /// The app's focused UI element, read once per walk before any window; the only node flagged `focused`.
     var appFocused: AXNode?
+    /// F186 Rev 4: the current root window holds a SwiftUI hosting view (`AXHostingView`), whose
+    /// `.defaultAction` shortcut doesn't show up as `AXDefaultButton` (probed): its default-button fact is unknown.
+    var hostingSeen = false
     let isCancelled: () -> Bool
 
     init(
@@ -117,6 +120,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         guard !stopped, countVisit() else { return }
         guard depth < limits.maxDepth else { return truncate(.cap) }
         guard visited.insert(node).inserted, enter(node) else { return }
+        let windowStart = result.rows.count
+        if depth == 0 { hostingSeen = false }
+        defer { if depth == 0 { sealWindowDefaultButton(from: windowStart) } }
 
         // Role and subrole are both read before anything else. A secure role or subrole (any case or
         // padding), either read failing, or a role that is missing or not a string seals the subtree:
@@ -128,6 +134,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             return
         }
         let probe = RoleProbe(role: role, subrole: read(node, .subrole, maxScalars: WalkNormalize.roleCap))
+        if case .string(AXRoles.hostingView)? = probe.subrole { hostingSeen = true }
         let secure = SecureGuard.treatAsSecure(
             role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
             subroleError: probe.subroleUnverified)
@@ -175,6 +182,13 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
             if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }
+    }
+
+    /// F186 Rev 4: a root window whose walk saw a SwiftUI hosting view, stopped or was cut has an unknown
+    /// default-button fact on every one of its rows (a search Return there stays a send).
+    private mutating func sealWindowDefaultButton(from start: Int) {
+        guard hostingSeen || stopped || result.truncated else { return }
+        for index in start..<result.rows.count { result.rows[index].windowDefaultButton = nil }
     }
 
     /// Counts a secure node's direct children without visiting them (no attribute of theirs is read).

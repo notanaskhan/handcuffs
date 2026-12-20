@@ -50,6 +50,10 @@ public enum FixtureCatalog {
         kind: .searchField)
     public static let buyButton = FixtureElement(
         id: "fx.buy.button", role: "AXButton", label: "Buy", kind: .button)
+    /// F186 Rev 4 (`--search-window`): a search field in a pure AppKit window with no default button.
+    public static let plainSearch = FixtureElement(
+        id: "fx.plain.search", role: "AXTextField", subrole: "AXSearchField", label: "Plain search",
+        kind: .searchField)
     public static let addRow = FixtureElement(
         id: "fx.menu.addRow", role: "AXMenuItem", label: "Add row", kind: .menuItem)
 
@@ -61,6 +65,7 @@ public enum FixtureCatalog {
         ("web", web),
         ("webName", webName), ("webAgree", webAgree), ("webSearch", webSearch), ("webSubmit", webSubmit),
         ("paySearch", paySearch), ("payButton", payButton), ("buySearch", buySearch),
+        ("plainSearch", plainSearch),
         ("buyButton", buyButton), ("addRow", addRow),
     ]
 

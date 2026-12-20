@@ -63,29 +63,38 @@
    escalates.
 
 8. **A window default button keeps Return a send (Rev 3, security review MEDIUM).** AppKit sends a key
-   equivalent to the window before the focused field gets the key. A button whose key equivalent is Return
-   (`NSWindow.defaultButtonCell`, SwiftUI `.keyboardShortcut(.defaultAction)`) therefore fires on Return even
-   while a search field is focused. The walker reads each root window's `kAXDefaultButtonAttribute`
+   equivalent to the window before the focused field gets the key. An AppKit button whose key equivalent is
+   Return (`NSWindow.defaultButtonCell`) therefore fires on Return even while a search field is focused. The walker reads each root window's `kAXDefaultButtonAttribute`
    (`AXAttributeConstants.h`, MacOSX27.3.sdk) once and sends it on every row of that window as
    `window_default_button`. A failed read, or a value that isn't an element, is null. `search_kind` is a send
    unless the value is exactly false, so the label stage keeps `sends` and the default-button `unsure`, exactly
-   as before F186. FixtureApp's `--pay-window` (a search field next to a default "Pay" button) is checked in
-   batch B.
+   as before F186. Probed read-only on FixtureApp `--pay-window` (macOS 27.2.1): AXDefaultButton is an element,
+   `window_default_button` true.
+11. **SwiftUI-hosted windows are unknown (Rev 4, security re-review MEDIUM).** SwiftUI's
+    `.keyboardShortcut(.defaultAction)` does **not** show up as `AXDefaultButton`. Probed read-only on
+    FixtureApp `--buy-window` (macOS 27.2.1, SDK 27.3): focus `fx.buy.search`, ancestry AXTextField /
+    AXSearchField → AXGroup / **AXHostingView** → AXWindow / AXStandardWindow, and the window's AXDefaultButton
+    is missing although "Buy" is `.defaultAction`. Without a guard the fact read false and failed open. The
+    walker now marks every row of a root window unknown (`window_default_button` null, a send) when it saw any
+    node with subrole `AXHostingView` in that window, or when the walk stopped or was cut there. Probed after
+    the fix: Buy window null, AppKit `--search-window` false, `--pay-window` true. Consequence: a search Return
+    in any SwiftUI-hosted window (FixtureApp's main window included) stays a send. Whether the Chrome and Safari
+    address bars sit in such windows is answered by batch B B1.
 9. **Launchers and unknown apps (Rev 3 LOW).** Return in Raycast, Alfred, LaunchBar, Spotlight or Xcode (bundle
    ids casefolded, exact) runs the top result, so it stays a send. A target without a bundle id string is a send
    too.
 10. **`@` shortcuts (Rev 3 LOW).** An address-bar or browser search value that starts with `@` (after
     normalisation; Chrome's `@bookmarks`, `@history`, `@tabs`) is a send.
 
-## Residual risks (accepted under the human's decision)
+## Residual risks (proposed, awaiting the human)
 - **Default buttons the AX tree doesn't report.** A key equivalent on a control that isn't the window's default
   button cell (a custom `performKeyEquivalent:` or a menu item bound to Return) can still fire first. A search
-  Return there is navigation in our model. Batch B checks the AppKit and SwiftUI default-button cases on
-  FixtureApp.
+  Return there is navigation in our model. Backlog (coordinator 2026-12-20): re-read the default button at act
+  time, scan the menu bar for Return key equivalents, cover Quicksilver and unknown launchers.
 - **Embedded web engines that don't expose `AXWebArea`.** `in_web` is true only under an `AXWebArea`. An app that
   embeds web content under some other role (a custom engine, some CEF builds) reports its in-page fields as
   outside the web, so a page-set `role=searchbox` there is a native search field to us. Such apps aren't on an
-  allowlist and aren't detected. Accepted as residual; the in-page card (decision 4) covers WebKit, Chromium and
+  allowlist and aren't detected. Proposed as a residual, awaiting the human; the in-page card (decision 4) covers WebKit, Chromium and
   Electron, which do expose `AXWebArea`.
 - **Page-set roles (S-10).** A hostile page can mark a comment box `role=searchbox`. Its Return is never
   silently allowed, though: it gets a must-approve card (decision 4). What remains is one approved Return
