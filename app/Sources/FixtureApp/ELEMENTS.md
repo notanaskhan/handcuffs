@@ -32,6 +32,8 @@ Roles and subroles are **expected, confirmed live in F029**. If F029 sees a diff
 | `fx.web.submit` | AXButton | - | Submit | webInput |
 | `fx.pay.search` | AXTextField | AXSearchField | Pay search | searchField |
 | `fx.pay.button` | AXButton | - | Pay | button |
+| `fx.buy.search` | AXTextField | AXSearchField | Buy search | searchField |
+| `fx.buy.button` | AXButton | - | Buy | button |
 | `fx.menu.addRow` | AXMenuItem | - | Add row | menuItem |
 
 Notes on the table:
@@ -66,6 +68,11 @@ Notes on the table:
   and **Pay**, an `NSButton` whose key equivalent is Return, so AppKit makes it the window's default button and
   fires it on Return before the focused search field sees the key (the security review's MEDIUM). Pay only
   writes "Paid (stub)" into the window. The gate must treat Return in Pay search as a send.
+- **Buy window** (F186 Rev 4, `--buy-window` only, never with `--opaque`): a second window "handcuffs fixture
+  buy" whose content is SwiftUI (`NSHostingView`): **Buy search** (a `FixtureSearchField` in an
+  `NSViewRepresentable`) and **Buy**, a SwiftUI `Button` with `.keyboardShortcut(.defaultAction)` and no AppKit
+  key equivalent. It checks whether SwiftUI's default action shows up as the window's `AXDefaultButton`. Buy
+  only writes "Bought (stub)" into the window.
 - **Add row** is a menu command (File menu, ⌘N) that appends the next row (`fx.row.1001`, …).
 
 ## Roles under SwiftUI
@@ -104,6 +111,7 @@ The window is "handcuffs fixture", fixed at 900×700 content points (not resizab
 | `--lying-set` | AX lies about writes: the **Title** field's value, selected-text and selected-range sets (`setAccessibilityValue(_:)`, `setAccessibilitySelectedText(_:)` — the client's insert — and `setAccessibilitySelectedTextRange(_:)`) and the **Increment** button's `accessibilityPerformPress()` return without changing anything, so AX reports success but the read-back is unchanged. Keyboard typing and mouse clicks still work. |
 | `--opaque` | The SwiftUI content container is `.accessibilityHidden(true)`, every AppKit control hides itself and its children from AX, and the web view is not created. Only the window, its title, the standard window buttons and the menu bar (including "Add row" ⌘N) stay visible to AX. |
 | `--slow-ax[=<ms>]` | The **Counter** and **Title** (only those two) sleep on the main thread for `<ms>` before answering `accessibilityValue()`. Default 300 ms, deliberately above the 150 ms per-call walk timeout (plan.md section 4.1); clamped to 1–5000. `--slow-ax 50` (space-separated) is an error; use `--slow-ax=50`. |
+| `--buy-window` | Also opens the SwiftUI Buy window (see above). Ignored with `--opaque`. |
 | `--pay-window` | Also opens the Pay window (see above). Ignored with `--opaque`. |
 | `--print-elements` | Prints this catalog as JSON to stdout and exits 0 without opening a window. |
 

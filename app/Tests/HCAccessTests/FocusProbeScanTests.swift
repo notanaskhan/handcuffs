@@ -30,5 +30,9 @@ extension HCAccessWalkTests {
         #expect(!source.contains("print(value") && !source.contains("\\(value)"), "never prints a value")
         // Rev 3 LOW: fixtures commit browser chrome only; a label inside the web area (page text) is not printed.
         #expect(source.contains("let chromeLabel = row.inWeb == false ? row.label : nil"))
+        // Rev 4 LOW: identifiers (the element's and every ancestor's) are gated the same way.
+        #expect(source.contains("let chrome = focusedRow?.inWeb == false"))
+        #expect(source.contains("(chrome ? node.flatMap { text($0, kAXIdentifierAttribute) } : nil)"))
+        #expect(source.contains("(chrome ? text(current, kAXIdentifierAttribute) : nil)"))
     }
 }

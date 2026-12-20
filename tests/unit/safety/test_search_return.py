@@ -313,3 +313,23 @@ def test_property_random() -> None:
         _check(rng.choice(ROLES), rng.choice(SUBROLES), rng.choice(IN_WEB), rng.choice(CONTEXTS),
                rng.random() < 0.2, rng.choice(BUNDLES), rng.choice(COMBOS), rng.choice(LABELS),
                rng.choice(VALUES), rng.choice(DEFAULTS))  # fmt: skip
+
+
+# --- D2 (L21): keeps_send_card, every branch ---------------------------------------------------------------
+
+
+def test_keeps_send_card() -> None:
+    from hc.core.ids import AgentId
+    from hc.core.refs import AgentRef
+    from hc.safety.labels import Labels
+    from hc.safety.search_return import keeps_send_card
+    from unit.safety.search_support import AGENT, labels
+
+    other = AgentRef(id=AgentId("agt_other"), name="B")
+    assert keeps_send_card(labels(sends=True), AGENT) is True  # Sends on: today's card
+    assert keeps_send_card(labels(sends=False), AGENT) is False  # Sends off: no card
+    assert keeps_send_card(None, AGENT) is False  # none set: all off
+    assert (
+        keeps_send_card(labels(sends=False, agent=other), AGENT) is True
+    )  # another agent's: unknown, a card
+    assert keeps_send_card(Labels(agent=other, sends=True), AGENT) is True

@@ -6,10 +6,12 @@ Labels Reads on, Types on, Sends off, Spends off; ui "en"; context "none"; unles
 
 import pytest
 
+from hc.observe.table import ElementTable, Row
 from hc.safety.intent import TargetInfo, classify
 from hc.safety.label_stage import LabelStage
 from hc.safety.search_return import SEARCH_RETURN
 from hc.safety.stages import AlwaysConfirmStage
+from hc.session.resolver import ShownResolver
 from unit.safety.search_support import (
     CHROME,
     FIXTURE,
@@ -18,6 +20,7 @@ from unit.safety.search_support import (
     SEND_SPENDS_OFF,
     View,
     context,
+    decide,
     judge,
     keys,
     search,
@@ -97,8 +100,7 @@ def test_modifiers_are_todays_send(combo: str) -> None:
 # --- step 7 / R2-2: in-page search fields --------------------------------------------------------------
 
 
-@pytest.mark.parametrize("modal_rows", [False])
-def test_web_search_field_card_in_non_browser_english(modal_rows: bool) -> None:
+def test_web_search_field_card_in_non_browser_english() -> None:
     assert short(judge(search(in_web=True), bundle=FIXTURE)) == UNCERTAIN
 
 
@@ -106,17 +108,31 @@ def test_web_search_field_in_browser_card_only_uncertain() -> None:
     assert short(judge(search(in_web=True), bundle=CHROME, ui=None)) == UNCERTAIN
 
 
+def _web_view(*others: Row) -> ShownResolver:
+    """A real shown view: the focused in-page search field, plus `others` (rows of the same page)."""
+    focus = Row("e1", "AXTextField", "Search", flags=frozenset({"enabled", "editable", "focused"}),
+                fingerprint="fp_0000000000000001", container="none", subrole="AXSearchField", in_web=True,
+                window_default_button=False)  # fmt: skip
+    table = ElementTable(1, "Fixture", "Window", True, "ok", "ax_rich", (focus, *others))
+    resolver = ShownResolver()
+    resolver.load(table, frozenset(r.ref for r in table.rows))
+    return resolver
+
+
 @pytest.mark.parametrize("sends", [False, True])
 def test_web_search_field_same_decision_with_submit_and_pay_rows(sends: bool) -> None:
-    # The decision reads only the focus: other rows (Submit, Pay $5) in the view neither grant nor remove it.
-    alone = judge(search(in_web=True), bundle=FIXTURE, sends=sends, spends=sends)
-    view = View(search(in_web=True))
-    view.targets = {"e2": TargetInfo(role="AXButton", label="Submit", context="none"),  # type: ignore[attr-defined]
-                    "e3": TargetInfo(role="AXButton", label="Pay $5", context="none")}  # fmt: skip
-    from unit.safety.search_support import decide
-
-    with_rows = decide(keys(bundle=FIXTURE), context(view, bundle=FIXTURE, sends=sends, spends=sends))
-    assert short(alone) == short(with_rows)
+    # The decision reads only the focus: other rows of the page (Submit, Pay $5) neither grant nor remove it.
+    page = {"container": "none", "in_web": True, "window_default_button": False}
+    submit = Row("e2", "AXButton", "Submit", fingerprint="fp_0000000000000002", **page)  # type: ignore[arg-type]
+    pay = Row("e3", "AXButton", "Pay $5", fingerprint="fp_0000000000000003", **page)  # type: ignore[arg-type]
+    alone, rows = _web_view(), _web_view(submit, pay)
+    assert rows.resolve("e2") is not None and rows.resolve("e3") is not None  # the rows are really there
+    labels = {"bundle": FIXTURE, "sends": sends, "spends": sends}
+    got_alone = decide(keys(bundle=FIXTURE), context(alone, **labels))  # type: ignore[arg-type]
+    got_rows = decide(keys(bundle=FIXTURE), context(rows, **labels))  # type: ignore[arg-type]
+    assert short(got_alone) == short(got_rows)
+    both = ("confirm_must", ("always_confirm.send", "always_confirm.uncertain"))
+    assert short(got_rows) == (both if sends else UNCERTAIN)  # D2 send card with Sends on; R2-2 card always
 
 
 @pytest.mark.parametrize(

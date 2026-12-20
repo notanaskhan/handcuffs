@@ -44,6 +44,12 @@ public enum FixtureCatalog {
         kind: .searchField)
     public static let payButton = FixtureElement(
         id: "fx.pay.button", role: "AXButton", label: "Pay", kind: .button)
+    /// F186 Rev 4 (`--buy-window`): a search field in a SwiftUI window whose `.defaultAction` is "Buy".
+    public static let buySearch = FixtureElement(
+        id: "fx.buy.search", role: "AXTextField", subrole: "AXSearchField", label: "Buy search",
+        kind: .searchField)
+    public static let buyButton = FixtureElement(
+        id: "fx.buy.button", role: "AXButton", label: "Buy", kind: .button)
     public static let addRow = FixtureElement(
         id: "fx.menu.addRow", role: "AXMenuItem", label: "Add row", kind: .menuItem)
 
@@ -54,7 +60,8 @@ public enum FixtureCatalog {
         ("password", password), ("search", search), ("notes", notes), ("size", size), ("rows", rows),
         ("web", web),
         ("webName", webName), ("webAgree", webAgree), ("webSearch", webSearch), ("webSubmit", webSubmit),
-        ("paySearch", paySearch), ("payButton", payButton), ("addRow", addRow),
+        ("paySearch", paySearch), ("payButton", payButton), ("buySearch", buySearch),
+        ("buyButton", buyButton), ("addRow", addRow),
     ]
 
     public static let elements: [FixtureElement] = named.map(\.1)

@@ -45,6 +45,16 @@ func parent(of element: AXUIElement) -> AXUIElement? {
     return (raw as! AXUIElement)
 }
 
+/// Rev 4: a window's `kAXDefaultButtonAttribute`: "element", "missing" or "error" (never its title).
+func defaultButton(_ window: AXUIElement) -> String {
+    var raw: CFTypeRef?
+    switch AXUIElementCopyAttributeValue(window, kAXDefaultButtonAttribute as CFString, &raw) {
+    case .success: return raw.map { CFGetTypeID($0) == AXUIElementGetTypeID() } == true ? "element" : "other"
+    case .noValue, .attributeUnsupported: return "missing"
+    default: return "error"
+    }
+}
+
 /// The scheme class of the field text: none / http / https / other. The text itself is never printed.
 func schemeClass(_ field: String?) -> String {
     guard let field, let colon = field.firstIndex(of: ":") else { return "none" }
@@ -62,7 +72,10 @@ let version = app.bundleURL.flatMap {
 var output: [String: Any] = ["bundle_id": bundle, "walk_truncated": walked.truncated]
 output["browser_version"] = version ?? NSNull()
 output["macos_version"] = ProcessInfo.processInfo.operatingSystemVersionString
-if let row = walked.rows.first(where: { $0.flags.contains(.focused) }) {
+let focusedRow = walked.rows.first(where: { $0.flags.contains(.focused) })
+// Rev 4 LOW: identifiers are printed only for browser chrome too (the focused row is known to be outside the web).
+let chrome = focusedRow?.inWeb == false
+if let row = focusedRow {
     var facts: [String: Any] = ["role": row.role, "container": row.container.rawValue, "secure": row.secure]
     facts["subrole"] = row.subrole ?? NSNull()
     facts["in_web"] = row.inWeb.map { $0 as Any } ?? NSNull()
@@ -83,14 +96,15 @@ if AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFS
     let focusRaw, CFGetTypeID(focusRaw) == AXUIElementGetTypeID()
 {
     var node: AXUIElement? = (focusRaw as! AXUIElement)
-    output["identifier"] = node.flatMap { text($0, kAXIdentifierAttribute) } ?? NSNull()
+    output["identifier"] = (chrome ? node.flatMap { text($0, kAXIdentifierAttribute) } : nil) ?? NSNull()
     var ancestry: [[String: Any]] = []
     while let current = node, ancestry.count < 32 {
         let role = text(current, kAXRoleAttribute)
         var level: [String: Any] = [:]
         level["role"] = role ?? NSNull()
         level["subrole"] = text(current, kAXSubroleAttribute) ?? NSNull()
-        level["identifier"] = text(current, kAXIdentifierAttribute) ?? NSNull()
+        level["identifier"] = (chrome ? text(current, kAXIdentifierAttribute) : nil) ?? NSNull()
+        level["default_button"] = role == kAXWindowRole ? defaultButton(current) : NSNull()
         ancestry.append(level)
         if role == kAXWindowRole { break }
         node = parent(of: current)
