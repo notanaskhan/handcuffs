@@ -164,4 +164,4 @@ without its exact Yes, and no never-rule bypass" (spec § 7; F047 and F187 tests
 - The default-profile test rows in F040, F045, F047 and F108 that expect today's cards change in F187/F188
   (their features.json notes say which).
 - README (F169) states what asks, what doesn't, and the residuals above.
-- Web pages that act as terminals (and developer tools not on the pinned list) can't be recognised; a line break there is judged like `keys return` only when the developer-tools fact is known (spec S-4a).
+- Residual: web pages that act as terminals can't be recognised, so a line break typed into one may just run. Developer tools are recognised only from pinned AX facts (spec S-4a); when that fact is unknown, the line break is judged like `keys return` (one tap).
