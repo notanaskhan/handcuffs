@@ -1547,3 +1547,14 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - L3: `aclose` prices an abandoned reader in a `finally` around the bounded wait, so a cancelled `aclose`
     still records the cost once.
   - L1 and L2 pin behaviour that already held (green on arrival); L3 was red.
+- **F066 evaluator FAIL on b91dd3f (two surviving mutants), tests-only fix:**
+  - M8: `test_the_char_cap` now queues exactly 262,144 content chars (4 × 64 KiB lines, each at TurnStream's
+    per-line cap) and expects OK, then 262,145 and expects STREAM. `> MAX + 1` and `>= MAX` are both killed.
+  - M11: `test_a_parse_error_is_not_counted_as_a_line_that_ran` sends `tap e8`, then `blorp`, then a
+    provider failure, and expects `ended_after('provider', 1)`. Counting the parse-error line is killed.
+  - All three checked on an isolated copy.
+- **LOWs folded in:**
+  - red-team RT17b (a gated Send line completed before a cut is held as confirm_must, and nothing is sent);
+  - RT17 and RT18 renamed so they no longer say "discards the whole turn";
+  - the `run_cost.py` docstring no longer mentions `_collect`;
+  - ADR 0054 records that the `collections` and `*_events` STOPPED imports are accepted.

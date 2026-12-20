@@ -229,3 +229,13 @@ async def test_every_exit_closes_the_feed(how: str) -> None:  # I8, mutants 4, 1
     assert len(cost_spans(r)) == len(provider.requests)  # one record per planner call, never two
     reader_tasks = [t for t in asyncio.all_tasks() if "TurnFeed" in repr(t.get_coro())]
     assert reader_tasks == []
+
+
+async def test_a_parse_error_is_not_counted_as_a_line_that_ran() -> None:  # mutant 11 (n counts parse errors)
+    r, provider = await begin(held=False)
+    provider.chunk("tap e8\nblorp\n")
+    await until(lambda: len(r.events("result")) == 1 and any("parse error" in line for line in r.out))
+    provider.fail()
+    got = await r.outcome()
+    assert got.code == text.EXIT_TURN and acted(r) == ["e8"]
+    assert r.err == [f"{TAG} {text.ended_after('provider', 1)}"]

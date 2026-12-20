@@ -185,17 +185,20 @@ async def test_the_line_cap(count: int, kind: End) -> None:  # mutant 8
         assert len(lines) == count and end is End.OK
 
 
-async def test_the_char_cap() -> None:  # mutant 8
-    size = 60_000
-    count = MAX_QUEUED_CHARS // size + 1
-    feed, _, _ = make(Chunks(*(Chunk(i, "#" * size + "\n") for i in range(count))))
+@pytest.mark.parametrize(("extra", "kind"), [(0, End.OK), (1, End.STREAM)])
+async def test_the_char_cap(extra: int, kind: End) -> None:  # mutant 8: exactly at the cap, then one over
+    line = 65_536  # TurnStream's per-line cap (hc.lang.lines.DEFAULT_MAX_LINE): each line stays within it
+    assert MAX_QUEUED_CHARS % line == 0
+    chunks = [Chunk(i, "#" * line + "\n") for i in range(MAX_QUEUED_CHARS // line)]
+    if extra:
+        chunks.append(Chunk(len(chunks), "#" * extra + "\n"))
+    feed, _, _ = make(Chunks(*chunks))
     feed.start()
     await ended(feed)
-    assert feed.end is End.STREAM
-    feed2, _, _ = make(Chunks(*(Chunk(i, "#" * size + "\n") for i in range(count - 1))))
-    feed2.start()
-    await ended(feed2)
-    assert feed2.end is End.OK
+    assert feed.end is kind
+    if kind is End.OK:
+        lines, end = await drain(feed)
+        assert sum(len(n.text) for n in lines) == MAX_QUEUED_CHARS and end is End.OK
 
 
 async def test_aclose_is_idempotent_and_safe_before_start() -> None:

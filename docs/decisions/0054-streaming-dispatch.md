@@ -37,7 +37,11 @@ only:
 - the session's `DispatchLedger`;
 - a cost-record callable.
 
-A static guardrail (`tests/guardrails/test_turn_feed_static.py`) pins this.
+A static guardrail (`tests/guardrails/test_turn_feed_static.py`) pins this. Its import allowlist accepts two
+additions beyond the contract's list, both reviewed:
+- `collections`, for the queue's `deque`;
+- `hc.providers.anthropic_events` and `hc.providers.gemini_events`, only for their fixed `STOPPED` constants,
+  which tell the provider's own stop (`End.refused`, security L1) by comparison.
 
 **Why a task, not a lazy pull.** Pulling the stream only when the consumer wants the next line would be
 simpler and deterministic. But it would make `inference` cover the act time, and stop provider timeouts
