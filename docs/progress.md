@@ -1536,3 +1536,24 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Process (launch § 6 rule 5):** one contract round for features touching neither input nor the gate;
   security review unchanged; live checks batched (batch L, then one sitting at the end of (b) and one at
   the end of (c)).
+
+## 2026-12-20 — fix-live-sitting3 (batch B sitting 3 bugs)
+- **FixtureApp presses denied `label.unknown`:** the bundle declared no localization, so F179's reader gave nil.
+  `Support/FixtureApp-Info.plist` now has `CFBundleDevelopmentRegion=en` and `CFBundleLocalizations=[en]`;
+  `FixtureBundleLanguageTests` (HCClientTests) builds the bundle as `make-fixture-app.sh` does and reads it with
+  `RealLanguageFacts` → "en". The label stage's fail-closed rule is unchanged. ElectronLike left alone (Electron
+  reports nil by design, ADR 0031). Rebuild FixtureApp (`app/Support/make-fixture-app.sh`) and relaunch it before
+  the next sitting.
+- **Second put of a turn `refused (focus_changed)`:** the first put marks the turn's focus stale, so the second
+  ticket had `focus_fp: null`; the client refuses any insert without one. ADR 0056: a put's focus is re-bound
+  from its own step check's fresh observation, only when the one focused element there is the put's judged
+  target, for that action id only; `focused()` and keys unchanged. Fake-client repro:
+  `tests/e2e/test_run_cli_live_two_puts.py`.
+- **Denied-only `hc run` exits 0:** neither spec.md nor plan.md has an exit-code table, so left as is. Proposal
+  for the planner: the code's own table has exit 11 for a client refusal, a declined card and `no_effect`,
+  but 0 when the gate denied every step; decide whether a run whose every step was denied should be 11.
+- **TextEdit `denied:` line shows typed text, FixtureApp's hide it:** one rule, not two. Every dispatcher line
+  redacts typed text by the decision's rule ids; FixtureApp's unknown language added
+  `always_confirm.non_english_field` (redacting). With FixtureApp now "en" its lines show text like TextEdit's.
+  Pinned by `tests/unit/act/test_redaction_parity.py`. Whether typed text should be hidden on every line is a
+  policy question for the planner/human (not changed).
