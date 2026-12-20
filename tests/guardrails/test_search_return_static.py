@@ -10,7 +10,7 @@ BRAIN = ROOT / "brain/hc"
 RULE = "safety/search_return.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {"wire/observe.py", "observe/table.py", "session/resolver.py", "safety/intent.py"}
-FACTS = {"subrole", "in_web"}
+FACTS = {"subrole", "in_web", "window_default_button"}
 FIX = "Fix: decide on subrole/in_web only in hc/safety/search_return.py (F186, contract § 5)."
 
 
@@ -30,10 +30,10 @@ def test_only_the_rule_module_reads_the_facts() -> None:
 
 
 def test_intent_reads_them_only_to_validate_and_flag() -> None:
-    # intent.py: TargetInfo's _valid type checks (in_web twice, subrole once) and the in-page flag of the
-    # search path (R2-2), nothing else.
+    # intent.py: TargetInfo's _valid type checks (in_web and window_default_button twice each, subrole once)
+    # and the in-page flag of the search path (R2-2), nothing else.
     lines = _reads(BRAIN / "safety/intent.py")
-    assert len(lines) <= 4, f"intent.py reads subrole/in_web at {lines}. {FIX}"
+    assert len(lines) <= 6, f"intent.py reads subrole/in_web at {lines}. {FIX}"
 
 
 def test_classifier_and_label_stage_both_call_search_kind() -> None:

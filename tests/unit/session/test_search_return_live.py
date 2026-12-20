@@ -29,7 +29,8 @@ FP = "fp_00000000000000c1"
 
 def search_row(**kw: Any) -> Row:
     base: dict[str, Any] = {"label": "Search", "flags": frozenset(FOCUSED), "fingerprint": FP,
-                            "container": "none", "subrole": "AXSearchField", "in_web": False}  # fmt: skip
+                            "container": "none", "subrole": "AXSearchField", "in_web": False,
+                            "window_default_button": False}  # fmt: skip
     base.update(kw)
     role = base.pop("role", "AXTextField")
     return Row("e1", role, **base)
@@ -50,6 +51,8 @@ ROWS: dict[str, tuple[AppRef, Row]] = {
     "omnibox-js": (CHROME, search_row(subrole=None, label=CHROME_LABEL, value="javascript:x")),
     "omnibox-in-web": (CHROME, search_row(subrole=None, label=CHROME_LABEL, value="x", in_web=True)),
     "browser-search-js": (CHROME, search_row(value="javascript:x")),
+    "default-button": (FIXTURE, search_row(window_default_button=True)),
+    "default-button-unknown": (FIXTURE, search_row(window_default_button=None)),
 }
 
 
@@ -66,7 +69,8 @@ def session(target: AppRef, live: Any, sink: list[str]) -> Session:
 def steady(session: Session, table: ElementTable, target: AppRef) -> None:
     """run_support.steady, but the step observation is the target app's and keeps every F186 fact."""
     rows = [element(r.ref, r.role, r.label, flags=sorted(r.flags), fp=r.fingerprint, value=r.value,
-                    secure=r.secure, container=r.container or "none", subrole=r.subrole, in_web=r.in_web)
+                    secure=r.secure, container=r.container or "none", subrole=r.subrole, in_web=r.in_web,
+                    window_default_button=r.window_default_button)
             for r in table.rows]  # fmt: skip
     later = iter(range(1, 10_000))
     session._turn_pid = target.pid
@@ -151,7 +155,7 @@ async def test_live_ticket_binds_the_judged_focus() -> None:
 
 def wire(**kw: Any) -> dict[str, Any]:
     e = element("e1", "AXTextField", "Search", flags=FOCUSED, fp=FP)
-    e.update({"subrole": "AXSearchField", "in_web": False})
+    e.update({"subrole": "AXSearchField", "in_web": False, "window_default_button": False})
     e.update(kw)
     return e
 
@@ -162,6 +166,8 @@ def wire(**kw: Any) -> dict[str, Any]:
     ({"subrole": None}, False),
     ({"in_web": None}, False),
     ({"container": "sheet"}, False),
+    ({"window_default_button": True}, False),
+    ({"window_default_button": None}, False),
 ])  # fmt: skip
 async def test_run_turn_path_agrees(facts: dict[str, Any], allowed: bool) -> None:
     from unit.session.run_support import new_session

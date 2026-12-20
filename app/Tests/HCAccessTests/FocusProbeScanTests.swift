@@ -28,5 +28,7 @@ extension HCAccessWalkTests {
                 #"let allowed: Set<String> = ["com.google.Chrome", "com.apple.Safari", "dev.hcfixture.FixtureApp"]"#
             ))
         #expect(!source.contains("print(value") && !source.contains("\\(value)"), "never prints a value")
+        // Rev 3 LOW: fixtures commit browser chrome only; a label inside the web area (page text) is not printed.
+        #expect(source.contains("let chromeLabel = row.inWeb == false ? row.label : nil"))
     }
 }

@@ -157,3 +157,17 @@ def test_spends_off_sends_off_search_return_allows() -> None:
 def test_parity_sends_on_card_sends_off_allow(focus: TargetInfo) -> None:
     assert short(judge(focus, sends=True, spends=True)) == SEND_ON
     assert short(judge(focus, sends=False, spends=False)) == ALLOW
+
+
+# --- Rev 3 (security review MEDIUM): a default button fires on Return, so the field's Return is a send ------
+
+
+@pytest.mark.parametrize("default", [True, None])
+@pytest.mark.parametrize("focus", QUALIFYING)
+def test_default_button_keeps_todays_send(default: bool | None, focus: TargetInfo) -> None:
+    from dataclasses import replace
+
+    pay = replace(focus, window_default_button=default)
+    assert short(judge(pay)) == SEND_OFF  # Sends off: denied, as before F186
+    assert short(judge(pay, sends=True, spends=True)) == SEND_ON  # the send card names a send
+    assert short(judge(pay, sends=True, spends=False)) == SEND_SPENDS_OFF  # unsure kept: it may pay

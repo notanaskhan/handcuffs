@@ -59,6 +59,22 @@ def test_row_refuses_a_bad_subrole(subrole: object) -> None:
         Row("e1", "AXTextField", subrole=subrole)  # type: ignore[arg-type]
 
 
+def test_window_default_button_flows_through() -> None:
+    table = ElementTable.from_observation(body())
+    resolver = ShownResolver()
+    resolver.load(table, frozenset(r.ref for r in table.rows))
+    focus = resolver.focused()
+    assert focus is not None and focus.window_default_button is False
+    assert any(r.window_default_button is None for r in table.rows)
+    assert Row("e1", "AXTextField").window_default_button is None
+
+
+@pytest.mark.parametrize("value", ["true", 1, 0])
+def test_row_refuses_a_bad_window_default_button(value: object) -> None:
+    with pytest.raises((ValueError, TypeError)):
+        Row("e1", "AXTextField", window_default_button=value)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize("in_web", ["true", 1, 0])
 def test_row_refuses_a_bad_in_web(in_web: object) -> None:
     with pytest.raises((ValueError, TypeError)):
@@ -68,4 +84,4 @@ def test_row_refuses_a_bad_in_web(in_web: object) -> None:
 def test_every_valid_observation_fixture_has_both_keys() -> None:
     for path in sorted((ROOT / "protocol/fixtures/valid").glob("observation*.json")):
         for element in json.loads(path.read_text(encoding="utf-8"))["body"]["elements"]:
-            assert {"subrole", "in_web"} <= element.keys(), path.name
+            assert {"subrole", "in_web", "window_default_button"} <= element.keys(), path.name

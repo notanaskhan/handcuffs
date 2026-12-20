@@ -128,7 +128,61 @@ extension HCAccessWalkTests {
         for index in plain.indices {
             plain[index].subrole = nil
             plain[index].inWeb = true
+            plain[index].windowDefaultButton = true
         }
         #expect(ObservationRows.elements(from: plain).map(\.fingerprint) == elements.map(\.fingerprint))
+    }
+
+    // MARK: Rev 3 (security review MEDIUM): a window's default button fires on Return before the field
+
+    @Test func aWindowDefaultButtonMarksEveryRowInThatWindow() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: window)
+        let pay = fake.add(element("AXButton", title: "Pay"), under: window)
+        fake.update(window) { $0.defaultButton = pay }
+        let other = fake.add(element("AXWindow", title: "Other", subrole: "AXStandardWindow"))
+        fake.add(element("AXTextField", title: "Elsewhere", subrole: "AXSearchField"), under: other)
+        let result = walk(fake)
+        let got = rows(fake)
+        #expect(got["Search"]?.windowDefaultButton == true)
+        #expect(got["Pay"]?.windowDefaultButton == true)
+        #expect(got["Doc"]?.windowDefaultButton == true)
+        #expect(got["Elsewhere"]?.windowDefaultButton == false)
+        let wire = ObservationRows.elements(from: result.rows).first { $0.label == "Search" }
+        #expect(wire?.windowDefaultButton == true)
+    }
+
+    @Test func noDefaultButtonIsFalse() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: window)
+        #expect(rows(fake)["Search"]?.windowDefaultButton == false)
+    }
+
+    @Test func anUnreadableDefaultButtonIsUnknown() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: window)
+        fake.inject(.throw, .defaultButton, at: window)
+        #expect(rows(fake)["Search"]?.windowDefaultButton == nil)
+    }
+
+    @Test func aNonElementDefaultButtonValueIsUnknown() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: window)
+        fake.update(window) { $0.raw[.defaultButton] = .string("Pay") }
+        #expect(rows(fake)["Search"]?.windowDefaultButton == nil)
+    }
+
+    @Test func theDefaultButtonIsReadOncePerWindowOnly() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        let group = fake.add(element("AXGroup", title: "Box"), under: window)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: group)
+        _ = walk(fake)
+        let reads = fake.requests.filter { $0.attr == .defaultButton }
+        #expect(reads.map(\.index) == [window])
     }
 }

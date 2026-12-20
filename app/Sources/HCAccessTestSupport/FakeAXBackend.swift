@@ -94,6 +94,8 @@ public final class FakeAXBackend: AXBackend {
         public var actions: [String]?
         /// F057 LOW-3: `kAXIdentifierAttribute`; nil reads as unsupported.
         public var axIdentifier: String?
+        /// F186 Rev 3: a window's `kAXDefaultButtonAttribute`; nil reads as `.missing` (no default button).
+        public var defaultButton: Int?
 
         public init(
             id: String? = nil, role: String? = nil, subrole: String? = nil, title: String? = nil,
@@ -372,6 +374,7 @@ public final class FakeAXBackend: AXBackend {
         case .visibleRows: return element.visibleRows.map { .nodes($0.map(node)) } ?? .missing
         case .visibleChildren: return element.visibleChildren.map { .nodes($0.map(node)) } ?? .missing
         case .header: return element.header.map { .nodes([node($0)]) } ?? .missing
+        case .defaultButton: return element.defaultButton.map { .nodes([node($0)]) } ?? .missing
         }
     }
 }

@@ -36,9 +36,11 @@ SEND_SPENDS_OFF = ("deny", ("label.unknown", "always_confirm.send"))
 
 
 def search(**kw: Any) -> TargetInfo:
-    """A native NSSearchField-like focus: AXTextField / AXSearchField, outside any web area, no modal."""
+    """A native NSSearchField-like focus: AXTextField / AXSearchField, outside any web area, no modal, in a
+    window with no default button (Rev 3)."""
     base: dict[str, Any] = {"role": "AXTextField", "label": "Search", "context": "none",
-                            "subrole": "AXSearchField", "in_web": False}  # fmt: skip
+                            "subrole": "AXSearchField", "in_web": False,
+                            "window_default_button": False}  # fmt: skip
     base.update(kw)
     return TargetInfo(**base)
 
@@ -46,7 +48,8 @@ def search(**kw: Any) -> TargetInfo:
 def omnibox(bundle: str = CHROME, **kw: Any) -> TargetInfo:
     label = CHROME_LABEL if bundle == CHROME else SAFARI_LABEL
     base: dict[str, Any] = {"role": "AXTextField", "label": label, "context": "none", "subrole": None,
-                            "in_web": False, "value": "lo-fi music"}  # fmt: skip
+                            "in_web": False, "value": "lo-fi music",
+                            "window_default_button": False}  # fmt: skip
     base.update(kw)
     return TargetInfo(**base)
 

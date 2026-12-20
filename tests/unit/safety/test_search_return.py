@@ -200,9 +200,35 @@ def test_non_browser_native_search_ignores_value() -> None:
 
 
 @pytest.mark.parametrize("bundle", [None, 3])
-def test_unknown_bundle_counts_as_browser(bundle: object) -> None:
+def test_unknown_bundle_is_send(bundle: object) -> None:
+    # Rev 3: an unknown bundle may be a launcher, so it is a send whatever the value.
     assert kind(search(value="javascript:x"), bundle=bundle) is None
-    assert kind(search(value="lo-fi"), bundle=bundle) == SEARCH_RETURN
+    assert kind(search(value="lo-fi"), bundle=bundle) is None
+
+
+# --- Rev 3 (security review MEDIUM): a window default button fires on Return before the field sees it ------
+
+
+@pytest.mark.parametrize("default", [True, None, "yes", 1])
+@pytest.mark.parametrize("focus", [search(), search(role="AXSearchField", subrole=None), search(in_web=True)])
+def test_a_default_button_or_unknown_is_send(default: object, focus: TargetInfo) -> None:
+    from dataclasses import replace
+
+    assert kind(replace(focus, window_default_button=default)) is None  # type: ignore[arg-type]
+    assert kind(replace(focus, window_default_button=default), bundle=FIXTURE) is None  # type: ignore[arg-type]
+
+
+def test_brain_built_target_without_the_fact_is_send() -> None:
+    assert kind(TargetInfo(role="AXTextField", subrole="AXSearchField", in_web=False, context="none")) is None
+
+
+# --- Rev 3 LOW: command launchers run their top result on Return ------------------------------------------
+
+
+@pytest.mark.parametrize("bundle", ["com.raycast.macos", "com.runningwithcrayons.Alfred", "at.obdev.LaunchBar",
+                                    "com.apple.Spotlight", "com.apple.dt.Xcode", "COM.RAYCAST.MACOS"])  # fmt: skip
+def test_launchers_are_send(bundle: str) -> None:
+    assert kind(search(value="lo-fi"), bundle=bundle) is None
 
 
 def test_in_page_search_in_browser_skips_value_check() -> None:
@@ -215,17 +241,22 @@ ROLES = ["AXTextField", "AXComboBox", "AXSearchField", "AXTextArea", "AXSecureTe
 SUBROLES = ["AXSearchField", None, "AXSecureTextField", "AXSearchFieldX", " AXSearchField", "axsearchfield",
             "AXSearch", "AXSEARCHFIELD", "AXSearchField "]  # fmt: skip
 IN_WEB = [False, True, None]
+DEFAULTS = [False, True, None]
 CONTEXTS = ["none", "sheet", "dialog", "popover", "consent", None]
-BUNDLES = [NOTES, CHROME, SAFARI, "com.google.Chrome.canary", "COM.GOOGLE.CHROME"]
+BUNDLES = [NOTES, CHROME, SAFARI, "com.google.Chrome.canary", "COM.GOOGLE.CHROME", "com.raycast.macos"]
+LAUNCHERS = {"com.raycast.macos", "com.runningwithcrayons.alfred", "at.obdev.launchbar", "com.apple.spotlight",
+             "com.apple.dt.xcode"}  # fmt: skip
 COMBOS = ["return", "enter", "cmd+return", "shift+return", "return+return", "return+", "tab", "Return"]
 LABELS = ["Search", CHROME_LABEL, None]
 VALUES = ["lo-fi music", "javascript:x", None, "https://x.test", ""]
 
 
 def oracle(role: Any, subrole: Any, in_web: Any, ctx: Any, secure: bool, bundle: Any, combo: Any, label: Any,
-           value: Any) -> str | None:  # fmt: skip
-    """Written straight from contract § 1.1 and R2-1, independently of the implementation."""
+           value: Any, default: Any = False) -> str | None:  # fmt: skip
+    """Written straight from contract § 1.1, R2-1 and Rev 3, independently of the implementation."""
     if combo.lower() not in ("return", "enter") or "+" in combo:
+        return None
+    if default is not False or not isinstance(bundle, str) or bundle.casefold() in LAUNCHERS:
         return None
     if secure or role == "AXSecureTextField" or subrole == "AXSecureTextField":
         return None
@@ -234,7 +265,7 @@ def oracle(role: Any, subrole: Any, in_web: Any, ctx: Any, secure: bool, bundle:
     searchy = role == "AXSearchField" or (
         role in ("AXTextField", "AXComboBox") and subrole == "AXSearchField"
     )
-    browser = not isinstance(bundle, str) or is_browser(bundle)
+    browser = is_browser(bundle)
     if searchy:
         if browser and in_web is False and not web_value(value):
             return None
@@ -247,11 +278,11 @@ def oracle(role: Any, subrole: Any, in_web: Any, ctx: Any, secure: bool, bundle:
 
 
 def _check(role: Any, subrole: Any, in_web: Any, ctx: Any, secure: bool, bundle: Any, combo: Any, label: Any,
-           value: Any) -> None:  # fmt: skip
+           value: Any, default: Any = False) -> None:  # fmt: skip
     focus = TargetInfo(role=role, label=label, value=value, secure=secure, context=ctx, subrole=subrole,
-                       in_web=in_web)  # fmt: skip
+                       in_web=in_web, window_default_button=default)  # fmt: skip
     got = search_kind(combo, focus, True, bundle, pins=SYNTHETIC_PINS)
-    want = oracle(role, subrole, in_web, ctx, secure, bundle, combo, label, value)
+    want = oracle(role, subrole, in_web, ctx, secure, bundle, combo, label, value, default)
     assert got == want, (role, subrole, in_web, ctx, secure, bundle, combo, label, value)
 
 
@@ -280,4 +311,4 @@ def test_property_random() -> None:
     for _ in range(20_000):
         _check(rng.choice(ROLES), rng.choice(SUBROLES), rng.choice(IN_WEB), rng.choice(CONTEXTS),
                rng.random() < 0.2, rng.choice(BUNDLES), rng.choice(COMBOS), rng.choice(LABELS),
-               rng.choice(VALUES))  # fmt: skip
+               rng.choice(VALUES), rng.choice(DEFAULTS))  # fmt: skip

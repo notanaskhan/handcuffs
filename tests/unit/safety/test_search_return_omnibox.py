@@ -68,6 +68,13 @@ def test_near_miss_facts_send(focus: TargetInfo) -> None:
     assert kind(focus) is None
 
 
+@pytest.mark.parametrize("default", [True, None])
+def test_address_bar_in_a_window_with_a_default_button_is_send(default: object) -> None:
+    from dataclasses import replace
+
+    assert kind(replace(omnibox(), window_default_button=default)) is None  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize("combo", ["cmd+return", "alt+return", "shift+return", "return+return"])
 def test_address_bar_modifiers_send(combo: str) -> None:
     assert search_kind(combo, omnibox(), True, CHROME, pins=SYNTHETIC_PINS) is None
@@ -85,7 +92,7 @@ NOT_WEB = [
     "ｊａｖａｓｃｒｉｐｔ：x", "java\nscript:x", " javascript:x",
     "data:text/html,<b>x</b>", "file:///etc/hosts", "vbscript:x", "blob:https://x.test/1", "chrome://settings",
     "about:blank", "view-source:https://x.test", "javascript\u0000:x", "jav­ascript:x", "ftp://x.test",
-    "localhost:3000", "how to: cook", "mailto:a@x.test", " javascript:x", "java\ud800script:x",
+    "localhost:3000", "how to: cook", "mailto:a@x.test", "@bookmarks", " @history lo-fi", "\uff20tabs", " javascript:x", "java\ud800script:x",
     None, "", "   ", "​", "x" * 4097, 5, b"https://x.test",
 ]  # fmt: skip
 WEB = ["lo-fi music", "https://x.test", "HTTP://X.TEST", "youtube.com/results?q=a:b", "http:x", "a b c",
