@@ -172,7 +172,7 @@ say "Added bread."
 done "Added bread to Shopping"
 fail "The note is locked"
 ```
-Grammar notes: double-quoted strings with `\"`, `\\`, `\n` escapes; unknown verbs or bad args produce a `ParseError` item (reported to the planner on the next turn), never an exception; a line is dispatchable only after its terminating newline (or end of stream). Each line gets `(turn_id, line_no)`; the dispatcher executes each key at most once (dedupe across resent/reordered chunks, spec B-14).
+Grammar notes: double-quoted strings with `\"`, `\\`, `\n` escapes; unknown verbs or bad args produce a `ParseError` item (reported to the planner on the next turn), never an exception; a line is dispatchable only after its terminating newline (or a clean end of stream). Lines run as they complete, in order, one at a time, while the model streams on; a stream failure ends the turn after the lines that ran (F066, ADR 0054). Each line gets `(turn_id, line_no)`; the dispatcher executes each key at most once (dedupe across resent/reordered chunks, spec B-14).
 
 Each verb maps to an `Action` with an **intent class** used by the gate: `read`, `navigate`, `type`, `send`, `delete`, `quit`, `spend`, `credential`, `launch`, and `focus_change` for the one runtime-only verb `bring_forward` (F053, ADR 0037: the runtime builds it when an observation says `off_stage`; the parser never accepts it and the planner prompt never names it). Class comes from the verb plus target (label/role) plus content (newline in text → confirm), never from the model's own claim.
 
@@ -211,7 +211,9 @@ decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, 
 bring_back, ptt_start, ptt_relay}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
-  `app_response`, `verify`, `bring_forward`, `feedback`, `stop`;
+  `app_response`, `verify`, `bring_forward`, `feedback`, `stop`. `parse` (F066) is one per content line
+  of a planner turn: ids, `ms`, ok/error; its ts marks when the line was taken (line → act latency =
+  `dispatch` start − `parse` ts);
 - planner prompt (F098): `prompt`;
 - decision checks (F046, F092): `decision` (risk), `decision_addressed`, `decision_step_done`,
   `decision_plan_stale`, with outcome no_risk/ask/deny, yes/no/unsure, done/not_done/unsure,

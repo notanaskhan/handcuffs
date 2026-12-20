@@ -9,7 +9,7 @@ import pytest
 from hc.core.ids import TurnId
 from hc.lang.dedupe import DispatchLedger
 from hc.providers.base import Chunk, ProviderRequest
-from hc.providers.fake import Duplicate, Fail, Malformed, Stall
+from hc.providers.fake import Duplicate, Fail, Malformed, Stall, Text
 from hc.session import run_once
 from hc.session import run_text as text
 from hc.session.run_once import check_task
@@ -89,8 +89,10 @@ async def test_malformed_line_prints_escaped_parse_error_and_the_rest_plan() -> 
 
 
 @pytest.mark.asyncio
-async def test_provider_error_mid_turn_discards_every_line() -> None:
-    run = await turn([THREE[0], THREE[1], Fail("model went away")])
+async def test_provider_error_before_any_line_discards_the_turn() -> None:
+    # F066: a failure after complete lines ran is tested in test_stream_dispatch_ends.py (gated); here the
+    # failure comes before the first newline, so today's exact line holds.
+    run = await turn([Text("tap e"), Fail("model went away")])
     assert run.code == text.EXIT_TURN == 11 and run.events == []
     assert run.err == [f"{WHO} {text.DISCARD_PROVIDER}"]
     assert_released(run)
@@ -98,7 +100,8 @@ async def test_provider_error_mid_turn_discards_every_line() -> None:
 
 @pytest.mark.asyncio
 async def test_truncated_turn_is_discarded_whole() -> None:
-    provider = Scripted([Chunk(0, "tap e1\n"), Chunk(1, "tap e1\n"), Chunk(2, "", truncated=True)])
+    # F066: the cut comes before the first newline (the after-n form: test_stream_dispatch_ends.py).
+    provider = Scripted([Chunk(0, "tap e"), Chunk(1, "1", truncated=True)])
     run = await turn(provider)
     assert run.code == 11 and run.events == [] and run.err == [f"{WHO} {text.DISCARD_TRUNCATED}"]
     assert_released(run)
@@ -106,7 +109,8 @@ async def test_truncated_turn_is_discarded_whole() -> None:
 
 @pytest.mark.asyncio
 async def test_conflicting_resend_aborts_the_turn() -> None:
-    run = await turn(Scripted([Chunk(0, "tap e1\n"), Chunk(0, "tap e7\n")]))
+    # F066: the conflicting resend arrives before chunk 0's first line is complete.
+    run = await turn(Scripted([Chunk(0, "tap e1"), Chunk(0, "tap e7\n")]))
     assert run.code == 11 and run.events == [] and run.err == [f"{WHO} {text.DISCARD_STREAM}"]
 
 
