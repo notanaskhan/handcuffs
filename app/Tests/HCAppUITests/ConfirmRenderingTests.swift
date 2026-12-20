@@ -145,4 +145,23 @@ import Testing
         all(view).compactMap { $0 as? NSTextField }
             + (all(view).compactMap { ($0 as? NSScrollView)?.documentView as? NSTextField })
     }
+
+    /// Security review MEDIUM: a mouse-down recorded on a button is forgotten when the panel is laid out for
+    /// the next card or hidden (mutant: `down` not cleared).
+    @Test func oldPressesAreForgottenOnLayoutAndHide() throws {
+        for clear in ["layout", "hide"] {
+            let renderer = ConfirmRenderer()
+            let card = try Self.card()
+            renderer.layout(card)
+            let yes = try #require(renderer.buttons.first)
+            let down = try #require(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: NSPoint(x: 20, y: 10), modifierFlags: [], timestamp: 0,
+                    windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            yes.mouseDown(with: down)
+            #expect(yes.pendingPress != nil)
+            if clear == "layout" { renderer.layout(card) } else { renderer.hide() }
+            #expect(yes.pendingPress == nil, "\(clear)")
+        }
+    }
 }

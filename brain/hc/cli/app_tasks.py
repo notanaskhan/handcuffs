@@ -60,6 +60,7 @@ class AppTasks:
         self._counts = Counts()  # the running task's, for a result `abandon` gives after a lost client
         self.prompter: AppPrompter | None = None  # F153: the running task's pop-up, while it runs
         self._card: str | None = None  # F153: the running task's last card ending other than yes
+        self._retired: set[str] = set()  # F153: every card id this tree closed (prompter rule r6)
 
     @property
     def busy(self) -> bool:
@@ -116,7 +117,7 @@ class AppTasks:
 
         prompter = AppPrompter(send=self._send_confirm, clock=clock, task=task_id,
                                stopped=self.switch.is_stopped, err=self._err,
-                               launch=launch_for(lambda: session.ctx))  # fmt: skip
+                               launch=launch_for(lambda: session.ctx), retired=self._retired)  # fmt: skip
         queue = ConfirmQueue(prompter, clock=clock)
         prompter.waiting = lambda: queue.waiting
         self.prompter = prompter

@@ -5,7 +5,8 @@
 /// - One card at a time. A second `confirm_show` while one is up is a brain bug: the shown card is answered
 ///   `cancel`, both are hidden, and the line is reported invalid (fail closed).
 /// - A card arms `armSeconds` after the panel is first visible, and again after every re-show: being hidden
-///   disarms it at once and moves the arm epoch, so a click that began before is never an answer.
+///   disarms it at once and moves the arm epoch, so a click that began before is never an answer. Epochs
+///   never repeat across cards, so a press from the last card never answers the next one.
 /// - `answer` is the only way a reply is made, and only for an armed, visible, unanswered card, with the button
 ///   its tier shows (must: Yes / No; heads-up: Now / Cancel). One reply per card. The model's own must-approve
 ///   expiry replies `expired`; a heads-up never does (the brain's countdown decides).
@@ -39,6 +40,9 @@ public final class ConfirmCardModel {
     }
 
     public private(set) var card: Card?
+    /// Strictly increasing for the model's whole life, never reset per card (security review MEDIUM): a
+    /// press begun on one card can never carry the epoch another card is armed in.
+    private var lastEpoch = 0
 
     public init() {}
 
@@ -65,7 +69,8 @@ public final class ConfirmCardModel {
         guard var current = card, current.visible != visible, !current.answered else { return [] }
         current.visible = visible
         current.armed = false
-        current.epoch += 1
+        lastEpoch += 1
+        current.epoch = lastEpoch
         if visible { current.shownAt = now }
         card = current
         let state: AppChannelCodec.ViewState = visible ? .shown : .hidden

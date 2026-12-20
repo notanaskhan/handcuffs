@@ -78,4 +78,10 @@ import Testing
         #expect(one.visible.contains(noMain))
         #expect(CardPlacement.frame(pointer: .zero, screens: [], main: nil, size: size) == nil)
     }
+
+    @Test func aDoubleClickIsNoAnswer() {  // security review LOW
+        let double = ClickGate.Press(button: .yes, inside: true, epoch: 3, origin: Self.human, clickCount: 2)
+        #expect(ClickGate.decide(down: double, up: Self.press(), armed: 3) == nil)
+        #expect(ClickGate.decide(down: Self.press(), up: Self.press(), armed: 3) == .yes)
+    }
 }

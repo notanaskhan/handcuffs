@@ -16,6 +16,8 @@ public final class ConfirmButton: NSView {
     /// Every mouse-up with its presses and whether `ClickGate` accepted it (hc-card-check prints the facts).
     public var observed: (ClickGate.Press?, ClickGate.Press, Bool) -> Void = { _, _, _ in }
     private var down: ClickGate.Press?
+    /// The recorded mouse-down, if any (tests read it).
+    public var pendingPress: ClickGate.Press? { down }
 
     public init(kind: ConfirmCardModel.Button, title: String) {
         self.kind = kind
@@ -50,6 +52,9 @@ public final class ConfirmButton: NSView {
 
     override public func accessibilityPerformPress() -> Bool { false }  // T5d: never an answer
 
+    /// Drops a recorded mouse-down: the panel was laid out for another card, or hidden.
+    public func forgetPress() { down = nil }
+
     override public func mouseDown(with event: NSEvent) {
         down = press(event)
     }
@@ -68,7 +73,8 @@ public final class ConfirmButton: NSView {
     func press(_ event: NSEvent) -> ClickGate.Press {
         let point = convert(event.locationInWindow, from: nil)
         return ClickGate.Press(
-            button: kind, inside: bounds.contains(point), epoch: armedEpoch(), origin: Self.origin(event))
+            button: kind, inside: bounds.contains(point), epoch: armedEpoch(), origin: Self.origin(event),
+            clickCount: event.clickCount)
     }
 
     /// The event's own origin fields (read only), or nil when AppKit has no underlying event.

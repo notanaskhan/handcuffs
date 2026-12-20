@@ -151,4 +151,42 @@ import Testing
                 == .refuse(AppText.answerCardFirst))
         #expect(SubmitRule.decide(phase: .ready, pending: nil) == .send)
     }
+
+    // --- security review MEDIUM (F153): a press on card A never answers card B ------------------------------
+
+    @Test func aPressFromTheLastCardNeverAnswersTheNextOne() throws {  // mutant: per-card epoch restored
+        let pop = Pop()
+        try pop.card()
+        let stale = try #require(pop.driver.model.armedEpoch)  // the mouse-down on A's Yes carried this
+        pop.channel.deliver(.confirmClose(card: "cnf_A1b2C3d4E5f6G7h8J9k0", reason: .declined))
+        var body = try ConfirmCodecTests.body("valid/confirm_show_must.json")
+        body["card"] = "cnf_B1b2C3d4E5f6G7h8J9k0"
+        body["action_id"] = "act_2"
+        body["decision_id"] = "dec_2"
+        guard case .confirmShow(let next) = try AppChannelCodec.decode(try ConfirmCodecTests.line(body))
+        else {
+            throw AppChannelCodec.Invalid(what: "fixture")
+        }
+        pop.channel.deliver(.confirmShow(next))
+        pop.driver.visible(true)
+        pop.rig.scheduler.advance(ConfirmCardModel.armSeconds)
+        let fresh = try #require(pop.driver.model.armedEpoch)
+        #expect(fresh > stale)
+        pop.driver.clicked(.yes, epoch: stale)  // the mouse-up, routed to A's detached button
+        #expect(pop.replies.isEmpty)
+    }
+
+    @Test func epochsNeverRepeatAcrossCards() throws {
+        let model = ConfirmCardModel()
+        var seen: Set<Int> = []
+        for n in 0..<5 {
+            _ = model.show(try ConfirmCodecTests.show(), now: Double(n * 10))
+            _ = model.visibility(true, now: Double(n * 10) + 1)
+            _ = model.tick(now: Double(n * 10) + 2)
+            let epoch = try #require(model.armedEpoch)
+            #expect(!seen.contains(epoch))
+            seen.insert(epoch)
+            _ = model.hideAll()
+        }
+    }
 }

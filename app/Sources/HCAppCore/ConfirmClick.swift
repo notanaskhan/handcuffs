@@ -44,25 +44,31 @@ public enum ConfirmAssist {
 }
 
 /// R4: one click is an answer only when the mouse-down and the mouse-up are on the same button, the up is
-/// inside it, both came while the card was armed in the same epoch (a hide in between moves it), and both
-/// events pass the origin and assistive checks.
+/// inside it, both came while the card was armed in the same epoch (a hide in between moves it; epochs never
+/// repeat across cards), both are single clicks, and both events pass the origin and assistive checks.
 public enum ClickGate {
     public struct Press: Sendable, Equatable {
         public let button: ConfirmCardModel.Button
         public let inside: Bool
         public let epoch: Int?
         public let origin: EventOrigin?
+        public let clickCount: Int
 
-        public init(button: ConfirmCardModel.Button, inside: Bool, epoch: Int?, origin: EventOrigin?) {
+        public init(
+            button: ConfirmCardModel.Button, inside: Bool, epoch: Int?, origin: EventOrigin?,
+            clickCount: Int = 1
+        ) {
             self.button = button
             self.inside = inside
             self.epoch = epoch
             self.origin = origin
+            self.clickCount = clickCount
         }
     }
 
     public static func decide(down: Press?, up: Press, armed: Int?) -> ConfirmCardModel.Button? {
         guard let down, let armed, down.button == up.button, up.inside, down.inside else { return nil }
+        guard down.clickCount == 1, up.clickCount == 1 else { return nil }  // never a double click
         guard down.epoch == armed, up.epoch == armed else { return nil }
         for origin in [down.origin, up.origin] {
             guard ConfirmOrigin.isHuman(origin), !ConfirmAssist.refuses(origin) else { return nil }

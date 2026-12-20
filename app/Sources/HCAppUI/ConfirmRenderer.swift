@@ -79,6 +79,7 @@ public final class ConfirmRenderer: ConfirmShell {
 
     public func hide() {
         armed = nil
+        for button in buttons { button.forgetPress() }
         panel.orderOut(nil)
     }
 
@@ -93,6 +94,7 @@ public final class ConfirmRenderer: ConfirmShell {
     static let lineHeight: CGFloat = 18
 
     func layout(_ card: ConfirmCardModel.Card) {
+        for button in buttons { button.forgetPress() }  // a press on the last card never carries over
         for view in content.subviews { view.removeFromSuperview() }
         let show = card.show
         let inner = Self.width - 2 * Self.margin

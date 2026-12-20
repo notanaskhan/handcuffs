@@ -102,7 +102,8 @@ def wiring_violations(source: str) -> list[str]:  # G-C7
     found: list[str] = []
     tree = ast.parse(source)
     want = {"build_session": {"live": "tree.live", "acts": "tree.act_sender(link)"},
-            "LiveConfirm": {"armed": "tree.live", "tier": "pop_up_tier"}}  # fmt: skip
+            "LiveConfirm": {"armed": "tree.live", "tier": "pop_up_tier"},
+            "AppPrompter": {"retired": "self._retired"}}  # fmt: skip
     seen = {name: 0 for name in want}
     registered = unregistered = False
     for node in ast.walk(tree):

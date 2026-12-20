@@ -342,3 +342,36 @@ async def test_the_apps_arming_is_above_the_brains_dwell() -> None:  # R14 b
     swift = Path(__file__).parents[3] / "app/Sources/HCAppCore/ConfirmCardModel.swift"
     found = re.search(r"static let armSeconds = ([0-9.]+)", swift.read_text())
     assert found is not None and float(found.group(1)) >= ARM_S + 0.1
+
+
+async def test_a_late_reply_from_the_last_task_never_cancels_the_next_tasks_card() -> None:  # review LOW
+    """Retired card ids belong to the tree (AppTasks), so task 2's prompter knows task 1's cards."""
+    clock = FakeAsyncClock()
+    retired: set[str] = set()
+    lines = Lines()
+    errors: list[str] = []
+
+    def prompter() -> AppPrompter:
+        return AppPrompter(send=lines, clock=clock, task=TASK, stopped=lambda: False, err=errors.append,
+                           retired=retired)  # fmt: skip
+
+    first = prompter()
+    task = asyncio.create_task(ConfirmQueue(first, clock=clock).submit(put_request()))
+    await settle()
+    old = lines.card()
+    first.on_view(view(old))
+    first.on_reply(reply(old, "no"))
+    await settle()
+    assert task.result() == Cancelled(CancelReason.DECLINED)
+    second = prompter()
+    task = asyncio.create_task(ConfirmQueue(second, clock=clock).submit(put_request(2)))
+    await settle()
+    card = lines.card()
+    second.on_view(view(card))
+    second.on_reply(reply(old, "yes"))  # task 1's card, late
+    await settle()
+    assert not task.done() and errors == [STALE]
+    clock.advance(ARM_S)
+    second.on_reply(reply(card, "yes", action_id="act_2", decision_id="dec_2"))
+    await settle()
+    assert task.result() == Approved("act_2", "dec_2")

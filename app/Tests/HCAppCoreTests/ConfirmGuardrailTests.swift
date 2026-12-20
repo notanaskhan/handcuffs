@@ -122,5 +122,6 @@ import Testing
                 .standardizedFileURL,
             encoding: .utf8)
         #expect(!script.contains("hc-card-check") && script.contains("--product HCMenuBar"))
+        #expect(script.contains("find \"$app\" -name 'hc-*'"))  // the bundle scan (security review LOW)
     }
 }

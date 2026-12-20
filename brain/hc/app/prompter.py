@@ -85,12 +85,14 @@ class _Card:
 class AppPrompter:
     def __init__(self, *, send: Callable[[bytes], None], clock: AsyncClock, task: str,
                  stopped: Callable[[], bool], err: Callable[[str], None],
-                 launch: Callable[[Action], str | None] = lambda _: None) -> None:  # fmt: skip
+                 launch: Callable[[Action], str | None] = lambda _: None,
+                 retired: set[str] | None = None) -> None:  # fmt: skip
         self._send, self._clock, self._task = send, clock, task
         self._stopped, self._err, self._launch = stopped, err, launch
         self.waiting: Callable[[], int] = lambda: 0  # set to the queue's `waiting` once the queue exists
         self._active: _Card | None = None
-        self._retired: set[str] = set()
+        # The tree's retired card ids (AppTasks owns the set, so a late reply from an earlier task is r6).
+        self._retired: set[str] = retired if retired is not None else set()
 
     @property
     def active(self) -> str | None:
