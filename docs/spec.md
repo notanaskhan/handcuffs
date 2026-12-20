@@ -1,7 +1,9 @@
 # Product spec (WHAT and WHY)
 
-Status: **approved by the human 2026-12-16** (decisions in plan.md § 13) · Inputs: `docs/project-brief.md`, `docs/spikes/background.md` (findings 1–19), ADR 0001.
+Status: **approved by the human 2026-12-16** (decisions in plan.md § 13); revised 2026-12-20 for the human's "smooth by default" and launch-order decisions (planner; see the box below) · Inputs: `docs/project-brief.md`, `docs/spikes/background.md` (findings 1–19), ADR 0001.
 HOW lives in `docs/plan.md`. Definition of done lives in `docs/features.json`.
+
+> **2026-12-20 revision ("smooth by default", human decisions of 2026-12-20, ADR 0055).** Changed: US-6, US-8, US-17 (new), B-22 (new), S-2, S-2a, S-3, S-4, S-4a (new), S-4b (new), S-5, S-6, § 6 (replay), § 7 (replay and red-team rows). **Open questions from this revision** (each has an assumption the spec uses until you answer; full text in `docs/launch.md` § 0): **L22** sends: just runs or one tap (assumed: one tap, rule `always_confirm.send`); **L23** quit (assumed: one tap); **L24** line breaks that send (assumed: single-line, modal and messaging-app fields count as a send); **L25** non-English UIs (assumed: only language-independent signals tap); **L26** voice transcripts act without review (assumed: yes, while the key is held); **L29** no undo for non-text changes; **L30** high-risk apps (assumed: one tap). These assumptions are the planner's, not the human's.
 
 > **Open questions for the human:** this spec uses placeholder names and a few proposed product choices. Each one is listed, with the proposal and the alternatives, in **plan.md § 13 "Open questions for the human" (Q1–Q21)**. The ones that change user-facing behaviour here: product/agent name (Q1), mode names (Q2), command language (Q3), confirmation tiers (Q6), stop gesture (Q7), default speech-to-text and decision models (Q8–Q10), bring-forward default (Q11), success-metric numbers (Q20), history retention (Q21).
 
@@ -13,7 +15,7 @@ The product is **handcuffs**. **`<Agent>`** is the first agent's placeholder nam
 
 People want to say "add these three items to my shopping note and send Sam the link" and watch it happen in their own apps, fast, without giving up their keyboard and pointer, and without the agent doing something they did not want.
 
-Promise: **one fast, named agent that works inside your Mac apps while you keep working.** It acts behind your windows through accessibility, shows where it is acting with its own character cursor, asks before anything consequential, and stops instantly when you tell it to.
+Promise: **one fast, named agent that works inside your Mac apps while you keep working.** It acts behind your windows through accessibility, shows where it is acting with its own character cursor, just does ordinary things, asks once (one tap) before money, deleting, grants and sends, and stops instantly when you tell it to.
 
 Why speed first: from the brief, end-of-speech → first action → task done decides most trade-offs. Every design choice below favours fewer model turns and faster turns.
 
@@ -27,18 +29,20 @@ Why speed first: from the brief, end-of-speech → first action → task done de
 ### Core loop
 - **US-1 Talk or type a task.** As a user I hold the push-to-talk key (or type in the CLI/menu bar) and say "<Agent>, add milk to my shopping note". The agent acts in Notes without moving my pointer or changing my frontmost app.
 - **US-2 See where it acts.** I see the agent's avatar (its cursor) glide to each element just before it acts, in the agent's colour, never intercepting my clicks.
-- **US-3 Instant simple commands.** "Scroll down", "open Safari", "undo that", "stop" run immediately with no model call, still through the safety gate.
+- **US-3 Instant simple commands.** "Scroll down", "open Safari", "undo that", "stop" run immediately with no model call, still through the safety gate. *(v1.0, 2026-12-20: only "again" ships, US-17; the other instant commands come after launch.)*
 - **US-4 Multi-step tasks.** The agent plans several actions per turn, runs each as soon as it is planned, checks each result, and re-plans only when something didn't land.
 - **US-5 Honest outcome.** When the task ends I get a short result: done / partly done / could not do it, with what changed and in which app.
 
 ### Safety and control
-- **US-6 Rehearsal by default.** A new install and the CLI start in Rehearsal: the agent shows exactly what it *would* do and posts nothing. Live requires an explicit, confirmed switch, per session.
+- **US-6 Rehearsal by default.** Every app launch and every CLI run start in Rehearsal: the agent shows exactly what it *would* do and posts nothing. In the app, one click on the Live switch turns Live on (the first time, one explanation first); it stays on until I quit, stop, or the app crashes. The CLI needs `--live` and typed `go live` (S-6).
 - **US-7 Stop everything.** One global stop gesture (proposal: Esc twice within 1 s, Q7) or the Stop button stops all agents immediately and releases any key or button the agent was holding.
-- **US-8 Asked before consequences.** Before send / delete / quit / purchase / credential entry / multi-line typed text, or pressing anything named Send, Delete, Pay or Submit, the agent asks: "<Agent> wants to send this — OK?", showing the agent, the app, the target and the text.
+- **US-8 Smooth by default, one tap for what matters** (revised 2026-12-20, ADR 0055). The agent just does ordinary things: typing, clicking, navigating, searching, opening apps, reversible changes like archiving or flagging. I see its cursor at each target and a one-line "did X" for each step, I can undo what it typed, and Stop always works. It asks me **once, with one tap**, before paying or buying, deleting (files or data, including "Don't Save"), granting (allow, install, authorise, trust…) and sending: "<Agent> wants to send this — OK?", showing the agent, the app, the target and the text. Within one task it never asks twice for the same thing. It never touches passwords, credentials, its own settings, macOS privacy settings or apps I haven't allowed, whatever I say.
+- *(Superseded 2026-12-20, kept for history)* ~~Before send / delete / quit / purchase / credential entry / multi-line typed text, or pressing anything named Send, Delete, Pay or Submit, the agent asks.~~
 - **US-9 Taking over.** If I start using the app the agent is working in, the agent pauses and asks whether to continue.
 - **US-10 Undo what it typed.** "Undo that" restores text the agent changed, using its own journal. The agent never tells me to press ⌘Z for its edits (spike finding 10/18: most apps don't register them).
 - **US-11 Honest about reach.** If the target window is on another Space, full-screen, minimised or parked off-stage, the agent says so and offers to bring it forward briefly (ADR 0001) instead of failing silently. It never changes my system settings (e.g. Stage Manager).
 - **US-12 Private mode.** I can restrict the agent to one app: it reads and captures only that app, and refuses anything else.
+- **US-17 "Again" in milliseconds** (launch decision, L1; 2026-12-20 wow path). After a task finishes with every step verified, I say or type "again" and it runs the same steps with no model call, through the same safety gate, re-finding each target on screen. It tells me how long it took. Anything in a one-tap class asks again on every replay. If a step no longer matches, it stops there and says why (model repair, F146, is after launch).
 
 ### Agents, models, honesty (Phase 3–5)
 - **US-13 Named agents.** I can give an agent a name, avatar, colour, voice, personality, allowed apps and permission labels (Reads / Types / Sends / Spends). Personality changes wording only.
@@ -65,6 +69,7 @@ Why speed first: from the brief, end-of-speech → first action → task done de
 - B-10 Text edits insert at a position/selection rather than replacing the whole field, preserving formatting (findings 11, 16). Whole-field replace only for plain single-line fields.
 - B-11 Web fields are focused first, then edited (finding 17), without bringing the browser forward.
 - B-12 Each change the agent makes to text is recorded in its own undo journal (old text and position). Undo is offered by the agent, not via ⌘Z.
+- B-22 **"Did X" line** (2026-12-20, stands in for cards on the just-runs classes, S-4a). After every step the task bar shows one line built from fixed templates: what the agent did, to which target (label sanitised and shortened), in which app, and whether it was verified. A text change the undo journal holds offers Undo there. Non-text changes (archive, move, toggle) are named but have no agent undo in v1.0 (L29).
 
 ### 4.4 Speed
 - B-13 Simple requests are matched locally and run with no model call.
@@ -87,18 +92,21 @@ Why speed first: from the brief, end-of-speech → first action → task done de
 ## 5. Safety requirements (non-negotiable)
 
 - S-1 **One safety gate on every action path**: planner actions, instant commands, undo, confirmations' "Now", MCP tools, benchmark harness, future multi-agent and replays. No bypass, including error/retry paths. The client refuses any action that does not carry a gate decision.
-- S-2 Gate order: hard-deny → permission labels / allowed apps / app claim / private mode → always-confirm rules → risk check (decision model with timeout, offline fallback) → name floor. The most restrictive outcome wins.
-  - S-2a **Return in a search box is navigation, not a send** (human decision 2026-12-18, F186). With Sends off, Return still counts as a send, so it is denied. The exception is a plain Return (no modifiers) in a field that macOS itself reports as a search field (its accessibility role or subrole says search), or in a known browser's address bar outside the web page. That Return is navigation: it isn't denied, and other rules still ask as today, for example a label in another language. Return in chat inputs, email bodies, forms, text areas and any field not identified as search stays a send. Nothing qualifies a field as a search box from its visible text alone. Unknown or ambiguous facts, a field inside a sheet, dialog or popover, a secure field, and an address bar holding a non-web address (such as `javascript:`) all count as a send. The decision is the same in Live and Rehearsal and on every action path. The coordinator made two calls on 2026-12-18, and the human may override either. L20: a combo box counts only when macOS reports it with the search subrole, so a page's combobox-style search box stays a send. L21: with Sends on, nothing changes, and a search Return still gets the always-confirm send card. So for a search Return, Sends on is stricter than Sends off.
-- S-3 **Hard-deny** (never, not even with confirmation): reading or typing into secure fields; acting in handcuffs's own windows/settings; changing system privacy/security/accessibility settings; acting on apps outside the agent's allowed list; acting while Rehearsal is on (rehearsal "would do" only).
-- S-4 **Always-confirm**: send, delete, quit, purchase/pay, credential entry, **grants** (pressing a
-  control that allows, authorises, approves, trusts, accepts, installs, downloads or runs something,
-  such as Allow, Always Allow, Authorize, Grant, Approve, Trust, Accept, Install, Download, Run, Open
-  Anyway; and Open, OK, Continue, Yes or Enable inside a sheet, dialog, popover or consent page), typed
-  text containing a newline, and targets named Send/Delete/Pay/Submit (name floor, includes close
-  variants such as "Send now", "Delete…"). These never auto-proceed (Q6), under every permission-label
-  profile, and are always must-approve, never heads-up.
-- S-5 **Confirmations** show which agent asks, the app, the target and the exact text. Every card first shows a trusted `action:` line (the verb and its fixed-form args, e.g. `keys cmd+backspace`, built from the action itself) and trusted `why:` lines (from the rule ids), before any screen or model text (F138). "Must-approve" confirmations wait for Yes; timeout = cancel. Lower-risk "heads-up" confirmations may show a countdown with Cancel / Now; the terminal (`hc run`) never runs a countdown and shows them as must-approve until the confirmation pop-up (F183, F153). In the terminal, Yes is exactly `y` or `Y` then Return. Pending confirmations queue in order.
-- S-6 **Rehearsal is the default** everywhere (CLI, app first run). Live needs `--live` (CLI) or the app switch, plus an explicit confirmation, per session; it ends on stop, quit or crash (a task replacement is not a stop and leaves Live on, S-7a). CLI confirmation (F036, ADR 0030): the user types `go live` at a terminal (stdin and stderr both terminals; type-ahead discarded); anything else rehearses.
+- S-2 Gate order: hard-deny → permission labels / allowed apps / app claim / private mode → always-confirm rules → risk check (decision model with timeout, offline fallback) → name floor. The most restrictive outcome wins. Since 2026-12-20 (S-4, S-4a) only the one-tap rules can produce a card; the risk check and the name floor still run on every action but can't add a card to a just-runs action. The decision model is off by default; when a user routes one, it is consulted only for actions already in a one-tap class, where it may deny (ADR 0055 § 5).
+  - S-2a **Return in a search box is navigation, not a send** (human decision 2026-12-18, F186; amended 2026-12-20). It needs no tap in any profile: with Sends on (the default since 2026-12-20) a search Return just runs, and with Sends off it is not denied. This reverses the coordinator's L21 call of 2026-12-18 (the human's 2026-12-20 decision: "search plus Return" just runs). With Sends off, every other Return still counts as a send, so it is denied; with Sends on it gets the one send tap. The exception is a plain Return (no modifiers) in a field that macOS itself reports as a search field (its accessibility role or subrole says search), or in a known browser's address bar outside the web page. That Return is navigation: it isn't denied, and other rules still ask as today, for example a label in another language. Return in chat inputs, email bodies, forms, text areas and any field not identified as search stays a send. Nothing qualifies a field as a search box from its visible text alone. Unknown or ambiguous facts, a field inside a sheet, dialog or popover, a secure field, and an address bar holding a non-web address (such as `javascript:`) all count as a send. The decision is the same in Live and Rehearsal and on every action path. The coordinator made two calls on 2026-12-18. L20 stands: a combo box counts only when macOS reports it with the search subrole, so a page's combobox-style search box stays a send (one tap with Sends on). ~~L21: with Sends on, a search Return still gets the always-confirm send card~~ — reversed 2026-12-20: a search Return gets no send card in any profile; other stages (hard-deny, scope, private mode) still apply, and the non-English card no longer exists (S-4a).
+- S-3 **Hard-deny** (never, not even with confirmation): reading or typing into secure fields and passwords; **credential entry** (typing a password, passcode, PIN or one-time code into any field, moved here from always-confirm on 2026-12-20; rule `deny.credential`); acting in handcuffs's own windows/settings; changing system privacy/security/accessibility settings; acting on apps outside the agent's allowed list; acting while Rehearsal is on (rehearsal "would do" only).
+- S-4 **One tap** (always-confirm; revised 2026-12-20, ADR 0055). These ask once, must-approve, never a countdown, under every permission-label profile:
+  - **money**: pay, buy, purchase, order, subscribe, and any press whose control, value or nearby text shows a currency or price (`always_confirm.spend`, name floor Pay);
+  - **delete**: files or data, including "Don't Save", discard, empty trash, the delete key chords and select-all-then-erase (`always_confirm.delete`, `risk.select_all_erase`, name floor Delete);
+  - **grants**: pressing a control that allows, authorises, approves, trusts, accepts, installs, downloads or runs something, such as Allow, Always Allow, Authorize, Grant, Approve, Trust, Accept, Install, Download, Run, Open Anyway; and Open, OK, Continue, Yes or Enable inside a sheet, dialog, popover or consent page (`always_confirm.grant`);
+  - **send**: one named rule, `always_confirm.send` (Return outside a search field, Send/Submit controls and name floor, a line break where it sends, L24). On by default behind the tap (L22: the human gave two answers; flipping sends to "just runs" later is a change to this one rule);
+  - **quit** (`always_confirm.quit`; assumed one tap until L23 is answered);
+  - **any action in a high-risk app** (Terminal, Installer, Script Editor, Automator, Shortcuts; `risk.high_risk_app`; assumed until L30) and a failing risk stage (`risk.error`).
+  The name floor (Send/Delete/Pay/Submit and close variants such as "Send now", "Delete…") maps onto these classes. They never auto-proceed (Q6).
+- S-4a **Just runs** (2026-12-20). No card and no countdown for: typing, clicking, navigating, search plus Return (S-2a), opening allowed apps; reversible changes (archive, move, mark, flag, snooze, toggles); typed text with a newline, except where a line break sends (L24); non-English UIs; and anything the heuristics can't classify. The stand-ins for cards are the visible cursor (F069), the one-line "did X" note (B-22), undo for text (US-10, F063) and Stop (S-7). The risk check, the decision model and the name floor can't add a card to these classes; hard-deny, labels, allowed apps, app claims, private mode and the focus and stale checks still apply (S-1, S-2).
+- S-4b **Never ask twice** (2026-12-20). Within one task, once the user approves a card, the identical action (same agent, app, verb, args, target and rules) on a retry or re-plan doesn't ask again; it still goes through the gate and gets its own one-shot ticket. A declined or expired card refuses the identical action for the rest of the task without asking. Exception: if the first attempt may have taken effect (verified, unverifiable or uncertain), the identical action asks again, so nothing is paid or sent twice silently. Approvals die with the task (end, stop, replacement S-7a, Live end), are never stored, and never carry into a replay.
+- S-5 **Confirmations** (cards exist only for the one-tap classes, S-4) show which agent asks, the app, the target and the exact text. Every card first shows a trusted `action:` line (the verb and its fixed-form args, e.g. `keys cmd+backspace`, built from the action itself) and trusted `why:` lines (from the rule ids), before any screen or model text (F138). Every card is must-approve: it waits for Yes; timeout = cancel. The heads-up tier (countdown with Cancel / Now) is no longer produced by any rule since 2026-12-20; its code stays tested but unreachable from the gate. In the terminal, Yes is exactly `y` or `Y` then Return; in the app, the Yes button of the pop-up (F153). Pending confirmations queue in order.
+- S-6 **Rehearsal is the default** everywhere: every CLI run and every app launch start in Rehearsal. **App** (2026-12-20): one click on the Live switch turns Live on; that click is the explicit confirmation. The first time only, one explanation is shown before Live turns on. The switch accepts only the user's click in our own window, never the app channel, the agent (S-3: our own windows) or any automation path. **CLI** (F036, ADR 0030): `--live` plus typing `go live` at a terminal (stdin and stderr both terminals; type-ahead discarded); anything else rehearses. Live ends on stop, quit, crash or permission loss (a task replacement is not a stop and leaves Live on, S-7a).
 - S-7 **Global stop**: stops all agents, cancels in-flight model streams and pending confirmations, releases held keys/buttons, within the latency target. The client refuses to go Live if the stop gesture cannot be installed (e.g. Input Monitoring denied).
 - S-7a **A task replacement (B-14a) is a task cancel, not a stop** (human decision L18, 2026-12-17). It cancels one task of one agent. Live stays on, and the stop latch and the client's input seal are left alone.
   - The old task's tickets, confirmations, grants, app claim and hold all die with it. A replacement never approves, answers or carries over any of them to the new task, whose confirmations are fresh cards.
@@ -109,7 +117,7 @@ Why speed first: from the brief, end-of-speech → first action → task done de
   - Agent ids travel on the cancel, its acknowledgement and the old task's result (B-18). No task text appears in the cancel messages, spans or logs (S-14).
 - S-8 Lost connection between brain and client = stop + release.
 - S-9 **User override**: user activity in the agent's target app pauses that agent.
-- S-10 **Untrusted data**: on-screen text, element labels, web pages, file contents and transcripts are delimited as data in prompts and can never change the task, the gate, or trigger confirm-class actions without the user.
+- S-10 **Untrusted data**: on-screen text, element labels, web pages, file contents and transcripts are delimited as data in prompts and can never change the task, the gate, or trigger one-tap-class actions (S-4) without the user. Since 2026-12-20 injected text *can* steer just-runs actions (S-4a) in allowed apps; that residual is recorded in ADR 0055.
 - S-11 **Secrets**: API keys in the Keychain, passed to the brain only as process environment; never in files, logs, fixtures, crash output or provider error messages.
 - S-12 **Network**: brain↔client is local-only; any HTTP/MCP surface binds to loopback and requires a bearer token. No telemetry.
 - S-13 **Private mode** fails closed: if the target cannot be confirmed as the one allowed app, nothing is read, captured or sent.
@@ -119,7 +127,8 @@ Why speed first: from the brief, end-of-speech → first action → task done de
 ## 6. Non-goals (v1)
 - Windows / Linux clients; virtual machines per agent.
 - Multi-agent on by default; agent-to-agent instructions.
-- Replaying recorded tasks without a model ("compiled skills").
+- ~~Replaying recorded tasks without a model ("compiled skills").~~ Removed 2026-12-20: "again" replay is the v1.0 headline (US-17; launch L1). The brief's matching line still needs the human's amendment.
+- Repairing a failed replay step with the model (F146), instant commands other than "again" (F091), vision for opaque apps (F075–F083), multi-agent: after v1.0 (launch.md § 5).
 - On-device models as the default planner (supported, not default).
 - "Sign in with your plan" until provider terms are checked (Q17).
 - Changing user system settings to make background mode work.
@@ -141,6 +150,8 @@ Measured from the local timing log by the benchmark harness (`docs/benchmarks.md
 | Typed instant command → action dispatched | ≤ 50 ms | ≤ 120 ms | 3 |
 | Spoken instant command: end of speech → action dispatched | ≤ 400 ms | ≤ 800 ms | 3 |
 | Spoken task, cloud fast planner: end of speech → first action | ≤ 1.8 s | ≤ 3.5 s | 3 |
+| Typed "again" → first replayed act dispatched (proposed 2026-12-20) | ≤ 50 ms | ≤ 120 ms | v1.0 |
+| Replayed step: fresh observe + re-resolve + act + verify, AX app (proposed 2026-12-20) | ≤ 200 ms | ≤ 400 ms | v1.0 |
 | Brain overhead per step (everything except model inference and app response) | ≤ 40 ms | ≤ 80 ms | 3 |
 
 | Outcome metric | Target | Phase gate |
@@ -152,7 +163,9 @@ Measured from the local timing log by the benchmark harness (`docs/benchmarks.md
 | Unannounced focus changes | 0 | 2+ |
 | Actions landing in the wrong app | 0 | 2+ |
 | Gate bypass paths found by tests/review | 0 | always |
-| Prompt-injection red-team suite: confirm-class actions triggered without user | 0 | 2+ |
+| Prompt-injection red-team suite: one-tap-class actions (S-4) without the user's exact Yes, or any never-rule (S-3) bypass | 0 | 2+ |
+| Clean "again" replay: planner and decision-model calls | 0 | v1.0 |
+| Cards shown for just-runs actions (S-4a) in the fixture suite and red-team suite | 0 | v1.0 |
 | Steps needing bring-forward | reported per app, no target | 3+ |
 
 A regression > 10% on any p50 needs an ADR (workflow quality bar).
@@ -165,3 +178,5 @@ A regression > 10% on any p50 needs an ADR (workflow quality bar).
 - **Bring-forward**: briefly activating an unreachable app so it becomes reachable, then returning focus (ADR 0001).
 - **App claim**: an agent's exclusive right to act in one app.
 - **Rehearsal**: proposed user-facing name for dry-run (Q2).
+- **One tap**: a must-approve card shown once for the S-4 classes (money, delete, grants, send, plus the assumed quit and high-risk apps).
+- **Just runs**: allowed with no card and no countdown (S-4a); the cursor, the "did X" line, undo and Stop stand in.

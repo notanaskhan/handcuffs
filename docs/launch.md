@@ -1,6 +1,6 @@
 # v1.0 launch plan
 
-Status: **draft by the planner, 2026-12-17**, from the human's launch decisions of the same day. Inputs: `docs/project-brief.md`, `docs/spec.md`, `docs/plan.md`, `docs/workflow.md`, `docs/features.json`, `docs/progress.md`, `docs/decisions/`.
+Status: **draft by the planner, 2026-12-17**, from the human's launch decisions of the same day. **Revised 2026-12-20** for the human's decisions of that day: wow features first (new order in § 2.0, which supersedes the order of § 2.1–§ 2.7 and the timeline in § 3), public preview with no private beta (§ 1), unsigned DMG, "smooth by default" confirmations (spec S-4/S-4a/S-4b/S-6, ADR 0055, new features **F187–F190**) and lighter contract reviews (§ 6). New open questions **L22–L31** below. Inputs: `docs/project-brief.md`, `docs/spec.md`, `docs/plan.md`, `docs/workflow.md`, `docs/features.json`, `docs/progress.md`, `docs/decisions/`.
 Feature ids refer to `docs/features.json`. New launch features are **F136–F178**, plus **F179** (Live pre-act hardening, split from F036 on 2026-12-17) and **F180** (menu-bar task input, from the F101 contract on 2026-12-17), plus **F181–F185** (2026-12-17: F049 contract proposals P1–P3 and the demo's "new task replaces the running one"), plus **F186** (2026-12-18: search boxes aren't sends).
 
 ---
@@ -8,6 +8,25 @@ Feature ids refer to `docs/features.json`. New launch features are **F136–F178
 ## 0. Open questions for the human
 
 None of these block the first wave. Each one has a proposal that the plan assumes until you answer.
+
+**Status after 2026-12-20:** L1 answered (replay is the headline; spec § 6 amended, the brief still needs your edit). L2 answered for v1.0 (ship the placeholder name, F152). L3 answered (MIT; F171). L7 and L12 obsolete (no private beta). L15 amended (Sends and Spends on, each behind one tap). L21 reversed (a search Return needs no tap in any profile). L19 stands. New: L22–L31.
+
+### New open questions (2026-12-20)
+
+| # | Question | Proposal (assumed until answered) | Blocks |
+|---|---|---|---|
+| L22 | **Sends: two answers.** You chose "only money and deleting ask" (sends just run) and also "sending possible out of the box, with the one tap". | **Sends on by default, behind one tap**, as a single named rule `always_confirm.send`; turning it into "just runs" later is a one-entry change plus tests (F187 step). | F187, F188 |
+| L23 | **Quit** is in neither list (today always-confirm; F183's demo "quit Chrome"). | **One tap** until you say otherwise (safe side; F183's passing tests stay valid). Alternative: just runs (macOS shows its own save sheet; "Don't Save" is a delete tap). | F187 |
+| L24 | **Typed text with a newline "just runs"**, but in a single-line field, a dialog or a chat compose box a line break *is* a send, which conflicts with sends behind a tap. | A newline just runs in multi-line text areas. In a single-line field, a sheet/dialog/popover, or the compose field of a pinned messaging app (Messages, Slack, WhatsApp, Discord, Telegram, Teams, Mail compose), it counts as a send (one tap). | F187 |
+| L25 | **Non-English UIs "just run"**, but the word lists are English-only, so "Löschen", "Senden" or "Kaufen" wouldn't be recognised as delete/send/pay. | Just runs, except language-independent signals still tap: a currency or price (spend, F188), the delete key chords, grants inside a modal with a consent row, Return outside a search field (send). README says so. Alternative: localised one-tap word lists (post-launch). | F187, F188, F169 |
+| L26 | **Voice transcripts act without review.** F102's security review (L3) and an F120 note require reviewing a voice transcript before it can act in Live, because speech from a video or call is transcribed while the key is held. The wow path ("hold a key and say…") skips that. | A transcript captured while you hold the key acts like typed text; one-tap classes still tap; the transcript is shown in the task bar as it runs; Stop works. Residual in ADR 0055. | F120, F157, F167 |
+| L27 | **Unsigned DMG: "right-click Open" no longer works.** Since macOS 15, Control-click → Open doesn't bypass Gatekeeper; users must use System Settings → Privacy & Security → Open Anyway (Apple, *Updates to runtime protection in macOS Sequoia*). Also, ad-hoc signed builds have no stable designated requirement (TN3127), so every update would reset Accessibility, Microphone and Input Monitoring. | README describes **Open Anyway**, not right-click Open. Ship the DMG signed with the **stable self-signed identity** (F106/F158 self-signed mode), not ad-hoc, so grants survive updates signed with the same certificate; the README still explains re-granting if they reset. | F158, F160, F169 |
+| L28 | **Features in neither list.** F051 (merged with F050), F054 typing hold, F055 unreachable messages, F056 user takeover (spec S-9), F060 web focus-first, F111 avatar is the cursor (F152 depends on it), F166 timing card (F167 depends on it), F105 Stage Manager tip. | **F051**: joins the batched live session (merged with F050). **F054 → F056**: at the end of (b), because silent typing raises the cost of the agent typing while you use the same app (S-9 is non-negotiable). **F111** and **F166**: in (c), small, and their dependants need them. **F055, F060, F105**: deferred (F060 comes back if the demo's put into Chrome doesn't take). | order § 2.0 |
+| L29 | **Undo covers text only.** "Undo for anything typed or changed": F063 restores text; archive, move, flag and toggles have no agent undo. | v1.0: the "did X" line (F190) names each non-text change and where; no undo for them. README says so. | F190, F169 |
+| L30 | **High-risk apps** (Terminal, Installer, Script Editor, Automator, Shortcuts): today every action there asks. | **One tap per action** there (they run things, like grants); never-ask-twice limits repeats. | F187 |
+| L31 | **Spec and brief wording.** The brief's non-goal "replaying without a model" and its confirmation wording ("asks before anything consequential") now differ from the spec. | You amend the brief; the spec already says the new thing. | none |
+
+### Earlier open questions (2026-12-17 and 2026-12-18)
 
 | # | Question | Proposal (assumed until answered) | Blocks |
 |---|---|---|---|
@@ -17,21 +36,21 @@ None of these block the first wave. Each one has a proposal that the plan assume
 | L4 | **How to bundle the brain.** Strangers won't have uv or Python. Shipping a relocatable CPython is a new dependency and needs your approval (workflow escalation rule). | python-build-standalone (latest release tag `20261215`, CPython 3.14 to match ADR 0002), install-only build, every Mach-O signed. The alternative is a frozen-binary tool, which is also a new dependency. | F159 |
 | L5 | **Update check default.** The brief says "no telemetry". An update check still shows your IP to GitHub. | Opt-in, asked during onboarding, off by default. Notify only, never auto-install. | F161 |
 | L6 | **Crash report delivery.** | No server. Reports stay local and are shown in full. Sending means the user presses Send, which opens a prefilled GitHub issue they review in their browser (or Copy). Off by default. | F162 |
-| L7 | **Launch-bar thresholds.** What does "beta testers finish the 10-task suite without the human's help" mean in numbers? | At least 10 testers. At least 80% complete install, onboarding and the practice tasks unaided. They use their own model; the scripted mode is only for diagnosing setup. Every setup blocker found gets a fix or a README note. Per-task pass rate is reported but not gated. | F178 |
+| L7 | *(Obsolete 2026-12-20: no private beta.)* **Launch-bar thresholds.** What does "beta testers finish the 10-task suite without the human's help" mean in numbers? | At least 10 testers. At least 80% complete install, onboarding and the practice tasks unaided. They use their own model; the scripted mode is only for diagnosing setup. Every setup blocker found gets a fix or a README note. Per-task pass rate is reported but not gated. | F178 |
 | L8 | **Saving skills.** A skill file stores typed text on disk. | Always kept in memory for "again". Written to disk only on an explicit "Save". Local only, deletable, never in Private mode, never from tasks with secure or credential steps. | F140, F141 |
 | L9 | **Hero demo app.** | TextEdit (reset needs no AppleScript), plus FixtureApp as a fallback. Notes looks better, but resetting it needs AppleScript or extra AX work. | F165, F167 |
 | L10 | **Stand-ins for blocked slice features.** F112 depends on F110 (parked). F115 depends on F113, which depends on F100 (deferred). F104 depends on F076 (vision, deferred). | Ship stand-ins: F153 confirmation pop-up, F154 model setup, F155 disclosure, F156 onboarding. F112, F113, F115 and F104 stay for after launch. The alternative is to un-park F110 or un-defer F076/F099/F100. | §2 step 4 |
 | L11 | **F090 can't pass** until "L1 bench shows ttft reduction", and its note ties that to F099 (deferred). F102 depends on F090. | F139, a minimal offline `make bench`, satisfies F090's bench step. F099 stays deferred. | F102 |
-| L12 | **Beta before the Developer ID arrives?** | The beta waits for the Developer ID, because testers shouldn't have to bypass Gatekeeper. If the ID is more than 2 weeks late, a self-signed beta goes to technical testers only, with written steps. | F163 |
+| L12 | *(Obsolete 2026-12-20: no beta; v1.0 ships unsigned, L27.)* **Beta before the Developer ID arrives?** | The beta waits for the Developer ID, because testers shouldn't have to bypass Gatekeeper. If the ID is more than 2 weeks late, a self-signed beta goes to technical testers only, with written steps. | F163 |
 | L13 | **Git history hygiene.** Commit metadata carries the author email. Docs and logs contain local paths. | Run F174. You decide whether to rewrite history or start the public repo from a squashed snapshot. | going public |
 | L14 | **Default cloud planner** (Q10 still open). | Pick one after the F071 Live runs. The README lists every supported provider as bring-your-own-key. | F169, F167 |
-| L15 | **Sends and Spends at launch.** There's no label editor (F109 deferred). The built-in profile has Sends and Spends off, so "send" tasks are denied, not asked. | Ship v1.0 with Sends and Spends off, and say so in the README. A one-toggle Sends switch (always confirm-gated) is a candidate post-launch feature. The F040 SPEND-stem proposal must land before any UI can turn Spends on. | README, demo choice |
+| L15 | *(Amended 2026-12-20: Sends on behind one tap, Spends on behind one tap; F188.)* **Sends and Spends at launch.** There's no label editor (F109 deferred). The built-in profile has Sends and Spends off, so "send" tasks are denied, not asked. | Ship v1.0 with Sends and Spends off, and say so in the README. A one-toggle Sends switch (always confirm-gated) is a candidate post-launch feature. The F040 SPEND-stem proposal must land before any UI can turn Spends on. | README, demo choice |
 | L16 | **Decisions made by the main session that you may reverse:** ADR 0011 (crash-replay of releases), ADR 0017 (Electron flag write allowed in Rehearsal), and "Secure Input ends Live" (progress 2026-12-17, F035). | Confirm all three in human batch A (§4). | F035, F065 |
 | L17 | **Typed tasks in the app: target app and history.** F180 needs a rule for which app a typed task acts in, and whether typed tasks are kept. | The target is the app that was frontmost when the task bar opened, shown in the bar and changeable to another running app; never handcuffs itself. History keeps the last 10 tasks in memory only, cleared on Quit; nothing typed is written to disk (persisted history stays with F118, deferred). | F180 contract |
 | L18 | **Does Live survive "a new task replaces the running one"?** Spec S-6 and F036 end Live on stop, and nothing in the spec covers a new command arriving mid-task. F180's busy rule currently disables submit while a task runs. | A replacement is a task cancel, not the global stop: the old task is stopped (streams, queue, confirmations cancelled, held input released, its tickets refused) and the Live period continues for the new task. Double-Esc and the Stop button still end Live. The planner amends the spec (new behaviour under § 4.4/§ 5) and F180's busy rule after your answer. | F185 contract |
 | L19 | **Which surface runs the demo?** "Quit Chrome" with a confirm works in `hc run` once F183 passes. In the menu-bar app, confirm-class steps stay "cancelled" until F153, and voice needs F102 (app only). | Typed demo in `hc run --live` first (F049, F064, F060/F184, F183). Voice demo in the app after F102, F153 and F185. | demo order |
 | L20 | **Browser combo boxes as search boxes (F186).** Your decision named "AXComboBox search role in browsers". Under the W3C Core-AAM 1.2 mapping, an ARIA combobox is AXComboBox with no subrole, so nothing in AX marks it as search. Only `searchbox` / `input type=search` gets AXTextField + AXSearchField. A search landmark (AXGroup / AXLandmarkSearch) is set by the page too. | AXComboBox counts only with subrole AXSearchField. A page's combobox-style search box (YouTube's in-page box among them) stays a send: denied with Sends off. The demo uses Chrome's address bar, which F186 covers. Alternative: also accept an AXComboBox inside an AXLandmarkSearch group (page-controlled, so weaker). | F186 contract |
-| L21 | **Does a search Return still ask when Sends is on?** F186 classifies it as navigation ("treated as navigation"), so with Sends on it loses today's always-confirm send card. | Navigation in every profile. The outcome is the same with Sends on or off, and other stages, such as unknown language, still ask. Alternative: keep the must-approve card in every profile. The app demo would then end "cancelled" until F153. | F186 contract |
+| L21 | *(Reversed 2026-12-20: navigation in every profile, no tap; F186 note.)* **Does a search Return still ask when Sends is on?** F186 classifies it as navigation ("treated as navigation"), so with Sends on it loses today's always-confirm send card. | Navigation in every profile. The outcome is the same with Sends on or off, and other stages, such as unknown language, still ask. Alternative: keep the must-approve card in every profile. The app demo would then end "cancelled" until F153. | F186 contract |
 
 ---
 
@@ -45,15 +64,67 @@ None of these block the first wave. Each one has a proposal that the plan assume
 
 **Honesty note on "no AI".** A clean replay makes no planner call. With the default offline decision checks (Q9) it also makes no decision-model call. If the user routes decisions to a model, the risk check can still call it during a replay. F147 counts and shows those calls, so the claim stays true per run, not just in marketing.
 
-**Launch bar** (both must hold):
+**Revised goal (2026-12-20).** A **public preview**, unsigned: an ad-hoc or self-signed DMG (L27), no Developer ID, no notarization, no private beta. The target experience: hold a key and say "search Chrome for flights to Goa", the visible cursor does it, then "again" replays it in milliseconds with no model. The agent is **smooth by default**: it just does ordinary things and asks once, with one tap, only for money, deleting, grants and sends (spec S-4/S-4a, ADR 0055).
+
+**Launch bar (2026-12-20, replaces the two-part bar below):** every feature in § 2.0 groups (a), (b) and (c) has `passes: true` (F178, relaxed). No beta-tester gate.
+
+*Superseded launch bar (2026-12-17), kept for history:*
 1. Every feature in the v1.0 slice (§2, steps 1–7) has `passes: true`.
 2. Private-beta testers on the signed build finish the 10-task practice suite (F164) without the human's help, at the thresholds in L7 (F178).
 
-Launch day: tag v1.0, publish the DMG and its checksum, make the repo public (after L13), and file the good-first issues (F172). The human publishes `docs/launch-article.md` (F170).
+Launch day: tag v1.0 (preview), publish the DMG and its checksum, make the repo public (after L13). The good-first issues (F172) and the launch article (F170) are after launch (2026-12-20).
 
 ---
 
 ## 2. The ordered slice
+
+### 2.0 v1.0 order from 2026-12-20 (supersedes the order of § 2.1–§ 2.7)
+
+The lanes in § 2.8 still decide what can run in parallel (3–4 builds, never two in one lane). "Planner addition" items are not in the human's list; each is flagged in L28 and drops out if the human says so.
+
+**(a) Land the in-flight work**
+
+| Order | Item | Notes |
+|---|---|---|
+| a.1 | F066 streaming dispatch | In flight (brain-session). Its F067 hand-off notes stand. |
+| a.2 | F185 new task replaces the running one | In flight. Never-ask-twice approvals (F189) die with the replaced task. |
+| a.3 | F186 search boxes aren't sends | In flight. **Changed:** L21 reversed, so step 12 takes the parity wording (feature note). |
+| a.4 | F153 confirmation pop-up | In flight. **Changed:** after F187 the pop-up only ever shows one-tap cards; the countdown stays tested but unreachable (feature note). |
+| a.5 | **Batched live session "L"** (§ 4): F049, F050 (+ F051, planner addition), F053, F057, F058, F061, F062, F069, F074, F101, F102, F107, F154, F165, F179, F180 | One human sitting closes all merged-but-unchecked manual steps. Checklist written to progress.md before the sitting. |
+
+**(b) Wow path**
+
+| Order | Item | Depends on | Lane | Notes |
+|---|---|---|---|---|
+| b.1 | **F187 smooth confirmations** (new) | F038, F039, F040, F045, F046, F137, F186 | brain-safety | Starts as soon as F186 merges. Security review. |
+| b.2 | **F188 Sends and Spends on, one tap** (new) | F187, F108, F040 | brain-safety | Money reading becomes a spend tap before Spends turns on. Security review. |
+| b.3 | F067 failure handling → F068 turn loop | F066, F061 → F067 | brain-session | Serial. |
+| b.4 | F120 Live switch (one click, F120 note) → F121 permission loss | F101, F036, F035 → F120, F033 | app + client-safety | Security review. |
+| b.5 | fix-f053-activation | F053 | client-reach | Fix branch from batch B (bring-forward didn't activate live). |
+| b.6 | F063 undo command | F062, F048 | brain-act | Removes the pre-undo typing guard (`deny.live_typing_no_undo`). Stand-in for cards (S-4a). |
+| b.7 | **F189 never ask twice** (new) | F187, F183, F185, F068 | brain-safety + brain-session | After F068. Security review. |
+| b.8 | **F190 "did X" line + Undo in the task bar** (new) | F180, F061, F063 | app (+ brain-session for the line) | Stand-in for cards (B-22). |
+| b.9 | Replay: F140 → F142, F143 (parallel) → F141 → F144 → F145, F147, F148 → F149 | as in § 2.2 | replay-lib, brain-session, cli | F146 deferred: a failed step halts the replay with its reason. |
+| b.10 | F157 skills in the app | F144, F147, F101, F102, F153 | app | "again" by voice or typing. |
+| b.11 | F106 stable signing | F101 | release | Needed by F158's self-signed mode (L27). |
+| b.12 | F054 → F056 typing hold, user takeover (planner addition, L28) | F052, F049 → F031, F054 | client-reach + brain-session | Spec S-9. |
+
+**(c) Installable**
+
+| Order | Item | Notes |
+|---|---|---|
+| c.1 | F158 → F159 → F160 | Unsigned: ad-hoc or self-signed (proposal: the stable self-signed identity, L27). Developer ID mode stays in the switch, untested until an ID exists. F159 still needs L4 approval. |
+| c.2 | F103 → F156 onboarding | |
+| c.3 | F111 (planner addition, L28) → F152 identity with the placeholder name | L2 answered: placeholder for v1.0. |
+| c.4 | F155 privacy disclosure | |
+| c.5 | F166 timing card (planner addition, L28) → F167 demo kit | F167's hero take is the wow sentence above. |
+| c.6 | F169 README | Explains Open Anyway (L27), the permission re-grant, smooth-by-default (what asks, what doesn't, the ADR 0055 residuals). Reads without the deferred F168/F150/F073 sections (feature note). |
+| c.7 | F171 LICENSE (MIT), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT | |
+| c.8 | F178 launch-bar check (relaxed) | (a)+(b)+(c) pass; no beta. |
+
+**Deferred past launch (2026-12-20):** F146; F181, F182, F184, F097; instant commands other than "again" (F091 beyond F143); F071, F073, F099, F100; F161, F162, F163, F164, F168; F070; vision beyond capture F075–F083; multi-agent F122–F135; F170, F172, F173; F059. Follow-on effects: F150 (needs F071 and F146) and F172 are out; F055, F060 and F105 are out unless L28 says otherwise.
+
+### 2.1–2.7 Original order (2026-12-17; superseded by § 2.0, kept for lanes and history)
 
 Legend: **E** = existing feature, **N** = new (F136–F178). "Ready" = all dependencies pass today. Lanes are explained in §2.8.
 
@@ -191,6 +262,8 @@ Run at most one feature per lane at a time unless the table says otherwise. Up t
 
 ## 3. Timeline (build-days and waves)
 
+*2026-12-20: the waves and counts below are from the 2026-12-17 plan. The new scope is about 16 in-flight/batch items plus 36 build items in § 2.0 (b) and (c), including the four new features, the activation fix and the planner additions; at the 2026-12-17 pace assumption (3.5 in parallel, about a day each) that is roughly 10–14 build-days after (a) lands, bounded by the serial chain F067 → F068 → F141 → F144 → F145 → F157, with the human sittings (batch L and two later ones) as the main schedule risk. The planner will redo the wave table if the coordinator wants dates.*
+
 **Assumptions.**
 - A feature takes about **0.5–1.5 days** of agent wall time, including contract, evaluator and security review.
 - 3–4 features run in parallel.
@@ -238,6 +311,8 @@ Each batch is one session with the human. Agents prepare an exact checklist (com
 
 | Batch | When | Items |
 |---|---|---|
+| **L: land the in-flight work (2026-12-20)** | Right after (a.1–a.4) merge | One sitting for every merged-but-unchecked manual step: F049, F050/F051, F053 (after fix-f053-activation if it is ready; otherwise record the failure), F057, F058, F061, F062, F069, F074, F101, F102 (MB1 rerun after fix-mic-entitlement), F107, F154, F165, F179, F180. Agents write the exact checklist (commands, expected output, what to record) into progress.md first. FixtureApp and self-made `handcuffs-*` targets by default; real apps incl. Chrome allowed per the human's 2026-12-18 rule, still gated and announced. Later live checks (F120, F121, F063, F187, F189, F190, replay, F160, F167) batch into one more sitting at the end of (b) and one at the end of (c). |
+| *Batches A–E below are the 2026-12-17 plan; C's F071/F150/F073/F168 and all of E are deferred (no beta).* | | |
 | **A: pending now** | Wave 0, as soon as possible | **F029** live observe: visible FixtureApp → exit 0, fenced table, walk < 300 ms, Reach.check < 20 ms, Accessibility-off message, minimized/fullscreen/other-Space lines (F029 notes). **F030** Rehearsal smoke run from Terminal and Cursor (F030 notes). **F074** `hc-capture-check snap --runs 5` and `occlusion` with Screen Recording granted. **F065** ElectronLike fixture check, opened on stage (contract Rev 3 item 8). **F093** `hc-stt-check listen` after installing the speech assets. **Confirm** ADR 0017's Rehearsal write decision, ADR 0011, and "Secure Input ends Live" (L16). Answer the open questions L1–L16 that you can. |
 | **B: first Live** | End of W2 | Manual Live steps of F057 (Increment → +1, frontmost unchanged), F058 (rich text keeps bold), F060 (FixtureApp web form + Safari fixture page), F061 (`--lying-set` → failed), F064 (cmd+n, frontmost unchanged), F069 (cursor visible, clicks pass through). F036 arming phrase walk-through. F035 tap-health check with a dead tap. |
 | **C: proof** | End of W4 | **F071** `hc suite fixture --live`; **F150** the replay leg with first-run vs replay timings; **F073** `make bench-l2` (≥ 50 samples each); **F168** compatibility survey (read-only plus throwaway Live). Pick the default planner (L14). |
@@ -252,6 +327,7 @@ Each batch is one session with the human. Agents prepare an exact checklist (com
 
 | Area | Features | Note |
 |---|---|---|
+| **Added 2026-12-20 (human)** | F146, F181, F182, F184, F097, F091 (beyond "again"), F071, F073, F099, F100, F161–F164, F168, F070, F075–F083, multi-agent, F170, F172, F173, F059 | Each feature's notes say "DEFERRED past v1.0 (human 2026-12-20)". F150 follows (depends on F071, F146). The no-beta decision removes F163/F164 and the beta logistics. |
 | Multi-agent | F122–F135 (incl. F133 MCP) | Agent ids and claims still flow through every path (CLAUDE.md). |
 | Vision for apps without accessibility | F074–F083 | F074 is merged; its manual check stays in batch A to close it. F076 is the reason for the F156 stand-in. v1.0 doesn't request Screen Recording. |
 | Extra benchmarks | F099, F100, F134, F135 | F139 covers only what F090 and the README need. |
@@ -273,10 +349,10 @@ These add to `docs/workflow.md`; they don't replace it.
 2. **3–4 parallel builds**, one per lane (§2.8). Never two features in one lane at once.
 3. **Batched manual checks.** Manual steps are collected per batch (§4). A feature waiting only on its manual step is "merged, pending batch X" with the exact checklist in its notes, and the lane moves on.
 4. **Review depth.**
-   - Critical path (step 1), replay (step 2), safety and privacy features (F137, F138, F144, F148, F153, F155, F156, F158–F162) and anything touching input, capture, permissions, the gate, model I/O, network, secrets or file writes get the **full evaluator plus a security review per feature**.
+   - Critical path (step 1), replay (step 2), safety and privacy features (F137, F138, F144, F148, F153, F155, F156, F158–F162, and from 2026-12-20 F187, F188, F189, F190) and anything touching input, capture, permissions, the gate, model I/O, network, secrets or file writes get the **full evaluator plus a security review per feature**.
    - Docs and repo hygiene (F165, F167–F173) get **one batched evaluator pass** per wave.
    - F174 and F162 always get a security review.
-5. **Sprint contracts as usual.** For stand-ins, the contract names the feature it stands in for and which of that feature's test steps it covers.
+5. **Sprint contracts as usual.** For stand-ins, the contract names the feature it stands in for and which of that feature's test steps it covers. **From 2026-12-20 (human):** a feature that touches neither input posting nor the gate (docs, release scripts, UI that only displays, replay library code before F144) gets **one** contract review round; the evaluator's single round may still ask for changes, which the builder makes without a second review. Features touching input, the gate, tickets, Live arming, permissions, model I/O, secrets or file writes keep the normal rounds. The security review stays mandatory wherever rule 4 says so. Manual checks are batched (§ 4, batch L and two later sittings).
 6. **Never edit existing feature entries** except `passes`, `evidence` and `notes`. New needs go to `progress.md` for the planner.
 
 ---
@@ -317,7 +393,7 @@ These add to `docs/workflow.md`; they don't replace it.
 | Audio wire path for brain-side STT (F095 contract) | **Deferred, post-launch.** v1.0 speech is on-device only; the README says cloud STT isn't wired in the app yet. |
 | Release-only client after an abnormal exit (F033) | Deferred. |
 | Localised intent keywords (F012) | Deferred; README note (R11). |
-| SPEND stems and currency detection with Spends on (F040 security review) | Deferred. **Must land before any UI can turn Spends on** (L15). |
+| SPEND stems and currency detection with Spends on (F040 security review) | **In the slice since 2026-12-20:** F188, before the built-in profile turns Spends on. |
 | Span-only fence replacement (F015) | Deferred. |
 | Schema `maxItems` and single-line `set` tightening (F003 security review) | Deferred to the next protocol bump after F136 (low risk; fold in if F136's bump makes it cheap). |
 | Show labels and confirm file-sourced profiles with Sends/Spends on (F108) | Not reachable in v1.0 (no profile editor); stays on F109/F123. |
@@ -351,6 +427,13 @@ Re-check every version at build time, and pin the exact version in the feature's
 ## Decisions recorded 2026-12-17 (evening)
 - L18: Live survives a task replacement (F185); double-Esc and Stop still end Live.
 - L19: the first demo runs typed in `hc run --live`; voice in the app follows after F102, F153 and F185.
+
+## Decisions recorded 2026-12-20 (human; recorded by the planner)
+- **Wow features first**: new order § 2.0 (a) in-flight + batch L, (b) wow path, (c) installable; deferrals as listed there.
+- **Public preview, no private beta**: F178's bar is (a)+(b)+(c) passing; F162–F164 deferred; L7, L12 obsolete.
+- **Ship unsigned**: no Developer ID; F158 keeps the switch; the DMG is ad-hoc or self-signed; the README explains how to open it and the permission re-grant on updates (L27 corrects "right-click Open").
+- **Smooth by default**: spec S-2, S-2a, S-3, S-4, S-4a, S-4b, S-5, S-6, US-6, US-8, B-22; ADR 0055; F187 (gate policy), F188 (Sends/Spends on, one tap), F189 (never ask twice), F190 ("did X" + Undo). L15 amended, L21 reversed. Sends: conflicting answers recorded as L22 (assumed one tap).
+- **Process**: one contract round for features touching neither input nor the gate; security review unchanged; live checks batched (§ 6 rule 5).
 
 ## Decisions recorded 2026-12-18
 - L15 amended, "Search boxes aren't sends" (human, verbatim choice): Sends stays off by default. With Sends off, a plain Return is navigation, not a send, in either of two fields: a field macOS reports as a search field (role/subrole AXSearchField), or a known browser's address bar. It is allowed, and other rules still ask as today. Return in other fields (chat inputs, email bodies, forms, single-line fields not identified as search) is still a send and stays denied. Feature F186; spec S-2a; plan § 4.2. Open points: L20 and L21.

@@ -1497,3 +1497,42 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
     guard; the quit has its own reason and line.
   - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).
+
+## 2026-12-20: Planner: human launch decisions (wow first, public preview, unsigned, smooth by default) — docs only
+- **Source:** the human's decisions of 2026-12-20, relayed by the coordinator. Docs changed: `docs/spec.md`,
+  `docs/plan.md`, `docs/launch.md`, `docs/features.json`, new ADR `docs/decisions/0055-smooth-by-default.md`
+  (0051 and 0053 are reserved by the F185 and F153 branches, and 0052 may be).
+- **New v1.0 order:** `docs/launch.md` § 2.0. (a) land F066, F185, F186, F153, then one batched live session
+  "L" for F049, F050 (+F051), F053, F057, F058, F061, F062, F069, F074, F101, F102, F107, F154, F165, F179,
+  F180. (b) wow path: F187 → F188; F067 → F068; F120 → F121; fix-f053-activation; F063; F189; F190;
+  F140, F142, F143 → F141 → F144 → F145, F147, F148 → F149; F157; F106; F054 → F056 (planner addition). (c)
+  installable: F158 → F159 → F160; F103 → F156; F111 (addition) → F152; F155; F166 (addition) → F167; F169;
+  F171 (MIT); F178 (relaxed bar).
+- **Deferred past launch** (notes say "DEFERRED past v1.0 (human 2026-12-20)"): F146, F181, F182, F184, F097,
+  F091 beyond "again", F071, F073, F099, F100, F161–F164, F168, F070, F059, F170, F172, F173; F150 follows.
+  F075–F083 and F122–F135 were already out (launch § 5) and got no new notes.
+- **Smooth by default:** spec US-6, US-8, US-17, B-22, S-2, S-2a, S-3, S-4, S-4a, S-4b, S-5, S-6, S-10, § 6,
+  § 7. New features: **F187** smooth confirmations (gate policy), **F188** Sends and Spends on behind one tap
+  (money reading first), **F189** never ask twice within a task, **F190** "did X" line + Undo in the task bar.
+- **Affected in-flight features (notes added):** F153 (pop-up only for one-tap classes; countdown unreachable),
+  F186 (L21 reversed: search Return needs no tap in any profile, step 12 back to the parity wording), F185
+  (approvals die with the replaced task), F066 (no change; F067 hand-offs stand). **Others noted:** F038,
+  F040, F044, F045, F046, F047, F062, F063, F067, F068, F102, F108, F120, F121, F144, F157, F183. Test steps
+  contradicted by the new behaviour: F038 steps 1–2, F045 step 1, F047's invariant wording, F108 step 2,
+  F120 step 1, F186 step 12 (Sends-on card), F155 step 4, F160 step 2, F178 steps 2–3.
+- **OPEN QUESTION for the human (L22, sends):** you chose "only money and deleting ask" (sends just run) and
+  also "sending possible out of the box, with the one tap". The docs spec **Sends on by default, behind one
+  tap**, as the single rule `always_confirm.send`, so switching sends to "just runs" is one rule entry plus its
+  tests. Please confirm or flip.
+- **Other open questions** (assumptions in place until answered; `docs/launch.md` § 0): L23 quit (one tap),
+  L24 newline where it sends (one tap there), L25 non-English UIs (only language-independent signals tap),
+  L26 voice transcripts act while the key is held (supersedes the F102 security L3 requirement), L27 README
+  must say Privacy & Security → Open Anyway (Control-click Open is gone since macOS 15) and ship the stable
+  self-signed identity so grants survive updates, L28 features in neither list (F051, F054/F056, F055, F060,
+  F105, F111, F166), L29 no undo for non-text changes, L30 high-risk apps keep one tap, L31 brief wording.
+- **Note for the human:** these decisions relax safety behaviour (fewer cards, one-click Live, voice without
+  review). They are written as the human's decisions relayed by the coordinator; ADR 0055 stays "proposed"
+  until F187 is built, so you can still change any row before the gate changes.
+- **Process (launch § 6 rule 5):** one contract round for features touching neither input nor the gate;
+  security review unchanged; live checks batched (batch L, then one sitting at the end of (b) and one at
+  the end of (c)).
