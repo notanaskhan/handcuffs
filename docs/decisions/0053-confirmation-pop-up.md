@@ -52,9 +52,13 @@ evaluator with Rev 2.1). Accepted when F153 passes. Stands in for F112 at launch
 7. **Approval is only a real pointer click.** The buttons are views (`ConfirmButton`), not controls: no
    target-action, no key equivalent, `accessibilityPerformPress()` returns false. A click answers only when
    `ClickGate` accepts it: mouse-down and mouse-up on the same button, the up inside it, both in the same arm epoch
-   (arming 0.6 s after the panel is visible, reset by every hide), and both events pass `ConfirmOrigin`
+   (arming 0.6 s after the panel is visible, reset by every hide; epochs never repeat across cards, and a
+   recorded mouse-down is forgotten on every layout and hide: security review MEDIUM), both are single clicks,
+   and both events pass `ConfirmOrigin`
    (event source pid 0 and the HID-system state id 1) and `ConfirmAssist` (user data 0, mouse subtype 0). The app
    arms at 0.6 s, above the brain's 0.5 s, so a click the app accepts is never refused for the dwell.
+   No and Cancel are armed too, so on a 3 s heads-up the user has about 2.4 s (3 s minus the 0.6 s arming)
+   to cancel by click; Esc Esc and Stop cancel at any time.
 8. **Hide first.** The menu's Stop hides every card before the stop byte; the brain's `confirm_close{stopped}`
    (sent in the prompter's `finally` when a stop cancels the ask; before `ended`) hides every card in the same
    call; so do `ended`, a gone tree and quit. Nothing is replied on a hide. The client's double Esc reaches the

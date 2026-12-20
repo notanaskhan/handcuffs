@@ -172,4 +172,14 @@ import Testing
             #expect(throws: AppChannelCodec.Invalid.self, "\(name)") { try AppChannelCodec.decode(line) }
         }
     }
+
+    /// F138 (b), evaluator item (c): the launch card's trusted line (mutant: the `Launches:` line deleted).
+    @Test func aLaunchCardShowsTheResolvedIDAsATrustedLine() throws {
+        let show = try Self.show("valid/confirm_show_launch.json")
+        let trusted = ConfirmText.trustedLines(show)
+        #expect(trusted.contains("Launches: com.apple.textedit"))
+        let launches = try #require(trusted.firstIndex(of: "Launches: com.apple.textedit"))
+        #expect(launches > 0 && launches < trusted.count - 1)
+        #expect(!ConfirmText.untrustedFields(show).joined().contains("Launches"))
+    }
 }

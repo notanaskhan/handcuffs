@@ -1541,3 +1541,8 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   `HoldSlotTests.abortVsReleaseOneActivation`, `StopTapReviewTests.anIsLiveThatTakesAnotherLockCannotDeadlockAPoll`)
   timed out under that load and pass alone (28/28); F153 touches no HCClient code. Seen at baseline too:
   `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload` (F154).
+- **2026-12-20 security fix (a2343f4) and evaluator item:** the MEDIUM (a held press from card A answered card B:
+  per-card arm epochs) is fixed red then green: epochs strictly increase for the model's life, and every
+  button's recorded mouse-down is forgotten on layout and hide. LOWs: single clicks only, tree-wide retired ids,
+  a bundle scan for `hc-*` tools; three LOWs to the backlog. Evaluator FAIL item F138 (b): launch-line tests
+  (brain and Swift) plus its LOWs. Contract "Security review fix" section.

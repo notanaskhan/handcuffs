@@ -11,7 +11,8 @@ import Testing
     static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../protocol/app/fixtures").standardizedFileURL
 
-    static func card(target: String? = nil, text: String? = nil, tier: String = "must") throws
+    static func card(target: String? = nil, text: String? = nil, tier: String = "must", launch: String? = nil)
+        throws
         -> ConfirmCardModel.Card
     {
         let data = try Data(contentsOf: fixtures.appendingPathComponent("valid/confirm_show_must.json"))
@@ -19,6 +20,7 @@ import Testing
         var body = try #require(object["body"] as? [String: Any])
         if let target { body["target"] = target }
         if let text { body["text"] = text }
+        if let launch { body["launch"] = launch }
         if tier == "heads_up" {
             body["tier"] = "heads_up"
             body["limit_ms"] = 3000
@@ -163,5 +165,13 @@ import Testing
             if clear == "layout" { renderer.layout(card) } else { renderer.hide() }
             #expect(yes.pendingPress == nil, "\(clear)")
         }
+    }
+
+    /// F138 (b), evaluator item (c): the launch line is a trusted label above the untrusted box.
+    @Test func theLaunchLineIsTrustedAndAboveTheBox() throws {
+        let renderer = ConfirmRenderer()
+        renderer.layout(try Self.card(launch: "com.apple.textedit"))
+        let line = try #require(renderer.trusted.first { $0.stringValue == "Launches: com.apple.textedit" })
+        #expect(line.frame.maxY <= renderer.box.frame.minY)
     }
 }

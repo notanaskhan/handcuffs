@@ -82,6 +82,14 @@ import Testing
         try quit.card()
         quit.rig.quit()
         #expect(!quit.driver.cardUp)
+        let gone = Pop()  // the tree's process group goes away with no `ended` (a crash)
+        try gone.card()
+        gone.rig.log.clear()
+        let pid = gone.rig.launcher.lastPid
+        gone.rig.group.alive[pid] = false
+        gone.rig.launcher.exit(pid, code: 1)
+        gone.rig.scheduler.advance(1)
+        #expect(!gone.driver.cardUp && gone.rig.log.all.contains("card-hide"))
     }
 
     @Test func anArmedClickRepliesOnceThroughTheTreesChannel() throws {
