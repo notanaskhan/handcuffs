@@ -23,6 +23,14 @@ EXEMPT = {
     "test_stop_is_answered_with_stopped_and_the_count_with_no_clock_wait": FAKE_CLOCK,
     "tests/unit/session/test_sender.py::test_a_built_request_is_sent_once": FAKE_CLOCK,
     "tests/unit/session/test_sender.py::test_hand_built_or_copied_observe_is_rejected": FAKE_CLOCK,
+    # F185: the hand-off's `replace` span reads the FakeClock the test advances by hand
+    "tests/unit/session/test_task_handoff.py::test_replace_span_fields_and_budget": FAKE_CLOCK,
+    "tests/unit/session/test_task_handoff.py::test_ack_timeout_stops_the_tree": FAKE_CLOCK,
+    "tests/unit/session/test_task_handoff.py::test_failed_ups_stop_the_tree": FAKE_CLOCK,
+    "tests/unit/session/test_task_handoff.py::"
+    "test_a_client_without_task_cancelled_is_failed_closed": FAKE_CLOCK,
+    "tests/unit/session/test_task_handoff.py::"
+    "test_an_ack_for_another_seq_or_from_agt_session_is_ignored": FAKE_CLOCK,
 }
 Func = ast.FunctionDef | ast.AsyncFunctionDef
 

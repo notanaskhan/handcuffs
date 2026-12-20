@@ -1,7 +1,7 @@
 """A bar task's outcome (F180 contract § 1.3 as replaced by Rev 2 R1/R2; ADR 0036). Pure and total: every
 stage, exit code and count combination maps to exactly one (outcome, reason) from the schema enums.
 
-First match wins:
+First match wins (row 0, F185: a task replaced while it ran → stopped/replaced):
 1. queued but never started (a stop, `bye` or channel error came first) → stopped;
 2. stopped while it ran: a lost client that exited "not trusted" (code 3: no Accessibility; the link reads the
    client's exit code and the tree passes it to AppTasks.abandon) → failed/not_trusted; any other lost client
@@ -29,8 +29,13 @@ LOST_NOT_TRUSTED: Final = 3  # observe_text.EXIT_NOT_TRUSTED: a client that left
 PRE: Final[dict[str, Reason]] = {"check": "bad_task", "resolve": "unknown_app", "route": "no_planner"}
 
 
-def classify(stage: Stage, code: int, counts: Counts, stop: str | None) -> tuple[Outcome, Reason | None]:
-    """`stop` is the StopSwitch source when the tree was stopped while this task was current, else None."""
+def classify(
+    stage: Stage, code: int, counts: Counts, stop: str | None, *, replaced: bool = False
+) -> tuple[Outcome, Reason | None]:
+    """`stop` is the StopSwitch source when the tree was stopped while this task was current, else None.
+    `replaced` (F185 row 0): a new task cancelled this one while it ran; that came first, so it wins."""
+    if replaced:
+        return "stopped", "replaced"
     if stage == "queued":
         return "stopped", None
     if stop is not None or (stage == "turn" and code in STOP_CODES):

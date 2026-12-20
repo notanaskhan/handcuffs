@@ -47,7 +47,7 @@ public enum TaskLines {
                 ? AppText.partlyPlanned(r.planned, denied: r.denied)
                 : AppText.partlyFinished(denied: r.denied)
         case .stopped:
-            return AppText.stopped
+            return r.reason == .replaced ? AppText.replacedResult : AppText.stopped
         case .cancelled:
             return r.reason == .needsAnswer ? AppText.cancelledAnswer : AppText.cancelledConfirm
         case .failed:
@@ -75,6 +75,7 @@ public enum TaskLines {
         case .claimed?: "another agent is using that app"
         case .clientLost?: "the connection to the app was lost"
         case .vision?: "the model can't take images"
+        case .replaced?: "a new task replaced it"  // only with `stopped` on the wire (codec rule)
         case .internal?, nil: "something went wrong inside handcuffs"
         }
     }

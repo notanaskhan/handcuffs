@@ -2,7 +2,8 @@
 
 **Status:** proposed (F102, 2026-12-18). Contract: docs/sprints/F102.md (Rev 1, Rev 2, Rev 3, Rev 3.1;
 evaluator-approved). Builds on ADR 0032 (session trees), ADR 0036 (the task bar), ADR 0016 (on-device
-speech), ADR 0010 (warm connections) and ADR 0039 (reserved shortcuts).
+speech), ADR 0010 (warm connections) and ADR 0039 (reserved shortcuts). Superseded in part by ADR 0051
+(F185): a press while a task runs opens the mic; the final transcript replaces the task.
 
 ## Context
 

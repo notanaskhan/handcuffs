@@ -1,7 +1,8 @@
 """F102 VoiceRelay (hc.app.voice, ADR 0043; contract § 2, Rev 2 R3/R4/R7/R9/R11b, Rev 3 S3): the brain's
 push-to-talk relay between the app channel and the client.
 
-- `listen{start}` is checked in a fixed order (stopped, busy, a task running, the [stt] route, the client),
+- `listen{start}` is checked in a fixed order (stopped, busy, the [stt] route, the client); F185 (ADR 0051): a
+  running task no longer refuses a press (its final transcript replaces the task),
   then `listen{start}` goes to the client and only then the route is warmed.
 - statuses and transcripts are forwarded only for the active id; one terminal per id; `max_duration` is not
   terminal; after a stop nothing more is forwarded.
@@ -25,17 +26,14 @@ APP = "com.apple.Notes"
 
 
 class World:
-    def __init__(self, route: Any = "on_device", busy: bool = False, client_voice: bool = True,
-                 send_ok: bool = True) -> None:  # fmt: skip
+    def __init__(self, route: Any = "on_device", client_voice: bool = True, send_ok: bool = True) -> None:
         self.calls: list[tuple[Any, ...]] = []
         self.mics: list[Mic] = []
         self.heard: list[Heard] = []
-        self.busy = busy
         self.stopped = False
         self.send_ok = send_ok
         self.relay = VoiceRelay(mic=self.mics.append, heard=self.heard.append, route=route,
-                                tasks_busy=lambda: self.busy, stopped=lambda: self.stopped,
-                                warm=self.warm)  # fmt: skip
+                                stopped=lambda: self.stopped, warm=self.warm)  # fmt: skip
         self.relay.bind(self.to_client, client_voice=client_voice)
 
     def warm(self, app: str) -> None:
@@ -74,7 +72,7 @@ async def test_end_and_cancel_go_to_the_client_for_the_active_id_only() -> None:
 @pytest.mark.parametrize(
     ("world", "reason"),
     [(dict(route="not_on_device"), "stt_not_on_device"), (dict(route="unavailable"), "routing_unavailable"),
-     (dict(client_voice=False), "no_client_voice"), (dict(busy=True), "busy")],
+     (dict(client_voice=False), "no_client_voice")],
 )  # fmt: skip
 @pytest.mark.asyncio
 async def test_refusals_send_nothing_and_warm_nothing(world: dict[str, Any], reason: str) -> None:  # R9, M25
@@ -85,10 +83,13 @@ async def test_refusals_send_nothing_and_warm_nothing(world: dict[str, Any], rea
 
 
 @pytest.mark.asyncio
-async def test_check_order_busy_task_beats_the_route() -> None:  # R9: AppTasks.busy before [stt]
-    w = World(route="not_on_device", busy=True)
+async def test_the_relay_has_no_task_check_any_more() -> None:  # F185 (F102 R11b withdrawn, M13)
+    w = World()
     await w.listen("start")
-    assert w.states() == [(UTT, "refused", "busy")]
+    assert w.calls == [("client", UTT, "start"), ("warm", APP)]
+    with pytest.raises(TypeError):
+        VoiceRelay(mic=w.mics.append, heard=w.heard.append, route="on_device", tasks_busy=lambda: True,  # type: ignore[call-arg]
+                   stopped=lambda: False, warm=w.warm)  # fmt: skip
 
 
 @pytest.mark.asyncio
@@ -205,7 +206,7 @@ async def test_max_duration_counts_as_finishing_and_a_refusal_unblocks() -> None
 @pytest.mark.asyncio
 async def test_unbound_relay_refuses_no_client_voice() -> None:
     mics: list[Mic] = []
-    relay = VoiceRelay(mic=mics.append, heard=lambda _: None, route="on_device", tasks_busy=lambda: False,
+    relay = VoiceRelay(mic=mics.append, heard=lambda _: None, route="on_device",
                        stopped=lambda: False, warm=lambda _: None)  # fmt: skip
     relay.listen(channel.Listen(id=UTT, op="start", app=APP))
     await relay.settle()

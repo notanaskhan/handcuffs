@@ -155,6 +155,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/observe_once.py", "fetch_observation", "sender.send"): "the Sender wrapper, which "
     "accepts only build_observe outputs (F030 rev 2 item 6)",
     (RUN_ONCE, "_turn", "io.send"): "the turn's send, wrapped by session.sender (observe only)",
+    ("brain/hc/cli/app_turn.py", "real_turn", "env.send"): "F185: the tree's send, handed to run_one "
+    "(the F180 task body, moved from AppTasks.run); the turn wraps it in session.sender (observe only)",
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
@@ -325,6 +327,11 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "dispatcher record's own agent for display; builds no Action",
     ("brain/hc/cli/app_tasks.py", "AppTasks._send"): "F180: the app-channel result names the tree's one "
     "agent (RUN_AGENT) for display; builds no Action",
+    ("brain/hc/cli/session_cmd.py", "_serve"): "F185: the tree's one agent (RUN_AGENT), passed to the "
+    "hand-off for its `task_cancel` and its `replace` span; a cancel only stops and releases, never acts",
+    ("brain/hc/session/task_handoff.py", "task_cancel_message"): "F185: the replaced task's own agent on its "
+    "`task_cancel` (agent-scoped, no ticket: it only stops and releases that agent's input, never acts)",
+    ("brain/hc/session/task_handoff.py", "_span"): "F185: the `replace` span field (the task's own agent)",
     ("brain/hc/server/liveness.py", "heartbeat"): "F033: the fixed session agent of the brain's own "
     "heartbeat (session-level, never an acting agent)",
     (

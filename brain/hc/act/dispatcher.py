@@ -99,11 +99,14 @@ class Dispatcher:
         stopped: Callable[[], bool],
         outbox: ActOutbox | None = None,
         arm_id: Callable[[], str | None] = _no_arm,
+        task_seq: int = 1,
     ) -> None:
         """`armed` says whether Live input is armed (F036); until then every Live decision is held.
         `stopped` (F034) is the session's stop state: checked right after `decide` returns and again as
-        the first step of `_ready`, so no ticket or act is made once a stop is observed."""
+        the first step of `_ready`, so no ticket or act is made once a stop is observed. `task_seq` (F185,
+        ADR 0051): the task epoch every ticket binds (the client refuses it after a `task_cancel`)."""
         self._gate, self._emit, self._tickets, self._armed = gate, emit, tickets, armed
+        self._task_seq = task_seq
         self._stopped = stopped
         self._clock = clock or SystemClock()
         # F049: where acts go (the server's outbox in a run; a private one otherwise, which nothing sends) and
@@ -199,7 +202,7 @@ class Dispatcher:
         message: Act | BringForward
         try:
             now = self._clock.monotonic_ns()
-            binding = LiveBinding(self._live_arm_id() or "", now)
+            binding = LiveBinding(self._live_arm_id() or "", now, self._task_seq)
             kind: Kind = "bring_forward" if bring else "act"
             ticket = self._tickets.issue(grant, action, binding=binding, kind=kind,
                                          wait_ms=BRING_WAIT_MS if bring else None)  # fmt: skip

@@ -13,6 +13,8 @@ from hc.wire.act import (
     BringBackDoneBody,
     BringForwardBody,
     BringForwardDoneBody,
+    TaskCancelBody,
+    TaskCancelledBody,
 )
 from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
 from hc.wire.observe import ObservationBody, ObserveBody
@@ -120,6 +122,18 @@ class BringBackDone(Envelope):
     body: BringBackDoneBody
 
 
+class TaskCancel(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["task_cancel"]
+    body: TaskCancelBody
+
+
+class TaskCancelled(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["task_cancelled"]
+    body: TaskCancelledBody
+
+
 class Arm(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["arm"]
@@ -205,7 +219,7 @@ Message = Annotated[
     Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
     | BringBack | BringBackDone
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
-    | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat,
+    | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat | TaskCancel | TaskCancelled,
     Field(discriminator="type"),
 ]  # fmt: skip
 # Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).

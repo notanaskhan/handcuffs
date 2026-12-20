@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://handcuffs.dev/protocol/app/app-channel.schema.json",
-  "title": "handcuffs app channel v1.2 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043)",
-  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2). brain->app: state, ended, progress, result (1.1), mic, heard (1.2). No live/arm/consent/confirm field. The only free text from the brain is heard.text: the user's own transcript, untrusted, sanitised on display (ADR 0043).",
+  "title": "handcuffs app channel v1.3 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043, F185 ADR 0051)",
+  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2). brain->app: state, ended, progress, result (1.1), mic, heard (1.2). result.reason replaced, only with outcome stopped (1.3). No live/arm/consent/confirm field. The only free text from the brain is heard.text: the user's own transcript, untrusted, sanitised on display (ADR 0043).",
   "oneOf": [
     {"$ref": "#/$defs/task"},
     {"$ref": "#/$defs/stop"},
@@ -179,10 +179,12 @@
             "reason": {"enum": [null, "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied",
                                 "busy", "bad_task", "unknown_app", "not_trusted", "unreachable", "self_target",
                                 "no_planner", "planner_failed", "rules", "claimed", "client_lost", "vision",
-                                "internal"]},
+                                "internal", "replaced"]},
             "planned": {"type": "integer", "minimum": 0, "maximum": 999},
             "denied": {"type": "integer", "minimum": 0, "maximum": 999}
-          }
+          },
+          "if": {"properties": {"reason": {"const": "replaced"}}, "required": ["reason"]},
+          "then": {"properties": {"outcome": {"const": "stopped"}}}
         }
       }
     }

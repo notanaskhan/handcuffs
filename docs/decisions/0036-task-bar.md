@@ -1,7 +1,8 @@
 # 0036 — The task bar: a Carbon hot key, a non-activating panel, progress labels to the app
 
 **Status:** proposed (F180, 2026-12-17). Contract: docs/sprints/F180.md (Rev 1, Rev 2, plus the Rev 2.1 build
-notes). Builds on ADR 0032 (the app supervises one session tree; the app channel).
+notes). Builds on ADR 0032 (the app supervises one session tree; the app channel). Superseded in part by
+ADR 0051 (F185): a submit while a task runs replaces it; item 7's busy rule is gone (`busy` stays for an open mic).
 
 **Context.** Spec US-1 says a task can be typed in the menu bar. F101 built the brain side (`task` on the app
 channel, `run_one`) and no input UI. The bar must:

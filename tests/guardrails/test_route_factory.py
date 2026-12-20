@@ -27,7 +27,8 @@ def test_no_production_module_passes_the_test_seams() -> None:
 
 def test_route_for_is_called_only_by_the_tree_in_app_code() -> None:
     callers = []
-    for path in [*(BRAIN / "app").rglob("*.py"), BRAIN / "cli/app_tasks.py", BRAIN / "cli/session_cmd.py",
+    for path in [*(BRAIN / "app").rglob("*.py"), BRAIN / "cli/app_tasks.py", BRAIN / "cli/app_turn.py",
+                 BRAIN / "cli/session_cmd.py",
                  BRAIN / "cli/warm_route.py"]:  # fmt: skip
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Name) and node.id == "route_for":

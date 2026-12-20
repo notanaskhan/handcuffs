@@ -153,8 +153,11 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
             await hide_cursor(session.acts, str(session.agent.id))
         finally:  # F053: home comes back at every turn end, before the run disarms; bounded, survives cancel
             try:
-                await release_bounded(session.focus, session.acts, out=io.out, clock=io.clock,
-                                      timing=io.timing)  # fmt: skip
+                if session.replaced:  # F185 Rev 2 R3: the client's task_cancel owns the hold; no bring_back
+                    session.focus.hold = None
+                else:
+                    await release_bounded(session.focus, session.acts, out=io.out, clock=io.clock,
+                                          timing=io.timing)  # fmt: skip
             finally:
                 session.end_turn()
                 session.release_target()

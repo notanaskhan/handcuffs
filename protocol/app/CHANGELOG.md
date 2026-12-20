@@ -33,3 +33,14 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   untrusted, sanitised on display, cleaned again before it can become a `task`, and never logged on either side.
   No other brain → app message carries free text.
 - Still no live, arm, consent or confirm field anywhere.
+
+## 1.3 (F185, ADR 0051)
+- **First merge wins.** F185 claims 1.3; F153 and F109 (parked) may claim it too. Whichever merges first keeps 1.3;
+  each later one renumbers to the next minor at rebase (CHANGELOG and header only). Lockstep: the wire `v` stays `1`.
+- brain → app: `result.reason` gains `replaced`, valid only with `outcome: "stopped"` (schema `if/then`; both codecs
+  refuse it with any other outcome). It is the one result of a task a newer `task` replaced (L18: a task cancel,
+  not the global stop).
+- app → brain: no change on the wire; a `task` may now be sent while the tree is `working` (it replaces the running
+  task).
+- Fixtures: valid `result_stopped_replaced`; invalid `result_done_replaced`, `result_failed_replaced`.
+- Still no free text from the brain (other than F102's `heard`), and no live, arm, consent or confirm field.

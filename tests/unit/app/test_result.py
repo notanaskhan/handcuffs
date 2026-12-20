@@ -89,3 +89,14 @@ def test_totality() -> None:
         assert outcome in OUTCOMES and (reason is None or reason in REASONS)
         if stop is not None or stage == "queued":
             assert outcome in ("stopped", "failed") and outcome != "done"
+
+
+@pytest.mark.parametrize("stage", get_args(Stage))
+@pytest.mark.parametrize("stop", [None, "button", "peer_lost", "replace_timeout"])
+@pytest.mark.parametrize("code", [0, 3, 15, 130])
+def test_replaced_beats_every_other_row(stage: Any, stop: str | None, code: int) -> None:  # F185 row 0, T-R1
+    assert classify(stage, code, c(planned=2, denied=1), stop, replaced=True) == ("stopped", "replaced")
+
+
+def test_not_replaced_is_unchanged() -> None:
+    assert classify("turn", 0, c(planned=1), None, replaced=False) == classify("turn", 0, c(planned=1), None)

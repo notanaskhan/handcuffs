@@ -41,9 +41,10 @@ def test_accept_queues_one() -> None:
 
 
 def test_busy_gets_an_immediate_result_and_the_current_task_stays() -> None:
+    # F185: a second task now replaces (test_app_tasks_replace.py); `busy` is left for the open mic (F102 L2)
     tasks, io, err, _ = make()
     tasks.accept(task(1))
-    tasks.accept(task(2))
+    tasks.accept(task(2), blocked=True)
     assert outcomes(io) == [(task(2).id, "failed", "busy")] and err == [BUSY]
     assert tasks.current == task(1).id and tasks.queue.qsize() == 1
 

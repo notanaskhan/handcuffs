@@ -135,6 +135,7 @@ Push-to-talk (F102, ADR 0043):
 | B→C | `confirm_show` / C→B `confirm_reply` | Phase 4 pill UI (CLI handles confirms itself before that) |
 | C→B | `transcript` | partial / final, confidence, audio timing |
 | B→C | `listen` / C→B `listen_status` | push-to-talk relay (F102, ADR 0043): `listen{utterance_id, op: start/end/cancel}`; `listen_status{utterance_id, state, reason}` (one terminal per id; `max_duration` is finishing, not terminal; closed reason enum) |
+| B→C | `task_cancel` / C→B `task_cancelled` | a new task replaces the running one (F185, ADR 0051): `task_cancel{task_seq}` raises the client's per-agent task fence (every `act` / `bring_forward` carries a MAC-covered `task_seq`; ≤ the fence → refused `replaced`), releases the agent's held input without sealing and ends its hold; `task_cancelled{task_seq, released, failed, hold}`; agent-scoped, no text; Live is untouched |
 | both | `heartbeat` | every 500 ms both ways; liveness = `heartbeat` messages only; 2 missed (1 s) → peer lost → client stops + releases, brain closes the connection (F033) |
 
 ## 4. Data formats
@@ -208,7 +209,7 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
 decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck,
-bring_back, ptt_start, ptt_relay}`.
+bring_back, ptt_start, ptt_relay, replace}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`. `parse` (F066) is one per content line
@@ -225,6 +226,8 @@ Each name in backticks:
 - push-to-talk in an app tree (F102): `ptt_start` (the app's `listen{start}` received → `listen` sent to the
   client; excludes the route build; outcome ok / refused / error) and `ptt_relay` (the client's final transcript
   received → `heard` queued to the app; outcome ok). Never the transcript;
+- a new task replacing the running one (F185, ADR 0051): `replace` (the cancel instant → the client's
+  `task_cancelled`; app = the replaced task's target; outcome acked / timeout / failed / stopped). No task id or text;
 - Live arming (F036): `arm`, outcome armed / refused / timeout / stopped;
 - F179 (c) re-check after a wait: `recheck`, outcome ok / stale (focus moved) / error (couldn't re-check);
 - Live confirm card in `hc run` (F183): `confirm`, how long the card was up, outcome yes / no / timeout /
@@ -279,6 +282,8 @@ Session end (F033): every other way a client session ends goes through `HCClient
 Stop tap health (F035, ADR 0020): `HCClient.StopTapMonitor` builds the one `StopController` on the real tap before the bridge connects (3 creation tries, 100 ms apart, then `absent`; `HC_STOP_TAP=off` makes it `absent`, tests only). Health is polled by every heartbeat and by the 1 s timer: never created → `absent`; disabled → one re-enable per poll, at most 3 failed polls, then `unhealthy` for good; Secure Event Input on → `unhealthy`; else `ok`. No wire change: `stop_tap` in `hello.capabilities` while ok, and the heartbeat's `tap`. The brain mirrors it in `hc.session.TapWatch` (hello via the Link, heartbeats via the Router); `refusal()` is what F036 checks before arming. While Live, a non-ok tap ends it on both sides: the client `SessionGuard.stop(.tapLost)` → `stop{permission_lost}`, the brain `StopSwitch.stop("permission_lost")`. Rehearsal ignores tap health. The double-Esc goes through the guard too: `StopRelease.handler` releases at once on the stop queue, then `SessionGuard.latched(.doubleEsc)` logs, sends `stop{gesture}` through the acknowledger and releases the AX flags.
 
 Live arming (F036, ADR 0030): `hc run --live` asks for the typed phrase (`go live`, a terminal on stdin and stderr, type-ahead flushed) after every start refusal and before spawning; anything else rehearses. After the hello, `hc.session.live_arm.arm_live` (the one `ArmExchange.request` caller) checks the stop switch and `TapWatch.refusal()`, sends `arm`, re-checks the switch, arms the run's `LiveState` and runs `TapWatch.check()`. `Session.begin_turn` is the one place `Mode.LIVE` is produced (labels stay `CLI_RUN_PROFILE`); the dispatcher's `armed` is the LiveState. The run's stop hook (`StopSwitch.add_stop_hook`, on the loop thread) ends a pending arm wait and sends `disarm{stop}`; a normal end sends `disarm{quit}`, a failure `disarm{error}`; the Link drains them before closing. The client's `LiveArming` (lock-free, `idle → armed → ended`, one Live period per process) is ended by every `SessionGuard` stop; `LiveHandler` answers `arm` (latch, state, Accessibility trust, `armRefusal()`, then re-poll and latch re-read), `disarm` (release without the latch) and `act` (`refused/stopped`, `refused/not_armed`, else `failed/unsupported` until F049). A release that leaves keys held is retried once 50 ms later.
+
+A new task replaces the running one (F185, ADR 0051; launch.md L18): a task cancel, never the global stop. In an app tree, `AppTasks.accept` (synchronous) cancels the running task's `TaskScope` at once: its Session is marked replaced and halted (tickets revoked, claim released, unsent acts dropped), its progress feed muted, its confirmations cancelled `replaced`, its turn cancelled; the StopSwitch, its hooks and Live are untouched. A text with nothing to run never cancels; a press of the push-to-talk key never cancels (only its final transcript, sent as a `task`, does). Once the old turn has unwound and its `result{stopped, replaced}` is out, the brain sends `task_cancel{task_seq}` (agent-scoped); the client raises its per-agent task fence on receipt (every later `act` / `bring_forward` with that `task_seq` or lower is refused `replaced`; the fence is checked before every down and effect), then on the shared act/observe queue releases that agent's held input without sealing the ledger, ends its bring-forward hold (the replace gesture forgiven within the stop grace; a bring in flight ends through the fence, never `runner.abort()`), and answers `task_cancelled{task_seq, released, failed, hold}`. The next task starts only on a clean ack within 2 s; no ack, `failed > 0` or a client without `task_cancelled` is the global stop (`replace_timeout`). The turn end sends no `bring_back` for a replaced task (the client owns the hold). `hc run` never replaces (task_seq is always 1). A global stop wins at every point.
 
 ### 5.4 Confirmation (Q6)
 **Since 2026-12-20 only the one-tap classes produce a card (§ 4.2 "Smooth by default"); every card is must-approve, and the heads-up path below is unreachable from the default stages.** In the app, cards are the F153 pop-up (Yes / No). The original text follows.

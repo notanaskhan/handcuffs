@@ -1,12 +1,16 @@
-/// F180 (contract § 0.5, test step 3): the one place that decides whether a task may be sent now. F185 changes
-/// this function (a submit while working replaces the running task, launch.md L18); nothing else in the bar.
+/// F180 (contract § 0.5, test step 3) and F185 (contract § 0.5, ADR 0051): the one place that decides whether a task
+/// may be sent now, for typed and voice alike (`TaskBarModel.submit(text:)` and `PTTModel.press`).
 ///
-/// - No task pending: only `ready` sends; every other phase refuses with its fixed line.
-/// - A task pending: never a second send. Before the brain said `working` the line is "Sending…"; while it
-///   works, "Busy with a task"; back at `ready` without that task's result, the line points to Stop.
+/// - `ready` or `working` with nothing pending: `.send` (while working, the brain replaces its task or accepts this
+///   one if that task just ended).
+/// - `ready` or `working` with a task pending (sent, result not seen): `.replace`. The bar sends the new task the
+///   same way; the brain stops the pending one first (L18: a task cancel, not the global stop).
+/// - Every other phase refuses with its fixed line, pending or not.
+/// Nothing is sent unless every check after this one passes too, so a refusal never cancels the running task.
 public enum SubmitRule {
     public enum Decision: Equatable, Sendable {
         case send
+        case replace
         case refuse(String)
     }
 
@@ -21,14 +25,9 @@ public enum SubmitRule {
     }
 
     public static func decide(phase: SessionHost.Phase, pending: Pending?) -> Decision {
-        if let pending {
-            if !pending.sawWork { return .refuse(AppText.sending) }
-            return .refuse(phase == .ready ? AppText.waitingForLast : AppText.busy)
-        }
         switch phase {
-        case .ready: return .send
+        case .ready, .working: return pending == nil ? .send : .replace
         case .starting: return .refuse(AppText.starting)
-        case .working: return .refuse(AppText.busy)
         case .stopping: return .refuse(AppText.stopping)
         case .failed: return .refuse(AppText.brainNotRunning)
         case .otherSession: return .refuse(AppText.otherSession)

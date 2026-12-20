@@ -216,32 +216,46 @@ public final class HeldLedger: @unchecked Sendable {
     public func releaseAll() -> ReleaseReport {
         lock.withLock {
             sealed = true
-            let start = clock()
-            var skipped: [HeldEntry] = []
-            var pids: [Int32] = []
-            for entry in entries where !pids.contains(entry.pid) { pids.append(entry.pid) }
-            for pid in pids { skipped += purge(pid, processStart(pid)) }
-            let unstamped = entries.filter { $0.startMs == nil }
-            entries.removeAll { $0.startMs == nil }
-            for entry in unstamped { mark(Slot(input: entry.input, pid: entry.pid), stuck: false) }
-            skipped += unstamped
-            var released: [HeldEntry] = []
-            var retry: [HeldEntry] = []
-            for entry in entries.reversed() {
-                if releaseLocked(entry) { released.append(entry) } else { retry.append(entry) }
-            }
-            var failed: [HeldEntry] = []
-            for entry in retry {
-                if releaseLocked(entry) { released.append(entry) } else { failed.append(entry) }
-            }
-            let journalFailed = released.isEmpty && skipped.isEmpty ? false : !persist()
-            return ReleaseReport(
-                released: released, failed: failed, elapsed: clock() - start, journalFailed: journalFailed,
-                skipped: skipped)
+            return releaseLocked { _ in true }
         }
     }
 
+    /// F185 (ADR 0051): a task of `agent` was replaced. Releases only that agent's entries, last in first out,
+    /// under the same rules as `releaseAll` (process identity, one retry, the journal rewrite), and **never
+    /// seals**: Live goes on, and the next task's downs still post. Other agents' entries stay held.
+    @discardableResult
+    public func release(agent: String) -> ReleaseReport {
+        let key = Array(agent.utf8)
+        return lock.withLock { releaseLocked { Array($0.agent.utf8) == key } }
+    }
+
     // MARK: - Under the lock
+
+    /// The release of every entry `selected` picks (see `releaseAll`). Never seals.
+    private func releaseLocked(_ selected: (HeldEntry) -> Bool) -> ReleaseReport {
+        let start = clock()
+        var skipped: [HeldEntry] = []
+        var pids: [Int32] = []
+        for entry in entries where selected(entry) && !pids.contains(entry.pid) { pids.append(entry.pid) }
+        for pid in pids { skipped += purge(pid, processStart(pid)) }
+        let unstamped = entries.filter { $0.startMs == nil && selected($0) }
+        entries.removeAll { $0.startMs == nil && selected($0) }
+        for entry in unstamped { mark(Slot(input: entry.input, pid: entry.pid), stuck: false) }
+        skipped += unstamped
+        var released: [HeldEntry] = []
+        var retry: [HeldEntry] = []
+        for entry in entries.reversed() where selected(entry) {
+            if releaseLocked(entry) { released.append(entry) } else { retry.append(entry) }
+        }
+        var failed: [HeldEntry] = []
+        for entry in retry {
+            if releaseLocked(entry) { released.append(entry) } else { failed.append(entry) }
+        }
+        let journalFailed = released.isEmpty && skipped.isEmpty ? false : !persist()
+        return ReleaseReport(
+            released: released, failed: failed, elapsed: clock() - start, journalFailed: journalFailed,
+            skipped: skipped)
+    }
 
     /// F064: removes, without an up, every entry for `pid` that belongs to another process instance (a
     /// different start, or no process now), clearing its stuck mark. A start that can't be read removes nothing.

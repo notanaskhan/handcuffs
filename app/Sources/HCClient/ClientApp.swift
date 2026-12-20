@@ -85,11 +85,12 @@ public enum ClientApp {
             let sleepGap = SleepGap()
             let focusLease = FocusLease()
             let holdSlot = HoldSlot(isLive: isLive, armTag: armTag)
+            let fence = TaskFence()  // F185 (ADR 0051): one per process, shared by the act and bring paths
             let bringForward = BringForwardWiring.live(
                 BringForwardWiring.Parts(
                     workspace: workspace, latch: latch, arming: arming, armTag: armTag, lease: focusLease,
                     hold: holdSlot, sleepGap: sleepGap, onSleep: { sessionGuard.stop(.sleep) },
-                    privacy: privacyMirror, own: OwnApps.current()),
+                    privacy: privacyMirror, own: OwnApps.current(), fence: fence),
                 send: send, log: log)
             sessionGuard.attach(afterDisarm: { bringForward.abort() })
             let probe = electronProbe(
@@ -149,7 +150,12 @@ public enum ClientApp {
                     bringForwardInProgress: { bringForward.inProgress },
                     endLive: { sessionGuard.stop(.error) },
                     onSleep: { sessionGuard.stop(.sleep) }, armTag: armTag, sleepGap: sleepGap,
-                    lease: focusLease, hold: holdSlot))
+                    lease: focusLease, hold: holdSlot, fence: fence))
+            // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
+            let taskCancel = TaskCancelHandler(
+                fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,
+                cancelHold: { agent, atNs in bringForward.cancel(agent: agent, atNs: atNs) },
+                stopAll: { sessionGuard.stop(.error) }, send: send, log: log)
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
                 trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },
@@ -161,6 +167,7 @@ public enum ClientApp {
                     service.handle(message)
                     bringForward.handle(message)
                     live.handle(message)
+                    taskCancel.handle(message)
                     overlay.handle(message)
                     voice.handle(message)
                 },

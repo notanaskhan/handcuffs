@@ -1596,3 +1596,55 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - RT17 and RT18 renamed so they no longer say "discards the whole turn";
   - the `run_cost.py` docstring no longer mentions `_collect`;
   - ADR 0054 records that the `collections` and `*_events` STOPPED imports are accepted.
+## 2026-12-18: F185 contract Rev 2 (branch f185; evaluator REVISE on b0f59ca, 17 items; security review flagged)
+- **Contract:** docs/sprints/F185.md, Rev 1 + Rev 2 (R1–R17, invariants I14–I16, mutants 26–37). ADR 0051 is reserved
+  and gets written during the build.
+- **Coordinator choices recorded:**
+  - a failed up on cancel → global stop (`task_cancelled.failed`);
+  - the client's `cancel(agent:)` is the single owner of A's hold (the brain suppresses its turn-end `bring_back`);
+  - the replace gesture is forgiven within the 3 s stop grace (home is restored when the target is still front).
+- **Bookkeeping:**
+  - F185 stays `passes: false` until batch B. **MB5** (Live replacement in FixtureApp) needs F120 and is recorded in
+    F120's notes.
+  - **T-J1** (journal entry of a replaced insert stays `uncertain`) is recorded in F062's notes.
+- **Proposed spec amendment for the planner (L18; must be in spec.md before F185 closes):**
+  - **§ 4.4 (behaviour):** "A new task (typed or a final voice transcript) submitted while the agent's task is queued
+    or running replaces it. The running task is cancelled at once: its planner stream, pending steps and
+    confirmations end; an act already inside the client finishes only if it is a single atomic write; held keys are
+    released; and a bring-forward hold ends. The old task is reported 'stopped (replaced)'. The new task starts only
+    after the client confirms the cancel. Pressing push-to-talk alone never cancels anything; an empty or refused
+    submission never cancels anything."
+  - **§ 5 (safety):** "A replacement is a task cancel, not a stop. Live stays on, but every ticket, confirmation,
+    grant, claim and hold of the old task dies with it, and the client refuses the old task's acts by task epoch. If
+    the cancel can't be confirmed in time, or leaves input held, it becomes the global stop. Double-Esc and the Stop
+    button still end everything, including Live (S-6, S-7 unchanged)." F180's busy rule ("submit disabled while
+    working") is replaced by the replace rule.
+
+## 2026-12-18: F185 built (branch f185, on main 3dfda0f; pending evaluator + security review)
+- **Contract:** docs/sprints/F185.md (Rev 1, Rev 2, Rev 2.1, build notes), evaluator-approved. ADR 0051. plan § 3
+  (two types), § 4.4 (`replace` span), § 5.3 (the replacement paragraph). ADR 0036 / 0043 superseded in part.
+- **Protocol:** lockstep minor 9 (v1.9) after F062's 8, renumber rule as F062 R1; `task_seq` on `act` /
+  `bring_forward` (MAC), `task_cancel` / `task_cancelled`, refusal `replaced`. App channel 1.3: `result.reason`
+  `replaced` (only with `stopped`; first merge wins with F153 / F109).
+- **Slices (red then green):** protocol (minor bump isolated; wire types), app (SubmitRule `.replace`, the bar's
+  bounded `replacing` list, "Stop and send", push-to-talk press opens the mic while working), client (TaskFence,
+  TaskCancelHandler, `HeldLedger.release(agent:)`, ActChecks row 4b + `held(for:)`, BringForwardService fence and
+  `cancel(agent:)`, HCReach per-request `cancelled`), brain (TaskScope, AppTasks replace + serve loop, app_turn,
+  task_handoff, task_seq into tickets, ActSender.watch, no turn-end bring_back after a replace).
+- **Deviations from the contract:**
+  - The hand-off lives in `hc/session/task_handoff.py`, not `hc/cli/` (plan § 2.1: cli may not import wire).
+    G-R2 names that file.
+  - The tree-wide gen floor carry (Rev 2 R4, optional) is not built: each task gets a fresh `GenFloor`, whose
+    drain plus the client's queue order (ack after earlier observes) is what I14 rests on. A shared floor broke
+    every fake client that reuses the fixture's gen.
+  - The brain's no-cancel check is `check_task` plus "something besides whitespace and control/format
+    characters" (a control-only text never cancels), slightly stricter than the contract's `check_task`.
+  - Step 9 in Rehearsal: a turn's lines come out together once its stream ends (B-14), so a task replaced while
+    running has shown no would-do lines; the e2e checks A's `stopped/replaced` before B's lines; the line order
+    with A's lines is the app's test (TaskReplaceBarTests) and the serve-loop test.
+  - App: a host-refused replacement puts the replaced task back as pending (never loses the running task).
+  - Client: the red commit needs the green commit's APIs to compile; `TaskCancelHandler` holds the ledger so
+    G-R1 can scan that `release(agent:)` is only called there.
+- **Batch B (human, FixtureApp only):** Rehearsal MB1–MB4 and MB6 now (contract § 10, MB1 expects home restored
+  per Rev 2 R12); **MB5 (Live) after F120** (recorded in F120's notes). F185 stays `passes: false` until then.
+- **Still open:** the planner's L18 spec amendment (text proposed above) before F185 closes.

@@ -39,6 +39,8 @@ enum HCMessageCoder {
         case .listenStatus: try decode(data, ListenStatusBody.self, HCBody.listenStatus)
         case .transcript: try decode(data, TranscriptBody.self, HCBody.transcript)
         case .heartbeat: try decode(data, HeartbeatBody.self, HCBody.heartbeat)
+        case .taskCancel: try decode(data, TaskCancelBody.self, HCBody.taskCancel)
+        case .taskCancelled: try decode(data, TaskCancelledBody.self, HCBody.taskCancelled)
         }
     }
 
@@ -120,6 +122,8 @@ extension HCBody: Encodable {
         case .listenStatus(let body): try container.encode(body)
         case .transcript(let body): try container.encode(body)
         case .heartbeat(let body): try container.encode(body)
+        case .taskCancel(let body): try container.encode(body)
+        case .taskCancelled(let body): try container.encode(body)
         }
     }
 }

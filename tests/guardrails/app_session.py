@@ -18,7 +18,14 @@
 import ast
 from pathlib import Path
 
-APP_PATH = ("cli/session_cmd.py", "cli/task_body.py", "cli/app_tasks.py", "app/progress.py", "app/result.py")
+APP_PATH = (
+    "cli/session_cmd.py",
+    "cli/task_body.py",
+    "cli/app_tasks.py",
+    "cli/app_turn.py",
+    "app/progress.py",
+    "app/result.py",
+)  # F185: the task body moved to cli/app_turn.py
 FD_NAMES = ("HC_APP_FD", "HC_APP_STOP_FD")
 FD_HOLDERS = {"cli/session_cmd.py", "cli/spawn.py"}
 NO_PROMPTS = ("hc.session.confirm_terminal", "hc.cli.live_phrase")

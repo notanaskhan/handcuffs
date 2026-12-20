@@ -43,7 +43,7 @@ def _act(text: str) -> dict[str, Any]:
                      "arm_id": "msg_goldenarm1", "expires_ns": 2000000001,
                      "app": {"bundle_id": "com.example.Golden", "pid": 4242}, "gen": 41,
                      "target": {"ref": "e7", "fingerprint": "fp_0123456789abcdef"},
-                     "focus_fp": "fp_0123456789abcdef",
+                     "focus_fp": "fp_0123456789abcdef", "task_seq": 7,
                      "args": {"op": "insert", "text": text, "at": "end"}}}  # fmt: skip
 
 
@@ -52,7 +52,7 @@ def _bring_forward() -> dict[str, Any]:
             "body": {"action_id": "act_golden2", "decision_id": "dec_golden2",
                      "arm_id": "msg_goldenarm1", "expires_ns": 2000000002,
                      "app": {"bundle_id": "com.example.Golden", "pid": 4242}, "wait_ms": 300,
-                     "hold": True}}  # fmt: skip  # F053 v1.5: hold is in the MAC
+                     "hold": True, "task_seq": 7}}  # fmt: skip  # F053 v1.5 hold, F185 v1.9 task_seq: in the MAC
 
 
 def canonical(value: object) -> bytes:
