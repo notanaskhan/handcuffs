@@ -176,6 +176,46 @@ extension HCAccessWalkTests {
         #expect(rows(fake)["Search"]?.windowDefaultButton == nil)
     }
 
+    // MARK: Rev 4 (security re-review MEDIUM): SwiftUI's .defaultAction doesn't show up as AXDefaultButton
+
+    /// Probed read-only on FixtureApp --buy-window (macOS 27.2.1): the SwiftUI content is an `AXGroup` with
+    /// subrole `AXHostingView`, and the window's AXDefaultButton is missing although Buy is `.defaultAction`.
+    @Test func aSwiftUIHostedWindowIsUnknownEvenWithoutADefaultButton() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        let host = fake.add(element("AXGroup", subrole: "AXHostingView"), under: window)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: host)
+        fake.add(element("AXButton", title: "Buy"), under: host)
+        let other = fake.add(element("AXWindow", title: "Plain", subrole: "AXStandardWindow"))
+        fake.add(element("AXTextField", title: "Elsewhere", subrole: "AXSearchField"), under: other)
+        let got = rows(fake)
+        #expect(got["Doc"]?.windowDefaultButton == nil)
+        #expect(got["Search"]?.windowDefaultButton == nil)
+        #expect(got["Buy"]?.windowDefaultButton == nil)
+        #expect(got["Elsewhere"]?.windowDefaultButton == false)  // never leaks to another window
+    }
+
+    @Test func aHostingViewAfterTheFieldStillMarksTheWholeWindow() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: window)
+        let box = fake.add(element("AXGroup", title: "Box"), under: window)
+        fake.add(element("AXGroup", subrole: "AXHostingView"), under: box)
+        #expect(rows(fake)["Search"]?.windowDefaultButton == nil)
+    }
+
+    @Test func aWalkThatStopsInsideAWindowLeavesItUnknown() {
+        let fake = FakeAXBackend()
+        let window = standardWindow(fake)
+        fake.add(element("AXTextField", title: "Search", subrole: "AXSearchField"), under: window)
+        for index in 0..<5 { fake.add(element("AXButton", title: "B\(index)"), under: window) }
+        var limits = WalkLimits()
+        limits.maxRows = 3
+        let result = walk(fake, limits: limits)
+        #expect(result.truncated)
+        #expect(result.rows.allSatisfy { $0.windowDefaultButton == nil })
+    }
+
     @Test func theDefaultButtonIsReadOncePerWindowOnly() {
         let fake = FakeAXBackend()
         let window = standardWindow(fake)

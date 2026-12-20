@@ -5,7 +5,7 @@ import Testing
 /// Every Swift file in Sources/FixtureApp. A new file must be added here, so it is scanned.
 let scannedViewFiles = [
     "AppKitControls.swift", "Controls.swift", "FixtureApp.swift", "FixtureView.swift", "NotesView.swift",
-    "PayWindow.swift", "BuyWindow.swift",
+    "PayWindow.swift", "BuyWindow.swift", "SearchWindow.swift",
     "WebForm.swift",
 ]
 
