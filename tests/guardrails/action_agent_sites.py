@@ -47,8 +47,6 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/decisions_wiring.py", "request_factory"): "F092: the decisions provider request's "
     "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
-    ("brain/hc/session/profile_labels.py", "session_labels"): "F188 L3: binds the run profile labels to the "
-    "Session's own agent (the caller's AgentRef); labels never act",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
     ("brain/hc/cli/session_cmd.py", "Tree._warm_pool"): "F102: the push-to-talk warm's `warm` telemetry span "
     "field (the tree's one agent); a warm never acts",
@@ -67,7 +65,6 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
     ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
-    (GUARD, "order_guard"): "F188: the guard's synthetic Action, judged by a fresh stage, never submitted",
     ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",
     (HELLO, "hello_err"): "the fixed session agent of the hello reply",
     (HELLO, "hello_ok"): "the fixed session agent of the hello reply",
