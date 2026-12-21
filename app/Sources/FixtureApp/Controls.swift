@@ -86,3 +86,32 @@ struct TitleFieldView: NSViewRepresentable {
         }
     }
 }
+
+/// F186: the native search field. Return (the field's action, sent on Return only) sets Status to
+/// "Searched (stub)"; nothing is searched.
+struct SearchFieldView: NSViewRepresentable {
+    let model: FixtureModel
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    func makeNSView(context: Context) -> FixtureSearchField {
+        let field = FixtureSearchField()
+        field.placeholderString = FixtureCatalog.search.label
+        field.sendsSearchStringImmediately = false
+        field.sendsWholeSearchString = true
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.search)
+        field.setAccessibilityIdentifier(FixtureCatalog.search.id)
+        field.setAccessibilityLabel(FixtureCatalog.search.label)
+        field.axHidden = model.isOpaque
+        return field
+    }
+
+    func updateNSView(_ field: FixtureSearchField, context: Context) {}
+
+    @MainActor final class Coordinator: NSObject {
+        let model: FixtureModel
+        init(model: FixtureModel) { self.model = model }
+        @objc func search() { model.search() }
+    }
+}

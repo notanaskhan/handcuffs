@@ -97,7 +97,7 @@ import Testing
         bridge.close()
     }
 
-    // F058 holds 6, F102 7, F062 8, F185 9, F063 10: every other minor.
+    // F058 holds 6, F102 7, F062 8, F185 9, F186 10: every other minor.
     @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11])
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()

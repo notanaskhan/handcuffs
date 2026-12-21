@@ -85,7 +85,7 @@ public struct RealAXBackend: AXBackend, Sendable {
         case .children, .visibleRows, .visibleChildren:
             let list = try values(element, Self.attributeName(name), max: Self.listCap)
             return list.map { .nodes($0) } ?? .missing
-        case .header:
+        case .header, .defaultButton:
             guard let raw = try copy(element, Self.attributeName(name)) else { return .missing }
             return .nodes(Self.elements(raw, limit: 1))
         case .position:
@@ -249,6 +249,7 @@ public struct RealAXBackend: AXBackend, Sendable {
         case .visibleRows: kAXVisibleRowsAttribute
         case .visibleChildren: kAXVisibleChildrenAttribute
         case .header: kAXHeaderAttribute
+        case .defaultButton: kAXDefaultButtonAttribute
         }
     }
 }

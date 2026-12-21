@@ -82,6 +82,16 @@ final class FixtureButton: NSButton {
     }
 }
 
+/// F186: the search field (`fx.search`). AppKit's NSSearchField reports role AXTextField with subrole
+/// AXSearchField; like the other NSControl subclasses it hides only through `isAccessibilityElement()`.
+final class FixtureSearchField: NSSearchField {
+    var axHidden = false
+
+    override func isAccessibilityElement() -> Bool {
+        axHidden ? false : super.isAccessibilityElement()
+    }
+}
+
 /// The scroll view around Notes; hides itself and its children under `--opaque`.
 final class FixtureScrollView: NSScrollView {
     var axHidden = false

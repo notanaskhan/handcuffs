@@ -48,12 +48,13 @@ struct FixtureView: View {
 
     private var fieldRow: some View {
         HStack(spacing: 20) {
-            TitleFieldView(model: model, text: model.field).frame(width: 300, height: 24)
+            TitleFieldView(model: model, text: model.field).frame(width: 220, height: 24)
             SecureField(FixtureCatalog.password.label, text: $model.secret)
                 .frame(width: 200)
                 .accessibilityIdentifier(FixtureCatalog.password.id)
                 .accessibilityLabel(FixtureCatalog.password.label)
             sizePicker
+            SearchFieldView(model: model).frame(width: 160, height: 24)
         }
     }
 

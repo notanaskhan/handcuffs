@@ -61,7 +61,7 @@ PATHS = (
     ActionPath("confirm_yes", "F043", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
                frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_yes"),  # F183: hc run --live
     ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
-               frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
+               frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_now"),  # F153: app pop-up
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
     ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({UNDO_CALLER}), "", "undo"),

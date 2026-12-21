@@ -11,6 +11,8 @@ public enum AXAttr: String, CaseIterable, Sendable {
     case role, subrole, title, description, help, value, position, size
     case enabled, focused, selected, expanded, children, visibleRows
     case visibleChildren, header
+    /// F186 Rev 3: a window's `kAXDefaultButtonAttribute` (an element, never text); read once per root window.
+    case defaultButton
 }
 
 /// Up to `maxChildren` elements of an element-array attribute, plus how many the attribute holds in total

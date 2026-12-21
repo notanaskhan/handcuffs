@@ -164,6 +164,18 @@ import Testing
         #expect(Self.paired(rig.sink.events) && rig.ledger.held.isEmpty)
     }
 
+    /// F186 step 13: a search Return judged on the search field is refused when the focus has moved (to a chat
+    /// input, say) by the time the client acts; nothing is posted.
+    @Test func aReturnIsRefusedWhenFocusMovedAfterTheGate() throws {
+        let rig = ActRig()
+        let message = try rig.act(.keys(combo: "return"))
+        let fake = rig.fake
+        fake.lock.withLock { fake.focus = .element(node(1), owner: ActRig.pid) }
+        let outcome = rig.answer(message)
+        #expect(outcome.status == .refused && outcome.reason == .focusChanged)
+        #expect(rig.sink.attempts == 0 && rig.ledger.held.isEmpty)
+    }
+
     @Test func upsAreNeverGated() throws {  // K14
         let rig = ActRig()
         let (fake, arming) = (rig.fake, rig.arming)

@@ -331,7 +331,8 @@ async def test_countdown_constants_are_not_parameters() -> None:
             inspect.signature(fn).parameters
         )
     allowed = {"session/confirm.py", "session/confirm_types.py", "session/confirm_heads_up.py",
-               "session/confirm_render.py"}  # fmt: skip
+               "session/confirm_render.py",
+               "app/prompter.py", "app/confirm_card.py"}  # F153: the pop-up reads the constants  # fmt: skip
     for path in root.rglob("*.py"):
         rel = path.relative_to(root).as_posix()
         if rel not in allowed:

@@ -128,6 +128,11 @@ class AppIO:
     def send_heard(self, heard: voice_messages.Heard) -> None:
         self._queue(voice_messages.encode_heard(heard), droppable=not heard.final)
 
+    def send_confirm(self, line: bytes) -> None:
+        """F153: a `confirm_show` / `confirm_close` line (hc.app.confirm_card); never dropped, FIFO with the
+        rest, so a close always goes out before `ended`."""
+        self._queue(line, droppable=False)
+
     def _queue(self, line: bytes, *, droppable: bool) -> None:
         if self._dead:
             return

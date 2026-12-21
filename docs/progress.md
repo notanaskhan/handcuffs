@@ -1669,6 +1669,95 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   `always_confirm.non_english_field` (redacting). With FixtureApp now "en" its lines show text like TextEdit's.
   Pinned by `tests/unit/act/test_redaction_parity.py`. Whether typed text should be hidden on every line is a
   policy question for the planner/human (not changed).
+## 2026-12-18: F153 confirmation pop-up v1 built (branch f153; contract Rev 2.1 b75c246 approved; ADR 0053; pending evaluator + security review)
+- **Stands in for F112** (launch.md L10). Contract docs/sprints/F153.md (Rev 1 a500e0a, Rev 2 136c6d1, Rev 2.1
+  b75c246, build notes). ADR 0053. spec S-5, plan § 2.1 (app may import session) and § 5.4, ADR 0049 consequence.
+- **App channel 1.3** (first merge wins with F185, which also claims 1.3; whichever lands second renumbers,
+  CHANGELOG and header only): `confirm_show` / `confirm_close`, `confirm_view` / `confirm_reply`, result reasons
+  `declined` / `confirm_timeout`. Widens the free-text exception (untrusted card fields, escaped, display only).
+- **Brain:** `hc.app.prompter.AppPrompter` (typed `PanelAnswer` through the one judge; reply rules r6 > r5 > r1 >
+  r2 > r3 > r4; heads-up hidden once never goes ahead), `hc.app.confirm_card`, `hc.app.confirm_messages`,
+  `hc.app.confirm_tier.pop_up_tier`; `LiveConfirm(tier=, on_end=)`, `NullHold`, `must_only`; one queue per app
+  task (`StopSwitch.unregister_queue`); `AppTreePrompter` removed; `Tree.live` / `Tree.act_sender` are F120's
+  literal seams (G-C6). Rehearsal would-ask steps count as planned.
+- **App:** `AppChannelConfirm`, `CardText`, `ConfirmCardModel` (arming 0.6 s, epochs, one reply, must expiry),
+  `ConfirmClick` (origin pid 0 + HID state, assistive facts, ClickGate, placement under the pointer),
+  `ConfirmDriver`, `ConfirmText`; HCAppUI `ConfirmPanel` (borderless non-activating, never key, `.statusBar + 1`),
+  `ConfirmButton` (a view: mouse-down/up only, no AX press), `ConfirmRenderer`; HCMenuBar `ConfirmWiring`;
+  `SubmitRule(cardUp:)` ("Answer the confirmation first."); `hc-card-check` (batch B only, never bundled).
+- **Production reachability:** none until F120 (app trees are Rehearsal; the seams return False/None). F120
+  hand-offs: replace the two seams, teach the progress feed Live records (today a Live tree's act result reads
+  `failed/internal`), add the card frame to the self-window check, carry C7. L19's voice demo needs F120 too.
+- **Merge with F185:** the card-up refusal comes before F185's replace rule in `SubmitRule`; whichever lands second
+  adds `scope.register_queue` / `unregister_queue` and replaces F185's "no queue in an app tree" test with T4b.
+- **Batch B (human present; FixtureApp and `swift run hc-card-check` only; nothing posted to real apps):**
+  - **C1:** FixtureApp frontmost, `cd app && swift run hc-card-check`: card top right of the pointer's screen,
+    above everything but menus; `lsappinfo front` stays FixtureApp; typing still lands in FixtureApp;
+    `shown_ms` ≤ 250 ms p95 over 10 runs.
+  - **C2:** click Yes under 0.6 s: nothing (`accepted=false`); after 0.6 s: `accepted=true`, `reply=yes`. Record
+    `origin_pid`, `state_id`, `user_data`, `subtype`. FixtureApp still frontmost and key.
+  - **C3:** `--heads-up`: Now works after arming; Cancel works.
+  - **C4:** a scratch `handcuffs-spike` poster outside the repo (never committed) clicks Yes: (a) default
+    `CGEventPost`; (b) HID-state source, field 41 = 0, posted at the HID tap; (c) `postToPid` to the card with the
+    same. All must print `accepted=false`. **If (b) or (c) is accepted: F153 is blocked, escalate to the human.**
+  - **C5:** VoiceOver VO-Space on Yes → nothing. **C5b:** Voice Control "click Yes", Switch Control, Mouse Keys,
+    dwell click → each `accepted=false`; record the facts. Any accepted → residual for the human (ADR 0053).
+  - **C6:** `--hostile`: the fake "Action:" text and bidi only inside the box; trusted lines intact; 3000 lines
+    scroll; marks capped.
+  - **C7 (after F120, carried to its batch):** Live app tree, "quit FixtureApp" → card → No → still running →
+    again → Yes → quits; Esc Esc with a card up → gone at once (≤ 300 ms p95 over 10), result Stopped.
+- **Checks (load average 150–420 from other lanes):** `make lint` exit 0. Python: 13039 passed + 86 timing passed.
+  Swift: every F153 suite and the package guardrails pass. HCClientTests wall-clock concurrency tests
+  (`GuardTests.suppressedBrainHeartbeatsStopReleaseAndExit`, `GuardTests.everythingAtOnceReleasesOnceAndExitsOnce`,
+  `HoldSlotTests.abortVsReleaseOneActivation`, `StopTapReviewTests.anIsLiveThatTakesAnotherLockCannotDeadlockAPoll`)
+  timed out under that load and pass alone (28/28); F153 touches no HCClient code. Seen at baseline too:
+  `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload` (F154).
+- **2026-12-20 security fix (a2343f4) and evaluator item:** the MEDIUM (a held press from card A answered card B:
+  per-card arm epochs) is fixed red then green: epochs strictly increase for the model's life, and every
+  button's recorded mouse-down is forgotten on layout and hide. LOWs: single clicks only, tree-wide retired ids,
+  a bundle scan for `hc-*` tools; three LOWs to the backlog. Evaluator FAIL item F138 (b): launch-line tests
+  (brain and Swift) plus its LOWs. Contract "Security review fix" section.
+
+## 2026-12-21 — F106 built (stable self-signed dev signing identity; pending evaluator + security review)
+- **Read first, before any batch B list that says `make app-dev`:** the committed signing mode is now
+  `self-signed:handcuffs dev`. A human runs `make sign-identity` **once**, in Terminal at the Mac, before the next
+  `make app-dev`. Until then `make app-dev` stops at preflight (in about a second, before the swift build). Builder
+  worktrees build with `HC_SIGNING_MODE=adhoc make app-dev`. Every existing TCC grant for handcuffs-dev resets
+  **once** (it belonged to the ad hoc DR). After that, grants survive rebuilds.
+- **Contract:** docs/sprints/F106.md Rev 2.1. Evaluator and security reviewer both said REVISE on Rev 1 and APPROVE
+  on Rev 2; the security reviewer's N1–N3 LOWs are folded in as Rev 2.1. ADR 0057 (renumber at merge if
+  F063/F067 took it).
+- **Built:**
+  - `app/Support/signing-lib.sh`: mode, name and bundle-id rules; the exact-name identity resolver; tool-path
+    refusals; the DR reader.
+  - `sign.sh`: signs by SHA-1 with `--keychain`. Self-signed builds check the DR, runtime and entitlements after
+    signing. Adds `--preflight`.
+  - `sign-check.sh` with `make sign-check`, and `make-dev-identity.sh` with `make sign-identity`.
+  - `make-menubar-app.sh` unsets the test overrides and preflights before the swift build.
+  - The key-material guardrail and `.gitignore` entries.
+- **Probe (and an incident):** to check codesign's default DR for a self-signed leaf, the builder used a throwaway
+  keychain file in the session scratchpad, never on the search list and deleted afterwards.
+  - The DR is `identifier "<id>" and certificate leaf = H"<sha1>"`, identical for two different executables.
+  - Untrusted certificates sign and verify fine.
+  - One step locked that keychain and ran codesign under a timeout. That **put a password dialog on the human's
+    screen**, which the human cancelled.
+  - Lesson: never run keychain commands in a build session, even against a scratch keychain. Use fakes. ADR 0057
+    records the result.
+- **Batch B (human):** contract § 4. B1: `make sign-identity`, `make app-dev`, `make sign-check`, launch the app,
+  rebuild, `make sign-check` again, and record both `designated:` lines in F106 notes. B2: the grants survive a
+  rebuild. B3: a second `make sign-identity` is a no-op.
+## 2026-12-18: F186 contract Rev 2 (evaluator REVISE on def35c7; notes for the planner)
+- Contract `docs/sprints/F186.md` Rev 2. A browser-native search field also needs an http(s)/plain value. An
+  in-page search field (`in_web` true) always gets `always_confirm.uncertain` (coordinator choice), so it is
+  never a silent allow. ADR 0052 residuals: command launchers (Raycast, Alfred, Open Quickly) and the
+  address bar's default match (bookmarks, keyword search).
+- **For the planner:** amend F186 test step 12 (and step 2's "adds no always_confirm.send"). Under L21 (Sends-on
+  unchanged), a search Return is allowed with Sends off and keeps today's `always_confirm.send` card with Sends
+  on, so the "same outcome with Sends on and off" row holds under Sends off only.
+- **For the planner (coordinator decision):** a Return planned in the same turn as the `put` is judged with a
+  stale focus and stays send under F186. The demo path is F068's turn loop (Return in a fresh turn, parity
+  kept), not one-key focus adoption after a put.
+- **Proposed feature (planner decides):** a launcher denylist (bundle ids where a search Return stays send).
 
 ## 2026-12-21: F063 undo command built (branch f063; pending the coordinator's evaluation + security review)
 - **Contract:** docs/sprints/F063.md, Rev 1 + Rev 2 (V1–V18), evaluator APPROVE on Rev 2 (one review round;

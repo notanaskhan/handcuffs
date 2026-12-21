@@ -59,3 +59,18 @@ This is a macOS desktop agent, so browser automation isn't the main check. The e
 - the spec is ambiguous or the evaluator and you disagree twice;
 - a dependency needs to be added or upgraded;
 - anything would touch files outside this repo, push, publish, or spend money.
+
+## Launch speed mode (human decision 2026-12-21, revised the same day: "somewhat quicker, not as lenient")
+Until the public preview ships:
+- **Risky features** (anything that posts input, changes the gate or permissions, or replays: undo, turn loop, Live in the app, replay, smooth mode, signing):
+  - one contract review round (evaluator), not several;
+  - a full evaluator pass at the end, with mutants on the safety code;
+  - a security review of the finished code;
+  - HIGH and MEDIUM findings block; LOW findings go to docs/backlog.md.
+- **Low-risk features** (installer/DMG, onboarding UI, README, demo kit, docs):
+  - no contract review;
+  - one light evaluator pass at the end;
+  - no security review unless the feature touches permissions or input.
+- **Always:** tests first (red committed first), tests offline, and the CLAUDE.md hard rules.
+- **Before F178:** one whole-app security audit before the public launch.
+- **Capacity:** up to 5 parallel builds; live checks in large batches.

@@ -14,3 +14,10 @@ bench/results/*.md
 
 # F049 Rev 3 W1: the live harness builds its own hc-client here, never in .build
 .build-harness/
+
+# F106: key and certificate files never enter the repo (tests/guardrails/test_no_key_material.py)
+*.p12
+*.pfx
+*.pem
+*.cer
+*.key
