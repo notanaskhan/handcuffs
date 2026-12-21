@@ -14,8 +14,7 @@ while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
 Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
 waiters and revokes all tickets; both paths and the dispatcher re-check it.
 Armed Live (F050/F051, step_check.py): every act step, and after a wait (F179 (c): `ask`, `wait`, any confirm)
-every app-touching action, observes afresh before the gate; a refusal sets `replan` (and `unreachable`). F191:
-`apps` is the task's catalog (hc.session.task_apps), set by the CLI; it never reaches the gate in F191."""
+every app-touching action, observes afresh; a refusal sets `replan`. F191: `apps` is the task's catalog."""
 
 import asyncio
 import contextlib
@@ -65,8 +64,7 @@ RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
 # `hc run`'s profile, from `agt_cli` (F108): all four on since F188; the order guard needs money to tap spend.
 CLI_RUN_PROFILE = labels_for(CLI_PROFILE, RUN_AGENT)
 spend.order_guard(CLI_RUN_PROFILE)
-# The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
-# hard-deny `dev.handcuffs` self prefix) stands for it.
+# The client helper's hello carries no bundle id: this fixed id (under the `dev.handcuffs` self prefix) is it.
 CLIENT_BUNDLE_ID = "dev.handcuffs.client"
 UNKNOWN_REF = session_steps.UNKNOWN_REF
 SELF_PREFIX = "dev.handcuffs"
@@ -305,9 +303,7 @@ class Session:
             await self._unheld.wait()
             judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None
             refused = self._refused_first(action) or await self._before_step(action, judged)
-            refused = refused or await launch_catalog.prepare(
-                self, action
-            )  # F192 D8: never on the confirmed path
+            refused = refused or await launch_catalog.prepare(self, action)  # F192 D8 (not on confirm)
             if refused is not None:
                 return refused
             try:

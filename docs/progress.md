@@ -1918,17 +1918,6 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   prose, `<invoke>` and `</invoke>` stay quiet. Security LOW taken: at turn end, when any line was skipped,
   one fixed text-free line `{tag} skipped N non-action lines` (stdout), tested never to echo the text.
 
-## 2026-12-21 — F191 app catalog (builder, branch f191; not merged)
-- Merged main 90e3eb8c (F063, F067, prose fix). Red tests committed first (cfd7f1e1), then brain + Swift
-  sources (protocol v1.12 apps/apps_result, AppCatalog, TaskApps, LaunchTrust ~/Applications + cryptex Safari
-  link, AppsService on its own queue, hc-apps-check). Brain subset green; Swift test run, `make lint` and
-  `make test` **paused: disk under 5 GB** (2.7–3.0 GB free). Build notes and mutant list: docs/sprints/F191.md § 14.
-- Missing: disk headroom for parallel Swift builds (each worktree's `.build` is 0.8–1.2 GB). Proposal: a
-  shared build cache or pruning merged worktrees' `.build` before new builds.
-- 2026-12-21 F191 resumed after disk pause: Python suites (15,256 passed, 1 skipped), `make test-client` and
-  `make lint` green. Catalog p95 2.78/3.17/3.73 ms after the ignorable compiled class (21.9–26.4 ms before);
-  timing and post-pause fixes in docs/sprints/F191.md § 14. Awaiting evaluator + security review; not merged.
-
 ## 2026-12-21: F194 keys judged against a fresh focus (builder, branch f194)
 - Contract Rev 1 folded in the evaluator's REVISE (2 HIGH, 2 MEDIUM, 5 LOW). Red tests, then the build: a
   stale-focus keys Return or cmd/ctrl shortcut is judged on the one focused row of a fresh observation taken
@@ -2008,3 +1997,28 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - Step 11: "... every claim the task took is released (registry holds nothing this task claimed), and the
     next task starts in the target the app bar chose (L17), not the last app switched to; clearing S-4b
     approvals at task end is F189's (asserted there)".
+## 2026-12-21 — F191 app catalog (builder, branch f191; not merged)
+- Merged main 90e3eb8c (F063, F067, prose fix). Red tests committed first (cfd7f1e1), then brain + Swift
+  sources (protocol v1.12 apps/apps_result, AppCatalog, TaskApps, LaunchTrust ~/Applications + cryptex Safari
+  link, AppsService on its own queue, hc-apps-check). Brain subset green; Swift test run, `make lint` and
+  `make test` **paused: disk under 5 GB** (2.7–3.0 GB free). Build notes and mutant list: docs/sprints/F191.md § 14.
+- Missing: disk headroom for parallel Swift builds (each worktree's `.build` is 0.8–1.2 GB). Proposal: a
+  shared build cache or pruning merged worktrees' `.build` before new builds.
+- 2026-12-21 F191 resumed after disk pause: Python suites (15,256 passed, 1 skipped), `make test-client` and
+  `make lint` green. Catalog p95 2.78/3.17/3.73 ms after the ignorable compiled class (21.9–26.4 ms before);
+  timing and post-pause fixes in docs/sprints/F191.md § 14. Awaiting evaluator + security review; not merged.
+
+## 2026-12-22 — F192 launch any app (builder, branch f192; not merged, passes unset)
+- Branch f192 from f191 d90e665e + main, then main again after F191 merged (1405ea18). Moves-only commit for
+  size (Session._private_refusal → session_steps), red tests (f4f44896), then the build (63949550).
+- The gate resolves a planner `launch` against the task's AppCatalog: exact tiers only (folded bundle id,
+  name, last component, as a union), never-names and never ids with no card, high-risk apps one tap,
+  look-alikes denied over Unicode UTS #39 confusables 18.0.0 (pinned: sha256 6ed3ee96…5b92, Unicode License
+  v3, checked at start, exit 10 on a bad file), well-known names bound to their bundle ids, one refresh on an
+  unknown name, Private mode resolves only its app, the act carries the exact resolved id. A launch ends the
+  task with one fixed line (the ambiguity question comes from the catalog) and a dropped-lines count.
+- Deviations and the M1–M41 table: docs/sprints/F192.md § 9. Two need a reviewer's eye: R10 could not move
+  `submit`'s body (session_choke / F179 guardrails), and the F048 registry gained one pinned ctx store site
+  (launch_catalog.prepare). No Swift or protocol change; F191 security LOW 2 (LaunchTrust `anchor apple
+  generic`) is ADR 0061 residual 9 + backlog.
+- Proposal for the planner: an app-channel field so the app bar shows the ambiguity question (backlog).

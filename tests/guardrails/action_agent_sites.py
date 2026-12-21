@@ -129,4 +129,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/check_once.py", "_check"): "F089: hc check passes RUN_AGENT's id to the probe and "
     "warm spans; propagates, builds no Action",
     ("brain/hc/session/check_once.py", "_warm"): "F089: a warm span field",
+    ("brain/hc/session/profile_labels.py", "session_labels"): "F188 L3: binds the run profile labels to the "
+    "Session's own agent (the caller's AgentRef); labels never act",
+    (GUARD, "order_guard"): "F188: the guard's synthetic Action, judged by a fresh stage, never submitted",
 }
