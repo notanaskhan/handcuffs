@@ -1766,7 +1766,7 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   `put … at range`), journal statuses `undone`/`blocked` + `candidate`/`find`/`mark` + P1 (keys block undo of
   their app instance's applied/pending entries), `hc/session/undo_step.py` (`undo_last` through
   `Session.submit`), `undo_text.py`, `undo_offer.py` (the `hc run --live` offer: type `undo`), protocol
-  v1.10 `replace_range.expect`, client `TextRestore.swift`, redacted `ActArgs` descriptions. The pre-undo
+  v1.11 (renumbered at merge; F186 holds v1.10) `replace_range.expect`, client `TextRestore.swift`, redacted `ActArgs` descriptions. The pre-undo
   guard (`PreUndoTypingStage`, `deny.live_typing_no_undo`) is deleted.
 - **Deviations:** the registered undo caller is `undo_step._undo` (not `undo_last`), with its step re-observe
   as an inner function (keeps tests/guardrails/action_paths.py ≤ 400 lines); the redaction-parity test's Live
