@@ -101,11 +101,10 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
     assert hello.PROTOCOL_MINOR >= 6
 
 
-def test_lockstep_minor_is_nine_on_both_sides() -> None:
-    # F185 (v1.9; v1.8 is F062's): task_cancel / task_cancelled, task_seq. Renumber rule: docs/sprints/F185.md
-    # 1.1.
-    assert hello.PROTOCOL_MINOR == 9
-    assert re.search(r"public static let minor = 9\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_ten_on_both_sides() -> None:
+    # F063 (v1.10; v1.9 is F185's): replace_range.expect. Renumber rule: docs/sprints/F062.md Rev 2 R1.
+    assert hello.PROTOCOL_MINOR == 10
+    assert re.search(r"public static let minor = 10\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:
