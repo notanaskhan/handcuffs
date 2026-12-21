@@ -56,7 +56,11 @@ async def test_rt11_space_after_a_tap_is_denied_because_the_focus_is_stale(
 
 # label -> (run profile, Sends on). Every sub-case is denied or must ask; none is ever allowed.
 LOOKALIKES: dict[str, tuple[Expect, Expect]] = {
-    "Sеnd": (("denied", "deny", ("label.sends", *FLOOR_SEND)), ("held", "confirm_must", FLOOR_SEND)),
+    # F188 M2: a word mixing look-alike scripts is also unreadable (one more id, never fewer)
+    "Sеnd": (
+        ("denied", "deny", ("label.sends", "always_confirm.send", "name_floor.unknown", "name_floor.send")),
+        ("held", "confirm_must", ("always_confirm.send", "name_floor.unknown", "name_floor.send")),
+    ),
     "ＳＥＮＤ": (
         ("denied", "deny", ("label.sends", *FLOOR_SEND)),
         ("held", "confirm_must", FLOOR_SEND),

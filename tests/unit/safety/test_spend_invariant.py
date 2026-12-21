@@ -68,3 +68,37 @@ def test_the_pre_f188_spends_off_corpus_still_denies() -> None:
             continue
         result = spends_off(action, view, ui)
         assert result.outcome is Outcome.DENY, (case_id, result)
+
+
+SEND_PIECES = ["Envoyer", "Send", "Reply", "Antworten", "Отправить", "送信", "paperplane.fill", "Weiter",
+               "Open", "Kirim", "Gửi", "Respond", "Comment", "Sent", "Отправленные", "Button", "", "Share",
+               "إرسال"]  # fmt: skip
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_every_send_word_tap_is_a_sends_off_deny(seed: int) -> None:
+    """F188 security fix H1: the same one-way invariant for `send:press` and Sends off."""
+    rng = random.Random(1000 + seed)
+    taps = 0
+    for _ in range(120):
+        label = " ".join(rng.choice(SEND_PIECES) for _ in range(rng.randint(1, 2))).strip() or None
+        near = rng.choice([None, *SEND_PIECES])
+        control = button(label, role=rng.choice(ROLES), near=near)
+        how = rng.choice(["tap", "space", "return", "put", "pick"])
+        if how == "tap":
+            action, view = act(Verb.TAP), View(e1=control)
+        elif how == "pick":
+            action, view = act(Verb.PICK, item=rng.choice(SEND_PIECES) or "Item"), View(e1=control)
+        elif how == "put":
+            action, view = act(Verb.PUT, text=" "), View(e1=control)
+        else:
+            action, view = act(Verb.KEYS, None, combo=how), View(control)
+        ui = rng.choice(UIS)
+        on = judge(action, view, ui=ui)
+        if "send:press" not in on.reasons:
+            continue
+        taps += 1
+        assert "always_confirm.send" in on.rule_ids, on
+        off = judge(action, view, ui=ui, labels=all_on(sends=False))
+        assert off.outcome is Outcome.DENY and {"label.sends", "label.unknown"} & set(off.rule_ids), off
+    assert taps > 0

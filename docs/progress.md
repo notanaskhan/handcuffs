@@ -1814,3 +1814,18 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   beside their denies; RUF001/RUF002 per-file ignores for the two word-list modules; Spends-off denies wider
   (features.json notes).
 - **Batch B (human):** B1 app menu shows the labels line; B2 `hc run` on a priced button shows a would-ask spend.
+## 2026-12-21: F188 security fix round (branch f188; evaluator PASS, security review BLOCKED → fixed, pending re-check)
+- **Human decision 2026-12-21:** sends ask once in every language; a send never just runs (ADR 0055 § 3, spec S-4).
+- **H1** `hc.safety.send_words` + `hc.safety.send`: send/reply/respond/answer/post/publish/forward/share/comment
+  words in English and every shipped locale, plus icon-only sends (paperplane, arrow.up.circle, arrowshape.turn.up.*),
+  tap `always_confirm.send` on every press path in any UI language; label stage reads them (Sends off: `label.sends`).
+  Shared press reading moved to `hc.safety.pressed`; matching to `hc.safety.locale_words`.
+- **H2** `hc.safety.ui_locales` (34 locales, Apple link + date); pay words added for ca, hr, el, he, hi, hu, id, ms,
+  ro, sk, th, vi, kk, sl; guardrail checks pay and send words against the one list.
+- **M1** money moves (deposit, withdraw, transfer, sell, trade, bet, swap, top up, cash out, redeem, enroll...).
+  **M2** script fold drops tatweel and intra-script spaces; mixed look-alike scripts → `name_floor.unknown`.
+  **L3** app labels line and Session gate read `profile_labels.session_labels`. **L4** wording kept, residual pointer
+  in ADR 0055 (README F169 must carry it). Evaluator LOWs 1, 2, 4 done.
+- **Open:** "Sort order" (classifier `order` keyword, pre-F188) still taps spend; the coordinator listed it as
+  just-runs. Narrowing the classifier is out of this fix; propose a backlog item if wanted.
+- **Next:** security re-check with the mutant list in docs/sprints/F188.md; then merge.

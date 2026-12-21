@@ -7,7 +7,8 @@ Read over normalised text (core.match.normalise) split into ASCII letter/digit t
   "1,299", "1.299,00", "1 299", "1'299").
 - money(): strong_money(), or any other symbol (Unicode Po/So except "." and ",") next to a digit ("💲50",
   "50%"), a field that is all digits, 3 or more ("499"), a commit-to-pay word ("Place bid", "Book now",
-  "Get", "Install", "1-Click"), or a pay word in another language (hc.safety.pay_words, F188).
+  "Get", "Install", "1-Click"; F188 M1: deposit, withdraw, transfer, sell, trade, bet, swap, top up, cash
+  out, redeem, enroll...), or a pay word in another language (hc.safety.pay_words, F188).
 - editing(): editing menu items (paste, cut, undo, redo, autofill, emoji & symbols, delete, clear, insert,
   transformations and case changes, substitutions, replace, bold, format).
 - unfamiliar(): a word outside a small English UI allowlist. With sends or spends off the stage can't read
@@ -26,8 +27,13 @@ SPEND_WORDS = frozenset({
     "bid", "bids", "book", "booking", "reserve", "reservation", "rent", "rental", "tip", "donate", "donation",
     "upgrade", "trial", "subscribe", "subscription", "purchase", "buy", "checkout", "order", "get", "install",
     "pay", "payment", "renew", "preorder", "pledge",
+    # F188 security fix M1: money moves that aren't a purchase (over-reach accepted: one tap).
+    "deposit", "withdraw", "withdrawal", "transfer", "sell", "trade", "bet", "wager", "swap", "redeem",
+    "enroll", "enrol",
 })  # fmt: skip
-SPEND_PHRASES = ("1 click", "one click", "oneclick", "check out", "pre order")
+SPEND_PHRASES = ("1 click", "one click", "oneclick", "check out", "pre order", "place trade", "place bet",
+                 "add funds", "top up", "topup", "cash out", "cashout", "join premium", "upgrade to premium",
+                 "make offer", "make an offer")  # fmt: skip
 EDIT_WORDS = frozenset({
     "paste", "cut", "undo", "redo", "autofill", "emoji", "delete", "clear", "insert", "transform",
     "transformations", "upper", "lower", "uppercase", "lowercase", "capitalize", "substitutions", "replace",
@@ -86,6 +92,11 @@ what window windows with word wrap year yes you your zoom
 ENGLISH_UI = frozenset(_ENGLISH_UI_TEXT.split())
 
 
+def latin_fold(normalised: str) -> str:
+    """ø/ł/æ/œ/đ/ß/þ/ı folded to ASCII (after normalise: "Køb" -> kob, "Zapłać" -> zaplac)."""
+    return normalised.translate(_LATIN_FOLD)
+
+
 def tokens(normalised: str) -> list[str]:
     return _TOKEN.findall(normalised)
 
@@ -128,7 +139,7 @@ def strong_money(raw: Iterable[str], normalised: str) -> bool:
 
 
 def money(raw: Iterable[str], normalised: str) -> bool:
-    from hc.safety.pay_words import pay_word  # pay_words reads this module's fold()
+    from hc.safety.pay_words import pay_word  # pay_words (via locale_words) imports this module
 
     raw = list(raw)
     fields = [*raw, normalised]
@@ -141,7 +152,7 @@ def money(raw: Iterable[str], normalised: str) -> bool:
     words = tokens(normalised)
     if any(w in SPEND_WORDS for w in words) or any(_phrase(words, p) for p in SPEND_PHRASES):
         return True
-    return pay_word(raw, normalised.translate(_LATIN_FOLD))
+    return pay_word(raw)
 
 
 def editing(normalised: str) -> bool:

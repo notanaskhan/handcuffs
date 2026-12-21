@@ -59,3 +59,35 @@ def test_the_schema_names_channel_1_6() -> None:
     assert "v1.6" in schema["title"] and "state.labels" in schema["description"]
     labels = schema["$defs"]["state"]["properties"]["body"]["properties"]["labels"]
     assert labels["required"] == ["sends", "spends"] and labels["additionalProperties"] is False
+
+
+def test_the_app_line_and_the_session_gate_read_one_function() -> None:
+    """F188 security fix L3: the tree's `state.labels` and every Session's gate labels come from
+    `profile_labels.session_labels(session.CLI_RUN_PROFILE, agent)`, so the line can't disagree."""
+    import ast
+    import inspect
+
+    from hc.cli import session_cmd
+    from hc.session import session
+
+    def calls(obj: object) -> set[str]:
+        tree = ast.parse(inspect.getsource(obj).lstrip())  # type: ignore[arg-type]
+        return {ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+
+    assert "session_labels(CLI_RUN_PROFILE, agent)" in calls(session.Session.__init__)
+    assert "session_labels(session_module.CLI_RUN_PROFILE, RUN_AGENT)" in calls(session_cmd.Tree.state)
+
+
+def test_session_labels_binds_the_run_profile_to_the_agent() -> None:
+    from dataclasses import replace
+
+    from hc.core.ids import AgentId
+    from hc.core.refs import AgentRef
+    from hc.session.profile_labels import session_labels
+    from hc.session.session import CLI_RUN_PROFILE, RUN_AGENT
+
+    assert session_labels(CLI_RUN_PROFILE, RUN_AGENT) is CLI_RUN_PROFILE
+    other = AgentRef(id=AgentId("agt_other"), name="Other")
+    assert session_labels(CLI_RUN_PROFILE, other) == replace(CLI_RUN_PROFILE, agent=other)
+    off = replace(CLI_RUN_PROFILE, spends=False)
+    assert text.labels_line(session_labels(off, RUN_AGENT)) == "Sends: on (asks once) · Spends: off"

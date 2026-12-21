@@ -274,6 +274,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/decisions_wiring.py", "request_factory"): "F092: the decisions provider request's "
     "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
+    ("brain/hc/session/profile_labels.py", "session_labels"): "F188 L3: binds the run profile labels to the "
+    "Session's own agent (the caller's AgentRef); labels never act",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
     ("brain/hc/cli/session_cmd.py", "Tree._warm_pool"): "F102: the push-to-talk warm's `warm` telemetry span "
     "field (the tree's one agent); a warm never acts",

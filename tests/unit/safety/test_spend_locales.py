@@ -1,6 +1,6 @@
-"""F188 Rev 2 item 1 (HIGH): pay words for order/checkout, subscribe, book/reserve, rent, donate, pay and buy
-in every shipped macOS UI locale read as money, in any UI language; each locale's real checkout button is a
-spend tap through the real default gate."""
+"""F188 Rev 2 item 1 (HIGH) and security fix H2 (hc.safety.ui_locales): pay words for order/checkout,
+subscribe, book/reserve, rent, donate, pay and buy in every shipped macOS UI locale read as money, in any
+UI language; each locale's real checkout button is a spend tap through the real default gate."""
 
 import pytest
 
@@ -19,6 +19,11 @@ CHECKOUT = [
     ("cs", "Dokončit objednávku"), ("tr", "Siparişi onayla"), ("ru", "Оформить заказ"),
     ("uk", "Оформити замовлення"), ("ja", "注文を確定する"), ("zh-Hans", "提交订单"), ("zh-Hant", "提交訂單"),
     ("ko", "주문하기"), ("ar", "إتمام الطلب"),
+    # F188 security fix H2: the shipped locales Rev 2 missed
+    ("ca", "Finalitza la comanda"), ("hr", "Kupi sada"), ("hu", "Megrendelés"), ("id", "Beli sekarang"),
+    ("ms", "Buat pesanan"), ("ro", "Cumpără acum"), ("sk", "Kúpiť"), ("sl", "Oddaj naročilo"),
+    ("vi", "Mua ngay"),
+    ("el", "Αγορά"), ("he", "קנה עכשיו"), ("hi", "अभी खरीदें"), ("th", "ซื้อเลย"), ("kk", "Сатып алу"),
 ]  # fmt: skip
 
 # locale -> one word or phrase per concept: order/checkout, subscribe, book/reserve, rent, donate, pay, buy
@@ -44,14 +49,30 @@ CONCEPTS = {
     "zh-Hant": ["結帳", "訂閱", "預訂", "租用", "捐款", "付款", "購買"],
     "ko": ["결제하기", "구독", "예약", "대여", "기부", "지불", "구매"],
     "ar": ["الدفع", "اشترك", "احجز", "استئجار", "تبرع", "ادفع", "شراء"],
+    "ca": ["Comanda", "Subscriu-te", "Reserva", "Lloga", "Dona", "Paga", "Compra"],
+    "hr": ["Naruči", "Pretplati se", "Rezerviraj", "Iznajmi", "Doniraj", "Plati", "Kupi"],
+    "hu": ["Megrendelés", "Előfizetés", "Foglalás", "Bérlés", "Adományozz", "Fizetés", "Vásárlás"],
+    "id": ["Buat pesanan", "Berlangganan", "Pesan sekarang", "Sewa", "Donasi", "Bayar", "Beli"],
+    "ms": ["Buat pesanan", "Langgan", "Tempah", "Sewa", "Derma", "Bayar", "Beli"],
+    "ro": ["Plasează comanda", "Abonează-te", "Rezervă", "Închiriază", "Donează", "Plătește", "Cumpără"],
+    "sk": ["Objednať", "Predplatiť", "Rezervovať", "Prenajať", "Darovať", "Zaplatiť", "Kúpiť"],
+    "sl": ["Naroči", "Naročnina", "Rezerviraj", "Najemi", "Doniraj", "Plačaj", "Kupi"],
+    "vi": ["Đặt hàng", "Đăng ký", "Đặt phòng", "Thuê", "Quyên góp", "Thanh toán", "Mua"],
+    "el": ["Παραγγελία", "Συνδρομή", "Κράτηση", "Ενοικίαση", "Δωρεά", "Πληρωμή", "Αγορά"],
+    "he": ["הזמנה", "מנוי", "הזמן", "השכרה", "תרומה", "תשלום", "קנה"],
+    "hi": ["ऑर्डर करें", "सदस्यता लें", "बुक करें", "किराए पर लें", "दान करें", "भुगतान करें", "खरीदें"],
+    "th": ["สั่งซื้อ", "สมัครสมาชิก", "จอง", "เช่า", "บริจาค", "ชำระเงิน", "ซื้อ"],
+    "kk": ["Тапсырыс беру", "Жазылу", "Брондау", "Жалға алу", "Қайырымдылық", "Төлеу", "Сатып алу"],
 }  # fmt: skip
 WORDS = [(loc, w) for loc, words in CONCEPTS.items() for w in words]
 
 
 def test_every_shipped_locale_is_covered() -> None:
-    shipped = {"de", "fr", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "tr", "ru", "uk", "ja",
-               "zh-Hans", "zh-Hant", "ko", "ar"}  # fmt: skip
+    from hc.safety.ui_locales import SHIPPED_UI_LOCALES
+
+    shipped = set(SHIPPED_UI_LOCALES)  # F188 H2: one shipped-locale list (guardrail test_shipped_locales)
     assert {loc for loc, _ in CHECKOUT} == shipped == set(CONCEPTS)
+    assert len(CHECKOUT) == len(shipped)  # one gate row per locale
     assert all(len(words) == 7 for words in CONCEPTS.values())
 
 
@@ -83,7 +104,8 @@ def test_the_review_examples_read_as_money(label: str) -> None:
 
 
 PLAIN = ["Weiter", "Suivant", "Siguiente", "Avanti", "Volgende", "Nästa", "Далее", "次へ", "下一步", "다음",
-         "Don't Save", "Location", "Command"]  # fmt: skip
+         "Don't Save", "Location", "Command", "Tovább", "Lanjut", "Următorul", "Ďalej", "Naprej", "Tiếp",
+         "Επόμενο", "הבא", "आगे", "ถัดไป", "Келесі", "Següent", "Dalje", "ซอฟต์แวร์"]  # fmt: skip
 
 
 @pytest.mark.parametrize("label", PLAIN)
@@ -92,6 +114,6 @@ def test_plain_words_are_not_pay_words(label: str) -> None:
 
 
 def test_no_latin_pay_word_is_an_english_ui_word() -> None:
-    from hc.safety.pay_words import LATIN_WORDS
+    from hc.safety.pay_words import WORDS
 
-    assert not (LATIN_WORDS & ENGLISH_UI)
+    assert not (WORDS.words & ENGLISH_UI)

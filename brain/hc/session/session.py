@@ -49,7 +49,7 @@ from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.outcome_log import OutcomeLog
-from hc.session.profile_labels import labels_for
+from hc.session.profile_labels import labels_for, session_labels
 from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
@@ -115,7 +115,7 @@ class Session:
         self._private_app = target.bundle_id if private else None
         self._turn_pid: int | None = None
         self.pool = pool
-        self.labels = CLI_RUN_PROFILE if agent == RUN_AGENT else replace(CLI_RUN_PROFILE, agent=agent)
+        self.labels = session_labels(CLI_RUN_PROFILE, agent)  # F188 L3: the app's labels line reads the same
         self.target = target
         self.gate = Gate(default_stages(), clock=clock)  # the one Gate of this session
         self.claims = ClaimRegistry()

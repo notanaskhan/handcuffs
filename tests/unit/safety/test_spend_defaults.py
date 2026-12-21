@@ -156,8 +156,11 @@ def test_default_labels_never_skip_a_one_tap(name: str) -> None:
 
 
 def test_the_new_defaults_drop_the_spends_off_unknown_only_for_readable_presses() -> None:
-    """Rev 2 item 4 context: with Spends on, an unreadable non-English word just runs (with its note), the
-    residual ADR 0055 records; with Spends off it stays `label.unknown`."""
-    on = tap(button("Envoyer"), ui="fr")
-    off = tap(button("Envoyer"), ui="fr", labels=all_on(spends=False))
+    """Rev 2 item 4 context: with Spends on, a non-English word outside the lists just runs (with its note),
+    the residual ADR 0055 records; with Spends off it stays `label.unknown`. F188 H1: "Envoyer" is a send
+    word now (one send tap), so the residual row is "Suivant" (Next)."""
+    on = tap(button("Suivant"), ui="fr")
+    off = tap(button("Suivant"), ui="fr", labels=all_on(spends=False))
     assert on.outcome is ALLOW and off.rule_ids[:1] == ("label.unknown",)
+    sent = tap(button("Envoyer"), ui="fr")
+    assert (sent.outcome, sent.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.send",))

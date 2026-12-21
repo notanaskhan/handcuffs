@@ -210,7 +210,7 @@ def test_spend_press_reads_value_and_named_near_strong_only() -> None:
 
 
 class SecondReadFails:
-    """The gate's earlier stages read the target; spend's own read (counted by `spend_reads`) fails."""
+    """The gate's earlier stages read the target; spend's own read (hc.safety.pressed, F188 fix) fails."""
 
     def __init__(self, target: TargetInfo) -> None:
         self.target = target
@@ -218,7 +218,7 @@ class SecondReadFails:
     def resolve(self, ref: str) -> TargetInfo | None:
         import inspect
 
-        if any(f.filename.endswith("spend.py") for f in inspect.stack()[1:4]):
+        if any(f.filename.endswith(("spend.py", "pressed.py")) for f in inspect.stack()[1:4]):
             raise RuntimeError("resolver went away")
         return self.target
 

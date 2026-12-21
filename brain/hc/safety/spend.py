@@ -9,9 +9,12 @@ that an action would press.
   zoom popup at "100%" or a slider at "250" just runs (Rev 2 item 3).
 - `check(action, ctx)`: `("money:press",)` when the action presses a control showing money: tap or pick on
   a resolved target; keys space (any modifiers) or a combo with return on a resolved, non-editable focus;
-  put into a resolved, non-editable target. `("money:unreadable",)` when this module's own read of the target
-  or focus fails (raises, or returns something that isn't a TargetInfo); AlwaysConfirmStage turns that into
-  `name_floor.unknown`. An unresolved target or focus (None) is the classifier's `unknown-target`.
+  put into a resolved, non-editable target (hc.safety.pressed). `("money:unreadable",)` when this module's
+  own read of the target or focus fails (raises, or returns something that isn't a TargetInfo), and
+  `("money:unreadable", "script:mixed")` when a word naming the pressed control mixes look-alike scripts
+  (security fix M2: a Cyrillic pay word spelled with a Latin a; hc.safety.locale_words.mixed_script);
+  AlwaysConfirmStage turns both into `name_floor.unknown`. An unresolved target or focus (None) is the
+  classifier's `unknown-target`.
   One-way invariant (tested): spend_press is a part of money_press, so every money:press tap with Spends on
   is a `label.spends` or `label.unknown` deny with Spends off.
 - `order_guard(labels)`: with Spends on, one synthetic priced press must tap `always_confirm.spend` through a
@@ -22,12 +25,12 @@ from typing import Any
 
 from hc.core.action import Action, Verb
 from hc.core.match import FIELD_CAP, normalise
-from hc.safety.intent import EDITABLE_ROLES, MODIFIERS, TargetInfo, is_named, lookup, normalise_combo
+from hc.safety.intent import TargetInfo, is_named
 from hc.safety.label_words import money, strong_money
-from hc.safety.name_floor import COMBO_MAX
+from hc.safety.locale_words import mixed_script
+from hc.safety.pressed import name_fields, pressed
 
-PRESS, UNREADABLE = "money:press", "money:unreadable"
-_PRESS_KEYS = frozenset({"space", "return"})
+PRESS, UNREADABLE, MIXED = "money:press", "money:unreadable", "script:mixed"
 
 
 def press_fields(target: TargetInfo, item: str = "") -> list[str]:
@@ -51,37 +54,16 @@ def spend_press(target: TargetInfo, item: str = "") -> bool:
     return any(strong_money([f], normalise(f)) for f in extra)
 
 
-def _read(resolver: Any, method: str, *args: object) -> tuple[TargetInfo | None, bool]:
-    target, ok = lookup(resolver, method, *args)
-    return (target, True) if ok and (target is None or type(target) is TargetInfo) else (None, False)
-
-
-def _pressed(action: Action, resolver: Any) -> tuple[TargetInfo | None, str, bool]:
-    """(control that would be pressed, picked item, read ok). None: nothing pressed or not resolved."""
-    verb = action.verb
-    if verb is Verb.KEYS:
-        combo = action.args.get("combo")
-        keys = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= COMBO_MAX else None
-        if keys is None or not (keys - MODIFIERS) & _PRESS_KEYS:
-            return None, "", True
-        focus, ok = _read(resolver, "focused")
-        return (None if focus is None or focus.role in EDITABLE_ROLES else focus), "", ok
-    if verb not in (Verb.TAP, Verb.PICK, Verb.PUT) or not isinstance(action.target, str) or not action.target:
-        return None, "", True
-    target, ok = _read(resolver, "resolve", action.target)
-    if verb is Verb.PUT and target is not None and target.role in EDITABLE_ROLES:
-        return None, "", ok  # typing into a field presses nothing
-    item = action.args.get("item", "") if verb is Verb.PICK else ""
-    item = str(item) if isinstance(item, int) and not isinstance(item, bool) else item
-    return target, item if isinstance(item, str) else "", ok
-
-
 def check(action: Action, ctx: Any) -> tuple[str, ...]:
     try:
-        target, item, ok = _pressed(action, ctx.resolver)
+        target, item, ok = pressed(action, ctx.resolver)
         if not ok:
             return (UNREADABLE,)
-        return (PRESS,) if target is not None and spend_press(target, item) else ()
+        if target is None:
+            return ()
+        if any(mixed_script(f) for f in name_fields(target, item)):
+            return (UNREADABLE, MIXED)  # M2: a look-alike spelling can't be read, as money or as a send
+        return (PRESS,) if spend_press(target, item) else ()
     except Exception:
         return (UNREADABLE,)
 

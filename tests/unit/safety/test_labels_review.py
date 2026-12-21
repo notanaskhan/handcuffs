@@ -87,7 +87,15 @@ def test_unplaced_keys_on_a_non_editable_focus_with_types_off() -> None:
     assert run(keys("ctrl+k"), gctx(off("types"), focus=TargetInfo("AXGroup", "Mail"))).outcome is ALLOW
 
 
-# 4. non-English UI or labels with sends or spends off
+# 4. non-English UI or labels with sends or spends off. F188 H1: a send word in any language is read, so with
+# Sends off it denies the specific `label.sends` (still a deny; with Spends off it stays unreadable).
+SEND_WORDS = frozenset({"Envoyer", "Enviar", "Antworten", "Absenden"})
+
+
+def _want(name: str, label: str) -> tuple[str, ...]:
+    return ("label.sends",) if name == "sends" and label in SEND_WORDS else ("label.unknown",)
+
+
 @pytest.mark.parametrize("name", ["sends", "spends"])
 @pytest.mark.parametrize("label", ["Envoyer", "Enviar", "Antworten", "Open"])
 @pytest.mark.parametrize("language", ["fr", "de", None, ""])
@@ -95,14 +103,14 @@ def test_non_english_ui_makes_every_press_unknown(name: str, label: str, languag
     c = lang(gctx(off(name), e1=TargetInfo(BUTTON, label), focus=TargetInfo(BUTTON, label)), language)
     for a in (action(), keys("space"), pick("Open")):
         r = run(a, c)
-        assert (r.outcome, r.rule_ids) == (DENY, ("label.unknown",))
+        assert (r.outcome, r.rule_ids) == (DENY, _want(name, label))
 
 
 @pytest.mark.parametrize("name", ["sends", "spends"])
 @pytest.mark.parametrize("label", ["Envoyer", "Enviar", "Antworten", "Supprimer", "Absenden"])
 def test_latin_non_english_label_is_unknown_in_an_english_ui(name: str, label: str) -> None:
     r = run(action(), gctx(off(name), e1=TargetInfo(BUTTON, label)))
-    assert (r.outcome, r.rule_ids) == (DENY, ("label.unknown",))
+    assert (r.outcome, r.rule_ids) == (DENY, _want(name, label))
 
 
 def test_non_english_ui_with_only_types_off_is_unchanged() -> None:

@@ -63,6 +63,7 @@ from hc.session import run_text as text
 from hc.session import session as session_module
 from hc.session.confirm_types import AsyncClock
 from hc.session.observe_once import Outcome
+from hc.session.profile_labels import session_labels
 from hc.session.router import Router
 from hc.session.run_once import RunSettings
 from hc.session.session import RUN_AGENT
@@ -223,7 +224,7 @@ class Tree:
         self._shown = (phase, app)
         if self.io is not None:
             mode: channel.Mode = "live" if self.live() else "rehearsal"
-            held = session_module.CLI_RUN_PROFILE  # F188 Rev 1 item 4: the labels every task's session gets
+            held = session_labels(session_module.CLI_RUN_PROFILE, RUN_AGENT)  # F188 L3: the Session's own
             labels = channel.LabelsInfo(sends=held.sends is True, spends=held.spends is True)
             self.io.send_state(channel.State(seq=self.seq, phase=phase, mode=mode,
                                              agent_id=str(RUN_AGENT.id), agent_name=RUN_AGENT.name,

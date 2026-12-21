@@ -13,7 +13,8 @@ doesn't depend on always-confirm details):
   or can't be read; anything the classifier calls typing.
 - sends: the classifier's SEND class; the floor words send/submit (hc.safety.name_floor) in the label, the
   picked item, or `near` when the label doesn't name the control; any key combo with return (the default
-  button, or a submit in a single-line field); `put` text with any line break.
+  button, or a submit in a single-line field); `put` text with any line break; a send word in any language
+  or a send icon on the pressed control (hc.safety.send.send_press, F188 H1).
 - spends: the classifier's SPEND class, the floor word pay, and money on the control, its value or its near
   text (hc.safety.spend.money_press over hc.safety.label_words.money: a currency symbol, code or word, a
   price, a commit-to-pay word like bid, book, rent, tip, get, install, or a pay word in another language).
@@ -42,7 +43,7 @@ from collections.abc import Iterable
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.match import FIELD_CAP, normalise
-from hc.safety import spend
+from hc.safety import send, spend
 from hc.safety.gate import GateContext, Outcome, StageResult
 from hc.safety.hard_deny import EXEMPT
 from hc.safety.intent import (
@@ -94,6 +95,8 @@ def _press(ctx: GateContext, target: TargetInfo | None, item: str = "") -> set[s
     # invariant with always-confirm's reading); floor words stay name-only.
     if spend.money_press(target, item):
         found.add(P)
+    if send.send_press(target, item):
+        found.add(S)  # F188 H1: a send word in any language or a send icon (always-confirm's reading)
     read = [f for f in (target.label, item, None if named else target.near, target.value) if f]
     words = normalise(" ".join(read))
     if editing(words):
