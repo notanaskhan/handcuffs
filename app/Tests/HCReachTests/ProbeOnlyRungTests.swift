@@ -50,6 +50,9 @@ extension HCReachTests {
         var none = ProbeLimits()
         none.rungs = []
         #expect(!ProbeLimits.valid(none))
+        var twice = ProbeLimits()
+        twice.rungs = [.plain, .plain]  // each rung once: a duplicate would double its attempts
+        #expect(!ProbeLimits.valid(twice))
     }
 
     @Test func theProductionLadderCannotExpressTheProbeOnlyRungs() {

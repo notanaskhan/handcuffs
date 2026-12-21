@@ -2028,3 +2028,20 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - Swift had one flake: `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload`, a menu-bar test
     this branch doesn't touch, at load ~80. It passed 5/5 alone, and the full `swift test` rerun was green.
   - Flake proposed for the backlog.
+## 2026-12-22: fix-f053-activation: the evaluator's three surviving mutants (pending re-evaluation; not merged)
+- **Main merged** (f0d836c7: F063, F067, F188, F191, F194, the prose fix). Only the progress log conflicted;
+  both sides kept.
+- **Tests added** (addendum § 8, "Evaluator FAIL fix"):
+  - S8 `aRunTheFenceEndsIsStillReportedOnce`;
+  - S10 `aHoldCarriesItsReads`;
+  - S19 the duplicate rung in `theDefaultProbeIsUnchanged`.
+- **Bug found by S10:** the hold path copied `flight?.reads` after `handOff` had cleared the flight, so hold
+  reports always carried zero reads. `handOff` now returns the reads with the record.
+- **Mutant proof:** each new test fails against its mutant in a scratch copy of `app/` (deleted after).
+- **Checks:** `make test-client` green (2308 Swift tests, corpus regenerated). `make lint` green.
+  - `pytest -n 2 tests/unit tests/guardrails tests/e2e`: 14704 passed, 1 failed.
+  - The failure is `test_catalog_timing.py::test_build_and_one_lookup_p95_under_5ms` (F191, `timing`, meant
+    for the serial pass). It measured p95 7–9 ms at load average 10–33, alone too. This branch doesn't touch
+    the catalog.
+  - An earlier run had 146 transient e2e errors while free disk fell to about 1–3 GB (other worktrees).
+    `tests/e2e` reran green (297 passed), and so did the full rerun above.

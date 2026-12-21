@@ -40,4 +40,15 @@ extension HCReachTests {
         #expect(report.span.reads.targetYes == 0 && report.span.reads.homeYes == report.span.reads.polls)
         #expect(report.span.targetFrontUs == nil)
     }
+
+    /// The hold path returns early (no restore, no settle), and still carries the per-source counts.
+    @Test func aHoldCarriesItsReads() throws {
+        let s = BringForwardScenario()
+        s.reachable(at: .milliseconds(60))
+        let report = s.run(hold: true)
+        _ = try #require(report.hold)
+        let reads = report.span.reads
+        #expect(reads.polls > 0)
+        #expect(reads.targetYes > 0 && reads.homeYes > 0)
+    }
 }

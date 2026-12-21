@@ -66,4 +66,15 @@ import Testing
         _ = refused.reply(try bringMessage())
         #expect(refused.reports.isEmpty)  // refused before the engine: nothing ran, nothing to report
     }
+
+    /// A run the task fence ends (F185 `replaced`) still ran the engine, so it's still reported once: the
+    /// report hook comes before the fence re-check.
+    @Test func aRunTheFenceEndsIsStillReportedOnce() throws {
+        let fence = TaskFence()
+        let rig = BringRig(runner: FakeRunner.holding(agent: "agt_main"), fence: fence)
+        rig.runner.duringRun = { _ = fence.raise(agent: "agt_main", seq: 1) }  // the cancel lands mid-run
+        let done = rig.reply(try bringMessage(agent: "agt_main", taskSeq: 1))
+        #expect(done?.status == .refused && done?.reason == .replaced)
+        #expect(rig.reports.count == 1)
+    }
 }

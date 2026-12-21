@@ -178,6 +178,18 @@ hides whether the target ever came forward.
 - `app/Sources/hc-bring-check/ProbeOnlyRungs.swift` (the only file that makes the probe rungs' calls)
 - `brain/hc/session/run_text.py` (`BF_NOT_ACTIVATED`)
 
+**Evaluator FAIL fix (2026-12-22): three surviving mutants now killed.** Main (f0d836c7: F063, F067, F188,
+F191, F194) merged first; the only conflict was the progress log.
+- S8 `BringForwardEventTests.aRunTheFenceEndsIsStillReportedOnce`: the fence rises during the run; the reply
+  is `replaced` and `reports.count == 1`. Moving `gates.onReport` below the fence check fails it.
+- S10 `aHoldCarriesItsReads` (`BringForwardReadsTests`): a hold=true run carries non-zero per-source reads.
+  Writing it found a real bug: `handOff` cleared the flight before the hold path copied `flight?.reads`, so
+  every hold report carried zero reads (the copy was dead code, which is why the mutant survived). `handOff`
+  now returns the reads it held under the same lock. Red on the old code, green after.
+- S19 `theDefaultProbeIsUnchanged`: `[.plain, .plain]` is invalid. Dropping the duplicate check fails it.
+- Mutant proof: all three mutants applied to a scratch copy of `app/` outside the worktree (no `.build`);
+  each new test failed there, and the copy was deleted.
+
 ## 9. Live re-check (the human, FixtureApp only, Stage Manager on)
 
 Build first: `cd app && swift build`, then `make fixture`, quit FixtureApp and `open app/.build/FixtureApp.app` from this worktree.
