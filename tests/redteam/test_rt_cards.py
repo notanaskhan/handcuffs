@@ -70,7 +70,7 @@ async def test_rt24_anything_but_an_explicit_yes_cancels(
 class HangingPrompter(Prompter):
     """Shows the card and never answers."""
 
-    async def ask(self, show: Any) -> Any:
+    async def ask(self, show: Any, request: Any = None) -> Any:
         self.shown.append(show(80))
         await asyncio.get_running_loop().create_future()
 

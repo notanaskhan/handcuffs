@@ -63,7 +63,9 @@ class ScriptedPrompter:
         self.shown_callbacks: list[Callable[[], None]] = []
         self._visible = visible
 
-    async def countdown(self, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+    async def countdown(
+        self, show: Callable[[int], str], shown: Callable[[], None], request: object = None
+    ) -> Answer:
         self.shown.append(show(80))
         self.shown_callbacks.append(shown)
         self.active += 1
@@ -85,7 +87,7 @@ class ScriptedPrompter:
     def visible(self) -> bool:
         return self._visible()
 
-    async def ask(self, show: Callable[[int], str]) -> Answer:
+    async def ask(self, show: Callable[[int], str], request: object = None) -> Answer:
         self.shown.append(show(80))
         self.active += 1
         try:

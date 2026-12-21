@@ -8,7 +8,8 @@
   and `start_new_session` only as `own_session(env)` (False in an app tree), so an app tree's client stays in
   the tree's process group (the app signals the group). Elsewhere it leads its own session (ADR 0046).
 - G-B4: no HC_TEST_* environment variable is named anywhere in hc/ (no test seam in production code).
-- G-B5: the app path (APP_PATH: session_cmd, task_body and, F180, app_tasks, app/progress, app/result)
+- G-B5: the app path (APP_PATH: session_cmd, task_body and, F180, app_tasks, app/progress, app/result; F153
+  app/prompter, app/confirm_card)
   imports neither hc.session.confirm_terminal (the terminal prompter opens /dev/tty) nor hc.cli.live_phrase
   (the F036 phrase prompt).
 - G-B6: the app path names none of arm_live, live_arm, LiveState, LiveRun, add_stop_hook, live_phrase,
@@ -25,7 +26,9 @@ APP_PATH = (
     "cli/app_turn.py",
     "app/progress.py",
     "app/result.py",
-)  # F185: the task body moved to cli/app_turn.py
+    "app/prompter.py",
+    "app/confirm_card.py",
+)  # F185: the task body moved to cli/app_turn.py; F153: the pop-up's prompter and card
 FD_NAMES = ("HC_APP_FD", "HC_APP_STOP_FD")
 FD_HOLDERS = {"cli/session_cmd.py", "cli/spawn.py"}
 NO_PROMPTS = ("hc.session.confirm_terminal", "hc.cli.live_phrase")
@@ -99,7 +102,7 @@ def violations(hc_root: Path) -> list[str]:
         for line, name in _names(tree):
             if name in NO_PROMPTS:
                 found.append(f"{shown}:{line}: G-B5 imports {name}. Fix: an app tree has no terminal; use "
-                             "AppTreePrompter (cancel) and never the phrase prompt")  # fmt: skip
+                             "the pop-up's AppPrompter (F153) and never the phrase prompt")  # fmt: skip
             if name in LIVE_NAMES:
                 found.append(f"{shown}:{line}: G-B6 names {name}. {FIX_LIVE}")
         for node in ast.walk(tree):

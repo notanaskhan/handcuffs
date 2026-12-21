@@ -127,6 +127,8 @@ public final class SessionHost: @unchecked Sendable {
     public var onTask: ((TaskEvent) -> Void)?
     /// F102: `mic` and `heard`, for push-to-talk (HCMenuBar/PTTWiring.swift). Called on `queue`.
     public var onVoice: ((AppChannelCodec.BrainMessage) -> Void)?
+    /// F153: the pop-up's cards and every hide (HCMenuBar/ConfirmWiring.swift). Called on `queue`, synchronously.
+    public var onConfirm: ((ConfirmEvent) -> Void)?
     /// Every brain spawned so far (tests and the fd-count check read it).
     public internal(set) var spawned = 0
     /// F107 (R5): one key load per generation; a completion from an older one is ignored.
@@ -174,6 +176,7 @@ public final class SessionHost: @unchecked Sendable {
 
     /// The menu's Stop. Layer 1 (the stop byte) first and synchronously; with no tree it does nothing.
     public func stop() {
+        onConfirm?(.hideAll)  // F153: every card is gone before the stop byte (Rev 2.1 R8)
         guard let tree, !tree.gone else {
             if loadPending { stopDuringLoad = true }  // F107 L4: no tree yet; drop the pending load's keys
             return
@@ -223,6 +226,7 @@ public final class SessionHost: @unchecked Sendable {
         guard self.tree === tree, !tree.gone else { return }
         switch message {
         case .ended(let reason):
+            onConfirm?(.hideAll)
             tree.ended = reason
             if !quitting { publish(phase: .stopping) }
             // Security review LOW: a brain that says it ended and then hangs is TERMed like a stopped one.
@@ -250,6 +254,8 @@ public final class SessionHost: @unchecked Sendable {
             }
         case .progress, .result: onTask?(.brain(message))  // F180: to the task bar (TaskRouter.swift)
         case .mic, .heard: onVoice?(message)  // F102: to push-to-talk (PTTWiring)
+        case .confirmShow(let show): onConfirm?(.show(show))  // F153: to the pop-up (ConfirmWiring)
+        case .confirmClose(let card, let reason): onConfirm?(.close(card: card, reason: reason))
         }
     }
 
@@ -283,6 +289,7 @@ public final class SessionHost: @unchecked Sendable {
     private func finish(_ tree: Tree) {
         guard !tree.gone else { return }
         tree.gone = true
+        onConfirm?(.hideAll)
         for timer in tree.timers { timer.cancel() }
         tree.exitWatch?.cancel()
         termAt[ObjectIdentifier(tree)] = nil
@@ -333,6 +340,7 @@ public final class SessionHost: @unchecked Sendable {
     public func quit(reply: @escaping (Bool) -> Void) {
         guard !quitting else { return }
         quitting = true
+        onConfirm?(.hideAll)
         self.reply = reply
         pending?.cancel()
         pending = nil

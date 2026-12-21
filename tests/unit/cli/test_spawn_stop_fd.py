@@ -9,9 +9,8 @@ from typing import Any
 
 import pytest
 
+from hc.app.prompter import AppPrompter
 from hc.cli import spawn
-from hc.cli.session_cmd import AppTreePrompter
-from hc.session.confirm_types import NoAnswer
 
 
 def test_client_env_writes_the_stop_fd_only_when_given() -> None:
@@ -57,24 +56,21 @@ def test_start_client_hands_the_stop_fd_through() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_app_tree_prompter_never_answers() -> None:
-    prompter = AppTreePrompter()
-    assert await prompter.ask(lambda columns: "card") is NoAnswer.UNAVAILABLE
-    assert await asyncio.wait_for(prompter.ask(lambda columns: "x"), 1) is NoAnswer.UNAVAILABLE
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("tier", ["must", "heads_up"])
-async def test_the_app_tree_prompter_cancels_both_tiers_in_the_real_queue(tier: str) -> None:
-    """Rev 2 R3: a must prompt and a heads-up countdown both cancel (never proceed on expiry) in an app
-    tree."""
+async def test_an_app_tree_card_the_app_never_shows_cancels_both_tiers(tier: str) -> None:
+    """F153 (was AppTreePrompter, F101 Rev 2 R3): with no `confirm_view{shown}` from the app, a must prompt
+    and a heads-up countdown both cancel (never proceed on expiry); the app is told the card closed."""
     from hc.session.confirm import Cancelled, ConfirmQueue
     from unit.session.support import FakeAsyncClock, heads_up, request, settle
 
     clock = FakeAsyncClock()
-    queue = ConfirmQueue(AppTreePrompter(), clock=clock)
+    lines: list[bytes] = []
+    prompter = AppPrompter(send=lines.append, clock=clock, task="tsk_0000000000000001", stopped=lambda: False,
+                           err=lambda _: None)  # fmt: skip
+    queue = ConfirmQueue(prompter, clock=clock)
     task = asyncio.create_task(queue.submit(heads_up() if tier == "heads_up" else request()))
     await settle()
-    clock.advance(60.0)  # well past the countdown and the must timeout
+    clock.advance(60.0)  # well past the show limit, the countdown and the must timeout
     await settle()
     assert task.done() and isinstance(task.result(), Cancelled)
+    assert [line.split(b'"type":"')[1][:13] for line in lines] == [b'confirm_show"', b"confirm_close"]

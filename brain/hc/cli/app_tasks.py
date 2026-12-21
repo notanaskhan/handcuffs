@@ -27,7 +27,13 @@
 - A lost client (`peer_lost`) is never classified inside `run`: the stop cancels the task before the link can
   read the client's exit code. `run` leaves the result to `abandon(code)` at the tree's end, which gets the
   link's outcome (hc.cli.link: exit 3 when the client left because Accessibility isn't granted), so the bar
-  says not_trusted, not "the connection to the app was lost" (live finding 2026-12-18)."""
+  says not_trusted, not "the connection to the app was lost" (live finding 2026-12-18).
+- F153 (ADR 0053): each task gets its own confirmation pop-up: an AppPrompter, a ConfirmQueue registered with
+  the tree's StopSwitch for the task's life (unregistered when it ends), and a LiveConfirm with the pop-up's
+  tier policy, passed to `run_one(card=)`. The tree's `live` and `act_sender` are F120's seams (literal
+  False / None until then, guardrail G-C6), so in production no app-tree decision is Live and no card shows.
+  `on_confirm` hands the app's `confirm_view` / `confirm_reply` to the running task's prompter only.
+"""
 
 import asyncio
 import contextlib
@@ -37,13 +43,18 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
 from hc.app import channel
+from hc.app.confirm_messages import ConfirmReply, ConfirmView
+from hc.app.confirm_tier import pop_up_tier
 from hc.app.progress import Counts, ProgressFeed
+from hc.app.prompter import STALE, AppPrompter, launch_for
 from hc.app.result import Stage, classify
 from hc.app.task_messages import Result
 from hc.cli.app_turn import NO_OUTCOME, TurnCtx, TurnEnv, real_turn
+from hc.session.confirm import ConfirmQueue, LoopClock
+from hc.session.live_confirm import LiveConfirm, NullHold
 from hc.session.observe_once import GenFloor, Outcome
 from hc.session.run_once import check_task
-from hc.session.session import RUN_AGENT
+from hc.session.session import RUN_AGENT, Session
 from hc.session.stop import StopSwitch
 from hc.session.task_handoff import CancelAcks
 from hc.session.task_scope import REPLACED_LINE, TaskScope
@@ -73,6 +84,10 @@ class AppTasks:
         self.app: str | None = None  # the running task's target (the `replace` span)
         self._seen: deque[str] = deque(maxlen=SEEN_MAX)
         self._counts = Counts()  # the running task's, for a result `abandon` gives after a lost client
+        self.prompter: AppPrompter | None = None  # F153: the running task's pop-up, while it runs
+        self._card: str | None = None  # F153: the running task's last card ending other than yes
+        self._retired: set[str] = set()  # F153: every card id this tree closed (prompter rule r6)
+        self._queue: ConfirmQueue | None = None  # F153: the running task's pop-up queue
         self._scope: TaskScope | None = None
         self._turn_done = False
         self._replaced = False
@@ -158,7 +173,7 @@ class AppTasks:
         task_id, self.current = self.current, None
         replaced, self._replaced = self._replaced, False
         stop = self.switch.source if self.switch.stopped else None
-        outcome, reason = classify(stage, code, counts, stop, replaced=replaced)
+        outcome, reason = classify(stage, code, counts, stop, self._card, replaced=replaced)
         self._send(task_id, outcome, reason, counts)
 
     def abandon(self, code: int = 0) -> None:
@@ -169,6 +184,52 @@ class AppTasks:
         waiting, self.next = self.next, None
         if waiting is not None:
             self._send(waiting.id, "stopped", None, Counts())
+
+    def on_confirm(self, message: ConfirmView | ConfirmReply) -> None:
+        """F153: the app's view or reply goes to the running task's prompter, and nowhere else."""
+        prompter = self.prompter
+        if prompter is None:
+            if isinstance(message, ConfirmReply):
+                self._err(STALE)
+            return
+        if isinstance(message, ConfirmView):
+            prompter.on_view(message)
+        else:
+            prompter.on_reply(message)
+
+    def _ended(self, code: str) -> None:
+        if code != "yes":
+            self._card = code
+
+    def _pop_up(self, tree: Any, session: Session, ctx: TurnCtx, timing: Any) -> LiveConfirm:
+        """F153: this task's pop-up: one queue, registered with the tree's switch (a global stop) and the
+        task's scope (F185: a replacement cancels its cards, never approves them); `_close_card` takes it
+        out of the switch when the task ends (the scope dies with the task)."""
+        task_id = ctx.task.id
+        clock = tree.cfg.confirm_clock or LoopClock()
+
+        prompter = AppPrompter(send=self._send_confirm, clock=clock, task=task_id,
+                               stopped=self.switch.is_stopped, err=self._err,
+                               launch=launch_for(lambda: session.ctx), retired=self._retired,
+                               replaced=lambda: ctx.scope.cancelled)  # fmt: skip
+        queue = ConfirmQueue(prompter, clock=clock)
+        prompter.waiting = lambda: queue.waiting
+        self.prompter = prompter
+        card = LiveConfirm(queue, session, armed=tree.live, out=NullHold(), clock=clock, timing=timing,
+                           tier=pop_up_tier, on_end=self._ended)  # fmt: skip
+        self._queue = queue
+        self.switch.register_queue(queue, self._err)
+        ctx.scope.register_queue(queue, self._err)
+        return card
+
+    def _close_card(self) -> None:
+        if self._queue is not None:
+            self.switch.unregister_queue(self._queue)
+        self._queue, self.prompter = None, None
+
+    def _send_confirm(self, line: bytes) -> None:
+        if self.io is not None:
+            self.io.send_confirm(line)
 
     def _lost(self) -> bool:
         return self.switch.stopped and self.switch.source == "peer_lost"
@@ -245,6 +306,10 @@ class AppTasks:
         ctx = self._ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=GenFloor(),
                       state=state,
                       turn_done=self._mark_turn_done, env=env)  # fmt: skip
+        self._card = None  # F153: this task's card ending, if any
+        if env is not None:
+            ctx.open_card = lambda session, timing: self._pop_up(env.tree, session, ctx, timing)
+            ctx.close_card = self._close_card
         try:
             await self.turn(ctx)
         finally:

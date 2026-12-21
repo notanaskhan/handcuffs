@@ -20,6 +20,8 @@ mkdir -p "$app/Contents/MacOS"
 cp Support/HCMenuBar-Info.plist "$app/Contents/Info.plist"
 /usr/bin/plutil -replace HCBrainExecutable -string "$brain" "$app/Contents/Info.plist"
 cp "$bin/HCMenuBar" "$app/Contents/MacOS/HCMenuBar"
+# F153: no batch B check tool (hc-*) ever ships in the bundle.
+if find "$app" -name 'hc-*' | grep -q .; then echo "make-menubar-app: a check tool is in the bundle" >&2; exit 3; fi
 # iCloud/File Provider tags under ~/Documents make codesign refuse ("detritus not allowed").
 xattr -cr "$app"
 Support/sign.sh "$app" "$final"

@@ -51,6 +51,9 @@ class TurnCtx:
     state: Callable[..., None]
     turn_done: Callable[[], None]
     env: TurnEnv | None = None
+    # F153: the task's confirmation pop-up (AppTasks._pop_up / _close_card); the seam's fakes have none.
+    open_card: Callable[[Any, Any], Any] = field(default=lambda session, timing: None)
+    close_card: Callable[[], None] = field(default=lambda: None)
     stage: Stage = "check"
     code: int = NO_OUTCOME  # set only from a returned Outcome: an exception is never "done"
     app: str | None = field(default=None)  # the resolved target's bundle id (the `replace` span)
@@ -79,13 +82,19 @@ async def real_turn(ctx: TurnCtx) -> None:
     session = build_session(target=AppRef(bundle_id=target.bundle_id, pid=None, name=target.name),
                             self_bundle_ids=env.hosts, emit=ctx.feed, tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=False, stop=tree.switch, decisions=route.decisions,
-                            timing=link.timing, task_seq=ctx.task_seq)  # fmt: skip
+                            timing=link.timing, task_seq=ctx.task_seq, live=tree.live,
+                            acts=tree.act_sender(link))  # fmt: skip
     if isinstance(session, Outcome):
         ctx.code = session.code
         await route.aclose()
         return
     ctx.feed.bind(session)
     ctx.scope.register(session)  # a cancel that already came halts it at once
+    sender = session.acts
+    if sender is not None:  # F120's Live app tree: acts answer through this task's router
+        sender.bind(env.send)
+        env.router.acts, env.router.brings = sender.results, sender.bring_results
+    card = ctx.open_card(session, link.timing)  # F153: registered with the switch and this task's scope
     ctx.stage = "turn"
     ctx.state("working", channel.AppInfo(bundle_id=target.bundle_id, name=target.name))
     try:
@@ -93,11 +102,12 @@ async def real_turn(ctx: TurnCtx) -> None:
             outcome = await run_one(session, task.text, settings_for(route, cfg.settings), switch=tree.switch,
                                     send=env.send, inbox=env.router.inbox, lost=env.lost, clock=cfg.clock,
                                     timing=link.timing, out=_discard, err=_discard, scope=ctx.scope,
-                                    floor=ctx.floor)  # fmt: skip
+                                    floor=ctx.floor, card=card)  # fmt: skip
             ctx.code = outcome.code
         finally:
             ctx.turn_done()
     finally:
+        ctx.close_card()
         await session.aclose()
 
 

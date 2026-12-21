@@ -90,6 +90,11 @@ class ConfirmQueue:
         self._closed_turns: dict[tuple[str, str], CancelReason] = {}
 
     @property
+    def waiting(self) -> int:
+        """F153: how many requests wait behind the one being asked (the pop-up shows the count)."""
+        return len(self._pending)
+
+    @property
     def idle(self) -> bool:
         """Nothing queued, nothing being asked, no worker running."""
         return not self._pending and self._active is None and (self._worker is None or self._worker.done())
@@ -239,7 +244,7 @@ class ConfirmQueue:
             assert shown is not None  # size was checked above
             return shown
 
-        ask: asyncio.Task[Answer] = asyncio.create_task(self._prompter.ask(show))
+        ask: asyncio.Task[Answer] = asyncio.create_task(self._prompter.ask(show, request))
         timer = asyncio.create_task(self._clock.sleep(TIMEOUT_S))
         entry.ask = ask
         try:

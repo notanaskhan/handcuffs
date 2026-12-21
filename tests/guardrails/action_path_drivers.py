@@ -28,6 +28,7 @@ import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
 from hc.act.dispatcher import Dispatched
+from hc.app.confirm_tier import pop_up_tier
 from hc.cli.out_hold import OutputHold
 from hc.core.action import Action
 from hc.core.clock import FakeClock
@@ -86,6 +87,7 @@ class Case:
     repeat: int = 1  # submit the same ConfirmedDecision this many times
     wired: bool = False  # F183: the real hc run wiring (LiveConfirm in the turn) instead of drive_confirm
     off_stage: bool = False  # F053: the turn's first observation says off_stage (the bring-forward path)
+    pop_up: bool = False  # F153: the wired card uses the app pop-up's tier policy (heads-up counts down)
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
@@ -94,6 +96,7 @@ DRIVERS: dict[str, tuple[Case, ...]] = {
     "confirm_yes": (Case("yes", ("tap e5",), 1, answers=(YES,), wired=True),
                     Case("yes, stand-in", ("tap e5",), 1, answers=(YES,))),
     "confirm_now": (Case("now", ("tap e10",), 1, answers=(YES,)),
+                    Case("now, pop-up wiring", ("tap e10",), 1, answers=(YES,), wired=True, pop_up=True),
                     Case("expiry", ("tap e10",), 1, answers=(HANG,), during="expire")),
     # F053: off stage -> one gated bring_forward (no sender in the rig: it ends `ready`, nothing is sent)
     "bring_forward": (Case("off stage, allow", ("tap e8",), 1, off_stage=True),),
@@ -132,8 +135,9 @@ class Rig:
         """F183: the production card path for a wired case (the rig's queue, clock and session)."""
         if not self.case.wired:
             return None
+        tier = {"tier": pop_up_tier} if self.case.pop_up else {}
         return LiveConfirm(self.queue, self.session, armed=self.session._dispatcher.armed_now,
-                           out=OutputHold(_write), clock=self.clock)  # fmt: skip
+                           out=OutputHold(_write), clock=self.clock, **tier)  # fmt: skip
 
     async def drive_confirm(self, action: Action, result: Dispatched) -> None:
         if self.case.wired:  # the real wiring answers instead (run_once → LiveConfirm.resolve)

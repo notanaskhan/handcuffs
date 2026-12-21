@@ -1,11 +1,13 @@
 """The app channel codec (F101, ADR 0032; schema protocol/app/app-channel.schema.json, v1).
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
-- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, and (v1.2,
-  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only). There is no
-  live, arm or consent field (F101 I5); F120 adds its own message with its own review.
+- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, (v1.2,
+  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
+  `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
+  field (F101 I5); F120 adds its own message with its own review.
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null}` (a full snapshot each
-  time), `ended{reason}`, and (v1.1, F180) `progress` / `result` per task (hc.app.task_messages).
+  time), `ended{reason}`, (v1.1, F180) `progress` / `result` per task (hc.app.task_messages), and (v1.4,
+  F153) `confirm_show` / `confirm_close` (hc.app.confirm_card).
 
 Decoding is strict and total: anything that isn't exactly one of the three app messages raises ChannelError
 (bad UTF-8 or JSON, duplicate keys, NaN/Infinity, a bool where an int belongs, an unknown type or key, a value
@@ -17,6 +19,8 @@ import json
 import re
 from dataclasses import dataclass
 from typing import Any, Final, Literal
+
+from hc.app.confirm_messages import ConfirmReply, ConfirmView, decode_reply, decode_view
 
 VERSION: Final = 1
 MAX_LINE: Final = 64 * 1024  # bytes, without the newline
@@ -67,7 +71,7 @@ class Listen:
     app: str | None  # the target bundle id on `start`; None otherwise
 
 
-AppMessage = Task | Stop | Bye | Listen
+AppMessage = Task | Stop | Bye | Listen | ConfirmView | ConfirmReply
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +141,11 @@ def decode(line: bytes) -> AppMessage:
         return Task(id=task_id, text=text, app=app)
     if kind == "listen":
         return _listen(top["body"])
+    if kind == "confirm_view":  # F153 (1.4): hc.app.confirm_messages
+        return decode_view(_exact(top["body"], {"card", "state"}, "confirm_view"), ChannelError)
+    if kind == "confirm_reply":
+        body = _exact(top["body"], {"card", "action_id", "decision_id", "answer"}, "confirm_reply")
+        return decode_reply(body, ChannelError)
     if kind == "stop":
         _exact(top["body"], set(), "stop")
         return Stop()
