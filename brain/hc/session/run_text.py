@@ -112,6 +112,46 @@ def replanning(step: int, attempt: int) -> str:
     return f"the screen changed before step {step}; looking again ({attempt} of {MAX_STALE_REPLANS})."
 
 
+# F067 (docs/sprints/F067.md § 1): a failed, declined or outdated step re-plans, at most twice per step.
+MAX_STEP_RETRIES = 2
+MAX_PLANNER_TURNS = 10  # interim, per run; F068's max-steps cap replaces it
+TURN_CAP = f"stopped after {MAX_PLANNER_TURNS} planner turns; nothing more was done."
+PLAN_STALE_WHY = "the screen changed since the plan"
+_RETRYING = {
+    "failed": "step {n} didn't work; looking again ({k} of {cap}).",
+    "declined": "step {n} was not approved; planning the rest again ({k} of {cap}).",
+    "changed": "the screen changed before step {n}; planning the rest again ({k} of {cap}).",
+}
+
+
+def _counts(*values: object) -> None:
+    if any(type(v) is not int or v < 1 for v in values):
+        raise ValueError("F067 lines take positive integers")
+
+
+def retrying(why: str, step: int, attempt: int) -> str:
+    """F067: the fixed line before a re-plan (`why` is the closed replan.Why value)."""
+    _counts(step, attempt)
+    return _RETRYING[why].format(n=step, k=attempt, cap=MAX_STEP_RETRIES)
+
+
+def paused(step: int, tries: int, why: str = "failed") -> str:
+    """F067: the step still failed after its retries, or (security review) a card was not approved; the task
+    stops here (F068 adds answer and resume)."""
+    _counts(step, tries)
+    if why == "declined":
+        return f"step {step} was not approved; paused. Tell me how to go on."
+    return f"step {step} still didn't work after {tries} tries; paused. Tell me how to go on."
+
+
+def paused_record(agent: str, step: int, tries: int, why: str) -> str:
+    _counts(step, tries)
+    if why not in _RETRYING:
+        raise ValueError("paused_record takes a closed why")
+    record = {"event": "paused", "agent": agent, "step": step, "tries": tries, "why": why}
+    return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+
+
 def client_unreachable(app: str) -> str:
     """F051: the client's own pre-act check said unreachable (it sends no code)."""
     return f"hc: {safe_text(app, 80)} stopped being reachable just before the step ran; nothing was done."
@@ -126,9 +166,11 @@ DECLINED_WHY = {
 }
 
 
-def declined(tag: str, reason: str) -> str:
+def declined(tag: str, reason: str, *, replan: bool = False) -> str:
+    """`replan` (F067): the run plans the rest again, so only the rest of this turn was dropped."""
     why = DECLINED_WHY.get(reason, DECLINED_WHY["other"])
-    return f"{tag} declined: {why}; nothing was done and the rest of this task was dropped."
+    dropped = "turn" if replan else "task"
+    return f"{tag} declined: {why}; nothing was done and the rest of this {dropped} was dropped."
 
 
 def language_unknown(app: str) -> str:

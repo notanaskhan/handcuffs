@@ -45,13 +45,14 @@ pytestmark = pytest.mark.asyncio
 async def test_a_lying_success_is_recorded_failed() -> None:
     run = rig([("failed", "no_effect")], rows=[*ROWS, FIELD])
     done = await play(run, ['put e2 "milk"', "tap e8"])
-    assert done.code == text.EXIT_TURN, done.err
+    assert done.code == text.EXIT_OK, done.err  # F067: a failed step re-plans (here an empty turn)
     assert kind(run) == [("failed", "no_effect", "maybe", "not_done")]
     [record] = outcomes(run)
     assert record["verb"] == "put" and record["app"] == "com.apple.Notes" and record["agent"] == "agt_cli"
     assert run.session.outcomes.counts("agt_cli", "com.apple.Notes") == {"failed": 1}
     assert len(run.link.act_messages()) == 1
-    assert run.link.types().count("observe") == 2  # the turn's and the step's: no after-observe
+    # the turn's and the step's, then (F067) turn 2's own look: no after-observe
+    assert [m.body.step for m in run.link.observe_messages()] == [False, True, False]
     assert step_spans(run) == []
     assert summaries(run) == [f"{TAG} steps: 1 not done"]
 
@@ -62,8 +63,9 @@ async def test_a_lying_success_is_recorded_failed() -> None:
 async def test_unverifiable_on_an_opaque_app_is_marked_and_summarised() -> None:
     run = rig([("unverifiable", None)], change=opaque)
     done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == text.EXIT_TURN
-    assert [m.body.step for m in run.link.observe_messages()] == [False, True, True]  # one after-observe
+    assert done.code == text.EXIT_OK  # F067: unverifiable re-plans (an empty turn 2 with its own look)
+    steps = [m.body.step for m in run.link.observe_messages()]
+    assert steps == [False, True, True, False]  # one after-observe
     assert [s["outcome"] for s in step_spans(run)] == ["offline"]
     assert kind(run) == [("unverifiable", None, "maybe", "unverified")]
     assert outcomes(run)[0]["judged_source"] == "default"
@@ -75,7 +77,8 @@ async def test_a_model_done_is_judged_done_never_checked() -> None:
     decider = Decisions(Text("done"))
     run = rig([("unverifiable", None)], change=opaque, decider=decider)
     done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == text.EXIT_TURN and len(run.link.act_messages()) == 1  # the turn still ends (M20)
+    # the turn still ends (M20); F067: the run re-plans (an empty turn 2), never resends
+    assert done.code == text.EXIT_OK and len(run.link.act_messages()) == 1
     assert kind(run) == [("unverifiable", None, "maybe", "judged_done")]
     assert outcomes(run)[0]["judged_source"] == "model"
     assert summaries(run) == [f"{TAG} steps: 1 judged done (not checked)"]
@@ -235,7 +238,8 @@ async def test_no_extra_act_is_ever_sent(answer: tuple[str, str | None]) -> None
     run = rig([answer], decider=Decisions(Text("done")))
     await play(run, Turns(["tap e8", "tap e9"], ["tap e12"]))
     acts = run.link.act_messages()
-    lines_sent = 2 if answer[0] == "verified" else (2 if answer == ("refused", "stale") else 1)
+    # F067: failed and unverifiable re-plan too (e12 in turn 2); secure_field and no answer end the run
+    lines_sent = 1 if answer in (("refused", "secure_field"), NO_REPLY) else 2
     assert len(acts) == lines_sent
     assert len({a.body.action_id for a in acts}) == len(acts)
     assert run.session.acts is not None and len(run.session.acts.outbox) == 0

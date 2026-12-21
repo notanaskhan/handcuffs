@@ -74,6 +74,9 @@ async def test_cancels_end_the_turn_with_zero_acts(monkeypatch: pytest.MonkeyPat
                                                    why: str) -> None:  # fmt: skip
     rec = Rec(monkeypatch, Case("cancel", ("tap e5", "tap e8"), 0, answers=(answer,), wired=True))
     run = await rec.play("tap e5", "tap e8")
+    # F067 security review (MEDIUM): e5 is a Send card (one-tap), so a no or other input pauses the task
+    # (exit 11, the paused record) instead of re-planning; "couldn't confirm safely" ends it as before.
+    paused = why != "couldn't confirm safely"
     assert run.code == text.EXIT_TURN
     assert len(rec.decided()) == 1  # the second line is never gated
     assert rec.r.log.minted == [] and rec.r.log.built == [] and rec.confirmed_calls() == 0
@@ -82,6 +85,7 @@ async def test_cancels_end_the_turn_with_zero_acts(monkeypatch: pytest.MonkeyPat
     ]
     (record,) = [x for x in records(run) if x["event"] == "declined"]
     assert record["action_id"] == str(rec.r.log.submits[0][1].id) and record["agent"] == "agt_cli"
+    assert [x["why"] for x in records(run) if x["event"] == "paused"] == (["declined"] if paused else [])
     assert no_cost_line(run)
     assert rec.r.session.held is False and rec.out.held is False
 
@@ -92,8 +96,12 @@ async def test_silence_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
     await rec.card_up()
     rec.r.clock.advance(TIMEOUT_S)
     run = await task
+    # F067 security review (LOW): a timed-out card pauses (absence isn't a decision), never re-plans
     assert run.code == text.EXIT_TURN and len(rec.decided()) == 1 and rec.r.log.minted == []
-    assert any("declined: no answer in 30 s" in line for line in run.out)
+    assert any(
+        "declined: no answer in 30 s" in line and line.endswith("task was dropped.") for line in run.out
+    )
+    assert [x["why"] for x in records(run) if x["event"] == "paused"] == ["declined"]
     assert [s["outcome"] for s in rec.spans.rows if s["span"] == "confirm"] == ["timeout"]
 
 
@@ -196,6 +204,7 @@ async def test_heads_up_shown_as_must(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not task.done() and rec.r.log.minted == []
     rec.r.clock.advance(TIMEOUT_S)
     run = await task
+    # F067 security review (LOW): a timed-out card pauses the task (exit 11), whatever its class
     assert run.code == text.EXIT_TURN and rec.r.log.minted == []
 
 
@@ -266,4 +275,5 @@ async def test_duplicate_line_needs_its_own_yes(monkeypatch: pytest.MonkeyPatch)
     a Yes on the first never covers the second."""
     rec = Rec(monkeypatch, Case("dup", ("tap e5", "tap e5"), 1, answers=(YES, NO), wired=True))
     run = await rec.play("tap e5", "tap e5")
+    # F067 security review (MEDIUM): a No on a Send card pauses the task (exit 11), never re-plans
     assert run.code == text.EXIT_TURN and rec.prompts() == 2 and len(rec.r.log.minted) == 1

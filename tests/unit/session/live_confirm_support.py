@@ -20,6 +20,7 @@ from hc.core.ids import AgentId
 from hc.core.refs import AgentRef
 from hc.session.live_confirm import LiveConfirm
 from unit.session.run_support import FakeLink, Spans, Turn, element, lines, observation, turn
+from unit.session.step_support import Turns
 
 # The rig's rows plus a focused text area, so a `keys` line has a known focus (F030 stale-focus rule).
 FOCUSED_ROWS = [*ROWS, element("e7", "AXTextArea", None, flags=("enabled", "focused", "editable"))]
@@ -43,12 +44,15 @@ class Rec:
                                    out=self.out, clock=self.r.clock, timing=self.spans)  # fmt: skip
         self.r.session.stop_switch.register_queue(self.r.queue, lambda s: self.out.line(self.stdout, s))
 
-    async def play(self, *script: str) -> Turn:
-        return await turn(lines(*script), session=self.r.session, link=self.link, confirm=self.confirm,
+    async def play(self, *script: str, then: tuple[str, ...] | None = ()) -> Turn:
+        """`then` (F067): what the planner answers a re-plan with (a declined card re-plans): by default an
+        empty turn; None: the same script again (an obeying planner)."""
+        planner: Any = lines(*script) if then is None else Turns(script, then)
+        return await turn(planner, session=self.r.session, link=self.link, confirm=self.confirm,
                           spans=self.spans)  # fmt: skip
 
-    def task(self, *script: str) -> asyncio.Task[Turn]:
-        return asyncio.create_task(self.play(*script))
+    def task(self, *script: str, then: tuple[str, ...] | None = ()) -> asyncio.Task[Turn]:
+        return asyncio.create_task(self.play(*script, then=then))
 
     async def card_up(self, n: int = 1) -> None:
         for _ in range(200):

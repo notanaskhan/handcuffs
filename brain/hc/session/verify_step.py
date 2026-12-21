@@ -107,7 +107,7 @@ def model_exempt(action: Action, target: TargetText, session: Any) -> bool:
 
 
 async def _check(session: Any, io: Any, action: Action, before: Readback) -> tuple[Judged, str | None]:
-    target = _target_text(session, action)
+    target = target_text(session, action)
     exempt = model_exempt(action, target, session)
     after = Readback()
     if not exempt and not io.lost.is_set():
@@ -154,7 +154,7 @@ async def _after(session: Any, action: Action) -> Readback:
     return Readback(selected="selected" in matched[0].flags) if len(matched) == 1 else Readback()
 
 
-def _target_text(session: Any, action: Action) -> TargetText:
+def target_text(session: Any, action: Action) -> TargetText:
     info = session.resolver.resolve(action.target) if action.target is not None else None
     if info is None:
         return TargetText()

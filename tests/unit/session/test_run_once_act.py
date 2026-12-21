@@ -2,6 +2,7 @@
 with exit 11 and the rest of the turn's lines are never submitted. Also the stop wiring: Session.halt halts
 the act sender, and ActSender.halt empties the outbox (M30)."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,13 +17,20 @@ from unit.session.run_support import lines, new_session, turn
 pytestmark = pytest.mark.asyncio
 
 
+def bound_act(action: Any) -> Any:
+    """F067 (Rev 2 R3): a sent act's result is bound to its action (an unbound `verified` ends the run)."""
+    return SimpleNamespace(body=SimpleNamespace(action_id=str(action.id)), agent=str(action.agent.id))
+
+
 def scripted(session: Any, status: str) -> list[str]:
     """Replace submit: every act comes back sent with `status`. Returns the submitted verbs."""
     seen: list[str] = []
 
     async def submit(action: Any) -> Dispatched:
         seen.append(action.verb.value)
-        return Dispatched(None, "ready", sent=True, status=status)
+        act = bound_act(action) if status == "verified" else None
+        return Dispatched(None, "ready", sent=True, status=status, act=act,
+                          act_us=1200)  # fmt: skip
 
     session.submit = submit
     return seen
@@ -30,6 +38,8 @@ def scripted(session: Any, status: str) -> list[str]:
 
 @pytest.mark.parametrize("status", ["refused", "failed", NO_ANSWER, "unverifiable"])
 async def test_a_result_other_than_verified_ends_the_turn_with_exit_11(status: str) -> None:
+    # F067: the stub's non-verified results are unbound (no act), so they stay terminal (Rev 2 R3); the
+    # re-plan rows are tests/unit/session/test_failure_replan.py's.
     session = new_session()
     seen = scripted(session, status)
     result = await turn(lines("tap e1", "tap e3"), session=session)

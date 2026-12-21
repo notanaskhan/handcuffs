@@ -32,6 +32,11 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    MAX_STALE_REPLANS times per run, with a fixed integers-only note (session.replan). Every observe of the
    run shares one `GenFloor` (TurnIO.floor): a late or duplicated observation never answers a later request.
    The timing line prints once per planner turn that runs to its end; the cost line once per run.
+11. F067 (ADR 0060): a failed / unverifiable / expired / busy step, a declined card or `deny.plan_stale`
+   (stale_lines, between lines) is a `Retry`: the rest of the turn is dropped and the run re-plans with one
+   fixed note, at most MAX_STEP_RETRIES times per step (then the `paused` line, exit 11) and
+   MAX_PLANNER_TURNS turns per run. A declined one-tap card or a timed-out card pauses at once
+   (`Progress.pauses`). A provider refusal is never re-planned, even one that raced the step.
 Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
 prompt or provider call), and after every wait for a line (F066), before it is parsed; a stop returns
 `stopped_outcome` (exit 15; a lost client keeps exit 6). Tracked (`stop.run_tracked`), it cancels the turn.
@@ -57,12 +62,20 @@ from hc.observe.table import ElementTable
 from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderRequest
 from hc.providers.vision import VisionRefused
-from hc.session import bring_forward, observe_text, run_cost, step_end, verify_step
+from hc.session import bring_forward, observe_text, run_cost, stale_lines, step_end, verify_step
 from hc.session import run_text as text
 from hc.session.live_confirm import LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
 from hc.session.overlay_send import hide_cursor
-from hc.session.replan import MAX_STALE_REPLANS, Progress, Stale, note
+from hc.session.replan import (
+    MAX_PLANNER_TURNS,
+    MAX_STALE_REPLANS,
+    Progress,
+    Retry,
+    Stale,
+    note,  # fmt: skip
+    retry_note,
+)
 from hc.session.session import Session
 from hc.session.session_focus import release_bounded
 from hc.session.stop import stopped_outcome
@@ -162,25 +175,35 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
 
 
 async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
-    """F050: planner turns until one ends other than stale; at most MAX_STALE_REPLANS re-plans."""
+    """Planner turns until one ends other than a re-plan: F050 stale (at most MAX_STALE_REPLANS per run) and
+    F067 failed / declined / changed (at most MAX_STEP_RETRIES per step, then paused); MAX_PLANNER_TURNS."""
     progress = Progress()
     notes: tuple[str, ...] = ()
     tag = text.who(session.agent.name, session.target.name)
     session.outcomes.begin_run()
     try:
         while True:
+            progress.turns += 1
             got = await _turn(session, task, io, settings, notes=notes, progress=progress)
-            if not isinstance(got, Stale):
+            if not isinstance(got, Stale | Retry):
                 return got
-            if progress.replans >= MAX_STALE_REPLANS:
+            if session.stopped:  # a stop or a replacement wins over every re-plan, pause and cap
+                return _stopped(session)
+            if session.replaced:
+                return Outcome(text.EXIT_TURN)
+            tries = 0 if isinstance(got, Stale) else progress.fail()
+            if isinstance(got, Stale) and progress.replans >= MAX_STALE_REPLANS:
                 io.err(f"{tag} {text.REPLAN_CAP}")
                 return Outcome(text.EXIT_TURN)
-            session.end_turn()  # nothing of the stale turn (tickets, outbox, resolver, barrier) goes on
-            if session.stopped:
-                return _stopped(session)
-            progress.replans += 1
-            io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
-            notes = (note(got.step, progress.verified),)
+            if isinstance(got, Retry) and progress.pauses(got, tries):  # F067: pause; F068 adds the answer
+                io.err(f"{tag} {text.paused(progress.verified + 1, tries, got.why.value)}")
+                io.out(text.paused_record(str(session.agent.id), progress.verified + 1, tries, got.why.value))
+                return Outcome(text.EXIT_TURN)
+            if progress.turns >= MAX_PLANNER_TURNS:
+                io.err(f"{tag} {text.TURN_CAP}")
+                return Outcome(text.EXIT_TURN)
+            session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
+            notes = (_note(session, io, tag, got, tries, progress),)
     finally:  # F061: one summary per run, on every return path (cancel and internal error included)
         verify_step.run_summary(session, io, tag)
 
@@ -193,8 +216,9 @@ async def _turn(
     *,
     notes: tuple[str, ...] = (),
     progress: Progress | None = None,
-) -> Outcome | Stale:
+) -> Outcome | Stale | Retry:
     progress = progress if progress is not None else Progress()
+    session.steps.baseline = None  # F067: set from this turn's own observation below
     target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
     tag = text.who(session.agent.name, target.name)
     got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost, labels=session.labels,
@@ -227,6 +251,7 @@ async def _turn(
     prompt_ms = _ms(io.clock, start)
     session.begin_turn(table, prompt.shown_refs, pid=pid, language=body.app_language)
     session.steps.observe = _reobserver(session, target, io, settings)
+    session.steps.baseline = stale_lines.Baseline.of(body)  # F067: after any bring-forward
     io.out(text.observed(tag, len(table.rows), len(prompt.shown_refs)))
     if app_language(body.app_language) is None:
         io.out(text.language_unknown(target.name))
@@ -236,6 +261,7 @@ async def _turn(
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     feed = _feed(session, settings, io, prompt, app, turn, prompt_ms)
     step = ran = 0
+    stop: Outcome | Stale | Retry | None = None
     try:  # F066: each complete line runs as it arrives, in order, one at a time; the stream goes on meanwhile
         while True:
             line = await feed.next()
@@ -259,14 +285,20 @@ async def _turn(
                 if io.confirm is not None and io.confirm.wants(done, action):
                     after = await step_end.after_card(session, io, io.confirm, tag, action, done, step)
                     if not isinstance(after, Dispatched):
-                        return after
+                        stop = after
+                        break
                     done = after
+                stale_lines.mark(session, done)
                 progress.verified += done.status == "verified"
-                ended = step_end.ended(session, io, tag, done, step)
-                if ended is not None:
-                    return ended
+                stop = step_end.ended(session, io, tag, done, step, action)
+                if stop is not None:
+                    break
     finally:  # every way out: the reader cancelled, the provider closed, the turn closed, priced once
         await feed.aclose()
+    if isinstance(stop, Stale | Retry) and feed.end is End.REFUSED and not session.stopped:
+        return _stream_failed(session, io, tag, End.REFUSED, turn, ran)  # F066 L2: never re-planned
+    if stop is not None or not isinstance(line, End):
+        return stop or Outcome(text.EXIT_TURN)  # a line is only left here with a stop set
     if line is not End.OK:
         return _stream_failed(session, io, tag, line, turn, ran)
     model_ms = feed.model_ms()  # request -> stream end (Rev 2 R10), never the acts after it
@@ -274,6 +306,17 @@ async def _turn(
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
+
+
+def _note(session: Session, io: TurnIO, tag: str, got: Stale | Retry, tries: int, progress: Progress) -> str:
+    """The re-plan's fixed line and the next turn's one fixed note (integers and closed enums only)."""
+    if isinstance(got, Stale):
+        progress.replans += 1
+        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
+        return note(got.step, progress.verified)
+    io.err(f"{tag} {text.retrying(got.why.value, progress.verified + 1, tries)}")
+    consecutive = session.outcomes.consecutive(str(session.agent.id), session.target.bundle_id)
+    return retry_note(got, done=progress.verified, consecutive=consecutive)
 
 
 _PRINTED_ENDS = (End.PROVIDER, End.TRUNCATED, End.STREAM, End.REFUSED, End.INTERNAL)

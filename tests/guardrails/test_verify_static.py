@@ -2,7 +2,7 @@
 
 - T22: the outcome modules never send, submit or build an act, never write a file, and no module under
   hc/session reads an attribute named `readback` (screen text read back by the client stays out of the brain).
-- T30: `failure_note` is referenced only by outcome.py until F067 wires it.
+- T30: `failure_note` is referenced only by outcome.py and (since F067) replan.py.
 - T37: run_once.py stays at 400 lines or fewer.
 Each scan is a pure function over source text, with a planted test.
 """
@@ -64,12 +64,12 @@ def test_no_session_module_reads_readback() -> None:
     assert readback_reads("x = answer.body.readback\n", "plant.py") == ["plant.py:1"]
 
 
-def test_failure_note_is_not_wired_yet() -> None:
+def test_failure_note_is_used_only_by_replan() -> None:  # F067 § 2.5: the one fixed note's one caller
     found = []
     for path in sorted((ROOT / "brain/hc").rglob("*.py")):
-        if path.name != "outcome.py" or path.parent != SESSION:
+        if path.name not in ("outcome.py", "replan.py") or path.parent != SESSION:
             found += note_users(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
-    assert found == [], f"{found}. Fix: F067 wires failure_note (and lifts this guard in its contract)"
+    assert found == [], f"{found}. Fix: only hc.session.replan.retry_note builds the failure note (F067)"
     assert note_users("from hc.session.outcome import failure_note\n", "plant.py") == ["plant.py:1"]
 
 
