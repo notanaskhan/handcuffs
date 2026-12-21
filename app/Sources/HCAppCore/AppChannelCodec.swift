@@ -119,7 +119,8 @@ public enum AppChannelCodec {
     static func state(_ body: JSONValue) throws(Invalid) -> State {
         var keys: Set<String> = ["agent", "app", "mode", "phase", "seq"]
         if case .object(let raw) = body {
-            for optional in ["live_block", "labels"] where raw.members.contains(where: { $0.key == optional }) {
+            for optional in ["live_block", "labels"] where raw.members.contains(where: { $0.key == optional })
+            {
                 keys.insert(optional)
             }
         }

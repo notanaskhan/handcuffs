@@ -19,8 +19,9 @@ import Testing
             return
         }
         #expect(state.labels == AppChannelCodec.Labels(sends: true, spends: true))
-        guard case .state(let off) = try AppChannelCodec.decode(
-            Self.line(#","labels":{"sends":true,"spends":false}"#))
+        guard
+            case .state(let off) = try AppChannelCodec.decode(
+                Self.line(#","labels":{"sends":true,"spends":false}"#))
         else {
             Issue.record()
             return

@@ -59,7 +59,9 @@ public struct MenuModel: Sendable, Equatable {
         func line(_ title: String) {
             items.append(Item(title: title, action: .none, enabled: false, separatorBefore: false))
         }
-        if let labels = snapshot.labels { line(AppText.labelsLine(sends: labels.sends, spends: labels.spends)) }
+        if let labels = snapshot.labels {
+            line(AppText.labelsLine(sends: labels.sends, spends: labels.spends))
+        }
         switch snapshot.phase {
         case .starting: line(snapshot.keysPending ? AppText.waitingForKeychain : AppText.starting)  // F154 D1
         case .ready: line(AppText.ready)
