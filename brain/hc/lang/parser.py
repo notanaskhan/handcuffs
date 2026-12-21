@@ -247,6 +247,7 @@ _VERBS: dict[Verb, Callable[[list[_Tok]], Parsed]] = {
     Verb.DONE: _one_string("text", TEXT_MAX),
     Verb.FAIL: _one_string("text", TEXT_MAX),
 }
+VERB_WORDS = frozenset(verb.value for verb in _VERBS)  # the planner's verbs (never bring_forward)
 
 
 def safe_excerpt(text: str) -> str:

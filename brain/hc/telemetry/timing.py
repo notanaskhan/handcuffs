@@ -38,10 +38,11 @@ PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", 
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
                       "ok", "timeout", "cancelled", "error", "stopped",
                       "no_risk", "ask", "malformed", "yes", "no", "unsure", "done", "not_done", "fresh",
-                      "stale", "heuristic", "offline", "armed"})  # fmt: skip
+                      "stale", "heuristic", "offline", "armed", "skipped"})  # fmt: skip
 # F046's decision span: no_risk, ask, deny, timeout, malformed or error (never question or answer text).
 # F092's decision_* spans: the model's answer, timeout, malformed, error, heuristic (no call) or offline.
 # F036's arm span: armed, refused, timeout or stopped (never a client reason's text).
+# The parse span: ok, error, or skipped (a prose or markup line, dropped quietly: hc.lang.prose).
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 _KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
