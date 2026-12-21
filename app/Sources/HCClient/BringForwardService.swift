@@ -175,9 +175,10 @@ public final class BringForwardService: @unchecked Sendable {
     }
 
     /// F185: the run's task was cancelled while it ran: a hold it made is restored at once (never stored), and the
-    /// answer is `refused/replaced`, with the activation's timings as the engine reported them.
+    /// answer is `refused/replaced`, with the activation's timings as the engine reported them. `return_us` follows
+    /// C0 (`moved`): an accepted activation macOS never acted on is no focus change.
     private func replaced(_ report: BringForwardReport, actionID: String) -> BringForwardDoneBody {
-        var returnUs: Int64? = report.span.focusChange ? (report.span.returnUs ?? 0) : nil
+        var returnUs: Int64? = Self.moved(report) ? (report.span.returnUs ?? 0) : nil
         if let record = report.hold {
             if case .restored(let micros) = runner.release(record, movedAway: false) { returnUs = micros }
         }
