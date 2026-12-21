@@ -253,4 +253,6 @@ def test_reasons_never_name_the_holder() -> None:
 def test_unknown_launch_name_is_left_to_hard_deny() -> None:
     reg = registry((A, NOTES))
     assert scope(launch("Calculator"), ctx(reg)) == ALLOW
-    assert gate(launch("Calculator"), ctx(reg)).rule_ids == ("deny.not_allowed",)
+    assert gate(launch("Calculator"), ctx(reg)).rule_ids == (
+        "launch.unknown",
+    )  # F192 D3 (was deny.not_allowed)

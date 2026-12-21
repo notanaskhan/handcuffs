@@ -208,7 +208,7 @@ def test_launch_binds_the_gate_checked_bundle_id() -> None:
     a = act(Verb.LAUNCH, None, app="Notes")
     ticket = keys.issuer().issue(decide(a), a, binding=BIND)
     body = ticket.body()
-    assert body["args"] == {"op": "launch", "bundle_id": "com.apple.notes"}
+    assert body["args"] == {"op": "launch", "bundle_id": "com.apple.Notes"}  # F192 D10: exact (was folded)
     assert body["target"] is None and reference_verify(key, wire_message(ticket))
 
 

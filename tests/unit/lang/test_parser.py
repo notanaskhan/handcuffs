@@ -1,6 +1,7 @@
 """F010: command language parser (docs/sprints/F010.md)."""
 
 import random
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -369,3 +370,28 @@ def test_huge_number_warning_is_honest() -> None:
 @pytest.mark.parametrize("line", ['launch "a\\nb"', 'find "a\\nb"'])
 def test_launch_and_find_are_single_line(line: str) -> None:
     err(line)
+
+
+HIDDEN = [
+    "\u200b",
+    "\u200d",
+    "\u202e",
+    "\u2066",
+    "\ufeff",
+    "\u034f",
+    "\u3164",
+    "\u2800",
+    "\u00ad",
+    "\U000e0041",
+]
+
+
+@pytest.mark.parametrize("char", HIDDEN, ids=[f"U+{ord(c):04X}" for c in HIDDEN])
+def test_launch_refuses_hidden_characters(char: str) -> None:  # F192 D11, M21
+    got = parse_line(f'launch "Saf{char}ari"', 1)
+    assert isinstance(got, ParseError)
+    assert got.message in ("app name holds an invisible, control or unassigned character",
+                           "bidirectional override character inside a string")  # fmt: skip
+    assert all(unicodedata.category(c) not in ("Cf", "Cc") for c in got.excerpt)  # escaped as today
+    ok = parse_line('launch "Google\u00a0Chrome"', 1)  # an NBSP is a space, not hidden (Rev 1 R3)
+    assert isinstance(ok, Command) and ok.args["app"] == "Google\u00a0Chrome"

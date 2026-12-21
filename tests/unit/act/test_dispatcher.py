@@ -278,10 +278,11 @@ def test_json_arg_cap_boundary() -> None:
 def test_launch() -> None:
     d, lines = harness()
     run(d, action_for('launch "safari"'), ctx())
-    assert lines[0] == "planned: [Ada · Notes] launch com.apple.safari  (would do)"
-    assert json.loads(lines[1])["launch_bundle_id"] == "com.apple.safari"
+    # F192 D10 (was `launch com.apple.safari`): the catalog entry, quoted, and its exact id
+    assert lines[0] == 'planned: [Ada · Notes] open "Safari" (com.apple.Safari)  (would do)'
+    assert json.loads(lines[1])["launch_bundle_id"] == "com.apple.Safari"
     run(d, action_for('launch "Calculator"'), ctx())
-    assert lines[2].startswith("denied: deny.not_allowed") and "Calculator" not in lines[2]
+    assert lines[2].startswith("denied: launch.unknown") and "Calculator" not in lines[2]  # was not_allowed
     assert json.loads(lines[3])["launch_bundle_id"] is None
 
 
