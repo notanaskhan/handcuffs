@@ -38,7 +38,8 @@ import Testing
     }
 
     @Test func doubleClicksUpsOutsideAndOtherControlsAreRefused() {
-        #expect(LiveClick.decide(down: Self.press(clicks: 2), up: Self.press(clicks: 2), phase: .ready) == nil)
+        #expect(
+            LiveClick.decide(down: Self.press(clicks: 2), up: Self.press(clicks: 2), phase: .ready) == nil)
         #expect(LiveClick.decide(down: Self.press(), up: Self.press(inside: false), phase: .ready) == nil)
         #expect(LiveClick.decide(down: Self.press(.turnOn), up: Self.press(), phase: .ready) == nil)
     }
@@ -77,7 +78,8 @@ final class FakeExplanation: LiveExplanationStore {
     static func click(_ model: LiveSwitchModel, _ control: LiveClick.Control = .toggle, human: Bool = true)
         -> [LiveSwitchModel.Effect]
     {
-        let facts = human ? LiveClickTests.human : LiveClick.Facts(sourcePid: 77, stateID: 1, userData: 0, subtype: 0)
+        let facts =
+            human ? LiveClickTests.human : LiveClick.Facts(sourcePid: 77, stateID: 1, userData: 0, subtype: 0)
         let press = LiveClickTests.press(control, facts: facts)
         return model.click(down: press, up: press)
     }

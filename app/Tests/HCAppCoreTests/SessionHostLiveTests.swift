@@ -116,7 +116,8 @@ import Testing
         rig.launcher.channel.deliver(
             .state(
                 AppChannelCodec.State(
-                    seq: 1, phase: .starting, mode: .rehearsal, agentID: "agt_cli", agentName: "cli", app: nil,
+                    seq: 1, phase: .starting, mode: .rehearsal, agentID: "agt_cli", agentName: "cli",
+                    app: nil,
                     liveBlock: .notTrusted)))
         #expect(rig.snapshot.liveBlock == nil)  // a Live tree's block is never the switch's disabled reason
         rig.launcher.channel.deliver(.ended(.liveRefused))
@@ -150,7 +151,8 @@ import Testing
     }
 
     @Test func aSpecWithoutAGrantIsNeverLive() {
-        let spec = SessionSpec(brain: BrainLocation(path: "/x/hc"), env: BrainEnvironment(from: ["HC_APP_LIVE": "1"]))
+        let spec = SessionSpec(
+            brain: BrainLocation(path: "/x/hc"), env: BrainEnvironment(from: ["HC_APP_LIVE": "1"]))
         #expect(!spec.live && spec.env.values["HC_APP_LIVE"] == nil)
         #expect(!TreeFacts(spec: spec).liveCapable)
     }

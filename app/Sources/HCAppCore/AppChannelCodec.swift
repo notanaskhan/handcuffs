@@ -107,7 +107,9 @@ public enum AppChannelCodec {
     static func state(_ body: JSONValue) throws(Invalid) -> State {
         let base: Set<String> = ["agent", "app", "mode", "phase", "seq"]
         let hasBlock: Bool
-        if case .object(let raw) = body { hasBlock = raw.members.contains { $0.key == "live_block" } } else {
+        if case .object(let raw) = body {
+            hasBlock = raw.members.contains { $0.key == "live_block" }
+        } else {
             hasBlock = false
         }
         let fields = try object(body, keys: hasBlock ? base.union(["live_block"]) : base, "state")

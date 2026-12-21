@@ -64,7 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pushToTalk: { [weak self] index in self?.choosePushToTalk(index) })
         actions?.openSetup = { [weak setup] in setup?.open() }
         actions?.tryKeychain = { [weak setup] in setup?.tryKeychainAgain() }
-        let live = LiveWiring(host: host, store: LiveExplanationDefaults())  // F120: every launch starts in Rehearsal (nothing Live is stored)
+        // F120: every launch starts in Rehearsal (nothing Live is stored, only "explanation seen")
+        let live = LiveWiring(host: host, store: LiveExplanationDefaults())
         self.live = live
         actions?.openLive = { [weak live] in live?.open() }
         let selfIDs = Set([Bundle.main.bundleIdentifier, TaskTarget.placeholderID].compactMap { $0 })

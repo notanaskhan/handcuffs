@@ -120,7 +120,7 @@ async def test_a_replan_that_sees_off_stage_never_brings_forward_again() -> None
 
 async def test_app_tree_never_brings_forward() -> None:
     """The app tree's session (hc.cli.app_turn, F185) gets its Live reader and act sender only from F120's
-    seams, `Tree.live` / `Tree.act_sender` (pinned by G-C6 as F120 replaced it): a Rehearsal tree's TreeLive is
+    seams, `Tree.live` / `Tree.act_sender` (pinned by G-C6 as F120 replaced it): a Rehearsal TreeLive is
     never Live and has no sender, so it never brings forward."""
     source = (ROOT / "brain/hc/cli/app_turn.py").read_text(encoding="utf-8")
     calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call)

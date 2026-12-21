@@ -16,9 +16,7 @@ import Foundation
 /// The switch's one-shot permission for the next spawn to be Live-capable. Only `LiveSwitchModel` makes one
 /// (guardrail G-L4); only `SessionHost.goLive` takes one.
 public struct LiveGrant: Sendable, Equatable {
-    let id: Int
-
-    init(id: Int) { self.id = id }
+    let id: Int  // internal memberwise init: only this module can make one
 }
 
 /// The one stored Live-related fact: the explanation was seen (never Live itself).

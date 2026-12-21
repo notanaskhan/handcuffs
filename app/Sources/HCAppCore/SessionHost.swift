@@ -124,7 +124,7 @@ public final class SessionHost: @unchecked Sendable {
     let onChange: (Snapshot) -> Void
 
     var tree: Tree?
-    internal(set) var snapshot: Snapshot
+    var snapshot: Snapshot
     private var crashes: [Double] = []
     private var backoffIndex = 0
     var pending: Cancellable?

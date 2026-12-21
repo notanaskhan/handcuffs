@@ -69,7 +69,8 @@ public final class LiveSwitchView: NSView {
 
     override public func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
-        let fill: NSColor = isOn ? .systemOrange : (isEnabled ? .controlAccentColor : .disabledControlTextColor)
+        let fill: NSColor =
+            isOn ? .systemOrange : (isEnabled ? .controlAccentColor : .disabledControlTextColor)
         fill.withAlphaComponent(isEnabled ? 0.9 : 0.35).setFill()
         shape.fill()
         let attributes: [NSAttributedString.Key: Any] = [

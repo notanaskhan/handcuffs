@@ -53,7 +53,9 @@ public enum LiveClick {
     }
 
     public static func decide(down: Press?, up: Press, phase: SessionHost.Phase) -> Control? {
-        guard phase == .ready, let down, down.control == up.control, down.inside, up.inside else { return nil }
+        guard phase == .ready, let down, down.control == up.control, down.inside, up.inside else {
+            return nil
+        }
         guard down.clickCount == 1, up.clickCount == 1 else { return nil }
         guard isHuman(down.facts), isHuman(up.facts) else { return nil }
         return up.control

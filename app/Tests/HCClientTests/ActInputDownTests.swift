@@ -66,9 +66,11 @@ import Testing
     }
 
     @Test func theRealWiringPassesTheRealProbe() throws {
-        let source = try String(contentsOf: Self.sources.appending(path: "HCClient/ActWiring.swift"), encoding: .utf8)
+        let source = try String(
+            contentsOf: Self.sources.appending(path: "HCClient/ActWiring.swift"), encoding: .utf8)
         #expect(source.contains("userInputDown: { UserInput.isDown() }"))
-        let probe = try String(contentsOf: Self.sources.appending(path: "HCInput/UserInput.swift"), encoding: .utf8)
+        let probe = try String(
+            contentsOf: Self.sources.appending(path: "HCInput/UserInput.swift"), encoding: .utf8)
         #expect(probe.contains("CGEventSource.keyState(.hidSystemState"))
         #expect(probe.contains("CGEventSource.buttonState(.hidSystemState"))
     }
@@ -89,6 +91,7 @@ import Testing
         }
     }
 
-    static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent()
         .deletingLastPathComponent().appending(path: "Sources")
 }

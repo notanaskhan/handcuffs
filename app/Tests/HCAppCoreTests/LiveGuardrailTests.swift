@@ -28,7 +28,11 @@ import Testing
             #expect(!file.code.contains("LiveGrant("), "\(file.path) builds a LiveGrant")
         }
         let takers = try Self.all().filter { $0.code.contains(": LiveGrant") }.map(\.path).sorted()
-        #expect(takers == ["HCAppCore/SessionHost.swift", "HCAppCore/SessionHostLive.swift", "HCAppCore/SessionSpec.swift"])
+        #expect(
+            takers == [
+                "HCAppCore/SessionHost.swift", "HCAppCore/SessionHostLive.swift",
+                "HCAppCore/SessionSpec.swift",
+            ])
         #expect(Self.builds("let g = LiveGrant(id: 1)"))  // planted
     }
 
@@ -36,7 +40,9 @@ import Testing
         let view = try #require(try Self.all().first { $0.path == "HCAppUI/LiveSwitchView.swift" })
         #expect(view.code.contains("override public func accessibilityPerformPress() -> Bool { false }"))
         #expect(view.code.contains("override public var acceptsFirstResponder: Bool { false }"))
-        #expect(view.code.contains("override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }"))
+        #expect(
+            view.code.contains("override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }")
+        )
         #expect(view.code.contains("getIntegerValueField(.eventSourceUnixProcessID)"))
         #expect(view.code.contains("getIntegerValueField(.eventSourceStateID)"))
         for banned in ["keyEquivalent", "keyDown", "performClick", "NSButton(", "NSSwitch"] {
