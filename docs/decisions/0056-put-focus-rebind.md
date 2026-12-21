@@ -1,7 +1,7 @@
 # 0056 — A put's focus is re-bound from its own step check
 
 **Status:** accepted (fix-live-sitting3, 2026-12-20). Amends one sentence of ADR 0038 ("A pass adopts
-nothing") for one case only.
+nothing") for one case only. Its keys bound and rejected alternative 3 are amended by ADR 0062 (F194).
 
 ## Context
 

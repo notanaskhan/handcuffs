@@ -172,8 +172,10 @@ async def test_a_failed_act_ends_the_turn_with_only_its_result_line() -> None:
     provider.fail()
     await until(lambda: provider.closed)
     answer(r, 0, "failed", "no_effect")
+    await until(lambda: len(provider.requests) == 2)  # F067: the line's own outcome (failed) re-plans
+    provider.end()
     got = await r.outcome()
-    assert got.code == text.EXIT_TURN and acted(r) == ["e8"]
+    assert got.code == text.EXIT_OK and acted(r) == ["e8"]
     assert not any("failed mid-answer" in line for line in r.err)
 
 
@@ -218,6 +220,8 @@ async def test_every_exit_closes_the_feed(how: str) -> None:  # I8, mutants 4, 1
         provider.end()
     elif how == "act_failed":
         answer(r, 0, "failed", "no_effect")
+        await until(lambda: len(provider.requests) == 2)  # F067: a failed step re-plans
+        provider.end()
     if how == "cancel":  # F185's scope cancel: the turn task itself is cancelled mid-stream
         r.task.cancel()
         with pytest.raises(asyncio.CancelledError):

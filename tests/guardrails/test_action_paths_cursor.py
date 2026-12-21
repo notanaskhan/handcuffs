@@ -15,6 +15,7 @@ from hc.act.dispatcher import Dispatched
 from hc.wire.common import Point
 
 CENTRE = Point(x=6, y=6)
+UNDO_CENTRE = Point(x=1000, y=320)  # F063: the undo driver acts on protocol/fixtures observation e7
 FIX = "Fix: every act reaches Session._deliver, which attaches the cursor (hc.session.cursor_target, F069)"
 CASES = [
     pytest.param(name, case, id=f"{name}:{case.label}") for name, cases in DRIVERS.items() for case in cases
@@ -34,7 +35,8 @@ async def test_every_act_carries_its_cursor(monkeypatch: pytest.MonkeyPatch, nam
     if case.acts and not case.off_stage:
         assert acts, f"{name}: the driver produced no act to check"
     for done in acts:
-        assert done.cursor == CENTRE, f"{name}: an act without its cursor. {FIX}"
+        want = UNDO_CENTRE if name == "undo" else CENTRE  # F063: the fixture's e7 (700, 120, 600 x 400)
+        assert done.cursor == want, f"{name}: an act without its cursor. {FIX}"
     brings = [done for _, _, done in ready(r.log) if done.bring is not None]
     assert all(done.cursor is None for done in brings)
 

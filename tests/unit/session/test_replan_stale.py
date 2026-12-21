@@ -102,11 +102,11 @@ async def test_re_plan_is_bounded() -> None:  # mutant M8
 
 
 @pytest.mark.parametrize("answer", [
-    ("refused", "secure_field"), ("refused", "focus_changed"), ("refused", "wrong_app"), ("refused", "busy"),
-    ("refused", "expired"), ("failed", "unsupported"), ("unverifiable", None), NO_REPLY,
-    ("failed", "stale"), ("failed", "mismatch"),  # F058 v1.6: a failed insert ends the turn (F061/F067 retry)
+    ("refused", "secure_field"), ("refused", "focus_changed"), ("refused", "wrong_app"), NO_REPLY,
 ])  # fmt: skip
 async def test_only_stale_re_plans(answer: tuple[str, str | None]) -> None:  # mutant M9
+    # F067: failed, unverifiable and refused expired/busy now re-plan through the failure path (their own
+    # note and cap; tests/unit/session/test_failure_replan.py); these stay terminal.
     run = live_rig(results=[answer], act_timeout_s=0.05)
     planner = Turns(["tap e8", "tap e9"])
     done = await play(run, planner)

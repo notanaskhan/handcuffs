@@ -2,20 +2,19 @@
 
 Each path that exists today is listed in `PATHS`. Its runtime driver (`action_path_drivers.DRIVERS`) runs
 it end to end with fakes, and the checker then asserts that each act it produces carries a gate decision
-and a valid ticket. Paths that are planned but not built yet are listed in `FUTURE`. Their placeholders
-fail as soon as one of their reserved files appears, or their feature passes, while they are still listed
-there. The AST scans (`action_path_scan`) fail on any module that produces an act, or calls the dispatcher
-or a session entry, without a record here.
+and a valid ticket. Paths that are planned but not built yet are listed in `FUTURE` (in `action_future`).
+Their placeholders fail as soon as one of their reserved files appears, or their feature passes, while they
+are still listed there. The AST scans (`action_path_scan`) fail on any module that produces an act, or
+calls the dispatcher or a session entry, without a record here.
 
 Modules are repo-relative paths; scopes are `Class.func`, `func`, `<class X>` or `<module>`. Exact names
 only, never patterns. Adding a path:
-- move its record from FUTURE to PATHS;
+- move its record from FUTURE (action_future.py) to PATHS;
 - add a runtime driver;
 - register its callers and Action sources.
 """
 
 from dataclasses import dataclass
-from pathlib import Path
 
 ROOTS = ("brain/hc", "bench", "tools")  # the scanned trees
 SESSION = "brain/hc/session/session.py"
@@ -29,6 +28,7 @@ SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_inf
 BRING = "brain/hc/act/bring_forward.py"  # F053: the bring_forward / bring_back wire builders
 BRING_STEP = "brain/hc/session/bring_forward.py"  # F053: the bring-forward step of hc run
 FOCUS = "brain/hc/session/session_focus.py"  # F053: the hold and the turn end's bring_back
+UNDO_STEP, UNDO_CALLER = "brain/hc/session/undo_step.py", "brain/hc/session/undo_step.py:_undo"  # F063
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
     (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
@@ -63,6 +63,7 @@ PATHS = (
                frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_now"),  # F153: app pop-up
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
+    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({UNDO_CALLER}), "", "undo"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -70,6 +71,7 @@ SOURCES: dict[str, frozenset[str]] = {
     "brain/hc/lang/actions.py:to_action": frozenset({"Action"}),  # planner: the runtime mints the ids
     f"{RUN_ONCE}:_turn": frozenset({"to_action"}),
     f"{BRING_STEP}:focus_action": frozenset({"Action"}),  # F053: the runtime-only bring_forward Action
+    "brain/hc/act/undo.py:plan": frozenset({"Action"}),  # F063: the undo's `put … at range`
 }
 
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
@@ -161,6 +163,7 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "(the F180 task body, moved from AppTasks.run); the turn wraps it in session.sender (observe only)",
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
+    (UNDO_STEP, "_undo", "io.send"): "F063: the undo's observe, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
     ("brain/hc/cli/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
     "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
@@ -305,6 +308,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "never acts",
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
+    ("brain/hc/act/undo.py", "plan"): "F063: the caller's agent, checked equal to the journal entry's own",
+    (UNDO_STEP, "_undo"): "F063: the undo's observe and Action use the session's own agent, like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",
@@ -357,42 +362,3 @@ AGENT_SITES: dict[tuple[str, str], str] = {
 }
 # Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
 AGENT_CALLEES = frozenset({"Session", "build_session"})
-
-
-@dataclass(frozen=True)
-class FuturePath:
-    name: str
-    feature: str | None  # None: no feature yet (proposed in docs/sprints/F048.md)
-    reserved: tuple[str, ...]  # repo-relative files where plan.md puts the path
-    what: str
-
-
-FUTURE = (
-    FuturePath("instant", "F091", ("brain/hc/instant/__init__.py", "brain/hc/instant/matcher.py"),
-               "local matcher -> Action -> same gate (plan.md 5.5)"),
-    FuturePath("undo", "F063", ("brain/hc/act/undo.py",),
-               "undo restores old text through the gate (plan.md 4.5)"),
-    FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
-    FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),
-               "MCP tool calls, each through the gate with its own agent id"),
-    FuturePath("replay", None, ("brain/hc/session/replay.py",), "replaying recorded actions"),
-    FuturePath("multi_agent", "F123", ("brain/hc/session/coordinator.py",),
-               "a second agent acting (also: any agent id other than agt_cli, scanned)"),
-)  # fmt: skip
-
-
-def future_violations(repo: Path, features: list[dict[str, object]]) -> list[str]:
-    """A FUTURE path that appeared (a reserved file exists) or whose feature passes while still listed."""
-    passing = {f.get("id") for f in features if f.get("passes") is True}
-    found: list[str] = []
-    for path in FUTURE:
-        fix = (f"Fix: move `{path.name}` from FUTURE to PATHS in tests/guardrails/action_paths.py and add a "
-               "runtime driver (docs/sprints/F048.md)")  # fmt: skip
-        for rel in path.reserved:
-            if (repo / rel).exists():
-                found.append(f"{rel}: the {path.name} path ({path.feature or 'no feature'}) appeared. {fix}")
-        if path.feature is not None and path.feature in passing:
-            found.append(
-                f"docs/features.json: {path.feature} passes but `{path.name}` is still FUTURE. {fix}"
-            )
-    return found
