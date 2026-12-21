@@ -106,18 +106,22 @@ async def test_a_task_mid_stream_is_replaced_after_the_client_ack(
     tmp_path: Path,
     client_bin: Path,  # noqa: F811
 ) -> None:
+    """F066 streams A's lines as they arrive: A's `look` runs before B; A's `tap`, still streaming at the
+    cancel instant, never runs (the reader is closed in A's bounded unwind)."""
     side, client = AppSide(), Client()
-    planner = Scripts([Text("look\n"), Stall()], [Text("tap e1\n"), Text('done "ok"\n')])
+    planner = Scripts([Text("look\n"), Text("tap e1\n", delay_s=0.5), Stall()],
+                      [Text("tap e1\n"), Text('done "ok"\n')])  # fmt: skip
     spawn = FakeSpawner(client)
     cfg = side.config(short_tmp, tmp_path, client_bin, spawn, planner)
     try:
         task = await started(side, cfg)
         side.send("task", text="first", app="com.apple.Notes")
-        await until_streams(planner, 1)
+        first = await side.until("progress")
+        assert (first["body"]["task"], first["body"]["verb"]) == (task_id(1), "look")
         side.send("task", text="second", app="com.apple.Notes")
         a_progress, a, _ = await task_messages(side, task_id(1))
         assert (a["outcome"], a["reason"], a["agent"]) == ("stopped", "replaced", "agt_cli")
-        assert a_progress == [] and planner.closed[0]
+        assert a_progress == [] and planner.closed[0]  # the look line came before; nothing of A after it
         working = await side.until("state", phase="working")
         b_progress, b, _ = await task_messages(side, task_id(2))
         assert (b["outcome"], b["reason"]) == ("done", None) and [p["verb"] for p in b_progress] == ["tap"]
