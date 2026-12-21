@@ -59,3 +59,12 @@ This is a macOS desktop agent, so browser automation isn't the main check. The e
 - the spec is ambiguous or the evaluator and you disagree twice;
 - a dependency needs to be added or upgraded;
 - anything would touch files outside this repo, push, publish, or spend money.
+
+## Launch speed mode (human decision 2026-12-21)
+The human wants to ship the wow product fast and accepts more risk. Until the public preview ships:
+- **No contract review round.** The builder writes a short contract (scope, tests, batch B items) and builds.
+- **One light evaluator pass per feature** at the end: does it work, are the tests real, and is lint/test green. No mutant campaigns. Only HIGH findings block; everything else goes to docs/backlog.md.
+- **No per-feature security review.** One whole-app security audit runs before the public launch (F178).
+- **Tests first still applies** (red tests committed first); tests stay offline.
+- **Up to 5 parallel builds.** Live checks run in large batches.
+- **Unchanged:** CLAUDE.md hard rules (the gate on every path, dry-run default, secrets, pinned deps, Freefall).
