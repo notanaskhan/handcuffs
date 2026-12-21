@@ -65,6 +65,8 @@ public final class SessionHost: @unchecked Sendable {
         public var routing: RoutingSummary = .unknown
         /// F120: what keeps Live off in the current Rehearsal tree (its last `state`), if anything.
         public var liveBlock: AppChannelCodec.LiveBlock?
+        /// F188 (1.6): the brain's Sends and Spends labels, once a tree reported them (the menu's labels line).
+        public var labels: AppChannelCodec.Labels?
         /// F120: why the last Live attempt didn't turn on (a `live_refused` tree's block), until the next one.
         public var liveRefused: AppChannelCodec.LiveBlock?
         /// F120: a grant is waiting for the next spawn.
@@ -257,6 +259,7 @@ public final class SessionHost: @unchecked Sendable {
             // F120: only a Rehearsal tree's block disables the switch; a Live tree's explains its refusal.
             if !tree.facts.liveCapable { snapshot.liveBlock = state.liveBlock }
             snapshot.agentName = state.agentName
+            if let labels = state.labels { snapshot.labels = labels }
             if state.mode == .live && !tree.facts.liveCapable {
                 snapshot.unexpectedLive = true
                 stop()

@@ -1,5 +1,5 @@
 /// F101 (§ 3.3): the menu, as plain data. `HCAppUI.MenuRenderer` turns it into an `NSMenu`; every decision is
-/// here. Order is fixed: header, mode line, activity line(s), Stop, (F180) "Type a task…" and the shortcut
+/// here. Order is fixed: header, mode line, (F188) the labels line once known, activity line(s), Stop, (F180) "Type a task…" and the shortcut
 /// submenu, build line, Quit. Stop is present and enabled in every state (I1, M22); all strings come from
 /// `AppText`. "Type a task…" is enabled in every state too (the bar itself says why it can't send).
 public struct MenuModel: Sendable, Equatable {
@@ -58,6 +58,9 @@ public struct MenuModel: Sendable, Equatable {
         ]
         func line(_ title: String) {
             items.append(Item(title: title, action: .none, enabled: false, separatorBefore: false))
+        }
+        if let labels = snapshot.labels {
+            line(AppText.labelsLine(sends: labels.sends, spends: labels.spends))
         }
         switch snapshot.phase {
         case .starting: line(snapshot.keysPending ? AppText.waitingForKeychain : AppText.starting)  // F154 D1

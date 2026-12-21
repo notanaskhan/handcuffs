@@ -170,7 +170,10 @@ class Broken:
 )
 def test_unclassifiable_target_is_unknown(name: str, a: Action, targets: dict[str, TargetInfo]) -> None:
     r = run(a, gctx(off(name), **targets))
-    assert (r.outcome, r.rule_ids) == (DENY, ("label.unknown",))
+    icon = targets.get("e1") is not None and targets["e1"].label == "paperplane.fill"
+    # F188 H1: a send icon's symbol name is read as a send, so Sends off denies it as `label.sends`
+    want = ("label.sends",) if icon and name == "sends" else ("label.unknown",)
+    assert (r.outcome, r.rule_ids) == (DENY, want)
 
 
 @pytest.mark.parametrize("name", ["sends", "spends"])
@@ -185,7 +188,9 @@ def test_spoofed_names_are_unknown(name: str, text: str, where: str) -> None:
     if where == "near" and text in ("Отправить", "送信"):
         t = TargetInfo(BUTTON, None, near=text)  # near is read only when the label doesn't name the control
     r = run(a, gctx(off(name), e1=t))
-    assert (r.outcome, r.rule_ids) == (DENY, ("label.unknown",))
+    # F188 H1: "Отправить" and "送信" are send words in every language now: Sends off denies `label.sends`
+    send = name == "sends" and text in ("Отправить", "送信")
+    assert (r.outcome, r.rule_ids) == (DENY, ("label.sends",) if send else ("label.unknown",))
 
 
 @pytest.mark.parametrize("name", NAMES)

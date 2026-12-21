@@ -228,7 +228,9 @@ def test_default_stages_and_a_context_with_todays_fields() -> None:
 def test_space_on_a_focused_button_in_a_non_english_ui_confirms(lang: str | None, label: str) -> None:
     c = ctx(lang=lang, focus=TargetInfo("AXButton", label, context="none"))
     d = run_stage(action(Verb.KEYS, None, args={"combo": "space"}), c)
-    assert (d.outcome, d.rule_ids) == (OC.ALLOW, ())  # F187 (L25): just runs, with a note
+    # F187 (L25): just runs, with a note; F188 H1: a send word in any language is one send tap
+    want = (OC.CONFIRM_MUST, ("always_confirm.send",)) if label == "Envoyer" else (OC.ALLOW, ())
+    assert (d.outcome, d.rule_ids) == want
     assert "note:always_confirm.non_english_ui" in d.reasons
     english = ctx(focus=TargetInfo("AXButton", "Open", context="none"))
     assert run_stage(action(Verb.KEYS, None, args={"combo": "space"}), english).outcome is OC.ALLOW

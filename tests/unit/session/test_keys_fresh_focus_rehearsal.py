@@ -10,12 +10,13 @@ import pytest
 from hc.core.action import Verb
 from hc.core.refs import AppRef
 from hc.session.session import CLI_RUN_PROFILE
-from unit.session.keys_focus_support import CHROME, Rig, pins, rules, screen
+from unit.session.keys_focus_support import CHROME, LABELS_OFF, Rig, pins, rules, screen
 from unit.session.run_support import FakeLink, Turn, lines, new_session, observation, turn
 
 APP = {"bundle_id": CHROME.bundle_id, "name": CHROME.name, "pid": CHROME.pid}
 TARGET = AppRef(bundle_id=CHROME.bundle_id, pid=None, name=CHROME.name)
 TODAY = ("deny.secure_field", "label.sends", "always_confirm.send", "name_floor.unknown")  # the live bug's
+# (seen with Sends off, the pre-F188 run profile; the row pins LABELS_OFF)
 
 
 def chrome(elements: list[dict[str, Any]]) -> Any:
@@ -73,7 +74,7 @@ async def test_two_stale_keys_make_one_observe_each() -> None:
 @pytest.mark.asyncio
 async def test_rehearsal_observe_no_answer_is_judged_as_today(monkeypatch: Any) -> None:
     pins(monkeypatch)
-    run = await play(PUT_RETURN, None)
+    run = await play(PUT_RETURN, None, labels=LABELS_OFF)
     assert run.code == 0, run.text()
     (ret,) = keys_events(run)
     assert level(ret) == ("denied", "deny", TODAY)

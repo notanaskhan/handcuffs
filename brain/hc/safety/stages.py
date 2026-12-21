@@ -8,6 +8,13 @@ Always-confirm since F187 (spec S-4, S-4a, ADR 0055): only the one-tap classes a
 `keys:unplaced`, send, quit, grant, and the facts the gate couldn't read as `name_floor.unknown` /
 `name_floor.oversized`). Line breaks outside the allowlist, non-English UIs, uncertain classifications and
 search Returns just run: allow with a `note:<rule id>` reason, never a card. Credential entry is hard-deny's.
+
+F188 (ADR 0055 § 3): a press of a control showing money (hc.safety.spend.check: tap, pick, space or Return on
+a non-editable focus, put into a non-editable target) adds `always_confirm.spend` (+ `money:press`) in every
+UI language and label profile; spend's own failed read adds `name_floor.unknown` (+ `money:unreadable`).
+F188 security fix H1 (human decision 2026-12-21): a press of a control named by a send word in any language
+or a send icon (hc.safety.send.check, same paths) adds `always_confirm.send` (+ `send:press`) in every UI
+language and label profile; the send flip below treats it like every other send tap.
 """
 
 import re
@@ -15,7 +22,7 @@ from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.match import FIELD_CAP, normalise
-from hc.safety import confirm_rules, grant
+from hc.safety import confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
@@ -120,6 +127,18 @@ class AlwaysConfirmStage:
         if _unplaced(action, result.intent, result.needs_confirm, raw):
             cards.append(DELETE)
             extra.append(UNPLACED_REASON)
+        money = spend.check(action, ctx)  # F188: independent of the classifier's single class
+        if spend.PRESS in money:
+            cards.append(SPEND)
+        if spend.UNREADABLE in money:
+            cards.append(FLOOR_UNKNOWN)
+        extra.extend(money)
+        sends = send.check(action, ctx)  # F188 H1: a send word in any language, or a send icon
+        if send.PRESS in sends:
+            cards.append(SEND_RULE)
+        if send.UNREADABLE in sends:
+            cards.append(FLOOR_UNKNOWN)
+        extra.extend(sends)
         if _has_line_break(action):
             if line_break_runs(_target(action, ctx), action.app.bundle_id, self.rules):
                 notes.append(NEWLINE)
@@ -137,7 +156,7 @@ class AlwaysConfirmStage:
             if rule_id is not None:
                 notes.append(rule_id)
         if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
-            cards.remove(SEND_RULE)
+            cards = [c for c in cards if c != SEND_RULE]  # every send reading (classifier, words, newline)
             notes.append(SEND_RULE)
             if _money_return(action, ctx):
                 cards.append(SPEND)

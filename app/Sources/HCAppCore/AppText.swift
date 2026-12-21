@@ -24,6 +24,12 @@ public enum AppText {
 
     public static func working(in app: String) -> String { "Working in \(sanitise(app))" }
 
+    /// F188 D6: the Sends and Spends labels the brain's gate uses, fixed text (the `hc run` line's wording).
+    public static func labelsLine(sends: Bool, spends: Bool) -> String {
+        let on = "on (asks once)"
+        return "Sends: \(sends ? on : "off") · Spends: \(spends ? on : "off")"
+    }
+
     public static func header(agent: String?) -> String { agent.map(sanitise) ?? defaultAgent }
 
     public static func build(signing: String) -> String { "Dev build · \(signing)" }

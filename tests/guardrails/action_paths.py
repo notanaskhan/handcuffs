@@ -2,20 +2,19 @@
 
 Each path that exists today is listed in `PATHS`. Its runtime driver (`action_path_drivers.DRIVERS`) runs
 it end to end with fakes, and the checker then asserts that each act it produces carries a gate decision
-and a valid ticket. Paths that are planned but not built yet are listed in `FUTURE`. Their placeholders
-fail as soon as one of their reserved files appears, or their feature passes, while they are still listed
-there. The AST scans (`action_path_scan`) fail on any module that produces an act, or calls the dispatcher
-or a session entry, without a record here.
+and a valid ticket. Paths that are planned but not built yet are listed in `FUTURE` (in `action_future`).
+Their placeholders fail as soon as one of their reserved files appears, or their feature passes, while they
+are still listed there. The AST scans (`action_path_scan`) fail on any module that produces an act, or
+calls the dispatcher or a session entry, without a record here.
 
 Modules are repo-relative paths; scopes are `Class.func`, `func`, `<class X>` or `<module>`. Exact names
 only, never patterns. Adding a path:
-- move its record from FUTURE to PATHS;
+- move its record from FUTURE (action_future.py) to PATHS;
 - add a runtime driver;
 - register its callers and Action sources.
 """
 
 from dataclasses import dataclass
-from pathlib import Path
 
 ROOTS = ("brain/hc", "bench", "tools")  # the scanned trees
 SESSION = "brain/hc/session/session.py"
@@ -95,7 +94,9 @@ DEFINERS: dict[str, frozenset[str]] = {
 # dotted expression (`self.submit`), so any other receiver in that scope still fails (Rev 3 LOW a). For
 # example, a future `executor.submit` is "concurrent.futures executor: runs a callable, not an Action", and a
 # singledispatch `.dispatch` is "functools.singledispatch: a type-dispatched function, not the Dispatcher".
+GUARD = "brain/hc/safety/spend.py"
 NOT_PATHS: dict[tuple[str, str, str], str] = {
+    (GUARD, "order_guard", "Action"): "F188: one synthetic Action judged at import; never sent",
     (CONFIRM, "ConfirmQueue._confirm", "self.submit"): "ConfirmQueue.submit: the prompt queue's own intake "
     "of a ConfirmRequest, not Session.submit; it returns an answer, never an act (F179: `confirm` wraps it "
     "to mark the wait)",
@@ -246,11 +247,8 @@ AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
     "denies as bad input; never an acting agent",
     ("bench/launchbench/rows_warm.py", "<module>", "agt_bench"): "the F139 bench's warm-up span agent (F090 "
     "rows); it builds no Action",
-    (
-        "brain/hc/session/live_arm.py",
-        "<module>",
-        "agt_session",
-    ): "F036: the session-level agent of the `arm` timing span; it builds no Action",
+    ("brain/hc/session/live_arm.py", "<module>", "agt_session"): "F036: the `arm` timing span's agent",
+    (GUARD, "order_guard", "agt_guard"): "F188: the order guard's synthetic press, judged once at import",
 }
 
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
@@ -279,6 +277,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/decisions_wiring.py", "request_factory"): "F092: the decisions provider request's "
     "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",
+    ("brain/hc/session/profile_labels.py", "session_labels"): "F188 L3: binds the run profile labels to the "
+    "Session's own agent (the caller's AgentRef); labels never act",
     ("brain/hc/providers/pool.py", "ClientPool._span"): "a telemetry span field",
     ("brain/hc/cli/session_cmd.py", "Tree._warm_pool"): "F102: the push-to-talk warm's `warm` telemetry span "
     "field (the tree's one agent); a warm never acts",
@@ -297,6 +297,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
     ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
+    (GUARD, "order_guard"): "F188: the guard's synthetic Action, judged by a fresh stage, never submitted",
     ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",
     (HELLO, "hello_err"): "the fixed session agent of the hello reply",
     (HELLO, "hello_ok"): "the fixed session agent of the hello reply",
@@ -361,40 +362,3 @@ AGENT_SITES: dict[tuple[str, str], str] = {
 }
 # Calls whose `agent=` parameter is the session's own agent (F034 adds `Session(agent=...)`).
 AGENT_CALLEES = frozenset({"Session", "build_session"})
-
-
-@dataclass(frozen=True)
-class FuturePath:
-    name: str
-    feature: str | None  # None: no feature yet (proposed in docs/sprints/F048.md)
-    reserved: tuple[str, ...]  # repo-relative files where plan.md puts the path
-    what: str
-
-
-FUTURE = (
-    FuturePath("instant", "F091", ("brain/hc/instant/__init__.py", "brain/hc/instant/matcher.py"),
-               "local matcher -> Action -> same gate (plan.md 5.5)"),
-    FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
-    FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),
-               "MCP tool calls, each through the gate with its own agent id"),
-    FuturePath("replay", None, ("brain/hc/session/replay.py",), "replaying recorded actions"),
-    FuturePath("multi_agent", "F123", ("brain/hc/session/coordinator.py",),
-               "a second agent acting (also: any agent id other than agt_cli, scanned)"),
-)  # fmt: skip
-
-
-def future_violations(repo: Path, features: list[dict[str, object]]) -> list[str]:
-    """A FUTURE path that appeared (a reserved file exists) or whose feature passes while still listed."""
-    passing = {f.get("id") for f in features if f.get("passes") is True}
-    found: list[str] = []
-    for path in FUTURE:
-        fix = (f"Fix: move `{path.name}` from FUTURE to PATHS in tests/guardrails/action_paths.py and add a "
-               "runtime driver (docs/sprints/F048.md)")  # fmt: skip
-        for rel in path.reserved:
-            if (repo / rel).exists():
-                found.append(f"{rel}: the {path.name} path ({path.feature or 'no feature'}) appeared. {fix}")
-        if path.feature is not None and path.feature in passing:
-            found.append(
-                f"docs/features.json: {path.feature} passes but `{path.name}` is still FUTURE. {fix}"
-            )
-    return found

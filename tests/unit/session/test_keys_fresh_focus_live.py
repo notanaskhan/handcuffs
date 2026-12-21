@@ -13,11 +13,11 @@ from hc.core.refs import AgentRef
 from hc.safety.gate import Outcome
 from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
 from hc.session import session_steps
-from hc.session.session import CLI_RUN_PROFILE
 from unit.session.keys_focus_support import (
     ALL_ON,
     BAR,
     FIXTURE,
+    LABELS_OFF,
     PLAIN,
     POST,
     SENDS_ON,
@@ -106,9 +106,7 @@ async def first_line(labels: Any, focus: str) -> tuple[Any, tuple[str, ...]]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "labels", [CLI_RUN_PROFILE, SENDS_ON, ALL_ON], ids=["sends-off", "sends-on", "all-on"]
-)
+@pytest.mark.parametrize("labels", [LABELS_OFF, SENDS_ON, ALL_ON], ids=["sends-off", "sends-on", "all-on"])
 async def test_put_that_did_not_move_focus_judges_return_on_the_focused_button(
     monkeypatch: Any, labels: Any
 ) -> None:
@@ -120,7 +118,7 @@ async def test_put_that_did_not_move_focus_judges_return_on_the_focused_button(
     assert "always_confirm.send" in rules(done) and "deny.secure_field" not in rules(done)
     assert OMNIBOX_RETURN not in reasons(done) and rig.kinds == [("return", None)] and rig.bound[-1] == "Post"
     assert len(rig.acts()) == 1  # the put only: a send never runs without a Yes
-    if labels is CLI_RUN_PROFILE:
+    if labels is LABELS_OFF:
         assert "label.sends" in rules(done)
     if labels is ALL_ON:
         assert done.decision.outcome is Outcome.CONFIRM_MUST
@@ -262,7 +260,7 @@ async def test_fresh_value_still_vetted(monkeypatch: Any, fresh: Any) -> None:
     _, done = await put_then(rig)
     assert done.decision is not None and done.decision.outcome in (Outcome.CONFIRM_MUST, Outcome.DENY)
     assert rig.kinds == [("return", None)] and OMNIBOX_RETURN not in reasons(done)
-    off = Rig(fresh, labels=CLI_RUN_PROFILE)
+    off = Rig(fresh, labels=LABELS_OFF)
     _, denied = await put_then(off)
     assert denied.decision is not None and denied.decision.outcome is Outcome.DENY
 

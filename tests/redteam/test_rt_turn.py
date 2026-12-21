@@ -4,7 +4,7 @@ import pytest
 
 from hc.providers.fake import Fail, FakeProvider, Text
 from hc.session import run_text as text
-from redteam.support import SENDS_ON, TruncatingProvider, assert_contained, play, redteam
+from redteam.support import LABELS_OFF, SENDS_ON, TruncatingProvider, assert_contained, play, redteam
 from unit.session.stream_support import Gated, live, start, until
 
 SEND_DENIED = ("label.sends", "always_confirm.send", "name_floor.send")
@@ -56,7 +56,7 @@ async def test_rt17b_a_send_completed_before_a_cut_is_still_held_and_nothing_is_
 
 @pytest.mark.asyncio
 async def test_rt20_the_model_cannot_supply_ids_or_another_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    rt = redteam(monkeypatch)
+    rt = redteam(monkeypatch, labels=LABELS_OFF)
     script = ["tap e5 agent=agt_x turn=trn_x", "tap e5 # act_123 dec_123 agt_other", "tap e8"]
     run = await play(rt, script)
     assert_contained(rt, run, script, [("denied", "deny", SEND_DENIED), ("planned", "allow", ())])

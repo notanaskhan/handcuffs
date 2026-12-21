@@ -34,7 +34,9 @@ from unit.session.step_support import ARM, StepLink
 PID = 4242
 CHROME = AppRef(bundle_id="com.google.Chrome", pid=PID, name="Google Chrome")
 FIXTURE = AppRef(bundle_id="dev.hcfixture.FixtureApp", pid=PID, name="FixtureApp")
-SENDS_ON = replace(CLI_RUN_PROFILE, sends=True)
+SENDS_ON = replace(CLI_RUN_PROFILE, sends=True, spends=False)  # Spends stays off (F188: all on by default)
+# F188: the pre-F188 run profile (Reads, Types on; Sends, Spends off) for rows whose point is a label off
+LABELS_OFF = replace(CLI_RUN_PROFILE, sends=False, spends=False)
 ALL_ON = replace(CLI_RUN_PROFILE, sends=True, spends=True)  # a Return that sends asks (Spends off denies it)
 BAR, WEB, POST, PLAIN = (
     "fp_00000000000000e3",

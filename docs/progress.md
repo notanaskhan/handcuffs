@@ -1930,3 +1930,53 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   subrole/in_web (adding fresh_focus to its allowlist was refused; a human call). Production
   `omnibox_pins.PINS` is empty, so batch B1–B3 (Chrome navigation) can't pass until a real Chrome pin lands
   from the B1 probe. Next: evaluator pass with mutants, security review; not merged, `passes` unchanged.
+
+## 2026-12-21: F188 Sends and Spends on, one tap, built (branch f188; pending evaluator + security review)
+- **Contract** docs/sprints/F188.md (D1–D8, Rev 1 self-review, Rev 2 evaluator REVISE folded in). Red d581ccbe;
+  the first builder died mid-wiring (network outage, full disk); a second session reviewed its uncommitted files
+  and finished the build.
+- **Built:** `hc.safety.spend` (money press → `always_confirm.spend` in every UI language and profile; spend's
+  own failed read → `name_floor.unknown`; strong signals only on value and named near text), `hc.safety.pay_words`
+  (20 locales), wider `label_words.money` / new `strong_money`, built-in labels all on with an import-time order
+  guard, `hc run` labels line, app channel 1.6 `state.labels` (Python + Swift strict decoder, menu line).
+- **Deviations** (sprint build notes): existing red-team / name-floor expectations gain `always_confirm.spend`
+  beside their denies; RUF001/RUF002 per-file ignores for the two word-list modules; Spends-off denies wider
+  (features.json notes).
+- **Batch B (human):** B1 app menu shows the labels line; B2 `hc run` on a priced button shows a would-ask spend.
+## 2026-12-21: F188 security fix round (branch f188; evaluator PASS, security review BLOCKED → fixed, pending re-check)
+- **Human decision 2026-12-21:** sends ask once in every language; a send never just runs (ADR 0055 § 3, spec S-4).
+- **H1** `hc.safety.send_words` + `hc.safety.send`: send/reply/respond/answer/post/publish/forward/share/comment
+  words in English and every shipped locale, plus icon-only sends (paperplane, arrow.up.circle, arrowshape.turn.up.*),
+  tap `always_confirm.send` on every press path in any UI language; label stage reads them (Sends off: `label.sends`).
+  Shared press reading moved to `hc.safety.pressed`; matching to `hc.safety.locale_words`.
+- **H2** `hc.safety.ui_locales` (34 locales, Apple link + date); pay words added for ca, hr, el, he, hi, hu, id, ms,
+  ro, sk, th, vi, kk, sl; guardrail checks pay and send words against the one list.
+- **M1** money moves (deposit, withdraw, transfer, sell, trade, bet, swap, top up, cash out, redeem, enroll...).
+  **M2** script fold drops tatweel and intra-script spaces; mixed look-alike scripts → `name_floor.unknown`.
+  **L3** app labels line and Session gate read `profile_labels.session_labels`. **L4** wording kept, residual pointer
+  in ADR 0055 (README F169 must carry it). Evaluator LOWs 1, 2, 4 done.
+- **Open:** "Sort order" (classifier `order` keyword, pre-F188) still taps spend; the coordinator listed it as
+  just-runs. Narrowing the classifier is out of this fix; propose a backlog item if wanted.
+- **Next:** security re-check with the mutant list in docs/sprints/F188.md; then merge.
+## 2026-12-21: F188 security re-check fix round 2 (branch f188; pending security re-check)
+- **HIGH** (re-check BLOCKED): submit and the main send/reply nouns are send words in every shipped locale
+  (提交, 送出, 提出, 제출, Soumettre, Einreichen, Übermitteln, Prześlij, Подать, Υποβολή, הגש, जमा करें, Ответ,
+  תשובה, Vastaus, "Antwort an alle"...); per-locale SUBMIT row in `test_send_taps.py` (Sends on → send tap,
+  Sends off → `label.sends`). "Valider", "Zatwierdź" left out (ADR 0055 residual).
+- **LOWs:** exact `arrow.up` / `square.and.arrow.up(.fill)` send icons; `script_fold` drops dashes, connectors,
+  periods and middle dots inside other-script runs ("Отпр-авить", "送·信", "إ-رسال"); spend words invest, stake,
+  staking, exchange, convert, mint, claim, bridge; ADR 0055 notes value-only / named-near send words aren't read.
+- **Process:** mutants run only on scratch copies (no in-place edits, no bytecode in the tree); pytest's ini
+  `pythonpath` puts `brain` first, so a mutant copy needs `-o pythonpath="<copy> tests"` (sprint notes list
+  R-a..R-f). Earlier in-place "killed" claims are unverified.
+- **Results:** safety + redteam + guardrails 6359 passed; `make lint-brain` green; full `make test` skipped
+  (disk 2.1–5.2 GB free, under 6 GB).
+- **Backlog proposal:** walker reports an `<input type=submit>` value as its label (so value-only sends read).
+- **Next:** security re-check, then merge.
+
+## 2026-12-21: F188 merged with main (F194) on branch f188 (builder; not merged to main)
+- Conflicts resolved (features.json notes combined, progress kept both, test imports union). Ten F194 tests
+  assumed the old Sends/Spends-off defaults; each pinned Sends off, so each now names LABELS_OFF / labels_off
+  (keys_focus_support SENDS_ON sets spends=False). No tuple changed; none loosened (docs/sprints/F188.md,
+  "Merge with main"). action_paths.py split: FUTURE moved to tests/guardrails/action_future.py.
+- Results: 14759 passed, 1 skipped, 5 e2e errors (hc-client not built; disk under 5 GB); lint-brain green.
