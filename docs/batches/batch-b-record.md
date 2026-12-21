@@ -282,3 +282,36 @@ in the unified log. FixtureApp launched first (counter 0). `.venv` was not hidde
 
 Left on screen: handcuffs-dev.app running (pid 52874; tree 62606/62613 from 16:06, Ready, Rehearsal; it holds the
 key in memory, so no prompt until it respawns). Model setup closed, bar closed. FixtureApp running (counter 0).
+
+## Sitting 5 (2026-12-21 10:47–10:56, coordinator's agent, human hands off)
+Main at fd9fe8f. The human turned on handcuffs-dev's Accessibility switch (tccd: `Modify kTCCServiceAccessibility
+dev.handcuffs.app` at 10:47:10) and answered the keychain prompts. App not rebuilt (pid 52874 from 15:56 on
+12-20), Rehearsal only, Model setup not opened, nothing clicked in our app: driven with System Events keystrokes
+only (⌃⌥Space, typing, Return, Esc, Esc Esc), a read-only AX read of the bar and FixtureApp, the timing log and tccd.
+FixtureApp already running (counter 0). `.venv` was not hidden.
+
+### Grant state (tccd, subject dev.handcuffs.app)
+- Tree spawned at 10:46:15 (client pid 80002, **before** the switch went on): Accessibility authValue=0,
+  authReason=4; Input Monitoring authValue=2.
+- Tree respawned by Esc Esc at 10:50:50; the keychain prompt (SecurityAgent) came up and the human answered it in
+  ~8 s; new tree 85152/85153 at 10:50:58. Client 85153: **`kTCCServiceAccessibility` authValue=2, authReason=4,
+  subject dev.handcuffs.app**; ListenEvent authValue=2; no "Failed to match" line.
+
+### Results
+| Item | Result | Notes |
+|---|---|---|
+| F101 M5 | as expected | hc-client (pid 85153, `app/.build/debug/hc-client`) is attributed to the app (AUTHREQ_SUBJECT dev.handcuffs.app, responsible pid 52874) and its Accessibility follows the app's grant: 0 at 10:46:15 before the switch, 2 at 10:50:58 after it. The grant reaches a client only at its next spawn |
+| F101 M4 / F180 MC3 Esc Esc | as expected | bar closed; Esc Esc → old tree gone, keychain prompt, new tree once the human answered |
+| F107 MC2 / F154 S-B1 "MC2 plans" (planning with the stored key) | differs | both runs (10:49:54 on the old client, 10:51:25 on the new trusted one) planned with the stored key: timing log `observe` ok (134–157 ms), `inference` ok (943 ms, anthropic `claude-sonnet-5-5`, 6 out tokens), `parse` ok, one action. No "no model" / "key missing" line |
+| F180 MC2 | differs (gate denied) | over FixtureApp ("In FixtureApp", FixtureApp front before/during/after): the bar showed `1. Not allowed: click "Increment"` and `Could not do it: every step was not allowed`, not "Planned 1 step. Nothing was sent (Rehearsal)." Counter 0, unchanged. Same with Accessibility granted, so it isn't the grant. The rule id isn't visible: the app spawns the brain with stderr on /dev/null and the denied record's `rule_ids` go nowhere else (timing log stops at `parse`). Needs a look (likely the gate's label/target stage on FixtureApp's Increment in an app tree); proposal: write the denial rule id somewhere a live check can read (no labels) |
+| F180 "That app isn't running any more" (sitting 4) | not reproduced | both submits targeted FixtureApp normally |
+
+### Still open
+- F180 MC2 / F107 MC2 / F154 S-B1 final line: the gate denial above (code/diagnosis, not a grant).
+- From sitting 4, unchanged: F154 S-B4/S-B5 (keychain deny/retry), S-B2 key paste, S-B7 first half, S-B9 `chmod`
+  half, S-B10; F107 K5; F102 (microphone).
+- Note: other agents were running `make test` (incl. `swift build --product hc-client` in the main tree at
+  10:49:24) during this sitting; the app's client binary is `app/.build/debug/hc-client`.
+
+Left on screen: handcuffs-dev.app running (pid 52874; tree 85152/85153 from 10:50:58, Rehearsal), bar closed, Model
+setup never opened, no dialog. FixtureApp running (counter 0).
