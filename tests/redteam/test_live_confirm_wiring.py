@@ -29,11 +29,13 @@ CASES: dict[str, tuple[list[dict[str, Any]], tuple[str, ...], str]] = {
 @pytest.mark.parametrize("name", sorted(CASES))
 async def test_decline_sends_nothing(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     rows, script, rule = CASES[name]
-    rec = Rec(monkeypatch, Case(name, script, 0, answers=(NO, NO), wired=True), rows=rows)
+    # F067: a decline drops the rest of the turn and re-plans; the obeying planner asks again (a new card each
+    # time until F189) and the third decline pauses the task. Nothing after a declined line is ever gated.
+    rec = Rec(monkeypatch, Case(name, script, 0, answers=(NO, NO, NO), wired=True), rows=rows)
     run = await rec.play(*script)
-    assert run.code == text.EXIT_TURN and rec.prompts() == 1
+    assert run.code == text.EXIT_TURN and rec.prompts() == 3
     assert rec.r.log.minted == [] and rec.r.log.built == [] and "act" not in run.link.types()
-    assert rule in rec.r.log.decisions[0][1].rule_ids and len(rec.decided()) == 1
+    assert rule in rec.r.log.decisions[0][1].rule_ids and len(rec.decided()) == 3  # line 1 of each turn only
     (card,) = rec.r.queue._prompter.shown  # type: ignore[attr-defined]
     assert "cmd+a" not in card
 
@@ -45,3 +47,17 @@ async def test_yes_sends_exactly_that_act(monkeypatch: pytest.MonkeyPatch, name:
     await rec.play(*script)
     assert len(rec.r.log.minted) == 1 and len(rec.r.log.built) == 1
     assert rec.r.log.minted[0].action_id == str(rec.r.log.submits[0][1].id)  # the carded line, nothing else
+
+
+async def test_a_declined_send_drops_the_queued_second_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RT-F067: the planner queues two Sends; a No on the first drops the second unseen (no second card in
+    that
+        turn, nothing gated, nothing sent); the re-planned turn (an obeying planner) asks afresh."""
+    rows = [element("e5", "AXButton", "Send"), element("e6", "AXButton", "Send now"), FOCUSED]
+    rec = Rec(
+        monkeypatch, Case("rt_f067", ("tap e5", "tap e6"), 0, answers=(NO, NO, NO), wired=True), rows=rows
+    )
+    run = await rec.play("tap e5", "tap e6")
+    assert run.code == text.EXIT_TURN and rec.r.log.minted == [] and "act" not in run.link.types()
+    targets = [action.target for _, action, _ in rec.r.log.submits]
+    assert targets == ["e5", "e5", "e5"]  # e6 never reached the session in any turn
