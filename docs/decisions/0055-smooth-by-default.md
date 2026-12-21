@@ -148,8 +148,10 @@ A web page, email or document can tell the agent to do something (S-10). After t
    key chords and unplaced combos, any unreadable or unnamed control inside a modal (grant), Return outside a
    search field (send). L25.
 4. **Readable but unmatched controls just run.** A labelled button whose label matches no one-tap word but
-   actually pays or deletes isn't recognised. Controls the gate can't read (no label, bidi, oversized,
-   unresolved) are one tap (H1), and the money reading of value and nearby text still taps on a price.
+   actually pays or deletes isn't recognised. Unnamed controls (icon-only, a placeholder, a symbol name)
+   also just run outside a sheet, dialog, popover or consent page; inside one they are a grant (one tap).
+   Facts the gate can't read (bidi, oversized, unresolved target, resolver error) are one tap everywhere
+   (H1). Once F188 lands, the money reading of value and nearby text taps on a price.
 5. **Voice.** A held push-to-talk key turns whatever it hears (including a video or call playing nearby)
    into a task that acts without review (F102 security review L3 is superseded if L26 is confirmed). Bounded
    by § 8: nothing is posted while the key is down, and the transcript is visible before the first act.
