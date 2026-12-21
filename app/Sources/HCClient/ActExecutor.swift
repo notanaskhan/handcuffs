@@ -17,6 +17,7 @@ import HCStop
 /// - `insert` (F058): `TextInsert`: set the insertion point, then one `kAXSelectedText` write, read back
 ///   byte-exact. Never keys as a fallback.
 /// - `press` (F057): `ActPress`: one AXPress on the re-verified target, then the read-back.
+/// - `replace_range` (F063): `TextRestore`: only if the field holds exactly `expect` at the range.
 /// Everything else answers `failed/unsupported` without an effect (§ 0: F059–F060 own them).
 public struct ActExecutor: Sendable {
     public static let launchWaitMs = 1500
@@ -108,6 +109,9 @@ public struct ActExecutor: Sendable {
         case .press: return ActPress(executor: self).run(passed)
         case .keys: return keys(passed)
         case .insert(let text, let at): return TextInsert(executor: self).run(text, at: at, passed)
+        case .replaceRange(let text, let location, let length, let expect):  // F063: the undo's restore
+            return TextRestore(executor: self).run(
+                text, location: location, length: length, expect: expect, passed)
         default: return .failed(.unsupported)
         }
     }

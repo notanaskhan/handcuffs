@@ -39,6 +39,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from guardrails.action_agent_sites import AGENT_SITES
 from guardrails.action_ast import dotted, scope_key
 from guardrails.action_ast import literal as _literal
 from guardrails.action_ast import name_of as _name
@@ -50,7 +51,6 @@ from guardrails.action_paths import (
     AGENT,
     AGENT_CALLEES,
     AGENT_ID_EXCEPTIONS,
-    AGENT_SITES,
     DEFINERS,
     DISPATCHER,
     FIX,
@@ -292,8 +292,9 @@ def check_agents(module: str, tree: ast.AST) -> list[str]:
                 shown = ast.unparse(value)
                 out.append(f"{module}:{node.lineno}: {scope} passes agent `{shown}`: an agent id "
                            "from anywhere but a listed site could start a second acting agent (F123). Fix: "
-                           "register the site in tests/guardrails/action_paths.py (AGENT_SITES with a "
-                           "reason)")  # fmt: skip
+                           "register the site in AGENT_SITES with a reason (the tests/guardrails/"
+                           "action_paths.py registry; kept in tests/guardrails/"
+                           "action_agent_sites.py)")  # fmt: skip
             elif lit is not None and lit != AGENT and (module, scope, lit) not in AGENT_ID_EXCEPTIONS:
                 out.append(f"{module}:{node.lineno}: {scope} names agent {lit!r}: a second acting agent is "
                            "the FUTURE multi_agent path (F123). Fix: register it in tests/guardrails/"

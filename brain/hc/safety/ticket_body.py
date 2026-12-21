@@ -42,6 +42,8 @@ def _wire_args(action: Action, ctx: GateContext) -> dict[str, Any] | None:
     verb = action.verb
     if verb is Verb.TAP and not a:
         return {"op": "press"}
+    if verb is Verb.PUT and a.get("at") == "range":
+        return _range_args(a)
     if verb is Verb.PUT and _strs(a, "text", "at") and a["at"] in _PUT_AT:
         op = _PUT_AT[a["at"]]
         return {"op": op, "text": a["text"]} if op == "set" else {"op": op, "text": a["text"], "at": a["at"]}
@@ -56,6 +58,24 @@ def _wire_args(action: Action, ctx: GateContext) -> dict[str, Any] | None:
         bundle, _ = launch_target(action, ctx)
         return {"op": "launch", "bundle_id": bundle} if bundle else None
     return None
+
+
+def _range_args(a: dict[str, Any]) -> dict[str, Any] | None:
+    """F063 (docs/sprints/F063.md § 0.2, Rev 2 V8): the undo's `put … at range`, only in its exact shape:
+    a non-empty range whose length is exactly `expect`'s UTF-16 length. Anything else: no act body."""
+    if set(a) != {"text", "at", "location", "length", "expect"}:
+        return None
+    text, expect, location, length = a["text"], a["expect"], a["location"], a["length"]
+    if (
+        type(text) is not str
+        or type(expect) is not str
+        or type(location) is not int
+        or type(length) is not int
+    ):
+        return None
+    if location < 0 or length < 1 or len(expect.encode("utf-16-le", "surrogatepass")) // 2 != length:
+        return None
+    return {"op": "replace_range", "text": text, "location": location, "length": length, "expect": expect}
 
 
 def _ask(resolver: Any, method: str, *args: object) -> object:
@@ -81,11 +101,17 @@ def _focus_fp(action: Action, ctx: GateContext) -> str | None:
     """F049: the focused row the gate judged, for verbs that type at the focus (keys, put); None when the
     gate saw no single fresh focus (stale, none, several), and for every other verb. Checked per key.
     ADR 0056: a put whose turn focus went stale (an earlier act this turn) takes the focus its own step check
-    re-bound: the put's target, seen as the one focused element in a fresh observation."""
+    re-bound: the put's target, seen as the one focused element in a fresh observation. F194 (ADR 0062): a
+    keys action judged on a fresh focus takes that focus's fingerprint."""
     if action.verb not in (Verb.KEYS, Verb.PUT):
         return None
-    if _ask(ctx.resolver, "focused") is not None:
-        fingerprint = _ask(ctx.resolver, "focused_fingerprint")
+    rebound = _ask(ctx.resolver, "keys_focus", action) if action.verb is Verb.KEYS else None
+    if type(rebound) is str:
+        fingerprint: object = rebound
+    elif (
+        _ask(ctx.resolver, "focused") is not None and getattr(ctx.resolver, "focus_stale", False) is not True
+    ):
+        fingerprint = _ask(ctx.resolver, "focused_fingerprint")  # a stale view's focus is another's re-bind
     elif action.verb is Verb.PUT:
         fingerprint = _ask(ctx.resolver, "put_focus", action)
     else:

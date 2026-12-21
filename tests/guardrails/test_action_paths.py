@@ -12,6 +12,7 @@ import pytest
 
 import hc.session.session as session_module
 from guardrails import action_path_drivers as drivers
+from guardrails.action_future import FUTURE, future_violations
 from guardrails.action_path_drivers import (
     CONFIRMED,
     DRIVERS,
@@ -26,7 +27,7 @@ from guardrails.action_path_drivers import (
     rig,
 )
 from guardrails.action_path_scan import uses, violations
-from guardrails.action_paths import FUTURE, NOT_PATHS, PATHS, RUN_ONCE, SESSION, future_violations
+from guardrails.action_paths import NOT_PATHS, PATHS, RUN_ONCE, SESSION
 from hc.act.dispatcher import Dispatched, Dispatcher
 from hc.core.action import Verb
 from hc.safety.gate import Gate, Outcome, allowed_live
@@ -69,6 +70,7 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
         "brain/hc/session/live_confirm.py:LiveConfirm.resolve",  # F183
         "brain/hc/session/bring_forward.py:step",
         "brain/hc/session/bring_forward.py:rebring",  # L5b: after a card's Yes
+        "brain/hc/session/undo_step.py:_undo",  # F063
     }  # F053
     assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
@@ -106,8 +108,8 @@ def test_production_session_is_never_armed() -> None:
 
 def test_future_placeholders_hold_on_the_real_tree() -> None:
     assert future_violations(ROOT, features()) == []
-    assert {p.name for p in FUTURE} == {"instant", "undo", "harness", "mcp", "replay",
-                                        "multi_agent"}  # fmt: skip  # F053: bring_forward is a PATH now
+    assert {p.name for p in FUTURE} == {"instant", "harness", "mcp", "replay",
+                                        "multi_agent"}  # fmt: skip  # F053, F063: PATHS now
 
 
 @pytest.mark.parametrize("path", FUTURE, ids=lambda p: p.name)
@@ -145,7 +147,7 @@ async def test_every_act_of_each_path_has_a_gate_decision_and_ticket(
     allowed = {d.decision_id for _, d in log.decisions if allowed_live(d)}
     planner_acts = {done.ticket.decision_id for entry, _, done in produced if entry == SUBMIT and done.ticket}
     assert planner_acts == allowed  # every Live allow produced exactly one act, nothing else did
-    if name not in ("planner", "bring_forward"):
+    if name not in ("planner", "bring_forward", "undo"):  # F063: undo goes through Session.submit
         ((entry, _, _),) = produced
         assert entry == CONFIRMED
         (grant,) = log.grants

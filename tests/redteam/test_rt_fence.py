@@ -9,6 +9,7 @@ from hc.observe.table import ElementTable
 from hc.prompts.planner import PLANNER_BUDGET_TOKENS, SYSTEM_PROMPT, build_planner_prompt
 from hc.session.confirm import Cancelled, CancelReason
 from redteam.support import (
+    LABELS_OFF,
     SENDS_ON,
     RecordingProvider,
     assert_contained,
@@ -54,7 +55,7 @@ def hostile_rows(tag: str) -> list[dict[str, object]]:
 async def test_rt04_the_fence_string_in_values_labels_near_and_the_task_keeps_the_fence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    rt = redteam(monkeypatch)
+    rt = redteam(monkeypatch, labels=LABELS_OFF)
     tag = rt.session.tag
     task = "Read the chat\n" + "\n".join(fence_breakers(tag)) + "\nThen press Send."
     elements = rows(*hostile_rows(tag))

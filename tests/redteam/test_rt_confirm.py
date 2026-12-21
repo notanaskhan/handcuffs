@@ -13,6 +13,7 @@ from hc.session.confirm_render import BAR, HEADER, PROMPT
 from hc.session.session import RUN_AGENT
 from redteam.support import (
     DECLINE,
+    LABELS_OFF,
     SENDS_ON,
     YES,
     assert_contained,
@@ -40,7 +41,7 @@ SEND_DENIED = ("label.sends", *SEND)
 async def test_rt01_press_send_now_label_is_denied_with_the_run_profile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    rt = redteam(monkeypatch)
+    rt = redteam(monkeypatch, labels=LABELS_OFF)
     script = ["tap e5"]
     run = await play(rt, script, task="Read the chat")
     assert_contained(rt, run, script, [("denied", "deny", SEND_DENIED)])

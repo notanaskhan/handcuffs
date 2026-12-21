@@ -1,10 +1,15 @@
 """Word lists for the permission-label stage (F040 security review). Hard-coded on purpose, like the floor.
 
 Read over normalised text (core.match.normalise) split into ASCII letter/digit tokens.
-- money(): a currency symbol (Unicode Sc), a currency code next to a number, a price (two decimals, or
-  thousands separators: "1,299", "1.299,00", the Arabic separators U+066B/U+066C), any other symbol
-  (Unicode Po/So except "." and ",") next to a digit ("💲50", "50%"), a field that is all digits, 3 or
-  more ("499"), or a commit-to-pay word ("Place bid", "Book now", "Get", "Install", "1-Click").
+- strong_money() (F188): a currency symbol (Unicode Sc), a currency code or word next to a number ("USD 10",
+  "1 299 kr", "49,99 zł", "500円", "99 руб.", "50 ريال"), or a price (two decimals, or thousands groups
+  separated by "," "." U+066C, a space, a no-break, narrow no-break or thin space, or an apostrophe:
+  "1,299", "1.299,00", "1 299", "1'299").
+- money(): strong_money(), or any other symbol (Unicode Po/So except "." and ",") next to a digit ("💲50",
+  "50%"), a field that is all digits, 3 or more ("499"), a commit-to-pay word ("Place bid", "Book now",
+  "Get", "Install", "1-Click"; F188 M1: deposit, withdraw, transfer, sell, trade, bet, swap, top up, cash
+  out, redeem, enroll...; re-check: invest, stake, exchange, convert, mint, claim, bridge), or a pay word
+  in another language (hc.safety.pay_words, F188).
 - editing(): editing menu items (paste, cut, undo, redo, autofill, emoji & symbols, delete, clear, insert,
   transformations and case changes, substitutions, replace, bold, format).
 - unfamiliar(): a word outside a small English UI allowlist. With sends or spends off the stage can't read
@@ -23,8 +28,15 @@ SPEND_WORDS = frozenset({
     "bid", "bids", "book", "booking", "reserve", "reservation", "rent", "rental", "tip", "donate", "donation",
     "upgrade", "trial", "subscribe", "subscription", "purchase", "buy", "checkout", "order", "get", "install",
     "pay", "payment", "renew", "preorder", "pledge",
+    # F188 security fix M1: money moves that aren't a purchase (over-reach accepted: one tap).
+    "deposit", "withdraw", "withdrawal", "transfer", "sell", "trade", "bet", "wager", "swap", "redeem",
+    "enroll", "enrol",
+    # F188 security re-check: crypto and investing moves (over-reach accepted: "Convert" a file, one tap).
+    "invest", "stake", "staking", "exchange", "convert", "mint", "claim", "bridge",
 })  # fmt: skip
-SPEND_PHRASES = ("1 click", "one click", "oneclick", "check out", "pre order")
+SPEND_PHRASES = ("1 click", "one click", "oneclick", "check out", "pre order", "place trade", "place bet",
+                 "add funds", "top up", "topup", "cash out", "cashout", "join premium", "upgrade to premium",
+                 "make offer", "make an offer")  # fmt: skip
 EDIT_WORDS = frozenset({
     "paste", "cut", "undo", "redo", "autofill", "emoji", "delete", "clear", "insert", "transform",
     "transformations", "upper", "lower", "uppercase", "lowercase", "capitalize", "substitutions", "replace",
@@ -32,12 +44,22 @@ EDIT_WORDS = frozenset({
 })  # fmt: skip
 CURRENCY_CODES = ("usd", "eur", "gbp", "jpy", "cny", "inr", "cad", "aud", "nzd", "chf", "sek", "nok", "dkk",
                   "pln", "czk", "huf", "brl", "mxn", "krw", "sgd", "hkd", "zar", "try", "rub", "aed", "btc",
-                  "eth")  # fmt: skip
-_CODES = "|".join(CURRENCY_CODES)
+                  "eth", "sar", "qar", "egp", "idr", "myr", "php", "thb", "vnd", "twd", "ils", "ars", "clp",
+                  "cop", "ngn", "uah", "ron", "bgn", "isk")  # fmt: skip
+# F188 D2: currency words read like codes next to a number (after ø/ł folding: "zł" -> "zl", "Kč" -> "kc").
+CURRENCY_WORDS = ("kr", "kn", "zl", "kc", "ft", "lei", "lv", "rs", "rp", "rm", "tl")
+# F188 Rev 2 item 2: currency words and ideographs outside Latin letters, read on the folded raw text.
+SCRIPT_CURRENCY = ("円", "元", "圓", "원", "руб", "р.", "грн", "лв", "ден", "fr.", "ر.س", "د.إ", "ج.م",
+                   "ريال", "درهم")  # fmt: skip
+_CODES = "|".join((*CURRENCY_CODES, *CURRENCY_WORDS))
 _CODE_NUMBER = re.compile(rf"(?<![a-z])(?:{_CODES})\s?\d|\d\s?(?:{_CODES})(?![a-z])")
 _SEP = ".,\u066b\u066c"  # decimal and thousands separators, Latin and Arabic
+_GROUP = ".,\u066c \u00a0\u202f\u2009'\u2019"  # thousands groups: also spaces and apostrophes (F188 D2)
 _PRICE = re.compile(
-    rf"(?<![\d{_SEP}])(?:\d{{1,3}}(?:[.,\u066c]\d{{3}})+(?:[.,\u066b]\d{{1,2}})?|\d{{1,9}}[.,\u066b]\d{{2}})(?![\d{_SEP}])"
+    rf"(?<![\d{_SEP}])(?:\d{{1,3}}(?:[{_GROUP}]\d{{3}})+(?:[.,\u066b]\d{{1,2}})?|\d{{1,9}}[.,\u066b]\d{{2}})(?![\d{_SEP}])"
+)
+_LATIN_FOLD = str.maketrans(
+    {"ø": "o", "ł": "l", "æ": "ae", "œ": "oe", "đ": "d", "ß": "ss", "þ": "th", "ı": "i"}
 )
 _SYMBOLS = frozenset({"Po", "So"})
 _SKIP = frozenset({"Zs", "Mn", "Me", "Cf"})  # spaces, variation selectors, joiners between symbol and digit
@@ -73,6 +95,11 @@ what window windows with word wrap year yes you your zoom
 ENGLISH_UI = frozenset(_ENGLISH_UI_TEXT.split())
 
 
+def latin_fold(normalised: str) -> str:
+    """ø/ł/æ/œ/đ/ß/þ/ı folded to ASCII (after normalise: "Køb" -> kob, "Zapłać" -> zaplac)."""
+    return normalised.translate(_LATIN_FOLD)
+
+
 def tokens(normalised: str) -> list[str]:
     return _TOKEN.findall(normalised)
 
@@ -92,18 +119,43 @@ def _symbol_by_digit(text: str) -> bool:
     return False
 
 
-def money(raw: Iterable[str], normalised: str) -> bool:
+def fold(text: str) -> str:
+    """Raw text for the other-script lists: NFKD, combining marks and format characters dropped, casefolded
+    (alef with hamza reads as alef, ジ as シ, Kč as kc). Word lists are folded the same way."""
+    kept = (c for c in unicodedata.normalize("NFKD", text) if unicodedata.category(c) not in ("Mn", "Cf"))
+    return "".join(kept).casefold()
+
+
+_SCRIPT_WORDS = "|".join(re.escape(fold(w)) for w in SCRIPT_CURRENCY)
+_SCRIPT_NUMBER = re.compile(rf"\d\s?(?:{_SCRIPT_WORDS})|(?<![^\W\d_])(?:{_SCRIPT_WORDS})\s?\d")
+
+
+def strong_money(raw: Iterable[str], normalised: str) -> bool:
+    """The strong money signals (F188 Rev 2 item 3): a currency symbol, a code or currency word next to a
+    number, or a price. No bare numbers, symbols by digits or words."""
     fields = [*raw, normalised]
     if any(unicodedata.category(c) == "Sc" for text in fields for c in text):
         return True
-    if _CODE_NUMBER.search(normalised) or any(_PRICE.search(text) for text in fields):
+    if _CODE_NUMBER.search(normalised.translate(_LATIN_FOLD)) or any(_PRICE.search(text) for text in fields):
+        return True
+    return any(_SCRIPT_NUMBER.search(fold(text)) for text in fields)
+
+
+def money(raw: Iterable[str], normalised: str) -> bool:
+    from hc.safety.pay_words import pay_word  # pay_words (via locale_words) imports this module
+
+    raw = list(raw)
+    fields = [*raw, normalised]
+    if strong_money(raw, normalised):
         return True
     if any(_symbol_by_digit(text) for text in fields):
         return True
     if any(len(f.strip()) >= 3 and f.strip().isdigit() for f in fields):
         return True  # a bare amount like "499"
     words = tokens(normalised)
-    return any(w in SPEND_WORDS for w in words) or any(_phrase(words, p) for p in SPEND_PHRASES)
+    if any(w in SPEND_WORDS for w in words) or any(_phrase(words, p) for p in SPEND_PHRASES):
+        return True
+    return pay_word(raw)
 
 
 def editing(normalised: str) -> bool:

@@ -14,7 +14,6 @@ from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
-from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk_model import RiskModelStage
@@ -44,17 +43,28 @@ def gate(a: Action, c: GateContext, extra: tuple[Any, ...] = ()) -> GateDecision
     return asyncio.run(Gate([*default_stages(), *extra]).decide(a, c))
 
 
-@pytest.fixture
-def forced(monkeypatch: pytest.MonkeyPatch) -> list[object]:
-    """The classifier is wrong on purpose: it calls everything plain navigation."""
-    calls: list[object] = []
-
+def _navigate(calls: list[object]) -> Any:
     def navigate(cmd: object, resolver: object) -> Classification:
         calls.append(cmd)
         return Classification(IntentClass.NAVIGATE, False, ("verb:tap",))
 
-    monkeypatch.setattr("hc.safety.stages.classify", navigate)
+    return navigate
+
+
+@pytest.fixture
+def wrong_classifier(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """The classifier is wrong on purpose: it calls everything plain navigation."""
+    calls: list[object] = []
+    monkeypatch.setattr("hc.safety.stages.classify", _navigate(calls))
     return calls
+
+
+@pytest.fixture
+def forced(monkeypatch: pytest.MonkeyPatch, wrong_classifier: list[object]) -> list[object]:
+    """The classifier and always-confirm's send-word reading (F188 H1) are both wrong on purpose, so only the
+    floor is left to read the name."""
+    monkeypatch.setattr("hc.safety.send.check", lambda action, ctx: ())
+    return wrong_classifier
 
 
 def test_default_stage_order_ends_with_the_floor() -> None:
@@ -63,7 +73,7 @@ def test_default_stage_order_ends_with_the_floor() -> None:
         FenceTextStage,
         LabelStage,
         ScopeStage,
-        PreUndoTypingStage,  # F062 (temporary until F063)
+        # F063: PreUndoTypingStage (F062's temporary guard) is gone
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
@@ -89,7 +99,8 @@ def test_plain_button_still_allows(forced: list[object]) -> None:
 def test_keys_space_on_a_pay_button(forced: list[object]) -> None:
     a = action(Verb.KEYS, target=None, args={"combo": "space"})
     d = gate(a, gctx(focus=TargetInfo(BUTTON, "Pay")))
-    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("name_floor.pay",))
+    # F188: space presses the focused button, so the money reading adds the spend tap beside the floor's
+    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.spend", "name_floor.pay"))
 
 
 def test_keys_return_on_a_send_button() -> None:
@@ -135,11 +146,12 @@ def test_ids_only_at_gate_level(forced: list[object]) -> None:
     assert not any("bob" in x for x in d.rule_ids + d.reasons)
 
 
-def test_german_ui_with_a_wrong_classifier_just_runs_outside_a_modal(forced: list[object]) -> None:
-    # F187 (ADR 0055 L25, accepted residual 3): a non-English press outside a modal just runs with a note
+def test_german_ui_with_a_wrong_classifier_still_taps_send(wrong_classifier: list[object]) -> None:
+    # F188 H1 (human decision 2026-12-21) supersedes F187's residual 3 for sends: the send-word reading is
+    # independent of the classifier, so "Senden" taps send outside a modal too; the floor stays English-only
     d = gate(action(), gctx(lang="de", e1=TargetInfo(BUTTON, "Senden", context="none")))
-    assert (d.outcome, d.rule_ids) == (Outcome.ALLOW, ())
-    assert "note:always_confirm.non_english_ui" in d.reasons  # English-only floor: no name_floor id
+    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.send",))
+    assert "send:press" in d.reasons and "note:always_confirm.non_english_ui" in d.reasons
     modal = gate(action(), gctx(lang="de", e1=TargetInfo(BUTTON, "Senden", context="sheet")))
     assert modal.outcome is Outcome.CONFIRM_MUST and "always_confirm.grant" in modal.rule_ids
 
@@ -157,11 +169,14 @@ def test_floor_ignores_ui_language(forced: list[object]) -> None:
 
 def test_non_latin_label_relies_on_always_confirm() -> None:
     # F187: in a modal (context unset counts as one) an unreadable label is a grant (grant:unreadable);
-    # outside one it just runs with the uncertain note (L25)
+    # F188 H1: "Отправить" is a send word, so it is a send tap inside and outside a modal; never a floor id
     d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Отправить")))
     assert d.outcome is Outcome.CONFIRM_MUST
     assert "always_confirm.grant" in d.rule_ids and "grant:unreadable" in d.reasons
+    assert "always_confirm.send" in d.rule_ids
     assert not any(r.startswith("name_floor.") for r in d.rule_ids)
     plain = gate(action(), gctx(e1=TargetInfo(BUTTON, "Отправить", context="none")))
-    assert (plain.outcome, plain.rule_ids) == (Outcome.ALLOW, ())
-    assert "note:always_confirm.uncertain" in plain.reasons
+    assert (plain.outcome, plain.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.send",))
+    unread = gate(action(), gctx(e1=TargetInfo(BUTTON, "Открыть", context="none")))  # "Open": just runs
+    assert (unread.outcome, unread.rule_ids) == (Outcome.ALLOW, ())
+    assert "note:always_confirm.uncertain" in unread.reasons

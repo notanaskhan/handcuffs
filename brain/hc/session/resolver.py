@@ -17,9 +17,13 @@ most ONE keystroke per observation is judged with a known focus (a plain charact
 field included): longer text must use `put <ref>`, which names and re-checks its target (F030 security
 re-check). The mark is set whatever the gate decided: in Rehearsal nothing runs, but the plan shows
 what Live would do.
+Two exceptions, each for one action id and each ended by `after()`: a put's ticket focus (ADR 0056), and a
+`keys` Return or shortcut judged on the one focused row of a fresh observation taken right before it
+(F194, ADR 0062: `rebind_keys_focus`; every gate stage reads it through `focused()`). That keystroke still
+has its own observation.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from hc.core.action import Action, Verb
 from hc.observe.table import ElementTable, Row
@@ -27,6 +31,7 @@ from hc.safety.grant import NONE, has_cue
 from hc.safety.hard_deny import EXEMPT
 from hc.safety.intent import TargetInfo
 
+SECURE_ROLE = "AXSecureTextField"
 # F179 (c): `ask` waits for the user's answer, so it no longer keeps focus (nor does `wait`).
 KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | (EXEMPT - {Verb.WAIT, Verb.ASK})
 
@@ -40,7 +45,7 @@ class _View:
 
 
 def _secure(row: Row) -> bool:
-    return row.secure or row.role == "AXSecureTextField"
+    return row.secure or row.role == SECURE_ROLE
 
 
 def _context(row: Row, consent: bool) -> str | None:
@@ -62,6 +67,35 @@ def _cue(rows: tuple[Row, ...]) -> bool:
     return any(not _secure(r) and any(has_cue(t) for t in (r.label, r.value, r.near) if t) for r in rows)
 
 
+def table_flags(rows: tuple[Row, ...]) -> tuple[bool, bool]:
+    """(modal, consent) over a whole table: any row in a sheet, dialog, popover or unknown container; a
+    consent cue anywhere (F137)."""
+    return any(row.container != NONE for row in rows), _cue(rows)
+
+
+def merge_looks(shown: Row, fresh: Row) -> Row | None:
+    """F194 (Rev 1 item 4): the focused row as both looks see it, under the shown ref; None unless they agree
+    on role, subrole, in_web and container. Label, value and near are the fresh look's; the rest fails
+    closed: modal if either container isn't "none", the window's default button unless both say False,
+    secure if either secure flag or either role or subrole is AXSecureTextField."""
+    if (fresh.role, fresh.subrole, fresh.in_web, fresh.container) != (shown.role, shown.subrole, shown.in_web,
+                                                                       shown.container):  # fmt: skip
+        return None
+    container = fresh.container if fresh.container != NONE else shown.container
+    default = fresh.window_default_button is not False or shown.window_default_button is not False
+    secure = any(r.secure is not False or SECURE_ROLE in (r.role, r.subrole) for r in (fresh, shown))
+    return replace(fresh, ref=shown.ref, secure=secure, container=container, window_default_button=default)
+
+
+@dataclass(frozen=True, slots=True)
+class _KeysFocus:
+    agent: str
+    action: str
+    row: Row
+    modal: bool
+    consent: bool
+
+
 class ShownResolver:
     """resolve / focused / table_gen / fingerprint over the rows the model was shown in this turn."""
 
@@ -69,20 +103,20 @@ class ShownResolver:
         self._view: _View | None = None
         self._stale = False
         self._put_focus: tuple[str, str] | None = None  # ADR 0056: (action id, fingerprint), one put only
+        self._keys_focus: _KeysFocus | None = None  # F194: one keys action's fresh focus
 
     def load(self, table: ElementTable, shown_refs: frozenset[str]) -> None:
         """A new turn's view: only rows whose ref is in `shown_refs`. Clears the stale-focus mark."""
         if type(table) is not ElementTable or type(shown_refs) is not frozenset:
             raise TypeError("load() needs an ElementTable and the prompt's shown refs")
         rows = {row.ref: row for row in table.rows if row.ref in shown_refs}
-        consent = _cue(table.rows)  # over the whole table, before the shown-refs filter (F137 Rev 2 item 11)
-        modal = any(row.container != NONE for row in table.rows)
+        modal, consent = table_flags(table.rows)  # the whole table, before the shown filter (F137 Rev 2 #11)
         self._view = _View(table.gen, rows, consent, modal)
         self._stale = False
-        self._put_focus = None
+        self._put_focus = self._keys_focus = None
 
     def clear(self) -> None:
-        self._view, self._stale, self._put_focus = None, False, None
+        self._view, self._stale, self._put_focus, self._keys_focus = None, False, None, None
 
     def knows(self, ref: str) -> bool:
         return self._view is not None and ref in self._view.rows
@@ -93,6 +127,9 @@ class ShownResolver:
         return _info(self._view.rows[ref], self._view.consent)
 
     def focused(self) -> TargetInfo | None:
+        bound = self._keys_focus
+        if self._view is not None and bound is not None:  # F194: the fresh focus, for one keys action
+            return _info(bound.row, self._view.consent or bound.consent)
         if self._view is None or self._stale:
             return None
         rows = [row for row in self._view.rows.values() if "focused" in row.flags]
@@ -127,7 +164,13 @@ class ShownResolver:
     def grant_view(self) -> bool:
         """F137: whether the table shows a modal or consent row (Return may press a sheet's default button).
         True when nothing is loaded (fail closed)."""
-        return self._view is None or self._view.modal or self._view.consent
+        bound = self._keys_focus
+        fresh = bound is not None and (bound.modal or bound.consent)  # F194: the fresh table's flags too
+        return self._view is None or self._view.modal or self._view.consent or fresh
+
+    def shown_rows(self) -> tuple[Row, ...]:
+        """F194: the rows the model was shown this turn (fresh_focus.pick matches the fresh focus to one)."""
+        return () if self._view is None else tuple(self._view.rows.values())
 
     def selected(self, ref: str) -> bool | None:
         """F061: whether the shown row is selected as observed this turn; None for an unknown ref."""
@@ -147,8 +190,8 @@ class ShownResolver:
 
     def after(self, action: Action) -> None:
         """Called once per submitted action, after the gate: marks the focus stale unless it surely stayed.
-        Ends any put-focus re-bind (ADR 0056)."""
-        self._put_focus = None
+        Ends any put-focus (ADR 0056) or keys-focus (F194) re-bind."""
+        self._put_focus = self._keys_focus = None
         if action.verb not in KEEPS_FOCUS:
             self._stale = True
 
@@ -168,6 +211,25 @@ class ShownResolver:
         if self._view is None or action.target is None or action.target not in self._view.rows:
             return None
         return bound[1] if self._view.rows[action.target].fingerprint == bound[1] else None
+
+    def rebind_keys_focus(self, action: Action, row: Row | None, *, modal: bool, consent: bool) -> None:
+        """F194 (ADR 0062): `focused()` is `row` (the one focused row of a fresh observation, picked by
+        hc.session.fresh_focus) until `after()`, for this keys action only. Anything but keys, or no row,
+        stores nothing (the focus stays unknown). `modal` and `consent` are the fresh table's."""
+        if isinstance(action, Action) and action.verb is Verb.KEYS and type(row) is Row:
+            self._keys_focus = _KeysFocus(str(action.agent.id), str(action.id), row, modal is not False,
+                                          consent is not False)  # fmt: skip
+
+    def end_keys_focus(self) -> None:
+        self._keys_focus = None
+
+    def keys_focus(self, action: Action) -> str | None:
+        """F194: the re-bound fingerprint for exactly this agent's keys action (the ticket's reader)."""
+        bound = self._keys_focus
+        if bound is None or not isinstance(action, Action) or action.verb is not Verb.KEYS:
+            return None
+        return bound.row.fingerprint if (bound.agent, bound.action) == (str(action.agent.id),
+                                                                        str(action.id)) else None  # fmt: skip
 
     @property
     def focus_stale(self) -> bool:

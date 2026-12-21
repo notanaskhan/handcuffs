@@ -1802,6 +1802,211 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
   in Mail and a press in Chrome show "would do", not a card.
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
+## 2026-12-21: F063 undo command built (branch f063; pending the coordinator's evaluation + security review)
+- **Contract:** docs/sprints/F063.md, Rev 1 + Rev 2 (V1–V18), evaluator APPROVE on Rev 2 (one review round;
+  non-blocking notes folded into tests). ADR 0059 (was 0057 before the merge). Plan § 4.5 and ADR 0048 § 5 updated.
+- **Built:** `hc/act/undo.py` (pick, re-verify, re-read, recheck, settle; the only builder of the undo's
+  `put … at range`), journal statuses `undone`/`blocked` + `candidate`/`find`/`mark` + P1 (keys block undo of
+  their app instance's applied/pending entries), `hc/session/undo_step.py` (`undo_last` through
+  `Session.submit`), `undo_text.py`, `undo_offer.py` (the `hc run --live` offer: type `undo`), protocol
+  v1.11 (renumbered at merge; F186 holds v1.10) `replace_range.expect`, client `TextRestore.swift`, redacted `ActArgs` descriptions. The pre-undo
+  guard (`PreUndoTypingStage`, `deny.live_typing_no_undo`) is deleted.
+- **Deviations:** the registered undo caller is `undo_step._undo` (not `undo_last`), with its step re-observe
+  as an inner function (keeps tests/guardrails/action_paths.py ≤ 400 lines); the redaction-parity test's Live
+  deny is a stop (`deny.stopped`), not `deny.not_allowed`; the stop-during-offer e2e is covered by the unit
+  cancel tests (the offer runs under `run_tracked`), not a separate e2e; the old `test_pre_undo.py` deletion
+  landed in the protocol-bump commit; four null-target expectations moved to tests/contract/undo_expectations.py
+  (size limit).
+- **Shims to remove at gardening:** `tests/unit/safety/stage_support.py` `stages_without_pre_undo()` /
+  `lift_pre_undo_guard()` are no-ops kept so in-flight branches (F186/F187) merge; remove them and their callers.
+- **Proposals (planner):** narrow P1 to the gate's `keys:type:`/`keys:delete:` reasons; F190/F120 must move the
+  journal to the app tree (today `Session.aclose` clears it per task) and may need an undo-only fingerprint
+  tolerance (UB3).
+- **Batch B (human, Live; FixtureApp by default):** UB1 insert then `undo` → field restored byte-exact, bold
+  kept; UB2 edit inside / before the insert before answering → `can't undo: … changed`, untouched; UB3 TextEdit
+  scratch doc (guard gone): typed, then `undo` (record if `field_gone` from title/frame fingerprint drift; safe,
+  not a blocker); UB4 two puts, `undo` twice → LIFO, then no offer; UB5 type then `tab` → no offer, the
+  `blocked` line; UB6 Esc Esc while the offer waits → exit 15, nothing changed; UB7 click away before `undo` →
+  `not undone`, untouched; UB8 canary absent from App Support, run dir, client log, TMPDIR; UB9 FixtureApp
+  parked (brought forward and sent home) → `can't undo: the app isn't on screen`.
+
+
+## 2026-12-21: F067 failure handling (branch f067; contract Rev 2 approved by the evaluator; awaiting the end evaluation + security review)
+- **What:** a failed, unverifiable or `refused` expired/busy step, a card that ended without a Yes (no, timeout,
+  other input) or a step refused `deny.plan_stale` drops the rest of the turn (queued and still-streaming lines),
+  re-observes and re-plans with one fixed note (F061's `failure_note`, a new `declined_note`, F050's note). At
+  most 2 retries per step ("same step" = the run's verified count hasn't grown); the 3rd prints a fixed
+  `paused` line and record, exit 11. Interim bound: 10 planner turns per run. ADR 0060; plan § 5.1 step 6.
+- **Terminal, unchanged:** other refusals (incl. `focus_changed`/`wrong_app`: the user taking over),
+  `no_answer`, an unbound or inconsistent `verified`, anything unmatched, a card's "couldn't confirm safely",
+  every stream failure. A provider refusal is never re-planned, even one that ended the stream while a failing
+  line's act was in flight (security L2 from F066). A stop or a replacement wins over every re-plan and pause.
+- **plan_stale between lines (F066 REQUIRED note):** in armed Live, an act step after the turn's first sent
+  step, or after a wait (incl. the re-check after a Yes), compares the step observation with the turn's; only
+  a structural change (window title or net row count; value/label/position edits are balanced fingerprint
+  pairs per ADR 0008) asks the check (heuristic → routed model → default `stale`). `stale` refuses before the
+  gate. Offline cost: one extra planner turn per structural change.
+- **Hand-offs:** F068 note added (paused → real ask with resume, app channel included; replaces the 10-turn
+  bound; `deny.focus_moved` still says "Re-planning" but ends the run). F189 builds never-ask-twice on these
+  re-plans (until then a re-planned identical confirm action shows a new card).
+- **Batch B (human, FixtureApp, Live), with F061's:** FB1 `--lying-set` put → "step 1 didn't work; looking
+  again (1 of 2)" … paused after 3; FB2 a one-tap card answered `n` → the planner re-plans without it; FB3 a
+  tap that opens a sheet mid-turn, then a planned tap on the old screen → `deny.plan_stale`, re-plan from the
+  sheet. F067 stays `passes: false` until then.
+- **Backlog LOW (proposal):** `deny.focus_moved`'s line promises a re-plan it doesn't do (F179 text; F068).
+- **Resumed 2026-12-21:** merged main (67 commits) into f067; ADR renumbered 0057 → 0060 (F106, F120, F063 took 0057,
+  0058, 0059). Main's F153 pop-up tests that expected a declined card to end the run now expect a re-plan (app-tree
+  e2e plans with `e2e.support.FreshOnly`); main's `CancelReason.REPLACED` stays terminal (pinned). Build notes
+  in docs/sprints/F067.md ("Build resumed"). Next: end evaluation + security review, then batch B.
+- **Fix round 2026-12-21 (end evaluation PASS; security review PASS with one MEDIUM blocking the merge):**
+  MEDIUM fixed: a declined one-tap card (send, spend, delete, quit, grant, name floor; fails closed) pauses
+  the run (paused line + record, exit 11) instead of re-planning, so an injected "Escape, then Send again"
+  loop never gets a second card (before: verified progress reset the per-step count, up to 10 cards). A
+  declined risk-only card still re-plans, with a sticky per-run decline count (3rd pauses). LOW fixed: a
+  timed-out card pauses. Evaluator LOWs M17, M19, X2 have tests. New redteam `test_rt_decline_sticky.py`.
+  ADR 0060 § 3 records why pause beats "refuse the matching re-planned action". Build notes: docs/sprints/
+  F067.md "Security fix round". Next: security re-check of the fix, then merge; batch B FB2 now expects the
+  paused line.
+
+## 2026-12-21: F063 and F067 merged (coordinator)
+- **F063 undo command** merged. Evaluator delta re-check PASS (all 4 MEDIUMs + the LOW mutant-proven), security review PASS (3 LOWs → backlog). Live typing outside FixtureApp is no longer blocked (`deny.live_typing_no_undo` removed). Stays `passes: false` until batch B UB1–UB9 (human).
+- **F067 failure handling** merged (55761797). Evaluator PASS (28/31 mutants), security PASS after one fix round: a declined one-tap card (always_confirm.* / name_floor.*) or a timed-out card pauses the run (exit 11, "step N was not approved; paused"); declines of risk-only cards re-plan with a sticky per-run count (third pauses). Behaviour change: since F187 nearly every card is one-tap, so No now ends the task. ADR 0060. Stays `passes: false` until batch B FB1–FB3.
+- Main after both merges: make lint 0; make test 14820 passed + 95 timing, Swift green.
+- **Session notes (coordinator):** disk filled twice (ENOSPC) with ~7 agents; the human's data volume is ~98% full. Cleared rebuildable worktree `app/.build`, pytest temps and (human-approved) pip/uv/python/playwright/updater caches; heavy jobs capped at 3. A network outage killed all agents once; resumed.
+- **Human decisions today:** any app (ADR 0061, F191–F193); voice does almost everything (gap plan F194–F198, launch.md § 2.0 b2); closing tabs/windows just runs (L37); music through the music app, F197 dropped (L38); sends ask once in every language including icon-only send buttons (F188 security fix round).
+- **In flight:** F188 security fix round (send words, pay words for ~14 more locales, English money verbs, script folding); fix-planner-prose rework (evaluator FAIL: keep action-shaped lines visible); fix-f053-activation needs 3 tests (evaluator S8/S10/S19); F194 and F191 contract reviews.
+## 2026-12-21: fix-planner-prose (branch fix-planner-prose; not merged, pending evaluator + security review)
+- **Bug (live, claude-sonnet-5-5 via anthropic, "open youtube in chrome"):** the planner's answer mixed prose
+  ("Chrome is already open, so I'll…", "Actually, I'll write the actions directly.") and fake tool-call markup
+  (`<invoke>`, `</invoke>`) with its action lines; each printed a parse error (9 of 15 lines in one app run).
+  Parse errors are only printed, never sent back to the model (no NOTE), so they cost tokens and latency only.
+- **Format (docs checked 2026-12-21, claude-api skill reference; Messages API
+  https://platform.claude.com/docs/en/api/messages, `anthropic-version` 2023-06-01 as pinned):** assistant
+  prefill returns a 400 on Sonnet 5.5 and every 4.6+ model, so it is not an option; stop sequences can't stop
+  prose; structured outputs would end line-by-line streaming. Chosen: the smallest change, an `OUTPUT` section
+  that closes the system prompt (action lines only, first line an action, no prose, no markdown/XML/tool-call
+  markup, "you have no tools", `say` for messages). The RULES line "Write only action lines…" moved there.
+  The action grammar, the DATA/UNTRUSTED rules (byte-identical, now pinned by a test) and the confirmation rule
+  are unchanged; no personality. Golden `tests/golden/planner_prompt.txt` regenerated deliberately.
+- **Quiet drop:** `hc.lang.prose.is_prose` is asked only about a line that failed to parse. Prose = its first
+  Latin word is not a planner verb (any case) and either something precedes it (markup, bullet, fence) or it
+  isn't all lowercase; a line with no Latin word is prose. Such a line never runs, never ends the turn, prints
+  nothing and gets a `parse` span with the new outcome `skipped` (the count). Action-shaped bad lines
+  (`tapp e8`, `click e8`, `Tap e8 e9`, `- tap e8`, `Done.`, `put e8 youtube.com`) stay ParseErrors and print.
+  `hc.lang.parser.VERB_WORDS` exports the planner verbs.
+- **Deviations:** none from the grammar. A prose-only answer now ends the turn with exit 0 and no lines printed
+  (before: the same, plus parse errors).
+- **Not fixed, for the evaluator/human:** "the planner failed mid-answer" is `End.PROVIDER` (a ProviderError),
+  not a parse problem: prose can't cause it. Two likely causes worth a probe: (a) `MAX_OUTPUT_TOKENS = 1024`
+  while Sonnet 5.5 runs adaptive thinking by default and thinking counts toward `max_tokens` (that one shows as
+  "cut off (output limit)"); (b) a `tool_use`/`pause_turn` stop reason, which `anthropic_events` treats as an
+  error. Proposed: log the closed stop-reason name on the error span and size `max_tokens` for thinking.
+- **Proposed live check (batch, Rehearsal first):** menu-bar app, Chrome target, "open youtube in chrome" with
+  claude-sonnet-5-5 ×5: no `parse error` lines for prose, the timing log's `parse` spans show `skipped` counts
+  (expect 0 with the new OUTPUT section), every action line runs; then once in Live on the human's go.
+- **Rework round 1 (evaluator FAIL: 2 MEDIUM, 3 LOW; security PASS):** main (F063, F067) merged in first.
+  `is_prose` narrowed: the text is NFKC-normalised, format characters (ZWSP, BOM) removed and Unicode
+  whitespace stripped; a line stays a visible ParseError when a token is an element ref (`e8`, Cyrillic `е`
+  too), it holds a double-quoted string (straight or curly), it starts with a lowercase Latin word, or its first
+  word (after bullets, numbering, backticks and `>`, casefolded) is a planner verb, a common action word (click,
+  press, type, enter, select, choose, open, scroll, swipe, drag, hover, write, fill, submit, go) or near a
+  planner verb (OSA edit distance 2). **Deviation:** distance 1 when either word has at most 3 letters, so
+  sentence starts like "The ...", "So ...", "It ..." (distance 2 from tap/say/wait) stay quiet; misspellings
+  of short verbs with a ref or quote are still caught by those rules. All the evaluator's inputs are in
+  ACTION_SHAPED (red against the old rule, green now); `<invoke name="tap">`, `<parameter ...>e8</parameter>`,
+  "> Note: ..." and "1) Open the menu ..." moved there too (quote, ref, near-verb, action word). The live
+  prose, `<invoke>` and `</invoke>` stay quiet. Security LOW taken: at turn end, when any line was skipped,
+  one fixed text-free line `{tag} skipped N non-action lines` (stdout), tested never to echo the text.
+
+## 2026-12-21: F194 keys judged against a fresh focus (builder, branch f194)
+- Contract Rev 1 folded in the evaluator's REVISE (2 HIGH, 2 MEDIUM, 5 LOW). Red tests, then the build: a
+  stale-focus keys Return or cmd/ctrl shortcut is judged on the one focused row of a fresh observation taken
+  right before it (armed Live: the step check's; Rehearsal: one read-only step observe, none more after one
+  unanswered look). Typing keys, space and delete stay stale. Cards re-check against the judged fresh focus;
+  the confirmed path never re-binds. ADR 0062. `session.py` unchanged.
+- make lint 0; make test 14934 + 96 timing passed, Swift 402/403 (`liveBeginningDuringASavePostponesTheReload`
+  passed alone: load flake). 27 builder mutants killed (docs/sprints/F194.md § 9).
+- Flags for review: `merge_looks` sits in `resolver.py` because the F186 guardrail only lets plumbing read
+  subrole/in_web (adding fresh_focus to its allowlist was refused; a human call). Production
+  `omnibox_pins.PINS` is empty, so batch B1–B3 (Chrome navigation) can't pass until a real Chrome pin lands
+  from the B1 probe. Next: evaluator pass with mutants, security review; not merged, `passes` unchanged.
+
+## 2026-12-21: F188 Sends and Spends on, one tap, built (branch f188; pending evaluator + security review)
+- **Contract** docs/sprints/F188.md (D1–D8, Rev 1 self-review, Rev 2 evaluator REVISE folded in). Red d581ccbe;
+  the first builder died mid-wiring (network outage, full disk); a second session reviewed its uncommitted files
+  and finished the build.
+- **Built:** `hc.safety.spend` (money press → `always_confirm.spend` in every UI language and profile; spend's
+  own failed read → `name_floor.unknown`; strong signals only on value and named near text), `hc.safety.pay_words`
+  (20 locales), wider `label_words.money` / new `strong_money`, built-in labels all on with an import-time order
+  guard, `hc run` labels line, app channel 1.6 `state.labels` (Python + Swift strict decoder, menu line).
+- **Deviations** (sprint build notes): existing red-team / name-floor expectations gain `always_confirm.spend`
+  beside their denies; RUF001/RUF002 per-file ignores for the two word-list modules; Spends-off denies wider
+  (features.json notes).
+- **Batch B (human):** B1 app menu shows the labels line; B2 `hc run` on a priced button shows a would-ask spend.
+## 2026-12-21: F188 security fix round (branch f188; evaluator PASS, security review BLOCKED → fixed, pending re-check)
+- **Human decision 2026-12-21:** sends ask once in every language; a send never just runs (ADR 0055 § 3, spec S-4).
+- **H1** `hc.safety.send_words` + `hc.safety.send`: send/reply/respond/answer/post/publish/forward/share/comment
+  words in English and every shipped locale, plus icon-only sends (paperplane, arrow.up.circle, arrowshape.turn.up.*),
+  tap `always_confirm.send` on every press path in any UI language; label stage reads them (Sends off: `label.sends`).
+  Shared press reading moved to `hc.safety.pressed`; matching to `hc.safety.locale_words`.
+- **H2** `hc.safety.ui_locales` (34 locales, Apple link + date); pay words added for ca, hr, el, he, hi, hu, id, ms,
+  ro, sk, th, vi, kk, sl; guardrail checks pay and send words against the one list.
+- **M1** money moves (deposit, withdraw, transfer, sell, trade, bet, swap, top up, cash out, redeem, enroll...).
+  **M2** script fold drops tatweel and intra-script spaces; mixed look-alike scripts → `name_floor.unknown`.
+  **L3** app labels line and Session gate read `profile_labels.session_labels`. **L4** wording kept, residual pointer
+  in ADR 0055 (README F169 must carry it). Evaluator LOWs 1, 2, 4 done.
+- **Open:** "Sort order" (classifier `order` keyword, pre-F188) still taps spend; the coordinator listed it as
+  just-runs. Narrowing the classifier is out of this fix; propose a backlog item if wanted.
+- **Next:** security re-check with the mutant list in docs/sprints/F188.md; then merge.
+## 2026-12-21: F188 security re-check fix round 2 (branch f188; pending security re-check)
+- **HIGH** (re-check BLOCKED): submit and the main send/reply nouns are send words in every shipped locale
+  (提交, 送出, 提出, 제출, Soumettre, Einreichen, Übermitteln, Prześlij, Подать, Υποβολή, הגש, जमा करें, Ответ,
+  תשובה, Vastaus, "Antwort an alle"...); per-locale SUBMIT row in `test_send_taps.py` (Sends on → send tap,
+  Sends off → `label.sends`). "Valider", "Zatwierdź" left out (ADR 0055 residual).
+- **LOWs:** exact `arrow.up` / `square.and.arrow.up(.fill)` send icons; `script_fold` drops dashes, connectors,
+  periods and middle dots inside other-script runs ("Отпр-авить", "送·信", "إ-رسال"); spend words invest, stake,
+  staking, exchange, convert, mint, claim, bridge; ADR 0055 notes value-only / named-near send words aren't read.
+- **Process:** mutants run only on scratch copies (no in-place edits, no bytecode in the tree); pytest's ini
+  `pythonpath` puts `brain` first, so a mutant copy needs `-o pythonpath="<copy> tests"` (sprint notes list
+  R-a..R-f). Earlier in-place "killed" claims are unverified.
+- **Results:** safety + redteam + guardrails 6359 passed; `make lint-brain` green; full `make test` skipped
+  (disk 2.1–5.2 GB free, under 6 GB).
+- **Backlog proposal:** walker reports an `<input type=submit>` value as its label (so value-only sends read).
+- **Next:** security re-check, then merge.
+
+## 2026-12-21: F188 merged with main (F194) on branch f188 (builder; not merged to main)
+- Conflicts resolved (features.json notes combined, progress kept both, test imports union). Ten F194 tests
+  assumed the old Sends/Spends-off defaults; each pinned Sends off, so each now names LABELS_OFF / labels_off
+  (keys_focus_support SENDS_ON sets spends=False). No tuple changed; none loosened (docs/sprints/F188.md,
+  "Merge with main"). action_paths.py split: FUTURE moved to tests/guardrails/action_future.py.
+- Results: 14759 passed, 1 skipped, 5 e2e errors (hc-client not built; disk under 5 GB); lint-brain green.
+
+## 2026-12-21: F193 contract Rev 1 (builder; proposal for the planner)
+- Contract Rev 1 folds the evaluator's REVISE (4 HIGH, 4 MEDIUM, 6 LOW) and the coordinator's R3 decision
+  (bring-forward allowance one per app per task; ADR 0061 note). No second review round. Not built.
+- **Proposal: reword features.json F193 steps 4, 10 and 11** (planner only; the contract already follows this):
+  - Step 4: "... -> target and claims unchanged and a fixed line; the re-plannable outcomes (failed,
+    unverifiable, refused expired/busy) give the planner a NOTE that the app didn't open; the terminal
+    refusals and no_answer end the run with their fixed line (ADR 0060)".
+  - Step 10: "No switch cap (L36): 20 retargets to distinct running apps in one scripted task, and 20
+    alternating A/B retargets with a verified non-launch step between each, both reach done (each gated,
+    claimed and released in order); bouncing between the same apps 3 or more times with no other verified
+    step pauses and asks (human 2026-12-21; paused why 'switching'); a fake double-Esc stops it at once with
+    every claim released, Live end and task replacement do the same, and F068's step cap counts each launch
+    as a step once F068 lands".
+  - Step 11: "... every claim the task took is released (registry holds nothing this task claimed), and the
+    next task starts in the target the app bar chose (L17), not the last app switched to; clearing S-4b
+    approvals at task end is F189's (asserted there)".
+## 2026-12-21 — F191 app catalog (builder, branch f191; not merged)
+- Merged main 90e3eb8c (F063, F067, prose fix). Red tests committed first (cfd7f1e1), then brain + Swift
+  sources (protocol v1.12 apps/apps_result, AppCatalog, TaskApps, LaunchTrust ~/Applications + cryptex Safari
+  link, AppsService on its own queue, hc-apps-check). Brain subset green; Swift test run, `make lint` and
+  `make test` **paused: disk under 5 GB** (2.7–3.0 GB free). Build notes and mutant list: docs/sprints/F191.md § 14.
+- Missing: disk headroom for parallel Swift builds (each worktree's `.build` is 0.8–1.2 GB). Proposal: a
+  shared build cache or pruning merged worktrees' `.build` before new builds.
+- 2026-12-21 F191 resumed after disk pause: Python suites (15,256 passed, 1 skipped), `make test-client` and
+  `make lint` green. Catalog p95 2.78/3.17/3.73 ms after the ignorable compiled class (21.9–26.4 ms before);
+  timing and post-pause fixes in docs/sprints/F191.md § 14. Awaiting evaluator + security review; not merged.
 ## 2026-12-21: fix-f053-activation brought up to main (pending evaluator; not merged)
 - **Branch** fix-f053-activation: main merged in (182 commits). The only conflicts were F185's `fence` beside
   D5's `onReport`, and both were kept. `f053-protocol` was already on main.

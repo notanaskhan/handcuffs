@@ -82,4 +82,6 @@ class SpanRecorder(Protocol):
         trimmed_rows: int | None = None,
         cost: CostCounts | None = None,
         focus_change: bool | None = None,
+        apps: int | None = None,
+        truncated: bool | None = None,
     ) -> None: ...

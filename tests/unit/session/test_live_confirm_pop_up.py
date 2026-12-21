@@ -104,7 +104,11 @@ async def test_no_cancel_and_the_apps_expiry_send_nothing(monkeypatch: pytest.Mo
     turn = await run(rec, say)
     assert rec.confirmed() == 0 and readies(rec.r) == [] and rec.ends == [end]
     assert [a.target for _, a, _ in rec.r.log.submits] == ["e5"]  # the rest of the turn is not gated
-    assert turn.code != 0
+    # F067 security review (MEDIUM, LOW): e5 is a Send card (one-tap) and an expiry is a timeout, so the
+    # pop-up's No / Cancel / expiry pauses the task (exit 11) instead of re-planning; nothing was re-asked.
+    assert turn.code == 11 and len(rec.lines.shows()) == 1
+    assert not any("planning the rest again" in line for line in turn.err)
+    assert sum("was not approved; paused" in line for line in turn.err) == 1
 
 
 async def test_thirty_seconds_of_silence_send_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

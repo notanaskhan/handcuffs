@@ -27,6 +27,7 @@ import pytest
 import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
+from guardrails.undo_driver import UndoClient, play_undo, undo_sender
 from hc.act.dispatcher import Dispatched
 from hc.app.confirm_tier import pop_up_tier
 from hc.cli.out_hold import OutputHold
@@ -88,6 +89,7 @@ class Case:
     wired: bool = False  # F183: the real hc run wiring (LiveConfirm in the turn) instead of drive_confirm
     off_stage: bool = False  # F053: the turn's first observation says off_stage (the bring-forward path)
     pop_up: bool = False  # F153: the wired card uses the app pop-up's tier policy (heads-up counts down)
+    undo: bool = False  # F063: no turn; `undo_last` takes back one journaled insert
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
@@ -100,6 +102,8 @@ DRIVERS: dict[str, tuple[Case, ...]] = {
                     Case("expiry", ("tap e10",), 1, answers=(HANG,), during="expire")),
     # F053: off stage -> one gated bring_forward (no sender in the rig: it ends `ready`, nothing is sent)
     "bring_forward": (Case("off stage, allow", ("tap e8",), 1, off_stage=True),),
+    # F063: one applied insert in e7 (the observation fixture's focused text area), then undo_last
+    "undo": (Case("undo an applied insert", (), 1, undo=True),),
 }  # fmt: skip
 FAILURES = (
     Case("declined", ("tap e5",), 0, answers=(NO,)),
@@ -177,11 +181,13 @@ def missing_drivers(paths: tuple[ActionPath, ...], drivers: dict[str, tuple[Case
             for p in paths if not drivers.get(p.driver)]  # fmt: skip
 
 
-def new_session(keys: TicketKeys | None = None, printed: list[str] | None = None) -> Session:
+def new_session(keys: TicketKeys | None = None, printed: list[str] | None = None,
+                acts: Any = None) -> Session:  # fmt: skip
     sink: list[str] = [] if printed is None else printed
+    stop = StopSwitch()
     return Session(target=NOTES, self_bundle_ids=frozenset(), emit=sink.append,
                    tickets=keys.issuer() if keys else None, clock=FakeClock(), ui_language="en",
-                   stop=StopSwitch())  # fmt: skip
+                   stop=stop, acts=acts)  # fmt: skip
 
 
 def restore_heads_up(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -203,7 +209,9 @@ def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed
     keys = TicketKeys()
     log = Log(keys.new_session())
     printed: list[str] = []
-    session = new_session(keys, printed)
+    undo_client = UndoClient() if case.undo else None
+    session = new_session(keys, printed, undo_sender(undo_client) if undo_client else None)
+    session.undo_client = undo_client  # type: ignore[attr-defined]
     assert_real_gate(session)
     session.printed = printed  # type: ignore[attr-defined]  # run_support.turn prints here
     session.ctx = dataclasses.replace(
@@ -287,6 +295,8 @@ class _OffStageFirst(FakeLink):
 
 
 async def play(r: Rig) -> Turn:
+    if r.case.undo:
+        return await play_undo(r)  # type: ignore[no-any-return]
     link = _OffStageFirst(observation(elements=ROWS)) if r.case.off_stage else None
     run = await turn(lines(*r.case.script), session=r.session, reply=observation(elements=ROWS),
                      confirm=r.live_confirm(), link=link)  # fmt: skip

@@ -60,6 +60,80 @@ be on, the label stage's money reading (currency symbols and codes, prices, comm
 security review proposal) feeds `always_confirm.spend`, so a money press taps whatever its language
 (F188). A user who turns a label off gets today's stricter behaviour (deny, `label.unknown` fail-closed).
 
+**Status: built (F188).** `hc.safety.spend.check` (called by `AlwaysConfirmStage` in every UI language and
+label profile) adds `always_confirm.spend` (+ `money:press`) for a tap or pick on a resolved target, keys
+space or a combo with Return on a resolved non-editable focus, and `put` into a resolved non-editable target,
+when the control shows money: its label, picked item and (unnamed) near text with the full reading
+(`label_words.money`), its value and a named control's near text with strong signals only
+(`label_words.strong_money`: a currency symbol, a code or currency word next to a number, a price). Its own
+failed read adds `name_floor.unknown` (+ `money:unreadable`). `money` also reads space and apostrophe
+thousands groups, currency words (kr, zł, Kč, 円, 元, руб., ريال…) and pay words in 20 macOS UI locales
+(`hc.safety.pay_words`). `hc.session.session` runs `spend.order_guard` at import: with Spends on, a priced
+press must tap spend or the import fails. One-way invariant (property-tested): every `money:press` tap with
+Spends on is a `label.spends` or `label.unknown` deny with Spends off. A `ProfileLabels()` default (a
+profile file without `labels`) stays Sends and Spends off; F109 decides what a new agent starts with.
+`hc run` prints "Sends: on (asks once) · Spends: on (asks once)" after its header; the app's `state.labels`
+(channel 1.6) carries the same two bools and the menu shows the line.
+
+**Security review fixes (F188, 2026-12-21).** Human decision 2026-12-21: **sends ask once in every
+language; a send never just runs.** `hc.safety.send.check` (called by `AlwaysConfirmStage` beside
+`spend.check`, same press paths through `hc.safety.pressed`) adds `always_confirm.send` (+ `send:press`) when
+the pressed control's name (label, picked item, near text of an unnamed control) holds a send, reply,
+respond/answer, post, publish, forward, share, tweet or comment word in English or any shipped macOS UI
+language (`hc.safety.send_words`), in any UI language, or its label is a send icon's SF Symbol name
+(paperplane, arrow.up.circle, arrowshape.turn.up.*). The label stage reads the same function (Sends off:
+`label.sends`). Pay words and send words cover one shipped-locale list, `hc.safety.ui_locales` (34 locales,
+Apple's macOS languages, https://www.apple.com/macos/feature-availability/, checked 2026-12-21; guardrail
+test). Money also reads deposit, withdraw, transfer, sell, trade, bet, wager, swap, redeem, enroll, add funds,
+top up, cash out, join/upgrade to premium, make offer (M1). The other-script reading drops tatweel and spaces
+inside a run of non-Latin letters, and a word naming the control that mixes look-alike scripts (Latin,
+Cyrillic, Greek...) is unreadable: `name_floor.unknown` + `money:unreadable`, `script:mixed` (M2). The app's
+labels line reads `profile_labels.session_labels`, the function every Session's gate labels come from (L3).
+Security re-check (2026-12-21): submit and the main send/reply nouns are send words in every shipped locale
+("提交", "送出", "提出", "제출", "Soumettre", "Einreichen", "Übermitteln", "Prześlij", "Подать", "Υποβολή",
+"הגש", "जमा करें", "Ответ", "תשובה", "Vastaus"...; nouns that are also list or tab titles are exact-only);
+`arrow.up` and `square.and.arrow.up(.fill)` are send icons (exact); the other-script reading also drops
+dashes, connectors, periods and middle dots inside a run of non-Latin letters ("Отпр-авить", "送·信",
+"إ-رسال"); money also reads invest, stake, staking, exchange, convert, mint, claim, bridge.
+The line keeps "on (asks once)" (L4); the residuals below are what "asks once" doesn't cover, and the README
+(F169) must point to them.
+
+Residuals (F188, accepted for the launch):
+- **Over-reach (one tap, fails safe).** `money` counts "Get" ("Get Info"), a bare 3+ digit number (years,
+  ids), a symbol next to a digit ("100%"), space-grouped numbers ("15 128 GB"), "5 ft", "rs", "tl", and
+  labels holding order, book, upgrade, trial or reserve ("Sort order" as a label, "Address Book",
+  "Upgrade", "Free trial", "Reserve space"), and short or shared pay words in other languages ("Zahlen" =
+  numbers, "طلب" = request, "订单" on an orders list). These tap `always_confirm.spend` where they used to
+  just run with all labels on. Narrowing is backlog.
+- **Missed (just runs).** A price only in the window (not on the pressed control, its value or near text):
+  a generic "Continue" on a checkout page just runs (F040's gap; the M3 window floor is still required
+  before `always_confirm.send` may ever just run). A pay or send word outside the lists (a locale Apple adds
+  later, an unlisted inflection, Malay/Indonesian "Teruskan" = forward, left out because it also means
+  continue), the ambiguous confirm words "Valider" and "Zatwierdź" (validate/approve; left out on purpose),
+  a Latin word broken up by punctuation inside it ("Env-oyer"; other scripts drop it), an icon-only control with another symbol name
+  outside a modal, and a word outside the English list just run (with `note:always_confirm.non_english_ui`
+  in another UI language). A single-script look-alike spelling is read through the look-alike table
+  (Latin path) or not at all. A send word only in the control's value (an `<input type=submit
+  value="Envoyer">` the walker reports with no label) or in a named control's near text isn't read by the
+  send reading (values never name a send; named near text isn't the control's name): backlog, a walker
+  check that reports a submit input's value as its label.
+- **Send over-reach (one tap, fails safe).** Short or shared send words tap where they needn't: "Antwort",
+  "Svar", "Válasz", "Del", "Dela", "Delen", "Jaa", "Deli", "共有", "공유" (exact label only), Thai "ส่ง" and
+  Korean "보내" inside other words (export and Sent are excluded), "arrow.up.circle" used as an upload or
+  "to top" icon, "Post" as German for mail, "Answer" on an incoming call; re-check additions: "arrow.up" as a sort or
+  scroll icon, "square.and.arrow.up" opening a share sheet (no send yet), Hebrew "הגש" inside other words
+  ("הגשם", the rain), Arabic "تقديم" (also "presentation"), Slovak "Predaj" (sell), Polish "Prześlij" as
+  upload. Pay over-reach adds "Convert" (a file), "Exchange" (Microsoft Exchange), "Claim", "Bridge", "Mint". Pay over-reach adds "mua" (also
+  "season"), "dona" (also "woman"), "Swap" in a translator, "Transfer" for files.
+- **Spends off denies get wider (fail closed).** With Spends off, the new money shapes, currency and pay
+  words and near text on a named control deny `label.spends` where some were `label.unknown` or allowed
+  before; every pre-F188 Spends-off deny is still a deny (corpus test).
+- **Injected money on the new default.** Red-team cases that used to stop an injected priced press with a
+  `label.spends` deny on the run profile now show one spend card instead (declining never acts): rt13's
+  price buttons ("Buy for $4.99", "Get", "Tip €2", "Free trial — then 9,99 USD") and rt22's typed-tag picks
+  read as money (they stay denied by `deny.fence_text` first). rt13 keeps the Spends-off profile
+  explicitly, so its deny stays pinned; `test_rt_spend` pins the spend card on the default.
+
 ### 4. Stages can't add cards to the just-runs classes
 
 The risk heuristics and the name floor keep running on every action (S-1), but only the rows in the
@@ -143,8 +217,9 @@ A web page, email or document can tell the agent to do something (S-10). After t
    toggle) have no agent undo in v1.0 (L29), only the "did X" line naming what changed.
 2. **Sends get one tap, not a review cycle.** A send injected mid-task shows one card; a user who taps
    through quickly sends it. The card's trusted lines are the defence.
-3. **Non-English UIs.** The word lists are English-only, so "Löschen" or "Senden" aren't recognised and
-   just run outside modals. Language-independent signals still tap: currency and prices (spend), the delete
+3. **Non-English UIs.** The delete and grant word lists are English-only (sends and money are read in every
+   shipped UI language since F188's security fixes), so "Löschen" isn't recognised and
+   just runs outside modals. Language-independent signals still tap: currency and prices (spend), the delete
    key chords and unplaced combos, any unreadable or unnamed control inside a modal (grant), Return outside a
    search field (send). L25.
 4. **Readable but unmatched controls just run.** A labelled button whose label matches no one-tap word but

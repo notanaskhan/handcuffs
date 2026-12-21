@@ -77,12 +77,12 @@ def test_builtin_cli_profile_is_the_migrated_phase1_core() -> None:
     assert CLI_V1["schema"] == 1
     assert parse_profile(v1_to_v2(dict(CLI_V1)), file_id="agt_cli") == CLI_PROFILE
     assert (CLI_PROFILE.id, CLI_PROFILE.name, CLI_PROFILE.allowed_apps) == ("agt_cli", "cli", ())
-    assert CLI_PROFILE.labels == ProfileLabels(reads=True, types=True, sends=False, spends=False)
+    assert CLI_PROFILE.labels == ProfileLabels(reads=True, types=True, sends=True, spends=True)  # F188
     assert CLI_PROFILE.specialty_prompt == ""
 
 
 def test_session_run_labels_come_from_the_builtin_profile_unchanged_in_value() -> None:
-    expected = Labels(agent=RUN_AGENT, reads=True, types=True, sends=False, spends=False)
+    expected = Labels(agent=RUN_AGENT, reads=True, types=True, sends=True, spends=True)  # F188
     assert expected == CLI_RUN_PROFILE
     assert labels_for(CLI_PROFILE, RUN_AGENT) == CLI_RUN_PROFILE
 

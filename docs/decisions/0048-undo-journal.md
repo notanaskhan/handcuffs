@@ -77,6 +77,8 @@ never logged, spanned or crash-reported, honours Private mode and keeps only wha
 
 ### 5. Live typing guard until F063 (`hc/safety/pre_undo.py`)
 
+**Removed by F063 (ADR 0059), 2026-12-21.** P1 is carried there (a keys act blocks undo of earlier typing).
+
 - `PreUndoTypingStage`, in `default_stages()` right after scope, denies in Live a `put` and a `keys` whose
   gate reasons carry `keys:type:` or `keys:delete:` when the app is not exactly in
   `PRE_UNDO_LIVE_APPS = {dev.hcfixture.FixtureApp}` (rule `deny.live_typing_no_undo`). Rehearsal is unchanged

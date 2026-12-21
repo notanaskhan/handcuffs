@@ -20,6 +20,9 @@ run's LiveRun stop hook is installed first thing in the body; every end of the b
 F183: once armed (and only then), one ConfirmQueue with the terminal prompter, registered with the switch,
 gives a Live confirm decision its must-approve card (hc.session.live_confirm). Every line the run prints goes
 through one OutputHold, held while a card is up and released before the final outcome is written.
+F063: once the task's turn has ended, still armed and not stopped, the run offers undo on the same terminal
+prompter (hc.session.undo_offer), as a task the switch tracks; Live is re-checked before each undo.
+F191: the task's TaskApps (hc.session.task_apps) on the session's Sender, bound to the router for the turn.
 """
 
 import asyncio
@@ -38,7 +41,7 @@ from hc.cli.out_hold import OutputHold
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for, run_one, settings_for
 from hc.core.refs import AppRef
-from hc.session import live_text, observe_once, observe_text, planner_route
+from hc.session import live_text, observe_once, observe_text, planner_route, task_apps
 from hc.session import run_text as text
 from hc.session.act_send import ActSender, UndoJournal
 from hc.session.arming import ArmExchange
@@ -50,10 +53,11 @@ from hc.session.live_arm import LiveRun, arm_live
 from hc.session.live_confirm import LiveConfirm
 from hc.session.observe_once import Outcome, Target
 from hc.session.router import Router
-from hc.session.run_once import RunSettings, check_task
+from hc.session.run_once import RunSettings, TurnIO, check_task
 from hc.session.session import RUN_AGENT, Session, build_session
-from hc.session.stop import StopSwitch
+from hc.session.stop import StopSwitch, run_tracked
 from hc.session.tap_watch import TapWatch
+from hc.session.undo_offer import offer as offer_undo
 
 HostReader = Callable[[], frozenset[str] | None]
 
@@ -181,8 +185,10 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
             return emit(cfg, asked)
         wants_live = asked
     rehearsal_header = text.header(RUN_AGENT.name, found.name, private=args.private)
+    labels = f"{text.labels_line(ready.labels)} · {text.who(RUN_AGENT.name, found.name)}"  # F188 D6
     if not wants_live:  # the header only once nothing can refuse at start
         out.line(cfg.stdout, rehearsal_header)
+        out.line(cfg.stdout, labels)
     if route.disclosure:
         out.line(cfg.stdout, route.disclosure)
     for warning in route.warnings:
@@ -196,6 +202,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         run = LiveRun(exchange, live, switch, send)
         run.install()  # first: a stop from here on ends a pending arm wait and disarms
         confirm: LiveConfirm | None = None
+        prompter = cfg.prompter or TerminalPrompter()  # F183 card and F063 undo offer: one terminal
         try:
             if wants_live:
                 verdict = await arm_live(run, link.authed.result(), tap, clock=cfg.clock, timing=link.timing,
@@ -206,12 +213,22 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                 # Live only if still armed: the tap check right after arming may already have stopped the run.
                 armed = verdict.armed and live.armed
                 out.line(cfg.stdout, armed_header if armed else rehearsal_header)
+                out.line(cfg.stdout, labels)
                 if armed:  # F183: the card exists only once the run is armed Live
-                    confirm = _live_confirm(cfg, ready, switch, live, out, link.timing)
-            outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
-                                    lost=lost, clock=cfg.clock, timing=link.timing,
-                                    out=lambda s: out.line(cfg.stdout, s),
-                                    err=lambda s: out.line(cfg.stderr, s), card=confirm)  # fmt: skip
+                    confirm = _live_confirm(cfg, ready, switch, live, out, link.timing, prompter)
+            ready.apps = task_apps.for_session(ready, send, link.authed.result(), clock=cfg.clock,
+                                               timing=link.timing)  # fmt: skip
+            with task_apps.bound(router, ready.apps):
+                outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
+                                        lost=lost, clock=cfg.clock, timing=link.timing,
+                                        out=lambda s: out.line(cfg.stdout, s),
+                                        err=lambda s: out.line(cfg.stderr, s), card=confirm)  # fmt: skip
+            if live.armed and not switch.stopped:  # F063 (Rev 2 V6): Live itself, not `confirm`
+                io = TurnIO(send=send, inbox=inbox, lost=lost, clock=cfg.clock, timing=link.timing,
+                            out=lambda s: out.line(cfg.stdout, s),
+                            err=lambda s: out.line(cfg.stderr, s))  # fmt: skip
+                outcome = await run_tracked(switch, RUN_AGENT.id, _undo_offer(ready, io, prompter, live, cfg,
+                                                                              outcome))  # fmt: skip
         except BaseException:
             run.finish("error")
             raise
@@ -228,11 +245,18 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
         await ready.aclose()
 
 
+async def _undo_offer(session: Session, io: TurnIO, prompter: Prompter, live: LiveState, cfg: RunConfig,
+                      outcome: Outcome) -> Outcome:  # fmt: skip
+    """F063: the offer, then the task's own outcome (the offer never changes it; a stop does)."""
+    await offer_undo(session, io, prompter, armed=lambda: live.armed, clock=cfg.confirm_clock or LoopClock())
+    return outcome
+
+
 def _live_confirm(cfg: RunConfig, session: Session, switch: StopSwitch, live: LiveState, out: OutputHold,
-                  timing: Any) -> LiveConfirm:  # fmt: skip
+                  timing: Any, prompter: Prompter) -> LiveConfirm:  # fmt: skip
     """F183: the run's one queue on the terminal, registered with the stop switch (F034)."""
     clock = cfg.confirm_clock or LoopClock()
-    queue = ConfirmQueue(cfg.prompter or TerminalPrompter(), clock=clock)
+    queue = ConfirmQueue(prompter, clock=clock)
     switch.register_queue(queue, lambda s: out.line(cfg.stdout, s))
     return LiveConfirm(queue, session, armed=lambda: live.armed, out=out, clock=clock, timing=timing)
 

@@ -29,9 +29,8 @@ def with_pin() -> ConfirmRules:
 
 
 def pinned_stages() -> list[object]:
-    from hc.safety.pre_undo import PreUndoTypingStage
 
-    return [s for s in default_stages(confirm=with_pin()) if not isinstance(s, PreUndoTypingStage)]
+    return default_stages(confirm=with_pin())  # F063: no pre-undo stage left to drop
 
 
 @pytest.mark.parametrize("bundle", EDITORS)

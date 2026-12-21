@@ -16,7 +16,6 @@ from hc.act.dispatcher import Dispatcher
 from hc.core.action import Verb
 from hc.safety.confirm_rules import parse_rules
 from hc.safety.gate import Gate, Mode, Outcome
-from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.stages import default_stages
 from unit.safety.smooth_support import View, act, all_on, area, button, context, field, judge, put, tap
 from unit.safety.stage_support import stages_without_pre_undo
@@ -72,7 +71,7 @@ def test_pick_on_an_unnamed_button_in_a_sheet_is_a_grant() -> None:
 
 def _flipped() -> list[object]:
     rules = parse_rules(RULES_FILE.read_text(encoding="utf-8").replace("tap = true", "tap = false", 1))
-    return [s for s in default_stages(confirm=rules) if not isinstance(s, PreUndoTypingStage)]
+    return default_stages(confirm=rules)  # F063: no pre-undo stage left to drop
 
 
 def test_flip_floor_line_break_into_a_field_with_money_is_spend() -> None:

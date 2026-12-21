@@ -85,6 +85,7 @@ async def test_a_rehearsal_tree_never_arms_and_sends_zero_acts(
         tree.start()
         ready = await tree.until_state(phase="ready")
         assert ready["mode"] == "rehearsal" and "live_block" not in ready
+        assert ready["labels"] == {"sends": True, "spends": True}  # F188 D6: the built-in labels
         tree.side.send("task", text="Add bread", app="com.apple.Notes")
         progress, result, _ = await task_messages(tree.side, task_id(1))
         assert [p["kind"] for p in progress] == ["would_do"] and result["outcome"] == "done"
@@ -327,6 +328,32 @@ async def test_the_rehearsal_state_carries_the_tap_block_and_a_fresh_state_when_
         await client.heartbeat("ok")
         cleared = await tree.until_state(phase="ready")
         assert "live_block" not in cleared and cleared["seq"] > ready["seq"]
+        tree.side.send("bye")
+        assert await tree.code() == 0
+    finally:
+        await tree.side.close(tree.cfg)
+
+
+@pytest.mark.asyncio
+async def test_the_state_labels_follow_the_sessions_labels(
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F188 Rev 1 item 4: the tree reports the labels its sessions are built with (Spends off shows off)."""
+    from dataclasses import replace
+
+    from hc.session import session as session_module
+
+    monkeypatch.setattr(
+        session_module, "CLI_RUN_PROFILE", replace(session_module.CLI_RUN_PROFILE, spends=False)
+    )
+    tree = Tree(short_tmp, tmp_path, client_bin, LiveClient(), FakeProvider(PUT), live=False)
+    try:
+        tree.start()
+        ready = await tree.until_state(phase="ready")
+        assert ready["labels"] == {"sends": True, "spends": False}
         tree.side.send("bye")
         assert await tree.code() == 0
     finally:

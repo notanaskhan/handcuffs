@@ -59,6 +59,24 @@ extension BringForwardBody: RedactingDescription {
     }
 }
 
+/// F191 D15: counts only. Names and bundle ids are personal data (every installed app) and never logged.
+extension AppsResultBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "replyTo": replyTo, "status": status.rawValue, "reason": reason?.rawValue as Any,
+                "truncated": truncated, "apps": apps.count,
+            ], displayStyle: .struct)
+    }
+}
+
+extension CatalogEntry: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["installed": installed, "pids": pids.count], displayStyle: .struct)
+    }
+}
+
 extension HCBody: RedactingDescription {
     /// The payload, which redacts itself where needed.
     var payload: Any {
@@ -90,6 +108,8 @@ extension HCBody: RedactingDescription {
         case .heartbeat(let body): body
         case .taskCancel(let body): body
         case .taskCancelled(let body): body
+        case .apps(let body): body
+        case .appsResult(let body): body
         }
     }
 

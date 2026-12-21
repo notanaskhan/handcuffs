@@ -174,11 +174,11 @@ def test_the_location_bound_is_inclusive() -> None:
     assert j.settle("agt_a", "act_1", APPLIED, (READ_BOUND, 2)).status == APPLIED  # type: ignore[union-attr]
 
 
-@pytest.mark.parametrize("op", ["set", "replace_range"])
-def test_a_range_on_a_non_insert_entry_is_uncertain(op: str) -> None:
-    """T43."""
+def test_a_range_on_a_set_entry_is_uncertain() -> None:
+    """T43. F063 (Rev 2 V3): a replace_range (the undo's own act) settles applied without a range instead;
+    tests/unit/act/test_journal_undo.py pins it."""
     j = UndoJournal()
-    j.record(make_act(op=op, text="abc"), 1)
+    j.record(make_act(op="set", text="abc"), 1)
     assert j.settle("agt_a", "act_1", APPLIED, (0, 3)).status == UNCERTAIN  # type: ignore[union-attr]
 
 

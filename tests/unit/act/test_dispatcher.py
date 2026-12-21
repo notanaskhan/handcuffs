@@ -93,12 +93,8 @@ SCRIPT = ["tap e1", "tap e2", 'put e3 "Groceries" at end', 'say "Added it."', "w
 EXPECTED = [
     ('planned: [Ada · Notes] tap e1 "Open"  (would do)', "rehearse", "allow"),
     ('planned: [Ada · Notes] tap e2 "Send"  (would ask you first)', "rehearse", "confirm_must"),
-    (
-        'planned: [Ada · Notes] put e3 "Title" at="end" text="Groceries"  (would do)  '
-        "(Live: blocked until undo is ready)",
-        "rehearse",
-        "allow",
-    ),
+    # F063: the pre-undo guard is gone, so the planned line has no "(Live: blocked until undo is ready)"
+    ('planned: [Ada · Notes] put e3 "Title" at="end" text="Groceries"  (would do)', "rehearse", "allow"),
     ('planned: [Ada · Notes] say text="Added it."  (would do)', "rehearse", "allow"),
     ("planned: [Ada · Notes] wait ms=300  (would do)", "rehearse", "allow"),
 ]

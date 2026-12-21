@@ -1,0 +1,1 @@
+{"agent":"agt_fixture","body":{"apps":[{"bundle_id":"com.google.Chrome","installed":true,"name":"Google Chrome","pids":[600,601,602,603,604,605,606,607,608,609,610,611,612,613,614,615,616]}],"reason":null,"reply_to":"msg_0060apps","status":"listed","truncated":false},"id":"msg_0061appsresult","ts_ns":402077651757661,"type":"apps_result","v":1}

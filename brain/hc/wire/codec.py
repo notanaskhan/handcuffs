@@ -16,6 +16,7 @@ from hc.wire.act import (
     TaskCancelBody,
     TaskCancelledBody,
 )
+from hc.wire.apps import AppsBody, AppsResultBody
 from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
 from hc.wire.observe import ObservationBody, ObserveBody
 from hc.wire.session import (
@@ -134,6 +135,20 @@ class TaskCancelled(Envelope):
     body: TaskCancelledBody
 
 
+class Apps(Envelope):
+    """F191 v1.12: the brain asks the client for its app catalog (agent-scoped)."""
+
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["apps"]
+    body: AppsBody
+
+
+class AppsResult(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["apps_result"]
+    body: AppsResultBody
+
+
 class Arm(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["arm"]
@@ -219,7 +234,8 @@ Message = Annotated[
     Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
     | BringBack | BringBackDone
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
-    | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat | TaskCancel | TaskCancelled,
+    | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat | TaskCancel | TaskCancelled
+    | Apps | AppsResult,
     Field(discriminator="type"),
 ]  # fmt: skip
 # Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).

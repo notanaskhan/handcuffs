@@ -33,6 +33,9 @@ import HCStop
 /// F102 (ADR 0043): push-to-talk (`VoiceWiring.live`): the brain's `listen` drives the one ListenController on
 /// the real mic and on-device recognizer; the stop path closes the mic right after the latch; the hello's
 /// microphone permission and `on_device_stt` come from it without waiting.
+///
+/// F191 (ADR 0061): `AppsService` answers `apps` on its own queue, sharing the observe handler's Private mode
+/// latch through a `queue.sync` hop; its log line carries counts only.
 public enum ClientApp {
     public static func main() -> Never {
         let overlay = OverlayHost.live()
@@ -160,6 +163,12 @@ public enum ClientApp {
                 fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,
                 cancelHold: { agent, atNs in bringForward.cancel(agent: agent, atNs: atNs) },
                 stopAll: { sessionGuard.stop(.error) }, send: send, log: log)
+            let apps = AppsService(
+                builder: AppCatalogBuilder.live(), latch: service,
+                send: { message in
+                    if !send(message) { fputs("handcuffs client: the app list could not be sent\n", stderr) }
+                },
+                log: log, isStopped: { latch.isStopped })
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
                 trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },
@@ -172,6 +181,7 @@ public enum ClientApp {
                     bringForward.handle(message)
                     live.handle(message)
                     taskCancel.handle(message)
+                    apps.handle(message)  // F191: read-only, Private mode refuses before any listing
                     overlay.handle(message)
                     voice.handle(message)
                 },

@@ -118,6 +118,21 @@ def client_bin(tmp_path: Path) -> Path:
 Action = Callable[[Pty, Client], Awaitable[None]]
 
 
+class Replans:
+    """F067: the planner answers its first request with `script` and every re-plan with an empty turn (a
+    declined card or a failed step re-plans now)."""
+
+    name = "fake"
+    url_hash = None
+
+    def __init__(self, script: list[Text]) -> None:
+        self.first, self.then, self.requests = FakeProvider(script), FakeProvider([]), 0
+
+    def stream(self, request: Any) -> Any:
+        self.requests += 1
+        return (self.first if self.requests == 1 else self.then).stream(request)
+
+
 async def live(short_tmp: Path, tmp_path: Path, client_bin: Path, at_card: Action | None, *,
                script: list[Text] = QUIT, client: Client | None = None, live_flag: bool = True,
                phrase: Answer = "accepted", prompter: Callable[[Pty], Any] | None = None) -> Run:  # fmt: skip
@@ -126,7 +141,7 @@ async def live(short_tmp: Path, tmp_path: Path, client_bin: Path, at_card: Actio
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin,
                     spawn=FakeSpawner(fake), clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
                     stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    settings=RunSettings(provider=FakeProvider(script), model="fake-model",
+                    settings=RunSettings(provider=Replans(script), model="fake-model",
                                          reply_grace_s=1.0),
                     read_phrase=lambda _: phrase, prompter=(prompter or (lambda p: p.prompter()))(pty),
                     confirm_clock=pty.clock)  # fmt: skip
@@ -205,12 +220,15 @@ async def silence(pty: Pty, _: Client) -> None:
 ], ids=["n", "Y-space", "yes", "empty", "eof", "silence"])  # fmt: skip
 async def test_cancels(short_tmp: Path, tmp_path: Path, client_bin: Path, at_card: Action, why: str) -> None:
     run = await live(short_tmp, tmp_path, client_bin, at_card)
+    # F067 security review (MEDIUM, LOW): cmd+q is a quit card (one-tap) and silence is a timeout, so every
+    # cancel pauses the task (exit 11, the paused record) instead of re-planning
     assert run.code == text.EXIT_TURN, run.err
-    # F051: the turn's and the declined step's own observe; never re-checked, cmd+t never reached
+    # F051: the turn's and the declined step's own observe; never re-checked, cmd+t never reached, no re-plan
     assert run.acts() == [] and run.client.types().count("observe") == 2
+    assert [r["why"] for r in run.records() if r["event"] == "paused"] == ["declined"]
     assert sum("declined: " + why in x for x in run.out.splitlines()) == 1
     assert [r["event"] for r in run.records()].count("declined") == 1
-    assert "cost estimate" not in run.out and run.leaks == []
+    assert run.leaks == []
 
 
 async def test_piped_stdin_never_approves(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
@@ -293,7 +311,7 @@ async def test_queue_is_registered_with_the_switch(short_tmp: Path, tmp_path: Pa
 
     monkeypatch.setattr(run_cmd.StopSwitch, "register_queue", spy)
     run = await live(short_tmp, tmp_path, client_bin, typing(b"n\n"))
-    assert run.code == text.EXIT_TURN and len(registered) == 1
+    assert run.code == text.EXIT_TURN and len(registered) == 1  # F067 security review: a No on quit pauses
 
 
 # --- step 6 / R6 c: the app changed during the card ---------------------------------------------------------
@@ -343,7 +361,7 @@ async def test_pasted_yy_does_not_approve_card_2(short_tmp: Path, tmp_path: Path
 
     run = await live(short_tmp, tmp_path, client_bin, paste, script=[Text("keys cmd+q\n"), Text("tap e5\n")],
                      client=Client(app="com.apple.Notes", send_button=True))  # fmt: skip
-    assert len(run.acts()) == 1 and run.code == text.EXIT_TURN
+    assert len(run.acts()) == 1 and run.code == text.EXIT_TURN  # F067 security review: a timeout pauses
     assert sum("declined: no answer in 30 s" in x for x in run.out.splitlines()) == 1
 
 

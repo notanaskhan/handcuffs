@@ -39,12 +39,14 @@ class Insert(Wire):
 
 
 class ReplaceRange(Wire):
-    """Replace `length` UTF-16 units at `location` (undo restores old text this way, plan 4.5)."""
+    """Replace `length` UTF-16 units at `location` (undo restores old text this way, plan 4.5). F063 (v1.11):
+    only if those units are exactly `expect`'s; otherwise the client refuses `stale` and writes nothing."""
 
     op: Literal["replace_range"]
     text: TargetText
     location: Utf16Offset
     length: Utf16Offset
+    expect: TargetText  # F063 v1.11: the client writes only if the field holds exactly this at the range
 
 
 class SetText(Wire):

@@ -3,7 +3,7 @@
 Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
 to exit 10, F018 eval). It holds one `Gate(default_stages())` (no other `Gate(` under hc/session, F045), one
 `ClaimRegistry` (target claimed before the first decide, F041), one `fence.new_tag()` (F015); `agt_cli` with
-`CLI_RUN_PROFILE` (Reads/Types on, Sends/Spends off; F040; Live never looser); a pre-built `GateContext`:
+`CLI_RUN_PROFILE` (all four labels on since F188, Sends/Spends one tap; Live never looser); a `GateContext`:
 Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus host (F018, F043), claims,
 labels, the shown-view resolver, the fence tag (F047), `ui_language` (F179 (b): the target app's own, per
 turn; None = non-English, never the Mac's) and `checks` (F092).
@@ -14,8 +14,7 @@ while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
 Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
 waiters and revokes all tickets; both paths and the dispatcher re-check it.
 Armed Live (F050/F051, step_check.py): every act step, and after a wait (F179 (c): `ask`, `wait`, any confirm)
-every app-touching action, observes afresh before the gate; a refusal sets `replan` (and `unreachable`).
-"""
+every app-touching action, observes afresh; a refusal sets `replan`. F191: `apps` is the task's catalog."""
 
 import asyncio
 import contextlib
@@ -38,6 +37,7 @@ from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
+from hc.safety import spend
 from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import EXEMPT, RulesError
 from hc.safety.stages import default_stages
@@ -48,7 +48,7 @@ from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
 from hc.session.observe_once import OBSERVE_AGENT, Outcome
 from hc.session.outcome_log import OutcomeLog
-from hc.session.profile_labels import labels_for
+from hc.session.profile_labels import labels_for, session_labels
 from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
@@ -56,16 +56,15 @@ from hc.session.sender import Send, Sender
 from hc.session.session_focus import FocusState
 from hc.session.step_check import StepCheck
 from hc.session.stop import StopSwitch
+from hc.session.task_apps import TaskApps
 from hc.telemetry.cost import CostMeter
 
 log = logging.getLogger("hc.session")
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
-# The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
-# denies for anything that would send or pay. Live (F036) must not inherit a looser profile.
-# From the built-in profile `agt_cli` (F108): equal in value to Labels(reads, types on; sends, spends off).
+# `hc run`'s profile, from `agt_cli` (F108): all four on since F188; the order guard needs money to tap spend.
 CLI_RUN_PROFILE = labels_for(CLI_PROFILE, RUN_AGENT)
-# The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
-# hard-deny `dev.handcuffs` self prefix) stands for it.
+spend.order_guard(CLI_RUN_PROFILE)
+# The client helper's hello carries no bundle id: this fixed id (under the `dev.handcuffs` self prefix) is it.
 CLIENT_BUNDLE_ID = "dev.handcuffs.client"
 UNKNOWN_REF = session_steps.UNKNOWN_REF
 SELF_PREFIX = "dev.handcuffs"
@@ -115,7 +114,7 @@ class Session:
         self._private_app = target.bundle_id if private else None
         self._turn_pid: int | None = None
         self.pool = pool
-        self.labels = CLI_RUN_PROFILE if agent == RUN_AGENT else replace(CLI_RUN_PROFILE, agent=agent)
+        self.labels = session_labels(CLI_RUN_PROFILE, agent)  # F188 L3: the app's labels line reads the same
         self.target = target
         self.gate = Gate(default_stages(), clock=clock)  # the one Gate of this session
         self.claims = ClaimRegistry()
@@ -149,6 +148,7 @@ class Session:
         self.unreachable: str | None = None  # F051: the reach code of a step refused as unreachable (F053)
         self.outcomes = OutcomeLog()  # F061: step outcomes and per-app failure counters (in memory only)
         self.step_before: tuple[str, bool | None] | None = None  # F061: (action id, selected) at step check
+        self.apps: TaskApps | None = None  # F191: started in run_turn right after the claim, never awaited
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),

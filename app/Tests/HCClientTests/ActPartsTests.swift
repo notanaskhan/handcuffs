@@ -40,12 +40,15 @@ struct ActPartsTests {
     }
 
     @Test func launchLocationRule() {
-        #expect(LaunchTrust.allowedLocation("/Applications/Google Chrome.app"))
-        #expect(LaunchTrust.allowedLocation("/System/Applications/Notes.app"))
-        #expect(LaunchTrust.allowedLocation("/System/Library/CoreServices/Finder.app"))
-        #expect(!LaunchTrust.allowedLocation("/Users/me/Downloads/Google Chrome.app"))
-        #expect(!LaunchTrust.allowedLocation("/Users/me/Applications/Notes.app"))
-        #expect(!LaunchTrust.allowedLocation("/Applications/../tmp/Evil.app"))
+        let home = "/Users/me"
+        #expect(LaunchTrust.allowedLocation("/Applications/Google Chrome.app", home: home))
+        #expect(LaunchTrust.allowedLocation("/System/Applications/Notes.app", home: home))
+        #expect(LaunchTrust.allowedLocation("/System/Library/CoreServices/Finder.app", home: home))
+        #expect(!LaunchTrust.allowedLocation("/Users/me/Downloads/Google Chrome.app", home: home))
+        // F191 (L35, intentional change): the current user's ~/Applications is a root; another user's is not.
+        #expect(LaunchTrust.allowedLocation("/Users/me/Applications/Notes.app", home: home))
+        #expect(!LaunchTrust.allowedLocation("/Users/other/Applications/Notes.app", home: home))
+        #expect(!LaunchTrust.allowedLocation("/Applications/../tmp/Evil.app", home: home))
     }
 
     @Test func aSleptMacEndsLiveAndRefusesTheAct() throws {

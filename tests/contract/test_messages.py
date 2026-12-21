@@ -10,10 +10,12 @@ from jsonschema import Draft202012Validator, ValidationError
 from pydantic import ValidationError as ModelError
 from referencing import Registry, Resource
 
+from contract.apps_expectations import APPS_EXPECTED
 from contract.listen_expectations import LISTEN_EXPECTED
 from contract.range_expectations import RANGE_EXPECTED
 from contract.search_expectations import SEARCH_EXPECTED
 from contract.task_cancel_expectations import TASK_CANCEL_EXPECTED
+from contract.undo_expectations import UNDO_EXPECTED
 from hc.wire import codec
 
 ROOT = Path(__file__).parents[2]
@@ -81,6 +83,8 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     **RANGE_EXPECTED,  # F062 (v1.8): contract/range_expectations.py
     **SEARCH_EXPECTED,  # F186 (v1.9): contract/search_expectations.py
     **TASK_CANCEL_EXPECTED,  # F185 (v1.9): contract/task_cancel_expectations.py
+    **APPS_EXPECTED,  # F191 (v1.12): contract/apps_expectations.py
+    **UNDO_EXPECTED,  # F063 (v1.10): contract/undo_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
@@ -108,17 +112,14 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "overlay--nested-extra": (("additionalProperties", "body/cursor"), ("body", "cursor", "z")),
     "bring_forward_done--refused-no-reason": (("type", "body/reason"), ("body",)),
     "act_result--unverifiable-with-reason": (("type", "body/reason"), ("body",)),
-    "act--insert-null-target": (("type", "body/target"), ("body",)),
-    "act--replace-range-null-target": (("type", "body/target"), ("body",)),
-    "act--set-null-target": (("type", "body/target"), ("body",)),
-    "act--pick-null-target": (("type", "body/target"), ("body",)),
 }
 
 # Agent rules (docs/sprints/F002.md): which agent ids each type accepts.
 SCOPE = {
     **dict.fromkeys(
         ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
-         "confirm_reply", "bring_back", "bring_back_done", "task_cancel", "task_cancelled"], "agent"),
+         "confirm_reply", "bring_back", "bring_back_done", "task_cancel", "task_cancelled", "apps",
+         "apps_result"], "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
          "transcript", "listen", "listen_status"],
@@ -139,6 +140,7 @@ COVERAGE = {
     ("bring_back_done", "status"): ("bring_back_done", "status"),
     ("listen", "op"): ("listen", "op"),
     ("task_cancelled", "hold"): ("task_cancelled", "hold"),
+    ("apps_result", "status"): ("apps_result", "status"),
 }
 
 

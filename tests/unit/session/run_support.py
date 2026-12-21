@@ -6,6 +6,7 @@ protocol fixtures; the provider is the scripted FakeProvider.
 
 import asyncio
 import copy
+import dataclasses
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -50,22 +51,33 @@ def observation(agent: str = "agt_cli", name: str = "observation", **body: Any) 
     return parsed
 
 
+SAME = "same"  # FakeLink(step_reply=SAME): a step observe gets `reply` like any other
+
+
 class FakeLink:
     """Records every message sent; answers each observe with `reply` (None: never answers). A later observe
     (F179: the wait barrier's re-check) gets the same reply with a newer gen, as a real client would; tests
-    may replace `reply` between observes (e.g. a focus change while a card waits)."""
+    may replace `reply` between observes (e.g. a focus change while a card waits). `step_reply` (F194): what a
+    step observe (`body.step`) gets instead, None for no answer; SAME (default) is `reply`."""
 
-    def __init__(self, reply: Observation | None) -> None:
+    def __init__(self, reply: Observation | None, *, step_reply: Observation | str | None = SAME) -> None:
         self.sent: list[Any] = []
         self.inbox = once.Inbox(stopped=lambda: False)
         self.lost = asyncio.Event()
         self.reply = reply
+        self.step_reply = step_reply
         self.observes = 0
+
+    def step_observes(self) -> list[Any]:
+        return [m for m in self.sent if getattr(m, "type", None) == "observe" and m.body.step is True]
 
     async def send(self, message: Any) -> None:
         self.sent.append(message)
-        if self.reply is not None and getattr(message, "type", None) == "observe":
-            reply = self.reply
+        reply: Any = self.reply
+        observe = getattr(message, "type", None) == "observe"
+        if observe and message.body.step is True and not isinstance(self.step_reply, str):
+            reply = self.step_reply
+        if reply is not None and observe:
             if self.observes:
                 body = reply.body.model_copy(update={"gen": reply.body.gen + self.observes})
                 reply = reply.model_copy(update={"body": body})
@@ -82,6 +94,14 @@ class Spans:
 
     def span(self, **fields: Any) -> None:
         self.rows.append(fields)
+
+
+def labels_off(session: Session) -> Session:
+    """F188: the pre-F188 run labels (Sends and Spends off) on the session's gate context, for tests whose
+    point is a label turned off (the built-in labels are all on now)."""
+    labels = dataclasses.replace(session.ctx.labels, sends=False, spends=False)  # type: ignore[arg-type]
+    session.ctx = dataclasses.replace(session.ctx, labels=labels)
+    return session
 
 
 def new_session(lines: list[str] | None = None, hosts: frozenset[str] = frozenset(),
