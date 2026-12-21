@@ -1829,3 +1829,18 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Open:** "Sort order" (classifier `order` keyword, pre-F188) still taps spend; the coordinator listed it as
   just-runs. Narrowing the classifier is out of this fix; propose a backlog item if wanted.
 - **Next:** security re-check with the mutant list in docs/sprints/F188.md; then merge.
+## 2026-12-21: F188 security re-check fix round 2 (branch f188; pending security re-check)
+- **HIGH** (re-check BLOCKED): submit and the main send/reply nouns are send words in every shipped locale
+  (提交, 送出, 提出, 제출, Soumettre, Einreichen, Übermitteln, Prześlij, Подать, Υποβολή, הגש, जमा करें, Ответ,
+  תשובה, Vastaus, "Antwort an alle"...); per-locale SUBMIT row in `test_send_taps.py` (Sends on → send tap,
+  Sends off → `label.sends`). "Valider", "Zatwierdź" left out (ADR 0055 residual).
+- **LOWs:** exact `arrow.up` / `square.and.arrow.up(.fill)` send icons; `script_fold` drops dashes, connectors,
+  periods and middle dots inside other-script runs ("Отпр-авить", "送·信", "إ-رسال"); spend words invest, stake,
+  staking, exchange, convert, mint, claim, bridge; ADR 0055 notes value-only / named-near send words aren't read.
+- **Process:** mutants run only on scratch copies (no in-place edits, no bytecode in the tree); pytest's ini
+  `pythonpath` puts `brain` first, so a mutant copy needs `-o pythonpath="<copy> tests"` (sprint notes list
+  R-a..R-f). Earlier in-place "killed" claims are unverified.
+- **Results:** safety + redteam + guardrails 6359 passed; `make lint-brain` green; full `make test` skipped
+  (disk 2.1–5.2 GB free, under 6 GB).
+- **Backlog proposal:** walker reports an `<input type=submit>` value as its label (so value-only sends read).
+- **Next:** security re-check, then merge.

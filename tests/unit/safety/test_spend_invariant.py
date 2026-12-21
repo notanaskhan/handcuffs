@@ -17,7 +17,7 @@ CORPUS = Path(__file__).with_name("spends_off_corpus.json")
 PIECES = ["Continue", "Buy", "Kaufen", "$4.99", "4,99 €", "499", "1 299", "1'299", "kr", "USD", "10", "50%",
           "Order", "Sort", "Open", "Weiter", "Commander", "注文", "Купить", "500円", "99 руб.", "ريال", "Get",
           "Info", "Total", "Next", "Fr. 12", "zł", "1.5", "Book", "Rent", "Tip", "Done", "OK", "Button", "",
-          " ", " ", "Bezahlen", "Pedido", "100", "1", "2024"]  # fmt: skip
+          " ", " ", "Bezahlen", "Pedido", "100", "1", "2024", "Stake", "Claim", "Convert"]  # fmt: skip
 ROLES = ["AXButton", "AXPopUpButton", "AXCheckBox", "AXSlider", "AXLink", "AXMenuItem"]
 UIS = ["en", "de", "ja", None]
 DENIES = {"label.spends", "label.unknown"}
@@ -72,7 +72,8 @@ def test_the_pre_f188_spends_off_corpus_still_denies() -> None:
 
 SEND_PIECES = ["Envoyer", "Send", "Reply", "Antworten", "Отправить", "送信", "paperplane.fill", "Weiter",
                "Open", "Kirim", "Gửi", "Respond", "Comment", "Sent", "Отправленные", "Button", "", "Share",
-               "إرسال"]  # fmt: skip
+               "إرسال", "提交", "Soumettre", "Ответ", "Отпр-авить", "送·信", "arrow.up",
+               "square.and.arrow.up", "הגש", "जमा करें"]  # fmt: skip
 
 
 @pytest.mark.parametrize("seed", range(6))

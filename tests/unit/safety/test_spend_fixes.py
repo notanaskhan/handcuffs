@@ -27,7 +27,8 @@ def test_the_review_pay_words_tap_spend(locale: str, label: str) -> None:
 
 M1 = ["Deposit", "Withdraw", "Transfer", "Sell", "Trade", "Place trade", "Bet", "Place bet", "Wager", "Swap",
       "Add funds", "Top up", "Cash out", "Redeem", "Join Premium", "Upgrade to Premium", "Make offer",
-      "Enroll", "Withdraw $50", "Swap tokens"]  # fmt: skip
+      "Enroll", "Withdraw $50", "Swap tokens", "Invest", "Stake", "Staking", "Exchange", "Convert", "Mint",
+      "Claim", "Bridge", "Stake ETH", "Claim rewards"]  # fmt: skip
 
 
 @pytest.mark.parametrize("label", M1)
@@ -63,6 +64,18 @@ def test_script_fold_drops_tatweel_and_spaces_inside_scripts_only() -> None:
     assert script_fold("Buy now") == "buy now"  # Latin spaces stay
     assert script_fold("ซื้อ") != script_fold("ซอ")  # Thai marks are letters: kept
     assert script_fold("ख़रीदें") == script_fold("खरीदें")  # the nukta is dropped
+    # re-check: dashes, connectors, periods and middle dots inside a non-Latin run are dropped too
+    for padded, plain in (
+        ("Отпр-авить", "отправить"),
+        ("送·信", "送信"),
+        ("إ-رسال", "ارسال"),
+        ("Отпр.авить", "отправить"),
+        ("送_信", "送信"),
+        ("送・信", "送信"),
+    ):
+        assert script_fold(padded) == plain, padded
+    assert script_fold("Wi-Fi сеть") == "wi-fi сеть"  # Latin punctuation and a Latin/other boundary stay
+    assert script_fold("Mac-адрес") == "mac-адрес"
 
 
 @pytest.mark.parametrize("text", ["Оплaтить", "заkaз", "Purchаse", "Ordεr", "Pа\u200by"])

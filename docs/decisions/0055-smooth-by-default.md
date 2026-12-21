@@ -89,6 +89,12 @@ top up, cash out, join/upgrade to premium, make offer (M1). The other-script rea
 inside a run of non-Latin letters, and a word naming the control that mixes look-alike scripts (Latin,
 Cyrillic, Greek...) is unreadable: `name_floor.unknown` + `money:unreadable`, `script:mixed` (M2). The app's
 labels line reads `profile_labels.session_labels`, the function every Session's gate labels come from (L3).
+Security re-check (2026-12-21): submit and the main send/reply nouns are send words in every shipped locale
+("提交", "送出", "提出", "제출", "Soumettre", "Einreichen", "Übermitteln", "Prześlij", "Подать", "Υποβολή",
+"הגש", "जमा करें", "Ответ", "תשובה", "Vastaus"...; nouns that are also list or tab titles are exact-only);
+`arrow.up` and `square.and.arrow.up(.fill)` are send icons (exact); the other-script reading also drops
+dashes, connectors, periods and middle dots inside a run of non-Latin letters ("Отпр-авить", "送·信",
+"إ-رسال"); money also reads invest, stake, staking, exchange, convert, mint, claim, bridge.
 The line keeps "on (asks once)" (L4); the residuals below are what "asks once" doesn't cover, and the README
 (F169) must point to them.
 
@@ -103,14 +109,21 @@ Residuals (F188, accepted for the launch):
   a generic "Continue" on a checkout page just runs (F040's gap; the M3 window floor is still required
   before `always_confirm.send` may ever just run). A pay or send word outside the lists (a locale Apple adds
   later, an unlisted inflection, Malay/Indonesian "Teruskan" = forward, left out because it also means
-  continue), a word broken up by punctuation inside it, an icon-only control with another symbol name
+  continue), the ambiguous confirm words "Valider" and "Zatwierdź" (validate/approve; left out on purpose),
+  a Latin word broken up by punctuation inside it ("Env-oyer"; other scripts drop it), an icon-only control with another symbol name
   outside a modal, and a word outside the English list just run (with `note:always_confirm.non_english_ui`
   in another UI language). A single-script look-alike spelling is read through the look-alike table
-  (Latin path) or not at all.
+  (Latin path) or not at all. A send word only in the control's value (an `<input type=submit
+  value="Envoyer">` the walker reports with no label) or in a named control's near text isn't read by the
+  send reading (values never name a send; named near text isn't the control's name): backlog, a walker
+  check that reports a submit input's value as its label.
 - **Send over-reach (one tap, fails safe).** Short or shared send words tap where they needn't: "Antwort",
   "Svar", "Válasz", "Del", "Dela", "Delen", "Jaa", "Deli", "共有", "공유" (exact label only), Thai "ส่ง" and
   Korean "보내" inside other words (export and Sent are excluded), "arrow.up.circle" used as an upload or
-  "to top" icon, "Post" as German for mail, "Answer" on an incoming call. Pay over-reach adds "mua" (also
+  "to top" icon, "Post" as German for mail, "Answer" on an incoming call; re-check additions: "arrow.up" as a sort or
+  scroll icon, "square.and.arrow.up" opening a share sheet (no send yet), Hebrew "הגש" inside other words
+  ("הגשם", the rain), Arabic "تقديم" (also "presentation"), Slovak "Predaj" (sell), Polish "Prześlij" as
+  upload. Pay over-reach adds "Convert" (a file), "Exchange" (Microsoft Exchange), "Claim", "Bridge", "Mint". Pay over-reach adds "mua" (also
   "season"), "dona" (also "woman"), "Swap" in a translator, "Transfer" for files.
 - **Spends off denies get wider (fail closed).** With Spends off, the new money shapes, currency and pay
   words and near text on a named control deny `label.spends` where some were `label.unknown` or allowed

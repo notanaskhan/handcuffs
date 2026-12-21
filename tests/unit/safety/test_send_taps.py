@@ -61,15 +61,50 @@ CONCEPTS = {
     "th": ["ส่ง", "ตอบกลับ", "ส่งต่อ", "แชร์"],
     "kk": ["Жіберу", "Жауап беру", "Қайта жіберу", "Бөлісу"],
 }  # fmt: skip
-WORDS = [(loc, w) for loc, words in CONCEPTS.items() for w in words]
+# locale -> its submit button (security re-check, human decision 2026-12-21: sends ask once in every language)
+SUBMIT = {
+    "de": "Einreichen", "fr": "Soumettre", "es": "Someter", "it": "Invia", "pt": "Submeter", "nl": "Indienen",
+    "sv": "Skicka in", "da": "Indsend", "nb": "Send inn", "fi": "Lähetä", "pl": "Prześlij", "cs": "Odeslat",
+    "tr": "Gönder", "ru": "Подать", "uk": "Подати", "ja": "提出する", "zh-Hans": "提交", "zh-Hant": "送出",
+    "ko": "제출", "ar": "تقديم", "ca": "Envia", "hr": "Predaj", "hu": "Beküldés", "id": "Ajukan",
+    "ms": "Serahkan", "ro": "Trimite", "sk": "Odoslať", "sl": "Oddaj", "vi": "Nộp", "el": "Υποβολή",
+    "he": "הגש", "hi": "जमा करें", "th": "ส่ง", "kk": "Жіберу",
+}  # fmt: skip
+WORDS = [(loc, w) for loc, words in CONCEPTS.items() for w in [*words, SUBMIT[loc]]]
+# The security re-check's missing submit words and send/reply nouns (each must tap with Sends on, deny off).
+RECHECK = ["提交", "提交评论", "送出", "提出", "提出する", "제출", "제출하기", "Soumettre", "Einreichen",
+           "Übermitteln", "Someter", "Submeter", "Indienen", "Prześlij", "Beküldés", "Подать", "Υποβολή",
+           "הגש", "जमा करें", "सबमिट", "שליחה", "לשלוח", "העברה", "תשובה", "Ответ", "Відповідь", "Vastaus",
+           "Послать", "Отослать", "送付", "寄出", "寄送", "Responda", "अग्रेषित करें", "Antwort an alle",
+           "Отпр-авить", "送·信", "إ-رسال", "Отпр.авить", "送_信", "Réponse", "जमा-करें"]  # fmt: skip
 ICONS = ["paperplane", "paperplane.fill", "paperplane.circle.fill", "arrow.up.circle.fill",
          "arrow.up.circle", "arrowshape.turn.up.left", "arrowshape.turn.up.left.2.fill",
-         "arrowshape.turn.up.right.fill"]  # fmt: skip
+         "arrowshape.turn.up.right.fill", "arrow.up", "square.and.arrow.up",
+         "square.and.arrow.up.fill"]  # fmt: skip
 
 
 def test_every_shipped_locale_has_send_words_and_a_concept_row() -> None:
     assert set(SEND) == {"en", *SHIPPED_UI_LOCALES}
     assert set(CONCEPTS) == set(SHIPPED_UI_LOCALES)
+    assert set(SUBMIT) == set(SHIPPED_UI_LOCALES)
+
+
+@pytest.mark.parametrize(("locale", "label"), list(SUBMIT.items()), ids=list(SUBMIT))
+def test_each_locale_submit_taps_send_and_sends_off_denies_it(locale: str, label: str) -> None:
+    for ui in (locale, "en"):
+        d = tap(button(label), ui=ui)
+        assert d.outcome is MUST and SEND_RULE in d.rule_ids and "send:press" in d.reasons, (ui, label, d)
+    off = tap(button(label), ui=locale, labels=all_on(sends=False))
+    assert (off.outcome, off.rule_ids[:1]) == (DENY, ("label.sends",)), (label, off)
+
+
+@pytest.mark.parametrize("label", RECHECK)
+def test_the_recheck_submit_words_and_reply_nouns_tap_send(label: str) -> None:
+    assert send_word([label]), label
+    d = tap(button(label, context="none"))
+    assert d.outcome is MUST and SEND_RULE in d.rule_ids and "send:press" in d.reasons, (label, d)
+    off = tap(button(label, context="none"), labels=all_on(sends=False))
+    assert (off.outcome, off.rule_ids[:1]) == (DENY, ("label.sends",)), (label, off)
 
 
 @pytest.mark.parametrize(("locale", "label"), SILENT, ids=[f"{loc}-{w}" for loc, w in SILENT])
@@ -85,7 +120,7 @@ def test_the_silent_sends_tap_send_in_an_english_ui_too(locale: str, label: str)
 
 
 @pytest.mark.parametrize(
-    ("locale", "word"), WORDS, ids=[f"{loc}-{i % 4}" for i, (loc, _) in enumerate(WORDS)]
+    ("locale", "word"), WORDS, ids=[f"{loc}-{i % 5}" for i, (loc, _) in enumerate(WORDS)]
 )
 def test_each_locale_send_reply_forward_share_is_a_send_word(locale: str, word: str) -> None:
     assert send_word([word]), (locale, word)
@@ -135,7 +170,8 @@ def test_typing_a_send_word_into_a_field_is_not_a_press() -> None:
 
 ORDINARY = ["Weiter", "Suivant", "Siguiente", "Avanti", "Далее", "次へ", "下一步", "다음", "التالي", "Sent",
             "Gesendet", "Отправленные", "送信済み", "已发送", "Đã gửi", "내보내기", "ส่งออก", "Comments",
-            "Отправитель", "Archive", "Zoom", "Open", "העבר לארכיון"]  # fmt: skip
+            "Отправитель", "Archive", "Zoom", "Open", "העבר לארכיון", "Réponses", "Ответы", "Ответственный",
+            "Valider", "Zatwierdź", "arrow.up.doc", "arrow.up.to.line", "square.and.arrow.down"]  # fmt: skip
 
 
 @pytest.mark.parametrize("label", ORDINARY)

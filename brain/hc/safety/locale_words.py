@@ -10,9 +10,11 @@ A list is `{locale: "entry, entry, ..."}`. An entry is folded at import, then:
   "отправить"; "내보내기", export, isn't "보내기"; "Đã gửi", sent, isn't "gửi").
 
 `script_fold` (F188 security fix M2): NFKD, format characters and casefold as label_words.fold, plus
-tatweel (U+0640) dropped and spaces inside a run of non-Latin letters dropped ("購 入" -> 購入, "شـراء" ->
-شراء). Combining marks are dropped except on Thai and Devanagari (there they are letters: "ซื้อ" must not
-read as "ซอ"); the Devanagari nukta is dropped (ख़ reads as ख).
+tatweel (U+0640) dropped, and spaces and joining punctuation (dashes, connectors like "_", ".", "·", "・")
+inside a run of non-Latin letters dropped ("購 入" -> 購入, "شـراء" -> شراء, "Отпр-авить" -> отправить,
+"送·信" -> 送信; F188 security re-check). A kept Thai or Devanagari mark counts as a letter of the run.
+Combining marks are dropped except on Thai and Devanagari (there they are letters: "ซื้อ" must not read as
+"ซอ"); the Devanagari nukta is dropped (ख़ reads as ख).
 `mixed_script(text)` (M2): a run of letters that mixes Latin, Cyrillic, Greek or another look-alike script
 ("Оплaтить" with a Latin a, "заkaз") can't be read: hc.safety.spend makes it one tap (`name_floor.unknown`).
 """
@@ -35,8 +37,17 @@ def _script(c: str) -> str:
     return name.split(" ", 1)[0] if name else ""
 
 
+_JOIN_MARKS = frozenset(".\u00b7\u2027\u30fb\u2024\u2022")  # period, middle dots, bullets
+_JOIN_CATEGORIES = frozenset({"Pd", "Pc"})
+
+
 def _other_letter(c: str) -> bool:
-    return c.isalpha() and not c.isascii()
+    return not c.isascii() and (c.isalpha() or unicodedata.category(c) in ("Mn", "Mc"))
+
+
+def _joiner(c: str) -> bool:
+    """A space or joining punctuation, dropped when it sits inside a run of non-Latin letters."""
+    return c.isspace() or c in _JOIN_MARKS or unicodedata.category(c) in _JOIN_CATEGORIES
 
 
 def script_fold(text: str) -> str:
@@ -56,10 +67,10 @@ def script_fold(text: str) -> str:
     folded = "".join(kept).casefold()
     out: list[str] = []
     for i, c in enumerate(folded):
-        if c.isspace() and out and _other_letter(out[-1]):
-            following = folded[i + 1 :].lstrip()
-            if following and _other_letter(following[0]):
-                continue  # a space inside a run of non-Latin letters
+        if _joiner(c) and out and _other_letter(out[-1]):
+            following = next((f for f in folded[i + 1 :] if not _joiner(f)), "")
+            if following and _other_letter(following):
+                continue  # a space or joining mark inside a run of non-Latin letters
         out.append(c)
     return "".join(out)
 

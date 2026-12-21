@@ -8,7 +8,8 @@ Read over normalised text (core.match.normalise) split into ASCII letter/digit t
 - money(): strong_money(), or any other symbol (Unicode Po/So except "." and ",") next to a digit ("💲50",
   "50%"), a field that is all digits, 3 or more ("499"), a commit-to-pay word ("Place bid", "Book now",
   "Get", "Install", "1-Click"; F188 M1: deposit, withdraw, transfer, sell, trade, bet, swap, top up, cash
-  out, redeem, enroll...), or a pay word in another language (hc.safety.pay_words, F188).
+  out, redeem, enroll...; re-check: invest, stake, exchange, convert, mint, claim, bridge), or a pay word
+  in another language (hc.safety.pay_words, F188).
 - editing(): editing menu items (paste, cut, undo, redo, autofill, emoji & symbols, delete, clear, insert,
   transformations and case changes, substitutions, replace, bold, format).
 - unfamiliar(): a word outside a small English UI allowlist. With sends or spends off the stage can't read
@@ -30,6 +31,8 @@ SPEND_WORDS = frozenset({
     # F188 security fix M1: money moves that aren't a purchase (over-reach accepted: one tap).
     "deposit", "withdraw", "withdrawal", "transfer", "sell", "trade", "bet", "wager", "swap", "redeem",
     "enroll", "enrol",
+    # F188 security re-check: crypto and investing moves (over-reach accepted: "Convert" a file, one tap).
+    "invest", "stake", "staking", "exchange", "convert", "mint", "claim", "bridge",
 })  # fmt: skip
 SPEND_PHRASES = ("1 click", "one click", "oneclick", "check out", "pre order", "place trade", "place bet",
                  "add funds", "top up", "topup", "cash out", "cashout", "join premium", "upgrade to premium",
