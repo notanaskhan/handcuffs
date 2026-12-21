@@ -57,24 +57,25 @@ import Testing
 
     @Test(arguments: phases)
     func onlyReadyWithNothingPendingSends(_ phase: SessionHost.Phase) {  // M6
+        // F185: ready or working with nothing pending sends; with a task pending it replaces (never a plain send).
         let free = SubmitRule.decide(phase: phase, pending: nil)
-        #expect((free == .send) == (phase == .ready))
+        let open = phase == .ready || phase == .working(app: "Notes")
+        #expect((free == .send) == open)
         for sawWork in [false, true] {
-            #expect(SubmitRule.decide(phase: phase, pending: .init(id: "tsk_x", sawWork: sawWork)) != .send)
+            let decision = SubmitRule.decide(phase: phase, pending: .init(id: "tsk_x", sawWork: sawWork))
+            #expect(decision != .send && (decision == .replace) == open)
         }
     }
 
-    @Test func fixedLines() {
+    @Test func fixedLines() {  // F185: working sends, and a pending task is replaced (no "Busy" / "Sending…")
         #expect(SubmitRule.decide(phase: .starting, pending: nil) == .refuse(AppText.starting))
-        #expect(SubmitRule.decide(phase: .working(app: "x"), pending: nil) == .refuse(AppText.busy))
+        #expect(SubmitRule.decide(phase: .working(app: "x"), pending: nil) == .send)
         #expect(SubmitRule.decide(phase: .stopping, pending: nil) == .refuse(AppText.stopping))
         #expect(SubmitRule.decide(phase: .failed(.noBrain), pending: nil) == .refuse(AppText.brainNotRunning))
         #expect(SubmitRule.decide(phase: .otherSession, pending: nil) == .refuse(AppText.otherSession))
         #expect(SubmitRule.decide(phase: .quitting, pending: nil) == .refuse(AppText.quitting))
-        #expect(SubmitRule.decide(phase: .ready, pending: .init(id: "t")) == .refuse(AppText.sending))
-        #expect(
-            SubmitRule.decide(phase: .ready, pending: .init(id: "t", sawWork: true))
-                == .refuse(AppText.waitingForLast))
+        #expect(SubmitRule.decide(phase: .ready, pending: .init(id: "t")) == .replace)
+        #expect(SubmitRule.decide(phase: .ready, pending: .init(id: "t", sawWork: true)) == .replace)
     }
 }
 
@@ -109,6 +110,22 @@ import Testing
                 #expect(!line.contains("Done") && !line.isEmpty)
             }
         }
+    }
+
+    /// Live finding 2026-12-18: an off-stage or unreachable target and a client without Accessibility each say
+    /// what to do, never "the connection to the app was lost".
+    @Test func unreachableAndNotTrustedSayWhatToDo() {
+        #expect(
+            TaskLines.result(Self.r(.failed, .unreachable), mode: .rehearsal)
+                == "Could not do it: the app's window isn't showing right now — bring it on screen and try again"
+        )
+        #expect(
+            TaskLines.result(Self.r(.failed, .notTrusted), mode: .rehearsal)
+                == "Could not do it: handcuffs doesn't have Accessibility access — turn it on in System Settings"
+        )
+        #expect(
+            TaskLines.result(Self.r(.failed, .clientLost), mode: .rehearsal)
+                == "Could not do it: the connection to the app was lost")
     }
 
     @Test func everyReasonHasItsOwnText() {

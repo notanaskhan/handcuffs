@@ -1258,3 +1258,547 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - MB8: `kill -9` while holding;
   - MB9: Secure Event Input;
   - MB10: cold-start latency.
+## 2026-12-18: F154 contract Rev 2 (model setup; evaluator REVISE on 79db08b)
+- **Contract:** docs/sprints/F154.md Rev 2 (full rewrite). ADR 0050 to be written at build time.
+- **Coordinator decisions:**
+  - D1: Stop is not greyed out (F101 I1/M22 stand). F154's required item R-C ("grey out Stop during a pending key
+    load") is met by F107 L4 (a Stop during the load drops its keys unspawned) plus the menu line "Waiting for the
+    keychain…".
+  - D2: with no saved `setup.v1` choice, the routed provider comes from `routing.toml`'s `[planner] provider`. It is
+    read through fd checks and a strict scanner, fails closed to no key, and is never persisted. Hand-written
+    setups (batch B) keep working.
+  - D3: any non-usual host is labelled "custom host: <ascii host>".
+  - Test connection is split out of F154 (no brain change in F154).
+- **Planner proposal (features.json not edited): "Test saved setup" in the app (follow-up to F154).**
+  Requirements (evaluator's list, Rev 2 review):
+  - the app drains stdout and stderr past their caps (test: 64 KiB on stderr never blocks the child);
+  - `waitpid` and both pipes closed on every path (success, timeout, cancel, spawn failure);
+  - exactly one `check planner` line and at most one `check decisions` line, else "doesn't understand";
+  - the stand-in brain stub runs with a temp HOME/TMPDIR;
+  - G-K2 amended to exactly two `withEnvp` callers.
+  Rev 1's design (one `check <job> <reason>` line per job from a fixed set, no numbers, reason from a structured
+  `ProviderError.kind`, stderr discarded, 30 s deadline, process group kill, disclosure before the first test,
+  canary scan) is the starting point.
+## 2026-12-18: F154 model setup built (branch f154; contract Rev 2.1 approved; ADR 0050; pending evaluator + security review)
+- **Base:** f154 from main f83f1bd, with main 97f4e7c (F102 push-to-talk) merged in at eeb61b0. The red commit is
+  4138dd2, then green.
+- **App (HCAppCore):**
+  - Choices and the file:
+    - `ModelCatalog`: pinned cloud ids, checked 2026-12-18.
+    - `SetupAddress`: httpx-parity normalisation, refusing more than the brain does.
+    - `ModelChoice`: the custom-host rule and labels.
+    - `RoutingRender`: the only producer of routing.toml bytes.
+  - Files:
+    - `SetupFiles` / `RoutingPeek`: descriptor-checked owned-file reads.
+    - `RoutingWriter`: atomic, 0600/0700, flock'd single writer, off-main, confirms a foreign file, and calls a hook
+      right after the rename.
+  - Routing:
+    - `RoutingScan`: a strict TOML subset; `key_env` in `[planner]` means no key.
+    - `RoutedResolver`: the saved choice, else the scanned file, else none. Never persisted.
+  - Keys and setup:
+    - `SetupStore`: `setup.v1`.
+    - `SecretText`: redacted, one consumer.
+    - `ModelSetupModel` / `ModelSetupViewModel`.
+    - `KeyStore.loadAll(only:)` and `stored()`.
+    - `KeychainKeySource(store:routed:)` with value-free `KeyFacts`.
+  - Host and menu:
+    - `Snapshot.keysPending/keyIssue/routing`.
+    - `SessionHost.reload()`: retry in `.failed`.
+    - The menu gains the waiting line, the model line, "Model setup…" and "Try the keychain again". Stop is never
+      greyed out (D1).
+- **App (HCAppUI / HCMenuBar):** `ModelSetupPanel` (non-activating, NSSecureTextField). `ModelSetupWiring` builds
+  the only Application Support path. AppDelegate shares one `KeyStore` between the key source and setup. The
+  AppSettings allowlist gains `setup.v1`.
+- **Tests (offline; FakeKeychain, temp folders; never the real keychain or the real Application Support):**
+  - Goldens, under tests/golden:
+    - `routing_setup`: 23 goldens, plus refused.json (23) and vectors.json (86).
+    - `routing_scan`: 75 files, 43 adversarial.
+  - Python `tests/unit/setup/`: every golden passes the brain's strict loader with the manifest's route, label and
+    host; refusals are matched by the brain or marked stricter, and each stricter mark is proven; vectors agree
+    with `check_model`, `check_base_url` and httpx; the scanner's answers agree with `tomllib`.
+  - Swift tests: listed in contract "Build notes". Intentional F107/F101 test changes:
+    - KeySpawnTests: the keychain source takes `routed:`.
+    - KeyGuardrailTests G-K6: the wiring is the shared `keyStore` plus `routed: setup.resolver`, with a planted
+      unrouted source; G-K3 key files += SecretText, ModelSetupModel, SetupStore, RoutedProviders.
+- **Mutants checked by hand:** 29 (`reload` calls `start()` in `.failed`) turns `reloadInFailedUsesRetry` red.
+- **For the coordinator:** F102's `PushToTalk.defaultsKey` isn't in AppSettings' allowlist on main, so the
+  push-to-talk key choice isn't persisted across launches. F154 doesn't change it. It's a one-line follow-up if
+  wanted (G-S3 would then list it).
+- **Batch B:** contract § 11, S-B1, S-B2 and S-B4 to S-B10.
+
+## 2026-12-18 — fix: bar tasks misreported as "the connection to the app was lost" (branch fix-app-unreachable-misreport)
+- **Root cause (live, handcuffs-dev.app):** every app-tree task ended `failed/client_lost`. Timing log: no `observe` span
+  in any app tree, only `stop` (peer_lost) then `warm` cancelled. The unified log for the app's hc-client (pid 92150)
+  shows tccd `kTCCServiceAccessibility` authValue=0 (denied) with responsible process dev.handcuffs.app; at the first
+  observe, `Reach.check` threw `accessibilityNotTrusted` and ObserveService terminated the client with exit 3. The
+  brain saw a lost client; `AppTasks.run`'s `finally` classified the task at the stop, before `Link._run` could read
+  the client's exit code (which `hc run` already turns into exit 3 + "grant Accessibility"). `hc run` from Cursor
+  worked because its client's TCC responsible process is Cursor (granted). Not off-stage related: the off-stage
+  Rehearsal path already reports `failed/unreachable` (now covered by an app-tree e2e test).
+- **Fix:** a lost client's task result is deferred to `AppTasks.abandon(code)` at the tree's end with the link's
+  outcome; `classify` maps peer_lost + code 3 → `failed/not_trusted`; other lost clients stay `client_lost`.
+  Task bar texts: not_trusted "…doesn't have Accessibility access — turn it on in System Settings"; unreachable
+  "the app's window isn't showing right now — bring it on screen and try again".
+- **Human action:** grant Accessibility to handcuffs-dev.app again (System Settings › Privacy & Security ›
+  Accessibility; remove and re-add after a rebuild if the ad-hoc signature changed). Input Monitoring
+  (ListenEvent) was also authValue=0 for it.
+- The tree still ends when its client exits (one client per tree); the app respawns one. Proposed (planner):
+  surface not_trusted in the app before a task is typed (client hello could report AX trust).
+
+## 2026-12-18: fix-mic-entitlement (branch fix-mic-entitlement, on main 923c6d3; pending evaluator + security review)
+- **Bug (batch B MB1):** holding ⌃⌥V in handcuffs-dev.app never showed the microphone prompt. tccd said
+  kTCCServiceMicrophone "requires entitlement com.apple.security.device.audio-input" under the hardened runtime,
+  then "Policy disallows prompt for Sub:{dev.handcuffs.app}". `sign.sh` used `--options runtime` with no
+  entitlements.
+- **Fix:** added `app/Support/HCMenuBar.entitlements`, which holds exactly `com.apple.security.device.audio-input`
+  = true. `sign.sh` passes `--entitlements` in every mode, so F158's Developer ID path inherits it.
+  - A missing or malformed file is refused before signing.
+  - `HC_SIGN_ENTITLEMENTS` is honoured only under `HC_SIGN_TEST_ROOT`; dry runs print the committed path.
+- **Tests (red first), all in `tests/unit/tools/test_sign_script.py`:**
+  - the file is exactly that one key;
+  - the dry-run and fake-codesign argv include `--entitlements`;
+  - a missing file is refused;
+  - the override is ignored outside a test root;
+  - the real `/usr/bin/codesign` ad-hoc signs a throwaway bundle (a copy of /usr/bin/true, offline), giving
+    `flags=0x10002(adhoc,runtime)` and exactly that entitlement;
+  - the built `app/.build/handcuffs-dev.app` is checked the same way, skipped when `make app-dev` hasn't run.
+- **hc-client:** it is linker-signed ad-hoc without the hardened runtime (`flags=0x2(adhoc)`; the debug build
+  carries only `get-task-allow`), and tccd's subject was the app. So the client needs nothing now. Bundling it under the runtime (F159/F160) must
+  revisit this.
+- **Docs:** ADR 0043 § 6, with Apple's *Hardened Runtime* and *Audio Input Entitlement* pages read 2026-12-18; an
+  ADR 0032 risk-4 note; the F102 MB1 step; the batch B record.
+- **Still open:** the MB1 rerun is human or live. Run `tccutil reset Microphone dev.handcuffs.app`, then a fresh
+  `make app-dev`, then hold ⌃⌥V.
+
+## 2026-12-18: FixtureApp AX roles fix (branch fix-fixture-ax-roles, on main 9ddec73; fixture only)
+- **Found live in batch B (macOS 27.2):** `hc observe --app FixtureApp` showed Increment, Counter and Title as
+  `unknown`, so the gate's label stage denied taps and puts on them (blocked F049 item 3, F057 B2/B3, F061 B1).
+- **Cause (reproduced with a read-only AX dump of a launched fixture, no input posted):** the NSControl
+  subclasses called `setAccessibilityElement(!opaque)` → AXUnknown inside the `NSViewRepresentable` host; with
+  that removed, their `accessibilityChildren()` override made each control list itself as its own child.
+- **Fix:** `FixtureButton` / `FixtureTextField` hide for `--opaque` only through the `isAccessibilityElement()`
+  override; no `setAccessibilityElement`, no `accessibilityChildren` override. Now Increment `AXButton`
+  (`AXPress`), Counter `AXStaticText` (value = count), Title `AXTextField` (settable `AXValue` and
+  `AXSelectedTextRange`). Title's `setAccessibilityValue` now sets `stringValue` itself (NSTextField's own setter
+  left it unchanged once Title had its real role). Tried and rejected first: wrapping the button in a plain
+  container NSView, and `.accessibilityElement(children: .contain)` on the representable — both still AXUnknown.
+  ELEMENTS.md "Roles under SwiftUI" (Apple doc links). New `ControlRoleScanTests` (red on the old sources).
+- **Checked with AX only on our own fixture pid (no CGEvents):** AXPress → counter 0→1; `--lying-set` AXPress →
+  success, counter stays 0; AXValue set on Title → "hc check"; `--lying-set` → success, Title stays empty;
+  `--opaque` → none of the three in the tree; `--slow-ax=1000` → both value reads delayed ~1 s.
+- **Open, not changed here (propose to planner / batch owner):**
+  - `--lying-set` lies only on Title's `setAccessibilityValue` (documented). The client's insert writes
+    `kAXSelectedText`, so an insert into Title under `--lying-set` will **verify**. F058 § 9 item 4 expects
+    that, but batch-b.md 1.3 and F061 B1 expect `not done (no_effect)`. Either extend the lie to selected-text
+    sets (a fixture behaviour change) or fix those batch expectations.
+  - Pre-existing: under `--opaque` the Size picker's "Size" `AXStaticText` still shows in the tree (seen on main
+    too), against ELEMENTS.md's "only the window … stay visible".
+- **Follow-up (coordinator decision on open issue 1):** `--lying-set` now also lies on Title's
+  `kAXSelectedText` and `kAXSelectedTextRange` sets (success reported, nothing changed), so batch-b 1.3 and F061
+  B1 (`not done (no_effect)`) stay meaningful. F058 § 9 item 4 now expects `no_effect` too. Overriding those
+  setters turned off NSTextField's own insert, so without the flag the fixture inserts through the field editor
+  (starting editing first if needed). Checked with AX only on our own fixture: value "abcd", range (2,0), insert
+  "XY" → "abXYcd", caret (4,0), result 0, both focused and unfocused; `--lying-set` → result 0, value and range
+  unchanged. A debug `NSLog` that called the range getter inside the setter made AX return -25205
+  (attribute unsupported) even though the insert worked; the shipped code has no such call. New scan test
+  `lyingSetAlsoIgnoresSelectedTextWrites` (red on the previous source).
+- **Follow-up: `--opaque` leak fixed (separate commit).** The Size Picker's built-in label stayed in the AX
+  tree under `--opaque` (the container's `.accessibilityHidden` didn't reach it). The Picker now has an empty,
+  hidden label (`.labelsHidden()`) and a plain `Text("Size")` draws it, which the container does hide. An empty
+  label (not the catalog label) keeps the popup's AX description "Size"; with `.labelsHidden()` alone it read
+  "Size, Size". Read-only AX dump: `--opaque` now shows only the hosting group, window buttons and title; normal
+  mode is unchanged (static text "Size", `AXPopUpButton` `fx.size` "Size" = Medium). Scan test
+  `sizePickerLabelCannotEscapeOpaque` (red on the old source). Note: the screen locked mid-check once, and AX
+  then returned the app as its own child for every app; re-checked after unlock.
+
+## 2026-12-18: Planner: F186 "search boxes aren't sends" added (docs only)
+- **Trigger:** found live in the menu-bar app. "Open a new tab and search YouTube for lo-fi music" in Chrome
+  planned put + `keys return`, and the label stage denied the Return ("Not allowed: press keys in (hidden)"). The
+  human's decision is "Search boxes aren't sends".
+- **Added F186** (phase 2, priority 1, safety; depends on F040, F038, F039, F137, F064):
+  - A plain Return in a field whose AX role/subrole says search, or in a pinned Chrome/Safari address bar
+    outside the web area, is navigation.
+  - Everything else stays send, and so does any case with unknown facts, a modal, a secure field, modifiers or a
+    non-http(s) scheme in the address bar.
+  - It needs a protocol minor bump: elements gain `subrole` and `in_web`. Today the wire carries only the role,
+    and NSSearchField reports AXTextField.
+  - FixtureApp gains `fx.search` and `fx.web.search`.
+  - Security review required.
+- **Docs:** spec S-2a, plan § 4.2 paragraph, launch.md (slice row 1.11b, decision entry, open questions L20
+  browser combo boxes and L21 Sends-on card).
+- **Builder:** the Chrome/Safari address-bar AX facts come from a read-only probe; none are guessed in the
+  feature. Until a browser is probed and pinned, its Return stays send.
+
+2026-12-18 · coordinator decisions on F186 open questions: L20 — accept the strict rule (a combo box counts only with subrole AXSearchField; YouTube's in-page box stays a send; the demo searches via Chrome's address bar). L21 — with Sends on, behaviour is unchanged (the always-confirm send card stays for search Returns too). Human may override either.
+## 2026-12-18: F069 character cursor overlay (built; contract Rev 2.1 8d5550c approved; awaiting evaluator + security review)
+- **Client (ADR 0049).**
+  - New `HCOverlay` target (HCProtocol only):
+    - `OverlayModel`/`OverlayGeometry`: pure; at most 8 panels; `agt_session` clears; latched after a stop.
+    - `OverlayPanel`: borderless non-activating `NSPanel`; never key or main; ignores mouse events; stays up
+      while inactive; `.statusBar` level set after `isFloatingPanel`; Spaces/transient/ignoresCycle/full-screen
+      aux; not an AX element.
+    - `AgentCursorView`: our own disc-and-notch shape in the agent colour.
+    - `PanelRenderer`: the only `orderFrontRegardless`.
+    - `OverlayHost`: prepared on main inside the handlers factory, so the hello lists `overlay` only when
+      started. It makes the client an `.accessory` app, installs the quit delegate and holds the App Nap
+      activity `[.userInitiatedAllowingIdleSystemSleep, .latencyCritical]`.
+  - `HCBridge.HCClient.park(with:)` holds the main thread in the AppKit loop.
+  - Hide first: `StopLatch.onTrigger` observers (run outside the lock) and `SessionGuard.attach(first:)` at
+    the top of stop/latched/disarmed. `afterRelease`/`afterDisarm` now append. `LiveArming` is untouched.
+  - An own pid or bundle observe is refused with its own fixed line.
+  - `ClientExit.quitEvent = 6`.
+- **Brain.**
+  - `OverlayState` keeps the cursor and the notice together.
+  - `Session._deliver` attaches the cursor (target frame centre, else the focused row's) to `Dispatched.cursor`
+    (`repr=False`).
+  - `ActSender.deliver` awaits one overlay before it registers the result; a stop means no move.
+  - Turn start and end each send a bounded (100 ms), shielded hide.
+  - Client exit 6 → 15 "hc: stopped (the client helper was asked to quit)."
+- **Deviations from the contract (for the evaluator):**
+  - (a) The quit leaves with reason `.signal`, not `.exit`. The brain then hears `stop{signal}` before the
+    close, so an app tree reports `stopped`, not `client_lost`. The exit code is still 6, and the brain's link
+    maps 6 → 15 as a backup.
+  - (b) `park(with:)` setter instead of a `park:` parameter. The trailing argument made swift-format re-indent
+    all of ClientApp, and G9 scans `HCBridge.HCClient.main(handlers:` literally.
+  - (c) The existing `attach(afterDisarm: { bringForward.abort() })` and electronProbe's `afterRelease` stay in
+    ClientApp, because two existing scans pin that literal. `ClientWiring.overlay` is the new testable
+    function, and `oneStopRunsEveryHook` wires the same three hooks.
+  - (d) First hooks take no `StopReason` (`disarmed()` has none).
+  - (e) The quit e2e is `tests/e2e/test_link_client_quit.py`, not `tests/unit/cli/…`, because it uses the e2e
+    fake child.
+  - (f) `test_action_paths_cursor` asserts `Dispatched.cursor` on every driver's acts. The write order is
+    covered by `test_act_overlay_order.py`.
+- **Flakes seen under load (about 60, other lanes building), unrelated, green on rerun:**
+  - `test_claims.py::test_race_test_catches_a_non_atomic_registry`;
+  - `test_parser.py::test_long_line_parses_fast` (timing).
+- **Batch B:** B1–B12 per the contract (cursor over FixtureApp, clicks pass through, no focus change, Spaces/
+  Stage Manager, hide on every stop, no TCC prompt, `pmset -g assertions`, App Nap, quit event, 20 starts).
+- **Merge note:** `act_send.py` is shared with F061. F069 adds the `OverlaySender` attribute, the `move` line
+  before `results.expect` and a one-line `_notice`. `session.py` gains one line in `_deliver`.
+- **F069 follow-ups (2026-12-18):**
+  - Merged main (F102 push-to-talk, F058) in `b744244`. ClientApp keeps both `VoiceWiring.stopHandler` and
+    the overlay hooks. `ComposedStopTests` shows that one double Esc runs, in order: hide, mic closed before
+    the key release, AX flag lease, bring-forward abort.
+  - Security review CLEAR. The LOWs are done red then green:
+    - L1: pending is compacted and bounded; `hideAll` replaces it.
+    - L2: a session-end quit reason gets `.terminateLater`.
+    - L4: `overlay.move` is capped at 50 ms.
+  - L3 is batch B check B13 (non-US layout with automatic input-source switching).
+- **F069 evaluator FAIL (tests bar), fixed red then green:**
+  - M10a: a keys act at focus gets the focused row's centre through `Session._deliver`.
+  - M20b and run_turn coverage: one turn-start hide before the first observe; the hide is the last overlay on
+    done, error, stop and cancel. Rehearsal sends hides only, recorded in ADR 0049.
+  - M23/M23b: static pins that `applicationShouldTerminate` delegates to `quitRequested(reason:)` and that
+    the delegate is installed and retained; a `quitReason(from:)` seam tested with real Apple Event
+    descriptors.
+  - M7: `setActivationPolicy(.accessory)` with its return checked, pinned.
+  - `parkChoice(started:)`, tested.
+  - pty e2e `test_run_cli_overlay.py`; the § 8a p50 test; § 8b file names fixed; cuts recorded in ADR 0049.
+  - LOWs: the capability closure is pinned in full; hard 2 s timeouts on the hanging tests; a Swift spawner
+    guard; the quit has its own reason and line.
+  - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).
+
+## 2026-12-20: Planner: human launch decisions (wow first, public preview, unsigned, smooth by default) — docs only
+- **Source:** the human's decisions of 2026-12-20, relayed by the coordinator. Docs changed: `docs/spec.md`,
+  `docs/plan.md`, `docs/launch.md`, `docs/features.json`, new ADR `docs/decisions/0055-smooth-by-default.md`
+  (0051 and 0053 are reserved by the F185 and F153 branches, and 0052 may be).
+- **New v1.0 order:** `docs/launch.md` § 2.0. (a) land F066, F185, F186, F153, then one batched live session
+  "L" for F049, F050 (+F051), F053, F057, F058, F061, F062, F069, F074, F101, F102, F107, F154, F165, F179,
+  F180. (b) wow path: F187 → F188; F067 → F068; F120 → F121; fix-f053-activation; F063; F189; F190;
+  F140, F142, F143 → F141 → F144 → F145, F147, F148 → F149; F157; F106; F054 → F056 (planner addition). (c)
+  installable: F158 → F159 → F160; F103 → F156; F111 (addition) → F152; F155; F166 (addition) → F167; F169;
+  F171 (MIT); F178 (relaxed bar).
+- **Deferred past launch** (notes say "DEFERRED past v1.0 (human 2026-12-20)"): F146, F181, F182, F184, F097,
+  F091 beyond "again", F071, F073, F099, F100, F161–F164, F168, F070, F059, F170, F172, F173; F150 follows.
+  F075–F083 and F122–F135 were already out (launch § 5) and got no new notes.
+- **Smooth by default:** spec US-6, US-8, US-17, B-22, S-2, S-2a, S-3, S-4, S-4a, S-4b, S-5, S-6, S-10, § 6,
+  § 7. New features: **F187** smooth confirmations (gate policy), **F188** Sends and Spends on behind one tap
+  (money reading first), **F189** never ask twice within a task, **F190** "did X" line + Undo in the task bar.
+- **Affected in-flight features (notes added):** F153 (pop-up only for one-tap classes; countdown unreachable),
+  F186 (L21 reversed: search Return needs no tap in any profile, step 12 back to the parity wording), F185
+  (approvals die with the replaced task), F066 (no change; F067 hand-offs stand). **Others noted:** F038,
+  F040, F044, F045, F046, F047, F062, F063, F067, F068, F102, F108, F120, F121, F144, F157, F183. Test steps
+  contradicted by the new behaviour: F038 steps 1–2, F045 step 1, F047's invariant wording, F108 step 2,
+  F120 step 1, F186 step 12 (Sends-on card), F155 step 4, F160 step 2, F178 steps 2–3.
+- **OPEN QUESTION for the human (L22, sends):** you chose "only money and deleting ask" (sends just run) and
+  also "sending possible out of the box, with the one tap". The docs spec **Sends on by default, behind one
+  tap**, as the single rule `always_confirm.send`, so switching sends to "just runs" is one rule entry plus its
+  tests. Please confirm or flip.
+- **Other open questions** (assumptions in place until answered; `docs/launch.md` § 0): L23 quit (one tap),
+  L24 newline where it sends (one tap there), L25 non-English UIs (only language-independent signals tap),
+  L26 voice transcripts act while the key is held (supersedes the F102 security L3 requirement), L27 README
+  must say Privacy & Security → Open Anyway (Control-click Open is gone since macOS 15) and ship the stable
+  self-signed identity so grants survive updates, L28 features in neither list (F051, F054/F056, F055, F060,
+  F105, F111, F166), L29 no undo for non-text changes, L30 high-risk apps keep one tap, L31 brief wording.
+- **Note for the human:** these decisions relax safety behaviour (fewer cards, one-click Live, voice without
+  review). They are written as the human's decisions relayed by the coordinator; ADR 0055 stays "proposed"
+  until F187 is built, so you can still change any row before the gate changes.
+- **Process (launch § 6 rule 5):** one contract round for features touching neither input nor the gate;
+  security review unchanged; live checks batched (batch L, then one sitting at the end of (b) and one at
+  the end of (c)).
+## 2026-12-18: F066 streaming dispatch (built; contract Rev 2 757f5f8 approved, contract security review CLEAR; awaiting evaluator + security review)
+
+- **What:** `hc.session.turn_feed.TurnFeed` (new). A reader task streams the planner into `TurnStream` and queues
+  each complete line at once. `run_once._turn` is the only consumer: it takes lines in order, one at a time,
+  through the unchanged path (stop check → parse → `to_action` → `Session.submit` → settle → card →
+  `_ended`). ADR 0054.
+- **Failures:** a stream failure ends the turn after the lines that ran, with fixed `after {n}` lines
+  (`run_text.ended_after`). With n = 0 the old lines are kept byte for byte.
+- **Contract security LOWs folded in:**
+  - L1: `End.refused` is told by comparing with our adapters' `STOPPED` text, never kept. It has its own
+    fixed line and a `turn_end` JSON record (ids, kind, count). **Deviation to review:** I put the record in
+    the run's JSON record stream, not `OutcomeLog`. `OutcomeLog` is step-scoped and outside this lane.
+  - L3: the reader gets the ledger and a cost callable, never the Session. `getattr`, `__import__`,
+    `eval`, `exec` and the like are banned.
+  - L4: the close wait uses `asyncio.wait`, never `wait_for`.
+  - L5: a done-callback retrieves the reader's result.
+  - L6: the ADR 0054 paragraph on why dropping the rest is safe.
+- **Builder's mutation pass** (isolated copy): contract mutants 1–27 plus M28 (blank filter `strip()`
+  instead of `strip(" \t")`) are all killed.
+  - The first pass had survivors: 6, 19, 24, 27, and 11 (a stale `.pyc` artefact).
+  - 19 and 24 were mis-written mutants, and 24 and 27 were masked by redundant clearing in `_finish`.
+  - Now `next()` is the one place the failure-first ordering lives, and `aclose` is the one sync ledger
+    close for an early end.
+- **L3 numbers:**
+  - hand-off p95 ≤ 2 ms (timing test green);
+  - three-line Rehearsal `run_turn` p50: main 1.42/1.45 ms, f066 1.34/1.37 ms, so no regression.
+- **Amended existing tests** (each has an `F066` comment):
+  - test_run_turn (provider error, truncated and conflicting resend now fail before the first newline);
+  - test_run_cost (three cases use a partial line);
+  - test_run_turn_safety canary;
+  - e2e test_run_cli (provider error; the SIGINT provider sends a partial line);
+  - e2e test_run_cli_stop (`Streaming` sends a partial line);
+  - redteam RT17/RT18 (partial line only);
+  - F034's test_run_turn_stop step 1: lines 1–3 may run; nothing of lines 4 on, no act, pulls 3–19;
+  - test_run_cost/test_vision_and_warnings: the vision monkeypatch now targets `turn_feed.stream_turn`.
+- **Guardrail registry:** agent sites `run_once._feed` (was `_collect`) and `run_once._parse_span`.
+- **Not mine to edit:** `run_cost.py`'s docstring still says "`_collect`'s `finally`". Fix it the next
+  time that file is touched.
+- **Hand-offs:**
+  - `plan_stale` between lines → F067 (REQUIRED note on main `3c12d37`);
+  - security L2 (refusal is terminal) → F067 (coordinator).
+- **Batch B:** SB1–SB3 per the contract § 8.
+- **F066 build security review (CLEAR), LOWs done red then green:**
+  - L1: F034's stop test pins the planned line numbers to {1, 2, 3}, each once.
+  - L2: new e2e `test_a_stop_after_one_line_ran_gives_no_event_for_line_2`. One complete line runs, the wire
+    stop lands, then line 2 is released and gets no event.
+  - L3: `aclose` prices an abandoned reader in a `finally` around the bounded wait, so a cancelled `aclose`
+    still records the cost once.
+  - L1 and L2 pin behaviour that already held (green on arrival); L3 was red.
+- **F066 evaluator FAIL on b91dd3f (two surviving mutants), tests-only fix:**
+  - M8: `test_the_char_cap` now queues exactly 262,144 content chars (4 × 64 KiB lines, each at TurnStream's
+    per-line cap) and expects OK, then 262,145 and expects STREAM. `> MAX + 1` and `>= MAX` are both killed.
+  - M11: `test_a_parse_error_is_not_counted_as_a_line_that_ran` sends `tap e8`, then `blorp`, then a
+    provider failure, and expects `ended_after('provider', 1)`. Counting the parse-error line is killed.
+  - All three checked on an isolated copy.
+- **LOWs folded in:**
+  - red-team RT17b (a gated Send line completed before a cut is held as confirm_must, and nothing is sent);
+  - RT17 and RT18 renamed so they no longer say "discards the whole turn";
+  - the `run_cost.py` docstring no longer mentions `_collect`;
+  - ADR 0054 records that the `collections` and `*_events` STOPPED imports are accepted.
+## 2026-12-18: F185 contract Rev 2 (branch f185; evaluator REVISE on b0f59ca, 17 items; security review flagged)
+- **Contract:** docs/sprints/F185.md, Rev 1 + Rev 2 (R1–R17, invariants I14–I16, mutants 26–37). ADR 0051 is reserved
+  and gets written during the build.
+- **Coordinator choices recorded:**
+  - a failed up on cancel → global stop (`task_cancelled.failed`);
+  - the client's `cancel(agent:)` is the single owner of A's hold (the brain suppresses its turn-end `bring_back`);
+  - the replace gesture is forgiven within the 3 s stop grace (home is restored when the target is still front).
+- **Bookkeeping:**
+  - F185 stays `passes: false` until batch B. **MB5** (Live replacement in FixtureApp) needs F120 and is recorded in
+    F120's notes.
+  - **T-J1** (journal entry of a replaced insert stays `uncertain`) is recorded in F062's notes.
+- **Proposed spec amendment for the planner (L18; must be in spec.md before F185 closes):**
+  - **§ 4.4 (behaviour):** "A new task (typed or a final voice transcript) submitted while the agent's task is queued
+    or running replaces it. The running task is cancelled at once: its planner stream, pending steps and
+    confirmations end; an act already inside the client finishes only if it is a single atomic write; held keys are
+    released; and a bring-forward hold ends. The old task is reported 'stopped (replaced)'. The new task starts only
+    after the client confirms the cancel. Pressing push-to-talk alone never cancels anything; an empty or refused
+    submission never cancels anything."
+  - **§ 5 (safety):** "A replacement is a task cancel, not a stop. Live stays on, but every ticket, confirmation,
+    grant, claim and hold of the old task dies with it, and the client refuses the old task's acts by task epoch. If
+    the cancel can't be confirmed in time, or leaves input held, it becomes the global stop. Double-Esc and the Stop
+    button still end everything, including Live (S-6, S-7 unchanged)." F180's busy rule ("submit disabled while
+    working") is replaced by the replace rule.
+
+## 2026-12-18: F185 built (branch f185, on main 3dfda0f; pending evaluator + security review)
+- **Contract:** docs/sprints/F185.md (Rev 1, Rev 2, Rev 2.1, build notes), evaluator-approved. ADR 0051. plan § 3
+  (two types), § 4.4 (`replace` span), § 5.3 (the replacement paragraph). ADR 0036 / 0043 superseded in part.
+- **Protocol:** lockstep minor 9 (v1.9) after F062's 8, renumber rule as F062 R1; `task_seq` on `act` /
+  `bring_forward` (MAC), `task_cancel` / `task_cancelled`, refusal `replaced`. App channel 1.3: `result.reason`
+  `replaced` (only with `stopped`; first merge wins with F153 / F109).
+- **Slices (red then green):** protocol (minor bump isolated; wire types), app (SubmitRule `.replace`, the bar's
+  bounded `replacing` list, "Stop and send", push-to-talk press opens the mic while working), client (TaskFence,
+  TaskCancelHandler, `HeldLedger.release(agent:)`, ActChecks row 4b + `held(for:)`, BringForwardService fence and
+  `cancel(agent:)`, HCReach per-request `cancelled`), brain (TaskScope, AppTasks replace + serve loop, app_turn,
+  task_handoff, task_seq into tickets, ActSender.watch, no turn-end bring_back after a replace).
+- **Deviations from the contract:**
+  - The hand-off lives in `hc/session/task_handoff.py`, not `hc/cli/` (plan § 2.1: cli may not import wire).
+    G-R2 names that file.
+  - The tree-wide gen floor carry (Rev 2 R4, optional) is not built: each task gets a fresh `GenFloor`, whose
+    drain plus the client's queue order (ack after earlier observes) is what I14 rests on. A shared floor broke
+    every fake client that reuses the fixture's gen.
+  - The brain's no-cancel check is `check_task` plus "something besides whitespace and control/format
+    characters" (a control-only text never cancels), slightly stricter than the contract's `check_task`.
+  - Step 9 in Rehearsal: a turn's lines come out together once its stream ends (B-14), so a task replaced while
+    running has shown no would-do lines; the e2e checks A's `stopped/replaced` before B's lines; the line order
+    with A's lines is the app's test (TaskReplaceBarTests) and the serve-loop test.
+  - App: a host-refused replacement puts the replaced task back as pending (never loses the running task).
+  - Client: the red commit needs the green commit's APIs to compile; `TaskCancelHandler` holds the ledger so
+    G-R1 can scan that `release(agent:)` is only called there.
+- **Batch B (human, FixtureApp only):** Rehearsal MB1–MB4 and MB6 now (contract § 10, MB1 expects home restored
+  per Rev 2 R12); **MB5 (Live) after F120** (recorded in F120's notes). F185 stays `passes: false` until then.
+- **Still open:** the planner's L18 spec amendment (text proposed above) before F185 closes.
+
+## 2026-12-20 — fix-live-sitting3 (batch B sitting 3 bugs)
+- **FixtureApp presses denied `label.unknown`:** the bundle declared no localization, so F179's reader gave nil.
+  `Support/FixtureApp-Info.plist` now has `CFBundleDevelopmentRegion=en` and `CFBundleLocalizations=[en]`;
+  `FixtureBundleLanguageTests` (HCClientTests) builds the bundle as `make-fixture-app.sh` does and reads it with
+  `RealLanguageFacts` → "en". The label stage's fail-closed rule is unchanged. ElectronLike left alone (Electron
+  reports nil by design, ADR 0031). Rebuild FixtureApp (`app/Support/make-fixture-app.sh`) and relaunch it before
+  the next sitting.
+- **Second put of a turn `refused (focus_changed)`:** the first put marks the turn's focus stale, so the second
+  ticket had `focus_fp: null`; the client refuses any insert without one. ADR 0056: a put's focus is re-bound
+  from its own step check's fresh observation, only when the one focused element there is the put's judged
+  target, for that action id only; `focused()` and keys unchanged. Fake-client repro:
+  `tests/e2e/test_run_cli_live_two_puts.py`.
+- **Denied-only `hc run` exits 0:** neither spec.md nor plan.md has an exit-code table, so left as is. Proposal
+  for the planner: the code's own table has exit 11 for a client refusal, a declined card and `no_effect`,
+  but 0 when the gate denied every step; decide whether a run whose every step was denied should be 11.
+- **TextEdit `denied:` line shows typed text, FixtureApp's hide it:** one rule, not two. Every dispatcher line
+  redacts typed text by the decision's rule ids; FixtureApp's unknown language added
+  `always_confirm.non_english_field` (redacting). With FixtureApp now "en" its lines show text like TextEdit's.
+  Pinned by `tests/unit/act/test_redaction_parity.py`. Whether typed text should be hidden on every line is a
+  policy question for the planner/human (not changed).
+## 2026-12-18: F153 confirmation pop-up v1 built (branch f153; contract Rev 2.1 b75c246 approved; ADR 0053; pending evaluator + security review)
+- **Stands in for F112** (launch.md L10). Contract docs/sprints/F153.md (Rev 1 a500e0a, Rev 2 136c6d1, Rev 2.1
+  b75c246, build notes). ADR 0053. spec S-5, plan § 2.1 (app may import session) and § 5.4, ADR 0049 consequence.
+- **App channel 1.3** (first merge wins with F185, which also claims 1.3; whichever lands second renumbers,
+  CHANGELOG and header only): `confirm_show` / `confirm_close`, `confirm_view` / `confirm_reply`, result reasons
+  `declined` / `confirm_timeout`. Widens the free-text exception (untrusted card fields, escaped, display only).
+- **Brain:** `hc.app.prompter.AppPrompter` (typed `PanelAnswer` through the one judge; reply rules r6 > r5 > r1 >
+  r2 > r3 > r4; heads-up hidden once never goes ahead), `hc.app.confirm_card`, `hc.app.confirm_messages`,
+  `hc.app.confirm_tier.pop_up_tier`; `LiveConfirm(tier=, on_end=)`, `NullHold`, `must_only`; one queue per app
+  task (`StopSwitch.unregister_queue`); `AppTreePrompter` removed; `Tree.live` / `Tree.act_sender` are F120's
+  literal seams (G-C6). Rehearsal would-ask steps count as planned.
+- **App:** `AppChannelConfirm`, `CardText`, `ConfirmCardModel` (arming 0.6 s, epochs, one reply, must expiry),
+  `ConfirmClick` (origin pid 0 + HID state, assistive facts, ClickGate, placement under the pointer),
+  `ConfirmDriver`, `ConfirmText`; HCAppUI `ConfirmPanel` (borderless non-activating, never key, `.statusBar + 1`),
+  `ConfirmButton` (a view: mouse-down/up only, no AX press), `ConfirmRenderer`; HCMenuBar `ConfirmWiring`;
+  `SubmitRule(cardUp:)` ("Answer the confirmation first."); `hc-card-check` (batch B only, never bundled).
+- **Production reachability:** none until F120 (app trees are Rehearsal; the seams return False/None). F120
+  hand-offs: replace the two seams, teach the progress feed Live records (today a Live tree's act result reads
+  `failed/internal`), add the card frame to the self-window check, carry C7. L19's voice demo needs F120 too.
+- **Merge with F185:** the card-up refusal comes before F185's replace rule in `SubmitRule`; whichever lands second
+  adds `scope.register_queue` / `unregister_queue` and replaces F185's "no queue in an app tree" test with T4b.
+- **Batch B (human present; FixtureApp and `swift run hc-card-check` only; nothing posted to real apps):**
+  - **C1:** FixtureApp frontmost, `cd app && swift run hc-card-check`: card top right of the pointer's screen,
+    above everything but menus; `lsappinfo front` stays FixtureApp; typing still lands in FixtureApp;
+    `shown_ms` ≤ 250 ms p95 over 10 runs.
+  - **C2:** click Yes under 0.6 s: nothing (`accepted=false`); after 0.6 s: `accepted=true`, `reply=yes`. Record
+    `origin_pid`, `state_id`, `user_data`, `subtype`. FixtureApp still frontmost and key.
+  - **C3:** `--heads-up`: Now works after arming; Cancel works.
+  - **C4:** a scratch `handcuffs-spike` poster outside the repo (never committed) clicks Yes: (a) default
+    `CGEventPost`; (b) HID-state source, field 41 = 0, posted at the HID tap; (c) `postToPid` to the card with the
+    same. All must print `accepted=false`. **If (b) or (c) is accepted: F153 is blocked, escalate to the human.**
+  - **C5:** VoiceOver VO-Space on Yes → nothing. **C5b:** Voice Control "click Yes", Switch Control, Mouse Keys,
+    dwell click → each `accepted=false`; record the facts. Any accepted → residual for the human (ADR 0053).
+  - **C6:** `--hostile`: the fake "Action:" text and bidi only inside the box; trusted lines intact; 3000 lines
+    scroll; marks capped.
+  - **C7 (after F120, carried to its batch):** Live app tree, "quit FixtureApp" → card → No → still running →
+    again → Yes → quits; Esc Esc with a card up → gone at once (≤ 300 ms p95 over 10), result Stopped.
+- **Checks (load average 150–420 from other lanes):** `make lint` exit 0. Python: 13039 passed + 86 timing passed.
+  Swift: every F153 suite and the package guardrails pass. HCClientTests wall-clock concurrency tests
+  (`GuardTests.suppressedBrainHeartbeatsStopReleaseAndExit`, `GuardTests.everythingAtOnceReleasesOnceAndExitsOnce`,
+  `HoldSlotTests.abortVsReleaseOneActivation`, `StopTapReviewTests.anIsLiveThatTakesAnotherLockCannotDeadlockAPoll`)
+  timed out under that load and pass alone (28/28); F153 touches no HCClient code. Seen at baseline too:
+  `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload` (F154).
+- **2026-12-20 security fix (a2343f4) and evaluator item:** the MEDIUM (a held press from card A answered card B:
+  per-card arm epochs) is fixed red then green: epochs strictly increase for the model's life, and every
+  button's recorded mouse-down is forgotten on layout and hide. LOWs: single clicks only, tree-wide retired ids,
+  a bundle scan for `hc-*` tools; three LOWs to the backlog. Evaluator FAIL item F138 (b): launch-line tests
+  (brain and Swift) plus its LOWs. Contract "Security review fix" section.
+
+## 2026-12-21 — F106 built (stable self-signed dev signing identity; pending evaluator + security review)
+- **Read first, before any batch B list that says `make app-dev`:** the committed signing mode is now
+  `self-signed:handcuffs dev`. A human runs `make sign-identity` **once**, in Terminal at the Mac, before the next
+  `make app-dev`. Until then `make app-dev` stops at preflight (in about a second, before the swift build). Builder
+  worktrees build with `HC_SIGNING_MODE=adhoc make app-dev`. Every existing TCC grant for handcuffs-dev resets
+  **once** (it belonged to the ad hoc DR). After that, grants survive rebuilds.
+- **Contract:** docs/sprints/F106.md Rev 2.1. Evaluator and security reviewer both said REVISE on Rev 1 and APPROVE
+  on Rev 2; the security reviewer's N1–N3 LOWs are folded in as Rev 2.1. ADR 0057 (renumber at merge if
+  F063/F067 took it).
+- **Built:**
+  - `app/Support/signing-lib.sh`: mode, name and bundle-id rules; the exact-name identity resolver; tool-path
+    refusals; the DR reader.
+  - `sign.sh`: signs by SHA-1 with `--keychain`. Self-signed builds check the DR, runtime and entitlements after
+    signing. Adds `--preflight`.
+  - `sign-check.sh` with `make sign-check`, and `make-dev-identity.sh` with `make sign-identity`.
+  - `make-menubar-app.sh` unsets the test overrides and preflights before the swift build.
+  - The key-material guardrail and `.gitignore` entries.
+- **Probe (and an incident):** to check codesign's default DR for a self-signed leaf, the builder used a throwaway
+  keychain file in the session scratchpad, never on the search list and deleted afterwards.
+  - The DR is `identifier "<id>" and certificate leaf = H"<sha1>"`, identical for two different executables.
+  - Untrusted certificates sign and verify fine.
+  - One step locked that keychain and ran codesign under a timeout. That **put a password dialog on the human's
+    screen**, which the human cancelled.
+  - Lesson: never run keychain commands in a build session, even against a scratch keychain. Use fakes. ADR 0057
+    records the result.
+- **Batch B (human):** contract § 4. B1: `make sign-identity`, `make app-dev`, `make sign-check`, launch the app,
+  rebuild, `make sign-check` again, and record both `designated:` lines in F106 notes. B2: the grants survive a
+  rebuild. B3: a second `make sign-identity` is a no-op.
+## 2026-12-18: F186 contract Rev 2 (evaluator REVISE on def35c7; notes for the planner)
+- Contract `docs/sprints/F186.md` Rev 2. A browser-native search field also needs an http(s)/plain value. An
+  in-page search field (`in_web` true) always gets `always_confirm.uncertain` (coordinator choice), so it is
+  never a silent allow. ADR 0052 residuals: command launchers (Raycast, Alfred, Open Quickly) and the
+  address bar's default match (bookmarks, keyword search).
+- **For the planner:** amend F186 test step 12 (and step 2's "adds no always_confirm.send"). Under L21 (Sends-on
+  unchanged), a search Return is allowed with Sends off and keeps today's `always_confirm.send` card with Sends
+  on, so the "same outcome with Sends on and off" row holds under Sends off only.
+- **For the planner (coordinator decision):** a Return planned in the same turn as the `put` is judged with a
+  stale focus and stays send under F186. The demo path is F068's turn loop (Return in a fresh turn, parity
+  kept), not one-key focus adoption after a put.
+- **Proposed feature (planner decides):** a launcher denylist (bundle ids where a search Return stays send).
+
+## 2026-12-21: F120 Live switch in the app built (branch worktree-agent-ac09447305fa5437b; pending full evaluation + security review)
+- **Contract:** docs/sprints/F120.md (eb95202), one evaluator round (REVISE: 2 HIGH, 3 MEDIUM, 7 LOW, all folded in
+  as Rev 1, c6b65f0), build notes and follow-ups at the end. ADR 0058 (0057 was F106's). App channel 1.5.
+- **Red tests** 6d45b9c; green 77ee65b; merged main (F153) 202bb95 and replaced its two seams; lint fixes after.
+- **What Live in the app is now:** the menu's "Live switch…" opens a never-key panel; one gated click (HID-made
+  mouse-down + mouse-up on the switch, source pid 0, HID state, no user data or subtype, tree ready; the first time
+  behind one explanation) gives a `LiveGrant`; `SessionHost.goLive` stops the Rehearsal tree and the next spawn
+  carries `HC_APP_LIVE=1`; `hc session` pops it and arms once through F036's path. Live ends with the tree (stop,
+  quit, crash, lost client, tap loss); a replacement keeps it. Every other spawn is Rehearsal; only "explanation
+  seen" is stored.
+- **REQUIRED notes covered:** F185-SEC L2 (one GenFloor per tree); F153 hand-offs (Tree seams replaced, progress
+  feed learns Live records → result done/partial/failed; card frame: no coordinate click exists, pinned by a
+  client guardrail); F180 (agent keys equal to bar/PTT presets already refused by F064; the bar never holds the
+  keyboard while Live acts); S-7 (client row 9b: no input while a user key or button is down, bounded wait);
+  unhealthy tap → switch disabled with the reason (`state.live_block`).
+- **Open for the human:** ADR 0058 residual (another local process can spawn `hc session` Live-capable: needs
+  local code execution and its own TCC grants, same class as ADR 0030's pty residual); L26 / F102 L3 (voice acts
+  without review) still the planner's assumption.
+- **Batch B (human, FixtureApp):** F120 L1–L7 (contract § 3 + Rev 1: L4b secure entry note, L6b hotkey during
+  typing), F185 MB5 (Live replacement by push-to-talk), F153 C7. F120, F185 and F153 stay `passes: false` until then.
+## 2026-12-21: F187 smooth confirmations built (branch f187 from f186; pending evaluator + security review)
+- **Contract** docs/sprints/F187.md (short form; no review round, coordinator 2026-12-21: the human wants it
+  today). ADR 0055 is the design. Red tests committed first.
+- **Built:** `rules/confirm.toml` + `hc.safety.confirm_rules` (the one send rule `always_confirm.send`, `tap`;
+  the line-break editor allowlist and browser developer-tools pins). `AlwaysConfirmStage` asks only for the
+  one-tap classes; newline-in-editor, non-English, uncertain and search Returns just run with `note:<rule id>`
+  reasons (the gate copies notes onto every decision; the dispatcher still redacts typed text for
+  `note:always_confirm.non_english_field`). Unreadable facts (unresolved target, resolver error, unknown verb,
+  oversized, bidi in label/near/value/item, field labels for put) are `name_floor.unknown/oversized`.
+  Unplaced keys are `always_confirm.delete` with reason `keys:unplaced`. Hard-deny gains `deny.credential`,
+  `deny.unparseable_keys` and `deny.self` by pid (`GateContext.self_pids`). Grant: unnamed controls in a modal
+  (`grant:unnamed`). Risk: `risk.reversible_change` and `risk.unsure` are notes, their tables optional;
+  terminals, code editors and IDEs are high-risk (loader floor). `RiskModelStage` runs last and only after a
+  card (`only_after_card`). F186's L21 send card (`keeps_send_card`) removed. Heads-up code unchanged and
+  unreachable from the default gate (the action-path guardrail re-injects it to keep it exercised).
+- **Deviations:** (D5) no browser has probe-pinned developer-tools facts, so a line break in a web text area
+  taps until batch B1; a web text area outside a known browser (Electron chat apps) taps. (D6) the model's
+  `ask` adds `risk.model_ask` to an existing card. (D11) nothing fills `self_pids` until F120. (D7) bundle ids
+  other than Terminal and Cursor are vendor-published, checked in B2.
+- **Batch B (read-only):** B1 probe Chrome DevTools console and Safari Web Inspector AX facts and pin them;
+  B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
+  in Mail and a press in Chrome show "would do", not a card.
+- **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).

@@ -69,20 +69,20 @@ struct ActPress {
     func run(_ passed: ActChecks.Passed) -> Outcome {
         let io = world.press
         guard io.available, let target = passed.target, let pid = passed.pid else {
-            return early(.unsupported, failed: true)
+            return early(.unsupported, failed: true, passed)
         }
         guard let walkedRole = passed.targetRole, Self.pressRoles.contains(walkedRole) else {
-            return early(.unsupported, failed: true)
+            return early(.unsupported, failed: true, passed)
         }
-        guard io.ownerPID(target) == pid else { return early(.wrongApp, failed: false) }
-        let stop: () -> Bool = { checks.held() != nil }
+        guard io.ownerPID(target) == pid else { return early(.wrongApp, failed: false, passed) }
+        let stop: () -> Bool = { checks.held(for: passed) != nil }
         let before = io.snapshot(target, pid, true, stop)
         if let (reason, failed) = Self.judge(before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
         {
-            return early(reason, failed: failed)
+            return early(reason, failed: failed, passed)
         }
         io.setTimeout(target, Self.pressTimeoutS)
-        if let refusal = checks.held() { return .refused(refusal) }
+        if let refusal = checks.held(for: passed) { return .refused(refusal) }
         let start = world.nowNs()
         if let refusal = executor.gate(passed) { return .refused(refusal) }
         let code = io.press(target)
@@ -96,7 +96,7 @@ struct ActPress {
         case .invalidElement: return Outcome(status: .unverifiable, reason: nil, actUs: act)
         case .other: return Outcome(status: .failed, reason: .axError, actUs: act)
         case .success, .cannotComplete:
-            return readBack(code, target, pid: pid, before: before, pressed: pressed, act: act)
+            return readBack(code, target, pid: pid, before: before, pressed: pressed, act: act, passed)
         }
     }
 
@@ -139,16 +139,18 @@ struct ActPress {
     }
 
     /// Before the press a stop or disarm that landed meanwhile wins over the row's own answer (§ 14.2).
-    private func early(_ reason: ActReason, failed: Bool) -> Outcome {
-        if let refusal = checks.held() { return .refused(refusal) }
+    private func early(_ reason: ActReason, failed: Bool, _ passed: ActChecks.Passed) -> Outcome {
+        if let refusal = checks.held(for: passed) { return .refused(refusal) }
         return failed ? .failed(reason) : .refused(reason)
     }
 
     private func readBack(
-        _ code: PressCode, _ target: AXNode, pid: Int32, before: ReadBack.Snapshot, pressed: Int64, act: Int64
+        _ code: PressCode, _ target: AXNode, pid: Int32, before: ReadBack.Snapshot, pressed: Int64,
+        act: Int64,
+        _ passed: ActChecks.Passed
     ) -> Outcome {
         let io = world.press
-        let stop: () -> Bool = { checks.held() != nil }
+        let stop: () -> Bool = { checks.held(for: passed) != nil }
         let unverifiable = {
             Outcome(status: .unverifiable, reason: nil, actUs: act, verifyUs: self.since(pressed))
         }

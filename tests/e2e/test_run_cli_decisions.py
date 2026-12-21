@@ -1,6 +1,7 @@
 """F092 e2e_fake: `hc run` with a decisions model injected through the session config (RunSettings), the
-real BrainServer, a fake spawner and FakeClient. The risk check runs in gate stage 4 for every non-exempt
-line; its spans reach the real timing log with no content; nothing is posted."""
+real BrainServer, a fake spawner and FakeClient. The risk check's model runs for every non-exempt
+line that already holds a card (F187); its spans reach the real timing log with no content; nothing is
+posted."""
 
 import asyncio
 import io
@@ -10,13 +11,17 @@ from pathlib import Path
 import pytest
 
 from e2e.support import FakeSpawner
-from e2e.test_run_cli import HOSTS, THREE, client_bin, recorder, spans  # noqa: F401  # fixture re-export
+from e2e.test_run_cli import HOSTS, client_bin, recorder, spans  # noqa: F401  # fixture re-export
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
 from hc.providers.fake import FakeProvider, Report, Text
 from hc.session.run_once import RunSettings
 from hc.telemetry.usage import Usage
 from unit.decide.check_support import CountingProvider, answering
+
+# F187 (ADR 0055 § 5): only a one-tap action reaches the decisions model. keys cmd+q is one tap
+# (always_confirm.quit); the put just runs and asks nothing; say is exempt.
+THREE = [Text("keys cmd+q\n"), Text('put e7 "bread" at end\n'), Text('say "Added bread."\n')]
 
 
 async def run_with(
@@ -42,11 +47,11 @@ async def test_the_cli_routes_the_decisions_model_into_the_gate(
     code, out = await run_with(short_tmp, tmp_path, client_bin, decisions)
     assert code == 0, out
     records = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
-    assert [r["verb"] for r in records] == ["tap", "put", "say"]
-    assert ["risk.model_ask" in r["rule_ids"] for r in records] == [True, True, False]  # say is exempt
-    assert decisions.calls == 2 and all("CANARY-F092" not in r.prompt for r in decisions.requests)
+    assert [r["verb"] for r in records] == ["keys", "put", "say"]
+    assert ["risk.model_ask" in r["rule_ids"] for r in records] == [True, False, False]  # put just runs
+    assert decisions.calls == 1 and all("CANARY-F092" not in r.prompt for r in decisions.requests)
     logged = spans(tmp_path)
-    assert [s["outcome"] for s in logged if s["span"] == "decision"] == ["ask", "ask"]
+    assert [s["outcome"] for s in logged if s["span"] == "decision"] == ["ask"]
     assert "CANARY-F092" not in json.dumps(logged)
 
 
@@ -63,7 +68,7 @@ async def test_the_cli_books_one_decision_cost_span_per_decisions_request(
     assert code == 0, out
     logged = spans(tmp_path)
     booked = [s for s in logged if s["span"] == "decision_cost"]
-    assert len(booked) == decisions.calls == 2
+    assert len(booked) == decisions.calls == 1  # F187: the one-tap line only
     risk = [s for s in logged if s["span"] == "decision"]
     assert [s["action"] for s in booked] == [s["action"] for s in risk]
     for s in booked:

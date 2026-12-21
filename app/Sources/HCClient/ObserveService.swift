@@ -11,6 +11,9 @@ public enum ClientExit {
     public static let exitAccessibilityNotTrusted: Int32 = 3
     /// F033: a message handler (the act path) threw; the client stopped, released and closed first.
     public static let exitStoppedOnError: Int32 = 4
+    /// F069 (ADR 0049): a `quit` Apple Event reached the overlay's app delegate; the guard stopped, released
+    /// and closed first. The brain reports it as a stop (exit 15), never a crash.
+    public static let quitEvent: Int32 = 6
 }
 
 /// What one observe request came to.
@@ -22,6 +25,8 @@ public enum ObserveResult: Sendable, Equatable {
     case refused
     /// The stop latch was set before or during the walk (F034): nothing more read, nothing sent.
     case stopped
+    /// F069: the target is handcuffs's own process or bundle: nothing read, nothing sent.
+    case ownApp
 }
 
 /// The client's `observe` handler (F029). Per request, on its own serial background queue (never the bridge
@@ -81,6 +86,11 @@ public final class ObserveService: @unchecked Sendable {
     public var stepFacts: (frontmost: @Sendable () -> Int32?, bounds: @Sendable (Int32) -> [Rect])?
     /// F053: run once per observe (turn or step) after the reach check: a held bring-forward's switch-away read.
     public var frontWatch: (@Sendable () -> Void)?
+    /// F069: our own processes and bundles (the overlay's windows are the client's): never walked.
+    public var own: OwnApps?
+    /// F069: the own-app refusal's fixed line (no pid, no name).
+    public var ownRefused: @Sendable () -> Void = { fputs(ObserveService.ownRefusedLine + "\n", stderr) }
+    public static let ownRefusedLine = "handcuffs client: observe refused (handcuffs's own app)"
     /// F179 (b): the app's own language for a verified process; nil (the default) reports null.
     private let language: (@Sendable (RunningApp) -> String?)?
     private let appFacts: (Int32) -> RunningApp?
@@ -166,6 +176,7 @@ public final class ObserveService: @unchecked Sendable {
         case .notTrusted: return terminate(ClientExit.exitAccessibilityNotTrusted)
         case .refused: return refused()
         case .stopped: return stoppedNotice()
+        case .ownApp: return ownRefused()
         }
         // Security review LOW (d): a latch set after the walk's last read still keeps the observation home.
         guard !isStopped() else { return stoppedNotice() }
@@ -190,6 +201,7 @@ public final class ObserveService: @unchecked Sendable {
             return .notTrusted
         }
         frontWatch?()
+        if let own, own.contains(pid: checked.pid ?? -1, bundleID: bundleID) { return .ownApp }
         // S-13: in Private mode, never walk a process not pinned to exactly the private app. `ok` becomes
         // `off_space` (no elements); a result for another bundle is then reported `not_running` by assemble.
         let pinned = privacy.app.map { only in

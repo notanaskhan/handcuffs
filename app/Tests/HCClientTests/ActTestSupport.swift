@@ -69,6 +69,8 @@ final class FakeWorld: @unchecked Sendable {
     let lock = NSLock()
     var now: Int64 = 1_000_000_000
     var ticketOK = true
+    /// F185: when set, the ticket check runs this (e.g. a real `TicketVerifier`) instead of `ticketOK`.
+    var verifyOverride: (@Sendable (HCMessage) -> RefusalReason?)?
     var bringForwardBusy = false
     var privacy: PrivateLatch.State = .off
     var ownPIDs: Set<Int32> = []
@@ -91,6 +93,8 @@ final class FakeWorld: @unchecked Sendable {
     var walkOverride: (@Sendable (Int32) -> [ActWorld.WalkedRow]?)?
     var focus: ActWorld.Focus = .element(node(3), owner: 4242)
     var secureInput = false
+    /// F120 (S-7, row 9b): how many more `inputDown` reads say a user key or button is physically down.
+    var inputDownReads = 0
     var values: [Int: String] = [3: "ab"]
     var ranges: [Int: (Int, Int)] = [3: (2, 0)]
     var settable: Set<Int> = [3]
@@ -133,7 +137,10 @@ final class FakeWorld: @unchecked Sendable {
     var world: ActWorld {
         ActWorld(
             nowNs: { self.read("now") { self.now } },
-            verify: { _ in self.read("verify") { self.ticketOK ? nil : .badTicket } },
+            verify: { message in
+                let (override, ok) = self.read("verify") { (self.verifyOverride, self.ticketOK) }
+                return override.map { $0(message) } ?? (ok ? nil : .badTicket)
+            },
             bringForwardInProgress: { self.read("bring") { self.bringForwardBusy } },
             privacy: { self.read("privacy") { self.privacy } },
             isOwn: { pid, bundle in
@@ -161,7 +168,14 @@ final class FakeWorld: @unchecked Sendable {
                 return override.map { $0(pid) } ?? rows
             },
             focus: { _ in self.read("focus") { self.focus } },
-            secureInputOn: { self.read("secure") { self.secureInput } }, layout: layout,
+            secureInputOn: { self.read("secure") { self.secureInput } },
+            userInputDown: {
+                self.read("inputDown") {
+                    guard self.inputDownReads > 0 else { return false }
+                    self.inputDownReads -= 1
+                    return true
+                }
+            }, layout: layout,
             edit: lock.withLock { editOverride } ?? defaultEdit,
             launcher: AppLauncher(
                 trusted: { id in
@@ -252,6 +266,8 @@ final class ActRig: @unchecked Sendable {
     /// F053: the process's focus lease and hold slot, when a test wires them (nil: the F049 ladder alone).
     var lease: FocusLease?
     var hold: HoldSlot?
+    /// F185: the task fence, when a test wires one.
+    var fence: TaskFence?
     let gapUptime = Ticker()
     let gapContinuous = Ticker()
     lazy var sleepGap: SleepGap = {
@@ -285,7 +301,7 @@ final class ActRig: @unchecked Sendable {
     var checks: ActChecks {
         ActChecks(
             latch: latch, arming: arming, armTag: armTag, replay: replay, steps: steps, world: fake.world,
-            lease: lease, hold: hold)
+            lease: lease, hold: hold, fence: fence)
     }
 
     var executor: ActExecutor {

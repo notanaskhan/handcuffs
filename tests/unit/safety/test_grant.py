@@ -1,6 +1,7 @@
 """F137 test step 1: presses on consent and execute controls confirm with always_confirm.grant.
 
-Every row runs the AlwaysConfirmStage alone and the real Gate(default_stages()) with all labels on in Live.
+Every row runs the AlwaysConfirmStage alone and the real Gate (minus F062's temporary pre-undo stage) with all
+labels on in Live.
 """
 
 import pytest

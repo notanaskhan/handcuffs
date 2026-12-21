@@ -1,8 +1,10 @@
 """Hard-deny stage (spec S-3, F018): never allowed, not even with the user's confirmation.
 
 Rules are data (`safety/rules/hard_deny.toml`), validated strictly and loaded once into frozen objects;
-nothing writes them. First match wins, in this order: secure field, our own app, system security apps,
-apps outside the agent's allowed list. Bundle ids compare casefolded. Anything that can't be told
+nothing writes them. First match wins, in this order: secure field, credential entry and unparseable keys
+(F187, code rules: `deny.credential`, `deny.unparseable_keys`), our own app (bundle id or any handcuffs pid,
+`GateContext.self_pids`), system security apps, apps outside the agent's allowed list. Bundle ids compare
+casefolded. Anything that can't be told
 (resolver errors, malformed data, unparseable keys, an ambiguous launch name) is denied.
 """
 
@@ -15,10 +17,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from hc.core.action import Action, Verb
+from hc.core.action import Action, IntentClass, Verb
 from hc.core.refs import AppRef
 from hc.safety.gate import GateContext, Outcome, StageResult
-from hc.safety.intent import is_secure, lookup, normalise_combo
+from hc.safety.intent import MODIFIERS, classify, is_secure, lookup, normalise_combo
 
 SECURE, SELF, SYSTEM, NOT_ALLOWED = (
     "deny.secure_field",
@@ -26,6 +28,8 @@ SECURE, SELF, SYSTEM, NOT_ALLOWED = (
     "deny.system_security",
     "deny.not_allowed",
 )
+CREDENTIAL, UNPARSEABLE_KEYS = "deny.credential", "deny.unparseable_keys"  # F187: code rules, no table
+COMBO_MAX = 200
 _TABLES = {"secure_field": SECURE, "self": SELF, "system_security": SYSTEM, "not_allowed": NOT_ALLOWED}
 _KEYS = {
     "secure_field": {"id", "safe_keys"},
@@ -129,6 +133,12 @@ class HardDenyStage:
         why = self._secure(action, ctx)
         if why is not None:
             return StageResult(Outcome.DENY, (SECURE,), (why,))
+        if action.verb is Verb.KEYS and not _parseable(action.args.get("combo")):
+            return StageResult(Outcome.DENY, (UNPARSEABLE_KEYS,), ("keys-unparseable",))
+        if _credential(action, ctx):
+            return StageResult(Outcome.DENY, (CREDENTIAL,), ("credential-entry",))
+        if action.app.pid is not None and action.app.pid in ctx.self_pids:
+            return StageResult(Outcome.DENY, (SELF,), ("own-process",))
         apps = [action.app.bundle_id.casefold()]
         launched: str | None = None
         if action.verb is Verb.LAUNCH:
@@ -170,6 +180,20 @@ class HardDenyStage:
 
     def _launch_target(self, action: Action, ctx: GateContext) -> tuple[str | None, str | None]:
         return launch_target(action, ctx)
+
+
+def _parseable(combo: object) -> bool:
+    """A key combo we can name: known key names, exactly one main key, at most COMBO_MAX characters."""
+    if not isinstance(combo, str) or len(combo) > COMBO_MAX:
+        return False
+    pressed = normalise_combo(combo)
+    return pressed is not None and len(pressed - MODIFIERS) == 1
+
+
+def _credential(action: Action, ctx: GateContext) -> bool:
+    """Typing a password, passcode, PIN or one-time code into any field (spec S-3, F187): the classifier's
+    credential class. It never raises (classify is total)."""
+    return classify(action, ctx.resolver).intent is IntentClass.CREDENTIAL
 
 
 def _under(bundle: str, ids: tuple[str, ...] | frozenset[str]) -> bool:

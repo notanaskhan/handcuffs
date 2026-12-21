@@ -11,8 +11,8 @@ from hc.safety.gate import Gate, GateContext, GateDecision, Mode, StageResult
 from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.labels import Labels
-from hc.safety.stages import default_stages
 from unit.safety.gate_support import AGENT, APP, Stub, action
+from unit.safety.stage_support import stages_without_pre_undo
 
 NAMES = ("reads", "types", "sends", "spends")
 OTHER = AgentRef(id=AgentId("agt_2"), name="B")
@@ -48,7 +48,7 @@ def gctx(
 
 
 def gate(a: Action, c: GateContext) -> GateDecision:
-    return asyncio.run(Gate(default_stages()).decide(a, c))
+    return asyncio.run(Gate(stages_without_pre_undo()).decide(a, c))
 
 
 def stage(a: Action, c: GateContext) -> StageResult:

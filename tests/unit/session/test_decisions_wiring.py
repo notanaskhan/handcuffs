@@ -31,6 +31,9 @@ from unit.session.test_session_submit import TABLE
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
 CANARY = "CANARY-F092"
+# F187 (ADR 0055 § 5): the model is consulted only for an action that already holds a card. cmd+q is one tap
+# (always_confirm.quit) and passes the CLI profile's labels; a plain tap on e1 just runs and asks no model.
+QUIT = "keys cmd+q"
 
 
 def session_with(decisions: Any, spans: Any = None, out: list[str] | None = None,
@@ -73,7 +76,7 @@ def test_each_question_gets_its_own_template_prompt_and_request() -> None:
 async def test_a_turn_asks_the_decisions_model_and_shows_model_ask() -> None:
     spans = Spans()
     provider = answering("ask")
-    run = await turn(lines("tap e1"), session=session_with(provider, spans), spans=spans)
+    run = await turn(lines(QUIT), session=session_with(provider, spans), spans=spans)
     assert run.code == 0, run.text()
     [event] = [e for e in run.events if e["event"] == "planned"]
     assert MODEL_ASK in event["rule_ids"] and provider.calls == 1
@@ -98,10 +101,11 @@ async def test_without_a_decisions_route_the_turn_is_as_before() -> None:
 async def test_one_decision_span_per_non_exempt_action_and_no_content() -> None:
     spans = Spans()
     session = session_with(answering("no_risk"), spans)
-    run = await turn(lines("tap e1", f'say "{CANARY}"', "scroll e1 down"), session=session, spans=spans,
+    run = await turn(lines(QUIT, f'say "{CANARY}"', "tap e1"), session=session, spans=spans,
                      task=f"{CANARY} task")  # fmt: skip
     assert run.code == 0, run.text()
-    assert [s["outcome"] for s in spans.rows if s["span"] == "decision"] == ["no_risk", "no_risk"]
+    # F187: one span for the one-tap quit; the exempt say and the just-runs tap ask no model
+    assert [s["outcome"] for s in spans.rows if s["span"] == "decision"] == ["no_risk"]
     assert CANARY not in repr(spans.rows)
     provider = session.checks.decider._provider  # type: ignore[union-attr]
     assert all(CANARY not in r.prompt for r in provider.requests)  # the task never reaches a decision
@@ -116,7 +120,7 @@ def live_with(checks: DecisionChecks, spy: Any, switch: StopSwitch, out: list[st
     session._dispatcher._armed = lambda: True
     session._dispatcher._arm_id = lambda: "msg_testarm00001"  # F049
     assert session.claim_target() is None
-    session.begin_turn(TABLE, frozenset({"e1"}), language="en")
+    session.begin_turn(TABLE, frozenset({"e1", "e3"}), language="en")  # F187: e3 "Delete" is one tap
     steady(session, TABLE)  # F051: the step observe before each Live act sees the same screen
     return session
 
@@ -156,7 +160,7 @@ async def test_a_stop_cancels_the_tracked_turn_during_the_check() -> None:
     model = build_checks(DecisionRoute(provider, "m"), tag="0123456789ab", clock=timer.clock, timing=None)
     session = live_with(fake_checks(timer, model.decider), spy, switch, out)
     seen = spy_outcomes(session)
-    task = asyncio.ensure_future(session.submit(action(Verb.TAP, "e1", app=LIVE_NOTES)))
+    task = asyncio.ensure_future(session.submit(action(Verb.TAP, "e3", app=LIVE_NOTES)))  # F187
     switch.track(session.agent.id, task)
     await _settle()
     assert provider.calls == 1 and not task.done()
@@ -178,7 +182,7 @@ async def test_a_halt_alone_lets_the_check_end_then_refuses_at_the_post_decide_c
                              clock=timer.clock, timing=None)  # fmt: skip
         decider = model.decider
     session = live_with(fake_checks(timer, decider), spy, switch, out)
-    task = asyncio.ensure_future(session.submit(action(Verb.TAP, "e1", app=LIVE_NOTES)))
+    task = asyncio.ensure_future(session.submit(action(Verb.TAP, "e3", app=LIVE_NOTES)))  # F187
     await _settle()
     session.halt()
     timer.advance(0.399 if answer == "hang" else 0.2)
@@ -330,7 +334,7 @@ async def test_a_view_swapped_during_the_decision_await_is_denied_without_a_tick
     timer = FakeTimer()
     session = live_with(fake_checks(timer, None), spy, StopSwitch(), out)
     session.ctx = dataclasses.replace(session.ctx, checks=fake_checks(timer, SwappingDecider(session)))
-    done = await session.submit(action(Verb.TAP, "e1", app=LIVE_NOTES))
+    done = await session.submit(action(Verb.TAP, "e3", app=LIVE_NOTES))  # F187: a one-tap action
     assert done.event == "denied" and done.act is None and spy.calls == 0
     assert done.decision is not None and VIEW_CHANGED in done.decision.rule_ids
     assert done.decision.rule_ids[0] == VIEW_CHANGED

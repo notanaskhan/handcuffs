@@ -51,7 +51,7 @@ class Streaming:
 
     async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
         try:
-            yield Chunk(0, 'say "one"\n')
+            yield Chunk(0, 'say "one"')  # F066: no newline, so no line is complete (it would run at once)
             self.streaming.set()
             await asyncio.Event().wait()
         finally:
@@ -103,6 +103,58 @@ async def run_with(short_tmp: Path, tmp_path: Path, client_path: Path, provider:
 
 def types(child: FakeChild) -> list[str]:
     return [m.get("type", "?") for m in child.requests]
+
+
+class OneThenMore:
+    """F066 security L2: one complete line, then (once the test lets it) a second one; records its close."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.streaming = asyncio.Event()
+        self.release = asyncio.Event()
+        self.closed = False
+
+    async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
+        try:
+            yield Chunk(0, 'say "one"\n')
+            self.streaming.set()
+            await self.release.wait()
+            yield Chunk(1, 'say "two"\n')
+            await asyncio.Event().wait()
+        finally:
+            self.closed = True
+
+
+@pytest.mark.asyncio
+async def test_a_stop_after_one_line_ran_gives_no_event_for_line_2(
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,
+) -> None:
+    """F066 security L2: streaming dispatch runs line 1 at once; the wire stop lands before line 2 exists, and
+    line 2, released right after the stop, never gets an event."""
+    provider = OneThenMore()
+
+    async def then(child: FakeChild) -> None:
+        await provider.streaming.wait()
+        await asyncio.sleep(0.2)  # line 1 is planned by now
+        assert child.conn is not None
+        await child.conn.send(stop_line("gesture"))
+        recording = asyncio.ensure_future(record_until_closed(child))  # the `stopped` reply is read meanwhile
+        await asyncio.sleep(0.05)
+        provider.release.set()
+        await recording
+        await forever()
+
+    result = await run_with(short_tmp, tmp_path, client_bin, provider, client(notes, then))
+    assert (result.code, result.err) == (15, text.STOPPED + "\n")
+    records = [json.loads(line) for line in result.out.splitlines() if line.startswith("{")]
+    assert [r.get("line_no") for r in records if r.get("event") in ("planned", "denied", "ready")] == [1]
+    assert "two" not in result.out
+    assert types(result.spawner.child) == ["observe", "stopped"]  # no act ever (Rehearsal)
+    assert provider.closed
+    cleaned_up(result)
 
 
 @pytest.mark.asyncio

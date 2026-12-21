@@ -17,6 +17,7 @@ from hc.safety.hard_deny import EXEMPT, HardDenyStage, default_rules
 from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
+from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk import default_rules as default_risk_rules
@@ -208,16 +209,17 @@ def test_default_stage_order() -> None:
         FenceTextStage,
         LabelStage,
         ScopeStage,
+        PreUndoTypingStage,  # F062 (temporary until F063)
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         RiskStage,
-        RiskModelStage,
         NameFloorStage,
+        RiskModelStage,  # F187 (ADR 0055 § 5): last, and only after a card
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[7].rules is default_risk_rules()
+    assert stages[8].rules is default_risk_rules()
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

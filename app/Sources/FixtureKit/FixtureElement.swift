@@ -4,7 +4,7 @@ import Foundation
 public struct FixtureElement: Codable, Equatable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case button, staticText, textField, secureField, textArea, popUpButton, list, row, webArea, webInput
-        case menuItem
+        case menuItem, searchField
     }
 
     /// The accessibility identifier (`fx.*`). For `webInput` it is the HTML `id` in form.html.

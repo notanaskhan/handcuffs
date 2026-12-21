@@ -10,6 +10,9 @@ import Testing
     static let keyFiles: Set<String> = [
         "HCAppCore/ProviderKeys.swift", "HCAppCore/KeyStore.swift", "HCAppCore/KeychainQueries.swift",
         realFile, "HCAppCore/KeySource.swift", "HCAppCore/SessionHostSpawn.swift",
+        // F154 (§ 6.4): the entered key's holder and everything that handles it or the routed set.
+        "HCAppCore/SecretText.swift", "HCAppCore/ModelSetupModel.swift", "HCAppCore/SetupStore.swift",
+        "HCAppCore/RoutedProviders.swift",
     ]
     static let keychainSymbols = [
         "Sec" + "ItemAdd", "Sec" + "ItemCopyMatching", "Sec" + "ItemUpdate", "Sec" + "ItemDelete",
@@ -18,7 +21,9 @@ import Testing
     static let realName = "Real" + "Keychain"
     static let realFile = "HCAppCore/" + realName + ".swift"
     static let realBackend = realName + "("
-    static let wiring = "keys: KeychainKeySource(store: KeyStore(backend: " + realBackend + ")))"
+    /// F154 (R-A): one store, shared with model setup (resetDenials), and only the routed provider's key.
+    static let storeLine = "let keyStore = KeyStore(backend: " + realBackend + "))"
+    static let wiring = "keys: KeychainKeySource(store: keyStore, routed: setup.resolver)"
 
     // --- G-K1: one Security importer ------------------------------------------------------------------------
 
@@ -130,7 +135,7 @@ import Testing
     static func gk6(_ sources: [File]) -> [String] {
         var out: [String] = []
         let delegate = sources.first { $0.path == "HCMenuBar/AppDelegate.swift" }
-        if !(delegate?.code.contains(wiring) ?? false) {
+        if !(delegate?.code.contains(wiring) ?? false) || !(delegate?.code.contains(storeLine) ?? false) {
             out.append(
                 "AppDelegate: no Keychain key source. Fix: the app's SessionHost must read keys from the Keychain (F107 R2)"
             )
@@ -221,7 +226,7 @@ import Testing
 
     @Test func aTestThatNamesTheRealBackendIsCaught() {  // mutant 29
         let real = File(path: Self.realFile, code: "public struct " + Self.realName + " {}")
-        let delegate = File(path: "HCMenuBar/AppDelegate.swift", code: Self.wiring)
+        let delegate = File(path: "HCMenuBar/AppDelegate.swift", code: Self.storeLine)
         #expect(Self.gk5(tests: [], sources: [real, delegate]).isEmpty)
         #expect(
             !Self.gk5(
@@ -257,7 +262,7 @@ import Testing
     @Test func anAppWithoutTheKeychainSourceIsCaught() {  // mutant 19
         let good = File(
             path: "HCMenuBar/AppDelegate.swift",
-            code: "let host = SessionHost(queue: .main, " + Self.wiring + ", x: 1)")
+            code: Self.storeLine + "\nlet host = SessionHost(queue: .main, " + Self.wiring + ", x: 1)")
         #expect(Self.gk6([good]).isEmpty)
         let empty = File(
             path: "HCMenuBar/AppDelegate.swift", code: "let host = SessionHost(queue: .main, keys: NoKeys())")
@@ -266,5 +271,9 @@ import Testing
         #expect(!Self.gk6([omitted]).isEmpty)
         let elsewhere = File(path: "HCAppCore/Other.swift", code: "SessionHost(queue: q)")
         #expect(!Self.gk6([good, elsewhere]).isEmpty)
+        let everyKey = File(  // F154 mutant 1/2: a source without the routed set
+            path: "HCMenuBar/AppDelegate.swift",
+            code: Self.storeLine + "\nlet host = SessionHost(keys: KeychainKeySource(store: keyStore))")
+        #expect(!Self.gk6([everyKey]).isEmpty)
     }
 }

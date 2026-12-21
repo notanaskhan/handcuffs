@@ -10,8 +10,8 @@ from hc.core.refs import AgentRef
 from hc.safety.gate import Gate, Outcome
 from hc.safety.intent import TargetInfo, classify
 from hc.safety.risk import MEMORY_ACTIONS, MEMORY_AGENTS, SELECT_ALL_ERASE
-from hc.safety.stages import default_stages
 from unit.safety.risk_support import AREA, T1, T2, TEXTEDIT, A, B, Stub, act, ctx, decide, keys, stage
+from unit.safety.stage_support import stages_without_pre_undo
 
 MUST, ALLOW = Outcome.CONFIRM_MUST, Outcome.ALLOW
 SELECT_ALL = ["cmd+a", "Cmd+A", "command+a", "a+cmd", "A+COMMAND"]
@@ -35,14 +35,14 @@ def test_the_classifier_calls_it_typing_and_the_stage_still_fires() -> None:
     resolver = Stub(focus=AREA)
     assert classify(keys("backspace"), resolver).intent.value == "type"
     assert not classify(keys("backspace"), resolver).needs_confirm
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     assert decide(g, keys("cmd+a"), c).outcome is ALLOW
     d = decide(g, keys("backspace"), c)
     assert (d.outcome, d.rule_ids) == (MUST, (SELECT_ALL_ERASE,))
 
 
 def test_select_all_then_put_must_confirm() -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     assert decide(g, act(Verb.PUT, text="new text"), c).outcome is ALLOW
     decide(g, keys("cmd+a"), c)
     d = decide(g, act(Verb.PUT, text="new text"), c)
@@ -138,7 +138,7 @@ def test_every_action_is_recorded_even_when_a_heuristic_raises(monkeypatch: pyte
 
 
 def test_concurrent_decisions_on_one_gate() -> None:
-    g = Gate(default_stages())
+    g = Gate(stages_without_pre_undo())
     agents = [AgentRef(id=AgentId(f"agt_c{i}"), name="C") for i in range(8)]
     turn = TurnId("trn_c")
 

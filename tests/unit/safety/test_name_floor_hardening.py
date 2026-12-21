@@ -10,8 +10,8 @@ from hc.core.claims import ClaimRegistry
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
 from hc.safety.intent import TargetInfo
 from hc.safety.name_floor import RUN_ON_SUFFIXES, NameFloorStage
-from hc.safety.stages import default_stages
 from unit.safety.gate_support import AGENT, APP, Stub, action, all_on, ctx
+from unit.safety.stage_support import stages_without_pre_undo
 
 BUTTON = "AXButton"
 UNKNOWN = ("name_floor.unknown",)
@@ -126,7 +126,7 @@ def test_put_space_on_send_button_through_the_gate() -> None:
     reg.claim(AGENT, APP)
     c = GateContext(resolver=Stub(None, e1=TargetInfo(BUTTON, "Send")), mode=Mode.LIVE, ui_language="en",
                     allowed_apps=(APP,), claims=reg, labels=all_on())  # fmt: skip
-    d = asyncio.run(Gate(default_stages()).decide(action(Verb.PUT, args={"text": " "}), c))
+    d = asyncio.run(Gate(stages_without_pre_undo()).decide(action(Verb.PUT, args={"text": " "}), c))
     assert d.outcome is Outcome.CONFIRM_MUST
     assert "name_floor.send" in d.rule_ids
 

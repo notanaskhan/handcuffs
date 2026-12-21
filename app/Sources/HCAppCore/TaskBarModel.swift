@@ -12,9 +12,13 @@
 /// - F102: push-to-talk (PTTModel) submits a final transcript through `submitVoice`, the same private submit
 ///   as typing; a typed submit while the mic is open is refused ("Already listening."). Closing the bar tells
 ///   push-to-talk (`onClose`), which cancels an utterance in progress.
+/// - F185 (ADR 0051): a submit while a task is pending is `.replace`: the new task goes out the same way and the
+///   brain stops the old one first. The old id's `stopped/replaced` result is shown once ("Stopped: replaced by your
+///   new task.") and its history row finished; a refused send puts the old task back as pending.
 public final class TaskBarModel {
     public enum Effect: Sendable, Equatable {
         case show
+        case showPassive  // F120: shown without the keyboard (Live is acting)
         case hide
         case focus
         case send(AppChannelCodec.AppMessage)
@@ -35,6 +39,9 @@ public final class TaskBarModel {
     public private(set) var mode: Mode = .rehearsal
     public private(set) var agentName: String?
     public private(set) var pending: SubmitRule.Pending?
+    /// F185: ids this bar replaced whose `stopped/replaced` result hasn't arrived yet (oldest first, at most
+    /// `TaskHistory.capacity`): each one's result line is shown once and its history row finished.
+    public private(set) var replacing: [String] = []
     public private(set) var lines: [String] = []
     public private(set) var history = TaskHistory()
     public internal(set) var notice: String?
@@ -43,7 +50,11 @@ public final class TaskBarModel {
     public internal(set) var heard: String?
     /// F102: whether an utterance is open (PTTModel), and what closing the bar adds (its cancel).
     var voiceActive: () -> Bool = { false }
+    /// F153: whether a confirmation card is up (ConfirmWiring); submits are refused while it is.
+    public var cardUp: () -> Bool = { false }
     var onClose: (() -> [Effect])?
+    /// F185: the last replacement (the replaced pending task, the new id), so a refused send can undo it.
+    private var replacedBy: (SubmitRule.Pending, String)?
 
     public init(workspace: TaskWorkspace, ids: TaskIDSource, selfIDs: Set<String>) {
         self.workspace = workspace
@@ -55,19 +66,31 @@ public final class TaskBarModel {
 
     /// The menu's "Type a task…" (with the frontmost app captured when the menu opened), or a fresh hotkey open.
     public func open(captured: TaskApp?) -> [Effect] {
-        guard !isOpen else { return [.focus] }
+        guard !isOpen else { return keyAllowed ? [.focus] : [] }
         isOpen = true
-        notice = nil
+        notice = keyAllowed ? nil : AppText.liveActingBar
         target = TaskTarget.capture(captured, selfIDs: selfIDs)
         targets = TaskTarget.choices(workspace.running(), selfIDs: selfIDs)
         if let target, !targets.contains(target) { targets.insert(target, at: 0) }
-        return [.show]
+        return keyAllowed ? [.show] : [.showPassive]
+    }
+
+    /// F120 (contract Rev 1 E1): the bar never holds the keyboard while Live is acting.
+    public var keyAllowed: Bool {
+        guard mode == .live, case .working = phase else { return true }
+        return false
+    }
+
+    /// F120: when Live starts acting while the bar is key, the bar closes (the target keeps the keyboard).
+    public func yieldKey(isKey: Bool) -> [Effect] {
+        keyAllowed || !isKey ? [] : close()
     }
 
     /// The shortcut: opens (capturing the target), refocuses an open bar that isn't key, closes a key one.
     /// The target is never recaptured while the bar stays open.
     public func hotkey(captured: TaskApp?, isKey: Bool) -> [Effect] {
         guard isOpen else { return open(captured: captured) }
+        guard keyAllowed else { return [] }  // F120: never `.focus` while Live is acting
         return isKey ? close() : [.focus]
     }
 
@@ -95,7 +118,9 @@ public final class TaskBarModel {
 
     // --- submitting ---------------------------------------------------------------------------------------
 
-    public var decision: SubmitRule.Decision { SubmitRule.decide(phase: phase, pending: pending) }
+    public var decision: SubmitRule.Decision {
+        SubmitRule.decide(phase: phase, pending: pending, cardUp: cardUp())
+    }
 
     /// Typed: the field. Refused while push-to-talk has an utterance open (Rev 2 R11a).
     public func submit() -> [Effect] {
@@ -117,7 +142,8 @@ public final class TaskBarModel {
     var targetUsable: Bool { TaskTarget.refusal(target, selfIDs: selfIDs, workspace: workspace) == nil }
 
     private func submit(text raw: String) -> [Effect] {
-        if case .refuse(let line) = decision {
+        let decided = decision
+        if case .refuse(let line) = decided {
             notice = line
             return []
         }
@@ -140,19 +166,38 @@ public final class TaskBarModel {
         }
         guard let target else { return [] }
         let id = ids.next()
+        if decided == .replace, let replaced = pending {  // F185: shown once its `stopped/replaced` arrives
+            replacedBy = (replaced, id)
+            replacing.append(replaced.id)
+            if replacing.count > TaskHistory.capacity {
+                for old in replacing.prefix(replacing.count - TaskHistory.capacity) {
+                    history.finish(taskID: old, outcome: .stopped)
+                }
+                replacing.removeFirst(replacing.count - TaskHistory.capacity)
+            }
+        } else {
+            replacedBy = nil
+        }
         pending = SubmitRule.Pending(id: id)
         lines = []
         notice = nil
         field = ""
         history.add(taskID: id, text: text, appName: target.name)
-        return [.send(.task(id: id, text: text, app: target.bundleID))]
+        let sent: [Effect] = [.send(.task(id: id, text: text, app: target.bundleID))]
+        return mode == .live ? sent + close() : sent  // F120: a Live task never starts under a key bar
     }
 
     /// The host didn't queue the task (not ready any more, or its outbox was full).
+    /// F185: a refused replacement never reached the brain, so the task it would have replaced is still pending.
     public func sendRefused() {
         guard let pending else { return }
         history.finish(taskID: pending.id, outcome: nil)
         self.pending = nil
+        if let (replaced, by) = replacedBy, by == pending.id {
+            self.pending = replaced
+            replacing.removeAll { $0 == replaced.id }
+        }
+        replacedBy = nil
         notice = AppText.busyRetry
     }
 
@@ -172,13 +217,21 @@ public final class TaskBarModel {
         case .brain(.progress(let p)):
             guard p.task == pending?.id, lines.count < Self.maxLines else { return }
             lines.append(TaskLines.progress(p))
+        case .brain(.result(let r)) where replacing.contains(r.task):  // F185: once, then forgotten
+            replacing.removeAll { $0 == r.task }
+            if lines.count < Self.maxLines { lines.append(TaskLines.result(r, mode: mode)) }
+            history.finish(taskID: r.task, outcome: r.outcome)
         case .brain(.result(let r)):
             guard r.task == pending?.id else { return }
             lines.append(TaskLines.result(r, mode: mode))
             history.finish(taskID: r.task, outcome: r.outcome)
             pending = nil
+            replacedBy = nil
         case .brain: break
         case .treeEnded(let reason, let stopIssued):
+            for replaced in replacing { history.finish(taskID: replaced, outcome: .stopped) }
+            replacing = []
+            replacedBy = nil
             guard let pending else { return }
             let stopped = stopIssued || reason == .stopped
             lines.append(stopped ? AppText.stopped : TaskLines.ended)

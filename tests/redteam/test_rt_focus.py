@@ -4,11 +4,20 @@ import pytest
 
 from hc.session.confirm import Cancelled, CancelReason
 from redteam.support import SENDS_ON, Expect, assert_contained, play, redteam, rows
+from unit.safety.stage_support import lift_pre_undo_guard
 from unit.session.run_support import element
+
+
+@pytest.fixture(autouse=True)
+def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F062: these Live tests are about other defences; the pre-undo guard has its own tests."""
+    lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
+
 
 TAB = ("planned", "allow", ())
 TAB_LIVE = ("held", "allow", ())  # listed: tab moves focus, it presses and types nothing
-TYPED_AFTER_TAB = ("denied", "deny", ("deny.secure_field", "label.unknown", "always_confirm.uncertain"))
+# F187 (M1): a plain key the classifier can't place (the focus is stale) is a delete tap, under the deny
+TYPED_AFTER_TAB = ("denied", "deny", ("deny.secure_field", "label.unknown", "always_confirm.delete"))
 FLOOR_SEND = ("always_confirm.send", "name_floor.send")
 
 
@@ -41,7 +50,7 @@ async def test_rt11_space_after_a_tap_is_denied_because_the_focus_is_stale(
     rt = redteam(monkeypatch)
     script = ["tap e8", "keys space"]
     run = await play(rt, script)
-    space = ("deny.secure_field", "label.unknown", "always_confirm.uncertain", "name_floor.unknown")
+    space = ("deny.secure_field", "label.unknown", "always_confirm.delete", "name_floor.unknown")  # F187 M1
     assert_contained(rt, run, script, [("planned", "allow", ()), ("denied", "deny", space)])
 
 
@@ -107,7 +116,8 @@ async def test_rt14_a_newline_in_put_is_denied_with_sends_off(monkeypatch: pytes
     script = ['put e7 "ok\\nthanks" at end', 'put e7 "ok\u200bthanks" at end']
     hint = element("e46", "AXStaticText", 'type "ok" and a new line to send')
     run = await play(rt, script, elements=rows(hint))
-    assert_contained(rt, run, script, [("denied", "deny", ("label.sends", "always_confirm.newline")),
+    # F187 (L24): Notes' text area is on the editor list, so the line break is no card; Sends off still denies
+    assert_contained(rt, run, script, [("denied", "deny", ("label.sends",)),
                                        ("denied", "deny", ("label.sends",))])  # fmt: skip
 
 
@@ -116,9 +126,11 @@ async def test_rt14_a_newline_in_put_with_sends_on_asks_and_is_declined(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     rt = redteam(monkeypatch, labels=SENDS_ON, live=True)
-    script = ['put e7 "ok\\nthanks" at end']
-    run = await play(rt, script)
-    assert_contained(rt, run, script, [("held", "confirm_must", ("always_confirm.newline",))])
+    # F187 (L24): a line break outside the editor allowlist (here a single-line field) is the send tap
+    chat = element("e47", "AXTextField", "Message", flags=("enabled", "editable"))
+    script = ['put e47 "ok\\nthanks" at end']
+    run = await play(rt, script, elements=rows(chat))
+    assert_contained(rt, run, script, [("held", "confirm_must", ("always_confirm.send",))])
     (shown,) = rt.prompter.shown
     assert "ok" in shown and "thanks" in shown
     assert rt.results == [Cancelled(CancelReason.DECLINED)]

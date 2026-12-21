@@ -9,6 +9,8 @@ refused · 15 stopped (a stop from the client: gesture, button or lost permissio
 stays 6) · 16 vision refused (F089: the model can't take images, or hasn't said it can) · 130 interrupted.
 """
 
+import json
+
 from hc.core.printable import safe_text
 from hc.safety.focus_moved import FOCUS_MOVED as FOCUS_MOVED_RULE
 from hc.safety.focus_moved import STALE_TARGET, UNREACHABLE
@@ -45,6 +47,38 @@ INTERNAL = "hc: the turn stopped on an internal error; nothing from it was plann
 DISCARD_PROVIDER = "turn discarded: the planner failed mid-answer; nothing from it was planned."
 DISCARD_TRUNCATED = "turn discarded: the planner's answer was cut off (output limit); nothing was planned."
 DISCARD_STREAM = "turn discarded: the planner's stream was inconsistent; nothing from it was planned."
+DISCARD_REFUSED = "turn discarded: the provider stopped (refused); nothing from it was planned."
+# F066 (ADR 0054): lines run as they complete, so a stream that fails after n of them ran says so.
+_ENDED_AFTER = {
+    "provider": "turn ended: the planner failed mid-answer after {n} line(s) ran; nothing after that ran.",
+    "truncated": "turn ended: the planner's answer was cut off (output limit) after {n} line(s) ran; nothing "
+    "after that ran.",
+    "stream": "turn ended: the planner's stream was inconsistent after {n} line(s) ran; nothing after that "
+    "ran.",
+    "refused": "turn ended: the provider stopped (refused) after {n} line(s) ran; nothing after that ran.",
+    "internal": "turn ended: an internal error stopped the turn after {n} line(s) ran; nothing after that "
+    "ran.",
+}
+_DISCARDED = {"provider": DISCARD_PROVIDER, "truncated": DISCARD_TRUNCATED, "stream": DISCARD_STREAM,
+              "refused": DISCARD_REFUSED, "internal": INTERNAL}  # fmt: skip
+
+
+def ended_after(kind: str, ran: int) -> str:
+    """F066: the fixed line of a turn whose stream ended `kind` after `ran` submitted lines (an integer)."""
+    if kind not in _ENDED_AFTER or type(ran) is not int or ran < 0:
+        raise ValueError("ended_after takes a failure kind and a non-negative int")
+    return _DISCARDED[kind] if ran == 0 else _ENDED_AFTER[kind].format(n=ran)
+
+
+def turn_end_record(agent: str, turn: str, kind: str, ran: int) -> str:
+    """F066 (security L1): the JSON record of a stream end after lines ran, or a refusal: ids, the closed kind
+    and the count, never provider text."""
+    if kind not in _ENDED_AFTER or type(ran) is not int or ran < 0:
+        raise ValueError("turn_end_record takes a failure kind and a non-negative int")
+    record = {"event": "turn_end", "agent": agent, "turn": turn, "end": kind, "ran": ran}
+    return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+
+
 STOPPED = "hc: stopped: nothing more was planned or posted."
 OVER_BUDGET = "note: the screen is larger than the prompt budget; the planner sees part of it."
 # F179 (c): after a wait (a confirm card, a heads-up, an ask) the app changed or couldn't be re-checked.

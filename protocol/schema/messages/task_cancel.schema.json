@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/task_cancel.schema.json",
+  "title": "handcuffs protocol v1 task_cancel message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "task_cancel"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/task_cancel"
+        },
+        "agent": {
+          "not": {
+            "const": "agt_session"
+          }
+        }
+      }
+    }
+  ]
+}

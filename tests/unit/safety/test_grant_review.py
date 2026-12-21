@@ -35,7 +35,7 @@ def test_a_four_token_unknown_button_in_a_sheet_now_asks() -> None:
 @pytest.mark.parametrize("label", LONG_FOREIGN)
 def test_role_verb_and_context_scoping_is_unchanged(label: str) -> None:
     assert GRANT not in stage(tap(), Resolver(e1=button(label)))[1]  # standard window
-    assert GRANT not in stage(tap(), Resolver(e1=button(label, context="consent")))[1]
+    assert GRANT in stage(tap(), Resolver(e1=button(label, context="consent")))[1]  # F187: consent too (S-4)
     assert GRANT not in stage(tap(), Resolver(e1=button(label, role="AXRow", context="dialog")))[1]
     popup = button("Where", role="AXPopUpButton", context="dialog")
     assert GRANT not in stage(pick(label), Resolver(e1=popup))[1]

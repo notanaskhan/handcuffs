@@ -27,6 +27,8 @@ public struct ActBody: Codable, Sendable, Equatable {
     /// F049: the focused row's fingerprint the gate judged (keys/insert), or nil.
     @Nullable public var focusFp: String?
     public var args: ActArgs
+    /// F185 (v1.9, ADR 0051): the task epoch, covered by the ticket MAC; refused at or below the agent's fence.
+    public var taskSeq: Int64
 }
 
 /// Why an action was refused before it ran (the gate) — also used by bring_forward_done.
@@ -40,6 +42,7 @@ public enum RefusalReason: String, Codable, Sendable {
     // F049 (protocol v1.3)
     case expired, replayed, busy
     case privateMode = "private_mode"
+    case replaced  // F185 (v1.9): the act's task was replaced (task fence)
 }
 
 /// act_result.reason: a refusal reason (status refused) or a failure reason (status failed).
@@ -52,6 +55,7 @@ public enum ActReason: String, Codable, Sendable {
     case wrongApp = "wrong_app"
     case expired, replayed, busy
     case privateMode = "private_mode"
+    case replaced  // F185 (v1.9)
     case noEffect = "no_effect"
     case axError = "ax_error"
     case mismatch  // F058 (v1.6): the field changed, but not to the expected text
@@ -59,6 +63,18 @@ public enum ActReason: String, Codable, Sendable {
 
 public enum ActStatus: String, Codable, Sendable {
     case verified, failed, unverifiable, refused
+}
+
+/// F062 (v1.8, ADR 0048): where an insert's text landed, in UTF-16 units, proven right after the write.
+/// Numbers only; never text from the app.
+public struct InsertedRange: Codable, Sendable, Equatable {
+    public var location: Int
+    public var length: Int
+
+    public init(location: Int, length: Int) {
+        self.location = location
+        self.length = length
+    }
 }
 
 public struct ActResultBody: Codable, Sendable, Equatable {
@@ -69,6 +85,8 @@ public struct ActResultBody: Codable, Sendable, Equatable {
     @Nullable public var readback: String?
     @Nullable public var actUs: Int64?
     @Nullable public var verifyUs: Int64?
+    /// F062 (v1.8): only with `verified` (the schema and `HCMessage.actResult` both hold it).
+    @Nullable public var range: InsertedRange?
 }
 
 public struct BringForwardBody: Codable, Sendable, Equatable {
@@ -81,6 +99,8 @@ public struct BringForwardBody: Codable, Sendable, Equatable {
     public var waitMs: Int
     /// F053 (v1.5, ADR 0037): keep the target in front until `bring_back`; covered by the ticket MAC.
     public var hold: Bool
+    /// F185 (v1.9, ADR 0051): the task epoch, covered by the ticket MAC.
+    public var taskSeq: Int64
 }
 
 public enum BringForwardStatus: String, Codable, Sendable {

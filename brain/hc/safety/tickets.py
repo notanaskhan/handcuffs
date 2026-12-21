@@ -44,6 +44,7 @@ WAIT_MS_MAX: Final = 2000
 TICKET_TTL_NS: Final = 2_000_000_000  # F049 / ADR 0033: a ticket is good for 2 s of mach uptime after minting
 _ARM_ID = re.compile(r"msg_[A-Za-z0-9_-]{8,64}")
 _INT64_MAX: Final = 9223372036854775807
+_TASK_SEQ_MAX: Final = 2147483647  # F185 v1.9 schema bound
 Kind = Literal["act", "bring_forward"]
 KINDS: Final = ("act", "bring_forward")
 _CONFIRMS = (Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP)
@@ -112,14 +113,16 @@ class GateTicket(_Frozen):
 
 class LiveBinding(_Frozen):
     """F049 (ADR 0033): the Live period and the mint time a ticket is bound to. Built only by the
-    dispatcher from LiveState's arm id and its clock; the issuer writes `arm_id` and `expires_ns` at mint."""
+    dispatcher from LiveState's arm id and its clock; the issuer writes `arm_id` and `expires_ns` at mint.
+    F185 (ADR 0051): and `task_seq`, the session's task epoch (1..2^31-1; `hc run` is 1)."""
 
-    __slots__ = ("arm_id", "now_ns")
+    __slots__ = ("arm_id", "now_ns", "task_seq")
     arm_id: str
     now_ns: int
+    task_seq: int
 
-    def __init__(self, arm_id: str, now_ns: int) -> None:
-        self._set(arm_id=arm_id, now_ns=now_ns)
+    def __init__(self, arm_id: str, now_ns: int, task_seq: int = 1) -> None:
+        self._set(arm_id=arm_id, now_ns=now_ns, task_seq=task_seq)
 
     def __repr__(self) -> str:
         return "LiveBinding(<arm>)"
@@ -133,6 +136,8 @@ def _bound(binding: object) -> LiveBinding:
     if type(arm_id) is not str or not _ARM_ID.fullmatch(arm_id):
         _fail("no Live binding")
     if type(now_ns) is not int or not 0 <= now_ns <= _INT64_MAX - TICKET_TTL_NS:
+        _fail("no Live binding")
+    if type(binding.task_seq) is not int or not 1 <= binding.task_seq <= _TASK_SEQ_MAX:
         _fail("no Live binding")
     return binding
 
@@ -352,6 +357,7 @@ class TicketIssuer(_Frozen):
         body = ticket_kinds.body(entry, kind, action_id=d.action_id, decision_id=d.decision_id,
                                  wait_ms=wait_ms)  # fmt: skip
         body["arm_id"], body["expires_ns"] = live.arm_id, live.now_ns + TICKET_TTL_NS
+        body["task_seq"] = live.task_seq  # F185 (ADR 0051): the task epoch, under the MAC
         data = mac_input(kind, d.agent.id, body)
         ticket = self._keys._mint(data)
         return GateTicket(kind, str(d.agent.id), canonical_bytes(body), ticket, _token=_MINT_TOKEN)

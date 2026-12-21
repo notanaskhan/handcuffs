@@ -59,6 +59,8 @@ import Testing
     #expect(model.status == "Sent (stub)")
     model.delete()
     #expect(model.status == "Deleted (stub)")
+    model.search()  // F186: Return in fx.search
+    #expect(model.status == "Searched (stub)")
     #expect(!model.isRenamed)
     model.toggleRename()
     #expect(model.isRenamed)

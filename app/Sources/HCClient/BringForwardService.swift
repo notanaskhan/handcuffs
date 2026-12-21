@@ -21,13 +21,16 @@ public struct BringForwardGates: Sendable {
     public var secureInput: @Sendable () -> Bool
     /// fix-f053-activation D5: each engine run's report, for the client's event log (counts and codes only).
     public var onReport: @Sendable (BringForwardReport) -> Void
+    /// F185: the process's one task fence (shared with the act path); nil only in tests that predate it.
+    public var fence: TaskFence?
 
     public init(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, lease: FocusLease,
         hold: HoldSlot, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
         nowNs: @escaping @Sendable () -> Int64, slept: @escaping @Sendable () -> Bool,
         onSleep: @escaping @Sendable () -> Void, secureInput: @escaping @Sendable () -> Bool,
-        onReport: @escaping @Sendable (BringForwardReport) -> Void = { _ in }
+        onReport: @escaping @Sendable (BringForwardReport) -> Void = { _ in },
+        fence: TaskFence? = nil
     ) {
         self.latch = latch
         self.arming = arming
@@ -41,6 +44,7 @@ public struct BringForwardGates: Sendable {
         self.onSleep = onSleep
         self.secureInput = secureInput
         self.onReport = onReport
+        self.fence = fence
     }
 }
 
@@ -52,6 +56,8 @@ public struct BringForwardGates: Sendable {
 /// (recorded only now) `replayed` / `busy` · 8 a hold exists, or the focus lease is taken (an act or a restore
 /// in flight) `busy` · 9 Private mode `private_mode` · 10 our own app `wrong_app` · 11 Secure Event Input
 /// `secure_field` · 12 latch and Live again · 13 the engine's bring step, holding the target in front on `ok`.
+/// F185: row 5b (after the arm id) refuses a fenced task `replaced`; the engine's polls read the fence too, and it
+/// is read again after the engine and before the hold is stored (a fenced run is restored, answered `replaced`).
 /// The lease is held from row 8 through the bring step. A hold that can't be stored (Live ended meanwhile) is
 /// restored at once. The reply goes out after the engine, with the request's agent id.
 /// `bring_back` (protocol v1.5) is the brain's turn-end release: ungated, on the same queue, it restores only a
@@ -148,8 +154,37 @@ public final class BringForwardService: @unchecked Sendable {
         return runner.release(entry.record, movedAway: entry.movedAway(stoppedAtNs: stoppedAtNs))
     }
 
+    /// F185 (ADR 0051): a task of `agent` was replaced. Releases only that agent's stored hold, under the
+    /// `bring_back` rules, with `atNs` (when the cancel arrived) as the stop instant: input within the stop grace
+    /// before it was the replace gesture (typing in the bar, the push-to-talk key) and is forgiven; older input or
+    /// a frontmost switch still leaves everything alone. Never calls `runner.abort()` (that would refuse every
+    /// later bring of this process): a bring step in flight ends through its own fence check. Call it on `queue`.
+    public func cancel(agent: String, atNs: UInt64) -> BringBackStatus {
+        switch releaseHold(agent: agent, stoppedAtNs: atNs) {
+        case .restored: .restored
+        case .leftAlone: .leftAlone
+        case .none: .none
+        }
+    }
+
     /// The bring step or a restore step is running (F054's typing hold reads this). Never the hold itself.
     public var inProgress: Bool { runner.inProgress }
+
+    private func fenced(_ agent: String, _ seq: Int64) -> Bool {
+        gates.fence?.refuses(agent: agent, seq: seq) == true
+    }
+
+    /// F185: the run's task was cancelled while it ran: a hold it made is restored at once (never stored), and the
+    /// answer is `refused/replaced`, with the activation's timings as the engine reported them.
+    private func replaced(_ report: BringForwardReport, actionID: String) -> BringForwardDoneBody {
+        var returnUs: Int64? = report.span.focusChange ? (report.span.returnUs ?? 0) : nil
+        if let record = report.hold {
+            if case .restored(let micros) = runner.release(record, movedAway: false) { returnUs = micros }
+        }
+        return BringForwardDoneBody(
+            actionID: actionID, status: .refused, reason: .replaced, homeBundleId: nil,
+            reachUs: report.span.reachUs, returnUs: returnUs)
+    }
 
     private func held() -> RefusalReason? {
         if gates.latch.isStopped { return .stopped }
@@ -171,6 +206,7 @@ public final class BringForwardService: @unchecked Sendable {
         if !gates.arming.isLive { return refuse(.notArmed) }
         if gates.verify(message) != nil { return refuse(.badTicket) }
         if !gates.armTag.matches(body.armId) { return refuse(.badTicket) }
+        if fenced(agent, body.taskSeq) { return refuse(.replaced) }  // 5b (F185)
         let now = gates.nowNs()
         if now > body.expiresNs || body.expiresNs - now > ActChecks.ttlNs { return refuse(.expired) }
         switch gates.replay.record(body.actionId, expiresNs: body.expiresNs, now: now) {
@@ -193,11 +229,14 @@ public final class BringForwardService: @unchecked Sendable {
         if gates.secureInput() { return refuse(.secureField) }
         if let reason = held() { return refuse(reason) }
         // v1.5 `hold` (MAC-covered): the brain always sends true (ADR 0037); false is the F052 combined path.
+        let seq = body.taskSeq
         let report = runner.run(
             BringForwardRequest(
                 agent: agent, actionID: body.actionId, bundleID: bundleID, pid: pid, waitMs: body.waitMs,
-                hold: body.hold))
+                hold: body.hold),
+            cancelled: { [fence = gates.fence] in fence?.refuses(agent: agent, seq: seq) == true })
         gates.onReport(report)
+        if fenced(agent, seq) { return replaced(report, actionID: body.actionId) }  // F185 (I15)
         if let record = report.hold, !gates.hold.store(record, armID: body.armId) {
             // Live ended (or another hold appeared) during the bring step: never leave the user stranded.
             let undone = runner.release(record, movedAway: false)

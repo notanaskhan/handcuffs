@@ -19,8 +19,8 @@ from hc.safety.risk import (
     default_rules,
     parse_rules,
 )
-from hc.safety.stages import default_stages
 from unit.safety.risk_support import AREA, CALC, MAIL, T1, T2, TEXTEDIT, act, ctx, decide, keys, stage
+from unit.safety.stage_support import stages_without_pre_undo
 
 ROOT = Path(__file__).parents[3]
 RULES_FILE = ROOT / "brain/hc/safety/rules/risk.toml"
@@ -37,7 +37,7 @@ def fired(r: Any) -> bool:
 @pytest.mark.parametrize("label", ["Cut", "Paste", "Clear", "Paste and Match Style", "PASTE"])
 @pytest.mark.parametrize("verb", [Verb.TAP, Verb.PICK])
 def test_select_all_then_an_erasing_menu_item_must_confirm(label: str, verb: Verb) -> None:
-    g = Gate(default_stages())
+    g = Gate(stages_without_pre_undo())
     c = ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", label), e2=TargetInfo("AXMenuItem", "Select All"))
     assert decide(g, act(verb, target="e1", item=label), c).outcome is ALLOW  # no select-all yet
     decide(g, act(verb, target="e2", item="Select All"), c)
@@ -46,7 +46,7 @@ def test_select_all_then_an_erasing_menu_item_must_confirm(label: str, verb: Ver
 
 
 def test_keys_select_all_then_menu_cut_must_confirm() -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", "Cut"))
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", "Cut"))
     decide(g, keys("cmd+a"), c)
     d = decide(g, act(Verb.TAP), c)
     assert (d.outcome, d.rule_ids) == (MUST, (SELECT_ALL_ERASE,))
@@ -54,7 +54,7 @@ def test_keys_select_all_then_menu_cut_must_confirm() -> None:
 
 @pytest.mark.parametrize("label", ["Cutlery", "Pasted", "Clearance", "Copy"])
 def test_menu_erase_words_match_whole_words_only(label: str) -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", label))
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", label))
     decide(g, keys("cmd+a"), c)
     assert not fired(decide(g, act(Verb.TAP), c))
 
@@ -68,21 +68,21 @@ def test_menu_erase_words_match_whole_words_only(label: str) -> None:
 )  # fmt: skip
 @pytest.mark.parametrize("erase", ["delete", "backspace", "cmd+x"])
 def test_selection_extension_then_erase_must_confirm(select: str, erase: str) -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     assert not fired(decide(g, keys(select), c))  # cmd+shift+end is always-confirm's own confirm
     d = decide(g, keys(erase), c)
     assert d.outcome is MUST and fired(d)
 
 
 def test_selection_extension_then_put_must_confirm() -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     decide(g, keys("cmd+shift+up"), c)
     assert fired(decide(g, act(Verb.PUT, text="x"), c))
 
 
 @pytest.mark.parametrize("nav", ["left", "up", "cmd+up", "alt+right", "home", "pagedown", "shift+tab"])
 def test_plain_navigation_does_not_select(nav: str) -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     decide(g, keys(nav), c)
     assert not fired(decide(g, keys("delete"), c))
 
@@ -136,7 +136,8 @@ def test_empty_erase_menu_words_are_refused() -> None:
 @pytest.mark.parametrize("placeholder", ["Button", "icon", "x", "star.fill"])
 def test_near_is_read_when_the_label_is_a_placeholder(placeholder: str) -> None:
     t = TargetInfo("AXButton", placeholder, near="Archive")
-    assert stage()(act(app=MAIL), ctx(MAIL, e1=t)).outcome is HEADS_UP
+    r = stage()(act(app=MAIL), ctx(MAIL, e1=t))  # F187: a note (was a heads-up)
+    assert r.outcome is Outcome.ALLOW and r.reasons == ("note:risk.reversible_change",)
     s, c = stage(), ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", placeholder, near="Select All"), e2=AREA)
     s(act(Verb.TAP), c)
     assert fired(s(act(Verb.PUT, target="e2", text="x"), c))
@@ -146,7 +147,7 @@ def test_near_is_read_when_the_label_is_a_placeholder(placeholder: str) -> None:
 
 
 def test_turn_then_none_then_turn_keeps_the_live_turn() -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     decide(g, keys("cmd+a", turn=T1), c)
     decide(g, keys("left", turn=None), c)
     d = decide(g, keys("backspace", turn=T1), c)
@@ -154,7 +155,7 @@ def test_turn_then_none_then_turn_keeps_the_live_turn() -> None:
 
 
 def test_none_then_turn_then_none_keeps_the_none_slot() -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     decide(g, keys("cmd+a", turn=None), c)
     decide(g, keys("left", turn=T1), c)
     decide(g, keys("left", turn=T2), c)  # a new turn replaces only the turn slot
@@ -163,7 +164,7 @@ def test_none_then_turn_then_none_keeps_the_none_slot() -> None:
 
 
 def test_a_new_turn_still_clears_the_old_turn() -> None:
-    g, c = Gate(default_stages()), ctx(TEXTEDIT)
+    g, c = Gate(stages_without_pre_undo()), ctx(TEXTEDIT)
     decide(g, keys("cmd+a", turn=T1), c)
     decide(g, keys("left", turn=None), c)
     assert not fired(decide(g, keys("backspace", turn=T2), c))

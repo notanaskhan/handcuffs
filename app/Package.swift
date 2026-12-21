@@ -48,9 +48,14 @@ let package = Package(
         // F029 client session logic. HCAccess and HCReach still never import each other; only HCClient joins them.
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
-        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio"]),
+        // F069 (ADR 0049): HCClient also joins HCOverlay (the character cursor and the client's main thread).
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio", "HCOverlay"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport"]),
+        // F069 character cursor overlay: HCProtocol only (AppKit renderers; the logic is AppKit-free and tested
+        // without showing a window).
+        .target(name: "HCOverlay", dependencies: ["HCProtocol"]),
+        .testTarget(name: "HCOverlayTests", dependencies: ["HCOverlay", "HCProtocol"]),
         // F037 gate tickets: HCProtocol (canonical JSON), HCBridge (RedactedSecret, ticketKey) and CryptoKit.
         .target(name: "HCTicket", dependencies: ["HCProtocol", "HCBridge"]),
         .testTarget(name: "HCTicketTests", dependencies: ["HCTicket", "HCBridge", "HCProtocol"]),
@@ -66,6 +71,8 @@ let package = Package(
         .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
         // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
         .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
+        // F186 batch B (docs/sprints/F186.md § 1.10): read-only focused-element probe, closed bundle list.
+        .executableTarget(name: "hc-focus-probe", dependencies: ["HCAccess"]),
         .executableTarget(name: "ElectronLikeFixture"),
         // F101 menu-bar app (ADR 0032): a supervisor of one session tree; never HCClient/HCStop/HCInput/HCAccess
         // (G-A1). HCAppCore: logic, no AppKit; HCAppUI: AppKit renderers only; HCMenuBar: the app's entry.
@@ -73,8 +80,10 @@ let package = Package(
         .target(name: "HCAppCore", dependencies: ["HCProtocol"]),
         .target(name: "HCAppUI", dependencies: ["HCAppCore"]),
         .executableTarget(name: "HCMenuBar", dependencies: ["HCAppCore", "HCAppUI"]),
+        // F153 batch B tool (ADR 0053): one fixed card in the real pop-up panel; posts nothing, never bundled.
+        .executableTarget(name: "hc-card-check", dependencies: ["HCAppCore", "HCAppUI"]),
         .testTarget(name: "HCAppCoreTests", dependencies: ["HCAppCore", "HCProtocol"]),
-        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore"]),
+        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore", "hc-card-check"]),
         // F035 manual check only: the real listen-only stop tap through StopTapMonitor; holds and posts nothing.
         .executableTarget(name: "hc-stop-check", dependencies: ["HCClient", "HCStop"]),
         // F052 bring-forward (ADR 0024): the batch A activation probe and manual check; never run by `make test`.

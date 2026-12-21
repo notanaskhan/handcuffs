@@ -76,7 +76,9 @@ def test_nothing_is_awaited_between_the_stop_check_and_the_write() -> None:
 def test_planted_await_between_check_and_write_is_caught() -> None:
     source = (HC / "session/act_send.py").read_text(encoding="utf-8")
     planted = source.replace(
-        "        send = self._send\n", "        await asyncio.sleep(0)\n        send = self._send\n", 1
+        "            send = self._send\n",
+        "            await asyncio.sleep(0)\n            send = self._send\n",
+        1,
     )
     assert planted != source
     assert awaits_between_check_and_send(planted) != []  # mutant M28
@@ -90,7 +92,9 @@ def test_outbox_put_and_take_have_one_site_each() -> None:
 
 
 def test_the_sender_and_the_binding_are_built_in_one_place_each() -> None:
-    assert call_sites(HC, "ActSender") == {("cli/run_cmd.py", "run_task")}, FIX
+    # F120: one per CLI run, and one per Live-capable app tree (hc.cli.app_live.TreeLive.build_sender)
+    assert call_sites(HC, "ActSender") == {("cli/run_cmd.py", "run_task"),
+                                           ("cli/app_live.py", "build_sender")}, FIX  # fmt: skip
     assert call_sites(HC, "LiveBinding") == {("act/dispatcher.py", "_ready")}, FIX
 
 

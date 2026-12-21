@@ -66,6 +66,33 @@ public final class KeyStore: @unchecked Sendable {
         }
     }
 
+    /// F154 (R-A): only `providers` are read; the others are never queried (no prompt, nothing injected).
+    public func loadAll(only providers: Set<KeyProvider>) -> Loaded {
+        serial {
+            var keys: [KeyProvider: ProviderKey] = [:]
+            var statuses: [KeyProvider: KeyStatus] = [:]
+            for provider in KeyProvider.allCases where providers.contains(provider) {
+                let (key, status) = readOne(provider)
+                keys[provider] = key
+                statuses[provider] = status
+            }
+            return Loaded(keys: KeySet(keys), statuses: statuses)
+        }
+    }
+
+    /// F154 (§ 0.6, item 6–7): whether exactly one item exists, from the attributes-only count. Never reads key
+    /// data, so it never asks for the item; it waits behind any read already on the store's queue.
+    public func stored(_ provider: KeyProvider) -> KeyPresence {
+        serial {
+            switch backend.accounts(service: provider.service) {
+            case .success(let accounts):
+                accounts.count == 1 ? .present : (accounts.isEmpty ? .missing : .ambiguous)
+            case .failure(let failure):
+                failure.status == KeychainCode.itemNotFound ? .missing : .error(failure.status)
+            }
+        }
+    }
+
     /// Forgets every remembered denial (F154's "try again").
     public func resetDenials() { serial { denied.removeAll() } }
 
@@ -109,4 +136,13 @@ public final class KeyStore: @unchecked Sendable {
         }
         return .error(KeychainCode.duplicateItem)
     }
+}
+
+/// F154: what `stored` found; never a value.
+public enum KeyPresence: Sendable, Equatable {
+    case present
+    case missing
+    /// More than one item: not counted as stored (item 7).
+    case ambiguous
+    case error(Int32)
 }

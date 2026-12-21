@@ -65,7 +65,7 @@ public enum StopRelease {
         switch reason {
         case .doubleEsc: .gesture
         case .manual: .button
-        case .signal: .signal
+        case .signal, .quitEvent: .signal
         case .tapLost: .permissionLost
         case .peerLost, .heartbeatMissed, .error, .brainStopped, .exit, .sleep: nil
         }

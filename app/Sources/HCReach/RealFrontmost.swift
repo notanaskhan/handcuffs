@@ -13,9 +13,10 @@ import Foundation
 //   nil at once, so at most one thread is ever stuck (the global default timeout frees it eventually).
 //   https://developer.apple.com/documentation/applicationservices/1462095-axuielementcreatesystemwide
 //   https://developer.apple.com/documentation/applicationservices/kaxfocusedapplicationattribute
-// - NSWorkspace.shared.frontmostApplication: for the probe's comparison only. hc-client never turns a main
-//   run loop, and NSRunningApplication's docs say time-varying properties "persist until the next turn of
-//   the main run loop", so it may be stale there.
+// - NSWorkspace.shared.frontmostApplication: for the probe's comparison only. NSRunningApplication's docs say
+//   time-varying properties "persist until the next turn of the main run loop", so it may be stale; since
+//   F069 hc-client turns an AppKit main loop when its overlay is on (fresher then) and none when it is off
+//   (ADR 0049). The deciding read is the AX focused app either way.
 //   https://developer.apple.com/documentation/appkit/nsworkspace/frontmostapplication
 // - The owner pid of the first layer-0 entry of CGWindowListCopyWindowInfo(.optionOnScreenOnly), for the
 //   probe's comparison only. Only kCGWindowLayer and kCGWindowOwnerPID are read.

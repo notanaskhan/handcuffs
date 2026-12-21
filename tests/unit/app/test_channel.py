@@ -17,13 +17,14 @@ def test_fixture_sets_are_not_empty() -> None:
     assert len(VALID) >= 6 and len(INVALID) >= 12
 
 
-APP_TO_BRAIN = [p for p in VALID if json.loads(p.read_text())["type"] in ("task", "stop", "bye", "listen")]
+APP_TYPES = ("task", "stop", "bye", "listen", "confirm_view", "confirm_reply")  # F153: the pop-up's two (1.3)
+APP_TO_BRAIN = [p for p in VALID if json.loads(p.read_text())["type"] in APP_TYPES]
 
 
 @pytest.mark.parametrize("path", APP_TO_BRAIN, ids=lambda p: p.stem)
 def test_valid_app_messages_decode(path: Path) -> None:
     message = channel.decode(path.read_bytes().rstrip(b"\n"))
-    assert type(message).__name__.lower() == json.loads(path.read_text())["type"]
+    assert type(message).__name__.lower() == json.loads(path.read_text())["type"].replace("_", "")
 
 
 def test_task_fields() -> None:

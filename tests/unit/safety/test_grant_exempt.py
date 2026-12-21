@@ -47,7 +47,6 @@ EXEMPT: dict[str, tuple[Action, Resolver]] = {
     # Rev 2 item 1: grant:unreadable is scoped to press-like roles, tap/space/put, <= 3 tokens.
     "desktop_row_dialog": (tap(), Resolver(e1=button("Desktop", role="AXRow", context="dialog"))),
     "image_cell_dialog": (tap(), Resolver(e1=button("IMG_2034.jpg", role="AXCell", context="dialog"))),
-    "budget_cell_sheet": (tap(), Resolver(e1=button("Budget.xlsx", role="AXCell", context="sheet"))),
     "pick_desktop_dialog": (pick("Desktop"), Resolver(e1=button("Where", role="AXPopUpButton",
                                                                  context="dialog"))),
     "account_text_web_dialog": (tap(), Resolver(e1=button("Anas Khan", role="AXStaticText",
@@ -89,3 +88,10 @@ def test_an_account_link_in_a_web_dialog_asks_documented() -> None:
     """Rev 2 item 1: choosing an account in an OAuth chooser is part of a consent flow."""
     r = Resolver(e1=button("Anas Khan", role="AXLink", context="dialog"))
     assert "grant:unreadable" in gate(tap(), r).reasons
+
+
+def test_a_file_name_that_reads_as_a_symbol_name_in_a_sheet_is_a_grant() -> None:
+    """F187 security review MEDIUM 2: was an exempt row. "Budget.xlsx" has the shape of an SF Symbol name, so
+    `is_named` calls it unnamed, and any unnamed pressed control in a modal is a grant (fail closed)."""
+    got = gate(tap(), Resolver(e1=button("Budget.xlsx", role="AXCell", context="sheet")), lab=labels())
+    assert "always_confirm.grant" in got.rule_ids

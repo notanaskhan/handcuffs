@@ -4,6 +4,7 @@ import HCAccess
 import HCAudio
 import HCBridge
 import HCInput
+import HCOverlay
 import HCProtocol
 import HCReach
 import HCStop
@@ -25,11 +26,17 @@ import HCStop
 /// keys an earlier client left. Every session end then goes through the guard: the brain's `onPeerLost`,
 /// a handler error, a signal and the observe `terminate`.
 ///
+/// F069 (ADR 0049): the character cursor (`OverlayHost`) hides first on every stop path (`ClientWiring`,
+/// wired before the tap starts and the signal handlers exist), is prepared on main before the bridge task
+/// exists (so the hello lists `overlay` only when it draws), and then owns the main thread (`park`).
+///
 /// F102 (ADR 0043): push-to-talk (`VoiceWiring.live`): the brain's `listen` drives the one ListenController on
 /// the real mic and on-device recognizer; the stop path closes the mic right after the latch; the hello's
 /// microphone permission and `on_device_stt` come from it without waiting.
 public enum ClientApp {
     public static func main() -> Never {
+        let overlay = OverlayHost.live()
+        HCBridge.HCClient.park(with: { overlay.park() })
         HCBridge.HCClient.main(handlers: { send in
             let environment = ProcessInfo.processInfo.environment
             let log: @Sendable (String) -> Void = { fputs($0 + "\n", stderr) }
@@ -56,6 +63,8 @@ public enum ClientApp {
                 latch: latch, ledger: ledger, log: log,
                 tell: StopRelease.acknowledger(send: send, log: log),
                 exit: { code in Darwin.exit(code) }, arming: arming)
+            ClientWiring.overlay(overlay, latch: latch, sessionGuard: sessionGuard)
+            overlay.prepare(environment: environment, onQuit: ClientWiring.quit(sessionGuard))
             ExitSignals.install { signal in
                 sessionGuard.leave(ExitSignals.exitCode(signal), reason: .signal)
             }
@@ -76,6 +85,7 @@ public enum ClientApp {
             let sleepGap = SleepGap()
             let focusLease = FocusLease()
             let holdSlot = HoldSlot(isLive: isLive, armTag: armTag)
+            let fence = TaskFence()  // F185 (ADR 0051): one per process, shared by the act and bring paths
             let bringForward = BringForwardWiring.live(
                 BringForwardWiring.Parts(
                     workspace: workspace, latch: latch, arming: arming, armTag: armTag, lease: focusLease,
@@ -84,7 +94,7 @@ public enum ClientApp {
                     record: { report in
                         ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
                             .recordBring(report)
-                    }),
+                    }, fence: fence),
                 send: send, log: log)
             sessionGuard.attach(afterDisarm: { bringForward.abort() })
             let probe = electronProbe(
@@ -111,6 +121,7 @@ public enum ClientApp {
                         .recordPreAct(code: code, us: micros)
                 })
             probe.lease.startTicker(on: service.queue)
+            service.own = OwnApps.current()  // F069: our own windows (the overlay) are never observed
             let voice = VoiceWiring.live(latch: latch, privacy: privateMode.state, send: send)
             let release = StopRelease.handler(
                 ledger: ledger, log: log, acknowledge: { sessionGuard.latched($0) })
@@ -143,7 +154,12 @@ public enum ClientApp {
                     bringForwardInProgress: { bringForward.inProgress },
                     endLive: { sessionGuard.stop(.error) },
                     onSleep: { sessionGuard.stop(.sleep) }, armTag: armTag, sleepGap: sleepGap,
-                    lease: focusLease, hold: holdSlot))
+                    lease: focusLease, hold: holdSlot, fence: fence))
+            // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
+            let taskCancel = TaskCancelHandler(
+                fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,
+                cancelHold: { agent, atNs in bringForward.cancel(agent: agent, atNs: atNs) },
+                stopAll: { sessionGuard.stop(.error) }, send: send, log: log)
             let live = LiveHandler(
                 latch: latch, arming: arming, armRefusal: { monitor.armRefusal() },
                 trusted: { trust.isTrusted() }, send: send, disarmed: { sessionGuard.disarmed() },
@@ -155,6 +171,8 @@ public enum ClientApp {
                     service.handle(message)
                     bringForward.handle(message)
                     live.handle(message)
+                    taskCancel.handle(message)
+                    overlay.handle(message)
                     voice.handle(message)
                 },
                 onPeerLost: { reason in sessionGuard.peerLost(reason) },
@@ -162,7 +180,10 @@ public enum ClientApp {
                 tap: {
                     acts.heartbeat()  // F049 V4: the sleep gap, at every heartbeat
                     return monitor.state()
-                }, capabilities: { monitor.capabilities() + voice.capabilities },
+                },
+                capabilities: {
+                    monitor.capabilities() + voice.capabilities + (overlay.started ? [.overlay] : [])
+                },
                 microphone: { voice.microphone })
         })
     }

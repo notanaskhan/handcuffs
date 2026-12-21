@@ -70,16 +70,19 @@ always masks the value. Anything else is skipped as `invalid`.
 - `errSecInteractionNotAllowed` (a locked keychain) is never remembered, and is tried again at the next spawn.
 - **Recovering from a denial (security review L2).** After a denied or cancelled keychain prompt, relaunch the app.
   This includes `errSecUserCanceled` (-128) from an unlock or partition-list (keychain password) dialog, and
-  `errSecAuthFailed` (-25293). Stop does **not** clear the memo; until F154 wires `resetDenials()` to a "try
-  again" control, relaunching is the only way.
+  `errSecAuthFailed` (-25293). Stop does **not** clear the memo. Since F154 (ADR 0050), "Try the keychain
+  again" (menu) and "Try again" (model setup) call `resetDenials()` and reload, so a relaunch is no longer needed.
 
-**What reaches the brain.** The key of each known provider that has exactly one valid item. Each goes under its
-fixed `HC_<PROVIDER>_KEY` name, which is the routing default the brain reads and a name its redactor masks.
+**What reaches the brain.** Since F154 (ADR 0050), only the key of the **routed** cloud provider, and only if it
+has exactly one valid item. The routed provider is the choice saved in model setup, or, with nothing saved, the
+strictly scanned `[planner] provider` of `routing.toml`. Before F154, every known provider's key went to the
+brain. The key goes under its fixed `HC_<PROVIDER>_KEY` name, which is the routing default the brain reads and a
+name its redactor masks.
 - Nothing else is added: never another name, and never a key from the app's own environment.
 - `BrainEnvironment.keep` and the client's `CLIENT_ENV_KEEP` are unchanged, so `hc-client` never gets a key.
 - Guardrail G-K7 keeps `hc-client`, with a filtered env, as the only process the session tree spawns.
-- Narrowing the keys to routed providers only is deferred to F154. F154 writes the routing file, so it knows the
-  routes without a second TOML parser.
+- Narrowing the keys to routed providers: **done in F154 (ADR 0050)**. Only the routed provider is read from the
+  keychain at all, so other items can't prompt.
 
 **Where a key exists.**
 1. The keychain item.
@@ -144,7 +147,9 @@ The existing item was made by `/usr/bin/security`.
 ## Alternatives rejected
 - **The data protection keychain:** it needs a provisioning profile (see above).
 - **Parsing `routing.toml` in Swift to inject only the routed providers:** that would be a second parser for a
-  security-relevant file, without the brain's ownership checks. Deferred to F154.
+  security-relevant file, without the brain's ownership checks. F154 (ADR 0050) reads one field instead. It uses
+  the same descriptor checks as the brain and a strict TOML-subset scanner that fails closed, so it can only
+  narrow the injection.
 - **The brain reading the keychain itself** (through `security` or ctypes): S-11 puts keys in the environment, and
   it would give the brain Keychain access.
 - **Copying keys from the app's own environment:** a Finder-launched app has none, and it would widen the

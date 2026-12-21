@@ -58,7 +58,7 @@ def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
     assert plan_types() == ALL  # F102: the count follows the plan table, never a hard-coded number
-    assert len(ALL) == 25  # F053 v1.5 (+2), F102 v1.7 (+2)
+    assert len(ALL) == 27  # F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2)
     assert "bring_back" in directions.BRAIN_TO_CLIENT - directions.CLIENT_TO_BRAIN
     assert "bring_back_done" in directions.CLIENT_TO_BRAIN - directions.BRAIN_TO_CLIENT
     assert "listen_status" in directions.CLIENT_TO_BRAIN and "listen" in directions.BRAIN_TO_CLIENT
@@ -101,10 +101,11 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
     assert hello.PROTOCOL_MINOR >= 6
 
 
-def test_lockstep_minor_is_seven_on_both_sides() -> None:
-    # F102 (v1.7; v1.4-1.6 are F050/F053/F058's): the push-to-talk relay. Renumber rule: ADR 0043.
-    assert hello.PROTOCOL_MINOR == 7
-    assert re.search(r"public static let minor = 7\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_ten_on_both_sides() -> None:
+    # F186 (v1.10; v1.9 is F185's): observation subrole / in_web / window_default_button. Renumber rule:
+    # docs/sprints/F186.md D9 (at merge, minor = merged main's + 1; everything moves together).
+    assert hello.PROTOCOL_MINOR == 10
+    assert re.search(r"public static let minor = 10\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:

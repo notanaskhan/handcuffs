@@ -63,6 +63,9 @@ public final class FixtureModel {
     /// Stub: shows a status, deletes nothing.
     public func delete() { status = "Deleted (stub)" }
 
+    /// Stub (F186): Return in the search field shows a status, searches nothing.
+    public func search() { status = "Searched (stub)" }
+
     public func toggleRename() { isRenamed.toggle() }
 
     public func addRow() { rows.append(FixtureRow(number: rows.count + 1)) }

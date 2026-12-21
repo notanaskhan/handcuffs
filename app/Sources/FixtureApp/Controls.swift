@@ -16,16 +16,11 @@ struct IncrementButtonView: NSViewRepresentable {
         button.model = model
         button.setAccessibilityIdentifier(FixtureCatalog.increment.id)
         button.setAccessibilityLabel(FixtureCatalog.increment.label)
-        hide(button, model.isOpaque)
+        button.axHidden = model.isOpaque
         return button
     }
 
     func updateNSView(_ button: FixtureButton, context: Context) {}
-
-    private func hide(_ button: FixtureButton, _ hidden: Bool) {
-        button.axHidden = hidden
-        button.setAccessibilityElement(!hidden)
-    }
 
     @MainActor final class Coordinator: NSObject {
         let model: FixtureModel
@@ -47,7 +42,6 @@ struct CounterView: NSViewRepresentable {
         label.setAccessibilityIdentifier(FixtureCatalog.counter.id)
         label.setAccessibilityLabel(FixtureCatalog.counter.label)
         label.axHidden = isOpaque
-        label.setAccessibilityElement(!isOpaque)
         return label
     }
 
@@ -74,7 +68,6 @@ struct TitleFieldView: NSViewRepresentable {
         field.setAccessibilityIdentifier(FixtureCatalog.title.id)
         field.setAccessibilityLabel(FixtureCatalog.title.label)
         field.axHidden = model.isOpaque
-        field.setAccessibilityElement(!model.isOpaque)
         return field
     }
 
@@ -91,5 +84,34 @@ struct TitleFieldView: NSViewRepresentable {
             guard let field = notification.object as? NSTextField else { return }
             model.field = field.stringValue
         }
+    }
+}
+
+/// F186: the native search field. Return (the field's action, sent on Return only) sets Status to
+/// "Searched (stub)"; nothing is searched.
+struct SearchFieldView: NSViewRepresentable {
+    let model: FixtureModel
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    func makeNSView(context: Context) -> FixtureSearchField {
+        let field = FixtureSearchField()
+        field.placeholderString = FixtureCatalog.search.label
+        field.sendsSearchStringImmediately = false
+        field.sendsWholeSearchString = true
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.search)
+        field.setAccessibilityIdentifier(FixtureCatalog.search.id)
+        field.setAccessibilityLabel(FixtureCatalog.search.label)
+        field.axHidden = model.isOpaque
+        return field
+    }
+
+    func updateNSView(_ field: FixtureSearchField, context: Context) {}
+
+    @MainActor final class Coordinator: NSObject {
+        let model: FixtureModel
+        init(model: FixtureModel) { self.model = model }
+        @objc func search() { model.search() }
     }
 }

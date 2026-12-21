@@ -13,6 +13,7 @@ from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from hc.act.journal import UndoJournal
 from hc.core.clock import FakeClock
 from hc.providers.base import ProviderRequest
 from hc.providers.fake import FakeProvider, Step
@@ -123,7 +124,7 @@ def result(a: Act, status: str, reason: str | None, *, readback: str | None = No
            act_us: int | str | None = "default") -> ActResult:  # fmt: skip
     timed = (1200 if status != "refused" else None) if act_us == "default" else act_us
     body = ActResultBody(action_id=a.body.action_id, status=status, reason=reason, ax_error=None,  # type: ignore[arg-type]
-                         readback=readback, act_us=timed, verify_us=None)  # fmt: skip
+                         readback=readback, act_us=timed, verify_us=None, range=None)  # fmt: skip
     return ActResult(v=1, id="msg_resultaaaa1", agent=a.agent, ts_ns=1, type="act_result", body=body)
 
 
@@ -172,7 +173,7 @@ def live_rig(*, change: Change | None = None, results: Sequence[tuple[str, str |
     clock = FakeClock()
     sender = ActSender(send=link.send, stopped=switch.is_stopped, clock=clock, outbox=ActOutbox(),
                        arm_id=lambda: ARM, emit=printed.append, timing=spans,
-                       timeout_s=act_timeout_s)  # fmt: skip
+                       timeout_s=act_timeout_s, journal=UndoJournal())  # fmt: skip
     link.sender = sender
     session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=printed.append, tickets=keys.issuer(),
                       clock=clock, ui_language="en", stop=switch, private=private, timing=spans,

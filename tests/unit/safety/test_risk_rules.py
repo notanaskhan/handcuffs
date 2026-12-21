@@ -12,6 +12,7 @@ from hc.safety.focus_change import FocusChangeStage
 from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
+from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import MIN_HIGH_RISK, RiskRules, RiskStage, default_rules, load_rules, parse_rules
 from hc.safety.risk_model import RiskModelStage
@@ -61,7 +62,7 @@ def test_rules_are_frozen_and_read_once(monkeypatch: pytest.MonkeyPatch) -> None
     try:
         stages = [default_stages() for _ in range(3)]
         assert len(reads) == 1
-        assert all(s[7].rules is stages[0][7].rules for s in stages)
+        assert all(s[8].rules is stages[0][8].rules for s in stages)  # F062: pre-undo sits before it
     finally:
         risk.default_rules.cache_clear()
 
@@ -139,12 +140,17 @@ def test_empty_lists_are_refused(key: str) -> None:
         parse_rules(text[:start] + f"{key} = []" + text[end:])
 
 
-@pytest.mark.parametrize(
-    "table", ["[reversible_change]", "[select_all_erase]", "[high_risk_app]", "[unsure]", "[error]"]
-)
+@pytest.mark.parametrize("table", ["[select_all_erase]", "[high_risk_app]", "[error]"])
 def test_missing_tables_are_refused(table: str) -> None:
     with pytest.raises(RulesError):
         parse_rules(_cut(RULES_FILE.read_text(), table))
+
+
+@pytest.mark.parametrize("table", ["[reversible_change]", "[unsure]"])
+def test_missing_note_only_tables_are_accepted(table: str) -> None:
+    """F187 (ADR 0055): these tables only add notes, so the loader accepts their absence."""
+    rules = parse_rules(_cut(RULES_FILE.read_text(), table))
+    assert rules.high_risk == MIN_HIGH_RISK
 
 
 def test_no_shipped_keyword_holds_a_floor_word() -> None:
@@ -174,16 +180,18 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
     names = [type(s) for s in default_stages()]
     i = names.index(RiskStage)
     assert names[i - 1] is AlwaysConfirmStage
-    assert names[i + 1] is RiskModelStage and names[i + 2] is NameFloorStage and names[-1] is NameFloorStage
+    # F187: the model part runs last, after the floor, and only once an earlier stage asked for a card
+    assert names[i + 1] is NameFloorStage and names[-1] is RiskModelStage
     assert names == [
         HardDenyStage,
         FenceTextStage,
         LabelStage,
         ScopeStage,
+        PreUndoTypingStage,  # F062 (temporary until F063)
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         RiskStage,
-        RiskModelStage,
         NameFloorStage,
+        RiskModelStage,
     ]

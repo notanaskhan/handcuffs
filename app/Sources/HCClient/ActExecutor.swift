@@ -30,12 +30,18 @@ public struct ActExecutor: Sendable {
         public var reason: ActReason?
         public var actUs: Int64?
         public var verifyUs: Int64?
+        /// F062: an insert's range, proven by the read-back and one caret read (`provenRange`); else nil.
+        public var range: InsertedRange?
 
-        public init(status: ActStatus, reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil) {
+        public init(
+            status: ActStatus, reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil,
+            range: InsertedRange? = nil
+        ) {
             self.status = status
             self.reason = reason
             self.actUs = actUs
             self.verifyUs = verifyUs
+            self.range = range
         }
 
         static func refused(_ reason: ActReason) -> Outcome { Outcome(status: .refused, reason: reason) }
@@ -50,7 +56,8 @@ public struct ActExecutor: Sendable {
     let onSleep: @Sendable () -> Void
     /// Test seam (Rev 2 V10): runs after each ledger call returns, outside the ledger lock. Production: none.
     let betweenEvents: @Sendable (Int) -> Void
-    /// F058: the insert plan, before the first write (F062 journals it here). Production: none yet.
+    /// F058: the insert plan, before the first write. A test seam only: F062 journals in the brain (ADR 0048),
+    /// so production passes none and the client keeps no copy of typed text.
     let onPlan: @Sendable (InsertPlan) -> Void
     /// F058: one fixed log line (ids and cause codes only, never field text).
     let note: @Sendable (String) -> Void
@@ -74,9 +81,20 @@ public struct ActExecutor: Sendable {
 
     var world: ActWorld { checks.world }
 
+    /// F062 (docs/sprints/F062.md § 2, Rev 2 R10): the inserted span, only if the caret read right after the
+    /// byte-exact read-back sits exactly after it (empty selection) and the span fits the wire's Int32.
+    public static func provenRange(location: Int, count: Int, caret: (location: Int, length: Int)?)
+        -> InsertedRange?
+    {
+        guard let caret, caret.length == 0, location >= 0, count >= 0,
+            location <= Int(Int32.max) - count, caret.location == location + count
+        else { return nil }
+        return InsertedRange(location: location, length: count)
+    }
+
     /// The effect gate: latch, Live, the sleep gap, then the ticket's expiry, right before an effect.
     func gate(_ passed: ActChecks.Passed) -> ActReason? {
-        if let refusal = checks.held() { return refusal }
+        if let refusal = checks.held(for: passed) { return refusal }
         if sleepGap?.slept() == true {
             onSleep()
             return .stopped
@@ -100,8 +118,8 @@ public struct ActExecutor: Sendable {
         let url: URL
         switch world.launcher.trusted(bundleID) {
         case .trusted(let found): url = found
-        case .untrusted: return checks.held().map(Outcome.refused) ?? .failed(.unsupported)
-        case .timedOut: return checks.held().map(Outcome.refused) ?? .failed(.timeout)  // W2
+        case .untrusted: return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
+        case .timedOut: return checks.held(for: passed).map(Outcome.refused) ?? .failed(.timeout)  // W2
         }
         let start = world.nowNs()
         if world.launcher.isRunning(url) {
@@ -113,7 +131,7 @@ public struct ActExecutor: Sendable {
         let opened = world.nowNs()
         var waited = 0
         while waited < Self.launchWaitMs {
-            if checks.held() != nil {
+            if checks.held(for: passed) != nil {
                 return Outcome(status: .unverifiable, reason: nil, actUs: Self.micros(opened - start))
             }
             if world.launcher.isRunning(url) {
@@ -124,7 +142,7 @@ public struct ActExecutor: Sendable {
             world.sleepMs(Self.launchPollMs)
             waited += Self.launchPollMs
         }
-        if checks.held() != nil {
+        if checks.held(for: passed) != nil {
             return Outcome(status: .unverifiable, reason: nil, actUs: Self.micros(opened - start))
         }
         if world.launcher.isRunning(url) {
@@ -162,13 +180,13 @@ public struct ActExecutor: Sendable {
         var held: [HeldInput] = []
         var step = 0
         func beforeDown(index: Int) -> ActReason? {
-            if let refusal = checks.held() { return refusal }
+            if let refusal = checks.held(for: passed) { return refusal }
             if world.secureInputOn() { return .secureField }  // security review LOW 5
             if let refusal = focusHolds(passed) { return refusal }  // F064 H3: before every down
             if index == 0, KeyLayout.keycode(for: combo, source: world.layout) != .success(code) {
                 return .unsupported  // security review LOW 8: the layout changed since the ladder
             }
-            return checks.held()
+            return checks.held(for: passed)
         }
         var stopReason: ActReason?
         var (postFailed, sealedDown, goneDown, keyPosted) = (false, false, false, false)
@@ -204,10 +222,10 @@ public struct ActExecutor: Sendable {
             return Outcome(status: .failed, reason: .axError, actUs: act)
         }
         // F061 § 11.1: once the key went out, a stop can't make it "nothing happened": it may have acted.
-        if keyPosted, sealedDown || checks.held() != nil {
+        if keyPosted, sealedDown || checks.held(for: passed) != nil {
             return Outcome(status: .unverifiable, reason: nil, actUs: act)
         }
-        if let after = checks.held() { return .refused(after) }
+        if let after = checks.held(for: passed) { return .refused(after) }
         if sealedDown { return .refused(.stopped) }
         if goneDown { return .refused(.unreachable) }
         if keyPosted, ups.gone { return Outcome(status: .unverifiable, reason: nil, actUs: act) }

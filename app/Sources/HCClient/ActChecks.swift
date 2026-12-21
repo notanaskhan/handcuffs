@@ -9,9 +9,11 @@ import HCStop
 /// fixed order, first failure wins. Pure over `ActWorld`; runs on the act queue (never the stop tap's).
 ///
 /// Order (rows of the contract): 1 stopped · 2 not armed · 3 ticket MAC · 3b `live` and, for launch,
-/// `args.bundle_id == app.bundle_id` · 4 arm id · 5 expiry (and not far in the future) · 6 replay (recorded
+/// `args.bundle_id == app.bundle_id` · 4 arm id · 4b F185 task fence (`replaced`; before the replay record, so a
+/// fenced act never burns its id) · 5 expiry (and not far in the future) · 6 replay (recorded
 /// only now) · 7 bring-forward in progress · 8 Private mode · 9 own app — launch stops here — · 10 the pid
-/// was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
+/// F120 row 9b: wait (bounded) while a user key or button is physically down, then expiry again ·
+/// 10 the pid was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
 /// same launch, window-server stage evidence; the one stage rule) plus the settled read · 13 gen not from the
 /// future · 14 target unique by fingerprint · 15 secure
 /// · 16 focus (owner pid, judged fingerprint) · 17 keys: parse, system combo, layout.
@@ -70,10 +72,12 @@ public struct ActChecks: Sendable {
     /// F053: the process's one focus lease (row 7 takes it for the act; `ActPath` gives it back) and hold.
     let lease: FocusLease?
     let hold: HoldSlot?
+    /// F185: the process's one task fence (row 4b and `held(for:)`); nil only in tests that predate it.
+    let fence: TaskFence?
 
     public init(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, replay: ReplayWindow, steps: StepRecords,
-        world: ActWorld, lease: FocusLease? = nil, hold: HoldSlot? = nil
+        world: ActWorld, lease: FocusLease? = nil, hold: HoldSlot? = nil, fence: TaskFence? = nil
     ) {
         self.latch = latch
         self.arming = arming
@@ -83,6 +87,7 @@ public struct ActChecks: Sendable {
         self.world = world
         self.lease = lease
         self.hold = hold
+        self.fence = fence
     }
 
     /// The latch, then Live: the re-read after every OS-reading check and before every effect.
@@ -91,6 +96,16 @@ public struct ActChecks: Sendable {
         if !arming.isLive { return .notArmed }
         return nil
     }
+
+    /// F185: `held()`, then the task fence for this act's agent and `task_seq`. The executors' re-check before
+    /// every down, every AX write and every launch poll: a `task_cancel` that landed meanwhile stops the act at
+    /// its next effect boundary.
+    public func held(for passed: Passed) -> ActReason? {
+        if let refusal = held() { return refusal }
+        return fenced(passed.agent, passed.body.taskSeq) ? .replaced : nil
+    }
+
+    func fenced(_ agent: String, _ seq: Int64) -> Bool { fence?.refuses(agent: agent, seq: seq) == true }
 
     public func run(_ message: HCMessage, _ body: ActBody) -> Verdict {
         if latch.checkAct() != nil { return .refused(.stopped) }
@@ -102,6 +117,7 @@ public struct ActChecks: Sendable {
             return .refused(.badTicket)
         }
         if !armTag.matches(body.armId) { return .refused(.badTicket) }
+        if fenced(message.agent, body.taskSeq) { return .refused(.replaced) }  // 4b (F185)
         let now = world.nowNs()
         if now > body.expiresNs || body.expiresNs - now > Self.ttlNs { return .refused(.expired) }
         switch replay.record(body.actionId, expiresNs: body.expiresNs, now: now) {
@@ -118,6 +134,7 @@ public struct ActChecks: Sendable {
         let rawPID = body.app.pid.flatMap { Int32(exactly: $0) }
         if world.isOwn(rawPID, body.app.bundleId) { return .refused(.wrongApp) }
         if let refusal = held() { return .refused(refusal) }
+        if let refusal = waitForUserInputUp(body) { return .refused(refusal) }  // 9b (F120)
         if op == "launch" {
             return .passed(
                 Passed(
@@ -125,6 +142,25 @@ public struct ActChecks: Sendable {
                     keycode: nil))
         }
         return local(message, body, pid: rawPID)
+    }
+
+    public static let inputWaitMs = 1000
+    public static let inputStepMs = 20
+
+    /// Row 9b (F120, spec S-7, contract Rev 1 E2): no input is posted while the user holds a key or a mouse
+    /// button (a voice task's first act waits for the push-to-talk key's release). Before every OS-reading row,
+    /// so rows 10–17 read fresh facts after a wait; the latch and Live are re-read each step; after a non-zero
+    /// wait the expiry is judged again. Still down after `inputWaitMs`: `busy`.
+    func waitForUserInputUp(_ body: ActBody) -> ActReason? {
+        var waited = 0
+        while world.userInputDown() {
+            if waited >= Self.inputWaitMs { return .busy }
+            world.sleepMs(Self.inputStepMs)
+            waited += Self.inputStepMs
+            if let refusal = held() { return refusal }
+        }
+        if waited > 0 && world.nowNs() > body.expiresNs { return .expired }
+        return nil
     }
 
     /// Rows 10–17: the checks that read the app and the screen.

@@ -13,6 +13,13 @@ Which verbs are steps (Rev 2 R1): input verbs count as planned/denied; `find`, `
 line but don't count; `done` shows nothing; `ask` and `fail` show a line and are counted for the outcome.
 A record this feed can't account for (`held`/`ready` in a Rehearsal tree, an unknown `would`, an unknown verb,
 a bad id) is counted as `internal` and shown as nothing: the result then says failed, never done.
+
+F120 (contract § 0.5): a Live tree's feed (`live=True`) also reads what a Live act emits. `acting` (the act
+was written to the client) shows as `acting` and counts planned; `held` (a Live decision waiting for the
+user's answer) shows as `asking` and counts a confirmation until an `acting` for the same action id
+(approved). An act `result` (hc.session.act_send) other than verified/unverifiable, and a not-sent `denied`,
+count that step as denied with no line: it didn't happen. A bring result is ignored. A Rehearsal feed is
+unchanged.
 """
 
 import contextlib
@@ -32,6 +39,9 @@ BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision
 LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
 INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
 QUIET_VERBS: Final = frozenset({"done"})
+RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
+NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent
+DONE_STATUSES: Final = frozenset({"verified", "unverifiable"})
 WOULD: Final[dict[str, Kind]] = {"allow": "would_do", "confirm_must": "would_ask",
                                  "confirm_heads_up": "would_heads_up"}  # fmt: skip
 
@@ -45,29 +55,58 @@ class Counts:
     fail: int = 0
     internal: int = 0
     shown: int = 0
+    act_failed: int = 0  # F120: Live acts the client refused or failed (or never got); also counted denied
 
 
 class ProgressFeed:
     """One per task. Call it with every emitted line; `bind` the session once it exists (for labels)."""
 
-    def __init__(self, task_id: str, send: Callable[[Progress], None]) -> None:
-        self.task_id, self._send = task_id, send
+    def __init__(self, task_id: str, send: Callable[[Progress], None], *, live: bool = False) -> None:
+        self.task_id, self._send, self._live = task_id, send, live
         self.counts = Counts()
+        self._asking: set[str] = set()  # F120: held action ids not yet approved
+        self._acted: set[str] = set()  # F120: action ids counted planned at `acting`
         self._resolver: Callable[[], Any] = lambda: None
+        self._muted = False
 
     def bind(self, session: Any) -> None:
         self._resolver = lambda: getattr(session, "resolver", None)
 
+    def mute(self) -> None:
+        """F185 (TaskScope.cancel): nothing more is sent or counted; the counts so far stay for the result."""
+        self._muted = True
+
     def __call__(self, line: str) -> None:
-        if not line.startswith("{"):
+        if self._muted or not line.startswith("{"):
             return  # a human line
         try:
             record = json.loads(line)
         except ValueError:
             return
-        if not isinstance(record, dict) or frozenset(record) not in (BASE_KEYS, LAUNCH_KEYS):
+        if not isinstance(record, dict):
+            return
+        keys = frozenset(record)
+        if self._live and self._act_record(record, keys):
+            return
+        if keys not in (BASE_KEYS, LAUNCH_KEYS):
             return
         self._record(record)
+
+    def _act_record(self, record: dict[str, Any], keys: frozenset[str]) -> bool:
+        """F120: an act's result, a not-sent act or a bring result (Live only). True when it was one."""
+        if record.get("event") == "result" and keys in (RESULT_KEYS, RESULT_KEYS | {"journal"}):
+            if record["status"] not in DONE_STATUSES:
+                self.counts.denied += 1
+                self.counts.act_failed += 1
+                if record["action_id"] in self._acted:  # it was counted planned at `acting`
+                    self._acted.discard(record["action_id"])
+                    self.counts.planned -= 1
+            return True
+        if record.get("event") == "denied" and keys == NOT_SENT_KEYS:
+            self.counts.denied += 1
+            self.counts.act_failed += 1
+            return True
+        return record.get("event") == "bring_forward_result"
 
     def _record(self, record: dict[str, Any]) -> None:
         c = self.counts
@@ -83,15 +122,25 @@ class ProgressFeed:
             kind = WOULD[record["would"]]
         elif event == "denied":
             kind = "denied"
+        elif self._live and event in ("acting", "held"):
+            kind = "acting" if event == "acting" else "asking"
         else:  # held / ready / planned without a known `would`: impossible in a Rehearsal tree
             c.internal += 1
             return
+        action_id = record["action_id"] if isinstance(record["action_id"], str) else ""
         if verb in INPUT_VERBS:
             if kind == "denied":
                 c.denied += 1
-            else:
+            elif kind != "asking":  # a held step counts once it is approved (its `acting`)
                 c.planned += 1
-        if kind in ("would_ask", "would_heads_up"):
+                if kind == "acting":
+                    self._acted.add(action_id)
+        if kind == "asking":
+            self._asking.add(action_id)
+        elif kind == "acting" and action_id in self._asking:
+            self._asking.discard(action_id)
+            c.confirm -= 1  # the user approved the held step
+        if kind in ("would_ask", "would_heads_up", "asking"):
             c.confirm += 1
         if verb == "ask":
             c.ask += 1

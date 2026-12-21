@@ -114,7 +114,9 @@ The reply comes when the group is gone, or at the cap. Nothing respawns once qui
    Nothing in the tree does this: the brain spawns only the absolute `hc-client` path.
 4. **TCC responsibility.** We expect the client, a descendant of the app, to have its Accessibility and Input
    Monitoring use attributed to the app (the responsible process). Apple doesn't document this. Manual check M5
-   (batch B) records it, and F103 builds on it.
+   (batch B) records it, and F103 builds on it. Batch B MB1 (2026-12-18) supports it for the microphone: tccd
+   named `dev.handcuffs.app` as the subject of the client's request. So the app's signature must carry any
+   hardened-runtime entitlement a TCC service requires (`audio-input`; ADR 0043 § 6).
 5. **The dev brain's interpreter.**
    - `BrainLocator` refuses an interpreter if any ancestor directory is group- or world-writable.
    - On this Mac, the checkout's `.venv/bin/python` points at Homebrew's Python, under `/opt/homebrew/Cellar`,

@@ -10,8 +10,8 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.gate import Gate, GateContext, GateDecision, Mode, StageResult
 from hc.safety.intent import TargetInfo
 from hc.safety.risk import RiskStage, default_rules
-from hc.safety.stages import default_stages
 from unit.safety.gate_support import all_on
+from unit.safety.stage_support import stages_without_pre_undo
 
 A = AgentRef(id=AgentId("agt_a"), name="Nova")
 B = AgentRef(id=AgentId("agt_b"), name="Kit")
@@ -23,7 +23,11 @@ TEXTEDIT = AppRef(bundle_id="com.apple.TextEdit", pid=3, name="TextEdit")
 TERMINAL = AppRef(bundle_id="com.apple.Terminal", pid=4, name="Terminal")
 CALC = AppRef(bundle_id="com.apple.calculator", pid=5, name="Calculator")
 HIGH_RISK = ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
-             "com.apple.Terminal")  # fmt: skip
+             "com.apple.Terminal",
+             # F187 (L30, H4): terminals, code editors and IDEs
+             "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
+             "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode",
+             "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode")  # fmt: skip
 AREA = TargetInfo("AXTextArea", "Body")
 BUTTON = TargetInfo("AXButton", "Open", context="none")  # a standard window (F137)
 
@@ -94,4 +98,4 @@ def decide(gate: Gate, a: Action, c: GateContext) -> GateDecision:
 
 def new_gate() -> Gate:
     """One Gate per session: the risk stage's memory lives on it."""
-    return Gate(default_stages())
+    return Gate(stages_without_pre_undo())

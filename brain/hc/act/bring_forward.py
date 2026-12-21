@@ -21,6 +21,7 @@ from hc.core.canonical import canonical_bytes
 from hc.safety.tickets import GateTicket, TicketError
 from hc.wire.act import BringBackBody, BringForwardBody
 from hc.wire.codec import BringBack, BringBackDone, BringForward, BringForwardDone, Overlay
+from hc.wire.common import Point
 from hc.wire.ui import OverlayBody
 
 BRING_WAIT_MS: Final = 800
@@ -46,9 +47,12 @@ def bring_back_message(agent: str, action_id: str, message_id: str, ts_ns: int) 
                      body=BringBackBody(action_id=action_id))  # fmt: skip
 
 
-def overlay_message(agent: str, notice: str | None, message_id: str, ts_ns: int) -> Overlay:
-    """The overlay notice for a bring-forward (rendered by F070); `None` clears it."""
-    body = OverlayBody(cursor=None, notice=notice, colour=OVERLAY_COLOUR, avatar=None)
+def overlay_message(agent: str, notice: str | None, message_id: str, ts_ns: int,
+                    cursor: Point | None = None) -> Overlay:  # fmt: skip
+    """The agent's whole overlay state: the bring-forward notice (rendered by F070; `None` clears it) and,
+    since F069, the character cursor (`None` hides it). Built only here; hc.act.overlay_state keeps the
+    state."""
+    body = OverlayBody(cursor=cursor, notice=notice, colour=OVERLAY_COLOUR, avatar=None)
     return Overlay(v=1, id=message_id, agent=agent, ts_ns=ts_ns, type="overlay", body=body)
 
 

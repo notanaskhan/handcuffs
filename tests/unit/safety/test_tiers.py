@@ -96,9 +96,11 @@ def test_every_must_rule_beats_a_heads_up_in_the_real_gate(rule: str) -> None:
     assert tier_for(d) is Tier.MUST
 
 
-def test_default_stages_archive_in_mail_is_heads_up() -> None:
+def test_default_stages_archive_in_mail_just_runs() -> None:
+    # F187 (ADR 0055): no default rule makes a heads-up; a reversible change just runs with a note
     d = asyncio.run(new_gate().decide(act(app=MAIL), ctx(MAIL, e1=TargetInfo("AXButton", "Archive"))))
-    assert (d.outcome, d.rule_ids) == (HEADS_UP, (REVERSIBLE,)) and tier_for(d) is Tier.HEADS_UP
+    assert (d.outcome, d.rule_ids) == (Outcome.ALLOW, ()) and f"note:{REVERSIBLE}" in d.reasons
+    assert d.outcome is not HEADS_UP and tier_for(d) is Tier.MUST
 
 
 @pytest.mark.parametrize(

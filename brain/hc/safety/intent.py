@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from hc.core.action import IntentClass, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
+from hc.safety.search_return import WEB_SEARCH_FLAG, plain_return, search_kind
 
 IC = IntentClass
 ALWAYS_CONFIRM = frozenset({IC.SEND, IC.DELETE, IC.QUIT, IC.SPEND, IC.CREDENTIAL})
@@ -77,6 +78,12 @@ class TargetInfo:
     # F137: the row's modal container ("none", "sheet", "dialog", "popover") or "consent" (a page with a
     # consent cue). Every resolver must set it; None (unset) is treated as modal, so it only over-asks.
     context: str | None = None
+    # F186: the raw AX subrole (a valid role string, else None) and whether the element is under an
+    # AXWebArea (None: unknown). Only hc.safety.search_return decides on them; None always means send.
+    subrole: str | None = None
+    in_web: bool | None = None
+    # F186 Rev 3: the element's window has a default button (Return fires it first); None: unknown.
+    window_default_button: bool | None = None
 
 
 class TargetResolver(Protocol):
@@ -115,7 +122,13 @@ def _done(intent: IntentClass, reasons: list[str], confirm: bool = False) -> Cla
 def _valid(t: object) -> bool:
     if not isinstance(t, TargetInfo):
         return False
-    return all(x is None or isinstance(x, str) for x in (t.role, t.label, t.value, t.near, t.context))
+    if not (t.in_web is None or type(t.in_web) is bool):
+        return False
+    if not (t.window_default_button is None or type(t.window_default_button) is bool):
+        return False
+    return all(
+        x is None or isinstance(x, str) for x in (t.role, t.label, t.value, t.near, t.context, t.subrole)
+    )
 
 
 def _ask(resolver: Any, method: str, *args: object) -> tuple[TargetInfo | None, bool]:
@@ -187,6 +200,7 @@ def normalise_combo(combo: str) -> frozenset[str] | None:
 
 PRESS_KEYS = "keys:press:"  # reason prefix: a key that presses the focused control (space)
 TYPE_KEYS = "keys:type:"  # reason prefix: a key that types into or edits the focused field
+DELETE_KEYS = "keys:delete:"  # reason prefix: a key that deletes (text or items)
 
 
 def _field_flags(target: TargetInfo) -> tuple[str | None, list[str]]:
@@ -216,7 +230,27 @@ def _editable_focus(resolver: Any) -> bool:
     return ok and focused is not None and not _secure(focused) and focused.role in EDITABLE_ROLES
 
 
-def _keys(combo: str, resolver: Any) -> Classification:
+def _search_return(combo: str, resolver: Any, bundle_id: object) -> Classification | None:
+    """F186: a plain Return in a search field or a pinned address bar is navigate (one focus read). Flags that
+    still ask: an in-page field (R2-2), letters the English sets can't read, an oversized label."""
+    focus, ok = _ask(resolver, "focused")
+    kind = search_kind(combo, focus, ok, bundle_id)
+    if kind is None or focus is None:
+        return None
+    flags = [WEB_SEARCH_FLAG] if focus.in_web is True else []
+    words, oversized = _words(focus, with_value=False)
+    if oversized:
+        flags.append("oversized-field")
+    elif _unreadable(words):
+        flags.append("unknown-language")
+    return _done(IC.NAVIGATE, [kind, *flags], confirm=bool(flags))
+
+
+def _keys(combo: str, resolver: Any, bundle_id: object = None) -> Classification:
+    if plain_return(combo):
+        found = _search_return(combo, resolver, bundle_id)
+        if found is not None:
+            return found
     pressed = normalise_combo(combo)
     if pressed is None:
         return _done(IC.NAVIGATE, ["keys:unknown-key"], confirm=True)
@@ -231,11 +265,11 @@ def _keys(combo: str, resolver: Any) -> Classification:
     if key in ("delete", "forwarddelete"):
         if mods <= {"alt", "ctrl"} and _editable_focus(resolver):  # plain or word-delete while typing
             return _done(IC.TYPE, [f"{TYPE_KEYS}{tag}"])
-        return _done(IC.DELETE, [f"keys:delete:{tag}"])
+        return _done(IC.DELETE, [f"{DELETE_KEYS}{tag}"])
     if mods == {"cmd", "shift"} and key == "d":  # Mail: Send
         return _done(IC.SEND, [f"keys:send:{tag}"])
     if "cmd" in mods and key in ("d", "x"):
-        return _done(IC.DELETE, [f"keys:delete:{tag}"])
+        return _done(IC.DELETE, [f"{DELETE_KEYS}{tag}"])
     if mods == {"cmd"} and key == "v":
         focused, ok = _ask(resolver, "focused")  # one read: the element checked is the one classified
         if ok and focused is not None and not _secure(focused) and focused.role in EDITABLE_ROLES:
@@ -306,6 +340,14 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
     return _done(IC.NAVIGATE, [*base, *(["oversized-field"] if oversized else [])], confirm=oversized)
 
 
+def _bundle(cmd: object) -> object:
+    """The action's app bundle id (core.Action); None for anything without one (lang.Command)."""
+    try:
+        return getattr(getattr(cmd, "app", None), "bundle_id", None)
+    except Exception:
+        return None
+
+
 def classify(cmd: Classifiable, resolver: TargetResolver) -> Classification:
     """Classify one action. Pure; never raises, whatever the action or the resolver holds."""
     try:
@@ -319,7 +361,7 @@ def classify(cmd: Classifiable, resolver: TargetResolver) -> Classification:
     if verb is Verb.KEYS:
         if len(combo) > 200:
             return _done(IC.NAVIGATE, ["keys:oversized"], confirm=True)
-        return _keys(combo, resolver)
+        return _keys(combo, resolver, _bundle(cmd))
     target, ok = _ask(resolver, "resolve", ref) if isinstance(ref, str) and ref else (None, ref is None)
     if verb is Verb.PUT:
         return _put(full_text[: TEXT_MAX + 1], len(full_text) > TEXT_MAX, target, ok)

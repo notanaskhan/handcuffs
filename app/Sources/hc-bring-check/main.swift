@@ -109,8 +109,10 @@ case .runs(let count, let trace, let queue):
         }
     }
     if queue {
+        // The engine runs off main on purpose, like hc-client; main only parks in dispatchMain() below.
+        let job = QueuedJob(run: runAll)
         DispatchQueue(label: "handcuffs.bring", qos: .userInitiated).async {
-            runAll()
+            job.run()
             exit(0)
         }
         dispatchMain()
@@ -118,3 +120,8 @@ case .runs(let count, let trace, let queue):
     runAll()
 }
 exit(0)
+
+/// The --queue job, handed to the bring queue while main is parked (never run on two threads at once).
+private struct QueuedJob: @unchecked Sendable {
+    let run: () -> Void
+}

@@ -26,6 +26,8 @@ enum ActWiring {
         let sleepGap: SleepGap
         let lease: FocusLease
         let hold: HoldSlot
+        /// F185: the process's one task fence (row 4b and every effect re-check).
+        let fence: TaskFence
     }
 
     static func live(_ parts: Parts) -> ActPath {
@@ -66,7 +68,8 @@ enum ActWiring {
                 guard let node = focused.map(timed) else { return .none }
                 return .element(node, owner: try? editor.ownerPID(of: node))
             },
-            secureInputOn: { RealSecureInput.isOn() }, layout: RealKeyLayoutSource(),
+            secureInputOn: { RealSecureInput.isOn() }, userInputDown: { UserInput.isDown() },
+            layout: RealKeyLayoutSource(),
             edit: ActEdit(
                 selectedRange: { try? editor.selectedRange(of: timed($0)) ?? nil },
                 canSetSelectedText: { (try? editor.canSetSelectedText(timed($0))) ?? false },
@@ -95,7 +98,7 @@ enum ActWiring {
         let sleepGap = parts.sleepGap
         let checks = ActChecks(
             latch: latch, arming: parts.arming, armTag: armTag, replay: ReplayWindow(), steps: parts.steps,
-            world: world, lease: parts.lease, hold: parts.hold)
+            world: world, lease: parts.lease, hold: parts.hold, fence: parts.fence)
         return ActPath(
             queue: parts.service.queue, checks: checks,
             executor: ActExecutor(

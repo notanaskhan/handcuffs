@@ -1,0 +1,533 @@
+[
+ {
+  "kind": "model",
+  "value": "a",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "llama3.2:3b",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "qwen3-8b",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "meta-llama/Llama-3.1-8B-Instruct",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.a",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a.b_c-d:e/f",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "ska",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "aiz",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "xoxc-1",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "gh_p",
+  "accept": true,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a//b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "sk-x",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "SK-x",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "aiza1",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "AIZA",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "xoxa-1",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "xoxb-1",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "XOXP-1",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "11111111111111111111111111111111",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a\"b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a\\b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a#b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a[b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a]b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a'b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a\nb",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a%b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a@b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "ü",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a\tb",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a,b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": "a=b",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "model",
+  "value": ".",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "model",
+  "value": "..",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://api.anthropic.com",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "api.anthropic.com"
+ },
+ {
+  "kind": "url",
+  "value": "https://API.Anthropic.com",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "api.anthropic.com"
+ },
+ {
+  "kind": "url",
+  "value": "https://api.anthropic.com:443",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "api.anthropic.com"
+ },
+ {
+  "kind": "url",
+  "value": "https://api.anthropic.com:8443",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "api.anthropic.com"
+ },
+ {
+  "kind": "url",
+  "value": "http://localhost:11434/v1",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "localhost"
+ },
+ {
+  "kind": "url",
+  "value": "http://LOCALHOST:11434/v1",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "localhost"
+ },
+ {
+  "kind": "url",
+  "value": "http://127.0.0.1:8080",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "127.0.0.1"
+ },
+ {
+  "kind": "url",
+  "value": "http://[::1]:11434/v1",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "::1"
+ },
+ {
+  "kind": "url",
+  "value": "https://bücher.example",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "xn--bcher-kva.example"
+ },
+ {
+  "kind": "url",
+  "value": "https://аpple.com",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "xn--pple-43d.com"
+ },
+ {
+  "kind": "url",
+  "value": "https://gpu.lan.example/v1",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "gpu.lan.example"
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a/b_c~d",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "proxy.example.com"
+ },
+ {
+  "kind": "url",
+  "value": "HTTPS://proxy.example.com",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "proxy.example.com"
+ },
+ {
+  "kind": "url",
+  "value": "https://localhost",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "localhost"
+ },
+ {
+  "kind": "url",
+  "value": "https://[::1]/v1",
+  "accept": true,
+  "swift_stricter": false,
+  "host": "::1"
+ },
+ {
+  "kind": "url",
+  "value": "http://proxy.example.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "http://[::2]:11434",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "ftp://proxy.example.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "proxy.example.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://user:pw@proxy.example.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://user@proxy.example.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/?a=1",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/#x",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com./v1",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/%41",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://pro%78y.example.com",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://[::2]",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://[fe80::1]",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a\"b",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a\\b",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a'b",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a[b",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a b",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com:0",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com:65536",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com:08443",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com:x",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://a..b",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://.example.com",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "http://localhost.evil.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://exa\u0000mple.com",
+  "accept": false,
+  "swift_stricter": false
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/é",
+  "accept": false,
+  "swift_stricter": true
+ },
+ {
+  "kind": "url",
+  "value": "https://proxy.example.com/a<b",
+  "accept": false,
+  "swift_stricter": true
+ }
+]

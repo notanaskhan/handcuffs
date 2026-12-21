@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from hc.act.dispatcher import Dispatched, Dispatcher
+from hc.act.journal import UndoJournal
 from hc.core.clock import FakeClock
 from hc.safety.gate import Gate, Outcome
 from hc.safety.tickets import TICKET_TTL_NS, TicketKeys
@@ -31,7 +32,8 @@ def result_message(a: Act, status: str = "verified", reason: str | None = None, 
                    readback: str | None = None) -> ActResult:  # fmt: skip
     timed = status != "refused"
     body = ActResultBody(action_id=a.body.action_id, status=status, reason=reason, ax_error=None,  # type: ignore[arg-type]
-                         readback=readback, act_us=1200 if timed else None, verify_us=None)  # fmt: skip
+                         readback=readback, act_us=1200 if timed else None, verify_us=None,
+                         range=None)  # fmt: skip
     return ActResult(v=1, id="msg_resultaaaa1", agent=agent or a.agent, ts_ns=1, type="act_result", body=body)
 
 
@@ -52,7 +54,7 @@ class Rig:
                                      arm_id=lambda: ARM_ID)  # fmt: skip
         self.sender = ActSender(send=self.send, stopped=lambda: self.stopped, clock=self.clock,
                                 outbox=self.outbox, arm_id=lambda: ARM_ID, emit=self.out.append,
-                                timeout_s=RESULT_TIMEOUT_S)  # fmt: skip
+                                timeout_s=RESULT_TIMEOUT_S, journal=UndoJournal())  # fmt: skip
 
     async def send(self, message: Message) -> None:
         self.order.append("send")

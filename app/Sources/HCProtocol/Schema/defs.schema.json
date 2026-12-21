@@ -98,7 +98,9 @@
         "listen",
         "listen_status",
         "transcript",
-        "heartbeat"
+        "heartbeat",
+        "task_cancel",
+        "task_cancelled"
       ]
     },
     "refusal_reason": {
@@ -115,7 +117,8 @@
         "expired",
         "replayed",
         "busy",
-        "private_mode"
+        "private_mode",
+        "replaced"
       ]
     },
     "failure_reason": {
@@ -715,7 +718,10 @@
         "flags",
         "fingerprint",
         "secure",
-        "container"
+        "container",
+        "subrole",
+        "in_web",
+        "window_default_button"
       ],
       "properties": {
         "ref": {
@@ -788,6 +794,36 @@
             "sheet",
             "dialog",
             "popover"
+          ]
+        },
+        "subrole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_web": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window_default_button": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },
@@ -1124,7 +1160,8 @@
         "gen",
         "target",
         "focus_fp",
-        "args"
+        "args",
+        "task_seq"
       ],
       "properties": {
         "action_id": {
@@ -1186,6 +1223,9 @@
         },
         "args": {
           "$ref": "#/$defs/args"
+        },
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
         }
       },
       "allOf": [
@@ -1243,6 +1283,27 @@
         }
       ]
     },
+    "text_range": {
+      "description": "F062 (v1.8, ADR 0048): an insert's proven span in UTF-16 units; numbers only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "location",
+        "length"
+      ],
+      "properties": {
+        "location": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      }
+    },
     "act_result": {
       "type": "object",
       "additionalProperties": false,
@@ -1253,7 +1314,8 @@
         "ax_error",
         "readback",
         "act_us",
-        "verify_us"
+        "verify_us",
+        "range"
       ],
       "properties": {
         "action_id": {
@@ -1285,6 +1347,7 @@
                 "replayed",
                 "busy",
                 "private_mode",
+                "replaced",
                 "no_effect",
                 "ax_error",
                 "unsupported",
@@ -1334,6 +1397,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text_range"
             },
             {
               "type": "null"
@@ -1398,6 +1471,26 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "failed",
+                  "unverifiable",
+                  "refused"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "range": {
+                "type": "null"
+              }
+            }
+          }
         }
       ]
     },
@@ -1412,7 +1505,8 @@
         "expires_ns",
         "app",
         "wait_ms",
-        "hold"
+        "hold",
+        "task_seq"
       ],
       "properties": {
         "action_id": {
@@ -1440,6 +1534,9 @@
         },
         "hold": {
           "type": "boolean"
+        },
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
         }
       }
     },
@@ -1846,6 +1943,56 @@
           "enum": [
             "key",
             "mouse"
+          ]
+        }
+      }
+    },
+    "task_seq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "task_cancel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_seq"
+      ],
+      "properties": {
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
+        }
+      }
+    },
+    "task_cancelled": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_seq",
+        "released",
+        "failed",
+        "hold"
+      ],
+      "properties": {
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
+        },
+        "released": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "hold": {
+          "type": "string",
+          "enum": [
+            "restored",
+            "left_alone",
+            "none"
           ]
         }
       }

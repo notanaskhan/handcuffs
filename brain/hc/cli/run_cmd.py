@@ -40,7 +40,7 @@ from hc.cli.task_body import route_for, run_one, settings_for
 from hc.core.refs import AppRef
 from hc.session import live_text, observe_once, observe_text, planner_route
 from hc.session import run_text as text
-from hc.session.act_send import ActSender
+from hc.session.act_send import ActSender, UndoJournal
 from hc.session.arming import ArmExchange
 from hc.session.confirm import ConfirmQueue
 from hc.session.confirm_terminal import TerminalPrompter
@@ -157,8 +157,10 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     link = Link(cfg, found.bundle_id, router.handle, switch, tap=tap, arming=exchange)
     app = AppRef(bundle_id=found.bundle_id, pid=None, name=found.name)
     # F049: the one act sender; its outbox is the server's (only dispatcher acts are written, once).
+    # F062: its undo journal, latched to the one app in Private mode (in memory only; cleared at session end).
     acts = ActSender(stopped=switch.is_stopped, clock=cfg.clock, outbox=link.outbox, arm_id=live.arm_id,
-                     emit=lambda s: out.line(cfg.stdout, s), timing=link.timing)  # fmt: skip
+                     emit=lambda s: out.line(cfg.stdout, s), timing=link.timing,
+                     journal=UndoJournal(private_app=cfg.private_app))  # fmt: skip
     router.acts, router.brings = acts.results, acts.bring_results  # F053: bring answers, apart from acts
     session = build_session(target=app, self_bundle_ids=hosts, emit=lambda s: out.line(cfg.stdout, s),
                             tickets=link.issuer, clock=cfg.clock,

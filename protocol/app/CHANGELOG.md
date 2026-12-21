@@ -33,3 +33,35 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   untrusted, sanitised on display, cleaned again before it can become a `task`, and never logged on either side.
   No other brain → app message carries free text.
 - Still no live, arm, consent or confirm field anywhere.
+
+## 1.3 (F185, ADR 0051)
+- **First merge wins.** F185 claims 1.3; F153 and F109 (parked) may claim it too. Whichever merges first keeps 1.3;
+  each later one renumbers to the next minor at rebase (CHANGELOG and header only). Lockstep: the wire `v` stays `1`.
+- brain → app: `result.reason` gains `replaced`, valid only with `outcome: "stopped"` (schema `if/then`; both codecs
+  refuse it with any other outcome). It is the one result of a task a newer `task` replaced (L18: a task cancel,
+  not the global stop).
+- app → brain: no change on the wire; a `task` may now be sent while the tree is `working` (it replaces the running
+  task).
+- Fixtures: valid `result_stopped_replaced`; invalid `result_done_replaced`, `result_failed_replaced`.
+- Still no free text from the brain (other than F102's `heard`), and no live, arm, consent or confirm field.
+
+## 1.4 (F153, ADR 0053)
+- Renumbered from 1.3 at the merge after F185 (first merge wins: F185 kept 1.3; CHANGELOG and header only). F109 renumbers again if it lands. Lockstep: the wire `v` stays `1`.
+- `confirm_close` reason `replaced`: the card's task was replaced (F185); the card is cancelled, never approved.
+- brain → app: `confirm_show{card, task, action_id, decision_id, tier, limit_ms, action, why[≤4], more_why, launch, agent{id, name}, app{bundle_id, name}, target, text, lines, chars, waiting}`. `card` is `cnf_` + 20 alphanumerics, fresh per card. Trusted fields come from brain code only (the action line, the WHY table, the gate's own launch id, ids, counts, `limit_ms` from the constants: 30000 must / 3000 heads-up). **This widens the free-text exception:** `agent.name`, `app.name`, `target` (screen text) and `text` (what would be typed) are untrusted, escaped by the brain with the terminal card's escaping (only printable characters, plus `\n` in `text`), refused by the app if any control, format, bidi, separator, private-use or unassigned character is left, display-only, never logged or persisted on either side.
+- brain → app: `confirm_close{card, reason}` (`approved | now | expiry | declined | timeout | cancelled | stopped | replaced`), display only; `stopped` hides every card.
+- app → brain: `confirm_view{card, shown | hidden}` and `confirm_reply{card, action_id, decision_id, answer}` (`yes | no | now | cancel | expired`). A reply only ever reaches the brain's ConfirmQueue judge; it is the only app → brain message that can lead to an act.
+- `result.reason` gains `declined` and `confirm_timeout`, valid only with `outcome: cancelled`.
+- Still no live, arm or consent field anywhere.
+
+## 1.5 (F120, ADR 0058)
+- Brain → app only. Lockstep: the wire `v` stays `1`. Still no live, arm or consent field app → brain: Live comes only
+  from the spawn (`HC_APP_LIVE=1` in a fresh tree's environment, set by the app from the switch's gated click).
+- `state.live_block` (optional, on the wire only when set; `null` is invalid): `stop_gesture | not_trusted |
+  unavailable`. A Rehearsal tree reports its tap mirror (Input Monitoring off, or the tap turned off); a Live tree
+  whose arm was refused reports why, once, before `ended{live_refused}`.
+- `ended.reason` gains `live_refused`.
+- `progress.kind` gains `acting` (a Live act was written to the client) and `asking` (a Live decision waits for the
+  user's answer).
+- Fixtures: valid `state_live_block`, `state_live`, `ended_live_refused`, `progress_acting`, `progress_asking`;
+  invalid `state_live_block_bad`, `state_live_block_null`, `ended_reason_live`.

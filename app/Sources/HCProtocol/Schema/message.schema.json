@@ -77,6 +77,12 @@
     },
     {
       "$ref": "messages/heartbeat.schema.json"
+    },
+    {
+      "$ref": "messages/task_cancel.schema.json"
+    },
+    {
+      "$ref": "messages/task_cancelled.schema.json"
     }
   ]
 }

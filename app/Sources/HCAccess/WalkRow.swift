@@ -62,6 +62,15 @@ public struct WalkRow: Equatable, Sendable {
     /// The nearest modal container (F137). The walker always sets it; a row built elsewhere is modal (fail
     /// closed), never `none`.
     public var container: WalkContainer = .dialog
+    /// F186: the raw AX subrole when it is a valid role string (`AXRoles.normalized` leaves it unchanged); nil
+    /// when missing, not a string, invalid, over the cap or unreadable. Not a fingerprint input.
+    public var subrole: String?
+    /// F186: under an `AXWebArea` (the web area itself included): true; outside, with every ancestor's role
+    /// verified: false; nil when an ancestor's role couldn't be verified. Not a fingerprint input.
+    public var inWeb: Bool?
+    /// F186 Rev 3: the root window has a default button (true: AppKit fires it on Return before the focused
+    /// field sees the key), none (false), or the read failed or gave something else (nil). Not a fingerprint input.
+    public var windowDefaultButton: Bool?
 
     public init(
         role: String, label: String? = nil, value: String? = nil, near: String? = nil,

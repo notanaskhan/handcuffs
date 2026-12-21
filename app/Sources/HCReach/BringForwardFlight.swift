@@ -42,3 +42,30 @@ extension FrontKind {
         return answer
     }
 }
+
+/// Timing helpers of the engine (split out of BringForward.swift, F185: the file stays under 400 lines).
+extension BringForward {
+    func finish(_ outcome: BringForwardOutcome, _ span: BringForwardSpan, _ start: C.Instant)
+        -> BringForwardReport
+    {
+        var span = span
+        span.checkUs = micros(start)
+        span.totalUs = span.checkUs
+        return BringForwardReport(outcome: outcome, span: span)
+    }
+
+    func micros(_ since: C.Instant) -> Int64 {
+        let elapsed = since.duration(to: clock.now)
+        return elapsed.components.seconds * 1_000_000 + elapsed.components.attoseconds / 1_000_000_000_000
+    }
+
+    static func micros(_ duration: Duration) -> Int64 {
+        duration.components.seconds * 1_000_000 + duration.components.attoseconds / 1_000_000_000_000
+    }
+
+    /// Microseconds left from `since` until `limit` has passed (negative once past it).
+    func micros(_ since: C.Instant, until limit: Duration) -> Int64 {
+        let left = limit - since.duration(to: clock.now)
+        return left.components.seconds * 1_000_000 + left.components.attoseconds / 1_000_000_000_000
+    }
+}

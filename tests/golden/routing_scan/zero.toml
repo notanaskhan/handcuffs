@@ -1,0 +1,4 @@
+[planner]
+provider = "anthropic"
+model = "claude-opus-5-5"
+connect_s = 0

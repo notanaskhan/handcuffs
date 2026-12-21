@@ -94,7 +94,8 @@ EXPECTED = [
     ('planned: [Ada · Notes] tap e1 "Open"  (would do)', "rehearse", "allow"),
     ('planned: [Ada · Notes] tap e2 "Send"  (would ask you first)', "rehearse", "confirm_must"),
     (
-        'planned: [Ada · Notes] put e3 "Title" at="end" text="Groceries"  (would do)',
+        'planned: [Ada · Notes] put e3 "Title" at="end" text="Groceries"  (would do)  '
+        "(Live: blocked until undo is ready)",
         "rehearse",
         "allow",
     ),
@@ -134,8 +135,9 @@ def test_five_line_script_prints_five_planned_events_and_sends_nothing() -> None
         "stopped",
         "outbox",
         "arm_id",
+        "task_seq",  # F185: the task epoch every ticket binds
     ]
-    for name in ("emit", "tickets", "armed", "clock", "outbox", "arm_id"):
+    for name in ("emit", "tickets", "armed", "clock", "outbox", "arm_id", "task_seq"):
         assert inspect.signature(Dispatcher).parameters[name].kind is inspect.Parameter.KEYWORD_ONLY
     assert not any("client" in name or "send" in name for name in vars(d))
 

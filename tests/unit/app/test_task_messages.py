@@ -34,7 +34,7 @@ def result(**kw: object) -> tm.Result:
     "name",
     ["progress_would_do", "progress_label_null", "progress_denied", "progress_label_80_emoji", "result_done",
      "result_cancelled_confirm", "result_stopped", "result_failed_busy", "result_failed_gave_up",
-     "result_cancelled_needs_answer"],
+     "result_cancelled_needs_answer", "result_stopped_replaced"],
 )  # fmt: skip
 def test_encoders_write_the_fixture_bytes(name: str) -> None:
     fields = body(f"valid/{name}.json")
@@ -78,3 +78,22 @@ def test_enums_match_the_schema() -> None:
     result_body = schema["result"]["properties"]["body"]["properties"]
     assert tuple(result_body["outcome"]["enum"]) == tm.OUTCOMES
     assert tuple(result_body["reason"]["enum"]) == (None, *tm.REASONS)
+
+
+@pytest.mark.parametrize("outcome", ["done", "partial", "failed", "cancelled"])
+def test_replaced_is_only_ever_a_stopped_reason(outcome: str) -> None:
+    """F185 (app channel 1.3): `replaced` goes with `stopped` only; the schema's if/then says the same."""
+    tm.encode_result(result(outcome="stopped", reason="replaced"))
+    with pytest.raises(ValueError):
+        tm.encode_result(result(outcome=outcome, reason="replaced"))
+
+
+def test_the_schema_ties_replaced_to_stopped() -> None:
+    schema = json.loads((FIXTURES.parent / "app-channel.schema.json").read_text())
+    body = schema["$defs"]["result"]["properties"]["body"]
+    rules = body["allOf"]  # F153 (1.4) adds its own if/then beside this one
+    assert {"if": {"properties": {"reason": {"const": "replaced"}}, "required": ["reason"]},
+            "then": {"properties": {"outcome": {"const": "stopped"}}}} in rules  # fmt: skip
+    card = {"enum": ["declined", "confirm_timeout"]}
+    assert {"if": {"properties": {"reason": card}, "required": ["reason"]},
+            "then": {"properties": {"outcome": {"const": "cancelled"}}}} in rules  # fmt: skip

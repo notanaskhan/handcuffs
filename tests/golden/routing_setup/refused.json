@@ -1,0 +1,163 @@
+[
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-4-1",
+  "entered": "",
+  "reason": "modelNotOffered",
+  "swift_stricter": true
+ },
+ {
+  "provider": "mistral",
+  "model": "x",
+  "entered": "",
+  "reason": "unknownProvider",
+  "swift_stricter": false
+ },
+ {
+  "provider": "whisper_cpp",
+  "model": "x",
+  "entered": "",
+  "reason": "unknownProvider",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "llama\"\n[planner]",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "llama\\x",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "a]b",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "a#b",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "http://evil/x",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "sk-abcdef",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "..",
+  "entered": "",
+  "reason": "modelInvalid",
+  "swift_stricter": true
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "http://proxy.example.com",
+  "reason": "httpRemote",
+  "swift_stricter": false
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://user:pw@proxy.example.com",
+  "reason": "credentials",
+  "swift_stricter": false
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://proxy.example.com/?a=1",
+  "reason": "queryOrFragment",
+  "swift_stricter": false
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://proxy.example.com/#x",
+  "reason": "queryOrFragment",
+  "swift_stricter": false
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://proxy.example.com./v1",
+  "reason": "trailingDot",
+  "swift_stricter": true
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://proxy.example.com/%41",
+  "reason": "percent",
+  "swift_stricter": true
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "ftp://proxy.example.com",
+  "reason": "scheme",
+  "swift_stricter": false
+ },
+ {
+  "provider": "ollama",
+  "model": "llama3.2:3b",
+  "entered": "http://[::2]:11434/v1",
+  "reason": "ipv6",
+  "swift_stricter": false
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://proxy.example.com/a\"b",
+  "reason": "badCharacter",
+  "swift_stricter": false
+ },
+ {
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "entered": "https://proxy.example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reason": "tooLong",
+  "swift_stricter": true
+ }
+]

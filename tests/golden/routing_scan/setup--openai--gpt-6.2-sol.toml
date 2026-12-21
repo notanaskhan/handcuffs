@@ -1,0 +1,7 @@
+# Written by handcuffs model setup. Edits here are replaced the next time you save in the app.
+[planner]
+provider = "openai"
+model = "gpt-6.2-sol"
+
+[stt]
+provider = "on_device"

@@ -20,7 +20,7 @@ import asyncio
 import json
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from hc.act.bring_forward import BRING_WAIT_MS, message_from_ticket
@@ -30,12 +30,16 @@ from hc.core.clock import Clock, SystemClock
 from hc.core.printable import safe_text
 from hc.safety.fence_text import FENCE_TEXT
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
+from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
+from hc.safety.pre_undo import RULE as PRE_UNDO
+from hc.safety.pre_undo import blocks_live
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
 from hc.wire.codec import Act, BringForward
+from hc.wire.common import Point
 from hc.wire.outbox import ActOutbox
 
 Event = Literal["planned", "denied", "held", "ready", "acting"]
@@ -43,7 +47,9 @@ BAD_INPUT, INTERNAL, TICKET = "gate.bad_input", "gate.internal_error", "gate.tic
 INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH})
 CREDENTIAL = "always_confirm.credential"
 NON_ENGLISH_FIELD = "always_confirm.non_english_field"  # e.g. an unmarked "Mot de passe" field (F038 review)
-REDACTING = frozenset({SECURE, CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL, FENCE_TEXT})
+REDACTING = frozenset({SECURE, CREDENTIAL, DENY_CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL,
+                       FENCE_TEXT})  # fmt: skip
+REDACTING_NOTES = frozenset({f"note:{NON_ENGLISH_FIELD}"})  # F187: a just-runs foreign field still hides
 WOULD = {
     Outcome.ALLOW: "would do",
     Outcome.CONFIRM_MUST: "would ask you first",
@@ -51,6 +57,9 @@ WOULD = {
 }
 HELD = "held: live input needs gate tickets (F037)"
 FENCE_TEXT_NOTE = "(typed text matched handcuffs' screen-text fence marker; it is never typed)"
+# F062 (contract R14): fixed, persona-free; temporary until F063's undo.
+PRE_UNDO_NOTE = "(Live typing only works in the practice app until undo is ready)"
+PRE_UNDO_REHEARSAL_NOTE = "(Live: blocked until undo is ready)"
 Redact = frozenset[str]  # the arg keys whose values are never printed for one decision
 LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 
@@ -68,6 +77,9 @@ class Dispatched:
     bring: BringForward | None = None  # F053 `ready` only: the bring_forward from `ticket`, in the outbox
     return_us: int | None = None  # F053: bring_forward_done's return_us (not None: a focus change)
     act_us: int | None = None  # F061: the act_result's act_us, once sent (the outcome model reads it)
+    # F069: where the character cursor goes right before the write (the target's frame centre, set by the
+    # session); not a gate input, not in the ticket or the act body; never in a repr or a log line.
+    cursor: Point | None = field(default=None, repr=False)
 
 
 def _no_arm() -> str | None:
@@ -90,11 +102,14 @@ class Dispatcher:
         stopped: Callable[[], bool],
         outbox: ActOutbox | None = None,
         arm_id: Callable[[], str | None] = _no_arm,
+        task_seq: int = 1,
     ) -> None:
         """`armed` says whether Live input is armed (F036); until then every Live decision is held.
         `stopped` (F034) is the session's stop state: checked right after `decide` returns and again as
-        the first step of `_ready`, so no ticket or act is made once a stop is observed."""
+        the first step of `_ready`, so no ticket or act is made once a stop is observed. `task_seq` (F185,
+        ADR 0051): the task epoch every ticket binds (the client refuses it after a `task_cancel`)."""
         self._gate, self._emit, self._tickets, self._armed = gate, emit, tickets, armed
+        self._task_seq = task_seq
         self._stopped = stopped
         self._clock = clock or SystemClock()
         # F049: where acts go (the server's outbox in a run; a private one otherwise, which nothing sends) and
@@ -118,7 +133,7 @@ class Dispatcher:
             return self._denied(action, ctx, None, INTERNAL)
         if decision.outcome is Outcome.DENY and decision.rule_ids:
             return self._denied(action, ctx, decision, decision.rule_ids[0])
-        redact = _redacting(decision.rule_ids)
+        redact = _redacting((*decision.rule_ids, *decision.reasons))
         if decision.mode is Mode.LIVE and decision.outcome is Outcome.ALLOW and self._live_ready(action):
             return self._ready(decision, decision, action, ctx, redact)
         if decision.mode is Mode.LIVE and decision.outcome in WOULD:
@@ -129,6 +144,8 @@ class Dispatcher:
         if rehearsed and decision.would in WOULD:
             shown = _would_bring(action) if action.verb is Verb.BRING_FORWARD else _human(action, ctx, redact)
             human = f"planned: {shown}  ({WOULD[decision.would]})"
+            if _pre_undo_blocks(action, ctx):  # F062: Rehearsal shows the Live gap (until F063)
+                human += f"  {PRE_UNDO_REHEARSAL_NOTE}"
             self._out(human, _record("planned", action, ctx, decision, redact=redact))
             return Dispatched(decision, "planned")
         # An outcome or mode this build doesn't know: fail closed.
@@ -143,7 +160,7 @@ class Dispatcher:
         decision = grant.decision
         if decision.action_id != action.id:
             return self._denied(action, ctx, decision, BAD_INPUT)
-        redact = _redacting(decision.rule_ids)
+        redact = _redacting((*decision.rule_ids, *decision.reasons))
         if not self._live_ready(action):
             record = _record("held", action, ctx, decision, redact=redact)
             self._out(f"{HELD}  {_human(action, ctx, redact)}", record)
@@ -188,7 +205,7 @@ class Dispatcher:
         message: Act | BringForward
         try:
             now = self._clock.monotonic_ns()
-            binding = LiveBinding(self._live_arm_id() or "", now)
+            binding = LiveBinding(self._live_arm_id() or "", now, self._task_seq)
             kind: Kind = "bring_forward" if bring else "act"
             ticket = self._tickets.issue(grant, action, binding=binding, kind=kind,
                                          wait_ms=BRING_WAIT_MS if bring else None)  # fmt: skip
@@ -218,11 +235,13 @@ class Dispatcher:
         self, action: Action | None, ctx: Any, decision: GateDecision | None, rule: str
     ) -> Dispatched:
         others = tuple(r for r in decision.rule_ids if r != rule) if decision else ()
-        redact = _redacting((rule, *others))
+        redact = _redacting((rule, *others, *(decision.reasons if decision else ())))
         human = _human(action, ctx, redact) if action is not None and isinstance(ctx, GateContext) else "?"
         record = _record("denied", action, ctx, decision, redact=redact)
         record["outcome"], record["rule_ids"] = "deny", [rule, *others]
         note = f"  {FENCE_TEXT_NOTE}" if rule == FENCE_TEXT else ""  # F036 (F047 evaluation): say why
+        if rule == PRE_UNDO:
+            note = f"  {PRE_UNDO_NOTE}"  # F062: say why
         self._out(f"denied: {rule}  {human}{note}", record)
         return Dispatched(decision, "denied")
 
@@ -243,6 +262,13 @@ def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:
     if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
         raise TicketError("the wire body differs from the ticketed body")
     return Act(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="act", body=body)
+
+
+def _pre_undo_blocks(action: Action, ctx: GateContext) -> bool:
+    try:
+        return blocks_live(action, ctx.resolver)
+    except Exception:
+        return False  # a display suffix only; the Live gate decides
 
 
 def _app(action: Action) -> str:
@@ -271,7 +297,7 @@ def _redacting(rule_ids: tuple[str, ...]) -> Redact:
     """The arg keys to redact: typed text for REDACTING rules; a fence-text deny also hides the pick item
     and the keys combo it checked (they may hold the session's fence tag, F047)."""
     keys: set[str] = set()
-    if any(r in REDACTING for r in rule_ids):
+    if any(r in REDACTING or r in REDACTING_NOTES for r in rule_ids):
         keys.add("text")
     if FENCE_TEXT in rule_ids:
         keys |= {"item", "combo"}

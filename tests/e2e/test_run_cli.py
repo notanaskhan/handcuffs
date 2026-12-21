@@ -204,7 +204,7 @@ async def test_task_far_over_its_cap_exits_2(short_tmp: Path, tmp_path: Path, cl
 @pytest.mark.asyncio
 async def test_provider_error_exits_11_and_releases(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                                     monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    provider = FakeProvider([THREE[0], Fail(f"boom {CANARY}")])
+    provider = FakeProvider([Text("tap e1"), Fail(f"boom {CANARY}")])  # F066: no complete line runs first
     result = await run(short_tmp, tmp_path, client_bin, provider, monkeypatch=monkeypatch)
     assert result.code == 11 and "planned:" not in result.out and CANARY not in result.out + result.err
     released(result)
@@ -215,7 +215,7 @@ class Interrupting:
     name = "fake"
 
     async def stream(self, request: ProviderRequest) -> AsyncGenerator[Chunk]:
-        yield Chunk(0, "tap e1\n")
+        yield Chunk(0, "tap e1")  # F066: no newline, so no line is complete (it would run at once)
         os.kill(os.getpid(), signal.SIGINT)
         await asyncio.Event().wait()
 

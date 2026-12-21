@@ -2,9 +2,12 @@ import Foundation
 import HCAccess
 import HCProtocol
 
-/// F058: what an insert is about to do, made before its first write. F062 journals this value at the
-/// executor's `onPlan` seam; until then nothing records it (the undo gap, ADR 0041).
-public struct InsertPlan: Sendable, Equatable {
+/// F058: what an insert is about to do, made before its first write (the executor's `onPlan` test seam).
+/// F062 journals in the brain instead (ADR 0048), so production records nothing here. It carries the typed
+/// text, so its description, debug description and mirror show ids and offsets only (contract § 5 I8).
+public struct InsertPlan: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
+    CustomReflectable
+{
     public let agent: String
     public let actionID: String
     public let pid: Int32
@@ -15,6 +18,21 @@ public struct InsertPlan: Sendable, Equatable {
     public let length: Int
     public let oldText: String
     public let newText: String
+
+    public var description: String {
+        "InsertPlan(\(agent) \(actionID) pid \(pid) \(bundleID) at \(location) length \(length))"
+    }
+
+    public var debugDescription: String { description }
+
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "agent": agent, "actionID": actionID, "pid": pid, "bundleID": bundleID, "location": location,
+                "length": length,
+            ], displayStyle: .struct)
+    }
 }
 
 /// F058 Rev 2 R2: field text is compared code unit by code unit. Swift `String ==` compares canonical
@@ -52,12 +70,12 @@ struct TextInsert {
         // 2. Bounded reads: value, selection, both attributes settable.
         let edit = world.edit
         guard let original = edit.value(node) else {
-            return checks.held().map(Outcome.refused) ?? .failed(.unsupported)
+            return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
         }
-        if let refusal = checks.held() { return .refused(refusal) }
+        if let refusal = checks.held(for: passed) { return .refused(refusal) }
         guard let range = edit.selectedRange(node), edit.canSetSelectedRange(node),
             edit.canSetSelectedText(node)
-        else { return checks.held().map(Outcome.refused) ?? .failed(.unsupported) }
+        else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported) }
         let units = Array(original.utf16)
         // Security review L1: no addition, so a hostile CFRange (location Int.max) can't overflow and trap.
         guard range.location >= 0, range.length >= 0, range.location <= units.count,
@@ -95,7 +113,7 @@ struct TextInsert {
         // 6. Re-read: the range must be the planned point and the value unchanged (Rev 2 R5, LOW).
         guard let reread = edit.selectedRange(node), let current = edit.value(node),
             UTF16Bytes.same(current, units), reread.length == 0
-        else { return checks.held().map(Outcome.refused) ?? .failed(.stale) }
+        else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.stale) }
         if reread.location != location { return .failed(.noEffect) }  // the range write was ignored
         // 7–8. Effect gate, then the one text write.
         if let refusal = effectGate(passed) { return .refused(refusal) }
@@ -109,10 +127,14 @@ struct TextInsert {
         }
         guard let readBack else { return result(.unverifiable, nil) }
         if UTF16Bytes.same(readBack, target) {
+            // F062 (REQUIRED item (b)): one caret read right after the read-back proves where the text landed.
+            let caret = edit.selectedRange(node)
+            var verified = result(.verified, nil)
+            verified.range = ActExecutor.provenRange(location: location, count: typed.count, caret: caret)
             if at != .selection, range.location != location || range.length > 0 {
                 restore(node, range, location: location, count: typed.count, target, passed)
             }
-            return result(.verified, nil)
+            return verified
         }
         guard UTF16Bytes.same(readBack, units) else { return result(.failed, .mismatch) }
         switch write {
@@ -124,7 +146,7 @@ struct TextInsert {
 
     /// Latch, Live, the judged focus, Secure Event Input, then the sleep gap and expiry (`ActExecutor.gate`).
     private func effectGate(_ passed: ActChecks.Passed) -> ActReason? {
-        if let refusal = checks.held() { return refusal }
+        if let refusal = checks.held(for: passed) { return refusal }
         if let refusal = executor.focusHolds(passed) { return refusal }
         if world.secureInputOn() { return .secureField }
         return executor.gate(passed)
@@ -141,7 +163,7 @@ struct TextInsert {
         func skip(_ cause: String) {
             executor.note("insert.restore_skipped \(passed.body.actionId) \(cause)")
         }
-        if let held = checks.held() { return skip(held == .notArmed ? "not_live" : "stopped") }
+        if let held = checks.held(for: passed) { return skip(held == .notArmed ? "not_live" : "stopped") }
         if executor.focusHolds(passed) != nil { return skip("focus") }
         if world.secureInputOn() { return skip("secure") }
         if let refusal = executor.gate(passed) { return skip(refusal == .expired ? "expired" : "stopped") }

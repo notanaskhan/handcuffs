@@ -88,11 +88,11 @@ extension HCMessage {
     /// not-yet-supported answer). Agent-scoped: the act's own agent.
     public static func actResult(
         id: String = makeID(), tsNs: Int64, agent: String, actionId: String, status: ActStatus,
-        reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil
+        reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil, range: InsertedRange? = nil
     ) -> HCMessage {
         let body = ActResultBody(
             actionId: actionId, status: status, reason: reason, axError: nil, readback: nil, actUs: actUs,
-            verifyUs: verifyUs)
+            verifyUs: verifyUs, range: status == .verified ? range : nil)
         return HCMessage(id: id, agent: agent, tsNs: tsNs, body: .actResult(body))
     }
 
@@ -111,6 +111,13 @@ extension HCMessage {
     ) -> HCMessage {
         let body = ListenStatusBody(utteranceId: utteranceId, state: state, reason: reason)
         return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .listenStatus(body))
+    }
+
+    /// Client → brain `task_cancelled` (F185, v1.9): agent-scoped, the cancelled task's own agent.
+    public static func taskCancelled(
+        id: String = makeID(), tsNs: Int64, agent: String, body: TaskCancelledBody
+    ) -> HCMessage {
+        HCMessage(id: id, agent: agent, tsNs: tsNs, body: .taskCancelled(body))
     }
 
     /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
