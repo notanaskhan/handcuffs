@@ -40,7 +40,7 @@ from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
 from hc.safety import spend
 from hc.safety.gate import Gate, GateContext, Mode
-from hc.safety.hard_deny import EXEMPT, RulesError
+from hc.safety.hard_deny import RulesError
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import cursor_target, decision_cost, session_steps
@@ -232,13 +232,6 @@ class Session:
     def sender(self, send: Send) -> Sender:
         """The run's one sender: every observe it builds carries this session's private app."""
         return Sender(send, private_app=self._private_app)
-
-    def _private_refusal(self, action: Action) -> bool:
-        """True when Private mode refuses the action: another app (exact compare), or an unverified pid."""
-        if self._private_app is None or not isinstance(action, Action) or action.verb in EXEMPT:
-            return False
-        app = action.app
-        return app.bundle_id != self._private_app or app.pid is None or app.pid != self._turn_pid
 
     # --- warm connections (F090) ---------------------------------------------------------------------------
 
