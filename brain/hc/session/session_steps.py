@@ -6,6 +6,10 @@ before.
 - `refused_first`: a stop, an unshown or unknown ref (F098), Private mode (F042); else None.
 - `before_step`: F050/F051 + F179 (c): in armed Live, the fresh observe before the gate (step_check.py); F067:
   between lines (or after a wait) a structural change asks plan_stale, and stale refuses `deny.plan_stale`.
+  F194 (ADR 0062), the last thing a passing `before_step` does: a stale-focus keys Return or shortcut of the
+  session's own agent is judged on the one focused row of a fresh observation (armed Live: the step check's;
+  Rehearsal and unarmed Live: one read-only step observe). Never on the confirmed path. This is the only
+  caller of `rebind_keys_focus` (tests/guardrails/test_keys_fresh_focus_static.py).
 Every refusal is the fixed denied line and record of hc.session.refusal (through `Session._refuse`).
 """
 
@@ -20,10 +24,11 @@ from hc.safety.gate import Mode
 from hc.safety.hard_deny import APP_TOUCHING
 from hc.safety.private_mode import PRIVATE
 from hc.safety.stopped import STOPPED
+from hc.session import fresh_focus, stale_lines
 from hc.session import run_text as text
-from hc.session import stale_lines
 from hc.session.refocus import Judged
 from hc.session.step_check import needs_check
+from hc.wire.observe import ObservationBody
 
 if TYPE_CHECKING:
     from hc.session.session import Session
@@ -45,9 +50,17 @@ async def before_step(
     session: Session, action: Action, judged: Judged | None, *, armed: Callable[[], bool], clock: Clock
 ) -> Dispatched | None:
     """`armed` and `clock` come from the Session (the dispatcher's own chain, F048 check A)."""
+    after_card = isinstance(action, Action) and session.barrier.confirming(action)
+    _end_rebind(session)  # F194: nothing left over from another action (belt and braces)
+    rebind = not after_card and _wants_fresh_focus(session, action)
     waited = session.barrier.waited
     if not (isinstance(action, Action) and needs_check(action, waited=waited, app_touching=APP_TOUCHING)
             and session.ctx.mode is Mode.LIVE and armed()):  # fmt: skip
+        if rebind:  # Rehearsal / unarmed Live: one read-only look, never a refusal of its own
+            body = await fresh_focus.focus_observe(session, action)
+            if session.stopped:
+                return refuse_stopped(session, action)
+            _rebind_keys(session, action, body)
         return None
     got = await session.steps.run(judged, action, bundle=session.target.bundle_id, pid=session._turn_pid,
                                   waited=waited, clock=clock, timing=session._timing)  # fmt: skip
@@ -66,6 +79,8 @@ async def before_step(
         fresh = got.focused
         if action.verb is Verb.PUT and judged is not None and fresh is not None and fresh == judged.target_fp:
             session.resolver.rebind_put_focus(action, fresh)  # ADR 0056: the target, focused, fresh
+        if rebind:
+            _rebind_keys(session, action, got.fresh)  # F194: last, after plan_stale and the stop re-check
         return None
     if got.rule == FOCUS_NOT_NEEDED:  # F053: the app is on screen now; the step goes on without a bring
         session.barrier.waited = False
@@ -73,6 +88,33 @@ async def before_step(
         return session._refuse(action, got.rule, "already on screen")
     session.replan, session.unreachable = got.rule, got.code
     return session._refuse(action, got.rule, text.step_why(got.rule, waited=waited))
+
+
+def _wants_fresh_focus(session: Session, action: Action) -> bool:
+    """F194: a keys Return or shortcut (fresh_focus.rebinds) of the session's own agent, focus stale."""
+    return (fresh_focus.rebinds(action) and action.agent == session.agent
+            and session.resolver.focus_stale is True)  # fmt: skip
+
+
+def _rebind_keys(session: Session, action: Action, body: object) -> None:
+    """F194: judge this keys action on the fresh body's one focused shown row (None: stays unknown)."""
+    resolver = session.resolver
+    try:
+        gen = resolver.table_gen()
+    except LookupError:
+        return
+    row = fresh_focus.pick(body, bundle=session.target.bundle_id, pid=session._turn_pid, gen=gen,
+                           shown=resolver.shown_rows())  # fmt: skip
+    if row is None or not isinstance(body, ObservationBody):
+        return
+    modal, consent = fresh_focus.fresh_flags(body)
+    resolver.rebind_keys_focus(action, row, modal=modal, consent=consent)
+    session.barrier.rebound(action, row.fingerprint)  # the card's re-check compares with this (Rev 1 #1)
+
+
+def _end_rebind(session: Session) -> None:
+    session.resolver.end_keys_focus()
+    session.barrier.rebound_clear()
 
 
 def refuse_stopped(session: Session, action: Action) -> Dispatched:

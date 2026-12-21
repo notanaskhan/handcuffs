@@ -1917,3 +1917,16 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   "> Note: ..." and "1) Open the menu ..." moved there too (quote, ref, near-verb, action word). The live
   prose, `<invoke>` and `</invoke>` stay quiet. Security LOW taken: at turn end, when any line was skipped,
   one fixed text-free line `{tag} skipped N non-action lines` (stdout), tested never to echo the text.
+
+## 2026-12-21: F194 keys judged against a fresh focus (builder, branch f194)
+- Contract Rev 1 folded in the evaluator's REVISE (2 HIGH, 2 MEDIUM, 5 LOW). Red tests, then the build: a
+  stale-focus keys Return or cmd/ctrl shortcut is judged on the one focused row of a fresh observation taken
+  right before it (armed Live: the step check's; Rehearsal: one read-only step observe, none more after one
+  unanswered look). Typing keys, space and delete stay stale. Cards re-check against the judged fresh focus;
+  the confirmed path never re-binds. ADR 0062. `session.py` unchanged.
+- make lint 0; make test 14934 + 96 timing passed, Swift 402/403 (`liveBeginningDuringASavePostponesTheReload`
+  passed alone: load flake). 27 builder mutants killed (docs/sprints/F194.md § 9).
+- Flags for review: `merge_looks` sits in `resolver.py` because the F186 guardrail only lets plumbing read
+  subrole/in_web (adding fresh_focus to its allowlist was refused; a human call). Production
+  `omnibox_pins.PINS` is empty, so batch B1–B3 (Chrome navigation) can't pass until a real Chrome pin lands
+  from the B1 probe. Next: evaluator pass with mutants, security review; not merged, `passes` unchanged.
