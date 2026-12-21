@@ -93,15 +93,6 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("uniqueItems", "body/elements/0/flags"),
         ("body", "elements", 0, "flags"),
     ),
-    "observation--container-missing": (("required", "body/elements/0"), ("body", "elements", 0, "container")),
-    "observation--container-null": (
-        ("type", "body/elements/0/container"),
-        ("body", "elements", 0, "container"),
-    ),
-    "observation--container-unknown": (
-        ("enum", "body/elements/0/container"),
-        ("body", "elements", 0, "container"),
-    ),
     # F179 (v1.2): the key is required (null when unknown); the string is bounded and has no control chars.
     "observation--app-language-missing": (("required", "body"), ("body", "app_language")),
     "observation--app-language-too-long": (("maxLength", "body/app_language"), ("body", "app_language")),

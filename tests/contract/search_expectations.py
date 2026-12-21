@@ -3,6 +3,16 @@ test_messages (kept here so that file stays under the size limit). Both keys are
 subrole is a role string or null, in_web a boolean or null."""
 
 SEARCH_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
+    # F137 (v1.1), moved here at the F186 merge to keep test_messages under the size limit: element container.
+    "observation--container-missing": (("required", "body/elements/0"), ("body", "elements", 0, "container")),
+    "observation--container-null": (
+        ("type", "body/elements/0/container"),
+        ("body", "elements", 0, "container"),
+    ),
+    "observation--container-unknown": (
+        ("enum", "body/elements/0/container"),
+        ("body", "elements", 0, "container"),
+    ),
     "observation--subrole-space": (("anyOf", "body/elements/0/subrole"), ("body", "elements", 0, "subrole")),
     "observation--subrole-too-long": (
         ("anyOf", "body/elements/0/subrole"),
