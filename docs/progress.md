@@ -1925,3 +1925,6 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   `make test` **paused: disk under 5 GB** (2.7–3.0 GB free). Build notes and mutant list: docs/sprints/F191.md § 14.
 - Missing: disk headroom for parallel Swift builds (each worktree's `.build` is 0.8–1.2 GB). Proposal: a
   shared build cache or pruning merged worktrees' `.build` before new builds.
+- 2026-12-21 F191 resumed after disk pause: Python suites (15,256 passed, 1 skipped), `make test-client` and
+  `make lint` green. Catalog p95 2.78/3.17/3.73 ms after the ignorable compiled class (21.9–26.4 ms before);
+  timing and post-pause fixes in docs/sprints/F191.md § 14. Awaiting evaluator + security review; not merged.
