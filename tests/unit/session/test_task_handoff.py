@@ -52,7 +52,7 @@ class Client:
 
 
 async def run(client: Client, switch: StopSwitch, clock: FakeClock, spans: Spans, *, client_ok: bool = True,
-              limit_s: float = 0.2) -> bool:  # fmt: skip
+              limit_s: float = 2.0) -> bool:  # fmt: skip
     return await handoff(send=client.send, acks=client.acks, agent=AGENT, seq=3,
                          start_ns=clock.monotonic_ns(), clock=clock, timing=spans, app="com.apple.Notes",
                          switch=switch, client_ok=client_ok, limit_s=limit_s)  # fmt: skip
@@ -73,7 +73,7 @@ async def test_replace_span_fields_and_budget() -> None:  # step 8
 async def test_ack_timeout_stops_the_tree() -> None:  # T-H1, M16
     clock, switch, spans = FakeClock(), StopSwitch(), Spans()
     client = Client(CancelAcks(), clock, answer=False)
-    assert not await run(client, switch, clock, spans)
+    assert not await run(client, switch, clock, spans, limit_s=0.2)  # no ack: a short bound
     assert switch.source == "replace_timeout" and spans.spans[0]["outcome"] == "timeout"
 
 
@@ -95,7 +95,7 @@ async def test_a_client_without_task_cancelled_is_failed_closed() -> None:
 async def test_an_ack_for_another_seq_or_from_agt_session_is_ignored(agent: str, offset: int) -> None:
     clock, switch, spans = FakeClock(), StopSwitch(), Spans()
     client = Client(CancelAcks(), clock, agent=agent, seq_offset=offset)
-    assert not await run(client, switch, clock, spans)
+    assert not await run(client, switch, clock, spans, limit_s=0.2)
     assert switch.source == "replace_timeout"
 
 

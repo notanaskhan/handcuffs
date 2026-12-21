@@ -41,7 +41,6 @@ a fixed line (its type and message never), so nothing from them can reach crash 
 
 import asyncio
 import contextlib
-import json
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -58,10 +57,9 @@ from hc.observe.table import ElementTable
 from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderRequest
 from hc.providers.vision import VisionRefused
-from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
-from hc.session import bring_forward, observe_text, run_cost, verify_step
+from hc.session import bring_forward, observe_text, run_cost, step_end, verify_step
 from hc.session import run_text as text
-from hc.session.live_confirm import Declined, Halted, LiveConfirm
+from hc.session.live_confirm import LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
 from hc.session.overlay_send import hide_cursor
 from hc.session.replan import MAX_STALE_REPLANS, Progress, Stale, note
@@ -259,12 +257,12 @@ async def _turn(
                 done = await session.submit(action)
                 await verify_step.settle(session, io, action, done)  # F061: a held decision isn't sent: no-op
                 if io.confirm is not None and io.confirm.wants(done, action):
-                    after = await _after_card(session, io, io.confirm, tag, action, done, step)
+                    after = await step_end.after_card(session, io, io.confirm, tag, action, done, step)
                     if not isinstance(after, Dispatched):
                         return after
                     done = after
                 progress.verified += done.status == "verified"
-                ended = _ended(session, io, tag, done, step)
+                ended = step_end.ended(session, io, tag, done, step)
                 if ended is not None:
                     return ended
     finally:  # every way out: the reader cancelled, the provider closed, the turn closed, priced once
@@ -303,62 +301,6 @@ def _parse_span(io: TurnIO, session: Session, turn: TurnId, app: AppRef, action:
         io.timing.span(agent=session.agent.id, span="parse", ms=_ms(io.clock, start), turn=turn,
                        action=None if action is None else action.id, app=app.bundle_id,
                        outcome="error" if isinstance(parsed, ParseError) else "ok")  # fmt: skip
-
-
-def _ended(session: Session, io: TurnIO, tag: str, done: Dispatched, step: int) -> Outcome | Stale | None:
-    """After one submitted action: None (the turn goes on), the run's outcome, or Stale (re-plan)."""
-    if done.status not in (None, "verified"):  # F049: the result line is printed; the rest is stale
-        if session.stopped:
-            return _stopped(session)
-        if done.status == "refused" and done.reason == "stale":
-            return Stale(step)  # F050: the client's re-verify found the target changed
-        if done.status == "refused" and done.reason == "unreachable":  # F051: the client's own pre-act check
-            return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.client_unreachable(session.target.name))
-        return Outcome(text.EXIT_TURN)
-    return None if session.replan is None else _refused_step(session, io, tag, step)
-
-
-def _refused_step(session: Session, io: TurnIO, tag: str, step: int) -> Outcome | Stale:
-    """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11."""
-    rule = session.replan
-    if rule == STALE_TARGET:
-        return Stale(step)
-    if rule == UNREACHABLE and session.unreachable is not None:
-        return Outcome(observe_text.EXIT_UNREACHABLE,
-                       stderr=observe_text.reach_line(session.unreachable, session.target.name))  # fmt: skip
-    if rule == RECHECK_FAILED and io.lost.is_set():  # the client went away mid-step (§ 11.5): exit 6
-        return Outcome(observe_text.EXIT_NO_OBSERVATION, stderr=observe_text.DISCONNECTED, lost=True)
-    if rule == FOCUS_MOVED:
-        io.err(f"{tag} {text.FOCUS_MOVED}")
-    else:  # the barrier stays set after a failed re-check: it tells a wait's re-check from a plain step's
-        io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
-    return Outcome(text.EXIT_TURN)
-
-
-async def _after_card(session: Session, io: TurnIO, confirm: LiveConfirm, tag: str, action: Any,
-                     done: Dispatched, step: int) -> Dispatched | Outcome | Stale:  # fmt: skip
-    """F183: the card, then the confirmed path; only a confirmed act that went out lets the turn go on."""
-    got = await confirm.resolve(action, done)
-    await verify_step.settle(session, io, action, got)  # F061 Rev 2 § 11.3: a sent act, before any return
-    if isinstance(got, Halted) or session.stopped:
-        return _stopped(session)
-    if isinstance(got, Declined):
-        io.out(text.declined(tag, got.reason.value))
-        io.out(_declined_record(action, done, got))
-        return Outcome(text.EXIT_TURN)
-    if got.event == "ready":  # sent (F049's sender makes an unsent act `denied`); its status decides next
-        return got
-    if session.replan is not None:  # F179 (c): the re-check after the card refused
-        return _refused_step(session, io, tag, step)
-    return Outcome(text.EXIT_TURN)
-
-
-def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
-    decision = done.decision
-    record = {"event": "declined", "action_id": str(action.id), "agent": str(action.agent.id),
-              "decision_id": None if decision is None else decision.decision_id,
-              "reason": got.reason.value}  # fmt: skip
-    return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
 def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings, *,

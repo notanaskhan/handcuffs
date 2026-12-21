@@ -108,3 +108,24 @@ async def test_switch_stop_during_handoff_disarms() -> None:  # step 5: the glob
     assert hooks == []
     run.session.stop_switch.stop("button")
     assert hooks == ["disarm"]
+
+
+async def test_a_line_that_completes_after_the_cancel_never_runs() -> None:  # F066 x F185 merge
+    """The real app-tree turn (task_body.run_one tracked by the scope): the cancel after the first act cancels
+    the turn; the turn's F066 feed is closed in its unwind, so the line still streaming never completes, is
+    never parsed and never acts, and the provider stream is closed."""
+    from hc.cli.task_body import run_one
+    from hc.providers.fake import FakeProvider, Text
+    from hc.session.run_once import RunSettings
+
+    run = live_rig()
+    scope = scoped(run)
+    run.link.after_act[0] = scope.cancel
+    planner = FakeProvider([Text("tap e8\n"), Text("tap e9\n", delay_s=0.3)])
+    settings = RunSettings(provider=planner, model="fake-model", reply_grace_s=0.2)
+    lines: list[str] = []
+    outcome = await run_one(run.session, "Bold then italic", settings, switch=run.session.stop_switch,
+                            send=run.link.send, inbox=run.link.inbox, lost=run.link.lost, clock=FakeClock(),
+                            timing=run.spans, out=lines.append, err=lines.append, scope=scope)  # fmt: skip
+    assert outcome.code == 15 and scope.cancelled and not run.session.stop_switch.stopped
+    assert len(run.link.act_messages()) == 1 and planner.closed and planner.pulls == 1
