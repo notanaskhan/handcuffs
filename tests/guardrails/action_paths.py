@@ -29,7 +29,7 @@ SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_inf
 BRING = "brain/hc/act/bring_forward.py"  # F053: the bring_forward / bring_back wire builders
 BRING_STEP = "brain/hc/session/bring_forward.py"  # F053: the bring-forward step of hc run
 FOCUS = "brain/hc/session/session_focus.py"  # F053: the hold and the turn end's bring_back
-UNDO_STEP = "brain/hc/session/undo_step.py"  # F063: the undo command's one entry
+UNDO_STEP, UNDO_CALLER = "brain/hc/session/undo_step.py", "brain/hc/session/undo_step.py:_undo"  # F063
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
     (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
@@ -64,8 +64,7 @@ PATHS = (
                frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
-    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({f"{UNDO_STEP}:_undo"}), "",
-               "undo"),
+    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({UNDO_CALLER}), "", "undo"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
