@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var taskBar: TaskBarWiring?
     private var ptt: PTTWiring?
     private var setup: ModelSetupWiring?
+    private var live: LiveWiring?  // F120: the Live switch's panel
     private var confirm: ConfirmWiring?
     private var capturedAtMenuOpen: TaskApp?
 
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 MainActor.assumeIsolated {
                     self?.snapshot = snapshot
                     self?.taskBar?.snapshot(snapshot)
+                    self?.live?.snapshot(snapshot)
                     self?.setup?.refresh()
                     self?.render()
                 }
@@ -62,6 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pushToTalk: { [weak self] index in self?.choosePushToTalk(index) })
         actions?.openSetup = { [weak setup] in setup?.open() }
         actions?.tryKeychain = { [weak setup] in setup?.tryKeychainAgain() }
+        // F120: every launch starts in Rehearsal (nothing Live is stored, only "explanation seen")
+        let live = LiveWiring(host: host, store: LiveExplanationDefaults())
+        self.live = live
+        actions?.openLive = { [weak live] in live?.open() }
         let selfIDs = Set([Bundle.main.bundleIdentifier, TaskTarget.placeholderID].compactMap { $0 })
         let taskBar = TaskBarWiring(
             host: host, workspace: workspace, selfIDs: selfIDs, stop: { [weak host] in host?.stop() })

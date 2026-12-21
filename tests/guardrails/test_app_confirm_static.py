@@ -6,10 +6,12 @@
   never an answer).
 - G-C3: `PanelAnswer.<member>` and `PanelAnswer(` appear only in `app/prompter.py` and
   `session/confirm_types.py` (the judge); nothing else can produce a pop-up answer.
-- G-C6: `Tree.live` returns the literal False and `Tree.act_sender` the literal None (F120's seams); no
-  other `def live` / `def act_sender` in brain/hc; no subclass of Tree; no assignment to an attribute named
-  `live` or `act_sender` (except the pinned unrelated sites below); no `setattr` naming either or with a
-  non-literal name; no `__dict__` write; no `SessionConfig` field and no `session_main` text naming them.
+- G-C6 (as replaced by F120, contract § 0.2): `Tree.live` returns exactly `self.lives()` and `Tree.act_sender`
+  exactly `self.lives.sender` (the tree's TreeLive, hc.cli.app_live); no other `def live` / `def act_sender`
+  in brain/hc; no subclass of Tree; no assignment to an attribute named `live` or `act_sender` (except the
+  pinned unrelated sites below); no `setattr` naming either or with a non-literal name; no `__dict__` write;
+  the only Live `SessionConfig` field is `live_capable`, and `session_main` names Live only as
+  `take_live` / `live_capable` (guardrails G-L1/G-L2 in tests/guardrails/app_live.py hold the rest).
 - G-C7: `cli/app_tasks.py` passes exactly `live=tree.live` and `acts=tree.act_sender(link)` to
   `build_session`, `armed=tree.live` and `tier=pop_up_tier` to `LiveConfirm`, registers the task's queue
   with the switch and unregisters it in a `finally`.
@@ -31,7 +33,9 @@ UNRELATED = {("safety/risk_memory.py", "slots.live"), ("session/confirm_heads_up
              ("session/confirm_heads_up.py", "shown.live")}  # fmt: skip
 PANEL_FILES = {"app/prompter.py", "session/confirm_types.py"}
 NO_FILES = ("app/prompter.py", "app/confirm_card.py")
-FIX = "Fix: docs/sprints/F153.md § 5 / Rev 2 R1"
+FIX = "Fix: docs/sprints/F153.md § 5 / Rev 2 R1, docs/sprints/F120.md § 0.2"
+SEAM_BODIES = {"live": "self.lives()", "act_sender": "self.lives.sender"}  # F120
+CONFIG_LIVE = {"live_capable"}  # F120: the one Live field (set only in session_main, from take_live)
 
 
 def production() -> dict[str, str]:
@@ -77,23 +81,25 @@ def seam_violations(sources: dict[str, str]) -> list[str]:  # G-C6
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef) and node.name == "Tree":
             methods = {f.name: f for f in node.body if isinstance(f, ast.FunctionDef)}
-            for name, literal in (("live", False), ("act_sender", None)):
+            for name, expected in SEAM_BODIES.items():
                 fn = methods.get(name)
                 body = _returns(fn) if fn is not None else []
                 value = body[0].value if len(body) == 1 and isinstance(body[0], ast.Return) else None
-                ok = isinstance(value, ast.Constant) and value.value is literal
-                if not ok:
-                    found.append(f"{SESSION_CMD}: Tree.{name} must return the literal {literal}. {FIX}")
+                if value is None or ast.unparse(value) != expected:
+                    found.append(f"{SESSION_CMD}: Tree.{name} must return {expected}. {FIX}")
         if isinstance(node, ast.ClassDef) and node.name == "SessionConfig":
             for item in node.body:
-                if isinstance(item, ast.AnnAssign) and any(
-                    s in ast.unparse(item.target) for s in ("live", "act_sender", "acts", "armed")
+                if (
+                    isinstance(item, ast.AnnAssign)
+                    and ast.unparse(item.target) not in CONFIG_LIVE
+                    and any(s in ast.unparse(item.target) for s in ("live", "act_sender", "acts", "armed"))
                 ):
                     found.append(
                         f"{SESSION_CMD}:{item.lineno}: SessionConfig.{ast.unparse(item.target)}. {FIX}"
                     )
         if isinstance(node, ast.FunctionDef) and node.name == "session_main":
-            text = ast.unparse(node)
+            text = ast.unparse(node).replace("take_live", "").replace("live_capable=live", "")
+            text = text.replace("live = (", "").replace("live = ", "")
             if any(s in text for s in SEAMS):
                 found.append(f"{SESSION_CMD}: session_main names a Live seam. {FIX}")
     return found
@@ -205,16 +211,12 @@ def _planted(rel: str, old: str, new: str) -> dict[str, str]:
 
 
 def test_planted_live_true_fails() -> None:
-    sources = _planted(
-        SESSION_CMD, "        return False\n\n    def act_sender", "        return True\n\n    def act_sender"
-    )
+    sources = _planted(SESSION_CMD, "        return self.lives()\n", "        return True\n")
     assert any("Tree.live must return" in v for v in seam_violations(sources))
 
 
 def test_planted_act_sender_fails() -> None:
-    sources = _planted(
-        SESSION_CMD, "        return None\n\n    def ending", "        return link\n\n    def ending"
-    )
+    sources = _planted(SESSION_CMD, "        return self.lives.sender\n", "        return link\n")
     assert any("Tree.act_sender must return" in v for v in seam_violations(sources))
 
 

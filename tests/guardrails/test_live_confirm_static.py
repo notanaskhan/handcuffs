@@ -193,7 +193,8 @@ def test_planted_session_main_clock_seam_fails() -> None:
     sources = production()
     before = sources["cli/session_cmd.py"]
     sources["cli/session_cmd.py"] = before.replace(
-        "app_fd=app_fd, app_stop_fd=stop_fd)", "app_fd=app_fd, app_stop_fd=stop_fd, confirm_clock=None)"
+        "app_stop_fd=stop_fd, live_capable=live)",
+        "app_stop_fd=stop_fd, live_capable=live, confirm_clock=None)",
     )
     assert sources["cli/session_cmd.py"] != before
     assert any("session_main sets a confirm test seam" in v for v in queue_violations(sources))

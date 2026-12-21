@@ -1758,3 +1758,24 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   stale focus and stays send under F186. The demo path is F068's turn loop (Return in a fresh turn, parity
   kept), not one-key focus adoption after a put.
 - **Proposed feature (planner decides):** a launcher denylist (bundle ids where a search Return stays send).
+
+## 2026-12-21: F120 Live switch in the app built (branch worktree-agent-ac09447305fa5437b; pending full evaluation + security review)
+- **Contract:** docs/sprints/F120.md (eb95202), one evaluator round (REVISE: 2 HIGH, 3 MEDIUM, 7 LOW, all folded in
+  as Rev 1, c6b65f0), build notes and follow-ups at the end. ADR 0058 (0057 was F106's). App channel 1.5.
+- **Red tests** 6d45b9c; green 77ee65b; merged main (F153) 202bb95 and replaced its two seams; lint fixes after.
+- **What Live in the app is now:** the menu's "Live switch…" opens a never-key panel; one gated click (HID-made
+  mouse-down + mouse-up on the switch, source pid 0, HID state, no user data or subtype, tree ready; the first time
+  behind one explanation) gives a `LiveGrant`; `SessionHost.goLive` stops the Rehearsal tree and the next spawn
+  carries `HC_APP_LIVE=1`; `hc session` pops it and arms once through F036's path. Live ends with the tree (stop,
+  quit, crash, lost client, tap loss); a replacement keeps it. Every other spawn is Rehearsal; only "explanation
+  seen" is stored.
+- **REQUIRED notes covered:** F185-SEC L2 (one GenFloor per tree); F153 hand-offs (Tree seams replaced, progress
+  feed learns Live records → result done/partial/failed; card frame: no coordinate click exists, pinned by a
+  client guardrail); F180 (agent keys equal to bar/PTT presets already refused by F064; the bar never holds the
+  keyboard while Live acts); S-7 (client row 9b: no input while a user key or button is down, bounded wait);
+  unhealthy tap → switch disabled with the reason (`state.live_block`).
+- **Open for the human:** ADR 0058 residual (another local process can spawn `hc session` Live-capable: needs
+  local code execution and its own TCC grants, same class as ADR 0030's pty residual); L26 / F102 L3 (voice acts
+  without review) still the planner's assumption.
+- **Batch B (human, FixtureApp):** F120 L1–L7 (contract § 3 + Rev 1: L4b secure entry note, L6b hotkey during
+  typing), F185 MB5 (Live replacement by push-to-talk), F153 C7. F120, F185 and F153 stay `passes: false` until then.

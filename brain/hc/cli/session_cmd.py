@@ -15,13 +15,18 @@ line or the gesture, a channel `stop`, a signal, a lost client), on `bye`/EOF (t
 a malformed channel line (exit 4). It then sends `ended{reason}` and exits: one stop per tree, like the
 client's one-shot latch; the app spawns a fresh tree.
 
-No Live here: no arguments, no `live` anywhere, no phrase prompt (F036 lives in run_cmd.py only; G-B5/G-B6).
+Live (F120, ADR 0058): never an argument and never a channel message. The app spawns a fresh tree for each
+Live period with `HC_APP_LIVE=1` in its environment; `take_live` pops it (exactly "1", else Rehearsal) into
+`SessionConfig.live_capable`. Such a tree arms once after the client's hello (hc.cli.app_live: F036's path, no
+phrase), reports `mode: live`, and ends Live with the tree (any stop, a bye, a lost client, permission loss);
+a refused arm reports `live_block` and ends `live_refused`. A Rehearsal tree reports what would keep Live off
+(`live_block` from the tap mirror). G-B5/G-B6 still keep the phrase and the arming names out of this file.
 Confirmations (F153, ADR 0053): an app tree has no terminal. Each task asks through the app's pop-up
 (hc.app.prompter via hc.cli.app_tasks): the app's `confirm_view` / `confirm_reply` go to the running task's
-prompter and nowhere else (never `listen`, `task` or a transcript). `Tree.live` and `Tree.act_sender` are
-F120's seams and return the literals False / None (guardrail G-C6): until F120 no app-tree decision is Live,
-so no card is ever shown in production. Run text (planned events carry screen text) is discarded here, never
-written anywhere (S-14); only the F180 progress feed's fields and the pop-up's own card reach the app.
+prompter and nowhere else (never `listen`, `task` or a transcript). `Tree.live` and `Tree.act_sender` (F120)
+are the Live tree's LiveState and act sender (guardrails G-L1/G-L2 replace F153's G-C6). Run text (planned
+events carry screen text) is discarded here, never written anywhere (S-14); only the F180 progress feed's
+fields and the pop-up's own card reach the app.
 
 Push-to-talk (F102, ADR 0043): the app's `listen` goes to the tree's VoiceRelay (hc.app.voice), which relays
 it to the client and the client's statuses and transcripts back as `mic` / `heard`. The [stt] route is read
@@ -37,7 +42,7 @@ import os
 import re
 import stat
 import sys
-from collections.abc import Callable, MutableMapping
+from collections.abc import Awaitable, Callable, MutableMapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -46,6 +51,7 @@ from hc.app.confirm_messages import ConfirmReply, ConfirmView
 from hc.app.voice import VoiceRelay
 from hc.app.voice_messages import Heard, Mic
 from hc.cli.app_io import AppIO
+from hc.cli.app_live import TreeLive
 from hc.cli.app_tasks import AppTasks
 from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
@@ -63,6 +69,7 @@ from hc.session.stop import StopSwitch, run_tracked
 from hc.session.tap_watch import TapWatch
 
 APP_FD_ENV: Final = "HC_APP_FD"
+LIVE_ENV: Final = "HC_APP_LIVE"  # F120: the app's spawn-time Live marker (the only Live input of a tree)
 STOP_FD_ENV: Final = "HC_APP_STOP_FD"
 EXIT_USAGE: Final = 2
 EXIT_CHANNEL: Final = 4
@@ -80,6 +87,12 @@ def _fd(value: str | None) -> int | None:
         return None
     fd = int(value)
     return fd if fd >= 3 else None
+
+
+def take_live(environ: MutableMapping[str, str]) -> bool:
+    """F120: the spawn's Live marker leaves the environment whatever its value (the client never inherits
+    it); only exactly "1" is Live-capable."""
+    return environ.pop(LIVE_ENV, None) == "1"
 
 
 def take_fds(environ: MutableMapping[str, str]) -> tuple[int, int] | str:
@@ -112,6 +125,8 @@ class SessionConfig(LinkConfig):
     route_factory: Callable[[RunSettings, Any, Any, bool], Any] | None = field(default=None, repr=False)
     routing_loader: Callable[[], Any] | None = field(default=None, repr=False)
     drain_s: float = 0.5
+    live_capable: bool = False  # F120: only session_main sets it, from take_live (guardrail G-L1b)
+    arm_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)  # F120 test seam
     confirm_clock: AsyncClock | None = field(default=None, repr=False)  # F153 test seam: the pop-up's clock
 
 
@@ -135,13 +150,37 @@ class Tree:
                                 stopped=self.ending, warm=self.warm.warm,
                                 span=self._span, now_ms=lambda: cfg.clock.monotonic_ns() / 1e6)  # fmt: skip
         self._closing: set[asyncio.Future[None]] = set()
+        self.lives = TreeLive(switch, capable=cfg.live_capable, clock=cfg.clock, sleep=cfg.arm_sleep)
+        self.tasks.live_feed = self.lives.capable
+        self.tap: TapWatch | None = None
+        self.serving = False  # the client said hello and the tree reported ready (tap blocks are meaningful)
+        self.live_refused = False
+        self._shown: tuple[channel.Phase, channel.AppInfo | None] = ("starting", None)
 
     def live(self) -> bool:
-        """F120's seam (F153 contract Rev 2 R1): an app tree is never Live until F120 replaces this."""
-        return False
+        """F120: the tree's Live state (False in a Rehearsal tree, before arming, after any end)."""
+        return self.lives()
 
     def act_sender(self, link: Any) -> Any:
-        """F120's seam (F153 contract Rev 2 R1): an app tree sends no acts until F120 replaces this."""
+        """F120: the tree's one act sender in a Live-capable tree (built once the link exists), else None."""
+        return self.lives.sender
+
+    def act_line(self, line: str) -> None:
+        """The act sender's lines go to the running task's progress feed; with no task, nowhere."""
+        feed = self.tasks.feed
+        if feed is not None:
+            feed(line)
+
+    def tap_changed(self) -> None:
+        """TapWatch's state changed (F120): a Rehearsal tree that is serving re-reports its state."""
+        if self.serving and not self.lives.capable:
+            self.state(*self._shown)
+
+    def _block(self) -> channel.LiveBlock | None:
+        if self.lives.capable:
+            return self.lives.block
+        if self.serving and self.tap is not None and self.tap.state != "ok":
+            return "stop_gesture"
         return None
 
     def ending(self) -> bool:
@@ -180,10 +219,12 @@ class Tree:
 
     def state(self, phase: channel.Phase, app: channel.AppInfo | None = None) -> None:
         self.seq += 1
+        self._shown = (phase, app)
         if self.io is not None:
-            self.io.send_state(channel.State(seq=self.seq, phase=phase, mode="rehearsal",
+            mode: channel.Mode = "live" if self.live() else "rehearsal"
+            self.io.send_state(channel.State(seq=self.seq, phase=phase, mode=mode,
                                              agent_id=str(RUN_AGENT.id), agent_name=RUN_AGENT.name,
-                                             app=app))  # fmt: skip
+                                             app=app, live_block=self._block()))  # fmt: skip
 
     def on_message(self, message: channel.AppMessage) -> None:
         if isinstance(message, channel.Listen):
@@ -217,6 +258,8 @@ class Tree:
             return "error"
         if self.quit.is_set():
             return "quit"
+        if self.live_refused and not self.switch.stopped:
+            return "live_refused"
         if self.switch.stopped:
             return "peer_lost" if self.switch.source == "peer_lost" else "stopped"
         return "error"
@@ -253,7 +296,7 @@ async def run_session(cfg: SessionConfig) -> int:
     hosts = cfg.host()
     if hosts is None:
         return await _end(tree, Outcome(text.EXIT_SELF, stderr=text.HOST_UNKNOWN))
-    tap = TapWatch(switch, live=lambda: False)  # F035 mirror; an app tree is never Live
+    tap = tree.tap = TapWatch(switch, live=tree.live, on_change=tree.tap_changed)  # F035 mirror; ends Live
     voice = voice_support.client_voice(tree.voice.client_status, tree.voice.client_transcript)
     router = Router(
         observe_once.Inbox(stopped=switch.is_stopped),
@@ -262,9 +305,14 @@ async def run_session(cfg: SessionConfig) -> int:
         tap=tap,
         voice=voice,
         cancels=tree.tasks.acks,
+        arming=tree.lives.exchange if tree.lives.capable else None,
     )
-    link = Link(cfg, SPAN_APP, router.handle, switch, tap=tap)
+    link = Link(cfg, SPAN_APP, router.handle, switch, tap=tap,
+                arming=tree.lives.exchange if tree.lives.capable else None)  # fmt: skip
     tree.timing = link.timing
+    acts = tree.lives.build_sender(link, tree.act_line)  # F120: Live-capable trees only
+    if acts is not None:
+        router.acts, router.brings = acts.results, acts.bring_results
     tree.state("starting")
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
@@ -275,8 +323,24 @@ async def run_session(cfg: SessionConfig) -> int:
             return True
 
         tree.voice.bind(to_client, client_voice="listen_status" in link.authed.result().types)
-        tree.state("ready")
-        return await run_tracked(switch, RUN_AGENT.id, _serve(tree, link, router, hosts, send, lost))
+        if acts is not None:
+            acts.bind(send)
+            acts.show_overlay("overlay" in link.authed.result().capabilities)
+        try:
+            if tree.lives.capable and not await tree.lives.arm(send, link.authed.result(), tap,
+                                                               timing=link.timing):  # fmt: skip
+                tree.live_refused = not switch.stopped
+                if tree.live_refused:
+                    tree.state("starting")  # carries the refused tree's live_block
+                return Outcome(0)
+            tree.serving = True
+            tree.state("ready")
+            outcome = await run_tracked(switch, RUN_AGENT.id, _serve(tree, link, router, hosts, send, lost))
+        except BaseException:
+            tree.lives.finish("error")
+            raise
+        tree.lives.finish("quit")
+        return outcome
 
     if switch.stopped or tree.quit.is_set():  # a stop or bye that came before the client was even spawned
         link.close_unstarted()
@@ -319,7 +383,8 @@ def session_main(args: list[str]) -> int:
         print(fds, file=sys.stderr)
         return EXIT_USAGE
     app_fd, stop_fd = fds
+    live = take_live(os.environ)  # F120: popped here, never inherited by the client
     cfg = SessionConfig(run_dir=DEFAULT_RUN_DIR, timing_dir=observe_once.default_timing_dir(),
                         client=client_path(os.environ), cache_dir=planner_route.DEFAULT_CACHE_DIR,
-                        app_fd=app_fd, app_stop_fd=stop_fd)  # fmt: skip
+                        app_fd=app_fd, app_stop_fd=stop_fd, live_capable=live)  # fmt: skip
     return asyncio.run(run_session(cfg))

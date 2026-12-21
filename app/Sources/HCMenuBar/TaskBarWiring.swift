@@ -35,6 +35,7 @@ final class TaskBarWiring: NSObject, NSWindowDelegate {
         renderer = TaskBarRenderer(panel: panel, actions: actions)
         super.init()
         panel.delegate = self
+        panel.keyAllowed = { [weak model] in model?.keyAllowed ?? true }  // F120
         present = { [weak self] effect in self?.present(effect) }
         refresh = { [weak self] in self?.render() }
     }
@@ -65,6 +66,7 @@ final class TaskBarWiring: NSObject, NSWindowDelegate {
 
     func snapshot(_ snapshot: SessionHost.Snapshot) {
         model.snapshot(snapshot)
+        driver.perform(model.yieldKey(isKey: renderer.panel.isKeyWindow))  // F120: Live acting → not key
         render()
     }
 
@@ -78,6 +80,7 @@ final class TaskBarWiring: NSObject, NSWindowDelegate {
     private func present(_ effect: TaskBarModel.Effect) {
         switch effect {
         case .show, .focus: renderer.panel.present()
+        case .showPassive: renderer.panel.presentPassive()  // F120: never key while Live is acting
         case .hide: renderer.panel.dismiss()
         case .send, .stop: break
         }

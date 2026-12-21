@@ -34,12 +34,14 @@ def client_bin(tmp_path: Path) -> Path:
 
 async def off_stage(child: FakeChild) -> int | None:
     conn = await child.connect()
+    gen = 40  # F120: rising, like the real client (an app tree keeps one gen floor across tasks)
     while True:
         message = await conn.recv(timeout=120)
         child.requests.append(message)
         if message["type"] == "observe":
+            gen += 1
             body = {"reach": "off_stage", "elements": [], "window": None, "capability": "ax_partial",
-                    "app_language": None, "walk_us": 0}  # fmt: skip
+                    "app_language": None, "walk_us": 0, "gen": gen}  # fmt: skip
             await conn.send(observation_for(message, "observation", **body))
 
 

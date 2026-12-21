@@ -96,6 +96,12 @@ class AppTasks:
         self._handing: asyncio.Future[bool] | None = None
         self._unwound: asyncio.Event | None = None  # set once the replaced task's run has returned
         self._ctx: TurnCtx | None = None
+        # F120: one gen floor for the tree's life (F185-SEC L2: a late observation of an earlier task never
+        # answers a later one; the real client's gens rise for its process life); Live trees' feeds read Live
+        # records; `feed` is the running task's (the tree's act sender emits there).
+        self.floor = GenFloor()
+        self.live_feed = False
+        self.feed: ProgressFeed | None = None
 
     @property
     def busy(self) -> bool:
@@ -300,10 +306,10 @@ class AppTasks:
         self.task_seq += 1
         self.started, self._turn_done, self._replaced, self.app = True, False, False, None
         scope = TaskScope(RUN_AGENT.id, err=self._err)
-        feed = ProgressFeed(task.id, self._progress)
+        feed = self.feed = ProgressFeed(task.id, self._progress, live=self.live_feed)
         scope.register_feed(feed)
         self._scope = scope
-        ctx = self._ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=GenFloor(),
+        ctx = self._ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=self.floor,
                       state=state,
                       turn_done=self._mark_turn_done, env=env)  # fmt: skip
         self._card = None  # F153: this task's card ending, if any
@@ -314,6 +320,7 @@ class AppTasks:
             await self.turn(ctx)
         finally:
             self._scope, self._ctx, self._counts, self.app = None, None, feed.counts, ctx.app
+            self.feed = None
             if self._unwound is not None:
                 self._unwound.set()  # the replaced task's run has returned (security review L1)
                 self._unwound = None
