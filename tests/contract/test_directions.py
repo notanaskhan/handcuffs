@@ -101,11 +101,11 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
     assert hello.PROTOCOL_MINOR >= 6
 
 
-def test_lockstep_minor_is_ten_on_both_sides() -> None:
-    # F186 (v1.10; v1.9 is F185's): observation subrole / in_web / window_default_button. Renumber rule:
-    # docs/sprints/F186.md D9 (at merge, minor = merged main's + 1; everything moves together).
-    assert hello.PROTOCOL_MINOR == 10
-    assert re.search(r"public static let minor = 10\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+def test_lockstep_minor_is_eleven_on_both_sides() -> None:
+    # F063 (v1.11; v1.10 is F186's): replace_range.expect. Renumber rule: docs/sprints/F062.md Rev 2 R1
+    # (at merge, minor = merged main's + 1; everything moves together).
+    assert hello.PROTOCOL_MINOR == 11
+    assert re.search(r"public static let minor = 11\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:

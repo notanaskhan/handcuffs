@@ -1802,3 +1802,30 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
   in Mail and a press in Chrome show "would do", not a card.
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
+## 2026-12-21: F063 undo command built (branch f063; pending the coordinator's evaluation + security review)
+- **Contract:** docs/sprints/F063.md, Rev 1 + Rev 2 (V1–V18), evaluator APPROVE on Rev 2 (one review round;
+  non-blocking notes folded into tests). ADR 0059 (was 0057 before the merge). Plan § 4.5 and ADR 0048 § 5 updated.
+- **Built:** `hc/act/undo.py` (pick, re-verify, re-read, recheck, settle; the only builder of the undo's
+  `put … at range`), journal statuses `undone`/`blocked` + `candidate`/`find`/`mark` + P1 (keys block undo of
+  their app instance's applied/pending entries), `hc/session/undo_step.py` (`undo_last` through
+  `Session.submit`), `undo_text.py`, `undo_offer.py` (the `hc run --live` offer: type `undo`), protocol
+  v1.11 (renumbered at merge; F186 holds v1.10) `replace_range.expect`, client `TextRestore.swift`, redacted `ActArgs` descriptions. The pre-undo
+  guard (`PreUndoTypingStage`, `deny.live_typing_no_undo`) is deleted.
+- **Deviations:** the registered undo caller is `undo_step._undo` (not `undo_last`), with its step re-observe
+  as an inner function (keeps tests/guardrails/action_paths.py ≤ 400 lines); the redaction-parity test's Live
+  deny is a stop (`deny.stopped`), not `deny.not_allowed`; the stop-during-offer e2e is covered by the unit
+  cancel tests (the offer runs under `run_tracked`), not a separate e2e; the old `test_pre_undo.py` deletion
+  landed in the protocol-bump commit; four null-target expectations moved to tests/contract/undo_expectations.py
+  (size limit).
+- **Shims to remove at gardening:** `tests/unit/safety/stage_support.py` `stages_without_pre_undo()` /
+  `lift_pre_undo_guard()` are no-ops kept so in-flight branches (F186/F187) merge; remove them and their callers.
+- **Proposals (planner):** narrow P1 to the gate's `keys:type:`/`keys:delete:` reasons; F190/F120 must move the
+  journal to the app tree (today `Session.aclose` clears it per task) and may need an undo-only fingerprint
+  tolerance (UB3).
+- **Batch B (human, Live; FixtureApp by default):** UB1 insert then `undo` → field restored byte-exact, bold
+  kept; UB2 edit inside / before the insert before answering → `can't undo: … changed`, untouched; UB3 TextEdit
+  scratch doc (guard gone): typed, then `undo` (record if `field_gone` from title/frame fingerprint drift; safe,
+  not a blocker); UB4 two puts, `undo` twice → LIFO, then no offer; UB5 type then `tab` → no offer, the
+  `blocked` line; UB6 Esc Esc while the offer waits → exit 15, nothing changed; UB7 click away before `undo` →
+  `not undone`, untouched; UB8 canary absent from App Support, run dir, client log, TMPDIR; UB9 FixtureApp
+  parked (brought forward and sent home) → `can't undo: the app isn't on screen`.
