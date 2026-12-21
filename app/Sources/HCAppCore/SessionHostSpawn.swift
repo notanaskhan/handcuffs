@@ -20,6 +20,7 @@ extension SessionHost {
         let brain: BrainLocation
         switch locate() {
         case .failure:
+            pendingGrant = nil  // F120: a failure before the spawn drops the grant
             return publish(phase: .failed(.noBrain))
         case .success(let found):
             brain = found
@@ -54,7 +55,12 @@ extension SessionHost {
             stopDuringLoad = false
             return start()
         }
-        spawn(SessionSpec(brain: brain, env: BrainEnvironment(from: appEnvironment, keys: loaded)))
+        let env = BrainEnvironment(from: appEnvironment, keys: loaded)
+        if let grant = pendingGrant {  // F120: consumed by this spawn only
+            pendingGrant = nil
+            return spawn(SessionSpec(brain: brain, env: env, grant: grant))
+        }
+        spawn(SessionSpec(brain: brain, env: env))
     }
 
     /// F154 (§ 0.6, § 0.10): after a saved setup or "Try again", the next tree reads the routing file and the

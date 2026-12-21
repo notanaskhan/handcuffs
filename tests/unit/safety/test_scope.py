@@ -213,8 +213,8 @@ def test_default_stage_order() -> None:
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         RiskStage,
-        RiskModelStage,
         NameFloorStage,
+        RiskModelStage,  # F187 (ADR 0055 § 5): last, and only after a card
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()

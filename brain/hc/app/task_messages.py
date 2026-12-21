@@ -19,7 +19,7 @@ LABEL_MAX: Final = 80  # Unicode scalars (Python len), the same count the Swift 
 STEP_MAX: Final = 999
 COUNT_MAX: Final = 999
 
-Kind = Literal["would_do", "would_ask", "would_heads_up", "denied"]
+Kind = Literal["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking"]  # F120: the last two
 Outcome = Literal["done", "partial", "failed", "stopped", "cancelled"]
 Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
@@ -29,7 +29,7 @@ Reason = Literal[
 CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.4): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
                 "done", "fail")  # fmt: skip
-KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied")
+KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied", "acting", "asking")
 OUTCOMES: Final = ("done", "partial", "failed", "stopped", "cancelled")
 REASONS: Final = get_args(Reason)
 

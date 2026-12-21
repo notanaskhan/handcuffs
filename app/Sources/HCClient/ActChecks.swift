@@ -12,7 +12,8 @@ import HCStop
 /// `args.bundle_id == app.bundle_id` · 4 arm id · 4b F185 task fence (`replaced`; before the replay record, so a
 /// fenced act never burns its id) · 5 expiry (and not far in the future) · 6 replay (recorded
 /// only now) · 7 bring-forward in progress · 8 Private mode · 9 own app — launch stops here — · 10 the pid
-/// was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
+/// F120 row 9b: wait (bounded) while a user key or button is physically down, then expiry again ·
+/// 10 the pid was observed this step · 11 frontmost unchanged since the step · 12 F179's `PreActReach` (verified pid,
 /// same launch, window-server stage evidence; the one stage rule) plus the settled read · 13 gen not from the
 /// future · 14 target unique by fingerprint · 15 secure
 /// · 16 focus (owner pid, judged fingerprint) · 17 keys: parse, system combo, layout.
@@ -133,6 +134,7 @@ public struct ActChecks: Sendable {
         let rawPID = body.app.pid.flatMap { Int32(exactly: $0) }
         if world.isOwn(rawPID, body.app.bundleId) { return .refused(.wrongApp) }
         if let refusal = held() { return .refused(refusal) }
+        if let refusal = waitForUserInputUp(body) { return .refused(refusal) }  // 9b (F120)
         if op == "launch" {
             return .passed(
                 Passed(
@@ -140,6 +142,25 @@ public struct ActChecks: Sendable {
                     keycode: nil))
         }
         return local(message, body, pid: rawPID)
+    }
+
+    public static let inputWaitMs = 1000
+    public static let inputStepMs = 20
+
+    /// Row 9b (F120, spec S-7, contract Rev 1 E2): no input is posted while the user holds a key or a mouse
+    /// button (a voice task's first act waits for the push-to-talk key's release). Before every OS-reading row,
+    /// so rows 10–17 read fresh facts after a wait; the latch and Live are re-read each step; after a non-zero
+    /// wait the expiry is judged again. Still down after `inputWaitMs`: `busy`.
+    func waitForUserInputUp(_ body: ActBody) -> ActReason? {
+        var waited = 0
+        while world.userInputDown() {
+            if waited >= Self.inputWaitMs { return .busy }
+            world.sleepMs(Self.inputStepMs)
+            waited += Self.inputStepMs
+            if let refusal = held() { return refusal }
+        }
+        if waited > 0 && world.nowNs() > body.expiresNs { return .expired }
+        return nil
     }
 
     /// Rows 10–17: the checks that read the app and the screen.

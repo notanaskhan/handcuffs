@@ -15,9 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from hc.core.browsers import is_browser
 from hc.core.match import FIELD_CAP
-from hc.core.refs import AgentRef
 from hc.safety import omnibox_pins
-from hc.safety.labels import granted
 
 if TYPE_CHECKING:
     from hc.safety.intent import TargetInfo
@@ -106,15 +104,5 @@ def search_kind(combo: object, focus: TargetInfo | None, ok: object, bundle_id: 
         return None
 
 
-def keeps_send_card(labels: object, agent: AgentRef) -> bool:
-    """D2 (L21, Sends-on unchanged): a qualifying Return keeps today's always-confirm send card unless the
-    agent's labels are known and Sends is off."""
-    try:
-        got = granted(labels, agent)
-        return got is None or got.sends is True
-    except Exception:
-        return True
-
-
 __all__ = ["LAUNCHERS", "OMNIBOX_RETURN", "SEARCH_RETURN", "SEARCH_SUBROLE", "WEB_SEARCH_FLAG",
-           "keeps_send_card", "plain_return", "search_kind", "web_value"]  # fmt: skip
+           "plain_return", "search_kind", "web_value"]  # fmt: skip

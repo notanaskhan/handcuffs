@@ -288,6 +288,8 @@ import Testing
 
     @Test func sessionSpecHasExactlyBrainAndEnv() {  // G-A2
         let spec = SessionSpec(brain: BrainLocation(path: "/x"), env: BrainEnvironment(from: [:]))
-        #expect(Mirror(reflecting: spec).children.map(\.label) == ["brain", "env"])
+        // F120: plus `live`, true only for a spec built from a LiveGrant (SessionHostLiveTests)
+        #expect(Mirror(reflecting: spec).children.map(\.label) == ["brain", "env", "live"])
+        #expect(!spec.live)
     }
 }

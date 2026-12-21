@@ -67,8 +67,8 @@ def test_default_stage_order_ends_with_the_floor() -> None:
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         RiskStage,
-        RiskModelStage,
         NameFloorStage,
+        RiskModelStage,  # F187 (ADR 0055 § 5): the model runs last, only after a card
     ]
     assert [type(s) for s in default_stages()] == order
 
@@ -99,7 +99,10 @@ def test_keys_return_on_a_send_button() -> None:
 
 def test_label_button_with_near_send(forced: list[object]) -> None:
     d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Button", near="Send")))
-    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("name_floor.send",))
+    # F187 (M2/M6): context unset counts as modal, so the unnamed control is also a grant (grant:unnamed)
+    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.grant", "name_floor.send"))
+    plain = gate(action(), gctx(e1=TargetInfo(BUTTON, "Button", near="Send", context="none")))
+    assert (plain.outcome, plain.rule_ids) == (Outcome.CONFIRM_MUST, ("name_floor.send",))
 
 
 def test_the_floor_never_lowers_a_deny() -> None:
@@ -131,11 +134,13 @@ def test_ids_only_at_gate_level(forced: list[object]) -> None:
     assert not any("bob" in x for x in d.rule_ids + d.reasons)
 
 
-def test_german_ui_with_a_wrong_classifier_confirms_through_non_english(forced: list[object]) -> None:
+def test_german_ui_with_a_wrong_classifier_just_runs_outside_a_modal(forced: list[object]) -> None:
+    # F187 (ADR 0055 L25, accepted residual 3): a non-English press outside a modal just runs with a note
     d = gate(action(), gctx(lang="de", e1=TargetInfo(BUTTON, "Senden", context="none")))
-    assert d.outcome is Outcome.CONFIRM_MUST
-    assert "always_confirm.non_english_ui" in d.rule_ids
-    assert not any(r.startswith("name_floor.") for r in d.rule_ids)  # English-only floor
+    assert (d.outcome, d.rule_ids) == (Outcome.ALLOW, ())
+    assert "note:always_confirm.non_english_ui" in d.reasons  # English-only floor: no name_floor id
+    modal = gate(action(), gctx(lang="de", e1=TargetInfo(BUTTON, "Senden", context="sheet")))
+    assert modal.outcome is Outcome.CONFIRM_MUST and "always_confirm.grant" in modal.rule_ids
 
 
 def test_german_ui_with_the_real_classifier_confirms() -> None:
@@ -150,7 +155,12 @@ def test_floor_ignores_ui_language(forced: list[object]) -> None:
 
 
 def test_non_latin_label_relies_on_always_confirm() -> None:
+    # F187: in a modal (context unset counts as one) an unreadable label is a grant (grant:unreadable);
+    # outside one it just runs with the uncertain note (L25)
     d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Отправить")))
     assert d.outcome is Outcome.CONFIRM_MUST
-    assert "always_confirm.uncertain" in d.rule_ids
+    assert "always_confirm.grant" in d.rule_ids and "grant:unreadable" in d.reasons
     assert not any(r.startswith("name_floor.") for r in d.rule_ids)
+    plain = gate(action(), gctx(e1=TargetInfo(BUTTON, "Отправить", context="none")))
+    assert (plain.outcome, plain.rule_ids) == (Outcome.ALLOW, ())
+    assert "note:always_confirm.uncertain" in plain.reasons

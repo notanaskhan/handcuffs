@@ -1,6 +1,8 @@
 """Risk check, model part: gate stage 4's decisions-model call (spec S-2, F092; ADR 0007, ADR 0018).
 
-Sits right after the heuristic RiskStage (F045, sync, unchanged) and right before the name floor. It is the
+Since F187 it is the last stage and the gate runs it only once an earlier stage asked confirm_must
+(`only_after_card`, ADR 0055 § 5): never for a just-runs action, so it can't add a card to one; on a one-tap
+action its `ask`, timeout or malformed answer leaves the card as it is and its `deny` denies. It is the
 one async stage; the gate awaits it under STAGE_TIMEOUT_S, and DecisionChecks refuses a timeout that
 wouldn't end well inside that. `skip_after_deny`: the gate doesn't run it once an earlier stage denied
 (hard-deny, fence text, labels, scope, private mode), so a denied action never costs a model call.
@@ -70,6 +72,7 @@ def _in_scope(action: Action, ctx: GateContext) -> bool:
 class RiskModelStage:
     name = "risk_model"
     skip_after_deny = True
+    only_after_card = True  # F187 (ADR 0055 § 5): consulted only for an action already holding a card
 
     def __call__(self, action: Action, ctx: GateContext) -> StageResult | Awaitable[StageResult]:
         try:

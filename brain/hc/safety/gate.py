@@ -59,6 +59,7 @@ REASON = re.compile(r"[a-z0-9_:.+\-]{1,96}")
 INTERNAL_ERROR = "gate.internal_error"
 VIEW_CHANGED = "gate.view_changed"  # the shown view changed while a stage was awaited (F092 security LOW 1)
 VIEW_CHANGED_RESULT_REASON = "gate:view_changed"
+NOTE = "note:"  # F187: an allow result's reason with this prefix names the rule that let it just run
 STAGE_TIMEOUT_S = 1.0
 _PROPAGATE = (KeyboardInterrupt, SystemExit, asyncio.CancelledError)
 _NAME = re.compile(r"[^a-z0-9_]")
@@ -89,6 +90,7 @@ class GateContext:
     private_app: str | None = None  # F042: Private mode's one app (exact bundle id); None: off
     checks: DecisionChecks | None = None  # F092: the session's decision checks (risk_model); None: heuristics
     ask_before_bring_forward: bool = False  # F053: the agent's toggle (Q11: off); on -> confirm_must first
+    self_pids: frozenset[int] = frozenset()  # F187: every handcuffs process (brain, client, app): deny.self
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -101,6 +103,8 @@ class GateContext:
             raise TypeError("GateContext.allowed_apps must be a tuple of AppRef")
         if type(self.self_bundle_ids) is not frozenset:
             raise TypeError("GateContext.self_bundle_ids must be a frozenset of bundle ids")
+        if type(self.self_pids) is not frozenset or not all(type(p) is int and p > 0 for p in self.self_pids):
+            raise TypeError("GateContext.self_pids must be a frozenset of positive ints")
         if self.claims is not None and type(self.claims) is not ClaimRegistry:
             raise TypeError("GateContext.claims must be a ClaimRegistry or None")
         if self.labels is not None and type(self.labels) is not Labels:
@@ -182,6 +186,15 @@ def _skips_after_deny(stage: object) -> bool:
     """Only an exact bool True skips; a missing, raising or non-bool flag means the stage runs."""
     try:
         flag = getattr(stage, "skip_after_deny", False)
+    except Exception:
+        return False
+    return type(flag) is bool and flag
+
+
+def _only_after_card(stage: object) -> bool:
+    """F187 (ADR 0055 § 5): a stage flagged exactly True runs only once an earlier stage asked for a card."""
+    try:
+        flag = getattr(stage, "only_after_card", False)
     except Exception:
         return False
     return type(flag) is bool and flag
@@ -271,6 +284,8 @@ class Gate:
         for stage in self._stages:
             if _skips_after_deny(stage) and any(r.outcome is Outcome.DENY for r in results):
                 continue  # already deny, the strictest outcome: nothing this stage says can change it
+            if _only_after_card(stage) and not any(r.outcome is Outcome.CONFIRM_MUST for r in results):
+                continue  # F187: the decision model is consulted only for an action already holding a card
             result, changed = await _run(stage, action, ctx, self._timeout_s)
             results.append(result)
             if changed:
@@ -283,6 +298,8 @@ class Gate:
         others = [r for r in results if r.outcome is not outcome and r.outcome is not Outcome.ALLOW]
         rule_ids = _unique(rid for r in deciding + others for rid in r.rule_ids)
         reasons = _unique(reason for r in deciding + others for reason in r.reasons)
+        # F187: just-runs notes (our own ids) for the "did X" line, audit and redaction, whatever the outcome
+        reasons = _unique((*reasons, *(n for r in results for n in r.reasons if n.startswith(NOTE))))
         would = None
         if mode is not Mode.LIVE and outcome is not Outcome.DENY:
             outcome, would = Outcome.REHEARSE, outcome

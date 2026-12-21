@@ -20,6 +20,14 @@ public enum AppChannelCodec {
         case stopped, quit
         case peerLost = "peer_lost"
         case error
+        case liveRefused = "live_refused"  // F120 (1.4): a Live tree whose arm was refused
+    }
+
+    /// F120 (1.4): what keeps Live off, on `state` only when set.
+    public enum LiveBlock: String, Sendable, Equatable, CaseIterable {
+        case stopGesture = "stop_gesture"
+        case notTrusted = "not_trusted"
+        case unavailable
     }
 
     public struct AppInfo: Sendable, Equatable {
@@ -34,6 +42,7 @@ public enum AppChannelCodec {
         public let agentID: String
         public let agentName: String
         public let app: AppInfo?
+        public var liveBlock: LiveBlock? = nil
     }
 
     public enum BrainMessage: Sendable, Equatable {
@@ -96,7 +105,21 @@ public enum AppChannelCodec {
     }
 
     static func state(_ body: JSONValue) throws(Invalid) -> State {
-        let fields = try object(body, keys: ["agent", "app", "mode", "phase", "seq"], "state")
+        let base: Set<String> = ["agent", "app", "mode", "phase", "seq"]
+        let hasBlock: Bool
+        if case .object(let raw) = body {
+            hasBlock = raw.members.contains { $0.key == "live_block" }
+        } else {
+            hasBlock = false
+        }
+        let fields = try object(body, keys: hasBlock ? base.union(["live_block"]) : base, "state")
+        var liveBlock: LiveBlock?
+        if hasBlock {
+            guard case .string(let raw) = fields["live_block"], let block = LiveBlock(rawValue: raw) else {
+                throw Invalid(what: "state.live_block")
+            }
+            liveBlock = block
+        }
         guard case .int(let seq) = fields["seq"], seq >= 0 else { throw Invalid(what: "state.seq") }
         guard case .string(let rawPhase) = fields["phase"], let phase = Phase(rawValue: rawPhase) else {
             throw Invalid(what: "state.phase")
@@ -118,7 +141,8 @@ public enum AppChannelCodec {
             }
             app = AppInfo(bundleID: bundle, name: try text(fieldsApp["name"], "state.app.name"))
         }
-        return State(seq: seq, phase: phase, mode: mode, agentID: id, agentName: name, app: app)
+        return State(
+            seq: seq, phase: phase, mode: mode, agentID: id, agentName: name, app: app, liveBlock: liveBlock)
     }
 
     static func object(_ value: JSONValue, keys: Set<String>, _ what: String) throws(Invalid) -> JSONObject {

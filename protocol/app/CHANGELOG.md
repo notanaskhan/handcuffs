@@ -53,3 +53,15 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
 - app → brain: `confirm_view{card, shown | hidden}` and `confirm_reply{card, action_id, decision_id, answer}` (`yes | no | now | cancel | expired`). A reply only ever reaches the brain's ConfirmQueue judge; it is the only app → brain message that can lead to an act.
 - `result.reason` gains `declined` and `confirm_timeout`, valid only with `outcome: cancelled`.
 - Still no live, arm or consent field anywhere.
+
+## 1.5 (F120, ADR 0058)
+- Brain → app only. Lockstep: the wire `v` stays `1`. Still no live, arm or consent field app → brain: Live comes only
+  from the spawn (`HC_APP_LIVE=1` in a fresh tree's environment, set by the app from the switch's gated click).
+- `state.live_block` (optional, on the wire only when set; `null` is invalid): `stop_gesture | not_trusted |
+  unavailable`. A Rehearsal tree reports its tap mirror (Input Monitoring off, or the tap turned off); a Live tree
+  whose arm was refused reports why, once, before `ended{live_refused}`.
+- `ended.reason` gains `live_refused`.
+- `progress.kind` gains `acting` (a Live act was written to the client) and `asking` (a Live decision waits for the
+  user's answer).
+- Fixtures: valid `state_live_block`, `state_live`, `ended_live_refused`, `progress_acting`, `progress_asking`;
+  invalid `state_live_block_bad`, `state_live_block_null`, `ended_reason_live`.

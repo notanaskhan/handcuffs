@@ -81,7 +81,7 @@ def assert_real_gate(session: Session) -> None:
 ROWS = [
     element("e5", "AXButton", "Send"),  # always_confirm.send: confirm_must
     element("e8", "AXButton", "Bold"),  # a plain button: allowed
-    element("e10", "AXButton", "Archive"),  # reversible change in Notes: heads-up (F044)
+    element("e10", "AXButton", "Archive"),  # reversible change: heads-up (F044, restored here since F187)
 ]
 
 
@@ -224,6 +224,21 @@ def undo_sender(client: UndoClient) -> ActSender:
     return sender
 
 
+def restore_heads_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F187: no default rule makes a heads-up any more (ADR 0055), but its code stays guarded. These paths put
+    the F044 heads-up back for a reversible change (e10 "Archive") so the heads-up path is still exercised."""
+    from hc.safety.risk import REVERSIBLE, RiskStage
+
+    real = RiskStage._heads_up
+
+    def heads_up(self: RiskStage, *args: Any) -> list[tuple[Outcome, str, str]]:
+        return [
+            (Outcome.CONFIRM_HEADS_UP, rule, why) for _, rule, why in real(self, *args) if rule == REVERSIBLE
+        ]
+
+    monkeypatch.setattr(RiskStage, "_heads_up", heads_up)
+
+
 def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed: bool = True) -> Rig:
     keys = TicketKeys()
     log = Log(keys.new_session())
@@ -239,6 +254,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed
     if armed:
         monkeypatch.setattr(session._dispatcher, "_armed", lambda: True)  # the F036 stand-in
         monkeypatch.setattr(session._dispatcher, "_arm_id", lambda: "msg_testarm00001")  # F049
+    restore_heads_up(monkeypatch)
     clock = FakeAsyncClock()
     r = Rig(session, keys, log, case, ConfirmQueue(ScriptedPrompter(list(case.answers)), clock=clock), clock)
     _spy(monkeypatch, r)

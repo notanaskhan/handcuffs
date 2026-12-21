@@ -20,7 +20,7 @@ doesn't depend on always-confirm details):
   classifier can't place (or can't parse) while the focus is editable or unknown, and return in a text
   area or with an unknown focus; sends also: `put` text with a control or format character (tab, escape,
   zero-width, bidi).
-Otherwise delete, quit and credential are always-confirm's (F038), not labels.
+Otherwise delete and quit are always-confirm's (F038) and credential entry is hard-deny's (F187), not labels.
 
 Fails closed (`label.unknown`): with any label off, a classifier error, a resolver error, an unparseable
 combo or an unknown verb. With sends or spends off, a press the stage can't read: no or unresolved target

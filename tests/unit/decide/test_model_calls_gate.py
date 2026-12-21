@@ -88,5 +88,5 @@ def test_sure_heuristics_and_skipped_risk_checks_record_nothing() -> None:
 def test_a_recording_sink_sees_one_call_per_model_request() -> None:
     kept: list[DecisionCall] = []
     provider = CountingProvider([Text("ask")])
-    decide_all(CASES["plain_tap"](), checks(provider, on_call=kept.append))
+    decide_all(CASES["send_button"](), checks(provider, on_call=kept.append))  # F187: one-tap actions only
     assert len(kept) == provider.calls == 1 and kept[0].done is True

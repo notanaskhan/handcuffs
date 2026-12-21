@@ -93,6 +93,8 @@ final class FakeWorld: @unchecked Sendable {
     var walkOverride: (@Sendable (Int32) -> [ActWorld.WalkedRow]?)?
     var focus: ActWorld.Focus = .element(node(3), owner: 4242)
     var secureInput = false
+    /// F120 (S-7, row 9b): how many more `inputDown` reads say a user key or button is physically down.
+    var inputDownReads = 0
     var values: [Int: String] = [3: "ab"]
     var ranges: [Int: (Int, Int)] = [3: (2, 0)]
     var settable: Set<Int> = [3]
@@ -166,7 +168,14 @@ final class FakeWorld: @unchecked Sendable {
                 return override.map { $0(pid) } ?? rows
             },
             focus: { _ in self.read("focus") { self.focus } },
-            secureInputOn: { self.read("secure") { self.secureInput } }, layout: layout,
+            secureInputOn: { self.read("secure") { self.secureInput } },
+            userInputDown: {
+                self.read("inputDown") {
+                    guard self.inputDownReads > 0 else { return false }
+                    self.inputDownReads -= 1
+                    return true
+                }
+            }, layout: layout,
             edit: lock.withLock { editOverride } ?? defaultEdit,
             launcher: AppLauncher(
                 trusted: { id in

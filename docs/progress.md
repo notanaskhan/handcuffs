@@ -1759,6 +1759,49 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   kept), not one-key focus adoption after a put.
 - **Proposed feature (planner decides):** a launcher denylist (bundle ids where a search Return stays send).
 
+## 2026-12-21: F120 Live switch in the app built (branch worktree-agent-ac09447305fa5437b; pending full evaluation + security review)
+- **Contract:** docs/sprints/F120.md (eb95202), one evaluator round (REVISE: 2 HIGH, 3 MEDIUM, 7 LOW, all folded in
+  as Rev 1, c6b65f0), build notes and follow-ups at the end. ADR 0058 (0057 was F106's). App channel 1.5.
+- **Red tests** 6d45b9c; green 77ee65b; merged main (F153) 202bb95 and replaced its two seams; lint fixes after.
+- **What Live in the app is now:** the menu's "Live switch…" opens a never-key panel; one gated click (HID-made
+  mouse-down + mouse-up on the switch, source pid 0, HID state, no user data or subtype, tree ready; the first time
+  behind one explanation) gives a `LiveGrant`; `SessionHost.goLive` stops the Rehearsal tree and the next spawn
+  carries `HC_APP_LIVE=1`; `hc session` pops it and arms once through F036's path. Live ends with the tree (stop,
+  quit, crash, lost client, tap loss); a replacement keeps it. Every other spawn is Rehearsal; only "explanation
+  seen" is stored.
+- **REQUIRED notes covered:** F185-SEC L2 (one GenFloor per tree); F153 hand-offs (Tree seams replaced, progress
+  feed learns Live records → result done/partial/failed; card frame: no coordinate click exists, pinned by a
+  client guardrail); F180 (agent keys equal to bar/PTT presets already refused by F064; the bar never holds the
+  keyboard while Live acts); S-7 (client row 9b: no input while a user key or button is down, bounded wait);
+  unhealthy tap → switch disabled with the reason (`state.live_block`).
+- **Open for the human:** ADR 0058 residual (another local process can spawn `hc session` Live-capable: needs
+  local code execution and its own TCC grants, same class as ADR 0030's pty residual); L26 / F102 L3 (voice acts
+  without review) still the planner's assumption.
+- **Batch B (human, FixtureApp):** F120 L1–L7 (contract § 3 + Rev 1: L4b secure entry note, L6b hotkey during
+  typing), F185 MB5 (Live replacement by push-to-talk), F153 C7. F120, F185 and F153 stay `passes: false` until then.
+## 2026-12-21: F187 smooth confirmations built (branch f187 from f186; pending evaluator + security review)
+- **Contract** docs/sprints/F187.md (short form; no review round, coordinator 2026-12-21: the human wants it
+  today). ADR 0055 is the design. Red tests committed first.
+- **Built:** `rules/confirm.toml` + `hc.safety.confirm_rules` (the one send rule `always_confirm.send`, `tap`;
+  the line-break editor allowlist and browser developer-tools pins). `AlwaysConfirmStage` asks only for the
+  one-tap classes; newline-in-editor, non-English, uncertain and search Returns just run with `note:<rule id>`
+  reasons (the gate copies notes onto every decision; the dispatcher still redacts typed text for
+  `note:always_confirm.non_english_field`). Unreadable facts (unresolved target, resolver error, unknown verb,
+  oversized, bidi in label/near/value/item, field labels for put) are `name_floor.unknown/oversized`.
+  Unplaced keys are `always_confirm.delete` with reason `keys:unplaced`. Hard-deny gains `deny.credential`,
+  `deny.unparseable_keys` and `deny.self` by pid (`GateContext.self_pids`). Grant: unnamed controls in a modal
+  (`grant:unnamed`). Risk: `risk.reversible_change` and `risk.unsure` are notes, their tables optional;
+  terminals, code editors and IDEs are high-risk (loader floor). `RiskModelStage` runs last and only after a
+  card (`only_after_card`). F186's L21 send card (`keeps_send_card`) removed. Heads-up code unchanged and
+  unreachable from the default gate (the action-path guardrail re-injects it to keep it exercised).
+- **Deviations:** (D5) no browser has probe-pinned developer-tools facts, so a line break in a web text area
+  taps until batch B1; a web text area outside a known browser (Electron chat apps) taps. (D6) the model's
+  `ask` adds `risk.model_ask` to an existing card. (D11) nothing fills `self_pids` until F120. (D7) bundle ids
+  other than Terminal and Cursor are vendor-published, checked in B2.
+- **Batch B (read-only):** B1 probe Chrome DevTools console and Safari Web Inspector AX facts and pin them;
+  B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
+  in Mail and a press in Chrome show "would do", not a card.
+- **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
 ## 2026-12-21: F063 undo command built (branch f063; pending the coordinator's evaluation + security review)
 - **Contract:** docs/sprints/F063.md, Rev 1 + Rev 2 (V1–V18), evaluator APPROVE on Rev 2 (one review round;
   non-blocking notes folded into tests). ADR 0057. Plan § 4.5 and ADR 0048 § 5 updated.

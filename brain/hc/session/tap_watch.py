@@ -32,8 +32,11 @@ _STATES: Final = frozenset({"ok", "unhealthy", "absent"})
 
 
 class TapWatch:
-    def __init__(self, switch: StopSwitch, *, live: Callable[[], bool]) -> None:
-        self._switch, self._live = switch, live
+    def __init__(self, switch: StopSwitch, *, live: Callable[[], bool],
+                 on_change: Callable[[], None] | None = None) -> None:  # fmt: skip
+        """`on_change` (F120, app trees): called on the event loop from `hello`/`beat` only when the state
+        changed, after `check()` (a stop comes first). It must not block or await."""
+        self._switch, self._live, self._on_change = switch, live, on_change
         self._state = "absent"
         self.beats = 0  # heartbeats seen (tests wait on it)
 
@@ -43,15 +46,23 @@ class TapWatch:
 
     def hello(self, capabilities: Iterable[str]) -> None:
         """The hello's capabilities, unless a heartbeat already said something newer."""
+        before = self._state
         if self.beats == 0:
             self._state = "ok" if STOP_TAP in frozenset(capabilities) else "absent"
         self.check()
+        self._changed(before)
 
     def beat(self, tap: str | None) -> None:
         """One client heartbeat's `tap`."""
         self.beats += 1
+        before = self._state
         self._state = tap if tap in _STATES else "unhealthy"
         self.check()
+        self._changed(before)
+
+    def _changed(self, before: str) -> None:
+        if self._on_change is not None and self._state != before:
+            self._on_change()
 
     def check(self) -> None:
         """While Live, a tap that isn't ok stops everything (synchronous; never awaits)."""
