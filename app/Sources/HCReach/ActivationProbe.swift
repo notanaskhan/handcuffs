@@ -9,11 +9,14 @@ public struct ProbeLimits: Sendable, Equatable {
     public var returnBudget: Duration = .milliseconds(200)
     public var settle: Duration = .milliseconds(100)
     public var gap: Duration = .seconds(2)
+    /// The rungs to force, in order, `attemptsPerRung` times each. The tool adds the probe-only ones.
+    public var rungs: [ProbeRung] = [.fromSource, .plain]
 
     public init() {}
 
     public static func valid(_ limits: ProbeLimits) -> Bool {
-        (1...5).contains(limits.attemptsPerRung) && limits.frontWait > .zero
+        !limits.rungs.isEmpty && Set(limits.rungs).count == limits.rungs.count
+            && (1...5).contains(limits.attemptsPerRung) && limits.frontWait > .zero
             && limits.frontWait <= .milliseconds(300) && limits.poll > .zero
             && limits.poll <= .milliseconds(50)
             && limits.returnBudget > .zero && limits.returnBudget <= .milliseconds(500)
@@ -36,7 +39,7 @@ public enum ProbeStop: String, Error, Sendable, Equatable {
 
 /// One forced-rung attempt.
 public struct ProbeAttempt: Sendable, Equatable {
-    public var rung: ActivationRung
+    public var rung: ProbeRung
     /// What the activation call returned.
     public var returned: Bool
     /// Call → first time the target was frontmost (AX), if it was within `frontWait`.
@@ -62,9 +65,14 @@ public struct ProbeRun: Sendable, Equatable {
     public var verdict: String {
         let source = attempts.contains { $0.rung == .fromSource && $0.becameFront }
         let plain = attempts.contains { $0.rung == .plain && $0.becameFront }
-        let base =
+        var base =
             source && plain
             ? "both work" : source ? "from_source works" : plain ? "plain works" : "neither works"
+        for rung in [ProbeRung.axFrontmost, .workspaceOpen]
+        where attempts.contains(where: { $0.rung == rung }) {
+            let landed = attempts.contains { $0.rung == rung && $0.becameFront }
+            base += "; \(rung.rawValue) \(landed ? "works" : "doesn't")"
+        }
         return stop.map { "incomplete (\($0.rawValue)); so far: \(base)" } ?? base
     }
 }
@@ -77,24 +85,27 @@ public struct ActivationProbe<Backend: ActivationBackend, C: Clock<Duration>> {
     private let clock: C
     private let pause: (Duration) -> Void
     private let limits: ProbeLimits
+    /// The probe-only rungs' requests (target, home); only `hc-bring-check` supplies it. Without it, a
+    /// probe-only rung makes no request and reports `returned=false`.
+    private let extra: ((ProbeRung, Int32, Int32) -> Bool)?
 
     public init(
-        backend: Backend, clock: C, pause: @escaping (Duration) -> Void, limits: ProbeLimits = ProbeLimits()
+        backend: Backend, clock: C, pause: @escaping (Duration) -> Void, limits: ProbeLimits = ProbeLimits(),
+        extra: ((ProbeRung, Int32, Int32) -> Bool)? = nil
     ) {
         self.backend = backend
         self.clock = clock
         self.pause = pause
         self.limits = limits
+        self.extra = extra
     }
 
-    /// `from_source` × attemptsPerRung, then `plain` × attemptsPerRung, `gap` apart. The target's identity
+    /// Each of `limits.rungs` × attemptsPerRung (by default `from_source`, then `plain`), `gap` apart. The target's identity
     /// (bundle id and launch date) must stay the same across attempts.
     public func run(target: Int32) -> ProbeRun {
         var attempts: [ProbeAttempt] = []
         let first = backend.facts(pid: target)
-        let rungs =
-            Array(repeating: ActivationRung.fromSource, count: limits.attemptsPerRung)
-            + Array(repeating: ActivationRung.plain, count: limits.attemptsPerRung)
+        let rungs = limits.rungs.flatMap { Array(repeating: $0, count: limits.attemptsPerRung) }
         for (index, rung) in rungs.enumerated() {
             if index > 0 { pause(limits.gap) }
             switch preflight(target: target, first: first) {
@@ -133,13 +144,17 @@ public struct ActivationProbe<Backend: ActivationBackend, C: Clock<Duration>> {
         return elapsed.components.seconds * 1_000_000 + elapsed.components.attoseconds / 1_000_000_000_000
     }
 
-    private func attempt(_ rung: ActivationRung, target: Int32, home: Int32) -> (ProbeAttempt, ProbeStop?) {
+    private func attempt(_ rung: ProbeRung, target: Int32, home: Int32) -> (ProbeAttempt, ProbeStop?) {
         var result = ProbeAttempt(
             rung: rung, returned: false, frontUs: nil, restored: false, returnUs: nil, late: false,
             home: backend.report(), atFront: FrontmostReport(ax: nil, workspace: nil, window: nil),
             after: FrontmostReport(ax: nil, workspace: nil, window: nil))
         let start = clock.now
-        result.returned = backend.probe(pid: target, from: home, rung: rung)
+        if let ladder = rung.ladder {
+            result.returned = backend.probe(pid: target, from: home, rung: ladder)
+        } else {
+            result.returned = extra?(rung, target, home) ?? false
+        }
         var switched = false
         while start.duration(to: clock.now) < limits.frontWait {
             pause(limits.poll)

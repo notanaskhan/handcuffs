@@ -56,6 +56,45 @@ import Testing
         #expect(rig.bring.runner.aborts == 0)
     }
 
+    /// fix-f053-activation C0 on the F185 path: a cancelled run whose accepted activation never landed (macOS
+    /// dropped it, nothing restored) is no focus change, so `replaced` carries a null `return_us` too.
+    @Test func replacedBringThatNeverLandedIsNoFocusChange() throws {
+        let runner = FakeRunner(outcome: .timedOut) {
+            $0.targetFrontUs = nil
+            $0.reachUs = nil
+            $0.returnUs = 0
+        }
+        let rig = Rig(runner: runner)
+        rig.bring.runner.duringRun = { rig.deliver(1) }
+        rig.bring.service.handle(try Self.bring())
+        _ = try rig.nextAck()
+        guard case .bringForwardDone(let done) = rig.outbox.messages.first?.body else {
+            Issue.record("no bring_forward_done")
+            return
+        }
+        #expect(done.status == .refused && done.reason == .replaced)
+        #expect(done.returnUs == nil)
+        #expect(rig.bring.runner.releases.isEmpty)
+    }
+
+    /// The same path when the target did come to the front first: that is a focus change (return_us non-null).
+    @Test func replacedBringThatLandedIsAFocusChange() throws {
+        let runner = FakeRunner(outcome: .timedOut) {
+            $0.targetFrontUs = 20_000
+            $0.reachUs = nil
+            $0.returnUs = 0
+        }
+        let rig = Rig(runner: runner)
+        rig.bring.runner.duringRun = { rig.deliver(1) }
+        rig.bring.service.handle(try Self.bring())
+        _ = try rig.nextAck()
+        guard case .bringForwardDone(let done) = rig.outbox.messages.first?.body else {
+            Issue.record("no bring_forward_done")
+            return
+        }
+        #expect(done.reason == .replaced && done.returnUs == 0)
+    }
+
     @Test func bsBringForwardWorksAfterACancel() throws {
         let rig = Rig(runner: Self.holding())
         #expect(rig.bring.reply(try Self.bring())?.status == .ok)

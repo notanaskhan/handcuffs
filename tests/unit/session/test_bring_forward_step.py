@@ -353,3 +353,27 @@ async def test_card_after_bring_yes_refuses_clearly_when_it_cannot_come_back() -
     assert link.types().count("bring_forward") == 1 and "act" not in link.types()
     assert result.code in (4, text.EXIT_TURN)
     assert text.bf_line(text.BF_NOT_BACK, "Notes") in result.text()
+
+
+# --- fix-f053-activation (C0): macOS dropped the activation request ----------------------------------------
+
+
+async def test_an_activation_that_never_landed_says_what_to_do() -> None:
+    """Batch B 2026-12-18: `failed` with no reason (the request was accepted, the app never came forward) is
+    an actionable line, never `(unknown)`; with return_us null it is no focus change and isn't counted."""
+    never = BfLink(["off_stage"], bring=lambda m: done(m.body.action_id, "failed", return_us=None))
+    result = await run(never, "tap e1")
+    assert result.code == 4
+    assert text.bf_line(text.BF_NOT_ACTIVATED, "Notes") in result.text()
+    assert "(unknown)" not in result.text()
+    assert "click Notes once, then run again" in result.text()
+    assert result.session.focus.count.total() == 0
+    span = result.span_rows("bring_forward")[0]
+    assert span["outcome"] == "failed" and span["focus_change"] is False
+
+
+async def test_a_failed_bring_with_a_reason_keeps_its_reason() -> None:
+    link = BfLink(["off_stage"], bring=lambda m: done(m.body.action_id, "refused", reason="secure_field",
+                                                       return_us=None))  # fmt: skip
+    result = await run(link, "tap e1")
+    assert text.bf_line(text.BF_REFUSED, "Notes", "secure_field") in result.text()

@@ -19,6 +19,8 @@ public struct BringForwardGates: Sendable {
     public var slept: @Sendable () -> Bool
     public var onSleep: @Sendable () -> Void
     public var secureInput: @Sendable () -> Bool
+    /// fix-f053-activation D5: each engine run's report, for the client's event log (counts and codes only).
+    public var onReport: @Sendable (BringForwardReport) -> Void
     /// F185: the process's one task fence (shared with the act path); nil only in tests that predate it.
     public var fence: TaskFence?
 
@@ -27,6 +29,7 @@ public struct BringForwardGates: Sendable {
         hold: HoldSlot, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
         nowNs: @escaping @Sendable () -> Int64, slept: @escaping @Sendable () -> Bool,
         onSleep: @escaping @Sendable () -> Void, secureInput: @escaping @Sendable () -> Bool,
+        onReport: @escaping @Sendable (BringForwardReport) -> Void = { _ in },
         fence: TaskFence? = nil
     ) {
         self.latch = latch
@@ -40,6 +43,7 @@ public struct BringForwardGates: Sendable {
         self.slept = slept
         self.onSleep = onSleep
         self.secureInput = secureInput
+        self.onReport = onReport
         self.fence = fence
     }
 }
@@ -171,9 +175,10 @@ public final class BringForwardService: @unchecked Sendable {
     }
 
     /// F185: the run's task was cancelled while it ran: a hold it made is restored at once (never stored), and the
-    /// answer is `refused/replaced`, with the activation's timings as the engine reported them.
+    /// answer is `refused/replaced`, with the activation's timings as the engine reported them. `return_us` follows
+    /// C0 (`moved`): an accepted activation macOS never acted on is no focus change.
     private func replaced(_ report: BringForwardReport, actionID: String) -> BringForwardDoneBody {
-        var returnUs: Int64? = report.span.focusChange ? (report.span.returnUs ?? 0) : nil
+        var returnUs: Int64? = Self.moved(report) ? (report.span.returnUs ?? 0) : nil
         if let record = report.hold {
             if case .restored(let micros) = runner.release(record, movedAway: false) { returnUs = micros }
         }
@@ -231,6 +236,7 @@ public final class BringForwardService: @unchecked Sendable {
                 agent: agent, actionID: body.actionId, bundleID: bundleID, pid: pid, waitMs: body.waitMs,
                 hold: body.hold),
             cancelled: { [fence = gates.fence] in fence?.refuses(agent: agent, seq: seq) == true })
+        gates.onReport(report)
         if fenced(agent, seq) { return replaced(report, actionID: body.actionId) }  // F185 (I15)
         if let record = report.hold, !gates.hold.store(record, armID: body.armId) {
             // Live ended (or another hold appeared) during the bring step: never leave the user stranded.
@@ -245,8 +251,10 @@ public final class BringForwardService: @unchecked Sendable {
     }
 
     /// The deterministic wire mapping (F052 contract table, Rev 2 item 7 and optional items).
-    /// - `return_us` is non-null iff the target was activated (`span.focusChange`): 0 when nothing had to be
-    ///   restored, and 0 for a hold (activated, not yet restored; ADR 0037). The brain records
+    /// - `return_us` is non-null iff something actually moved (fix-f053-activation C0, amending F052 Rev 2
+    ///   item 7): the target was seen in front, or a restore activation ran (`restored` or `failed`). 0 when
+    ///   nothing had to be restored, and 0 for a hold (activated, not yet restored; ADR 0037). An accepted
+    ///   request macOS never acted on (cooperative activation) is null. The brain records
     ///   `focus_change = (return_us != null)`.
     /// - A wait that ran out with the target never in front is `failed` (the activation didn't take);
     ///   with the target in front it's `timeout`.
@@ -276,7 +284,16 @@ public final class BringForwardService: @unchecked Sendable {
         let wireHome = home.flatMap { PrivateLatch.isBundleID($0) ? $0 : nil }
         return BringForwardDoneBody(
             actionID: actionID, status: status, reason: reason, homeBundleId: wireHome, reachUs: span.reachUs,
-            returnUs: span.focusChange ? (span.returnUs ?? 0) : nil)
+            returnUs: Self.moved(report) ? (span.returnUs ?? 0) : nil)
+    }
+
+    /// C0: the target came to the front (an `ok` bring always did: reach needs it on stage), or a restore
+    /// activation was made.
+    static func moved(_ report: BringForwardReport) -> Bool {
+        let span = report.span
+        guard span.focusChange else { return false }
+        if case .ok = report.outcome { return true }
+        return span.targetFrontUs != nil || span.restore == .restored || span.restore == .failed
     }
 
     private static func reason(_ refusal: BringForwardRefusal) -> RefusalReason {
