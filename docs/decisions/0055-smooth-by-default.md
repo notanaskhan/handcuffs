@@ -66,6 +66,12 @@ The risk heuristics and the name floor keep running on every action (S-1), but o
 one-tap column can produce a card. The hard-deny, labels, allowed apps, claims, private mode, focus and
 stale checks still apply unchanged.
 
+Unreadable and unnamed are different (F187 security review). Facts the gate couldn't read (unresolved
+target or focus, resolver or classifier error, bidi controls, a field over FIELD_CAP) are one tap
+everywhere (H1). A control that is readable but unnamed (icon-only, a placeholder, a symbol name) just runs
+outside a modal; inside a sheet, dialog, popover or consent page any unnamed non-editable control is a
+grant (one tap), for taps, picks and space presses, in every UI language.
+
 ### 5. Decision model: off by default, and limited to the one-tap classes when on
 
 Chosen over "limited only" because:

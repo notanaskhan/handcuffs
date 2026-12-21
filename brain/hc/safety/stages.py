@@ -73,13 +73,19 @@ def _target(action: Action, ctx: GateContext) -> TargetInfo | None:
 
 
 def _money_return(action: Action, ctx: GateContext) -> bool:
-    """M3: a Return whose focused field shows money (a price, a currency, a commit-to-pay word). Unknown
-    focus counts as money: the send flip must never lower it."""
-    combo = action.args.get("combo")
-    pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
-    if action.verb is not Verb.KEYS or pressed is None or "return" not in pressed:
-        return False
-    focus, ok = lookup(ctx.resolver, "focused")
+    """M3: a Return (or a typed line break, judged like one) whose field shows money (a price, a currency, a
+    commit-to-pay word). An unknown field counts as money: the send flip must never lower it."""
+    if action.verb is Verb.PUT:
+        if not _has_line_break(action):
+            return False
+        ref = action.target
+        focus, ok = lookup(ctx.resolver, "resolve", ref) if isinstance(ref, str) and ref else (None, False)
+    else:
+        combo = action.args.get("combo")
+        pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
+        if action.verb is not Verb.KEYS or pressed is None or "return" not in pressed:
+            return False
+        focus, ok = lookup(ctx.resolver, "focused")
     if not ok or focus is None:
         return True
     read = [f[:FIELD_CAP] for f in (focus.label, focus.value, focus.near) if f]
@@ -126,8 +132,8 @@ class AlwaysConfirmStage:
         if granted:
             cards.append(grant.GRANT_RULE)
             reasons += tuple(r for r in granted if REASON.fullmatch(r))
-        if not is_english(ctx.ui_language) and not cards:
-            rule_id = _non_english_rule(action, raw)
+        if not is_english(ctx.ui_language):  # security review MEDIUM 1: a note beside any card too, so
+            rule_id = _non_english_rule(action, raw)  # typed text stays redacted (dispatcher, progress feed)
             if rule_id is not None:
                 notes.append(rule_id)
         if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
@@ -135,7 +141,7 @@ class AlwaysConfirmStage:
             notes.append(SEND_RULE)
             if _money_return(action, ctx):
                 cards.append(SPEND)
-        reasons += tuple(extra)
+        reasons += (*extra, *(f"{NOTE}{n}" for n in notes))
         if cards:
             return StageResult(
                 Outcome.CONFIRM_MUST, tuple(dict.fromkeys(cards)), tuple(dict.fromkeys(reasons))
