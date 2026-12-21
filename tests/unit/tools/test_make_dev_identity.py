@@ -109,6 +109,7 @@ def test_a_failed_import_leaves_nothing_behind(fakes: Fakes) -> None:
     assert list(fakes.tmpdir.iterdir()) == []
 
 
+@pytest.mark.timing  # polls a wall-clock deadline while the fake import sleeps
 def test_sigterm_during_import_leaves_nothing_behind(fakes: Fakes) -> None:
     env = {
         "PATH": "/usr/bin:/bin",
@@ -183,6 +184,6 @@ def test_a_wrong_confirmation_writes_nothing(fakes: Fakes, answer: str) -> None:
 def test_static_the_write_path_needs_a_terminal_outside_tests() -> None:
     text = MAKE_IDENTITY.read_text()
     assert re.search(r'\[ -z "\$\{HC_SIGN_TEST_ROOT:-\}" \] && \[ ! -t 0 \]', text)
-    assert text.index("[ ! -t 0 ]") < text.index("import")
+    assert text.index("[ ! -t 0 ]") < text.index('"$HC_SECURITY_BIN" import')
     assert "trap" in text and "INT" in text and "TERM" in text and "HUP" in text
     assert "/usr/bin/openssl" in (MAKE_IDENTITY.parent / "signing-lib.sh").read_text()

@@ -106,7 +106,7 @@ def test_self_signed_dry_run_names_the_identity_by_hash_and_the_expected_dr(fake
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     assert [line.split(" ")[0] for line in lines] == [
-        "signing", "identity", "expect", "plist", "sign", "verify", "check", "check", "check", "move",
+        "signing:", "identity", "expect", "plist", "sign", "verify", "check", "check", "check", "move",
     ]  # fmt: skip
     assert lines[1] == f"identity {SHA1} ({NAME})"
     assert lines[2] == f"expect {STABLE_DR}"

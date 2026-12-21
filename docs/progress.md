@@ -1669,3 +1669,32 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   `always_confirm.non_english_field` (redacting). With FixtureApp now "en" its lines show text like TextEdit's.
   Pinned by `tests/unit/act/test_redaction_parity.py`. Whether typed text should be hidden on every line is a
   policy question for the planner/human (not changed).
+
+## 2026-12-21 — F106 built (stable self-signed dev signing identity; pending evaluator + security review)
+- **Read first, before any batch B list that says `make app-dev`:** the committed signing mode is now
+  `self-signed:handcuffs dev`. A human runs `make sign-identity` **once**, in Terminal at the Mac, before the next
+  `make app-dev`. Until then `make app-dev` stops at preflight (in about a second, before the swift build). Builder
+  worktrees build with `HC_SIGNING_MODE=adhoc make app-dev`. Every existing TCC grant for handcuffs-dev resets
+  **once** (it belonged to the ad hoc DR). After that, grants survive rebuilds.
+- **Contract:** docs/sprints/F106.md Rev 2.1. Evaluator and security reviewer both said REVISE on Rev 1 and APPROVE
+  on Rev 2; the security reviewer's N1–N3 LOWs are folded in as Rev 2.1. ADR 0057 (renumber at merge if
+  F063/F067 took it).
+- **Built:**
+  - `app/Support/signing-lib.sh`: mode, name and bundle-id rules; the exact-name identity resolver; tool-path
+    refusals; the DR reader.
+  - `sign.sh`: signs by SHA-1 with `--keychain`. Self-signed builds check the DR, runtime and entitlements after
+    signing. Adds `--preflight`.
+  - `sign-check.sh` with `make sign-check`, and `make-dev-identity.sh` with `make sign-identity`.
+  - `make-menubar-app.sh` unsets the test overrides and preflights before the swift build.
+  - The key-material guardrail and `.gitignore` entries.
+- **Probe (and an incident):** to check codesign's default DR for a self-signed leaf, the builder used a throwaway
+  keychain file in the session scratchpad, never on the search list and deleted afterwards.
+  - The DR is `identifier "<id>" and certificate leaf = H"<sha1>"`, identical for two different executables.
+  - Untrusted certificates sign and verify fine.
+  - One step locked that keychain and ran codesign under a timeout. That **put a password dialog on the human's
+    screen**, which the human cancelled.
+  - Lesson: never run keychain commands in a build session, even against a scratch keychain. Use fakes. ADR 0057
+    records the result.
+- **Batch B (human):** contract § 4. B1: `make sign-identity`, `make app-dev`, `make sign-check`, launch the app,
+  rebuild, `make sign-check` again, and record both `designated:` lines in F106 notes. B2: the grants survive a
+  rebuild. B3: a second `make sign-identity` is a no-op.

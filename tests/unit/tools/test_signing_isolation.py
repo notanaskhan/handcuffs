@@ -24,11 +24,15 @@ def test_only_the_fakes_module_runs_the_signing_scripts() -> None:
 
 
 def test_no_test_runs_a_make_target_that_signs_or_touches_the_keychain() -> None:
-    pattern = re.compile(r"make[\"', ]+(?:sign-identity|sign-check|app-dev)\b")
+    targets = r"(?:sign-identity|sign-check|app-dev)"
+    argv = re.compile(rf"[\"']make[\"']\s*,\s*[\"']{targets}[\"']")
+    shell = re.compile(rf"(?:subprocess|Popen|system|check_output|\brun\().*make {targets}")
     offenders = [
-        str(p.relative_to(ROOT))
+        f"{p.relative_to(ROOT)}:{n}"
         for p in TESTS.rglob("*.py")
-        if p.name != Path(__file__).name and pattern.search(p.read_text())
+        if p.name != Path(__file__).name
+        for n, line in enumerate(p.read_text().splitlines(), 1)
+        if argv.search(line) or shell.search(line)
     ]
     assert offenders == []
 
@@ -36,15 +40,13 @@ def test_no_test_runs_a_make_target_that_signs_or_touches_the_keychain() -> None
 def test_scripts_call_security_and_openssl_only_through_the_checked_paths() -> None:
     for script in SCRIPTS:
         for n, line in enumerate(script.read_text().splitlines(), 1):
-            code = line.split("#", 1)[0] if not line.lstrip().startswith("#") else ""
+            if line.lstrip().startswith("#"):
+                continue
+            code = re.sub(r"\"[^\"]*\"|'[^']*'", "", line)  # quoted text is data, not a call
             for tool in ("security", "openssl"):
-                for m in re.finditer(rf"(?<![\w/$-]){tool}\b|/usr/bin/{tool}\b", code):
-                    ctx = code[max(0, m.start() - 1) : m.end() + 1]
-                    allowed = (
-                        (script.name == "signing-lib.sh" and f"HC_{tool.upper()}_BIN=/usr/bin/{tool}" in code)
-                        or "'" in ctx
-                        or '"' in ctx
-                    )
+                for _ in re.finditer(rf"(?<![\w$-]){tool}\b", code):
+                    default = f"HC_{tool.upper()}_BIN=/usr/bin/{tool}"
+                    allowed = script.name == "signing-lib.sh" and default in code
                     assert allowed, f"{script.name}:{n}: call {tool} through $HC_{tool.upper()}_BIN: {line}"
 
 

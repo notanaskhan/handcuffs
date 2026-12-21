@@ -38,7 +38,7 @@ def check(fakes: Fakes, **kw: object) -> subprocess.CompletedProcess[str]:
 
 
 def designated(out: str) -> list[str]:
-    return [line for line in out.splitlines() if line.strip().startswith("designated:")]
+    return [line.strip() for line in out.splitlines() if line.strip().startswith("designated:")]
 
 
 def test_a_stable_self_signed_build_reports_its_identity_and_the_same_dr_after_a_rebuild(
