@@ -54,12 +54,17 @@ class ProgressFeed:
         self.task_id, self._send = task_id, send
         self.counts = Counts()
         self._resolver: Callable[[], Any] = lambda: None
+        self._muted = False
 
     def bind(self, session: Any) -> None:
         self._resolver = lambda: getattr(session, "resolver", None)
 
+    def mute(self) -> None:
+        """F185 (TaskScope.cancel): nothing more is sent or counted; the counts so far stay for the result."""
+        self._muted = True
+
     def __call__(self, line: str) -> None:
-        if not line.startswith("{"):
+        if self._muted or not line.startswith("{"):
             return  # a human line
         try:
             record = json.loads(line)

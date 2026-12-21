@@ -80,8 +80,10 @@ let package = Package(
         .target(name: "HCAppCore", dependencies: ["HCProtocol"]),
         .target(name: "HCAppUI", dependencies: ["HCAppCore"]),
         .executableTarget(name: "HCMenuBar", dependencies: ["HCAppCore", "HCAppUI"]),
+        // F153 batch B tool (ADR 0053): one fixed card in the real pop-up panel; posts nothing, never bundled.
+        .executableTarget(name: "hc-card-check", dependencies: ["HCAppCore", "HCAppUI"]),
         .testTarget(name: "HCAppCoreTests", dependencies: ["HCAppCore", "HCProtocol"]),
-        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore"]),
+        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore", "hc-card-check"]),
         // F035 manual check only: the real listen-only stop tap through StopTapMonitor; holds and posts nothing.
         .executableTarget(name: "hc-stop-check", dependencies: ["HCClient", "HCStop"]),
         // F052 bring-forward (ADR 0024): the batch A activation probe and manual check; never run by `make test`.

@@ -43,7 +43,7 @@ extension ActBody: RedactingDescription {
             children: [
                 "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "live": live,
                 "armId": armId, "expiresNs": expiresNs, "app": app, "gen": gen, "target": target as Any,
-                "focusFp": focusFp as Any, "args": args,
+                "focusFp": focusFp as Any, "args": args, "taskSeq": taskSeq,
             ], displayStyle: .struct)
     }
 }
@@ -54,7 +54,7 @@ extension BringForwardBody: RedactingDescription {
             self,
             children: [
                 "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "armId": armId,
-                "expiresNs": expiresNs, "app": app, "waitMs": waitMs,
+                "expiresNs": expiresNs, "app": app, "waitMs": waitMs, "taskSeq": taskSeq,
             ], displayStyle: .struct)
     }
 }
@@ -88,6 +88,8 @@ extension HCBody: RedactingDescription {
         case .listenStatus(let body): body
         case .transcript(let body): body
         case .heartbeat(let body): body
+        case .taskCancel(let body): body
+        case .taskCancelled(let body): body
         }
     }
 

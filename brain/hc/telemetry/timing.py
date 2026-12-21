@@ -28,7 +28,7 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
      "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request",
-     "decision_cost", "arm", "confirm", "recheck", "bring_back", "ptt_start", "ptt_relay"}
+     "decision_cost", "arm", "confirm", "recheck", "bring_back", "ptt_start", "ptt_relay", "replace"}
 )  # fmt: skip
 FOCUS_SPANS = frozenset({"bring_forward", "bring_back"})  # F053: they carry `focus_change`
 COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls

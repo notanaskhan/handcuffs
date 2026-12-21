@@ -190,7 +190,8 @@ async def test_exception_mid_turn_prints_a_fixed_line_and_leaks_nothing(
 
 @pytest.mark.asyncio
 async def test_provider_error_text_is_never_printed() -> None:
-    from hc.providers.fake import Fail
+    from hc.providers.fake import Fail, Text
 
-    run = await turn([*lines("tap e1"), Fail(f"upstream said {CANARY}")])
+    # F066: before the first newline, so nothing ran and the fixed discard line is the one form
+    run = await turn([Text("tap e1"), Fail(f"upstream said {CANARY}")])
     assert run.code == 11 and CANARY not in run.text()

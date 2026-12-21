@@ -111,6 +111,7 @@ class ActSender:
             raise TypeError("ActSender needs the session's UndoJournal")
         self._journal = journal
         self._send, self._stopped, self._clock = send, stopped, clock
+        self._session_stopped: Callable[[], bool] = _not_stopped  # F185: the current Session's halt (`watch`)
         self.outbox, self.arm_id = outbox, arm_id  # the Dispatcher's two F049 inputs
         self._emit, self._timing = emit, timing
         self.results = results if results is not None else ActResults()
@@ -146,9 +147,16 @@ class ActSender:
         self.results.resolve_all()
         self.bring_results.resolve_all()
 
+    def watch(self, stopped: Callable[[], bool]) -> None:
+        """F185 (Rev 2 R5): the Session now using this sender adds its own halt (a task replaced while an act
+        was
+        being built: the act is never written). Every check reads the run's stop and the current session's; a
+        later session (the next task, built after this one unwound) takes its place."""
+        self._session_stopped = stopped
+
     def _is_stopped(self) -> bool:
         try:
-            return self._stopped() is not False
+            return self._stopped() is not False or self._session_stopped() is not False
         except Exception:
             return True  # fail closed
 
@@ -355,3 +363,7 @@ class ActSender:
 
 def _json(record: dict[str, object]) -> str:
     return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+
+
+def _not_stopped() -> bool:
+    return False

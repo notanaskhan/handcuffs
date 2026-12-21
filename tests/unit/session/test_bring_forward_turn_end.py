@@ -119,11 +119,17 @@ async def test_a_replan_that_sees_off_stage_never_brings_forward_again() -> None
 
 
 async def test_app_tree_never_brings_forward() -> None:
-    """The app tree's session (hc.cli.app_tasks) has no Live reader and no act sender: never Live."""
-    source = (ROOT / "brain/hc/cli/app_tasks.py").read_text(encoding="utf-8")
+    """The app tree's session (hc.cli.app_turn, F185) gets its Live reader and act sender only from F120's
+    seams, `Tree.live` / `Tree.act_sender`, which return the literals False / None (F153 Rev 2 R1, G-C6)."""
+    source = (ROOT / "brain/hc/cli/app_turn.py").read_text(encoding="utf-8")
     calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call)
              and getattr(n.func, "id", None) == "build_session"]  # fmt: skip
-    assert calls and all({k.arg for k in c.keywords}.isdisjoint({"live", "acts"}) for c in calls)
+    wanted = {"live": "tree.live", "acts": "tree.act_sender(link)"}
+    assert calls and all({k.arg: ast.unparse(k.value) for k in c.keywords if k.arg in wanted} == wanted
+                         for c in calls)  # fmt: skip
+    from hc.cli.session_cmd import Tree
+
+    assert Tree.live(None) is False and Tree.act_sender(None, None) is None  # type: ignore[arg-type]
     link = BfLink(["off_stage"])
     session, printed, _ = live_session(link=link, live=False)
     result = await run(link, "tap e1", session=session, printed=printed)

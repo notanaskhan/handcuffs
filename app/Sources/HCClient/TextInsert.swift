@@ -70,12 +70,12 @@ struct TextInsert {
         // 2. Bounded reads: value, selection, both attributes settable.
         let edit = world.edit
         guard let original = edit.value(node) else {
-            return checks.held().map(Outcome.refused) ?? .failed(.unsupported)
+            return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
         }
-        if let refusal = checks.held() { return .refused(refusal) }
+        if let refusal = checks.held(for: passed) { return .refused(refusal) }
         guard let range = edit.selectedRange(node), edit.canSetSelectedRange(node),
             edit.canSetSelectedText(node)
-        else { return checks.held().map(Outcome.refused) ?? .failed(.unsupported) }
+        else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported) }
         let units = Array(original.utf16)
         // Security review L1: no addition, so a hostile CFRange (location Int.max) can't overflow and trap.
         guard range.location >= 0, range.length >= 0, range.location <= units.count,
@@ -113,7 +113,7 @@ struct TextInsert {
         // 6. Re-read: the range must be the planned point and the value unchanged (Rev 2 R5, LOW).
         guard let reread = edit.selectedRange(node), let current = edit.value(node),
             UTF16Bytes.same(current, units), reread.length == 0
-        else { return checks.held().map(Outcome.refused) ?? .failed(.stale) }
+        else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.stale) }
         if reread.location != location { return .failed(.noEffect) }  // the range write was ignored
         // 7–8. Effect gate, then the one text write.
         if let refusal = effectGate(passed) { return .refused(refusal) }
@@ -146,7 +146,7 @@ struct TextInsert {
 
     /// Latch, Live, the judged focus, Secure Event Input, then the sleep gap and expiry (`ActExecutor.gate`).
     private func effectGate(_ passed: ActChecks.Passed) -> ActReason? {
-        if let refusal = checks.held() { return refusal }
+        if let refusal = checks.held(for: passed) { return refusal }
         if let refusal = executor.focusHolds(passed) { return refusal }
         if world.secureInputOn() { return .secureField }
         return executor.gate(passed)
@@ -163,7 +163,7 @@ struct TextInsert {
         func skip(_ cause: String) {
             executor.note("insert.restore_skipped \(passed.body.actionId) \(cause)")
         }
-        if let held = checks.held() { return skip(held == .notArmed ? "not_live" : "stopped") }
+        if let held = checks.held(for: passed) { return skip(held == .notArmed ? "not_live" : "stopped") }
         if executor.focusHolds(passed) != nil { return skip("focus") }
         if world.secureInputOn() { return skip("secure") }
         if let refusal = executor.gate(passed) { return skip(refusal == .expired ? "expired" : "stopped") }

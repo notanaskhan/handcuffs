@@ -148,7 +148,7 @@
 
 ## Consequences
 - `.statusBar` sits above `.floating` (the F180 task bar) and below `.popUpMenu`, so an open menu, including
-  our own Stop menu, covers the cursor. That is acceptable: the cursor takes no clicks. Revisit with F153.
+  our own Stop menu, covers the cursor. That is acceptable: the cursor takes no clicks. F153 (ADR 0053): the confirmation pop-up sits one level above `.statusBar`, so the cursor never covers a trusted line, and clicks pass through the cursor to the card.
 - `.transient` hides the cursor in Mission Control.
 - Notices are not drawn yet (F070). The avatar artwork and the single identity source come with F111/F152.
 - No new TCC service: the overlay draws our own window and captures nothing.

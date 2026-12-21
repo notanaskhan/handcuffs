@@ -1,6 +1,6 @@
 /// The v1 message types (envelope `type` enum; F053 v1.5 added `bring_back`, `bring_back_done`; F102 v1.7
-/// `listen`, `listen_status`). Each has a schema `messages/<type>.schema.json` and a
-/// case in `HCBody`; tests check both directions.
+/// `listen`, `listen_status`; F185 v1.9 `task_cancel`, `task_cancelled`). Each has a schema
+/// `messages/<type>.schema.json` and a case in `HCBody`; tests check both directions.
 public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case hello
     case helloOk = "hello_ok"
@@ -27,6 +27,8 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case listenStatus = "listen_status"
     case transcript
     case heartbeat
+    case taskCancel = "task_cancel"
+    case taskCancelled = "task_cancelled"
 }
 
 /// A message body, one case per type.
@@ -56,6 +58,8 @@ public enum HCBody: Sendable, Equatable {
     case listenStatus(ListenStatusBody)
     case transcript(TranscriptBody)
     case heartbeat(HeartbeatBody)
+    case taskCancel(TaskCancelBody)
+    case taskCancelled(TaskCancelledBody)
 
     public var type: HCMessageType {
         switch self {
@@ -84,6 +88,8 @@ public enum HCBody: Sendable, Equatable {
         case .listenStatus: .listenStatus
         case .transcript: .transcript
         case .heartbeat: .heartbeat
+        case .taskCancel: .taskCancel
+        case .taskCancelled: .taskCancelled
         }
     }
 }
@@ -94,11 +100,11 @@ extension HCMessageType {
     /// `hc/wire/directions.py` and to the plan table. Bridge's post-handshake filters drop `handshake`.
     public static let clientToBrain: Set<HCMessageType> = [
         .hello, .observation, .actResult, .bringForwardDone, .bringBackDone, .armResult, .stop, .focusChanged,
-        .userActivity, .confirmReply, .listenStatus, .transcript, .heartbeat,
+        .userActivity, .confirmReply, .listenStatus, .transcript, .heartbeat, .taskCancelled,
     ]
     public static let brainToClient: Set<HCMessageType> = [
         .helloOk, .helloErr, .observe, .act, .bringForward, .bringBack, .arm, .disarm, .stopped, .overlay,
-        .confirmShow, .listen, .heartbeat,
+        .confirmShow, .listen, .heartbeat, .taskCancel,
     ]
     /// Sent only during the handshake; never after `hello_ok`.
     public static let handshake: Set<HCMessageType> = [.hello, .helloOk, .helloErr]

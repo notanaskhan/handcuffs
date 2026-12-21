@@ -1498,6 +1498,226 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     guard; the quit has its own reason and line.
   - The guard's test polls now wait up to 10 s, and the burst bound is 10 ms per call (load-tolerant).
 
+## 2026-12-20: Planner: human launch decisions (wow first, public preview, unsigned, smooth by default) — docs only
+- **Source:** the human's decisions of 2026-12-20, relayed by the coordinator. Docs changed: `docs/spec.md`,
+  `docs/plan.md`, `docs/launch.md`, `docs/features.json`, new ADR `docs/decisions/0055-smooth-by-default.md`
+  (0051 and 0053 are reserved by the F185 and F153 branches, and 0052 may be).
+- **New v1.0 order:** `docs/launch.md` § 2.0. (a) land F066, F185, F186, F153, then one batched live session
+  "L" for F049, F050 (+F051), F053, F057, F058, F061, F062, F069, F074, F101, F102, F107, F154, F165, F179,
+  F180. (b) wow path: F187 → F188; F067 → F068; F120 → F121; fix-f053-activation; F063; F189; F190;
+  F140, F142, F143 → F141 → F144 → F145, F147, F148 → F149; F157; F106; F054 → F056 (planner addition). (c)
+  installable: F158 → F159 → F160; F103 → F156; F111 (addition) → F152; F155; F166 (addition) → F167; F169;
+  F171 (MIT); F178 (relaxed bar).
+- **Deferred past launch** (notes say "DEFERRED past v1.0 (human 2026-12-20)"): F146, F181, F182, F184, F097,
+  F091 beyond "again", F071, F073, F099, F100, F161–F164, F168, F070, F059, F170, F172, F173; F150 follows.
+  F075–F083 and F122–F135 were already out (launch § 5) and got no new notes.
+- **Smooth by default:** spec US-6, US-8, US-17, B-22, S-2, S-2a, S-3, S-4, S-4a, S-4b, S-5, S-6, S-10, § 6,
+  § 7. New features: **F187** smooth confirmations (gate policy), **F188** Sends and Spends on behind one tap
+  (money reading first), **F189** never ask twice within a task, **F190** "did X" line + Undo in the task bar.
+- **Affected in-flight features (notes added):** F153 (pop-up only for one-tap classes; countdown unreachable),
+  F186 (L21 reversed: search Return needs no tap in any profile, step 12 back to the parity wording), F185
+  (approvals die with the replaced task), F066 (no change; F067 hand-offs stand). **Others noted:** F038,
+  F040, F044, F045, F046, F047, F062, F063, F067, F068, F102, F108, F120, F121, F144, F157, F183. Test steps
+  contradicted by the new behaviour: F038 steps 1–2, F045 step 1, F047's invariant wording, F108 step 2,
+  F120 step 1, F186 step 12 (Sends-on card), F155 step 4, F160 step 2, F178 steps 2–3.
+- **OPEN QUESTION for the human (L22, sends):** you chose "only money and deleting ask" (sends just run) and
+  also "sending possible out of the box, with the one tap". The docs spec **Sends on by default, behind one
+  tap**, as the single rule `always_confirm.send`, so switching sends to "just runs" is one rule entry plus its
+  tests. Please confirm or flip.
+- **Other open questions** (assumptions in place until answered; `docs/launch.md` § 0): L23 quit (one tap),
+  L24 newline where it sends (one tap there), L25 non-English UIs (only language-independent signals tap),
+  L26 voice transcripts act while the key is held (supersedes the F102 security L3 requirement), L27 README
+  must say Privacy & Security → Open Anyway (Control-click Open is gone since macOS 15) and ship the stable
+  self-signed identity so grants survive updates, L28 features in neither list (F051, F054/F056, F055, F060,
+  F105, F111, F166), L29 no undo for non-text changes, L30 high-risk apps keep one tap, L31 brief wording.
+- **Note for the human:** these decisions relax safety behaviour (fewer cards, one-click Live, voice without
+  review). They are written as the human's decisions relayed by the coordinator; ADR 0055 stays "proposed"
+  until F187 is built, so you can still change any row before the gate changes.
+- **Process (launch § 6 rule 5):** one contract round for features touching neither input nor the gate;
+  security review unchanged; live checks batched (batch L, then one sitting at the end of (b) and one at
+  the end of (c)).
+## 2026-12-18: F066 streaming dispatch (built; contract Rev 2 757f5f8 approved, contract security review CLEAR; awaiting evaluator + security review)
+
+- **What:** `hc.session.turn_feed.TurnFeed` (new). A reader task streams the planner into `TurnStream` and queues
+  each complete line at once. `run_once._turn` is the only consumer: it takes lines in order, one at a time,
+  through the unchanged path (stop check → parse → `to_action` → `Session.submit` → settle → card →
+  `_ended`). ADR 0054.
+- **Failures:** a stream failure ends the turn after the lines that ran, with fixed `after {n}` lines
+  (`run_text.ended_after`). With n = 0 the old lines are kept byte for byte.
+- **Contract security LOWs folded in:**
+  - L1: `End.refused` is told by comparing with our adapters' `STOPPED` text, never kept. It has its own
+    fixed line and a `turn_end` JSON record (ids, kind, count). **Deviation to review:** I put the record in
+    the run's JSON record stream, not `OutcomeLog`. `OutcomeLog` is step-scoped and outside this lane.
+  - L3: the reader gets the ledger and a cost callable, never the Session. `getattr`, `__import__`,
+    `eval`, `exec` and the like are banned.
+  - L4: the close wait uses `asyncio.wait`, never `wait_for`.
+  - L5: a done-callback retrieves the reader's result.
+  - L6: the ADR 0054 paragraph on why dropping the rest is safe.
+- **Builder's mutation pass** (isolated copy): contract mutants 1–27 plus M28 (blank filter `strip()`
+  instead of `strip(" \t")`) are all killed.
+  - The first pass had survivors: 6, 19, 24, 27, and 11 (a stale `.pyc` artefact).
+  - 19 and 24 were mis-written mutants, and 24 and 27 were masked by redundant clearing in `_finish`.
+  - Now `next()` is the one place the failure-first ordering lives, and `aclose` is the one sync ledger
+    close for an early end.
+- **L3 numbers:**
+  - hand-off p95 ≤ 2 ms (timing test green);
+  - three-line Rehearsal `run_turn` p50: main 1.42/1.45 ms, f066 1.34/1.37 ms, so no regression.
+- **Amended existing tests** (each has an `F066` comment):
+  - test_run_turn (provider error, truncated and conflicting resend now fail before the first newline);
+  - test_run_cost (three cases use a partial line);
+  - test_run_turn_safety canary;
+  - e2e test_run_cli (provider error; the SIGINT provider sends a partial line);
+  - e2e test_run_cli_stop (`Streaming` sends a partial line);
+  - redteam RT17/RT18 (partial line only);
+  - F034's test_run_turn_stop step 1: lines 1–3 may run; nothing of lines 4 on, no act, pulls 3–19;
+  - test_run_cost/test_vision_and_warnings: the vision monkeypatch now targets `turn_feed.stream_turn`.
+- **Guardrail registry:** agent sites `run_once._feed` (was `_collect`) and `run_once._parse_span`.
+- **Not mine to edit:** `run_cost.py`'s docstring still says "`_collect`'s `finally`". Fix it the next
+  time that file is touched.
+- **Hand-offs:**
+  - `plan_stale` between lines → F067 (REQUIRED note on main `3c12d37`);
+  - security L2 (refusal is terminal) → F067 (coordinator).
+- **Batch B:** SB1–SB3 per the contract § 8.
+- **F066 build security review (CLEAR), LOWs done red then green:**
+  - L1: F034's stop test pins the planned line numbers to {1, 2, 3}, each once.
+  - L2: new e2e `test_a_stop_after_one_line_ran_gives_no_event_for_line_2`. One complete line runs, the wire
+    stop lands, then line 2 is released and gets no event.
+  - L3: `aclose` prices an abandoned reader in a `finally` around the bounded wait, so a cancelled `aclose`
+    still records the cost once.
+  - L1 and L2 pin behaviour that already held (green on arrival); L3 was red.
+- **F066 evaluator FAIL on b91dd3f (two surviving mutants), tests-only fix:**
+  - M8: `test_the_char_cap` now queues exactly 262,144 content chars (4 × 64 KiB lines, each at TurnStream's
+    per-line cap) and expects OK, then 262,145 and expects STREAM. `> MAX + 1` and `>= MAX` are both killed.
+  - M11: `test_a_parse_error_is_not_counted_as_a_line_that_ran` sends `tap e8`, then `blorp`, then a
+    provider failure, and expects `ended_after('provider', 1)`. Counting the parse-error line is killed.
+  - All three checked on an isolated copy.
+- **LOWs folded in:**
+  - red-team RT17b (a gated Send line completed before a cut is held as confirm_must, and nothing is sent);
+  - RT17 and RT18 renamed so they no longer say "discards the whole turn";
+  - the `run_cost.py` docstring no longer mentions `_collect`;
+  - ADR 0054 records that the `collections` and `*_events` STOPPED imports are accepted.
+## 2026-12-18: F185 contract Rev 2 (branch f185; evaluator REVISE on b0f59ca, 17 items; security review flagged)
+- **Contract:** docs/sprints/F185.md, Rev 1 + Rev 2 (R1–R17, invariants I14–I16, mutants 26–37). ADR 0051 is reserved
+  and gets written during the build.
+- **Coordinator choices recorded:**
+  - a failed up on cancel → global stop (`task_cancelled.failed`);
+  - the client's `cancel(agent:)` is the single owner of A's hold (the brain suppresses its turn-end `bring_back`);
+  - the replace gesture is forgiven within the 3 s stop grace (home is restored when the target is still front).
+- **Bookkeeping:**
+  - F185 stays `passes: false` until batch B. **MB5** (Live replacement in FixtureApp) needs F120 and is recorded in
+    F120's notes.
+  - **T-J1** (journal entry of a replaced insert stays `uncertain`) is recorded in F062's notes.
+- **Proposed spec amendment for the planner (L18; must be in spec.md before F185 closes):**
+  - **§ 4.4 (behaviour):** "A new task (typed or a final voice transcript) submitted while the agent's task is queued
+    or running replaces it. The running task is cancelled at once: its planner stream, pending steps and
+    confirmations end; an act already inside the client finishes only if it is a single atomic write; held keys are
+    released; and a bring-forward hold ends. The old task is reported 'stopped (replaced)'. The new task starts only
+    after the client confirms the cancel. Pressing push-to-talk alone never cancels anything; an empty or refused
+    submission never cancels anything."
+  - **§ 5 (safety):** "A replacement is a task cancel, not a stop. Live stays on, but every ticket, confirmation,
+    grant, claim and hold of the old task dies with it, and the client refuses the old task's acts by task epoch. If
+    the cancel can't be confirmed in time, or leaves input held, it becomes the global stop. Double-Esc and the Stop
+    button still end everything, including Live (S-6, S-7 unchanged)." F180's busy rule ("submit disabled while
+    working") is replaced by the replace rule.
+
+## 2026-12-18: F185 built (branch f185, on main 3dfda0f; pending evaluator + security review)
+- **Contract:** docs/sprints/F185.md (Rev 1, Rev 2, Rev 2.1, build notes), evaluator-approved. ADR 0051. plan § 3
+  (two types), § 4.4 (`replace` span), § 5.3 (the replacement paragraph). ADR 0036 / 0043 superseded in part.
+- **Protocol:** lockstep minor 9 (v1.9) after F062's 8, renumber rule as F062 R1; `task_seq` on `act` /
+  `bring_forward` (MAC), `task_cancel` / `task_cancelled`, refusal `replaced`. App channel 1.3: `result.reason`
+  `replaced` (only with `stopped`; first merge wins with F153 / F109).
+- **Slices (red then green):** protocol (minor bump isolated; wire types), app (SubmitRule `.replace`, the bar's
+  bounded `replacing` list, "Stop and send", push-to-talk press opens the mic while working), client (TaskFence,
+  TaskCancelHandler, `HeldLedger.release(agent:)`, ActChecks row 4b + `held(for:)`, BringForwardService fence and
+  `cancel(agent:)`, HCReach per-request `cancelled`), brain (TaskScope, AppTasks replace + serve loop, app_turn,
+  task_handoff, task_seq into tickets, ActSender.watch, no turn-end bring_back after a replace).
+- **Deviations from the contract:**
+  - The hand-off lives in `hc/session/task_handoff.py`, not `hc/cli/` (plan § 2.1: cli may not import wire).
+    G-R2 names that file.
+  - The tree-wide gen floor carry (Rev 2 R4, optional) is not built: each task gets a fresh `GenFloor`, whose
+    drain plus the client's queue order (ack after earlier observes) is what I14 rests on. A shared floor broke
+    every fake client that reuses the fixture's gen.
+  - The brain's no-cancel check is `check_task` plus "something besides whitespace and control/format
+    characters" (a control-only text never cancels), slightly stricter than the contract's `check_task`.
+  - Step 9 in Rehearsal: a turn's lines come out together once its stream ends (B-14), so a task replaced while
+    running has shown no would-do lines; the e2e checks A's `stopped/replaced` before B's lines; the line order
+    with A's lines is the app's test (TaskReplaceBarTests) and the serve-loop test.
+  - App: a host-refused replacement puts the replaced task back as pending (never loses the running task).
+  - Client: the red commit needs the green commit's APIs to compile; `TaskCancelHandler` holds the ledger so
+    G-R1 can scan that `release(agent:)` is only called there.
+- **Batch B (human, FixtureApp only):** Rehearsal MB1–MB4 and MB6 now (contract § 10, MB1 expects home restored
+  per Rev 2 R12); **MB5 (Live) after F120** (recorded in F120's notes). F185 stays `passes: false` until then.
+- **Still open:** the planner's L18 spec amendment (text proposed above) before F185 closes.
+
+## 2026-12-20 — fix-live-sitting3 (batch B sitting 3 bugs)
+- **FixtureApp presses denied `label.unknown`:** the bundle declared no localization, so F179's reader gave nil.
+  `Support/FixtureApp-Info.plist` now has `CFBundleDevelopmentRegion=en` and `CFBundleLocalizations=[en]`;
+  `FixtureBundleLanguageTests` (HCClientTests) builds the bundle as `make-fixture-app.sh` does and reads it with
+  `RealLanguageFacts` → "en". The label stage's fail-closed rule is unchanged. ElectronLike left alone (Electron
+  reports nil by design, ADR 0031). Rebuild FixtureApp (`app/Support/make-fixture-app.sh`) and relaunch it before
+  the next sitting.
+- **Second put of a turn `refused (focus_changed)`:** the first put marks the turn's focus stale, so the second
+  ticket had `focus_fp: null`; the client refuses any insert without one. ADR 0056: a put's focus is re-bound
+  from its own step check's fresh observation, only when the one focused element there is the put's judged
+  target, for that action id only; `focused()` and keys unchanged. Fake-client repro:
+  `tests/e2e/test_run_cli_live_two_puts.py`.
+- **Denied-only `hc run` exits 0:** neither spec.md nor plan.md has an exit-code table, so left as is. Proposal
+  for the planner: the code's own table has exit 11 for a client refusal, a declined card and `no_effect`,
+  but 0 when the gate denied every step; decide whether a run whose every step was denied should be 11.
+- **TextEdit `denied:` line shows typed text, FixtureApp's hide it:** one rule, not two. Every dispatcher line
+  redacts typed text by the decision's rule ids; FixtureApp's unknown language added
+  `always_confirm.non_english_field` (redacting). With FixtureApp now "en" its lines show text like TextEdit's.
+  Pinned by `tests/unit/act/test_redaction_parity.py`. Whether typed text should be hidden on every line is a
+  policy question for the planner/human (not changed).
+## 2026-12-18: F153 confirmation pop-up v1 built (branch f153; contract Rev 2.1 b75c246 approved; ADR 0053; pending evaluator + security review)
+- **Stands in for F112** (launch.md L10). Contract docs/sprints/F153.md (Rev 1 a500e0a, Rev 2 136c6d1, Rev 2.1
+  b75c246, build notes). ADR 0053. spec S-5, plan § 2.1 (app may import session) and § 5.4, ADR 0049 consequence.
+- **App channel 1.3** (first merge wins with F185, which also claims 1.3; whichever lands second renumbers,
+  CHANGELOG and header only): `confirm_show` / `confirm_close`, `confirm_view` / `confirm_reply`, result reasons
+  `declined` / `confirm_timeout`. Widens the free-text exception (untrusted card fields, escaped, display only).
+- **Brain:** `hc.app.prompter.AppPrompter` (typed `PanelAnswer` through the one judge; reply rules r6 > r5 > r1 >
+  r2 > r3 > r4; heads-up hidden once never goes ahead), `hc.app.confirm_card`, `hc.app.confirm_messages`,
+  `hc.app.confirm_tier.pop_up_tier`; `LiveConfirm(tier=, on_end=)`, `NullHold`, `must_only`; one queue per app
+  task (`StopSwitch.unregister_queue`); `AppTreePrompter` removed; `Tree.live` / `Tree.act_sender` are F120's
+  literal seams (G-C6). Rehearsal would-ask steps count as planned.
+- **App:** `AppChannelConfirm`, `CardText`, `ConfirmCardModel` (arming 0.6 s, epochs, one reply, must expiry),
+  `ConfirmClick` (origin pid 0 + HID state, assistive facts, ClickGate, placement under the pointer),
+  `ConfirmDriver`, `ConfirmText`; HCAppUI `ConfirmPanel` (borderless non-activating, never key, `.statusBar + 1`),
+  `ConfirmButton` (a view: mouse-down/up only, no AX press), `ConfirmRenderer`; HCMenuBar `ConfirmWiring`;
+  `SubmitRule(cardUp:)` ("Answer the confirmation first."); `hc-card-check` (batch B only, never bundled).
+- **Production reachability:** none until F120 (app trees are Rehearsal; the seams return False/None). F120
+  hand-offs: replace the two seams, teach the progress feed Live records (today a Live tree's act result reads
+  `failed/internal`), add the card frame to the self-window check, carry C7. L19's voice demo needs F120 too.
+- **Merge with F185:** the card-up refusal comes before F185's replace rule in `SubmitRule`; whichever lands second
+  adds `scope.register_queue` / `unregister_queue` and replaces F185's "no queue in an app tree" test with T4b.
+- **Batch B (human present; FixtureApp and `swift run hc-card-check` only; nothing posted to real apps):**
+  - **C1:** FixtureApp frontmost, `cd app && swift run hc-card-check`: card top right of the pointer's screen,
+    above everything but menus; `lsappinfo front` stays FixtureApp; typing still lands in FixtureApp;
+    `shown_ms` ≤ 250 ms p95 over 10 runs.
+  - **C2:** click Yes under 0.6 s: nothing (`accepted=false`); after 0.6 s: `accepted=true`, `reply=yes`. Record
+    `origin_pid`, `state_id`, `user_data`, `subtype`. FixtureApp still frontmost and key.
+  - **C3:** `--heads-up`: Now works after arming; Cancel works.
+  - **C4:** a scratch `handcuffs-spike` poster outside the repo (never committed) clicks Yes: (a) default
+    `CGEventPost`; (b) HID-state source, field 41 = 0, posted at the HID tap; (c) `postToPid` to the card with the
+    same. All must print `accepted=false`. **If (b) or (c) is accepted: F153 is blocked, escalate to the human.**
+  - **C5:** VoiceOver VO-Space on Yes → nothing. **C5b:** Voice Control "click Yes", Switch Control, Mouse Keys,
+    dwell click → each `accepted=false`; record the facts. Any accepted → residual for the human (ADR 0053).
+  - **C6:** `--hostile`: the fake "Action:" text and bidi only inside the box; trusted lines intact; 3000 lines
+    scroll; marks capped.
+  - **C7 (after F120, carried to its batch):** Live app tree, "quit FixtureApp" → card → No → still running →
+    again → Yes → quits; Esc Esc with a card up → gone at once (≤ 300 ms p95 over 10), result Stopped.
+- **Checks (load average 150–420 from other lanes):** `make lint` exit 0. Python: 13039 passed + 86 timing passed.
+  Swift: every F153 suite and the package guardrails pass. HCClientTests wall-clock concurrency tests
+  (`GuardTests.suppressedBrainHeartbeatsStopReleaseAndExit`, `GuardTests.everythingAtOnceReleasesOnceAndExitsOnce`,
+  `HoldSlotTests.abortVsReleaseOneActivation`, `StopTapReviewTests.anIsLiveThatTakesAnotherLockCannotDeadlockAPoll`)
+  timed out under that load and pass alone (28/28); F153 touches no HCClient code. Seen at baseline too:
+  `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload` (F154).
+- **2026-12-20 security fix (a2343f4) and evaluator item:** the MEDIUM (a held press from card A answered card B:
+  per-card arm epochs) is fixed red then green: epochs strictly increase for the model's life, and every
+  button's recorded mouse-down is forgotten on layout and hide. LOWs: single clicks only, tree-wide retired ids,
+  a bundle scan for `hc-*` tools; three LOWs to the backlog. Evaluator FAIL item F138 (b): launch-line tests
+  (brain and Swift) plus its LOWs. Contract "Security review fix" section.
+
 ## 2026-12-18: F186 contract Rev 2 (evaluator REVISE on def35c7; notes for the planner)
 - Contract `docs/sprints/F186.md` Rev 2. A browser-native search field also needs an http(s)/plain value. An
   in-page search field (`in_web` true) always gets `always_confirm.uncertain` (coordinator choice), so it is

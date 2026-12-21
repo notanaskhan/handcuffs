@@ -101,6 +101,7 @@ class Session:
         live: Callable[[], bool] = _never,
         acts: ActSender | None = None,
         ask_before_bring_forward: bool = False,
+        task_seq: int = 1,  # F185 (ADR 0051): the task epoch in every ticket (`hc run`: 1)
     ) -> None:
         """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`).
         `ask_before_bring_forward` (F053): the agent's toggle; `self.focus` keeps the run's bring-forwards."""
@@ -120,9 +121,7 @@ class Session:
         self.claims = ClaimRegistry()
         self.tag = new_tag()  # once per session (F015)
         self.ledger = DispatchLedger()
-        self.cost = CostMeter.load(
-            clock
-        )  # F116: running estimate per agent; a broken table never fails a run
+        self.cost = CostMeter.load(clock)  # F116: running estimate per agent; a broken table never fails runs
         self.resolver = ShownResolver()
         self.self_bundle_ids = frozenset({CLIENT_BUNDLE_ID, *self_bundle_ids})
         self._clock: Clock = clock or SystemClock()
@@ -141,7 +140,9 @@ class Session:
         self.focus = FocusState(ask_first=ask_before_bring_forward)  # F053 (session_focus.py)
         self._emit = emit
         self._live, self._acts = live, acts
-        self._halted = False
+        self._halted, self.replaced = False, False  # F185 `replaced` (TaskScope): no turn-end bring_back
+        if acts is not None:  # F185 Rev 2 R5: an act built before this session halts is never written
+            acts.watch(self.is_stopped)
         self.barrier = WaitBarrier()  # F179 (c)
         self.steps = StepCheck()  # F050/F051: the run wires `steps.observe` (run_once)
         self.replan: str | None = None  # F179 (c), F050/F051: the refusal rule that ended the turn
@@ -150,7 +151,8 @@ class Session:
         self.step_before: tuple[str, bool | None] | None = None  # F061: (action id, selected) at step check
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
-                                      arm_id=getattr(acts or live, "arm_id", lambda: None))  # fmt: skip
+                                      arm_id=getattr(acts or live, "arm_id", lambda: None),
+                                      task_seq=task_seq)  # fmt: skip
         self._locks: dict[AgentId, asyncio.Lock] = {}
         self._unheld = asyncio.Event()
         self._unheld.set()
@@ -383,6 +385,7 @@ def build_session(
     live: Callable[[], bool] = _never,
     acts: ActSender | None = None,
     ask_before_bring_forward: bool = False,
+    task_seq: int = 1,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -392,6 +395,6 @@ def build_session(
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
                        clock=clock, ui_language=ui_language, pool=pool, private=private,
                        stop=stop, decisions=decisions, timing=timing, live=live, acts=acts,
-                       ask_before_bring_forward=ask_before_bring_forward)  # fmt: skip
+                       ask_before_bring_forward=ask_before_bring_forward, task_seq=task_seq)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

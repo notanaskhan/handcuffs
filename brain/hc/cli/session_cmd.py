@@ -8,16 +8,20 @@ inherited descriptors:
 Both are validated, taken out of the environment and made non-inheritable first thing.
 
 One tree = this brain + its one client. It runs `task`s one at a time (hc.cli.app_tasks, F180: one `result`
-per task id, `progress` lines from the dispatcher's records) through `hc.cli.task_body.run_one`, the same
+per task id, `progress` lines from the dispatcher's records; F185: a new task replaces the running one, a
+task cancel and a client round trip, never a stop) through `hc.cli.task_body.run_one`, the same
 body `hc run` uses (no second action path), and ends on any stop (the client's wire stop from the stop
 line or the gesture, a channel `stop`, a signal, a lost client), on `bye`/EOF (the app quit or crashed), or on
 a malformed channel line (exit 4). It then sends `ended{reason}` and exits: one stop per tree, like the
 client's one-shot latch; the app spawns a fresh tree.
 
 No Live here: no arguments, no `live` anywhere, no phrase prompt (F036 lives in run_cmd.py only; G-B5/G-B6).
-Confirmations: an app tree has no terminal; `AppTreePrompter` answers UNAVAILABLE (cancel) for every prompt,
-for whoever wires a ConfirmQueue into this path (F068/F153). Run text (planned events carry screen text) is
-discarded here, never written anywhere (S-14); only the F180 progress feed's fields reach the app (ADR 0036).
+Confirmations (F153, ADR 0053): an app tree has no terminal. Each task asks through the app's pop-up
+(hc.app.prompter via hc.cli.app_tasks): the app's `confirm_view` / `confirm_reply` go to the running task's
+prompter and nowhere else (never `listen`, `task` or a transcript). `Tree.live` and `Tree.act_sender` are
+F120's seams and return the literals False / None (guardrail G-C6): until F120 no app-tree decision is Live,
+so no card is ever shown in production. Run text (planned events carry screen text) is discarded here, never
+written anywhere (S-14); only the F180 progress feed's fields and the pop-up's own card reach the app.
 
 Push-to-talk (F102, ADR 0043): the app's `listen` goes to the tree's VoiceRelay (hc.app.voice), which relays
 it to the client and the client's statuses and transcripts back as `mic` / `heard`. The [stt] route is read
@@ -38,6 +42,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from hc.app import channel
+from hc.app.confirm_messages import ConfirmReply, ConfirmView
 from hc.app.voice import VoiceRelay
 from hc.app.voice_messages import Heard, Mic
 from hc.cli.app_io import AppIO
@@ -47,9 +52,9 @@ from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for
 from hc.cli.warm_route import WarmRoute
-from hc.session import observe_once, planner_route, voice_support
+from hc.session import observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
-from hc.session.confirm_types import Answer, NoAnswer
+from hc.session.confirm_types import AsyncClock
 from hc.session.observe_once import Outcome
 from hc.session.router import Router
 from hc.session.run_once import RunSettings
@@ -68,13 +73,6 @@ STOP_LINE_BAD: Final = "hc: session: the app's stop line is unusable"
 CHANNEL_BAD: Final = "hc: session: the app sent a malformed message; ending the session"
 ROUTE_REFUSED: Final = "hc: the routing config couldn't be used"
 _FD = re.compile(r"[0-9]{1,6}")
-
-
-class AppTreePrompter:
-    """An app tree has no terminal: every confirmation prompt is unanswered (cancel). Never opens a file."""
-
-    async def ask(self, show: Callable[[int], str]) -> Answer:
-        return NoAnswer.UNAVAILABLE
 
 
 def _fd(value: str | None) -> int | None:
@@ -114,6 +112,7 @@ class SessionConfig(LinkConfig):
     route_factory: Callable[[RunSettings, Any, Any, bool], Any] | None = field(default=None, repr=False)
     routing_loader: Callable[[], Any] | None = field(default=None, repr=False)
     drain_s: float = 0.5
+    confirm_clock: AsyncClock | None = field(default=None, repr=False)  # F153 test seam: the pop-up's clock
 
 
 class Tree:
@@ -123,7 +122,9 @@ class Tree:
         self.cfg, self.switch = cfg, switch
         self.io: AppIO | None = None
         self.seq = 0
-        self.tasks = AppTasks(switch, None, lambda line: _line(cfg.stderr, line))
+        self.tasks = AppTasks(
+            switch, None, lambda line: _line(cfg.stderr, line), now_ns=cfg.clock.monotonic_ns
+        )
         self.quit = asyncio.Event()
         self.error = False
         self.timing: Any = None  # the link's timing log, once the link exists
@@ -131,10 +132,17 @@ class Tree:
         voice = voice_support.voice_route(loader) if loader is not None else voice_support.voice_route()
         self.warm = WarmRoute(self.make_route, warm=self._warm_pool, issued=voice_support.pool_issued)
         self.voice = VoiceRelay(mic=self._mic, heard=self._heard, route=voice,
-                                tasks_busy=lambda: self.tasks.busy,
                                 stopped=self.ending, warm=self.warm.warm,
                                 span=self._span, now_ms=lambda: cfg.clock.monotonic_ns() / 1e6)  # fmt: skip
         self._closing: set[asyncio.Future[None]] = set()
+
+    def live(self) -> bool:
+        """F120's seam (F153 contract Rev 2 R1): an app tree is never Live until F120 replaces this."""
+        return False
+
+    def act_sender(self, link: Any) -> Any:
+        """F120's seam (F153 contract Rev 2 R1): an app tree sends no acts until F120 replaces this."""
+        return None
 
     def ending(self) -> bool:
         """The run's real stop check, or a bye: nothing more is relayed (F102)."""
@@ -188,6 +196,8 @@ class Tree:
             return  # nothing runs after a stop or a bye (M38)
         elif isinstance(message, channel.Task):
             self.tasks.accept(message, blocked=self.voice.blocks_task())  # F102 L2: not while the mic is open
+        elif isinstance(message, ConfirmView | ConfirmReply):
+            self.tasks.on_confirm(message)  # F153: only the running task's pop-up; never voice or a task
 
     def on_eof(self) -> None:
         self._quit()
@@ -214,18 +224,22 @@ class Tree:
 
 async def _serve(tree: Tree, link: Link, router: Router, hosts: frozenset[str], send: Any,
                  lost: asyncio.Event) -> Outcome:  # fmt: skip
-    """Tasks one at a time until `bye`/EOF (a normal end). A stop cancels this (run_tracked)."""
-    while True:
-        getter = asyncio.ensure_future(tree.tasks.queue.get())
-        quitter = asyncio.ensure_future(tree.quit.wait())
-        try:
-            done, _ = await asyncio.wait({getter, quitter}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for waiter in (getter, quitter):
-                waiter.cancel()
-        if getter not in done or tree.quit.is_set():  # a task and a bye in one read: the bye wins (M38)
-            return Outcome(0)
-        await tree.tasks.run(tree, link, router, hosts, getter.result(), send, lost)
+    """Tasks one at a time until `bye`/EOF (a normal end). A stop cancels this (run_tracked), including a
+    replacement's client round trip (F185 O7). AppTasks.serve holds the loop (one running task,
+    replaceable)."""
+    can_cancel = "task_cancelled" in link.authed.result().types  # F185: else a replacement fails closed
+
+    async def run(task: channel.Task) -> None:
+        await tree.tasks.run(tree, link, router, hosts, task, send, lost)
+
+    async def handoff(seq: int, start_ns: int, unwound: asyncio.Event) -> bool:
+        return await task_handoff.handoff(send=send, acks=tree.tasks.acks, agent=str(RUN_AGENT.id), seq=seq,
+                                          start_ns=start_ns, clock=tree.cfg.clock, timing=link.timing,
+                                          app=tree.tasks.app, switch=tree.switch,
+                                          client_ok=can_cancel, unwound=unwound)  # fmt: skip
+
+    await tree.tasks.serve(tree.quit, run, handoff)
+    return Outcome(0)
 
 
 async def run_session(cfg: SessionConfig) -> int:
@@ -242,7 +256,12 @@ async def run_session(cfg: SessionConfig) -> int:
     tap = TapWatch(switch, live=lambda: False)  # F035 mirror; an app tree is never Live
     voice = voice_support.client_voice(tree.voice.client_status, tree.voice.client_transcript)
     router = Router(
-        observe_once.Inbox(stopped=switch.is_stopped), switch, clock=cfg.clock, tap=tap, voice=voice
+        observe_once.Inbox(stopped=switch.is_stopped),
+        switch,
+        clock=cfg.clock,
+        tap=tap,
+        voice=voice,
+        cancels=tree.tasks.acks,
     )
     link = Link(cfg, SPAN_APP, router.handle, switch, tap=tap)
     tree.timing = link.timing

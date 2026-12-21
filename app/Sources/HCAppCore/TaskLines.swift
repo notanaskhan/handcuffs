@@ -47,9 +47,14 @@ public enum TaskLines {
                 ? AppText.partlyPlanned(r.planned, denied: r.denied)
                 : AppText.partlyFinished(denied: r.denied)
         case .stopped:
-            return AppText.stopped
+            return r.reason == .replaced ? AppText.replacedResult : AppText.stopped
         case .cancelled:
-            return r.reason == .needsAnswer ? AppText.cancelledAnswer : AppText.cancelledConfirm
+            switch r.reason {
+            case .needsAnswer?: return AppText.cancelledAnswer
+            case .declined?: return AppText.youSaidNo
+            case .confirmTimeout?: return AppText.noAnswerInTime
+            default: return AppText.cancelledConfirm
+            }
         case .failed:
             if r.reason == .busy { return AppText.busyResult }
             return AppText.couldNotDo(why(r.reason))
@@ -58,7 +63,9 @@ public enum TaskLines {
 
     public static func why(_ reason: AppChannelCodec.Reason?) -> String {
         switch reason {
-        case .confirmUnavailable?: "confirmations aren't available in the app yet"
+        case .confirmUnavailable?: "the confirmation couldn't be shown"
+        case .declined?: "you said no"
+        case .confirmTimeout?: "there was no answer in 30 s"
         case .needsAnswer?: "the agent needed an answer"
         case .gaveUp?: "the agent gave up"
         case .nothingPlanned?: "nothing was planned"
@@ -75,6 +82,7 @@ public enum TaskLines {
         case .claimed?: "another agent is using that app"
         case .clientLost?: "the connection to the app was lost"
         case .vision?: "the model can't take images"
+        case .replaced?: "a new task replaced it"  // only with `stopped` on the wire (codec rule)
         case .internal?, nil: "something went wrong inside handcuffs"
         }
     }

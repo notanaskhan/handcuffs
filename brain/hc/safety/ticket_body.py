@@ -79,10 +79,17 @@ def _target(action: Action, ctx: GateContext) -> dict[str, str] | bool | None:
 
 def _focus_fp(action: Action, ctx: GateContext) -> str | None:
     """F049: the focused row the gate judged, for verbs that type at the focus (keys, put); None when the
-    gate saw no single fresh focus (stale, none, several), and for every other verb. Checked per key."""
-    if action.verb not in (Verb.KEYS, Verb.PUT) or _ask(ctx.resolver, "focused") is None:
+    gate saw no single fresh focus (stale, none, several), and for every other verb. Checked per key.
+    ADR 0056: a put whose turn focus went stale (an earlier act this turn) takes the focus its own step check
+    re-bound: the put's target, seen as the one focused element in a fresh observation."""
+    if action.verb not in (Verb.KEYS, Verb.PUT):
         return None
-    fingerprint = _ask(ctx.resolver, "focused_fingerprint")
+    if _ask(ctx.resolver, "focused") is not None:
+        fingerprint = _ask(ctx.resolver, "focused_fingerprint")
+    elif action.verb is Verb.PUT:
+        fingerprint = _ask(ctx.resolver, "put_focus", action)
+    else:
+        return None
     return fingerprint if type(fingerprint) is str and FINGERPRINT.fullmatch(fingerprint) else None
 
 

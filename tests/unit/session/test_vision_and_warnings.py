@@ -78,12 +78,12 @@ def test_exit_code_and_mapping() -> None:
 
 
 def test_run_turn_maps_a_vision_refusal_to_exit_16(monkeypatch: pytest.MonkeyPatch) -> None:
-    import hc.session.run_once as run_once
+    import hc.session.turn_feed as turn_feed  # F066: the turn's reader calls stream_turn
 
     def refuse(*_: Any, **__: Any) -> Any:
         raise capabilities.VisionRefused(job=None, provider="fake", model="fake-model", source="unknown")
 
-    monkeypatch.setattr(run_once, "stream_turn", refuse)
+    monkeypatch.setattr(turn_feed, "stream_turn", refuse)
     result = asyncio.run(turn([]))
     assert result.code == 16
     assert result.err[-1].startswith("hc: vision refused: ")

@@ -28,6 +28,8 @@ public final class BringForward<
     /// Set by `abort()` with nothing in flight (under `lock`): every later run is refused as stopped, the same
     /// as the stop latch. Security review MEDIUM.
     private var stopMark = false
+    /// F185: the run in flight's own stop (`run(_:cancelled:)`, under `lock`); runs are serial on one queue.
+    private var cancelled: @Sendable () -> Bool = { false }
 
     public init(
         workspace: Workspace, ax: Counter, activator: Backend, clock: C, pause: @escaping (Duration) -> Void,
@@ -52,6 +54,15 @@ public final class BringForward<
     public var inProgress: Bool { lock.withLock { flight != nil || releasing > 0 } }
 
     public func run(_ request: BringForwardRequest) -> BringForwardReport {
+        run(request, cancelled: { false })
+    }
+
+    /// F185: the run, also stopped by `cancelled` (the task fence) at every point the stop latch is read.
+    public func run(_ request: BringForwardRequest, cancelled: @escaping @Sendable () -> Bool)
+        -> BringForwardReport
+    {
+        lock.withLock { self.cancelled = cancelled }
+        defer { lock.withLock { self.cancelled = { false } } }
         let start = clock.now
         var span = BringForwardSpan(
             agent: request.agent, actionID: request.actionID, targetBundleID: request.bundleID)
@@ -66,7 +77,7 @@ public final class BringForward<
         // latch, and the abort marks under the lock, right before the activate call.
         lock.withLock { flight = Flight(home: pair.home, target: pair.target) }
         defer { lock.withLock { flight = nil } }
-        let stoppedNow = isStopped()
+        let stoppedNow = stopped()
         let refusedNow = lock.withLock { stoppedNow || stopMark || (flight?.aborted ?? true) }
         if refusedNow {
             span.homeBundleID = pair.home.bundleID
@@ -158,7 +169,7 @@ public final class BringForward<
     private func check(_ request: BringForwardRequest, span: inout BringForwardSpan) -> Result<
         Pair, BringForwardRefusal
     >? {
-        if isStopped() { return .failure(.stopped) }
+        if stopped() { return .failure(.stopped) }
         let reach: ReachResult
         do {
             reach = try Reach.check(
@@ -187,7 +198,7 @@ public final class BringForward<
             return .failure(.noHome)
         }
         span.homeBundleID = home.bundleID
-        if isStopped() { return .failure(.stopped) }
+        if stopped() { return .failure(.stopped) }
         return .success(Pair(home: home, target: target))
     }
 
@@ -208,7 +219,7 @@ public final class BringForward<
         while t0.duration(to: clock.now) < wait {
             pause(min(limits.pollInterval, wait - t0.duration(to: clock.now)))
             let elapsedUs = micros(t0)
-            if isStopped() || lock.withLock({ flight?.aborted ?? false }) {
+            if stopped() || lock.withLock({ flight?.aborted ?? false }) {
                 report(.unknown, nil, at: elapsedUs)
                 return .refused(.stopped)
             }
@@ -354,33 +365,12 @@ public final class BringForward<
     }
 
     /// Home still the same live app (pid, bundle id and launch date).
+    /// The stop latch, or this run's own cancel (F185).
+    private func stopped() -> Bool { isStopped() || lock.withLock { cancelled }() }
+
     private func homeAlive(_ pair: Pair) -> Bool {
         guard let now = activator.facts(pid: pair.home.pid) else { return false }
         return now.pid == pair.home.pid && !now.terminated && now.bundleID == pair.home.bundleID
             && now.launchDate == pair.home.launchDate
-    }
-
-    private func finish(_ outcome: BringForwardOutcome, _ span: BringForwardSpan, _ start: C.Instant)
-        -> BringForwardReport
-    {
-        var span = span
-        span.checkUs = micros(start)
-        span.totalUs = span.checkUs
-        return BringForwardReport(outcome: outcome, span: span)
-    }
-
-    private func micros(_ since: C.Instant) -> Int64 {
-        let elapsed = since.duration(to: clock.now)
-        return elapsed.components.seconds * 1_000_000 + elapsed.components.attoseconds / 1_000_000_000_000
-    }
-
-    private static func micros(_ duration: Duration) -> Int64 {
-        duration.components.seconds * 1_000_000 + duration.components.attoseconds / 1_000_000_000_000
-    }
-
-    /// Microseconds left from `since` until `limit` has passed (negative once past it).
-    private func micros(_ since: C.Instant, until limit: Duration) -> Int64 {
-        let left = limit - since.duration(to: clock.now)
-        return left.components.seconds * 1_000_000 + left.components.attoseconds / 1_000_000_000_000
     }
 }

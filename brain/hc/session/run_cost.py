@@ -1,10 +1,11 @@
 """The running cost estimate of `hc run` turns (F116, docs/sprints/F116.md rev 2 items 8-10).
 
 `Tally` follows one turn's chunks: the provider-reported usage is assigned (the last one wins, never summed)
-and the output characters are counted once per chunk seq. `record` runs once per turn from `_collect`'s
-`finally` (ok, discarded, cancelled or stopped): it prices the turn, adds it to the session's meter for the
-agent and writes the `cost` span. Without provider usage the tokens are approximate: input = the prompt's
-`est_tokens` (F098), output = ceil(output chars / 3). `print_line` prints the session's running estimate.
+and the output characters are counted once per chunk seq. `record` runs once per turn through the F066 feed's
+once-flag (ok, discarded, cancelled, stopped or abandoned): it prices the turn, adds it to the session's
+meter for the agent and writes the `cost` span. Without provider usage the tokens are approximate: input =
+the prompt's `est_tokens` (F098), output = ceil(output chars / 3). `print_line` prints the session's running
+estimate.
 
 Cost is disclosure, not safety: every step runs under `suppress(Exception)` so it can never change a turn's
 outcome, exit code or other output. Only counts and names reach it, never the task, prompt or screen text.

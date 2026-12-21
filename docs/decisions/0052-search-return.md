@@ -114,3 +114,8 @@
   the path.
 - **Stale focus.** A Return planned in the same turn after a `put` is judged with an unknown focus and stays a
   send (F030). The demo path is F068's turn loop.
+
+## Note (merge with main, 2026-12-21)
+Decision 5 (L21: a Sends-on search Return keeps the send card) is superseded by spec S-2a as amended
+2026-12-20 (ADR 0055, smooth by default): a search Return needs no tap in any profile. The code still behaves
+as decision 5 says until F187 lands. The wire version is now v1.10 (F185 took v1.9).

@@ -174,10 +174,23 @@ public struct BringForwardPoll: Sendable, Equatable {
 /// The engine as the client's handler sees it.
 public protocol BringForwardRunner: AnyObject {
     func run(_ request: BringForwardRequest) -> BringForwardReport
+    /// F185 (ADR 0051): the same run with a per-request stop. Every point that reads the engine's own stop (the
+    /// checks, the re-check before the activate call, every poll of the wait) also reads `cancelled`, so a
+    /// `task_cancel` for this request's task ends it at its next poll exactly like a stop, without `abort()`
+    /// (which would refuse every later run). The default ignores `cancelled` (fakes that don't model it).
+    func run(_ request: BringForwardRequest, cancelled: @escaping @Sendable () -> Bool) -> BringForwardReport
     /// Stop now and put the user back (idempotent; safe with nothing in flight).
     func abort()
     /// F053: the one bounded restore step for a hold (ungated; it only ever acts on `record`).
     func release(_ record: HoldRecord, movedAway: Bool) -> ReleaseResult
     /// True during the bring step (activate call through settle) and the restore step, never the hold.
     var inProgress: Bool { get }
+}
+
+extension BringForwardRunner {
+    public func run(_ request: BringForwardRequest, cancelled: @escaping @Sendable () -> Bool)
+        -> BringForwardReport
+    {
+        run(request)
+    }
 }
