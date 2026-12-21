@@ -1896,3 +1896,16 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Proposed live check (batch, Rehearsal first):** menu-bar app, Chrome target, "open youtube in chrome" with
   claude-sonnet-5-5 ×5: no `parse error` lines for prose, the timing log's `parse` spans show `skipped` counts
   (expect 0 with the new OUTPUT section), every action line runs; then once in Live on the human's go.
+- **Rework round 1 (evaluator FAIL: 2 MEDIUM, 3 LOW; security PASS):** main (F063, F067) merged in first.
+  `is_prose` narrowed: the text is NFKC-normalised, format characters (ZWSP, BOM) removed and Unicode
+  whitespace stripped; a line stays a visible ParseError when a token is an element ref (`e8`, Cyrillic `е`
+  too), it holds a double-quoted string (straight or curly), it starts with a lowercase Latin word, or its first
+  word (after bullets, numbering, backticks and `>`, casefolded) is a planner verb, a common action word (click,
+  press, type, enter, select, choose, open, scroll, swipe, drag, hover, write, fill, submit, go) or near a
+  planner verb (OSA edit distance 2). **Deviation:** distance 1 when either word has at most 3 letters, so
+  sentence starts like "The ...", "So ...", "It ..." (distance 2 from tap/say/wait) stay quiet; misspellings
+  of short verbs with a ref or quote are still caught by those rules. All the evaluator's inputs are in
+  ACTION_SHAPED (red against the old rule, green now); `<invoke name="tap">`, `<parameter ...>e8</parameter>`,
+  "> Note: ..." and "1) Open the menu ..." moved there too (quote, ref, near-verb, action word). The live
+  prose, `<invoke>` and `</invoke>` stay quiet. Security LOW taken: at turn end, when any line was skipped,
+  one fixed text-free line `{tag} skipped N non-action lines` (stdout), tested never to echo the text.

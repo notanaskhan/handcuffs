@@ -221,6 +221,11 @@ def parse_error(tag: str, line_no: int, message: str, excerpt: str) -> str:
     return f'{tag} parse error, line {line_no}: {safe_text(message, 120)}  "{safe_text(excerpt, 80)}"'
 
 
+def skipped_lines(tag: str, count: int) -> str:
+    """fix-planner-prose: the turn's count of quietly dropped prose/markup lines; never their text."""
+    return f"{tag} skipped {int(count)} non-action lines"
+
+
 def observed(tag: str, rows: int, shown: int) -> str:
     return f"{tag} observed {rows} elements; the planner sees {shown}."
 
