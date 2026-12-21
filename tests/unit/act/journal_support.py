@@ -47,7 +47,7 @@ def act_dict(*, text: str = "more", op: str = "insert", agent: str = "agt_a", ac
     elif op == "set":
         args = {"op": "set", "text": text}
     elif op == "replace_range":
-        args = {"op": "replace_range", "text": text, "location": 0, "length": 3}
+        args = {"op": "replace_range", "text": text, "location": 0, "length": 3, "expect": "abc"}  # F063 v1.10
     elif op == "keys":
         args = {"op": "keys", "combo": "cmd+v"}
     elif op == "pick":

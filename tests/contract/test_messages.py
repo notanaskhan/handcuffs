@@ -117,6 +117,10 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "act_result--unverifiable-with-reason": (("type", "body/reason"), ("body",)),
     "act--insert-null-target": (("type", "body/target"), ("body",)),
     "act--replace-range-null-target": (("type", "body/target"), ("body",)),
+    # F063 v1.10: replace_range carries the text it expects at the range
+    "act--replace-range-expect-missing": (("oneOf", "body/args"), ("body", "args", "replace_range", "expect")),
+    "act--replace-range-expect-too-long": (("oneOf", "body/args"), ("body", "args", "replace_range", "expect")),
+    "act--replace-range-expect-number": (("oneOf", "body/args"), ("body", "args", "replace_range", "expect")),
     "act--set-null-target": (("type", "body/target"), ("body",)),
     "act--pick-null-target": (("type", "body/target"), ("body",)),
 }

@@ -1,29 +1,21 @@
-"""F062: the real default stages without PreUndoTypingStage, for Live tests whose subject is another stage.
+"""F062 left PreUndoTypingStage in the default stages until undo existed; F063 deleted it.
 
-PreUndoTypingStage (docs/sprints/F062.md § 4) is temporary: F063 deletes it. It only ever denies, so
-leaving it out can only hide a stricter outcome, never a looser one. Its own tests (test_pre_undo.py), the
-stage-order tests and the action-path guardrails keep the full `default_stages()`.
+These two helpers are kept as no-op shims so tests on in-flight branches (F186/F187) that still call them
+merge cleanly. Remove them, and their callers, at the next gardening pass (docs/sprints/F063.md § 9).
 """
 
 from typing import Any
 
 import pytest
 
-from hc.safety import pre_undo
-from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.stages import default_stages
 
 
 def stages_without_pre_undo() -> list[Any]:
-    stages = default_stages()
-    kept = [s for s in stages if not isinstance(s, PreUndoTypingStage)]
-    assert len(kept) == len(stages) - 1, "the real default stages hold exactly one PreUndoTypingStage"
-    return kept
+    """F063: the real default stages (there is no pre-undo stage left to drop)."""
+    return default_stages()
 
 
 def lift_pre_undo_guard(monkeypatch: pytest.MonkeyPatch, *bundle_ids: str) -> None:
-    """As if the human widened the pre-undo allow-list (docs/sprints/F062.md § 4, Decision 1), for Live
-    session tests whose subject is another defence. The guard's own tests and the action-path guardrails
-    never lift it."""
-    widened = frozenset({*pre_undo.PRE_UNDO_LIVE_APPS, *bundle_ids})
-    monkeypatch.setattr(pre_undo, "PRE_UNDO_LIVE_APPS", widened)
+    """F063: nothing to lift; the guard is gone."""
+    del monkeypatch, bundle_ids

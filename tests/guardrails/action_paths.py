@@ -29,6 +29,7 @@ SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_inf
 BRING = "brain/hc/act/bring_forward.py"  # F053: the bring_forward / bring_back wire builders
 BRING_STEP = "brain/hc/session/bring_forward.py"  # F053: the bring-forward step of hc run
 FOCUS = "brain/hc/session/session_focus.py"  # F053: the hold and the turn end's bring_back
+UNDO_STEP = "brain/hc/session/undo_step.py"  # F063: the undo command's one entry
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
     (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
@@ -63,6 +64,9 @@ PATHS = (
                frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
+    # F063: the undo command (plan.md 4.5); its Action is built only in hc/act/undo.py
+    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch",
+               frozenset({f"{UNDO_STEP}:undo_last"}), "", "undo"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -70,6 +74,7 @@ SOURCES: dict[str, frozenset[str]] = {
     "brain/hc/lang/actions.py:to_action": frozenset({"Action"}),  # planner: the runtime mints the ids
     f"{RUN_ONCE}:_turn": frozenset({"to_action"}),
     f"{BRING_STEP}:focus_action": frozenset({"Action"}),  # F053: the runtime-only bring_forward Action
+    "brain/hc/act/undo.py:plan": frozenset({"Action"}),  # F063: the undo's `put … at range`
 }
 
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
@@ -368,8 +373,6 @@ class FuturePath:
 FUTURE = (
     FuturePath("instant", "F091", ("brain/hc/instant/__init__.py", "brain/hc/instant/matcher.py"),
                "local matcher -> Action -> same gate (plan.md 5.5)"),
-    FuturePath("undo", "F063", ("brain/hc/act/undo.py",),
-               "undo restores old text through the gate (plan.md 4.5)"),
     FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
     FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),
                "MCP tool calls, each through the gate with its own agent id"),

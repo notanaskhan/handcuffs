@@ -17,7 +17,6 @@ from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, HardDenyStage
 from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
-from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.private_mode import PRIVATE, PrivateModeStage, may_observe_private
 from hc.safety.risk import RiskStage
 from hc.safety.risk_model import RiskModelStage
@@ -136,7 +135,7 @@ def test_may_observe_private_is_exact() -> None:
 
 def test_default_stages_order() -> None:
     kinds = [type(s) for s in default_stages()]
-    assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage, PreUndoTypingStage,
+    assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage,  # F063: no PreUndoTypingStage
                      PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, RiskStage, RiskModelStage,
                      NameFloorStage]  # fmt: skip
 

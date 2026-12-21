@@ -12,7 +12,6 @@ from hc.safety.focus_change import FocusChangeStage
 from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
-from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.risk import MIN_HIGH_RISK, RiskRules, RiskStage, default_rules, load_rules, parse_rules
 from hc.safety.risk_model import RiskModelStage
@@ -181,7 +180,7 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
         FenceTextStage,
         LabelStage,
         ScopeStage,
-        PreUndoTypingStage,  # F062 (temporary until F063)
+        # F063: PreUndoTypingStage (F062's temporary guard) is gone
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
