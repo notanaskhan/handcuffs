@@ -1802,3 +1802,32 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
   in Mail and a press in Chrome show "would do", not a card.
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
+## 2026-12-21: fix-planner-prose (branch fix-planner-prose; not merged, pending evaluator + security review)
+- **Bug (live, claude-sonnet-5-5 via anthropic, "open youtube in chrome"):** the planner's answer mixed prose
+  ("Chrome is already open, so I'll…", "Actually, I'll write the actions directly.") and fake tool-call markup
+  (`<invoke>`, `</invoke>`) with its action lines; each printed a parse error (9 of 15 lines in one app run).
+  Parse errors are only printed, never sent back to the model (no NOTE), so they cost tokens and latency only.
+- **Format (docs checked 2026-12-21, claude-api skill reference; Messages API
+  https://platform.claude.com/docs/en/api/messages, `anthropic-version` 2023-06-01 as pinned):** assistant
+  prefill returns a 400 on Sonnet 5.5 and every 4.6+ model, so it is not an option; stop sequences can't stop
+  prose; structured outputs would end line-by-line streaming. Chosen: the smallest change, an `OUTPUT` section
+  that closes the system prompt (action lines only, first line an action, no prose, no markdown/XML/tool-call
+  markup, "you have no tools", `say` for messages). The RULES line "Write only action lines…" moved there.
+  The action grammar, the DATA/UNTRUSTED rules (byte-identical, now pinned by a test) and the confirmation rule
+  are unchanged; no personality. Golden `tests/golden/planner_prompt.txt` regenerated deliberately.
+- **Quiet drop:** `hc.lang.prose.is_prose` is asked only about a line that failed to parse. Prose = its first
+  Latin word is not a planner verb (any case) and either something precedes it (markup, bullet, fence) or it
+  isn't all lowercase; a line with no Latin word is prose. Such a line never runs, never ends the turn, prints
+  nothing and gets a `parse` span with the new outcome `skipped` (the count). Action-shaped bad lines
+  (`tapp e8`, `click e8`, `Tap e8 e9`, `- tap e8`, `Done.`, `put e8 youtube.com`) stay ParseErrors and print.
+  `hc.lang.parser.VERB_WORDS` exports the planner verbs.
+- **Deviations:** none from the grammar. A prose-only answer now ends the turn with exit 0 and no lines printed
+  (before: the same, plus parse errors).
+- **Not fixed, for the evaluator/human:** "the planner failed mid-answer" is `End.PROVIDER` (a ProviderError),
+  not a parse problem: prose can't cause it. Two likely causes worth a probe: (a) `MAX_OUTPUT_TOKENS = 1024`
+  while Sonnet 5.5 runs adaptive thinking by default and thinking counts toward `max_tokens` (that one shows as
+  "cut off (output limit)"); (b) a `tool_use`/`pause_turn` stop reason, which `anthropic_events` treats as an
+  error. Proposed: log the closed stop-reason name on the error span and size `max_tokens` for thinking.
+- **Proposed live check (batch, Rehearsal first):** menu-bar app, Chrome target, "open youtube in chrome" with
+  claude-sonnet-5-5 ×5: no `parse error` lines for prose, the timing log's `parse` spans show `skipped` counts
+  (expect 0 with the new OUTPUT section), every action line runs; then once in Live on the human's go.

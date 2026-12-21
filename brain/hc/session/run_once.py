@@ -13,7 +13,8 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    system prompt (F015);
 4. F066 (ADR 0054): `TurnFeed` queues each complete line at once; this loop takes them in order, one at a
    time, as the model streams on. A stream failure ends the turn after the lines that ran (exit 11);
-5. parse each line (a parse error prints escaped; the other lines still plan); the runtime mints the TurnId
+5. parse each line (a parse error prints escaped; a prose or markup line (hc.lang.prose) is skipped with only
+   a `skipped` parse span; the other lines still plan); the runtime mints the TurnId
    and every ActionId (to_action), never the model; 6. `Session.submit` each action: unknown refs are refused
    before the gate, the rest go through the one Gate one at a time; the dispatcher prints Rehearsal events;
 7. release the claim, also on error, stop or cancel;
@@ -53,6 +54,7 @@ from hc.core.refs import AppRef
 from hc.core.spans import SpanRecorder
 from hc.lang.actions import to_action
 from hc.lang.parser import Command, ParseError, parse_line
+from hc.lang.prose import is_prose
 from hc.observe.table import ElementTable
 from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderRequest
@@ -248,7 +250,10 @@ async def _turn(
             action = None
             if isinstance(parsed, Command):
                 action = to_action(parsed, agent=session.agent, app=app, turn=turn)
-            _parse_span(io, session, turn, app, action, parsed, start)
+            skipped = isinstance(parsed, ParseError) and is_prose(line.text)
+            _parse_span(io, session, turn, app, action, parsed, start, skipped=skipped)
+            if skipped:  # prose or markup between the actions: never runs, never ends the turn, never printed
+                continue
             if isinstance(parsed, ParseError):
                 io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
             elif action is not None:
@@ -293,14 +298,16 @@ def _stream_failed(session: Session, io: TurnIO, tag: str, end: End, turn: TurnI
 
 
 def _parse_span(io: TurnIO, session: Session, turn: TurnId, app: AppRef, action: Any, parsed: object,
-                start: int) -> None:  # fmt: skip
-    """F066: one `parse` span per content line: ids, the time it took and ok/error; its ts marks the take."""
+                start: int, *, skipped: bool = False) -> None:  # fmt: skip
+    """F066: one `parse` span per content line: ids, the time it took and ok/error/skipped (a prose or markup
+    line, hc.lang.prose: the quiet count); its ts marks the take."""
     if io.timing is None:
         return
+    outcome = "skipped" if skipped else "error" if isinstance(parsed, ParseError) else "ok"
     with contextlib.suppress(Exception):
         io.timing.span(agent=session.agent.id, span="parse", ms=_ms(io.clock, start), turn=turn,
                        action=None if action is None else action.id, app=app.bundle_id,
-                       outcome="error" if isinstance(parsed, ParseError) else "ok")  # fmt: skip
+                       outcome=outcome)  # fmt: skip
 
 
 def _reobserver(session: Session, target: Target, io: TurnIO, settings: RunSettings, *,
