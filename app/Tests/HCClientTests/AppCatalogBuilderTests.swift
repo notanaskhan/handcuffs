@@ -87,17 +87,21 @@ import Testing
         #expect(entry(result, "com.apple.Safari")?.installed == true)
     }
 
-    @Test(arguments: [
-        ("/Applications/", "Safari.app", cryptex + "Safari.app", UInt32(501)),  // not root-owned
-        ("/Applications/", "Safari.app", "/Users/me/Evil.app", UInt32(0)),
-        ("/Applications/", "Safari.app", "/Applications/Other.app", UInt32(0)),
-        ("/Applications/", "Safari.app", cryptex + "Sub/Safari.app", UInt32(0)),  // depth 1
-        ("/Applications/", "Safari.app", cryptex + "Other.app", UInt32(0)),  // name mismatch
-        ("/System/Applications/", "Safari.app", cryptex + "Safari.app", UInt32(0)),
-        ("/System/Library/CoreServices/", "Safari.app", cryptex + "Safari.app", UInt32(0)),
-        ("/Users/me/Applications/", "Safari.app", cryptex + "Safari.app", UInt32(0)),
-        ("/Applications/Utilities/", "Safari.app", cryptex + "Safari.app", UInt32(0)),
-    ])
+    // One explicitly typed table: an inline tuple literal inside @Test(arguments:) is too slow to type-check.
+    static let cryptexSafari: String = cryptex + "Safari.app"
+    static let refusals: [(String, String, String, UInt32)] = [
+        ("/Applications/", "Safari.app", cryptexSafari, 501),  // not root-owned
+        ("/Applications/", "Safari.app", "/Users/me/Evil.app", 0),
+        ("/Applications/", "Safari.app", "/Applications/Other.app", 0),
+        ("/Applications/", "Safari.app", cryptex + "Sub/Safari.app", 0),  // depth 1
+        ("/Applications/", "Safari.app", cryptex + "Other.app", 0),  // name mismatch
+        ("/System/Applications/", "Safari.app", cryptexSafari, 0),
+        ("/System/Library/CoreServices/", "Safari.app", cryptexSafari, 0),
+        ("/Users/me/Applications/", "Safari.app", cryptexSafari, 0),
+        ("/Applications/Utilities/", "Safari.app", cryptexSafari, 0),
+    ]
+
+    @Test(arguments: refusals)
     func cryptexLinkRefusals(folder: String, name: String, resolved: String, owner: UInt32) {
         let scene = CatalogScene()
         if folder == "/Applications/Utilities/" { scene.lister.add("/Applications/", .dir("Utilities")) }

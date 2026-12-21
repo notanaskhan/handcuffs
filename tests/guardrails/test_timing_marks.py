@@ -31,6 +31,13 @@ EXEMPT = {
     "test_a_client_without_task_cancelled_is_failed_closed": FAKE_CLOCK,
     "tests/unit/session/test_task_handoff.py::"
     "test_an_ack_for_another_seq_or_from_agt_session_is_ignored": FAKE_CLOCK,
+    # F191: TaskApps tests read the rig's FakeClock, moved only by the fake sleep (apps_support.py)
+    "tests/unit/session/test_task_apps.py::test_start_sends_once_without_waiting": FAKE_CLOCK,
+    "tests/unit/session/test_task_apps.py::test_current_waits_at_most_300ms": FAKE_CLOCK,
+    "tests/unit/session/test_task_apps.py::test_peer_without_apps_result_gets_no_request": FAKE_CLOCK,
+    "tests/unit/session/test_task_apps.py::test_stop_ends_wait_and_blocks_send": FAKE_CLOCK,
+    "tests/unit/session/test_task_apps.py::test_send_failure_keeps_task": FAKE_CLOCK,
+    "tests/unit/session/test_task_apps.py::test_first_observe_not_delayed": FAKE_CLOCK,
 }
 Func = ast.FunctionDef | ast.AsyncFunctionDef
 

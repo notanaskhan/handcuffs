@@ -16,11 +16,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from hc.core.ignorable import is_ignorable
+from hc.core.ignorable import has_ignorable
 from hc.core.printable import ESCAPED_CATEGORIES
 from hc.core.refs import AppRef
 
-_KEY = object()
+_BUILDER = object()
 
 
 class _Entry(Protocol):
@@ -52,8 +52,12 @@ def scrub_name(name: str | None) -> str | None:
     """The name if it is safe to match on, else None (never a "fixed" copy of a hostile name)."""
     if name is None or not name.strip():
         return None
+    if name.isascii() and name.isprintable():
+        return name  # printable ASCII holds no escaped category and no ignorable character
+    if has_ignorable(name):
+        return None
     for char in name:
-        if unicodedata.category(char) in ESCAPED_CATEGORIES or is_ignorable(char):
+        if unicodedata.category(char) in ESCAPED_CATEGORIES:
             return None
     return name
 
@@ -79,7 +83,7 @@ class CatalogApp:
 class AppCatalog:
     apps: tuple[CatalogApp, ...]
     truncated: bool
-    _key: object = field(default=None, repr=False, compare=False)
+    _builder: object = field(default=None, repr=False, compare=False)
     _ids: dict[str, CatalogApp] = field(default_factory=dict, init=False, repr=False, compare=False)
     _names: dict[str, tuple[CatalogApp, ...]] = field(
         default_factory=dict, init=False, repr=False, compare=False
@@ -89,7 +93,7 @@ class AppCatalog:
     )
 
     def __post_init__(self) -> None:
-        if self._key is not _KEY:
+        if self._builder is not _BUILDER:
             raise TypeError("build an AppCatalog with AppCatalog.from_result or AppCatalog.only")
         names: dict[str, list[CatalogApp]] = {}
         lasts: dict[str, list[CatalogApp]] = {}
@@ -111,13 +115,13 @@ class AppCatalog:
         apps = tuple(
             CatalogApp(e.bundle_id, scrub_name(e.name), tuple(e.pids), e.installed) for e in body.apps
         )
-        return cls(apps, body.truncated, _KEY)
+        return cls(apps, body.truncated, _BUILDER)
 
     @classmethod
     def only(cls, target: AppRef) -> AppCatalog:
         """The task's own target and nothing else (no listing, or Private mode)."""
         pids = (target.pid,) if target.pid is not None else ()
-        return cls((CatalogApp(target.bundle_id, scrub_name(target.name), pids, False),), False, _KEY)
+        return cls((CatalogApp(target.bundle_id, scrub_name(target.name), pids, False),), False, _BUILDER)
 
     def by_bundle_id(self, bundle_id: str) -> CatalogApp | None:
         return self._ids.get(bundle_id)

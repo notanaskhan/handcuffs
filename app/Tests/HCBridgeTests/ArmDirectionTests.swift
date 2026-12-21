@@ -9,7 +9,10 @@ import Testing
 @Suite struct ArmDirectionTests {
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
-        #expect(all.count == 27)  // F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2)
+        #expect(all.count == 29)  // F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2)
+        #expect(HCMessageType.brainToClient.contains(.apps) && !HCMessageType.clientToBrain.contains(.apps))
+        #expect(HCMessageType.clientToBrain.contains(.appsResult))
+        #expect(!HCMessageType.brainToClient.contains(.appsResult))
         #expect(all.contains(.listen) && all.contains(.listenStatus))
         #expect(
             HCMessageType.brainToClient.contains(.listen)

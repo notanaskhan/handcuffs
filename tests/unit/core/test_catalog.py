@@ -59,6 +59,8 @@ HOSTILE = [
     f"Chr{u(0x180B)}ome", u(0x115F), u(0x1160), u(0x3164), u(0xFFA0), f"Chr{u(0x115F)}ome",
     f"Chr{u(0x3164)}ome", f"Chr{u(0xFFA0)}ome",
     u(0x2800), f"Chrome{u(0x2800)}",
+    # ASCII controls must not slip through the printable-ASCII fast path
+    "Chr\x7fome", "Chr\tome", "Chr\x1bome", "Chrome\x1f",
 ]  # fmt: skip
 
 
@@ -142,3 +144,13 @@ def test_ignorable_set_pinned() -> None:
         assert not ignorable.is_ignorable(chr(code)), hex(code)
     assert sum(hi - lo + 1 for lo, hi in ranges) == 4174
     assert {0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800} == {ord(c) for c in ignorable.EXTRA_BLANKS}
+
+
+def test_has_ignorable_matches_the_per_character_rule() -> None:
+    edges = [code for lo, hi in ignorable.DEFAULT_IGNORABLE for code in (lo - 1, lo, hi, hi + 1)]
+    for code in edges + [ord(c) for c in ignorable.EXTRA_BLANKS] + [0x41, 0x2801]:
+        char = chr(code)
+        assert ignorable.has_ignorable(f"ab{char}cd") is ignorable.is_ignorable(char), hex(code)
+    assert ignorable.has_ignorable("Google Chrome") is False and ignorable.has_ignorable("") is False
+    with pytest.raises(TypeError):
+        ignorable.is_ignorable("ab")

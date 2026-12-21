@@ -6,7 +6,11 @@ points) https://www.unicode.org/Public/16.0.0/ucd/DerivedCoreProperties.txt . Pi
 Python's `unicodedata` has no such property, and a newer interpreter must not change what counts as hostile.
 `EXTRA_BLANKS` lists the Hangul fillers again on purpose (they are also in the ranges) and adds U+2800 BRAILLE
 PATTERN BLANK, which is a visible-width blank in most fonts. Used only by hc.core.catalog's name scrub.
+One compiled character class (built from the pinned ranges, never edited by hand) answers both questions, so
+a 2,000-name catalog scrubs inside its 5 ms budget (F191 step 10).
 """
+
+import re
 
 DEFAULT_IGNORABLE: frozenset[tuple[int, int]] = frozenset(
     {
@@ -18,11 +22,21 @@ DEFAULT_IGNORABLE: frozenset[tuple[int, int]] = frozenset(
 )  # fmt: skip
 EXTRA_BLANKS = frozenset({"ᅟ", "ᅠ", "ㅤ", "ﾠ", "⠀"})
 _RANGES = tuple(sorted(DEFAULT_IGNORABLE))
+_CLASS = re.compile(
+    "["
+    + "".join(f"\\U{lo:08x}-\\U{hi:08x}" for lo, hi in _RANGES)
+    + "".join(f"\\U{ord(c):08x}" for c in sorted(EXTRA_BLANKS))
+    + "]"
+)
 
 
 def is_ignorable(char: str) -> bool:
     """True for one character that is default-ignorable or one of the extra blanks."""
-    if char in EXTRA_BLANKS:
-        return True
-    code = ord(char)
-    return any(lo <= code <= hi for lo, hi in _RANGES)
+    if len(char) != 1:
+        raise TypeError("is_ignorable takes one character")
+    return _CLASS.match(char) is not None
+
+
+def has_ignorable(text: str) -> bool:
+    """True if any character of `text` is default-ignorable or one of the extra blanks."""
+    return _CLASS.search(text) is not None
