@@ -1,8 +1,9 @@
-"""F101 app/Support/sign.sh (§ 3.5, Rev 2 R7): mode precedence, refusals, the exact codesign argv, the mode
-recorded before signing, and a failed sign or verify leaving no bundle at the final path and the previous one
-untouched (M28). Offline: codesign is a fake script named by HC_CODESIGN; nothing real is signed."""
+"""F101 + F106 app/Support/sign.sh: mode precedence, refusals, the exact codesign argv, the mode recorded
+before signing, a failed sign/verify/check leaving no bundle at the final path and the previous one
+untouched (M28), and F106's self-signed path (identity by SHA-1, the post-sign DR / runtime / entitlement
+checks, --preflight). Offline: every run goes through signing_fakes (fake codesign and security; no
+keychain is ever touched)."""
 
-import os
 import plistlib
 import shutil
 import subprocess
@@ -10,73 +11,70 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).parents[3]
-SIGN = ROOT / "app/Support/sign.sh"
-ENTITLEMENTS = ROOT / "app/Support/HCMenuBar.entitlements"
-# fix-mic-entitlement: the hardened runtime (--options runtime) refuses the microphone prompt without this one
-# resource-access entitlement (tccd: "Policy disallows prompt"). Nothing broader is ever signed in.
+from unit.tools.signing_fakes import (
+    ADHOC_FLAGS,
+    BUNDLE_ID,
+    CDHASH_DR,
+    ENTITLEMENTS,
+    NAME,
+    ROOT,
+    SHA1,
+    SIGN,
+    STABLE_DR,
+    Fakes,
+    bundle,
+    install,
+    listing,
+    run,
+    run_outside_test_root,
+    tree_bytes,
+)
+
+# fix-mic-entitlement: the hardened runtime refuses the microphone prompt without this one resource-access
+# entitlement (tccd: "Policy disallows prompt"). Nothing broader is ever signed in.
 AUDIO_INPUT = {"com.apple.security.device.audio-input": True}
-SIGN_ARGV = f"--force --sign - --options runtime --entitlements {ENTITLEMENTS} --timestamp=none"
+ADHOC = "mode=adhoc\nnotarize=off\n"
+ADHOC_ARGV = f"--force --sign - --options runtime --entitlements {ENTITLEMENTS} --timestamp=none"
 
 
-def staged(tmp_path: Path) -> Path:
-    app = tmp_path / "staging/handcuffs-dev.app"
-    (app / "Contents").mkdir(parents=True)
-    (app / "Contents/Info.plist").write_bytes(
-        plistlib.dumps({"HCSigningMode": "", "CFBundleIdentifier": "x"})
+@pytest.fixture
+def fakes(tmp_path: Path) -> Fakes:
+    return install(tmp_path)
+
+
+def keychain(fakes: Fakes) -> str:
+    return f"{fakes.home}/Library/Keychains/login.keychain-db"
+
+
+def self_signed_argv(fakes: Fakes) -> str:
+    return (
+        f"--force --sign {SHA1} --keychain {keychain(fakes)} --options runtime "
+        f"--entitlements {ENTITLEMENTS} --timestamp=none"
     )
-    return app
 
 
-def fake_codesign(tmp_path: Path, sign_code: int = 0, verify_code: int = 0) -> Path:
-    log = tmp_path / "codesign.log"
-    path = tmp_path / "codesign"
-    path.write_text(
-        "#!/bin/sh\n"
-        f'printf "%s\\n" "$*" >> "{log}"\n'
-        f'for a in "$@"; do [ "$a" = "--verify" ] && exit {verify_code}; done\n'
-        # the mode must already be in the plist when signing starts (M28)
-        f'last="$(eval echo \\${{$#}})"\n'
-        f'/usr/bin/plutil -extract HCSigningMode raw "$last/Contents/Info.plist" >> "{log}"\n'
-        f"exit {sign_code}\n"
-    )
-    path.chmod(0o755)
-    return path
+def staged(fakes: Fakes, stage: str = "handcuffs-dev.AAAAAA", **kw: object) -> Path:
+    return bundle(fakes.build_root / stage, **kw)  # type: ignore[arg-type]
 
 
-def run(
-    tmp_path: Path,
-    env: dict[str, str],
-    conf: str | None = "mode=adhoc\nnotarize=off\n",
-    final: Path | None = None,
+def sign(
+    fakes: Fakes, app: Path, final: Path | None = None, **kw: object
 ) -> subprocess.CompletedProcess[str]:
-    conf_path = tmp_path / "signing.conf"
-    if conf is not None:
-        conf_path.write_text(conf)
-    full = {"PATH": "/usr/bin:/bin", "HC_SIGNING_CONF": str(conf_path), **env}
-    if "HC_CODESIGN" in env and "HC_SIGNING_DRY_RUN" not in env and "no_test_root" not in env:
-        full.setdefault("HC_SIGN_TEST_ROOT", str(tmp_path / "staging"))  # the tests' build root
-    full.pop("no_test_root", None)
-    app = tmp_path / "staging/handcuffs-dev.app"
-    return subprocess.run(
-        ["/bin/bash", str(SIGN), str(app), str(final or tmp_path / "final.app")],
-        env=full,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    return run(SIGN, fakes, [str(app), str(final or fakes.tmp / "final.app")], **kw)  # type: ignore[arg-type]
 
 
-def test_dry_run_prints_every_step_in_order_and_changes_nothing(tmp_path: Path) -> None:
-    app = staged(tmp_path)
-    result = run(tmp_path, {"HC_SIGNING_DRY_RUN": "1", "HC_CODESIGN": "/usr/bin/codesign"})
+def test_adhoc_dry_run_prints_every_step_in_order_and_changes_nothing(fakes: Fakes) -> None:
+    app = staged(fakes)
+    result = sign(fakes, app, conf=ADHOC, env={"HC_SIGNING_DRY_RUN": "1"})
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     assert lines[0] == "signing: adhoc (from signing.conf)"
     assert [line.split(" ")[0] for line in lines[1:]] == ["plist", "sign", "verify", "move"]
-    assert lines[2] == f"sign /usr/bin/codesign {SIGN_ARGV} {app}"
-    assert lines[3] == f"verify /usr/bin/codesign --verify --strict {app}"
+    assert lines[2] == f"sign {fakes.codesign} {ADHOC_ARGV} {app}"
+    assert lines[3] == f"verify {fakes.codesign} --verify --strict {app}"
+    assert "ad hoc: macOS privacy grants reset on every rebuild (ADR 0057)" in result.stderr
     assert plistlib.loads((app / "Contents/Info.plist").read_bytes())["HCSigningMode"] == ""
+    assert not fakes.security_log.exists()  # ad hoc never asks the keychain anything
 
 
 @pytest.mark.parametrize(
@@ -86,28 +84,141 @@ def test_dry_run_prints_every_step_in_order_and_changes_nothing(tmp_path: Path) 
         ({}, "mode=self-signed:handcuffs dev\n", "self-signed:handcuffs dev (from signing.conf)"),
         ({"HC_SIGNING_MODE": "adhoc"}, "mode=self-signed:x\n", "adhoc (from environment)"),
         (
-            {"HC_SIGNING_MODE": "self-signed:Env Name"},
+            {"HC_SIGNING_MODE": "self-signed:handcuffs dev"},
             "mode=adhoc\n",
-            "self-signed:Env Name (from environment)",
+            "self-signed:handcuffs dev (from environment)",
         ),
     ],
 )
 def test_precedence_env_then_conf_then_default(
-    tmp_path: Path, env: dict[str, str], conf: str | None, expected: str
+    fakes: Fakes, env: dict[str, str], conf: str | None, expected: str
 ) -> None:
-    staged(tmp_path)
-    result = run(tmp_path, {"HC_SIGNING_DRY_RUN": "1", **env}, conf=conf)
+    staged(fakes)
+    app = fakes.build_root / "handcuffs-dev.AAAAAA/handcuffs-dev.app"
+    result = sign(fakes, app, conf=conf, env={"HC_SIGNING_DRY_RUN": "1", **env})
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines()[0] == f"signing: {expected}"
 
 
-def test_a_self_signed_identity_is_one_argv_element(tmp_path: Path) -> None:
-    staged(tmp_path)
-    result = run(
-        tmp_path, {"HC_SIGNING_DRY_RUN": "1", "HC_SIGNING_MODE": "self-signed:handcuffs dev; rm -rf /"}
-    )
-    assert result.returncode == 0
-    assert "--sign handcuffs\\ dev\\;\\ rm\\ -rf\\ / " in result.stdout
+def test_self_signed_dry_run_names_the_identity_by_hash_and_the_expected_dr(fakes: Fakes) -> None:
+    app = staged(fakes)
+    result = sign(fakes, app, env={"HC_SIGNING_DRY_RUN": "1"})
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert [line.split(" ")[0] for line in lines] == [
+        "signing", "identity", "expect", "plist", "sign", "verify", "check", "check", "check", "move",
+    ]  # fmt: skip
+    assert lines[1] == f"identity {SHA1} ({NAME})"
+    assert lines[2] == f"expect {STABLE_DR}"
+    assert lines[4] == f"sign {fakes.codesign} {self_signed_argv(fakes)} {app}"
+    assert fakes.security_log.read_text().splitlines() == [f"find-identity -p codesigning {keychain(fakes)}"]
+
+
+def test_two_builds_sign_with_identical_inputs_and_expect_the_identical_dr(fakes: Fakes) -> None:
+    """Step 2 (§ 2.1): two builds from different staging dirs, with different executables and versions, give
+    codesign the same argv apart from the staged path, and expect the same DR. Then real runs (fake codesign
+    printing the probe's literal DR) pass the post-sign check for both."""
+    a = staged(fakes, "handcuffs-dev.AAAAAA", exe=b"build one", CFBundleVersion="1", HCBrainExecutable="/a")
+    b = staged(fakes, "handcuffs-dev.BBBBBB", exe=b"build two!", CFBundleVersion="2", HCBrainExecutable="/b")
+    outs = [sign(fakes, app, env={"HC_SIGNING_DRY_RUN": "1"}).stdout for app in (a, b)]
+    norm = [out.replace(str(app), "<staged>") for out, app in zip(outs, (a, b), strict=True)]
+    assert norm[0] == norm[1]
+    for out in norm:
+        sign_line = next(line for line in out.splitlines() if line.startswith("sign "))
+        assert sign_line == f"sign {fakes.codesign} {self_signed_argv(fakes)} <staged>"
+        assert not {"-r", "--requirements", "--identifier"} & set(sign_line.split())
+        assert f"expect {STABLE_DR}" in out.splitlines()
+    for app in (a, b):
+        final = fakes.tmp / "final.app"
+        result = sign(fakes, app, final=final)
+        assert result.returncode == 0, result.stderr
+        assert (
+            plistlib.loads((final / "Contents/Info.plist").read_bytes())["HCSigningMode"]
+            == f"self-signed:{NAME}"
+        )
+    signs = [line for line in fakes.codesign_log.read_text().splitlines() if line.startswith("--force")]
+    assert [s.rsplit(" ", 1)[0] for s in signs] == [self_signed_argv(fakes)] * 2
+
+
+@pytest.mark.parametrize(
+    ("codesign", "why"),
+    [
+        ({"dr_code": 1}, "dr exits non-zero"),
+        ({"dr": ""}, "empty output"),
+        ({"dr": CDHASH_DR}, "cdhash"),
+        ({"dr": STABLE_DR.replace(SHA1.lower(), "0" * 40)}, "another leaf"),
+        ({"dr": STABLE_DR.replace(BUNDLE_ID, "dev.evil.app")}, "wrong identifier"),
+        ({"dr": f'designated => identifier "{BUNDLE_ID}" and certificate leaf[subject.CN] = "{NAME}"'}, "CN"),
+        ({"dr": STABLE_DR + ' or cdhash H"' + "1" * 40 + '"'}, "a longer DR"),
+        ({"flags": ADHOC_FLAGS.replace("adhoc,runtime", "adhoc")}, "no runtime"),
+        ({"entitlements": None}, "no entitlements"),
+        ({"sign_code": 1}, "sign fails"),
+        ({"verify_code": 1}, "verify fails"),
+    ],
+)
+def test_self_signed_post_sign_failures_keep_the_previous_bundle(
+    fakes: Fakes, codesign: dict[str, object], why: str
+) -> None:
+    final = fakes.tmp / "final.app"
+    (final / "Contents").mkdir(parents=True)
+    (final / "Contents/marker").write_text("previous")
+    before = tree_bytes(fakes.tmp / "final.app")
+    fakes.set_codesign(**codesign)  # type: ignore[arg-type]
+    app = staged(fakes)
+    result = sign(fakes, app, final=final)
+    assert result.returncode == 2, why
+    assert not app.exists(), why
+    assert tree_bytes(final) == before, why
+    assert sorted(p.name for p in fakes.tmp.iterdir() if p.name.startswith("final.app")) == ["final.app"]
+
+
+def test_wider_entitlements_are_refused(fakes: Fakes) -> None:
+    wide = fakes.tmp / "wide.plist"
+    wide.write_bytes(plistlib.dumps({**AUDIO_INPUT, "com.apple.security.cs.allow-jit": True}))
+    fakes.set_codesign(entitlements=wide)
+    app = staged(fakes)
+    result = sign(fakes, app)
+    assert result.returncode == 2 and "entitlements" in result.stderr and not app.exists()
+
+
+def test_a_hash_that_matches_apart_from_case_is_accepted(fakes: Fakes) -> None:
+    fakes.set_codesign(dr=STABLE_DR.replace(SHA1.lower(), SHA1))
+    result = sign(fakes, staged(fakes))
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("bundle_id", ["", 'dev.handcuffs.app" or true', "-dev", "dev handcuffs"])
+def test_a_bad_staged_bundle_id_is_refused_before_codesign(fakes: Fakes, bundle_id: str) -> None:
+    app = staged(fakes, CFBundleIdentifier=bundle_id)
+    result = sign(fakes, app)
+    assert result.returncode == 2 and "bundle id" in result.stderr
+    assert not fakes.codesign_log.exists()
+
+
+def test_a_missing_identity_fails_and_names_the_human_step(fakes: Fakes) -> None:
+    fakes.set_identities(listing())
+    app = staged(fakes)
+    result = sign(fakes, app)
+    assert result.returncode == 2 and not app.exists()
+    assert "a human runs 'make sign-identity' once" in result.stderr
+    assert "HC_SIGNING_MODE=adhoc" in result.stderr
+    assert not fakes.codesign_log.exists()
+
+
+def test_preflight_checks_mode_and_identity_and_touches_nothing(fakes: Fakes) -> None:
+    app = staged(fakes)
+    before = tree_bytes(fakes.build_root)
+    ok = run(SIGN, fakes, ["--preflight"])
+    assert ok.returncode == 0, ok.stderr
+    fakes.set_identities(listing())
+    missing = run(SIGN, fakes, ["--preflight"])
+    assert missing.returncode == 2 and "make sign-identity" in missing.stderr
+    bad = run(SIGN, fakes, ["--preflight"], conf="mode=developer-id\n")
+    assert bad.returncode == 2 and "arrives with F158" in bad.stderr
+    adhoc = run(SIGN, fakes, ["--preflight"], conf=ADHOC)
+    assert adhoc.returncode == 0
+    assert tree_bytes(fakes.build_root) == before and app.exists()
+    assert not fakes.codesign_log.exists()
 
 
 @pytest.mark.parametrize(
@@ -119,59 +230,61 @@ def test_a_self_signed_identity_is_one_argv_element(tmp_path: Path) -> None:
         ({"HC_SIGNING_MODE": "self-signed:--deep"}, None, "may not start with '-'"),
         ({"HC_SIGNING_MODE": "self-signed:"}, None, "needs an identity name"),
         ({"HC_SIGNING_MODE": "self-signed:a\nb"}, None, "is one line"),
+        ({"HC_SIGNING_MODE": "self-signed:handcuffs dev; rm -rf /"}, None, "may contain only"),
         ({"HC_SIGNING_MODE": "something"}, None, "unknown signing mode"),
         ({}, "mode=adhoc\nidentity=x\n", "only mode= and notarize="),
     ],
 )
 def test_refusals_exit_2_and_delete_the_staged_bundle(
-    tmp_path: Path, env: dict[str, str], conf: str | None, message: str
+    fakes: Fakes, env: dict[str, str], conf: str | None, message: str
 ) -> None:
-    app = staged(tmp_path)
-    result = run(tmp_path, {"HC_CODESIGN": str(fake_codesign(tmp_path)), **env}, conf=conf)
+    app = staged(fakes)
+    result = sign(fakes, app, conf=conf, env=env)
     assert result.returncode == 2 and message in result.stderr
-    assert not app.exists() and not (tmp_path / "final.app").exists()
+    assert not app.exists() and not (fakes.tmp / "final.app").exists()
 
 
-def test_a_real_run_records_the_mode_before_signing_then_moves(tmp_path: Path) -> None:
-    app = staged(tmp_path)
-    codesign = fake_codesign(tmp_path)
-    result = run(tmp_path, {"HC_CODESIGN": str(codesign)})
+def test_an_adhoc_run_records_the_mode_before_signing_then_moves(fakes: Fakes) -> None:
+    fakes.set_codesign(dr=CDHASH_DR, flags=ADHOC_FLAGS, authority="-")
+    app = staged(fakes)
+    result = sign(fakes, app, conf=ADHOC)
     assert result.returncode == 0, result.stderr
-    final = tmp_path / "final.app"
-    assert (
-        not app.exists()
-        and plistlib.loads((final / "Contents/Info.plist").read_bytes())["HCSigningMode"] == "adhoc"
-    )
-    log = (tmp_path / "codesign.log").read_text().splitlines()
-    assert log[0] == f"{SIGN_ARGV} {app}"
+    final = fakes.tmp / "final.app"
+    assert not app.exists()
+    assert plistlib.loads((final / "Contents/Info.plist").read_bytes())["HCSigningMode"] == "adhoc"
+    log = fakes.codesign_log.read_text().splitlines()
+    assert log[0] == f"{ADHOC_ARGV} {app}"
     assert log[1] == "adhoc"  # the plist already said adhoc when codesign ran
     assert log[2] == f"--verify --strict {app}"
+    assert len(log) == 3  # ad hoc has no DR check: its DR is a cdhash by nature
 
 
-@pytest.mark.parametrize(("sign_code", "verify_code"), [(1, 0), (0, 1)])
-def test_a_failed_sign_or_verify_leaves_the_previous_bundle_untouched(
-    tmp_path: Path, sign_code: int, verify_code: int
-) -> None:
-    final = tmp_path / "final.app"
+def test_a_successful_swap_replaces_the_previous_bundle_and_leaves_nothing_aside(fakes: Fakes) -> None:
+    final = fakes.tmp / "final.app"
     (final / "Contents").mkdir(parents=True)
     (final / "Contents/marker").write_text("previous")
-    app = staged(tmp_path)
-    result = run(tmp_path, {"HC_CODESIGN": str(fake_codesign(tmp_path, sign_code, verify_code))}, final=final)
-    assert result.returncode == 2
-    assert not app.exists() and not (tmp_path / "staging/handcuffs-dev.app").exists()
-    assert (final / "Contents/marker").read_text() == "previous"
-    assert sorted(os.listdir(final / "Contents")) == ["marker"]
+    result = sign(fakes, staged(fakes), final=final)
+    assert result.returncode == 0, result.stderr
+    assert not (final / "Contents/marker").exists()
+    assert sorted(p.name for p in fakes.tmp.iterdir() if p.name.startswith("final.app")) == ["final.app"]
 
 
-def test_the_committed_conf_is_adhoc_and_holds_no_secret() -> None:
+def test_a_refusal_never_deletes_outside_the_build_root(fakes: Fakes) -> None:
+    app = bundle(fakes.tmp / "elsewhere")
+    result = sign(fakes, app, env={"HC_SIGNING_MODE": "developer-id"})
+    assert result.returncode == 2 and app.exists()
+
+
+def test_the_committed_conf_is_self_signed_and_holds_no_secret() -> None:
     text = (ROOT / "app/Support/signing.conf").read_text()
     keys = [line.split("=", 1)[0] for line in text.splitlines() if line and not line.startswith("#")]
-    assert keys == ["mode", "notarize"] and "mode=adhoc" in text and "notarize=off" in text
+    assert keys == ["mode", "notarize"]
+    assert f"mode=self-signed:{NAME}\n" in text and "notarize=off" in text
 
 
 def test_the_bundle_plist_is_an_accessory_app_with_the_placeholder_id() -> None:
     info = plistlib.loads((ROOT / "app/Support/HCMenuBar-Info.plist").read_bytes())
-    assert info["LSUIElement"] is True and info["CFBundleIdentifier"] == "dev.handcuffs.app"
+    assert info["LSUIElement"] is True and info["CFBundleIdentifier"] == BUNDLE_ID
     assert info["CFBundleExecutable"] == "HCMenuBar" and info["LSMinimumSystemVersion"] == "26.0"
     assert set(info) == {
         "CFBundleIdentifier",
@@ -194,67 +307,55 @@ def test_the_bundle_plist_is_an_accessory_app_with_the_placeholder_id() -> None:
     assert info["HCBrainExecutable"] == "" and info["HCSigningMode"] == ""  # filled by the scripts only
 
 
-def test_outside_tests_and_dry_runs_hc_codesign_is_ignored_and_nothing_outside_app_build_is_deleted(
-    tmp_path: Path,
-) -> None:
-    """Security review LOW: a real run uses /usr/bin/codesign whatever HC_CODESIGN says: never the fake;
-    the real one ad-hoc signs this throwaway temp bundle, offline). A refusal outside a test root never
-    deletes a staged bundle that isn't under app/.build."""
-    staged(tmp_path)
-    codesign = fake_codesign(tmp_path)
-    result = run(tmp_path, {"HC_CODESIGN": str(codesign), "no_test_root": "1"})
-    assert result.returncode == 0, result.stderr
-    assert not (tmp_path / "codesign.log").exists()
-    app = staged(tmp_path)
-    refused = run(
-        tmp_path, {"HC_CODESIGN": str(codesign), "HC_SIGNING_MODE": "developer-id", "no_test_root": "1"}
-    )
-    assert refused.returncode == 2 and app.exists()
-
-
-def test_a_refusal_never_deletes_outside_the_build_root(tmp_path: Path) -> None:
-    app = staged(tmp_path)
-    other = tmp_path / "elsewhere"
-    other.mkdir()
-    env = {"HC_CODESIGN": str(fake_codesign(tmp_path)), "HC_SIGNING_MODE": "developer-id"}
-    result = run(tmp_path, {**env, "HC_SIGN_TEST_ROOT": str(other)})
-    assert result.returncode == 2 and app.exists()
-
-
-def test_a_successful_swap_replaces_the_previous_bundle_and_leaves_nothing_aside(tmp_path: Path) -> None:
-    final = tmp_path / "final.app"
-    (final / "Contents").mkdir(parents=True)
-    (final / "Contents/marker").write_text("previous")
-    staged(tmp_path)
-    result = run(tmp_path, {"HC_CODESIGN": str(fake_codesign(tmp_path))}, final=final)
-    assert result.returncode == 0, result.stderr
-    assert not (final / "Contents/marker").exists()
-    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("final.app")) == ["final.app"]
-
-
 def test_the_entitlements_file_grants_exactly_audio_input() -> None:
-    """fix-mic-entitlement: one key, true. No sandbox, no cs.* runtime exceptions (allow-jit,
-    disable-library-validation, ...), no other resource access."""
+    """fix-mic-entitlement: one key, true. No sandbox, no cs.* exceptions, no other resource access."""
     assert plistlib.loads(ENTITLEMENTS.read_bytes()) == AUDIO_INPUT
 
 
-def test_a_missing_entitlements_file_is_refused_before_signing(tmp_path: Path) -> None:
-    app = staged(tmp_path)
-    codesign = fake_codesign(tmp_path)
-    result = run(
-        tmp_path, {"HC_CODESIGN": str(codesign), "HC_SIGN_ENTITLEMENTS": str(tmp_path / "missing.plist")}
-    )
+def test_a_missing_entitlements_file_is_refused_before_signing(fakes: Fakes) -> None:
+    app = staged(fakes)
+    result = sign(fakes, app, conf=ADHOC, env={"HC_SIGN_ENTITLEMENTS": str(fakes.tmp / "missing.plist")})
     assert result.returncode == 2 and "entitlements" in result.stderr
-    assert not app.exists() and not (tmp_path / "codesign.log").exists()
+    assert not app.exists() and not fakes.codesign_log.exists()
 
 
-def test_entitlements_override_is_honoured_only_under_a_test_root(tmp_path: Path) -> None:
-    """Like HC_CODESIGN: outside a test root or dry run, the committed file is always the one signed in."""
-    staged(tmp_path)
+def plain_bundle(tmp: Path) -> Path:
+    app = tmp / "staging/handcuffs-dev.app"
+    (app / "Contents/MacOS").mkdir(parents=True)
+    (app / "Contents/Info.plist").write_bytes(
+        plistlib.dumps(
+            {"HCSigningMode": "", "CFBundleIdentifier": BUNDLE_ID, "CFBundleExecutable": "HCMenuBar"}
+        )
+    )
+    shutil.copy("/usr/bin/true", app / "Contents/MacOS/HCMenuBar")
+    return app
+
+
+def test_outside_a_test_root_hc_codesign_and_entitlement_overrides_are_ignored(tmp_path: Path) -> None:
+    """Security review LOW (F101): without a test root, the real /usr/bin/codesign ad hoc signs this throwaway
+    temp bundle (offline, no keychain) whatever HC_CODESIGN says, with the committed entitlements; a refusal
+    outside app/.build never deletes the staged bundle."""
+    fakes = install(tmp_path / "f")
+    app = plain_bundle(tmp_path)
     other = tmp_path / "other.plist"
     other.write_bytes(plistlib.dumps({"com.apple.security.cs.allow-jit": True}))
-    dry = run(tmp_path, {"HC_SIGNING_DRY_RUN": "1", "HC_SIGN_ENTITLEMENTS": str(other)})
-    assert dry.returncode == 0 and f"--entitlements {ENTITLEMENTS} " in dry.stdout
+    env = {
+        "HC_SIGNING_MODE": "adhoc",
+        "HC_CODESIGN": str(fakes.codesign),
+        "HC_SIGN_ENTITLEMENTS": str(other),
+    }
+    result = run_outside_test_root(SIGN, [str(app), str(tmp_path / "final.app")], tmp_path, env)
+    assert result.returncode == 0, result.stderr
+    assert not fakes.codesign_log.exists()
+    assert entitlements_of(tmp_path / "final.app") == AUDIO_INPUT
+    flags = subprocess.run(
+        ["/usr/bin/codesign", "-dv", str(tmp_path / "final.app")],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stderr
+    assert "flags=0x10002(adhoc,runtime)" in flags
 
 
 def entitlements_of(app: Path) -> dict[str, object]:
@@ -265,24 +366,6 @@ def entitlements_of(app: Path) -> dict[str, object]:
         check=True,
     ).stdout
     return plistlib.loads(out) if out.strip() else {}
-
-
-def test_a_real_signature_carries_audio_input_and_the_hardened_runtime(tmp_path: Path) -> None:
-    """The real /usr/bin/codesign ad-hoc signs a throwaway bundle (offline, like the test above); its
-    signature then holds exactly the audio-input entitlement, with the runtime flag still set."""
-    app = staged(tmp_path)
-    (app / "Contents/MacOS").mkdir()
-    shutil.copy("/usr/bin/true", app / "Contents/MacOS/HCMenuBar")
-    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    (app / "Contents/Info.plist").write_bytes(plistlib.dumps({**info, "CFBundleExecutable": "HCMenuBar"}))
-    final = tmp_path / "final.app"
-    result = run(tmp_path, {"HC_CODESIGN": "/usr/bin/codesign", "no_test_root": "1"}, final=final)
-    assert result.returncode == 0, result.stderr
-    assert entitlements_of(final) == AUDIO_INPUT
-    flags = subprocess.run(
-        ["/usr/bin/codesign", "-dv", str(final)], capture_output=True, text=True, timeout=30, check=True
-    ).stderr
-    assert "flags=0x10002(adhoc,runtime)" in flags
 
 
 @pytest.mark.skipif(
