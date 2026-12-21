@@ -57,7 +57,7 @@ async def test_line_2_of_4_fails_lines_3_and_4_never_run() -> None:
     first, second = (str(r.turn) for r in planner.requests)
     assert first != second
     assert decided(run, first) == [1, 2] and parsed(run, first) == 2  # lines 3-4: never parsed nor gated
-    assert run.link.observe_messages()[2].body.step is False  # turn 2 starts from a fresh turn observation
+    assert run.link.observe_messages()[3].body.step is False  # turn 2 starts from a fresh turn observation
     assert f"{TAG} {text.retrying('failed', 2, 1)}" in done.err
 
 

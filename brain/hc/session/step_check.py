@@ -27,16 +27,18 @@ as its focus (the verdict's `focused`; the session re-binds it for that put only
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from hc.act.dispatcher import INPUT_VERBS
 from hc.core.action import Action, Verb
 from hc.core.clock import Clock
 from hc.core.ids import ActionId
 from hc.core.spans import SpanRecorder
+from hc.decide.from_action import ScreenChange
 from hc.safety.focus_moved import FOCUS_MOVED, FOCUS_NOT_NEEDED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
 from hc.session.observe_once import record_span
 from hc.session.refocus import RECHECK_CODES, Judged
+from hc.session.stale_lines import Baseline, change
 from hc.wire.observe import ObservationBody
 
 STEP_VERBS = INPUT_VERBS - {Verb.LAUNCH}
@@ -52,6 +54,8 @@ class StepVerdict:
     # ADR 0056: the one focused element's fingerprint in this fresh observation, on a pass (None: none or
     # several); a put's focus may be re-bound to it when it is the put's own judged target (session_steps)
     focused: str | None = field(default=None, compare=False)
+    # F067 (stale_lines): a structural change since the turn's observation, on a pass between lines only
+    change: ScreenChange | None = field(default=None, compare=False)
 
 
 PASS = StepVerdict(None)
@@ -112,6 +116,7 @@ def needs_check(action: Action, *, waited: bool, app_touching: frozenset[Verb]) 
 class StepCheck:
     def __init__(self) -> None:
         self.observe: StepObserve | None = None  # wired per run by run_once (`_reobserver`)
+        self.baseline: Baseline | None = None  # F067: the turn observation's summary (run_once, per turn)
 
     async def run(
         self, judged: Judged | None, action: Action, *, bundle: str, pid: int | None, waited: bool,
@@ -120,6 +125,8 @@ class StepCheck:
         start = clock.monotonic_ns()
         body = await self._fresh(action)
         got = verdict(body, judged, action, bundle=bundle, pid=pid, waited=waited)
+        if got.rule is None and action.verb in STEP_VERBS:  # F067: plan_stale between lines (session_steps)
+            got = replace(got, change=change(self.baseline, body, waited=waited))
         if waited:  # F179's span: the re-check after a wait (one per re-check, never for a plain step)
             ms = (clock.monotonic_ns() - start) / 1e6
             code = "error" if got.rule == UNREACHABLE else RECHECK_CODES.get(got.rule, "error")

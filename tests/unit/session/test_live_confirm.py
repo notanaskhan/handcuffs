@@ -74,15 +74,20 @@ async def test_cancels_end_the_turn_with_zero_acts(monkeypatch: pytest.MonkeyPat
                                                    why: str) -> None:  # fmt: skip
     rec = Rec(monkeypatch, Case("cancel", ("tap e5", "tap e8"), 0, answers=(answer,), wired=True))
     run = await rec.play("tap e5", "tap e8")
-    assert run.code == text.EXIT_TURN
+    # F067: a no, a timeout or other input drops the rest of the turn and re-plans (here: an empty turn, exit
+    # 0); "couldn't confirm safely" still ends the task (exit 11, no cost line).
+    replan = why != "couldn't confirm safely"
+    assert run.code == (text.EXIT_OK if replan else text.EXIT_TURN)
     assert len(rec.decided()) == 1  # the second line is never gated
     assert rec.r.log.minted == [] and rec.r.log.built == [] and rec.confirmed_calls() == 0
+    dropped = "turn" if replan else "task"
     assert [line for line in run.out if "declined:" in line] == [
-        f"{text.who('cli', 'Notes')} declined: {why}; nothing was done and the rest of this task was dropped."
+        f"{text.who('cli', 'Notes')} declined: {why}; nothing was done and the rest of this {dropped} "
+        "was dropped."
     ]
     (record,) = [x for x in records(run) if x["event"] == "declined"]
     assert record["action_id"] == str(rec.r.log.submits[0][1].id) and record["agent"] == "agt_cli"
-    assert no_cost_line(run)
+    assert no_cost_line(run) is not replan
     assert rec.r.session.held is False and rec.out.held is False
 
 
@@ -92,7 +97,7 @@ async def test_silence_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
     await rec.card_up()
     rec.r.clock.advance(TIMEOUT_S)
     run = await task
-    assert run.code == text.EXIT_TURN and len(rec.decided()) == 1 and rec.r.log.minted == []
+    assert run.code == text.EXIT_OK and len(rec.decided()) == 1 and rec.r.log.minted == []  # F067: re-plans
     assert any("declined: no answer in 30 s" in line for line in run.out)
     assert [s["outcome"] for s in rec.spans.rows if s["span"] == "confirm"] == ["timeout"]
 
@@ -196,7 +201,7 @@ async def test_heads_up_shown_as_must(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not task.done() and rec.r.log.minted == []
     rec.r.clock.advance(TIMEOUT_S)
     run = await task
-    assert run.code == text.EXIT_TURN and rec.r.log.minted == []
+    assert run.code == text.EXIT_OK and rec.r.log.minted == []  # F067: a timed-out card re-plans (empty turn)
 
 
 async def test_heads_up_yes_is_one_act(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -266,4 +271,4 @@ async def test_duplicate_line_needs_its_own_yes(monkeypatch: pytest.MonkeyPatch)
     a Yes on the first never covers the second."""
     rec = Rec(monkeypatch, Case("dup", ("tap e5", "tap e5"), 1, answers=(YES, NO), wired=True))
     run = await rec.play("tap e5", "tap e5")
-    assert run.code == text.EXIT_TURN and rec.prompts() == 2 and len(rec.r.log.minted) == 1
+    assert run.code == text.EXIT_OK and rec.prompts() == 2 and len(rec.r.log.minted) == 1  # F067: No re-plans

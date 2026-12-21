@@ -6,7 +6,6 @@ import re
 from typing import Any
 
 import pytest
-from hc.session.stale_lines import PLAN_STALE
 
 from hc.decide.answers import TEMPLATE_PLAN_STALE, StaleAnswer
 from hc.decide.checks import CheckResult
@@ -14,6 +13,7 @@ from hc.providers.base import ProviderRequest
 from hc.providers.fake import FakeProvider, Text
 from hc.session import run_text as text
 from hc.session.decisions_wiring import DecisionRoute
+from hc.session.stale_lines import PLAN_STALE
 from hc.wire.observe import Element, ObservationBody
 from unit.session.run_support import CANARY, element
 from unit.session.step_support import ROWS, LiveRun, Turns, at, live_rig, play
@@ -95,7 +95,8 @@ async def test_a_sheet_after_line_1_refuses_line_2_and_re_plans() -> None:  # P1
 
 def calculator(i: int, body: ObservationBody) -> ObservationBody:
     """The display row's value (a fingerprint input for a static text, ADR 0008) changes on every observe."""
-    display = Element.model_validate(element("e1", "AXStaticText", None, value=str(i), fp=f"fp_display_{i}"))
+    row = element("e1", "AXStaticText", None, value=str(i), fp=f"fp_{0xF000 + i:016x}")
+    display = Element.model_validate(row)
     return body.model_copy(update={"elements": [display, *body.elements]})
 
 

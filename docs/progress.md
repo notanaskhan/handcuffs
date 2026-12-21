@@ -1669,3 +1669,27 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   `always_confirm.non_english_field` (redacting). With FixtureApp now "en" its lines show text like TextEdit's.
   Pinned by `tests/unit/act/test_redaction_parity.py`. Whether typed text should be hidden on every line is a
   policy question for the planner/human (not changed).
+
+## 2026-12-21: F067 failure handling (branch f067; contract Rev 2 approved by the evaluator; awaiting the end evaluation + security review)
+- **What:** a failed, unverifiable or `refused` expired/busy step, a card that ended without a Yes (no, timeout,
+  other input) or a step refused `deny.plan_stale` drops the rest of the turn (queued and still-streaming lines),
+  re-observes and re-plans with one fixed note (F061's `failure_note`, a new `declined_note`, F050's note). At
+  most 2 retries per step ("same step" = the run's verified count hasn't grown); the 3rd prints a fixed
+  `paused` line and record, exit 11. Interim bound: 10 planner turns per run. ADR 0057; plan § 5.1 step 6.
+- **Terminal, unchanged:** other refusals (incl. `focus_changed`/`wrong_app`: the user taking over),
+  `no_answer`, an unbound or inconsistent `verified`, anything unmatched, a card's "couldn't confirm safely",
+  every stream failure. A provider refusal is never re-planned, even one that ended the stream while a failing
+  line's act was in flight (security L2 from F066). A stop or a replacement wins over every re-plan and pause.
+- **plan_stale between lines (F066 REQUIRED note):** in armed Live, an act step after the turn's first sent
+  step, or after a wait (incl. the re-check after a Yes), compares the step observation with the turn's; only
+  a structural change (window title or net row count; value/label/position edits are balanced fingerprint
+  pairs per ADR 0008) asks the check (heuristic → routed model → default `stale`). `stale` refuses before the
+  gate. Offline cost: one extra planner turn per structural change.
+- **Hand-offs:** F068 note added (paused → real ask with resume, app channel included; replaces the 10-turn
+  bound; `deny.focus_moved` still says "Re-planning" but ends the run). F189 builds never-ask-twice on these
+  re-plans (until then a re-planned identical confirm action shows a new card).
+- **Batch B (human, FixtureApp, Live), with F061's:** FB1 `--lying-set` put → "step 1 didn't work; looking
+  again (1 of 2)" … paused after 3; FB2 a one-tap card answered `n` → the planner re-plans without it; FB3 a
+  tap that opens a sheet mid-turn, then a planned tap on the old screen → `deny.plan_stale`, re-plan from the
+  sheet. F067 stays `passes: false` until then.
+- **Backlog LOW (proposal):** `deny.focus_moved`'s line promises a re-plan it doesn't do (F179 text; F068).

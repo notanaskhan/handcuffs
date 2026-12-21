@@ -88,7 +88,7 @@ async def test_tap_is_one_press_act_after_a_step_observe(short_tmp: Path, tmp_pa
     assert "result: done (checked)" in lines[acting:]
 
 
-# E2: no_effect and unverifiable end the turn with their fixed lines, no re-plan
+# E2: no_effect and unverifiable end the turn with their fixed lines; F067: then the run re-plans
 @pytest.mark.parametrize(("status", "reason", "line"), [
     ("failed", "no_effect", "result: not done (no_effect)"),
     ("unverifiable", None, "result: may have happened (couldn't check)"),
@@ -99,7 +99,7 @@ async def test_a_press_that_isnt_verified_ends_the_turn(
     fake = PressClient(status=status, reason=reason)
     run = await live(short_tmp, tmp_path, client_bin, None, script=[Text("tap e1\n"), Text("tap e1\n")],
                      client=fake)  # fmt: skip
-    assert run.code == text.EXIT_TURN, run.err
+    assert run.code == text.EXIT_OK, run.err  # F067: the run re-plans (an empty turn), never resends
     assert len(run.acts()) == 1  # the second tap is never sent
     assert sum(x == line for x in run.out.splitlines()) == 1
     assert "readback" not in run.out
@@ -118,7 +118,7 @@ async def test_confirm_class_taps_need_a_yes(short_tmp: Path, tmp_path: Path, cl
                                             extra: dict[str, Any], ref: str, why: str) -> None:  # fmt: skip
     no = await live(short_tmp, tmp_path, client_bin, typing(b"n\n"), script=[Text(f"tap {ref}\n")],
                     client=PressClient(extra=(extra,)))  # fmt: skip
-    assert no.code == text.EXIT_TURN and no.acts() == []
+    assert no.code == text.EXIT_OK and no.acts() == []  # F067: a No re-plans (an empty turn)
     assert why in no.screen
     yes = await live(short_tmp, tmp_path, client_bin, typing(b"y\n"), script=[Text(f"tap {ref}\n")],
                      client=PressClient(extra=(extra,)))  # fmt: skip

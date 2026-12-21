@@ -69,7 +69,8 @@ async def test_a_lost_client_gets_no_after_observe() -> None:
     run = rig([("unverifiable", None)])
     run.link.after_act[0] = run.link.lost.set
     await play(run, ["tap e8"])
-    assert run.link.types().count("observe") == 2
+    # F067: unverifiable re-plans, so a third observe is turn 2's own look (step False), no after-observe
+    assert [m.body.step for m in run.link.observe_messages()] == [False, True, False]
     assert kind(run) == [("unverifiable", None, "maybe", "unverified")]
 
 
