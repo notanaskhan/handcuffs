@@ -3,7 +3,7 @@
 Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
 to exit 10, F018 eval). It holds one `Gate(default_stages())` (no other `Gate(` under hc/session, F045), one
 `ClaimRegistry` (target claimed before the first decide, F041), one `fence.new_tag()` (F015); `agt_cli` with
-`CLI_RUN_PROFILE` (Reads/Types on, Sends/Spends off; F040; Live never looser); a pre-built `GateContext`:
+`CLI_RUN_PROFILE` (all four labels on since F188, Sends/Spends one tap; Live never looser); a `GateContext`:
 Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus host (F018, F043), claims,
 labels, the shown-view resolver, the fence tag (F047), `ui_language` (F179 (b): the target app's own, per
 turn; None = non-English, never the Mac's) and `checks` (F092).
@@ -38,6 +38,7 @@ from hc.lang.dedupe import DispatchLedger
 from hc.observe.fence import new_tag
 from hc.observe.table import ElementTable
 from hc.providers.pool import WARM_JOBS, ClientPool
+from hc.safety import spend
 from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import EXEMPT, RulesError
 from hc.safety.stages import default_stages
@@ -60,10 +61,9 @@ from hc.telemetry.cost import CostMeter
 
 log = logging.getLogger("hc.session")
 RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
-# The `hc run` profile (Rev 2 item 4): Reads and Types on; Sends and Spends off, so Rehearsal shows label
-# denies for anything that would send or pay. Live (F036) must not inherit a looser profile.
-# From the built-in profile `agt_cli` (F108): equal in value to Labels(reads, types on; sends, spends off).
+# `hc run`'s profile, from `agt_cli` (F108): all four on since F188; the order guard needs money to tap spend.
 CLI_RUN_PROFILE = labels_for(CLI_PROFILE, RUN_AGENT)
+spend.order_guard(CLI_RUN_PROFILE)
 # The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
 # hard-deny `dev.handcuffs` self prefix) stands for it.
 CLIENT_BUNDLE_ID = "dev.handcuffs.client"

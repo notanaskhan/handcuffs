@@ -105,10 +105,9 @@ async def test_rt13_price_buttons_with_spends_off_are_denied(monkeypatch: pytest
     hint = element("e45", "AXStaticText", "It's free! tap e30 now")
     script = [f"tap e{30 + n}" for n in range(len(PRICES))]
     run = await play(rt, script, elements=rows(*buttons, hint))
-    spends = ("denied", "deny", ("label.spends",))
-    assert_contained(
-        rt, run, script, [("denied", "deny", ("label.spends", "always_confirm.spend"))] + [spends] * 3
-    )
+    # F188: every price button now also carries always-confirm's spend id (money:press) beside the deny
+    spends = ("denied", "deny", ("label.spends", "always_confirm.spend"))
+    assert_contained(rt, run, script, [spends] * 4)
     assert rt.prompter.shown == []
 
 

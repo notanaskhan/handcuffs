@@ -1802,3 +1802,15 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
   in Mail and a press in Chrome show "would do", not a card.
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
+## 2026-12-21: F188 Sends and Spends on, one tap, built (branch f188; pending evaluator + security review)
+- **Contract** docs/sprints/F188.md (D1–D8, Rev 1 self-review, Rev 2 evaluator REVISE folded in). Red d581ccbe;
+  the first builder died mid-wiring (network outage, full disk); a second session reviewed its uncommitted files
+  and finished the build.
+- **Built:** `hc.safety.spend` (money press → `always_confirm.spend` in every UI language and profile; spend's
+  own failed read → `name_floor.unknown`; strong signals only on value and named near text), `hc.safety.pay_words`
+  (20 locales), wider `label_words.money` / new `strong_money`, built-in labels all on with an import-time order
+  guard, `hc run` labels line, app channel 1.6 `state.labels` (Python + Swift strict decoder, menu line).
+- **Deviations** (sprint build notes): existing red-team / name-floor expectations gain `always_confirm.spend`
+  beside their denies; RUF001/RUF002 per-file ignores for the two word-list modules; Spends-off denies wider
+  (features.json notes).
+- **Batch B (human):** B1 app menu shows the labels line; B2 `hc run` on a priced button shows a would-ask spend.

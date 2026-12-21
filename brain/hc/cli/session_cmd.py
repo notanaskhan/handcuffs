@@ -60,6 +60,7 @@ from hc.cli.task_body import route_for
 from hc.cli.warm_route import WarmRoute
 from hc.session import observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
+from hc.session import session as session_module
 from hc.session.confirm_types import AsyncClock
 from hc.session.observe_once import Outcome
 from hc.session.router import Router
@@ -222,9 +223,11 @@ class Tree:
         self._shown = (phase, app)
         if self.io is not None:
             mode: channel.Mode = "live" if self.live() else "rehearsal"
+            held = session_module.CLI_RUN_PROFILE  # F188 Rev 1 item 4: the labels every task's session gets
+            labels = channel.LabelsInfo(sends=held.sends is True, spends=held.spends is True)
             self.io.send_state(channel.State(seq=self.seq, phase=phase, mode=mode,
                                              agent_id=str(RUN_AGENT.id), agent_name=RUN_AGENT.name,
-                                             app=app, live_block=self._block()))  # fmt: skip
+                                             app=app, live_block=self._block(), labels=labels))  # fmt: skip
 
     def on_message(self, message: channel.AppMessage) -> None:
         if isinstance(message, channel.Listen):

@@ -89,7 +89,8 @@ def test_plain_button_still_allows(forced: list[object]) -> None:
 def test_keys_space_on_a_pay_button(forced: list[object]) -> None:
     a = action(Verb.KEYS, target=None, args={"combo": "space"})
     d = gate(a, gctx(focus=TargetInfo(BUTTON, "Pay")))
-    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("name_floor.pay",))
+    # F188: space presses the focused button, so the money reading adds the spend tap beside the floor's
+    assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.spend", "name_floor.pay"))
 
 
 def test_keys_return_on_a_send_button() -> None:

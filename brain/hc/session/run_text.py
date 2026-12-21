@@ -14,6 +14,7 @@ import json
 from hc.core.printable import safe_text
 from hc.safety.focus_moved import FOCUS_MOVED as FOCUS_MOVED_RULE
 from hc.safety.focus_moved import STALE_TARGET, UNREACHABLE
+from hc.safety.labels import Labels
 from hc.session import observe_text as observe
 from hc.session.observe_once import Outcome
 
@@ -28,6 +29,7 @@ EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_STOPPED = observe.EXIT_STOPPED
 EXIT_VISION = 16  # F089
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
+ON, OFF = "on (asks once)", "off"  # F188 D6: the labels line
 
 USAGE = (
     'usage: hc run "<task>" --app <name or bundle id> [--private] [--live] [--no-release-replay] '
@@ -145,6 +147,17 @@ def header(agent: str, app: str, private: bool = False) -> str:
     """The run header; Private mode (F042) says so and names the one app."""
     only = f"Private: only {safe_text(app, 40)} · " if private else ""
     return f"hc run · Rehearsal: nothing is posted · {only}{who(agent, app)}"
+
+
+def labels_line(labels: object) -> str:
+    """F188 D6: Sends and Spends as the gate holds them, fixed text only. Only an exact True in labels that
+    name an agent reads "on (asks once)" (S-4: each asks once); anything else reads "off"."""
+
+    def on(name: str) -> bool:
+        return type(labels) is Labels and labels.agent is not None and getattr(labels, name) is True
+
+    sends, spends = (ON if on(n) else OFF for n in ("sends", "spends"))
+    return f"Sends: {sends} · Spends: {spends}"
 
 
 def task_too_long(limit: int) -> str:

@@ -8,6 +8,10 @@ Always-confirm since F187 (spec S-4, S-4a, ADR 0055): only the one-tap classes a
 `keys:unplaced`, send, quit, grant, and the facts the gate couldn't read as `name_floor.unknown` /
 `name_floor.oversized`). Line breaks outside the allowlist, non-English UIs, uncertain classifications and
 search Returns just run: allow with a `note:<rule id>` reason, never a card. Credential entry is hard-deny's.
+
+F188 (ADR 0055 § 3): a press of a control showing money (hc.safety.spend.check: tap, pick, space or Return on
+a non-editable focus, put into a non-editable target) adds `always_confirm.spend` (+ `money:press`) in every
+UI language and label profile; spend's own failed read adds `name_floor.unknown` (+ `money:unreadable`).
 """
 
 import re
@@ -15,7 +19,7 @@ from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.match import FIELD_CAP, normalise
-from hc.safety import confirm_rules, grant
+from hc.safety import confirm_rules, grant, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
@@ -120,6 +124,12 @@ class AlwaysConfirmStage:
         if _unplaced(action, result.intent, result.needs_confirm, raw):
             cards.append(DELETE)
             extra.append(UNPLACED_REASON)
+        money = spend.check(action, ctx)  # F188: independent of the classifier's single class
+        if spend.PRESS in money:
+            cards.append(SPEND)
+        if spend.UNREADABLE in money:
+            cards.append(FLOOR_UNKNOWN)
+        extra.extend(money)
         if _has_line_break(action):
             if line_break_runs(_target(action, ctx), action.app.bundle_id, self.rules):
                 notes.append(NEWLINE)

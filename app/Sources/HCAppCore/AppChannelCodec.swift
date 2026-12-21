@@ -1,7 +1,7 @@
 import Foundation
 import HCProtocol
 
-/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.4; brain: hc/app/channel.py).
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.6; brain: hc/app/channel.py).
 /// F102 adds `listen` (app → brain) and `mic` / `heard` (brain → app), in AppChannelVoice.swift; F153 the
 /// confirmation pop-up's four messages, in AppChannelConfirm.swift.
 /// Strict decoding of the brain's messages (`state`, `ended`; F180 adds `progress` and `result`, decoded in
@@ -30,6 +30,17 @@ public enum AppChannelCodec {
         case unavailable
     }
 
+    /// F188 (1.6): the Sends and Spends labels the brain's gate uses. On the wire: exactly these two bools.
+    public struct Labels: Sendable, Equatable {
+        public let sends: Bool
+        public let spends: Bool
+
+        public init(sends: Bool, spends: Bool) {
+            self.sends = sends
+            self.spends = spends
+        }
+    }
+
     public struct AppInfo: Sendable, Equatable {
         public let bundleID: String
         public let name: String
@@ -43,6 +54,7 @@ public enum AppChannelCodec {
         public let agentName: String
         public let app: AppInfo?
         public var liveBlock: LiveBlock? = nil
+        public var labels: Labels? = nil  // F188 (1.6): absent from a 1.5 brain
     }
 
     public enum BrainMessage: Sendable, Equatable {
@@ -105,14 +117,15 @@ public enum AppChannelCodec {
     }
 
     static func state(_ body: JSONValue) throws(Invalid) -> State {
-        let base: Set<String> = ["agent", "app", "mode", "phase", "seq"]
-        let hasBlock: Bool
+        var keys: Set<String> = ["agent", "app", "mode", "phase", "seq"]
         if case .object(let raw) = body {
-            hasBlock = raw.members.contains { $0.key == "live_block" }
-        } else {
-            hasBlock = false
+            for optional in ["live_block", "labels"] where raw.members.contains(where: { $0.key == optional }) {
+                keys.insert(optional)
+            }
         }
-        let fields = try object(body, keys: hasBlock ? base.union(["live_block"]) : base, "state")
+        let hasBlock = keys.contains("live_block")
+        let fields = try object(body, keys: keys, "state")
+        let labels = keys.contains("labels") ? try stateLabels(fields["labels"] ?? .null) : nil
         var liveBlock: LiveBlock?
         if hasBlock {
             guard case .string(let raw) = fields["live_block"], let block = LiveBlock(rawValue: raw) else {
@@ -142,7 +155,17 @@ public enum AppChannelCodec {
             app = AppInfo(bundleID: bundle, name: try text(fieldsApp["name"], "state.app.name"))
         }
         return State(
-            seq: seq, phase: phase, mode: mode, agentID: id, agentName: name, app: app, liveBlock: liveBlock)
+            seq: seq, phase: phase, mode: mode, agentID: id, agentName: name, app: app, liveBlock: liveBlock,
+            labels: labels)
+    }
+
+    /// F188 Rev 2 item 6: an object with exactly `sends` and `spends`, both bools; anything else is refused.
+    static func stateLabels(_ value: JSONValue) throws(Invalid) -> Labels {
+        let fields = try object(value, keys: ["sends", "spends"], "state.labels")
+        guard case .bool(let sends) = fields["sends"], case .bool(let spends) = fields["spends"] else {
+            throw Invalid(what: "state.labels")
+        }
+        return Labels(sends: sends, spends: spends)
     }
 
     static func object(_ value: JSONValue, keys: Set<String>, _ what: String) throws(Invalid) -> JSONObject {

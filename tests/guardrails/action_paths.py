@@ -92,7 +92,9 @@ DEFINERS: dict[str, frozenset[str]] = {
 # dotted expression (`self.submit`), so any other receiver in that scope still fails (Rev 3 LOW a). For
 # example, a future `executor.submit` is "concurrent.futures executor: runs a callable, not an Action", and a
 # singledispatch `.dispatch` is "functools.singledispatch: a type-dispatched function, not the Dispatcher".
+GUARD = "brain/hc/safety/spend.py"
 NOT_PATHS: dict[tuple[str, str, str], str] = {
+    (GUARD, "order_guard", "Action"): "F188: one synthetic Action judged at import; never sent",
     (CONFIRM, "ConfirmQueue._confirm", "self.submit"): "ConfirmQueue.submit: the prompt queue's own intake "
     "of a ConfirmRequest, not Session.submit; it returns an answer, never an act (F179: `confirm` wraps it "
     "to mark the wait)",
@@ -242,11 +244,8 @@ AGENT_ID_EXCEPTIONS: dict[tuple[str, str, str], str] = {
     "denies as bad input; never an acting agent",
     ("bench/launchbench/rows_warm.py", "<module>", "agt_bench"): "the F139 bench's warm-up span agent (F090 "
     "rows); it builds no Action",
-    (
-        "brain/hc/session/live_arm.py",
-        "<module>",
-        "agt_session",
-    ): "F036: the session-level agent of the `arm` timing span; it builds no Action",
+    ("brain/hc/session/live_arm.py", "<module>", "agt_session"): "F036: the `arm` timing span's agent",
+    (GUARD, "order_guard", "agt_guard"): "F188: the order guard's synthetic press, judged once at import",
 }
 
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
@@ -293,6 +292,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "re-checked action's own agent); a span never acts",
     ("brain/hc/providers/run.py", "stream_turn"): "a telemetry span field",
     ("brain/hc/safety/labels.py", "granted"): "Labels carry the agent they were granted to",
+    (GUARD, "order_guard"): "F188: the guard's synthetic Action, judged by a fresh stage, never submitted",
     ("brain/hc/safety/tickets.py", "GateTicket.__init__"): "the agent of the gate-recorded decision",
     (HELLO, "hello_err"): "the fixed session agent of the hello reply",
     (HELLO, "hello_ok"): "the fixed session agent of the hello reply",

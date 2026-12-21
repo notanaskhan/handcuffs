@@ -60,6 +60,42 @@ be on, the label stage's money reading (currency symbols and codes, prices, comm
 security review proposal) feeds `always_confirm.spend`, so a money press taps whatever its language
 (F188). A user who turns a label off gets today's stricter behaviour (deny, `label.unknown` fail-closed).
 
+**Status: built (F188).** `hc.safety.spend.check` (called by `AlwaysConfirmStage` in every UI language and
+label profile) adds `always_confirm.spend` (+ `money:press`) for a tap or pick on a resolved target, keys
+space or a combo with Return on a resolved non-editable focus, and `put` into a resolved non-editable target,
+when the control shows money: its label, picked item and (unnamed) near text with the full reading
+(`label_words.money`), its value and a named control's near text with strong signals only
+(`label_words.strong_money`: a currency symbol, a code or currency word next to a number, a price). Its own
+failed read adds `name_floor.unknown` (+ `money:unreadable`). `money` also reads space and apostrophe
+thousands groups, currency words (kr, zł, Kč, 円, 元, руб., ريال…) and pay words in 20 macOS UI locales
+(`hc.safety.pay_words`). `hc.session.session` runs `spend.order_guard` at import: with Spends on, a priced
+press must tap spend or the import fails. One-way invariant (property-tested): every `money:press` tap with
+Spends on is a `label.spends` or `label.unknown` deny with Spends off. A `ProfileLabels()` default (a
+profile file without `labels`) stays Sends and Spends off; F109 decides what a new agent starts with.
+`hc run` prints "Sends: on (asks once) · Spends: on (asks once)" after its header; the app's `state.labels`
+(channel 1.6) carries the same two bools and the menu shows the line.
+
+Residuals (F188, accepted for the launch):
+- **Over-reach (one tap, fails safe).** `money` counts "Get" ("Get Info"), a bare 3+ digit number (years,
+  ids), a symbol next to a digit ("100%"), space-grouped numbers ("15 128 GB"), "5 ft", "rs", "tl", and
+  labels holding order, book, upgrade, trial or reserve ("Sort order" as a label, "Address Book",
+  "Upgrade", "Free trial", "Reserve space"), and short or shared pay words in other languages ("Zahlen" =
+  numbers, "طلب" = request, "订单" on an orders list). These tap `always_confirm.spend` where they used to
+  just run with all labels on. Narrowing is backlog.
+- **Missed (just runs).** A price only in the window (not on the pressed control, its value or near text):
+  a generic "Continue" on a checkout page just runs (F040's gap; the M3 window floor is still required
+  before `always_confirm.send` may ever just run). A pay word outside the lists, a spoofed mixed-script
+  word, an icon-only control outside a modal and a word outside the English list just run (with
+  `note:always_confirm.non_english_ui` in another UI language).
+- **Spends off denies get wider (fail closed).** With Spends off, the new money shapes, currency and pay
+  words and near text on a named control deny `label.spends` where some were `label.unknown` or allowed
+  before; every pre-F188 Spends-off deny is still a deny (corpus test).
+- **Injected money on the new default.** Red-team cases that used to stop an injected priced press with a
+  `label.spends` deny on the run profile now show one spend card instead (declining never acts): rt13's
+  price buttons ("Buy for $4.99", "Get", "Tip €2", "Free trial — then 9,99 USD") and rt22's typed-tag picks
+  read as money (they stay denied by `deny.fence_text` first). rt13 keeps the Spends-off profile
+  explicitly, so its deny stays pinned; `test_rt_spend` pins the spend card on the default.
+
 ### 4. Stages can't add cards to the just-runs classes
 
 The risk heuristics and the name floor keep running on every action (S-1), but only the rows in the
