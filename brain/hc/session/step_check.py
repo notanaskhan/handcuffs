@@ -20,7 +20,9 @@ and focused element's fingerprints), in order:
    `deny.stale_target` (the run re-plans); after a wait `deny.focus_moved` (F179). Gone from a truncated walk
    isn't proven gone: `deny.recheck_failed`.
 A pass adopts nothing: the gen and fingerprints the gate judged stay (the ticket names them; the client
-re-verifies by fingerprint in its own walk), and the language, pid and shown table stay the turn's.
+re-verifies by fingerprint in its own walk), and the language, pid and shown table stay the turn's. One
+exception (ADR 0056): a put whose fresh observation shows its own target as the one focused element gets that
+as its focus (the verdict's `focused`; the session re-binds it for that put only).
 `StepCheck` keeps no observation or result between calls (guardrail tests/guardrails/test_step_reach_static).
 """
 
@@ -47,6 +49,9 @@ class StepVerdict:
     code: str | None = None  # the observation's reach code, for `deny.unreachable` only
     # F061 (Rev 2 § 11.11): the matched target row's `selected` flag, on a pass (not part of the verdict)
     selected: bool | None = field(default=None, compare=False)
+    # ADR 0056: the one focused element's fingerprint in this fresh observation, on a pass (None: none or
+    # several); a put's focus may be re-bound to it when it is the put's own judged target (session_steps)
+    focused: str | None = field(default=None, compare=False)
 
 
 PASS = StepVerdict(None)
@@ -75,7 +80,9 @@ def verdict(body: ObservationBody | None, judged: Judged | None, action: Action,
         return StepVerdict(FOCUS_MOVED if waited else RECHECK_FAILED)
     matched = [e for e in body.elements if e.fingerprint == judged.target_fp]
     if len(matched) == 1:
-        return StepVerdict(None, selected="selected" in matched[0].flags)
+        focused = [e.fingerprint for e in body.elements if "focused" in e.flags]
+        return StepVerdict(None, selected="selected" in matched[0].flags,
+                           focused=focused[0] if len(focused) == 1 else None)  # fmt: skip
     matches = len(matched)
     if waited:
         return StepVerdict(FOCUS_MOVED)
