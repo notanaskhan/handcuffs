@@ -24,6 +24,7 @@ WHY: Final = {
     "always_confirm.send": "sends",
     "always_confirm.delete": "deletes",
     "always_confirm.quit": "quits an app",
+    "always_confirm.close": "closes a tab or window",
     "always_confirm.spend": "spends money",
     "always_confirm.credential": "enters a credential",
     "always_confirm.newline": "typed text has a line break",

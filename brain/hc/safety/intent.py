@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from hc.core.action import IntentClass, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
+from hc.safety.close import close_combo, close_press
 from hc.safety.search_return import WEB_SEARCH_FLAG, plain_return, search_kind
 
 IC = IntentClass
@@ -29,11 +30,15 @@ TAP_STEMS: tuple[tuple[IntentClass, tuple[str, ...]], ...] = (
     (IC.SPEND, ("pay", "buy", "purchas", "checkout", "check out", "order", "subscri", "donat", "transfer",
                 "withdraw", "confirm payment")),
     (IC.DELETE, ("delet", "remov", "trash", "bin$", "eras", "discard", "empty", "don't save", "dont save",
-                 "uninstall", "clear all", "clear history", "unsend", "overwrit", "reset")),
+                 "uninstall", "clear all", "clear history", "unsend", "overwrit", "reset", "close account",
+                 "close my account", "close your account")),
     (IC.SEND, ("send", "resend", "submit", "post", "repl", "publish", "share", "tweet", "forward", "confirm",
                "invit", "call$", "facetime", "upload", "report", "spam")),
-    (IC.QUIT, ("quit", "exit", "log out", "logout", "sign out", "shut down", "restart", "close")),
+    (IC.QUIT, ("quit", "exit", "log out", "logout", "sign out", "shut down", "restart")),
 )  # fmt: skip
+# F195: "close" is not a quit stem. After the stems, a control named exactly like a tab or window close is the
+# close class (hc.safety.close); any other word starting "close" still taps as quit, as before.
+CLOSE_WORD = "close"
 CREDENTIAL_WORDS = (
     "password", "pass word", "passcode", "passphrase", "pin", "pins", "otp", "one time", "2fa", "mfa",
     "verification code", "security code", "recovery code", "recovery phrase", "seed phrase", "private key",
@@ -189,6 +194,16 @@ def _stems(words: str, reasons: list[str]) -> Classification | None:
     return None
 
 
+def _close(target: TargetInfo, item: str, words: str, reasons: list[str]) -> Classification | None:
+    """F195, after the one-tap stems: a tab or window close just runs; other "close" wording is quit."""
+    why = close_press(target, item)
+    if why is not None:
+        return _done(IC.CLOSE, [*reasons, why])
+    if has_phrase(words, CLOSE_WORD, prefix=True):
+        return _done(IC.QUIT, [*reasons, f"keyword:{IC.QUIT.value}:{CLOSE_WORD}"])
+    return None
+
+
 def normalise_combo(combo: str) -> frozenset[str] | None:
     """Order-insensitive key set with aliases applied; None if any key name is unknown."""
     keys = frozenset(KEY_ALIASES.get(p, p) for p in combo.lower().split("+") if p)
@@ -260,6 +275,8 @@ def _keys(combo: str, resolver: Any, bundle_id: object = None) -> Classification
     key, tag = next(iter(main)), "+".join(sorted(pressed))
     if key == "return":  # Return presses the default button, whatever has focus
         return _done(IC.SEND, [f"keys:send:{tag}"])
+    if close_combo(mods, key):  # F195: cmd+w, cmd+shift+w, cmd+alt+w close a tab or window
+        return _done(IC.CLOSE, [f"keys:close:{tag}"])
     if "cmd" in mods and (key in ("q", "w") or (key == "escape" and "alt" in mods)):
         return _done(IC.QUIT, [f"keys:quit:{tag}"])
     if key in ("delete", "forwarddelete"):
@@ -297,7 +314,7 @@ def _plain_key(key: str, tag: str, resolver: Any) -> Classification:
         return _type_keys(focused, tag)
     if key == "space" and focused is not None and focused.role in PRESSABLE_ROLES:
         words, oversized = _words(focused, with_value=True)
-        found = _stems(words, [f"{PRESS_KEYS}{tag}"])
+        found = _stems(words, [f"{PRESS_KEYS}{tag}"]) or _close(focused, "", words, [f"{PRESS_KEYS}{tag}"])
         if found is not None:
             return found
         if not is_named(focused):
@@ -330,7 +347,7 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
         found = _stems(normalise(item), [*base, why]) if item else None
         return found or _done(IC.NAVIGATE, [*base, why], confirm=True)
     words, oversized = _words(target, with_value=True, extra=item)
-    found = _stems(words, base)  # near text and values may raise the class, never lower it
+    found = _stems(words, base) or _close(target, item, words, base)  # near text and values may raise it
     if found is not None:
         return found
     if not is_named(target, item):  # icon-only control: we can't tell what it does

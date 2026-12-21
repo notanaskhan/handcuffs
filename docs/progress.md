@@ -2007,3 +2007,9 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - 2026-12-21 F191 resumed after disk pause: Python suites (15,256 passed, 1 skipped), `make test-client` and
   `make lint` green. Catalog p95 2.78/3.17/3.73 ms after the ignorable compiled class (21.9–26.4 ms before);
   timing and post-pause fixes in docs/sprints/F191.md § 14. Awaiting evaluator + security review; not merged.
+- 2026-12-22 F195 built (fast mode, branch f195): closing a tab or window (cmd+w, cmd+shift+w, cmd+alt+w, a
+  window's AXCloseButton, Close menu items) is a new `close` intent class that just runs with
+  `note:always_confirm.close`; quit (cmd+q, cmd+alt+escape, Quit items, other "close" wording) keeps
+  `always_confirm.quit`; "Close account" is a delete. Save sheet answers judged as before. 12/12 mutants
+  killed; unit/redteam/guardrails and lint-brain green. Proposal for the planner: plan.md § 4.2 should list
+  the `close` class. Batch B (Live, Chrome: "close this tab" no card, "quit Chrome" card) pending. Not merged.

@@ -132,6 +132,7 @@ def test_intent_classes_match_plan() -> None:
         "credential",
         "launch",
         "focus_change",
+        "close",  # F195
     }  # F053
     assert {c.value for c in IntentClass} == expected
 

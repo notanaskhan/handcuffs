@@ -45,6 +45,7 @@ class IntentClass(StrEnum):
     CREDENTIAL = "credential"
     LAUNCH = "launch"
     FOCUS_CHANGE = "focus_change"  # F053: bringing an app forward (the runtime's bring_forward verb)
+    CLOSE = "close"  # F195: closing a tab or window (just runs; quitting an app is QUIT)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

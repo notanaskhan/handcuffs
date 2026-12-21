@@ -168,7 +168,7 @@ def test_evaluator_spoofs_are_caught(label: str) -> None:
         ("Payment", IC.SPEND),
         ("Removing", IC.DELETE),
         ("Move to Bin", IC.DELETE),
-        ("Close", IC.QUIT),
+        ("Close", IC.CLOSE),  # F195: closing is not quitting
         ("Withdraw", IC.SPEND),
         ("Reply all", IC.SEND),
     ],
