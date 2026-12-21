@@ -30,7 +30,9 @@ import Testing
 
     @Test func appsDecodesToItsBody() throws {
         let message = try HCMessage.decode(line: Self.fixture("apps--private-app"))
-        #expect(message.agent == "agt_fixture" && message.body == .apps(AppsBody(privateApp: "com.apple.TextEdit")))
+        #expect(
+            message.agent == "agt_fixture"
+                && message.body == .apps(AppsBody(privateApp: "com.apple.TextEdit")))
     }
 
     @Test func appsResultFactoryWritesTheFixturesBytes() throws {
@@ -38,19 +40,24 @@ import Testing
             replyTo: "msg_0060apps", status: .listed, reason: nil, truncated: false,
             apps: [
                 CatalogEntry(bundleId: "com.apple.Safari", name: "Safari", pids: [], installed: true),
-                CatalogEntry(bundleId: "com.google.Chrome", name: "Google Chrome", pids: [612], installed: true),
+                CatalogEntry(
+                    bundleId: "com.google.Chrome", name: "Google Chrome", pids: [612], installed: true),
             ])
-        let message = HCMessage.appsResult(id: "msg_0061appsresult", tsNs: 402_077_651_757_661, agent: "agt_fixture", body: body)
+        let message = HCMessage.appsResult(
+            id: "msg_0061appsresult", tsNs: 402_077_651_757_661, agent: "agt_fixture", body: body)
         #expect(try message.encodeCanonical() == Self.fixture("apps_result--listed"))
         let refused = HCMessage.appsResult(
             id: "msg_0061appsresult", tsNs: 402_077_651_757_661, agent: "agt_fixture",
-            body: AppsResultBody(replyTo: "msg_0060apps", status: .refused, reason: .privateMode, truncated: false, apps: []))
+            body: AppsResultBody(
+                replyTo: "msg_0060apps", status: .refused, reason: .privateMode, truncated: false, apps: []))
         #expect(try refused.encodeCanonical() == Self.fixture("apps_result--refused-private-mode"))
     }
 
     @Test func directions() {
         #expect(HCMessageType.brainToClient.contains(.apps) && !HCMessageType.clientToBrain.contains(.apps))
-        #expect(HCMessageType.clientToBrain.contains(.appsResult) && !HCMessageType.brainToClient.contains(.appsResult))
+        #expect(
+            HCMessageType.clientToBrain.contains(.appsResult)
+                && !HCMessageType.brainToClient.contains(.appsResult))
     }
 
     @Test func minorIsTwelve() {
@@ -69,7 +76,8 @@ import Testing
         }
         let message = HCMessage.appsResult(
             tsNs: 1, agent: "agt_cli",
-            body: AppsResultBody(replyTo: "msg_0060apps", status: .listed, reason: nil, truncated: true, apps: apps))
+            body: AppsResultBody(
+                replyTo: "msg_0060apps", status: .listed, reason: nil, truncated: true, apps: apps))
         let line = try message.encodeCanonical()
         #expect(line.count < 4 * 1024 * 1024)
         #expect(try HCMessage.decode(line: line) == message)

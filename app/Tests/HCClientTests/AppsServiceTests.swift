@@ -52,7 +52,9 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
         func reply(_ message: HCMessage) throws -> (agent: String, body: AppsResultBody) {
             let before = outbox.messages.count
             apps.handle(message)
-            for _ in 0..<500 where outbox.messages.count == before { _ = outbox.done.wait(timeout: .now() + 0.01) }
+            for _ in 0..<500 where outbox.messages.count == before {
+                _ = outbox.done.wait(timeout: .now() + 0.01)
+            }
             let sent = try #require(outbox.messages.dropFirst(before).first)
             guard case .appsResult(let body) = sent.body else { throw ClientTestError.notObserve }
             return (sent.agent, body)
@@ -84,8 +86,10 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
     @Test func listsWhenOff() throws {
         let rig = Rig()
         let (_, body) = try rig.reply(try appsMessage())
-        #expect(body.status == .listed && body.reason == nil && body.apps.map(\.bundleId) == ["com.apple.Safari"])
-        #expect(rig.lines.all.count == 1 && rig.lines.all[0].hasPrefix("handcuffs client: apps listed count=1 "))
+        #expect(
+            body.status == .listed && body.reason == nil && body.apps.map(\.bundleId) == ["com.apple.Safari"])
+        #expect(
+            rig.lines.all.count == 1 && rig.lines.all[0].hasPrefix("handcuffs client: apps listed count=1 "))
         #expect(!rig.lines.all[0].contains("Safari"))  // counts and list_us only
     }
 
@@ -95,7 +99,8 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
         #expect(agent == "agt_other" && body.replyTo == "msg_0099appsreq")
         let (refusedAgent, refused) = try rig.reply(
             try appsMessage(privateApp: Self.textEdit, agent: "agt_x1", id: "msg_0100appsreq"))
-        #expect(refusedAgent == "agt_x1" && refused.replyTo == "msg_0100appsreq" && refused.status == .refused)
+        #expect(
+            refusedAgent == "agt_x1" && refused.replyTo == "msg_0100appsreq" && refused.status == .refused)
     }
 
     @Test func repliesOnOwnQueue() throws {
@@ -113,7 +118,9 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
         #expect(onAppsQueue.withLock { $0 } == true)
         rig.catalog.lister.block = nil
         gate.signal()
-        for _ in 0..<500 where !rig.outbox.messages.contains(where: { $0.type == .appsResult }) { usleep(1_000) }
+        for _ in 0..<500 where !rig.outbox.messages.contains(where: { $0.type == .appsResult }) {
+            usleep(1_000)
+        }
         #expect(rig.outbox.messages.contains { $0.type == .appsResult })
     }
 
@@ -131,7 +138,9 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
         // Meanwhile an observe latches Private mode for TextEdit.
         _ = observeResult(rig.observe, try privateBody(bundle: Self.textEdit, privateApp: Self.textEdit))
         gate.signal()
-        for _ in 0..<500 where !rig.outbox.messages.contains(where: { $0.type == .appsResult }) { usleep(1_000) }
+        for _ in 0..<500 where !rig.outbox.messages.contains(where: { $0.type == .appsResult }) {
+            usleep(1_000)
+        }
         let sent = try #require(rig.outbox.messages.first { $0.type == .appsResult })
         #expect(sent.body == .appsResult(Self.refused))
     }
@@ -140,7 +149,7 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
         let rig = Rig()
         #expect(try rig.reply(try appsMessage(privateApp: Self.textEdit)).body == Self.refused)
         #expect(rig.mirror.state == .app(Self.textEdit))
-        let bring = BringRig(mirror: rig.mirror)
+        let bring = BringRig(sharedMirror: rig.mirror)
         #expect(bring.reply(try bringMessage(bundle: bfNotes)) == refusedBody(.privateMode))
     }
 
@@ -149,7 +158,8 @@ func appsMessage(privateApp: String? = nil, agent: String = "agt_cli", id: Strin
         let scene = Scene()
         let outbox = Outbox()
         let observe = ObserveService(
-            workspace: scene.workspace, counter: scene.counter, backend: scene.backend, clock: ContinuousClock(),
+            workspace: scene.workspace, counter: scene.counter, backend: scene.backend,
+            clock: ContinuousClock(),
             send: { outbox.send($0) }, terminate: { outbox.terminate($0) })
         let apps = AppsService(
             builder: catalog.builder(), latch: observe, send: { outbox.send($0) }, isStopped: { true })

@@ -11,20 +11,26 @@ extension AppCatalogBuilderTests {
         let scene = CatalogScene()
         scene.running.apps = [FakeRunningApps.regular(501, "dev.handcuffs.FixtureApp", "FixtureApp")]
         let result = scene.build()
-        #expect(result.entries == [
-            CatalogEntry(bundleId: "dev.handcuffs.FixtureApp", name: "FixtureApp", pids: [501], installed: false)
-        ])
+        #expect(
+            result.entries == [
+                CatalogEntry(
+                    bundleId: "dev.handcuffs.FixtureApp", name: "FixtureApp", pids: [501], installed: false)
+            ])
     }
 
     @Test func accessoryAndBackgroundAppsAreNot() {
         let scene = CatalogScene()
         scene.running.apps = [
-            RunningEntry(pid: 10, bundleID: "com.example.Menu", name: "Menu", policy: .accessory, terminated: false),
-            RunningEntry(pid: 11, bundleID: "com.example.Daemon", name: nil, policy: .prohibited, terminated: false),
-            RunningEntry(pid: 12, bundleID: "com.example.Gone", name: "Gone", policy: .regular, terminated: true),
+            RunningEntry(
+                pid: 10, bundleID: "com.example.Menu", name: "Menu", policy: .accessory, terminated: false),
+            RunningEntry(
+                pid: 11, bundleID: "com.example.Daemon", name: nil, policy: .prohibited, terminated: false),
+            RunningEntry(
+                pid: 12, bundleID: "com.example.Gone", name: "Gone", policy: .regular, terminated: true),
             RunningEntry(pid: 13, bundleID: nil, name: "NoId", policy: .regular, terminated: false),
             RunningEntry(pid: 14, bundleID: "com evil", name: "Bad", policy: .regular, terminated: false),
-            RunningEntry(pid: 0, bundleID: "com.example.Zero", name: "Zero", policy: .regular, terminated: false),
+            RunningEntry(
+                pid: 0, bundleID: "com.example.Zero", name: "Zero", policy: .regular, terminated: false),
         ]
         #expect(scene.build().entries.isEmpty)
     }
@@ -33,19 +39,23 @@ extension AppCatalogBuilderTests {
         let scene = CatalogScene()
         scene.bundle("/Applications/", "Safari.app", "com.apple.Safari")
         scene.running.apps = [FakeRunningApps.regular(600, "com.apple.Safari", "Safari Running")]
-        #expect(scene.build().entries == [
-            CatalogEntry(bundleId: "com.apple.Safari", name: "Safari", pids: [600], installed: true)
-        ])
+        #expect(
+            scene.build().entries == [
+                CatalogEntry(bundleId: "com.apple.Safari", name: "Safari", pids: [600], installed: true)
+            ])
     }
 
     @Test func twoInstancesOneEntry() {
         let scene = CatalogScene()
         scene.running.apps = [
-            FakeRunningApps.regular(701, "com.example.Two", "Two"), FakeRunningApps.regular(700, "com.example.Two"),
+            FakeRunningApps.regular(701, "com.example.Two", "Two"),
+            FakeRunningApps.regular(700, "com.example.Two"),
         ]
         #expect(scene.build().entries.map(\.pids) == [[700, 701]])
         let many = CatalogScene()
-        many.running.apps = (0..<20).reversed().map { FakeRunningApps.regular(Int32(800 + $0), "com.example.Many") }
+        many.running.apps = (0..<20).reversed().map {
+            FakeRunningApps.regular(Int32(800 + $0), "com.example.Many")
+        }
         #expect(many.build().entries.map(\.pids) == [Array(800..<816).map(Int64.init)])
     }
 
@@ -58,7 +68,10 @@ extension AppCatalogBuilderTests {
             let result = scene.build()
             let got = ids(result)
             #expect(got.count == 2000 && result.truncated == truncated)
-            #expect(zip(got, got.dropFirst()).allSatisfy { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) })
+            #expect(
+                zip(got, got.dropFirst()).allSatisfy {
+                    Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))
+                })
             #expect(got.first == "com.example.a00000")
         }
     }
@@ -81,17 +94,22 @@ extension AppCatalogBuilderTests {
 
     @Test func longNameCutTo128Scalars() throws {
         let scene = CatalogScene()
-        scene.bundle("/Applications/", "Long.app", "com.example.Long", display: String(repeating: "n", count: 300))
-        scene.bundle("/Applications/", "Astral.app", "com.example.Astral", display: String(repeating: "😀", count: 130))
-        scene.running.apps = [FakeRunningApps.regular(5, "com.example.Run", String(repeating: "r", count: 200))]
+        scene.bundle(
+            "/Applications/", "Long.app", "com.example.Long", display: String(repeating: "n", count: 300))
+        scene.bundle(
+            "/Applications/", "Astral.app", "com.example.Astral", display: String(repeating: "😀", count: 130))
+        scene.running.apps = [
+            FakeRunningApps.regular(5, "com.example.Run", String(repeating: "r", count: 200))
+        ]
         let result = scene.build()
         #expect(entry(result, "com.example.Long")?.name?.unicodeScalars.count == 128)
         #expect(entry(result, "com.example.Astral")?.name == String(repeating: "😀", count: 128))
         #expect(entry(result, "com.example.Run")?.name?.unicodeScalars.count == 128)
         let message = HCMessage.appsResult(
             tsNs: 1, agent: "agt_cli",
-            body: AppsResultBody(replyTo: "msg_0060apps", status: .listed, reason: nil, truncated: false,
-                                 apps: result.entries))
+            body: AppsResultBody(
+                replyTo: "msg_0060apps", status: .listed, reason: nil, truncated: false,
+                apps: result.entries))
         let line = try message.encodeCanonical()
         #expect(try HCMessage.decode(line: line) == message)  // the schema validator accepts 128 scalars
     }

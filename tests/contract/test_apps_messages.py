@@ -1,6 +1,6 @@
 """F191 steps 4 and 5 (protocol v1.12, docs/sprints/F191.md § 3): `apps` (brain -> client) and `apps_result`
-(client -> brain), agent-scoped, closed bodies, strict on both sides; the worst-case answer fits the frame cap.
-test_messages checks every fixture generically; this file names the F191 set and its extra rules."""
+(client -> brain), agent-scoped, closed bodies, strict on both sides; the worst-case answer fits the frame
+cap. test_messages checks every fixture generically; this file names the F191 set and its extra rules."""
 
 import json
 from pathlib import Path

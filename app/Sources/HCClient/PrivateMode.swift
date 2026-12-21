@@ -53,6 +53,13 @@ public struct PrivateLatch: Sendable, Equatable {
         return Self.same(wanted, only) && Self.same(request.app.bundleId, only)
     }
 
+    /// F191: a request that names `wanted` while `off` latches it (a bad id latches `invalid`), as `admits`
+    /// does for an observe. Never unlatches.
+    public mutating func latch(_ wanted: String) {
+        guard case .off = state else { return }
+        state = Self.isBundleID(wanted) ? .app(wanted) : .invalid
+    }
+
     /// Byte-for-byte equality (Swift's `==` on String uses canonical equivalence).
     public static func same(_ lhs: String, _ rhs: String) -> Bool {
         lhs.utf8.elementsEqual(rhs.utf8)

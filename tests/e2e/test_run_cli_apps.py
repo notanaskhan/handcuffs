@@ -1,6 +1,6 @@
 """F191 e2e_fake (steps 7, 8, 9): `hc run` with a client that lists `apps_result`. Rehearsal sends exactly one
-`apps` and zero `act`; Private mode sends none; the canary names and bundle ids never reach stdout, stderr, the
-timing log, a span, the decision record or any provider request (planner and decisions). Offline."""
+`apps` and zero `act`; Private mode sends none; the canary names and bundle ids never reach stdout, stderr,
+the timing log, a span, the decision record or any provider request (planner and decisions). Offline."""
 
 import asyncio
 import io
@@ -41,7 +41,8 @@ async def go(short_tmp: Path, tmp_path: Path, client: Path, *, private: bool = F
                     settings=RunSettings(provider=planner, model="fake-model", reply_grace_s=1.0,
                                          decisions_provider=decisions, decisions_model="fake"))  # fmt: skip
     code = await asyncio.wait_for(run_task(RunArgs("Say hi", "Notes", False, private), cfg), 20)
-    logs = "".join(p.read_text(encoding="utf-8") for p in sorted((tmp_path / "logs").glob("*")) if p.is_file())
+    files = sorted((tmp_path / "logs").glob("*"))
+    logs = "".join(p.read_text(encoding="utf-8") for p in files if p.is_file())
     out, err = cfg.stdout.getvalue(), cfg.stderr.getvalue()  # type: ignore[attr-defined]
     return Run(code, out, err, spawn, planner, decisions, logs)
 
@@ -78,7 +79,8 @@ async def test_names_never_logged(short_tmp: Path, tmp_path: Path, client_bin: P
     assert run.code == 0, run.err
     assert run.planner.requests  # the planner was asked; nothing of the catalog went with it
     for where, text in (("stdout", run.out), ("stderr", run.err), ("timing log", run.logs),
-                        ("planner", run.planner.bodies()), ("decisions", run.decisions.bodies())):  # fmt: skip
+                        ("planner", run.planner.bodies()),
+                        ("decisions", run.decisions.bodies())):  # fmt: skip
         assert CANARY not in text and CANARY_ID not in text, where
     (span,) = [s for s in spans(run) if s["span"] == "apps"]
     assert (span["apps"], span["outcome"], span["truncated"]) == (5, "listed", False)

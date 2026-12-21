@@ -1,6 +1,6 @@
-"""F191 e2e fakes: a FakeChild whose hello lists `apps` / `apps_result` and that answers every `apps` with five
-canary apps (one name with a newline, one with U+202E), plus a planner spy that keeps every request it got.
-Nothing real is listed."""
+"""F191 e2e fakes: a FakeChild whose hello lists `apps` / `apps_result` and that answers every `apps` with
+five canary apps (one name with a newline, one with U+202E), plus a planner spy that keeps every request it
+got. Nothing real is listed."""
 
 from typing import Any
 
@@ -23,7 +23,7 @@ def canary_answer(request: dict[str, Any]) -> dict[str, Any]:
 
 
 async def cataloguing(child: FakeChild) -> int | None:
-    """Lists apps_result in its hello; answers `apps` with the canaries and `observe` with the Notes fixture."""
+    """Lists apps_result in its hello; answers `apps` with the canaries, `observe` with the Notes fixture."""
     child.types = TYPES
     conn = await child.connect()
     while True:

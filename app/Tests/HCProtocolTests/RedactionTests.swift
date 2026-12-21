@@ -54,7 +54,9 @@ extension RedactionTests {
     @Test func appsResultPrintsCounts() throws {
         let url = Repo.fixtures.appendingPathComponent("valid/apps_result--listed.json")
         let message = try HCMessage.decode(line: Repo.data(url))
-        guard case .appsResult(let body) = message.body else { throw HCProtocolError(stage: .model, keyword: "test") }
+        guard case .appsResult(let body) = message.body else {
+            throw HCProtocolError(stage: .model, keyword: "test")
+        }
         for value in [message, message.body, body, body.apps[1]] as [Any] {
             for text in renderings(value) {
                 for secret in ["Safari", "Chrome", "com.apple", "com.google"] {

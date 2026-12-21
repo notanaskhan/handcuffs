@@ -40,17 +40,26 @@ def test_only_holds_the_target() -> None:
     target = AppRef(bundle_id="com.apple.TextEdit", pid=88, name="TextEdit")
     catalog = AppCatalog.only(target)
     (app,) = catalog.apps
-    assert (app.bundle_id, app.pids, app.installed, catalog.truncated) == ("com.apple.TextEdit", (88,), False, False)
-    assert app.name == "TextEdit"
-    assert AppCatalog.only(AppRef(bundle_id="com.apple.TextEdit", pid=None, name="TextEdit")).apps[0].pids == ()
+    assert (app.bundle_id, app.pids, app.installed) == ("com.apple.TextEdit", (88,), False)
+    assert app.name == "TextEdit" and catalog.truncated is False
+    unknown = AppRef(bundle_id="com.apple.TextEdit", pid=None, name="TextEdit")
+    assert AppCatalog.only(unknown).apps[0].pids == ()
 
 
-HOSTILE = ["Chr\x00ome", "Chr\nome", "Chr\rome", "Chr‮ome", "Chr⁦ome", "Chr​ome", "Chr‍ome",
-           "﻿Chrome", "Chrome ", "Chrome ", "Chrome\U000e0080", "   ",
-           # R8: Default_Ignorable_Code_Point and the extra blanks
-           "Chrome️", "Chrome\U000e0100", "Chr͏ome", "឴Chrome", "Chr᠋ome",
-           "ᅟ", "ᅠ", "ㅤ", "ﾠ", "Chrᅟome", "Chrㅤome", "Chrﾠome", "⠀",
-           "Chrome⠀"]  # fmt: skip
+def u(code: int) -> str:
+    return chr(code)
+
+
+HOSTILE = [
+    "Chr\x00ome", "Chr\nome", "Chr\rome", f"Chr{u(0x202E)}ome", f"Chr{u(0x2066)}ome", f"Chr{u(0x200B)}ome",
+    f"Chr{u(0x200D)}ome", f"{u(0xFEFF)}Chrome", f"Chrome{u(0x2028)}", f"Chrome{u(0x2029)}",
+    f"Chrome{u(0xE0080)}", "   ",
+    # R8: Default_Ignorable_Code_Point and the extra blanks
+    f"Chrome{u(0xFE0F)}", f"Chrome{u(0xE0100)}", f"Chr{u(0x034F)}ome", f"{u(0x17B4)}Chrome",
+    f"Chr{u(0x180B)}ome", u(0x115F), u(0x1160), u(0x3164), u(0xFFA0), f"Chr{u(0x115F)}ome",
+    f"Chr{u(0x3164)}ome", f"Chr{u(0xFFA0)}ome",
+    u(0x2800), f"Chrome{u(0x2800)}",
+]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", HOSTILE, ids=lambda n: n.encode("unicode_escape").decode())
@@ -75,7 +84,9 @@ def test_exact_lookups() -> None:
     chrome = catalog.by_bundle_id("com.google.Chrome")
     assert chrome is not None
     assert catalog.named("google chrome") == (chrome,)
-    assert catalog.named("ＧＯＯＧＬＥ CHROME") == (chrome,)  # NFKC + casefold
+    assert catalog.named("".join(chr(ord(c) + 0xFEE0) for c in "GOOGLE") + " CHROME") == (
+        chrome,
+    )  # NFKC + casefold
     assert catalog.by_last_component("chrome") == (chrome,)
     assert catalog.by_last_component("CHROME") == (chrome,)
     assert catalog.named("Chro") == () and catalog.named("Google") == ()  # no substring, no prefix
@@ -87,7 +98,10 @@ def test_exact_lookups() -> None:
 def test_same_name_twice_is_two_hits() -> None:
     other = {"bundle_id": "com.example.Chrome", "name": "Google Chrome", "pids": [], "installed": True}
     catalog = AppCatalog.from_result(body(CHROME, other))
-    assert {a.bundle_id for a in catalog.named("Google Chrome")} == {"com.google.Chrome", "com.example.Chrome"}
+    assert {a.bundle_id for a in catalog.named("Google Chrome")} == {
+        "com.google.Chrome",
+        "com.example.Chrome",
+    }
 
 
 def test_repr_has_counts_only() -> None:
@@ -111,7 +125,20 @@ def test_ignorable_set_pinned() -> None:
             0x1D173, 0x1D17A, 0xE0000, 0xE0FFF]  # fmt: skip
     for code in ends:
         assert ignorable.is_ignorable(chr(code)), hex(code)
-    for code in (0x00AC, 0x00AE, 0x034E, 0x0350, 0x180A, 0x1810, 0x2070, 0xFE10, 0xFFF9, 0x1D17B, 0xE1000, 0x41):
+    for code in (
+        0x00AC,
+        0x00AE,
+        0x034E,
+        0x0350,
+        0x180A,
+        0x1810,
+        0x2070,
+        0xFE10,
+        0xFFF9,
+        0x1D17B,
+        0xE1000,
+        0x41,
+    ):
         assert not ignorable.is_ignorable(chr(code)), hex(code)
     assert sum(hi - lo + 1 for lo, hi in ranges) == 4174
     assert {0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800} == {ord(c) for c in ignorable.EXTRA_BLANKS}

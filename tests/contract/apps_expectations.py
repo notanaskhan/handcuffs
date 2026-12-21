@@ -1,5 +1,5 @@
-"""F191 (protocol v1.12): the invalid `apps` / `apps_result` fixtures' expected reasons, for test_messages (kept
-here so that file stays under the size limit). Agent-scoped; closed bodies; no paths."""
+"""F191 (protocol v1.12): the invalid `apps` / `apps_result` fixtures' expected reasons, for test_messages
+(kept here so that file stays under the size limit). Agent-scoped; closed bodies; no paths."""
 
 APPS_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "apps--agt-session": (("not", "agent"), ()),

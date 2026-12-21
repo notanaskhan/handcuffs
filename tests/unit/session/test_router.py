@@ -161,7 +161,8 @@ async def test_router_routes_apps_result() -> None:
     assert r.apps_unbound == 1
     token = r.bind_apps(apps.apps)
     await apps.apps.start()
-    await r.handle(answer(ids(apps)[0], CHROME, agent="agt_session"))
+    forged = answer(ids(apps)[0], CHROME).model_copy(update={"agent": "agt_session"})  # parse refuses it
+    await r.handle(forged)
     assert apps.apps.dropped == 0 and r.apps_unbound == 2  # a session-agent answer never reaches it
     await r.handle(answer(ids(apps)[0], CHROME))
     apps.stop[0] = True

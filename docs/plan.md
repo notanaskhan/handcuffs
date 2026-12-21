@@ -136,6 +136,7 @@ Push-to-talk (F102, ADR 0043):
 | C→B | `transcript` | partial / final, confidence, audio timing |
 | B→C | `listen` / C→B `listen_status` | push-to-talk relay (F102, ADR 0043): `listen{utterance_id, op: start/end/cancel}`; `listen_status{utterance_id, state, reason}` (one terminal per id; `max_duration` is finishing, not terminal; closed reason enum) |
 | B→C | `task_cancel` / C→B `task_cancelled` | a new task replaces the running one (F185, ADR 0051): `task_cancel{task_seq}` raises the client's per-agent task fence (every `act` / `bring_forward` carries a MAC-covered `task_seq`; ≤ the fence → refused `replaced`), releases the agent's held input without sealing and ends its hold; `task_cancelled{task_seq, released, failed, hold}`; agent-scoped, no text; Live is untouched |
+| B→C | `apps` / C→B `apps_result` | the app catalog (F191, ADR 0061, § 5.6 step 1): `apps{private_app}` (always null from the brain; a request naming an app latches the client's Private mode latch and is refused); `apps_result{reply_to, status: listed/refused, reason: null/private_mode, truncated, apps[≤ 2,000]{bundle_id, name ≤ 128 or null, pids ≤ 16, installed}}`; agent-scoped, read-only, sent once at task start (and at most once more per task) only to a client whose hello lists `apps_result`; names are untrusted, scrubbed by the brain, never logged or sent to a model; no paths |
 | both | `heartbeat` | every 500 ms both ways; liveness = `heartbeat` messages only; 2 missed (1 s) → peer lost → client stops + releases, brain closes the connection (F033) |
 
 ## 4. Data formats
@@ -209,7 +210,7 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
 decision_plan_stale, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm, recheck,
-bring_back, ptt_start, ptt_relay, replace}`.
+bring_back, ptt_start, ptt_relay, replace, apps}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
   `app_response`, `verify`, `bring_forward`, `feedback`, `stop`. `parse` (F066) is one per content line
@@ -228,6 +229,9 @@ Each name in backticks:
   received → `heard` queued to the app; outcome ok). Never the transcript;
 - a new task replacing the running one (F185, ADR 0051): `replace` (the cancel instant → the client's
   `task_cancelled`; app = the replaced task's target; outcome acked / timeout / failed / stopped). No task id or text;
+- the app catalog (F191, ADR 0061): `apps` (the `apps` send → its answer, or the 300 ms wait's end); typed
+  counts `apps` (entries) and `truncated` on this span only; outcome listed / refused / timeout / invalid /
+  skipped (a send failure). Never a name or a listed bundle id;
 - Live arming (F036): `arm`, outcome armed / refused / timeout / stopped;
 - F179 (c) re-check after a wait: `recheck`, outcome ok / stale (focus moved) / error (couldn't re-check);
 - Live confirm card in `hc run` (F183): `confirm`, how long the card was up, outcome yes / no / timeout /

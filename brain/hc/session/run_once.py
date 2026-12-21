@@ -3,14 +3,13 @@ Posts nothing.
 
 The CLI owns the listener, the client and the signals; this module owns the turn:
 1. claim the target before the first decide (a conflict is a fixed message, exit 12), then
-   `Session.on_input_started()`: the task arrives whole, so the planner's connection warms during the
-   observe (F090; a warm never fails or holds the turn);
+   `Session.on_input_started()` (F090: the planner's connection warms during the observe, never holding the
+   turn) and F191's `session.apps.start()` (one `apps`, never awaited);
 2. observe through the session's Sender with `CLI_RUN_PROFILE` (`may_observe` inside `build_observe`);
    reach not ok is a fixed line and exit 4, with no prompt built and no provider call; in Private mode
    (F042) an observation with no verified pid is exit 14, likewise before any prompt;
-3. build the PlannerPrompt with the session's fence tag; the shown refs load the session's resolver.
-   over_budget is only reported, never "fixed" by dropping the SCREEN fence or moving text into the
-   system prompt (F015);
+3. build the PlannerPrompt with the session's fence tag; the shown refs load the session's resolver;
+   over_budget is only reported, never "fixed" by dropping the SCREEN fence or the system prompt (F015);
 4. F066 (ADR 0054): `TurnFeed` queues each complete line at once; this loop takes them in order, one at a
    time, as the model streams on. A stream failure ends the turn after the lines that ran (exit 11);
 5. parse each line (a parse error prints escaped; a prose or markup line (hc.lang.prose) is skipped with a
@@ -156,6 +155,8 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
             rebring=lambda refuse=False: bring_forward.rebring(session, io, target,
                                                                refuse=refuse))  # fmt: skip
         session.on_input_started(io.timing)
+        if session.apps is not None:  # F191: one `apps`, never awaited (no wait before the first observe)
+            await session.apps.start()
         return await _turns(session, task, io, settings)
     except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16
         return text.vision_refused(err)

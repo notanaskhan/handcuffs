@@ -14,8 +14,8 @@ P95_MS = 5.0
 
 
 def big_body() -> AppsResultBody:
-    apps = [{"bundle_id": f"com.example.app{i:04d}", "name": f"Example App {i}", "pids": [1000 + i] if i % 3 else [],
-             "installed": True} for i in range(2000)]  # fmt: skip
+    apps = [{"bundle_id": f"com.example.app{i:04d}", "name": f"Example App {i}",
+             "pids": [1000 + i] if i % 3 else [], "installed": True} for i in range(2000)]  # fmt: skip
     return AppsResultBody.model_validate({"reply_to": "msg_0060apps", "status": "listed", "reason": None,
                                           "truncated": False, "apps": apps})  # fmt: skip
 

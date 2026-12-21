@@ -15,7 +15,9 @@ import Testing
             "/Users/me/Applications/Chrome Apps.localized/YouTube.app",
         ] {
             #expect(LaunchTrust.allowedLocation(path, home: Self.home), "\(path)")
-            #expect(LaunchTrust.trustedPath(unresolved: path, resolved: path, home: Self.home, linkOwner: nil) == path)
+            #expect(
+                LaunchTrust.trustedPath(unresolved: path, resolved: path, home: Self.home, linkOwner: nil)
+                    == path)
         }
         #expect(LaunchTrust.roots(home: Self.home).count == 4)
     }
@@ -29,7 +31,9 @@ import Testing
             "/Applications/Xcode.app/Contents/Applications/Instruments.app", Self.cryptex + "Safari.app",
         ] {
             #expect(!LaunchTrust.allowedLocation(path, home: Self.home), "\(path)")
-            #expect(LaunchTrust.trustedPath(unresolved: path, resolved: path, home: Self.home, linkOwner: nil) == nil)
+            #expect(
+                LaunchTrust.trustedPath(unresolved: path, resolved: path, home: Self.home, linkOwner: nil)
+                    == nil)
         }
         for path in ["/Users/me/Applications/X.app", "/Users/other/Applications/X.app"] {
             #expect(!LaunchTrust.allowedLocation(path, home: nil), "\(path) with no home")
@@ -39,7 +43,8 @@ import Testing
     @Test func refusesSymlinkedBundle() {
         #expect(
             LaunchTrust.trustedPath(
-                unresolved: "/Applications/Xcode.app", resolved: "/Applications/Xcode-16.app", home: Self.home,
+                unresolved: "/Applications/Xcode.app", resolved: "/Applications/Xcode-16.app",
+                home: Self.home,
                 linkOwner: 501) == nil)
         #expect(
             LaunchTrust.trustedPath(
@@ -47,7 +52,8 @@ import Testing
                 linkOwner: 0) == nil)
         #expect(
             LaunchTrust.trustedPath(
-                unresolved: "/Users/me/Downloads/X.app", resolved: "/Users/me/Downloads/X.app", home: Self.home,
+                unresolved: "/Users/me/Downloads/X.app", resolved: "/Users/me/Downloads/X.app",
+                home: Self.home,
                 linkOwner: nil) == nil)
     }
 
@@ -73,7 +79,8 @@ import Testing
         ]
         for (unresolved, target, owner) in refused {
             #expect(
-                LaunchTrust.trustedPath(unresolved: unresolved, resolved: target, home: Self.home, linkOwner: owner)
+                LaunchTrust.trustedPath(
+                    unresolved: unresolved, resolved: target, home: Self.home, linkOwner: owner)
                     == nil, "\(unresolved) → \(target) owner \(String(describing: owner))")
         }
     }

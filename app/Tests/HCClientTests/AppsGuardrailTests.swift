@@ -17,7 +17,9 @@ extension ActGuardrailTests {
         #expect(trust.contains("kSecCSBasicValidateOnly"))
         // One signature check for every root: no root name anywhere near the `signed(` call.
         let code = try SwiftSource.squeezed(
-            #require(try SwiftSource.files(under: Self.sources).first { $0.path == "HCClient/LaunchTrust.swift" }).text)
+            #require(
+                try SwiftSource.files(under: Self.sources).first { $0.path == "HCClient/LaunchTrust.swift" }
+            ).text)
         for call in code.components(separatedBy: "signed(").dropFirst() {
             #expect(!call.prefix(120).contains("Applications"))
         }
@@ -35,7 +37,9 @@ extension ActGuardrailTests {
     @Test func userHomeComesFromThePasswordDatabase() throws {
         let home = try Self.squeezedSource("HCClient/UserHome.swift")
         #expect(home.contains("getpwuid(getuid())"))
-        for banned in ["HOME", "ProcessInfo", "environment", "NSHomeDirectory", "homeDirectoryForCurrentUser"] {
+        for banned in [
+            "HOME", "ProcessInfo", "environment", "NSHomeDirectory", "homeDirectoryForCurrentUser",
+        ] {
             #expect(!home.contains(banned), "UserHome.swift names \(banned)")
         }
     }
@@ -59,7 +63,9 @@ extension ActGuardrailTests {
             #expect(!text.contains("hc-apps-check"), "\(script)")
         }
         let tool = try Self.squeezedSource("hc-apps-check/main.swift")
-        for banned in ["openApplication(", ".activate(", "LaunchTrust.open(", "AXUIElement", "write(to:", "FileHandle("] {
+        for banned in [
+            "openApplication(", ".activate(", "LaunchTrust.open(", "AXUIElement", "write(to:", "FileHandle(",
+        ] {
             #expect(!tool.contains(banned), "hc-apps-check uses \(banned)")
         }
     }

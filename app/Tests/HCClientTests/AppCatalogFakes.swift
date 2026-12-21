@@ -120,8 +120,10 @@ struct CatalogScene {
     var home: String? = "/Users/me"
 
     init() {
-        for root in ["/Applications/", "/System/Applications/", "/System/Library/CoreServices/",
-                     "/Users/me/Applications/"] {
+        for root in [
+            "/Applications/", "/System/Applications/", "/System/Library/CoreServices/",
+            "/Users/me/Applications/",
+        ] {
             lister.folders[root] = []
         }
     }

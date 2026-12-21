@@ -22,6 +22,7 @@ gives a Live confirm decision its must-approve card (hc.session.live_confirm). E
 through one OutputHold, held while a card is up and released before the final outcome is written.
 F063: once the task's turn has ended, still armed and not stopped, the run offers undo on the same terminal
 prompter (hc.session.undo_offer), as a task the switch tracks; Live is re-checked before each undo.
+F191: the task's TaskApps (hc.session.task_apps) on the session's Sender, bound to the router for the turn.
 """
 
 import asyncio
@@ -40,7 +41,7 @@ from hc.cli.out_hold import OutputHold
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for, run_one, settings_for
 from hc.core.refs import AppRef
-from hc.session import live_text, observe_once, observe_text, planner_route
+from hc.session import live_text, observe_once, observe_text, planner_route, task_apps
 from hc.session import run_text as text
 from hc.session.act_send import ActSender, UndoJournal
 from hc.session.arming import ArmExchange
@@ -212,10 +213,13 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                 out.line(cfg.stdout, armed_header if armed else rehearsal_header)
                 if armed:  # F183: the card exists only once the run is armed Live
                     confirm = _live_confirm(cfg, ready, switch, live, out, link.timing, prompter)
-            outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
-                                    lost=lost, clock=cfg.clock, timing=link.timing,
-                                    out=lambda s: out.line(cfg.stdout, s),
-                                    err=lambda s: out.line(cfg.stderr, s), card=confirm)  # fmt: skip
+            ready.apps = task_apps.for_session(ready, send, link.authed.result(), clock=cfg.clock,
+                                               timing=link.timing)  # fmt: skip
+            with task_apps.bound(router, ready.apps):
+                outcome = await run_one(ready, args.task, settings, switch=switch, send=send, inbox=inbox,
+                                        lost=lost, clock=cfg.clock, timing=link.timing,
+                                        out=lambda s: out.line(cfg.stdout, s),
+                                        err=lambda s: out.line(cfg.stderr, s), card=confirm)  # fmt: skip
             if live.armed and not switch.stopped:  # F063 (Rev 2 V6): Live itself, not `confirm`
                 io = TurnIO(send=send, inbox=inbox, lost=lost, clock=cfg.clock, timing=link.timing,
                             out=lambda s: out.line(cfg.stdout, s),

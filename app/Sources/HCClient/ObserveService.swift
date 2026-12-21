@@ -260,6 +260,23 @@ public final class ObserveService: @unchecked Sendable {
         return .observed(body)
     }
 
+    /// F191 Rev 1 R2: the apps handler's hop onto this queue: the latch transition `observe` uses for a named
+    /// private app, the mirror update, and the state. Never called on this queue (no deadlock).
+    public func appsLatch(privateApp: String?) -> PrivateLatch.State {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        return queue.sync {
+            if let privateApp { privacy.latch(privateApp) }
+            privacyMirror?.update(privacy.state)
+            return privacy.state
+        }
+    }
+
+    /// F191 Rev 1 R2: the latch, read-only (the apps handler's second hop, after its listing).
+    public func latchState() -> PrivateLatch.State {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        return queue.sync { privacy.state }
+    }
+
     /// F179 (d): the reach check right before one act, on this queue, fresh every time; one span each.
     public func preAct(_ app: AppTarget) -> PreActReach.Outcome {
         dispatchPrecondition(condition: .onQueue(queue))
@@ -290,3 +307,5 @@ public final class ObserveService: @unchecked Sendable {
         return String(scalars)
     }
 }
+
+extension ObserveService: AppsLatch {}

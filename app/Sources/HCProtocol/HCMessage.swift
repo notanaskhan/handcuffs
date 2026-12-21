@@ -120,6 +120,13 @@ extension HCMessage {
         HCMessage(id: id, agent: agent, tsNs: tsNs, body: .taskCancelled(body))
     }
 
+    /// Client → brain `apps_result` (F191, v1.12): agent-scoped, the request's own agent.
+    public static func appsResult(id: String = makeID(), tsNs: Int64, agent: String, body: AppsResultBody)
+        -> HCMessage
+    {
+        HCMessage(id: id, agent: agent, tsNs: tsNs, body: .appsResult(body))
+    }
+
     /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
     public static func transcript(id: String = makeID(), tsNs: Int64, body: TranscriptBody) -> HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .transcript(body))

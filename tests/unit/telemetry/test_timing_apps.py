@@ -1,5 +1,6 @@
-"""F191 D15: the `apps` span carries counts only: `apps` (entries) and `truncated`, on that span alone, with the
-outcome `listed`, `refused`, `timeout`, `invalid` or `skipped`. Never a name or a bundle id beyond `app`."""
+"""F191 D15: the `apps` span carries counts only: `apps` (entries) and `truncated`, on that span alone, with
+the outcome `listed`, `refused`, `timeout`, `invalid` or `skipped`. Never a name or a bundle id beyond `app`.
+"""
 
 import json
 from pathlib import Path

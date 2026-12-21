@@ -26,8 +26,10 @@ import Testing
             "/Users/me/Applications/Chrome Apps.localized/", "YouTube.app", "com.google.Chrome.app.agimnkij")
         let result = scene.build()
         #expect(
-            ids(result) == ["com.apple.Safari", "com.apple.Terminal", "com.google.Chrome",
-                            "com.google.Chrome.app.agimnkij"])
+            ids(result) == [
+                "com.apple.Safari", "com.apple.Terminal", "com.google.Chrome",
+                "com.google.Chrome.app.agimnkij",
+            ])
         #expect(entry(result, "com.google.Chrome")?.name == "Google Chrome")
         #expect(entry(result, "com.google.Chrome.app.agimnkij")?.name == "YouTube")
         #expect(result.entries.allSatisfy { $0.installed && $0.pids.isEmpty })
@@ -61,7 +63,8 @@ import Testing
 
     @Test func skipsSymlinks() {
         let scene = CatalogScene()
-        scene.lister.add("/Applications/", .link("Linked.app", to: "/Applications/Real/Linked.app", owner: 501))
+        scene.lister.add(
+            "/Applications/", .link("Linked.app", to: "/Applications/Real/Linked.app", owner: 501))
         scene.lister.add("/Applications/", .link("Out.app", to: "/Users/me/Evil.app"))
         scene.lister.add("/Applications/", .link("Folder", to: "/tmp/Folder"))
         scene.bundle("/Applications/Folder/", "InFolder.app", "com.example.InFolder")
@@ -79,7 +82,8 @@ import Testing
         scene.reader.bundles["/Applications/Safari.app"] = FakeBundle(plist: .missing, displayName: "Safari")
         let result = scene.build()
         #expect(ids(result) == ["com.apple.Safari"])
-        #expect(entry(result, "com.apple.Safari")?.name == "Safari")  // the name from /Applications/Safari.app
+        // The name comes from /Applications/Safari.app, the link's own path.
+        #expect(entry(result, "com.apple.Safari")?.name == "Safari")
         #expect(entry(result, "com.apple.Safari")?.installed == true)
     }
 
@@ -106,17 +110,32 @@ import Testing
         let scene = CatalogScene()
         let cases: [(String, FakeBundle)] = [
             ("NoPlist.app", FakeBundle(plist: .missing)),
-            ("Array.app", FakeBundle(plist: .data(try! PropertyListSerialization.data(
-                fromPropertyList: ["a"], format: .xml, options: 0)))),
+            (
+                "Array.app",
+                FakeBundle(
+                    plist: .data(
+                        try! PropertyListSerialization.data(
+                            fromPropertyList: ["a"], format: .xml, options: 0)))
+            ),
             ("Garbage.app", FakeBundle(plist: .data(Data("not a plist".utf8)))),
             ("Huge.app", FakeBundle(plist: .data(Self.hugePlist()))),
             ("NoExe.app", .plist(["CFBundleIdentifier": "com.example.NoExe"])),
-            ("SlashExe.app", .plist(["CFBundleIdentifier": "com.example.Slash", "CFBundleExecutable": "../x"])),
+            (
+                "SlashExe.app",
+                .plist(["CFBundleIdentifier": "com.example.Slash", "CFBundleExecutable": "../x"])
+            ),
             ("NoId.app", .plist(["CFBundleExecutable": "App"])),
             ("Evil.app", .app("com.evil/x")), ("Space.app", .app("com evil")),
             ("Long.app", .app(String(repeating: "a", count: 256))), ("Accent.app", .app("com.é")),
             ("NumberId.app", .plist(["CFBundleIdentifier": 7, "CFBundleExecutable": "App"])),
-            ("ContentsLink.app", { var b = FakeBundle.app("com.example.CL"); b.contentsIsDirectory = false; return b }()),
+            (
+                "ContentsLink.app",
+                {
+                    var b = FakeBundle.app("com.example.CL")
+                    b.contentsIsDirectory = false
+                    return b
+                }()
+            ),
             ("PlistLink.app", FakeBundle(plist: .link)), ("Fifo.app", FakeBundle(plist: .notRegular)),
         ]
         for (name, bundle) in cases {
@@ -159,7 +178,8 @@ import Testing
     @Test func displayNameFallsBackToNil() {
         let scene = CatalogScene()
         scene.lister.add("/Applications/", .dir("Plain.app"))
-        scene.reader.bundles["/Applications/Plain.app"] = .app("com.example.Plain", name: "/Applications/Plain.app")
+        scene.reader.bundles["/Applications/Plain.app"] = .app(
+            "com.example.Plain", name: "/Applications/Plain.app")
         scene.lister.add("/Applications/", .dir("Empty.app"))
         scene.reader.bundles["/Applications/Empty.app"] = .app("com.example.Empty", name: "")
         let result = scene.build()

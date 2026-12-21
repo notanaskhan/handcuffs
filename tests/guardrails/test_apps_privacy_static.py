@@ -1,8 +1,8 @@
-"""F191 step 8 and Rev 1 R6 (static): app names never reach a model, a log or a span, and the catalog does not
-reach the gate yet.
+"""F191 step 8 and Rev 1 R6 (static): app names never reach a model, a log or a span, and the catalog does
+not reach the gate yet.
 
-- `hc.prompts`, `hc.providers`, `hc.decide` and `hc.telemetry` never import `hc.core.catalog` or `hc.wire.apps`
-  (nothing renders the catalog into a prompt: F193 keeps that rule).
+- `hc.prompts`, `hc.providers`, `hc.decide` and `hc.telemetry` never import `hc.core.catalog` or
+  `hc.wire.apps` (nothing renders the catalog into a prompt: F193 keeps that rule).
 - `hc.safety` never imports `hc.core.catalog` or `hc.session.task_apps` (F192 removes this check on purpose).
 - No `log.*`, `print` or `emit` call in `task_apps.py` passes a CatalogApp, a `.name` or `.apps`.
 - Only `session/sender.py` builds an `apps` request (the Sender stays the one choke, D14).

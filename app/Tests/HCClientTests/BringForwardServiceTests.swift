@@ -131,11 +131,11 @@ final class BringRig: @unchecked Sendable {
     init(
         runner: FakeRunner = FakeRunner(), armed: Bool = true, privacy: [String: String] = [:],
         own: OwnApps = OwnApps(pids: [999], bundleIDs: ["dev.handcuffs.client"]), replayCapacity: Int = 1024,
-        lease: FocusLease = FocusLease(), fence: TaskFence? = nil, mirror: PrivacyMirror? = nil
+        lease: FocusLease = FocusLease(), fence: TaskFence? = nil, sharedMirror: PrivacyMirror? = nil
     ) {
         self.lease = lease
         self.runner = runner
-        self.mirror = mirror ?? PrivacyMirror(PrivateLatch(environment: privacy))  // F191: a shared mirror
+        mirror = sharedMirror ?? PrivacyMirror(PrivateLatch(environment: privacy))  // F191: a shared mirror
         replay = ReplayWindow(capacity: replayCapacity)
         let arming = self.arming
         hold = HoldSlot(isLive: { arming.isLive }, armTag: armTag)

@@ -38,7 +38,8 @@ async def test_app_tree_names_never_logged(short_tmp: Path, tmp_path: Path, clie
         await side.close(cfg)
     types = [m["type"] for m in spawn.child.requests]
     assert types.count("apps") == 2 and "act" not in types  # one per task, Rehearsal
-    logs = "".join(p.read_text(encoding="utf-8") for p in sorted((tmp_path / "logs").glob("*")) if p.is_file())
+    files = sorted((tmp_path / "logs").glob("*"))
+    logs = "".join(p.read_text(encoding="utf-8") for p in files if p.is_file())
     out, err = cfg.stdout.getvalue(), cfg.stderr.getvalue()  # type: ignore[attr-defined]
     for where, text in (("app channel", "\n".join(channel)), ("stdout", out), ("stderr", err),
                         ("timing log", logs), ("planner", planner.bodies())):  # fmt: skip

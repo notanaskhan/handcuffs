@@ -1,5 +1,5 @@
-"""F191 fakes for TaskApps tests: a peer hello, a recording wire, a sleep that moves a FakeClock (and can run a
-hook at a given time), and `apps_result` messages. Offline; nothing real is listed."""
+"""F191 fakes for TaskApps tests: a peer hello, a recording wire, a sleep that moves a FakeClock (and can run
+a hook at a given time), and `apps_result` messages. Offline; nothing real is listed."""
 
 import asyncio
 import json

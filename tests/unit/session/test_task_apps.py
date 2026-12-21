@@ -1,7 +1,7 @@
-"""F191 step 6/7 and Rev 1 R3/R4/R5: the task's catalog (hc.session.task_apps). One `apps` at task start, never
-awaited; `current()` waits at most 300 ms from the send; one refresh per task; the first valid answer per
-request id wins and only the newest request's answer counts; a stop ends every wait and every send; Private
-mode never sends. Fakes only (a FakeClock moved by the fake sleep)."""
+"""F191 step 6/7 and Rev 1 R3/R4/R5: the task's catalog (hc.session.task_apps). One `apps` at task start,
+never awaited; `current()` waits at most 300 ms from the send; one refresh per task; the first valid answer
+per request id wins and only the newest request's answer counts; a stop ends every wait and every send;
+Private mode never sends. Fakes only (a FakeClock moved by the fake sleep)."""
 
 import logging
 
@@ -105,7 +105,9 @@ async def test_wrong_agent_or_reply_to_dropped() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("peer", [Peer(types=frozenset({"hello", "observe", "observation"})), Peer(minor=11), None])
+@pytest.mark.parametrize(
+    "peer", [Peer(types=frozenset({"hello", "observe", "observation"})), Peer(minor=11), None]
+)
 async def test_peer_without_apps_result_gets_no_request(peer: Peer | None) -> None:
     r = rig(peer=peer)
     await r.apps.start()
@@ -142,7 +144,9 @@ async def test_old_request_answer_after_refresh_dropped() -> None:
     r = rig()
     await r.apps.start()
     first = ids(r)[0]
-    r.sleep.at(5, lambda: r.apps.deliver(answer(first, CHROME)))  # request 1 answered after request 2 went out
+    r.sleep.at(
+        5, lambda: r.apps.deliver(answer(first, CHROME))
+    )  # request 1 answered after request 2 went out
     r.sleep.at(20, lambda: r.apps.deliver(answer(ids(r)[1], SAFARI)))
     got = await r.apps.refresh()
     assert r.apps.stale == 1
@@ -198,10 +202,10 @@ async def test_send_failure_keeps_task(caplog: pytest.LogCaptureFixture) -> None
 @pytest.mark.asyncio
 async def test_old_task_apps_result_never_reaches_new_task() -> None:
     """R3: an app tree's router is rebound per task; task B never takes task A's late answer."""
+    from hc.core.clock import FakeClock
     from hc.session.observe_once import Inbox
     from hc.session.router import Router
     from hc.session.stop import StopSwitch
-    from hc.core.clock import FakeClock
 
     switch = StopSwitch()
     router = Router(Inbox(stopped=switch.is_stopped), switch, clock=FakeClock())
@@ -230,9 +234,9 @@ async def test_old_task_apps_result_never_reaches_new_task() -> None:
 async def test_first_observe_not_delayed() -> None:
     """Step 10: with a client that never answers `apps`, the turn's observe goes out right after it, with no
     clock advance and no sleep in between."""
+    from hc.core.clock import FakeClock
     from hc.session.task_apps import TaskApps
     from unit.session.apps_support import Sleeper
-    from hc.core.clock import FakeClock
 
     link = FakeLink(observation())
     session = new_session()
@@ -244,4 +248,3 @@ async def test_first_observe_not_delayed() -> None:
     assert done.code == 0, done.text()
     assert link.types()[:2] == ["apps", "observe"]
     assert sleep.calls == 0 and clock.monotonic_ns() == FakeClock().monotonic_ns()
-
