@@ -348,7 +348,7 @@ Results: `docs/benchmarks.md` (summaries with date, machine, macOS, model, versi
 | R5 | Prompt injection via screen text | Fencing, gate independent of model, name floor, red-team suite in CI |
 | R6 | A new action path skips the gate | Single act producer + HMAC tickets + client refusal + guardrail tests listing every path |
 | R7 | Event tap disabled by timeout or denied | Re-enable on `tapDisabledByTimeout`, health in heartbeat, refuse/end Live if unhealthy, Stop button fallback |
-| R8 | TCC grants reset on re-sign; Accessibility is per host app (finding 1) | Stable self-signed dev identity (ADR in Phase 4), onboarding detects + explains relaunch |
+| R8 | TCC grants reset on re-sign; Accessibility is per host app (finding 1) | Stable self-signed dev identity (F106, ADR 0057: `make sign-identity` once, `make sign-check`), onboarding detects + explains relaunch |
 | R9 | Screen Recording denied/revoked | Detect with `CGPreflightScreenCaptureAccess`; degrade to AX-only and tell the user which apps lose verification |
 | R10 | `AXManualAccessibility` cost on Electron renderers unmeasured | Measure in Phase 2 feature; enable only while the agent targets the app |
 | R11 | Schema drift between Python and Swift | Golden fixtures + contract tests on both sides in CI |
