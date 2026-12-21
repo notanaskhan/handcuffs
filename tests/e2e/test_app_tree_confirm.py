@@ -186,7 +186,9 @@ async def test_no_or_the_apps_expiry_sends_nothing(
         result = await run.until("result")
         assert (result["body"]["outcome"], result["body"]["reason"]) == ("cancelled", reason)
         assert run.client.acts() == []
-        assert run.planner.replans == 1  # F067: the No / expiry re-planned once; the last card still names it
+        # F067 security review (MEDIUM, LOW): a No on Send or the app's expiry pauses the task, never
+        # re-plans; tap e10 after the card is never gated
+        assert run.planner.replans == 0
     finally:
         await run.close()
 
@@ -199,7 +201,8 @@ async def test_silence_times_out(short_tmp: Path, tmp_path: Path, client_bin: Pa
         run.clock.advance(TIMEOUT_S)
         result = await run.until("result")
         assert (result["body"]["outcome"], result["body"]["reason"]) == ("cancelled", "confirm_timeout")
-        assert run.client.acts() == [] and run.planner.replans == 1  # F067: a timeout re-plans once
+        # F067 security review (LOW): a timeout pauses (absence isn't a decision), never re-plans
+        assert run.client.acts() == [] and run.planner.replans == 0
     finally:
         await run.close()
 

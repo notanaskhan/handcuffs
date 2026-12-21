@@ -24,8 +24,18 @@ wire it. F066 (ADR 0054) streams lines and handed two things here: calling `plan
    ends the turn (`end_turn`), observes afresh and asks the planner again with one fixed note: F061's
    `failure_note`, a new `declined_note`, or F050's note. Whatever it plans goes through `Session.submit`, the
    step check, the full gate and a new card. ADR 0047 § 2 holds trivially.
-3. **Declined cards** (`no`, timeout, other input) drop the rest of the turn and re-plan; reason `other`
-   (couldn't confirm safely) still ends the run. Until F189, a re-planned identical confirm action asks again.
+3. **Declined cards** (`no`, timeout, other input) drop the rest of the turn; reason `other` (couldn't confirm
+   safely) still ends the run. **Security review fix (MEDIUM + LOW, 2026-12-21):** a declined card of a
+   one-tap consequential class (`always_confirm.*`: send, spend, delete incl. unplaced keys, quit, grant; and
+   every `name_floor.*` id; fails closed) and **any** timed-out card pause the run at once (the paused line
+   and record, exit 11): no re-plan, so no second card for the same thing in that run. Before the fix a
+   verified step (an injected "press Escape") reset the per-step count and the same Send was re-asked up to
+   the 10-turn cap. Only a declined risk-only card re-plans (`declined_note`), and the run's decline count is
+   sticky (verified progress never resets it): the third decline pauses. *Why pause, not "refuse the
+   matching re-planned action" (same verb + intent class + target fingerprint):* pausing needs no match key
+   an injected plan could dodge (another Send button, Return in the field, a shortcut) and no new gate rule;
+   it is both simpler and stronger. The cost (the planner can't route round a refused Send in the same run)
+   is intended; F068's ask/resume and F189's never-ask-twice build on it.
 4. **Cap.** At most 2 re-plans per step (`Progress.fail`: "one step" = the run's verified count hasn't grown);
    the third time the run prints a fixed `paused` line and record and exits 11. `hc run` has no answer
    channel, so the ask/resume is F068's (note added to F068). Interim bound: 10 planner turns per run (F068's
@@ -51,7 +61,7 @@ wire it. F066 (ADR 0054) streams lines and handed two things here: calling `plan
 - **Data.** The plan_stale.v1 question sends the next action's summary and target label then and now, counts
   and flags: never a value or a window title. That stays inside ADR 0018's disclosed risk.v1 fields.
   Model-exempt actions (secure, Private mode, put, keys) never reach the model.
-- **Risks named.** An absent user can face up to 3 × 30 s timed-out cards before F189. Posted keys count as
+- **Risks named.** An absent user faces at most one 30 s timed-out card per run (a timeout pauses). Posted keys count as
   verified and reset the per-step count (bounded by the turn cap). F189's carry-over rows for
   `focus_changed`/`unreachable` need F068's resume, since F067 keeps them terminal. `deny.focus_moved` keeps
   its F179 line ("Re-planning from a fresh look") but still ends the run: backlog LOW for F068.

@@ -117,3 +117,24 @@ def test_change_is_fast_at_400_rows() -> None:  # § 8: well under 0.5 ms at p95
     for _ in range(100):
         change(base, fresh, waited=False)
     assert (time.perf_counter() - start) / 100 < 0.005
+
+
+@pytest.mark.asyncio
+async def test_judge_treats_a_raised_error_as_stale() -> None:  # X2
+    """Any error while judging (here the decisions check raises) is `stale`: the step is refused."""
+    from hc.core.action import Verb
+    from hc.session.stale_lines import judge
+    from unit.session.run_support import action
+
+    class Checks:
+        async def plan_stale(self, _: object) -> object:
+            raise RuntimeError("boom")
+
+    class Broken:
+        checks = Checks()
+
+        def __getattr__(self, name: str) -> object:
+            raise RuntimeError(name)
+
+    screen = ScreenChange(rows_added=1, rows_removed=0, rows_changed=0, title_changed=False, same_gen=False)
+    assert await judge(Broken(), action(Verb.TAP, "e8"), screen) is True

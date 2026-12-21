@@ -35,7 +35,8 @@ The CLI owns the listener, the client and the signals; this module owns the turn
 11. F067 (ADR 0060): a failed / unverifiable / expired / busy step, a declined card or `deny.plan_stale`
    (stale_lines, between lines) is a `Retry`: the rest of the turn is dropped and the run re-plans with one
    fixed note, at most MAX_STEP_RETRIES times per step (then the `paused` line, exit 11) and
-   MAX_PLANNER_TURNS turns per run. A provider refusal is never re-planned, even one that raced the step.
+   MAX_PLANNER_TURNS turns per run. A declined one-tap card or a timed-out card pauses at once
+   (`Progress.pauses`). A provider refusal is never re-planned, even one that raced the step.
 Stop (F034): the session's stop flag is checked before the claim, once the observation arrives (before any
 prompt or provider call), and after every wait for a line (F066), before it is parsed; a stop returns
 `stopped_outcome` (exit 15; a lost client keeps exit 6). Tracked (`stop.run_tracked`), it cancels the turn.
@@ -69,7 +70,6 @@ from hc.session.overlay_send import hide_cursor
 from hc.session.replan import (
     MAX_PLANNER_TURNS,
     MAX_STALE_REPLANS,
-    MAX_STEP_RETRIES,
     Progress,
     Retry,
     Stale,
@@ -195,8 +195,8 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
             if isinstance(got, Stale) and progress.replans >= MAX_STALE_REPLANS:
                 io.err(f"{tag} {text.REPLAN_CAP}")
                 return Outcome(text.EXIT_TURN)
-            if isinstance(got, Retry) and tries > MAX_STEP_RETRIES:  # F067: pause; F068 adds the answer
-                io.err(f"{tag} {text.paused(progress.verified + 1, tries)}")
+            if isinstance(got, Retry) and progress.pauses(got, tries):  # F067: pause; F068 adds the answer
+                io.err(f"{tag} {text.paused(progress.verified + 1, tries, got.why.value)}")
                 io.out(text.paused_record(str(session.agent.id), progress.verified + 1, tries, got.why.value))
                 return Outcome(text.EXIT_TURN)
             if progress.turns >= MAX_PLANNER_TURNS:

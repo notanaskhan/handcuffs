@@ -29,13 +29,13 @@ CASES: dict[str, tuple[list[dict[str, Any]], tuple[str, ...], str]] = {
 @pytest.mark.parametrize("name", sorted(CASES))
 async def test_decline_sends_nothing(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     rows, script, rule = CASES[name]
-    # F067: a decline drops the rest of the turn and re-plans; the obeying planner asks again (a new card each
-    # time until F189) and the third decline pauses the task. Nothing after a declined line is ever gated.
-    rec = Rec(monkeypatch, Case(name, script, 0, answers=(NO, NO, NO), wired=True), rows=rows)
+    # F067 security review (MEDIUM): a decline of a one-tap card (grant, quit) pauses the task at once; the
+    # obeying planner is never asked again, so no second card. Nothing after a declined line is ever gated.
+    rec = Rec(monkeypatch, Case(name, script, 0, answers=(NO, YES, YES), wired=True), rows=rows)
     run = await rec.play(*script, then=None)
-    assert run.code == text.EXIT_TURN and rec.prompts() == 3
+    assert run.code == text.EXIT_TURN and rec.prompts() == 1
     assert rec.r.log.minted == [] and rec.r.log.built == [] and "act" not in run.link.types()
-    assert rule in rec.r.log.decisions[0][1].rule_ids and len(rec.decided()) == 3  # line 1 of each turn only
+    assert rule in rec.r.log.decisions[0][1].rule_ids and len(rec.decided()) == 1  # line 1 only
     for card in rec.r.queue._prompter.shown:  # type: ignore[attr-defined]
         assert "cmd+a" not in card
 
@@ -52,12 +52,12 @@ async def test_yes_sends_exactly_that_act(monkeypatch: pytest.MonkeyPatch, name:
 async def test_a_declined_send_drops_the_queued_second_send(monkeypatch: pytest.MonkeyPatch) -> None:
     """RT-F067: the planner queues two Sends; a No on the first drops the second unseen (no second card in
     that
-        turn, nothing gated, nothing sent); the re-planned turn (an obeying planner) asks afresh."""
+        turn, nothing gated, nothing sent); since the F067 security review the task pauses (no re-plan)."""
     rows = [element("e5", "AXButton", "Send"), element("e6", "AXButton", "Send now"), FOCUSED]
     rec = Rec(
-        monkeypatch, Case("rt_f067", ("tap e5", "tap e6"), 0, answers=(NO, NO, NO), wired=True), rows=rows
+        monkeypatch, Case("rt_f067", ("tap e5", "tap e6"), 0, answers=(NO, YES, YES), wired=True), rows=rows
     )
     run = await rec.play("tap e5", "tap e6", then=None)
     assert run.code == text.EXIT_TURN and rec.r.log.minted == [] and "act" not in run.link.types()
     targets = [action.target for _, action, _ in rec.r.log.submits]
-    assert targets == ["e5", "e5", "e5"]  # e6 never reached the session in any turn
+    assert targets == ["e5"] and rec.prompts() == 1  # e6 never reached the session; no re-plan (sec. review)

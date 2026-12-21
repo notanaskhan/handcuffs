@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from hc.providers import anthropic_events
-from hc.providers.fake import Fail, Text
+from hc.providers.fake import Fail, Stall, Text
 from hc.session import run_text as text
 from hc.session.act_send import NO_ANSWER
 from hc.session.outcome import Cause, Effect, Kind, StepOutcome, failure_note
@@ -290,3 +290,53 @@ async def test_one_summary_and_a_cost_per_planner_call() -> None:
     assert sum(" steps: " in line for line in humans) == 1
     assert sum("estimate" in line for line in humans) == 1
     assert len([s for s in run.spans.rows if s.get("span") == "cost"]) == 2
+
+
+# --- evaluator LOWs (M17, M19) ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cause", [FAILED, ("refused", "stale")], ids=["retry", "stale"])
+async def test_end_turn_runs_once_per_re_plan(
+    monkeypatch: pytest.MonkeyPatch, cause: tuple[str, str]
+) -> None:
+    """M17: `session.end_turn()` runs once per Stale and per Retry re-plan, plus once at the run's end."""
+    run = live_rig(results=[cause, OK])
+    calls: list[int] = []
+    real = run.session.end_turn
+
+    def spy() -> None:
+        calls.append(1)
+        real()
+
+    monkeypatch.setattr(run.session, "end_turn", spy)
+    planner = Turns(["tap e8"], ["tap e9"])
+    done = await play(run, planner)
+    assert done.code == text.EXIT_OK, done.err
+    assert len(planner.requests) == 2 and len(calls) == 2  # one re-plan + run_turn's own finally
+
+
+class StopOnClose(Turns):
+    """A planner whose stream, when it is closed during request `at`, raises the stop (a stop that lands
+    while the turn's feed is being closed after a failed step)."""
+
+    def __init__(self, switch: Any, at: int, *scripts: Any) -> None:
+        super().__init__(*scripts)
+        self.switch, self.at = switch, at
+
+    async def stream(self, request: Any) -> Any:
+        try:
+            async for chunk in super().stream(request):
+                yield chunk
+        finally:
+            if len(self.requests) == self.at:
+                self.switch.stop("gesture")
+
+
+async def test_a_stop_from_the_feed_close_wins_over_the_pause() -> None:
+    """M19: the third failure would pause (exit 11); a stop raised by the provider's close wins (exit 15)."""
+    run = live_rig(results=[FAILED, FAILED, FAILED])
+    planner = StopOnClose(run.session.stop_switch, 3, ["tap e8"])
+    planner.scripts = [[Text("tap e8\n"), Stall()]]
+    done = await play(run, planner)
+    assert done.code == text.EXIT_STOPPED, done.err
+    assert paused(run) == [] and len(planner.requests) == 3 and len(acted(run)) == 3

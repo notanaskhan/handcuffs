@@ -118,7 +118,8 @@ async def test_confirm_class_taps_need_a_yes(short_tmp: Path, tmp_path: Path, cl
                                             extra: dict[str, Any], ref: str, why: str) -> None:  # fmt: skip
     no = await live(short_tmp, tmp_path, client_bin, typing(b"n\n"), script=[Text(f"tap {ref}\n")],
                     client=PressClient(extra=(extra,)))  # fmt: skip
-    assert no.code == text.EXIT_OK and no.acts() == []  # F067: a No re-plans (an empty turn)
+    assert no.code == text.EXIT_TURN and no.acts() == []  # F067 security review: a No on delete/grant pauses
+    assert "was not approved; paused" in no.err
     assert why in no.screen
     yes = await live(short_tmp, tmp_path, client_bin, typing(b"y\n"), script=[Text(f"tap {ref}\n")],
                      client=PressClient(extra=(extra,)))  # fmt: skip

@@ -135,9 +135,12 @@ def retrying(why: str, step: int, attempt: int) -> str:
     return _RETRYING[why].format(n=step, k=attempt, cap=MAX_STEP_RETRIES)
 
 
-def paused(step: int, tries: int) -> str:
-    """F067: the step still failed after its retries; the task stops here (F068 adds answer and resume)."""
+def paused(step: int, tries: int, why: str = "failed") -> str:
+    """F067: the step still failed after its retries, or (security review) a card was not approved; the task
+    stops here (F068 adds answer and resume)."""
     _counts(step, tries)
+    if why == "declined":
+        return f"step {step} was not approved; paused. Tell me how to go on."
     return f"step {step} still didn't work after {tries} tries; paused. Tell me how to go on."
 
 

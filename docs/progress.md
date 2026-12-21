@@ -1831,3 +1831,12 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   0058, 0059). Main's F153 pop-up tests that expected a declined card to end the run now expect a re-plan (app-tree
   e2e plans with `e2e.support.FreshOnly`); main's `CancelReason.REPLACED` stays terminal (pinned). Build notes
   in docs/sprints/F067.md ("Build resumed"). Next: end evaluation + security review, then batch B.
+- **Fix round 2026-12-21 (end evaluation PASS; security review PASS with one MEDIUM blocking the merge):**
+  MEDIUM fixed: a declined one-tap card (send, spend, delete, quit, grant, name floor; fails closed) pauses
+  the run (paused line + record, exit 11) instead of re-planning, so an injected "Escape, then Send again"
+  loop never gets a second card (before: verified progress reset the per-step count, up to 10 cards). A
+  declined risk-only card still re-plans, with a sticky per-run decline count (3rd pauses). LOW fixed: a
+  timed-out card pauses. Evaluator LOWs M17, M19, X2 have tests. New redteam `test_rt_decline_sticky.py`.
+  ADR 0060 § 3 records why pause beats "refuse the matching re-planned action". Build notes: docs/sprints/
+  F067.md "Security fix round". Next: security re-check of the fix, then merge; batch B FB2 now expects the
+  paused line.

@@ -8,7 +8,8 @@ returns None (the turn goes on), the run's `Outcome`, `Stale` (F050) or `Retry` 
 - `refused_step`: the step check's or F179's re-check refusal: re-plan, unreachable, a lost client, or exit
   11;
 - `after_card` (F183): the armed Live card, then the confirmed path; only a confirmed act that went out
-  lets the turn go on; a decline prints its fixed line and record (ids and the closed reason only)."""
+  lets the turn go on; a decline prints its fixed line and record (ids and the closed reason only); a
+  declined one-tap card or a timed-out card is a final `Retry` (the run pauses; F067 security review)."""
 
 import json
 from enum import StrEnum
@@ -17,6 +18,7 @@ from typing import Any
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Action, Verb
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
+from hc.safety.gate import GateDecision
 from hc.session import observe_text, verify_step
 from hc.session import run_text as text
 from hc.session.confirm import CancelReason
@@ -42,6 +44,9 @@ class Next(StrEnum):
 RETRY_REFUSALS = frozenset({"expired", "busy"})  # nothing was posted; the client may take it next time
 RETRY_DECLINES = frozenset({CancelReason.DECLINED, CancelReason.TIMEOUT, CancelReason.OTHER_INPUT})
 _GOES_ON = (Kind.VERIFIED, Cause.NO_READBACK)
+# One-tap consequential classes (ADR 0055): always_confirm.send/spend/delete (incl. keys:unplaced)/quit/grant
+# and every name-floor id. Matched by family prefix, so a later rule in either family is one-tap too.
+ONE_TAP_FAMILIES = ("always_confirm.", "name_floor.")
 
 
 def verdict_for(verb: Verb, status: object, reason: object, act_us: object, *, bound: bool) -> Next:
@@ -110,15 +115,25 @@ async def after_card(session: Session, io: Any, confirm: LiveConfirm, tag: str, 
     if isinstance(got, Halted) or session.stopped:
         return stopped_outcome(session.stop_switch.source)
     if isinstance(got, Declined):
-        replan = got.reason in RETRY_DECLINES  # F067: the rest of the turn is dropped and the run re-plans
-        io.out(text.declined(tag, got.reason.value, replan=replan))
+        retry = got.reason in RETRY_DECLINES  # F067: the rest of the turn is dropped
+        final = retry and (got.reason is CancelReason.TIMEOUT or one_tap(done.decision))
+        io.out(text.declined(tag, got.reason.value, replan=retry and not final))
         io.out(_declined_record(action, done, got))
-        return Retry(step, Why.DECLINED) if replan else Outcome(text.EXIT_TURN)
+        return Retry(step, Why.DECLINED, final=final) if retry else Outcome(text.EXIT_TURN)
     if got.event == "ready":  # sent (F049's sender makes an unsent act `denied`); its status decides next
         return got
     if session.replan is not None:  # F179 (c): the re-check after the card refused
         return refused_step(session, io, tag, step)
     return Outcome(text.EXIT_TURN)
+
+
+def one_tap(decision: object) -> bool:
+    """F067 security review MEDIUM: a declined card of a one-tap consequential class pauses the run instead of
+    re-planning. Fails closed: only a gate decision whose rule ids are all known and none one-tap re-plans."""
+    rules = decision.rule_ids if type(decision) is GateDecision else None
+    if type(rules) is not tuple or not rules or not all(type(r) is str for r in rules):
+        return True
+    return any(r.startswith(ONE_TAP_FAMILIES) for r in rules)
 
 
 def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
