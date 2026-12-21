@@ -1875,3 +1875,16 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Session notes (coordinator):** disk filled twice (ENOSPC) with ~7 agents; the human's data volume is ~98% full. Cleared rebuildable worktree `app/.build`, pytest temps and (human-approved) pip/uv/python/playwright/updater caches; heavy jobs capped at 3. A network outage killed all agents once; resumed.
 - **Human decisions today:** any app (ADR 0061, F191–F193); voice does almost everything (gap plan F194–F198, launch.md § 2.0 b2); closing tabs/windows just runs (L37); music through the music app, F197 dropped (L38); sends ask once in every language including icon-only send buttons (F188 security fix round).
 - **In flight:** F188 security fix round (send words, pay words for ~14 more locales, English money verbs, script folding); fix-planner-prose rework (evaluator FAIL: keep action-shaped lines visible); fix-f053-activation needs 3 tests (evaluator S8/S10/S19); F194 and F191 contract reviews.
+
+## 2026-12-21: F194 keys judged against a fresh focus (builder, branch f194)
+- Contract Rev 1 folded in the evaluator's REVISE (2 HIGH, 2 MEDIUM, 5 LOW). Red tests, then the build: a
+  stale-focus keys Return or cmd/ctrl shortcut is judged on the one focused row of a fresh observation taken
+  right before it (armed Live: the step check's; Rehearsal: one read-only step observe, none more after one
+  unanswered look). Typing keys, space and delete stay stale. Cards re-check against the judged fresh focus;
+  the confirmed path never re-binds. ADR 0062. `session.py` unchanged.
+- make lint 0; make test 14934 + 96 timing passed, Swift 402/403 (`liveBeginningDuringASavePostponesTheReload`
+  passed alone: load flake). 27 builder mutants killed (docs/sprints/F194.md § 9).
+- Flags for review: `merge_looks` sits in `resolver.py` because the F186 guardrail only lets plumbing read
+  subrole/in_web (adding fresh_focus to its allowlist was refused; a human call). Production
+  `omnibox_pins.PINS` is empty, so batch B1–B3 (Chrome navigation) can't pass until a real Chrome pin lands
+  from the B1 probe. Next: evaluator pass with mutants, security review; not merged, `passes` unchanged.
