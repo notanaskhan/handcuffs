@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds FixtureApp and wraps it as app/.build/FixtureApp.app (F027): Info.plist with bundle id
-# dev.hcfixture.FixtureApp, the SwiftPM resource bundle in Contents/Resources, ad-hoc signature.
+# dev.hcfixture.FixtureApp and an English localization (so the F179 language reader reports "en", not nil),
+# the SwiftPM resource bundle in Contents/Resources, ad-hoc signature.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

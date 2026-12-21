@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from hc.act.dispatcher import Dispatched
-from hc.core.action import Action
+from hc.core.action import Action, Verb
 from hc.core.clock import Clock
 from hc.safety.focus_moved import FOCUS_NOT_NEEDED
 from hc.safety.gate import Mode
@@ -54,6 +54,9 @@ async def before_step(
     if got.rule is None:
         session.barrier.waited = False
         session.step_before = (str(action.id), got.selected)  # F061: the "before" of this step's outcome
+        fresh = got.focused
+        if action.verb is Verb.PUT and judged is not None and fresh is not None and fresh == judged.target_fp:
+            session.resolver.rebind_put_focus(action, fresh)  # ADR 0056: the target, focused, fresh
         return None
     if got.rule == FOCUS_NOT_NEEDED:  # F053: the app is on screen now; the step goes on without a bring
         session.barrier.waited = False

@@ -67,6 +67,7 @@ class ShownResolver:
     def __init__(self) -> None:
         self._view: _View | None = None
         self._stale = False
+        self._put_focus: tuple[str, str] | None = None  # ADR 0056: (action id, fingerprint), one put only
 
     def load(self, table: ElementTable, shown_refs: frozenset[str]) -> None:
         """A new turn's view: only rows whose ref is in `shown_refs`. Clears the stale-focus mark."""
@@ -77,9 +78,10 @@ class ShownResolver:
         modal = any(row.container != NONE for row in table.rows)
         self._view = _View(table.gen, rows, consent, modal)
         self._stale = False
+        self._put_focus = None
 
     def clear(self) -> None:
-        self._view, self._stale = None, False
+        self._view, self._stale, self._put_focus = None, False, None
 
     def knows(self, ref: str) -> bool:
         return self._view is not None and ref in self._view.rows
@@ -143,9 +145,28 @@ class ShownResolver:
         return self._view.rows[ref].fingerprint
 
     def after(self, action: Action) -> None:
-        """Called once per submitted action, after the gate: marks the focus stale unless it surely stayed."""
+        """Called once per submitted action, after the gate: marks the focus stale unless it surely stayed.
+        Ends any put-focus re-bind (ADR 0056)."""
+        self._put_focus = None
         if action.verb not in KEEPS_FOCUS:
             self._stale = True
+
+    def rebind_put_focus(self, action: Action, fingerprint: str) -> None:
+        """ADR 0056: the put's step check saw, in a fresh observation, exactly one focused element and it was
+        the put's judged target. Only for this put's ticket: `focused()` (the gate's focus view) stays as it
+        is, and `after()` ends it. Anything but a put is ignored."""
+        if action.verb is Verb.PUT and type(fingerprint) is str:
+            self._put_focus = (str(action.id), fingerprint)
+
+    def put_focus(self, action: Action) -> str | None:
+        """ADR 0056: the re-bound focus for exactly this put, only when it is the put's shown target's
+        fingerprint; else None (the ticket then carries no judged focus and the client refuses the insert)."""
+        bound = self._put_focus
+        if bound is None or action.verb is not Verb.PUT or bound[0] != str(action.id):
+            return None
+        if self._view is None or action.target is None or action.target not in self._view.rows:
+            return None
+        return bound[1] if self._view.rows[action.target].fingerprint == bound[1] else None
 
     @property
     def focus_stale(self) -> bool:
