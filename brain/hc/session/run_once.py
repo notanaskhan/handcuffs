@@ -32,7 +32,7 @@ The CLI owns the listener, the client and the signals; this module owns the turn
    MAX_STALE_REPLANS times per run, with a fixed integers-only note (session.replan). Every observe of the
    run shares one `GenFloor` (TurnIO.floor): a late or duplicated observation never answers a later request.
    The timing line prints once per planner turn that runs to its end; the cost line once per run.
-11. F067 (ADR 0059): a failed / unverifiable / expired / busy step, a declined card or `deny.plan_stale`
+11. F067 (ADR 0060): a failed / unverifiable / expired / busy step, a declined card or `deny.plan_stale`
    (stale_lines, between lines) is a `Retry`: the rest of the turn is dropped and the run re-plans with one
    fixed note, at most MAX_STEP_RETRIES times per step (then the `paused` line, exit 11) and
    MAX_PLANNER_TURNS turns per run. A provider refusal is never re-planned, even one that raced the step.

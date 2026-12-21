@@ -104,7 +104,10 @@ async def test_no_cancel_and_the_apps_expiry_send_nothing(monkeypatch: pytest.Mo
     turn = await run(rec, say)
     assert rec.confirmed() == 0 and readies(rec.r) == [] and rec.ends == [end]
     assert [a.target for _, a, _ in rec.r.log.submits] == ["e5"]  # the rest of the turn is not gated
-    assert turn.code != 0
+    # F067 (ADR 0060): a pop-up No / Cancel / expiry re-plans like a terminal `n`; the rig's re-plan turn is
+    # empty, so the run ends 0 after one retry line.
+    assert turn.code == 0
+    assert sum("planning the rest again (1 of 2)" in line for line in turn.err) == 1
 
 
 async def test_thirty_seconds_of_silence_send_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

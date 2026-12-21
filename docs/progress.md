@@ -1809,7 +1809,7 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   other input) or a step refused `deny.plan_stale` drops the rest of the turn (queued and still-streaming lines),
   re-observes and re-plans with one fixed note (F061's `failure_note`, a new `declined_note`, F050's note). At
   most 2 retries per step ("same step" = the run's verified count hasn't grown); the 3rd prints a fixed
-  `paused` line and record, exit 11. Interim bound: 10 planner turns per run. ADR 0059; plan § 5.1 step 6.
+  `paused` line and record, exit 11. Interim bound: 10 planner turns per run. ADR 0060; plan § 5.1 step 6.
 - **Terminal, unchanged:** other refusals (incl. `focus_changed`/`wrong_app`: the user taking over),
   `no_answer`, an unbound or inconsistent `verified`, anything unmatched, a card's "couldn't confirm safely",
   every stream failure. A provider refusal is never re-planned, even one that ended the stream while a failing
@@ -1827,3 +1827,7 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   tap that opens a sheet mid-turn, then a planned tap on the old screen → `deny.plan_stale`, re-plan from the
   sheet. F067 stays `passes: false` until then.
 - **Backlog LOW (proposal):** `deny.focus_moved`'s line promises a re-plan it doesn't do (F179 text; F068).
+- **Resumed 2026-12-21:** merged main (67 commits) into f067; ADR renumbered 0057 → 0060 (F106, F120, F063 took 0057,
+  0058, 0059). Main's F153 pop-up tests that expected a declined card to end the run now expect a re-plan (app-tree
+  e2e plans with `e2e.support.FreshOnly`); main's `CancelReason.REPLACED` stays terminal (pinned). Build notes
+  in docs/sprints/F067.md ("Build resumed"). Next: end evaluation + security review, then batch B.

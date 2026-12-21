@@ -1,5 +1,5 @@
 """Re-plans of one `hc run`: F050's stale re-plan and F067's failure re-plan (docs/sprints/F050.md § 1 G4,
-ADR 0038; docs/sprints/F067.md § 1, § 2.1, ADR 0059).
+ADR 0038; docs/sprints/F067.md § 1, § 2.1, ADR 0060).
 
 F050: a step is stale when the client's `act_result` is `refused/stale` or the step check found the judged
 target's fingerprint gone or twinned (`deny.stale_target`). `run_turn` then drops the rest of the turn and

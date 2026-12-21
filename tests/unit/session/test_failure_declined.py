@@ -107,6 +107,21 @@ async def test_other_stays_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     assert any(line.endswith("the rest of this task was dropped.") for line in done.out)
 
 
+async def test_a_card_ended_by_a_replacement_never_re_plans(monkeypatch: pytest.MonkeyPatch) -> None:  # R7
+    # Merge with main: F185's CancelReason.REPLACED (a new task replaced this one while its card was up) is
+    # not one of the retryable declines, so the run ends with one planner request.
+    r = rig(monkeypatch, Case("x", ("tap e5",), 0, answers=(NO,), wired=True))
+
+    async def resolve(self: LiveConfirm, action: Any, done: Any) -> Any:
+        return Declined(CancelReason.REPLACED)
+
+    monkeypatch.setattr(LiveConfirm, "resolve", resolve)
+    planner = Turns(["tap e5", "tap e8"], ["tap e8"])
+    done = await play(r, planner)
+    assert done.code == text.EXIT_TURN and len(planner.requests) == 1
+    assert not any("planning the rest again" in line for line in done.err)
+
+
 async def test_three_declines_pause(monkeypatch: pytest.MonkeyPatch) -> None:  # T2c
     r = rig(monkeypatch, Case("no x3", ("tap e5",), 0, answers=(NO, NO, NO), wired=True))
     planner = Turns(["tap e5"])

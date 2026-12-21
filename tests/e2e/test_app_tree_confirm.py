@@ -16,10 +16,10 @@ from typing import Any
 import pytest
 
 from e2e.app_side import AppSide
-from e2e.support import FakeChild, FakeSpawner, forever, observation_for
+from e2e.support import FakeChild, FakeSpawner, FreshOnly, forever, observation_for
 from hc.cli import session_cmd
 from hc.cli.session_cmd import run_session
-from hc.providers.fake import FakeProvider, Text
+from hc.providers.fake import Text
 from hc.session.act_send import ActSender, UndoJournal
 from hc.session.confirm_types import COUNTDOWN_S, TIMEOUT_S
 from unit.session.support import FakeAsyncClock
@@ -115,8 +115,9 @@ class Run:
         self.side = AppSide()
         self.client = Client()
         self.clock = FakeAsyncClock()
+        self.planner = FreshOnly(script)  # F067: a declined card re-plans; re-plans get an empty turn
         self.cfg = self.side.config(short_tmp, tmp_path, client_bin, FakeSpawner(self.client),
-                                    provider=FakeProvider(script), confirm_clock=self.clock)  # fmt: skip
+                                    provider=self.planner, confirm_clock=self.clock)  # fmt: skip
         self.order: list[str] = []
         self.task: asyncio.Task[int] | None = None
 
@@ -185,6 +186,7 @@ async def test_no_or_the_apps_expiry_sends_nothing(
         result = await run.until("result")
         assert (result["body"]["outcome"], result["body"]["reason"]) == ("cancelled", reason)
         assert run.client.acts() == []
+        assert run.planner.replans == 1  # F067: the No / expiry re-planned once; the last card still names it
     finally:
         await run.close()
 
@@ -197,7 +199,7 @@ async def test_silence_times_out(short_tmp: Path, tmp_path: Path, client_bin: Pa
         run.clock.advance(TIMEOUT_S)
         result = await run.until("result")
         assert (result["body"]["outcome"], result["body"]["reason"]) == ("cancelled", "confirm_timeout")
-        assert run.client.acts() == []
+        assert run.client.acts() == [] and run.planner.replans == 1  # F067: a timeout re-plans once
     finally:
         await run.close()
 

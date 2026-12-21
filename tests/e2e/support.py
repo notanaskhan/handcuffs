@@ -263,3 +263,25 @@ def after_observe(action: Callable[[], object]) -> Behaviour:
         return None
 
     return run
+
+
+class FreshOnly:
+    """F067: a fake planner that answers a task's first request with `script` and every re-plan (a request
+    carrying one of the fixed re-plan notes: a declined card or a failed step re-plans now) with an empty
+    turn, so a declined card ends its task instead of re-asking."""
+
+    name = "fake"
+    url_hash = None
+    REPLAN = "Your previous plan stopped"
+
+    def __init__(self, script: list[Any]) -> None:
+        from hc.providers.fake import FakeProvider
+
+        self.first, self.then = FakeProvider(script), FakeProvider([])
+        self.replans = 0
+
+    def stream(self, request: Any) -> Any:
+        if self.REPLAN in request.prompt:
+            self.replans += 1
+            return self.then.stream(request)
+        return self.first.stream(request)
