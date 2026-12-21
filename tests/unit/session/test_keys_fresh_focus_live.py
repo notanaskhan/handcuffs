@@ -2,11 +2,14 @@
 on the one focused row of its own step observation, never on the put's target; anything unusual stays as
 today. Through `Session.submit` / `submit_confirmed` on the keys_focus_support rig."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from hc.core.action import Verb
+from hc.core.ids import AgentId
+from hc.core.refs import AgentRef
 from hc.safety.gate import Outcome
 from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
 from hc.session import session_steps
@@ -354,3 +357,31 @@ async def test_leftover_rebind_is_cleared_on_entry(monkeypatch: Any) -> None:
     rig.session.barrier.rebound(other, BAR)
     _, typed = await rig.submit(Verb.KEYS, combo="a")
     assert rules(typed)[0] == "deny.secure_field" and rig.bound[-1] is None
+
+
+@pytest.mark.asyncio
+async def test_another_agents_keys_never_look_or_rebind(monkeypatch: Any) -> None:
+    pins(monkeypatch)
+    rig = Rig(after_put(bar_focus=True, value="goa", focus="bar"), live=False)
+    await rig.submit(Verb.TAP, "e3")
+    calls: list[Any] = []
+    rig.session.resolver.rebind_keys_focus = lambda *a, **k: calls.append(a)  # type: ignore[method-assign]
+    mine = rig.act(Verb.KEYS, combo="return")
+    other = replace(mine, agent=AgentRef(id=AgentId("agt_other"), name="Other"))
+    await rig.session.submit(other)
+    assert calls == [] and rig.observes == 0
+
+
+@pytest.mark.asyncio
+async def test_a_raising_rehearsal_observe_is_judged_as_today(monkeypatch: Any) -> None:
+    pins(monkeypatch)
+    rig = Rig(after_put(bar_focus=True, value="goa", focus="bar"), live=False)
+    await rig.submit(Verb.TAP, "e3")
+
+    async def boom(_action: Any = None) -> Any:
+        raise RuntimeError("the link broke")
+
+    rig.session.steps.observe = boom
+    _, done = await rig.submit(Verb.KEYS, combo="return")
+    assert rules(done)[0] == "deny.secure_field" and "secure-unknown" in reasons(done)
+    assert rig.session.barrier.quiet is True  # no other focus look this turn

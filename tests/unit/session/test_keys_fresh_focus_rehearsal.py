@@ -80,15 +80,19 @@ async def test_rehearsal_observe_no_answer_is_judged_as_today(monkeypatch: Any) 
     assert len(run.link.step_observes()) == 1
 
 
-@pytest.mark.timing  # one reply wait at most (FakeLink never answers a step observe)
 @pytest.mark.asyncio
 async def test_two_stale_returns_no_reply_one_observe() -> None:
-    start = time.monotonic()
     run = await play(["tap e5", "keys return", "keys return"], None)
-    elapsed = time.monotonic() - start
     assert len(run.link.step_observes()) == 1  # the second Return makes none (Rev 1 item 6)
     assert [level(e)[0] for e in keys_events(run)] == ["denied", "denied"]
-    assert elapsed < 2 * (0.25 + 0.2)  # less than two waits for an answer (budget + grace)
+
+
+@pytest.mark.timing  # one reply wait at most (FakeLink never answers a step observe)
+@pytest.mark.asyncio
+async def test_two_stale_returns_no_reply_wait_once() -> None:
+    start = time.monotonic()
+    await play(["tap e5", "keys return", "keys return"], None)
+    assert time.monotonic() - start < 2 * (0.25 + 0.2)  # less than two waits for an answer (budget + grace)
 
 
 @pytest.mark.asyncio
