@@ -11,6 +11,16 @@ None of these block the first wave. Each one has a proposal that the plan assume
 
 **Status after 2026-12-20:** L1 answered (replay is the headline; spec § 6 amended, the brief still needs your edit). L2 answered for v1.0 (ship the placeholder name, F152). L3 answered (MIT; F171). L7 and L12 obsolete (no private beta). L15 amended (Sends and Spends on, each behind one tap). L21 reversed (a search Return needs no tap in any profile). L19 stands. New: L22–L31.
 
+### New open questions (2026-12-21, "any app", ADR 0061)
+
+| # | Question | Proposal (assumed until answered) | Blocks |
+|---|---|---|---|
+| L32 | **Profile allowed-apps lists.** A profile has an `allowed_apps` field. It isn't wired at runtime, and the built-in profile's list is empty. What does a non-empty list mean now that tasks may use any app? | An empty list means any app that isn't never-allowed. A non-empty list narrows the catalog to those bundle ids, plus the task's start target, which must be in the list. Not wired in v1.0; F123 wires it. | F192 (doc only), F123 |
+| L33 | **Look-alike app names** (e.g. a Cyrillic "Ѕ" in "Safari"): refuse, or one tap? | **Refuse** (`launch.lookalike`), even when an installed app has exactly that name. A card that says "Safari" but opens another app is the trick users tap through. To open that app anyway, the user names its bundle id. | F192 |
+| L34 | **Confusables data.** The look-alike check needs Unicode's `confusables.txt` (UTS #39 17.0.0, Unicode License v3) pinned as package data. That is new third-party data, so it needs your approval. | Approve: pin the 17.0.0 file with its checksum. If you decline: a launch name holding any non-ASCII letter after NFKC resolves only by exact bundle id. That's safe, but users with non-Latin app names would have to use bundle ids. | F192 |
+| L35 | **Which installed apps count.** | The same roots as today's launch trust check: /Applications, /System/Applications, /System/Library/CoreServices, one nested level deep. ~/Applications (including Chrome's web-app shortcuts) and apps run from Downloads can't be opened or switched to. Alternative: add ~/Applications to both the catalog and LaunchTrust (wider attack surface: user-writable). | F191 |
+| L36 | **App switches per task.** | At most 5 per task, so a page can't bounce the agent between apps. F068's 30-step cap still applies. | F193 |
+
 ### New open questions (2026-12-20)
 
 | # | Question | Proposal (assumed until answered) | Blocks |
@@ -98,6 +108,7 @@ The lanes in § 2.8 still decide what can run in parallel (3–4 builds, never t
 |---|---|---|---|---|
 | b.1 | **F187 smooth confirmations** (new) | F038, F039, F040, F045, F046, F137, F186 | brain-safety | Starts as soon as F186 merges. Security review. |
 | b.2 | **F188 Sends and Spends on, one tap** (new) | F187, F108, F040 | brain-safety | Money reading becomes a spend tap before Spends turns on. Security review. |
+| b.2a | **F191 app catalog → F192 launch any app → F193 the task follows the app** (new, human decision 2026-12-21, ADR 0061) | F191: F002, F028, F042, F049 · F192: F191, F187, F041, F042, F047 · F193: F192, F053, F066 | F191: protocol (bump), then client + brain core · F192: brain-safety, after F188 · F193: brain-session, serial with F067/F068/F189 | Live finding 2026-12-21: "open google chrome" from FixtureApp was denied `launch-not-allowed`. **Risky lane** for all three: one contract review round, full evaluation (mutants on the safety code), security review. F191 can start now, in parallel with F188. L32–L36. |
 | b.3 | F067 failure handling → F068 turn loop | F066, F061 → F067 | brain-session | Serial. |
 | b.4 | F120 Live switch (one click, F120 note) → F121 permission loss | F101, F036, F035 → F120, F033 | app + client-safety | Security review. |
 | b.5 | fix-f053-activation | F053 | client-reach | Fix branch from batch B (bring-forward didn't activate live). |
@@ -349,7 +360,7 @@ These add to `docs/workflow.md`; they don't replace it.
 2. **3–4 parallel builds**, one per lane (§2.8). Never two features in one lane at once.
 3. **Batched manual checks.** Manual steps are collected per batch (§4). A feature waiting only on its manual step is "merged, pending batch X" with the exact checklist in its notes, and the lane moves on.
 4. **Review depth.**
-   - Critical path (step 1), replay (step 2), safety and privacy features (F137, F138, F144, F148, F153, F155, F156, F158–F162, and from 2026-12-20 F187, F188, F189, F190) and anything touching input, capture, permissions, the gate, model I/O, network, secrets or file writes get the **full evaluator plus a security review per feature**.
+   - Critical path (step 1), replay (step 2), safety and privacy features (F137, F138, F144, F148, F153, F155, F156, F158–F162, and from 2026-12-20 F187, F188, F189, F190; from 2026-12-21 F191, F192, F193) and anything touching input, capture, permissions, the gate, model I/O, network, secrets or file writes get the **full evaluator plus a security review per feature**.
    - Docs and repo hygiene (F165, F167–F173) get **one batched evaluator pass** per wave.
    - F174 and F162 always get a security review.
 5. **Sprint contracts as usual.** For stand-ins, the contract names the feature it stands in for and which of that feature's test steps it covers. **From 2026-12-20 (human):** a feature that touches neither input posting nor the gate (docs, release scripts, UI that only displays, replay library code before F144) gets **one** contract review round; the evaluator's single round may still ask for changes, which the builder makes without a second review. Features touching input, the gate, tickets, Live arming, permissions, model I/O, secrets or file writes keep the normal rounds. The security review stays mandatory wherever rule 4 says so. Manual checks are batched (§ 4, batch L and two later sittings).
@@ -427,6 +438,9 @@ Re-check every version at build time, and pin the exact version in the feature's
 ## Decisions recorded 2026-12-17 (evening)
 - L18: Live survives a task replacement (F185); double-Esc and Stop still end Live.
 - L19: the first demo runs typed in `hc run --live`; voice in the app follows after F102, F153 and F185.
+
+## Decisions recorded 2026-12-21 (human; recorded by the planner)
+- **Any app**: a task may open and switch to any app except the never-allowed ones, instead of being locked to the app that was in front when it started. Spec US-18, S-3, S-3a, S-4a, S-13, B-23; ADR 0061; F191 (app catalog), F192 (launch any app through the gate), F193 (the task follows the app). Placed on the wow path as b.2a, right after F188, risky lane. Instant "open <app>" stays in F091 (deferred); F091 is not split (its note says why). Open: L32–L36.
 
 ## Decisions recorded 2026-12-20 (human; recorded by the planner)
 - **Wow features first**: new order § 2.0 (a) in-flight + batch L, (b) wow path, (c) installable; deferrals as listed there.
