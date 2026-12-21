@@ -24,11 +24,13 @@ if TYPE_CHECKING:
 
 _SHORTCUT_MODS = frozenset({"cmd", "ctrl"})
 _NEVER_MAIN = frozenset({"delete", "forwarddelete", "space"})  # edits or presses: stays stale (Rev 1 item 2)
+# Paste, cut and undo edit text the gate never sees (security review LOW-1): stays stale with any modifier.
+_EDIT_CHORD_MAIN = frozenset({"v", "x", "z"})
 
 
 def rebinds(action: object) -> bool:
     """A `keys` action whose combo is a plain Return/Enter, or a chord holding cmd or ctrl whose one main key
-    is not delete, forward-delete or space."""
+    is not delete, forward-delete, space, or the paste/cut/undo letters v, x, z."""
     if not isinstance(action, Action) or action.verb is not Verb.KEYS:
         return False
     combo = action.args.get("combo")
@@ -40,7 +42,7 @@ def rebinds(action: object) -> bool:
     if keys is None:
         return False
     main = keys - MODIFIERS
-    return bool(keys & _SHORTCUT_MODS) and len(main) == 1 and not main & _NEVER_MAIN
+    return bool(keys & _SHORTCUT_MODS) and len(main) == 1 and not main & (_NEVER_MAIN | _EDIT_CHORD_MAIN)
 
 
 def pick(body: object, *, bundle: str, pid: int | None, gen: int, shown: tuple[Row, ...]) -> Row | None:
