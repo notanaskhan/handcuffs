@@ -61,7 +61,7 @@ def test_rules_are_frozen_and_read_once(monkeypatch: pytest.MonkeyPatch) -> None
     try:
         stages = [default_stages() for _ in range(3)]
         assert len(reads) == 1
-        assert all(s[8].rules is stages[0][8].rules for s in stages)  # F062: pre-undo sits before it
+        assert all(s[7].rules is stages[0][7].rules for s in stages)  # F063: the pre-undo stage is gone
     finally:
         risk.default_rules.cache_clear()
 

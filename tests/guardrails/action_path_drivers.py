@@ -29,6 +29,7 @@ import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
 from hc.act.dispatcher import Dispatched
+from hc.act.journal import UndoJournal
 from hc.cli.out_hold import OutputHold
 from hc.core.action import Action
 from hc.core.clock import FakeClock
@@ -37,14 +38,13 @@ from hc.safety.gate import Gate, GateDecision, Mode, Outcome, allowed_live
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketIssuer, TicketKeys
 from hc.safety.tiers import tier_for
-from hc.act.journal import UndoJournal
 from hc.session import undo_step
 from hc.session.act_send import ActSender
 from hc.session.confirm import COUNTDOWN_S, ConfirmQueue, ConfirmRequest
 from hc.session.live_confirm import LiveConfirm
+from hc.session.run_once import TurnIO
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
-from hc.session.run_once import TurnIO
 from hc.wire.act import ActResultBody
 from hc.wire.codec import Act, ActResult, Envelope, dump, parse
 from hc.wire.outbox import ActOutbox
@@ -94,7 +94,9 @@ class Case:
     repeat: int = 1  # submit the same ConfirmedDecision this many times
     wired: bool = False  # F183: the real hc run wiring (LiveConfirm in the turn) instead of drive_confirm
     off_stage: bool = False  # F053: the turn's first observation says off_stage (the bring-forward path)
-    undo: bool = False  # F063: no turn; `undo_last` takes back one journaled insert (session with an ActSender)
+    undo: bool = (
+        False  # F063: no turn; `undo_last` takes back one journaled insert (session with an ActSender)
+    )
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
@@ -210,7 +212,7 @@ class UndoClient:
 
 
 def undo_sender(client: UndoClient) -> ActSender:
-    """A sender whose journal holds one applied insert of " note" at the end of e7's "handcuffs-spike note"."""
+    """A sender whose journal holds one applied insert of " note" at the end of e7's value."""
     journal = UndoJournal()
     sender = ActSender(send=client.send, stopped=lambda: False, clock=FakeClock(), outbox=ActOutbox(),
                        arm_id=lambda: "msg_testarm00001", emit=lambda _: None, journal=journal)  # fmt: skip

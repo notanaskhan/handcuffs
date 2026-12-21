@@ -14,9 +14,9 @@ from hc.session import undo_offer
 from hc.session import undo_text as ut
 from hc.session.confirm_types import NoAnswer
 from unit.act.journal_support import make_act
+from unit.session.step_support import ROWS
 from unit.session.support import HANG, FakeAsyncClock, ScriptedPrompter, settle
 from unit.session.undo_support import AGENT, BEFORE, field, io_for, journal, status, typed, undo_rig
-from unit.session.step_support import ROWS
 
 pytestmark = pytest.mark.asyncio
 UNDO = b"undo\n"
@@ -44,6 +44,7 @@ async def test_the_card_text_is_fixed_counts_code_points_and_never_mentions_the_
                     "press Return to finish")  # fmt: skip
 
 
+@pytest.mark.filterwarnings("ignore::pytest.PytestWarning")
 def test_names_are_escaped_on_the_card_and_the_lines() -> None:
     """Rev 2 V11 (T27)."""
     bad = "Evil\x1b[31m\nApp"
@@ -88,7 +89,9 @@ async def test_two_undos_in_a_row_are_lifo() -> None:
             elements = [e for e in body.elements if e.ref != "e7"]
             from hc.wire.observe import Element
 
-            return body.model_copy(update={"elements": [*elements, Element.model_validate(field(BEFORE + "more"))]})
+            return body.model_copy(
+                update={"elements": [*elements, Element.model_validate(field(BEFORE + "more"))]}
+            )
         return body
 
     run.link.change = after_first

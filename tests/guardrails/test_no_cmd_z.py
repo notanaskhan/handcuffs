@@ -1,8 +1,8 @@
 """F063 test step 4 (docs/sprints/F063.md T18; spec US-10, non-goal "Promising ⌘Z for agent edits"): no
 user-facing string tells the user to press ⌘Z / Cmd-Z. Undo is the agent's own (its journal), never the app's.
 
-Scanned: every string constant in brain/hc (docstrings excluded: they are developer notes, not output) and every
-Swift string literal in app/Sources (comments excluded). Each scan has a planted positive control.
+Scanned: every string constant in brain/hc (docstrings excluded: they are developer notes, not output) and
+every Swift string literal in app/Sources (comments excluded). Each scan has a planted positive control.
 """
 
 import ast

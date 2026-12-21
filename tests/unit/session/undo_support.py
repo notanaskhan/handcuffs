@@ -19,7 +19,9 @@ AGENT = "agt_cli"
 
 
 def field(value: str | None, *, fp: str = FP, ref: str = "e7", role: str = "AXTextArea") -> dict[str, Any]:
-    return element(ref, role, None, flags=("enabled", "editable", "focused"), value=value, fp=fp)
+    return element(
+        ref, role, None, flags=("enabled", "editable", "focused"), value=value, fp=fp, near="Notes body"
+    )
 
 
 def journal(run: LiveRun) -> UndoJournal:

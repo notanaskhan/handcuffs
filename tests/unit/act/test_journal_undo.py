@@ -104,7 +104,7 @@ def test_mark_moves_an_applied_entry(to: str) -> None:
 def test_mark_ignores_anything_not_applied(start: str) -> None:
     j = UndoJournal()
     j.record(make_act(action_id="act_1"), 1)
-    if start == NOT_APPLIED or start == UNCERTAIN:
+    if start in (NOT_APPLIED, UNCERTAIN):
         j.settle("agt_a", "act_1", start)
     elif start in (UNDONE, BLOCKED):
         j.settle("agt_a", "act_1", APPLIED, (0, 4))

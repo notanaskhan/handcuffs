@@ -994,7 +994,8 @@
             "op",
             "text",
             "location",
-            "length"
+            "length",
+            "expect"
           ],
           "properties": {
             "op": {
@@ -1013,6 +1014,10 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 2147483647
+            },
+            "expect": {
+              "type": "string",
+              "maxLength": 2000
             }
           }
         },

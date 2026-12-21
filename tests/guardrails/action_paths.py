@@ -64,9 +64,8 @@ PATHS = (
                frozenset(), "F153", "confirm_now"),  # the CLI never runs a heads-up countdown (F183)
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
-    # F063: the undo command (plan.md 4.5); its Action is built only in hc/act/undo.py
-    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch",
-               frozenset({f"{UNDO_STEP}:undo_last"}), "", "undo"),
+    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({f"{UNDO_STEP}:_undo"}), "",
+               "undo"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -164,6 +163,7 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "(the F180 task body, moved from AppTasks.run); the turn wraps it in session.sender (observe only)",
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
+    (UNDO_STEP, "_undo", "io.send"): "F063: the undo's observe, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
     ("brain/hc/cli/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
     "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
@@ -308,6 +308,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "never acts",
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
+    ("brain/hc/act/undo.py", "plan"): "F063: the caller's agent, checked equal to the journal entry's own",
+    (UNDO_STEP, "_undo"): "F063: the undo's observe and Action use the session's own agent, like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",

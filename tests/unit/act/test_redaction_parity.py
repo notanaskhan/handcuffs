@@ -16,8 +16,8 @@ import pytest
 
 from hc.act.dispatcher import Dispatcher
 from hc.safety.gate import Gate, Mode
-from hc.safety.stopped import STOPPED
 from hc.safety.stages import default_stages
+from hc.safety.stopped import STOPPED
 from unit.act.test_dispatcher import action_for, ctx
 
 TEXT = "f062canaryQZ"

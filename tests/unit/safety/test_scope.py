@@ -218,7 +218,7 @@ def test_default_stage_order() -> None:
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[8].rules is default_risk_rules()
+    assert stages[7].rules is default_risk_rules()  # F063: one stage fewer before it
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

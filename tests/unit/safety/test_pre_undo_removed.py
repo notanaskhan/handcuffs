@@ -38,11 +38,17 @@ def test_the_dispatcher_has_no_pre_undo_note() -> None:
 
 @pytest.mark.parametrize(
     ("verb", "args"),
-    [(Verb.PUT, {"text": "hello", "at": "end"}), (Verb.KEYS, {"combo": "cmd+v"}), (Verb.KEYS, {"combo": "delete"})],
+    [
+        (Verb.PUT, {"text": "hello", "at": "end"}),
+        (Verb.KEYS, {"combo": "cmd+v"}),
+        (Verb.KEYS, {"combo": "delete"}),
+    ],
 )
 def test_live_typing_in_textedit_is_not_denied_by_a_pre_undo_rule(verb: Verb, args: dict[str, str]) -> None:
     target = "e1" if verb is Verb.PUT else None
     a = Action(id=ActionId.new(), agent=AGENT, app=TEXTEDIT, verb=verb, target=target, args=args)
-    c = dataclasses.replace(gate_ctx(Mode.LIVE, focus=FIELD, e1=FIELD), allowed_apps=(TEXTEDIT,), labels=all_on())
+    c = dataclasses.replace(
+        gate_ctx(Mode.LIVE, focus=FIELD, e1=FIELD), allowed_apps=(TEXTEDIT,), labels=all_on()
+    )
     d = asyncio.run(Gate(default_stages()).decide(a, c))
     assert not any("live_typing_no_undo" in r for r in d.rule_ids), d.rule_ids

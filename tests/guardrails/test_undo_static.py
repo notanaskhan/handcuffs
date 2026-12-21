@@ -19,7 +19,7 @@ SESSION_UNDO = sorted((HC / "session").glob("undo_*.py"))
 NO_IO = {"logging", "json", "os", "io", "pathlib", "pickle", "shelve", "sqlite3", "marshal", "tempfile",
          "hc.telemetry", "hc.core.owned_file"}  # fmt: skip
 PURE_BANNED = {"asyncio", "hc.session", "hc.act.dispatcher", "hc.wire.codec", "hc.providers", "hc.prompts"}
-FIX = "Fix: undo holds typed text; it never logs or writes it, and acts only via Session.submit (docs/sprints/F063.md)"
+FIX = "Fix: undo holds typed text; it never logs or writes it, and acts only via Session.submit (F063)"
 
 
 def hits(source: str, banned: set[str]) -> list[str]:
@@ -49,6 +49,7 @@ def test_session_undo_reads_the_journal_only_through_act_undo() -> None:
 def test_planted_imports_are_caught() -> None:
     assert hits("import logging\n", NO_IO) == ["logging"]
     assert hits("from hc.session.session import Session\n", PURE_BANNED) == [
-        "hc.session.session", "hc.session.session.Session"
+        "hc.session.session",
+        "hc.session.session.Session",
     ]
     assert hits("import json as j\n", NO_IO) == ["json"]

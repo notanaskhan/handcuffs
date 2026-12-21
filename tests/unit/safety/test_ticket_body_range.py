@@ -1,5 +1,5 @@
-"""F063 (docs/sprints/F063.md § 0.2, Rev 2 V8): an undo's `put … at range` becomes the wire `replace_range` only
-in its exact shape; anything else records no act body, so no ticket can be minted for it."""
+"""F063 (docs/sprints/F063.md § 0.2, Rev 2 V8): an undo's `put … at range` becomes the wire `replace_range`
+only in its exact shape; anything else records no act body, so no ticket can be minted for it."""
 
 from types import SimpleNamespace
 from typing import Any
@@ -48,12 +48,10 @@ def test_any_other_shape_has_no_act_body(change: dict[str, Any]) -> None:
     assert wire(args) is None
 
 
-def test_bools_are_not_offsets() -> None:
-    a = action(Verb.PUT, "e7", args={**GOOD, "location": 4})
-    assert ticket_body._wire_args(a, SimpleNamespace(resolver=None)) is not None  # type: ignore[arg-type]
-    # Action.args accepts only str | int; a bool is an int subclass, so the mapper must refuse it itself
-    bad = action(Verb.PUT, "e7", args={**GOOD, "length": True, "expect": "m"})
-    assert ticket_body._wire_args(bad, SimpleNamespace(resolver=None)) is None  # type: ignore[arg-type]
+def test_bools_never_reach_the_mapper() -> None:
+    """Action refuses bool args itself; the mapper's own `type(x) is int` check is the second wall."""
+    with pytest.raises(TypeError):
+        action(Verb.PUT, "e7", args={**GOOD, "length": True, "expect": "m"})
 
 
 @pytest.mark.parametrize("at", ["end", "start", "selection", "replace"])

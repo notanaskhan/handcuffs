@@ -14,6 +14,14 @@ Private mode: a journal latched to one app refuses any other app's act (the act 
 
 An `applied` range proves where the text was at write time only. F063 must re-observe, re-verify and re-read
 the range before restoring (ADR 0048).
+
+F063 (docs/sprints/F063.md, ADR 0057) adds what the undo command needs:
+- `candidate`: the agent's newest insert/set entry that isn't not_applied or undone (never a replace_range,
+  the undo's own act); `find`: one entry by action id;
+- `mark`: only from `applied`, to `undone` (taken back), `uncertain` or `blocked`; anything else is ignored;
+- P1: a keys act blocks every applied entry of its app instance (bundle id and pid), and every pending one
+  once it settles applied, before anything else in `record`; it never refuses the keys act;
+- a `replace_range` (the undo's own act) settles `applied` without a range.
 """
 
 from dataclasses import dataclass, field, replace
@@ -25,7 +33,11 @@ READ_BOUND = 20_000  # the client's value read bound (ActExecutor.readBackMax): 
 TEXT_MAX = 2000  # the wire cap on act text (characters)
 PER_AGENT_CAP = 32
 PENDING, APPLIED, NOT_APPLIED, UNCERTAIN = "pending", "applied", "not_applied", "uncertain"
+UNDONE, BLOCKED = "undone", "blocked"  # F063: taken back by undo; keys came after it (P1)
 SETTLED = frozenset({APPLIED, NOT_APPLIED, UNCERTAIN})
+MARKS = frozenset({UNDONE, UNCERTAIN, BLOCKED})
+UNDOABLE_OPS = frozenset({"insert", "set"})  # never replace_range: there is no redo
+KEYS_OP = "keys"
 CAUSES = frozenset({"private", "full", "duplicate", "too_long", "bad_act"})
 
 
@@ -67,6 +79,10 @@ class UndoJournal:
         self.settle_ignored = 0  # counts only
         self.range_rejected = 0
         self.range_unexpected = 0
+        self.mark_ignored = 0
+        self._blocked_pending: set[tuple[str, str]] = (
+            set()
+        )  # P1: (agent, action id) of blocked pending entries
 
     @property
     def private_app(self) -> str | None:
@@ -82,6 +98,8 @@ class UndoJournal:
         """A pending entry for a text act (None for any other op). JournalRefused: the act isn't sent."""
         body = act.body
         op = body.args.op
+        if op == KEYS_OP:
+            self._block(body.app)  # P1 (F063): first; never refuses the keys act
         if op not in TEXT_OPS:
             return None
         text = body.args.text
@@ -120,7 +138,12 @@ class UndoJournal:
         index, entry = found
         if status not in SETTLED:
             status = UNCERTAIN  # fail safe
-        if status == APPLIED:
+        if status == APPLIED and (agent, action_id) in self._blocked_pending:
+            self._blocked_pending.discard((agent, action_id))
+            settled = replace(entry, status=BLOCKED)  # P1: keys came while it was in flight
+        elif status == APPLIED and entry.op == "replace_range":
+            settled = replace(entry, status=APPLIED)  # F063: the undo's own act; no range to prove
+        elif status == APPLIED:
             proven = self._proven(entry, range_)
             if proven is None:
                 self.range_rejected += 1
@@ -129,8 +152,45 @@ class UndoJournal:
                 settled = replace(entry, status=APPLIED, old_text="", location=proven[0], length=proven[1])
         else:
             settled = replace(entry, status=status)
+        self._blocked_pending.discard((agent, action_id))
         self._by_agent[agent][index] = settled
         return settled
+
+    def find(self, agent: str, action_id: str) -> Entry | None:
+        found = self._find(agent, action_id)
+        return None if found is None else found[1]
+
+    def candidate(self, agent: str) -> Entry | None:
+        """F063: the newest entry undo would consider (its status decides whether it can be undone)."""
+        for entry in reversed(self._by_agent.get(agent, ())):
+            if entry.op in UNDOABLE_OPS and entry.status not in (NOT_APPLIED, UNDONE):
+                return entry
+        return None
+
+    def mark(self, agent: str, action_id: str, status: str) -> Entry | None:
+        """F063: only an `applied` entry moves, to undone / uncertain / blocked; anything else is counted."""
+        found = self._find(agent, action_id)
+        if found is None or found[1].status != APPLIED or status not in MARKS:
+            self.mark_ignored += 1
+            return None
+        index, entry = found
+        marked = replace(entry, status=status)
+        self._by_agent[agent][index] = marked
+        return marked
+
+    def _block(self, app: Any) -> None:
+        """P1: every applied entry of this app instance becomes blocked; pending ones once they apply."""
+        bundle, pid = getattr(app, "bundle_id", None), getattr(app, "pid", None)
+        if type(bundle) is not str or type(pid) is not int:
+            return
+        for agent, entries in self._by_agent.items():
+            for index, entry in enumerate(entries):
+                if entry.bundle_id != bundle or entry.pid != pid:
+                    continue
+                if entry.status == APPLIED:
+                    entries[index] = replace(entry, status=BLOCKED)
+                elif entry.status == PENDING:
+                    self._blocked_pending.add((agent, entry.action_id))
 
     def entries(self, agent: str) -> tuple[Entry, ...]:
         return tuple(self._by_agent.get(agent, ()))
@@ -138,6 +198,7 @@ class UndoJournal:
     def clear(self) -> None:
         """The session's end."""
         self._by_agent.clear()
+        self._blocked_pending.clear()
 
     def _find(self, agent: str, action_id: str) -> tuple[int, Entry] | None:
         for index, entry in enumerate(self._by_agent.get(agent, ())):

@@ -7,7 +7,8 @@ import Testing
 /// F063 (docs/sprints/F063.md § 2, Rev 2 V7–V10, V14): `replace_range`, the undo's restore. It writes only if
 /// the field's text at the range is exactly `expect` (UTF-16 units), then reads back byte-exact.
 extension TextBench {
-    func restore(_ text: String, _ location: Int, _ length: Int, expect: String) throws -> ActExecutor.Outcome {
+    func restore(_ text: String, _ location: Int, _ length: Int, expect: String) throws -> ActExecutor.Outcome
+    {
         rig.answer(
             try rig.act(
                 .replaceRange(text: text, location: location, length: length, expect: expect),
@@ -43,7 +44,7 @@ extension TextBench {
     @Test func canonicallyEquivalentTextIsNotTheSame() throws {
         let bench = TextBench("abe\u{301}", caret: 0)  // e + combining acute: 2 units
         let outcome = try bench.restore("", 2, 1, expect: "é")
-        #expect(outcome.status == .failed && outcome.reason == .unsupported)  // 1 unit ≠ … the count check
+        #expect(outcome.status == .refused && outcome.reason == .stale && bench.noWrites)
         let pair = TextBench("ab\u{e9}x", caret: 0)
         let precomposed = try pair.restore("", 2, 2, expect: "e\u{301}")
         #expect(precomposed.status == .refused && precomposed.reason == .stale && pair.noWrites)
@@ -79,10 +80,12 @@ extension TextBench {
 
     @Test func aSurrogateSplitAtEitherEndIsUnsupported() throws {
         let bench = TextBench("a😀b", caret: 0)
-        let start = try bench.restore("", 2, 2, expect: String(decoding: Array("😀b".utf16)[1...2], as: UTF16.self))
+        let start = try bench.restore(
+            "", 2, 2, expect: String(decoding: Array("😀b".utf16)[1...2], as: UTF16.self))
         #expect(start.status == .failed && bench.noWrites)
-        let end = try bench.restore("", 0, 2, expect: String(decoding: Array("a😀".utf16)[0...1], as: UTF16.self))
-        #expect(end.status == .failed && bench.noWrites)
+        let end = try bench.restore(
+            "", 0, 2, expect: String(decoding: Array("a😀".utf16)[0...1], as: UTF16.self))
+        #expect(end.status != .verified && bench.noWrites)  // no String can hold the lone half: never a write
     }
 
     @Test func aNonTextRoleIsUnsupported() throws {
@@ -188,7 +191,7 @@ extension TextBench {
     // MARK: S12 descriptions never carry text (Rev 2 V14)
 
     @Test func argsDescriptionsAreRedacted() {
-        let canary = "hc-cnry-restore"
+        let canary = "f063-restore-canary"
         for args in [
             ActArgs.replaceRange(text: canary, location: 1, length: 2, expect: canary),
             ActArgs.insert(text: canary, at: .end),

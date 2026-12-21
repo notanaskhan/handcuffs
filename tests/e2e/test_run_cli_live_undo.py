@@ -1,7 +1,8 @@
-"""F063 e2e (docs/sprints/F063.md T17, Rev 2 V6): `hc run --live` with the real BrainServer, a fake spawner and
-an in-process fake client that keeps the field's text. The task types " more" at the end of the note; after the
-turn the run offers undo on its prompter (a scripted fake here); `undo` sends one `replace_range` act with a
-ticket, the fake client applies it, and the run prints the `undone:` line. Offline; nothing is posted."""
+"""F063 e2e (docs/sprints/F063.md T17, Rev 2 V6): `hc run --live` with the real BrainServer, a fake spawner
+and an in-process fake client that keeps the field's text. The task types " more" at the end of the note;
+after the turn the run offers undo on its prompter (a scripted fake here); `undo` sends one
+`replace_range` act with a ticket, the fake client applies it, and the run prints the `undone:` line.
+Offline; nothing is posted."""
 
 import asyncio
 import copy
@@ -59,9 +60,10 @@ def editing_client(state: dict[str, Any], *, stop_on_offer: bool = False) -> Any
                     state["value"] += args["text"]
                 elif args["op"] == "replace_range":
                     lo, n = args["location"] * 2, args["length"] * 2
-                    assert units[lo:lo + n].decode("utf-16-le") == args["expect"]
-                    state["value"] = (units[:lo] + args["text"].encode("utf-16-le") + units[lo + n:]).decode(
-                        "utf-16-le")
+                    assert units[lo : lo + n].decode("utf-16-le") == args["expect"]
+                    state["value"] = (units[:lo] + args["text"].encode("utf-16-le") + units[lo + n :]).decode(
+                        "utf-16-le"
+                    )
                 await conn.send({"agent": message["agent"], "id": "msg_actresult0001", "ts_ns": 1, "v": 1,
                                  "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
@@ -83,7 +85,8 @@ def client_bin(tmp_path: Path) -> Path:
 
 
 async def run(short_tmp: Path, tmp_path: Path, client_bin: Path, answers: list[object], *,
-              live: bool = True) -> tuple[int, str, list[dict[str, Any]], ScriptedPrompter, dict[str, Any]]:  # fmt: skip
+              live: bool = True) -> tuple[int, str, list[dict[str, Any]], ScriptedPrompter,
+                                          dict[str, Any]]:  # fmt: skip
     state = {"value": START}
     spawner = FakeSpawner(editing_client(state))
     prompter = ScriptedPrompter(answers)
@@ -113,7 +116,9 @@ async def test_undo_after_a_live_insert_restores_the_field(short_tmp: Path, tmp_
 
 
 @pytest.mark.asyncio
-async def test_return_alone_finishes_without_an_undo(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
+async def test_return_alone_finishes_without_an_undo(
+    short_tmp: Path, tmp_path: Path, client_bin: Path
+) -> None:
     code, _, acts, prompter, state = await run(short_tmp, tmp_path, client_bin, [b"\n"])
     assert code == 0 and len(acts) == 1 and state["value"] == START + " more" and len(prompter.shown) == 1
 

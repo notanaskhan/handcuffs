@@ -136,18 +136,23 @@ async def test_the_field_is_found_in_a_full_table() -> None:
 
 
 @pytest.mark.parametrize(
-    ("result", "cause", "after"),
+    ("result", "act_us", "cause", "after"),
     [
-        (("failed", "no_effect"), ut.NOT_DONE, APPLIED),
-        (("failed", "unsupported"), ut.NOT_DONE, APPLIED),
-        (("refused", "focus_changed"), ut.NOT_DONE, APPLIED),
-        (("unverifiable", None), ut.MAYBE, UNCERTAIN),
-        (NO_REPLY, ut.MAYBE, UNCERTAIN),
+        (("failed", "unsupported"), None, ut.NOT_DONE, APPLIED),  # before any write (Rev 2 V7: no act_us)
+        (("failed", "stale"), None, ut.NOT_DONE, APPLIED),  # the re-read after the range write
+        (("failed", "timeout"), None, ut.NOT_DONE, APPLIED),  # the range write timed out
+        (("refused", "focus_changed"), None, ut.NOT_DONE, APPLIED),
+        (("failed", "no_effect"), 1200, ut.MAYBE, UNCERTAIN),  # after the text write: may have changed
+        (("failed", "mismatch"), 1200, ut.MAYBE, UNCERTAIN),
+        (("unverifiable", None), 1200, ut.MAYBE, UNCERTAIN),
+        (NO_REPLY, None, ut.MAYBE, UNCERTAIN),
     ],
 )
-async def test_the_target_settles_from_the_undo_acts_effect(result: tuple[str, str | None], cause: str,
-                                                          after: str) -> None:  # fmt: skip
+async def test_the_target_settles_from_the_undo_acts_effect(result: tuple[str, str | None],
+                                                          act_us: int | None,
+                                                          cause: str, after: str) -> None:  # fmt: skip
     run = undo_rig(results=[result])
+    run.link.act_us[0] = act_us
     typed(run, "more", 4)
     assert (await run_undo(run)).cause == cause
     assert status(run) == after
@@ -199,7 +204,8 @@ async def test_keys_recorded_during_the_observe_block_the_undo() -> None:
     typed(run, "more", 4)
     assert await run_undo(run) == undo_step.UndoResult(undo.BLOCKED_CAUSE, sent=False)
     assert acts(run) == []
-    assert lines(run)[-1] == (f"{WHO} can't undo: keys were pressed in the app after it typed, so the text may "
+    assert lines(run)[-1] == (f"{WHO} can't undo: keys were pressed in the app after it typed, so the text "
+                              "may "
                               "not be its own")  # fmt: skip
 
 

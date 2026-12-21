@@ -69,6 +69,7 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
         "brain/hc/session/live_confirm.py:LiveConfirm.resolve",  # F183
         "brain/hc/session/bring_forward.py:step",
         "brain/hc/session/bring_forward.py:rebring",  # L5b: after a card's Yes
+        "brain/hc/session/undo_step.py:_undo",  # F063
     }  # F053
     assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
@@ -107,7 +108,7 @@ def test_production_session_is_never_armed() -> None:
 def test_future_placeholders_hold_on_the_real_tree() -> None:
     assert future_violations(ROOT, features()) == []
     assert {p.name for p in FUTURE} == {"instant", "harness", "mcp", "replay",
-                                        "multi_agent"}  # fmt: skip  # F053 bring_forward, F063 undo: PATHS now
+                                        "multi_agent"}  # fmt: skip  # F053, F063: PATHS now
 
 
 @pytest.mark.parametrize("path", FUTURE, ids=lambda p: p.name)

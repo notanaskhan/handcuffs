@@ -1,4 +1,4 @@
-"""F063 (docs/sprints/F063.md § 0.1–0.2, Rev 2 V4/V12): the undo command's pure part, `hc.act.undo`.
+"""F063 (docs/sprints/F063.md § 0.1-0.2, Rev 2 V4/V12): the undo command's pure part, `hc.act.undo`.
 
 pick → re-verify (bundle, pid, the fingerprint exactly once, a text role, not secure) → re-read (a complete
 value must hold the typed text at the journaled range, UTF-16 units) → one `put … at range` Action.
@@ -32,7 +32,8 @@ def journal_with(text: str = TYPED, location: int = 4, *, pid: int = 4242) -> Un
 def body(*, value: str | None = BEFORE + TYPED, role: str = "AXTextArea", fp: str = FP, pid: int = 4242,
          bundle: str = "com.apple.Notes", extra: list[dict[str, Any]] | None = None, secure: bool = False,
          truncated: bool = False) -> Any:  # fmt: skip
-    field = element("e7", role, None, flags=("enabled", "editable", "focused"), value=None if secure else value,
+    field = element("e7", role, None, flags=("enabled", "editable", "focused"),
+                    value=None if secure else value,
                     secure=secure, fp=fp)  # fmt: skip
     rows = [element("e1", "AXButton", "New Note"), field, *(extra or [])]
     msg = observation(elements=rows, truncated=truncated)
@@ -185,7 +186,13 @@ def test_recheck_sees_a_block_and_a_newer_entry() -> None:
 
 @pytest.mark.parametrize(
     ("own", "target"),
-    [(APPLIED, UNDONE), (UNCERTAIN, UNCERTAIN), (PENDING, UNCERTAIN), (NOT_APPLIED, APPLIED), (None, APPLIED)],
+    [
+        (APPLIED, UNDONE),
+        (UNCERTAIN, UNCERTAIN),
+        (PENDING, UNCERTAIN),
+        (NOT_APPLIED, APPLIED),
+        (None, APPLIED),
+    ],
 )
 def test_the_target_settles_from_the_undo_entrys_status(own: str | None, target: str) -> None:
     j = journal_with()
