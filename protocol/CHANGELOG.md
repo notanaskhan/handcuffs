@@ -90,6 +90,6 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - None of the three is a fingerprint input, and none is rendered into the element table or the planner prompt. Only `hc.safety.search_return` decides on them (F186: a plain Return in a search field or a pinned browser address bar is navigation; spec S-2a). `null` always means send.
 - Fixtures: every valid `observation*` element carries all three keys; new valid `observation--search-fields`; invalid `observation--subrole-{space,too-long,number,missing}`, `observation--in-web-{string,number,missing}`, `observation--window-default-button-{string,missing}`.
 
-## v1.11 (F063, ADR 0057)
+## v1.11 (F063, ADR 0059)
 - Lockstep minor 11 on both sides (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 11`. A peer on any other minor is refused with `version_mismatch` / `.versionMismatch`. Minor 10 is F186's (renumbered at merge). **Renumber rule** (docs/sprints/F062.md Rev 2 R1): at merge, minor = main's + 1, in one commit.
 - `act.args` `replace_range` gains a required `expect` (string, at most 2,000 characters): the client writes only if the field's UTF-16 units at `[location, location + length)` are exactly `expect`'s; otherwise `refused/stale` with nothing written. On `failed`, `act_us` is set iff the `kAXSelectedText` write was attempted (as for `insert`). No new reason or type. Fixtures: `act--replace-range` carries `expect`; new valid `act--replace-range-empty-text`; invalid `act--replace-range-expect-{missing,too-long,number}`.

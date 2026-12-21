@@ -1,6 +1,6 @@
-# 0057 — Undo command: journal pick, re-verify, an expect-checked `replace_range` through the gate
+# 0059 — Undo command: journal pick, re-verify, an expect-checked `replace_range` through the gate
 
-**Status:** accepted for the build (F063, 2026-12-21). Contract: docs/sprints/F063.md with Rev 2 (evaluator
+**Status:** accepted for the build (F063, 2026-12-21; numbered 0059 at merge: F106 holds 0057, F120 0058). Contract: docs/sprints/F063.md with Rev 2 (evaluator
 approved). Evaluation and security review pending (run by the coordinator). Builds on ADR 0048 (undo journal).
 
 ## Decisions
@@ -15,7 +15,7 @@ approved). Evaluation and security review pending (run by the coordinator). Buil
    on a text role that isn't secure. A complete value (< 2,000 scalars) must hold the typed text at the range,
    byte-exact in UTF-16 units, or no act is built (`changed`). Right before the submit, the entry must still be
    applied and still the newest.
-3. **The client checks again** (protocol v1.11, renumbered from v1.10 at the merge after F186: `replace_range.expect`). `TextRestore` writes only if the
+3. **The client checks again** (protocol v1.11, renumbered from v1.10 after F186 merged: `replace_range.expect`). `TextRestore` writes only if the
    field's units at the range equal `expect`'s; otherwise `refused/stale`, nothing written. Then a range write,
    a re-read, one `kAXSelectedText` write and a byte-exact read-back; the user's selection is put back (shifted
    on success) behind the effect gate. `act_us` is set iff the text write was attempted, so F061's effect is

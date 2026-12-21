@@ -1,4 +1,4 @@
-"""One undo of the agent's newest text change (F063, docs/sprints/F063.md § 0.1, Rev 2; ADR 0057).
+"""One undo of the agent's newest text change (F063, docs/sprints/F063.md § 0.1, Rev 2; ADR 0059).
 
 `undo_last` is the undo command's one entry (action-path guardrail: path `undo`). In order:
 1. a stopped session does nothing; the journal's pick (`hc.act.undo.pick`) refuses with its fixed cause;

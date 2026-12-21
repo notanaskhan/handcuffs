@@ -2,7 +2,7 @@ import Foundation
 import HCAccess
 import HCProtocol
 
-/// F063 (docs/sprints/F063.md § 2, Rev 2 V7–V10; ADR 0057): `replace_range`, the undo's restore, on the ladder's
+/// F063 (docs/sprints/F063.md § 2, Rev 2 V7–V10; ADR 0059): `replace_range`, the undo's restore, on the ladder's
 /// `Passed` target only (the judged focus, `ActChecks` row 16). It writes only if the field's UTF-16 units at
 /// `[location, location + length)` are exactly `expect`'s (else `refused/stale`, nothing written), then:
 /// effect gate → range write (location, length) → re-read (the selection is exactly that range and the value
@@ -65,7 +65,11 @@ struct TextRestore {
             put.back(to: selection, expecting: units, from: (location, length))
             return checks.held(for: passed).map(Outcome.refused) ?? .failed(.stale)
         }
-        if reread.location != location || reread.length != length { return .failed(.noEffect) }
+        if reread.location != location || reread.length != length {
+            // The app took another range than asked: put the user's selection back.
+            put.back(to: selection, expecting: units, from: reread)
+            return .failed(.noEffect)
+        }
         // 6. Effect gate, then the one text write.
         if let refusal = effectGate(passed) {
             put.back(to: selection, expecting: units, from: (location, length))

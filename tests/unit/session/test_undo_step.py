@@ -169,8 +169,8 @@ async def test_a_gate_deny_sends_nothing() -> None:
 
 
 async def test_a_held_decision_never_asks_and_sends_nothing() -> None:
-    """Rev 2 V1 (T22): a field label the gate can't read (a bidi control: F187's unreadable facts tap) makes the
-    gate want a card; undo never shows one. (Before F187 an unknown UI language did; F187 made that just run.)"""
+    """Rev 2 V1 (T22): a field label the gate can't read (a bidi control: F187's unreadable facts tap)
+    makes the gate want a card; undo never shows one. (Before F187 an unknown UI language did.)"""
     bidi = element("e7", "AXTextArea", None, flags=("enabled", "editable", "focused"), value=BEFORE + "more",
                    fp=FP, near="Notes \u202ebody")  # fmt: skip
     run = undo_rig(rows=[*ROWS, bidi])

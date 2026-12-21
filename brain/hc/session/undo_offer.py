@@ -1,9 +1,10 @@
-"""The `hc run --live` undo offer (F063, docs/sprints/F063.md § 0.3, Rev 2 V6/V11/V12; ADR 0057).
+"""The `hc run --live` undo offer (F063, docs/sprints/F063.md § 0.3, Rev 2 V6/V11/V12; ADR 0059).
 
 After the task's turn, while the run is armed, the run offers to take back the agent's newest change on its
 terminal: the run's Prompter (the F183 card's TerminalPrompter: stdin's own controlling terminal, foreground,
 type-ahead flushed; a fake in tests). Only exactly `undo` + Return undoes; anything else, end of input, no
-terminal or TIMEOUT_S without an answer ends the offer. After an undo it offers the next change (LIFO), at
+terminal or TIMEOUT_S without an answer ends the offer, and so does any undo that didn't take its change
+back. After an undo it offers the next change (LIFO), at
 most the journal's per-agent cap. A newest change that can't be undone (uncertain, blocked) is explained once
 on the terminal instead of offered. `armed` is checked before every offer and again right before every undo
 (V6).
@@ -55,7 +56,9 @@ async def offer(session: Session, io: TurnIO, prompter: LinePrompter, *, armed: 
         answer = await _ask(prompter, card, clock, timeout_s)
         if answer != ut.PROMPT_ANSWER or session.stopped or not _live_now(armed):
             return
-        await undo_step.undo_last(session, io, grace_s=grace_s)
+        done = await undo_step.undo_last(session, io, grace_s=grace_s)
+        if done.cause != ut.UNDONE:
+            return  # evaluator MEDIUM 3: a change that wasn't taken back is never offered again
 
 
 async def _ask(prompter: LinePrompter, card: str, clock: AsyncClock, timeout_s: float) -> object:

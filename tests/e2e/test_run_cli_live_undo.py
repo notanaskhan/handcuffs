@@ -92,7 +92,8 @@ def editing_client(state: dict[str, Any], *, after_insert: str | None = None) ->
                     await conn.send(STOP)
                 elif args["op"] == "insert" and after_insert == "tap":
                     await conn.send({"agent": "agt_session", "id": "msg_tapgoesbad01", "ts_ns": 1, "v": 1,
-                                     "type": "heartbeat", "body": {"seq": 999, "tap": "unhealthy"}})  # fmt: skip
+                                     "type": "heartbeat",
+                                     "body": {"seq": 999, "tap": "unhealthy"}})  # fmt: skip
         await forever()
         return None
 
@@ -157,7 +158,7 @@ async def test_rehearsal_never_offers(short_tmp: Path, tmp_path: Path, client_bi
 @pytest.mark.asyncio
 async def test_a_stop_while_the_offer_waits_ends_the_run_with_no_act(short_tmp: Path, tmp_path: Path,
                                                                       client_bin: Path) -> None:  # fmt: skip
-    """Evaluator MEDIUM 1 (T17, M17): the offer runs under the run's StopSwitch, so Esc Esc ends it at once."""
+    """Evaluator MEDIUM 1 (T17, M17): the offer runs under the run's StopSwitch; Esc Esc ends it at once."""
     code, _, acts, prompter, state = await run(short_tmp, tmp_path, client_bin, [], stop_while_offered=True)
     assert code == text.EXIT_STOPPED and len(prompter.shown) == 1
     assert [a["body"]["args"]["op"] for a in acts] == ["insert"] and state["value"] == START + " more"

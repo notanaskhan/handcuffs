@@ -1804,7 +1804,7 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
 ## 2026-12-21: F063 undo command built (branch f063; pending the coordinator's evaluation + security review)
 - **Contract:** docs/sprints/F063.md, Rev 1 + Rev 2 (V1–V18), evaluator APPROVE on Rev 2 (one review round;
-  non-blocking notes folded into tests). ADR 0057. Plan § 4.5 and ADR 0048 § 5 updated.
+  non-blocking notes folded into tests). ADR 0059 (was 0057 before the merge). Plan § 4.5 and ADR 0048 § 5 updated.
 - **Built:** `hc/act/undo.py` (pick, re-verify, re-read, recheck, settle; the only builder of the undo's
   `put … at range`), journal statuses `undone`/`blocked` + `candidate`/`find`/`mark` + P1 (keys block undo of
   their app instance's applied/pending entries), `hc/session/undo_step.py` (`undo_last` through

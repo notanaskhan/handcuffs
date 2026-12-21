@@ -80,7 +80,10 @@ extension TextBench {
     /// Evaluator LOW: the app took another range than asked; the user's selection is put back.
     @Test func aRangeReReadMismatchPutsTheSelectionBack() throws {
         let bench = TextBench("body more", caret: 1, length: 1)
-        bench.model.after["range-set"] = { bench.model.select(2, 1) }
+        bench.model.after["range-set"] = {  // once: the app takes (2, 1) instead of the asked range
+            bench.model.after["range-set"] = nil
+            bench.model.select(2, 1)
+        }
         let outcome = try bench.restore("", 4, 5, expect: " more")
         #expect(outcome.status == .failed && outcome.reason == .noEffect && bench.model.textWrites == 0)
         #expect(bench.model.selection.location == 1 && bench.model.selection.length == 1)

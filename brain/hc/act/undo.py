@@ -1,4 +1,4 @@
-"""The undo command's pure part (F063, docs/sprints/F063.md § 0.1-0.2, Rev 2 V3/V4; ADR 0057, ADR 0048 § 3).
+"""The undo command's pure part (F063, docs/sprints/F063.md § 0.1-0.2, Rev 2 V3/V4; ADR 0059, ADR 0048 § 3).
 
 `pick` → `plan` → (the session submits the Action through the gate) → `settle`:
 - pick: the agent's newest journal candidate; only `applied` goes on, else a fixed cause;

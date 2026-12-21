@@ -15,7 +15,7 @@ Private mode: a journal latched to one app refuses any other app's act (the act 
 An `applied` range proves where the text was at write time only. F063 must re-observe, re-verify and re-read
 the range before restoring (ADR 0048).
 
-F063 (docs/sprints/F063.md, ADR 0057) adds what the undo command needs:
+F063 (docs/sprints/F063.md, ADR 0059) adds what the undo command needs:
 - `candidate`: the agent's newest insert/set entry that isn't not_applied or undone (never a replace_range,
   the undo's own act); `find`: one entry by action id;
 - `mark`: only from `applied`, to `undone` (taken back), `uncertain` or `blocked`; anything else is ignored;

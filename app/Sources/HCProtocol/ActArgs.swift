@@ -2,7 +2,7 @@
 public enum ActArgs: Sendable, Equatable {
     case press
     case insert(text: String, at: InsertPosition)
-    /// F063 (v1.10): written only if the field's UTF-16 units at the range are exactly `expect`'s.
+    /// F063 (v1.11): written only if the field's UTF-16 units at the range are exactly `expect`'s.
     case replaceRange(text: String, location: Int, length: Int, expect: String)
     /// Single-line only (no `\n`).
     case set(text: String)
