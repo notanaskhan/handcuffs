@@ -9,17 +9,26 @@ Feature ids refer to `docs/features.json`. New launch features are **F136–F178
 
 None of these block the first wave. Each one has a proposal that the plan assumes until you answer.
 
-**Status after 2026-12-20:** L1 answered (replay is the headline; spec § 6 amended, the brief still needs your edit). L2 answered for v1.0 (ship the placeholder name, F152). L3 answered (MIT; F171). L7 and L12 obsolete (no private beta). L15 amended (Sends and Spends on, each behind one tap). L21 reversed (a search Return needs no tap in any profile). L19 stands. New: L22–L31.
+**Status after 2026-12-21:** L32–L36 answered (table below). New: the L34 version follow-up, L37–L39. **Status after 2026-12-20:** L1 answered (replay is the headline; spec § 6 amended, the brief still needs your edit). L2 answered for v1.0 (ship the placeholder name, F152). L3 answered (MIT; F171). L7 and L12 obsolete (no private beta). L15 amended (Sends and Spends on, each behind one tap). L21 reversed (a search Return needs no tap in any profile). L19 stands. New: L22–L31.
 
-### New open questions (2026-12-21, "any app", ADR 0061)
+### New open questions (2026-12-21, "almost everything by voice" and follow-ups)
 
 | # | Question | Proposal (assumed until answered) | Blocks |
 |---|---|---|---|
-| L32 | **Profile allowed-apps lists.** A profile has an `allowed_apps` field. It isn't wired at runtime, and the built-in profile's list is empty. What does a non-empty list mean now that tasks may use any app? | An empty list means any app that isn't never-allowed. A non-empty list narrows the catalog to those bundle ids, plus the task's start target, which must be in the list. Not wired in v1.0; F123 wires it. | F192 (doc only), F123 |
-| L33 | **Look-alike app names** (e.g. a Cyrillic "Ѕ" in "Safari"): refuse, or one tap? | **Refuse** (`launch.lookalike`), even when an installed app has exactly that name. A card that says "Safari" but opens another app is the trick users tap through. To open that app anyway, the user names its bundle id. | F192 |
-| L34 | **Confusables data.** The look-alike check needs Unicode's `confusables.txt` (UTS #39 17.0.0, Unicode License v3) pinned as package data. That is new third-party data, so it needs your approval. | Approve: pin the 17.0.0 file with its checksum. If you decline: a launch name holding any non-ASCII letter after NFKC resolves only by exact bundle id. That's safe, but users with non-Latin app names would have to use bundle ids. | F192 |
-| L35 | **Which installed apps count.** | The same roots as today's launch trust check: /Applications, /System/Applications, /System/Library/CoreServices, one nested level deep. ~/Applications (including Chrome's web-app shortcuts) and apps run from Downloads can't be opened or switched to. Alternative: add ~/Applications to both the catalog and LaunchTrust (wider attack surface: user-writable). | F191 |
-| L36 | **App switches per task.** | At most 5 per task, so a page can't bounce the agent between apps. F068's 30-step cap still applies. | F193 |
+| L34 follow-up | **Confusables version.** You approved pinning UTS #39 **17.0.0**. That number was the planner's stale figure: the current release is **18.0.0** (2026-08-27; data https://www.unicode.org/Public/18.0.0/security/, dated 2026-09-01). | Pin **18.0.0**, the latest release (CLAUDE.md pinning rule), with its SHA-256 in ADR 0061. Say "17.0.0" if you want the older file. | F192 |
+| L37 | **Closing a tab or window.** Today cmd+w is classified as quit, so closing a tab asks like quitting an app. | Closing (cmd+w, cmd+shift+w, cmd+alt+w, a window's close button, Close menu items) **just runs**. Quitting (cmd+q, cmd+alt+escape, Quit menu items) keeps its one tap. A save sheet that appears is judged as today ("Don't Save" is a delete tap). The one-tap classes are unchanged; this only says closing isn't quitting. Residual: a page can make the agent close a tab with unsaved form text. | F195 |
+| L38 | **Global media keys.** Play, pause, next and volume keys are system-wide: they go to whatever app macOS says is playing, not to the agent's claimed app, so they don't fit the per-app claim rule. | Use the per-app menu command first (F196: Music "Controls > Play", Spotify "Playback > Play/Pause"). Allow media keys (F197) only while the claimed app is a pinned media app (Music, Spotify, Podcasts, TV), and only if a documented posting API exists; otherwise drop F197. | F197 |
+| L39 | **Chrome web-app shortcuts and signatures.** Including ~/Applications (L35) lists Chrome's web-app shortcuts. They may be ad-hoc signed, and LaunchTrust only opens Apple-anchored signed apps (App Store, Apple, Developer ID). | Keep the signature rule for every root. ~/Applications is user-writable, so an unsigned app dropped there should not open by name. If the batch shows the shortcuts are ad-hoc signed, they are listed but don't open ("open Chrome and go to youtube.com" still works). Alternative: allow ad-hoc bundles in `~/Applications/Chrome Apps.localized/` whose executable is Chrome's app-shim loader. | F191 manual step |
+
+### Answered 2026-12-21 ("any app", ADR 0061)
+
+| # | Question | Answer |
+|---|---|---|
+| L32 | **Profile allowed-apps lists.** What does a non-empty profile `allowed_apps` list mean now that tasks may use any app? | Not asked; the planner's proposal stands. An empty list means any app that isn't never-allowed. A non-empty list narrows the catalog to those bundle ids (the start target must be in it). Not wired in v1.0; F123 wires it. |
+| L33 | **Look-alike app names**: refuse, or one tap? | **Refuse** (`launch.lookalike`), even when an installed app has exactly that name (human, as proposed). |
+| L34 | **Confusables data** for the look-alike check. | **Approved**: pin Unicode's `confusables.txt` in the repo, with its exact version, source link and checksum recorded (ADR 0061). Version follow-up above. |
+| L35 | **Which installed apps count.** | **Also ~/Applications** (the user's Applications folder, including Chrome web-app shortcuts). Same rules as the other roots: real app bundles only, no symlinks, same nesting depth. LaunchTrust gains the same root (F191). |
+| L36 | **App switches per task.** | **No cap.** Stop, Live end, task replacement, claims and F068's step cap still bound a runaway. |
 
 ### New open questions (2026-12-20)
 
@@ -108,7 +117,7 @@ The lanes in § 2.8 still decide what can run in parallel (3–4 builds, never t
 |---|---|---|---|---|
 | b.1 | **F187 smooth confirmations** (new) | F038, F039, F040, F045, F046, F137, F186 | brain-safety | Starts as soon as F186 merges. Security review. |
 | b.2 | **F188 Sends and Spends on, one tap** (new) | F187, F108, F040 | brain-safety | Money reading becomes a spend tap before Spends turns on. Security review. |
-| b.2a | **F191 app catalog → F192 launch any app → F193 the task follows the app** (new, human decision 2026-12-21, ADR 0061) | F191: F002, F028, F042, F049 · F192: F191, F187, F041, F042, F047 · F193: F192, F053, F066 | F191: protocol (bump), then client + brain core · F192: brain-safety, after F188 · F193: brain-session, serial with F067/F068/F189 | Live finding 2026-12-21: "open google chrome" from FixtureApp was denied `launch-not-allowed`. **Risky lane** for all three: one contract review round, full evaluation (mutants on the safety code), security review. F191 can start now, in parallel with F188. L32–L36. |
+| b.2a | **F191 app catalog → F192 launch any app → F193 the task follows the app** (new, human decision 2026-12-21, ADR 0061) | F191: F002, F028, F042, F049 · F192: F191, F187, F041, F042, F047 · F193: F192, F053, F066 | F191: protocol (bump), then client + brain core · F192: brain-safety, after F188 · F193: brain-session, serial with F067/F068/F189 | Live finding 2026-12-21: "open google chrome" from FixtureApp was denied `launch-not-allowed`. **Risky lane** for all three: one contract review round, full evaluation (mutants on the safety code), security review. F191 can start now, in parallel with F188. L32–L36 answered 2026-12-21 (~/Applications included, no switch cap, look-alikes refused, confusables pinned). |
 | b.3 | F067 failure handling → F068 turn loop | F066, F061 → F067 | brain-session | Serial. |
 | b.4 | F120 Live switch (one click, F120 note) → F121 permission loss | F101, F036, F035 → F120, F033 | app + client-safety | Security review. |
 | b.5 | fix-f053-activation | F053 | client-reach | Fix branch from batch B (bring-forward didn't activate live). |
@@ -119,6 +128,25 @@ The lanes in § 2.8 still decide what can run in parallel (3–4 builds, never t
 | b.10 | F157 skills in the app | F144, F147, F101, F102, F153 | app | "again" by voice or typing. |
 | b.11 | F106 stable signing | F101 | release | Needed by F158's self-signed mode (L27). |
 | b.12 | F054 → F056 typing hold, user takeover (planner addition, L28) | F052, F049 → F031, F054 | client-reach + brain-session | Spec S-9. |
+
+**(b2) Everyday voice tasks in any app: capability gap plan** (human direction 2026-12-21: "almost everything, by voice… every app reachable apart from the never-allowed ones")
+
+Rules for the whole group: the hard denies (S-3) and the one-tap classes (pay, delete, send, quit, grant, high-risk apps, unreadable facts) don't change. Voice adds no path of its own: a final transcript is a task on F180's submit path (F102), so each row reaches voice as soon as it works typed. Order: what unblocks the most common voice tasks first. **Risky** = input or gate work (one contract round, full evaluation with mutants on safety code, security review). **Light** = no input or gate change (one light evaluator pass).
+
+| Order | Item | Unblocks | Depends on | Lane | Risk |
+|---|---|---|---|---|---|
+| v.1 | **F188** Sends and Spends on (already b.2) | Blocker 2: taps in Chrome and other unknown-language UIs. With all four labels on, the label stage allows before reading anything, so `label.unknown` is gone. What remains is F187's: unreadable facts tap, unnamed controls tap only in modals. No new feature needed; an acceptance row is noted on F188. | F187, F108, F040 | brain-safety | risky |
+| v.2 | **F194 keys judged against a fresh focus** (new) | Blocker 3: every search and address-bar Return after a `put`, and cmd+l / cmd+t after a tap, which today hit `deny.secure_field` (secure-unknown) on the stale pre-put focus. **Smaller than F068 and can land first:** armed Live already observes before each keys step; only the gate's focus view ignores that observation. F068's fresh-turn path still works when it lands. | F050, F186, F187 | brain-session, before F067 | risky |
+| v.3 | **F191 → F192 → F193** open and switch apps (already b.2a) | Blocker 1: one app per task. "Open Chrome and…", "switch to Notes and…" | see b.2a | protocol/client/brain-core → brain-safety → brain-session | risky |
+| v.4 | **F195** closing tabs and windows just runs (new; L37) | Blocker 5: "close this tab", "close the window" without a card. Quit keeps its tap. | F187, F183 | brain-safety, after F192 | risky |
+| v.5 | **F060** web fields focus-first (un-deferred), then **F184** keystroke fallback only if F060's Live check shows web fields still ignore AX writes | Blocker 4: writing inside web pages (Gmail compose, web forms, a page's own search box). Native fields and Chrome's address bar already work. | F058 · F060, F064, F062 | client-act | risky |
+| v.6 | **F181** scroll executor (un-deferred) | Blocker 4: "scroll down" and reading long pages; today the client answers scroll as unsupported | F049, F050, F057 | client-act, after F060 | risky |
+| v.7 | **F196** menu command (new) | Blocker 6 and most app commands: Music "Controls > Play", Spotify "Playback > Play/Pause", next track, File > New Window, Close Tab, in any app, per app and claim-respecting, no event posting. Starts with a read-only background-menu probe. | F049, F050, F057, F187 | client-act + lang + brain-safety rows | risky |
+| v.8 | **F198** everyday voice task suite (new) | Blocker 7: proves the voice path reaches all of the above; tracks each blocked row by feature id. Rows turn green as v.4–v.7 pass. | F102, F185, F188, F193, F194 | tests only | light |
+| v.9 | **F182** pick executor (un-deferred) | Popups and pickers ("set the size to large"), less common in voice | F049, F050, F057 (after F196, shared menu code) | client-act | risky |
+| v.10 | **F197** media keys (new; L38) | Global play/pause/next for a claimed media app; only if L38 says yes and a documented API exists, otherwise dropped in favour of F196 | F064, F187, F196 | client-input | risky |
+
+Lane notes: F194 takes the next brain-session slot (before F067; F193 and F189 follow serially). F195 queues behind F188 → F192 in brain-safety. Client-act runs F060 → F181 → F196 → F182 serially (same executor files); F184 slots in after F060 only if needed. F198 can start as soon as its dependencies pass and runs in parallel with everything. Already in place: voice (F102, batch L), task replacement (F185), quit with one tap (F183), undo (F063, b.6), "again" (b.9).
 
 **(c) Installable**
 
@@ -133,7 +161,7 @@ The lanes in § 2.8 still decide what can run in parallel (3–4 builds, never t
 | c.7 | F171 LICENSE (MIT), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT | |
 | c.8 | F178 launch-bar check (relaxed) | (a)+(b)+(c) pass; no beta. |
 
-**Deferred past launch (2026-12-20):** F146; F181, F182, F184, F097; instant commands other than "again" (F091 beyond F143); F071, F073, F099, F100; F161, F162, F163, F164, F168; F070; vision beyond capture F075–F083; multi-agent F122–F135; F170, F172, F173; F059. Follow-on effects: F150 (needs F071 and F146) and F172 are out; F055, F060 and F105 are out unless L28 says otherwise.
+**Deferred past launch (2026-12-20):** *(2026-12-21: F181 and F182 un-deferred, F060 un-deferred and F184 conditional, all in (b2).)* F146; ~~F181, F182, F184,~~ F097; instant commands other than "again" (F091 beyond F143); F071, F073, F099, F100; F161, F162, F163, F164, F168; F070; vision beyond capture F075–F083; multi-agent F122–F135; F170, F172, F173; F059. Follow-on effects: F150 (needs F071 and F146) and F172 are out; F055, F060 and F105 are out unless L28 says otherwise.
 
 ### 2.1–2.7 Original order (2026-12-17; superseded by § 2.0, kept for lanes and history)
 
@@ -360,7 +388,7 @@ These add to `docs/workflow.md`; they don't replace it.
 2. **3–4 parallel builds**, one per lane (§2.8). Never two features in one lane at once.
 3. **Batched manual checks.** Manual steps are collected per batch (§4). A feature waiting only on its manual step is "merged, pending batch X" with the exact checklist in its notes, and the lane moves on.
 4. **Review depth.**
-   - Critical path (step 1), replay (step 2), safety and privacy features (F137, F138, F144, F148, F153, F155, F156, F158–F162, and from 2026-12-20 F187, F188, F189, F190; from 2026-12-21 F191, F192, F193) and anything touching input, capture, permissions, the gate, model I/O, network, secrets or file writes get the **full evaluator plus a security review per feature**.
+   - Critical path (step 1), replay (step 2), safety and privacy features (F137, F138, F144, F148, F153, F155, F156, F158–F162, and from 2026-12-20 F187, F188, F189, F190; from 2026-12-21 F191–F197 and the un-deferred F060, F181, F182, F184; F198 is tests only and gets the light pass) and anything touching input, capture, permissions, the gate, model I/O, network, secrets or file writes get the **full evaluator plus a security review per feature**.
    - Docs and repo hygiene (F165, F167–F173) get **one batched evaluator pass** per wave.
    - F174 and F162 always get a security review.
 5. **Sprint contracts as usual.** For stand-ins, the contract names the feature it stands in for and which of that feature's test steps it covers. **From 2026-12-20 (human):** a feature that touches neither input posting nor the gate (docs, release scripts, UI that only displays, replay library code before F144) gets **one** contract review round; the evaluator's single round may still ask for changes, which the builder makes without a second review. Features touching input, the gate, tickets, Live arming, permissions, model I/O, secrets or file writes keep the normal rounds. The security review stays mandatory wherever rule 4 says so. Manual checks are batched (§ 4, batch L and two later sittings).
@@ -440,7 +468,8 @@ Re-check every version at build time, and pin the exact version in the feature's
 - L19: the first demo runs typed in `hc run --live`; voice in the app follows after F102, F153 and F185.
 
 ## Decisions recorded 2026-12-21 (human; recorded by the planner)
-- **Any app**: a task may open and switch to any app except the never-allowed ones, instead of being locked to the app that was in front when it started. Spec US-18, S-3, S-3a, S-4a, S-13, B-23; ADR 0061; F191 (app catalog), F192 (launch any app through the gate), F193 (the task follows the app). Placed on the wow path as b.2a, right after F188, risky lane. Instant "open <app>" stays in F091 (deferred); F091 is not split (its note says why). Open: L32–L36.
+- **Any app**: a task may open and switch to any app except the never-allowed ones, instead of being locked to the app that was in front when it started. Spec US-18, S-3, S-3a, S-4a, S-13, B-23; ADR 0061; F191 (app catalog), F192 (launch any app through the gate), F193 (the task follows the app). Placed on the wow path as b.2a, right after F188, risky lane. Instant "open <app>" stays in F091 (deferred); F091 is not split (its note says why). Answers the same day: L33 refuse look-alikes, L34 pin confusables (version follow-up open), L35 include ~/Applications, L36 no switch cap; L32 keeps the proposal.
+- **Almost everything by voice** (verbatim: "handcuffs should be able to do almost everything, and the best part is doing it all by voice: opening and switching apps, writing inside them, clicking around, closing, opening, searching, playing music. Every app should be reachable apart from the ones we've already decided are never allowed."). Spec US-19; capability gap plan § 2.0 (b2); new F194–F198; F060, F181, F182 un-deferred (F184 conditional). The never list and one-tap classes are unchanged. Open: L37, L38, L39.
 
 ## Decisions recorded 2026-12-20 (human; recorded by the planner)
 - **Wow features first**: new order § 2.0 (a) in-flight + batch L, (b) wow path, (c) installable; deferrals as listed there.

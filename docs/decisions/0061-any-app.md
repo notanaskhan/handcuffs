@@ -2,8 +2,10 @@
 
 **Status:** decided by the human on 2026-12-21 (relayed by the coordinator); recorded by the planner the same
 day. The details below are the planner's proposal and become accepted when F191–F193 are built and
-evaluated. Open points L32–L36 (`docs/launch.md` § 0) can change details; until they are answered, the
-assumptions below hold.
+evaluated. The human answered the open points the same day (`docs/launch.md` § 0): L33 refuse look-alikes;
+L34 pin the confusables data; L35 include ~/Applications; L36 no switch cap. L32 was not asked, so the
+planner's proposal stands. Still open: the L34 version follow-up and L39 (web-app shortcut signatures).
+Renumbered from 0059 by the coordinator (0059 is F063's undo ADR, 0060 is F067's).
 
 Amends: spec S-3 (what "the allowed list" means), S-4a ("opening allowed apps"), S-13 (note); adds US-18,
 S-3a, B-23. Relates to ADR 0033 (launch trust and `activates = false`), ADR 0037 (bring-forward hold),
@@ -25,8 +27,12 @@ signature, and is opened with `activates = false`.
 ## Decision
 
 1. **The allowed list is every app in the task's app catalog that isn't never-allowed** (spec S-3a). The
-   catalog holds the regular running apps plus the apps installed under the three launch-trusted roots
-   (one nested level, e.g. Utilities). The client builds it on request (F191). The never list is unchanged:
+   catalog holds the regular running apps plus the apps installed under four roots: /Applications,
+   /System/Applications, /System/Library/CoreServices and the current user's ~/Applications (L35, human:
+   including Chrome's web-app shortcuts). Each root is read one nested level deep (e.g. Utilities,
+   Chrome Apps.localized), with real app bundles only and no symlinks. LaunchTrust gains ~/Applications
+   under the same rules, with its Apple-anchored signature requirement unchanged. The client builds the
+   catalog on request (F191). The never list is unchanged:
    `deny.self` and `deny.system_security` (System Settings, Passwords, Keychain Access, security agents).
 2. **Resolution is exact** (F192): bundle id, app name (NFKC + casefold) or last bundle-id component.
    There is no substring or fuzzy tier for `launch`. F028's substring tier stays for the user's own
@@ -40,8 +46,9 @@ signature, and is opened with `activates = false`.
 5. **The task follows the app** (F193, spec B-23). After a verified launch, or a launch of an already
    running app in Rehearsal, the session claims the new app before it releases the old one. It also ends
    the old bring-forward hold, drops the old table, ends the turn and observes the new app. Agent id and
-   app claim flow as before. Every later action runs the full gate. A task may move at most 5 times (L36).
-   Claims die with the task.
+   app claim flow as before. Every later action runs the full gate. There is no cap on moves per task
+   (L36, human). Stop, Live end, task replacement, claims and F068's step cap bound a runaway. Claims die
+   with the task.
 6. **Private mode is the exception**: no catalog is requested or listed, a launch resolves only to the
    private app, and the target never moves.
 7. **The planner prompt** says that `launch` opens an app or switches to an open one and ends the turn.
@@ -67,7 +74,8 @@ signature, and is opened with `activates = false`.
   `launch <bundle id>` (F138).
 - The client opens only trusted locations with Apple-anchored signatures, never activates the app itself,
   and refuses a bundle id that differs from the ticket.
-- Stop, Rehearsal, claims, Private mode and the step and switch caps all still apply.
+- Stop, Rehearsal, claims, Private mode and the step cap (F068) all still apply. There is no separate
+  switch cap.
 
 ## Newly exposed (accepted residual, for the README)
 
@@ -80,7 +88,11 @@ signature, and is opened with `activates = false`.
 3. **Any signed app in the trusted roots counts**, including one an attacker managed to install there
    under its own Developer ID with an ordinary-looking name and its own bundle id. Exact-name ambiguity
    and the look-alike rule cover name tricks, not a distinct app the user really has installed.
-4. **The app list is personal data.** It stays on the Mac, inside the brain's memory, and is never sent to
+4. **~/Applications is user-writable.** Any process running as the user can drop an app there. Such an
+   app opens only if it is properly signed (Apple-anchored, which includes Developer ID). An ad-hoc-signed
+   drop is listed but refused at launch. If Chrome's web-app shortcuts turn out to be ad-hoc signed, they
+   are refused the same way (L39).
+5. **The app list is personal data.** It stays on the Mac, inside the brain's memory, and is never sent to
    a model or logged (F191 canary test).
 
 ## Consequences
@@ -90,9 +102,17 @@ signature, and is opened with `activates = false`.
 - `deny.not_allowed` keeps its id, but for `launch` it now means "not in the catalog". New deny ids:
   `launch.ambiguous`, `launch.unknown`, `launch.lookalike`. These are rule ids in the decision record, not
   user-tunable rules.
-- The look-alike check needs Unicode's confusables data (UTS #39, version 17.0.0, 2025-09-04) pinned as
-  package data. That is new third-party data and needs the human's approval (L34). Fallback without it:
-  a name holding any non-ASCII letter after NFKC resolves only by exact bundle id.
+- **Confusables data (L34, approved by the human 2026-12-21).** Unicode's `confusables.txt` is pinned as
+  package data. It is never fetched at runtime, and a test and the loader check it against this record:
+  - **Version:** the human approved "17.0.0", which was the planner's stale figure. The current release,
+    checked 2026-12-21, is UTS #39 **18.0.0** (document dated 2026-08-27; data dated 2026-09-01). The
+    planner proposes pinning 18.0.0 unless the human says 17.0.0 (L34 follow-up).
+  - **Source:** https://www.unicode.org/Public/18.0.0/security/confusables.txt (about 745 KB). 17.0.0 is
+    at https://www.unicode.org/Public/17.0.0/security/confusables.txt (dated 2025-08-15, about 728 KB).
+    Since 17.0, the security data lives in the versioned `Public/<version>/security/` directories.
+  - **Licence:** the Unicode terms of use, https://www.unicode.org/terms_of_use.html.
+  - **SHA-256:** to be recorded here by the F192 builder when the file is downloaded (once, by hand).
+    The planner had no shell to compute it.
 - F141's recorder should record launch steps so that "again" replays the switch through the gate.
 - README (F169) states the residuals above.
 
@@ -112,5 +132,8 @@ signature, and is opened with `activates = false`.
 - Apple, `NSWorkspace.runningApplications` (macOS 10.6+; updates only while the main run loop runs in a
   common mode; KVO recommended):
   https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications
-- Unicode Technical Standard #39, *Unicode Security Mechanisms*, version 17.0.0 (2025-09-04): confusable
-  skeletons and `confusables.txt`: https://www.unicode.org/reports/tr39/
+- Unicode Technical Standard #39, *Unicode Security Mechanisms*, version 18.0.0 (2026-08-27): confusable
+  skeletons and `confusables.txt`: https://www.unicode.org/reports/tr39/ · data
+  https://www.unicode.org/Public/18.0.0/security/ · latest https://www.unicode.org/Public/security/latest/
+- Chromium app shims (web-app shortcuts in `~/Applications/Chrome Apps.localized/`) and their code-signature
+  handling: https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/apps/app_shim/code_signature_mac.cc
