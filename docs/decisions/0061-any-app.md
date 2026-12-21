@@ -133,7 +133,40 @@ signature, and is opened with `activates = false`.
 - F141's recorder should record launch steps so that "again" replays the switch through the gate.
 - README (F169) states the residuals above.
 
+## Implementation notes (F191, built 2026-12-21)
+
+- **One location rule** (`AppLocation`, shared by the catalog and `LaunchTrust.trustedPath`): `<root><X>.app`
+  or `<root><F>/<X>.app`, no `..`/`.`/empty or hidden component, `<F>` not an `.app`; deeper is refused
+  (`/Applications/A/B/X.app`, `Xcode.app/Contents/Applications/…`). `trustedURL` compares the unresolved path
+  with its `realpath` (no symlink anywhere) and passes the home from `getpwuid(getuid())`, never `$HOME`.
+  The cryptex link is the only exception (decision 1). Residual 8 is the intended narrowing that follows.
+- **Not `Bundle(url:)`**: Apple's docs say it returns the existing cached `Bundle` for a URL, so an app
+  updated in place would keep a stale identifier for the client's life. The catalog reads
+  `Contents/Info.plist` itself (`O_NOFOLLOW`, regular file, ≤ 1 MiB, `PropertyListSerialization`) and checks
+  `Contents/MacOS/<CFBundleExecutable>` with `lstat`.
+- **Bounded listing**: a lazy `FileManager.enumerator` (`.skipsSubdirectoryDescendants`) read up to 4,096
+  entries per folder and 20,000 per listing; hitting a bound sets `truncated`.
+- **Running apps**: kernel pids (`proc_listallpids`, ADR 0049), then a new `NSRunningApplication` per pid for
+  the activation policy, bundle id and name; `NSWorkspace.runningApplications` is not used.
+- **Names** are scrubbed in the brain (control, format, bidi, unassigned, separators, Unicode 16.0.0
+  `Default_Ignorable_Code_Point` pinned in `hc.core.ignorable`, Hangul fillers and U+2800): the entry stays,
+  reachable by bundle id only. Names never reach a log, a span, a prompt or the app channel.
+
 ## References (checked 2026-12-21)
+
+- Apple, `FileManager.enumerator(at:includingPropertiesForKeys:options:errorHandler:)` (macOS 10.6+):
+  https://developer.apple.com/documentation/foundation/filemanager/enumerator(at:includingpropertieskeys:options:errorhandler:)
+- Apple, `URLResourceKey.isSymbolicLinkKey` (macOS 10.6+):
+  https://developer.apple.com/documentation/foundation/urlresourcekey/issymboliclinkkey
+- Apple, `Bundle.init(url:)` (macOS 10.6+; returns the existing object for a URL):
+  https://developer.apple.com/documentation/foundation/bundle/init(url:)-a2t0
+- Apple, `PropertyListSerialization.propertyList(from:options:format:)` (macOS 10.6+):
+  https://developer.apple.com/documentation/foundation/propertylistserialization/propertylist(from:options:format:)
+- Apple, `NSRunningApplication.init(processIdentifier:)` and `activationPolicy` (macOS 10.6+):
+  https://developer.apple.com/documentation/appkit/nsrunningapplication/init(processidentifier:) ·
+  https://developer.apple.com/documentation/appkit/nsrunningapplication/activationpolicy
+- Unicode 16.0.0 `DerivedCoreProperties.txt` (`Default_Ignorable_Code_Point`):
+  https://www.unicode.org/Public/16.0.0/ucd/DerivedCoreProperties.txt
 
 - Apple, `NSWorkspace.OpenConfiguration.activates` (macOS 10.15+; default `true`, brings the app to the
   foreground): https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/activates

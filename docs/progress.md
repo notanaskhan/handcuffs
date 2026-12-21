@@ -1917,3 +1917,11 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   "> Note: ..." and "1) Open the menu ..." moved there too (quote, ref, near-verb, action word). The live
   prose, `<invoke>` and `</invoke>` stay quiet. Security LOW taken: at turn end, when any line was skipped,
   one fixed text-free line `{tag} skipped N non-action lines` (stdout), tested never to echo the text.
+
+## 2026-12-21 — F191 app catalog (builder, branch f191; not merged)
+- Merged main 90e3eb8c (F063, F067, prose fix). Red tests committed first (cfd7f1e1), then brain + Swift
+  sources (protocol v1.12 apps/apps_result, AppCatalog, TaskApps, LaunchTrust ~/Applications + cryptex Safari
+  link, AppsService on its own queue, hc-apps-check). Brain subset green; Swift test run, `make lint` and
+  `make test` **paused: disk under 5 GB** (2.7–3.0 GB free). Build notes and mutant list: docs/sprints/F191.md § 14.
+- Missing: disk headroom for parallel Swift builds (each worktree's `.build` is 0.8–1.2 GB). Proposal: a
+  shared build cache or pruning merged worktrees' `.build` before new builds.
