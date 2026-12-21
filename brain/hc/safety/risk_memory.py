@@ -15,9 +15,13 @@ from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 
 from hc.core.ids import AgentId, TurnId
+from hc.safety.intent import MODIFIERS, normalise_combo
 
 MEMORY_ACTIONS = 20
 MEMORY_AGENTS = 64
+_SELECT_ALL = frozenset({"cmd", "a"})
+_ERASE_KEYS = frozenset({"delete", "forwarddelete"})
+_SELECT_NAV = frozenset({"up", "down", "left", "right", "home", "end", "pageup", "pagedown"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,3 +92,27 @@ class RiskMemory:
         with self._lock:
             states = [s for a in self._agents.values() for s in (a.live, a.no_turn) if s is not None]
             return [(e.select_all, e.erase) for s in states for e in s.recent]
+
+
+def erases(combo: object) -> bool:
+    """Whether a keys combo erases or types over a selection (an unparseable one counts)."""
+    if not isinstance(combo, str) or len(combo) > 200:
+        return True
+    pressed = normalise_combo(combo)
+    if pressed is None:
+        return True
+    mods, main = pressed & MODIFIERS, pressed - MODIFIERS
+    if main & _ERASE_KEYS or (len(main) == 1 and "cmd" in mods and main & {"x", "v"}):
+        return True
+    if len(main) == 1 and not mods & {"cmd", "ctrl", "alt"}:
+        key = next(iter(main))
+        return len(key) == 1 or key in ("space", "return")  # typing over the selection replaces it
+    return False
+
+
+def selects(pressed: frozenset[str] | None) -> bool:
+    """cmd+a, or shift with one navigation key (extending a selection), whatever other modifiers."""
+    if pressed is None:
+        return False
+    main = pressed - MODIFIERS
+    return pressed == _SELECT_ALL or ("shift" in pressed and len(main) == 1 and main <= _SELECT_NAV)

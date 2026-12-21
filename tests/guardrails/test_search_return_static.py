@@ -8,6 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).parents[2]
 BRAIN = ROOT / "brain/hc"
 RULE = "safety/search_return.py"
+# F187 (spec S-4a, L24): the line-break rule decides on in_web (a web text area) and on the pinned
+# developer-tools facts (role, subrole, label); it never qualifies a search Return.
+LINE_BREAK_RULE = "safety/confirm_rules.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {"wire/observe.py", "observe/table.py", "session/resolver.py", "safety/intent.py"}
 FACTS = {"subrole", "in_web", "window_default_button"}
@@ -23,7 +26,7 @@ def test_only_the_rule_module_reads_the_facts() -> None:
     offenders = []
     for path in sorted(BRAIN.rglob("*.py")):
         rel = path.relative_to(BRAIN).as_posix()
-        if rel == RULE or rel in PLUMBING:
+        if rel in (RULE, LINE_BREAK_RULE) or rel in PLUMBING:
             continue
         offenders += [f"{rel}:{line}" for line in _reads(path)]
     assert not offenders, f"{offenders} read subrole/in_web. {FIX}"

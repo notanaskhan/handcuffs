@@ -8,6 +8,8 @@ import pytest
 from hc.core.action import Action, Verb
 from hc.core.ids import ActionId
 from hc.safety.gate import Gate, GateContext, Mode, Outcome, StageResult, allowed_live
+from hc.safety.hard_deny import HardDenyStage
+from hc.safety.hard_deny import default_rules as hard_rules
 from hc.safety.intent import TargetInfo
 from unit.safety.gate_support import (
     OC,
@@ -137,7 +139,13 @@ def test_paste_reads_focus_once() -> None:
 
 def test_multi_word_keyword_reasons_survive_the_reason_pattern() -> None:
     field = TargetInfo("AXTextField", "Enter the code we sent")
-    d = run_stage(action(Verb.PUT, args={"text": "1"}), ctx(e1=field))
-    assert d.rule_ids == ("always_confirm.credential",) and any(
-        r.startswith("keyword:credential:") for r in d.reasons
+    # F187 (ADR 0055): credential entry is hard-deny's (deny.credential); the classifier's reason still
+    # survives the reason pattern (hc.safety.intent.classify carries it)
+    from hc.safety.intent import classify
+
+    reasons = classify(action(Verb.PUT, args={"text": "1"}), ctx(e1=field).resolver).reasons
+    assert any(r.startswith("keyword:credential:") for r in reasons)
+    d = asyncio.run(
+        Gate([HardDenyStage(hard_rules())]).decide(action(Verb.PUT, args={"text": "1"}), ctx(e1=field))
     )
+    assert (d.outcome, d.rule_ids) == (OC.DENY, ("deny.credential",))

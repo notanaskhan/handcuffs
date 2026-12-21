@@ -10,9 +10,12 @@ Words (hard-coded frozensets, like the name floor; no data file can weaken them)
 - GRANT_WORDS confirm anywhere: a window, a sheet, a web page or a menu.
 - CONTEXT_WORDS ("Open", "OK", "Continue", ...) confirm only when the control is in a modal or consent
   context: `TargetInfo.context` is anything but exactly "none" (None, a typo and "consent" included).
-- Inside a modal context (not consent), a press-like control whose label's first 3 tokens hold a word the
-  English UI list doesn't know confirms too (`grant:unreadable`): a "Zezwól" or "Tillåt alltid för denna
-  app" sheet button.
+- Inside a modal or consent context (consent since F187), a press-like control whose label's first 3
+  tokens hold a word the English UI list doesn't know, or any letter of another script, confirms too
+  (`grant:unreadable`): a "Zezwól", "允许" or "Tillåt alltid för denna app" button. Since F187 (security
+  review M2/M6, MEDIUM 2), any non-editable pressed control in a
+  modal or consent context that the label doesn't name (`is_named` false: icon-only, a placeholder, a symbol
+  name) confirms too (`grant:unnamed`), in every UI language, for taps, picks and space presses.
 - Browser security overrides: "visit this unsafe website", "keep anyway", and "unsafe" next to visit /
   continue / proceed / open / go / keep confirm anywhere; "visit this website" on a deceptive-site warning.
 Readings of each field (label, picked item, near when the control isn't named): the match form; the
@@ -150,7 +153,10 @@ def has_cue(text: str) -> bool:
 def _unreadable(text: str) -> bool:
     """A word the English UI list doesn't know among the label's first tokens (F137 security review: a long
     "Zezwalaj podczas używania aplikacji" asks; role, verb and modal scoping are the caller's)."""
-    tokens = _tokens(normalise(text[:FIELD_CAP]))[:UNREADABLE_MAX_TOKENS]
+    plain = normalise(text[:FIELD_CAP])
+    if any(c.isalpha() and not c.isascii() for c in plain):
+        return True  # F187: another script ("允许") leaves no Latin token to look up, so it can't be read
+    tokens = _tokens(plain)[:UNREADABLE_MAX_TOKENS]
     kept = [t for t in tokens if t not in _IGNORED and t not in GRANT_WORDS and t not in CONTEXT_WORDS]
     return unfamiliar(" ".join(kept))
 
@@ -172,17 +178,20 @@ def _press(target: TargetInfo, item: str, *, unreadable: bool, label_name: str =
         hits = field_hit(text, context=not outside)
         if hits:
             reasons += [*(f"grant:word:{w.replace(' ', '_')}" for w in hits), f"grant:field:{name}"]
-    modal = not outside and target.context != "consent"
     label = target.label
-    if (
+    if (  # F187 (spec S-4): sheets, dialogs, popovers and consent pages alike
         not reasons
         and unreadable
-        and modal
+        and not outside
         and target.role in UNREADABLE_ROLES
         and label
         and _unreadable(label)
     ):
         reasons += ["grant:unreadable", f"grant:field:{label_name}"]
+    if not reasons and not outside and target.role not in EDITABLE_ROLES and not named:
+        # F187 M2/M6 (security review MEDIUM 2): any unnamed pressed control (icon, image, group, checkbox,
+        # cell...) in a modal or consent context, every language, taps and picks alike
+        reasons += ["grant:unnamed", f"grant:field:{label_name}"]
     if reasons and not outside:
         reasons.append(_context_reason(target.context))
     return reasons

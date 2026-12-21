@@ -203,10 +203,13 @@ async def test_silence_times_out(short_tmp: Path, tmp_path: Path, client_bin: Pa
 
 
 async def test_a_heads_up_goes_ahead_after_three_silent_visible_seconds(
-    short_tmp: Path, tmp_path: Path, client_bin: Path, live_tree: None
+    short_tmp: Path, tmp_path: Path, client_bin: Path, live_tree: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """T2d-e2e (Rev 2 R1): the heads-up path through the real tree; mutant M35 (no live=tree.live) fails
-    it."""
+    it. F187: no default rule makes a heads-up any more, so the F044 one is put back for Archive here."""
+    from guardrails.action_path_drivers import restore_heads_up
+
+    restore_heads_up(monkeypatch)
     run = Run(short_tmp, tmp_path, client_bin, [Text("tap e10\n")])
     try:
         card = await run.start()

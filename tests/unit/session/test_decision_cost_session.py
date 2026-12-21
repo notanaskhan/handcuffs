@@ -21,7 +21,7 @@ from unit.session.run_support import CANARY, NOTES, Spans, Turn, turn
 from unit.session.test_decision_cost import MODEL, table
 
 WHO = "[cli · Notes]"
-LINE = "tap e1\n"
+LINE = "keys cmd+q\n"  # F187: a one-tap action (always_confirm.quit); only these reach the model
 
 
 def session(decisions: Any = None, spans: Spans | None = None, custom_host: bool = False,

@@ -25,16 +25,19 @@ from unit.safety.search_support import (
 )
 
 
-def test_non_latin_label_asks() -> None:
-    assert short(judge(search(label="検索"))) == ("confirm_must", ("always_confirm.uncertain",))
+def test_non_latin_label_just_runs_with_a_note() -> None:
+    d = judge(search(label="検索"))  # F187 (ADR 0055, L25): was the uncertain card
+    assert short(d) == ("allow", ()) and "note:always_confirm.uncertain" in d.reasons
 
 
-def test_german_ui_asks_for_a_native_search_field() -> None:
-    assert short(judge(search(), ui="de")) == ("confirm_must", ("always_confirm.non_english_field",))
+def test_german_ui_just_runs_for_a_native_search_field() -> None:
+    d = judge(search(), ui="de")  # F187: was the non-English field card
+    assert short(d) == ("allow", ()) and "note:always_confirm.non_english_field" in d.reasons
 
 
-def test_unknown_ui_asks_for_a_native_search_field() -> None:
-    assert short(judge(search(), ui=None)) == ("confirm_must", ("always_confirm.non_english_field",))
+def test_unknown_ui_just_runs_for_a_native_search_field() -> None:
+    d = judge(search(), ui=None)  # F187: was the non-English field card
+    assert short(d) == ("allow", ()) and "note:always_confirm.non_english_field" in d.reasons
 
 
 def test_private_mode_with_another_app_denies() -> None:
@@ -87,4 +90,6 @@ def test_canary_never_in_reasons_or_logs(mode: Mode, in_web: bool, caplog: pytes
     blob = repr((d.rule_ids, d.reasons)) + caplog.text
     assert "CANARY" not in blob
     assert all(REASON.fullmatch(r) for r in d.reasons)
-    assert (SEARCH_RETURN in d.reasons) is in_web  # an allow carries no reasons; the in-page card does
+    # F187: both just run; an allow carries only note ids (the in-page flag's note), never classifier reasons
+    assert SEARCH_RETURN not in d.reasons and all(r.startswith("note:") for r in d.reasons)
+    assert ("note:always_confirm.uncertain" in d.reasons) is in_web

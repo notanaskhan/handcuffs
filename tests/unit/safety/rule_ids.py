@@ -10,11 +10,12 @@ from hc.safety import fence_text, focus_moved, hard_deny, pre_undo, private_mode
 from hc.safety.gate import INTERNAL_ERROR, VIEW_CHANGED
 from hc.safety.labels import LABEL_RULES
 from hc.safety.name_floor import NAME_FLOOR_RULES
-from hc.safety.risk import MODEL_DENY, REVERSIBLE, RISK_RULES
-from hc.safety.stages import ALWAYS_CONFIRM_RULES
+from hc.safety.risk import MODEL_DENY, REVERSIBLE, RISK_RULES, UNSURE
+from hc.safety.stages import ALWAYS_CONFIRM_RULES, NOTE_RULES
 
 HARD_DENY_RULES: Final = frozenset(
     {hard_deny.SECURE, hard_deny.SELF, hard_deny.SYSTEM, hard_deny.NOT_ALLOWED}
+    | {hard_deny.CREDENTIAL, hard_deny.UNPARSEABLE_KEYS}  # F187 (spec S-3)
 )
 DENY_RULES: Final = (
     HARD_DENY_RULES
@@ -25,6 +26,9 @@ DENY_RULES: Final = (
     | {focus_moved.STALE_TARGET, focus_moved.UNREACHABLE}  # F050/F051: the per-step observe
     | {INTERNAL_ERROR, "gate.no_stages", MODEL_DENY, VIEW_CHANGED}
 )
-# Every id a stage can return with CONFIRM_MUST.
-MUST_RULE_IDS: Final = ALWAYS_CONFIRM_RULES | NAME_FLOOR_RULES | (RISK_RULES - {REVERSIBLE, MODEL_DENY})
-KNOWN_RULE_IDS: Final = MUST_RULE_IDS | DENY_RULES | RISK_RULES
+# Every id a stage can return with CONFIRM_MUST. Since F187 risk.unsure is a note only (ADR 0055).
+MUST_RULE_IDS: Final = (
+    ALWAYS_CONFIRM_RULES | NAME_FLOOR_RULES | (RISK_RULES - {REVERSIBLE, MODEL_DENY, UNSURE})
+)
+# F187: ids that only ever ride on an allow as a `note:` reason (never a card).
+KNOWN_RULE_IDS: Final = MUST_RULE_IDS | DENY_RULES | RISK_RULES | NOTE_RULES

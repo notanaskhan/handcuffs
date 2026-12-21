@@ -137,8 +137,8 @@ def test_may_observe_private_is_exact() -> None:
 def test_default_stages_order() -> None:
     kinds = [type(s) for s in default_stages()]
     assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage, PreUndoTypingStage,
-                     PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, RiskStage, RiskModelStage,
-                     NameFloorStage]  # fmt: skip
+                     PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, RiskStage, NameFloorStage,
+                     RiskModelStage]  # fmt: skip  # F187: the model stage runs last, only after a card
 
 
 @pytest.mark.parametrize("mode", list(Mode))

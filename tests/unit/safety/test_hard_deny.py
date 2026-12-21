@@ -306,9 +306,10 @@ def test_only_the_loader_touches_rules_and_nothing_writes() -> None:
     users = [
         p for p in brain.rglob("*.py") if "safety.rules" in p.read_text() or "safety/rules" in p.read_text()
     ]
-    assert sorted(p.name for p in users) == ["hard_deny.py", "risk.py"]  # risk.toml's loader (F045)
+    # risk.toml's loader (F045); confirm.toml's loader (F187)
+    assert sorted(p.name for p in users) == ["confirm_rules.py", "hard_deny.py", "risk.py"]
     writers = {"write_text", "write_bytes", "open", "unlink", "rename", "replace", "mkdir", "touch"}
-    for loader in ("hard_deny.py", "risk.py"):
+    for loader in ("confirm_rules.py", "hard_deny.py", "risk.py"):
         tree = ast.parse((brain / "hc/safety" / loader).read_text())
         calls = {
             n.func.attr
