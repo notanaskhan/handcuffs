@@ -7,7 +7,7 @@ import pytest
 
 from hc.session import run_text as text
 from hc.session.session import UNKNOWN_REF
-from unit.session.run_support import CANARY, element, lines, new_session, observation, turn
+from unit.session.run_support import CANARY, FakeLink, element, lines, new_session, observation, turn
 
 WHO = "[cli · Notes]"
 FOCUSED = element("e7", "AXTextArea", None, flags=("enabled", "editable", "focused"), near="Shopping")
@@ -73,6 +73,32 @@ async def test_tab_then_a_typing_key_is_denied() -> None:
 async def test_tab_then_space_or_return_is_denied_with_sends_off(key: str) -> None:
     run = await turn(lines("keys tab", f"keys {key}"))
     assert [e["event"] for e in run.events] == ["planned", "denied"]
+
+
+# F194 siblings (contract Rev 1 item 2): a stale Return looks once more. With no focus in that look its tuple
+# is today's; with the text area focused it is judged there (a send with Sends off: still denied).
+STALE_RETURN = ["deny.secure_field", "label.sends", "always_confirm.send", "name_floor.unknown"]
+
+
+@pytest.mark.asyncio
+async def test_tab_then_return_with_no_fresh_focus_keeps_the_stale_deny() -> None:
+    reply = observation()
+    blind = [
+        {**e, "flags": [f for f in e["flags"] if f != "focused"]}
+        for e in reply.model_dump()["body"]["elements"]
+    ]
+    link = FakeLink(reply, step_reply=observation(elements=blind))
+    run = await turn(lines("keys tab", "keys return"), link=link)
+    assert [(e["event"], e["rule_ids"]) for e in run.events] == [("planned", []), ("denied", STALE_RETURN)]
+    assert len(link.step_observes()) == 1
+
+
+@pytest.mark.asyncio
+async def test_tab_then_return_judged_on_the_fresh_text_area() -> None:
+    run = await turn(lines("keys tab", "keys return"))
+    assert [(e["event"], e["rule_ids"]) for e in run.events] == [
+        ("planned", []), ("denied", ["label.sends", "always_confirm.send"])]  # fmt: skip
+    assert len(run.link.step_observes()) == 1
 
 
 @pytest.mark.asyncio

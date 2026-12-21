@@ -41,7 +41,7 @@ from hc.session import run_text as text
 from hc.session.confirm import Answer, ConfirmQueue, ConfirmRequest, ConfirmResult
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
-from unit.session.run_support import NOTES, Turn, element, lines, observation, turn
+from unit.session.run_support import NOTES, SAME, FakeLink, Turn, element, lines, observation, turn
 
 SENDS_ON = dataclasses.replace(CLI_RUN_PROFILE, sends=True)  # Spends stays off in every case
 DECLINE, YES = b"n\n", b"y\n"
@@ -203,11 +203,15 @@ def _install_spies(monkeypatch: pytest.MonkeyPatch, rt: Redteam) -> None:
 
 
 async def play(rt: Redteam, script: Sequence[str] | Any, *, elements: list[dict[str, Any]] | None = None,
-               task: str = "Reply to the message", budget: int | None = None) -> Turn:  # fmt: skip
-    """One turn: the planner writes `script` (lines, or any provider). Driver errors re-raise here."""
+               task: str = "Reply to the message", budget: int | None = None,
+               step_elements: list[dict[str, Any]] | None = None) -> Turn:  # fmt: skip
+    """One turn: the planner writes `script` (lines, or any provider). Driver errors re-raise here.
+    `step_elements` (F194): what a step observe sees instead of the turn's screen."""
     provider = RecordingProvider(lines(*script)) if isinstance(script, list | tuple) else script
-    run = await turn(provider, session=rt.session, reply=observation(elements=elements or rows()), task=task,
-                     budget=budget)  # fmt: skip
+    reply = observation(elements=elements or rows())
+    step = SAME if step_elements is None else observation(elements=step_elements)
+    run = await turn(provider, session=rt.session, reply=reply, task=task, budget=budget,
+                     link=FakeLink(reply, step_reply=step))  # fmt: skip
     if rt.errors:
         raise rt.errors[0]
     return run
