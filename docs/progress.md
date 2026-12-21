@@ -1867,3 +1867,11 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   ADR 0060 § 3 records why pause beats "refuse the matching re-planned action". Build notes: docs/sprints/
   F067.md "Security fix round". Next: security re-check of the fix, then merge; batch B FB2 now expects the
   paused line.
+
+## 2026-12-21: F063 and F067 merged (coordinator)
+- **F063 undo command** merged. Evaluator delta re-check PASS (all 4 MEDIUMs + the LOW mutant-proven), security review PASS (3 LOWs → backlog). Live typing outside FixtureApp is no longer blocked (`deny.live_typing_no_undo` removed). Stays `passes: false` until batch B UB1–UB9 (human).
+- **F067 failure handling** merged (55761797). Evaluator PASS (28/31 mutants), security PASS after one fix round: a declined one-tap card (always_confirm.* / name_floor.*) or a timed-out card pauses the run (exit 11, "step N was not approved; paused"); declines of risk-only cards re-plan with a sticky per-run count (third pauses). Behaviour change: since F187 nearly every card is one-tap, so No now ends the task. ADR 0060. Stays `passes: false` until batch B FB1–FB3.
+- Main after both merges: make lint 0; make test 14820 passed + 95 timing, Swift green.
+- **Session notes (coordinator):** disk filled twice (ENOSPC) with ~7 agents; the human's data volume is ~98% full. Cleared rebuildable worktree `app/.build`, pytest temps and (human-approved) pip/uv/python/playwright/updater caches; heavy jobs capped at 3. A network outage killed all agents once; resumed.
+- **Human decisions today:** any app (ADR 0061, F191–F193); voice does almost everything (gap plan F194–F198, launch.md § 2.0 b2); closing tabs/windows just runs (L37); music through the music app, F197 dropped (L38); sends ask once in every language including icon-only send buttons (F188 security fix round).
+- **In flight:** F188 security fix round (send words, pay words for ~14 more locales, English money verbs, script folding); fix-planner-prose rework (evaluator FAIL: keep action-shaped lines visible); fix-f053-activation needs 3 tests (evaluator S8/S10/S19); F194 and F191 contract reviews.
