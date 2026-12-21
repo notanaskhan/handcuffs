@@ -1,4 +1,4 @@
-"""F187 steps 8, 9, 10 and 12 (spec S-2, S-4, S-4a, S-5; ADR 0055 §§ 4–5).
+"""F187 steps 8, 9, 10 and 12 (spec S-2, S-4, S-4a, S-5; ADR 0055 §§ 4, 5).
 
 Stages can't add a card to a just-runs action; no default stage emits a heads-up; the decision model is
 off by default and consulted only for one-tap actions; the risk rules loader keeps its one-tap tables and
@@ -63,7 +63,10 @@ def _random_just_runs(rng: random.Random) -> tuple[Any, Any, str | None]:
     if kind == 2:
         combo = rng.choice(["cmd+shift+n", "cmd+t", "tab", "down", "cmd+f", "escape"])
         return act(Verb.KEYS, None, bundle=bundle, combo=combo), View(button("Details")), ui
-    return act(Verb.KEYS, None, bundle=bundle, combo="return"), View(search()), ui
+    focus = (
+        search(value="lo-fi music") if bundle == CHROME else search()
+    )  # F186 R2-1: a browser needs a value
+    return act(Verb.KEYS, None, bundle=bundle, combo="return"), View(focus), ui
 
 
 def test_property_stages_never_add_a_card_to_a_just_runs_action() -> None:

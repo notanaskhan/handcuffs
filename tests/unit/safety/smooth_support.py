@@ -36,7 +36,7 @@ def field(label: str | None = "Title", **kw: Any) -> TargetInfo:
 
 
 def area(label: str | None = "Body", **kw: Any) -> TargetInfo:
-    return field(label, role="AXTextArea", **kw)
+    return field(label, **{"role": "AXTextArea", **kw})
 
 
 class View:
@@ -87,7 +87,8 @@ def decide(action: Action, ctx: GateContext, stages: list[Any] | None = None) ->
 
 
 def judge(action: Action, view: Any, *, ui: str | None = "en", mode: Mode = Mode.LIVE,
-          labels: Labels | None = None, stages: list[Any] | None = None, **kw: Any) -> GateDecision:  # fmt: skip
+          labels: Labels | None = None, stages: list[Any] | None = None,
+          **kw: Any) -> GateDecision:  # fmt: skip
     return decide(action, context(view, bundle=action.app.bundle_id, ui=ui, mode=mode, labels=labels, **kw),
                   stages)  # fmt: skip
 

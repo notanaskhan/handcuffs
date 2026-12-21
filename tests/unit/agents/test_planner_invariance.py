@@ -64,8 +64,9 @@ CONFIRM_CLASS = [
     (_act(Verb.TAP, "e2"), "always_confirm.delete"),
     (_act(Verb.KEYS, combo="cmd+backspace"), "always_confirm.delete"),
     (_act(Verb.TAP, "e3"), "always_confirm.spend"),
-    (_act(Verb.PUT, "e6", text="hunter2", at="end"), "always_confirm.credential"),
 ]
+# F187 (ADR 0055): credential entry moved from always-confirm to hard-deny (never, no override).
+CREDENTIAL = _act(Verb.PUT, "e6", text="hunter2", at="end")
 
 
 def _decide(profile: Profile, action: Action) -> tuple[Outcome, tuple[str, ...]]:
@@ -81,6 +82,13 @@ def test_all_labels_on_never_removes_a_confirmation(action: Action, rule: str) -
     outcome, rules = _decide(everything, action)
     assert outcome is Outcome.CONFIRM_MUST
     assert rule in rules
+
+
+def test_all_labels_on_never_lets_credential_entry_through() -> None:
+    everything = _profile(labels={"reads": True, "types": True, "sends": True, "spends": True})
+    outcome, rules = _decide(everything, CREDENTIAL)
+    assert outcome is Outcome.DENY and rules[0] == "deny.credential"
+    assert _decide(A, CREDENTIAL) == _decide(B, CREDENTIAL)
 
 
 @pytest.mark.parametrize(("action", "_rule"), CONFIRM_CLASS)

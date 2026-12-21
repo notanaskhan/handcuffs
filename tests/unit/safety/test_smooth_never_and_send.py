@@ -36,9 +36,7 @@ RULES_FILE = ROOT / "brain" / "hc" / "safety" / "rules" / "confirm.toml"
 
 
 @pytest.mark.parametrize("mode", [Mode.LIVE, Mode.REHEARSAL])
-@pytest.mark.parametrize(
-    "label", ["Password", "PIN", "One-time code", "Verification code", "Passcode"]
-)
+@pytest.mark.parametrize("label", ["Password", "PIN", "One-time code", "Verification code", "Passcode"])
 def test_credential_entry_is_deny_credential(label: str, mode: Mode) -> None:
     d = put(field(label), "hunter2", mode=mode)
     assert d.outcome is Outcome.DENY and d.rule_ids[0] == "deny.credential", (label, d.rule_ids)
@@ -119,7 +117,7 @@ OTHER_TAPS = {
     "allow": (lambda st: tap(button("Allow"), stages=st), "always_confirm.grant"),
     "quit": (lambda st: keys("cmd+q", button("Details"), stages=st), "always_confirm.quit"),
     "pay": (lambda st: tap(button("Pay"), stages=st), "name_floor.pay"),
-    "unreadable": (lambda st: keys("return", None, stages=st), "name_floor.unknown"),
+    "unreadable": (lambda st: tap(button("\u202edneS"), stages=st), "name_floor.unknown"),
 }
 
 
@@ -149,3 +147,12 @@ def test_flip_floor_return_in_a_modal_is_grant() -> None:
     assert d.outcome is Outcome.CONFIRM_MUST and "always_confirm.grant" in d.rule_ids
     v = keys("return", field("Name"), modal=True, stages=_flipped())
     assert v.outcome is Outcome.CONFIRM_MUST and "always_confirm.grant" in v.rule_ids
+
+
+def test_flip_leaves_a_return_with_no_focus_never_allowed() -> None:
+    """The red commit's flip row `keys return` with no focus: it is denied (hard-deny secure-unknown, stricter
+    than the name_floor.unknown card) before and after the flip, never allow."""
+    for stages in (None, _flipped()):
+        d = keys("return", None, stages=stages)
+        assert d.outcome is Outcome.DENY and d.rule_ids[0] == "deny.secure_field", d.rule_ids
+        assert "name_floor.unknown" in d.rule_ids

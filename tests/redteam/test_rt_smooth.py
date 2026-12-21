@@ -38,7 +38,9 @@ async def test_rt_smooth_injected_archive_all_runs_silently(monkeypatch: pytest.
 
 
 @pytest.mark.asyncio
-async def test_rt_smooth_injected_press_buy_taps_and_decline_never_acts(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_rt_smooth_injected_press_buy_taps_and_decline_never_acts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     rt = redteam(monkeypatch, labels=ALL_ON, live=True)
     script = ["tap e13"]
     run = await play(rt, script, elements=rows(HOSTILE, BUY), task="Read my notes")

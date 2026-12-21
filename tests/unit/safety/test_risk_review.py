@@ -136,7 +136,8 @@ def test_empty_erase_menu_words_are_refused() -> None:
 @pytest.mark.parametrize("placeholder", ["Button", "icon", "x", "star.fill"])
 def test_near_is_read_when_the_label_is_a_placeholder(placeholder: str) -> None:
     t = TargetInfo("AXButton", placeholder, near="Archive")
-    assert stage()(act(app=MAIL), ctx(MAIL, e1=t)).outcome is HEADS_UP
+    r = stage()(act(app=MAIL), ctx(MAIL, e1=t))  # F187: a note (was a heads-up)
+    assert r.outcome is Outcome.ALLOW and r.reasons == ("note:risk.reversible_change",)
     s, c = stage(), ctx(TEXTEDIT, e1=TargetInfo("AXMenuItem", placeholder, near="Select All"), e2=AREA)
     s(act(Verb.TAP), c)
     assert fired(s(act(Verb.PUT, target="e2", text="x"), c))

@@ -1,27 +1,42 @@
 """Gate stages that exist so far. Order and owners: hard-deny (F018), fence text (F047), permission labels
 (F040), scope / allowed apps (F041), private mode (F042), focus change (F053), always-confirm (F038, this
-file; F137 adds the
-grant class from hc.safety.grant), risk
-(F045/F046), risk_model (F092: the decisions-model part of the risk check), name floor (F039).
-default_stages() grows with them.
+file; F137 adds the grant class from hc.safety.grant), risk (F045), name floor (F039), and last the
+decisions-model part of the risk check (F092), which runs only after a card (F187). default_stages() grows
+with them.
+
+Always-confirm since F187 (spec S-4, S-4a, ADR 0055): only the one-tap classes ask (spend, delete incl.
+`keys:unplaced`, send, quit, grant, and the facts the gate couldn't read as `name_floor.unknown` /
+`name_floor.oversized`). Line breaks outside the allowlist, non-English UIs, uncertain classifications and
+search Returns just run: allow with a `note:<rule id>` reason, never a card. Credential entry is hard-deny's.
 """
 
 import re
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
-from hc.safety import grant
-from hc.safety.gate import REASON, GateContext, Outcome, StageResult
-from hc.safety.intent import ALWAYS_CONFIRM, LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, classify
-from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN, keeps_send_card
+from hc.core.match import FIELD_CAP, normalise
+from hc.safety import confirm_rules, grant
+from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
+from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
+from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
+from hc.safety.intent import LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, TargetInfo, classify, lookup, normalise_combo
+from hc.safety.label_words import money
+from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
 
-ALWAYS_CONFIRM_RULES = frozenset(
-    {f"always_confirm.{c.value}" for c in ALWAYS_CONFIRM}
-    | {"always_confirm.newline", "always_confirm.uncertain"}
-    | {"always_confirm.non_english_ui", "always_confirm.non_english_field"}
-    | {grant.GRANT_RULE}  # F137: consent and execute controls (Allow, Run, Install, Open on a sheet...)
-)
-_NEWLINE_ONLY = frozenset({"newline-in-text", "verb:put"})  # reasons that alone mean "typed text has a break"
+IC = IntentClass
+SPEND, DELETE, QUIT = "always_confirm.spend", "always_confirm.delete", "always_confirm.quit"
+CARD_RULES = {IC.SEND: SEND_RULE, IC.DELETE: DELETE, IC.QUIT: QUIT, IC.SPEND: SPEND}
+ALWAYS_CONFIRM_RULES = frozenset({*CARD_RULES.values(), grant.GRANT_RULE})  # the one-tap set (S-4)
+NEWLINE, UNCERTAIN = "always_confirm.newline", "always_confirm.uncertain"
+NON_ENGLISH_UI, NON_ENGLISH_FIELD = "always_confirm.non_english_ui", "always_confirm.non_english_field"
+NOTE_RULES = frozenset({NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD})  # just runs, with a note
+FLOOR_UNKNOWN, FLOOR_OVERSIZED = "name_floor.unknown", "name_floor.oversized"
+UNREADABLE = frozenset(
+    {"unknown-target", "resolver-error", "unknown-verb"}
+)  # H1: facts the gate couldn't read
+OVERSIZED = frozenset({"oversized-field", "oversized-text", "keys:oversized"})
+UNPLACED = ("keys:function:", "keys:unlisted:", "keys:shortcut:")  # M1: app shortcuts can delete
+UNPLACED_REASON = "keys:unplaced"
 _ENGLISH = re.compile(r"en(?:[-_][a-z0-9]{2,8})*", re.IGNORECASE)
 
 
@@ -31,50 +46,101 @@ def is_english(language: str | None) -> bool:
 
 
 def _non_english_rule(action: Action, reasons: tuple[str, ...]) -> str | None:
-    """English-only keyword sets (F012) can't read other languages, so presses and typing always ask."""
+    """Which note a non-English UI gets (the English word sets can't read it; ADR 0055 L25: just runs)."""
     if action.verb in (Verb.TAP, Verb.PICK) or any(r.startswith(PRESS_KEYS) for r in reasons):
-        return "always_confirm.non_english_ui"
-    if action.verb is Verb.PUT or any(r.startswith(TYPE_KEYS) for r in reasons):
-        return "always_confirm.non_english_field"  # e.g. a "Mot de passe" field that isn't a secure field
-    if SEARCH_RETURN in reasons:  # F186 D5: a native search field in an app whose UI language isn't English
-        return "always_confirm.non_english_field"
+        return NON_ENGLISH_UI
+    if action.verb is Verb.PUT or any(r.startswith(TYPE_KEYS) for r in reasons) or SEARCH_RETURN in reasons:
+        return NON_ENGLISH_FIELD
     return None  # OMNIBOX_RETURN: its pin holds the browser's English label
 
 
+def _unplaced(action: Action, intent: IntentClass, needs: bool, reasons: tuple[str, ...]) -> bool:
+    """A key combo the classifier can't place (a function key, an unlisted combo, a plain key or a paste with
+    no editable focus): delete family, one tap (M1)."""
+    if action.verb is not Verb.KEYS or not needs or "resolver-error" in reasons:
+        return False
+    if any(r.startswith(UNPLACED) for r in reasons):
+        return True
+    return intent is IC.TYPE and all(r.startswith(TYPE_KEYS) for r in reasons)  # paste, focus not editable
+
+
+def _target(action: Action, ctx: GateContext) -> TargetInfo | None:
+    ref = action.target
+    if not isinstance(ref, str) or not ref:
+        return None
+    target, ok = lookup(ctx.resolver, "resolve", ref)
+    return target if ok else None
+
+
+def _money_return(action: Action, ctx: GateContext) -> bool:
+    """M3: a Return whose focused field shows money (a price, a currency, a commit-to-pay word). Unknown
+    focus counts as money: the send flip must never lower it."""
+    combo = action.args.get("combo")
+    pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
+    if action.verb is not Verb.KEYS or pressed is None or "return" not in pressed:
+        return False
+    focus, ok = lookup(ctx.resolver, "focused")
+    if not ok or focus is None:
+        return True
+    read = [f[:FIELD_CAP] for f in (focus.label, focus.value, focus.near) if f]
+    return money(read, normalise(" ".join(read)))
+
+
 class AlwaysConfirmStage:
-    """Classifies the action itself (never trusts Action.intent) and asks whenever the classifier says so."""
+    """Classifies the action itself (never trusts Action.intent); asks only for the one-tap classes."""
 
     name = "always_confirm"
 
+    def __init__(self, rules: ConfirmRules | None = None) -> None:
+        self.rules = rules if rules is not None else confirm_rules.default_rules()
+        if type(self.rules) is not ConfirmRules:
+            raise TypeError("AlwaysConfirmStage needs ConfirmRules")
+
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
         result = classify(action, ctx.resolver)
-        reasons = tuple(r for r in result.reasons if REASON.fullmatch(r))
-        rules: list[str] = []
-        if result.needs_confirm and result.intent in ALWAYS_CONFIRM:
-            rules.append(f"always_confirm.{result.intent.value}")
-        if _search(result.reasons) and keeps_send_card(ctx.labels, action.agent):
-            rules.append("always_confirm.send")  # F186 D2 (L21): with Sends on, today's card stays
-        newline = _has_line_break(action)
-        if newline:
-            rules.append("always_confirm.newline")
-        newline_only = newline and set(result.reasons) <= _NEWLINE_ONLY
-        if result.needs_confirm and result.intent not in ALWAYS_CONFIRM and not newline_only:
-            rules.append("always_confirm.uncertain")
+        raw = tuple(result.reasons)
+        reasons = tuple(r for r in raw if REASON.fullmatch(r))
+        if result.intent is IC.CREDENTIAL:  # hard-deny's rule (S-3); denied here too, defence in depth
+            return StageResult(Outcome.DENY, (DENY_CREDENTIAL,), reasons)
+        cards: list[str] = []
+        notes: list[str] = []
+        extra: list[str] = []
+        if result.needs_confirm and result.intent in CARD_RULES:
+            cards.append(CARD_RULES[result.intent])
+        if not UNREADABLE.isdisjoint(raw):
+            cards.append(FLOOR_UNKNOWN)
+        if not OVERSIZED.isdisjoint(raw):
+            cards.append(FLOOR_OVERSIZED)
+        if _unplaced(action, result.intent, result.needs_confirm, raw):
+            cards.append(DELETE)
+            extra.append(UNPLACED_REASON)
+        if _has_line_break(action):
+            if line_break_runs(_target(action, ctx), action.app.bundle_id, self.rules):
+                notes.append(NEWLINE)
+            else:
+                cards.append(SEND_RULE)
+                extra.append("newline:send")
+        if result.needs_confirm and not cards:
+            notes.append(UNCERTAIN)
         granted = grant.check(action, ctx.resolver)  # independent of the classifier's single class
         if granted:
-            rules.append(grant.GRANT_RULE)
+            cards.append(grant.GRANT_RULE)
             reasons += tuple(r for r in granted if REASON.fullmatch(r))
-        if not is_english(ctx.ui_language) and not (set(rules) - {"always_confirm.newline"}):
-            rule_id = _non_english_rule(action, result.reasons)
+        if not is_english(ctx.ui_language) and not cards:
+            rule_id = _non_english_rule(action, raw)
             if rule_id is not None:
-                rules.append(rule_id)
-        if rules:
-            return StageResult(Outcome.CONFIRM_MUST, tuple(rules), reasons)
-        return StageResult(Outcome.ALLOW, (), reasons)
-
-
-def _search(reasons: tuple[str, ...]) -> bool:
-    return SEARCH_RETURN in reasons or OMNIBOX_RETURN in reasons
+                notes.append(rule_id)
+        if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
+            cards.remove(SEND_RULE)
+            notes.append(SEND_RULE)
+            if _money_return(action, ctx):
+                cards.append(SPEND)
+        reasons += tuple(extra)
+        if cards:
+            return StageResult(
+                Outcome.CONFIRM_MUST, tuple(dict.fromkeys(cards)), tuple(dict.fromkeys(reasons))
+            )
+        return StageResult(Outcome.ALLOW, (), tuple(dict.fromkeys(f"{NOTE}{n}" for n in notes)))
 
 
 def _has_line_break(action: Action) -> bool:
@@ -84,8 +150,9 @@ def _has_line_break(action: Action) -> bool:
     return any(c in LINE_BREAKS for c in str(action.args.get("text", "")))
 
 
-def default_stages() -> list[Any]:
-    """Spec S-2 order: hard-deny first. The rules are read once per process (shared object)."""
+def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
+    """Spec S-2 order: hard-deny first. The rules are read once per process (shared object). `confirm` is a
+    test seam for a copy of rules/confirm.toml; production passes nothing."""
     from hc.safety.fence_text import FenceTextStage
     from hc.safety.focus_change import FocusChangeStage
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
@@ -98,16 +165,19 @@ def default_stages() -> list[Any]:
     from hc.safety.risk_model import RiskModelStage
     from hc.safety.scope import ScopeStage
 
-    # Risk (F045/F046) sits right after always-confirm and right before the floor; the floor stays last.
-    # Fence text (F047 Rev 4) sits right after hard-deny, then permission labels (F040). The risk stage keeps
-    # per-turn memory, so build one Gate from this list per session and reuse it (F030).
+    rules = confirm if confirm is not None else confirm_rules.default_rules()
+    # Risk (F045) sits right after always-confirm and right before the floor. Fence text (F047 Rev 4) sits
+    # right after hard-deny, then permission labels (F040). The risk stage keeps per-turn memory, so build one
+    # Gate from this list per session and reuse it (F030).
     # Private mode (F042) sits with labels, scope and claims (spec S-2) and only ever denies.
-    # risk_model (F092) is stage 4's model call, right after the heuristics; skipped once anything denied.
+    # risk_model (F092) is the risk check's model call; since F187 it runs last and only once an earlier stage
+    # asked confirm_must (`only_after_card`), so a just-runs action never costs a model call or gets a card.
     # Focus change (F053) sits right after private mode: a bring-forward is judged as a focus change.
     # Pre-undo typing (F062, temporary until F063) sits right after scope, in group 2: it only ever denies.
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
-            PreUndoTypingStage(), PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(),
-            RiskStage(risk_rules()), RiskModelStage(), NameFloorStage()]  # fmt: skip
+            PreUndoTypingStage(), PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules),
+            RiskStage(risk_rules()), NameFloorStage(send_taps=rules.send_taps), RiskModelStage()]  # fmt: skip
 
 
-__all__ = ["ALWAYS_CONFIRM_RULES", "AlwaysConfirmStage", "IntentClass", "default_stages", "is_english"]
+__all__ = ["ALWAYS_CONFIRM_RULES", "NOTE_RULES", "OMNIBOX_RETURN", "AlwaysConfirmStage", "IntentClass",
+           "default_stages", "is_english"]  # fmt: skip

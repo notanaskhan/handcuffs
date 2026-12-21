@@ -29,7 +29,7 @@ from unit.safety.search_support import (
 from unit.safety.test_search_return import QUALIFYING, STILL_SEND
 
 ALLOW = ("allow", ())
-UNCERTAIN = ("confirm_must", ("always_confirm.uncertain",))
+UNCERTAIN_NOTE = "note:always_confirm.uncertain"  # F187: the R2-2 in-page flag just runs with this note
 
 # Rows whose "today" differs from the plain text-field send (other stages add their own rule ids).
 SPECIAL_TODAY = {
@@ -100,12 +100,14 @@ def test_modifiers_are_todays_send(combo: str) -> None:
 # --- step 7 / R2-2: in-page search fields --------------------------------------------------------------
 
 
-def test_web_search_field_card_in_non_browser_english() -> None:
-    assert short(judge(search(in_web=True), bundle=FIXTURE)) == UNCERTAIN
+def test_web_search_field_runs_with_a_note_in_non_browser_english() -> None:
+    d = judge(search(in_web=True), bundle=FIXTURE)
+    assert short(d) == ALLOW and UNCERTAIN_NOTE in d.reasons  # F187: was the uncertain card
 
 
-def test_web_search_field_in_browser_card_only_uncertain() -> None:
-    assert short(judge(search(in_web=True), bundle=CHROME, ui=None)) == UNCERTAIN
+def test_web_search_field_in_browser_runs_with_a_note() -> None:
+    d = judge(search(in_web=True), bundle=CHROME, ui=None)
+    assert short(d) == ALLOW and UNCERTAIN_NOTE in d.reasons  # F187: was the uncertain card
 
 
 def _web_view(*others: Row) -> ShownResolver:
@@ -131,8 +133,8 @@ def test_web_search_field_same_decision_with_submit_and_pay_rows(sends: bool) ->
     got_alone = decide(keys(bundle=FIXTURE), context(alone, **labels))  # type: ignore[arg-type]
     got_rows = decide(keys(bundle=FIXTURE), context(rows, **labels))  # type: ignore[arg-type]
     assert short(got_alone) == short(got_rows)
-    both = ("confirm_must", ("always_confirm.send", "always_confirm.uncertain"))
-    assert short(got_rows) == (both if sends else UNCERTAIN)  # D2 send card with Sends on; R2-2 card always
+    assert short(got_rows) == ALLOW  # F187: no send card in any profile; the R2-2 flag is a note
+    assert UNCERTAIN_NOTE in got_rows.reasons
 
 
 @pytest.mark.parametrize(
@@ -155,7 +157,7 @@ def test_web_text_never_qualifies(focus: TargetInfo) -> None:
 def test_spends_off_search_return_is_not_label_unknown() -> None:
     d = judge(search(), sends=True, spends=False)
     assert "label.unknown" not in d.rule_ids
-    assert short(d) == SEND_ON  # D2: Sends on keeps today's card
+    assert short(d) == ALLOW  # F187 (ADR 0055): no send card in any profile
 
 
 def test_spends_off_non_search_return_is_todays_label_unknown() -> None:
@@ -166,12 +168,12 @@ def test_spends_off_sends_off_search_return_allows() -> None:
     assert short(judge(search(), sends=False, spends=False)) == ALLOW
 
 
-# --- step 12 / D2 / R2-8: Sends on keeps today's card ---------------------------------------------------
+# --- step 12 (parity wording restored by F187, ADR 0055: L21 reversed) -----------------------------------
 
 
 @pytest.mark.parametrize("focus", QUALIFYING)
-def test_parity_sends_on_card_sends_off_allow(focus: TargetInfo) -> None:
-    assert short(judge(focus, sends=True, spends=True)) == SEND_ON
+def test_parity_same_outcome_with_sends_on_and_off(focus: TargetInfo) -> None:
+    assert short(judge(focus, sends=True, spends=True)) == ALLOW
     assert short(judge(focus, sends=False, spends=False)) == ALLOW
 
 

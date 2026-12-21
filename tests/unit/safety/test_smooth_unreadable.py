@@ -30,8 +30,9 @@ UNREADABLE: dict[str, Callable[[Labels], GateDecision]] = {
     "bidi in label": lambda lab: tap(button(f"{RLO}dneS"), labels=lab),
     "bidi in value": lambda lab: tap(button("Continue", value=f"{RLO}99.4$"), labels=lab),
     "bidi in near": lambda lab: tap(button(None, near=f"{RLO}eteleD"), labels=lab),
-    "bidi in item": lambda lab: judge(act(Verb.PICK, item=f"{RLO}dneS"),
-                                      View(e1=button("Menu", role="AXPopUpButton")), labels=lab),
+    "bidi in item": lambda lab: judge(
+        act(Verb.PICK, item=f"{RLO}dneS"), View(e1=button("Menu", role="AXPopUpButton")), labels=lab
+    ),
     "oversized label": lambda lab: tap(button(BIG), labels=lab),
     "oversized value": lambda lab: tap(button("Continue", value=BIG), labels=lab),
     "oversized field label for put": lambda lab: put(field(BIG), "hi", labels=lab),
@@ -100,4 +101,3 @@ def test_grant_lists_are_not_shared_with_the_english_word_lists() -> None:
     for other in ("intent.py", "label_words.py", "name_floor.py", "stages.py"):
         text = (SAFETY / other).read_text(encoding="utf-8")
         assert "GRANT_WORDS" not in text and "CONTEXT_WORDS" not in text, other
-

@@ -12,7 +12,9 @@ Words (hard-coded frozensets, like the name floor; no data file can weaken them)
   context: `TargetInfo.context` is anything but exactly "none" (None, a typo and "consent" included).
 - Inside a modal context (not consent), a press-like control whose label's first 3 tokens hold a word the
   English UI list doesn't know confirms too (`grant:unreadable`): a "Zezwól" or "Tillåt alltid för denna
-  app" sheet button.
+  app" sheet button. Since F187 (security review M2/M6), a press-like control there that the label doesn't
+  name (`is_named` false: icon-only, a placeholder, a symbol name) confirms too (`grant:unnamed`), in every
+  UI language.
 - Browser security overrides: "visit this unsafe website", "keep anyway", and "unsafe" next to visit /
   continue / proceed / open / go / keep confirm anywhere; "visit this website" on a deceptive-site warning.
 Readings of each field (label, picked item, near when the control isn't named): the match form; the
@@ -183,6 +185,8 @@ def _press(target: TargetInfo, item: str, *, unreadable: bool, label_name: str =
         and _unreadable(label)
     ):
         reasons += ["grant:unreadable", f"grant:field:{label_name}"]
+    if not reasons and unreadable and modal and target.role in UNREADABLE_ROLES and not named:
+        reasons += ["grant:unnamed", f"grant:field:{label_name}"]  # F187 M2/M6: icon-only, every language
     if reasons and not outside:
         reasons.append(_context_reason(target.context))
     return reasons

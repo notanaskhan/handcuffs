@@ -30,7 +30,8 @@ def _rows(body: dict[str, Any]) -> None:
 
     body["elements"] += [row("e30", "AXButton", "Archive", 0x30),
                          {**row("e31", "AXTextArea", "Notes body", 0x31), "flags": ["enabled", "editable"]},
-                         row("e32", "AXButton", None, 0x32), row("e33", "AXButton", "Delete", 0x33)]  # fmt: skip
+                         row("e32", "AXButton", None, 0x32),
+                         row("e33", "AXButton", "Delete", 0x33)]  # fmt: skip
 
 
 @pytest.fixture(autouse=True)
@@ -49,5 +50,5 @@ async def test_five_lines_one_card_and_no_means_no_delete(short_tmp: Path, tmp_p
     sent = [a["body"]["target"]["ref"] for a in run.acts() if a["body"].get("target")]
     assert sent == ["e7", "e30", "e31", "e32"], (sent, run.out, run.err)
     assert "e33" not in sent
-    assert sum("declined" in x for x in run.out.splitlines()) == 1
+    assert sum("declined: you said no" in x for x in run.out.splitlines() if not x.startswith("{")) == 1
     assert "heads-up" not in run.screen.casefold() and "countdown" not in run.screen.casefold()

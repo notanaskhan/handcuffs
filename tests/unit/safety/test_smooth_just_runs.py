@@ -34,21 +34,30 @@ CARD_PREFIXES = ("always_confirm.", "name_floor.", "risk.")
 ROWS: dict[str, tuple[Callable[[], GateDecision], str | None]] = {
     "single-line put": (lambda: put(field("Title"), "hello"), None),
     "archive in mail": (lambda: tap(button("Archive"), MAIL), "note:risk.reversible_change"),
-    "toggle in notes": (lambda: tap(button("Pinned", role="AXCheckBox"), NOTES), "note:risk.reversible_change"),
+    "toggle in notes": (
+        lambda: tap(button("Pinned", role="AXCheckBox"), NOTES),
+        "note:risk.reversible_change",
+    ),
     "move to in mail": (lambda: tap(button("Move to…"), MAIL), "note:risk.reversible_change"),
     "flag in mail": (lambda: tap(button("Flag"), MAIL), "note:risk.reversible_change"),
     "newline in textedit": (lambda: put(area("Body"), "a\nb", TEXTEDIT), "note:always_confirm.newline"),
     "weiter in german": (lambda: tap(button("Weiter"), ui="de"), "note:always_confirm.non_english_ui"),
-    "put with french ui": (lambda: put(field("Titre"), "bonjour", ui="fr"),
-                           "note:always_confirm.non_english_field"),
-    "unlabelled web button": (lambda: tap(button(None, in_web=True), CHROME, ui=None),
-                              "note:always_confirm.uncertain"),
+    "put with french ui": (
+        lambda: put(field("Titre"), "bonjour", ui="fr"),
+        "note:always_confirm.non_english_field",
+    ),
+    "unlabelled web button": (
+        lambda: tap(button(None, in_web=True), CHROME, ui=None),
+        "note:always_confirm.uncertain",
+    ),
     "unlabelled field": (lambda: put(field(None), "hi"), "note:always_confirm.uncertain"),
     "plain readable button": (lambda: tap(button("Details")), None),
     "keys cmd+shift+n": (lambda: keys("cmd+shift+n", button("Details")), None),
     "search return": (lambda: keys("return", search()), None),
-    "search return, in-page field": (lambda: keys("return", search(in_web=True), CHROME, ui=None),
-                                     "note:always_confirm.uncertain"),
+    "search return, in-page field": (
+        lambda: keys("return", search(in_web=True), CHROME, ui=None),
+        "note:always_confirm.uncertain",
+    ),
 }
 
 

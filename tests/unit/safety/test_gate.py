@@ -11,9 +11,11 @@ import pytest
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.claims import ClaimRegistry
 from hc.core.clock import FakeClock
-from hc.safety.gate import Gate, GateContext, GateInputError, Mode, StageResult
+from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, StageResult
+from hc.safety.hard_deny import HardDenyStage
+from hc.safety.hard_deny import default_rules as hard_rules
 from hc.safety.intent import TargetInfo
-from hc.safety.stages import default_stages, is_english
+from hc.safety.stages import AlwaysConfirmStage, default_stages, is_english
 from unit.safety.gate_support import (
     AGENT,
     APP,
@@ -144,9 +146,16 @@ PINNED = [
 ]
 
 
+def with_hard_deny(a: Action, c: GateContext) -> GateDecision:
+    """Hard-deny then always-confirm: credential entry is hard-deny's since F187 (ADR 0055, spec S-3)."""
+    return asyncio.run(Gate([HardDenyStage(hard_rules()), AlwaysConfirmStage()]).decide(a, c))
+
+
 def test_typing_into_a_password_field_pins_the_credential_rule() -> None:
-    d = run_stage(action(Verb.PUT, args={"text": "x"}), ctx(e1=TargetInfo("AXTextField", "Password")))
-    assert (d.outcome, d.rule_ids) == (OC.CONFIRM_MUST, ("always_confirm.credential",))
+    # F187 (ADR 0055): credential entry is never (deny.credential), no longer a card
+    d = with_hard_deny(action(Verb.PUT, args={"text": "x"}), ctx(e1=TargetInfo("AXTextField", "Password")))
+    assert (d.outcome, d.rule_ids[0]) == (OC.DENY, "deny.credential")
+    assert "always_confirm.credential" not in d.rule_ids
 
 
 @pytest.mark.parametrize(("label", "rule"), PINNED)
@@ -156,8 +165,12 @@ def test_always_confirm_rule_ids_are_pinned(label: str, rule: str) -> None:
 
 
 def test_uncertain_cases_share_one_rule_id() -> None:
-    for c in (ctx(), ctx(e1=TargetInfo("AXButton"))):  # unknown target, unlabelled icon
-        assert run_stage(action(), c).rule_ids == ("always_confirm.uncertain",)
+    # F187 (ADR 0055, H1): an unknown target is an unreadable fact (one tap); an unlabelled icon just runs
+    unknown = run_stage(action(), ctx())
+    assert (unknown.outcome, unknown.rule_ids) == (OC.CONFIRM_MUST, ("name_floor.unknown",))
+    icon = run_stage(action(), ctx(e1=TargetInfo("AXButton", context="none")))
+    assert (icon.outcome, icon.rule_ids) == (OC.ALLOW, ())
+    assert icon.reasons == ("note:always_confirm.uncertain",)
 
 
 def test_plain_tap_in_english_is_allowed_and_intent_is_never_trusted() -> None:
@@ -169,9 +182,11 @@ def test_plain_tap_in_english_is_allowed_and_intent_is_never_trusted() -> None:
 @pytest.mark.parametrize("lang", ["fr", "fr-CA", "zh-Hans", "english", "", None, "en-"])
 @pytest.mark.parametrize("role", ["AXButton", "AXGroup", "AXStaticText"])
 def test_non_english_or_unknown_ui_confirms_every_press(lang: str | None, role: str) -> None:
+    # F187 (ADR 0055, L25): a non-English press outside a modal just runs, with a note
     for a in (action(), action(Verb.PICK, args={"item": "Ouvrir"})):
         d = run_stage(a, ctx(lang=lang, e1=TargetInfo(role, "Ouvrir", context="none")))
-        assert d.rule_ids == ("always_confirm.non_english_ui",)
+        assert (d.outcome, d.rule_ids) == (OC.ALLOW, ())
+        assert "note:always_confirm.non_english_ui" in d.reasons
 
 
 @pytest.mark.parametrize("lang", ["en", "en-GB", "en_US", "EN-us"])
@@ -213,7 +228,8 @@ def test_default_stages_and_a_context_with_todays_fields() -> None:
 def test_space_on_a_focused_button_in_a_non_english_ui_confirms(lang: str | None, label: str) -> None:
     c = ctx(lang=lang, focus=TargetInfo("AXButton", label, context="none"))
     d = run_stage(action(Verb.KEYS, None, args={"combo": "space"}), c)
-    assert d.rule_ids == ("always_confirm.non_english_ui",)
+    assert (d.outcome, d.rule_ids) == (OC.ALLOW, ())  # F187 (L25): just runs, with a note
+    assert "note:always_confirm.non_english_ui" in d.reasons
     english = ctx(focus=TargetInfo("AXButton", "Open", context="none"))
     assert run_stage(action(Verb.KEYS, None, args={"combo": "space"}), english).outcome is OC.ALLOW
 
@@ -229,18 +245,19 @@ def test_space_on_a_focused_button_in_a_non_english_ui_confirms(lang: str | None
 )
 def test_typing_in_a_non_english_ui_confirms(label: str, rule: str) -> None:
     field = TargetInfo("AXTextField", label)
+    # F187 (L25): just runs with a note (the dispatcher still redacts the text by the note)
     d = run_stage(action(Verb.PUT, args={"text": "123456"}), ctx(lang="fr", e1=field))
-    assert d.rule_ids == (rule,)
+    assert (d.outcome, d.rule_ids) == (OC.ALLOW, ()) and f"note:{rule}" in d.reasons
     keys = run_stage(action(Verb.KEYS, None, args={"combo": "1"}), ctx(lang=None, focus=field))
-    assert keys.rule_ids == (rule,)
+    assert (keys.outcome, keys.rule_ids) == (OC.ALLOW, ()) and f"note:{rule}" in keys.reasons
 
 
 @pytest.mark.parametrize("combo", ["a", "1", "cmd+v"])
 @pytest.mark.parametrize("label", ["Password", "Verification code", "Card number"])
 def test_typing_by_keys_into_a_credential_field_confirms_in_english(combo: str, label: str) -> None:
     c = ctx(focus=TargetInfo("AXTextField", label))
-    d = run_stage(action(Verb.KEYS, None, args={"combo": combo}), c)
-    assert (d.outcome, d.rule_ids) == (OC.CONFIRM_MUST, ("always_confirm.credential",))
+    d = with_hard_deny(action(Verb.KEYS, None, args={"combo": combo}), c)
+    assert (d.outcome, d.rule_ids[0]) == (OC.DENY, "deny.credential")  # F187: never, not a card
 
 
 def test_gate_timeout_is_validated_and_a_swallowed_timeout_still_denies() -> None:

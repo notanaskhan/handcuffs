@@ -27,7 +27,9 @@ from unit.safety.smooth_support import (
 )
 from unit.safety.stage_support import stages_without_pre_undo
 
-SPEND, DELETE, GRANT, SEND, QUIT = (f"always_confirm.{c}" for c in ("spend", "delete", "grant", "send", "quit"))
+SPEND, DELETE, GRANT, SEND, QUIT = (
+    f"always_confirm.{c}" for c in ("spend", "delete", "grant", "send", "quit")
+)
 HIGH = "risk.high_risk_app"
 SHEET = {"context": "sheet"}
 
@@ -42,7 +44,10 @@ ROWS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "don't save": (lambda: tap(button("Don't Save")), DELETE),
     "discard": (lambda: tap(button("Discard")), DELETE),
     "empty trash": (lambda: tap(button("Empty Trash")), DELETE),
-    "cmd+backspace in finder": (lambda: keys("cmd+backspace", button("Files", role="AXList"), FINDER), DELETE),
+    "cmd+backspace in finder": (
+        lambda: keys("cmd+backspace", button("Files", role="AXList"), FINDER),
+        DELETE,
+    ),
     "allow": (lambda: tap(button("Allow")), GRANT),
     "install": (lambda: tap(button("Install")), GRANT),
     "open anyway": (lambda: tap(button("Open Anyway")), GRANT),
@@ -54,7 +59,8 @@ ROWS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "put in terminal": (lambda: put(area("Shell"), "ls", TERMINAL), HIGH),
 }
 HIGH_RISK = ("com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
-             "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92",
+             "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode",
+             "com.todesktop.230313mzl4w4u92",
              "dev.zed.Zed", "com.apple.dt.Xcode")  # fmt: skip
 
 
@@ -100,4 +106,3 @@ def test_a_risk_stage_that_raises_is_risk_error() -> None:
 def test_no_row_is_ever_a_heads_up() -> None:
     for run, _ in ROWS.values():
         assert run().outcome is not Outcome.CONFIRM_HEADS_UP
-

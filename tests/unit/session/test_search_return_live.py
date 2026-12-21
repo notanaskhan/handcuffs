@@ -119,8 +119,8 @@ EXPECTED = {
     "native-search": (Outcome.ALLOW, SEARCH_RETURN),
     "search-role": (Outcome.ALLOW, SEARCH_RETURN),
     "combo-search": (Outcome.ALLOW, SEARCH_RETURN),
-    "web-search": (Outcome.CONFIRM_MUST, SEARCH_RETURN),
-    "non-latin": (Outcome.CONFIRM_MUST, SEARCH_RETURN),
+    "web-search": (Outcome.ALLOW, SEARCH_RETURN),  # F187 (ADR 0055): the in-page card is a note now
+    "non-latin": (Outcome.ALLOW, SEARCH_RETURN),  # F187: likewise
     "omnibox": (Outcome.ALLOW, OMNIBOX_RETURN),
 }
 
@@ -135,7 +135,7 @@ async def test_live_outcomes(name: str, monkeypatch: pytest.MonkeyPatch) -> None
     if reason is None:
         assert SEARCH_RETURN not in d.reasons and OMNIBOX_RETURN not in d.reasons
     elif outcome is Outcome.ALLOW:
-        assert d.reasons == ()  # an allow carries no reasons
+        assert all(r.startswith("note:") for r in d.reasons)  # an allow carries only note ids (F187)
     else:
         assert reason in d.reasons
 

@@ -1,0 +1,26 @@
+# One-tap rules that are data (spec S-4, S-4a; ADR 0055; F187). Loaded once at start by
+# hc.safety.confirm_rules and never written. The other one-tap classes (spend, delete, grant, quit, the
+# name floor and the risk stage's must rules) are code or risk.toml and can't be switched off here.
+version = 1
+
+# The one send rule (L22). With tap true a send asks once; false would let plain sends just run with a
+# note; a Return with a money signal or a modal context still taps (security review M3).
+[send]
+id = "always_confirm.send"
+tap = true
+
+# Where a typed line break just runs (L24, security review H4). Anywhere else it is judged like
+# `keys return` (the send rule). Bundle ids compare casefolded and exactly (no prefixes); the loader refuses
+# an empty editor list. Terminal, TextEdit, Notes and Mail read from this Mac's Info.plists (macOS 27.2.1).
+#
+# A web text area (AXTextArea under an AXWebArea) just runs only in a browser that has probe-recorded
+# developer-tools facts, as `[[line_breaks.devtools]]` entries (bundle_id, role, label, optional subrole),
+# and only when the field doesn't match them. They come from a read-only AX probe (F187 batch B1) and are
+# never guessed. Until a browser has one, a line break in its web text areas taps (fail closed).
+[line_breaks]
+editors = [
+  "com.apple.TextEdit",
+  "com.apple.Notes",
+  "com.apple.iWork.Pages",
+  "com.apple.mail",
+]

@@ -315,21 +315,10 @@ def test_property_random() -> None:
                rng.choice(VALUES), rng.choice(DEFAULTS))  # fmt: skip
 
 
-# --- D2 (L21): keeps_send_card, every branch ---------------------------------------------------------------
+# --- F187 (ADR 0055, L21 reversed): keeps_send_card is gone; no search Return card in any profile ---
 
 
-def test_keeps_send_card() -> None:
-    from hc.core.ids import AgentId
-    from hc.core.refs import AgentRef
-    from hc.safety.labels import Labels
-    from hc.safety.search_return import keeps_send_card
-    from unit.safety.search_support import AGENT, labels
+def test_keeps_send_card_is_gone() -> None:
+    from hc.safety import search_return
 
-    other = AgentRef(id=AgentId("agt_other"), name="B")
-    assert keeps_send_card(labels(sends=True), AGENT) is True  # Sends on: today's card
-    assert keeps_send_card(labels(sends=False), AGENT) is False  # Sends off: no card
-    assert keeps_send_card(None, AGENT) is False  # none set: all off
-    assert (
-        keeps_send_card(labels(sends=False, agent=other), AGENT) is True
-    )  # another agent's: unknown, a card
-    assert keeps_send_card(Labels(agent=other, sends=True), AGENT) is True
+    assert not hasattr(search_return, "keeps_send_card")

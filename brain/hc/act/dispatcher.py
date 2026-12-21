@@ -30,6 +30,7 @@ from hc.core.clock import Clock, SystemClock
 from hc.core.printable import safe_text
 from hc.safety.fence_text import FENCE_TEXT
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
+from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
 from hc.safety.hard_deny import SECURE, launch_target
 from hc.safety.intent import lookup
 from hc.safety.pre_undo import RULE as PRE_UNDO
@@ -46,7 +47,9 @@ BAD_INPUT, INTERNAL, TICKET = "gate.bad_input", "gate.internal_error", "gate.tic
 INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH})
 CREDENTIAL = "always_confirm.credential"
 NON_ENGLISH_FIELD = "always_confirm.non_english_field"  # e.g. an unmarked "Mot de passe" field (F038 review)
-REDACTING = frozenset({SECURE, CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL, FENCE_TEXT})
+REDACTING = frozenset({SECURE, CREDENTIAL, DENY_CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL,
+                       FENCE_TEXT})  # fmt: skip
+REDACTING_NOTES = frozenset({f"note:{NON_ENGLISH_FIELD}"})  # F187: a just-runs foreign field still hides
 WOULD = {
     Outcome.ALLOW: "would do",
     Outcome.CONFIRM_MUST: "would ask you first",
@@ -130,7 +133,7 @@ class Dispatcher:
             return self._denied(action, ctx, None, INTERNAL)
         if decision.outcome is Outcome.DENY and decision.rule_ids:
             return self._denied(action, ctx, decision, decision.rule_ids[0])
-        redact = _redacting(decision.rule_ids)
+        redact = _redacting((*decision.rule_ids, *decision.reasons))
         if decision.mode is Mode.LIVE and decision.outcome is Outcome.ALLOW and self._live_ready(action):
             return self._ready(decision, decision, action, ctx, redact)
         if decision.mode is Mode.LIVE and decision.outcome in WOULD:
@@ -157,7 +160,7 @@ class Dispatcher:
         decision = grant.decision
         if decision.action_id != action.id:
             return self._denied(action, ctx, decision, BAD_INPUT)
-        redact = _redacting(decision.rule_ids)
+        redact = _redacting((*decision.rule_ids, *decision.reasons))
         if not self._live_ready(action):
             record = _record("held", action, ctx, decision, redact=redact)
             self._out(f"{HELD}  {_human(action, ctx, redact)}", record)
@@ -232,7 +235,7 @@ class Dispatcher:
         self, action: Action | None, ctx: Any, decision: GateDecision | None, rule: str
     ) -> Dispatched:
         others = tuple(r for r in decision.rule_ids if r != rule) if decision else ()
-        redact = _redacting((rule, *others))
+        redact = _redacting((rule, *others, *(decision.reasons if decision else ())))
         human = _human(action, ctx, redact) if action is not None and isinstance(ctx, GateContext) else "?"
         record = _record("denied", action, ctx, decision, redact=redact)
         record["outcome"], record["rule_ids"] = "deny", [rule, *others]
@@ -294,7 +297,7 @@ def _redacting(rule_ids: tuple[str, ...]) -> Redact:
     """The arg keys to redact: typed text for REDACTING rules; a fence-text deny also hides the pick item
     and the keys combo it checked (they may hold the session's fence tag, F047)."""
     keys: set[str] = set()
-    if any(r in REDACTING for r in rule_ids):
+    if any(r in REDACTING or r in REDACTING_NOTES for r in rule_ids):
         keys.add("text")
     if FENCE_TEXT in rule_ids:
         keys |= {"item", "combo"}
