@@ -92,5 +92,7 @@ let package = Package(
         .executableTarget(name: "hc-clock-check"),
         // F179 batch B manual check (read-only): pre-act reach, stage evidence, app language; never run by tests.
         .executableTarget(name: "hc-reach-check", dependencies: ["HCClient", "HCReach", "HCProtocol"]),
+        // F191 batch B (docs/sprints/F191.md D17): read-only app catalog check; never bundled, never run by tests.
+        .executableTarget(name: "hc-apps-check", dependencies: ["HCClient"]),
     ]
 )

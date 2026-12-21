@@ -83,6 +83,12 @@
     },
     {
       "$ref": "messages/task_cancelled.schema.json"
+    },
+    {
+      "$ref": "messages/apps.schema.json"
+    },
+    {
+      "$ref": "messages/apps_result.schema.json"
     }
   ]
 }

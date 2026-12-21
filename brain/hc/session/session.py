@@ -14,8 +14,7 @@ while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
 Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
 waiters and revokes all tickets; both paths and the dispatcher re-check it.
 Armed Live (F050/F051, step_check.py): every act step, and after a wait (F179 (c): `ask`, `wait`, any confirm)
-every app-touching action, observes afresh before the gate; a refusal sets `replan` (and `unreachable`).
-"""
+every app-touching action, observes afresh; a refusal sets `replan`. F191: `apps` is the task's catalog."""
 
 import asyncio
 import contextlib
@@ -57,6 +56,7 @@ from hc.session.sender import Send, Sender
 from hc.session.session_focus import FocusState
 from hc.session.step_check import StepCheck
 from hc.session.stop import StopSwitch
+from hc.session.task_apps import TaskApps
 from hc.telemetry.cost import CostMeter
 
 log = logging.getLogger("hc.session")
@@ -64,8 +64,7 @@ RUN_AGENT = OBSERVE_AGENT  # agt_cli, the CLI's one agent
 # `hc run`'s profile, from `agt_cli` (F108): all four on since F188; the order guard needs money to tap spend.
 CLI_RUN_PROFILE = labels_for(CLI_PROFILE, RUN_AGENT)
 spend.order_guard(CLI_RUN_PROFILE)
-# The client helper is a bare executable and its hello carries no bundle id, so this fixed id (under the
-# hard-deny `dev.handcuffs` self prefix) stands for it.
+# The client helper's hello carries no bundle id: this fixed id (under the `dev.handcuffs` self prefix) is it.
 CLIENT_BUNDLE_ID = "dev.handcuffs.client"
 UNKNOWN_REF = session_steps.UNKNOWN_REF
 SELF_PREFIX = "dev.handcuffs"
@@ -149,6 +148,7 @@ class Session:
         self.unreachable: str | None = None  # F051: the reach code of a step refused as unreachable (F053)
         self.outcomes = OutcomeLog()  # F061: step outcomes and per-app failure counters (in memory only)
         self.step_before: tuple[str, bool | None] | None = None  # F061: (action id, selected) at step check
+        self.apps: TaskApps | None = None  # F191: started in run_turn right after the claim, never awaited
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),

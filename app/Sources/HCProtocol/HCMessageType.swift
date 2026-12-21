@@ -29,6 +29,8 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case heartbeat
     case taskCancel = "task_cancel"
     case taskCancelled = "task_cancelled"
+    case apps
+    case appsResult = "apps_result"
 }
 
 /// A message body, one case per type.
@@ -60,6 +62,8 @@ public enum HCBody: Sendable, Equatable {
     case heartbeat(HeartbeatBody)
     case taskCancel(TaskCancelBody)
     case taskCancelled(TaskCancelledBody)
+    case apps(AppsBody)
+    case appsResult(AppsResultBody)
 
     public var type: HCMessageType {
         switch self {
@@ -90,6 +94,8 @@ public enum HCBody: Sendable, Equatable {
         case .heartbeat: .heartbeat
         case .taskCancel: .taskCancel
         case .taskCancelled: .taskCancelled
+        case .apps: .apps
+        case .appsResult: .appsResult
         }
     }
 }
@@ -101,10 +107,11 @@ extension HCMessageType {
     public static let clientToBrain: Set<HCMessageType> = [
         .hello, .observation, .actResult, .bringForwardDone, .bringBackDone, .armResult, .stop, .focusChanged,
         .userActivity, .confirmReply, .listenStatus, .transcript, .heartbeat, .taskCancelled,
+        .appsResult,
     ]
     public static let brainToClient: Set<HCMessageType> = [
         .helloOk, .helloErr, .observe, .act, .bringForward, .bringBack, .arm, .disarm, .stopped, .overlay,
-        .confirmShow, .listen, .heartbeat, .taskCancel,
+        .confirmShow, .listen, .heartbeat, .taskCancel, .apps,
     ]
     /// Sent only during the handshake; never after `hello_ok`.
     public static let handshake: Set<HCMessageType> = [.hello, .helloOk, .helloErr]

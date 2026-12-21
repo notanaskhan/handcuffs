@@ -20,7 +20,7 @@ from hc.app.progress import ProgressFeed
 from hc.app.result import Stage
 from hc.cli.task_body import run_one, settings_for
 from hc.core.refs import AppRef
-from hc.session import observe_once
+from hc.session import observe_once, task_apps
 from hc.session.observe_once import GenFloor, Outcome
 from hc.session.run_once import check_task
 from hc.session.session import build_session
@@ -97,12 +97,17 @@ async def real_turn(ctx: TurnCtx) -> None:
     card = ctx.open_card(session, link.timing)  # F153: registered with the switch and this task's scope
     ctx.stage = "turn"
     ctx.state("working", channel.AppInfo(bundle_id=target.bundle_id, name=target.name))
+    # F191 Rev 1 R3: this task's catalog, bound to the tree's router for this task only (token-checked unbind)
+    session.apps = task_apps.for_session(session, env.send, link.authed.result(), clock=cfg.clock,
+                                         timing=link.timing)  # fmt: skip
     try:
         try:
-            outcome = await run_one(session, task.text, settings_for(route, cfg.settings), switch=tree.switch,
-                                    send=env.send, inbox=env.router.inbox, lost=env.lost, clock=cfg.clock,
-                                    timing=link.timing, out=_discard, err=_discard, scope=ctx.scope,
-                                    floor=ctx.floor, card=card)  # fmt: skip
+            with task_apps.bound(env.router, session.apps):
+                outcome = await run_one(session, task.text, settings_for(route, cfg.settings),
+                                        switch=tree.switch, send=env.send, inbox=env.router.inbox,
+                                        lost=env.lost, clock=cfg.clock, timing=link.timing, out=_discard,
+                                        err=_discard, scope=ctx.scope, floor=ctx.floor,
+                                        card=card)  # fmt: skip
             ctx.code = outcome.code
         finally:
             ctx.turn_done()

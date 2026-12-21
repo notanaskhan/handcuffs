@@ -100,7 +100,9 @@
         "transcript",
         "heartbeat",
         "task_cancel",
-        "task_cancelled"
+        "task_cancelled",
+        "apps",
+        "apps_result"
       ]
     },
     "refusal_reason": {
@@ -1999,6 +2001,149 @@
             "left_alone",
             "none"
           ]
+        }
+      }
+    },
+    "catalog_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bundle_id",
+        "name",
+        "pids",
+        "installed"
+      ],
+      "properties": {
+        "bundle_id": {
+          "$ref": "#/$defs/bundle_id"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pid"
+          },
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "installed": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "installed": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pids": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "apps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "private_app"
+      ],
+      "properties": {
+        "private_app": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bundle_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "apps_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reply_to",
+        "status",
+        "reason",
+        "truncated",
+        "apps"
+      ],
+      "properties": {
+        "reply_to": {
+          "$ref": "#/$defs/message_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "listed",
+            "refused"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "private_mode"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/catalog_entry"
+          },
+          "maxItems": 2000
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "truncated": {
+            "const": false
+          },
+          "apps": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
         }
       }
     }

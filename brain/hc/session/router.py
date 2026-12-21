@@ -13,7 +13,10 @@ Observations go to the Inbox, which drops them once the switch is stopped. F035:
 an `arm_result` (agt_session) goes to the run's ArmExchange (`deliver`, synchronous, no reply); without
 one it is ignored. F049: an `act_result` (any agent but agt_session) goes to the run's ActResults, which
 matches agent and action id. F102: `listen_status` and `transcript` (agt_session) go to the app tree's voice
-handler (`voice`, synchronous, no reply); without one they are ignored. Other types are ignored.
+handler (`voice`, synchronous, no reply); without one they are ignored. F191: an `apps_result` (any agent
+but agt_session) goes to the task's TaskApps (`deliver`, synchronous), bound per task (`bind_apps` returns a
+token; `unbind_apps` clears only that token's binding, so a replaced task's late unbind never clears the next
+one); unbound or session-agent answers are ignored and counted (`apps_unbound`). Other types are ignored.
 """
 
 import logging
@@ -31,6 +34,7 @@ from hc.session.stop import StopSwitch
 from hc.session.tap_watch import TapWatch
 from hc.wire.codec import (
     ActResult,
+    AppsResult,
     ArmResult,
     BringBackDone,
     BringForwardDone,
@@ -83,6 +87,19 @@ class Router:
         self._send: Send | None = None
         self._timing: SpanRecorder | None = None
         self._repeats = 0
+        self.apps: Any = None  # F191: the running task's TaskApps (hc.session.task_apps), bound per task
+        self._apps_token = 0
+        self.apps_unbound = 0  # apps_results with no bound task (counts only)
+
+    def bind_apps(self, apps: Any) -> int:
+        """F191 Rev 1 R3: this task's TaskApps takes `apps_result` from now on; the token unbinds it."""
+        self._apps_token += 1
+        self.apps = apps
+        return self._apps_token
+
+    def unbind_apps(self, token: int) -> None:
+        if token == self._apps_token:
+            self.apps = None
 
     def bind(self, send: Send, timing: SpanRecorder | None = None) -> None:
         """The server's send (it refuses once the session is gone) and the run's timing log."""
@@ -106,6 +123,11 @@ class Router:
         elif isinstance(message, TaskCancelled):  # F185: only an expected (agent, task_seq) is taken
             if self.cancels is not None and message.agent != SESSION_AGENT:
                 self.cancels.deliver(message)
+        elif isinstance(message, AppsResult):  # F191: the bound task's catalog answer only
+            if self.apps is not None and message.agent != SESSION_AGENT:
+                self.apps.deliver(message)
+            else:
+                self.apps_unbound += 1
         elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
             if self.voice is not None:
                 self.voice(message)

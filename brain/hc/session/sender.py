@@ -7,20 +7,27 @@ raise `NotSendable` and nothing is written.
 Private mode (F042): the sender is built with the session's `private_app` and puts it in every request;
 callers can't leave it out or change it per call (`Session.sender()` builds the run's sender).
 Acts are F049's (sent from dispatcher outputs, through here), so in this build no act can be sent at all.
+F191: `build_apps()` is the second producer: the catalog request (agent-scoped, `private_app` always null),
+remembered for one identity-checked send like an observe. A sender with a `private_app` refuses it (Private
+mode never lists apps, spec S-13): nothing is built, so nothing can be written.
 """
 
+import secrets
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from hc.act.observe import Refused, build_observe
 from hc.core.refs import AgentRef, AppRef
 from hc.safety.labels import Labels
+from hc.safety.private_mode import PRIVATE
+from hc.wire.apps import AppsBody
+from hc.wire.codec import Apps
 
 Send = Callable[[Any], Awaitable[None]]
 
 
 class NotSendable(TypeError):
-    """Only observe requests this sender built may be sent (fixed message, nothing echoed)."""
+    """Only requests this sender built may be sent (fixed message, nothing echoed)."""
 
 
 class Sender:
@@ -45,13 +52,22 @@ class Sender:
             self._issued.append(request)
         return request
 
+    def build_apps(self, agent: AgentRef, *, ts_ns: int) -> Apps | Refused:
+        """F191: the catalog request (remembered for one send), or `Refused` in Private mode."""
+        if self._private_app is not None:
+            return Refused(PRIVATE)
+        request = Apps(v=1, id=f"msg_{secrets.token_hex(12)}", agent=str(agent.id), ts_ns=ts_ns, type="apps",
+                       body=AppsBody(private_app=None))  # fmt: skip
+        self._issued.append(request)
+        return request
+
     async def send(self, message: object) -> None:
         for i, issued in enumerate(self._issued):
             if issued is message:
                 del self._issued[i]
                 break
         else:
-            raise NotSendable("only an observe request built by build_observe may be sent")
+            raise NotSendable("only a request built by build_observe or build_apps may be sent")
         await self._send(message)
 
 

@@ -32,7 +32,12 @@ signature, and is opened with `activates = false`.
    including Chrome's web-app shortcuts). Each root is read one nested level deep (e.g. Utilities,
    Chrome Apps.localized), with real app bundles only and no symlinks. LaunchTrust gains ~/Applications
    under the same rules, with its Apple-anchored signature requirement unchanged. The client builds the
-   catalog on request (F191). The never list is unchanged:
+   catalog on request (F191). **One symlink is allowed (L40, human 2026-12-21): Apple's Safari-style
+   cryptex link.** A top-level entry in /Applications/ that is a symlink owned by root, whose fully resolved
+   path is /System/Volumes/Preboot/Cryptexes/App/System/Applications/<X>.app (same <X>, depth 0), counts.
+   That cryptex directory is a resolved-only fifth root, in the catalog and in LaunchTrust's location rule;
+   it is never accepted as a path reached any other way. The signature rule is unchanged; every other
+   symlink is still refused. The never list is unchanged:
    `deny.self` and `deny.system_security` (System Settings, Passwords, Keychain Access, security agents).
 2. **Resolution is exact** (F192): bundle id, app name (NFKC + casefold) or last bundle-id component.
    There is no substring or fuzzy tier for `launch`. F028's substring tier stays for the user's own
@@ -94,6 +99,18 @@ signature, and is opened with `activates = false`.
    are refused the same way (L39).
 5. **The app list is personal data.** It stays on the Mac, inside the brain's memory, and is never sent to
    a model or logged (F191 canary test).
+6. **Basic signature validation in a user-writable folder.** LaunchTrust checks with
+   `kSecCSBasicValidateOnly`, which does not validate every sealed resource. In ~/Applications (user-writable)
+   a process running as the user could alter a properly signed bundle's resources and it would still pass.
+   It needs local code execution as the user already, and the executable's own signature is still checked.
+   Recorded for the security review; a full validation there is a possible later hardening (cost measured
+   in F192).
+7. **LaunchServices picks the copy.** `NSWorkspace.urlForApplication(withBundleIdentifier:)` may return a
+   copy outside the trusted roots (e.g. in ~/Downloads) even when a trusted copy exists. LaunchTrust then
+   refuses (fails closed), so "open X" fails although X is installed. F192/F193: report this as "can't open
+   that copy", not as "not installed"; trying the catalog's trusted path instead is a later option.
+8. **Intended narrowing (F191).** An app deeper than one nested folder below a root, or reached through any
+   symlink other than Apple's cryptex link (e.g. a symlinked `Xcode.app`), is no longer listed or opened.
 
 ## Consequences
 
@@ -132,8 +149,40 @@ signature, and is opened with `activates = false`.
   app channel's `state working AppInfo(bundle id, name)`; app progress records (bundle id only); the
   `retarget` timing span (bundle ids only, never a name). Nowhere else, and never another catalog entry.
   Every bundle id is checked against the bundle-id pattern before it is written to any of these.
+## Implementation notes (F191, built 2026-12-21)
+
+- **One location rule** (`AppLocation`, shared by the catalog and `LaunchTrust.trustedPath`): `<root><X>.app`
+  or `<root><F>/<X>.app`, no `..`/`.`/empty or hidden component, `<F>` not an `.app`; deeper is refused
+  (`/Applications/A/B/X.app`, `Xcode.app/Contents/Applications/…`). `trustedURL` compares the unresolved path
+  with its `realpath` (no symlink anywhere) and passes the home from `getpwuid(getuid())`, never `$HOME`.
+  The cryptex link is the only exception (decision 1). Residual 8 is the intended narrowing that follows.
+- **Not `Bundle(url:)`**: Apple's docs say it returns the existing cached `Bundle` for a URL, so an app
+  updated in place would keep a stale identifier for the client's life. The catalog reads
+  `Contents/Info.plist` itself (`O_NOFOLLOW`, regular file, ≤ 1 MiB, `PropertyListSerialization`) and checks
+  `Contents/MacOS/<CFBundleExecutable>` with `lstat`.
+- **Bounded listing**: a lazy `FileManager.enumerator` (`.skipsSubdirectoryDescendants`) read up to 4,096
+  entries per folder and 20,000 per listing; hitting a bound sets `truncated`.
+- **Running apps**: kernel pids (`proc_listallpids`, ADR 0049), then a new `NSRunningApplication` per pid for
+  the activation policy, bundle id and name; `NSWorkspace.runningApplications` is not used.
+- **Names** are scrubbed in the brain (control, format, bidi, unassigned, separators, Unicode 16.0.0
+  `Default_Ignorable_Code_Point` pinned in `hc.core.ignorable`, Hangul fillers and U+2800): the entry stays,
+  reachable by bundle id only. Names never reach a log, a span, a prompt or the app channel.
 
 ## References (checked 2026-12-21)
+
+- Apple, `FileManager.enumerator(at:includingPropertiesForKeys:options:errorHandler:)` (macOS 10.6+):
+  https://developer.apple.com/documentation/foundation/filemanager/enumerator(at:includingpropertieskeys:options:errorhandler:)
+- Apple, `URLResourceKey.isSymbolicLinkKey` (macOS 10.6+):
+  https://developer.apple.com/documentation/foundation/urlresourcekey/issymboliclinkkey
+- Apple, `Bundle.init(url:)` (macOS 10.6+; returns the existing object for a URL):
+  https://developer.apple.com/documentation/foundation/bundle/init(url:)-a2t0
+- Apple, `PropertyListSerialization.propertyList(from:options:format:)` (macOS 10.6+):
+  https://developer.apple.com/documentation/foundation/propertylistserialization/propertylist(from:options:format:)
+- Apple, `NSRunningApplication.init(processIdentifier:)` and `activationPolicy` (macOS 10.6+):
+  https://developer.apple.com/documentation/appkit/nsrunningapplication/init(processidentifier:) ·
+  https://developer.apple.com/documentation/appkit/nsrunningapplication/activationpolicy
+- Unicode 16.0.0 `DerivedCoreProperties.txt` (`Default_Ignorable_Code_Point`):
+  https://www.unicode.org/Public/16.0.0/ucd/DerivedCoreProperties.txt
 
 - Apple, `NSWorkspace.OpenConfiguration.activates` (macOS 10.15+; default `true`, brings the app to the
   foreground): https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/activates

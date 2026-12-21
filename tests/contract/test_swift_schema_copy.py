@@ -14,7 +14,7 @@ def _files(root: Path) -> dict[str, bytes]:
 
 def test_swift_schema_copy_has_the_same_files() -> None:
     assert sorted(_files(COPY)) == sorted(_files(SOURCE))
-    assert len(_files(SOURCE)) == 30  # F053 v1.5, F102 v1.7 and F185 v1.9: two message schemas each
+    assert len(_files(SOURCE)) == 32  # F053 v1.5, F102 v1.7, F185 v1.9, F191 v1.12: two schemas each
 
 
 def test_swift_schema_copy_is_byte_identical() -> None:

@@ -148,3 +148,37 @@ async def test_wall_clock_guard_for_the_stop_path() -> None:
     p50, p95 = statistics.median(times), times[int(len(times) * 0.95) - 1]
     print(f"F034 stop path wall clock: p50 {p50:.3f} ms, p95 {p95:.3f} ms (S-7 target {S7_MS} ms)")
     assert max(times) < 200
+
+
+@pytest.mark.asyncio
+async def test_router_routes_apps_result() -> None:
+    """F191: an agent-scoped `apps_result` goes to the bound TaskApps; `agt_session` or unbound is ignored."""
+    from unit.session.apps_support import CHROME, answer, ids, rig
+
+    r, _, _, _ = router()
+    apps = rig()
+    await r.handle(answer("msg_0000early001", CHROME))
+    assert r.apps_unbound == 1
+    token = r.bind_apps(apps.apps)
+    await apps.apps.start()
+    forged = answer(ids(apps)[0], CHROME).model_copy(update={"agent": "agt_session"})  # parse refuses it
+    await r.handle(forged)
+    assert apps.apps.dropped == 0 and r.apps_unbound == 2  # a session-agent answer never reaches it
+    await r.handle(answer(ids(apps)[0], CHROME))
+    apps.stop[0] = True
+    assert [a.bundle_id for a in (await apps.apps.current()).apps] == ["com.google.Chrome"]
+    r.unbind_apps(token)
+
+
+def test_unbind_only_own_token() -> None:
+    from unit.session.apps_support import rig
+
+    r, _, _, _ = router()
+    first, second = rig().apps, rig().apps
+    old = r.bind_apps(first)
+    new = r.bind_apps(second)
+    assert old != new
+    r.unbind_apps(old)  # a late unbind of the replaced task never clears the new binding
+    assert r.apps is second
+    r.unbind_apps(new)
+    assert r.apps is None

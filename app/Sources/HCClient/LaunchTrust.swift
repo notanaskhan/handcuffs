@@ -6,8 +6,11 @@ import Security
 /// F049 (Rev 2 V8, Rev 3 W2, ADR 0033): which app a `launch` act may open, and whether it is running.
 ///
 /// - **Location:** `urlForApplication(withBundleIdentifier:)` can resolve to a same-bundle copy anywhere
-///   (e.g. ~/Downloads). The resolved, symlink-free path must sit under `/Applications/`,
-///   `/System/Applications/` or `/System/Library/CoreServices/`. `~/Applications` is not allowed.
+///   (e.g. ~/Downloads). F191 (D16, L35, ADR 0061): the path must pass `AppLocation`, the catalog's own rule:
+///   under `/Applications/`, `/System/Applications/`, `/System/Library/CoreServices/` or the current user's
+///   `~/Applications/` (`UserHome`, from the password database), at most one nested folder, no symlink
+///   anywhere (the unresolved path must equal the resolved one) except Apple's Safari cryptex link. An app
+///   deeper than one folder or reached through any other link no longer opens (intended narrowing).
 /// - **Signature:** `SecStaticCodeCheckValidity` with `kSecCSBasicValidateOnly` (no resource or executable
 ///   page hashing, so Chrome checks in milliseconds, not seconds) against the requirement
 ///   `identifier "<bundle id>" and anchor apple generic` (Apple, App Store and Developer ID; never ad hoc).
@@ -19,20 +22,44 @@ import Security
 ///   `addsToRecentItems = false`. An app may still activate itself when it starts (ADR 0033).
 /// Compiled and type-checked; never called by tests (G2: built only in ClientApp).
 public enum LaunchTrust {
-    public static let roots = ["/Applications/", "/System/Applications/", "/System/Library/CoreServices/"]
+    public static func roots(home: String?) -> [String] { AppLocation.roots(home: home) }
 
-    /// The path rule alone (pure; tested).
-    public static func allowedLocation(_ path: String) -> Bool {
-        roots.contains { path.hasPrefix($0) } && path.hasSuffix(".app") && !path.contains("/../")
+    /// The path rule alone (pure; tested): the catalog's D6 rule.
+    public static func allowedLocation(_ path: String, home: String?) -> Bool {
+        AppLocation.allowed(path, home: home)
+    }
+
+    /// The pure location decision (F191 Rev 1 R1): `resolved` iff the path has no symlink anywhere and passes
+    /// the D6 rule, or it is Apple's cryptex link. `linkOwner` is the lstat owner of the unresolved entry when it
+    /// is a symlink, else nil.
+    public static func trustedPath(unresolved: String, resolved: String, home: String?, linkOwner: uid_t?)
+        -> String?
+    {
+        if unresolved == resolved, allowedLocation(resolved, home: home) { return resolved }
+        return AppLocation.appleLink(unresolved: unresolved, resolved: resolved, linkOwner: linkOwner)
+            ? resolved : nil
     }
 
     public static func trustedURL(bundleID: String) -> URL? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return nil
         }
-        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-        guard allowedLocation(resolved.path) else { return nil }
-        return signed(resolved, bundleID: bundleID) ? resolved : nil
+        let unresolved = url.standardizedFileURL.path
+        guard let resolved = RealDirectoryLister.realPath(unresolved) else { return nil }
+        guard
+            let path = trustedPath(
+                unresolved: unresolved, resolved: resolved, home: UserHome.current(),
+                linkOwner: linkOwner(unresolved))
+        else { return nil }
+        let trusted = URL(fileURLWithPath: path)
+        return signed(trusted, bundleID: bundleID) ? trusted : nil
+    }
+
+    /// The entry's own owner when it is a symlink (lstat), else nil.
+    static func linkOwner(_ path: String) -> uid_t? {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFLNK else { return nil }
+        return info.st_uid
     }
 
     static func signed(_ url: URL, bundleID: String) -> Bool {
