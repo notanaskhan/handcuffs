@@ -88,17 +88,19 @@ def file_violations(rel: str, source: str) -> list[str]:
                 found.append(f"{rel}:{node.lineno}: G-L1e assigns .{target.attr}")
         if isinstance(node, ast.ClassDef):
             for item in node.body:
-                if isinstance(item, ast.FunctionDef) and item.name in SEAMS:
-                    if rel != SESSION or node.name != "Tree":
-                        found.append(f"{rel}:{item.lineno}: G-L1e defines {node.name}.{item.name}")
+                seam = isinstance(item, ast.FunctionDef) and item.name in SEAMS
+                if seam and (rel != SESSION or node.name != "Tree"):
+                    found.append(f"{rel}:{item.lineno}: G-L1e defines {node.name}.{item.name}")
                 if isinstance(item, ast.FunctionDef) and node.name == "Tree" and item.name == "on_message":
                     names = [n.id for n in ast.walk(item) if isinstance(n, ast.Name)]
                     names += [n.attr for n in ast.walk(item) if isinstance(n, ast.Attribute)]
                     if any("live" in n.lower() for n in names):
                         found.append(f"{rel}:{item.lineno}: G-L1d Tree.on_message names Live")
-        if isinstance(node, ast.FunctionDef) and node.name in SEAMS and owner.get(node, "") == "":
-            if not any(isinstance(p, ast.ClassDef) for p in ast.walk(tree) if node in getattr(p, "body", [])):
-                found.append(f"{rel}:{node.lineno}: G-L1e defines a module-level {node.name}")
+        top = isinstance(node, ast.FunctionDef) and node.name in SEAMS and owner.get(node, "") == ""
+        if top and not any(
+            isinstance(p, ast.ClassDef) for p in ast.walk(tree) if node in getattr(p, "body", [])
+        ):
+            found.append(f"{rel}:{node.lineno}: G-L1e defines a module-level {node.name}")
     if rel == "cli/run_cmd.py" and APP_LIVE in _imports(tree):
         found.append(f"{rel}: G-L2 imports {APP_LIVE}")
     return found

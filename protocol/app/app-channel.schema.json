@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://handcuffs.dev/protocol/app/app-channel.schema.json",
-  "title": "handcuffs app channel v1.3 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043, F185 ADR 0051)",
-  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2). brain->app: state, ended, progress, result (1.1), mic, heard (1.2). result.reason replaced, only with outcome stopped (1.3). No live/arm/consent/confirm field. The only free text from the brain is heard.text: the user's own transcript, untrusted, sanitised on display (ADR 0043).",
+  "title": "handcuffs app channel v1.4 (menu-bar app <-> brain, F101 ADR 0032, F180 ADR 0036, F102 ADR 0043, F185 ADR 0051, F120 ADR 0057)",
+  "description": "One JSON object per line. app->brain: task, stop, bye, listen (1.2). brain->app: state, ended, progress, result (1.1), mic, heard (1.2). result.reason replaced, only with outcome stopped (1.3). state.live_block (only when set), ended.reason live_refused, progress.kind acting and asking (1.4). No live/arm/consent/confirm field app->brain: Live comes only from the spawn. The only free text from the brain is heard.text: the user's own transcript, untrusted, sanitised on display (ADR 0043).",
   "oneOf": [
     {"$ref": "#/$defs/task"},
     {"$ref": "#/$defs/stop"},
@@ -56,6 +56,7 @@
             "seq": {"type": "integer", "minimum": 0},
             "phase": {"enum": ["starting", "ready", "working", "stopping"]},
             "mode": {"enum": ["rehearsal", "live"]},
+            "live_block": {"enum": ["stop_gesture", "not_trusted", "unavailable"]},
             "agent": {
               "type": "object", "additionalProperties": false, "required": ["id", "name"],
               "properties": {
@@ -83,7 +84,7 @@
         "type": {"const": "ended"},
         "body": {
           "type": "object", "additionalProperties": false, "required": ["reason"],
-          "properties": {"reason": {"enum": ["stopped", "quit", "peer_lost", "error"]}}
+          "properties": {"reason": {"enum": ["stopped", "quit", "peer_lost", "error", "live_refused"]}}
         }
       }
     },
@@ -102,7 +103,7 @@
             "step": {"type": "integer", "minimum": 1, "maximum": 999},
             "verb": {"enum": ["tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
                               "done", "fail"]},
-            "kind": {"enum": ["would_do", "would_ask", "would_heads_up", "denied"]},
+            "kind": {"enum": ["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking"]},
             "label": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 80}]}
           }
         }

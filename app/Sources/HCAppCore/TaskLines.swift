@@ -31,6 +31,8 @@ public enum TaskLines {
         case .wouldAsk: return "\(p.step). Would ask you before: \(what)"
         case .wouldHeadsUp: return "\(p.step). Would give a heads-up before: \(what)"
         case .denied: return "\(p.step). Not allowed: \(what)"
+        case .acting: return "\(p.step). Doing: \(what)"
+        case .asking: return "\(p.step). Asking you before: \(what)"
         }
     }
 

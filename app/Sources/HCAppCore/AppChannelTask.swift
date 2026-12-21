@@ -17,6 +17,7 @@ extension AppChannelCodec {
         case wouldDo = "would_do"
         case wouldAsk = "would_ask"
         case wouldHeadsUp = "would_heads_up"
+        case acting, asking  // F120 (1.4): a Live act written; a Live decision waiting for the user
         case denied
     }
 

@@ -14,6 +14,7 @@ public final class MenuActions: NSObject {
     let pushToTalk: (Int) -> Void
     /// F154: "Model setup…" and "Try the keychain again" (set by the app after model setup is wired).
     public var openSetup: () -> Void = {}
+    public var openLive: () -> Void = {}  // F120: opens the Live panel only
     public var tryKeychain: () -> Void = {}
 
     public init(
@@ -47,6 +48,7 @@ public final class MenuActions: NSObject {
     @objc public func shortcutItem(_ sender: NSMenuItem) { shortcut(sender.tag) }
     @objc public func pushToTalkItem(_ sender: NSMenuItem) { pushToTalk(sender.tag) }
     @objc public func openSetupItem(_ sender: Any?) { openSetup() }
+    @objc public func openLiveItem(_ sender: Any?) { openLive() }
     @objc public func tryKeychainItem(_ sender: Any?) { tryKeychain() }
 }
 
@@ -82,6 +84,7 @@ public enum MenuRenderer {
             menuItem.action = #selector(MenuActions.pushToTalkItem(_:))
             menuItem.tag = index
         case .openSetup: menuItem.action = #selector(MenuActions.openSetupItem(_:))
+        case .openLive: menuItem.action = #selector(MenuActions.openLiveItem(_:))
         case .tryKeychain: menuItem.action = #selector(MenuActions.tryKeychainItem(_:))
         }
         if item.action != .none { menuItem.target = actions }

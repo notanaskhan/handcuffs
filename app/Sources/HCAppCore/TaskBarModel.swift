@@ -18,6 +18,7 @@
 public final class TaskBarModel {
     public enum Effect: Sendable, Equatable {
         case show
+        case showPassive  // F120: shown without the keyboard (Live is acting)
         case hide
         case focus
         case send(AppChannelCodec.AppMessage)
@@ -63,19 +64,31 @@ public final class TaskBarModel {
 
     /// The menu's "Type a task…" (with the frontmost app captured when the menu opened), or a fresh hotkey open.
     public func open(captured: TaskApp?) -> [Effect] {
-        guard !isOpen else { return [.focus] }
+        guard !isOpen else { return keyAllowed ? [.focus] : [] }
         isOpen = true
-        notice = nil
+        notice = keyAllowed ? nil : AppText.liveActingBar
         target = TaskTarget.capture(captured, selfIDs: selfIDs)
         targets = TaskTarget.choices(workspace.running(), selfIDs: selfIDs)
         if let target, !targets.contains(target) { targets.insert(target, at: 0) }
-        return [.show]
+        return keyAllowed ? [.show] : [.showPassive]
+    }
+
+    /// F120 (contract Rev 1 E1): the bar never holds the keyboard while Live is acting.
+    public var keyAllowed: Bool {
+        guard mode == .live, case .working = phase else { return true }
+        return false
+    }
+
+    /// F120: when Live starts acting while the bar is key, the bar closes (the target keeps the keyboard).
+    public func yieldKey(isKey: Bool) -> [Effect] {
+        keyAllowed || !isKey ? [] : close()
     }
 
     /// The shortcut: opens (capturing the target), refocuses an open bar that isn't key, closes a key one.
     /// The target is never recaptured while the bar stays open.
     public func hotkey(captured: TaskApp?, isKey: Bool) -> [Effect] {
         guard isOpen else { return open(captured: captured) }
+        guard keyAllowed else { return [] }  // F120: never `.focus` while Live is acting
         return isKey ? close() : [.focus]
     }
 
@@ -166,7 +179,8 @@ public final class TaskBarModel {
         notice = nil
         field = ""
         history.add(taskID: id, text: text, appName: target.name)
-        return [.send(.task(id: id, text: text, app: target.bundleID))]
+        let sent: [Effect] = [.send(.task(id: id, text: text, app: target.bundleID))]
+        return mode == .live ? sent + close() : sent  // F120: a Live task never starts under a key bar
     }
 
     /// The host didn't queue the task (not ready any more, or its outbox was full).

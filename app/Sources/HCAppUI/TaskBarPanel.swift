@@ -12,6 +12,8 @@ public final class TaskBarPanel: NSPanel {
 
     /// Esc (when the field editor doesn't take it) closes the bar; nothing is sent.
     public var onEscape: () -> Void = {}
+    /// F120: whether the bar may hold the keyboard now (false while Live is acting).
+    public var keyAllowed: () -> Bool = { true }
 
     public init() {
         super.init(
@@ -28,7 +30,7 @@ public final class TaskBarPanel: NSPanel {
         titlebarAppearsTransparent = true
     }
 
-    override public var canBecomeKey: Bool { true }
+    override public var canBecomeKey: Bool { keyAllowed() }
     override public var canBecomeMain: Bool { false }
 
     override public func cancelOperation(_ sender: Any?) { onEscape() }
@@ -38,6 +40,12 @@ public final class TaskBarPanel: NSPanel {
         if !isVisible { center() }
         orderFrontRegardless()
         makeKey()
+    }
+
+    /// F120: shown without taking the keyboard (Live is acting in the target app).
+    public func presentPassive() {
+        if !isVisible { center() }
+        orderFrontRegardless()
     }
 
     public func dismiss() { orderOut(nil) }

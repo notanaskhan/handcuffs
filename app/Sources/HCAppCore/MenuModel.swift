@@ -12,6 +12,7 @@ public struct MenuModel: Sendable, Equatable {
         case shortcut(Int)  // F180: an index into `Hotkey.presets`
         case pushToTalkKey(Int)  // F102: an index into `PushToTalk.presets`
         case openSetup  // F154: "Model setup…"
+        case openLive  // F120: "Live switch…" opens the switch's panel; it never sets Live itself
         case tryKeychain  // F154 (R-B): reset the denial memo and reload
     }
 
@@ -75,6 +76,8 @@ public struct MenuModel: Sendable, Equatable {
         items.append(Item(title: AppText.stop, action: .stop, enabled: true, separatorBefore: true))
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))
+        items.append(
+            Item(title: AppText.liveSwitchMenu, action: .openLive, enabled: true, separatorBefore: false))
         items.append(
             Item(title: AppText.modelSetup, action: .openSetup, enabled: true, separatorBefore: false))
         if snapshot.keyIssue == .denied {

@@ -1,8 +1,8 @@
-"""F120 e2e (contract § 1 T2–T7, T10; Rev 1 E4/E7): `hc session` with the real BrainServer, the e2e FakeSpawner
-and a fake client that can arm. A Live tree exists only when the spawn said so (`live_capable`, from
-HC_APP_LIVE); it arms once after the hello through F036's path, reports `mode: live`, sends acts with the
-tree's arm id and the task's `task_seq`, and ends Live with the tree. A Rehearsal tree never arms and sends zero
-acts, whatever the channel carries. Offline; nothing is posted."""
+"""F120 e2e (contract § 1 T2-T7, T10; Rev 1 E4/E7): `hc session` with the real BrainServer, the e2e
+FakeSpawner and a fake client that can arm. A Live tree exists only when the spawn said so (`live_capable`,
+from HC_APP_LIVE); it arms once after the hello through F036's path, reports `mode: live`, sends acts with the
+tree's arm id and the task's `task_seq`, and ends Live with the tree. A Rehearsal tree never arms and sends
+zero acts, whatever the channel carries. Offline; nothing is posted."""
 
 import asyncio
 from pathlib import Path
@@ -29,11 +29,11 @@ def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class Tree:
-    def __init__(self, short_tmp: Path, tmp_path: Path, client_bin: Path, client: LiveClient, provider: Any,
+    def __init__(self, short_tmp: Path, tmp_path: Path, binary: Path, client: LiveClient, provider: Any,
                  *, live: bool) -> None:  # fmt: skip
         self.side, self.client = AppSide(), client
         self.spawn = FakeSpawner(client)
-        self.cfg = self.side.config(short_tmp, tmp_path, client_bin, self.spawn, provider, live_capable=live)
+        self.cfg = self.side.config(short_tmp, tmp_path, binary, self.spawn, provider, live_capable=live)
         self.states: list[dict[str, Any]] = []
         self.task: asyncio.Task[int] | None = None
 
@@ -70,12 +70,15 @@ def disarms(tree: Tree) -> list[str]:
     return [m["body"]["reason"] for m in tree.kinds("disarm")]
 
 
-# --- T2 / E7: a Rehearsal tree never arms and sends zero acts -------------------------------------------------
+# --- T2 / E7: a Rehearsal tree never arms and sends zero acts
+# -------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_a_rehearsal_tree_never_arms_and_sends_zero_acts(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     tree = Tree(short_tmp, tmp_path, client_bin, LiveClient(), FakeProvider(PUT), live=False)
     try:
@@ -93,12 +96,15 @@ async def test_a_rehearsal_tree_never_arms_and_sends_zero_acts(
         await tree.side.close(tree.cfg)
 
 
-# --- T3: a Live tree arms once, acts with its arm id and task_seq, and the result is done --------------------
+# --- T3: a Live tree arms once, acts with its arm id and task_seq, and the result is done
+# --------------------
 
 
 @pytest.mark.asyncio
 async def test_a_live_tree_arms_once_acts_and_the_result_is_done(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     tree = Tree(short_tmp, tmp_path, client_bin, LiveClient(), FakeProvider(PUT), live=True)
     try:
@@ -124,7 +130,9 @@ async def test_a_live_tree_arms_once_acts_and_the_result_is_done(
 
 @pytest.mark.asyncio
 async def test_a_live_act_that_fails_is_not_done(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     client = LiveClient(act_status="refused", act_reason="focus_changed")
     tree = Tree(short_tmp, tmp_path, client_bin, client, FakeProvider(PUT), live=True)
@@ -140,7 +148,8 @@ async def test_a_live_act_that_fails_is_not_done(
         await tree.side.close(tree.cfg)
 
 
-# --- T4: a refused arm ends the Live tree with live_refused --------------------------------------------------
+# --- T4: a refused arm ends the Live tree with live_refused
+# --------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -155,7 +164,11 @@ async def test_a_live_act_that_fails_is_not_done(
     ids=["tap_absent", "not_trusted", "secure_input", "busy"],
 )
 async def test_a_refused_arm_reports_the_block_and_ends_live_refused(
-    short_tmp: Path, tmp_path: Path, client_bin: Path, client: LiveClient, block: str  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
+    client: LiveClient,
+    block: str,
 ) -> None:
     tree = Tree(short_tmp, tmp_path, client_bin, client, FakeProvider(PUT), live=True)
     try:
@@ -170,12 +183,15 @@ async def test_a_refused_arm_reports_the_block_and_ends_live_refused(
         await tree.side.close(tree.cfg)
 
 
-# --- T5 / E4: every stop ends Live with the tree --------------------------------------------------------------
+# --- T5 / E4: every stop ends Live with the tree
+# --------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_a_channel_stop_disarms_and_ends_the_tree(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     tree = Tree(short_tmp, tmp_path, client_bin, LiveClient(), FakeProvider(PUT), live=True)
     try:
@@ -191,7 +207,9 @@ async def test_a_channel_stop_disarms_and_ends_the_tree(
 
 @pytest.mark.asyncio
 async def test_a_tap_that_goes_bad_while_live_stops_the_tree(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     client = LiveClient()
     tree = Tree(short_tmp, tmp_path, client_bin, client, FakeProvider(PUT), live=True)
@@ -209,7 +227,10 @@ async def test_a_tap_that_goes_bad_while_live_stops_the_tree(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("how", ["client_stop", "channel_stop"])
 async def test_a_stop_while_the_arm_answer_is_pending_never_goes_live(
-    short_tmp: Path, tmp_path: Path, client_bin: Path, how: str  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
+    how: str,
 ) -> None:
     client = LiveClient(on_arm="stop" if how == "client_stop" else "hold")
     tree = Tree(short_tmp, tmp_path, client_bin, client, FakeProvider(PUT), live=True)
@@ -227,12 +248,15 @@ async def test_a_stop_while_the_arm_answer_is_pending_never_goes_live(
         await tree.side.close(tree.cfg)
 
 
-# --- T6: a replacement is not a stop: Live stays on -----------------------------------------------------------
+# --- T6: a replacement is not a stop: Live stays on
+# -----------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_a_replacement_keeps_live_and_the_new_task_acts_with_its_own_task_seq(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     planner = Scripts([Text("look\n"), Stall()], PUT)
     tree = Tree(short_tmp, tmp_path, client_bin, LiveClient(), planner, live=True)
@@ -256,14 +280,19 @@ async def test_a_replacement_keeps_live_and_the_new_task_acts_with_its_own_task_
         await tree.side.close(tree.cfg)
 
 
-# --- T7: nothing on the channel arms ---------------------------------------------------------------------------
+# --- T7: nothing on the channel arms
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_no_channel_message_arms_a_rehearsal_tree(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
-    tree = Tree(short_tmp, tmp_path, client_bin, LiveClient(), FakeProvider([Text('done "ok"\n')]), live=False)
+    tree = Tree(
+        short_tmp, tmp_path, client_bin, LiveClient(), FakeProvider([Text('done "ok"\n')]), live=False
+    )
     try:
         tree.start()
         await tree.until_state(phase="ready")
@@ -279,12 +308,15 @@ async def test_no_channel_message_arms_a_rehearsal_tree(
         await tree.side.close(tree.cfg)
 
 
-# --- T10: a Rehearsal tree reports what would block Live -----------------------------------------------------
+# --- T10: a Rehearsal tree reports what would block Live
+# -----------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_the_rehearsal_state_carries_the_tap_block_and_a_fresh_state_when_it_clears(
-    short_tmp: Path, tmp_path: Path, client_bin: Path  # noqa: F811
+    short_tmp: Path,
+    tmp_path: Path,
+    client_bin: Path,  # noqa: F811
 ) -> None:
     client = LiveClient(caps=(), tap="absent")
     tree = Tree(short_tmp, tmp_path, client_bin, client, FakeProvider(PUT), live=False)

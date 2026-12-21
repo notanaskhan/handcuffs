@@ -79,7 +79,8 @@ async def real_turn(ctx: TurnCtx) -> None:
     session = build_session(target=AppRef(bundle_id=target.bundle_id, pid=None, name=target.name),
                             self_bundle_ids=env.hosts, emit=ctx.feed, tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=False, stop=tree.switch, decisions=route.decisions,
-                            timing=link.timing, task_seq=ctx.task_seq)  # fmt: skip
+                            timing=link.timing, task_seq=ctx.task_seq,
+                            live=tree.live, acts=tree.act_sender(link))  # fmt: skip  # F120: the tree's seams
     if isinstance(session, Outcome):
         ctx.code = session.code
         await route.aclose()

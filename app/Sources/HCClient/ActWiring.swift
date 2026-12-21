@@ -68,7 +68,8 @@ enum ActWiring {
                 guard let node = focused.map(timed) else { return .none }
                 return .element(node, owner: try? editor.ownerPID(of: node))
             },
-            secureInputOn: { RealSecureInput.isOn() }, layout: RealKeyLayoutSource(),
+            secureInputOn: { RealSecureInput.isOn() }, userInputDown: { UserInput.isDown() },
+            layout: RealKeyLayoutSource(),
             edit: ActEdit(
                 selectedRange: { try? editor.selectedRange(of: timed($0)) ?? nil },
                 canSetSelectedText: { (try? editor.canSetSelectedText(timed($0))) ?? false },

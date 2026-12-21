@@ -1,5 +1,5 @@
-"""F120 app channel 1.4 (contract § 0.4, T11): `state.live_block` (only when set), `ended{live_refused}` and the
-two Live progress kinds encode to the fixture bytes; an unknown block is never encoded."""
+"""F120 app channel 1.4 (contract § 0.4, T11): `state.live_block` (only when set), `ended{live_refused}` and
+the two Live progress kinds encode to the fixture bytes; an unknown block is never encoded."""
 
 from pathlib import Path
 

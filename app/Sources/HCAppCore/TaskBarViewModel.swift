@@ -98,7 +98,7 @@ public final class TaskBarDriver {
                 } else {
                     model.sendRefused()
                 }
-            case .show, .hide, .focus: present(effect)
+            case .show, .showPassive, .hide, .focus: present(effect)
             }
         }
     }

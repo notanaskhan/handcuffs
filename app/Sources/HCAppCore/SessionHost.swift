@@ -63,6 +63,12 @@ public final class SessionHost: @unchecked Sendable {
         /// F154: the routed key's problem in the last load, and where the routed provider came from.
         public var keyIssue: KeyIssue?
         public var routing: RoutingSummary = .unknown
+        /// F120: what keeps Live off in the current Rehearsal tree (its last `state`), if anything.
+        public var liveBlock: AppChannelCodec.LiveBlock?
+        /// F120: why the last Live attempt didn't turn on (a `live_refused` tree's block), until the next one.
+        public var liveRefused: AppChannelCodec.LiveBlock?
+        /// F120: a grant is waiting for the next spawn.
+        public var liveRequested = false
 
         public init(phase: Phase, mode: Mode, agentName: String?, unexpectedLive: Bool) {
             self.phase = phase
@@ -92,6 +98,7 @@ public final class SessionHost: @unchecked Sendable {
         var gone = false
         var stopIssued = false
         var quitIssued = false
+        var lastLiveBlock: AppChannelCodec.LiveBlock?
         var timers: [Cancellable] = []
         var exitWatch: Cancellable?
 
@@ -136,6 +143,10 @@ public final class SessionHost: @unchecked Sendable {
     }
     /// F107 L4: Stop was clicked while this generation's load was pending; its keys are never spawned with.
     var stopDuringLoad = false
+    /// F120: the switch's grant, consumed by the next spawn only; every Stop, Quit, retry or failure clears it.
+    var pendingGrant: LiveGrant? {
+        didSet { snapshot.liveRequested = pendingGrant != nil }
+    }
 
     public init(
         queue: DispatchQueue, launcher: ProcessLauncher, group: GroupControl,
@@ -164,6 +175,7 @@ public final class SessionHost: @unchecked Sendable {
 
     /// The menu's Try again: clears the crash-loop guard and the no-brain state, then spawns.
     public func retry() {
+        pendingGrant = nil
         guard !quitting else { return }
         crashes.removeAll()
         if case .failed = snapshot.phase { publish(phase: .starting) }
@@ -173,7 +185,24 @@ public final class SessionHost: @unchecked Sendable {
     // --- Stop ---------------------------------------------------------------------------------------------
 
     /// The menu's Stop. Layer 1 (the stop byte) first and synchronously; with no tree it does nothing.
+    /// F120: a Stop also drops a pending Live grant (the next tree is Rehearsal).
     public func stop() {
+        pendingGrant = nil
+        stopTree()
+    }
+
+    /// F120: the switch's gated click. Only a ready Rehearsal tree, not stopping, not quitting and with no other
+    /// grant pending, is stopped; the next spawn is then Live-capable (the grant is consumed there).
+    public func goLive(_ grant: LiveGrant) {
+        guard let tree, !tree.gone, tree.ready, !tree.facts.liveCapable, !tree.stopIssued, !quitting,
+            pendingGrant == nil, snapshot.phase == .ready
+        else { return }
+        pendingGrant = grant
+        snapshot.liveRefused = nil
+        stopTree()
+    }
+
+    func stopTree() {
         guard let tree, !tree.gone else {
             if loadPending { stopDuringLoad = true }  // F107 L4: no tree yet; drop the pending load's keys
             return
@@ -231,6 +260,9 @@ public final class SessionHost: @unchecked Sendable {
             guard state.seq > tree.lastSeq else { return }
             tree.lastSeq = state.seq
             tree.facts.saw(mode: state.mode)
+            tree.lastLiveBlock = state.liveBlock ?? tree.lastLiveBlock
+            // F120: only a Rehearsal tree's block disables the switch; a Live tree's explains its refusal.
+            if !tree.facts.liveCapable { snapshot.liveBlock = state.liveBlock }
             snapshot.agentName = state.agentName
             if state.mode == .live && !tree.facts.liveCapable {
                 snapshot.unexpectedLive = true
@@ -290,7 +322,14 @@ public final class SessionHost: @unchecked Sendable {
         tree.channel.close()
         tree.stop.close()
         if self.tree === tree { self.tree = nil }
+        snapshot.liveBlock = nil  // the next tree reports its own
         onTask?(.treeEnded(tree.ended, stopIssued: tree.stopIssued || tree.quitIssued))
+        if tree.ended == .liveRefused {  // F120: never a crash; the next tree is Rehearsal
+            snapshot.liveRefused = tree.lastLiveBlock ?? .unavailable
+            pendingGrant = nil
+            return quitting ? answer() : start()
+        }
+        if tree.facts.liveCapable { pendingGrant = nil }  // a Live period is over: never a second one
         snapshot.unexpectedLive = snapshot.unexpectedLive && quitting
         if quitting { return answer() }
         if tree.stopIssued || tree.quitIssued {
@@ -312,12 +351,14 @@ public final class SessionHost: @unchecked Sendable {
     }
 
     func unexplainedExit() {
+        pendingGrant = nil
         recordCrash()
         if crashes.count >= timing.crashLimit { return publish(phase: .failed(.wontStart)) }
         start()
     }
 
     private func backOff() {
+        pendingGrant = nil
         let delays = timing.backoff
         let delay = delays[min(backoffIndex, delays.count - 1)]
         backoffIndex += 1
@@ -333,6 +374,7 @@ public final class SessionHost: @unchecked Sendable {
     public func quit(reply: @escaping (Bool) -> Void) {
         guard !quitting else { return }
         quitting = true
+        pendingGrant = nil
         self.reply = reply
         pending?.cancel()
         pending = nil

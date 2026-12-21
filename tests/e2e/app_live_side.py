@@ -9,10 +9,21 @@ from typing import Any
 
 from e2e.support import FakeChild, observation_for
 
-LIVE_TYPES = ("hello", "observe", "observation", "arm", "disarm", "arm_result", "task_cancel", "task_cancelled")
+LIVE_TYPES = (
+    "hello",
+    "observe",
+    "observation",
+    "arm",
+    "disarm",
+    "arm_result",
+    "task_cancel",
+    "task_cancelled",
+)
 
 
-def _msg(kind: str, body: dict[str, Any], *, agent: str = "agt_session", ident: str = "msg_fakelive0001") -> Any:
+def _msg(
+    kind: str, body: dict[str, Any], *, agent: str = "agt_session", ident: str = "msg_fakelive0001"
+) -> Any:
     return {"agent": agent, "id": ident, "ts_ns": 1, "v": 1, "type": kind, "body": body}
 
 

@@ -51,6 +51,8 @@ public struct ActWorld: Sendable {
     public var walk: @Sendable (Int32) -> [WalkedRow]?
     public var focus: @Sendable (Int32) -> Focus
     public var secureInputOn: @Sendable () -> Bool
+    /// F120 (row 9b, spec S-7): a user key or mouse button is physically down (HCInput.UserInput.isDown).
+    public var userInputDown: @Sendable () -> Bool
     public var layout: any KeyLayoutSource
     public var edit: ActEdit
     public var launcher: AppLauncher
@@ -66,6 +68,7 @@ public struct ActWorld: Sendable {
         bounds: @escaping @Sendable (Int32) -> [Rect],
         sleepMs: @escaping @Sendable (Int) -> Void, walk: @escaping @Sendable (Int32) -> [WalkedRow]?,
         focus: @escaping @Sendable (Int32) -> Focus, secureInputOn: @escaping @Sendable () -> Bool,
+        userInputDown: @escaping @Sendable () -> Bool = { false },
         layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher, press: ActPressIO = .unavailable
     ) {
         self.nowNs = nowNs
@@ -78,6 +81,7 @@ public struct ActWorld: Sendable {
         self.bounds = bounds
         self.sleepMs = sleepMs
         self.walk = walk
+        self.userInputDown = userInputDown
         self.focus = focus
         self.secureInputOn = secureInputOn
         self.layout = layout

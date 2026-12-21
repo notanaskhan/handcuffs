@@ -1,6 +1,6 @@
 """F120 (contract § 0.1, T1; mutants M1/M12): the one Live input of an app tree is the spawn variable
-HC_APP_LIVE. `take_live` pops it whatever its value (the client never inherits it) and is True only for exactly
-"1"; `session_main` feeds it to `SessionConfig.live_capable` and nothing else does."""
+HC_APP_LIVE. `take_live` pops it whatever its value (the client never inherits it) and is True only for
+exactly "1"; `session_main` feeds it to `SessionConfig.live_capable` and nothing else does."""
 
 import os
 from typing import Any
