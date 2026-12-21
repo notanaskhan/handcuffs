@@ -13,9 +13,11 @@ doesn't depend on always-confirm details):
   or can't be read; anything the classifier calls typing.
 - sends: the classifier's SEND class; the floor words send/submit (hc.safety.name_floor) in the label, the
   picked item, or `near` when the label doesn't name the control; any key combo with return (the default
-  button, or a submit in a single-line field); `put` text with any line break.
-- spends: the classifier's SPEND class, the floor word pay, and money on the control (hc.safety.label_words:
-  a currency symbol or code, a price, a commit-to-pay word like bid, book, rent, tip, get, install).
+  button, or a submit in a single-line field); `put` text with any line break; a send word in any language
+  or a send icon on the pressed control (hc.safety.send.send_press, F188 H1).
+- spends: the classifier's SPEND class, the floor word pay, and money on the control, its value or its near
+  text (hc.safety.spend.money_press over hc.safety.label_words.money: a currency symbol, code or word, a
+  price, a commit-to-pay word like bid, book, rent, tip, get, install, or a pay word in another language).
 - types also: pressing an editing menu item (paste, cut, undo, redo, autofill, emoji, delete), keys the
   classifier can't place (or can't parse) while the focus is editable or unknown, and return in a text
   area or with an unknown focus; sends also: `put` text with a control or format character (tab, escape,
@@ -41,6 +43,7 @@ from collections.abc import Iterable
 
 from hc.core.action import Action, IntentClass, Verb
 from hc.core.match import FIELD_CAP, normalise
+from hc.safety import send, spend
 from hc.safety.gate import GateContext, Outcome, StageResult
 from hc.safety.hard_deny import EXEMPT
 from hc.safety.intent import (
@@ -54,7 +57,7 @@ from hc.safety.intent import (
     lookup,
     normalise_combo,
 )
-from hc.safety.label_words import editing, money, unfamiliar
+from hc.safety.label_words import editing, unfamiliar
 from hc.safety.labels import READS, SENDS, SPENDS, TYPES, UNKNOWN, granted
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, floor_words
 from hc.safety.search_return import search_kind
@@ -88,11 +91,14 @@ def _press(ctx: GateContext, target: TargetInfo | None, item: str = "") -> set[s
     found: set[str] = set()
     for text in (target.label, item, None if named else target.near):
         found |= {_FLOOR[w] for w in floor_words(text) if w in _FLOOR} if text else set()
-    # The value is read too (a "Continue" button whose value is "$4.99"); floor words stay name-only.
+    # Money reads the value and near text too, named or not (F188, through hc.safety.spend, the one-way
+    # invariant with always-confirm's reading); floor words stay name-only.
+    if spend.money_press(target, item):
+        found.add(P)
+    if send.send_press(target, item):
+        found.add(S)  # F188 H1: a send word in any language or a send icon (always-confirm's reading)
     read = [f for f in (target.label, item, None if named else target.near, target.value) if f]
     words = normalise(" ".join(read))
-    if money(read, words):
-        found.add(P)
     if editing(words):
         found.add(T)  # paste, cut, undo, autofill... change the text in a field
     # The English word lists can't read another UI language, a word they don't hold, or another script.

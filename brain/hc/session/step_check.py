@@ -22,7 +22,9 @@ and focused element's fingerprints), in order:
 A pass adopts nothing: the gen and fingerprints the gate judged stay (the ticket names them; the client
 re-verifies by fingerprint in its own walk), and the language, pid and shown table stay the turn's. One
 exception (ADR 0056): a put whose fresh observation shows its own target as the one focused element gets that
-as its focus (the verdict's `focused`; the session re-binds it for that put only).
+as its focus (the verdict's `focused`; the session re-binds it for that put only). A second (F194, ADR 0062):
+a pass carries the fresh body (`fresh`, never kept) so a stale-focus keys Return or shortcut is judged on its
+one focused row (hc.session.fresh_focus.pick, re-bound for that keys action only).
 `StepCheck` keeps no observation or result between calls (guardrail tests/guardrails/test_step_reach_static).
 """
 
@@ -56,6 +58,8 @@ class StepVerdict:
     focused: str | None = field(default=None, compare=False)
     # F067 (stale_lines): a structural change since the turn's observation, on a pass between lines only
     change: ScreenChange | None = field(default=None, compare=False)
+    # F194: the fresh body itself, on a pass (per call, never kept): a keys action's fresh focus
+    fresh: ObservationBody | None = field(default=None, compare=False)
 
 
 PASS = StepVerdict(None)
@@ -126,7 +130,7 @@ class StepCheck:
         body = await self._fresh(action)
         got = verdict(body, judged, action, bundle=bundle, pid=pid, waited=waited)
         if got.rule is None and action.verb in STEP_VERBS:  # F067: plan_stale between lines (session_steps)
-            got = replace(got, change=change(self.baseline, body, waited=waited))
+            got = replace(got, change=change(self.baseline, body, waited=waited), fresh=body)
         if waited:  # F179's span: the re-check after a wait (one per re-check, never for a plain step)
             ms = (clock.monotonic_ns() - start) / 1e6
             code = "error" if got.rule == UNREACHABLE else RECHECK_CODES.get(got.rule, "error")

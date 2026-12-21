@@ -12,6 +12,7 @@ import pytest
 
 import hc.session.session as session_module
 from guardrails import action_path_drivers as drivers
+from guardrails.action_future import FUTURE, future_violations
 from guardrails.action_path_drivers import (
     CONFIRMED,
     DRIVERS,
@@ -26,7 +27,7 @@ from guardrails.action_path_drivers import (
     rig,
 )
 from guardrails.action_path_scan import uses, violations
-from guardrails.action_paths import FUTURE, NOT_PATHS, PATHS, RUN_ONCE, SESSION, future_violations
+from guardrails.action_paths import NOT_PATHS, PATHS, RUN_ONCE, SESSION
 from hc.act.dispatcher import Dispatched, Dispatcher
 from hc.core.action import Verb
 from hc.safety.gate import Gate, Outcome, allowed_live

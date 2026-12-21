@@ -152,6 +152,23 @@ signature, and is opened with `activates = false`.
   `Default_Ignorable_Code_Point` pinned in `hc.core.ignorable`, Hangul fillers and U+2800): the entry stays,
   reachable by bundle id only. Names never reach a log, a span, a prompt or the app channel.
 
+## F193 notes (contract Rev 1, 2026-12-21)
+
+- **Bring-forward: one per app per task** (coordinator decision on the F193 contract's R3). F053's "one
+  bring-forward per task" becomes one per app per task: each app the task moves to gets its own single
+  bring-forward (so a moved-to Chrome that Stage Manager keeps off stage is brought forward once). Returning
+  to an app already brought forward in this task grants no second one; its off-stage view gets the reach
+  line. The set dies with the task. This amends ADR 0037's per-task rule for moves only.
+- **Bounce pause** (human 2026-12-21, with L36's no switch cap): moving between the same apps 3 or more
+  times with no other verified step pauses and asks (F193 D4a, why `switching`).
+- **Where the one resolved app's name or bundle id appears** (amends F191 D15, which allowed names in no
+  log, span or model request): the planner NOTEs `now in <name> (<bundle id>)` / `already in …` (name
+  escaped, capped at 64) and `<bundle id> did not open (…); still in <bundle id>` (ids only); the SCREEN
+  header (unchanged); stdout fixed lines and the run tag `[agent · app]` (incl. the F061 summary line); the
+  app channel's `state working AppInfo(bundle id, name)`; app progress records (bundle id only); the
+  `retarget` timing span (bundle ids only, never a name). Nowhere else, and never another catalog entry.
+  Every bundle id is checked against the bundle-id pattern before it is written to any of these.
+
 ## References (checked 2026-12-21)
 
 - Apple, `FileManager.enumerator(at:includingPropertiesForKeys:options:errorHandler:)` (macOS 10.6+):

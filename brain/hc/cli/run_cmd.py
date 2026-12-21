@@ -185,8 +185,10 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
             return emit(cfg, asked)
         wants_live = asked
     rehearsal_header = text.header(RUN_AGENT.name, found.name, private=args.private)
+    labels = f"{text.labels_line(ready.labels)} · {text.who(RUN_AGENT.name, found.name)}"  # F188 D6
     if not wants_live:  # the header only once nothing can refuse at start
         out.line(cfg.stdout, rehearsal_header)
+        out.line(cfg.stdout, labels)
     if route.disclosure:
         out.line(cfg.stdout, route.disclosure)
     for warning in route.warnings:
@@ -211,6 +213,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
                 # Live only if still armed: the tap check right after arming may already have stopped the run.
                 armed = verdict.armed and live.armed
                 out.line(cfg.stdout, armed_header if armed else rehearsal_header)
+                out.line(cfg.stdout, labels)
                 if armed:  # F183: the card exists only once the run is armed Live
                     confirm = _live_confirm(cfg, ready, switch, live, out, link.timing, prompter)
             ready.apps = task_apps.for_session(ready, send, link.authed.result(), clock=cfg.clock,

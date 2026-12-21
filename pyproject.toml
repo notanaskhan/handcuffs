@@ -51,6 +51,10 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # The look-alike table is made of confusable characters on purpose.
 "brain/hc/observe/fence.py" = ["RUF001", "RUF002"]  # bracket look-alikes on purpose
+"brain/hc/safety/label_words.py" = ["RUF001", "RUF002"]  # F188: Cyrillic currency words on purpose
+"brain/hc/safety/pay_words.py" = ["RUF001", "RUF002"]  # F188: pay words in other scripts on purpose
+"brain/hc/safety/send_words.py" = ["RUF001", "RUF002"]  # F188 H1: send words in other scripts on purpose
+"brain/hc/safety/locale_words.py" = ["RUF002"]  # F188 M2: look-alike spellings named in the docstring
 "tests/unit/prompts/test_planner.py" = ["RUF001", "E501"]  # golden checks use flattened brackets
 "tests/unit/observe/test_fence.py" = ["RUF001", "E501"]  # spoofed markers are the test inputs
 "tests/unit/safety/*.py" = ["RUF001"]  # spoofed labels are the test inputs

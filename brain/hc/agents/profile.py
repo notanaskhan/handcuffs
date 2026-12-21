@@ -12,8 +12,9 @@ from hc.core.ids import AgentId
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ProfileLabels:
-    """Permission labels as stored. Defaults are the F108 proposal: Reads and Types on, Sends and Spends
-    off. `safety.Labels` keeps its own all-off default for "no profile"."""
+    """Permission labels as stored. Defaults (a profile file that omits `labels`) stay the F108 proposal:
+    Reads and Types on, Sends and Spends off; the built-in profile has all four on (F188, hc.agents.builtin).
+    What a new agent starts with is F109's (backlog). `safety.Labels` keeps its own all-off default."""
 
     reads: bool = True
     types: bool = True

@@ -6,7 +6,8 @@ One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys,
   `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
   field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn (session_cmd.LIVE_ENV).
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null[, live_block]}` (a full
-  snapshot each time; F120 1.5: `live_block` only when something keeps Live off), `ended{reason}` (F120:
+  snapshot each time; F120 1.5: `live_block` only when something keeps Live off; F188 1.6: `labels{sends,
+  spends}`, the Sends and Spends labels the session's gate uses, exact bools), `ended{reason}` (F120:
   `live_refused`), (v1.1, F180) `progress` / `result` per task (hc.app.task_messages), and (v1.4,
   F153) `confirm_show` / `confirm_close` (hc.app.confirm_card).
 
@@ -84,6 +85,14 @@ class AppInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class LabelsInfo:
+    """F188 (1.6): the Sends and Spends labels the session's gate uses."""
+
+    sends: bool
+    spends: bool
+
+
+@dataclass(frozen=True, slots=True)
 class State:
     seq: int
     phase: Phase
@@ -92,6 +101,7 @@ class State:
     agent_name: str
     app: AppInfo | None = None
     live_block: LiveBlock | None = None  # F120 (1.4): on the wire only when set
+    labels: LabelsInfo | None = None  # F188 (1.6): the brain always sends it; optional for the decoder
 
 
 def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -200,6 +210,10 @@ def encode_state(state: State) -> bytes:
                             "app": app}  # fmt: skip
     if state.live_block is not None:
         body["live_block"] = state.live_block
+    if state.labels is not None:
+        if type(state.labels.sends) is not bool or type(state.labels.spends) is not bool:
+            raise ValueError("invalid labels")
+        body["labels"] = {"sends": state.labels.sends, "spends": state.labels.spends}
     return encode_line("state", body)
 
 

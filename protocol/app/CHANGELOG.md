@@ -65,3 +65,11 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   user's answer).
 - Fixtures: valid `state_live_block`, `state_live`, `ended_live_refused`, `progress_acting`, `progress_asking`;
   invalid `state_live_block_bad`, `state_live_block_null`, `ended_reason_live`.
+
+## 1.6 (F188, ADR 0055 § 3)
+- Brain → app only. Lockstep: the wire `v` stays `1`.
+- `state.labels{sends, spends}`: the Sends and Spends labels the session's gate uses, both exact bools. The brain
+  always sends it; the app's decoder accepts it absent (a 1.5 brain) and refuses `null`, a missing key, another
+  key or a non-bool. The menu shows "Sends: on (asks once) · Spends: on (asks once)" (fixed text) once known.
+- Fixtures: valid `state_labels`; invalid `state_labels_missing_spends`, `state_labels_extra_key`,
+  `state_labels_not_bool`, `state_labels_null`.

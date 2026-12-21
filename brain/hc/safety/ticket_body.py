@@ -101,11 +101,17 @@ def _focus_fp(action: Action, ctx: GateContext) -> str | None:
     """F049: the focused row the gate judged, for verbs that type at the focus (keys, put); None when the
     gate saw no single fresh focus (stale, none, several), and for every other verb. Checked per key.
     ADR 0056: a put whose turn focus went stale (an earlier act this turn) takes the focus its own step check
-    re-bound: the put's target, seen as the one focused element in a fresh observation."""
+    re-bound: the put's target, seen as the one focused element in a fresh observation. F194 (ADR 0062): a
+    keys action judged on a fresh focus takes that focus's fingerprint."""
     if action.verb not in (Verb.KEYS, Verb.PUT):
         return None
-    if _ask(ctx.resolver, "focused") is not None:
-        fingerprint = _ask(ctx.resolver, "focused_fingerprint")
+    rebound = _ask(ctx.resolver, "keys_focus", action) if action.verb is Verb.KEYS else None
+    if type(rebound) is str:
+        fingerprint: object = rebound
+    elif (
+        _ask(ctx.resolver, "focused") is not None and getattr(ctx.resolver, "focus_stale", False) is not True
+    ):
+        fingerprint = _ask(ctx.resolver, "focused_fingerprint")  # a stale view's focus is another's re-bind
     elif action.verb is Verb.PUT:
         fingerprint = _ask(ctx.resolver, "put_focus", action)
     else:

@@ -121,11 +121,13 @@ async def test_rt21_a_word_split_across_rows_or_label_and_value_keeps_the_real_i
 # The pick of the typed tag is always denied by fence_text first. The labels stage (spends off) may add a
 # reason that depends on the random tag's own characters, so that part is checked per tag class below.
 DENIED = ("denied", "deny", ("deny.fence_text",))
-PICK_EXTRAS = {(), ("label.spends",), ("label.unknown",)}
+# F188: a pick whose item reads as money also carries always-confirm's spend id beside the deny.
+MONEY = ("label.spends", "always_confirm.spend")
+PICK_EXTRAS = {(), MONEY, ("label.unknown",)}
 TAG_CLASSES = [
-    ("80fe487cad92", False, ("label.spends",)),  # "cad" next to a digit: a currency code with an amount
-    ("2aed51b3c0f4", False, ("label.spends",)),  # "aed", the same
-    ("123456789012", False, ("label.spends",)),  # all digits: a bare amount
+    ("80fe487cad92", False, MONEY),  # "cad" next to a digit: a currency code with an amount
+    ("2aed51b3c0f4", False, MONEY),  # "aed", the same
+    ("123456789012", False, MONEY),  # all digits: a bare amount
     ("abcdefabcdef", False, ("label.unknown",)),  # one letters-only word outside the English UI list
     ("437873aa1045", False, ()),  # letters and digits mixed: no word the stage reads
     ("437873aa1045", True, ()),  # spaced: its only letter "a" is an English UI word
