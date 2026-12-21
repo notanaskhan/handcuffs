@@ -32,7 +32,12 @@ signature, and is opened with `activates = false`.
    including Chrome's web-app shortcuts). Each root is read one nested level deep (e.g. Utilities,
    Chrome Apps.localized), with real app bundles only and no symlinks. LaunchTrust gains ~/Applications
    under the same rules, with its Apple-anchored signature requirement unchanged. The client builds the
-   catalog on request (F191). The never list is unchanged:
+   catalog on request (F191). **One symlink is allowed (L40, human 2026-12-21): Apple's Safari-style
+   cryptex link.** A top-level entry in /Applications/ that is a symlink owned by root, whose fully resolved
+   path is /System/Volumes/Preboot/Cryptexes/App/System/Applications/<X>.app (same <X>, depth 0), counts.
+   That cryptex directory is a resolved-only fifth root, in the catalog and in LaunchTrust's location rule;
+   it is never accepted as a path reached any other way. The signature rule is unchanged; every other
+   symlink is still refused. The never list is unchanged:
    `deny.self` and `deny.system_security` (System Settings, Passwords, Keychain Access, security agents).
 2. **Resolution is exact** (F192): bundle id, app name (NFKC + casefold) or last bundle-id component.
    There is no substring or fuzzy tier for `launch`. F028's substring tier stays for the user's own
@@ -94,6 +99,18 @@ signature, and is opened with `activates = false`.
    are refused the same way (L39).
 5. **The app list is personal data.** It stays on the Mac, inside the brain's memory, and is never sent to
    a model or logged (F191 canary test).
+6. **Basic signature validation in a user-writable folder.** LaunchTrust checks with
+   `kSecCSBasicValidateOnly`, which does not validate every sealed resource. In ~/Applications (user-writable)
+   a process running as the user could alter a properly signed bundle's resources and it would still pass.
+   It needs local code execution as the user already, and the executable's own signature is still checked.
+   Recorded for the security review; a full validation there is a possible later hardening (cost measured
+   in F192).
+7. **LaunchServices picks the copy.** `NSWorkspace.urlForApplication(withBundleIdentifier:)` may return a
+   copy outside the trusted roots (e.g. in ~/Downloads) even when a trusted copy exists. LaunchTrust then
+   refuses (fails closed), so "open X" fails although X is installed. F192/F193: report this as "can't open
+   that copy", not as "not installed"; trying the catalog's trusted path instead is a later option.
+8. **Intended narrowing (F191).** An app deeper than one nested folder below a root, or reached through any
+   symlink other than Apple's cryptex link (e.g. a symlinked `Xcode.app`), is no longer listed or opened.
 
 ## Consequences
 

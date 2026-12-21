@@ -9,7 +9,7 @@ Feature ids refer to `docs/features.json`. New launch features are **F136–F178
 
 None of these block the first wave. Each one has a proposal that the plan assumes until you answer.
 
-**Status after 2026-12-21:** L32–L36 answered (table below). L37–L38 answered 2026-12-21 (L37: closing just runs; L38: music through the music app). Open: the L34 version follow-up (coordinator pinned 18.0.0 per the pin-latest rule), L39. **Status after 2026-12-20:** L1 answered (replay is the headline; spec § 6 amended, the brief still needs your edit). L2 answered for v1.0 (ship the placeholder name, F152). L3 answered (MIT; F171). L7 and L12 obsolete (no private beta). L15 amended (Sends and Spends on, each behind one tap). L21 reversed (a search Return needs no tap in any profile). L19 stands. New: L22–L31.
+**Status after 2026-12-21:** L32–L36 answered (table below); L40 answered 2026-12-21 (Safari's Apple link only). L37–L38 answered 2026-12-21 (L37: closing just runs; L38: music through the music app). Open: the L34 version follow-up (coordinator pinned 18.0.0 per the pin-latest rule), L39. **Status after 2026-12-20:** L1 answered (replay is the headline; spec § 6 amended, the brief still needs your edit). L2 answered for v1.0 (ship the placeholder name, F152). L3 answered (MIT; F171). L7 and L12 obsolete (no private beta). L15 amended (Sends and Spends on, each behind one tap). L21 reversed (a search Return needs no tap in any profile). L19 stands. New: L22–L31.
 
 ### New open questions (2026-12-21, "almost everything by voice" and follow-ups)
 
@@ -29,6 +29,7 @@ None of these block the first wave. Each one has a proposal that the plan assume
 | L34 | **Confusables data** for the look-alike check. | **Approved**: pin Unicode's `confusables.txt` in the repo, with its exact version, source link and checksum recorded (ADR 0061). Version follow-up above. |
 | L35 | **Which installed apps count.** | **Also ~/Applications** (the user's Applications folder, including Chrome web-app shortcuts). Same rules as the other roots: real app bundles only, no symlinks, same nesting depth. LaunchTrust gains the same root (F191). |
 | L36 | **App switches per task.** | **No cap.** Stop, Live end, task replacement, claims and F068's step cap still bound a runaway. |
+| L40 | **Safari is a symlink.** On current macOS `/Applications/Safari.app` is a root-owned symlink into the Safari cryptex (`/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app`), so the "no symlinks" rule (L35) would drop Safari from the catalog and from LaunchTrust. | **Allow Apple's link only** (human, 2026-12-21, raised by the F191 contract review). Exactly one form: a top-level entry in `/Applications/` that is a symlink owned by root, whose fully resolved path is `/System/Volumes/Preboot/Cryptexes/App/System/Applications/<X>.app` (same `<X>`, depth 0). That cryptex directory is a resolved-only fifth root, in the catalog and in `LaunchTrust.allowedLocation`. The Apple-anchor signature rule is unchanged; every other symlink is still refused (ADR 0061, F191 Rev 1). |
 
 ### New open questions (2026-12-20)
 
