@@ -72,11 +72,13 @@ SUBMIT = {
 }  # fmt: skip
 WORDS = [(loc, w) for loc, words in CONCEPTS.items() for w in [*words, SUBMIT[loc]]]
 # The security re-check's missing submit words and send/reply nouns (each must tap with Sends on, deny off).
+# Security re-check 2 added the Korean dispatch word 발송 (MEDIUM).
 RECHECK = ["提交", "提交评论", "送出", "提出", "提出する", "제출", "제출하기", "Soumettre", "Einreichen",
            "Übermitteln", "Someter", "Submeter", "Indienen", "Prześlij", "Beküldés", "Подать", "Υποβολή",
            "הגש", "जमा करें", "सबमिट", "שליחה", "לשלוח", "העברה", "תשובה", "Ответ", "Відповідь", "Vastaus",
            "Послать", "Отослать", "送付", "寄出", "寄送", "Responda", "अग्रेषित करें", "Antwort an alle",
-           "Отпр-авить", "送·信", "إ-رسال", "Отпр.авить", "送_信", "Réponse", "जमा-करें"]  # fmt: skip
+           "Отпр-авить", "送·信", "إ-رسال", "Отпр.авить", "送_信", "Réponse", "जमा-करें",
+           "발송", "발송하기", "메일 발송"]  # fmt: skip
 ICONS = ["paperplane", "paperplane.fill", "paperplane.circle.fill", "arrow.up.circle.fill",
          "arrow.up.circle", "arrowshape.turn.up.left", "arrowshape.turn.up.left.2.fill",
          "arrowshape.turn.up.right.fill", "arrow.up", "square.and.arrow.up",
