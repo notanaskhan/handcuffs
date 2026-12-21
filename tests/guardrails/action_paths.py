@@ -29,6 +29,7 @@ SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_inf
 BRING = "brain/hc/act/bring_forward.py"  # F053: the bring_forward / bring_back wire builders
 BRING_STEP = "brain/hc/session/bring_forward.py"  # F053: the bring-forward step of hc run
 FOCUS = "brain/hc/session/session_focus.py"  # F053: the hold and the turn end's bring_back
+UNDO_STEP, UNDO_CALLER = "brain/hc/session/undo_step.py", "brain/hc/session/undo_step.py:_undo"  # F063
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
     (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
@@ -63,6 +64,7 @@ PATHS = (
                frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_now"),  # F153: app pop-up
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
+    ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({UNDO_CALLER}), "", "undo"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -70,6 +72,7 @@ SOURCES: dict[str, frozenset[str]] = {
     "brain/hc/lang/actions.py:to_action": frozenset({"Action"}),  # planner: the runtime mints the ids
     f"{RUN_ONCE}:_turn": frozenset({"to_action"}),
     f"{BRING_STEP}:focus_action": frozenset({"Action"}),  # F053: the runtime-only bring_forward Action
+    "brain/hc/act/undo.py:plan": frozenset({"Action"}),  # F063: the undo's `put … at range`
 }
 
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
@@ -159,6 +162,7 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "(the F180 task body, moved from AppTasks.run); the turn wraps it in session.sender (observe only)",
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
+    (UNDO_STEP, "_undo", "io.send"): "F063: the undo's observe, wrapped by session.sender (observe only)",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
     ("brain/hc/cli/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
     "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
@@ -303,6 +307,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "never acts",
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
+    ("brain/hc/act/undo.py", "plan"): "F063: the caller's agent, checked equal to the journal entry's own",
+    (UNDO_STEP, "_undo"): "F063: the undo's observe and Action use the session's own agent, like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",
     ("brain/hc/session/run_cost.py", "record"): "a cost span field and its meter key (F116)",
@@ -368,8 +374,6 @@ class FuturePath:
 FUTURE = (
     FuturePath("instant", "F091", ("brain/hc/instant/__init__.py", "brain/hc/instant/matcher.py"),
                "local matcher -> Action -> same gate (plan.md 5.5)"),
-    FuturePath("undo", "F063", ("brain/hc/act/undo.py",),
-               "undo restores old text through the gate (plan.md 4.5)"),
     FuturePath("harness", "F099", ("bench/harness.py",), "the benchmark harness driving sessions"),
     FuturePath("mcp", "F133", ("brain/hc/server/mcp.py", "brain/hc/mcp/__init__.py"),
                "MCP tool calls, each through the gate with its own agent id"),

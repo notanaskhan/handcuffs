@@ -121,6 +121,7 @@ async def test_two_cards_answer_belongs_to_its_card(monkeypatch: pytest.MonkeyPa
     await rec.card_up(2)
     rec.r.clock.advance(TIMEOUT_S)
     run = await task
+    # F067 security review (LOW): the timed-out card pauses the task (exit 11); only the Yes card's act went
     assert run.code == text.EXIT_TURN and len(rec.r.log.minted) == 1
 
 

@@ -4,7 +4,8 @@
 `submit_confirmed` still call them by those names, so the F179 barrier-order guardrail reads session.py as
 before.
 - `refused_first`: a stop, an unshown or unknown ref (F098), Private mode (F042); else None.
-- `before_step`: F050/F051 + F179 (c): in armed Live, the fresh observe before the gate (step_check.py).
+- `before_step`: F050/F051 + F179 (c): in armed Live, the fresh observe before the gate (step_check.py); F067:
+  between lines (or after a wait) a structural change asks plan_stale, and stale refuses `deny.plan_stale`.
 Every refusal is the fixed denied line and record of hc.session.refusal (through `Session._refuse`).
 """
 
@@ -20,6 +21,7 @@ from hc.safety.hard_deny import APP_TOUCHING
 from hc.safety.private_mode import PRIVATE
 from hc.safety.stopped import STOPPED
 from hc.session import run_text as text
+from hc.session import stale_lines
 from hc.session.refocus import Judged
 from hc.session.step_check import needs_check
 
@@ -51,6 +53,13 @@ async def before_step(
                                   waited=waited, clock=clock, timing=session._timing)  # fmt: skip
     if session.stopped:
         return refuse_stopped(session, action)
+    if got.rule is None and got.change is not None:  # F067: plan_stale between lines, before the gate
+        stale = await stale_lines.judge(session, action, got.change)
+        if session.stopped:
+            return refuse_stopped(session, action)
+        if stale:
+            session.replan = stale_lines.PLAN_STALE
+            return session._refuse(action, stale_lines.PLAN_STALE, text.PLAN_STALE_WHY)
     if got.rule is None:
         session.barrier.waited = False
         session.step_before = (str(action.id), got.selected)  # F061: the "before" of this step's outcome

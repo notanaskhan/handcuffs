@@ -185,7 +185,8 @@ def live_rig(*, change: Change | None = None, results: Sequence[tuple[str, str |
 
 
 async def play(run: LiveRun, script: Any, *, floor: Any = None, grace: float = 0.2) -> Turn:
-    """One `hc run` turn (with its re-plans) on the rig; `script` is a Turns or a list of lines."""
-    planner = script if hasattr(script, "stream") else Turns(script)
+    """One `hc run` turn (with its re-plans) on the rig; `script` is a Turns or a list of lines (F067: a
+    re-plan after a list then gets an empty turn)."""
+    planner = script if hasattr(script, "stream") else Turns(script, [])
     return await turn(planner, session=run.session, link=run.link, spans=run.spans,  # type: ignore[arg-type]
                       floor=floor, grace=grace)  # fmt: skip

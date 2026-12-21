@@ -13,7 +13,6 @@ import pytest
 from hc.core.action import Verb
 from hc.safety.confirm_rules import SEND_RULE, default_rules, parse_rules
 from hc.safety.gate import GateDecision, Mode, Outcome
-from hc.safety.pre_undo import PreUndoTypingStage
 from hc.safety.stages import default_stages
 from unit.safety.smooth_support import (
     PLAIN,
@@ -100,7 +99,7 @@ def _flipped() -> list[object]:
     text = RULES_FILE.read_text(encoding="utf-8").replace("tap = true", "tap = false", 1)
     rules = parse_rules(text)
     assert rules.send_taps is False
-    return [s for s in default_stages(confirm=rules) if not isinstance(s, PreUndoTypingStage)]
+    return default_stages(confirm=rules)  # F063: no pre-undo stage left to drop
 
 
 PLAIN_SENDS = {

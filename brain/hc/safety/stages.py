@@ -164,7 +164,6 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
-    from hc.safety.pre_undo import PreUndoTypingStage
     from hc.safety.private_mode import PrivateModeStage
     from hc.safety.risk import RiskStage
     from hc.safety.risk import default_rules as risk_rules
@@ -179,9 +178,9 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # risk_model (F092) is the risk check's model call; since F187 it runs last and only once an earlier stage
     # asked confirm_must (`only_after_card`), so a just-runs action never costs a model call or gets a card.
     # Focus change (F053) sits right after private mode: a bring-forward is judged as a focus change.
-    # Pre-undo typing (F062, temporary until F063) sits right after scope, in group 2: it only ever denies.
+    # F063 removed F062's temporary pre-undo typing stage (undo exists now).
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
-            PreUndoTypingStage(), PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules),
+            PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules),
             RiskStage(risk_rules()), NameFloorStage(send_taps=rules.send_taps), RiskModelStage()]  # fmt: skip
 
 

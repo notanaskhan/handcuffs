@@ -14,6 +14,7 @@ from contract.listen_expectations import LISTEN_EXPECTED
 from contract.range_expectations import RANGE_EXPECTED
 from contract.search_expectations import SEARCH_EXPECTED
 from contract.task_cancel_expectations import TASK_CANCEL_EXPECTED
+from contract.undo_expectations import UNDO_EXPECTED
 from hc.wire import codec
 
 ROOT = Path(__file__).parents[2]
@@ -81,6 +82,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     **RANGE_EXPECTED,  # F062 (v1.8): contract/range_expectations.py
     **SEARCH_EXPECTED,  # F186 (v1.9): contract/search_expectations.py
     **TASK_CANCEL_EXPECTED,  # F185 (v1.9): contract/task_cancel_expectations.py
+    **UNDO_EXPECTED,  # F063 (v1.10): contract/undo_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
     "observe--find-too-long": (("maxLength", "body/find"), ("body", "find")),
@@ -108,10 +110,6 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "overlay--nested-extra": (("additionalProperties", "body/cursor"), ("body", "cursor", "z")),
     "bring_forward_done--refused-no-reason": (("type", "body/reason"), ("body",)),
     "act_result--unverifiable-with-reason": (("type", "body/reason"), ("body",)),
-    "act--insert-null-target": (("type", "body/target"), ("body",)),
-    "act--replace-range-null-target": (("type", "body/target"), ("body",)),
-    "act--set-null-target": (("type", "body/target"), ("body",)),
-    "act--pick-null-target": (("type", "body/target"), ("body",)),
 }
 
 # Agent rules (docs/sprints/F002.md): which agent ids each type accepts.

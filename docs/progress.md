@@ -1802,6 +1802,71 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
   in Mail and a press in Chrome show "would do", not a card.
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
+## 2026-12-21: F063 undo command built (branch f063; pending the coordinator's evaluation + security review)
+- **Contract:** docs/sprints/F063.md, Rev 1 + Rev 2 (V1–V18), evaluator APPROVE on Rev 2 (one review round;
+  non-blocking notes folded into tests). ADR 0059 (was 0057 before the merge). Plan § 4.5 and ADR 0048 § 5 updated.
+- **Built:** `hc/act/undo.py` (pick, re-verify, re-read, recheck, settle; the only builder of the undo's
+  `put … at range`), journal statuses `undone`/`blocked` + `candidate`/`find`/`mark` + P1 (keys block undo of
+  their app instance's applied/pending entries), `hc/session/undo_step.py` (`undo_last` through
+  `Session.submit`), `undo_text.py`, `undo_offer.py` (the `hc run --live` offer: type `undo`), protocol
+  v1.11 (renumbered at merge; F186 holds v1.10) `replace_range.expect`, client `TextRestore.swift`, redacted `ActArgs` descriptions. The pre-undo
+  guard (`PreUndoTypingStage`, `deny.live_typing_no_undo`) is deleted.
+- **Deviations:** the registered undo caller is `undo_step._undo` (not `undo_last`), with its step re-observe
+  as an inner function (keeps tests/guardrails/action_paths.py ≤ 400 lines); the redaction-parity test's Live
+  deny is a stop (`deny.stopped`), not `deny.not_allowed`; the stop-during-offer e2e is covered by the unit
+  cancel tests (the offer runs under `run_tracked`), not a separate e2e; the old `test_pre_undo.py` deletion
+  landed in the protocol-bump commit; four null-target expectations moved to tests/contract/undo_expectations.py
+  (size limit).
+- **Shims to remove at gardening:** `tests/unit/safety/stage_support.py` `stages_without_pre_undo()` /
+  `lift_pre_undo_guard()` are no-ops kept so in-flight branches (F186/F187) merge; remove them and their callers.
+- **Proposals (planner):** narrow P1 to the gate's `keys:type:`/`keys:delete:` reasons; F190/F120 must move the
+  journal to the app tree (today `Session.aclose` clears it per task) and may need an undo-only fingerprint
+  tolerance (UB3).
+- **Batch B (human, Live; FixtureApp by default):** UB1 insert then `undo` → field restored byte-exact, bold
+  kept; UB2 edit inside / before the insert before answering → `can't undo: … changed`, untouched; UB3 TextEdit
+  scratch doc (guard gone): typed, then `undo` (record if `field_gone` from title/frame fingerprint drift; safe,
+  not a blocker); UB4 two puts, `undo` twice → LIFO, then no offer; UB5 type then `tab` → no offer, the
+  `blocked` line; UB6 Esc Esc while the offer waits → exit 15, nothing changed; UB7 click away before `undo` →
+  `not undone`, untouched; UB8 canary absent from App Support, run dir, client log, TMPDIR; UB9 FixtureApp
+  parked (brought forward and sent home) → `can't undo: the app isn't on screen`.
+
+
+## 2026-12-21: F067 failure handling (branch f067; contract Rev 2 approved by the evaluator; awaiting the end evaluation + security review)
+- **What:** a failed, unverifiable or `refused` expired/busy step, a card that ended without a Yes (no, timeout,
+  other input) or a step refused `deny.plan_stale` drops the rest of the turn (queued and still-streaming lines),
+  re-observes and re-plans with one fixed note (F061's `failure_note`, a new `declined_note`, F050's note). At
+  most 2 retries per step ("same step" = the run's verified count hasn't grown); the 3rd prints a fixed
+  `paused` line and record, exit 11. Interim bound: 10 planner turns per run. ADR 0060; plan § 5.1 step 6.
+- **Terminal, unchanged:** other refusals (incl. `focus_changed`/`wrong_app`: the user taking over),
+  `no_answer`, an unbound or inconsistent `verified`, anything unmatched, a card's "couldn't confirm safely",
+  every stream failure. A provider refusal is never re-planned, even one that ended the stream while a failing
+  line's act was in flight (security L2 from F066). A stop or a replacement wins over every re-plan and pause.
+- **plan_stale between lines (F066 REQUIRED note):** in armed Live, an act step after the turn's first sent
+  step, or after a wait (incl. the re-check after a Yes), compares the step observation with the turn's; only
+  a structural change (window title or net row count; value/label/position edits are balanced fingerprint
+  pairs per ADR 0008) asks the check (heuristic → routed model → default `stale`). `stale` refuses before the
+  gate. Offline cost: one extra planner turn per structural change.
+- **Hand-offs:** F068 note added (paused → real ask with resume, app channel included; replaces the 10-turn
+  bound; `deny.focus_moved` still says "Re-planning" but ends the run). F189 builds never-ask-twice on these
+  re-plans (until then a re-planned identical confirm action shows a new card).
+- **Batch B (human, FixtureApp, Live), with F061's:** FB1 `--lying-set` put → "step 1 didn't work; looking
+  again (1 of 2)" … paused after 3; FB2 a one-tap card answered `n` → the planner re-plans without it; FB3 a
+  tap that opens a sheet mid-turn, then a planned tap on the old screen → `deny.plan_stale`, re-plan from the
+  sheet. F067 stays `passes: false` until then.
+- **Backlog LOW (proposal):** `deny.focus_moved`'s line promises a re-plan it doesn't do (F179 text; F068).
+- **Resumed 2026-12-21:** merged main (67 commits) into f067; ADR renumbered 0057 → 0060 (F106, F120, F063 took 0057,
+  0058, 0059). Main's F153 pop-up tests that expected a declined card to end the run now expect a re-plan (app-tree
+  e2e plans with `e2e.support.FreshOnly`); main's `CancelReason.REPLACED` stays terminal (pinned). Build notes
+  in docs/sprints/F067.md ("Build resumed"). Next: end evaluation + security review, then batch B.
+- **Fix round 2026-12-21 (end evaluation PASS; security review PASS with one MEDIUM blocking the merge):**
+  MEDIUM fixed: a declined one-tap card (send, spend, delete, quit, grant, name floor; fails closed) pauses
+  the run (paused line + record, exit 11) instead of re-planning, so an injected "Escape, then Send again"
+  loop never gets a second card (before: verified progress reset the per-step count, up to 10 cards). A
+  declined risk-only card still re-plans, with a sticky per-run decline count (3rd pauses). LOW fixed: a
+  timed-out card pauses. Evaluator LOWs M17, M19, X2 have tests. New redteam `test_rt_decline_sticky.py`.
+  ADR 0060 § 3 records why pause beats "refuse the matching re-planned action". Build notes: docs/sprints/
+  F067.md "Security fix round". Next: security re-check of the fix, then merge; batch B FB2 now expects the
+  paused line.
 ## 2026-12-21: fix-planner-prose (branch fix-planner-prose; not merged, pending evaluator + security review)
 - **Bug (live, claude-sonnet-5-5 via anthropic, "open youtube in chrome"):** the planner's answer mixed prose
   ("Chrome is already open, so I'll…", "Actually, I'll write the actions directly.") and fake tool-call markup
