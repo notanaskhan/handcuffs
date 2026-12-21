@@ -1,7 +1,7 @@
-# 0057 — Failure handling: a step that didn't land re-plans from a fresh look, at most twice per step; plan_stale between lines on structural change
+# 0059 — Failure handling: a step that didn't land re-plans from a fresh look, at most twice per step; plan_stale between lines on structural change
 
 **Status:** accepted for the build (F067, 2026-12-21). Contract docs/sprints/F067.md, Rev 2 approved by the
-evaluator. Number 0057 is provisional: renamed on merge if a parallel build took it.
+evaluator. Numbered 0057 on the branch; renumbered 0059 at the merge with main (F106 took 0057, F120 0058).
 
 ## Context
 

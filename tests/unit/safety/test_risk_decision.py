@@ -31,7 +31,6 @@ from hc.safety.risk import (
     REVERSIBLE,
     RISK_RULES,
     SELECT_ALL_ERASE,
-    UNSURE,
     _combine,
     parse_rules,
 )
@@ -99,13 +98,15 @@ def test_no_risk_never_lowers_a_select_all_erase() -> None:
     assert (r.outcome, r.rule_ids) == (MUST, (SELECT_ALL_ERASE,))
 
 
-def test_heads_up_with_no_risk_stays_heads_up_and_with_ask_becomes_must() -> None:
+def test_a_reversible_note_with_no_risk_stays_a_note_and_with_ask_becomes_must() -> None:
+    """F187: archive is a note (was a heads-up). The F046 seam (ctx.decision, None in production) can still
+    raise it; the production model stage runs only after a card (only_after_card)."""
     a = act(app=MAIL)
     c = ctx(MAIL, e1=ARCHIVE)
     r = new_stage()(a, with_decision(c, verdict(a, NO_RISK)))
-    assert (r.outcome, r.rule_ids) == (HEADS_UP, (REVERSIBLE,))
+    assert (r.outcome, r.rule_ids, r.reasons) == (ALLOW, (), (f"note:{REVERSIBLE}",))
     r = new_stage()(a, with_decision(c, verdict(a, ASK)))
-    assert (r.outcome, r.rule_ids) == (MUST, (REVERSIBLE, MODEL_ASK))
+    assert (r.outcome, r.rule_ids) == (MUST, (MODEL_ASK,))
 
 
 def test_a_verdict_for_another_action_is_risk_error() -> None:
@@ -181,10 +182,11 @@ def _erase() -> tuple[Any, list[Action], GateContext, Outcome, tuple[str, ...]]:
 
 
 CASES: dict[str, Case] = {
-    "archive in mail": lambda: (new_stage(), [act(app=MAIL)], ctx(MAIL, e1=ARCHIVE), HEADS_UP, (REVERSIBLE,)),
+    # F187: archive is a note (was a heads-up)
+    "archive in mail": lambda: (new_stage(), [act(app=MAIL)], ctx(MAIL, e1=ARCHIVE), ALLOW, ()),
     "select-all erase": _erase,
     "terminal": lambda: (new_stage(), [act(app=TERMINAL)], ctx(TERMINAL), MUST, (HIGH_RISK_APP,)),
-    "unresolved": lambda: (new_stage(), [act(target="e9")], ctx(), MUST, (UNSURE,)),
+    "unresolved": lambda: (new_stage(), [act(target="e9")], ctx(), ALLOW, ()),  # F187: a note; the floor taps
     "plain put": lambda: (new_stage(), [act(Verb.PUT, app=CALC, text="x")], ctx(CALC), ALLOW, ()),
     "plain look": lambda: (new_stage(), [act(Verb.LOOK, target=None)], ctx(), ALLOW, ()),
     "exempt wait": lambda: (new_stage(), [act(Verb.WAIT, target=None, ms=100)], ctx(), ALLOW, ()),

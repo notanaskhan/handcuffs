@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StrictBool, StringConstraints, model_validator
 
 from hc.wire.common import (
     AppRef,
@@ -54,6 +54,14 @@ class Element(Wire):
     fingerprint: Fingerprint
     secure: bool
     container: Container
+    # F186 (protocol v1.9): the raw AX subrole when it is a valid role string, else null; whether the element
+    # is under an AXWebArea (null: the walk couldn't verify an ancestor's role). Neither is a fingerprint
+    # input or rendered; only hc.safety.search_return decides on them.
+    subrole: Role | None
+    in_web: StrictBool | None
+    # F186 Rev 3: the row's root window has a default button (true: Return fires it before the focused field
+    # sees the key), none (false), or the walk couldn't tell (null).
+    window_default_button: StrictBool | None
 
     @model_validator(mode="after")
     def _secure_has_no_value(self) -> Self:

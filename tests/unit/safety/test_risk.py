@@ -46,27 +46,30 @@ from unit.safety.risk_support import (
 )
 
 MUST, HEADS_UP, ALLOW = Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP, Outcome.ALLOW
+# F187 (ADR 0055): reversible changes and unsure just run, with a note reason and no rule id.
+REVERSIBLE_NOTE = StageResult(ALLOW, (), (f"note:{REVERSIBLE}",))
+UNSURE_NOTE = StageResult(ALLOW, (), (f"note:{UNSURE}",))
 
 
-# --- heads-up: reversible changes in mail and productivity apps -----------------------------------------
+# --- reversible changes in mail and productivity apps: a note since F187 (was a heads-up) ---------------
 
 
 @pytest.mark.parametrize("label", ["Archive", "Move", "Mark as Read", "Flag", "Snooze", "ARCHIVE"])
-def test_reversible_words_in_mail_are_heads_up(label: str) -> None:
+def test_reversible_words_in_mail_just_run_with_a_note(label: str) -> None:
     r = stage()(act(app=MAIL), ctx(MAIL, e1=TargetInfo("AXButton", label)))
-    assert (r.outcome, r.rule_ids) == (HEADS_UP, (REVERSIBLE,))
+    assert r == REVERSIBLE_NOTE
 
 
 @pytest.mark.parametrize("role", ["AXCheckBox"])
-def test_toggles_in_productivity_apps_are_heads_up(role: str) -> None:
+def test_toggles_in_productivity_apps_just_run_with_a_note(role: str) -> None:
     r = stage()(act(app=NOTES), ctx(NOTES, e1=TargetInfo(role, "Pinned")))
-    assert (r.outcome, r.rule_ids) == (HEADS_UP, (REVERSIBLE,))
+    assert r == REVERSIBLE_NOTE
 
 
 def test_pick_item_counts_as_the_name() -> None:
     a = act(Verb.PICK, app=MAIL, item="Archive")
     r = stage()(a, ctx(MAIL, e1=TargetInfo("AXPopUpButton", "Actions")))
-    assert r.outcome is HEADS_UP
+    assert r == REVERSIBLE_NOTE
 
 
 @pytest.mark.parametrize("label", ["Market", "Movie", "Flagship", "Remark", "Archived mail"])
@@ -76,10 +79,10 @@ def test_heads_up_words_match_whole_words_only(label: str) -> None:
 
 def test_near_is_read_only_when_the_label_is_missing() -> None:
     labelled = TargetInfo("AXButton", "Open", near="Archive")
-    assert stage()(act(app=MAIL), ctx(MAIL, e1=labelled)).outcome is ALLOW
+    assert stage()(act(app=MAIL), ctx(MAIL, e1=labelled)) == StageResult(ALLOW)
     for blank in (None, "", "  "):
         unlabelled = TargetInfo("AXButton", blank, near="Archive")
-        assert stage()(act(app=MAIL), ctx(MAIL, e1=unlabelled)).outcome is HEADS_UP
+        assert stage()(act(app=MAIL), ctx(MAIL, e1=unlabelled)) == REVERSIBLE_NOTE
 
 
 def test_heads_up_only_in_mail_and_productivity_apps() -> None:
@@ -87,19 +90,21 @@ def test_heads_up_only_in_mail_and_productivity_apps() -> None:
     assert r.outcome is ALLOW
 
 
-def test_live_gate_ends_heads_up_and_rehearsal_says_would() -> None:
+def test_live_gate_just_runs_archive_and_rehearsal_says_would_allow() -> None:
+    """F187: was a heads-up; now allow with the note, and never a heads-up through the gate."""
     c = ctx(MAIL, e1=TargetInfo("AXButton", "Archive"))
     d = decide(new_gate(), act(app=MAIL), c)
-    assert (d.outcome, d.rule_ids) == (HEADS_UP, (REVERSIBLE,))
+    assert (d.outcome, d.rule_ids) == (ALLOW, ()) and f"note:{REVERSIBLE}" in d.reasons
     c = ctx(MAIL, mode=Mode.REHEARSAL, e1=TargetInfo("AXButton", "Archive"))
     d = decide(new_gate(), act(app=MAIL), c)
-    assert (d.outcome, d.would) == (Outcome.REHEARSE, HEADS_UP)
+    assert (d.outcome, d.would) == (Outcome.REHEARSE, ALLOW)
+    assert d.outcome is not HEADS_UP
 
 
-def test_heads_up_never_lowers_always_confirm() -> None:
+def test_a_reversible_note_never_lowers_always_confirm() -> None:
     d = decide(new_gate(), act(app=MAIL), ctx(MAIL, e1=TargetInfo("AXButton", "Move to Trash")))
     assert d.outcome is MUST
-    assert d.rule_ids[0].startswith("always_confirm.") and REVERSIBLE in d.rule_ids[1:]
+    assert d.rule_ids[0].startswith("always_confirm.") and REVERSIBLE not in d.rule_ids  # F187: a note only
 
 
 # --- allow ----------------------------------------------------------------------------------------------
@@ -160,11 +165,12 @@ def test_launching_an_allowed_terminal_confirms() -> None:
 
 @pytest.mark.parametrize("verb", [Verb.TAP, Verb.PUT, Verb.PICK])
 def test_unresolved_targets_are_unsure(verb: Verb) -> None:
+    """F187: a note here; the unreadable fact is one tap through the name floor and always-confirm (H1)."""
     for resolver in (Stub(broken=True), Stub(e1="not a TargetInfo"), Stub()):  # type: ignore[arg-type]
         r = stage()(act(verb, app=CALC, text="x", item="y"), ctx(CALC, resolver=resolver))
-        assert (r.outcome, r.rule_ids) == (MUST, (UNSURE,))
+        assert r == UNSURE_NOTE
     r = stage()(act(verb, target=None, app=CALC, text="x", item="y"), ctx(CALC))
-    assert (r.outcome, r.rule_ids) == (MUST, (UNSURE,))
+    assert r == UNSURE_NOTE
 
 
 def _unknown_verb() -> Any:
@@ -175,9 +181,9 @@ def _unknown_verb() -> Any:
 
 def test_unknown_verb_is_unsure_at_the_stage_and_through_the_gate() -> None:
     r = stage()(_unknown_verb(), ctx(CALC, e1=BUTTON))
-    assert (r.outcome, r.rule_ids) == (MUST, (UNSURE,))
+    assert r == UNSURE_NOTE  # F187: a note at the stage
     d = decide(new_gate(), _unknown_verb(), ctx(CALC, e1=BUTTON))
-    assert d.outcome is MUST and UNSURE in d.rule_ids
+    assert d.outcome is MUST and "name_floor.unknown" in d.rule_ids  # still one tap through the gate (H1)
 
 
 # --- soft-fail ------------------------------------------------------------------------------------------
@@ -230,7 +236,8 @@ def test_emitted_ids_are_our_own_never_label_or_classifier_text() -> None:
     for a, c in cases:
         r = stage()(a, c)
         assert set(r.rule_ids) <= RISK_RULES
-        assert set(r.reasons) <= set(risk.REASONS)
+        notes = {f"note:{rule}" for rule in RISK_RULES}  # F187: note reasons name our own rule ids
+        assert set(r.reasons) <= set(risk.REASONS) | notes
 
 
 # --- shape: sync, fast, F046 seam -----------------------------------------------------------------------

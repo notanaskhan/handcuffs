@@ -71,6 +71,8 @@ let package = Package(
         .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
         // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
         .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
+        // F186 batch B (docs/sprints/F186.md § 1.10): read-only focused-element probe, closed bundle list.
+        .executableTarget(name: "hc-focus-probe", dependencies: ["HCAccess"]),
         .executableTarget(name: "ElectronLikeFixture"),
         // F101 menu-bar app (ADR 0032): a supervisor of one session tree; never HCClient/HCStop/HCInput/HCAccess
         // (G-A1). HCAppCore: logic, no AppKit; HCAppUI: AppKit renderers only; HCMenuBar: the app's entry.
@@ -78,8 +80,10 @@ let package = Package(
         .target(name: "HCAppCore", dependencies: ["HCProtocol"]),
         .target(name: "HCAppUI", dependencies: ["HCAppCore"]),
         .executableTarget(name: "HCMenuBar", dependencies: ["HCAppCore", "HCAppUI"]),
+        // F153 batch B tool (ADR 0053): one fixed card in the real pop-up panel; posts nothing, never bundled.
+        .executableTarget(name: "hc-card-check", dependencies: ["HCAppCore", "HCAppUI"]),
         .testTarget(name: "HCAppCoreTests", dependencies: ["HCAppCore", "HCProtocol"]),
-        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore"]),
+        .testTarget(name: "HCAppUITests", dependencies: ["HCAppUI", "HCAppCore", "hc-card-check"]),
         // F035 manual check only: the real listen-only stop tap through StopTapMonitor; holds and posts nothing.
         .executableTarget(name: "hc-stop-check", dependencies: ["HCClient", "HCStop"]),
         // F052 bring-forward (ADR 0024): the batch A activation probe and manual check; never run by `make test`.

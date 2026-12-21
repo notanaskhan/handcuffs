@@ -4,8 +4,8 @@
 /// not confirmed gone. A brain message can only raise the indicator, never lower it: `anyLiveReport` is sticky
 /// for the tree's whole life, and `TreeFacts` is reset only when `GroupProbe` says the group is gone, never on
 /// `ended` or the leader's exit (the client may still be alive). Nothing persists the mode, so every launch and
-/// relaunch starts in Rehearsal. In F101 `liveCapable` is always false: `SessionSpec` has no Live field (F120
-/// adds one with its own review).
+/// relaunch starts in Rehearsal. F120: `liveCapable` is the spawned spec's `live` (only a switch grant makes
+/// one), so a Live tree shows Live from its spawn until its group is gone.
 public enum Mode: String, Sendable, Equatable, CaseIterable {
     case rehearsal
     case live
@@ -15,11 +15,10 @@ public struct TreeFacts: Sendable, Equatable {
     public private(set) var liveCapable: Bool
     public private(set) var anyLiveReport: Bool
 
-    /// What the app spawned. There is no Live-capable spec in F101.
+    /// What the app spawned.
     public init(spec: SessionSpec) {
-        liveCapable = false
+        liveCapable = spec.live
         anyLiveReport = false
-        _ = spec
     }
 
     /// Only ever raises.

@@ -5,7 +5,8 @@
 # Keep each table free of blank lines: the loader tests cut whole tables at the next blank line.
 version = 1
 
-# Easy-to-undo changes in mail and productivity apps: a heads-up, never lower than other stages say.
+# Easy-to-undo changes in mail and productivity apps: just runs with a note since F187 (ADR 0055), never a
+# card. This table and [unsure] are note-only, so the loader accepts their absence.
 # Keywords are lowercase whole words; `near` text is read only when a control has no label.
 [reversible_change]
 id = "risk.reversible_change"
@@ -23,7 +24,9 @@ id = "risk.select_all_erase"
 select_words = ["select all"]
 erase_menu_words = ["cut", "paste", "clear", "paste and match style"]
 
-# Any app-touching action in these apps asks first. The loader also requires each of these five.
+# Any app-touching action in these apps asks first (one tap). The loader requires each of these: the five
+# system apps, and since F187 (L30, security review H4) terminals, code editors and IDEs. Terminal, Cursor:
+# this Mac's Info.plists; the others: the vendors' published bundle ids (checked in F187 batch B2).
 [high_risk_app]
 id = "risk.high_risk_app"
 bundles = [
@@ -32,9 +35,20 @@ bundles = [
   "com.apple.Automator",
   "com.apple.shortcuts",
   "com.apple.Terminal",
+  "com.googlecode.iterm2",
+  "dev.warp.Warp-Stable",
+  "com.mitchellh.ghostty",
+  "net.kovidgoyal.kitty",
+  "com.github.wez.wezterm",
+  "org.alacritty",
+  "com.microsoft.VSCode",
+  "com.todesktop.230313mzl4w4u92",
+  "dev.zed.Zed",
+  "com.apple.dt.Xcode",
 ]
 
-# Anything the heuristics can't classify (unknown verb, unresolved target).
+# Anything the heuristics can't classify (unknown verb, unresolved target): a note since F187; the facts the
+# gate couldn't read are one tap through the name floor and always-confirm instead.
 [unsure]
 id = "risk.unsure"
 

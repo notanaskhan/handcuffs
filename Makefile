@@ -1,6 +1,6 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
 .PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
-	fixture-electron-like demo demo-clean app-dev
+	fixture-electron-like demo demo-clean app-dev sign-identity sign-check
 
 # pytest-xdist worker count for test-brain (ADR 0029). Override: `make test PYTEST_WORKERS=4`.
 PYTEST_WORKERS ?= auto
@@ -83,6 +83,16 @@ demo-clean:
 	uv run --locked python -m hc.cli.demo clean $(DEMO_LIVE)
 
 # F101 menu-bar app dev bundle (app/.build/handcuffs-dev.app): signed by app/Support/sign.sh (HC_SIGNING_MODE
-# or app/Support/signing.conf; default ad-hoc), verified, then moved into place.
+# or app/Support/signing.conf, committed as the self-signed `handcuffs dev` identity, F106), checked, then moved
+# into place. Without the identity: `HC_SIGNING_MODE=adhoc make app-dev` (grants then reset on every rebuild).
 app-dev:
 	app/Support/make-menubar-app.sh
+
+# F106 (ADR 0057): creates the stable self-signed signing identity in the login keychain. A HUMAN runs this once,
+# in Terminal at the Mac (it needs a terminal and the name typed back); never an agent, a test or CI.
+sign-identity:
+	env -u HC_SIGN_TEST_ROOT -u HC_SECURITY -u HC_OPENSSL -u HC_CODESIGN -u HC_SIGN_ENTITLEMENTS app/Support/make-dev-identity.sh
+
+# F106: reports how every bundle in app/.build is signed and whether privacy grants survive a rebuild. Read-only.
+sign-check:
+	env -u HC_SIGN_TEST_ROOT -u HC_SECURITY -u HC_OPENSSL -u HC_CODESIGN -u HC_SIGN_ENTITLEMENTS app/Support/sign-check.sh

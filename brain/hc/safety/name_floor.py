@@ -30,7 +30,10 @@ English only, by design: the floor ignores `ui_language`; other languages are al
 
 Fails closed: an unresolvable target or focus, malformed data, no target, an unparseable combo, or bidi
 controls in a field (they can reorder what the user sees: "<RLO>DNES") -> `name_floor.unknown`; a field
-over FIELD_CAP -> `name_floor.oversized`. Ids and reasons never carry screen text.
+over FIELD_CAP -> `name_floor.oversized`. Ids and reasons never carry screen text. Since F187 (security
+review H1) a pressed control's value is read for both too, and so are the label and near text of a field
+typed into. Send flip (ADR 0055 § 1): with `send_taps` False (a rules copy, never shipped) `name_floor.send`
+and `name_floor.submit` just run with a `note:always_confirm.send` reason; every other floor id still asks.
 
 The floor words are a hard-coded frozenset, on purpose: unlike plan.md section 6's other rules, the floor
 must not be editable data. F045 (risk) must never re-emit these words under another rule id.
@@ -41,7 +44,8 @@ import unicodedata
 
 from hc.core.action import Action, Verb
 from hc.core.match import BLANKS, FIELD_CAP, normalise
-from hc.safety.gate import GateContext, Outcome, StageResult
+from hc.safety.confirm_rules import SEND_RULE
+from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_named, lookup, normalise_combo
 
 FLOOR_WORDS = ("send", "delete", "pay", "submit")  # rule id order
@@ -64,6 +68,8 @@ _UNKNOWN = StageResult(Outcome.CONFIRM_MUST, ("name_floor.unknown",), ("floor:un
 _DEFAULT_BUTTON = StageResult(Outcome.CONFIRM_MUST, ("name_floor.unknown",), ("floor:return",))
 _BIDI = StageResult(Outcome.CONFIRM_MUST, ("name_floor.unknown",), ("floor:bidi",))
 _OVERSIZED = StageResult(Outcome.CONFIRM_MUST, ("name_floor.oversized",), ("floor:oversized",))
+_SEND_IDS = frozenset({"name_floor.send", "name_floor.submit"})  # the send class (ADR 0055 § 1)
+_SEND_NOTE = f"{NOTE}{SEND_RULE}"
 
 
 def split_words(text: str) -> str:
@@ -98,7 +104,19 @@ def floor_words(text: str) -> frozenset[str]:
     return frozenset(_FLOOR.findall(words)) | frozenset(_RUN_ON.findall(words))
 
 
+def _unreadable(fields: tuple[str | None, ...]) -> StageResult | None:
+    raw = [f for f in fields if f]
+    if any(len(f) > FIELD_CAP for f in raw):
+        return _OVERSIZED
+    if any(not BIDI_CONTROLS.isdisjoint(f) for f in raw):
+        return _BIDI
+    return None
+
+
 def _check(target: TargetInfo, item: str) -> StageResult:
+    unreadable = _unreadable((target.value,))  # F187 H1: a value hiding a reordered price or word
+    if unreadable is not None:
+        return unreadable
     raw = [f for f in (target.label, target.near, item) if f]
     if any(len(f) > FIELD_CAP for f in raw):
         return _OVERSIZED
@@ -148,7 +166,21 @@ def _item(action: Action) -> str | None:
 class NameFloorStage:
     name = "name_floor"
 
+    def __init__(self, *, send_taps: bool = True) -> None:
+        if type(send_taps) is not bool:
+            raise TypeError("send_taps must be a bool")
+        self.send_taps = send_taps
+
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
+        result = self._floor(action, ctx)
+        if self.send_taps or result.outcome is not Outcome.CONFIRM_MUST:
+            return result
+        kept = tuple(r for r in result.rule_ids if r not in _SEND_IDS)
+        if kept:
+            return StageResult(Outcome.CONFIRM_MUST, kept, result.reasons)
+        return StageResult(Outcome.ALLOW, (), (_SEND_NOTE,))
+
+    def _floor(self, action: Action, ctx: GateContext) -> StageResult:
         if action.verb in EXEMPT:
             return _ALLOW
         if action.verb == Verb.KEYS:
@@ -160,7 +192,9 @@ class NameFloorStage:
         if not ok or target is None:
             return _UNKNOWN
         if action.verb == Verb.PUT:
-            return _ALLOW if target.role in EDITABLE_ROLES else _check(target, "")
+            if target.role in EDITABLE_ROLES:  # typing: what the field is called must still be readable
+                return _unreadable((target.label, target.near)) or _ALLOW
+            return _check(target, "")
         item = _item(action)
         return _UNKNOWN if item is None else _check(target, item)
 

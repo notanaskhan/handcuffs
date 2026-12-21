@@ -9,6 +9,7 @@ import HCAppUI
 /// app is captured when the menu opens, before "Type a task…" can show anything.
 /// F102: push-to-talk (PTTWiring) on the same registrar as the task bar's shortcut (started second); the host's
 /// `mic` / `heard` go to it, and so does every tree end; the status item shows the mic while it may be open.
+/// F153: the confirmation pop-up (ConfirmWiring): the host's confirm events go to it, and every stop hides it.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
@@ -22,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var taskBar: TaskBarWiring?
     private var ptt: PTTWiring?
     private var setup: ModelSetupWiring?
+    private var live: LiveWiring?  // F120: the Live switch's panel
+    private var confirm: ConfirmWiring?
     private var capturedAtMenuOpen: TaskApp?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -46,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 MainActor.assumeIsolated {
                     self?.snapshot = snapshot
                     self?.taskBar?.snapshot(snapshot)
+                    self?.live?.snapshot(snapshot)
                     self?.setup?.refresh()
                     self?.render()
                 }
@@ -60,10 +64,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pushToTalk: { [weak self] index in self?.choosePushToTalk(index) })
         actions?.openSetup = { [weak setup] in setup?.open() }
         actions?.tryKeychain = { [weak setup] in setup?.tryKeychainAgain() }
+        // F120: every launch starts in Rehearsal (nothing Live is stored, only "explanation seen")
+        let live = LiveWiring(host: host, store: LiveExplanationDefaults())
+        self.live = live
+        actions?.openLive = { [weak live] in live?.open() }
         let selfIDs = Set([Bundle.main.bundleIdentifier, TaskTarget.placeholderID].compactMap { $0 })
         let taskBar = TaskBarWiring(
             host: host, workspace: workspace, selfIDs: selfIDs, stop: { [weak host] in host?.stop() })
         self.taskBar = taskBar
+        // F153: the confirmation pop-up; submits (typed and spoken) are refused while a card is up.
+        confirm = ConfirmWiring(host: host, bar: taskBar.model)
         let ptt = PTTWiring(bar: taskBar) { [weak self] in self?.render() }
         self.ptt = ptt
         host.onTask = { [weak taskBar, weak ptt] event in

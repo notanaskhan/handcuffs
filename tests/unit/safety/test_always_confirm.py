@@ -74,9 +74,17 @@ CLASS_TABLE = [
     (act(Verb.TAP, "e2"), "always_confirm.delete"),
     (act(Verb.KEYS, combo="cmd+q"), "always_confirm.quit"),
     (act(Verb.TAP, "e3"), "always_confirm.spend"),
-    (act(Verb.PUT, "e6", text="hunter2", at="end"), "always_confirm.credential"),
     (act(Verb.TAP, "e10"), "always_confirm.grant"),
 ]
+CREDENTIAL = act(Verb.PUT, "e6", text="hunter2", at="end")  # F187 (ADR 0055): never, not a card
+
+
+def test_credential_entry_is_never_a_card_but_deny_credential() -> None:
+    assert stage(CREDENTIAL) == (Outcome.DENY, ("deny.credential",))  # hard-deny's rule, denied here too
+    for mode in (Mode.LIVE, Mode.REHEARSAL):
+        d = asyncio.run(Gate(stages_without_pre_undo()).decide(CREDENTIAL, ctx(mode)))
+        assert (d.outcome, d.rule_ids[0]) == (Outcome.DENY, "deny.credential")
+        assert "always_confirm.credential" not in d.rule_ids
 
 
 @pytest.mark.parametrize(("action", "rule"), CLASS_TABLE)
@@ -88,14 +96,15 @@ def test_each_intent_class_confirms_with_its_rule(action: Action, rule: str) -> 
 
 @pytest.mark.parametrize("brk", [*sorted(LINE_BREAKS), "\r\n"])
 def test_every_line_break_in_typed_text_confirms(brk: str) -> None:
+    # F187 (L24): a line break in a single-line field is judged like keys return: the one send rule
     assert stage(act(Verb.PUT, "e5", text=f"a{brk}b", at="end")) == (
-        Outcome.CONFIRM_MUST, ("always_confirm.newline",)
+        Outcome.CONFIRM_MUST, ("always_confirm.send",)
     )  # fmt: skip
 
 
 def test_a_break_past_the_text_cap_is_still_seen() -> None:
     _, rules = stage(act(Verb.PUT, "e5", text="a" * (TEXT_MAX + 5) + "\n", at="end"))
-    assert "always_confirm.newline" in rules
+    assert "always_confirm.send" in rules
 
 
 def test_single_line_put_in_a_plain_field_is_allowed() -> None:
@@ -122,15 +131,10 @@ def test_non_english_field_text_is_redacted_by_the_dispatcher() -> None:
 
 
 def test_combinations_are_pinned() -> None:
-    assert stage(act(Verb.PUT, "e6", text="a\nb", at="end"))[1] == (
-        "always_confirm.credential", "always_confirm.newline"
-    )  # fmt: skip
-    assert stage(act(Verb.PUT, "e7", text="a\nb", at="end"))[1] == (
-        "always_confirm.newline", "always_confirm.uncertain"
-    )  # fmt: skip
-    assert stage(act(Verb.PUT, "e5", text="a\nb", at="end"), lang="fr")[1] == (
-        "always_confirm.newline", "always_confirm.non_english_field"
-    )  # fmt: skip
+    # F187 (ADR 0055): credential is hard-deny's; uncertain and non-English are notes, never cards
+    assert stage(act(Verb.PUT, "e6", text="a\nb", at="end"))[1] == ("deny.credential",)
+    for target, lang in (("e7", "en"), ("e5", "fr")):
+        assert stage(act(Verb.PUT, target, text="a\nb", at="end"), lang=lang)[1] == ("always_confirm.send",)
 
 
 def test_credential_with_newline_is_still_redacted_by_the_dispatcher() -> None:
@@ -139,7 +143,7 @@ def test_credential_with_newline_is_still_redacted_by_the_dispatcher() -> None:
     asyncio.run(Dispatcher(gate, emit=lines.append, stopped=lambda: False).dispatch(
         act(Verb.PUT, "e6", text="s3cret\nline", at="end"), ctx(Mode.REHEARSAL)))  # fmt: skip
     assert "s3cret" not in "".join(lines) and "<redacted 11 chars>" in lines[0]
-    assert json.loads(lines[1])["rule_ids"][:2] == ["always_confirm.credential", "always_confirm.newline"]
+    assert json.loads(lines[1])["rule_ids"][0] == "deny.credential"  # F187: never, not a card
 
 
 @pytest.mark.parametrize(("action", "rule"), CLASS_TABLE)
@@ -156,6 +160,7 @@ def test_rehearsal_reports_would_ask(action: Action, rule: str) -> None:
 
 
 BROAD = [a for a, _ in CLASS_TABLE] + [
+    CREDENTIAL,
     act(Verb.PUT, "e5", text="a\nb", at="end"),
     act(Verb.PUT, "e7", text="x", at="end"),
     act(Verb.PUT, "e8", text="x", at="end"),
@@ -172,5 +177,6 @@ def test_rule_set_both_directions() -> None:
         for lang in ("en", "fr"):
             seen.update(stage(a, lang)[1])
     seen.update(stage(act(Verb.TAP, "e4"), "fr")[1])
-    assert seen <= ALWAYS_CONFIRM_RULES
-    assert seen == ALWAYS_CONFIRM_RULES, ALWAYS_CONFIRM_RULES - seen
+    # F187 (H1): the stage also asks with the name floor's ids for facts it couldn't read (e9 unresolved)
+    assert seen <= ALWAYS_CONFIRM_RULES | {"name_floor.unknown", "name_floor.oversized", "deny.credential"}
+    assert seen >= ALWAYS_CONFIRM_RULES, ALWAYS_CONFIRM_RULES - seen

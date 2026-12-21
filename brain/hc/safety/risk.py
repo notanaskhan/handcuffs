@@ -2,8 +2,9 @@
 before the name floor.
 
 Outcomes (rule ids pinned in `safety/rules/risk.toml`, which holds the keyword lists and app table):
-- `risk.reversible_change` (heads-up): a tap or pick on an easy-to-undo control (archive, move, mark, flag,
-  snooze; or a toggle) in a mail or productivity app. Heads-up never lowers: the gate keeps the strictest.
+- `risk.reversible_change` (note only since F187, ADR 0055): a tap or pick on an easy-to-undo control
+  (archive, move, mark, flag, snooze; or a toggle) in a mail or productivity app just runs: allow with the
+  reason `note:risk.reversible_change`, never a card.
 - `risk.select_all_erase` (must): a selection earlier in the agent's turn, then a `put`, an erasing key
   or an erasing menu item. Selections: `keys cmd+a` in any spelling, shift with a navigation key (arrows,
   home, end, pageup, pagedown, any other modifiers: shift+left, cmd+shift+up), or a tap or pick on a
@@ -11,10 +12,12 @@ Outcomes (rule ids pinned in `safety/rules/risk.toml`, which holds the keyword l
   text area typing). Erasing keys: delete/forwarddelete with any modifiers, cmd+x, cmd+v, and keys that
   type over a selection (printable, space, return, with no cmd/ctrl/alt); an unparseable combo counts
   too. Erasing menu items: a tap or pick named by `erase_menu_words` (cut, paste, clear, ...).
-- `risk.high_risk_app` (must): any app-touching verb (hard_deny.APP_TOUCHING, so look/find/scroll too) in
+- `risk.high_risk_app` (must): terminals, code editors and IDEs too since F187 (L30); any app-touching
+  verb (hard_deny.APP_TOUCHING, so look/find/scroll too) in
   a high-risk app, or launching one (by `launch_target()`'s bundle). Bundle ids casefolded, dot boundary.
-- `risk.unsure` (must): an unknown verb, an unresolved or missing target for tap/put/pick, or a
-  classification that couldn't read the resolver. Exempt verbs (hard_deny.EXEMPT) allow.
+- `risk.unsure` (note only since F187): an unknown verb, an unresolved or missing target for tap/put/pick, or
+  a classification that couldn't read the resolver: `note:risk.unsure`. Those unreadable facts are one tap
+  through the name floor and always-confirm (security review H1), not here. Exempt verbs allow.
 - `risk.error` (must): anything inside the stage raised. Soft-fails here instead of the gate's deny
   fallback; CancelledError, KeyboardInterrupt and SystemExit propagate.
 
@@ -51,11 +54,13 @@ from hc.core.action import Action, Verb
 from hc.core.ids import ActionId
 from hc.core.match import FIELD_CAP, has_phrase, normalise
 from hc.decide.verdict import DecisionAnswer, Verdict
-from hc.safety.gate import REASON, RULE_ID, STRICTNESS, GateContext, Outcome, StageResult
+from hc.safety.gate import NOTE, REASON, RULE_ID, STRICTNESS, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, RulesError, launch_target
-from hc.safety.intent import MODIFIERS, TargetInfo, classify, is_named, lookup, normalise_combo
+from hc.safety.intent import TargetInfo, classify, is_named, lookup, normalise_combo
 from hc.safety.name_floor import FLOOR_WORDS
 from hc.safety.risk_memory import MEMORY_ACTIONS, MEMORY_AGENTS, RiskMemory, Seen
+from hc.safety.risk_memory import erases as combo_erases
+from hc.safety.risk_memory import selects as combo_selects
 
 REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR, MODEL_ASK, MODEL_DENY = (
     "risk.reversible_change",
@@ -76,8 +81,11 @@ MIN_ERASE_MENU_WORDS = frozenset({"cut", "paste"})
 MIN_HIGH_RISK = frozenset(
     b.casefold()
     for b in ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
-              "com.apple.Terminal")
-)  # fmt: skip
+              "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+              "net.kovidgoyal.kitty", "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode",
+              "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode")
+)  # fmt: skip  # F187 (L30, security review H4): terminals, code editors and IDEs
+NOTE_ONLY = frozenset({"reversible_change", "unsure"})  # F187: tables the loader may go without
 MODEL_TIMEOUT_S = 0.4  # F046's decision call (decide.check_decision's default), awaited before the gate
 _TABLES = {
     "reversible_change": (REVERSIBLE, {"id", "words", "toggle_roles", "mail_apps", "productivity_apps"}),
@@ -93,9 +101,6 @@ _KEYWORD = re.compile(r"[a-z]{2,32}(?: [a-z]{2,32}){0,3}")
 _ROLE = re.compile(r"AX[A-Za-z]{1,64}")
 _TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
 _PRESSED = frozenset({Verb.TAP, Verb.PICK})
-_SELECT_ALL = frozenset({"cmd", "a"})
-_ERASE_KEYS = frozenset({"delete", "forwarddelete"})
-_SELECT_NAV = frozenset({"up", "down", "left", "right", "home", "end", "pageup", "pagedown"})
 _ERROR = StageResult(Outcome.CONFIRM_MUST, (ERROR,), ("risk:error",))
 _UNKNOWN_SEEN = Seen(select_all=True, erase=True)
 
@@ -139,14 +144,19 @@ def parse_rules(text: str) -> RiskRules:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         raise RulesError("risk rules file is not valid TOML") from None
-    if set(data) != {"version", *_TABLES} or type(data["version"]) is not int or data["version"] != 1:
-        raise RulesError("risk rules file must have version = 1 and exactly the v1 rule tables")
+    required = {"version", *_TABLES} - NOTE_ONLY
+    if not required <= set(data) <= {"version", *_TABLES}:
+        raise RulesError("risk rules file must have version = 1 and the v1 rule tables")
+    if type(data["version"]) is not int or data["version"] != 1:
+        raise RulesError("risk rules file must have version = 1 and the v1 rule tables")
     for name, (rule_id, keys) in _TABLES.items():
+        if name in NOTE_ONLY and name not in data:
+            continue  # F187: a note-only table may be dropped; it can't add a card either way
         table = data[name]
         if not isinstance(table, dict) or set(table) != keys or table["id"] != rule_id:
             raise RulesError(f"[{name}] must have exactly {sorted(keys)} and id = {rule_id!r}")
-    rev, sel = data["reversible_change"], data["select_all_erase"]
-    roles = _strings(rev, "toggle_roles")
+    rev, sel = data.get("reversible_change"), data["select_all_erase"]
+    roles = _strings(rev, "toggle_roles") if rev is not None else []
     if not all(_ROLE.fullmatch(r) for r in roles):
         raise RulesError("toggle_roles must be AX role names")
     high = _bundles(data["high_risk_app"], "bundles")
@@ -156,10 +166,10 @@ def parse_rules(text: str) -> RiskRules:
     if not set(select) >= MIN_SELECT_WORDS or not set(erase) >= MIN_ERASE_MENU_WORDS:
         raise RulesError("select_all_erase must keep its built-in select and erase words")
     return RiskRules(
-        heads_up_words=_keywords(rev, "words"),
+        heads_up_words=_keywords(rev, "words") if rev is not None else (),
         toggle_roles=frozenset(roles),
-        mail_apps=_bundles(rev, "mail_apps"),
-        productivity_apps=_bundles(rev, "productivity_apps"),
+        mail_apps=_bundles(rev, "mail_apps") if rev is not None else frozenset(),
+        productivity_apps=_bundles(rev, "productivity_apps") if rev is not None else frozenset(),
         select_words=select,
         erase_menu_words=erase,
         high_risk=high,
@@ -205,29 +215,6 @@ def _item(action: Action) -> str:
     return str(item) if isinstance(item, (str, int)) and not isinstance(item, bool) else ""
 
 
-def _erases(combo: object) -> bool:
-    if not isinstance(combo, str) or len(combo) > 200:
-        return True
-    pressed = normalise_combo(combo)
-    if pressed is None:
-        return True
-    mods, main = pressed & MODIFIERS, pressed - MODIFIERS
-    if main & _ERASE_KEYS or (len(main) == 1 and "cmd" in mods and main & {"x", "v"}):
-        return True
-    if len(main) == 1 and not mods & {"cmd", "ctrl", "alt"}:
-        key = next(iter(main))
-        return len(key) == 1 or key in ("space", "return")  # typing over the selection replaces it
-    return False
-
-
-def _selects(pressed: frozenset[str] | None) -> bool:
-    """cmd+a, or shift with one navigation key (extending a selection), whatever other modifiers."""
-    if pressed is None:
-        return False
-    main = pressed - MODIFIERS
-    return pressed == _SELECT_ALL or ("shift" in pressed and len(main) == 1 and main <= _SELECT_NAV)
-
-
 class RiskStage:
     name = "risk"
 
@@ -271,7 +258,7 @@ class RiskStage:
         if verb is Verb.KEYS:
             combo = action.args.get("combo")
             pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
-            return Seen(select_all=_selects(pressed), erase=_erases(combo)), target, ok
+            return Seen(select_all=combo_selects(pressed), erase=combo_erases(combo)), target, ok
         if verb is Verb.PUT:
             return Seen(select_all=False, erase=True), target, ok
         if verb in _PRESSED:
@@ -291,8 +278,9 @@ class RiskStage:
         if known and verb in EXEMPT:
             return _ALLOW_EXEMPT
         hits: list[tuple[Outcome, str, str]] = []
+        note = Outcome.ALLOW  # F187: just runs, with a note
         if not known:
-            hits.append((Outcome.CONFIRM_MUST, UNSURE, "risk:unknown_verb"))
+            hits.append((note, UNSURE, "risk:unknown_verb"))
         must = Outcome.CONFIRM_MUST
         if erase_after_select:
             hits.append((must, SELECT_ALL_ERASE, "risk:select_all_erase"))
@@ -304,10 +292,10 @@ class RiskStage:
             if launched is not None and _under(launched, self.rules.high_risk):
                 hits.append((must, HIGH_RISK_APP, "risk:launch_high_risk"))
         if known and verb in _TARGETED and (not ok or target is None):
-            hits.append((must, UNSURE, "risk:unresolved"))
+            hits.append((note, UNSURE, "risk:unresolved"))
         reasons = classify(action, ctx.resolver).reasons
         if "unknown-verb" in reasons or "resolver-error" in reasons:
-            hits.append((must, UNSURE, "risk:unclassified"))
+            hits.append((note, UNSURE, "risk:unclassified"))
         if verb in _PRESSED and target is not None:
             hits += self._heads_up(action, bundle, target)
         return _result(hits)
@@ -317,10 +305,10 @@ class RiskStage:
         if not _under(bundle, rules.mail_apps | rules.productivity_apps):
             return []
         if target.role in rules.toggle_roles:
-            return [(Outcome.CONFIRM_HEADS_UP, REVERSIBLE, "risk:toggle")]
+            return [(Outcome.ALLOW, REVERSIBLE, "risk:toggle")]
         words = _name(target, _item(action) if action.verb is Verb.PICK else "")
         if any(has_phrase(words, w) for w in rules.heads_up_words):
-            return [(Outcome.CONFIRM_HEADS_UP, REVERSIBLE, "risk:keyword")]
+            return [(Outcome.ALLOW, REVERSIBLE, "risk:keyword")]
         return []
 
 
@@ -354,8 +342,12 @@ def verdict_result(verdict: object, action_id: object) -> StageResult:
 
 
 def _result(hits: list[tuple[Outcome, str, str]]) -> StageResult:
+    """The strictest hit decides. Allow hits are notes (F187): no rule id, the reason `note:<rule id>`."""
     if not hits:
         return StageResult(Outcome.ALLOW)
+    if all(h[0] is Outcome.ALLOW for h in hits):
+        return StageResult(Outcome.ALLOW, (), tuple(dict.fromkeys(f"{NOTE}{h[1]}" for h in hits)))
+    hits = [h for h in hits if h[0] is not Outcome.ALLOW]
     hits.sort(key=lambda h: -STRICTNESS[h[0]])  # stable: strictest first, then in the order found
     outcome = hits[0][0]
     rule_ids = tuple(dict.fromkeys(h[1] for h in hits))

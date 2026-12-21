@@ -91,5 +91,9 @@ def test_replaced_is_only_ever_a_stopped_reason(outcome: str) -> None:
 def test_the_schema_ties_replaced_to_stopped() -> None:
     schema = json.loads((FIXTURES.parent / "app-channel.schema.json").read_text())
     body = schema["$defs"]["result"]["properties"]["body"]
-    assert body["if"] == {"properties": {"reason": {"const": "replaced"}}, "required": ["reason"]}
-    assert body["then"] == {"properties": {"outcome": {"const": "stopped"}}}
+    rules = body["allOf"]  # F153 (1.4) adds its own if/then beside this one
+    assert {"if": {"properties": {"reason": {"const": "replaced"}}, "required": ["reason"]},
+            "then": {"properties": {"outcome": {"const": "stopped"}}}} in rules  # fmt: skip
+    card = {"enum": ["declined", "confirm_timeout"]}
+    assert {"if": {"properties": {"reason": card}, "required": ["reason"]},
+            "then": {"properties": {"outcome": {"const": "cancelled"}}}} in rules  # fmt: skip

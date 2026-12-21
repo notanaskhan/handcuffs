@@ -1,11 +1,14 @@
 """The app channel codec (F101, ADR 0032; schema protocol/app/app-channel.schema.json, v1).
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
-- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, and (v1.2,
-  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only). There is no
-  live, arm or consent field (F101 I5); F120 adds its own message with its own review.
-- brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null}` (a full snapshot each
-  time), `ended{reason}`, and (v1.1, F180) `progress` / `result` per task (hc.app.task_messages).
+- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, (v1.2,
+  F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
+  `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
+  field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn (session_cmd.LIVE_ENV).
+- brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null[, live_block]}` (a full
+  snapshot each time; F120 1.5: `live_block` only when something keeps Live off), `ended{reason}` (F120:
+  `live_refused`), (v1.1, F180) `progress` / `result` per task (hc.app.task_messages), and (v1.4,
+  F153) `confirm_show` / `confirm_close` (hc.app.confirm_card).
 
 Decoding is strict and total: anything that isn't exactly one of the three app messages raises ChannelError
 (bad UTF-8 or JSON, duplicate keys, NaN/Infinity, a bool where an int belongs, an unknown type or key, a value
@@ -18,6 +21,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
+from hc.app.confirm_messages import ConfirmReply, ConfirmView, decode_reply, decode_view
+
 VERSION: Final = 1
 MAX_LINE: Final = 64 * 1024  # bytes, without the newline
 TASK_TEXT_MAX: Final = 2000
@@ -29,12 +34,14 @@ UTT_ID = re.compile(r"utt_[A-Za-z0-9]{16,32}")  # F102: minted by the app; also 
 
 Phase = Literal["starting", "ready", "working", "stopping"]
 Mode = Literal["rehearsal", "live"]
-EndReason = Literal["stopped", "quit", "peer_lost", "error"]
+EndReason = Literal["stopped", "quit", "peer_lost", "error", "live_refused"]
+LiveBlock = Literal["stop_gesture", "not_trusted", "unavailable"]  # F120 (1.4): what keeps Live off
 ListenOp = Literal["start", "end", "cancel"]
 LISTEN_OPS: Final = ("start", "end", "cancel")
 PHASES: Final = ("starting", "ready", "working", "stopping")
 MODES: Final = ("rehearsal", "live")
-END_REASONS: Final = ("stopped", "quit", "peer_lost", "error")
+END_REASONS: Final = ("stopped", "quit", "peer_lost", "error", "live_refused")
+LIVE_BLOCKS: Final = ("stop_gesture", "not_trusted", "unavailable")
 
 
 class ChannelError(ValueError):
@@ -67,7 +74,7 @@ class Listen:
     app: str | None  # the target bundle id on `start`; None otherwise
 
 
-AppMessage = Task | Stop | Bye | Listen
+AppMessage = Task | Stop | Bye | Listen | ConfirmView | ConfirmReply
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +91,7 @@ class State:
     agent_id: str
     agent_name: str
     app: AppInfo | None = None
+    live_block: LiveBlock | None = None  # F120 (1.4): on the wire only when set
 
 
 def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -137,6 +145,11 @@ def decode(line: bytes) -> AppMessage:
         return Task(id=task_id, text=text, app=app)
     if kind == "listen":
         return _listen(top["body"])
+    if kind == "confirm_view":  # F153 (1.4): hc.app.confirm_messages
+        return decode_view(_exact(top["body"], {"card", "state"}, "confirm_view"), ChannelError)
+    if kind == "confirm_reply":
+        body = _exact(top["body"], {"card", "action_id", "decision_id", "answer"}, "confirm_reply")
+        return decode_reply(body, ChannelError)
     if kind == "stop":
         _exact(top["body"], set(), "stop")
         return Stop()
@@ -173,6 +186,8 @@ def encode_line(kind: str, body: dict[str, Any]) -> bytes:
 def encode_state(state: State) -> bytes:
     if state.seq < 0 or state.phase not in PHASES or state.mode not in MODES:
         raise ValueError("invalid state")
+    if state.live_block is not None and state.live_block not in LIVE_BLOCKS:
+        raise ValueError("invalid live block")
     if AGENT_ID.fullmatch(state.agent_id) is None:
         raise ValueError("invalid agent id")
     app = None
@@ -181,8 +196,11 @@ def encode_state(state: State) -> bytes:
             raise ValueError("invalid bundle id")
         app = {"bundle_id": state.app.bundle_id, "name": state.app.name[:NAME_MAX] or "?"}
     agent = {"id": state.agent_id, "name": state.agent_name[:NAME_MAX] or "?"}
-    return encode_line("state", {"seq": state.seq, "phase": state.phase, "mode": state.mode, "agent": agent,
-                           "app": app})  # fmt: skip
+    body: dict[str, Any] = {"seq": state.seq, "phase": state.phase, "mode": state.mode, "agent": agent,
+                            "app": app}  # fmt: skip
+    if state.live_block is not None:
+        body["live_block"] = state.live_block
+    return encode_line("state", body)
 
 
 def encode_ended(reason: EndReason) -> bytes:

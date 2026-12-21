@@ -28,6 +28,7 @@ import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
 from hc.act.dispatcher import Dispatched
+from hc.app.confirm_tier import pop_up_tier
 from hc.cli.out_hold import OutputHold
 from hc.core.action import Action
 from hc.core.clock import FakeClock
@@ -72,7 +73,7 @@ def assert_real_gate(session: Session) -> None:
 ROWS = [
     element("e5", "AXButton", "Send"),  # always_confirm.send: confirm_must
     element("e8", "AXButton", "Bold"),  # a plain button: allowed
-    element("e10", "AXButton", "Archive"),  # reversible change in Notes: heads-up (F044)
+    element("e10", "AXButton", "Archive"),  # reversible change: heads-up (F044, restored here since F187)
 ]
 
 
@@ -86,6 +87,7 @@ class Case:
     repeat: int = 1  # submit the same ConfirmedDecision this many times
     wired: bool = False  # F183: the real hc run wiring (LiveConfirm in the turn) instead of drive_confirm
     off_stage: bool = False  # F053: the turn's first observation says off_stage (the bring-forward path)
+    pop_up: bool = False  # F153: the wired card uses the app pop-up's tier policy (heads-up counts down)
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
@@ -94,6 +96,7 @@ DRIVERS: dict[str, tuple[Case, ...]] = {
     "confirm_yes": (Case("yes", ("tap e5",), 1, answers=(YES,), wired=True),
                     Case("yes, stand-in", ("tap e5",), 1, answers=(YES,))),
     "confirm_now": (Case("now", ("tap e10",), 1, answers=(YES,)),
+                    Case("now, pop-up wiring", ("tap e10",), 1, answers=(YES,), wired=True, pop_up=True),
                     Case("expiry", ("tap e10",), 1, answers=(HANG,), during="expire")),
     # F053: off stage -> one gated bring_forward (no sender in the rig: it ends `ready`, nothing is sent)
     "bring_forward": (Case("off stage, allow", ("tap e8",), 1, off_stage=True),),
@@ -132,8 +135,9 @@ class Rig:
         """F183: the production card path for a wired case (the rig's queue, clock and session)."""
         if not self.case.wired:
             return None
+        tier = {"tier": pop_up_tier} if self.case.pop_up else {}
         return LiveConfirm(self.queue, self.session, armed=self.session._dispatcher.armed_now,
-                           out=OutputHold(_write), clock=self.clock)  # fmt: skip
+                           out=OutputHold(_write), clock=self.clock, **tier)  # fmt: skip
 
     async def drive_confirm(self, action: Action, result: Dispatched) -> None:
         if self.case.wired:  # the real wiring answers instead (run_once → LiveConfirm.resolve)
@@ -180,6 +184,21 @@ def new_session(keys: TicketKeys | None = None, printed: list[str] | None = None
                    stop=StopSwitch())  # fmt: skip
 
 
+def restore_heads_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F187: no default rule makes a heads-up any more (ADR 0055), but its code stays guarded. These paths put
+    the F044 heads-up back for a reversible change (e10 "Archive") so the heads-up path is still exercised."""
+    from hc.safety.risk import REVERSIBLE, RiskStage
+
+    real = RiskStage._heads_up
+
+    def heads_up(self: RiskStage, *args: Any) -> list[tuple[Outcome, str, str]]:
+        return [
+            (Outcome.CONFIRM_HEADS_UP, rule, why) for _, rule, why in real(self, *args) if rule == REVERSIBLE
+        ]
+
+    monkeypatch.setattr(RiskStage, "_heads_up", heads_up)
+
+
 def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed: bool = True) -> Rig:
     keys = TicketKeys()
     log = Log(keys.new_session())
@@ -193,6 +212,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, case: Case, *, live: bool = True, armed
     if armed:
         monkeypatch.setattr(session._dispatcher, "_armed", lambda: True)  # the F036 stand-in
         monkeypatch.setattr(session._dispatcher, "_arm_id", lambda: "msg_testarm00001")  # F049
+    restore_heads_up(monkeypatch)
     clock = FakeAsyncClock()
     r = Rig(session, keys, log, case, ConfirmQueue(ScriptedPrompter(list(case.answers)), clock=clock), clock)
     _spy(monkeypatch, r)

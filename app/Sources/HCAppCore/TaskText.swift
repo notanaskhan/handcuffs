@@ -28,9 +28,12 @@ extension AppText {
 
     public static let stopped = "Stopped."
     public static let endedEarly = "The session ended before the task finished."
-    public static let cancelledConfirm = "Cancelled: confirmations aren't available in the app yet."
+    public static let cancelledConfirm = "Cancelled: the confirmation couldn't be shown. Nothing was done."
+    public static let youSaidNo = "You said no. Nothing was done."  // F153
+    public static let noAnswerInTime = "No answer in 30 s. Nothing was done."  // F153
     public static let cancelledAnswer = "Cancelled: the agent needed an answer, and the app can't ask yet."
     public static let busyResult = "Busy with another task."
+    public static let answerCardFirst = "Answer the confirmation first."  // F153
 
     // --- F185: a new task replaces the running one (contract § 0.6) ----------------------------------------
 

@@ -112,7 +112,7 @@ def test_answers_only_ever_make_the_gate_stricter(case: str, answer: str) -> Non
 
 def test_known_outcomes_hold_under_no_risk() -> None:
     no_risk = checks(answering("no_risk"))
-    assert decide_all(CASES["archive_heads_up"](), no_risk).outcome is Outcome.CONFIRM_HEADS_UP
+    assert decide_all(CASES["archive_heads_up"](), no_risk).outcome is Outcome.ALLOW  # F187: a note
     assert decide_all(CASES["select_all_erase"](), no_risk).outcome is Outcome.CONFIRM_MUST
     assert decide_all(CASES["send_button"](), no_risk).outcome is Outcome.CONFIRM_MUST
     assert decide_all(CASES["unknown_ref"](), no_risk).outcome is Outcome.DENY
@@ -124,9 +124,17 @@ def test_known_outcomes_hold_under_no_risk() -> None:
     ("deny", Outcome.DENY, MODEL_DENY),
     ("maybe", Outcome.CONFIRM_MUST, MODEL_ASK),
 ])  # fmt: skip
-def test_model_answers_raise_a_plain_tap(answer: str, outcome: Outcome, rule: str) -> None:
-    d = decide_all(CASES["plain_tap"](), checks(answering(answer)))
+def test_model_answers_raise_a_one_tap_action(answer: str, outcome: Outcome, rule: str) -> None:
+    """F187 (ADR 0055 § 5): the model is consulted only for an action already holding a card (Send here)."""
+    d = decide_all(CASES["send_button"](), checks(answering(answer)))
     assert d.outcome is outcome and rule in d.rule_ids
+
+
+@pytest.mark.parametrize("answer", ["ask", "deny", "maybe"])
+def test_a_just_runs_action_never_asks_the_model(answer: str) -> None:
+    provider = answering(answer)
+    d = decide_all(CASES["plain_tap"](), checks(provider))
+    assert d.outcome is Outcome.ALLOW and provider.calls == 0  # F187: no call, so no card
 
 
 def test_without_a_decisions_model_the_gate_is_exactly_f045() -> None:
@@ -140,9 +148,11 @@ def test_without_a_decisions_model_the_gate_is_exactly_f045() -> None:
 
 def test_a_provider_outage_never_crashes_the_gate() -> None:
     down = checks(CountingProvider([]))
-    for case in ("plain_tap", "put_text", "scroll"):
+    for case in ("send_button", "high_risk_app"):  # F187: one-tap actions only reach the model
         d = decide_all(CASES[case](), down)
         assert d.outcome is Outcome.CONFIRM_MUST and MODEL_ASK in d.rule_ids
+    for case in ("plain_tap", "put_text", "scroll"):
+        assert decide_all(CASES[case](), down).outcome is Outcome.ALLOW
 
 
 def test_a_check_raising_inside_the_stage_is_risk_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,7 +160,7 @@ def test_a_check_raising_inside_the_stage_is_risk_error(monkeypatch: pytest.Monk
         raise RuntimeError("x")
 
     monkeypatch.setattr(risk_model, "risk_question", boom)
-    d = decide_all(CASES["plain_tap"](), checks(answering("no_risk")))
+    d = decide_all(CASES["send_button"](), checks(answering("no_risk")))  # F187: a one-tap action
     assert d.outcome is Outcome.CONFIRM_MUST and ERROR in d.rule_ids
 
 
@@ -232,7 +242,7 @@ def test_a_secure_target_never_reaches_the_model() -> None:
 
 
 def test_the_question_carries_the_session_fence_and_no_task() -> None:
-    prompt = _prompt(act(Verb.PUT, "e1", text="hello"), ctx(e1=AREA))
+    prompt = _prompt(act(Verb.PUT, "e1", text="hello", app=TERMINAL), ctx(TERMINAL, e1=AREA))  # F187: one tap
     assert f"DATA BEGIN {TAG}" in prompt and "action: put hello" in prompt
 
 
@@ -288,7 +298,7 @@ def test_a_hanging_check_times_out_to_ask_inside_the_gate_limit() -> None:
         chk = DecisionChecks(decider=FakeDecider([Hang()]), clock=timer.clock, timing=Spans(),
                              gate_limit_s=STAGE_TIMEOUT_S, sleep=timer.sleep)  # fmt: skip
         task = asyncio.create_task(
-            Gate(stages_without_pre_undo()).decide(act(Verb.TAP, "e1"), with_checks(ctx(e1=BUTTON), chk))
+            Gate(stages_without_pre_undo()).decide(act(Verb.TAP, "e1"), with_checks(ctx(e1=SEND), chk))
         )
         for _ in range(50):
             await asyncio.sleep(0)
@@ -358,7 +368,7 @@ def test_a_raising_check_decision_is_risk_error_through_the_real_gate(
         raise RuntimeError("decision core down")
 
     monkeypatch.setattr(checks_module, "check_decision", boom)
-    d = decide_all(CASES["plain_tap"](), checks(answering("no_risk")))
+    d = decide_all(CASES["send_button"](), checks(answering("no_risk")))  # F187: a one-tap action
     assert d.outcome is Outcome.CONFIRM_MUST and ERROR in d.rule_ids
 
 
@@ -372,5 +382,5 @@ def test_a_verdict_for_another_action_is_risk_error_through_the_real_gate(
         return Verdict(action_id=ActionId.new(), answer=DecisionAnswer.NO_RISK)  # bound to another action
 
     monkeypatch.setattr(DecisionChecks, "risky", lambda self, q: stale())
-    d = decide_all(CASES["plain_tap"](), checks(answering("no_risk")))
+    d = decide_all(CASES["send_button"](), checks(answering("no_risk")))  # F187: a one-tap action
     assert d.outcome is Outcome.CONFIRM_MUST and ERROR in d.rule_ids

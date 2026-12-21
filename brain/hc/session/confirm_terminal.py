@@ -108,7 +108,8 @@ class TerminalPrompter:
         self._same = same
         self._active: int | None = None  # the fd of the heads-up card on screen
 
-    async def ask(self, show: Callable[[int], str]) -> Answer:
+    async def ask(self, show: Callable[[int], str], request: object = None) -> Answer:
+        """`request` (F153) is for structured surfaces; the terminal shows `show` only."""
         fd = self._open()
         if fd is None:
             return NoAnswer.UNAVAILABLE
@@ -117,7 +118,9 @@ class TerminalPrompter:
         finally:
             os.close(fd)
 
-    async def countdown(self, show: Callable[[int], str], shown: Callable[[], None]) -> Answer:
+    async def countdown(
+        self, show: Callable[[int], str], shown: Callable[[], None], request: object = None
+    ) -> Answer:
         fd = self._open()
         if fd is None:
             return NoAnswer.UNAVAILABLE

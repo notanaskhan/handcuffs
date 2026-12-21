@@ -66,7 +66,7 @@ async def heads_up(
         return card
 
     shown = _Shown(clock)
-    ask: asyncio.Task[Answer] = asyncio.create_task(prompter.countdown(show, shown))
+    ask: asyncio.Task[Answer] = asyncio.create_task(prompter.countdown(show, shown, request))
     limit: asyncio.Task[None] = asyncio.create_task(clock.sleep(SHOW_LIMIT_S))
     seen: asyncio.Task[bool] = asyncio.create_task(shown.event.wait())
     slot.ask = ask

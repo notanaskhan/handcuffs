@@ -1,4 +1,4 @@
-"""plan_stale between lines (F067; docs/sprints/F067.md § 2.3, Rev 2 R1, R6, R8; ADR 0057; F092 note).
+"""plan_stale between lines (F067; docs/sprints/F067.md § 2.3, Rev 2 R1, R6, R8; ADR 0059; F092 note).
 
 In armed Live every act step observes afresh first (step_check, ADR 0038). Once an earlier act of the turn was
 sent, or after a wait (`ask`, `wait`, a card), that fresh observation is compared with the turn's own:

@@ -1,21 +1,39 @@
 import Foundation
 
-/// F101 (§ 3.2, guardrail G-A2): what the app spawns for one session tree. Exactly two fields: where the brain
-/// is and its environment. There is no Live field: F120 adds one, built only by its confirmation flow.
+/// F101 (§ 3.2, guardrail G-A2): what the app spawns for one session tree: where the brain is and its
+/// environment. F120 (ADR 0058): `live` is true only for a spec built from a `LiveGrant` (the switch's gated
+/// click, consumed by `SessionHost`'s next spawn); its environment then carries the spawn-time Live marker,
+/// the brain's only Live input. The public init is always Rehearsal; nothing persists a spec.
 public struct SessionSpec: Sendable, Equatable {
     public let brain: BrainLocation
     public let env: BrainEnvironment
+    public let live: Bool
 
     public init(brain: BrainLocation, env: BrainEnvironment) {
         self.brain = brain
-        self.env = env
+        self.env = env.rehearsal()
+        live = false
+    }
+
+    /// F120: the one Live-capable spec, for the spawn a grant was consumed by.
+    init(brain: BrainLocation, env: BrainEnvironment, grant: LiveGrant) {
+        self.brain = brain
+        self.env = env.live()
+        live = true
+        _ = grant
+    }
+
+    private init(brain: BrainLocation, keptEnv: BrainEnvironment, live: Bool) {
+        self.brain = brain
+        env = keptEnv
+        self.live = live
     }
 
     /// The brain's argv: `<brain> session` (it takes no arguments; F036's phrase path can't run without one).
     public var arguments: [String] { [brain.path, "session"] }
 
     /// F107 (K4): the same spec without its keys, for anything the host keeps after the spawn.
-    func withoutKeys() -> SessionSpec { SessionSpec(brain: brain, env: env.withoutKeys()) }
+    func withoutKeys() -> SessionSpec { SessionSpec(brain: brain, keptEnv: env.withoutKeys(), live: live) }
 }
 
 /// The brain executable `BrainLocator` accepted (its memberwise init is internal: only the locator makes one).
@@ -31,6 +49,8 @@ public struct BrainLocation: Sendable, Equatable {
 /// environment is never copied.
 public struct BrainEnvironment: Sendable, Equatable {
     public static let keep = ["HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"]
+    /// F120: the spawn-time Live marker (hc session's `LIVE_ENV`); set only by `live()`, never copied.
+    static let liveMarker = "HC_APP_LIVE"
     public static let channelFD: Int32 = 3
     public static let stopFD: Int32 = 4
 
@@ -48,12 +68,26 @@ public struct BrainEnvironment: Sendable, Equatable {
         self.keys = keys
     }
 
-    private init(values: [String: String]) {
+    private init(values: [String: String], keys: KeySet) {
         self.values = values
-        keys = .empty
+        self.keys = keys
     }
 
-    func withoutKeys() -> BrainEnvironment { BrainEnvironment(values: values) }
+    func withoutKeys() -> BrainEnvironment { BrainEnvironment(values: values, keys: .empty) }
+
+    /// F120: the same environment with the Live marker (only `SessionSpec`'s grant init calls it).
+    fileprivate func live() -> BrainEnvironment {
+        var copy = values
+        copy[Self.liveMarker] = "1"
+        return BrainEnvironment(values: copy, keys: keys)
+    }
+
+    /// F120: the same environment without the Live marker (every Rehearsal spec).
+    fileprivate func rehearsal() -> BrainEnvironment {
+        var copy = values
+        copy[Self.liveMarker] = nil
+        return BrainEnvironment(values: copy, keys: keys)
+    }
 
     /// `KEY=value` strings, sorted (stable for tests); a key shows as `HC_X_KEY=<redacted>`. Never the envp.
     public var strings: [String] {
