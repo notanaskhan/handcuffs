@@ -17,7 +17,7 @@ from hc.safety.tickets import TicketKeys
 from hc.session.session import Session
 from hc.session.stop import StopSwitch
 from unit.safety.search_support import CHROME_LABEL, SYNTHETIC_PINS
-from unit.session.run_support import action, element, lines, observation, turn
+from unit.session.run_support import action, element, labels_off, lines, observation, turn
 from unit.session.test_session_live_mode import armed_state
 
 pytestmark = pytest.mark.usefixtures("no_lost_tasks")
@@ -63,7 +63,7 @@ def session(target: AppRef, live: Any, sink: list[str]) -> Session:
     s = Session(target=target, self_bundle_ids=frozenset(), emit=sink.append, tickets=keys.issuer(),
                 clock=FakeClock(), ui_language="en", stop=StopSwitch(), **kw)  # fmt: skip
     assert s.claim_target() is None
-    return s
+    return labels_off(s)  # F188: these rows pin F186 against the Sends-off profile they were written for
 
 
 def steady(session: Session, table: ElementTable, target: AppRef) -> None:
@@ -172,7 +172,7 @@ def wire(**kw: Any) -> dict[str, Any]:
 async def test_run_turn_path_agrees(facts: dict[str, Any], allowed: bool) -> None:
     from unit.session.run_support import new_session
 
-    s = new_session()
+    s = labels_off(new_session())  # F188: the Sends-off profile these rows were written for
     t = await turn(lines("keys return"), session=s, reply=observation(elements=[wire(**facts)]))
     events = [e for e in t.events if e.get("event") in ("planned", "denied")]
     assert events, t.out

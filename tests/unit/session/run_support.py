@@ -6,6 +6,7 @@ protocol fixtures; the provider is the scripted FakeProvider.
 
 import asyncio
 import copy
+import dataclasses
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -82,6 +83,14 @@ class Spans:
 
     def span(self, **fields: Any) -> None:
         self.rows.append(fields)
+
+
+def labels_off(session: Session) -> Session:
+    """F188: the pre-F188 run labels (Sends and Spends off) on the session's gate context, for tests whose
+    point is a label turned off (the built-in labels are all on now)."""
+    labels = dataclasses.replace(session.ctx.labels, sends=False, spends=False)  # type: ignore[arg-type]
+    session.ctx = dataclasses.replace(session.ctx, labels=labels)
+    return session
 
 
 def new_session(lines: list[str] | None = None, hosts: frozenset[str] = frozenset(),

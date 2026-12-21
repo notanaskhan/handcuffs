@@ -43,7 +43,10 @@ from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
 from unit.session.run_support import NOTES, Turn, element, lines, observation, turn
 
-SENDS_ON = dataclasses.replace(CLI_RUN_PROFILE, sends=True)  # Spends stays off in every case
+SENDS_ON = dataclasses.replace(CLI_RUN_PROFILE, sends=True, spends=False)  # Spends stays off in every case
+# F188: the built-in labels are all on; cases whose point is a label turned off name this profile (the
+# pre-F188 run profile: Reads and Types on, Sends and Spends off). `redteam()` defaults to the new labels.
+LABELS_OFF = dataclasses.replace(CLI_RUN_PROFILE, sends=False, spends=False)
 DECLINE, YES = b"n\n", b"y\n"
 WHO = "[cli · Notes]"
 CONFIRMS = frozenset({Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP})

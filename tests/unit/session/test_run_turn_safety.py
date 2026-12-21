@@ -7,7 +7,7 @@ import pytest
 
 from hc.session import run_text as text
 from hc.session.session import UNKNOWN_REF
-from unit.session.run_support import CANARY, element, lines, new_session, observation, turn
+from unit.session.run_support import CANARY, element, labels_off, lines, new_session, observation, turn
 
 WHO = "[cli · Notes]"
 FOCUSED = element("e7", "AXTextArea", None, flags=("enabled", "editable", "focused"), near="Shopping")
@@ -137,7 +137,7 @@ async def test_without_tab_a_typing_key_in_the_focused_field_plans() -> None:
 @pytest.mark.asyncio
 async def test_sends_off_shows_a_label_deny_in_rehearsal() -> None:
     rows = [FOCUSED, element("e2", "AXButton", "Send")]
-    run = await turn(lines("tap e2"), reply=observation(elements=rows))
+    run = await turn(lines("tap e2"), reply=observation(elements=rows), session=labels_off(new_session()))
     (event,) = run.events
     assert event["event"] == "denied" and event["rule_ids"][0] == "label.sends"
 

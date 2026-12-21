@@ -48,9 +48,10 @@ def spy_decide(session: Any) -> list[Any]:
     return calls
 
 
-def test_run_profile_reads_and_types_on_sends_and_spends_off() -> None:
+def test_run_profile_has_all_four_labels_on() -> None:
+    """F188 (L15 amended): Reads, Types, Sends and Spends on; Sends and Spends behind one tap."""
     labels = CLI_RUN_PROFILE
-    assert (labels.reads, labels.types, labels.sends, labels.spends) == (True, True, False, False)
+    assert (labels.reads, labels.types, labels.sends, labels.spends) == (True, True, True, True)
     assert labels.agent == RUN_AGENT and str(RUN_AGENT.id) == "agt_cli"
     session = new_session()
     assert session.labels is CLI_RUN_PROFILE and session.ctx.labels is CLI_RUN_PROFILE
