@@ -20,7 +20,6 @@ import asyncio
 import dataclasses
 import json
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,8 +27,8 @@ import pytest
 import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
+from guardrails.undo_driver import UndoClient, play_undo, undo_sender
 from hc.act.dispatcher import Dispatched
-from hc.act.journal import UndoJournal
 from hc.app.confirm_tier import pop_up_tier
 from hc.cli.out_hold import OutputHold
 from hc.core.action import Action
@@ -39,17 +38,11 @@ from hc.safety.gate import Gate, GateDecision, Mode, Outcome, allowed_live
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, GateTicket, TicketIssuer, TicketKeys
 from hc.safety.tiers import tier_for
-from hc.session import undo_step
-from hc.session.act_send import ActSender
 from hc.session.confirm import COUNTDOWN_S, ConfirmQueue, ConfirmRequest
 from hc.session.live_confirm import LiveConfirm
-from hc.session.run_once import TurnIO
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
-from hc.wire.act import ActResultBody
-from hc.wire.codec import Act, ActResult, Envelope, dump, parse
-from hc.wire.outbox import ActOutbox
-from unit.act.journal_support import make_act
+from hc.wire.codec import Act, Envelope, dump, parse
 from unit.safety.ticket_support import reference_verify
 from unit.session.run_support import NOTES, FakeLink, Turn, element, lines, observation, turn
 from unit.session.support import HANG, FakeAsyncClock, ScriptedPrompter, settle
@@ -189,39 +182,12 @@ def missing_drivers(paths: tuple[ActionPath, ...], drivers: dict[str, tuple[Case
 
 
 def new_session(keys: TicketKeys | None = None, printed: list[str] | None = None,
-                acts: ActSender | None = None) -> Session:  # fmt: skip
+                acts: Any = None) -> Session:  # fmt: skip
     sink: list[str] = [] if printed is None else printed
     stop = StopSwitch()
     return Session(target=NOTES, self_bundle_ids=frozenset(), emit=sink.append,
                    tickets=keys.issuer() if keys else None, clock=FakeClock(), ui_language="en",
                    stop=stop, acts=acts)  # fmt: skip
-
-
-class UndoClient:
-    """F063: the undo driver's client side of the ActSender: records each act, answers it verified."""
-
-    def __init__(self) -> None:
-        self.acts: list[Any] = []
-        self.sender: ActSender | None = None
-
-    async def send(self, message: Any) -> None:
-        self.acts.append(message)
-        assert self.sender is not None and self.sender.outbox.take(message)
-        body = ActResultBody(action_id=message.body.action_id, status="verified", reason=None, ax_error=None,
-                             readback=None, act_us=900, verify_us=100, range=None)  # fmt: skip
-        self.sender.results.deliver(ActResult(v=1, id="msg_undoresult01", agent=message.agent, ts_ns=1,
-                                              type="act_result", body=body))  # fmt: skip
-
-
-def undo_sender(client: UndoClient) -> ActSender:
-    """A sender whose journal holds one applied insert of " note" at the end of e7's value."""
-    journal = UndoJournal()
-    sender = ActSender(send=client.send, stopped=lambda: False, clock=FakeClock(), outbox=ActOutbox(),
-                       arm_id=lambda: "msg_testarm00001", emit=lambda _: None, journal=journal)  # fmt: skip
-    client.sender = sender
-    journal.record(make_act(text=" note", action_id="act_typed1", agent="agt_cli"), 1)
-    assert journal.settle("agt_cli", "act_typed1", "applied", (15, 5)) is not None
-    return sender
 
 
 def restore_heads_up(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -326,19 +292,6 @@ class _OffStageFirst(FakeLink):
             await self.inbox.handle(observation(name="observation--off-stage"))
             return
         await super().send(message)
-
-
-async def play_undo(r: Rig) -> Any:
-    """F063: the undo path, driven through its one production entry (`undo_last`)."""
-    link = FakeLink(observation())
-    io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=None,
-                out=r.session.printed.append, err=lambda _: None)  # type: ignore[attr-defined]  # fmt: skip
-    await undo_step.undo_last(r.session, io, grace_s=0.2)
-    client: UndoClient = r.session.undo_client  # type: ignore[attr-defined]
-    r.log.client = [*link.sent, *client.acts]
-    if r.log.errors:
-        raise r.log.errors[0]
-    return SimpleNamespace(link=link)
 
 
 async def play(r: Rig) -> Turn:

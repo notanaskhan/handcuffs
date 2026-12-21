@@ -50,6 +50,42 @@ extension TextBench {
         #expect(precomposed.status == .refused && precomposed.reason == .stale && pair.noWrites)
     }
 
+    /// Evaluator MEDIUM 2 (M2): same UTF-16 length, canonically equivalent, so Swift `==` calls them equal;
+    /// only the byte compare refuses. U+212B ANGSTROM SIGN vs U+00C5; reordered combining marks.
+    @Test(
+        arguments: [
+            ("x\u{00C5}", "\u{212B}"),
+            ("xa\u{0323}\u{0301}", "a\u{0301}\u{0323}"),
+        ] as [(String, String)])
+    func sameLengthCanonicalEquivalentsAreRefused(_ field: String, _ expect: String) throws {
+        #expect(String(field.dropFirst()) == expect)  // what a `==` compare would wrongly accept
+        #expect(Array(field.dropFirst().utf16).count == Array(expect.utf16).count)
+        let bench = TextBench(field, caret: 0)
+        let outcome = try bench.restore("", 1, Array(expect.utf16).count, expect: expect)
+        #expect(outcome.status == .refused && outcome.reason == .stale && bench.noWrites)
+    }
+
+    /// Evaluator MEDIUM 4: Secure Event Input turning on between the range write and the text write refuses
+    /// before any text is written (the effect gate's own check), (the selection restore is then skipped).
+    @Test func secureInputMidRestoreRefusesBeforeTheTextWrite() throws {
+        let bench = TextBench("body more", caret: 2)
+        bench.model.after["range-set"] = {
+            bench.rig.fake.lock.withLock { bench.rig.fake.secureInput = true }
+        }
+        let outcome = try bench.restore("", 4, 5, expect: " more")
+        #expect(outcome.status == .refused && outcome.reason == .secureField)
+        #expect(bench.model.textWrites == 0 && bench.model.value == "body more" && outcome.actUs == nil)
+    }
+
+    /// Evaluator LOW: the app took another range than asked; the user's selection is put back.
+    @Test func aRangeReReadMismatchPutsTheSelectionBack() throws {
+        let bench = TextBench("body more", caret: 1, length: 1)
+        bench.model.after["range-set"] = { bench.model.select(2, 1) }
+        let outcome = try bench.restore("", 4, 5, expect: " more")
+        #expect(outcome.status == .failed && outcome.reason == .noEffect && bench.model.textWrites == 0)
+        #expect(bench.model.selection.location == 1 && bench.model.selection.length == 1)
+    }
+
     // MARK: S3 a change between the reads
 
     @Test func aValueChangedAfterTheRangeWriteIsStaleWithNoTextWrite() throws {

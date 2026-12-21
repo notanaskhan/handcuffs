@@ -17,7 +17,7 @@ from hc.session import run_text as text
 from hc.session import undo_step
 from hc.session import undo_text as ut
 from hc.wire.observe import ObservationBody
-from unit.act.journal_support import CANARY, leaks, make_act
+from unit.act.journal_support import CANARY, FP, leaks, make_act
 from unit.session.run_support import element, observation
 from unit.session.step_support import NO_REPLY, ROWS
 from unit.session.undo_support import (
@@ -169,12 +169,11 @@ async def test_a_gate_deny_sends_nothing() -> None:
 
 
 async def test_a_held_decision_never_asks_and_sends_nothing() -> None:
-    """Rev 2 V1 (T22): an unknown UI language makes the gate want a card; undo never shows one."""
-
-    def unknown(i: int, body: ObservationBody) -> ObservationBody:
-        return body.model_copy(update={"app_language": None})
-
-    run = undo_rig(change=unknown)
+    """Rev 2 V1 (T22): a field label the gate can't read (a bidi control: F187's unreadable facts tap) makes the
+    gate want a card; undo never shows one. (Before F187 an unknown UI language did; F187 made that just run.)"""
+    bidi = element("e7", "AXTextArea", None, flags=("enabled", "editable", "focused"), value=BEFORE + "more",
+                   fp=FP, near="Notes \u202ebody")  # fmt: skip
+    run = undo_rig(rows=[*ROWS, bidi])
     typed(run, "more", 4)
     assert await run_undo(run) == undo_step.UndoResult(ut.ASKS, sent=False)
     assert acts(run) == [] and status(run) == APPLIED and not run.session.held

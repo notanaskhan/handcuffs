@@ -55,7 +55,8 @@ def test_names_are_escaped_on_the_card_and_the_lines() -> None:
 
 
 @pytest.mark.parametrize(
-    "answer", [b"\n", b"y\n", b"Y\n", b"undo \n", b"UNDO\n", b"undo", NoAnswer.EOF, NoAnswer.TOO_LONG,
+    "answer", [b"\n", b"y\n", b"Y\n", b"u\n", b"yes\n", b"undo \n", b"UNDO\n", b"undo", NoAnswer.EOF,
+               NoAnswer.TOO_LONG,
                NoAnswer.UNAVAILABLE],
 )  # fmt: skip
 async def test_anything_but_exactly_undo_sends_nothing(answer: object) -> None:
@@ -127,3 +128,21 @@ async def test_no_offer_and_no_undo_when_live_is_not_armed() -> None:
     typed(run2, "more", 4)
     prompter2 = await offer(run2, [UNDO], armed=lambda: next(answers, False))
     assert len(prompter2.shown) == 1 and run2.link.sent == []
+
+
+@pytest.mark.parametrize(
+    ("value", "results"),
+    [
+        (BEFORE + "mXre", ()),  # the brain sees the edit: `changed`, no act
+        (None, (("refused", "stale"),)),  # the client's expect check: `changed`
+        (None, (("refused", "focus_changed"),)),  # `not_done`
+        (None, (("unverifiable", None),)),  # `maybe`: the entry is now uncertain
+    ],
+)
+async def test_a_change_that_wasnt_undone_ends_the_offer(value: str | None, results: Any) -> None:
+    """Evaluator MEDIUM 3: only `undone` goes on to the next offer; any other end stops the offer, so the
+    same card never comes back."""
+    run = undo_rig(value, results=results)
+    typed(run, "more", 4)
+    prompter = await offer(run, [UNDO, UNDO, UNDO])
+    assert len(prompter.shown) == 1 and len(run.link.act_messages()) <= 1

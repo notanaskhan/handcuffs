@@ -23,10 +23,29 @@ from unit.session.support import ScriptedPrompter
 
 START = "handcuffs-spike note"  # protocol/fixtures/valid/observation.json, e7 (focused AXTextArea)
 PUT = [Text('put e7 " more" at end\n')]
+STOP = {"agent": "agt_session", "id": "msg_stopgesture01", "ts_ns": 1, "v": 1, "type": "stop",
+        "body": {"source": "gesture"}}  # fmt: skip
 
 
-def editing_client(state: dict[str, Any], *, stop_on_offer: bool = False) -> Any:
-    """A fake hc-client that applies inserts and range replaces to e7's value, proving each insert's range."""
+class StopWhileOffered(ScriptedPrompter):
+    """The offer's terminal: the user presses Esc Esc (the client's wire stop) while the card waits."""
+
+    def __init__(self, spawner: FakeSpawner) -> None:
+        super().__init__([])
+        self.spawner = spawner
+
+    async def ask(self, show: Any, request: object = None) -> Any:
+        self.shown.append(show(80))
+        conn = self.spawner.child.conn
+        assert conn is not None
+        await conn.send(STOP)
+        await asyncio.get_running_loop().create_future()  # never answered: only the stop ends it
+
+
+def editing_client(state: dict[str, Any], *, after_insert: str | None = None) -> Any:
+    """A fake hc-client that applies inserts and range replaces to e7's value, proving each insert's range.
+    `after_insert` (F063 evaluator MEDIUM 1): right after answering the insert, a wire `stop` ("stop") or a
+    heartbeat whose stop tap went unhealthy ("tap", which ends Live)."""
 
     async def run(child: FakeChild) -> int | None:
         child.capabilities, child.tap, child.types = ("stop_tap",), "ok", ARM_TYPES
@@ -69,6 +88,11 @@ def editing_client(state: dict[str, Any], *, stop_on_offer: bool = False) -> Any
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
                                           "verify_us": 300, "range": rng}})  # fmt: skip
+                if args["op"] == "insert" and after_insert == "stop":
+                    await conn.send(STOP)
+                elif args["op"] == "insert" and after_insert == "tap":
+                    await conn.send({"agent": "agt_session", "id": "msg_tapgoesbad01", "ts_ns": 1, "v": 1,
+                                     "type": "heartbeat", "body": {"seq": 999, "tap": "unhealthy"}})  # fmt: skip
         await forever()
         return None
 
@@ -85,11 +109,12 @@ def client_bin(tmp_path: Path) -> Path:
 
 
 async def run(short_tmp: Path, tmp_path: Path, client_bin: Path, answers: list[object], *,
-              live: bool = True) -> tuple[int, str, list[dict[str, Any]], ScriptedPrompter,
-                                          dict[str, Any]]:  # fmt: skip
+              live: bool = True, after_insert: str | None = None,
+              stop_while_offered: bool = False) -> tuple[int, str, list[dict[str, Any]], ScriptedPrompter,
+                                                         dict[str, Any]]:  # fmt: skip
     state = {"value": START}
-    spawner = FakeSpawner(editing_client(state))
-    prompter = ScriptedPrompter(answers)
+    spawner = FakeSpawner(editing_client(state, after_insert=after_insert))
+    prompter = StopWhileOffered(spawner) if stop_while_offered else ScriptedPrompter(answers)
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawner,
                     clock=FakeClock(), base_env={"HOME": "/Users/nobody"}, stdout=io.StringIO(),
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
@@ -127,3 +152,24 @@ async def test_return_alone_finishes_without_an_undo(
 async def test_rehearsal_never_offers(short_tmp: Path, tmp_path: Path, client_bin: Path) -> None:
     code, _, acts, prompter, _ = await run(short_tmp, tmp_path, client_bin, [b"undo\n"], live=False)
     assert code == 0 and acts == [] and prompter.shown == []
+
+
+@pytest.mark.asyncio
+async def test_a_stop_while_the_offer_waits_ends_the_run_with_no_act(short_tmp: Path, tmp_path: Path,
+                                                                      client_bin: Path) -> None:  # fmt: skip
+    """Evaluator MEDIUM 1 (T17, M17): the offer runs under the run's StopSwitch, so Esc Esc ends it at once."""
+    code, _, acts, prompter, state = await run(short_tmp, tmp_path, client_bin, [], stop_while_offered=True)
+    assert code == text.EXIT_STOPPED and len(prompter.shown) == 1
+    assert [a["body"]["args"]["op"] for a in acts] == ["insert"] and state["value"] == START + " more"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("after", ["stop", "tap"])
+async def test_no_offer_after_a_stop_or_when_live_ended(short_tmp: Path, tmp_path: Path, client_bin: Path,
+                                                        after: str) -> None:  # fmt: skip
+    """Rev 2 V6: a task ended by a stop, or a task during which Live ended (the stop tap went bad), offers
+    nothing and sends no undo."""
+    code, _, acts, prompter, _ = await run(short_tmp, tmp_path, client_bin, [b"undo\n"], after_insert=after)
+    assert prompter.shown == [] and [a["body"]["args"]["op"] for a in acts] == ["insert"]
+    if after == "stop":
+        assert code == text.EXIT_STOPPED
