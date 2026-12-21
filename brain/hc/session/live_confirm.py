@@ -42,7 +42,7 @@ CODES = {
     CancelReason.OTHER_INPUT: "cancelled",
     CancelReason.OTHER: "cancelled",
     CancelReason.STOPPED: "stopped",
-    CancelReason.REPLACED: "replaced",  # F185: the card's task was replaced (never approved)
+    CancelReason.REPLACED: "stopped",  # F185: the task was replaced (a task stop; never approved)
 }
 
 
