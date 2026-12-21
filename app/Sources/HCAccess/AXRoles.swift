@@ -47,6 +47,36 @@ enum AXRoles {
         return inherited
     }
 
+    static let webArea = "AXWebArea"
+    /// F186 Rev 4: SwiftUI's hosting view (an `AXGroup` with this subrole, probed on macOS 27.2.1).
+    static let hostingView = "AXHostingView"
+
+    /// F186 (ADR 0052): whether a node is under (or is) a web area. True is inherited whatever lies below; a
+    /// raw role that isn't a valid role string makes the node and its subtree unknown (nil) unless already
+    /// inside the web. A root window starts from `inherited: false`.
+    static func inWeb(rawRole: String?, inherited: Bool?) -> Bool? {
+        if inherited == true { return true }
+        guard let rawRole, normalized(rawRole) == rawRole else { return nil }
+        if rawRole == webArea { return true }
+        return inherited
+    }
+
+    /// F186 Rev 3: a window's default-button read: none (`.missing`) is false, one element is true, a failed
+    /// read (nil) or any other value is unknown (nil).
+    static func defaultButton(_ value: AXAttrValue?) -> Bool? {
+        switch value {
+        case .missing?: false
+        case .nodes(let nodes)? where !nodes.isEmpty: true
+        default: nil
+        }
+    }
+
+    /// F186: the subrole the wire carries: the read's string when it is a valid role string, else nil.
+    static func wireSubrole(_ subrole: AXAttrValue?) -> String? {
+        guard case .string(let text)? = subrole, normalized(text) == text else { return nil }
+        return text
+    }
+
     /// `^[A-Za-z]{1,64}$`, else `AXUnknown`.
     static func normalized(_ role: String) -> String {
         let scalars = role.unicodeScalars

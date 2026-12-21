@@ -87,8 +87,8 @@ extension HCAccessWalkTests {
 
     /// No new AX read: the call log of this tree is pinned at its pre-F137 length (measured on main before
     /// the walker change: 160 calls). fix-focus-flag: 146, one app-level focused-element read instead of the
-    /// 15 per-row `AXFocused` reads.
-    static let pinnedCalls = 146
+    /// 15 per-row `AXFocused` reads. F186 Rev 3: 148, one `AXDefaultButton` read per root window (two here).
+    static let pinnedCalls = 148
 
     @Test func containerAddsNoBackendCall() {
         let fake = Self.containerTree()

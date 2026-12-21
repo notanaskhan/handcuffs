@@ -1746,3 +1746,15 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Batch B (human):** contract § 4. B1: `make sign-identity`, `make app-dev`, `make sign-check`, launch the app,
   rebuild, `make sign-check` again, and record both `designated:` lines in F106 notes. B2: the grants survive a
   rebuild. B3: a second `make sign-identity` is a no-op.
+## 2026-12-18: F186 contract Rev 2 (evaluator REVISE on def35c7; notes for the planner)
+- Contract `docs/sprints/F186.md` Rev 2. A browser-native search field also needs an http(s)/plain value. An
+  in-page search field (`in_web` true) always gets `always_confirm.uncertain` (coordinator choice), so it is
+  never a silent allow. ADR 0052 residuals: command launchers (Raycast, Alfred, Open Quickly) and the
+  address bar's default match (bookmarks, keyword search).
+- **For the planner:** amend F186 test step 12 (and step 2's "adds no always_confirm.send"). Under L21 (Sends-on
+  unchanged), a search Return is allowed with Sends off and keeps today's `always_confirm.send` card with Sends
+  on, so the "same outcome with Sends on and off" row holds under Sends off only.
+- **For the planner (coordinator decision):** a Return planned in the same turn as the `put` is judged with a
+  stale focus and stays send under F186. The demo path is F068's turn loop (Return in a fresh turn, parity
+  kept), not one-key focus adoption after a put.
+- **Proposed feature (planner decides):** a launcher denylist (bundle ids where a search Return stays send).

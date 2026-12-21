@@ -9,7 +9,7 @@ private func parse(_ args: String...) throws -> FixtureOptions {
     let options = try parse()
     #expect(options == FixtureOptions())
     #expect(!options.lyingSet && !options.opaque && options.slowAXMilliseconds == nil)
-    #expect(!options.printElements)
+    #expect(!options.printElements && !options.payWindow)
 }
 
 @Test func argvZeroIsSkipped() throws {
@@ -21,6 +21,7 @@ private func parse(_ args: String...) throws -> FixtureOptions {
     #expect(try parse("--lying-set").lyingSet)
     #expect(try parse("--opaque").opaque)
     #expect(try parse("--print-elements").printElements)
+    #expect(try parse("--pay-window").payWindow)  // F186 Rev 3
     #expect(try parse("--slow-ax").slowAXMilliseconds == 300)
     #expect(try parse("--slow-ax=50").slowAXMilliseconds == 50)
 }

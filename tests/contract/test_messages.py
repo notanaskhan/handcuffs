@@ -12,6 +12,7 @@ from referencing import Registry, Resource
 
 from contract.listen_expectations import LISTEN_EXPECTED
 from contract.range_expectations import RANGE_EXPECTED
+from contract.search_expectations import SEARCH_EXPECTED
 from contract.task_cancel_expectations import TASK_CANCEL_EXPECTED
 from hc.wire import codec
 
@@ -78,6 +79,7 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "transcript--agent-scoped": (("const", "agent"), ()),
     **LISTEN_EXPECTED,  # F102 (v1.7): contract/listen_expectations.py
     **RANGE_EXPECTED,  # F062 (v1.8): contract/range_expectations.py
+    **SEARCH_EXPECTED,  # F186 (v1.9): contract/search_expectations.py
     **TASK_CANCEL_EXPECTED,  # F185 (v1.9): contract/task_cancel_expectations.py
     "observe--extra-body-field": (("additionalProperties", "body"), ("body", "extra")),
     "observe--budget-zero": (("minimum", "body/budget_ms"), ("body", "budget_ms")),
@@ -90,15 +92,6 @@ EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "observation--duplicate-flags": (
         ("uniqueItems", "body/elements/0/flags"),
         ("body", "elements", 0, "flags"),
-    ),
-    "observation--container-missing": (("required", "body/elements/0"), ("body", "elements", 0, "container")),
-    "observation--container-null": (
-        ("type", "body/elements/0/container"),
-        ("body", "elements", 0, "container"),
-    ),
-    "observation--container-unknown": (
-        ("enum", "body/elements/0/container"),
-        ("body", "elements", 0, "container"),
     ),
     # F179 (v1.2): the key is required (null when unknown); the string is bounded and has no control chars.
     "observation--app-language-missing": (("required", "body"), ("body", "app_language")),
