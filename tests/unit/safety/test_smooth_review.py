@@ -84,3 +84,33 @@ def test_flip_floor_line_break_into_a_field_with_money_is_spend() -> None:
 def test_flip_line_break_into_a_plain_chat_box_just_runs() -> None:
     d = put(area("Message"), "a\nb", "com.apple.MobileSMS", stages=_flipped())
     assert d.outcome is Outcome.ALLOW, d.rule_ids
+
+
+@pytest.mark.parametrize("label", ["Zezwól", "Tillåt", "允许"])
+@pytest.mark.parametrize("ctx", ["sheet", "consent"])
+@pytest.mark.parametrize("ui", ["en", "de", None])
+def test_unreadable_label_in_a_modal_or_consent_page_is_a_grant(label: str, ctx: str, ui: str | None) -> None:
+    """Evaluator MEDIUM (spec S-4): a label the English list can't read is a grant on consent pages too, and a
+    non-Latin script (no Latin tokens at all) counts as unreadable."""
+    d = tap(button(label, context=ctx), ui=ui)
+    assert d.outcome is Outcome.CONFIRM_MUST and GRANT in d.rule_ids, (label, ctx, ui, d.rule_ids)
+    assert "grant:unreadable" in d.reasons
+
+
+def test_unreadable_label_outside_a_modal_just_runs() -> None:
+    assert tap(button("允许"), ui=None).outcome is Outcome.ALLOW
+
+
+def test_oversized_typed_text_is_one_tap() -> None:
+    d = put(field("Title"), "a" * 20000)
+    assert d.outcome is Outcome.CONFIRM_MUST and "name_floor.oversized" in d.rule_ids, d.rule_ids
+
+
+def test_flip_floor_return_with_an_unknown_focus_counts_as_money() -> None:
+    """The M3 floor's fail-closed branch: the focus can't be read, so the flip must not lower the Return."""
+    from hc.safety.stages import AlwaysConfirmStage
+
+    flipped = parse_rules(RULES_FILE.read_text(encoding="utf-8").replace("tap = true", "tap = false", 1))
+    a = act(Verb.KEYS, None, combo="return")
+    result = AlwaysConfirmStage(flipped)(a, context(View(error=True)))
+    assert result.outcome is Outcome.CONFIRM_MUST and "always_confirm.spend" in result.rule_ids, result
