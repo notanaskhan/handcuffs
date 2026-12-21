@@ -1818,3 +1818,8 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   - the live re-check (addendum § 9: D5 tool/client runs, B1 ×5, B5);
   - then the human's C1/C2 decision (ADR 0024) only if macOS drops the request.
   - F053 stays `passes` as it is.
+- **Checks:** `make lint` green.
+  - `make test`: pytest 14528 passed + 94 timing, all green.
+  - Swift had one flake: `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload`, a menu-bar test
+    this branch doesn't touch, at load ~80. It passed 5/5 alone, and the full `swift test` rerun was green.
+  - Flake proposed for the backlog.
