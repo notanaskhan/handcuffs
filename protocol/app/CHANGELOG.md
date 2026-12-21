@@ -54,7 +54,7 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
 - `result.reason` gains `declined` and `confirm_timeout`, valid only with `outcome: cancelled`.
 - Still no live, arm or consent field anywhere.
 
-## 1.5 (F120, ADR 0057)
+## 1.5 (F120, ADR 0058)
 - Brain → app only. Lockstep: the wire `v` stays `1`. Still no live, arm or consent field app → brain: Live comes only
   from the spawn (`HC_APP_LIVE=1` in a fresh tree's environment, set by the app from the switch's gated click).
 - `state.live_block` (optional, on the wire only when set; `null` is invalid): `stop_gesture | not_trusted |

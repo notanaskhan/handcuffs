@@ -1,4 +1,4 @@
-/// F120 (contract § 0.3; ADR 0057): the Live half of `SessionHost`, and its snapshot helpers.
+/// F120 (contract § 0.3; ADR 0058): the Live half of `SessionHost`, and its snapshot helpers.
 ///
 /// A `LiveGrant` (the switch's gated click) makes only the next spawn Live-capable: `goLive` stops a ready
 /// Rehearsal tree and `keysLoaded` consumes the grant. Every Stop, Quit, retry, crash, back-off or missing brain

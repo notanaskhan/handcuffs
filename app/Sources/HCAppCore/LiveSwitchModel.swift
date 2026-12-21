@@ -1,6 +1,6 @@
 import Foundation
 
-/// F120 (contract § 0.3, Rev 1 E6; spec S-6; ADR 0057): the Live switch, as plain data. `HCAppUI.LivePanel`
+/// F120 (contract § 0.3, Rev 1 E6; spec S-6; ADR 0058): the Live switch, as plain data. `HCAppUI.LivePanel`
 /// draws it; `HCMenuBar.LiveWiring` connects it to the host.
 ///
 /// - Every launch shows Rehearsal: the state follows the host's snapshot, and Live is never stored. The only

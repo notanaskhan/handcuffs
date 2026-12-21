@@ -51,7 +51,7 @@ public struct ActWorld: Sendable {
     public var walk: @Sendable (Int32) -> [WalkedRow]?
     public var focus: @Sendable (Int32) -> Focus
     public var secureInputOn: @Sendable () -> Bool
-    /// F120 (row 9b, spec S-7): a user key or mouse button is physically down (HCInput.UserInput.isDown).
+    /// F120 (row 9b, spec S-7): a user key or mouse button is physically down (HCClient.UserInput.isDown).
     public var userInputDown: @Sendable () -> Bool
     public var layout: any KeyLayoutSource
     public var edit: ActEdit

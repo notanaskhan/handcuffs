@@ -1,7 +1,7 @@
 import Foundation
 
 /// F101 (§ 3.2, guardrail G-A2): what the app spawns for one session tree: where the brain is and its
-/// environment. F120 (ADR 0057): `live` is true only for a spec built from a `LiveGrant` (the switch's gated
+/// environment. F120 (ADR 0058): `live` is true only for a spec built from a `LiveGrant` (the switch's gated
 /// click, consumed by `SessionHost`'s next spawn); its environment then carries the spawn-time Live marker,
 /// the brain's only Live input. The public init is always Rehearsal; nothing persists a spec.
 public struct SessionSpec: Sendable, Equatable {

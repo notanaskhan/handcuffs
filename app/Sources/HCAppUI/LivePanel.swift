@@ -1,7 +1,7 @@
 import AppKit
 import HCAppCore
 
-/// F120 (contract § 0.3; ADR 0057): the Live switch's own small panel. Non-activating and never key (nothing in
+/// F120 (contract § 0.3; ADR 0058): the Live switch's own small panel. Non-activating and never key (nothing in
 /// it takes the keyboard), so opening it never moves focus from the user's app. No logic: it shows
 /// `LiveSwitchModel`'s lines and forwards each press of the two `LiveSwitchView`s, and the explanation's Cancel
 /// (a plain button: cancelling never raises anything).

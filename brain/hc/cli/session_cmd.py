@@ -15,7 +15,7 @@ line or the gesture, a channel `stop`, a signal, a lost client), on `bye`/EOF (t
 a malformed channel line (exit 4). It then sends `ended{reason}` and exits: one stop per tree, like the
 client's one-shot latch; the app spawns a fresh tree.
 
-Live (F120, ADR 0057): never an argument and never a channel message. The app spawns a fresh tree for each
+Live (F120, ADR 0058): never an argument and never a channel message. The app spawns a fresh tree for each
 Live period with `HC_APP_LIVE=1` in its environment; `take_live` pops it (exactly "1", else Rehearsal) into
 `SessionConfig.live_capable`. Such a tree arms once after the client's hello (hc.cli.app_live: F036's path, no
 phrase), reports `mode: live`, and ends Live with the tree (any stop, a bye, a lost client, permission loss);

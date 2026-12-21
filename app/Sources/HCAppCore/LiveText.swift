@@ -1,4 +1,4 @@
-/// F120: every user-facing string of the Live switch, in our own wording (ADR 0057). Fixed text only.
+/// F120: every user-facing string of the Live switch, in our own wording (ADR 0058). Fixed text only.
 extension AppText {
     public static let liveSwitchMenu = "Live switch…"
     public static let livePanelTitle = "Live"

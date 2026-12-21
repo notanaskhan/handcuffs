@@ -1,4 +1,4 @@
-"""The Live half of one app tree (F120, contract § 0.1-0.2; ADR 0057).
+"""The Live half of one app tree (F120, contract § 0.1-0.2; ADR 0058).
 
 A tree is Live-capable only when the app spawned it so (its spawn marker `session_cmd.LIVE_ENV`, read by
 `take_live` into `SessionConfig.live_capable`); nothing on the app channel reaches this module (guardrails

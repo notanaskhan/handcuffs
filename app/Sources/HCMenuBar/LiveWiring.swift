@@ -2,7 +2,7 @@ import AppKit
 import HCAppCore
 import HCAppUI
 
-/// F120 (contract § 0.3; ADR 0057): connects the Live panel to the host. Every decision is in
+/// F120 (contract § 0.3; ADR 0058): connects the Live panel to the host. Every decision is in
 /// `HCAppCore.LiveSwitchModel` (the click rule, the explanation, the grant); this only forwards presses and
 /// snapshots and performs the model's two effects: `goLive` (a grant for the next spawn) and `stop`.
 @MainActor

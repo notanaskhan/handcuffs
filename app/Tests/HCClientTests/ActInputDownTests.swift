@@ -70,7 +70,7 @@ import Testing
             contentsOf: Self.sources.appending(path: "HCClient/ActWiring.swift"), encoding: .utf8)
         #expect(source.contains("userInputDown: { UserInput.isDown() }"))
         let probe = try String(
-            contentsOf: Self.sources.appending(path: "HCInput/UserInput.swift"), encoding: .utf8)
+            contentsOf: Self.sources.appending(path: "HCClient/UserInput.swift"), encoding: .utf8)
         #expect(probe.contains("CGEventSource.keyState(.hidSystemState"))
         #expect(probe.contains("CGEventSource.buttonState(.hidSystemState"))
     }
