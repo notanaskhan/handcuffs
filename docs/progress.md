@@ -1980,3 +1980,20 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   (keys_focus_support SENDS_ON sets spends=False). No tuple changed; none loosened (docs/sprints/F188.md,
   "Merge with main"). action_paths.py split: FUTURE moved to tests/guardrails/action_future.py.
 - Results: 14759 passed, 1 skipped, 5 e2e errors (hc-client not built; disk under 5 GB); lint-brain green.
+
+## 2026-12-21: F193 contract Rev 1 (builder; proposal for the planner)
+- Contract Rev 1 folds the evaluator's REVISE (4 HIGH, 4 MEDIUM, 6 LOW) and the coordinator's R3 decision
+  (bring-forward allowance one per app per task; ADR 0061 note). No second review round. Not built.
+- **Proposal: reword features.json F193 steps 4, 10 and 11** (planner only; the contract already follows this):
+  - Step 4: "... -> target and claims unchanged and a fixed line; the re-plannable outcomes (failed,
+    unverifiable, refused expired/busy) give the planner a NOTE that the app didn't open; the terminal
+    refusals and no_answer end the run with their fixed line (ADR 0060)".
+  - Step 10: "No switch cap (L36): 20 retargets to distinct running apps in one scripted task, and 20
+    alternating A/B retargets with a verified non-launch step between each, both reach done (each gated,
+    claimed and released in order); bouncing between the same apps 3 or more times with no other verified
+    step pauses and asks (human 2026-12-21; paused why 'switching'); a fake double-Esc stops it at once with
+    every claim released, Live end and task replacement do the same, and F068's step cap counts each launch
+    as a step once F068 lands".
+  - Step 11: "... every claim the task took is released (registry holds nothing this task claimed), and the
+    next task starts in the target the app bar chose (L17), not the last app switched to; clearing S-4b
+    approvals at task end is F189's (asserted there)".
