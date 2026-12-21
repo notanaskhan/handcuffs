@@ -12,12 +12,13 @@ The caller runs this as a task the run's StopSwitch tracks, so a stop cancels it
 
 import asyncio
 from collections.abc import Callable
+from typing import Any, Protocol
 
 from hc.act import undo
 from hc.act.undo import PER_AGENT_CAP
 from hc.session import undo_step
 from hc.session import undo_text as ut
-from hc.session.confirm_types import TIMEOUT_S, AsyncClock, Prompter
+from hc.session.confirm_types import TIMEOUT_S, Answer, AsyncClock
 from hc.session.observe_once import REPLY_GRACE_S
 from hc.session.run_once import TurnIO
 from hc.session.session import Session
@@ -25,7 +26,17 @@ from hc.session.session import Session
 EXPLAINED = frozenset({undo.UNSURE, undo.BLOCKED_CAUSE})
 
 
-async def offer(session: Session, io: TurnIO, prompter: Prompter, *, armed: Callable[[], bool],
+class LinePrompter(Protocol):
+    """The terminal side of a Prompter the offer uses: a line for a fixed card (no ConfirmRequest: the offer
+    is not a gate card, so `request` is None; only `hc run`'s TerminalPrompter, which ignores it, is passed)
+    and a best-effort notice."""
+
+    async def ask(self, show: Callable[[int], str], request: Any) -> Answer: ...
+
+    def notice(self, line: str) -> None: ...
+
+
+async def offer(session: Session, io: TurnIO, prompter: LinePrompter, *, armed: Callable[[], bool],
                 clock: AsyncClock, grace_s: float = REPLY_GRACE_S,
                 timeout_s: float = TIMEOUT_S) -> None:  # fmt: skip
     acts = session.acts
@@ -47,8 +58,8 @@ async def offer(session: Session, io: TurnIO, prompter: Prompter, *, armed: Call
         await undo_step.undo_last(session, io, grace_s=grace_s)
 
 
-async def _ask(prompter: Prompter, card: str, clock: AsyncClock, timeout_s: float) -> object:
-    asking = asyncio.ensure_future(prompter.ask(lambda _columns: card))
+async def _ask(prompter: LinePrompter, card: str, clock: AsyncClock, timeout_s: float) -> object:
+    asking = asyncio.ensure_future(prompter.ask(lambda _columns: card, None))
     timer = asyncio.ensure_future(clock.sleep(timeout_s))
     try:
         await asyncio.wait({asking, timer}, return_when=asyncio.FIRST_COMPLETED)
