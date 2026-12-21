@@ -11,7 +11,7 @@ final class LiveWiring {
     let panel = LivePanel()
     private weak var host: SessionHost?
 
-    init(host: SessionHost, store: LiveExplanationStore = DefaultsExplanationStore()) {
+    init(host: SessionHost, store: LiveExplanationStore) {
         self.host = host
         model = LiveSwitchModel(store: store)
         let handle: (LiveClick.Press?, LiveClick.Press) -> Void = { [weak self] down, up in

@@ -40,3 +40,13 @@ final class AppSettings: SettingsStore {
 
     private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }
 }
+
+/// F120: the Live switch's one stored fact, that the first-time explanation was seen (never Live itself), on
+/// its own fixed key (`LiveExplanation.key`).
+final class LiveExplanationDefaults: LiveExplanationStore {
+    private let defaults = UserDefaults.standard
+
+    var explanationSeen: Bool { defaults.bool(forKey: LiveExplanation.key) }
+
+    func markSeen() { defaults.set(true, forKey: LiveExplanation.key) }
+}

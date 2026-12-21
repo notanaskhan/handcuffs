@@ -21,9 +21,12 @@ Live period with `HC_APP_LIVE=1` in its environment; `take_live` pops it (exactl
 phrase), reports `mode: live`, and ends Live with the tree (any stop, a bye, a lost client, permission loss);
 a refused arm reports `live_block` and ends `live_refused`. A Rehearsal tree reports what would keep Live off
 (`live_block` from the tap mirror). G-B5/G-B6 still keep the phrase and the arming names out of this file.
-Confirmations: an app tree has no terminal; `AppTreePrompter` answers UNAVAILABLE (cancel) for every prompt,
-for whoever wires a ConfirmQueue into this path (F068/F153). Run text (planned events carry screen text) is
-discarded here, never written anywhere (S-14); only the F180 progress feed's fields reach the app (ADR 0036).
+Confirmations (F153, ADR 0053): an app tree has no terminal. Each task asks through the app's pop-up
+(hc.app.prompter via hc.cli.app_tasks): the app's `confirm_view` / `confirm_reply` go to the running task's
+prompter and nowhere else (never `listen`, `task` or a transcript). `Tree.live` and `Tree.act_sender` (F120)
+are the Live tree's LiveState and act sender (guardrails G-L1/G-L2 replace F153's G-C6). Run text (planned
+events carry screen text) is discarded here, never written anywhere (S-14); only the F180 progress feed's
+fields and the pop-up's own card reach the app.
 
 Push-to-talk (F102, ADR 0043): the app's `listen` goes to the tree's VoiceRelay (hc.app.voice), which relays
 it to the client and the client's statuses and transcripts back as `mic` / `heard`. The [stt] route is read
@@ -44,6 +47,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from hc.app import channel
+from hc.app.confirm_messages import ConfirmReply, ConfirmView
 from hc.app.voice import VoiceRelay
 from hc.app.voice_messages import Heard, Mic
 from hc.cli.app_io import AppIO
@@ -56,7 +60,7 @@ from hc.cli.task_body import route_for
 from hc.cli.warm_route import WarmRoute
 from hc.session import observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
-from hc.session.confirm_types import Answer, NoAnswer
+from hc.session.confirm_types import AsyncClock
 from hc.session.observe_once import Outcome
 from hc.session.router import Router
 from hc.session.run_once import RunSettings
@@ -76,13 +80,6 @@ STOP_LINE_BAD: Final = "hc: session: the app's stop line is unusable"
 CHANNEL_BAD: Final = "hc: session: the app sent a malformed message; ending the session"
 ROUTE_REFUSED: Final = "hc: the routing config couldn't be used"
 _FD = re.compile(r"[0-9]{1,6}")
-
-
-class AppTreePrompter:
-    """An app tree has no terminal: every confirmation prompt is unanswered (cancel). Never opens a file."""
-
-    async def ask(self, show: Callable[[int], str]) -> Answer:
-        return NoAnswer.UNAVAILABLE
 
 
 def _fd(value: str | None) -> int | None:
@@ -130,6 +127,7 @@ class SessionConfig(LinkConfig):
     drain_s: float = 0.5
     live_capable: bool = False  # F120: only session_main sets it, from take_live (guardrail G-L1b)
     arm_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)  # F120 test seam
+    confirm_clock: AsyncClock | None = field(default=None, repr=False)  # F153 test seam: the pop-up's clock
 
 
 class Tree:
@@ -239,6 +237,8 @@ class Tree:
             return  # nothing runs after a stop or a bye (M38)
         elif isinstance(message, channel.Task):
             self.tasks.accept(message, blocked=self.voice.blocks_task())  # F102 L2: not while the mic is open
+        elif isinstance(message, ConfirmView | ConfirmReply):
+            self.tasks.on_confirm(message)  # F153: only the running task's pop-up; never voice or a task
 
     def on_eof(self) -> None:
         self._quit()

@@ -124,7 +124,7 @@ public final class SessionHost: @unchecked Sendable {
     let onChange: (Snapshot) -> Void
 
     var tree: Tree?
-    private(set) var snapshot: Snapshot
+    internal(set) var snapshot: Snapshot
     private var crashes: [Double] = []
     private var backoffIndex = 0
     var pending: Cancellable?
@@ -134,6 +134,8 @@ public final class SessionHost: @unchecked Sendable {
     public var onTask: ((TaskEvent) -> Void)?
     /// F102: `mic` and `heard`, for push-to-talk (HCMenuBar/PTTWiring.swift). Called on `queue`.
     public var onVoice: ((AppChannelCodec.BrainMessage) -> Void)?
+    /// F153: the pop-up's cards and every hide (HCMenuBar/ConfirmWiring.swift). Called on `queue`, synchronously.
+    public var onConfirm: ((ConfirmEvent) -> Void)?
     /// Every brain spawned so far (tests and the fd-count check read it).
     public internal(set) var spawned = 0
     /// F107 (R5): one key load per generation; a completion from an older one is ignored.
@@ -191,18 +193,8 @@ public final class SessionHost: @unchecked Sendable {
         stopTree()
     }
 
-    /// F120: the switch's gated click. Only a ready Rehearsal tree, not stopping, not quitting and with no other
-    /// grant pending, is stopped; the next spawn is then Live-capable (the grant is consumed there).
-    public func goLive(_ grant: LiveGrant) {
-        guard let tree, !tree.gone, tree.ready, !tree.facts.liveCapable, !tree.stopIssued, !quitting,
-            pendingGrant == nil, snapshot.phase == .ready
-        else { return }
-        pendingGrant = grant
-        snapshot.liveRefused = nil
-        stopTree()
-    }
-
     func stopTree() {
+        onConfirm?(.hideAll)  // F153: every card is gone before the stop byte (Rev 2.1 R8)
         guard let tree, !tree.gone else {
             if loadPending { stopDuringLoad = true }  // F107 L4: no tree yet; drop the pending load's keys
             return
@@ -252,6 +244,7 @@ public final class SessionHost: @unchecked Sendable {
         guard self.tree === tree, !tree.gone else { return }
         switch message {
         case .ended(let reason):
+            onConfirm?(.hideAll)
             tree.ended = reason
             if !quitting { publish(phase: .stopping) }
             // Security review LOW: a brain that says it ended and then hangs is TERMed like a stopped one.
@@ -282,6 +275,8 @@ public final class SessionHost: @unchecked Sendable {
             }
         case .progress, .result: onTask?(.brain(message))  // F180: to the task bar (TaskRouter.swift)
         case .mic, .heard: onVoice?(message)  // F102: to push-to-talk (PTTWiring)
+        case .confirmShow(let show): onConfirm?(.show(show))  // F153: to the pop-up (ConfirmWiring)
+        case .confirmClose(let card, let reason): onConfirm?(.close(card: card, reason: reason))
         }
     }
 
@@ -315,6 +310,7 @@ public final class SessionHost: @unchecked Sendable {
     private func finish(_ tree: Tree) {
         guard !tree.gone else { return }
         tree.gone = true
+        onConfirm?(.hideAll)
         for timer in tree.timers { timer.cancel() }
         tree.exitWatch?.cancel()
         termAt[ObjectIdentifier(tree)] = nil
@@ -324,12 +320,7 @@ public final class SessionHost: @unchecked Sendable {
         if self.tree === tree { self.tree = nil }
         snapshot.liveBlock = nil  // the next tree reports its own
         onTask?(.treeEnded(tree.ended, stopIssued: tree.stopIssued || tree.quitIssued))
-        if tree.ended == .liveRefused {  // F120: never a crash; the next tree is Rehearsal
-            snapshot.liveRefused = tree.lastLiveBlock ?? .unavailable
-            pendingGrant = nil
-            return quitting ? answer() : start()
-        }
-        if tree.facts.liveCapable { pendingGrant = nil }  // a Live period is over: never a second one
+        if liveEnded(tree) { return quitting ? answer() : start() }
         snapshot.unexpectedLive = snapshot.unexpectedLive && quitting
         if quitting { return answer() }
         if tree.stopIssued || tree.quitIssued {
@@ -375,6 +366,7 @@ public final class SessionHost: @unchecked Sendable {
         guard !quitting else { return }
         quitting = true
         pendingGrant = nil
+        onConfirm?(.hideAll)
         self.reply = reply
         pending?.cancel()
         pending = nil
@@ -391,23 +383,9 @@ public final class SessionHost: @unchecked Sendable {
         _ = scheduler.after(cap) { [weak self] in self?.answer() }
     }
 
-    private func answer() {
+    func answer() {
         guard let reply else { return }
         self.reply = nil
         reply(true)
-    }
-
-    // --- snapshot -----------------------------------------------------------------------------------------
-
-    /// F154: the last load's value-free facts, shown from the next publish on.
-    func record(_ facts: KeyFacts) {
-        snapshot.routing = facts.routing
-        snapshot.keyIssue = facts.issue
-    }
-
-    func publish(phase: Phase) {
-        snapshot.phase = phase
-        snapshot.mode = ModeIndicator.mode(tree?.facts, confirmedGone: tree == nil)
-        onChange(snapshot)
     }
 }

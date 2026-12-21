@@ -79,7 +79,7 @@ def test_held_asks_and_counts_a_confirmation_until_approved() -> None:
     f, sent = live_feed()
     f(act_record("held"))
     assert [p.kind for p in sent] == ["asking"] and f.counts.confirm == 1 and f.counts.planned == 0
-    assert classify("turn", 0, f.counts, None) == ("cancelled", "confirm_unavailable")
+    assert classify("turn", 0, f.counts, None, "no") == ("cancelled", "declined")  # F153: the card's ending
     f(act_record("acting"))  # the user approved: dispatch_confirmed made the act
     f(result_record("verified"))
     assert f.counts.confirm == 0 and f.counts.planned == 1

@@ -51,7 +51,12 @@ public enum TaskLines {
         case .stopped:
             return r.reason == .replaced ? AppText.replacedResult : AppText.stopped
         case .cancelled:
-            return r.reason == .needsAnswer ? AppText.cancelledAnswer : AppText.cancelledConfirm
+            switch r.reason {
+            case .needsAnswer?: return AppText.cancelledAnswer
+            case .declined?: return AppText.youSaidNo
+            case .confirmTimeout?: return AppText.noAnswerInTime
+            default: return AppText.cancelledConfirm
+            }
         case .failed:
             if r.reason == .busy { return AppText.busyResult }
             return AppText.couldNotDo(why(r.reason))
@@ -60,7 +65,9 @@ public enum TaskLines {
 
     public static func why(_ reason: AppChannelCodec.Reason?) -> String {
         switch reason {
-        case .confirmUnavailable?: "confirmations aren't available in the app yet"
+        case .confirmUnavailable?: "the confirmation couldn't be shown"
+        case .declined?: "you said no"
+        case .confirmTimeout?: "there was no answer in 30 s"
         case .needsAnswer?: "the agent needed an answer"
         case .gaveUp?: "the agent gave up"
         case .nothingPlanned?: "nothing was planned"

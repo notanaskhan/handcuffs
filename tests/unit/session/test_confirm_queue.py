@@ -92,7 +92,7 @@ async def test_timeout_after_30_s_cancels_and_cancels_the_reader() -> None:
 
 async def test_prompter_error_fails_closed() -> None:
     class Broken(ScriptedPrompter):
-        async def ask(self, show: object) -> bytes:
+        async def ask(self, show: object, request: object = None) -> bytes:
             raise RuntimeError("boom")
 
     queue = ConfirmQueue(Broken([]), clock=FakeAsyncClock())
@@ -101,7 +101,7 @@ async def test_prompter_error_fails_closed() -> None:
 
 async def test_a_prompter_that_breaks_outside_ask_fails_closed_and_the_queue_goes_on() -> None:
     class SyncAsk(ScriptedPrompter):
-        def ask(self, show: object) -> bytes:  # type: ignore[override]
+        def ask(self, show: object, request: object = None) -> bytes:  # type: ignore[override]
             raise RuntimeError("not even a coroutine")
 
     class BadNotice(ScriptedPrompter):

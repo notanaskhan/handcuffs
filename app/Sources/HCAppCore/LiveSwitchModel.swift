@@ -27,16 +27,9 @@ public protocol LiveExplanationStore: AnyObject {
     func markSeen()
 }
 
-/// UserDefaults-backed (the app's own domain), key `HCLiveExplanationSeen` only.
-public final class DefaultsExplanationStore: LiveExplanationStore {
+/// The fact's one key (HCMenuBar `LiveExplanationDefaults` stores it, next to the app's other settings).
+public enum LiveExplanation {
     public static let key = "HCLiveExplanationSeen"
-    let defaults: UserDefaults
-
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
-
-    public var explanationSeen: Bool { defaults.bool(forKey: Self.key) }
-
-    public func markSeen() { defaults.set(true, forKey: Self.key) }
 }
 
 public final class LiveSwitchModel {

@@ -56,10 +56,12 @@ def c(**kw: int) -> Counts:
         ("turn", 16, c(), None, ("failed", "vision")),
         ("turn", 1, c(planned=3), None, ("failed", "internal")),
         ("turn", 255, c(), None, ("failed", "internal")),
-        # 5. code 0, from the counts (R2's order wins over R1: confirm beats fail)
+        # 5. code 0, from the counts. F153: a Rehearsal would-ask step is a planned step, never
+        # `confirm_unavailable` (the bar shows its own would-ask progress line, R14 a)
         ("turn", 0, c(planned=1, internal=1), None, ("failed", "internal")),
-        ("turn", 0, c(planned=2, confirm=1, fail=1), None, ("cancelled", "confirm_unavailable")),
-        ("turn", 0, c(planned=1, confirm=1), None, ("cancelled", "confirm_unavailable")),
+        ("turn", 0, c(planned=2, confirm=1, fail=1), None, ("failed", "gave_up")),
+        ("turn", 0, c(planned=1, confirm=1), None, ("done", None)),
+        ("turn", 0, c(planned=2, confirm=1, denied=1), None, ("partial", None)),
         ("turn", 0, c(ask=1), None, ("cancelled", "needs_answer")),  # ask-only plan (M29)
         ("turn", 0, c(planned=1, ask=1), None, ("cancelled", "needs_answer")),  # ask + tap
         ("turn", 0, c(ask=1, fail=1), None, ("cancelled", "needs_answer")),
@@ -73,6 +75,20 @@ def c(**kw: int) -> Counts:
 )
 def test_rows(stage: Stage, code: int, counts: Counts, stop: str | None, expected: tuple[Any, Any]) -> None:
     assert classify(stage, code, counts, stop) == expected
+
+
+@pytest.mark.parametrize(
+    ("card", "expected"),
+    [("no", ("cancelled", "declined")), ("timeout", ("cancelled", "confirm_timeout")),
+     ("cancelled", ("cancelled", "confirm_unavailable")), ("error", ("cancelled", "confirm_unavailable")),
+     ("yes", ("failed", "planner_failed")), (None, ("failed", "planner_failed"))],
+)  # fmt: skip
+def test_a_card_ending_comes_before_the_exit_code(card: str | None, expected: tuple[Any, Any]) -> None:
+    """F153: a declined card ends the turn with exit 11 (planner_failed's code), so the card row comes first
+    (mutant M31); a stop still wins over the card (it is the stop row)."""
+    assert classify("turn", 11, c(planned=1), None, card) == expected
+    assert classify("turn", 15, c(planned=1), "gesture", card) == ("stopped", None)
+    assert classify("queued", 0, c(), None, card) == ("stopped", None)
 
 
 def test_done_needs_a_planned_input_step() -> None:  # M29

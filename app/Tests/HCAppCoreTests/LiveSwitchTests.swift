@@ -173,7 +173,7 @@ final class FakeExplanation: LiveExplanationStore {
         #expect(Self.click(model).isEmpty)
     }
 
-    @Test func theDefaultsStoreKeepsOnlyTheExplanationFact() {
-        #expect(DefaultsExplanationStore.key == "HCLiveExplanationSeen")
+    @Test func theStoredFactHasItsOneKey() {
+        #expect(LiveExplanation.key == "HCLiveExplanationSeen")
     }
 }

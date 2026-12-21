@@ -92,7 +92,9 @@ def test_outbox_put_and_take_have_one_site_each() -> None:
 
 
 def test_the_sender_and_the_binding_are_built_in_one_place_each() -> None:
-    assert call_sites(HC, "ActSender") == {("cli/run_cmd.py", "run_task")}, FIX
+    # F120: one per CLI run, and one per Live-capable app tree (hc.cli.app_live.TreeLive.build_sender)
+    assert call_sites(HC, "ActSender") == {("cli/run_cmd.py", "run_task"),
+                                           ("cli/app_live.py", "build_sender")}, FIX  # fmt: skip
     assert call_sites(HC, "LiveBinding") == {("act/dispatcher.py", "_ready")}, FIX
 
 

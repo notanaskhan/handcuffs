@@ -28,7 +28,7 @@ import Testing
             #expect(!file.code.contains("LiveGrant("), "\(file.path) builds a LiveGrant")
         }
         let takers = try Self.all().filter { $0.code.contains(": LiveGrant") }.map(\.path).sorted()
-        #expect(takers == ["HCAppCore/SessionHost.swift", "HCAppCore/SessionSpec.swift"])
+        #expect(takers == ["HCAppCore/SessionHost.swift", "HCAppCore/SessionHostLive.swift", "HCAppCore/SessionSpec.swift"])
         #expect(Self.builds("let g = LiveGrant(id: 1)"))  // planted
     }
 
