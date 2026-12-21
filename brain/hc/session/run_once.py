@@ -298,7 +298,7 @@ async def _turn(
                     done = after
                 stale_lines.mark(session, done)
                 progress.verified += done.status == "verified"
-                stop = step_end.ended(session, io, tag, done, step, action)
+                stop = step_end.ended(session, io, tag, done, step, action, pending=feed.pending)
                 if stop is not None:
                     break
     finally:  # every way out: the reader cancelled, the provider closed, the turn closed, priced once

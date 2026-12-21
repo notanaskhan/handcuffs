@@ -289,3 +289,40 @@ def bf_back_line(app: str, status: str | None, reason: str | None) -> str | None
 def vision_refused(err: BaseException) -> Outcome:
     """F089: a refused vision job (`hc.providers.vision.VisionRefused`, a fixed message) is exit 16."""
     return Outcome(EXIT_VISION, stderr=f"hc: {err}")
+
+
+# --- F192 D9: a launch ends the task (one fixed line; names only from the catalog or escaped) -------------
+LAUNCH_NAME_MAX = 40
+QUESTION_MAX = 5
+LAUNCH_NEVER = "can't open that app: it is never allowed"
+LAUNCH_PRIVATE = "can't open that app: Private mode works in one app only"
+LAUNCH_CLAIM = "can't open that app: another agent is using it"
+
+
+def launch_dropped(tag: str, count: int) -> str:
+    _counts(count)
+    return f"{tag} {count} line(s) after the launch were not run"
+
+
+def launch_lookalike(tag: str, name: str) -> str:
+    return f'{tag} "{safe_text(name, LAUNCH_NAME_MAX)}" looks like another app\'s name, so nothing was opened'
+
+
+def launch_unknown(tag: str, name: str) -> str:
+    return f'{tag} No app called "{safe_text(name, LAUNCH_NAME_MAX)}" is installed'
+
+
+def opened(tag: str, app: str) -> str:
+    """`app` is hc.core.catalog.shown(...) of the resolved entry (escaped there)."""
+    return f"{tag} opened {app}"
+
+
+def which_app(tag: str, candidates: tuple[str, ...], *, truncated: bool = False) -> str:
+    """The ambiguity question (Rev 1 R2/R3), from catalog entries already shown by hc.core.catalog.shown and
+    sorted by the resolver; at most QUESTION_MAX, then `and N more`. Never from model text."""
+    listed = ", ".join(candidates[:QUESTION_MAX])
+    more = len(candidates) - QUESTION_MAX
+    if more > 0:
+        listed += f", and {more} more"
+    tail = ", or an app that isn't listed (say its bundle id)?" if truncated else "?"
+    return f"{tag} Which app did you mean: {listed}{tail}"

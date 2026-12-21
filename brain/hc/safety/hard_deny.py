@@ -6,21 +6,31 @@ nothing writes them. First match wins, in this order: secure field, credential e
 `GateContext.self_pids`), system security apps, apps outside the agent's allowed list. Bundle ids compare
 casefolded. Anything that can't be told
 (resolver errors, malformed data, unparseable keys, an ambiguous launch name) is denied.
+
+`launch` (F192 D2/D3, ADR 0061): `launch_target` is the one entry point every caller uses (hard-deny, scope,
+private mode, risk, the ticket body, the dispatcher, the card). It resolves the planner's name with
+hc.safety.launch_resolve against `ctx.catalog` (None: the allowed apps; Private mode: only the private app)
+and returns the exact bundle id of the one app, never casefolded. A name that resolves to nothing is denied
+here with its own id: `launch.unknown`, `launch.ambiguous` (also a truncated catalog's name hit),
+`launch.lookalike` (also a hidden character), `deny.self` / `deny.system_security` (never-names and never
+candidates). The resolved id is checked again against the self and system lists, casefolded (Rev 1 R1).
 """
 
 import functools
 import importlib.resources
 import re
 import tomllib
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
-from hc.core.refs import AppRef
+from hc.core.catalog import AppCatalog, CatalogApp
 from hc.safety.gate import GateContext, Outcome, StageResult
 from hc.safety.intent import MODIFIERS, classify, is_secure, lookup, normalise_combo
+from hc.safety.launch_resolve import REASONS, Kind, Never, Resolution, resolve
+from hc.safety.launch_rules import LaunchRules, default_launch_rules
+from hc.safety.rule_error import RulesError as RulesError  # re-exported: hc.safety.hard_deny.RulesError
 
 SECURE, SELF, SYSTEM, NOT_ALLOWED = (
     "deny.secure_field",
@@ -29,6 +39,12 @@ SECURE, SELF, SYSTEM, NOT_ALLOWED = (
     "deny.not_allowed",
 )
 CREDENTIAL, UNPARSEABLE_KEYS = "deny.credential", "deny.unparseable_keys"  # F187: code rules, no table
+LOOKALIKE, AMBIGUOUS, UNKNOWN = "launch.lookalike", "launch.ambiguous", "launch.unknown"  # F192 D3
+_LAUNCH_IDS = {
+    Kind.HIDDEN: LOOKALIKE, Kind.LOOKALIKE: LOOKALIKE, Kind.AMBIGUOUS: AMBIGUOUS, Kind.TRUNCATED: AMBIGUOUS,
+    Kind.UNKNOWN: UNKNOWN, Kind.NEVER_SELF: SELF, Kind.NEVER_SYSTEM: SYSTEM,
+}  # fmt: skip
+_NEVER_WHY = {SELF: "own-app", SYSTEM: "system-security-app"}
 COMBO_MAX = 200
 _TABLES = {"secure_field": SECURE, "self": SELF, "system_security": SYSTEM, "not_allowed": NOT_ALLOWED}
 _KEYS = {
@@ -49,10 +65,6 @@ NON_EDITING = frozenset(
     if k
 )
 _TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
-
-
-class RulesError(ValueError):
-    """The rules file is missing a rule, has unknown keys or bad values. Raised at start, never later."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,17 +127,16 @@ def default_rules() -> HardDenyRules:
     return parse_rules(_read_default())
 
 
-def _fold(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).casefold()
-
-
 class HardDenyStage:
     name = "hard_deny"
 
-    def __init__(self, rules: HardDenyRules) -> None:
+    def __init__(self, rules: HardDenyRules, launch: LaunchRules | None = None) -> None:
         if type(rules) is not HardDenyRules:
             raise TypeError("HardDenyStage needs HardDenyRules")
         self._rules = rules
+        self._launch = launch if launch is not None else default_launch_rules()  # F192 R5: loads at start
+        if type(self._launch) is not LaunchRules:
+            raise TypeError("HardDenyStage needs LaunchRules")
 
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
         if action.verb in EXEMPT:
@@ -142,9 +153,9 @@ class HardDenyStage:
         apps = [action.app.bundle_id.casefold()]
         launched: str | None = None
         if action.verb is Verb.LAUNCH:
-            launched, why = self._launch_target(action, ctx)
+            launched, _ = launch_target(action, ctx, self._launch)
             if launched is not None:
-                apps.append(launched)
+                apps.append(launched.casefold())  # Rev 1 R1: the rule lists are casefolded
         if any(self._is_self(app, ctx) for app in apps):
             return StageResult(Outcome.DENY, (SELF,), ("own-app",))
         if any(_under(app, self._rules.system_bundles) for app in apps):
@@ -153,7 +164,9 @@ class HardDenyStage:
         if apps[0] not in allowed:
             return StageResult(Outcome.DENY, (NOT_ALLOWED,), ("app-not-allowed",))
         if action.verb is Verb.LAUNCH and launched is None:
-            return StageResult(Outcome.DENY, (NOT_ALLOWED,), (why or "launch-not-allowed",))
+            kind = launch_resolution(action, ctx, self._launch).kind
+            rule = _LAUNCH_IDS.get(kind, UNKNOWN)
+            return StageResult(Outcome.DENY, (rule,), (_NEVER_WHY.get(rule) or REASONS[kind],))
         return StageResult(Outcome.ALLOW)
 
     def _secure(self, action: Action, ctx: GateContext) -> str | None:
@@ -178,9 +191,6 @@ class HardDenyStage:
             return True
         return _under(bundle, self._rules.self_prefixes)
 
-    def _launch_target(self, action: Action, ctx: GateContext) -> tuple[str | None, str | None]:
-        return launch_target(action, ctx)
-
 
 def _parseable(combo: object) -> bool:
     """A key combo we can name: known key names, exactly one main key, at most COMBO_MAX characters."""
@@ -201,22 +211,39 @@ def _under(bundle: str, ids: tuple[str, ...] | frozenset[str]) -> bool:
     return any(bundle == i or bundle.startswith(i + ".") for i in ids)
 
 
-def launch_target(action: Action, ctx: GateContext) -> tuple[str | None, str | None]:
-    """(bundle id of the one allowed app a `launch` name means, or None and why).
+def launch_catalog(ctx: GateContext) -> AppCatalog:
+    """The catalog a launch resolves against: in Private mode only the private app (D7, never ctx.catalog),
+    else the context's catalog snapshot, else its allowed apps (D1)."""
+    if ctx.private_app is not None:
+        return AppCatalog.of_refs(tuple(a for a in ctx.allowed_apps if a.bundle_id == ctx.private_app))
+    return ctx.catalog if ctx.catalog is not None else AppCatalog.of_refs(ctx.allowed_apps)
+
+
+def launch_resolution(action: Action, ctx: GateContext, rules: LaunchRules | None = None) -> Resolution:
+    """The resolver's full answer for a `launch` action on this context (D2); never raises."""
+    rules = rules if rules is not None else default_launch_rules()
+    deny = default_rules()
+    never = Never(self_prefixes=deny.self_prefixes, system_bundles=deny.system_bundles,
+                  self_ids=frozenset(b.casefold() for b in ctx.self_bundle_ids),
+                  self_pids=ctx.self_pids)  # fmt: skip
+    return resolve(action.args.get("app"), launch_catalog(ctx), rules, never)
+
+
+def launch_target(
+    action: Action, ctx: GateContext, rules: LaunchRules | None = None
+) -> tuple[str | None, str | None]:
+    """(exact bundle id of the one app a `launch` name means, or None and why).
 
     The dispatcher must launch exactly this bundle id (and refuse if it differs), never re-resolve the name:
-    the gate checked this id, and display names are untrusted.
+    the gate checked this id, and display names are untrusted. Callers fold it before any rule comparison.
     """
-    hits = {a.bundle_id.casefold() for a in launch_candidates(action, ctx)}
-    if len(hits) > 1:
-        return None, "launch-ambiguous"
-    return (hits.pop(), None) if hits else (None, "launch-not-allowed")
+    got = launch_resolution(action, ctx, rules)
+    if got.kind is Kind.ONE and got.app is not None:
+        return got.app.bundle_id, None
+    return None, REASONS.get(got.kind, "launch-unknown")
 
 
-def launch_candidates(action: Action, ctx: GateContext) -> tuple[AppRef, ...]:
-    """The allowed apps a `launch` name could mean (name or bundle id, folded), as given: exact ids kept."""
-    name = action.args.get("app")
-    if not isinstance(name, str) or not name.strip():
-        return ()
-    wanted = _fold(name.strip())
-    return tuple(a for a in ctx.allowed_apps if wanted in (_fold(a.name), _fold(a.bundle_id)))
+def launch_app(action: Action, ctx: GateContext) -> CatalogApp | None:
+    """The one catalog entry a `launch` resolves to (its name for display lines), or None."""
+    got = launch_resolution(action, ctx)
+    return got.app if got.kind is Kind.ONE else None

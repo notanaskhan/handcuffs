@@ -289,7 +289,7 @@ class RiskStage:
             hits.append((must, HIGH_RISK_APP, "risk:high_risk_app"))
         if verb is Verb.LAUNCH:
             launched, _ = launch_target(action, ctx)
-            if launched is not None and _under(launched, self.rules.high_risk):
+            if launched is not None and _under(launched.casefold(), self.rules.high_risk):  # F192 R1
                 hits.append((must, HIGH_RISK_APP, "risk:launch_high_risk"))
         if known and verb in _TARGETED and (not ok or target is None):
             hits.append((note, UNSURE, "risk:unresolved"))
