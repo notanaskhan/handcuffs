@@ -58,6 +58,8 @@ extension HCAccessWalkTests {
                 "selected", "expanded", "children", "visibleRows",
                 // F023: visible-first walk (element lists only, no text content).
                 "visibleChildren", "header",
+                // F186 Rev 3: the window's default button (an element reference, read once per window).
+                "defaultButton",
             ])
         #expect(
             names.allSatisfy {

@@ -46,14 +46,21 @@ struct SiblingContext {
     let windowTitle: String?
     /// The parent's nearest modal container (F137); a root's own is decided from its subrole.
     let container: WalkContainer
+    /// F186: whether the parent is under (or is) a web area; nil when that couldn't be verified.
+    let inWeb: Bool?
+    /// F186 Rev 3: the root window's default-button fact, inherited by every row in that window.
+    let windowDefaultButton: Bool?
     /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
     var siblingRoles = AXPathCounter()
 
     init(
         parentLabel: String?, parentPath: [AXPathStep] = [], windowOrigin: WalkPoint? = nil,
-        windowTitle: String? = nil, container: WalkContainer = .dialog
+        windowTitle: String? = nil, container: WalkContainer = .dialog, inWeb: Bool? = false,
+        windowDefaultButton: Bool? = nil
     ) {
         self.container = container
+        self.inWeb = inWeb
+        self.windowDefaultButton = windowDefaultButton
         self.parentLabel = parentLabel
         self.parentPath = parentPath
         self.windowOrigin = windowOrigin
@@ -88,6 +95,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var stopped = false
     /// The app's focused UI element, read once per walk before any window; the only node flagged `focused`.
     var appFocused: AXNode?
+    /// F186 Rev 4: the current root window holds a SwiftUI hosting view (`AXHostingView`), whose
+    /// `.defaultAction` shortcut doesn't show up as `AXDefaultButton` (probed): its default-button fact is unknown.
+    var hostingSeen = false
     let isCancelled: () -> Bool
 
     init(
@@ -110,6 +120,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         guard !stopped, countVisit() else { return }
         guard depth < limits.maxDepth else { return truncate(.cap) }
         guard visited.insert(node).inserted, enter(node) else { return }
+        let windowStart = result.rows.count
+        if depth == 0 { hostingSeen = false }
+        defer { if depth == 0 { sealWindowDefaultButton(from: windowStart) } }
 
         // Role and subrole are both read before anything else. A secure role or subrole (any case or
         // padding), either read failing, or a role that is missing or not a string seals the subtree:
@@ -121,6 +134,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             return
         }
         let probe = RoleProbe(role: role, subrole: read(node, .subrole, maxScalars: WalkNormalize.roleCap))
+        if case .string(AXRoles.hostingView)? = probe.subrole { hostingSeen = true }
         let secure = SecureGuard.treatAsSecure(
             role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
             subroleError: probe.subroleUnverified)
@@ -132,6 +146,10 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         let windowTitle = depth == 0 ? label : context.windowTitle
         let container = AXRoles.container(
             role: rawRole, subrole: probe.subrole, depth: depth, inherited: context.container)
+        let inWeb = AXRoles.inWeb(rawRole: rawRole, inherited: depth == 0 ? false : context.inWeb)
+        let windowDefaultButton =
+            depth == 0 ? AXRoles.defaultButton(read(node, .defaultButton)) : context.windowDefaultButton
+        guard !stopped else { return }
         var ownFrame: WalkFrame??
         var rowIndex: Int?
         if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
@@ -139,6 +157,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             var (row, frame) = makeRow(
                 node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
             row.container = container
+            row.subrole = AXRoles.wireSubrole(probe.subrole)
+            row.inWeb = inWeb
+            row.windowDefaultButton = windowDefaultButton
             guard !stopped else { return }
             row.identify(
                 path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin,
@@ -157,10 +178,17 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             var siblings = SiblingContext(
                 parentLabel: label, parentPath: path,
                 windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle,
-                container: container)
+                container: container, inWeb: inWeb, windowDefaultButton: windowDefaultButton)
             walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
             if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }
+    }
+
+    /// F186 Rev 4: a root window whose walk saw a SwiftUI hosting view, stopped or was cut has an unknown
+    /// default-button fact on every one of its rows (a search Return there stays a send).
+    private mutating func sealWindowDefaultButton(from start: Int) {
+        guard hostingSeen || stopped || result.truncated else { return }
+        for index in start..<result.rows.count { result.rows[index].windowDefaultButton = nil }
     }
 
     /// Counts a secure node's direct children without visiting them (no attribute of theirs is read).

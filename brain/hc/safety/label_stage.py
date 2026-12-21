@@ -29,6 +29,11 @@ letters the English words can't read (another script, a non-English UI language,
 English UI allowlist), app shortcuts the classifier can't place, and
 return with spends off (the default button may pay). A specific label id wins over `label.unknown`.
 Reasons are our own ids, never screen text.
+
+F186 (spec S-2a): a plain Return that `hc.safety.search_return.search_kind` places in a search field or a
+pinned browser address bar is navigation: it adds no sends, types or default-button unsure finding (so Sends
+off no longer denies it, and the Spends-off `label.unknown` is dropped on that path only). Every other Return
+is read exactly as before.
 """
 
 import unicodedata
@@ -52,6 +57,7 @@ from hc.safety.intent import (
 from hc.safety.label_words import editing, money, unfamiliar
 from hc.safety.labels import READS, SENDS, SPENDS, TYPES, UNKNOWN, granted
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, floor_words
+from hc.safety.search_return import search_kind
 from hc.safety.stages import is_english
 
 # Findings: what the action would do, before the labels are looked at.
@@ -120,6 +126,8 @@ def _keys(action: Action, ctx: GateContext) -> set[str]:
         found.add(T)
     if key in ("tab", "space", "return"):
         focus, ok = _focus(ctx)
+        if key == "return" and search_kind(combo, focus, ok, action.app.bundle_id) is not None:
+            return found  # F186: Return in a search field or a pinned address bar navigates
         if not ok:
             return found | {ERROR}
         editable = focus is not None and focus.role in EDITABLE_ROLES
