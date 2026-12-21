@@ -48,3 +48,20 @@ import Testing
         #expect(text.contains("hello") && text.contains(message.id) && text.contains("agt_session"))
     }
 }
+
+/// F191 D15: an `apps_result` prints, reflects and dumps counts only: never a name or a bundle id.
+extension RedactionTests {
+    @Test func appsResultPrintsCounts() throws {
+        let url = Repo.fixtures.appendingPathComponent("valid/apps_result--listed.json")
+        let message = try HCMessage.decode(line: Repo.data(url))
+        guard case .appsResult(let body) = message.body else { throw HCProtocolError(stage: .model, keyword: "test") }
+        for value in [message, message.body, body, body.apps[1]] as [Any] {
+            for text in renderings(value) {
+                for secret in ["Safari", "Chrome", "com.apple", "com.google"] {
+                    #expect(!text.contains(secret), "\(text)")
+                }
+            }
+        }
+        #expect(String(describing: body).contains("apps: 2"))
+    }
+}

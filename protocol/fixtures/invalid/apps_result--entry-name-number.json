@@ -1,0 +1,1 @@
+{"agent":"agt_fixture","body":{"apps":[{"bundle_id":"com.apple.Safari","installed":true,"name":7,"pids":[]}],"reason":null,"reply_to":"msg_0060apps","status":"listed","truncated":false},"id":"msg_0061appsresult","ts_ns":402077651757661,"type":"apps_result","v":1}

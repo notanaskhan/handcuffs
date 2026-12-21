@@ -1,0 +1,31 @@
+"""F191 (protocol v1.12): the invalid `apps` / `apps_result` fixtures' expected reasons, for test_messages (kept
+here so that file stays under the size limit). Agent-scoped; closed bodies; no paths."""
+
+APPS_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
+    "apps--agt-session": (("not", "agent"), ()),
+    "apps--agent-missing": (("required", ""), ("agent",)),
+    "apps--extra-field": (("additionalProperties", "body"), ("body", "names")),
+    "apps--private-app-bad": (("pattern", "body/private_app"), ("body", "private_app")),
+    "apps--private-app-missing": (("required", "body"), ("body", "private_app")),
+    "apps_result--agt-session": (("not", "agent"), ()),
+    "apps_result--agent-missing": (("required", ""), ("agent",)),
+    "apps_result--extra-field": (("additionalProperties", "body"), ("body", "paths")),
+    "apps_result--reply-to-missing": (("required", "body"), ("body", "reply_to")),
+    "apps_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "apps_result--listed-with-reason": (("type", "body/reason"), ("body",)),
+    "apps_result--refused-with-apps": (("maxItems", "body/apps"), ("body",)),
+    "apps_result--refused-truncated": (("const", "body/truncated"), ("body",)),
+    "apps_result--entry-extra-field": (("additionalProperties", "body/apps/0"), ("body", "apps", 0, "path")),
+    "apps_result--entry-bundle-bad": (("pattern", "body/apps/0/bundle_id"), ("body", "apps", 0, "bundle_id")),
+    "apps_result--entry-bundle-missing": (("required", "body/apps/0"), ("body", "apps", 0, "bundle_id")),
+    "apps_result--entry-pid-negative": (("minimum", "body/apps/0/pids/0"), ("body", "apps", 0, "pids", 0)),
+    "apps_result--entry-pid-zero": (("minimum", "body/apps/0/pids/0"), ("body", "apps", 0, "pids", 0)),
+    "apps_result--entry-pids-duplicate": (("uniqueItems", "body/apps/0/pids"), ("body", "apps", 0, "pids")),
+    "apps_result--entry-pids-17": (("maxItems", "body/apps/0/pids"), ("body", "apps", 0, "pids")),
+    "apps_result--entry-not-installed-no-pid": (("minItems", "body/apps/0/pids"), ("body", "apps", 0)),
+    "apps_result--entry-name-129": (("maxLength", "body/apps/0/name"), ("body", "apps", 0, "name")),
+    "apps_result--entry-name-number": (("type", "body/apps/0/name"), ("body", "apps", 0, "name")),
+    "apps_result--apps-2001": (("maxItems", "body/apps"), ("body", "apps")),
+    "apps_result--unknown-status": (("enum", "body/status"), ("body", "status")),
+    "apps_result--unknown-reason": (("enum", "body/reason"), ("body", "reason")),
+}

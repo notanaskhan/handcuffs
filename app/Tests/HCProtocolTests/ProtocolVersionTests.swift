@@ -6,6 +6,6 @@ import Testing
 }
 
 @Test func protocolMinorVersionIsOneInLockstepWithTheBrain() {
-    // F102 v1.7 (F053 v1.5, F058 v1.6); F136: brain PROTOCOL_MINOR (tests/contract/test_directions.py)
-    #expect(ProtocolVersion.minor == 11)
+    // F191 v1.12 (minorIsTwelve; F063 v1.11); F136: brain PROTOCOL_MINOR (tests/contract/test_directions.py)
+    #expect(ProtocolVersion.minor == 12)
 }
