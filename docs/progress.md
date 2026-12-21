@@ -1802,3 +1802,19 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   B2 check the D7 bundle ids against installed Info.plists; B3 menu-bar app Rehearsal: "archive this message"
   in Mail and a press in Chrome show "would do", not a card.
 - **F188** is next (Sends and Spends on by default; money reading → `always_confirm.spend`).
+## 2026-12-21: fix-f053-activation brought up to main (pending evaluator; not merged)
+- **Branch** fix-f053-activation: main merged in (182 commits). The only conflicts were F185's `fence` beside
+  D5's `onReport`, and both were kept. `f053-protocol` was already on main.
+- **Already on the branch:** C0 (honest outcome; "macOS didn't bring X forward; click X once, then run
+  again"), the probe-only rungs `ax_frontmost` / `workspace_open` with their guardrails, and the D5
+  diagnostics (`bring_forward` lines in client-events.jsonl, `hc-bring-check --queue`).
+- **New this session:**
+  - C0 now also covers F185's `replaced` answer (red/green, `TaskCancelBringTests`).
+  - The hc-bring-check `--queue` closure is boxed so it builds without warnings under main's concurrency
+    checks.
+- **Evidence:** main's batch B sitting 3 ran F053 B1 5/5 (pty, TextEdit home), so the batch B failure didn't
+  reproduce. B5's `unknown_front` points at unknown frontmost reads in hc-client, which D5 measures.
+- **Left:**
+  - the live re-check (addendum § 9: D5 tool/client runs, B1 ×5, B5);
+  - then the human's C1/C2 decision (ADR 0024) only if macOS drops the request.
+  - F053 stays `passes` as it is.

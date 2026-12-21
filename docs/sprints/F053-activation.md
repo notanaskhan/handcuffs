@@ -140,3 +140,64 @@ hides whether the target ever came forward.
    - per-source read counts: per-app target and home yes/no/unknown, and the system-wide target/home/other/unknown.
 2. **Tool:** `hc-bring-check --live --runs N [--trace] --queue` runs the engine the way hc-client does (a background
    queue, main parked in `dispatchMain()`). Every run prints the same read counts and the thread it ran on.
+
+## 8. Build notes for the evaluator (2026-12-21, after merging main)
+
+**State of the plan.**
+
+| Item | State |
+|---|---|
+| C0 honest outcome (brain line, `return_us` only when something moved; ADR 0024/0037 amendments) | built (028360d) |
+| Probe-only rungs `ax_frontmost`, `workspace_open` + guardrails (§ 5) | built (028360d) |
+| D5 diagnostics (`bring_forward` line in client-events.jsonl, `hc-bring-check --queue`) | built (5846d2d) |
+| C0 on F185's `replaced` path (new on main since the addendum) | built now |
+| D5 live run (the human) | **not run** |
+| C1 / C2 in the engine's ladder | **not built**: human decision + ADR 0024 amendment, waits on D5 |
+
+**Merge of main (182 commits).**
+- Conflicts only where F185 added the task `fence` and D5 added `onReport` (gates, wiring, ClientApp, the
+  service test rig): both kept. Every engine run is reported before F185's fenced check, so a replaced run is
+  still logged.
+- `f053-protocol` (v1.5 `hold` / `bring_back`) is on main through the F053 merge; nothing duplicated.
+- `hc-bring-check --queue`: main's stricter concurrency warned on the captured closure, so the job goes to
+  the queue in an `@unchecked Sendable` box (`QueuedJob`). Only one thread ever runs it.
+- F185's `replaced()` used `span.focusChange` for `return_us`, which re-opened the non-event count C0
+  closed. It now uses `moved()`, like `done()`. Tests: `TaskCancelBringTests.
+  replacedBringThatNeverLandedIsNoFocusChange` (red first) and `replacedBringThatLandedIsAFocusChange`.
+
+**New evidence from main's batch B sitting 3 (2026-12-20, pty-driven, TextEdit home, Stage Manager on).**
+- F053 B1 ran 5/5: FixtureApp came forward, and home came back (bring 225–301 ms).
+- That build had neither C0 nor D5, so the batch B failure did not reproduce under the same setup.
+- B5 (switch to Finder while held) reported `unknown_front` instead of `user_moved`. This fits § 7's reading:
+  hc-client's frontmost reads are sometimes unknown. The D5 counts are what settle it.
+
+**Where to look.**
+- `app/Sources/HCClient/BringForwardService.swift` (`done`, `moved`, `replaced`)
+- `app/Sources/HCClient/ClientEventLog.swift` (`bringLine`)
+- `app/Sources/HCReach/BringForwardReads.swift`
+- `app/Sources/hc-bring-check/ProbeOnlyRungs.swift` (the only file that makes the probe rungs' calls)
+- `brain/hc/session/run_text.py` (`BF_NOT_ACTIVATED`)
+
+## 9. Live re-check (the human, FixtureApp only, Stage Manager on)
+
+Build first: `cd app && swift build`, then `make fixture`, quit FixtureApp and `open app/.build/FixtureApp.app` from this worktree.
+
+1. **D5, tool on a queue.** Park FixtureApp in the strip, click TextEdit to bring it to the front, then run
+   `app/.build/debug/hc-bring-check --live --runs 3 --trace --queue` from Cursor's terminal.
+   - Record each `reads run=…` line, and the `thread=queue` on it.
+   - Expected: outcome ok, with `target` yes > 0.
+2. **D5, the real client.** Same setup, then run `uv run hc run --live --app FixtureApp "<task>"` 5 times
+   (F053 B1), the task as in F053 § B1.
+   - After each run, copy the last `"event":"bring_forward"` line from
+     `~/Library/Logs/handcuffs/client-events.jsonl`, plus the `bring_forward` span from
+     `~/Library/Logs/handcuffs/timing-<date>.jsonl`.
+   - Expected: outcome ok, and FixtureApp in front during the step.
+3. **If step 2 fails.** The terminal shows "macOS didn't bring FixtureApp forward; click FixtureApp once, then
+   run again", never "(unknown)".
+   - `return_us` null with `target_front_us` null means macOS dropped the request (cooperative activation).
+     Then run `hc-bring-check --live --probe` in the same setup, record which rungs land, and take the C1/C2
+     decision (ADR 0024 amendment).
+   - `target_unknown` / `wide_unknown` making up nearly all of `polls` means the client can't read the front
+     (H3). That calls for a read fix, not an activation fix.
+4. **B5 again.** While the hold is on, switch to Finder. Record whether the reason is `user_moved` or
+   `unknown_front`, and the `home_*` and `wide_*` counts on that run's line.
