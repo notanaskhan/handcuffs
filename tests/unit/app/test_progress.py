@@ -122,6 +122,23 @@ def test_the_launch_record_shape_is_accepted_without_a_label() -> None:
     assert sent[0].verb == "launch" and sent[0].label is None and f.counts.planned == 1
 
 
+def test_a_launch_step_names_the_launched_app_not_the_task_app() -> None:
+    """launch-live (human 2026-12-22): "open youtube in chrome" from Cursor showed "Opening Grok Build"."""
+    f, sent = feed()
+    f(json.dumps({**json.loads(record(verb="launch", target=None, args={"app": "Google Chrome"},
+                                      app="com.todesktop.230313mzl4w4u92")),
+                  "launch_bundle_id": "com.google.Chrome"}))  # fmt: skip
+    assert sent[0].app == "com.google.Chrome"
+
+
+@pytest.mark.parametrize("bundle", [None, "not a bundle", 7])
+def test_a_launch_without_a_good_bundle_keeps_the_task_app(bundle: object) -> None:
+    f, sent = feed()
+    f(json.dumps({**json.loads(record(verb="launch", target=None, args={"app": "x"})),
+                  "launch_bundle_id": bundle}))  # fmt: skip
+    assert sent[0].app == "com.apple.Notes"
+
+
 # --- labels (R4, M32) -------------------------------------------------------------------------------------
 
 

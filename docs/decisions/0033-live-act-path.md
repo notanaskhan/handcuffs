@@ -218,3 +218,17 @@ Music opened behind their window. The agent's "ask before bringing apps forward"
 too (hc.safety.focus_change). Launch trust (location + Apple-anchored signature) and the brain's launch rules
 are unchanged. Doc: https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/activates
 (default true: "brings the app to the foreground").
+
+## Update 2026-12-22 (launch-live, human's Mac)
+"Is the app running?" was "some kernel executable path lies inside `<bundle>/Contents/MacOS/`". Google Chrome
+runs its main executable from a code-sign clone (`/private/var/folders/…/X/com.google.Chrome.code_sign_clone/
+…/Google Chrome.app.bundle/Contents/MacOS/Google Chrome`), so a running Chrome was never seen and every launch
+of it timed out after 1.5 s. Now (`RunningCheck`) a process outside the bundle also counts when its executable
+is the bundle's own `CFBundleExecutable` directly inside a `Contents/MacOS/` folder and its running code
+(`SecCodeCopyGuestWithAttributes` by pid, then `SecCodeCheckValidity` with default flags; basic-only flags are
+rejected for a dynamic guest, -67070) meets `identifier "<id>" and anchor apple generic and certificate
+leaf[subject.OU] = "<the trusted bundle's own Team ID>"` (`anchor apple` for Apple's apps, which have none).
+It only decides whether a launch already has its app; what is opened is still the trusted bundle URL behind
+the same gate. Measured on the human's Mac: Chrome seen in ~28 ms, wrong bundle id refused.
+https://developer.apple.com/documentation/security/seccodecopyguestwithattributes(_:_:_:_:)
+https://developer.apple.com/documentation/security/seccodecheckvalidity(_:_:_:)

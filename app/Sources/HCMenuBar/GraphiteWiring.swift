@@ -79,7 +79,7 @@ final class GraphiteWiring {
         let target = bar.model.target.flatMap { $0.bundleID == app ? $0 : nil }
         targetPID = target?.pid
         avoidCache = nil
-        feed.started(id: id, text: text, appName: target?.name)
+        feed.started(id: id, text: text, appName: target?.name, appBundle: app)
         refresh()
     }
 

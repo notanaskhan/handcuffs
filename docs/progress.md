@@ -2396,3 +2396,37 @@ Live evidence (Chrome in front, "open youtube in a new tab"): "1. Asking you bef
   question line in the bar; that the reordered Chrome walk keeps the address bar/tabs/focus under the cap; the
   bring-forward fix (pending a human decision) is still needed when Chrome isn't frontmost. Suggest
   `effort = "low"` in the human's `[planner]` table for speed (ttft was 4.4 s) after a live A/B.
+## 2026-12-22: launch-live — "open youtube in chrome" from Cursor (branch launch-live) — merged without deep review (human 2026-12-22)
+Live evidence (15:28 and 15:38, Cursor/"Grok Build" in front, Chrome running at /Applications/Google Chrome.app
+pid 736): "✓ Opening Grok Build", launch dispatch `failed` after ~1.9 s twice, the task never moved to Chrome;
+ended "I couldn't see Grok Build's window" (15:28) and "Something went wrong inside handcuffs" (15:38). No
+evaluator, no mutants; one security-reviewer pass (launch running-check).
+- **Root cause 1 (client, the launch failure):** `LaunchTrust.isRunning` looked for a kernel executable path
+  inside `<bundle>/Contents/MacOS/`. Chrome runs its main executable from a code-sign clone
+  (`/private/var/folders/…/X/com.google.Chrome.code_sign_clone/…/Google Chrome.app.bundle/Contents/MacOS/Google
+  Chrome`; probed read-only on the human's Mac: 0 hits for pid 736), so the launch never saw Chrome running,
+  opened it (Chrome came forward), polled 1.5 s and answered `failed/timeout`. Fix: `RunningCheck` (pure, tested)
+  also counts a process whose executable is the bundle's own `CFBundleExecutable` in some `Contents/MacOS/` and
+  whose running code meets `identifier "<id>" and anchor apple generic and certificate leaf[subject.OU] =
+  "<trusted bundle's Team ID>"` (dynamic check by pid). Probe: Chrome seen in ~28 ms, a wrong id refused.
+  ADR 0033 update. What is opened is unchanged (trusted URL, same gate).
+- **Root cause 2 (brain, the "Something went wrong"):** after the failed launch Chrome was in front, so the task
+  brought Cursor forward; the bring-forward's own dispatcher record (verb `bring_forward`) reached the Live
+  progress feed, which counted it `internal`, so the result was `failed/internal` whatever happened next (any
+  Live app-tree task that needed a bring-forward ended that way). The Live feed now ignores that record's
+  `acting`/`held`; a denied bring-forward still counts denied (security pass MEDIUM: a re-bring denied after a
+  Yes must never read `done`).
+- **Security pass:** no HIGH; MEDIUM fixed as above. Backlog LOWs: `isRunning` re-reads the bundle's
+  executable name + Team ID on every 25 ms poll (measured ~28 ms per call incl. the dynamic check; cache per
+  launch); a second same-signer copy of an app (e.g. ~/Downloads) counts as running (open still targets the
+  trusted URL); harmless pid-reuse race between proc_pidpath and the dynamic code lookup.
+- **Labels:** a launch step's `progress.app` is the gate-resolved `launch_bundle_id` (was the task's app), so the
+  panel says "Opening Google Chrome"; the panel never names the task's own app on a launch line ("Opening the
+  app…" instead) and the ending names the app the task last acted in (Chrome after the move), not the app it
+  started in.
+- **Tests:** RunningCheckTests/CloneRequirementTests (clone counted only when signed, helpers never asked),
+  StepFeedAppTests, progress feed tests, and tests/e2e/test_app_tree_launch.py through the real app tree: task in
+  Cursor → `launch "Google Chrome"` verified → `keys cmd+t` sent to Chrome → `done`; a failed launch (with and
+  without Chrome coming forward + bring-forward of Cursor) ends gave_up / launch_failed / partial, never internal.
+- **Human should see now:** "Opening Google Chrome" ✓, then the steps in Chrome, then "Done: open youtube in
+  chrome". Needs a fresh app build from this branch; a live check that Chrome's launch now verifies at once.

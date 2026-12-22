@@ -126,7 +126,7 @@ public struct ActExecutor: Sendable {
         case .timedOut: return checks.held(for: passed).map(Outcome.refused) ?? .failed(.timeout)  // W2
         }
         let start = world.nowNs()
-        if world.launcher.isRunning(url) {
+        if world.launcher.isRunning(url, bundleID) {
             // music-fixes (human 2026-12-22): "open X" shows X. Opening a running app again brings it to the
             // front (`LaunchTrust.open`, activating), behind the same gate as a cold launch.
             if let refusal = gate(passed) { return .refused(refusal) }
@@ -142,7 +142,7 @@ public struct ActExecutor: Sendable {
             if checks.held(for: passed) != nil {
                 return Outcome(status: .unverifiable, reason: nil, actUs: Self.micros(opened - start))
             }
-            if world.launcher.isRunning(url) {
+            if world.launcher.isRunning(url, bundleID) {
                 return Outcome(
                     status: .verified, reason: nil, actUs: Self.micros(opened - start),
                     verifyUs: Self.micros(since: opened, world))
@@ -153,7 +153,7 @@ public struct ActExecutor: Sendable {
         if checks.held(for: passed) != nil {
             return Outcome(status: .unverifiable, reason: nil, actUs: Self.micros(opened - start))
         }
-        if world.launcher.isRunning(url) {
+        if world.launcher.isRunning(url, bundleID) {
             return Outcome(
                 status: .verified, reason: nil, actUs: Self.micros(opened - start),
                 verifyUs: Self.micros(since: opened, world))

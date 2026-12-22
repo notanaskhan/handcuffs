@@ -112,3 +112,30 @@ def test_a_live_feed_still_shows_rehearsal_style_denials() -> None:
     f, sent = live_feed()
     f(record(event="denied", would=None, outcome="deny", rule_ids=["label.sends"], target="e8"))
     assert sent[0].kind == "denied" and f.counts.denied == 1
+
+
+@pytest.mark.parametrize("event", ["acting", "held"])
+def test_a_bring_forward_record_is_no_step_and_not_internal(event: str) -> None:
+    """launch-live (human 2026-12-22, Cursor in front, Chrome came forward): the bring-forward's own
+    dispatcher record (verb `bring_forward`) was counted `internal`, so the task ended "Something went
+    wrong inside handcuffs". It is a focus move, not a step: nothing shown, nothing counted."""
+    f, sent = live_feed()
+    f(act_record(event, "b1", verb="bring_forward", target=None))
+    f(json.dumps({"action_id": "b1", "agent": "agt_cli", "event": "bring_forward_result",
+                  "focus_change": True, "reason": None, "return_us": 0, "status": "ok"}))  # fmt: skip
+    f(act_record("acting"))
+    f(result_record("verified"))
+    assert [p.verb for p in sent] == ["tap"]
+    assert f.counts.internal == 0 and f.counts.planned == 1 and f.counts.denied == 0
+    assert classify("turn", 0, f.counts, None) == ("done", None)
+
+
+def test_a_denied_bring_forward_is_never_done() -> None:
+    """Security pass MEDIUM: a re-bring denied after a Yes leaves the approved step unrun: not `done`."""
+    f, sent = live_feed()
+    f(act_record("acting"))
+    f(result_record("verified"))
+    f(act_record("denied", "b1", verb="bring_forward", target=None))
+    assert [p.verb for p in sent] == ["tap"]
+    assert f.counts.internal == 0 and f.counts.denied == 1
+    assert classify("turn", 0, f.counts, None) == ("partial", None)
