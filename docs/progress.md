@@ -2653,3 +2653,38 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   activates once); with an unknown front a user switch before the target is seen in front isn't detected (require
   `isFrontmost(target)` before `ok` there); our own app in front now loses focus to the target.
 - **Needs a live check:** "open YouTube in a new tab in Chrome" from Cursor, voice.
+## 2026-12-22 — web-act: the agent sees the active content, re-plans after UI changes, stops looping, logs why (branch web-act; merged without deep review (human 2026-12-22))
+
+- **Live cases:** Chrome "open chrome and open a new tab open youtube and search for lo fi music" ran 37+ steps
+  of "press keys / wait / look" to the 30-step cap (a read-only walk of the human's Chrome afterwards showed 12
+  fresh "New tab" tabs: every turn re-ran "open a new tab", because the next turn's note was integers only).
+  Granola "search for a transcript": "Clicking 'Search'" ✓, "Waiting" ✓, "⊘ Not allowed: look", task ended.
+- **Perception (general, any app):** the walker now walks each window whole (native rows, then its web areas)
+  in the app's window order, frontmost first, so a background window's toolbar/tabs/page can't fill the
+  400-row cap or the 250 ms budget before the front page (real 3-window Chrome walk: window 2's page was eating
+  the cap). The prompt budget (prompts/budget.py) ranks rows of the first window (rows before the table's second
+  AXWindow row) first: focused; state-bearing; labelled app controls; web controls and headings you act on;
+  web text; text-less rows; then other windows; offscreen last. Fixture: a sanitized real Chrome walk shape
+  (tests/fixtures/walks; no page text, generic chrome labels).
+- **Closed loop:** a `look`/`find` after a wait is never re-checked (it is a fresh look; it used to be refused
+  as "Not allowed" when the app changed while waiting). A moved focus or a failed re-check (client still there)
+  re-plans from a fresh look instead of ending the task; the stale re-plan cap (2) now counts since the last
+  verified step. Refusals the run re-plans from (`deny.plan_stale`, `stale_target`, `focus_moved`,
+  `recheck_failed`) carry `"replan": true` in their record, which the app's step list ignores (no "Not allowed").
+- **Loops:** each next-turn note now also lists the steps already run, oldest first, in a closed vocabulary
+  (verb, a keys combo of known key names, the target's role alias, "on the page", done / sent / may not have
+  worked / not done; never labels, values, refs or typed text). 3 turns in a row with no new verified step
+  (a repeated step pattern counts as none; wait + look count) end the task "could not: I kept trying the same
+  steps without getting anywhere, so I stopped". A reply with no runnable line gets one fixed retry note; a
+  second ends the task.
+- **Diagnostics:** `~/Library/Logs/handcuffs/steps-YYYYMMDD.jsonl` (beside timing, 0600, 14 days, 20 MB/day):
+  per step agent, run id, turn, step no., verb, bundle id, gate outcome + rule ids, dispatch event, act status +
+  reason; re-plans (cause); the task end (done / partly / could_not / no_progress / no_actions / capped / exit +
+  code). Every field closed or pattern-checked; tests feed free text into each field and run a hostile live loop
+  (nothing written). `hc.telemetry.steps_log`; WRITE_SITES/agent-site registries updated.
+- **Handed off (scope update):** the planner prompt (web examples, prose), read-only verbs never denied by the
+  gate, in-page search-field Return asking (F186 R2-2: `web-search-field` still asks; YouTube's box is a combo
+  box, so `keys return` there is a send and asks once — the prompt's "tap its search button" avoids it), end-line
+  accuracy (`app/result.py`, `app/progress.py`).
+- **Needs a live check:** fresh app build; the Chrome YouTube task and the Granola search task; then read the
+  steps log for the run.
