@@ -19,6 +19,7 @@ public enum StepText {
         case .wouldAsk: return "Would ask before it will \(core.plain)"
         case .wouldHeadsUp: return "Would give a heads-up, then \(core.plain)"
         case .denied: return "Not allowed: \(core.plain)"
+        case .failed: return "Couldn't \(core.plain)"
         }
     }
 

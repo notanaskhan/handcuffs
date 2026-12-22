@@ -384,7 +384,8 @@ import Testing
 
     // MARK: everything else
 
-    @Test(arguments: [ActArgs.set(text: "x"), .pick(item: "Red")])  // F058: insert at end is supported now
+    // F058: insert at end, and chrome-typing: set, are supported now
+    @Test(arguments: [ActArgs.pick(item: "Red")])
     func otherOpsPassTheLadderThenAreUnsupported(_ args: ActArgs) throws {
         let rig = ActRig()
         let outcome = rig.answer(try rig.act(args, target: Self.target))

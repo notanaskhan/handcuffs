@@ -9,6 +9,7 @@ public final class StepFeed {
         case planned  // Rehearsal: what would happen (no spinner)
         case notAllowed  // the gate said no
         case unfinished  // the run stopped or failed during it
+        case failed  // chrome-typing: the app couldn't do it (never a check)
     }
 
     public struct Step: Sendable, Equatable {
@@ -130,12 +131,22 @@ public final class StepFeed {
             p.verb == .launch ? (p.app == appBundle ? nil : resolved) : resolved ?? currentApp ?? appName
         if let app, p.kind != .denied { currentApp = app }
         let text = StepText.line(p, app: app)
+        if p.kind == .failed {  // chrome-typing: the step that is current didn't go through
+            if let last = steps.last, last.status == .current {
+                steps[steps.count - 1] = Step(text: text, status: .failed)
+            } else {
+                if steps.count == Self.maxSteps { steps.removeFirst() }
+                steps.append(Step(text: text, status: .failed))
+            }
+            return
+        }
         settle(keepCurrent: false)
         let status: Status =
             switch p.kind {
             case .acting, .asking: .current
             case .wouldDo, .wouldAsk, .wouldHeadsUp: .planned
             case .denied: .notAllowed
+            case .failed: .failed  // handled above
             }
         if p.kind == .acting { lastActingAt = now }
         if steps.count == Self.maxSteps { steps.removeFirst() }

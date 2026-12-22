@@ -3,6 +3,7 @@
 than verified/unverifiable and a not-sent `denied` count the step as denied, with no line; a bring result is
 ignored. A Rehearsal feed keeps every Live record `internal` (unchanged)."""
 
+import dataclasses
 import json
 from typing import Any
 
@@ -56,8 +57,19 @@ def test_a_result_that_did_not_happen_counts_denied(status: str) -> None:
     f, sent = live_feed()
     f(act_record("acting"))
     f(result_record(status, reason="focus_changed"))
-    assert len(sent) == 1 and f.counts.denied == 1
+    # chrome-typing (1.8): the acting step is sent again as failed (same number, verb and label): no check
+    assert [p.kind for p in sent] == ["acting", "failed"] and f.counts.denied == 1
+    assert sent[1] == dataclasses.replace(sent[0], kind="failed")
     assert classify("turn", 0, f.counts, None) == ("failed", "steps_failed")  # chrome-task: not a denial
+
+
+def test_a_failed_result_is_sent_once_and_only_for_its_own_step() -> None:
+    f, sent = live_feed()
+    f(act_record("acting", "a1"))
+    f(result_record("verified", "a1"))
+    f(result_record("failed", "a1"))  # a second result for a settled act: counted, no second line
+    f(result_record("failed", "a9"))  # never shown as acting: no line
+    assert [p.kind for p in sent] == ["acting"]
 
 
 def test_some_done_some_not_is_partial() -> None:
@@ -66,6 +78,16 @@ def test_some_done_some_not_is_partial() -> None:
     f(result_record("verified", "a1"))
     f(act_record("acting", "a2"))
     f(result_record("failed", "a2"))
+    # chrome-typing: the one that didn't go through failed in the app; it was not a gate denial
+    assert classify("turn", 0, f.counts, None) == ("partial", "steps_failed")
+
+
+def test_a_gate_denial_next_to_done_steps_is_still_partial_without_a_reason() -> None:
+    f, _ = live_feed()
+    f(act_record("acting", "a1"))
+    f(result_record("verified", "a1"))
+    f(not_sent())  # a not-sent act counts act_failed too; a gate-denied line does not
+    f(act_record("denied", "a3"))
     assert classify("turn", 0, f.counts, None) == ("partial", None)
 
 

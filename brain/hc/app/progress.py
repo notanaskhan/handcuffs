@@ -21,13 +21,15 @@ F120 (contract § 0.5): a Live tree's feed (`live=True`) also reads what a Live 
 was written to the client) shows as `acting` and counts planned; `held` (a Live decision waiting for the
 user's answer) shows as `asking` and counts a confirmation until an `acting` for the same action id
 (approved). An act `result` (hc.session.act_send) other than verified/unverifiable, and a not-sent `denied`,
-count that step as denied with no line: it didn't happen. A bring result is ignored, and so is the
-bring-forward's own `acting`/`held`/`denied` record (verb `bring_forward`, launch-live: it was counted
-`internal`, so every Live task that needed its app brought forward ended "Something went wrong"). A Rehearsal
-feed is unchanged.
+count that step as denied: it didn't happen. chrome-typing (app channel 1.8): a failed result for a step shown
+as `acting` sends that step again (same number, verb and label) as `failed`, so the panel never keeps a check
+on it. A bring result is ignored, and so is the bring-forward's own `acting`/`held`/`denied` record (verb
+`bring_forward`, launch-live: it was counted `internal`, so every Live task that needed its app brought forward
+ended "Something went wrong"). A Rehearsal feed is unchanged.
 """
 
 import contextlib
+import dataclasses
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -77,6 +79,7 @@ class ProgressFeed:
         self.counts = Counts()
         self._asking: set[str] = set()  # F120: held action ids not yet approved
         self._acted: set[str] = set()  # F120: action ids counted planned at `acting`
+        self._shown: dict[str, Progress] = {}  # chrome-typing: action id -> its `acting` line
         self._launches: dict[str, str] = {}  # chrome-task: launch action id -> its bundle id
         self._resolver: Callable[[], Any] = lambda: None
         self._ctx: Callable[[], Any] = lambda: None
@@ -126,6 +129,9 @@ class ProgressFeed:
                 if bundle is not None:  # chrome-task: a launch that failed, not a denial
                     self.counts.launch_failed += 1
                     self.counts.failed_app = self._app_name(bundle)
+                self._failed(record["action_id"])
+            elif isinstance(record["action_id"], str):
+                self._shown.pop(record["action_id"], None)  # settled: a later result never re-sends it
             return True
         if record.get("event") == "denied" and keys == NOT_SENT_KEYS:
             self.counts.denied += 1
@@ -189,6 +195,19 @@ class ProgressFeed:
             self._send(progress)
         except ValueError:
             c.internal += 1
+            return
+        if kind == "acting" and verb in INPUT_VERBS and action_id:
+            self._shown[action_id] = progress
+
+    def _failed(self, action_id: object) -> None:
+        """chrome-typing: the `acting` line of an act the app failed, sent again as `failed`."""
+        shown = self._shown.pop(action_id, None) if isinstance(action_id, str) else None
+        if shown is None:
+            return
+        try:
+            self._send(dataclasses.replace(shown, kind="failed"))
+        except ValueError:
+            self.counts.internal += 1
 
     def _app_name(self, bundle: str) -> str | None:
         """The launched app's catalog name (escaped, capped), or None."""

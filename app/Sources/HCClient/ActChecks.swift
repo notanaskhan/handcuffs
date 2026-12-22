@@ -178,7 +178,8 @@ public struct ActChecks: Sendable {
         }
         if body.gen > steps.highestGen { return .refused(.stale) }
         let op = body.args.op.rawValue
-        let typing = op == "keys" || op == "insert" || op == "replace_range"  // F063: the judged focus too
+        // F063 and chrome-typing (`set`): the judged focus too
+        let typing = op == "keys" || op == "insert" || op == "replace_range" || op == "set"
         let needsWalk = Self.targetedOps.contains(op) || typing
         var rows: [ActWorld.WalkedRow] = []
         if needsWalk {

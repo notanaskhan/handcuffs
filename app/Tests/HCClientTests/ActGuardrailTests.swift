@@ -55,8 +55,11 @@ struct ActGuardrailTests {
     @Test func effectsHappenOnlyInTheExecutor() throws {
         let files = try SwiftSource.files(under: Self.sources).filter { $0.path.hasPrefix("HCClient/") }
         #expect(Self.hits("ledger.down(", files) == ["HCClient/ActExecutor.swift"])
-        // F058 TextInsert; F063 TextRestore (the undo's replace_range, run only by ActExecutor.execute)
-        let writers: Set = ["HCClient/TextInsert.swift", "HCClient/TextRestore.swift"]
+        // F058 TextInsert; F063 TextRestore (the undo's replace_range); chrome-typing TextSet (`set`); each
+        // run only by ActExecutor.execute
+        let writers: Set = [
+            "HCClient/TextInsert.swift", "HCClient/TextRestore.swift", "HCClient/TextSet.swift",
+        ]
         #expect(Self.hits("edit.setSelectedText(", files) == writers)
         #expect(Self.hits("edit.setSelectedRange(", files) == writers)
         #expect(Self.hits("launcher.open(", files) == ["HCClient/ActExecutor.swift"])

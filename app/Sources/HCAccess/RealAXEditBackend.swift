@@ -9,7 +9,8 @@ import Foundation
 // https://developer.apple.com/documentation/applicationservices/axuielement_h
 // - The app's focused UI element through RealAXBackend.focusedElement (one reader, fix-focus-flag);
 // - AXUIElementCopyAttributeValue with kAXSelectedTextRangeAttribute (an
-//   AXValue of type CFRange) and kAXValueAttribute; AXUIElementIsAttributeSettable; AXUIElementGetPid;
+//   AXValue of type CFRange), kAXValueAttribute and (chrome-typing, an empty field with no value)
+//   kAXNumberOfCharactersAttribute; AXUIElementIsAttributeSettable; AXUIElementGetPid;
 //   AXUIElementSetAttributeValue with kAXSelectedTextAttribute (AXAttributeConstants.h).
 
 public struct RealAXEditBackend: AXEditBackend, Sendable {
@@ -76,19 +77,46 @@ public struct RealAXEditBackend: AXEditBackend, Sendable {
         guard error == .success else { throw AXBackendError(code: error.rawValue) }
     }
 
+    /// chrome-typing: an empty text area can report no value at all. Live (Notes, macOS 27.2.1, read-only): a
+    /// new note's body answers `kAXValueAttribute` with `kAXErrorNoValue` and `kAXNumberOfCharactersAttribute`
+    /// with 0, so every insert into a new note failed `unsupported`. Exactly that pair reads as the empty
+    /// string; anything else without a string value is still unreadable (nil).
     public func stringValue(of node: AXNode, maxUTF16: Int) throws -> String? {
-        guard let raw = try copy(Self.element(node), kAXValueAttribute),
-            CFGetTypeID(raw) == CFStringGetTypeID()
-        else { return nil }
+        let element = try Self.element(node)
+        let (error, value) = read(element, kAXValueAttribute)
+        switch error {
+        case .success: break
+        case .noValue: return try emptyCount(element) ? "" : nil
+        case .attributeUnsupported: return nil
+        default: throw AXBackendError(code: error.rawValue)
+        }
+        guard let raw = value, CFGetTypeID(raw) == CFStringGetTypeID() else { return nil }
         let string = unsafeDowncast(raw, to: CFString.self)
         let length = CFStringGetLength(string)
         guard length > maxUTF16 else { return string as String }
         return nil  // longer than the read-back bound: unverifiable, never bridged whole
     }
 
-    private func copy(_ element: AXUIElement, _ attribute: String) throws -> CFTypeRef? {
+    /// `kAXNumberOfCharactersAttribute` is exactly the number 0.
+    private func emptyCount(_ element: AXUIElement) throws -> Bool {
+        guard let raw = try copy(element, kAXNumberOfCharactersAttribute),
+            CFGetTypeID(raw) == CFNumberGetTypeID()
+        else { return false }
+        var count: Int64 = -1
+        guard CFNumberGetValue(unsafeDowncast(raw, to: CFNumber.self), .sInt64Type, &count) else {
+            return false
+        }
+        return count == 0
+    }
+
+    private func read(_ element: AXUIElement, _ attribute: String) -> (AXError, CFTypeRef?) {
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        return (error, value)
+    }
+
+    private func copy(_ element: AXUIElement, _ attribute: String) throws -> CFTypeRef? {
+        let (error, value) = read(element, attribute)
         switch error {
         case .success: return value
         case .attributeUnsupported, .noValue: return nil

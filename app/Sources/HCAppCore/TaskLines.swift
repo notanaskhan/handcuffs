@@ -35,6 +35,7 @@ public enum TaskLines {
         case .denied: return "\(p.step). Not allowed: \(what)"
         case .acting: return "\(p.step). Doing: \(what)"
         case .asking: return "\(p.step). Asking you before: \(what)"
+        case .failed: return "\(p.step). Didn't go through: \(what)"
         }
     }
 
@@ -49,7 +50,8 @@ public enum TaskLines {
         case .partial:
             return mode == .rehearsal
                 ? AppText.partlyPlanned(r.planned, denied: r.denied)
-                : AppText.partlyFinished(denied: r.denied)
+                : r.reason == .stepsFailed
+                    ? AppText.partlyFailed(r.denied) : AppText.partlyFinished(denied: r.denied)
         case .stopped:
             return r.reason == .replaced ? AppText.replacedResult : AppText.stopped
         case .cancelled:
