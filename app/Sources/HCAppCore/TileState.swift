@@ -60,6 +60,11 @@ public struct Caption: Sendable, Equatable {
     ) {
         guard mic == .off else {
             self.init(mic: mic, heard: heard, key: key, since: since, now: now)
+            // Hands-free: a fixed line ("Nothing to stop.") shows while listening until words come or it expires.
+            if !hasWords, let hint, now < hint.until {
+                self = Caption(
+                    text: AppText.sanitise(hint.text, max: 400), hasWords: false, prompt: prompt ?? text)
+            }
             return
         }
         guard let hint, now < hint.until else { return nil }

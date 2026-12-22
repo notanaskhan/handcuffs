@@ -104,7 +104,9 @@ public struct MenuModel: Sendable, Equatable {
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))
         if let key = pushToTalk.first(where: \.checked)?.title, key != AppText.shortcutNone {
-            line(AppText.voiceHelp(key: key))  // continuous: press to talk, press again to send
+            // hands-free: press to start listening, talk, press again to stop listening
+            let agent = AgentName.shown(id: nil, name: snapshot.agentName).map(AppText.sanitise)
+            line(AppText.voiceHelp(key: key, agent: agent ?? AppText.defaultAgent))
         }
         items.append(
             Item(

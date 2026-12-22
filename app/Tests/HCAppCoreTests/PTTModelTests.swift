@@ -245,16 +245,18 @@ import Testing
         rig.release()
         rig.heard(text, final: true)
         rig.mic(.finished)
-        #expect(rig.tasks.isEmpty && rig.bar.model.notice == AppText.didNotCatch)
+        // Hands-free: an empty final is noise, ignored silently; the second press turned listening off.
+        #expect(rig.tasks.isEmpty && rig.bar.model.notice == nil)
+        #expect(rig.bar.model.voiceHint?.text == AppText.listeningOff)
     }
 
-    @Test func finishedWithoutAFinalSaysDidntCatchThat() {
+    @Test func turningListeningOffWithNothingHeardSaysSo() {
         let rig = Rig()
         rig.press()
         rig.release()
         rig.mic(.cancelled)
-        #expect(rig.tasks.isEmpty && rig.bar.model.notice == AppText.didNotCatch)
-        #expect(rig.ptt.indicator == .off)
+        #expect(rig.tasks.isEmpty && rig.bar.model.voiceHint?.text == AppText.listeningOff)
+        #expect(rig.ptt.indicator == .off && !rig.ptt.handsFree)
     }
 
     @Test func aTypedSubmitWhileListeningIsRefused() {  // R11a, mutant 24

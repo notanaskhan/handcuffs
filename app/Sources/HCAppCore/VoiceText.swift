@@ -17,15 +17,23 @@ extension AppText {
     public static let voiceStopped = "Voice stopped: no answer from the session"
     public static let isTaskBarKey = "That key is the task bar shortcut"
     public static let pushToTalkMenu = "Voice key"
-    /// The menu's help line for the voice key (a preset title such as "⌃⌥V"): continuous listening.
-    public static func voiceHelp(key: String) -> String { "Press \(key) to talk, again to send" }
-    /// The caption's line while listening (continuous, ADR 0068 amendment).
+    /// Hands-free (ADR 0068 amendment 2026-12-23): the mode was turned off, or a spoken "stop" with nothing to
+    /// stop.
+    public static let listeningOff = "Stopped listening."
+    public static let nothingToStop = "Nothing to stop."
+    /// The menu's help line for the voice key (a preset title such as "⌃⌥V"): hands-free listening.
+    public static func voiceHelp(key: String, agent: String = AppText.defaultAgent) -> String {
+        "Press \(key) to start listening; just talk — \(agent) acts when you pause. Press again to stop listening."
+    }
+    /// The caption's line while listening (hands-free).
     public static func listeningPrompt(key: String) -> String {
-        key.isEmpty ? "Listening — Esc to cancel" : "Listening — press \(key) to send, Esc to cancel"
+        key.isEmpty
+            ? "Listening — just talk, Esc to cancel"
+            : "Listening — just talk; \(key) to stop listening, Esc to cancel"
     }
     /// The caption's line over the cap's last seconds.
     public static func sendingIn(seconds: Int, key: String) -> String {
-        key.isEmpty ? "Sending in \(seconds) s" : "Sending in \(seconds) s — press \(key) to send now"
+        "Sending in \(seconds) s — pause to send now"
     }
     public static let listeningLabel = "handcuffs, listening"
     /// How much of a partial transcript the bar shows, in Unicode scalars.
