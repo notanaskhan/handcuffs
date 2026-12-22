@@ -142,6 +142,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/cli/session_cmd.py", "_end", "tree.io.drain"): "F101: AppIO.drain, flushing the app channel's "
     "last `ended` line; not a client writer",
     ("brain/hc/telemetry/timing.py", "TimingLog.span", "os.write"): "a timing line to the run's timing file",
+    ("brain/hc/telemetry/steps_log.py", "StepsLog._write", "os.write"): "web-act: a step diagnostics line "
+    "(ids and closed values only) to the run's steps file",
     (
         "brain/hc/session/confirm_terminal.py",
         "TerminalPrompter.notice",

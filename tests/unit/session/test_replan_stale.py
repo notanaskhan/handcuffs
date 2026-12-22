@@ -102,7 +102,7 @@ async def test_re_plan_is_bounded() -> None:  # mutant M8
 
 
 @pytest.mark.parametrize("answer", [
-    ("refused", "secure_field"), ("refused", "focus_changed"), ("refused", "wrong_app"), NO_REPLY,
+    ("refused", "secure_field"), ("refused", "not_armed"), NO_REPLY,  # web-act: not focus_changed, wrong_app
 ])  # fmt: skip
 async def test_only_stale_re_plans(answer: tuple[str, str | None]) -> None:  # mutant M9
     # F067: failed, unverifiable and refused expired/busy now re-plan through the failure path (their own

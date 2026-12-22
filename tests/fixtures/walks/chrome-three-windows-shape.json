@@ -1,0 +1,6797 @@
+{
+"captured": "2026-12-22, read-only walk (HCAccess Walker, default limits) of the human's running Chrome 3 windows; shape only: browser-chrome labels generic or from a fixed list, page text replaced by w's, values by their length. Re-ordered per window as the web-act walker emits it (front window whole first). The walk was cut at the 400-row cap in window 2's page (walk_us 237992).",
+"truncated": true,
+"rows": [
+{
+"role": "AXWindow",
+"subrole": "AXStandardWindow",
+"in_web": false,
+"flags": [],
+"frame": [
+214,
+40,
+1586,
+986
+],
+"label": "Window 1",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXGroup",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+40,
+1586,
+986
+],
+"label": "Window 1",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+80,
+1586,
+46
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [],
+"frame": [
+220,
+86,
+34,
+34
+],
+"label": "Back",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [],
+"frame": [
+256,
+86,
+34,
+34
+],
+"label": "Forward",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+292,
+86,
+34,
+34
+],
+"label": "Reload",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXImage",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+340,
+91,
+24,
+24
+],
+"label": "Search icon",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXTextField",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled",
+"editable"
+],
+"frame": [
+372,
+91,
+1233,
+24
+],
+"label": "Address and search bar",
+"value_len": 11,
+"window": 0
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1634,
+86,
+34,
+34
+],
+"label": "Extensions",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1688,
+86,
+34,
+34
+],
+"label": "Energy saver is on",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1724,
+86,
+34,
+34
+],
+"label": "Item 1",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1760,
+86,
+34,
+34
+],
+"label": "Chrome",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+126,
+1586,
+34
+],
+"label": "Bookmarks",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+220,
+126,
+36,
+28
+],
+"label": "Saved tab groups",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+220,
+126,
+28,
+28
+],
+"label": "Tab groups",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXSplitter",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+256,
+132,
+10,
+16
+],
+"label": "Separator",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+266,
+126,
+150,
+28
+],
+"label": "Item 2",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+420,
+126,
+150,
+28
+],
+"label": "Item 3",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+574,
+126,
+150,
+28
+],
+"label": "Item 4",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1673,
+126,
+119,
+28
+],
+"label": "All Bookmarks",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXSplitter",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1655,
+132,
+18,
+16
+],
+"label": "Separator",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+306,
+46,
+28,
+28
+],
+"label": "Tab search",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXTabGroup",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+328,
+40,
+1272,
+41
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+328,
+40,
+108,
+41
+],
+"label": "Tab 1",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+418,
+40,
+108,
+41
+],
+"label": "Tab 2",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+508,
+40,
+108,
+41
+],
+"label": "Tab 3",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+598,
+40,
+108,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+688,
+40,
+108,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+778,
+40,
+108,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+868,
+40,
+108,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+958,
+40,
+108,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1048,
+40,
+107,
+41
+],
+"label": "Tab 4",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1137,
+40,
+107,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1226,
+40,
+107,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1315,
+40,
+107,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1404,
+40,
+107,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled",
+"selected"
+],
+"frame": [
+1493,
+40,
+107,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1560,
+47,
+26,
+26
+],
+"label": "Close",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1594,
+40,
+28,
+41
+],
+"label": "New tab",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1676,
+40,
+124,
+40
+],
+"label": "Open Gemini in Chrome",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": "AXCloseButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+226,
+52,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": "AXFullScreenButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+272,
+52,
+16,
+16
+],
+"label": "Zoom",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": "AXMinimizeButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+249,
+52,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXWebArea",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+161,
+1586,
+865
+],
+"label": "wwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXWebArea",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+127,
+1586,
+899
+],
+"label": "wwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXWebArea",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+161,
+1586,
+865
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+238,
+170,
+1309,
+47
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1591,
+181,
+35,
+24
+],
+"label": "wwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1591,
+186,
+35,
+15
+],
+"label": null,
+"value_len": 5,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1640,
+181,
+43,
+24
+],
+"label": "wwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1640,
+186,
+43,
+15
+],
+"label": null,
+"value_len": 6,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1698,
+173,
+40,
+40
+],
+"label": "wwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1746,
+173,
+40,
+40
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+644,
+433,
+36,
+36
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXTextArea",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled",
+"editable"
+],
+"frame": [
+686,
+423,
+504,
+56
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1194,
+433,
+27,
+36
+],
+"label": "wwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1234,
+433,
+27,
+36
+],
+"label": "wwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1277,
+433,
+93,
+36
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+779,
+495,
+149,
+40
+],
+"label": "wwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+942,
+495,
+152,
+40
+],
+"label": "wwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1107,
+495,
+129,
+40
+],
+"label": "wwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+615,
+577,
+112,
+112
+],
+"label": "wwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+697,
+581,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+645,
+658,
+52,
+15
+],
+"label": null,
+"value_len": 7,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+727,
+577,
+112,
+112
+],
+"label": "wwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+809,
+581,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+765,
+658,
+36,
+15
+],
+"label": null,
+"value_len": 4,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+839,
+577,
+112,
+112
+],
+"label": "wwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+921,
+581,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+877,
+658,
+36,
+15
+],
+"label": null,
+"value_len": 4,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+951,
+577,
+112,
+112
+],
+"label": "wwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1033,
+581,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+968,
+658,
+78,
+15
+],
+"label": null,
+"value_len": 11,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1063,
+577,
+112,
+112
+],
+"label": "wwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1145,
+581,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1093,
+658,
+52,
+15
+],
+"label": null,
+"value_len": 8,
+"window": 0
+},
+{
+"role": "AXLink",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1175,
+577,
+112,
+112
+],
+"label": "wwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1257,
+581,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1204,
+658,
+55,
+15
+],
+"label": null,
+"value_len": 7,
+"window": 0
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1287,
+577,
+112,
+112
+],
+"label": "wwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXCheckBox",
+"subrole": "AXToggleButton",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1613,
+978,
+171,
+32
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXImage",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1629,
+986,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+1653,
+987,
+115,
+15
+],
+"label": null,
+"value_len": 16,
+"window": 0
+},
+{
+"role": "AXImage",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+1026,
+1,
+0
+],
+"label": null,
+"value_len": 0,
+"window": 0
+},
+{
+"role": "AXWindow",
+"subrole": "AXStandardWindow",
+"in_web": false,
+"flags": [],
+"frame": [
+214,
+183,
+1586,
+986
+],
+"label": "Window 2",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+183,
+1586,
+986
+],
+"label": "Window 2",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+223,
+1586,
+46
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+220,
+229,
+34,
+34
+],
+"label": "Back",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [],
+"frame": [
+256,
+229,
+34,
+34
+],
+"label": "Forward",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+292,
+229,
+34,
+34
+],
+"label": "Reload",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+340,
+234,
+24,
+24
+],
+"label": "View site information",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXTextField",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled",
+"editable"
+],
+"frame": [
+372,
+234,
+1177,
+24
+],
+"label": "Address and search bar",
+"value_len": 51,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1557,
+234,
+24,
+24
+],
+"label": "Item 5",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1589,
+234,
+24,
+24
+],
+"label": "Bookmark this tab",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1634,
+229,
+34,
+34
+],
+"label": "Extensions",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1688,
+229,
+34,
+34
+],
+"label": "Energy saver is on",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1724,
+229,
+34,
+34
+],
+"label": "Item 6",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1760,
+229,
+34,
+34
+],
+"label": "Chrome",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+269,
+1586,
+34
+],
+"label": "Bookmarks",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+220,
+269,
+36,
+28
+],
+"label": "Saved tab groups",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+220,
+269,
+28,
+28
+],
+"label": "Tab groups",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXSplitter",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+256,
+275,
+10,
+16
+],
+"label": "Separator",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+266,
+269,
+150,
+28
+],
+"label": "Item 7",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+420,
+269,
+150,
+28
+],
+"label": "Item 8",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+574,
+269,
+150,
+28
+],
+"label": "Item 9",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1673,
+269,
+119,
+28
+],
+"label": "All Bookmarks",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXSplitter",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1655,
+275,
+18,
+16
+],
+"label": "Separator",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+306,
+189,
+28,
+28
+],
+"label": "Tab search",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXTabGroup",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+328,
+183,
+494,
+41
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled",
+"selected"
+],
+"frame": [
+328,
+183,
+256,
+41
+],
+"label": "Tab 5",
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+544,
+190,
+26,
+26
+],
+"label": "Close",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+566,
+183,
+256,
+41
+],
+"label": "Tab 6",
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+782,
+190,
+26,
+26
+],
+"label": "Close",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+816,
+183,
+28,
+41
+],
+"label": "New tab",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1676,
+183,
+124,
+40
+],
+"label": "Open Gemini in Chrome",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": "AXCloseButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+226,
+195,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": "AXFullScreenButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+272,
+195,
+16,
+16
+],
+"label": "Zoom",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": "AXMinimizeButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+249,
+195,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXWebArea",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+1586,
+865
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXLandmarkComplementary",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+40,
+865
+],
+"label": "wwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+226,
+312,
+28,
+28
+],
+"label": "wwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXSplitter",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+8,
+865
+],
+"label": "wwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+1,
+1
+],
+"label": "wwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+45,
+18
+],
+"label": null,
+"value_len": 6,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+219,
+18
+],
+"label": null,
+"value_len": 32,
+"window": 1
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+793,
+45
+],
+"label": "wwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+258,
+312,
+238,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+490,
+312,
+28,
+28
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXCheckBox",
+"subrole": "AXToggleButton",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+971,
+312,
+28,
+28
+],
+"label": "wwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXApplicationGroup",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+304,
+793,
+865
+],
+"label": "wwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+226,
+304,
+0,
+1
+],
+"label": null,
+"value_len": 56,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+1
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+516,
+1
+],
+"label": null,
+"value_len": 81,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+610,
+304,
+13,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+626,
+1
+],
+"label": null,
+"value_len": 181,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+40,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+83,
+1
+],
+"label": null,
+"value_len": 11,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+362,
+304,
+516,
+1
+],
+"label": null,
+"value_len": 76,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+278,
+1
+],
+"label": null,
+"value_len": 38,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+557,
+304,
+38,
+1
+],
+"label": null,
+"value_len": 6,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+599,
+304,
+41,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+552,
+1
+],
+"label": null,
+"value_len": 82,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+149,
+1
+],
+"label": null,
+"value_len": 20,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+429,
+304,
+301,
+1
+],
+"label": null,
+"value_len": 48,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXApplicationGroup",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+643,
+1
+],
+"label": "wwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+886,
+304,
+28,
+1
+],
+"label": "wwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+295,
+304,
+319,
+1
+],
+"label": null,
+"value_len": 38,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+187,
+1
+],
+"label": null,
+"value_len": 26,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXApplicationGroup",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+643,
+1
+],
+"label": "wwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+886,
+304,
+28,
+1
+],
+"label": "wwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+295,
+304,
+437,
+1
+],
+"label": null,
+"value_len": 52,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+263,
+1
+],
+"label": null,
+"value_len": 39,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+543,
+304,
+223,
+1
+],
+"label": null,
+"value_len": 31,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+626,
+1
+],
+"label": null,
+"value_len": 99,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+258,
+1
+],
+"label": null,
+"value_len": 35,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXApplicationGroup",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+643,
+1
+],
+"label": "wwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+886,
+304,
+28,
+1
+],
+"label": "wwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+295,
+304,
+210,
+1
+],
+"label": null,
+"value_len": 25,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+452,
+1
+],
+"label": null,
+"value_len": 69,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+735,
+304,
+9,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+747,
+304,
+100,
+1
+],
+"label": null,
+"value_len": 16,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+389,
+1
+],
+"label": null,
+"value_len": 52,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXApplicationGroup",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+643,
+1
+],
+"label": "wwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+886,
+304,
+28,
+1
+],
+"label": "wwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+295,
+304,
+143,
+1
+],
+"label": null,
+"value_len": 17,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+355,
+1
+],
+"label": null,
+"value_len": 50,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+99,
+1
+],
+"label": null,
+"value_len": 12,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+623,
+1
+],
+"label": null,
+"value_len": 121,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+434,
+304,
+49,
+1
+],
+"label": null,
+"value_len": 6,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+487,
+304,
+4,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+144,
+1
+],
+"label": null,
+"value_len": 21,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+428,
+304,
+97,
+1
+],
+"label": null,
+"value_len": 12,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+529,
+304,
+18,
+1
+],
+"label": null,
+"value_len": 4,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+550,
+304,
+33,
+1
+],
+"label": null,
+"value_len": 4,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+590,
+1
+],
+"label": null,
+"value_len": 93,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+93,
+1
+],
+"label": null,
+"value_len": 12,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+373,
+304,
+39,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+640,
+1
+],
+"label": null,
+"value_len": 275,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+212,
+1
+],
+"label": null,
+"value_len": 30,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+496,
+304,
+178,
+1
+],
+"label": null,
+"value_len": 22,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+678,
+304,
+142,
+1
+],
+"label": null,
+"value_len": 24,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+241,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+1
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+1,
+1
+],
+"label": null,
+"value_len": 98,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+750,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+751,
+304,
+215,
+1
+],
+"label": null,
+"value_len": 240,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+751,
+304,
+91,
+1
+],
+"label": null,
+"value_len": 17,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+381,
+304,
+582,
+1
+],
+"label": null,
+"value_len": 88,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+978,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+1
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+310,
+1
+],
+"label": null,
+"value_len": 48,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+660,
+304,
+13,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+648,
+1
+],
+"label": null,
+"value_len": 164,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+671,
+1
+],
+"label": null,
+"value_len": 104,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+658,
+1
+],
+"label": null,
+"value_len": 39,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+328,
+304,
+3,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+663,
+1
+],
+"label": null,
+"value_len": 168,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+147,
+1
+],
+"label": null,
+"value_len": 21,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+329,
+1
+],
+"label": null,
+"value_len": 46,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+641,
+1
+],
+"label": null,
+"value_len": 329,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+146,
+1
+],
+"label": null,
+"value_len": 19,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+607,
+1
+],
+"label": null,
+"value_len": 127,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+267,
+1
+],
+"label": null,
+"value_len": 39,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+546,
+304,
+174,
+1
+],
+"label": null,
+"value_len": 27,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+724,
+304,
+106,
+1
+],
+"label": null,
+"value_len": 13,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+633,
+1
+],
+"label": null,
+"value_len": 217,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+154,
+1
+],
+"label": null,
+"value_len": 25,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+629,
+1
+],
+"label": null,
+"value_len": 157,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+151,
+1
+],
+"label": null,
+"value_len": 23,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+642,
+1
+],
+"label": null,
+"value_len": 194,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+391,
+304,
+40,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+430,
+304,
+115,
+1
+],
+"label": null,
+"value_len": 18,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+257,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+223,
+1
+],
+"label": null,
+"value_len": 32,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+612,
+1
+],
+"label": null,
+"value_len": 132,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+812,
+304,
+41,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+633,
+1
+],
+"label": null,
+"value_len": 20,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+315,
+1
+],
+"label": null,
+"value_len": 43,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+136,
+1
+],
+"label": null,
+"value_len": 19,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+382,
+304,
+107,
+1
+],
+"label": null,
+"value_len": 15,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+489,
+304,
+33,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+521,
+304,
+183,
+1
+],
+"label": null,
+"value_len": 24,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+659,
+1
+],
+"label": null,
+"value_len": 190,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+671,
+304,
+4,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+671,
+1
+],
+"label": null,
+"value_len": 208,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+761,
+304,
+4,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+764,
+304,
+91,
+1
+],
+"label": null,
+"value_len": 13,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+673,
+1
+],
+"label": null,
+"value_len": 58,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+151,
+1
+],
+"label": null,
+"value_len": 21,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+148,
+1
+],
+"label": null,
+"value_len": 20,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+427,
+304,
+413,
+1
+],
+"label": null,
+"value_len": 61,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+394,
+1
+],
+"label": null,
+"value_len": 59,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+673,
+304,
+234,
+1
+],
+"label": null,
+"value_len": 37,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+643,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+296,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+318,
+304,
+178,
+1
+],
+"label": null,
+"value_len": 25,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+296,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+318,
+304,
+513,
+1
+],
+"label": null,
+"value_len": 70,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+296,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+318,
+304,
+145,
+1
+],
+"label": null,
+"value_len": 23,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+296,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+318,
+304,
+324,
+1
+],
+"label": null,
+"value_len": 46,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+435,
+1
+],
+"label": null,
+"value_len": 61,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+131,
+1
+],
+"label": null,
+"value_len": 17,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+625,
+1
+],
+"label": null,
+"value_len": 140,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+132,
+1
+],
+"label": null,
+"value_len": 18,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+601,
+1
+],
+"label": null,
+"value_len": 79,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+139,
+1
+],
+"label": null,
+"value_len": 19,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+418,
+304,
+304,
+1
+],
+"label": null,
+"value_len": 47,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+200,
+1
+],
+"label": null,
+"value_len": 28,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+614,
+1
+],
+"label": null,
+"value_len": 184,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+0,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+263,
+304,
+250,
+1
+],
+"label": null,
+"value_len": 36,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+710,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+472,
+1
+],
+"label": null,
+"value_len": 72,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+386,
+1
+],
+"label": null,
+"value_len": 54,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+598,
+1
+],
+"label": null,
+"value_len": 153,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+630,
+1
+],
+"label": null,
+"value_len": 126,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+510,
+304,
+3,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+620,
+1
+],
+"label": null,
+"value_len": 63,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+328,
+304,
+3,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+331,
+304,
+158,
+1
+],
+"label": null,
+"value_len": 24,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+650,
+1
+],
+"label": null,
+"value_len": 307,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+628,
+1
+],
+"label": null,
+"value_len": 184,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+241,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+1
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+1,
+1
+],
+"label": null,
+"value_len": 129,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+526,
+304,
+437,
+1
+],
+"label": null,
+"value_len": 123,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+978,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+1
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+1,
+1
+],
+"label": null,
+"value_len": 134,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+376,
+304,
+586,
+1
+],
+"label": null,
+"value_len": 741,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+978,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+1
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+242,
+304,
+322,
+1
+],
+"label": null,
+"value_len": 47,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+573,
+304,
+13,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+660,
+1
+],
+"label": null,
+"value_len": 143,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+555,
+304,
+4,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+670,
+1
+],
+"label": null,
+"value_len": 125,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+732,
+304,
+4,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+735,
+304,
+38,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+666,
+1
+],
+"label": null,
+"value_len": 54,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+211,
+1
+],
+"label": null,
+"value_len": 28,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+614,
+1
+],
+"label": null,
+"value_len": 108,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+736,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+287,
+1
+],
+"label": null,
+"value_len": 42,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+256,
+1
+],
+"label": null,
+"value_len": 38,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+456,
+1
+],
+"label": null,
+"value_len": 64,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+143,
+1
+],
+"label": null,
+"value_len": 21,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+259,
+304,
+6,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+280,
+304,
+160,
+1
+],
+"label": null,
+"value_len": 23,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+662,
+1
+],
+"label": null,
+"value_len": 282,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+800,
+304,
+26,
+1
+],
+"label": null,
+"value_len": 4,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+670,
+1
+],
+"label": null,
+"value_len": 144,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+658,
+1
+],
+"label": null,
+"value_len": 190,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+531,
+1
+],
+"label": null,
+"value_len": 73,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+92,
+1
+],
+"label": null,
+"value_len": 14,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+339,
+304,
+3,
+1
+],
+"label": null,
+"value_len": 1,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+663,
+1
+],
+"label": null,
+"value_len": 138,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+232,
+1
+],
+"label": null,
+"value_len": 31,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+645,
+1
+],
+"label": null,
+"value_len": 146,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+276,
+1
+],
+"label": null,
+"value_len": 41,
+"window": 1
+},
+{
+"role": "AXList",
+"subrole": "AXContentList",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+710,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+317,
+1
+],
+"label": null,
+"value_len": 44,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+623,
+304,
+84,
+1
+],
+"label": null,
+"value_len": 11,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+562,
+1
+],
+"label": null,
+"value_len": 177,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+596,
+1
+],
+"label": null,
+"value_len": 163,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+604,
+1
+],
+"label": null,
+"value_len": 228,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+145,
+1
+],
+"label": null,
+"value_len": 23,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+452,
+304,
+196,
+1
+],
+"label": null,
+"value_len": 30,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+614,
+1
+],
+"label": null,
+"value_len": 46,
+"window": 1
+},
+{
+"role": "AXListMarker",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+283,
+304,
+16,
+1
+],
+"label": null,
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+307,
+304,
+569,
+1
+],
+"label": null,
+"value_len": 93,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+47,
+1
+],
+"label": null,
+"value_len": 6,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+630,
+1
+],
+"label": null,
+"value_len": 204,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+176,
+1
+],
+"label": null,
+"value_len": 26,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+643,
+1
+],
+"label": null,
+"value_len": 293,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+41,
+1
+],
+"label": null,
+"value_len": 5,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+269,
+304,
+652,
+1
+],
+"label": null,
+"value_len": 187,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+315,
+1
+],
+"label": null,
+"value_len": 45,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+247,
+304,
+672,
+1
+],
+"label": null,
+"value_len": 447,
+"window": 1
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+241,
+304,
+738,
+1
+],
+"label": "wwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+241,
+304,
+24,
+1
+],
+"label": "wwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+265,
+304,
+24,
+1
+],
+"label": "wwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXCheckBox",
+"subrole": "AXToggleButton",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+289,
+304,
+24,
+1
+],
+"label": "wwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXCheckBox",
+"subrole": "AXToggleButton",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+313,
+304,
+24,
+1
+],
+"label": "wwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXTimeGroup",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+337,
+304,
+67,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+338,
+304,
+5,
+1
+],
+"label": null,
+"value_len": 8,
+"window": 1
+},
+{
+"role": "AXGroup",
+"subrole": "AXDocumentArticle",
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+227,
+304,
+768,
+79
+],
+"label": "wwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXHeading",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+1,
+1
+],
+"label": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+"value_len": 0,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+243,
+304,
+1,
+1
+],
+"label": null,
+"value_len": 132,
+"window": 1
+},
+{
+"role": "AXStaticText",
+"subrole": null,
+"in_web": true,
+"flags": [
+"enabled"
+],
+"frame": [
+493,
+304,
+469,
+34
+],
+"label": null,
+"value_len": 202,
+"window": 1
+},
+{
+"role": "AXWindow",
+"subrole": "AXStandardWindow",
+"in_web": false,
+"flags": [],
+"frame": [
+214,
+40,
+1586,
+986
+],
+"label": "Window 3",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXGroup",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+40,
+1586,
+986
+],
+"label": "Window 3",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXToolbar",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+214,
+80,
+1586,
+46
+],
+"label": null,
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [],
+"frame": [
+220,
+86,
+34,
+34
+],
+"label": "Back",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [],
+"frame": [
+256,
+86,
+34,
+34
+],
+"label": "Forward",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+292,
+86,
+34,
+34
+],
+"label": "Reload",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXImage",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+340,
+91,
+24,
+24
+],
+"label": "Search icon",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXTextField",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled",
+"editable"
+],
+"frame": [
+372,
+91,
+1181,
+24
+],
+"label": "Address and search bar",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1582,
+86,
+34,
+34
+],
+"label": "Extensions",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1636,
+86,
+34,
+34
+],
+"label": "Energy saver is on",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1675,
+86,
+80,
+34
+],
+"label": "Item 10",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1760,
+86,
+34,
+34
+],
+"label": "Chrome",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXPopUpButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+306,
+46,
+28,
+28
+],
+"label": "Tab search",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXTabGroup",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+328,
+40,
+256,
+41
+],
+"label": null,
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXRadioButton",
+"subrole": "AXTabButton",
+"in_web": false,
+"flags": [
+"enabled",
+"selected"
+],
+"frame": [
+328,
+40,
+256,
+41
+],
+"label": "New tab",
+"value_len": 1,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+544,
+47,
+26,
+26
+],
+"label": "Close",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+578,
+40,
+28,
+41
+],
+"label": "New tab",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": null,
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+1676,
+40,
+124,
+40
+],
+"label": "Open Gemini in Chrome",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": "AXCloseButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+226,
+52,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": "AXFullScreenButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+272,
+52,
+16,
+16
+],
+"label": "Zoom",
+"value_len": 0,
+"window": 2
+},
+{
+"role": "AXButton",
+"subrole": "AXMinimizeButton",
+"in_web": false,
+"flags": [
+"enabled"
+],
+"frame": [
+249,
+52,
+16,
+16
+],
+"label": null,
+"value_len": 0,
+"window": 2
+}
+]
+}

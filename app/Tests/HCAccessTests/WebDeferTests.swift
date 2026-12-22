@@ -5,8 +5,9 @@ import HCProtocol
 import Testing
 
 /// chrome-task: a browser's own controls (address bar, tabs, back/forward) and the focused element must
-/// survive the 400-row cap however much web content the page has. Native rows of every window are emitted
-/// before any web area's content; row identity (paths, fingerprints) is unchanged, only the order moves.
+/// survive the 400-row cap however much web content the page has. A window's native rows are emitted before
+/// its web areas' content, windows in order (web-act: the front window whole first); row identity (paths,
+/// fingerprints) is unchanged, only the order moves.
 extension HCAccessWalkTests {
     static let toolbarLabels = ["Back", "Forward", "Tab 1", "Tab 2", "New Tab", "Address and search bar"]
 
@@ -114,7 +115,9 @@ extension HCAccessWalkTests {
         #expect(back.inWeb == false)
     }
 
-    @Test func everyWindowsNativeRowsComeBeforeAnyWebContent() {
+    /// web-act: each window whole (native, then its web content) before the next, frontmost first, so a
+    /// background window's toolbar never pushes the front page out under the cap.
+    @Test func eachWindowsNativeRowsComeBeforeItsOwnWebContentFrontWindowFirst() {
         let fake = FakeAXBackend()
         for name in ["One", "Two"] {
             let window = fake.add(element("AXWindow", title: name))
@@ -127,8 +130,8 @@ extension HCAccessWalkTests {
         let labels = walk(fake).rows.map(\.label)
         #expect(
             labels == [
-                "One", "One page", "One native", "Two", "Two page", "Two native", "One link", "One frame",
-                "One inner", "Two link", "Two frame", "Two inner",
+                "One", "One page", "One native", "One link", "One frame", "One inner", "Two", "Two page",
+                "Two native", "Two link", "Two frame", "Two inner",
             ])
     }
 
@@ -218,6 +221,22 @@ extension HCAccessWalkTests {
         #expect(result.rows.map(\.label) == ["One", "Page", "Native", "L0", "L1"])
         #expect(result.truncated)
         #expect(result.rows.allSatisfy { $0.windowDefaultButton == nil })
+    }
+
+    /// web-act: under the cap, the front window's page beats a background window's native rows.
+    @Test func theFrontWindowsPageSurvivesTheCapBeforeABackgroundWindow() {
+        let fake = FakeAXBackend()
+        let front = fake.add(element("AXWindow", title: "Front"))
+        let web = fake.add(element("AXWebArea", title: "Page"), under: front)
+        fake.add(element("AXTextField", title: "Search"), under: web)
+        fake.add(element("AXButton", title: "Front native"), under: front)
+        let back = fake.add(element("AXWindow", title: "Back"))
+        for index in 0..<5 { fake.add(element("AXButton", title: "Back \(index)"), under: back) }
+        var limits = WalkLimits()
+        limits.maxRows = 5
+        let result = walk(fake, limits: limits)
+        #expect(result.rows.map(\.label) == ["Front", "Page", "Front native", "Search", "Back"])
+        #expect(result.truncated)
     }
 }
 

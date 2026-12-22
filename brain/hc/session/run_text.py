@@ -94,6 +94,8 @@ STEP_RECHECK_WHY = "couldn't look at the app again right before this step"
 STEP_RECHECK_FAILED = "couldn't look at the app again right before the step; nothing was done."
 STALE_WHY = "the target changed on screen"
 UNREACHABLE_WHY = "the app isn't reachable right now"
+TRANSIENT_AGAIN = "the app moved right before the step, maybe by you; stopped so I don't get in your way."
+FOCUS_MOVED_END = "the app changed while waiting for you; nothing was done."
 MAX_STALE_REPLANS = 2  # F050: re-plans after a `stale` step, per run (F067 generalises the retry policy)
 REPLAN_CAP = (
     f"the screen kept changing; stopped after {MAX_STALE_REPLANS} fresh looks. Nothing more was done."

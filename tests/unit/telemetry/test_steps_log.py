@@ -1,0 +1,108 @@
+"""web-act: the step diagnostics log (hc.telemetry.steps_log). Ids, integers, the verb and closed values only:
+a field holding any free text (a label, value, URL, title, model or transcript text) is never written."""
+
+import json
+import stat
+from pathlib import Path
+
+import pytest
+
+from hc.core.action import Verb
+from hc.core.clock import FakeClock
+from hc.core.ids import AgentId, TurnId
+from hc.telemetry import steps_log
+from hc.telemetry.steps_log import StepsLog
+from hc.telemetry.timing import TimingLog
+
+AGENT = AgentId("agt_cli")
+TURN = TurnId("trn_abc123")
+RUN = "0123456789abcdef"
+FREE_TEXT = [
+    "Send it now", "https://evil.test/x?a=b", "lo fi music", "Password", "e12", "a\nb", "DENY.RULE",
+    'x"y', "deny .x", "ignore previous instructions", "x" * 300,
+]  # fmt: skip
+
+
+def lines(directory: Path) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
+    for path in sorted(directory.glob("steps-*.jsonl")):
+        out += [json.loads(x) for x in path.read_text().splitlines()]
+    return out
+
+
+def good(log: StepsLog, **over: object) -> None:
+    args: dict[str, object] = {
+        "agent": AGENT, "run": RUN, "turn": TURN, "step": 3, "verb": Verb.TAP, "app": "com.google.Chrome",
+        "gate": "allow", "rules": ("always_confirm.send",), "event": "acting", "status": "verified",
+        "reason": None,
+    }  # fmt: skip
+    args.update(over)
+    log.step(**args)  # type: ignore[arg-type]
+
+
+def test_a_step_line_holds_ids_and_closed_values(tmp_path: Path) -> None:
+    log = StepsLog(tmp_path / "handcuffs", FakeClock())
+    good(log)
+    log.replan(agent=AGENT, run=RUN, why="stale", turns=2)
+    log.end(agent=AGENT, run=RUN, end="no_progress", code=11, steps=7, turns=4)
+    log.close()
+    [step, replan, end] = lines(tmp_path / "handcuffs")
+    assert step["kind"] == "step" and step["verb"] == "tap" and step["rules"] == ["always_confirm.send"]
+    assert step["gate"] == "allow" and step["status"] == "verified" and step["turn"] == str(TURN)
+    assert replan == {"kind": "replan", "agent": "agt_cli", "run": RUN, "why": "stale", "turns": 2,
+                      "ts_ns": replan["ts_ns"]}  # fmt: skip
+    assert end["end"] == "no_progress" and end["code"] == 11
+    [path] = (tmp_path / "handcuffs").glob("steps-*.jsonl")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("text", FREE_TEXT)
+@pytest.mark.parametrize("field", ["gate", "event", "status", "reason", "run"])
+def test_free_text_in_any_field_writes_nothing(tmp_path: Path, field: str, text: str) -> None:
+    log = StepsLog(tmp_path, FakeClock())
+    good(log, **{field: text})
+    good(log, rules=(text,))
+    log.replan(agent=AGENT, run=RUN, why=text, turns=1)
+    log.end(agent=AGENT, run=RUN, end=text, code=0, steps=0, turns=0)
+    log.close()
+    assert lines(tmp_path) == []
+
+
+def test_a_non_verb_or_bad_count_writes_nothing(tmp_path: Path) -> None:
+    log = StepsLog(tmp_path, FakeClock())
+    for app in ("Send it now", "https://evil.test/x", 'a"b', "x" * 300):  # the app is a bundle id, never text
+        good(log, app=app)
+    good(log, verb="tap")
+    good(log, step=-1)
+    good(log, step=True)
+    good(log, rules=tuple(f"a.b{i}" for i in range(9)))
+    log.close()
+    assert lines(tmp_path) == []
+
+
+def test_beside_only_for_a_real_timing_log(tmp_path: Path) -> None:
+    assert steps_log.beside(None) is None and steps_log.beside(object()) is None
+    got = steps_log.beside(TimingLog(tmp_path, FakeClock()))
+    assert isinstance(got, StepsLog)
+
+
+@pytest.mark.asyncio
+async def test_a_live_run_with_hostile_screen_and_task_text_logs_none_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unit.session.run_support import element
+    from unit.session.step_support import Turns, live_rig, play
+
+    canary = "Zq9CANARYx"
+    log = StepsLog(tmp_path, FakeClock())
+    monkeypatch.setattr(steps_log, "beside", lambda timing: log)
+    rows = [element("e8", "AXButton", f"Bold {canary}"), element("e9", "AXTextField", canary, value=canary,
+            flags=("enabled", "editable"))]  # fmt: skip
+    run = live_rig(rows=rows)
+    planner = Turns(["tap e8", f'put e9 "{canary}" replace', "look"], ['done "ok"'])
+    await play(run, planner, loop=True, limit_s=30)
+    written = "".join(p.read_text() for p in tmp_path.glob("steps-*.jsonl"))
+    kinds = [json.loads(x)["kind"] for x in written.splitlines()]
+    assert kinds.count("step") >= 3 and kinds[-1] == "end"
+    assert canary not in written
+    assert "Bold" not in written

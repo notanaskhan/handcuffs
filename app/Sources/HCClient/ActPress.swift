@@ -50,6 +50,8 @@ struct ActPress {
     static let pressRoles: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXDisclosureTriangle",
     ]
+    /// web-act: a tap on a text field takes keyboard focus (FocusFirst.tap) instead of failing `unsupported`.
+    static let focusRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
     /// Window controls are never pressed (coordinator decision, Rev 2 § 14.6).
     static let windowControls: Set<String> = [
         "AXCloseButton", "AXFullScreenButton", "AXZoomButton", "AXMinimizeButton",
@@ -71,12 +73,25 @@ struct ActPress {
         guard io.available, let target = passed.target, let pid = passed.pid else {
             return early(.unsupported, failed: true, passed)
         }
-        guard let walkedRole = passed.targetRole, Self.pressRoles.contains(walkedRole) else {
+        guard let walkedRole = passed.targetRole,
+            Self.pressRoles.contains(walkedRole) || Self.focusRoles.contains(walkedRole)
+        else {
             return early(.unsupported, failed: true, passed)
         }
         guard io.ownerPID(target) == pid else { return early(.wrongApp, failed: false, passed) }
         let stop: () -> Bool = { checks.held(for: passed) != nil }
         let before = io.snapshot(target, pid, true, stop)
+        if Self.focusRoles.contains(walkedRole) {
+            if let (reason, failed) = Self.judgeTarget(
+                before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
+            {
+                return early(reason, failed: failed, passed)
+            }
+            guard before.enabled == .value(.bool(true)) else {
+                return early(.unsupported, failed: true, passed)
+            }
+            return FocusFirst(executor: executor).tap(passed)
+        }
         if let (reason, failed) = Self.judge(before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
         {
             return early(reason, failed: failed, passed)
@@ -108,6 +123,24 @@ struct ActPress {
     static func judge(_ shot: ReadBack.Snapshot, walkedRole: String, walkedLabel: String?) -> (
         ActReason, Bool
     )? {
+        if let found = judgeTarget(shot, walkedRole: walkedRole, walkedLabel: walkedLabel) { return found }
+        let subrole: String? = if case .value(let text) = shot.subrole { text } else { nil }
+        // § 14.6 and LOW-3: window controls by subrole, identifier, or a title-bar parent.
+        if let subrole, windowControls.contains(subrole) { return (.unsupported, true) }
+        if ReadBack.isWindowControl(shot) { return (.unsupported, true) }
+        guard shot.enabled == .value(.bool(true)) else { return (.unsupported, true) }
+        guard case .value(let names) = shot.actions, names.contains(Self.action) else {
+            return (.unsupported, true)
+        }
+        return nil
+    }
+
+    /// The checks every tap target gets (a press or web-act's focus tap): gone → stale; role unreadable →
+    /// ax_error; role changed → stale; subrole unreadable or secure → secure_field; enabled, actions, label
+    /// reads, identifier or parent hints unreadable → ax_error; label changed since the walk → stale.
+    static func judgeTarget(_ shot: ReadBack.Snapshot, walkedRole: String, walkedLabel: String?) -> (
+        ActReason, Bool
+    )? {
         if shot.targetGone { return (.stale, false) }
         if shot.role.isUnknown { return (.axError, true) }
         guard case .value(let role) = shot.role, ActChecks.same(role, walkedRole) else {
@@ -128,13 +161,6 @@ struct ActPress {
         if core.contains(true) { return (.axError, true) }
         // LOW-2: relabelled since the walk (e.g. Cancel -> Delete): the gate judged another control.
         if !ReadBack.sameLabel(walked: walkedLabel, now: ReadBack.label(shot)) { return (.stale, false) }
-        // § 14.6 and LOW-3: window controls by subrole, identifier, or a title-bar parent.
-        if let subrole, windowControls.contains(subrole) { return (.unsupported, true) }
-        if ReadBack.isWindowControl(shot) { return (.unsupported, true) }
-        guard shot.enabled == .value(.bool(true)) else { return (.unsupported, true) }
-        guard case .value(let names) = shot.actions, names.contains(Self.action) else {
-            return (.unsupported, true)
-        }
         return nil
     }
 

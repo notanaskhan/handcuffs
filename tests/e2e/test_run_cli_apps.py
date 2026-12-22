@@ -52,7 +52,8 @@ def wire_types(run: Run) -> list[str]:
 
 
 def spans(run: Run) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in run.logs.splitlines()]
+    rows = [json.loads(line) for line in run.logs.splitlines()]
+    return [row for row in rows if "span" in row]  # web-act: the steps log sits beside the timing log
 
 
 @pytest.mark.asyncio

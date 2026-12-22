@@ -26,8 +26,10 @@ F068 bounds the run by its step cap (hc.session.task_loop), which replaced F067'
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from hc.session.outcome import StepOutcome, failure_note
+from hc.session.progress_watch import Trail
 from hc.session.run_text import MAX_STALE_REPLANS, MAX_STEP_RETRIES
 
 __all__ = ["MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale", "Why",
@@ -36,9 +38,13 @@ __all__ = ["MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale"
 
 @dataclass(frozen=True, slots=True)
 class Stale:
-    """A turn that ended on a stale step (n as above)."""
+    """A turn that ended on a stale step (n as above). web-act: `transient` is "client" for a client refusal
+    that the front app or focus moved under the step (focus_changed, wrong_app, unreachable) and "wait" for a
+    focus that moved, or a re-check that failed, while the planner's `wait` ran; "" otherwise. Those could be
+    the user taking over, so they re-plan only on the conditions of run_loop._transient_ok."""
 
     step: int
+    transient: str = ""
 
 
 class Why(StrEnum):
@@ -82,6 +88,12 @@ class Progress:
     visits: list[str] = field(default_factory=list)
     moving: object | None = None
     steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
+    stale_at: int = 0  # web-act: `verified` when the stale re-plans were last counted from zero
+    transients: int = 0  # web-act: transient re-plans this task (never re-armed by progress: MAX_TRANSIENTS)
+    trail: Trail = field(default_factory=Trail)  # web-act: the steps run so far, and the no-progress count
+    diag: Any = None  # web-act: the run's step diagnostics log (hc.telemetry.steps_log), or None
+    run: str = ""  # web-act: the run id in that log
+    ended: str | None = None  # web-act: how the task ended (the log's end value), once it has
     names: dict[str, str] = field(default_factory=dict)  # F068: casefolded bundle id -> the observed name
     # chrome-task: casefolded bundle ids of launches that didn't open -> the name for the could-not line
     failed_launches: dict[str, str] = field(default_factory=dict)
@@ -93,6 +105,14 @@ class Progress:
             self.failed_at, self.failures = self.work, 0
         self.failures += 1
         return self.failures
+
+    def stale(self) -> int:
+        """web-act: one more stale re-plan; the count starts again once a step was verified since the last
+        one (a web task re-plans after most page changes). Returns the count for this stretch."""
+        if self.verified != self.stale_at:
+            self.stale_at, self.replans = self.verified, 0
+        self.replans += 1
+        return self.replans
 
     def worked(self, bundle_id: str) -> None:
         """D4a: one more step of work in `bundle_id`; the bounce window starts again there."""
@@ -106,7 +126,9 @@ class Progress:
             self.declines += 1
             if retry.final or self.declines > MAX_STEP_RETRIES:
                 return True
-        return tries > MAX_STEP_RETRIES
+        # web-act: a plan the screen outdated (`changed`) never pauses: the run looks again and re-plans, and
+        # the no-progress check (progress_watch) or the step cap bounds it
+        return tries > MAX_STEP_RETRIES and retry.why is not Why.CHANGED
 
 
 def _ints(step: object, done: object) -> None:

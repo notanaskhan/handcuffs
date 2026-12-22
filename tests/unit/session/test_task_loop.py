@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
+from hc.session import progress_watch, task_end
 from hc.session import run_text as text
-from hc.session import task_end
 from hc.session.task_loop import MAX_STEPS
 from unit.session.run_support import NOTES, element, turn
 from unit.session.step_support import LiveRun, Turns, live_rig, play
@@ -65,7 +65,10 @@ async def test_the_next_turn_gets_a_fixed_note_of_integers() -> None:
 # --- test step 2: the planner never says done -> stops at the step cap with "partly done" ------------------
 
 
-async def test_never_done_stops_at_thirty_steps_partly_done() -> None:
+async def test_never_done_stops_at_thirty_steps_partly_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        progress_watch, "NO_PROGRESS_TURNS", 99
+    )  # web-act: the cap itself, not the loop check
     run = live_rig()
     planner = Turns(["tap e8"])
     got = await play(run, planner, loop=True, limit_s=30)
@@ -85,7 +88,10 @@ async def test_the_cap_stops_inside_a_long_turn() -> None:
     assert got.code == text.EXIT_TURN and len(acted(run)) == 3 and len(planner.requests) == 1
 
 
-async def test_turns_with_no_step_count_toward_the_cap() -> None:
+async def test_turns_with_no_step_count_toward_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        progress_watch, "NO_PROGRESS_TURNS", 99
+    )  # web-act: the cap itself, not the loop check
     run = live_rig()
     planner = Turns(['say "thinking"'])
     got = await play(run, planner, loop=True, max_steps=4)

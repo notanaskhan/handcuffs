@@ -27,6 +27,7 @@ from hc.safety.stopped import STOPPED
 from hc.session import fresh_focus, stale_lines
 from hc.session import run_text as text
 from hc.session.refocus import Judged
+from hc.session.resolver import ADOPTED_BASE
 from hc.session.step_check import needs_check
 from hc.wire.observe import ObservationBody
 
@@ -66,7 +67,9 @@ async def before_step(
                                   waited=waited, clock=clock, timing=session._timing)  # fmt: skip
     if session.stopped:
         return refuse_stopped(session, action)
-    if got.rule is None and got.change is not None:  # F067: plan_stale between lines, before the gate
+    if (
+        got.rule is None and got.change is not None and not _adopted(action)
+    ):  # F067: plan_stale, before the gate
         stale = await stale_lines.judge(session, action, got.change)
         if session.stopped:
             return refuse_stopped(session, action)
@@ -74,6 +77,10 @@ async def before_step(
             session.replan = stale_lines.PLAN_STALE
             return session._refuse(action, stale_lines.PLAN_STALE, text.PLAN_STALE_WHY)
     if got.rule is None:
+        if _adopted(action) and isinstance(got.fresh, ObservationBody) and session.steps.baseline is not None:
+            # web-act: the put focus was planned on this fresh look; the turn's later lines compare with it
+            session.steps.baseline = stale_lines.Baseline.of(got.fresh)
+            session.steps.baseline.acted = True
         session.barrier.waited = False
         session.step_before = (str(action.id), got.selected)  # F061: the "before" of this step's outcome
         fresh = got.focused
@@ -88,6 +95,14 @@ async def before_step(
         return session._refuse(action, got.rule, "already on screen")
     session.replan, session.unreachable = got.rule, got.code
     return session._refuse(action, got.rule, text.step_why(got.rule, waited=waited))
+
+
+def _adopted(action: Action) -> bool:
+    """web-act: a `put focus` (its target is the focus adopted from a fresh look, focus_put) is judged on that
+    fresh look, made after the change: the plan can't be stale for it (after cmd+t a new tab's address bar is
+    the expected change)."""
+    target = action.target if isinstance(action, Action) else None
+    return isinstance(target, str) and target[1:].isdigit() and int(target[1:]) >= ADOPTED_BASE
 
 
 def _wants_fresh_focus(session: Session, action: Action) -> bool:

@@ -28,6 +28,16 @@ from hc.wire.observe import ObservationBody
 from unit.session.run_support import Spans, Turn, action, element, lines, observation, turn
 from unit.session.support import HANG
 
+
+@pytest.fixture(autouse=True)
+def _one_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """web-act: a moved focus or a failed re-check now re-plans from a fresh look (within the stale cap);
+    these tests pin the first turn's refusal, so the cap is 0 here (the re-plan: test_replan_wait.py)."""
+    from hc.session import run_loop
+
+    monkeypatch.setattr(run_loop, "MAX_STALE_REPLANS", 0)
+
+
 pytestmark = pytest.mark.asyncio
 Change = Callable[[ObservationBody], ObservationBody]
 ROWS = [
@@ -138,7 +148,7 @@ async def test_focus_moved_while_a_card_waited_refuses_and_replans(monkeypatch: 
     assert watch.order.index("waited") < watch.order.index("observe")
     assert "dispatch_confirmed" not in watch.order
     assert r.session.replan == FOCUS_MOVED
-    assert run.code == text.EXIT_TURN and sum(text.FOCUS_MOVED in line for line in run.err) == 1
+    assert run.code == text.EXIT_TURN and sum(text.REPLAN_CAP in line for line in run.err) == 1  # web-act
     assert len([a for _, a, _ in r.log.submits if a.target == "e8"]) == 0  # the rest of the turn is dropped
 
 
@@ -265,7 +275,7 @@ async def test_a_re_check_that_cant_be_trusted_refuses(monkeypatch: pytest.Monke
     run = await play(r, "tap e5")
     assert readies(r) == [] and r.log.minted == []
     assert records(r)[-1]["rule_ids"] == [RECHECK_FAILED]
-    assert any(text.RECHECK_FAILED in line for line in run.err)
+    assert any(text.REPLAN_CAP in line for line in run.err)  # web-act: a re-plan (cap 0 here), not an end
 
 
 async def test_an_off_stage_re_check_is_the_unreachable_flow(monkeypatch: pytest.MonkeyPatch) -> None:

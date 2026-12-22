@@ -40,4 +40,36 @@ struct FocusFirst {
             waited += Self.pollMs
         }
     }
+
+    /// web-act (live 2026-12-22: "tap Address and search bar" failed `unsupported`): a tap on a text field
+    /// (ActPress.focusRoles, judged by `ActPress.judgeTarget`, never secure) takes keyboard focus with the same
+    /// one `kAXFocused = true` write, right after the effect gate and a Secure Event Input check. Verified only
+    /// when the pid's focus is then exactly the target (already focused: verified, nothing written).
+    func tap(_ passed: ActChecks.Passed) -> Outcome {
+        guard let target = passed.target, let pid = passed.pid else { return .failed(.unsupported) }
+        if let refusal = checks.held(for: passed) { return .refused(refusal) }  // security pass LOW
+        if case .element(let node, let owner) = world.focus(pid), owner == pid, node == target {
+            return Outcome(status: .verified, reason: nil, actUs: 0, verifyUs: 0)
+        }
+        if world.secureInputOn() { return .refused(.secureField) }
+        if let refusal = executor.gate(passed) { return .refused(refusal) }
+        let start = world.nowNs()
+        if world.edit.setFocused(target) == .failed { return .failed(.axError) }
+        let wrote = world.nowNs()
+        var waited = 0
+        while true {
+            if checks.held(for: passed) != nil {  // the write may have landed: never "nothing happened"
+                return Outcome(status: .unverifiable, reason: nil, actUs: ActExecutor.micros(wrote - start))
+            }
+            if case .element(let node, let owner) = world.focus(pid), owner == pid, node == target {
+                executor.note("tap.focus \(passed.body.actionId) \(waited)ms")
+                return Outcome(
+                    status: .verified, reason: nil, actUs: ActExecutor.micros(wrote - start),
+                    verifyUs: ActExecutor.micros(since: wrote, world))
+            }
+            if waited >= Self.waitMs { return .failed(.noEffect) }
+            world.sleepMs(Self.pollMs)
+            waited += Self.pollMs
+        }
+    }
 }

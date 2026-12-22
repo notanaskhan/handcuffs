@@ -12,6 +12,7 @@ import pytest
 
 from hc.providers import anthropic_events
 from hc.providers.fake import Fail, Stall, Text
+from hc.session import progress_watch
 from hc.session import run_text as text
 from hc.session.act_send import NO_ANSWER
 from hc.session.outcome import Cause, Effect, Kind, StepOutcome, failure_note
@@ -143,7 +144,7 @@ async def test_these_re_plan(result: tuple[str, str | None]) -> None:
 
 
 @pytest.mark.parametrize("result", [
-    ("refused", "secure_field"), ("refused", "focus_changed"), ("refused", "wrong_app"),
+    ("refused", "secure_field"),  # web-act: focus_changed / wrong_app re-plan once (test_replan_wait.py)
     ("refused", "not_armed"), ("refused", "bad_ticket"), ("refused", "replayed"), ("refused", "private_mode"),
     NO_REPLY,
 ])  # fmt: skip
@@ -274,7 +275,10 @@ def growing(i: int, body: Any) -> Any:
     )
 
 
-async def test_the_run_stops_at_the_step_cap() -> None:  # F068: the step cap replaced the 10-turn cap
+async def test_the_run_stops_at_the_step_cap(monkeypatch: pytest.MonkeyPatch) -> None:  # F068: step cap
+    monkeypatch.setattr(
+        progress_watch, "NO_PROGRESS_TURNS", 99
+    )  # web-act: the cap itself, not the loop check
     run = live_rig(change=growing)
     planner = Turns(["tap e8", "tap e9"])
     done = await play(run, planner)

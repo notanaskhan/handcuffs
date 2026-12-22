@@ -268,7 +268,8 @@ async def test_takeover_ends_turn_exit_11_and_leaves_alone() -> None:
     link = BfLink(["off_stage", "ok"], act_status="refused",
                   bring_back=lambda m: back(m.body.action_id, "left_alone", reason="user_moved"))  # fmt: skip
     result = await run(link, "tap e1", "tap e1")
-    assert result.code == text.EXIT_TURN and link.types().count("act") == 1
+    # web-act: the refused act (focus_changed) gets one fresh look; a second one ends: never fight the user
+    assert result.code == text.EXIT_TURN and 1 <= link.types().count("act") <= 2
     assert link.types()[-1] == "bring_back"
 
 

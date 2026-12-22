@@ -6,7 +6,8 @@ returns None (the turn goes on), the run's `Outcome`, `Stale` (F050) or `Retry` 
   client `unreachable` is exit 4 (F051), failed / unverifiable / expired / busy re-plan (F067), anything else
   not verified ends the run (exit 11); otherwise the step check's refusal (`refused_step`) decides;
 - `refused_step`: the step check's or F179's re-check refusal: re-plan, unreachable, a lost client, or exit
-  11;
+  11 (web-act: a focus that moved or a re-check that failed while the client is still there re-plans from a
+  fresh look, within the stale re-plan cap, instead of ending the task);
 - `after_card` (F183): the armed Live card, then the confirmed path; only a confirmed act that went out
   lets the turn go on; a decline prints its fixed line and record (ids and the closed reason only); a
   declined one-tap card, a timed-out card or (F192 Rev 1 R6) any declined launch card is a final `Retry`
@@ -56,6 +57,11 @@ class Next(StrEnum):
 
 
 RETRY_REFUSALS = frozenset({"expired", "busy"})  # nothing was posted; the client may take it next time
+# web-act (live 23:29: "Opening Google Chrome" ✓ then "Couldn't press keys": the launch moved the front app
+# after the step's observation): client refusals that mean "the screen moved under the step" re-plan from a
+# fresh observation like `stale` (nothing was posted; the stale cap bounds it); the turn observation then
+# decides, so an app that really is gone still ends with its reach line.
+STALE_REFUSALS = frozenset({"stale", "focus_changed", "wrong_app", "unreachable"})
 RETRY_DECLINES = frozenset({CancelReason.DECLINED, CancelReason.TIMEOUT, CancelReason.OTHER_INPUT})
 _GOES_ON = (Kind.VERIFIED, Cause.NO_READBACK)
 # One-tap consequential classes (ADR 0055): always_confirm.send/spend/delete (incl. keys:unplaced)/quit/grant
@@ -71,10 +77,8 @@ def verdict_for(verb: Verb, status: object, reason: object, act_us: object, *, b
     outcome = classify(verb, status, reason, act_us, bound=bound)
     if status == "verified":
         return Next.GO if outcome.kind in _GOES_ON or outcome.cause in _GOES_ON else Next.TERMINAL
-    if status == "refused" and reason == "stale":  # F050/F051 rows, keyed on the wire as before
+    if status == "refused" and reason in STALE_REFUSALS:  # F050/F051 rows; web-act: the transient ones too
         return Next.STALE
-    if status == "refused" and reason == "unreachable":
-        return Next.UNREACHABLE
     if outcome.cause is Cause.UNKNOWN_REASON or outcome.cause is Cause.UNBOUND:
         return Next.TERMINAL
     if status == "refused":
@@ -92,8 +96,10 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
     got = verdict_for(action.verb, done.status, done.reason, done.act_us, bound=bound)
     if got is not Next.GO and session.stopped:
         return stopped_outcome(session.stop_switch.source)
-    if got is Next.STALE:
-        return Stale(step)  # F050: the client's re-verify found the target changed
+    if (
+        got is Next.STALE
+    ):  # F050: the client's re-verify found the target changed; web-act: or the screen moved
+        return Stale(step, transient="" if done.reason == "stale" else "client")
     if got is Next.UNREACHABLE:  # F051: the client's own pre-act check
         return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.client_unreachable(session.target.name))
     if got is Next.RETRY:
@@ -108,7 +114,8 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
     return launch_end(session, io, tag, done, action, pending) if action.verb is Verb.LAUNCH else None
 
 
-def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | Stale | Retry:
+def refused_step(session: Session, io: Any, tag: str, step: int, *,
+                 card: bool = False) -> Outcome | Stale | Retry:  # fmt: skip
     """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11.
     interact: a `put focus` that found no editable focus (`deny.no_focus`) re-plans from a fresh look."""
     rule = session.replan
@@ -121,10 +128,12 @@ def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | St
                        stderr=observe_text.reach_line(session.unreachable, session.target.name))  # fmt: skip
     if rule == RECHECK_FAILED and io.lost.is_set():  # the client went away mid-step (§ 11.5): exit 6
         return Outcome(observe_text.EXIT_NO_OBSERVATION, stderr=observe_text.DISCONNECTED, lost=True)
+    if rule in (FOCUS_MOVED, RECHECK_FAILED) and not card:  # web-act: nothing was done; look again (bounded,
+        return Stale(step, transient="wait" if session.barrier.waited else "")  # never after a card: S-9)
     if rule == FOCUS_MOVED:
-        io.err(f"{tag} {text.FOCUS_MOVED}")
-    else:  # the barrier stays set after a failed re-check: it tells a wait's re-check from a plain step's
-        io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
+        io.err(f"{tag} {text.FOCUS_MOVED_END}")
+        return Outcome(text.EXIT_TURN)
+    io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
     return Outcome(text.EXIT_TURN)
 
 
@@ -145,8 +154,8 @@ async def after_card(session: Session, io: Any, confirm: LiveConfirm, tag: str, 
         return Retry(step, Why.DECLINED, final=final) if retry else Outcome(text.EXIT_TURN)
     if got.event == "ready":  # sent (F049's sender makes an unsent act `denied`); its status decides next
         return got
-    if session.replan is not None:  # F179 (c): the re-check after the card refused
-        return refused_step(session, io, tag, step)
+    if session.replan is not None:  # F179 (c): the re-check after the card refused (the user was there: end)
+        return refused_step(session, io, tag, step, card=True)
     return Outcome(text.EXIT_TURN)
 
 

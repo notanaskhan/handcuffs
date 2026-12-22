@@ -208,7 +208,7 @@ final class FakeWorld: @unchecked Sendable {
 
     /// The plain edit model: `values` and `ranges` per element; a text write replaces the selected range
     /// (F058: range-aware), a range write moves it.
-    private var defaultEdit: ActEdit {
+    var defaultEdit: ActEdit {
         ActEdit(
             selectedRange: { n in self.read("range") { self.ranges[Self.id(n)].map { ($0.0, $0.1) } } },
             canSetSelectedText: { n in self.read("settable") { self.settable.contains(Self.id(n)) } },

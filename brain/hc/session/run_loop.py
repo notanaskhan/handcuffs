@@ -17,9 +17,10 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from hc.core.action import Verb
-from hc.session import retarget, task_end, task_loop, verify_step
+from hc.session import diagnose, retarget, task_end, task_loop, verify_step
 from hc.session import run_text as text
 from hc.session.observe_once import Outcome
+from hc.session.progress_watch import NO_ACTIONS_NOTE, NO_ACTIONS_SAID, NO_PROGRESS_SAID, Stop
 from hc.session.replan import MAX_STALE_REPLANS, Progress, Retry, Stale, Why
 from hc.session.retarget_text import couldnt_open_line, switching_paused
 from hc.session.session import Session
@@ -27,8 +28,10 @@ from hc.session.stop import stopped_outcome
 from hc.session.task_end import End
 from hc.session.task_loop import Again, Capped, Finish
 from hc.session.turn_parts import RunSettings, TurnIO, replan_note
+from hc.telemetry import steps_log
 
 Turn = Callable[..., Awaitable[Any]]
+MAX_TRANSIENTS = 2  # web-act: transient re-plans per task
 
 
 def _stopped(session: Session) -> Outcome:
@@ -41,6 +44,18 @@ def _tag(session: Session) -> str:
 
 async def turns(session: Session, task: str, io: TurnIO, settings: RunSettings, turn: Turn) -> Outcome:
     progress = Progress(visits=[session.target.bundle_id.casefold()])
+    progress.diag, progress.run = steps_log.beside(io.timing), steps_log.new_run()  # web-act
+    code = text.EXIT_TURN
+    try:
+        got = await _turns(session, task, io, settings, turn, progress)
+        code = got.code
+        return got
+    finally:
+        diagnose.end(session, progress, code)
+
+
+async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings, turn: Turn,
+                 progress: Progress) -> Outcome:  # fmt: skip
     notes: tuple[str, ...] = ()
     session.outcomes.begin_run()
     try:
@@ -71,6 +86,7 @@ async def turns(session: Session, task: str, io: TurnIO, settings: RunSettings, 
                 if _capped(progress, settings):
                     return _cap(session, io, tag, progress)
                 session.end_turn()
+                progress.trail.moved()
                 notes = (moved,)
                 continue
             if isinstance(got, Capped):
@@ -99,12 +115,28 @@ async def turns(session: Session, task: str, io: TurnIO, settings: RunSettings, 
                 ran = progress.steps - before
                 progress.steps += ran == 0  # a turn with no step counts as one
                 left = max(0, settings.max_steps - progress.steps)
-                notes = (task_loop.again_note(ran, progress.verified, left),)
+                watched = progress.trail.end_turn(ran=got.ran, noise=got.noise)  # web-act: loops end
+                if watched in (Stop.NO_PROGRESS, Stop.NO_ACTIONS):
+                    said = NO_PROGRESS_SAID if watched is Stop.NO_PROGRESS else NO_ACTIONS_SAID
+                    task_end.finish(session, io, tag, progress, End.COULD_NOT, said=said)
+                    progress.ended = watched.value
+                    return Outcome(text.EXIT_TURN)
+                if watched is Stop.RETRY_NO_ACTIONS:
+                    diagnose.replan(session, progress, "no_actions")
+                    notes = (NO_ACTIONS_NOTE,)
+                else:
+                    notes = _with_trail(task_loop.again_note(ran, progress.verified, left), progress)
             else:
                 replan = _replan(session, io, tag, got, progress, settings)
                 if isinstance(replan, Outcome):
                     return replan
-                notes = replan
+                diagnose.replan(session, progress, "stale" if isinstance(got, Stale) else got.why.value)
+                outdated = isinstance(got, Stale) or got.why is Why.CHANGED  # F067 bounds failures itself
+                if outdated and progress.trail.end_turn(ran=1, noise=0) is Stop.NO_PROGRESS:  # web-act
+                    task_end.finish(session, io, tag, progress, End.COULD_NOT, said=NO_PROGRESS_SAID)
+                    progress.ended = Stop.NO_PROGRESS.value
+                    return Outcome(text.EXIT_TURN)
+                notes = _with_trail(replan[0], progress)
             if _capped(progress, settings):
                 return _cap(session, io, tag, progress)
             session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
@@ -117,7 +149,13 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
     tries = 0 if isinstance(got, Stale) else progress.fail()
     if isinstance(got, Retry) and got.why is Why.NOT_OPENED and got.launched:  # chrome-task
         progress.failed_launches[got.launched.casefold()] = got.app_name or got.launched
-    if isinstance(got, Stale) and progress.replans >= MAX_STALE_REPLANS:
+    stuck = progress.verified == progress.stale_at  # web-act: the cap counts re-plans since verified progress
+    if isinstance(got, Stale) and got.transient:  # web-act: maybe the user took over: never fight them
+        if not _transient_ok(session, progress, got.transient):
+            io.err(f"{tag} {text.TRANSIENT_AGAIN}")
+            return Outcome(text.EXIT_TURN)
+        progress.transients += 1
+    if isinstance(got, Stale) and stuck and progress.replans >= MAX_STALE_REPLANS:
         io.err(f"{tag} {text.REPLAN_CAP}")
         return Outcome(text.EXIT_TURN)
     if isinstance(got, Retry) and progress.pauses(got, tries):  # F067: pause
@@ -129,21 +167,40 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
     return (replan_note(session, io, tag, got, tries, progress),)
 
 
+def _transient_ok(session: Session, progress: Progress, kind: str) -> bool:
+    """web-act (security pass HIGH: a user takeover reaches the brain only as `focus_changed`): a transient
+    refusal re-plans only when it was most likely the agent's own doing: no takeover recorded (a hold left
+    alone because the user moved), at most MAX_TRANSIENTS per task (never re-armed), and for a client refusal
+    the step just before was a launch or a shortcut `keys` (they move the front app or the focus)."""
+    if progress.transients >= MAX_TRANSIENTS or session.focus.last_back == ("left_alone", "user_moved"):
+        return False
+    return kind == "wait" or progress.trail.self_moved()
+
+
+def _with_trail(note: str, progress: Progress) -> tuple[str, ...]:
+    """web-act: the turn's fixed note, then the steps already run (closed vocabulary, progress_watch)."""
+    trail = progress.trail.note()
+    return (note,) if trail is None else (note, trail)
+
+
 def _capped(progress: Progress, settings: RunSettings) -> bool:
     return progress.steps >= settings.max_steps
 
 
 def _cap(session: Session, io: TurnIO, tag: str, progress: Progress) -> Outcome:
     task_end.finish(session, io, tag, progress, End.PARTLY, capped=progress.steps)
+    progress.ended = "capped"
     return Outcome(text.EXIT_TURN)
 
 
 def _finish(session: Session, io: TurnIO, tag: str, progress: Progress, got: Finish) -> Outcome:
     if got.verb is Verb.FAIL:
         task_end.finish(session, io, tag, progress, End.COULD_NOT, said=got.text)
+        progress.ended = End.COULD_NOT.value
         return Outcome(text.EXIT_TURN)
     end = task_end.verdict(session.outcomes.run_records(str(session.agent.id)))
     task_end.finish(session, io, tag, progress, end, said=got.text)
+    progress.ended = end.value
     return Outcome(text.EXIT_OK)
 
 

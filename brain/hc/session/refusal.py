@@ -9,6 +9,12 @@ from hc.act.dispatcher import Dispatched
 from hc.core.action import Action
 from hc.core.ids import TurnId
 from hc.core.printable import safe_text
+from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET
+
+# web-act: refusals the run answers with a fresh look and a re-plan (step_end.refused_step). Their record
+# carries `"replan": true`, so the app's step list (hc.app.progress, which reads only the plain denied shape)
+# never shows them as "Not allowed": nothing was refused by the rules, the screen just changed.
+REPLAN_RULES = frozenset({"deny.plan_stale", STALE_TARGET, FOCUS_MOVED, RECHECK_FAILED})
 
 
 def refuse(emit: Callable[[str], None], action: Action, rule_id: str, why: str) -> Dispatched:
@@ -21,6 +27,8 @@ def refuse(emit: Callable[[str], None], action: Action, rule_id: str, why: str) 
         "verb": action.verb.value, "target": target, "args": {}, "outcome": "deny", "would": None,
         "rule_ids": [rule_id],
     }  # fmt: skip
+    if rule_id in REPLAN_RULES:
+        record["replan"] = True
     emit(json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":")))
     return Dispatched(None, "denied")
 

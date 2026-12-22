@@ -62,11 +62,12 @@ def open_file(dir_fd: int, name: str) -> tuple[int, int]:
         raise
 
 
-def prune(dir_fd: int, today: datetime.date, keep_days: int) -> list[str]:
-    """Delete timing-YYYYMMDD.jsonl files older than keep_days (regular files only). Returns their names."""
+def prune(dir_fd: int, today: datetime.date, keep_days: int, pattern: re.Pattern[str] = _DATED) -> list[str]:
+    """Delete <prefix>-YYYYMMDD.jsonl files (timing by default; `pattern` captures the date) older than
+    keep_days (regular files only). Returns their names."""
     removed: list[str] = []
     for name in os.listdir(dir_fd):
-        m = _DATED.fullmatch(name)
+        m = pattern.fullmatch(name)
         if not m:
             continue
         try:

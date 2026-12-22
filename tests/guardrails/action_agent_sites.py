@@ -35,6 +35,12 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/sender.py", "Sender.build_apps"): "F191: the `apps` catalog request carries the "
     "task's own agent (as build_observe); a listing request never acts",
     ("brain/hc/session/task_apps.py", "for_session"): "F191: TaskApps takes the session's own agent",
+    ("brain/hc/session/diagnose.py", "step"): "web-act: the step diagnostics line names the submitted "
+    "action's own agent; a log line never acts",
+    ("brain/hc/session/diagnose.py", "replan"): "web-act: the re-plan diagnostics line names the session's "
+    "own agent; a log line never acts",
+    ("brain/hc/session/diagnose.py", "end"): "web-act: the task-end diagnostics line names the session's own "
+    "agent; a log line never acts",
     ("brain/hc/session/task_apps.py", "TaskApps._span"): "F191: the `apps` telemetry span field (the task's "
     "own agent); a span never acts",
     ("brain/hc/decide/check.py", "record_span"): "F092: a decision span field (all four checks)",

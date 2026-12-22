@@ -182,7 +182,7 @@ import Testing
 
     // T7: pre-press refusals, nothing pressed.
     @Test(arguments: [
-        "AXTextField", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXRow", "AXCell", "AXStaticText",
+        "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXRow", "AXCell", "AXStaticText",
         "AXSlider", "AXImage",
     ])
     func rolesOutsideThePressListAreUnsupported(_ role: String) throws {

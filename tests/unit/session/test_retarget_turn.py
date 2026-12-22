@@ -72,7 +72,7 @@ async def test_not_opened_replans_with_note(result: tuple[str, str | None]) -> N
     assert "[cli · Notes] Google Chrome didn't open; still in Notes" in got.out
 
 
-@pytest.mark.parametrize("reason", ["not_armed", "bad_ticket", "wrong_app"])
+@pytest.mark.parametrize("reason", ["not_armed", "bad_ticket"])  # web-act: wrong_app re-plans once
 async def test_terminal_refusals_end_the_run(reason: str) -> None:  # step 4 (ADR 0060 terminal rows)
     run, claims = await rig(results=[("refused", reason)])
     got = await go(run, ['launch "Google Chrome"'])

@@ -67,6 +67,7 @@ from hc.providers.base import ProviderRequest
 from hc.providers.vision import VisionRefused
 from hc.session import (
     bring_forward,
+    diagnose,
     observe_text,
     retarget,
     run_cost,
@@ -213,7 +214,7 @@ async def _turn(
     app = AppRef(bundle_id=target.bundle_id, pid=pid, name=target.name)
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     feed = _feed(session, settings, io, prompt, app, turn, prompt_ms)
-    step = ran = skips = 0
+    step = ran = skips = errors = 0
     held: Any = None  # reach-any: the next line, taken early to see whether it is another launch
     stop: (
         Outcome
@@ -245,6 +246,7 @@ async def _turn(
                 skips += 1
                 continue
             if isinstance(parsed, ParseError):
+                errors += 1
                 io.out(text.parse_error(tag, line.line_no, parsed.message, parsed.excerpt))
             elif action is not None:
                 if action.verb in INPUT_VERBS and progress.steps >= settings.max_steps:
@@ -268,6 +270,7 @@ async def _turn(
                         break
                     done = after
                 stale_lines.mark(session, done)
+                diagnose.step(session, progress, action, done, step)  # web-act: the trail and the steps log
                 progress.verified += done.status == "verified"
                 if retarget.is_work(action, done):  # F193 D4a: real work resets the bounce window
                     progress.worked(session.target.bundle_id)
@@ -290,6 +293,8 @@ async def _turn(
     if isinstance(stop, Again | Finish) and not session.stopped:  # F068: the turn's cost line, as at its end
         session.flush_costs()
         run_cost.print_line(session, tag, io.clock, io.out, io.err)
+    if isinstance(stop, Again):  # web-act: what the turn ran, for the no-progress check
+        stop = Again(ran, skips + errors)
     if stop is not None or not isinstance(line, End):
         return stop or Outcome(text.EXIT_TURN)  # a line is only left here with a stop set
     if line is not End.OK:
@@ -298,7 +303,7 @@ async def _turn(
     io.out(text.timing(tag, observe_ms, prompt_ms, model_ms, brought=session.focus.count.total()))
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
-    return Again() if loop else Outcome(text.EXIT_OK)  # F068: in Live the task goes on
+    return Again(ran, skips + errors) if loop else Outcome(text.EXIT_OK)  # F068: in Live the task goes on
 
 
 async def _next_launch(session: Session, io: TurnIO, tag: str, feed: TurnFeed) -> Any:

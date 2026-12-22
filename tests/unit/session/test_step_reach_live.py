@@ -19,7 +19,17 @@ from hc.session.observe_once import GenFloor
 from hc.wire.codec import Observation, parse
 from hc.wire.observe import Element, ObservationBody
 from unit.session.run_support import observation
-from unit.session.step_support import at, live_rig, play, unreachable
+from unit.session.step_support import Turns, at, live_rig, play, unreachable
+
+
+@pytest.fixture(autouse=True)
+def _one_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """web-act: a moved focus or a failed re-check now re-plans from a fresh look (within the stale cap);
+    these tests pin the first turn's refusal, so the cap is 0 here (the re-plan: test_replan_wait.py)."""
+    from hc.session import run_loop
+
+    monkeypatch.setattr(run_loop, "MAX_STALE_REPLANS", 0)
+
 
 pytestmark = pytest.mark.asyncio
 REACH = [code for code in get_args(ObservationBody.model_fields["reach"].annotation) if code != "ok"]
@@ -126,11 +136,12 @@ async def test_one_observe_span_per_step() -> None:
 
 
 async def test_client_unreachable_after_an_ok_step_observe() -> None:
+    """web-act: a client `unreachable` right after a step that didn't move the app itself may be the user
+    taking over: it ends with a plain line (security pass HIGH), never fighting them."""
     run = live_rig(results=[("refused", "unreachable")])
     done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == observe_text.EXIT_UNREACHABLE  # F049 said 11; F051 makes it the unreachable flow
     assert "result: refused (unreachable)" in run.printed
-    assert done.err[-1] == text.client_unreachable("Notes")
+    assert done.code == text.EXIT_TURN and done.err[-1] == f"[cli · Notes] {text.TRANSIENT_AGAIN}"
     assert run.link.types() == ["observe", "observe", "act"]  # line 2 never submitted
 
 
@@ -204,9 +215,9 @@ async def test_a_duplicated_observation_before_step_2_never_passes() -> None:
     run = live_rig(change=lambda i, body: None if i == 2 else body)
     run.link.before_reply[2] = [stale_copy(run)]
     done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == text.EXIT_TURN and len(run.link.act_messages()) == 1  # mutant M17
-    assert run.denied_rules() == [RECHECK_FAILED]
-    assert done.err[-1] == f"[cli · Notes] {text.STEP_RECHECK_FAILED}"
+    # web-act: step 2's refusal re-plans (a verified step 1 restarts the stale count) instead of ending
+    assert run.denied_rules()[0] == RECHECK_FAILED  # mutant M17
+    assert done.err[0] == f"[cli · Notes] {text.replanning(2, 1)}"
 
 
 async def test_a_duplicate_followed_by_a_newer_one_uses_the_newer() -> None:
@@ -231,11 +242,13 @@ async def test_a_queued_observation_is_drained_before_the_step_observe() -> None
 # --- B22: a frontmost switch is refused by the client (row 11 against the turn) -----------------------------
 
 
-async def test_a_client_focus_changed_ends_the_turn_without_a_re_plan() -> None:
+async def test_a_client_focus_changed_after_a_tap_ends_the_turn() -> None:
+    """web-act (security pass HIGH): focus_changed after a step that didn't move the focus itself may be the
+    user taking over: it ends with a plain line and no re-plan."""
     run = live_rig(results=[("verified", None), ("refused", "focus_changed")])
-    done = await play(run, ["tap e8", "tap e9"])
+    done = await play(run, Turns(["tap e8", "tap e9"], ["tap e9"]))
     assert done.code == text.EXIT_TURN and len(done.provider.requests) == 1
-    assert [m.body.step for m in run.link.observe_messages()] == [False, True, True]
+    assert done.err[-1] == f"[cli · Notes] {text.TRANSIENT_AGAIN}"
 
 
 # --- B24, B25, B27: timeout, lost client, an unknown reach value --------------------------------------------
