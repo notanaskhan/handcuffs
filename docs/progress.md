@@ -2220,3 +2220,21 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   PTTModel `speechHint`, VoiceWiring `advertises`, ListenController probe cache.
 - **Checks**: `make lint` and `make test` green. No evaluator, security review or mutants (ship-fast; review debt).
 - **Needs a live check**: click the row on the human's Mac, watch progress, then hold ⌃⌥V. Not run by the builder.
+
+## 2026-12-22: Autonomy policy (branch autonomy; merged without deep review (human 2026-12-22))
+- **What (ADR 0066, spec S-3a/S-4/S-4a):** only sending and spending ask (once), plus the security floor. Now
+  just run with `note:<rule id>`: delete (`always_confirm.delete`, `name_floor.delete`, `keys:unplaced`), quit
+  (`always_confirm.quit`), high-risk apps for every verb incl. launch and bring_forward (`risk.high_risk_app`:
+  terminals, IDEs, editors, Installer, Script Editor, Automator, Shortcuts; the live Cursor "bring forward" card
+  is gone), select-all-erase, and a tap into a long note in a normal window (`name_floor.oversized`).
+- **Still asks:** send (incl. Return/line break in a terminal), spend, grant, password managers (new rule
+  `risk.password_manager`, own list + loader floor, launch and inside), `risk.error`, and the reading floors
+  (failed read, bidi, oversized names, mixed-script look-alikes, anything unreadable with a dialog up).
+  **Still denied:** secure fields/credentials, never-allowed apps, look-alikes, claims, scope, unresolved targets.
+- **One switch back:** `rules/confirm.toml` `[asks]` (five bools, all false as shipped; no other key accepted;
+  absent table = all ask). Mechanics tests run with `pytest.mark.asks_on`; the policy is pinned in
+  `tests/unit/safety/test_autonomy_policy.py` and the updated red-team rows. `risk.py` split (`risk_rules.py`).
+- **Not done (overlaps other branches):** "unreadable/unnamed controls in normal windows": unresolved targets are
+  hard-deny's `secure-unknown` (chrome-focus branch); unnamed controls only ask in dialogs via `grant:unnamed`
+  (grant.py, music-fixes branch).
+- **Checks:** `make lint` green; `make test` green in this worktree. `passes` unchanged; review debt: no evaluator.

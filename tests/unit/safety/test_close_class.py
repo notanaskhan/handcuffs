@@ -30,6 +30,11 @@ from unit.safety.smooth_support import (
 )
 from unit.safety.support import BUTTON, run
 
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 IC = IntentClass
 CLOSE_NOTE = "note:always_confirm.close"
 QUIT, DELETE, GRANT, SEND = (f"always_confirm.{c}" for c in ("quit", "delete", "grant", "send"))

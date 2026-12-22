@@ -19,6 +19,7 @@ from hc.safety.risk import (
     ERROR,
     HIGH_RISK_APP,
     MODEL_TIMEOUT_S,
+    PASSWORD_MANAGER,
     REVERSIBLE,
     RISK_RULES,
     SELECT_ALL_ERASE,
@@ -32,6 +33,7 @@ from unit.safety.risk_support import (
     HIGH_RISK,
     MAIL,
     NOTES,
+    PASSWORD_MANAGERS,
     T1,
     TERMINAL,
     TEXTEDIT,
@@ -44,6 +46,11 @@ from unit.safety.risk_support import (
     new_gate,
     stage,
 )
+
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
 
 MUST, HEADS_UP, ALLOW = Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP, Outcome.ALLOW
 # F187 (ADR 0055): reversible changes and unsure just run, with a note reason and no rule id.
@@ -136,6 +143,26 @@ def test_high_risk_apps_must_confirm(bundle: str) -> None:
     assert (r.outcome, r.rule_ids) == (MUST, (HIGH_RISK_APP,))
 
 
+@pytest.mark.parametrize("bundle", [*PASSWORD_MANAGERS, "com.1password.1password", "COM.BITWARDEN.DESKTOP"])
+def test_password_managers_must_confirm_with_their_own_rule(bundle: str) -> None:
+    app = AppRef(bundle_id=bundle, pid=9, name="X")
+    r = stage()(act(app=app, target="e1"), ctx(app, e1=BUTTON))
+    assert (r.outcome, r.rule_ids) == (MUST, (PASSWORD_MANAGER,))
+
+
+@pytest.mark.parametrize("bundle", [*PASSWORD_MANAGERS, "com.apple.Terminal"])
+def test_password_managers_ask_even_with_every_switch_off(bundle: str) -> None:
+    from hc.safety.confirm_rules import Asks
+
+    off = Asks(delete=False, quit=False, high_risk_app=False, select_all_erase=False, unreadable=False)
+    app = AppRef(bundle_id=bundle, pid=9, name="X")
+    r = RiskStage(risk.default_rules(), asks=off)(act(app=app, target="e1"), ctx(app, e1=BUTTON))
+    if bundle in PASSWORD_MANAGERS:
+        assert (r.outcome, r.rule_ids) == (MUST, (PASSWORD_MANAGER,))
+    else:
+        assert r.outcome is Outcome.ALLOW and r.reasons == ("note:risk.high_risk_app",)
+
+
 @pytest.mark.parametrize("verb", [Verb.LOOK, Verb.FIND, Verb.SCROLL])
 def test_reading_verbs_in_terminal_still_confirm(verb: Verb) -> None:
     r = stage()(act(verb, target=None, app=TERMINAL), ctx(TERMINAL))
@@ -219,7 +246,8 @@ def test_cancellation_and_exit_propagate(monkeypatch: pytest.MonkeyPatch, exc: t
 def test_rule_ids_and_reasons_never_hold_a_floor_word() -> None:
     texts = set(RISK_RULES) | set(risk.REASONS)
     model = {"risk.model_ask", "risk.model_deny"}  # F046
-    assert {REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, UNSURE, ERROR} | model == RISK_RULES
+    ids = {REVERSIBLE, SELECT_ALL_ERASE, HIGH_RISK_APP, PASSWORD_MANAGER, UNSURE, ERROR}
+    assert ids | model == RISK_RULES
     assert not [t for t in texts for w in FLOOR_WORDS if w in t]
 
 

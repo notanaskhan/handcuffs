@@ -19,6 +19,11 @@ from unit.safety.rule_ids import DENY_RULES, KNOWN_RULE_IDS, MUST_RULE_IDS
 from unit.safety.ticket_support import Fixed, live_ctx
 from unit.safety.ticket_support import act as ticket_act
 
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 HEADS_UP = Outcome.CONFIRM_HEADS_UP
 RULE_LITERAL = re.compile(r"""["']((?:deny|label|risk|always_confirm|name_floor|gate)\.[a-z0-9_]+)["']""")
 

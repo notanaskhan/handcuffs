@@ -41,6 +41,7 @@ WHY: Final = {
     "risk.reversible_change": "easy to undo",
     "risk.select_all_erase": "erases a selection",
     "risk.high_risk_app": "high-risk app",
+    "risk.password_manager": "password manager",
     "risk.unsure": "not sure what this does",
     "risk.error": "risk check failed",
     "risk.model_ask": "the decision model asks",

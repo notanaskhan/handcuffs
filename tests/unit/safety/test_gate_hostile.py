@@ -22,6 +22,10 @@ from unit.safety.gate_support import (
     run_stage,
 )  # fmt: skip
 
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
 
 def test_a_stage_flipping_the_context_to_live_still_rehearses() -> None:
     a = action()

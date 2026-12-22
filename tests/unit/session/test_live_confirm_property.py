@@ -20,7 +20,8 @@ from hc.session.confirm_types import NoAnswer
 from unit.session.live_confirm_support import Rec
 from unit.session.support import HANG
 
-pytestmark = pytest.mark.asyncio
+# ADR 0066: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 YESES = (b"y\n", b"Y\n")
 ANSWERS: tuple[object, ...] = (
     b"y\n", b"Y\n", b"n\n", b"N\n", b"\n", b"Y \n", b"yes\n", b"y", b"y\r\n", b" y\n",

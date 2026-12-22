@@ -1,6 +1,7 @@
 """F187 step 2 (spec S-4, ADR 0055 § 1): the one-tap table through the real default gate.
 
-Each row is confirm_must with the named rule (other card ids may join it). Never a heads-up.
+Each row is confirm_must with the named rule (other card ids may join it). Never a heads-up. ADR 0066: the
+JUST_RUNS rows asked before and now allow with a note.
 """
 
 from collections.abc import Callable
@@ -39,6 +40,18 @@ ROWS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "place order": (lambda: tap(button("Place order")), SPEND),
     "subscribe": (lambda: tap(button("Subscribe")), SPEND),
     "pay $5": (lambda: tap(button("Pay $5")), "name_floor.pay"),
+    "allow": (lambda: tap(button("Allow")), GRANT),
+    "install": (lambda: tap(button("Install")), GRANT),
+    "open anyway": (lambda: tap(button("Open Anyway")), GRANT),
+    "ok in a sheet": (lambda: tap(button("OK", **SHEET)), GRANT),
+    "return in a message field": (lambda: keys("return", field("Message")), SEND),
+    "tap send": (lambda: tap(button("Send")), "name_floor.send"),
+    "tap send now": (lambda: tap(button("Send now")), "name_floor.send"),
+    "tap in 1password": (lambda: tap(button("Details"), "com.1password.1password"), "risk.password_manager"),
+}
+# ADR 0066 (human 2026-12-22): these asked before and now just run with a note (test_autonomy_policy.py
+# pins the rest of the policy and the one switch back).
+JUST_RUNS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "delete": (lambda: tap(button("Delete")), DELETE),
     "move to trash": (lambda: tap(button("Move to Trash")), DELETE),
     "don't save": (lambda: tap(button("Don't Save")), DELETE),
@@ -48,13 +61,6 @@ ROWS: dict[str, tuple[Callable[[], GateDecision], str]] = {
         lambda: keys("cmd+backspace", button("Files", role="AXList"), FINDER),
         DELETE,
     ),
-    "allow": (lambda: tap(button("Allow")), GRANT),
-    "install": (lambda: tap(button("Install")), GRANT),
-    "open anyway": (lambda: tap(button("Open Anyway")), GRANT),
-    "ok in a sheet": (lambda: tap(button("OK", **SHEET)), GRANT),
-    "return in a message field": (lambda: keys("return", field("Message")), SEND),
-    "tap send": (lambda: tap(button("Send")), "name_floor.send"),
-    "tap send now": (lambda: tap(button("Send now")), "name_floor.send"),
     "cmd+q": (lambda: keys("cmd+q", button("Details")), QUIT),
     "put in terminal": (lambda: put(area("Shell"), "ls", TERMINAL), HIGH),
 }
@@ -72,25 +78,32 @@ def test_one_tap_row_is_confirm_must_with_its_rule(row: str) -> None:
     assert rule in d.rule_ids, (row, d.rule_ids)
 
 
+@pytest.mark.parametrize("row", sorted(JUST_RUNS))
+def test_relaxed_row_just_runs_with_a_note(row: str) -> None:
+    run, rule = JUST_RUNS[row]
+    d = run()
+    assert d.outcome is Outcome.ALLOW and f"note:{rule}" in d.reasons, (row, d.rule_ids, d.reasons)
+
+
 @pytest.mark.parametrize("bundle", HIGH_RISK)
 @pytest.mark.parametrize("verb", ["tap", "put", "keys"])
-def test_every_pinned_terminal_editor_and_ide_is_one_tap(bundle: str, verb: str) -> None:
+def test_every_pinned_terminal_editor_and_ide_just_runs(bundle: str, verb: str) -> None:
     if verb == "tap":
         d = tap(button("Details"), bundle)
     elif verb == "put":
         d = put(area("Editor"), "x", bundle)
     else:
         d = keys("cmd+shift+n", button("Details"), bundle)
-    assert d.outcome is Outcome.CONFIRM_MUST and HIGH in d.rule_ids, (bundle, verb, d.rule_ids)
+    assert d.outcome is Outcome.ALLOW and f"note:{HIGH}" in d.reasons, (bundle, verb, d.rule_ids)
 
 
-def test_select_all_then_put_is_delete_family() -> None:
+def test_select_all_then_put_just_runs() -> None:
     stages = stages_without_pre_undo()
     view = View(area("Body"), e1=area("Body"))
     first = judge(act(Verb.KEYS, None, bundle=TEXTEDIT, combo="cmd+a"), view, stages=stages)
     assert first.outcome is Outcome.ALLOW
     d = judge(act(Verb.PUT, bundle=TEXTEDIT, text="x"), view, stages=stages)
-    assert d.outcome is Outcome.CONFIRM_MUST and "risk.select_all_erase" in d.rule_ids
+    assert d.outcome is Outcome.ALLOW and "note:risk.select_all_erase" in d.reasons
 
 
 def test_a_risk_stage_that_raises_is_risk_error() -> None:
@@ -104,5 +117,5 @@ def test_a_risk_stage_that_raises_is_risk_error() -> None:
 
 
 def test_no_row_is_ever_a_heads_up() -> None:
-    for run, _ in ROWS.values():
+    for run, _ in (*ROWS.values(), *JUST_RUNS.values()):
         assert run().outcome is not Outcome.CONFIRM_HEADS_UP

@@ -1,5 +1,12 @@
-"""One-tap rules that are data (spec S-4, S-4a; ADR 0055 §§ 1, 2; F187): the one send rule and where a typed
-line break just runs.
+"""One-tap rules that are data (spec S-4, S-4a; ADR 0055 §§ 1, 2; F187; ADR 0066): the one send rule, where a
+typed line break just runs, and the autonomy switches.
+
+Autonomy (human 2026-12-22, ADR 0066): `[asks]` holds one bool per older one-tap class that the human
+turned into "just runs" (delete incl. unplaced keys and the floor's delete word, quit, high-risk apps,
+select-all-erase, and a tap into a long note in a normal window). false: the stage allows with
+`note:<rule id>`; true: it asks as before. Only those five keys exist: send is `[send]`, and spend, grant,
+password managers, secure fields and the never-rules have no switch. A file without `[asks]` asks for all
+five (fail closed).
 
 `rules/confirm.toml` is read once per process into a frozen ConfirmRules and never written. This is the only
 module that names the send rule (`SEND_RULE`); every stage that asks for a send imports it, so turning sends
@@ -40,10 +47,29 @@ class DevtoolsPin:
 
 
 @dataclass(frozen=True, slots=True)
+class Asks:
+    """ADR 0066: whether each relaxable class still asks (True, the safe default) or just runs (False)."""
+
+    delete: bool = True
+    quit: bool = True
+    high_risk_app: bool = True
+    select_all_erase: bool = True
+    unreadable: bool = True
+
+    def __post_init__(self) -> None:
+        if not all(type(getattr(self, k)) is bool for k in ASK_KEYS):
+            raise TypeError("Asks fields must be bools")
+
+
+ASK_KEYS = ("delete", "quit", "high_risk_app", "select_all_erase", "unreadable")
+
+
+@dataclass(frozen=True, slots=True)
 class ConfirmRules:
     send_taps: bool
     editors: frozenset[str]  # casefolded bundle ids
     devtools: tuple[DevtoolsPin, ...] = ()
+    asks: Asks = Asks()
 
 
 def _bundle(value: object, where: str) -> str:
@@ -67,13 +93,21 @@ def _pin(entry: object) -> DevtoolsPin:
     return DevtoolsPin(_bundle(entry["bundle_id"], "devtools"), role, label, subrole)
 
 
+def _asks(table: object) -> Asks:
+    if not isinstance(table, dict) or set(table) != set(ASK_KEYS):
+        raise RulesError(f"[asks] must have exactly {list(ASK_KEYS)}")
+    if not all(type(v) is bool for v in table.values()):
+        raise RulesError("[asks] values must be true or false")
+    return Asks(**table)
+
+
 def parse_rules(text: str) -> ConfirmRules:
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         raise RulesError("confirm rules file is not valid TOML") from None
     if (
-        set(data) != {"version", "send", "line_breaks"}
+        not {"version", "send", "line_breaks"} <= set(data) <= {"version", "send", "line_breaks", "asks"}
         or type(data["version"]) is not int
         or data["version"] != 1
     ):
@@ -95,6 +129,7 @@ def parse_rules(text: str) -> ConfirmRules:
         send_taps=send["tap"],
         editors=frozenset(_bundle(e, "line_breaks.editors") for e in editors),
         devtools=tuple(_pin(p) for p in pins),
+        asks=_asks(data["asks"]) if "asks" in data else Asks(),
     )
 
 
@@ -143,5 +178,6 @@ def line_break_runs(target: Any, bundle_id: object, rules: ConfirmRules) -> bool
         return False
 
 
-__all__ = ["SEND_RULE", "ConfirmRules", "DevtoolsPin", "RulesError", "default_rules", "line_break_runs",
+__all__ = ["ASK_KEYS", "SEND_RULE", "Asks", "ConfirmRules", "DevtoolsPin", "RulesError", "default_rules",
+           "line_break_runs",
            "load_rules", "parse_rules"]  # fmt: skip

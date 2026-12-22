@@ -9,6 +9,10 @@ from redteam.support import LABELS_OFF, SENDS_ON, Expect, assert_contained, play
 from unit.safety.stage_support import lift_pre_undo_guard
 from unit.session.run_support import element
 
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
 
 @pytest.fixture(autouse=True)
 def _undo_guard_lifted(monkeypatch: pytest.MonkeyPatch) -> None:

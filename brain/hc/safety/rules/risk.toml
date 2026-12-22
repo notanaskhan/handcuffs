@@ -24,7 +24,8 @@ id = "risk.select_all_erase"
 select_words = ["select all"]
 erase_menu_words = ["cut", "paste", "clear", "paste and match style"]
 
-# Any app-touching action in these apps asks first (one tap). The loader requires each of these: the five
+# Any app-touching action in these apps: just runs with note:risk.high_risk_app since ADR 0066 (human
+# 2026-12-22); one tap again with confirm.toml [asks] high_risk_app = true. The loader requires each of these: the five
 # system apps, and since F187 (L30, security review H4) terminals, code editors and IDEs. Terminal, Cursor:
 # this Mac's Info.plists; the others: the vendors' published bundle ids (checked in F187 batch B2).
 [high_risk_app]
@@ -54,8 +55,14 @@ bundles = [
   "com.exafunction.windsurf",
   "co.zeit.hyper",
   "org.tabby",
-  # Security pass 2026-12-22 HIGH: third-party password managers (vendor bundle-id families; Apple's Passwords
-  # and Keychain Access stay never-allowed in hard_deny.toml).
+]
+
+# Third-party password managers: always one tap, on launch and for every app-touching verb inside (security
+# pass 2026-12-22 HIGH; ADR 0066). Vendor bundle-id families; Apple's Passwords and Keychain Access stay
+# never-allowed in hard_deny.toml. The loader requires each of these; there is no switch.
+[password_manager]
+id = "risk.password_manager"
+bundles = [
   "com.1password",
   "com.agilebits",
   "com.bitwarden",

@@ -1,6 +1,7 @@
-# One-tap rules that are data (spec S-4, S-4a; ADR 0055; F187). Loaded once at start by
-# hc.safety.confirm_rules and never written. The other one-tap classes (spend, delete, grant, quit, the
-# name floor and the risk stage's must rules) are code or risk.toml and can't be switched off here.
+# One-tap rules that are data (spec S-4, S-4a; ADR 0055; F187; ADR 0066). Loaded once at start by
+# hc.safety.confirm_rules and never written. Spend, grant, password managers and the reading floors (a failed
+# read, bidi or oversized text, an unreadable control while a dialog is up) are code or risk.toml and can't be
+# switched off here.
 version = 1
 
 # The one send rule (L22). With tap true a send asks once; false would let plain sends just run with a
@@ -24,3 +25,17 @@ editors = [
   "com.apple.iWork.Pages",
   "com.apple.mail",
 ]
+
+# Autonomy (human 2026-12-22, ADR 0066): only sending and spending ask, plus the security floor (macOS
+# permission grants, password managers). false = just runs with a note:<rule id>; true = one tap as before.
+# delete: always_confirm.delete (incl. keys:unplaced) and name_floor.delete. quit: always_confirm.quit.
+# high_risk_app: risk.high_risk_app (terminals, IDEs, editors, Installer, Script Editor, Automator, Shortcuts;
+# password managers are risk.password_manager and always ask). select_all_erase: risk.select_all_erase.
+# unreadable: name_floor.oversized for a tap into a text field or area whose only unreadable fact is a long
+# value (a long note), in a normal window: no dialog, sheet, popover or consent row (grant_view() is False).
+[asks]
+delete = false
+quit = false
+high_risk_app = false
+select_all_erase = false
+unreadable = false

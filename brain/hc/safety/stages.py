@@ -4,6 +4,10 @@ file; F137 adds the grant class from hc.safety.grant), risk (F045), name floor (
 decisions-model part of the risk check (F092), which runs only after a card (F187). default_stages() grows
 with them.
 
+Autonomy (human 2026-12-22, ADR 0066): delete (incl. `keys:unplaced`), quit and a tap into a long note or
+document in a normal window (name_floor.long_text_tap) just run with `note:<rule id>` while
+`rules/confirm.toml` `[asks]` says false; send, spend, grant and the other unreadable facts still ask.
+
 Always-confirm since F187 (spec S-4, S-4a, ADR 0055): only the one-tap classes ask (spend, delete incl.
 `keys:unplaced`, send, quit, grant, and the facts the gate couldn't read as `name_floor.unknown` /
 `name_floor.oversized`). Line breaks outside the allowlist, non-English UIs, uncertain classifications and
@@ -30,6 +34,7 @@ from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
 from hc.safety.intent import LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, TargetInfo, classify, lookup, normalise_combo
 from hc.safety.label_words import money
+from hc.safety.name_floor import long_text_tap
 from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
 
 IC = IntentClass
@@ -121,14 +126,21 @@ class AlwaysConfirmStage:
         cards: list[str] = []
         notes: list[str] = []
         extra: list[str] = []
+        eased: list[str] = []  # ADR 0066: classes that asked before and now just run (notes, never cards)
+        asks = self.rules.asks
         if result.needs_confirm and result.intent in CARD_RULES:
-            cards.append(CARD_RULES[result.intent])
+            rule = CARD_RULES[result.intent]
+            relaxed = (rule == DELETE and not asks.delete) or (rule == QUIT and not asks.quit)
+            (eased if relaxed else cards).append(rule)  # ADR 0066: delete and quit just run
         if not UNREADABLE.isdisjoint(raw):
             cards.append(FLOOR_UNKNOWN)
-        if not OVERSIZED.isdisjoint(raw):
-            cards.append(FLOOR_OVERSIZED)
+        oversized = OVERSIZED.intersection(raw)
+        if oversized:  # ADR 0066: a tap into a long note or document in a normal window just runs
+            relaxed = (oversized == {"oversized-field"} and not asks.unreadable
+                       and long_text_tap(action, _target(action, ctx), ctx))  # fmt: skip
+            (eased if relaxed else cards).append(FLOOR_OVERSIZED)
         if _unplaced(action, result.intent, result.needs_confirm, raw):
-            cards.append(DELETE)
+            (cards if asks.delete else eased).append(DELETE)
             extra.append(UNPLACED_REASON)
         money = spend.check(action, ctx)  # F188: independent of the classifier's single class
         if spend.PRESS in money:
@@ -148,8 +160,9 @@ class AlwaysConfirmStage:
             else:
                 cards.append(SEND_RULE)
                 extra.append("newline:send")
-        if result.needs_confirm and not cards:
+        if result.needs_confirm and not cards and not eased:
             notes.append(UNCERTAIN)
+        notes += eased
         if result.intent is IC.CLOSE:
             notes.append(CLOSE)
         granted = grant.check(action, ctx.resolver)  # independent of the classifier's single class
@@ -205,7 +218,8 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # F063 removed F062's temporary pre-undo typing stage (undo exists now).
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
             PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules),
-            RiskStage(risk_rules()), NameFloorStage(send_taps=rules.send_taps), RiskModelStage()]  # fmt: skip
+            RiskStage(risk_rules(), asks=rules.asks),
+            NameFloorStage(send_taps=rules.send_taps, asks=rules.asks), RiskModelStage()]  # fmt: skip
 
 
 __all__ = ["ALWAYS_CONFIRM_RULES", "NOTE_RULES", "OMNIBOX_RETURN", "AlwaysConfirmStage", "IntentClass",

@@ -51,6 +51,15 @@ def restore_cli_process_state() -> Iterator[None]:
         logging.captureWarnings(False)
 
 
+@pytest.fixture(autouse=True)
+def asks_switch(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR 0066: a test marked `asks_on` runs with every `[asks]` switch on (the relaxed classes ask)."""
+    if request.node.get_closest_marker("asks_on") is not None:
+        from unit.safety.asks_support import asks_on
+
+        asks_on(monkeypatch)
+
+
 @pytest_asyncio.fixture
 async def no_lost_tasks(caplog: pytest.LogCaptureFixture) -> AsyncIterator[None]:
     """Opt-in (F034 Rev 2 item 7), async tests only: no task is left pending when the test ends (each one

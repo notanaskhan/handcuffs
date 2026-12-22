@@ -29,7 +29,8 @@ from hc.session.observe_once import Target
 from unit.session.bf_support import BfLink, Recording, back, body_for, done, live_session, run
 from unit.session.support import FakeAsyncClock, ScriptedPrompter
 
-pytestmark = pytest.mark.asyncio
+# ADR 0066: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 ROOT = Path(__file__).parents[3]
 
 

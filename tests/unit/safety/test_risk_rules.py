@@ -13,11 +13,19 @@ from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
 from hc.safety.private_mode import PrivateModeStage
-from hc.safety.risk import MIN_HIGH_RISK, RiskRules, RiskStage, default_rules, load_rules, parse_rules
+from hc.safety.risk import (
+    MIN_HIGH_RISK,
+    MIN_PASSWORD_MANAGERS,
+    RiskRules,
+    RiskStage,
+    default_rules,
+    load_rules,
+    parse_rules,
+)
 from hc.safety.risk_model import RiskModelStage
 from hc.safety.scope import ScopeStage
 from hc.safety.stages import AlwaysConfirmStage, default_stages
-from unit.safety.risk_support import HIGH_RISK
+from unit.safety.risk_support import HIGH_RISK, PASSWORD_MANAGERS
 
 ROOT = Path(__file__).parents[3]
 RULES_FILE = ROOT / "brain/hc/safety/rules/risk.toml"
@@ -41,6 +49,10 @@ def _cut(text: str, start: str, end: str = "\n\n") -> str:
 def test_shipped_rules_are_pinned() -> None:
     rules = default_rules()
     assert rules.high_risk == frozenset(b.casefold() for b in HIGH_RISK) == MIN_HIGH_RISK
+    assert (
+        rules.password_managers == frozenset(b.casefold() for b in PASSWORD_MANAGERS) == MIN_PASSWORD_MANAGERS
+    )
+    assert rules.password_managers.isdisjoint(rules.high_risk)  # ADR 0066: their own list, always asks
     assert rules.heads_up_words == ("archive", "move", "mark", "flag", "snooze")
     assert rules.mail_apps == frozenset({"com.apple.mail"})
     assert rules.productivity_apps == frozenset({"com.apple.notes", "com.apple.reminders", "com.apple.ical",
@@ -113,7 +125,7 @@ def test_malformed_or_weakening_rules_are_refused(old: str, new: str) -> None:
         parse_rules(_broken(old, new))
 
 
-@pytest.mark.parametrize("bundle", HIGH_RISK)
+@pytest.mark.parametrize("bundle", [*HIGH_RISK, *PASSWORD_MANAGERS])
 def test_dropping_a_minimum_high_risk_app_is_refused(bundle: str) -> None:
     with pytest.raises(RulesError):
         parse_rules(_broken(f'"{bundle}",', ""))
@@ -139,7 +151,7 @@ def test_empty_lists_are_refused(key: str) -> None:
         parse_rules(text[:start] + f"{key} = []" + text[end:])
 
 
-@pytest.mark.parametrize("table", ["[select_all_erase]", "[high_risk_app]", "[error]"])
+@pytest.mark.parametrize("table", ["[select_all_erase]", "[high_risk_app]", "[password_manager]", "[error]"])
 def test_missing_tables_are_refused(table: str) -> None:
     with pytest.raises(RulesError):
         parse_rules(_cut(RULES_FILE.read_text(), table))

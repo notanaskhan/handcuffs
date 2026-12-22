@@ -38,6 +38,11 @@ from unit.decide.support import Spans, factory
 from unit.safety.risk_support import CALC, MAIL, TERMINAL, act, ctx, decide, keys, new_gate
 from unit.safety.risk_support import stage as new_stage
 
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 MUST, HEADS_UP, ALLOW, DENY = Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP, Outcome.ALLOW, Outcome.DENY
 NO_RISK, ASK, NO = DecisionAnswer.NO_RISK, DecisionAnswer.ASK, DecisionAnswer.DENY
 ROOT = Path(__file__).parents[3]

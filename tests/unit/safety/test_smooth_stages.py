@@ -39,6 +39,11 @@ from unit.safety.smooth_support import (
 )
 from unit.safety.stage_support import stages_without_pre_undo
 
+# ADR 0066: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 ROOT = Path(__file__).parents[3]
 RISK_FILE = ROOT / "brain" / "hc" / "safety" / "rules" / "risk.toml"
 SPEC = ROOT / "docs" / "spec.md"

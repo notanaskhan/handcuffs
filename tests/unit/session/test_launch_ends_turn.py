@@ -22,7 +22,8 @@ from unit.session.launch_session_support import (
 )
 from unit.session.live_confirm_support import Rec
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks")]
+# ADR 0066: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks"), pytest.mark.asks_on]
 TAG = "[cli · Notes]"
 COLD_CHROME = entry("com.google.Chrome", "Google Chrome")  # F193: not running, so Rehearsal stops (D1)
 

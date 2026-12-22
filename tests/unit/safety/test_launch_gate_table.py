@@ -1,5 +1,6 @@
 """F192 § 3.1 rows 1, 4, 5, 10 (features.json steps 1, 4, 5, 10): the real Gate on the fake catalog, every
-profile, Rehearsal and Live. Exact tiers only; never-allowed apps denied with no card; high-risk apps one tap;
+profile, Rehearsal and Live. Exact tiers only; never-allowed apps denied with no card;
+high-risk apps just run with a note (ADR 0066);
 claims as today. F191's `test_catalog_does_not_widen_gate` is replaced by
 `test_catalog_widens_launch_only`."""
 
@@ -110,12 +111,12 @@ HIGH_RISK = {"Terminal": TERMINAL, "terminal": TERMINAL, "iTerm": "com.googlecod
 @pytest.mark.parametrize("mode", MODES, ids=str)
 @pytest.mark.parametrize("profile", sorted(PROFILES))
 @pytest.mark.parametrize("name", sorted(HIGH_RISK))
-def test_high_risk_launch_taps(name: str, profile: str, mode: Mode) -> None:  # M27, M29
+def test_high_risk_launch_just_runs(name: str, profile: str, mode: Mode) -> None:  # M27, M29; ADR 0066
     context = ctx(mode=mode, labels=PROFILES[profile])
     assert launch_target(launch(name), context)[0] == HIGH_RISK[name]  # mixed case kept
     d = decide(launch(name), context)
-    assert "risk.high_risk_app" in d.rule_ids and "risk:launch_high_risk" in d.reasons
-    assert level(d) == ("deny" if profile == "all-off" else "confirm_must")  # all-off: label.reads denies
+    assert "risk.high_risk_app" not in d.rule_ids and "note:risk.high_risk_app" in d.reasons
+    assert level(d) == ("deny" if profile == "all-off" else "allow")  # all-off: label.reads denies
 
 
 def test_launch_of_an_app_another_agent_holds() -> None:
@@ -180,16 +181,16 @@ def test_launching_from_a_high_risk_app_just_runs(mode: Mode) -> None:
     assert "risk.high_risk_app" not in d.rule_ids
 
 
-def test_launching_a_high_risk_app_from_a_high_risk_app_still_taps() -> None:
+def test_launching_a_high_risk_app_from_a_high_risk_app_just_runs() -> None:  # ADR 0066
     d = decide(launch("Terminal", app=CURSOR), _from_cursor())
-    assert level(d) == "confirm_must" and "risk:launch_high_risk" in d.reasons
+    assert level(d) == "allow" and "note:risk.high_risk_app" in d.reasons
 
 
-def test_other_actions_in_a_high_risk_app_still_tap() -> None:
+def test_other_actions_in_a_high_risk_app_just_run() -> None:  # ADR 0066
     tap = Action(id=ActionId.new(), agent=CLI, app=CURSOR, verb=Verb.TAP, target="e1", args={},
                  turn=TurnId("trn_t"), line_no=1)  # fmt: skip
     d = decide(tap, dataclasses.replace(_from_cursor(), resolver=Stub(e1=BUTTON)))
-    assert "risk.high_risk_app" in d.rule_ids
+    assert "risk.high_risk_app" not in d.rule_ids and "note:risk.high_risk_app" in d.reasons
 
 
 PASSWORD_MANAGERS = (Entry("com.1password.1password", "1Password"),
@@ -202,11 +203,12 @@ def test_password_managers_tap_on_launch_and_inside(entry: Entry) -> None:
     """Security pass 2026-12-22 HIGH: launch any app made password managers reachable with no tap."""
     context = ctx(catalog(*ROWS, entry))
     d = decide(launch(entry.name), context)
-    assert level(d) == "confirm_must" and "risk:launch_high_risk" in d.reasons
+    assert level(d) == "confirm_must" and "risk:launch_password_manager" in d.reasons
+    assert "risk.password_manager" in d.rule_ids
     app = AppRef(bundle_id=entry.bundle_id, pid=88, name=entry.name)
     registry = claims()
     registry.claim(CLI, app)
     inside = dataclasses.replace(context, allowed_apps=(app,), claims=registry, resolver=Stub(e1=BUTTON))
     tap = Action(id=ActionId.new(), agent=CLI, app=app, verb=Verb.TAP, target="e1", args={},
                  turn=TurnId("trn_t"), line_no=1)  # fmt: skip
-    assert "risk.high_risk_app" in decide(tap, inside).rule_ids
+    assert "risk.password_manager" in decide(tap, inside).rule_ids
