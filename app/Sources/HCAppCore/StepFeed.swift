@@ -185,7 +185,9 @@ public final class StepFeed {
             end(r.reason == .replaced ? .note(AppText.replacedResult) : .stopped, now: now)
         case .cancelled, .failed:
             settle(keepCurrent: true)
-            end(.failed(HumanError.of(r, app: currentApp ?? appName, worked: worked, missed: missed)), now: now)
+            end(
+                .failed(HumanError.of(r, app: currentApp ?? appName, worked: worked, missed: missed)),
+                now: now)
         }
     }
 

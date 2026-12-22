@@ -123,7 +123,6 @@ public struct HumanError: Sendable, Equatable {
         _ r: AppChannelCodec.TaskResult, app: String?, worked: String? = nil, missed: String? = nil
     ) -> HumanError {
         let base = plain(r, app: app)
-        let nothing = "Nothing was done."
         guard let worked else {
             if let missed, r.reason == .stepsFailed {
                 return .init(sentence: "I couldn't \(missed).", detail: base.detail, retry: base.retry)
@@ -131,11 +130,11 @@ public struct HumanError: Sendable, Equatable {
             return base
         }
         if let missed, unfinished.contains(r.reason) {
-            return .init(sentence: "\(worked), but couldn't \(missed).", detail: reasonLine(r, base), retry: base.retry)
+            return .init(
+                sentence: "\(worked), but couldn't \(missed).", detail: reasonLine(r, base), retry: base.retry
+            )
         }
-        let after = "\(worked); nothing after that ran."
-        let detail = base.detail.hasPrefix(nothing) ? after : base.detail
-        return .init(sentence: base.sentence, detail: detail, retry: base.retry)
+        return .init(sentence: base.sentence, detail: "\(worked); nothing after that ran.", retry: base.retry)
     }
 
     /// The reasons that mean "the task didn't get to its end" (the ones a missed step explains).
