@@ -92,7 +92,8 @@ enum ActWiring {
                     }
                 }, isRunning: { LaunchTrust.isRunning($0, bundleID: $1) },
                 open: { LaunchTrust.open($0) }),
-            press: ActPressIO(backend: { presser }, nowNs: uptime))
+            press: ActPressIO(backend: { presser }, nowNs: uptime),
+            pointer: pointerIO(presser, workspace, own))
         // F053: the process's one ArmTag, SleepGap, FocusLease and HoldSlot, shared with the bring-forward path.
         let armTag = parts.armTag
         let sleepGap = parts.sleepGap
@@ -105,6 +106,40 @@ enum ActWiring {
                 checks: checks, ledger: parts.ledger, endLive: parts.endLive, sleepGap: sleepGap,
                 onSleep: parts.onSleep, note: { fputs($0 + "\n", stderr) }),
             sleepGap: sleepGap, armTag: armTag, onSleep: parts.onSleep)
+    }
+
+    /// pointer-click (ADR 0071): the real-pointer fallback's reads over the real backends.
+    private static func pointerIO(
+        _ presser: RealAXPressBackend, _ workspace: SendableWorkspace, _ own: OwnApps
+    )
+        -> ActPointerIO
+    {
+        let hitTest = RealAXHitTest()
+        let pointer = RealPointer()
+        let frame: @Sendable (AXNode) -> AXRect? = { node in
+            try? presser.setTimeout(node, seconds: WalkLimits.defaultCallTimeout)
+            guard case .point(let x, let y)? = try? presser.attribute(node, .position, maxScalars: 0),
+                case .size(let w, let h)? = try? presser.attribute(node, .size, maxScalars: 0)
+            else { return nil }
+            return AXRect(x: x, y: y, width: w, height: h)
+        }
+        return ActPointerIO(
+            frame: frame,
+            windowFrame: { node in (try? presser.linked(node, .window)).flatMap { $0 }.flatMap(frame) },
+            displays: { workspace.base.displays() ?? [] },
+            windowStack: { workspace.base.windowsFrontToBack() },
+            hit: { pid, point in
+                hitTest.element(pid: pid, x: point.x, y: point.y, timeout: WalkLimits.defaultCallTimeout)
+            },
+            parent: { node in (try? presser.linked(node, .parent)).flatMap { $0 } },
+            inert: { node in
+                let read = try? presser.attribute(node, .role, maxScalars: 64)
+                let role: String? = if case .string(let text)? = read { text } else { nil }
+                return PointerAim.inert(
+                    role: role, actions: (try? presser.actionNames(of: node)).flatMap { $0 })
+            },
+            location: { pointer.location() }, warp: { pointer.warp(to: $0) },
+            msSinceUserMouse: { pointer.msSinceUserMouse() }, own: own.pids)
     }
 
     /// One AX write's report: a timeout or cannot-complete may still have written (ADR 0033 LOW 2).

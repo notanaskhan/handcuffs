@@ -73,11 +73,7 @@ struct ActPress {
         guard io.available, let target = passed.target, let pid = passed.pid else {
             return early(.unsupported, failed: true, passed)
         }
-        guard let walkedRole = passed.targetRole,
-            Self.pressRoles.contains(walkedRole) || Self.focusRoles.contains(walkedRole)
-        else {
-            return early(.unsupported, failed: true, passed)
-        }
+        guard let walkedRole = passed.targetRole else { return early(.unsupported, failed: true, passed) }
         guard io.ownerPID(target) == pid else { return early(.wrongApp, failed: false, passed) }
         let stop: () -> Bool = { checks.held(for: passed) != nil }
         let before = io.snapshot(target, pid, true, stop)
@@ -92,9 +88,15 @@ struct ActPress {
             }
             return FocusFirst(executor: executor).tap(passed)
         }
-        if let (reason, failed) = Self.judge(before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
+        // pointer-click (ADR 0071): a target that passes every check but the AXPress one (a role AXPress
+        // doesn't serve, or no AXPress action) gets the real-pointer fallback; it can't run: `unsupported`.
+        if let (reason, failed) = Self.pointerJudge(
+            before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
         {
             return early(reason, failed: failed, passed)
+        }
+        guard Self.pressRoles.contains(walkedRole), Self.offersPress(before) else {
+            return pointer(passed, before)
         }
         io.setTimeout(target, Self.pressTimeoutS)
         if let refusal = checks.held(for: passed) { return .refused(refusal) }
@@ -105,14 +107,22 @@ struct ActPress {
         let pressed = world.nowNs()
         let act = ActExecutor.micros(pressed - start)
         switch code {
-        case .actionUnsupported, .notImplemented:
-            return Outcome(status: .failed, reason: .unsupported, actUs: act)
+        case .actionUnsupported, .notImplemented:  // nothing was pressed: the pointer may still click it
+            return pointer(passed, before)
         // F061 D9: gone after a press call that may have landed: never "nothing happened" (no auto re-plan).
         case .invalidElement: return Outcome(status: .unverifiable, reason: nil, actUs: act)
         case .other: return Outcome(status: .failed, reason: .axError, actUs: act)
         case .success, .cannotComplete:
+            // pointer-click security pass HIGH: a press that may have landed is never followed by a click (an
+            // async Send or Pay would fire twice on one decision); `no_effect` goes back to be re-planned and gated
             return readBack(code, target, pid: pid, before: before, pressed: pressed, act: act, passed)
         }
+    }
+
+    /// pointer-click (ADR 0071): the real-pointer click, or `failed/unsupported` when it can't run.
+    private func pointer(_ passed: ActChecks.Passed, _ before: ReadBack.Snapshot) -> Outcome {
+        PointerClick(executor: executor).run(passed, before: before)
+            ?? early(.unsupported, failed: true, passed)
     }
 
     /// P4–P8 on S0 (§ 2.2, § 14.1, § 14.6, security LOW-2/LOW-3): gone → stale; role unreadable → ax_error;
@@ -123,16 +133,26 @@ struct ActPress {
     static func judge(_ shot: ReadBack.Snapshot, walkedRole: String, walkedLabel: String?) -> (
         ActReason, Bool
     )? {
+        if let found = pointerJudge(shot, walkedRole: walkedRole, walkedLabel: walkedLabel) { return found }
+        return offersPress(shot) ? nil : (.unsupported, true)
+    }
+
+    /// `judge` without the AXPress check: what a pointer-click target must also pass (ADR 0071).
+    static func pointerJudge(_ shot: ReadBack.Snapshot, walkedRole: String, walkedLabel: String?) -> (
+        ActReason, Bool
+    )? {
         if let found = judgeTarget(shot, walkedRole: walkedRole, walkedLabel: walkedLabel) { return found }
         let subrole: String? = if case .value(let text) = shot.subrole { text } else { nil }
         // § 14.6 and LOW-3: window controls by subrole, identifier, or a title-bar parent.
         if let subrole, windowControls.contains(subrole) { return (.unsupported, true) }
         if ReadBack.isWindowControl(shot) { return (.unsupported, true) }
         guard shot.enabled == .value(.bool(true)) else { return (.unsupported, true) }
-        guard case .value(let names) = shot.actions, names.contains(Self.action) else {
-            return (.unsupported, true)
-        }
         return nil
+    }
+
+    static func offersPress(_ shot: ReadBack.Snapshot) -> Bool {
+        if case .value(let names) = shot.actions, names.contains(Self.action) { return true }
+        return false
     }
 
     /// The checks every tap target gets (a press or web-act's focus tap): gone → stale; role unreadable →

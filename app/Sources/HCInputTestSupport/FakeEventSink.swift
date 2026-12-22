@@ -22,6 +22,13 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
     private let clock: ManualInputClock?
     private let step: TimeInterval
     private let onPost: (@Sendable (InputEvent) -> Void)?
+    private var after: (@Sendable (InputEvent) -> Void)?
+    /// pointer-click: runs after each successful post (on the poster's thread, under the ledger's lock: it must
+    /// never call back into the ledger), e.g. a fake app reacting to a click.
+    public var afterPost: (@Sendable (InputEvent) -> Void)? {
+        get { lock.withLock { after } }
+        set { lock.withLock { after = newValue } }
+    }
 
     /// - Parameters:
     ///   - clock: advanced by `step` on every post attempt, when given.
@@ -58,6 +65,7 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
             }
             recorded.append(event)
         }
+        afterPost?(event)
     }
 }
 
