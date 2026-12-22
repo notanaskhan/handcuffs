@@ -2759,6 +2759,20 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   (interact is done; edited here): "After keys cmd+t, cmd+l, cmd+f, cmd+k or tapping Search, type with put
   focus"; browser rule uses cmd+t then put focus; "SCREEN shows only the front window; act there". Golden
   regenerated. Rig tests: test_focus_key_flow.py; Swift FocusTapTests.
+- **Security pass (one, 2026-12-23):** HIGH fixed: a user takeover reaches the brain only as `focus_changed`,
+  so the transient re-plan could fight the user. Now a client `focus_changed`/`wrong_app`/`unreachable`
+  re-plans only when the input step before it was the agent's own launch or shortcut `keys` (they move the
+  front app / focus), never after a recorded takeover (`left_alone/user_moved`), at most 2 per task (never
+  re-armed by progress); a moved focus or failed re-check after a confirm card ends as on main ("the app
+  changed while waiting for you; nothing was done."); after the planner's own `wait` it re-plans within the
+  same 2. LOW fixed: the focus tap checks the latch first. Open (backlog): a client `user_input` refusal
+  reason on the wire (lockstep protocol minor) to tell a takeover from the agent's own move; `focusHolds` in
+  the focus tap; key `_adopted()` on the resolver's adoption record, not the ref number; MEDIUM: a page that
+  moves focus after each Yes could show a second card for the same act (now ends instead after a card).
+- **Live 00:56 (Return after a type "Not allowed"):** after `put focus`, the Return's fresh-focus re-bind
+  (F194) matched two shown rows with one fingerprint (the real address bar and interact's adopted copy of it),
+  so the focus stayed unknown and hard-deny refused the Return (`deny.secure_field`). The pick now prefers the
+  real shown row; the Return in the pinned omnibox just runs. Rig test: Chrome cmd+t → put focus → Return.
 - **Loops:** each next-turn note now also lists the steps already run, oldest first, in a closed vocabulary
   (verb, a keys combo of known key names, the target's role alias, "on the page", done / sent / may not have
   worked / not done; never labels, values, refs or typed text). 3 turns in a row with no new verified step
