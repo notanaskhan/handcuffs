@@ -46,6 +46,7 @@ from hc.session import (
     cursor_target,
     decision_cost,
     focus_put,
+    input_front,
     launch_catalog,
     session_claims,
     session_halt,
@@ -301,6 +302,7 @@ class Session:
     async def submit(self, action: Action) -> Dispatched:
         if focus_put.wants(action):  # interact: `put focus` is submitted as a put to its fresh focus
             return await focus_put.bind(self, action)
+        await input_front.bring(self, action, armed=self._dispatcher.armed_now())  # interact: keys need front
         async with self._lock(action):
             await self._unheld.wait()
             judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None

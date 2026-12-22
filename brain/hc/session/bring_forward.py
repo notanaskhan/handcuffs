@@ -91,10 +91,11 @@ async def rebring(session: Session, io: Any, target: Target, *, refuse: bool = F
     decision, its own bring_forward ticket and disclosure) before the confirmed act re-checks. Any other
     outcome is one clear line and False: nothing is done."""
     focus, pid = session.focus, session.turn_pid
-    if refuse or focus.rebrings >= MAX_REBRINGS or pid is None:  # refuse: the user moved away (re-check LOW)
+    capped = focus.rebrings >= MAX_REBRINGS and not focus.for_input  # interact: input_front has its own cap
+    if refuse or capped or pid is None:  # refuse: the user moved away (re-check LOW)
         io.err(text.bf_line(text.BF_NOT_BACK, target.name))
         return False
-    focus.rebrings += 1
+    focus.rebrings += not focus.for_input
     action = focus_action(session, pid, target)
     done = await session.submit(action)
     if focus.not_needed:  # the re-check saw it in front already: nothing was sent, nothing to hold
