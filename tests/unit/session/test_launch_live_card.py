@@ -18,7 +18,8 @@ from unit.session.launch_session_support import CHROME, NOTES_APP, TERMINAL, ent
 from unit.session.live_confirm_support import Rec, records
 from unit.session.support import HANG
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks")]
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks"), pytest.mark.asks_on]
 TIMEOUT_S = 30
 
 

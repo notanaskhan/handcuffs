@@ -16,7 +16,8 @@ from hc.providers.fake import Text
 from hc.session import session as session_module
 from unit.safety.stage_support import lift_pre_undo_guard
 
-pytestmark = pytest.mark.asyncio
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 TEXTEDIT = "com.apple.TextEdit"
 FIVE = [Text('put e7 "hello" at end\ntap e30\nput e31 "line one\\nline two" at end\ntap e32\ntap e33\n')]
 

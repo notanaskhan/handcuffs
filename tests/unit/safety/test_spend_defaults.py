@@ -16,6 +16,11 @@ from hc.safety.gate import Outcome
 from hc.safety.stages import AlwaysConfirmStage, default_stages
 from unit.safety.smooth_support import AGENT, View, act, all_on, area, button, field, judge, keys, tap
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 BRAIN = Path(__file__).parents[3] / "brain" / "hc"
 MUST, DENY, ALLOW = Outcome.CONFIRM_MUST, Outcome.DENY, Outcome.ALLOW
 

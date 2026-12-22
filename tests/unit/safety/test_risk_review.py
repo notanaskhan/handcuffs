@@ -22,6 +22,11 @@ from hc.safety.risk import (
 from unit.safety.risk_support import AREA, CALC, MAIL, T1, T2, TEXTEDIT, act, ctx, decide, keys, stage
 from unit.safety.stage_support import stages_without_pre_undo
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 ROOT = Path(__file__).parents[3]
 RULES_FILE = ROOT / "brain/hc/safety/rules/risk.toml"
 MUST, ALLOW, HEADS_UP = Outcome.CONFIRM_MUST, Outcome.ALLOW, Outcome.CONFIRM_HEADS_UP

@@ -17,6 +17,11 @@ from hc.safety.stages import ALWAYS_CONFIRM_RULES, AlwaysConfirmStage
 from unit.safety.gate_support import all_on
 from unit.safety.stage_support import stages_without_pre_undo
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
 APP = AppRef(bundle_id="com.apple.Notes", pid=1, name="Notes")
 # A standard document window (F137: context "none"); e10 is a consent button in the same window.

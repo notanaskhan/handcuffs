@@ -16,6 +16,11 @@ from hc.safety.gate import GateDecision, Outcome
 from hc.safety.labels import Labels
 from unit.safety.smooth_support import AGENT, View, act, all_on, button, field, judge, keys, put, tap
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 RLO = "‮"
 BIG = "x" * 5000
 FLOOR = ("name_floor.unknown", "name_floor.oversized")

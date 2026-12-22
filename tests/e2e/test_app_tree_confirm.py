@@ -24,7 +24,8 @@ from hc.session.act_send import ActSender, UndoJournal
 from hc.session.confirm_types import COUNTDOWN_S, TIMEOUT_S
 from unit.session.support import FakeAsyncClock
 
-pytestmark = pytest.mark.asyncio
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 TARGET = "com.apple.Notes"  # the target (a non-browser: the label stage knows its buttons)
 TYPES = ("hello", "observe", "observation", "act", "act_result", "task_cancel", "task_cancelled")
 

@@ -75,9 +75,11 @@ def test_line_break_anywhere_else_is_a_send(row: str, target: object, bundle: st
 
 
 def test_line_break_in_a_terminal_text_area_is_send_and_high_risk() -> None:
+    """ADR 0067: the high-risk app is a note now; the line break is still a send and asks once."""
     d = put(area("Shell"), "ls\n", TERMINAL)
     assert d.outcome is Outcome.CONFIRM_MUST
-    assert {SEND, "risk.high_risk_app"} <= set(d.rule_ids)
+    assert SEND in d.rule_ids and "risk.high_risk_app" not in d.rule_ids
+    assert "note:risk.high_risk_app" in d.reasons
 
 
 @pytest.mark.parametrize("brk", ["\r", " ", "\x85", "\v"])

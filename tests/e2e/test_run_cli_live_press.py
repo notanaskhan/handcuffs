@@ -14,7 +14,8 @@ from e2e.test_run_cli_live_confirm import TYPES, Client, live, typing
 from hc.providers.fake import Text
 from hc.session import run_text as text
 
-pytestmark = pytest.mark.asyncio
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 NEW_NOTE = "fp_00000000000000a1"  # protocol/fixtures/valid/observation.json: e1, AXButton "New Note"
 
 

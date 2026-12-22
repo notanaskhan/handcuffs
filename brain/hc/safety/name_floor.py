@@ -35,18 +35,28 @@ review H1) a pressed control's value is read for both too, and so are the label 
 typed into. Send flip (ADR 0055 § 1): with `send_taps` False (a rules copy, never shipped) `name_floor.send`
 and `name_floor.submit` just run with a `note:always_confirm.send` reason; every other floor id still asks.
 
+Autonomy (human 2026-12-22, ADR 0067): with `asks.delete` False `name_floor.delete` just runs with a
+`note:name_floor.delete`; with `asks.unreadable` False a tap into a text field or area in a normal window
+whose only unreadable fact is a long value (`long_text_tap`) just runs with `note:name_floor.oversized`
+(its name is still checked). An unresolved target, a failed read, a Return (the default button), bidi, an
+oversized name and the send and pay words still ask (unresolved targets are hard-deny's `secure-unknown`
+first).
+
 The floor words are a hard-coded frozenset, on purpose: unlike plan.md section 6's other rules, the floor
 must not be editable data. F045 (risk) must never re-emit these words under another rule id.
 """
 
+import dataclasses
 import re
 import unicodedata
 
 from hc.core.action import Action, Verb
 from hc.core.match import BLANKS, FIELD_CAP, normalise
-from hc.safety.confirm_rules import SEND_RULE
+from hc.safety import confirm_rules
+from hc.safety.confirm_rules import SEND_RULE, Asks
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_named, lookup, normalise_combo
+from hc.safety.long_text import long_text_tap
 
 FLOOR_WORDS = ("send", "delete", "pay", "submit")  # rule id order
 NAME_FLOOR_RULES = frozenset(f"name_floor.{w}" for w in (*FLOOR_WORDS, "unknown", "oversized"))
@@ -70,6 +80,7 @@ _BIDI = StageResult(Outcome.CONFIRM_MUST, ("name_floor.unknown",), ("floor:bidi"
 _OVERSIZED = StageResult(Outcome.CONFIRM_MUST, ("name_floor.oversized",), ("floor:oversized",))
 _SEND_IDS = frozenset({"name_floor.send", "name_floor.submit"})  # the send class (ADR 0055 § 1)
 _SEND_NOTE = f"{NOTE}{SEND_RULE}"
+_DELETE_ID, _OVERSIZED_ID = "name_floor.delete", "name_floor.oversized"
 
 
 def split_words(text: str) -> str:
@@ -166,19 +177,29 @@ def _item(action: Action) -> str | None:
 class NameFloorStage:
     name = "name_floor"
 
-    def __init__(self, *, send_taps: bool = True) -> None:
+    def __init__(self, *, send_taps: bool = True, asks: Asks | None = None) -> None:
         if type(send_taps) is not bool:
             raise TypeError("send_taps must be a bool")
         self.send_taps = send_taps
+        self.asks = asks if asks is not None else confirm_rules.default_rules().asks
+        if type(self.asks) is not Asks:
+            raise TypeError("NameFloorStage needs Asks")
 
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
         result = self._floor(action, ctx)
-        if self.send_taps or result.outcome is not Outcome.CONFIRM_MUST:
+        if result.outcome is not Outcome.CONFIRM_MUST:
             return result
-        kept = tuple(r for r in result.rule_ids if r not in _SEND_IDS)
+        notes: list[str] = []
+        kept = result.rule_ids
+        if not self.send_taps and not _SEND_IDS.isdisjoint(kept):
+            kept = tuple(r for r in kept if r not in _SEND_IDS)
+            notes.append(_SEND_NOTE)
+        if not self.asks.delete and _DELETE_ID in kept:  # ADR 0067: the delete word just runs
+            kept = tuple(r for r in kept if r != _DELETE_ID)
+            notes.append(f"{NOTE}{_DELETE_ID}")
         if kept:
-            return StageResult(Outcome.CONFIRM_MUST, kept, result.reasons)
-        return StageResult(Outcome.ALLOW, (), (_SEND_NOTE,))
+            return StageResult(Outcome.CONFIRM_MUST, kept, (*result.reasons, *notes))
+        return StageResult(Outcome.ALLOW, (), tuple(notes))
 
     def _floor(self, action: Action, ctx: GateContext) -> StageResult:
         if action.verb in EXEMPT:
@@ -196,8 +217,15 @@ class NameFloorStage:
                 return _unreadable((target.label, target.near)) or _ALLOW
             return _check(target, "")
         item = _item(action)
-        return _UNKNOWN if item is None else _check(target, item)
+        if item is None:
+            return _UNKNOWN
+        if not self.asks.unreadable and long_text_tap(action, target, ctx):  # ADR 0067
+            result = _check(dataclasses.replace(target, value=None), item)  # the name is still read
+            note = StageResult(Outcome.ALLOW, (), (f"{NOTE}{_OVERSIZED_ID}",))
+            return note if result.outcome is Outcome.ALLOW else result
+        return _check(target, item)
 
 
 __all__ = ["EXEMPT", "FLOOR_WORDS", "NAME_FLOOR_RULES", "RUN_ON_SUFFIXES", "NameFloorStage", "floor_words",
+           "long_text_tap",
            "split_words"]  # fmt: skip

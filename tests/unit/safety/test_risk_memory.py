@@ -13,6 +13,11 @@ from hc.safety.risk import MEMORY_ACTIONS, MEMORY_AGENTS, SELECT_ALL_ERASE
 from unit.safety.risk_support import AREA, T1, T2, TEXTEDIT, A, B, Stub, act, ctx, decide, keys, stage
 from unit.safety.stage_support import stages_without_pre_undo
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 MUST, ALLOW = Outcome.CONFIRM_MUST, Outcome.ALLOW
 SELECT_ALL = ["cmd+a", "Cmd+A", "command+a", "a+cmd", "A+COMMAND"]
 ERASE = ["delete", "backspace", "alt+delete", "cmd+delete", "forwarddelete", "del", "cmd+x", "ctrl+delete"]

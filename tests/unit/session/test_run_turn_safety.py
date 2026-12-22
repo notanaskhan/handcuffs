@@ -18,6 +18,11 @@ from unit.session.run_support import (
     turn,
 )
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 WHO = "[cli · Notes]"
 FOCUSED = element("e7", "AXTextArea", None, flags=("enabled", "editable", "focused"), near="Shopping")
 

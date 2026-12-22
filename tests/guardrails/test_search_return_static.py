@@ -14,6 +14,9 @@ LINE_BREAK_RULE = "safety/confirm_rules.py"
 # F195 (L37): a window's close button is an AXButton with subrole AXCloseButton and in_web exactly False; the
 # close rule reads both to make a close just run and never qualifies a search Return.
 CLOSE_RULE = "safety/close.py"
+# ADR 0067 (security pass 2026-12-22 LOW): a tap into a long note just runs only in a native text area or
+# field (in_web exactly False); it never qualifies a search Return.
+LONG_TEXT_RULE = "safety/long_text.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {"wire/observe.py", "observe/table.py", "session/resolver.py", "safety/intent.py"}
 FACTS = {"subrole", "in_web", "window_default_button"}
@@ -29,7 +32,7 @@ def test_only_the_rule_module_reads_the_facts() -> None:
     offenders = []
     for path in sorted(BRAIN.rglob("*.py")):
         rel = path.relative_to(BRAIN).as_posix()
-        if rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE) or rel in PLUMBING:
+        if rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE) or rel in PLUMBING:
             continue
         offenders += [f"{rel}:{line}" for line in _reads(path)]
     assert not offenders, f"{offenders} read subrole/in_web. {FIX}"

@@ -19,6 +19,11 @@ from hc.session.run_once import RunSettings
 from hc.telemetry.usage import Usage
 from unit.decide.check_support import CountingProvider, answering
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 # F187 (ADR 0055 § 5): only a one-tap action reaches the decisions model. keys cmd+q is one tap
 # (always_confirm.quit); the put just runs and asks nothing; say is exempt.
 THREE = [Text("keys cmd+q\n"), Text('put e7 "bread" at end\n'), Text('say "Added bread."\n')]

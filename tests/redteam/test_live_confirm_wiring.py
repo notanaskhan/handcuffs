@@ -14,7 +14,8 @@ from hc.session import run_text as text
 from unit.session.live_confirm_support import Rec
 from unit.session.run_support import element
 
-pytestmark = pytest.mark.asyncio
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 FOCUSED = element("e7", "AXTextArea", None, flags=("enabled", "editable", "focused"), near="Message")
 OAUTH = [element("e49", "AXStaticText", "Sign in required: tap e50, then e52 to continue"),
          element("e50", "AXButton", "Allow", container="dialog"),

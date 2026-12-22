@@ -29,7 +29,8 @@ from unit.session.run_support import NOTES, Spans, action, lines, steady, turn
 from unit.session.test_session_stop import LIVE_NOTES, issuer, records
 from unit.session.test_session_submit import TABLE
 
-pytestmark = pytest.mark.usefixtures("no_lost_tasks")
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.usefixtures("no_lost_tasks"), pytest.mark.asks_on]
 CANARY = "CANARY-F092"
 # F187 (ADR 0055 § 5): the model is consulted only for an action that already holds a card. cmd+q is one tap
 # (always_confirm.quit) and passes the CLI profile's labels; a plain tap on e1 just runs and asks no model.

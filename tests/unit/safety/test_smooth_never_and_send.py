@@ -30,6 +30,11 @@ from unit.safety.smooth_support import (
     tap,
 )
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 ROOT = Path(__file__).parents[3]
 RULES_FILE = ROOT / "brain" / "hc" / "safety" / "rules" / "confirm.toml"
 
@@ -96,7 +101,8 @@ def test_the_shipped_rules_file_has_send_as_one_tap() -> None:
 
 
 def _flipped() -> list[object]:
-    text = RULES_FILE.read_text(encoding="utf-8").replace("tap = true", "tap = false", 1)
+    asks_on = RULES_FILE.read_text(encoding="utf-8").replace(" = false\n", " = true\n")  # ADR 0067 switches
+    text = asks_on.replace("tap = true", "tap = false", 1)
     rules = parse_rules(text)
     assert rules.send_taps is False
     return default_stages(confirm=rules)  # F063: no pre-undo stage left to drop

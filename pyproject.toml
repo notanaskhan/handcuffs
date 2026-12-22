@@ -38,6 +38,7 @@ asyncio_default_fixture_loop_scope = "function"
 # second, serial pass so their wall-clock budgets never share the CPU with the parallel workers (ADR 0029).
 markers = [
     "timing: asserts a wall-clock budget or bound; run in the serial pass after the parallel one (ADR 0029)",
+    "asks_on: every confirm.toml [asks] switch on (ADR 0067): tests of the relaxed classes' own mechanics",
 ]
 
 [tool.ruff]

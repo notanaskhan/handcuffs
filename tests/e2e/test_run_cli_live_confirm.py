@@ -33,7 +33,8 @@ from hc.session.confirm_terminal import TerminalPrompter
 from hc.session.run_once import RunSettings
 from unit.session.pty_support import Pty, close_pty, open_pty
 
-pytestmark = pytest.mark.asyncio
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 CHROME = "com.google.Chrome"
 HOSTS = frozenset({"com.apple.Terminal"})
 TYPES = ("hello", "observe", "observation", "arm", "disarm", "arm_result", "act", "act_result")

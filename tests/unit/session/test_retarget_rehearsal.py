@@ -13,7 +13,8 @@ from hc.session.replan import Progress
 from unit.session.launch_session_support import entry
 from unit.session.retarget_support import CHROME, NOTES_APP, TEXTEDIT, go, rig
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks")]
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks"), pytest.mark.asks_on]
 CLI = "agt_cli"
 
 

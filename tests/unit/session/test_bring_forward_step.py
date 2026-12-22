@@ -21,7 +21,8 @@ from hc.session.stop import StopSwitch
 from unit.session.bf_support import HOME_CANARY, BfLink, back, done, live_session, run
 from unit.session.support import FakeAsyncClock, ScriptedPrompter
 
-pytestmark = pytest.mark.asyncio
+# ADR 0067: the relaxed classes (delete, quit, high-risk apps) are the asking action here: [asks] on.
+pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 WOULD = "would bring Notes forward until this task is done"
 
 

@@ -20,6 +20,11 @@ from hc.telemetry.usage import Usage
 from unit.session.run_support import CANARY, NOTES, Spans, Turn, turn
 from unit.session.test_decision_cost import MODEL, table
 
+# ADR 0067: these tests exercise the relaxed classes (delete, quit, high-risk apps, select-all-erase) as
+# the asking action, so every confirm.toml [asks] switch is on; the shipped policy is test_autonomy_policy.py.
+pytestmark = pytest.mark.asks_on
+
+
 WHO = "[cli · Notes]"
 LINE = "keys cmd+q\n"  # F187: a one-tap action (always_confirm.quit); only these reach the model
 

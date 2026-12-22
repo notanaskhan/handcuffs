@@ -30,10 +30,10 @@ HIGH_RISK = ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automa
              "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode",
              # F192 security LOW
              "com.microsoft.VSCodeInsiders", "com.vscodium", "com.jetbrains", "com.sublimetext",
-             "com.exafunction.windsurf", "co.zeit.hyper", "org.tabby",
-             # 2026-12-22 security pass HIGH: password managers
-             "com.1password", "com.agilebits", "com.bitwarden", "com.dashlane", "org.keepassxc",
-             "com.lastpass", "me.proton.pass", "in.sinew.Enpass-Desktop")  # fmt: skip
+             "com.exafunction.windsurf", "co.zeit.hyper", "org.tabby")  # fmt: skip
+# 2026-12-22 security pass HIGH; ADR 0067: their own list (risk.password_manager), always one tap
+PASSWORD_MANAGERS = ("com.1password", "com.agilebits", "com.bitwarden", "com.dashlane", "org.keepassxc",
+                     "com.lastpass", "me.proton.pass", "in.sinew.Enpass-Desktop")  # fmt: skip
 AREA = TargetInfo("AXTextArea", "Body")
 BUTTON = TargetInfo("AXButton", "Open", context="none")  # a standard window (F137)
 

@@ -2222,7 +2222,7 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Needs a live check**: click the row on the human's Mac, watch progress, then hold ⌃⌥V. Not run by the builder.
 ## 2026-12-22: chrome-focus — "everything is not allowed in Chrome" (branch chrome-focus) — merged without deep review (human 2026-12-22)
 - **Merged without deep review (human 2026-12-22)**: no contract round, evaluator or mutants; one security pass. Checks: `make lint` green; `make test` 16917 + 101 timing (catalog p95 flaked once under load, passed alone) + Swift green.
-  ADR 0066 (renumbered at merge).
+  ADR 0067 (renumbered at merge).
 - **Finding (read-only, Chrome 159.0.8154.113, macOS 27.2.1):** Chrome reports no focused element only while
   it isn't the active app (`AXFocusedUIElement` -25212 on the app; its tree is on: 400-row walk, both address
   bars). `AXManualAccessibility` is unsupported in Chrome (-25205); a balanced `AXEnhancedUserInterface`
@@ -2290,3 +2290,27 @@ security-reviewer pass (result below).
 - 2026-12-22 ax-frontmost (human approved in their own session): bring-forward's first rung is Accessibility
   `AXFrontmost` + raise main window (HCReach/RealAXRaise.swift, ADR 0024 amendment). Merged without deep review
   (human 2026-12-22); one security pass.
+
+## 2026-12-22: Autonomy policy (branch autonomy; merged without deep review (human 2026-12-22))
+- **What (ADR 0067, spec S-3a/S-4/S-4a):** only sending and spending ask (once), plus the security floor. Now
+  just run with `note:<rule id>`: delete (`always_confirm.delete`, `name_floor.delete`, `keys:unplaced`), quit
+  (`always_confirm.quit`), high-risk apps for every verb incl. launch and bring_forward (`risk.high_risk_app`:
+  terminals, IDEs, editors, Installer, Script Editor, Automator, Shortcuts; the live Cursor "bring forward" card
+  is gone), select-all-erase, and a tap into a long note in a normal window (`name_floor.oversized`).
+- **Still asks:** send (incl. Return/line break in a terminal), spend, grant, password managers (new rule
+  `risk.password_manager`, own list + loader floor, launch and inside), `risk.error`, and the reading floors
+  (failed read, bidi, oversized names, mixed-script look-alikes, anything unreadable with a dialog up).
+  **Still denied:** secure fields/credentials, never-allowed apps, look-alikes, claims, scope, unresolved targets.
+- **One switch back:** `rules/confirm.toml` `[asks]` (five bools, all false as shipped; no other key accepted;
+  absent table = all ask). Mechanics tests run with `pytest.mark.asks_on`; the policy is pinned in
+  `tests/unit/safety/test_autonomy_policy.py` and the updated red-team rows. `risk.py` split (`risk_rules.py`).
+- **Not done (overlaps other branches):** "unreadable/unnamed controls in normal windows": unresolved targets are
+  hard-deny's `secure-unknown` (chrome-focus branch); unnamed controls only ask in dialogs via `grant:unnamed`
+  (grant.py, music-fixes branch).
+- **Security pass (one reviewer round):** HIGH ctrl+m/ctrl+j/ctrl+o ran a typed terminal command with no ask
+  (they were unplaced deletes) → now a send tap everywhere (`keys:send:control`); MEDIUM typed control
+  characters → send tap (`put:control`; the planner parser already refuses them); LOW long_text_tap in web
+  content/combo boxes → native text areas/fields only. Open LOW (backlog proposal for the planner): run the
+  hostile/red-team modules under both `[asks]` settings, not only `asks_on`. Live Cursor case (bring_forward
+  card) pinned by a test.
+- **Checks:** `make lint` green; `make test` green in this worktree. `passes` unchanged; review debt: no evaluator.
