@@ -80,3 +80,19 @@ app was refused.
 - Still not handled: several instances of one app (no verified pid: the neutral off_space line), a step-level move
   by the user (ends the run), and a frontmost app whose windows are only on another Space (fixed in place, nothing
   to repair: it times out).
+
+## Amendment (front-ok, live 2026-12-22)
+
+Live: "open YouTube in a new tab in Chrome" from Cursor → launch verified → retarget → `bring_forward` answered
+`refused_no_home` → "I couldn't bring up Google Chrome's window." The engine still required a restorable home. Now,
+with the window backend, a home that can't be restored never refuses:
+- the target already frontmost (per-app read or system-wide read) → in place, nothing activated, `ok` once reachable
+  (already reachable when its window is on stage: nothing is done at all);
+- the frontmost read failing twice (mid launch, a Stage Manager swap) → in place, nothing activated;
+- a non-user app (a panel, a menu-bar app) or our own app in front → the target is activated from it (the ladder),
+  with no hold: there is nothing to put back. This relaxes ADR 0024's "never activate without a home to restore" for
+  that case only; a regular user app in front is still recorded as home and restored at the turn's end.
+- The in-place wait counts "the user moved on" only after the target was seen in front.
+The brain never asks when the observation says `ok` (the target in front with its window on stage). `bring_back`
+answers `none` when the client holds nothing (no line); the brain's re-bring after a card treats an in-place `ok`
+as back. Without the window backend (the manual tool) F052/F053 are unchanged (`noHome`, `targetIsFrontmost`).

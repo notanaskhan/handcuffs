@@ -2633,3 +2633,18 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   that timeout always says "didn't open a window".
 - **Needs a live check:** a fresh app build from this branch; "open Granola" with Granola in the Stage Manager strip,
   minimized, hidden (cmd+h) and with its window closed.
+## 2026-12-22 — front-ok: an app already in front (or no app to go back to) is never refused (merged without deep review (human 2026-12-22))
+
+- **Live (main 07efadff):** "Can you open YouTube in a new tab in Chrome?" from Cursor: launch Chrome verified →
+  retarget → `bring_forward` `refused_no_home` → "I couldn't bring up Google Chrome's window." The engine still
+  needed a distinct, restorable home; right after an activating launch the frontmost read failed or named a
+  non-user app (the panel / menu-bar app), so it refused.
+- **Fix (ADR 0070 amendment, client engine only):** target front → in place (ok when reachable; already reachable
+  with its window on stage: nothing done); frontmost unknown after one retry → in place, nothing activated; a
+  non-user or own app in front → the target is activated from it, no hold. A regular user app in front is still
+  home and restored. In-place "user moved on" only counts after the target was seen in front. Tests:
+  BringForwardFrontTests (front after launch, front with window, unknown front, accessory/own app front, stop
+  before the in-place activation, F053 unchanged without the backend).
+- **Checked:** brain asks only for not-ok reach codes; `bring_back` with no client hold is `none` (no line); the
+  card re-bring and the brain hold handle an in-place `ok`; F193 bounces count moves, not bring-forwards.
+- **Needs a live check:** "open YouTube in a new tab in Chrome" from Cursor, voice.
