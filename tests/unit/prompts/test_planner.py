@@ -251,7 +251,19 @@ def test_the_planner_acts_on_defaults_and_knows_browsers() -> None:
     for needed in ("defaults", "first result", "keys cmd+t", "address bar", "keys return", "search button",
                    "look"):  # fmt: skip
         assert needed in rules, needed
-    assert len(SYSTEM_PROMPT) < 4200  # short: one fixed, cacheable system prompt
+    assert len(SYSTEM_PROMPT) < 4500  # short: one fixed, cacheable system prompt (interact: + patterns)
+
+
+def test_the_planner_knows_the_general_interaction_patterns() -> None:
+    # interact (human 2026-12-22): general patterns for every app, no app named as a special case
+    rules = SYSTEM_PROMPT.split("\nRULES\n", 1)[1].split("\nDATA\n", 1)[0]
+    for needed in ("Search:", "put focus", "keys cmd+f", "cmd+k", "matching result", "Submit:", "keys escape",
+                   "keys cmd+w", "cmd+left", "scroll window down", "A menu or popup", "wait 1000"):  # fmt: skip
+        assert needed in rules, needed
+    actions = SYSTEM_PROMPT.split("\nACTIONS\n", 1)[1].split("\nEXAMPLES:\n", 1)[0]
+    assert 'put focus "<text>"' in actions and 'put focus "' in SYSTEM_PROMPT.split("END EXAMPLES")[0]
+    for app in ("Granola", "YouTube", "Slack", "Chrome", "Safari", "Finder", "Notes"):
+        assert app not in rules, app
 
 
 def test_the_planner_writes_many_lines_and_looks_only_when_needed() -> None:

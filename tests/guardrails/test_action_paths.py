@@ -71,6 +71,7 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
         "brain/hc/session/bring_forward.py:step",
         "brain/hc/session/bring_forward.py:rebring",  # L5b: after a card's Yes
         "brain/hc/session/undo_step.py:_undo",  # F063
+        "brain/hc/session/focus_put.py:bind",  # interact: `put focus`, submitted as a put to its fresh focus
     }  # F053
     assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 

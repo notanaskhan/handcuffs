@@ -40,7 +40,7 @@ Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
     "unknown_app", "not_trusted", "unreachable", "self_target", "no_planner", "planner_failed", "rules",
     "claimed", "client_lost", "vision", "internal", "declined", "confirm_timeout", "replaced",
-    "launch_failed", "steps_failed", "no_window",
+    "launch_failed", "steps_failed", "no_window", "reply_cut_off", "reply_unreadable",
 ]  # fmt: skip
 CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.4): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",

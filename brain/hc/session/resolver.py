@@ -21,6 +21,9 @@ Two exceptions, each for one action id and each ended by `after()`: a put's tick
 `keys` Return or shortcut judged on the one focused row of a fresh observation taken right before it
 (F194, ADR 0062: `rebind_keys_focus`; every gate stage reads it through `focused()`). That keystroke still
 has its own observation.
+A third (interact): `put focus "<text>"` adopts the one focused, editable, non-secure row of a fresh look
+(`adopt_focus`, hc.session.focus_put) under a ref no shown row uses. `knows()` accepts it only until `after()`
+of that put; the row stays readable (resolve, fingerprint, frame) for that put's delivery until the next load.
 """
 
 from dataclasses import dataclass, replace
@@ -47,6 +50,12 @@ class _View:
 
 def _secure(row: Row) -> bool:
     return row.secure or row.role == SECURE_ROLE
+
+
+def secure_row(row: Row) -> bool:
+    """interact (focus_put): secure unless the flag says exactly False and neither role nor subrole is
+    AXSecureTextField (fails closed)."""
+    return row.secure is not False or SECURE_ROLE in (row.role, row.subrole)
 
 
 def _context(row: Row, consent: bool) -> str | None:
@@ -88,6 +97,18 @@ def merge_looks(shown: Row, fresh: Row) -> Row | None:
     return replace(fresh, ref=shown.ref, secure=secure, container=container, window_default_button=default)
 
 
+ADOPTED_BASE = 900000  # interact: adopted focus refs are e900000 and up (never a shown ref)
+
+
+@dataclass(slots=True)
+class _Adopted:
+    action: str
+    row: Row
+    modal: bool
+    consent: bool
+    active: bool = True
+
+
 @dataclass(frozen=True, slots=True)
 class _KeysFocus:
     agent: str
@@ -105,6 +126,7 @@ class ShownResolver:
         self._stale = False
         self._put_focus: tuple[str, str] | None = None  # ADR 0056: (action id, fingerprint), one put only
         self._keys_focus: _KeysFocus | None = None  # F194: one keys action's fresh focus
+        self._adopted: _Adopted | None = None  # interact: one `put focus` action's fresh focused row
 
     def load(self, table: ElementTable, shown_refs: frozenset[str]) -> None:
         """A new turn's view: only rows whose ref is in `shown_refs`. Clears the stale-focus mark."""
@@ -114,18 +136,35 @@ class ShownResolver:
         modal, consent = table_flags(table.rows)  # the whole table, before the shown filter (F137 Rev 2 #11)
         self._view = _View(table.gen, rows, consent, modal)
         self._stale = False
-        self._put_focus = self._keys_focus = None
+        self._put_focus = self._keys_focus = self._adopted = None
 
     def clear(self) -> None:
         self._view, self._stale, self._put_focus, self._keys_focus = None, False, None, None
+        self._adopted = None
+
+    def _row(self, ref: str) -> Row | None:
+        """A shown row, or the adopted focus row (interact) by its own ref."""
+        if self._view is None:
+            return None
+        row = self._view.rows.get(ref)
+        adopted = self._adopted
+        if row is None and adopted is not None and adopted.row.ref == ref:
+            return adopted.row
+        return row
 
     def knows(self, ref: str) -> bool:
-        return self._view is not None and ref in self._view.rows
+        if self._view is None:
+            return False
+        adopted = self._adopted
+        return ref in self._view.rows or (adopted is not None and adopted.active and adopted.row.ref == ref)
 
     def resolve(self, ref: str) -> TargetInfo | None:
-        if self._view is None or ref not in self._view.rows:
+        row = self._row(ref)
+        if self._view is None or row is None:
             return None
-        return _info(self._view.rows[ref], self._view.consent)
+        adopted = self._adopted
+        consent = self._view.consent or (adopted is not None and adopted.row is row and adopted.consent)
+        return _info(row, consent)
 
     def focused(self) -> TargetInfo | None:
         bound = self._keys_focus
@@ -142,14 +181,16 @@ class ShownResolver:
         Never used by the gate, whose focus view is `focused()`."""
         if self._view is None:
             return None
+        adopted = self._adopted
+        if adopted is not None and adopted.active:  # interact: the focus the put was judged on, just read
+            return adopted.row.fingerprint
         rows = [row for row in self._view.rows.values() if "focused" in row.flags]
         return rows[0].fingerprint if len(rows) == 1 else None
 
     def frame(self, ref: str) -> tuple[int, int, int, int] | None:
         """F069: the shown row's frame as observed, for the character cursor only (never a gate input)."""
-        if self._view is None or ref not in self._view.rows:
-            return None
-        return self._view.rows[ref].frame
+        row = self._row(ref)
+        return None if row is None else row.frame
 
     def focused_frame(self) -> tuple[int, int, int, int] | None:
         """F069: the frame of the one focused shown row as observed (as `focused_fingerprint`); the cursor's
@@ -165,19 +206,22 @@ class ShownResolver:
     def grant_view(self) -> bool:
         """F137: whether the table shows a modal or consent row (Return may press a sheet's default button).
         True when nothing is loaded (fail closed)."""
-        bound = self._keys_focus
+        bound, adopted = self._keys_focus, self._adopted
         fresh = bound is not None and (bound.modal or bound.consent)  # F194: the fresh table's flags too
+        fresh = fresh or (adopted is not None and adopted.active and (adopted.modal or adopted.consent))
         return self._view is None or self._view.modal or self._view.consent or fresh
 
     def shown_rows(self) -> tuple[Row, ...]:
         """F194: the rows the model was shown this turn (fresh_focus.pick matches the fresh focus to one)."""
-        return () if self._view is None else tuple(self._view.rows.values())
+        if self._view is None:
+            return ()
+        adopted = self._adopted  # interact: a box typed into by `put focus` is one the model was told about
+        return (*self._view.rows.values(), *((adopted.row,) if adopted is not None else ()))
 
     def selected(self, ref: str) -> bool | None:
         """F061: whether the shown row is selected as observed this turn; None for an unknown ref."""
-        if self._view is None or ref not in self._view.rows:
-            return None
-        return "selected" in self._view.rows[ref].flags
+        row = self._row(ref)
+        return None if row is None else "selected" in row.flags
 
     def table_gen(self) -> int:
         if self._view is None:
@@ -185,16 +229,41 @@ class ShownResolver:
         return self._view.gen
 
     def fingerprint(self, ref: str) -> str:
-        if self._view is None or ref not in self._view.rows:
+        row = self._row(ref)
+        if row is None:
             raise KeyError("unknown ref")  # the ref itself is never echoed
-        return self._view.rows[ref].fingerprint
+        return row.fingerprint
 
     def after(self, action: Action) -> None:
         """Called once per submitted action, after the gate: marks the focus stale unless it surely stayed.
         Ends any put-focus (ADR 0056) or keys-focus (F194) re-bind."""
         self._put_focus = self._keys_focus = None
+        if self._adopted is not None:
+            self._adopted.active = False  # interact: only its own put may name the adopted ref
         if action.verb not in KEEPS_FOCUS:
             self._stale = True
+
+    def end_adopted(self) -> None:
+        """interact: the adopted ref may no longer be named (its row stays readable until the next load)."""
+        if self._adopted is not None:
+            self._adopted.active = False
+
+    def adopt_focus(self, action: Action, row: Row, *, modal: bool, consent: bool) -> str | None:
+        """interact: `row` (the one focused, editable, non-secure row of a fresh look, picked by
+        hc.session.focus_put) under a new ref no shown row has; returns that ref, or None (nothing loaded, not
+        a put). `modal` and `consent` are the fresh table's (they only ever make the gate stricter)."""
+        if self._view is None or not isinstance(action, Action) or action.verb is not Verb.PUT:
+            return None
+        if type(row) is not Row:
+            return None
+        n = ADOPTED_BASE
+        while f"e{n}" in self._view.rows:
+            n += 1
+        ref = f"e{n}"
+        self._adopted = _Adopted(
+            str(action.id), replace(row, ref=ref), modal is not False, consent is not False
+        )
+        return ref
 
     def rebind_put_focus(self, action: Action, fingerprint: str) -> None:
         """ADR 0056: the put's step check saw, in a fresh observation, exactly one focused element and it was
@@ -209,9 +278,8 @@ class ShownResolver:
         bound = self._put_focus
         if bound is None or action.verb is not Verb.PUT or bound[0] != str(action.id):
             return None
-        if self._view is None or action.target is None or action.target not in self._view.rows:
-            return None
-        return bound[1] if self._view.rows[action.target].fingerprint == bound[1] else None
+        row = self._row(action.target) if action.target is not None else None
+        return bound[1] if row is not None and row.fingerprint == bound[1] else None
 
     def rebind_keys_focus(self, action: Action, row: Row | None, *, modal: bool, consent: bool) -> None:
         """F194 (ADR 0062): `focused()` is `row` (the one focused row of a fresh observation, picked by

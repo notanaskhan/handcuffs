@@ -50,7 +50,7 @@ def c(**kw: int) -> Counts:
         ("turn", 8, c(), None, ("failed", "self_target")),
         ("turn", 9, c(), None, ("failed", "no_planner")),
         ("turn", 10, c(), None, ("failed", "rules")),
-        ("turn", 11, c(), None, ("failed", "planner_failed")),
+        ("turn", 11, c(), None, ("failed", "gave_up")),
         ("turn", 12, c(), None, ("failed", "claimed")),
         ("turn", 14, c(), None, ("failed", "internal")),
         ("turn", 16, c(), None, ("failed", "vision")),
@@ -81,7 +81,7 @@ def test_rows(stage: Stage, code: int, counts: Counts, stop: str | None, expecte
     ("card", "expected"),
     [("no", ("cancelled", "declined")), ("timeout", ("cancelled", "confirm_timeout")),
      ("cancelled", ("cancelled", "confirm_unavailable")), ("error", ("cancelled", "confirm_unavailable")),
-     ("yes", ("failed", "planner_failed")), (None, ("failed", "planner_failed"))],
+     ("yes", ("failed", "gave_up")), (None, ("failed", "gave_up"))],
 )  # fmt: skip
 def test_a_card_ending_comes_before_the_exit_code(card: str | None, expected: tuple[Any, Any]) -> None:
     """F153: a declined card ends the turn with exit 11 (planner_failed's code), so the card row comes first

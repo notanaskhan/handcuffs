@@ -32,7 +32,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 
 from hc.act.dispatcher import INPUT_VERBS
-from hc.core.action import Action, Verb
+from hc.core.action import READ_ONLY_VERBS, Action, Verb
 from hc.core.clock import Clock
 from hc.core.ids import ActionId
 from hc.core.spans import SpanRecorder
@@ -113,7 +113,11 @@ def focus_verdict(body: ObservationBody | None, judged: Judged | None, *, bundle
 
 
 def needs_check(action: Action, *, waited: bool, app_touching: frozenset[Verb]) -> bool:
-    """Every act step; after a wait, every app-touching action too."""
+    """Every act step; after a wait, every app-touching action too, but never a read-only verb
+    (interact: a `look` or `find` after a `wait` is the fresh look itself; refusing it as `focus_moved`
+    ended live runs)."""
+    if action.verb in READ_ONLY_VERBS:
+        return False
     return action.verb in STEP_VERBS or (waited and action.verb in app_touching)
 
 

@@ -15,6 +15,11 @@ First match wins (row 0, F185: a task replaced while it ran → stopped/replaced
 6. code 0 → from the counts: internal, then `ask`, then `fail`, then planned/denied. A Rehearsal plan's
    would-ask and would-heads-up steps are planned steps (F153: the bar shows their own progress lines; the
    result no longer says `confirm_unavailable` for a plan nothing was sent for).
+interact (app channel 1.10, human 2026-12-22): endings tell the truth. A discarded turn (code 11) whose
+planner reply stopped part way is `reply_cut_off`; one whose lines didn't parse or were prose (and nothing
+ran) is `reply_unreadable`; any other discarded turn is `gave_up` ("I couldn't finish that"), never
+`planner_failed` (that line was shown for a refused `look`). With nothing planned at code 0, unreadable lines
+are `reply_unreadable` rather than `nothing_planned`. The app adds what last went through from its own lines.
 """
 
 from typing import Final, Literal
@@ -70,9 +75,20 @@ def classify(
         return "failed", BUILD.get(code, "internal")
     if code == TURN_DISCARDED and (counts.act_failed > 0 or counts.ask > 0):
         return _from_counts(counts)  # chrome-task: a paused ask (no answer channel) is needs_answer
+    if code == TURN_DISCARDED:
+        return "failed", _discarded(counts)
     if code != 0:
         return "failed", TURN.get(code, "internal")
     return _from_counts(counts)
+
+
+def _discarded(c: Counts) -> Reason:
+    """interact: why a turn was discarded, from what the run said (ProgressFeed.note)."""
+    if c.cut_off > 0:
+        return "reply_cut_off"
+    if c.unreadable > 0 and c.planned == 0:
+        return "reply_unreadable"
+    return "gave_up"
 
 
 def _from_counts(c: Counts) -> tuple[Outcome, Reason | None]:
@@ -93,4 +109,6 @@ def _from_counts(c: Counts) -> tuple[Outcome, Reason | None]:
         if c.act_failed >= c.denied:
             return "failed", "launch_failed" if c.launch_failed > 0 else "steps_failed"
         return "failed", "all_denied"
-    return "failed", "nothing_planned"
+    if c.cut_off > 0:
+        return "failed", "reply_cut_off"
+    return "failed", "reply_unreadable" if c.unreadable > 0 else "nothing_planned"

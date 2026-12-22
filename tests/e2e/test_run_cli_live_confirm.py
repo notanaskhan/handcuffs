@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 import hc.session.confirm as confirm_module
+from e2e.bring_answers import BRING_TYPES, act_verified, bring_answer
 from e2e.support import FakeChild, FakeSpawner, forever, observation_for
 from hc.cli import run_cmd
 from hc.cli.live_phrase import Answer
@@ -37,7 +38,7 @@ from unit.session.pty_support import Pty, close_pty, open_pty
 pytestmark = [pytest.mark.asyncio, pytest.mark.asks_on]
 CHROME = "com.google.Chrome"
 HOSTS = frozenset({"com.apple.Terminal"})
-TYPES = ("hello", "observe", "observation", "arm", "disarm", "arm_result", "act", "act_result")
+TYPES = ("hello", "observe", "observation", "arm", "disarm", "arm_result", "act", "act_result", *BRING_TYPES)
 QUIT = [Text("keys cmd+q\n"), Text("keys cmd+t\n")]
 
 
@@ -81,12 +82,10 @@ class Client:
                     self.change(reply["body"])
                 self.observes += 1
                 await conn.send(reply)
+            elif (bring := bring_answer(message)) is not None:  # interact (input_front)
+                await conn.send(bring)
             elif message["type"] == "act":
-                await conn.send({"agent": message["agent"], "id": "msg_actresult0001", "ts_ns": 1, "v": 1,
-                                 "type": "act_result",
-                                 "body": {"action_id": message["body"]["action_id"], "status": "verified",
-                                          "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
-                                          "verify_us": 300, "range": None}})  # fmt: skip
+                await conn.send(act_verified(message))
         await forever()
         return None
 
@@ -197,7 +196,8 @@ async def test_quit_yes(short_tmp: Path, tmp_path: Path, client_bin: Path,
     types = run.client.types()
     assert types[:2] == ["arm", "observe"] and types.count("act") == 1
     assert types.index("observe", answered[0]) < types.index("act")  # the re-observe came after the answer
-    assert [type(g).__name__ for g in issued] == ["ConfirmedDecision"]
+    brings = ["GateDecision"] * types.count("bring_forward")  # interact (input_front): each has its own
+    assert [type(g).__name__ for g in issued] == [*brings, "ConfirmedDecision"]
     lines = run.out.splitlines()
     acting = next(i for i, x in enumerate(lines) if x.startswith("acting:"))
     assert lines[acting + 2] == "result: done (checked)"
@@ -334,12 +334,13 @@ def relaunched(body: dict[str, Any]) -> None:
 async def test_app_changed_during_card(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                        change: Callable[[dict[str, Any]], None],
                                        line: str) -> None:  # fmt: skip
-    # F051: observe 1 is the step's own (before the card); the change starts at the re-check after the answer
+    # F051 + interact: observe 1 is the step check, 2 the rebring re-check after the Yes; change from 3
     run = await live(
-        short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=2)
+        short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=3)
     )
     assert run.code == text.EXIT_TURN and run.acts() == []
-    assert run.client.types().count("observe") == 3 and run.err.count(line) == 1
+    types = run.client.types()
+    assert types.count("bring_forward") == 1 and types.count("observe") == 4 and run.err.count(line) == 1
 
 
 async def test_a_relaunch_before_the_card_is_refused_by_the_step_observe(

@@ -1,7 +1,7 @@
 """The body of one app-tree task (F180, ADR 0036; F185, ADR 0051): `check_task`, `resolve_target`, the planner
 route, `build_session` with the progress feed as its `emit`, then `task_body.run_one` (the one body `hc run`
 uses; no second action path). Run text never leaves the brain except the feed's `progress` lines
-(hc.app.progress).
+(hc.app.progress); the run's out/err lines only feed `ProgressFeed.note` (counts for the ending, interact).
 
 `TurnCtx` is what `AppTasks` hands the body (and the seam tests replace the body at, `AppTasks.turn`): the
 task, its `task_seq`, its `TaskScope` (the session and the feed are registered there, and `run_one` is tracked
@@ -108,8 +108,8 @@ async def real_turn(ctx: TurnCtx) -> None:
             with task_apps.bound(env.router, session.apps):
                 outcome = await run_one(session, task.text, settings_for(route, cfg.settings),
                                         switch=tree.switch, send=env.send, inbox=env.router.inbox,
-                                        lost=env.lost, clock=cfg.clock, timing=link.timing, out=_discard,
-                                        err=_discard, scope=ctx.scope, floor=ctx.floor,
+                                        lost=env.lost, clock=cfg.clock, timing=link.timing, out=ctx.feed.note,
+                                        err=ctx.feed.note, scope=ctx.scope, floor=ctx.floor,
                                         card=card)  # fmt: skip
             ctx.code = outcome.code
         finally:
@@ -117,7 +117,3 @@ async def real_turn(ctx: TurnCtx) -> None:
     finally:
         ctx.close_card()
         await session.aclose()
-
-
-def _discard(_: str) -> None:
-    return None

@@ -26,11 +26,19 @@ as `acting` sends that step again (same number, verb and label) as `failed`, so 
 on it. A bring result is ignored, and so is the bring-forward's own `acting`/`held`/`denied` record (verb
 `bring_forward`, launch-live: it was counted `internal`, so every Live task that needed its app brought
 forward ended "Something went wrong"). A Rehearsal feed is unchanged.
+
+interact (human 2026-12-22): a read-only verb (look, find, wait, say) the session refused is shown as nothing
+and counted as nothing: reading is never "not allowed". A step the session refused before the gate because
+the app moved on (focus moved, stale target, plan stale, re-check failed, unreachable, no editable focus for
+`put focus`) didn't happen: it shows as `failed` ("Couldn't …") and counts as an app failure, never as "not
+allowed". `note` reads the run's own out/err lines (never shown, never sent) for the ending only: a planner
+reply that was cut off, lines that didn't parse, prose lines that were skipped (hc.app.result).
 """
 
 import contextlib
 import dataclasses
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
@@ -38,10 +46,12 @@ from typing import Any, Final
 from hc.act.dispatcher import REDACTING
 from hc.app.channel import AGENT_ID, BUNDLE
 from hc.app.task_messages import APP_NAME_MAX, LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
-from hc.core.action import Verb
+from hc.core.action import READ_ONLY_VERBS, Verb
 from hc.core.printable import safe_text
+from hc.safety.focus_moved import FOCUS_MOVED, NO_FOCUS, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
 from hc.safety.hard_deny import launch_catalog
 from hc.safety.intent import lookup
+from hc.session.stale_lines import PLAN_STALE
 
 BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision_id", "agent", "app", "verb",
                               "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
@@ -52,6 +62,18 @@ QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is 
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
 NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent
 DONE_STATUSES: Final = frozenset({"verified", "unverifiable"})
+READ_ONLY: Final = frozenset(v.value for v in READ_ONLY_VERBS)
+# interact: the session's own refusals of a step whose app moved on: the step didn't happen (not a denial)
+NOT_DONE_RULES: Final = frozenset(
+    {FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE, NO_FOCUS, PLAN_STALE}
+)
+CUT_OFF_ENDS: Final = frozenset({"provider", "truncated", "stream", "refused"})  # run_text._ENDED_AFTER kinds
+_CUT_OFF_LINES = (
+    " turn discarded: the p",
+    " turn ended: the p",
+)  # run_text DISCARD_* / _ENDED_AFTER, not internal
+_PARSE_ERROR = " parse error, line "  # run_text.parse_error
+_SKIPPED = re.compile(r" skipped ([0-9]{1,6}) non-action lines$")  # run_text.skipped_lines
 WOULD: Final[dict[str, Kind]] = {"allow": "would_do", "confirm_must": "would_ask",
                                  "confirm_heads_up": "would_heads_up"}  # fmt: skip
 
@@ -69,6 +91,8 @@ class Counts:
     question: str | None = None  # chrome-task: the last allowed `ask`'s text, escaped and capped (result 1.7)
     launch_failed: int = 0  # chrome-task: Live launches the client failed (also act_failed and denied)
     failed_app: str | None = None  # chrome-task: the last failed launch's catalog name (result 1.7 app_name)
+    cut_off: int = 0  # interact: planner replies that stopped part way (provider, output limit, stream)
+    unreadable: int = 0  # interact: planner lines that didn't parse, or prose lines that were skipped
 
 
 class ProgressFeed:
@@ -92,6 +116,26 @@ class ProgressFeed:
     def mute(self) -> None:
         """F185 (TaskScope.cancel): nothing more is sent or counted; the counts so far stay for the result."""
         self._muted = True
+
+    def note(self, line: str) -> None:
+        """interact: one of the run's own out/err lines (fixed run_text templates). Only counted, for the
+        ending; never shown, sent, stored or logged."""
+        if self._muted or not isinstance(line, str):
+            return
+        c = self.counts
+        if line.startswith("{"):
+            with contextlib.suppress(ValueError):
+                record = json.loads(line)
+                if isinstance(record, dict) and record.get("event") == "turn_end" \
+                        and record.get("end") in CUT_OFF_ENDS:  # fmt: skip
+                    c.cut_off += 1
+            return
+        if any(mark in line for mark in _CUT_OFF_LINES):
+            c.cut_off += 1
+        elif _PARSE_ERROR in line:
+            c.unreadable += 1
+        elif (found := _SKIPPED.search(line)) is not None:
+            c.unreadable += int(found.group(1))
 
     def __call__(self, line: str) -> None:
         if self._muted or not line.startswith("{"):
@@ -148,8 +192,15 @@ class ProgressFeed:
             c.internal += 1
             return
         kind: Kind
+        rules = record["rule_ids"] if isinstance(record["rule_ids"], list) else []
+        if event == "denied" and verb in READ_ONLY:
+            return  # interact: reading, waiting or talking is never "not allowed" (and never a step)
         if event == "planned" and record["would"] in WOULD:
             kind = WOULD[record["would"]]
+        elif event == "denied" and verb in INPUT_VERBS and rules and NOT_DONE_RULES.issuperset(rules):
+            kind = (
+                "failed"  # interact: the app moved on before the step; it didn't happen, nothing was denied
+            )
         elif event == "denied":
             kind = "denied"
         elif self._live and event in ("acting", "held"):
@@ -162,7 +213,10 @@ class ProgressFeed:
             return
         action_id = record["action_id"] if isinstance(record["action_id"], str) else ""
         if verb in INPUT_VERBS:
-            if kind == "denied":
+            if kind == "failed":
+                c.denied += 1
+                c.act_failed += 1
+            elif kind == "denied":
                 c.denied += 1
             elif kind != "asking":  # a held step counts once it is approved (its `acting`)
                 c.planned += 1

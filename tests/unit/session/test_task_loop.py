@@ -215,7 +215,7 @@ async def test_put_then_return_across_turns_searches() -> None:
     planner = Turns(['put e1 "lo-fi music" at end'], ["keys return", 'done "Searched for lo-fi music"'])
     got = await play(run, planner, loop=True)
     assert got.code == text.EXIT_OK, got.err
-    acting = [r for r in run.records() if r.get("event") == "acting"]
+    acting = [r for r in run.records() if r.get("event") == "acting" and r["verb"] != "bring_forward"]
     assert [r["verb"] for r in acting] == ["put", "keys"] and len(run.link.act_messages()) == 2
     turns = [str(r.turn) for r in planner.requests]
     assert acting[1]["turn"] == turns[1]  # the Return went out in turn 2, judged on that turn's fresh focus

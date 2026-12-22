@@ -17,11 +17,13 @@ import Testing
         return feed
     }
 
-    static func failed(_ reason: AppChannelCodec.Reason, app: String) -> StepFeed.Ending {
+    static func failed(_ reason: AppChannelCodec.Reason, app: String, worked: String? = nil)
+        -> StepFeed.Ending
+    {
         .failed(
             HumanError.of(
                 .init(task: G.id, agent: "agt_cli", outcome: .failed, reason: reason, planned: 2, denied: 0),
-                app: app))
+                app: app, worked: worked))
     }
 
     @Test func aLaunchLineNamesTheLaunchedApp() {
@@ -41,7 +43,9 @@ import Testing
         feed.task(G.progress(1, .launch), mode: .live, now: 1)
         feed.task(G.progress(2, .keys), mode: .live, now: 2)
         feed.task(G.result(.failed, .unreachable), mode: .live, now: 3)
-        #expect(feed.ending == Self.failed(.unreachable, app: "Google Chrome"))
+        // interact: the launch went through, so the ending says so (never "Nothing was done.")
+        #expect(
+            feed.ending == Self.failed(.unreachable, app: "Google Chrome", worked: "Opened Google Chrome"))
     }
 
     @Test func theEndingKeepsTheTaskAppWhileNothingMoved() {

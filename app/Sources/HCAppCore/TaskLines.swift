@@ -32,6 +32,7 @@ public enum TaskLines {
         case .wouldDo: return "\(p.step). Would \(what)"
         case .wouldAsk: return "\(p.step). Would ask you before: \(what)"
         case .wouldHeadsUp: return "\(p.step). Would give a heads-up before: \(what)"
+        case .denied where StepText.readOnly(p.verb): return "\(p.step). Couldn't \(what)"  // interact
         case .denied: return "\(p.step). Not allowed: \(what)"
         case .acting: return "\(p.step). Doing: \(what)"
         case .asking: return "\(p.step). Asking you before: \(what)"
@@ -99,6 +100,8 @@ public enum TaskLines {
         case .vision?: "the model can't take images"
         case .launchFailed?: "the app didn't open"
         case .noWindow?: "the app didn't open a window"
+        case .replyCutOff?: "the AI model's reply was cut off — try again"
+        case .replyUnreadable?: "the AI model's reply had nothing that could run — try again"
         case .stepsFailed?: "the steps didn't go through"
         case .replaced?: "a new task replaced it"  // only with `stopped` on the wire (codec rule)
         case .internal?, nil: "something went wrong inside handcuffs"

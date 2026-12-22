@@ -1,7 +1,7 @@
 import Foundation
 import HCProtocol
 
-/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.9; brain: hc/app/channel.py).
+/// F101: the app side of the app channel (protocol/app/app-channel.schema.json v1.10; brain: hc/app/channel.py).
 /// F102 adds `listen` (app → brain) and `mic` / `heard` (brain → app), in AppChannelVoice.swift; F153 the
 /// confirmation pop-up's four messages, in AppChannelConfirm.swift.
 /// Strict decoding of the brain's messages (`state`, `ended`; F180 adds `progress` and `result`, decoded in
