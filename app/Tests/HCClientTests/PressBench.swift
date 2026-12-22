@@ -35,7 +35,9 @@ final class PressBench: @unchecked Sendable {
         scene.backend.onCall = { call in
             if !call.isSetTimeout { fake.lock.withLock { fake.now += callNs } }
         }
-        var io = ActPressIO(backend: { shared.backend }, nowNs: { fake.lock.withLock { fake.now } })
+        var io = ActPressIO(
+            backend: { shared.backend }, nowNs: { fake.lock.withLock { fake.now } },
+            selector: { shared.backend })
         let take = io.snapshot
         io.snapshot = { [unowned self] target, pid, actions, cancel in
             beforeSnapshot(snapshots)
@@ -43,9 +45,9 @@ final class PressBench: @unchecked Sendable {
             return take(target, pid, actions, cancel)
         }
         let press = io.press
-        io.press = { [unowned self] node in
+        io.press = { [unowned self] node, action in
             pressedAt = fake.lock.withLock { fake.now }
-            return press(node)
+            return press(node, action)
         }
         fake.press = io
     }

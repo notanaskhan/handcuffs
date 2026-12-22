@@ -87,7 +87,7 @@ def editing_client(state: dict[str, Any], *, after_insert: str | None = None) ->
                                  "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
-                                          "verify_us": 300, "range": rng}})  # fmt: skip
+                                          "verify_us": 300, "range": rng, "via": None}})  # fmt: skip
                 if args["op"] == "insert" and after_insert == "stop":
                     await conn.send(STOP)
                 elif args["op"] == "insert" and after_insert == "tap":

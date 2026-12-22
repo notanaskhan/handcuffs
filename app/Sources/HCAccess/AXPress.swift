@@ -58,7 +58,34 @@ public protocol AXPressBackend: AXBackend {
     func identifier(of node: AXNode) throws -> String?
     /// One element-valued attribute; nil when there is none.
     func linked(_ node: AXNode, _ link: AXLink) throws -> AXNode?
-    /// `AXUIElementPerformAction(node, kAXPressAction)`: the only act action in app/Sources (bring-forward also raises the target window, HCReach/RealAXRaise). Callers call it
-    /// at most once per act and never retry.
-    func press(_ node: AXNode) -> PressCode
+    /// `AXUIElementPerformAction(node, action)` for one of the closed `AXActName`s: the only act actions in
+    /// app/Sources (bring-forward also raises the target window, HCReach/RealAXRaise). Callers make at most one
+    /// call that may have acted per act and never retry one (pointer-click ladder, ADR 0071).
+    func press(_ node: AXNode, _ action: AXActName) -> PressCode
+}
+
+/// pointer-click (ADR 0071): the AX actions a tap's click ladder may perform. Closed on purpose.
+public enum AXActName: Sendable, Hashable {
+    /// `kAXPressAction`, "Simulate clicking the UIElement, such as a button".
+    case press
+    /// `kAXShowMenuAction`: opens a pop-up or menu button's menu.
+    case showMenu
+    /// `kAXPickAction`: selects a menu item ("Select the UIElement, such as a menu item").
+    case pick
+
+    /// The action's name as the element lists it (`AXUIElementCopyActionNames`).
+    public var name: String {
+        switch self {
+        case .press: "AXPress"
+        case .showMenu: "AXShowMenu"
+        case .pick: "AXPick"
+        }
+    }
+}
+
+/// pointer-click (ADR 0071): the one AX selection write (`kAXSelectedAttribute = true`), for a tap on a
+/// selectable row or cell (a sidebar, a list, a table). Separate from the press seam so nothing else can write.
+public protocol AXSelectBackend {
+    /// Sets `kAXSelectedAttribute` to true on the element (one IPC call). Throws on failure.
+    func select(_ node: AXNode) throws
 }

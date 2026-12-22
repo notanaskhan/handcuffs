@@ -35,6 +35,15 @@ struct PointerGuardrailTests {
         } else {
             found.append("no \(clickFile)")
         }
+        if let ladder = files.first(where: { $0.path == "HCClient/ClickLadder.swift" }) {
+            let code = SwiftSource.squeezed(ladder.text)
+            let gated =
+                "iflet" + "refusal=executor.gate(passed){return.refused(refusal)}letstart=world.nowNs()"
+                + "letwrote=io.select(row)"
+            if !code.contains(gated) || code.components(separatedBy: "io.select(").count != 2 {
+                found.append("the one selection write follows the effect gate")
+            }
+        }
         let clicks = ActGuardrailTests.hits("PointerClick(", files)
         if clicks != ["HCClient/ActPress.swift"] { found.append("PointerClick run from \(clicks.sorted())") }
         let warps = ActGuardrailTests.hits(".warp(", files)

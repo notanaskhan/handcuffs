@@ -13,6 +13,7 @@ struct ActGuardrailTests {
     static let realBuilders = [
         "Real" + "KeyLayoutSource(", "Real" + "AXEditBackend(", "Launch" + "Trust.open(",
         "Real" + "AXPressBackend(", "Real" + "Pointer(", "RealAX" + "HitTest(",
+        "RealAX" + "SelectBackend(",
     ]
 
     static func hits(_ token: String, _ files: [SourceFile], keepStrings: Bool = false) -> Set<String> {
@@ -63,6 +64,8 @@ struct ActGuardrailTests {
         #expect(Self.hits("ledger.up(", files) == posters)
         #expect(
             Self.hits(".button(", files) == ["HCClient/PointerClick.swift", "HCClient/HeldInputCodec.swift"])
+        // pointer-click ladder rung 3: the one selection write, only behind SelectRow's effect gate.
+        #expect(Self.hits("io.select(", files) == ["HCClient/ClickLadder.swift"])
         // F060 focus-first: the one focus write, only behind FocusFirst's effect gate.
         #expect(Self.hits("edit.setFocused(", files) == ["HCClient/FocusFirst.swift"])
         // F058 TextInsert; F063 TextRestore (the undo's replace_range); chrome-typing TextSet (`set`); each

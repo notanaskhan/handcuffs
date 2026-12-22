@@ -86,7 +86,7 @@ def result(a: Act, status: str = "verified", reason: str | None = None, *, act_u
     rng = None if range_ is None else {"location": range_[0], "length": range_[1]}
     body = {"action_id": a.body.action_id, "status": status, "reason": reason, "ax_error": None,
             "readback": None, "act_us": None if status == "refused" else act_us, "verify_us": None,
-            "range": rng}  # fmt: skip
+            "range": rng, "via": None}  # fmt: skip
     message = {"agent": agent or a.agent, "id": "msg_resultaaaa1", "ts_ns": 1, "type": "act_result", "v": 1,
                "body": body}  # fmt: skip
     parsed = codec.parse(json.dumps(message))

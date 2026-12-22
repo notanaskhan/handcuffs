@@ -77,6 +77,18 @@ public struct InsertedRange: Codable, Sendable, Equatable {
     }
 }
 
+/// pointer-click (v1.13, ADR 0071): which rung of the tap's click ladder acted. Closed values only; null for a
+/// refusal, for every other verb, and when nothing was tried.
+public enum ClickVia: String, Codable, Sendable, CaseIterable {
+    case press
+    case ancestorPress = "ancestor_press"
+    case select
+    case showMenu = "show_menu"
+    case pick
+    case focus
+    case pointer
+}
+
 public struct ActResultBody: Codable, Sendable, Equatable {
     public var actionId: String
     public var status: ActStatus
@@ -87,6 +99,8 @@ public struct ActResultBody: Codable, Sendable, Equatable {
     @Nullable public var verifyUs: Int64?
     /// F062 (v1.8): only with `verified` (the schema and `HCMessage.actResult` both hold it).
     @Nullable public var range: InsertedRange?
+    /// pointer-click (v1.13): the click-ladder rung that acted; never on `refused`.
+    @Nullable public var via: ClickVia?
 }
 
 public struct BringForwardBody: Codable, Sendable, Equatable {

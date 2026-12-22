@@ -11,4 +11,8 @@ RANGE_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "act_result--range-on-failed": (("type", "body/range"), ("body",)),
     "act_result--range-on-unverifiable": (("type", "body/range"), ("body",)),
     "act_result--range-on-refused": (("type", "body/range"), ("body",)),
+    # pointer-click (v1.13): the click-ladder rung, closed, required (null when none), never on refused
+    "act_result--via-missing": (("required", "body"), ("body", "via")),
+    "act_result--via-unknown": (("anyOf", "body/via"), ("body", "via")),
+    "act_result--via-on-refused": (("type", "body/via"), ("body",)),
 }

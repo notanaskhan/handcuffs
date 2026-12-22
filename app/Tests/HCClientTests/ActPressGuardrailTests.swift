@@ -14,6 +14,8 @@ struct ActPressGuardrailTests {
     static let pressFiles: Set<String> = [
         "HCClient/ActPress.swift", "HCAccess/ReadBack.swift", "HCAccess/ReadBackReader.swift",
         "HCAccess/AXPress.swift", realFile,
+        // pointer-click (ADR 0071): the click ladder and the seam (no input path, no output either)
+        "HCClient/ClickLadder.swift", "HCClient/ActPressIO.swift",
     ]
     static let otherActions = [
         "kAXRaise", "kAXShowMenu", "kAXPick", "kAXConfirm", "kAXIncrement", "kAXDecrement", "kAXCancel",
@@ -40,15 +42,19 @@ struct ActPressGuardrailTests {
         if let real = files.first(where: { $0.path == realFile }) {
             let squeezed = SwiftSource.squeezed(real.text, keepStrings: true)
             if squeezed.components(separatedBy: perform + "(").count != 2
-                || !squeezed.contains(perform + "(element,kAXPressAction")
+                || !squeezed.contains(perform + "(element,nameasCFString)")
+                || !squeezed.contains("case.press:kAXPressAction" + "case.showMenu:kAXShowMenu" + "Action")
+                || !squeezed.contains("case.pick:kAXPick" + "Action}")
             {
-                found.append("G-P1 one perform call with kAXPressAction")
+                found.append("G-P1 one perform call, its action from the closed switch")
             }
         }
         for token in otherActions {
             let at = ActGuardrailTests.hits(token, files, keepStrings: true)
             let onlyTheRaise = token == "kAXRaise" + "Action" && at == [raiseFile]
-            if !at.isEmpty && !onlyTheRaise { found.append("G-P1 \(token)") }
+            // pointer-click ladder rung 4: AXShowMenu and AXPick, only in the real press backend's closed switch
+            let ladder = ["kAXShow" + "MenuAction", "kAXPick" + "Action"].contains(token) && at == [realFile]
+            if !at.isEmpty && !onlyTheRaise && !ladder { found.append("G-P1 \(token)") }
         }
         for file in files where pressFiles.contains(file.path) {
             let code = SwiftSource.code(file.text, keepStrings: true)
@@ -89,11 +95,11 @@ struct ActPressGuardrailTests {
         let code = SwiftSource.squeezed(press.text)
         let gate = "iflet" + "refusal=executor.gate(passed){return.refused(refusal)}"
         if code.components(separatedBy: "io.press(").count != 2
-            || !code.contains(gate + "letcode=io.press(target)")
+            || !code.contains(gate + "letcode=io.press(node,action)")
         {
             found.append("G-P3 the press doesn't follow the gate")
         }
-        let timeout = code.range(of: "io.setTimeout(target,Self.pressTimeoutS)")
+        let timeout = code.range(of: "io.setTimeout(node,Self.pressTimeoutS)")
         // F185: the re-read is `held(for: passed)` (latch, Live, then the task fence).
         let held = code.range(of: "iflet" + "refusal=checks.held(for:passed){return.refused(refusal)}")
         let ordered = timeout.flatMap { set in held.map { set.lowerBound < $0.lowerBound } } ?? false
@@ -122,7 +128,8 @@ struct ActPressGuardrailTests {
         for (at, tree) in sneaky.enumerated() { #expect(!Self.violations(tree).isEmpty, "planted \(at)") }
         let press = try #require(real.first { $0.path == "HCClient/ActPress.swift" })
         let late = press.text.replacingOccurrences(
-            of: "let code = io.press(target)", with: "world.sleepMs(1)\n        let code = io.press(target)")
+            of: "let code = io.press(node, action)",
+            with: "world.sleepMs(1)\n        let code = io.press(node, action)")
         #expect(!Self.gateViolations(with("HCClient/ActPress.swift", late)).isEmpty)
     }
 }

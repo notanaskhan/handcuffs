@@ -69,7 +69,7 @@ class Client:
                                  "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
-                                          "verify_us": 300, "range": None}})  # fmt: skip
+                                          "verify_us": 300, "range": None, "via": None}})  # fmt: skip
         await forever()
         return None
 

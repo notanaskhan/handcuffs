@@ -14,7 +14,7 @@ HELLO: dict[str, Any] = {
     "body": {
         "capabilities": ["ax"],
         "client_version": "0.0.0",
-        "minor": 12,
+        "minor": 13,
         "permissions": {
             "accessibility": "granted",
             "input_monitoring": "denied",
@@ -60,8 +60,8 @@ def test_other_major_versions(v: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "minor", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 2147483647]
-)  # F058 holds 6, F102 7, F062 8, F185 9, F186 10, F063 11, F191 12
+    "minor", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 2147483647]
+)  # F058 holds 6, F102 7, F062 8, F185 9, F186 10, F063 11, F191 12, pointer-click 13
 def test_other_minor_versions_are_a_version_mismatch(minor: int) -> None:
     """F136 Rev 2 item 2: versions are lockstep (brain and client ship together); a v1.0 client is refused."""
     assert check_hello(line(minor=minor), TOKEN) == "version_mismatch"

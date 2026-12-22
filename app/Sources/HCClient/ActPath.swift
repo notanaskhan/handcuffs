@@ -56,6 +56,6 @@ public struct ActPath: Sendable {
         return .actResult(
             tsNs: tsNs, agent: message.agent, actionId: body.actionId, status: outcome.status,
             reason: reasonless ? nil : outcome.reason, actUs: refused ? nil : outcome.actUs,
-            verifyUs: refused ? nil : outcome.verifyUs, range: range)
+            verifyUs: refused ? nil : outcome.verifyUs, range: range, via: refused ? nil : outcome.via)
     }
 }

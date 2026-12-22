@@ -74,6 +74,7 @@ class Dispatched:
     bring: BringForward | None = None  # F053 `ready` only: the bring_forward from `ticket`, in the outbox
     return_us: int | None = None  # F053: bring_forward_done's return_us (not None: a focus change)
     act_us: int | None = None  # F061: the act_result's act_us, once sent (the outcome model reads it)
+    via: str | None = None  # pointer-click (v1.13): the act_result's click-ladder rung, once sent (steps log)
     # F069: where the character cursor goes right before the write (the target's frame centre, set by the
     # session); not a gate input, not in the ticket or the act body; never in a repr or a log line.
     cursor: Point | None = field(default=None, repr=False)

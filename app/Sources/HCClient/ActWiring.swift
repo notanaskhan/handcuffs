@@ -36,6 +36,7 @@ enum ActWiring {
         let backend = RealAXBackend()
         let editor = RealAXEditBackend()
         let presser = RealAXPressBackend()
+        let selector = RealAXSelectBackend()  // pointer-click ladder rung 3 (ADR 0071)
         let uptime: @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
         let workspace = SendableWorkspace(parts.workspace)
         let privacy = parts.privacy
@@ -92,7 +93,7 @@ enum ActWiring {
                     }
                 }, isRunning: { LaunchTrust.isRunning($0, bundleID: $1) },
                 open: { LaunchTrust.open($0) }),
-            press: ActPressIO(backend: { presser }, nowNs: uptime),
+            press: ActPressIO(backend: { presser }, nowNs: uptime, selector: { selector }),
             pointer: pointerIO(presser, workspace, own))
         // F053: the process's one ArmTag, SleepGap, FocusLease and HoldSlot, shared with the bring-forward path.
         let armTag = parts.armTag

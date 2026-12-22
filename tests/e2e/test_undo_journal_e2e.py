@@ -59,7 +59,7 @@ def fixture_client() -> Any:
                                  "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
-                                          "verify_us": 300, "range": rng}})  # fmt: skip
+                                          "verify_us": 300, "range": rng, "via": None}})  # fmt: skip
             elif message["type"] == "observe":
                 await conn.send(observation_for(message, "observation", gen=41 + observes, app=APP))
                 observes += 1

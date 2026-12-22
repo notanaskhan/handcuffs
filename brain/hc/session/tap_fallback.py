@@ -24,15 +24,18 @@ from hc.safety.intent import EDITABLE_ROLES, SECURE_ROLES
 from hc.session.outcome import Cause, Effect, Kind, StepOutcome
 from hc.session.replan import Retry, Why
 
-# HCClient.ActPress.pressRoles: the roles the client presses with AXPress (without the app in front).
-CLIENT_PRESS_ROLES: Final = frozenset(
-    {"AXButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXDisclosureTriangle"}
-)
+# The roles the client's AX click ladder (HCClient.ClickLadder) serves without the app in front: presses,
+# row/cell selection, and pop-up/menu buttons and items. Anything else may need the pointer.
+CLIENT_PRESS_ROLES: Final = frozenset({
+    "AXButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXDisclosureTriangle", "AXRow", "AXCell",
+    "AXPopUpButton", "AXMenuButton", "AXMenuItem",
+})  # fmt: skip
 # HCClient.PointerClick.neverRoles: never clicked by pointer, so never brought forward for it.
 NEVER_ROLES: Final = frozenset({
     "AXWindow", "AXApplication", "AXSheet", "AXDrawer", "AXWebArea", "AXScrollArea", "AXSplitGroup",
     "AXMenuBar", "AXScrollBar", "AXSlider", "AXIncrementor", "AXValueIndicator", "AXSplitter",
-    "AXSecureTextField", "AXLayoutArea", "AXBrowser",
+    "AXSecureTextField", "AXLayoutArea", "AXBrowser", "AXList", "AXTable", "AXOutline", "AXGrid", "AXToolbar",
+    "AXTabGroup", "AXRadioGroup",
 })  # fmt: skip
 UNCLICKABLE_NOTE: Final = (
     "That element can't be clicked here: tapping it again will not work. Try another way: a keyboard "

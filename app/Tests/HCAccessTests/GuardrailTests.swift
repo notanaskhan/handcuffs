@@ -35,6 +35,8 @@ extension HCAccessWalkTests {
                 case "RealAXPressBackend.swift": ["import ApplicationServices", "import Foundation"]
                 // pointer-click (ADR 0071): the one AX hit-test (AXUIElementCopyElementAtPosition).
                 case "RealAXHitTest.swift": ["import ApplicationServices", "import Foundation"]
+                // pointer-click ladder rung 3: the one selection write (kAXSelectedAttribute = true).
+                case "RealAXSelectBackend.swift": ["import ApplicationServices", "import Foundation"]
                 case "ElectronShape.swift": ["import Foundation", "import HCProtocol"]
                 default: ["import Foundation"]
                 }

@@ -57,7 +57,7 @@ def test_a_step_line_holds_ids_and_closed_values(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("text", FREE_TEXT)
-@pytest.mark.parametrize("field", ["gate", "event", "status", "reason", "run"])
+@pytest.mark.parametrize("field", ["gate", "event", "status", "reason", "run", "via"])
 def test_free_text_in_any_field_writes_nothing(tmp_path: Path, field: str, text: str) -> None:
     log = StepsLog(tmp_path, FakeClock())
     good(log, **{field: text})
@@ -66,6 +66,18 @@ def test_free_text_in_any_field_writes_nothing(tmp_path: Path, field: str, text:
     log.end(agent=AGENT, run=RUN, end=text, code=0, steps=0, turns=0)
     log.close()
     assert lines(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "via", ["press", "ancestor_press", "select", "show_menu", "pick", "focus", "pointer", None]
+)
+def test_the_click_rung_is_logged_from_its_closed_set(tmp_path: Path, via: str | None) -> None:
+    """pointer-click (v1.13): which rung of the tap's click ladder acted (act_result.via)."""
+    log = StepsLog(tmp_path, FakeClock())
+    good(log, via=via)
+    log.close()
+    [step] = lines(tmp_path)
+    assert step["via"] == via
 
 
 def test_a_non_verb_or_bad_count_writes_nothing(tmp_path: Path) -> None:

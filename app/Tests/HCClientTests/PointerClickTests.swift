@@ -120,7 +120,7 @@ extension ActRig {
         let bench = PointerBench()
         bench.appReacts()
         let outcome = try bench.tap()
-        #expect(outcome.status == .verified, "\(outcome.label)")
+        #expect(outcome.status == .verified && outcome.via == .pointer, "\(outcome.label)")  // a web div
         #expect(bench.clicked)
         #expect(bench.events.allSatisfy { $0.location == PointerBench.point && $0.pid == ActRig.pid })
         #expect(bench.rig.ledger.held.isEmpty)
@@ -144,9 +144,10 @@ extension ActRig {
 
     @Test func aPressTheAppDoesNotSupportFallsBackToOneClick() throws {
         let bench = PointerBench(role: "AXButton", actions: ["AXPress"])
-        bench.press.backend.pressCode = .actionUnsupported
+        bench.press.backend.pressCode = .actionUnsupported  // an Electron button
         bench.appReacts()
-        #expect(try bench.tap().status == .verified)
+        let outcome = try bench.tap()
+        #expect(outcome.status == .verified && outcome.via == .pointer)
         #expect(bench.press.backend.presses.count == 1 && bench.clicked)
     }
 

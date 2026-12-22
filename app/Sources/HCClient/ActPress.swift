@@ -2,44 +2,6 @@ import Foundation
 import HCAccess
 import HCProtocol
 
-/// F057: the press seam the executor uses (closures over an `AXPressBackend`). Built from the real backend only
-/// in `ActWiring` (G2, G-P6); tests build it over `FakeAXBackend`.
-public struct ActPressIO: Sendable {
-    public var available: Bool
-    /// `AXUIElementGetPid` of the element (no IPC).
-    public var ownerPID: @Sendable (AXNode) -> Int32?
-    /// The element reference's messaging timeout (a local call).
-    public var setTimeout: @Sendable (AXNode, Double) -> Void
-    /// `ReadBack.take(target, pid:, withActions:, isCancelled:)`.
-    public var snapshot: @Sendable (AXNode, Int32, Bool, @escaping () -> Bool) -> ReadBack.Snapshot
-    /// The one AXPress call.
-    public var press: @Sendable (AXNode) -> PressCode
-
-    public init(backend: @escaping @Sendable () -> any AXPressBackend, nowNs: @escaping @Sendable () -> Int64)
-    {
-        available = true
-        ownerPID = { backend().ownerPID(of: $0) }
-        setTimeout = { node, seconds in try? backend().setTimeout(node, seconds: seconds) }
-        snapshot = { target, pid, withActions, isCancelled in
-            ReadBack.take(
-                target, pid: pid, backend: backend(), withActions: withActions, nowNs: nowNs,
-                isCancelled: isCancelled)
-        }
-        press = { backend().press($0) }
-    }
-
-    private init() {
-        available = false
-        ownerPID = { _ in nil }
-        setTimeout = { _, _ in }
-        snapshot = { _, _, _, _ in ReadBack.Snapshot() }
-        press = { _ in .actionUnsupported }
-    }
-
-    /// No press backend: every press answers `failed/unsupported` before any call.
-    public static let unavailable = ActPressIO()
-}
-
 /// F057 (docs/sprints/F057.md § 2 and § 14, ADR 0040): `press` on the target ladder row 14 re-verified, and only
 /// that node. Pre-press checks on a fresh snapshot S0 (P1–P8, a stop or disarm winning over each), the press
 /// timeout, Live and the effect gate, then exactly one AXPress (never retried, never a coordinate click, a key
@@ -86,43 +48,67 @@ struct ActPress {
             guard before.enabled == .value(.bool(true)) else {
                 return early(.unsupported, failed: true, passed)
             }
-            return FocusFirst(executor: executor).tap(passed)
+            var done = FocusFirst(executor: executor).tap(passed)
+            if done.status != .refused { done.via = .focus }  // pointer-click (v1.13): the rung that acted
+            return done
         }
-        // pointer-click (ADR 0071): a target that passes every check but the AXPress one (a role AXPress
-        // doesn't serve, or no AXPress action) gets the real-pointer fallback; it can't run: `unsupported`.
+        // pointer-click (ADR 0071): every target that passes the checks takes the click ladder (ClickLadder);
+        // a rung that did nothing goes on to the next, the last is the real pointer.
         if let (reason, failed) = Self.pointerJudge(
             before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)
         {
             return early(reason, failed: failed, passed)
         }
-        guard Self.pressRoles.contains(walkedRole), Self.offersPress(before) else {
-            return pointer(passed, before)
+        var ladder = ClickLadder(
+            io: io, target: target, pid: pid, walkedRole: walkedRole, walkedLabel: passed.targetLabel,
+            before: before, stop: stop)
+        while let rung = ladder.next() {
+            switch rung {
+            case .select(let row, _):
+                return SelectRow(executor: executor).run(row, passed)
+            case .act(let node, let action, let via, let shot):
+                if let done = act(node, action, via, shot, pid: pid, passed) { return done }
+            }
         }
-        io.setTimeout(target, Self.pressTimeoutS)
+        return pointer(passed, before)
+    }
+
+    /// One rung's AX action behind the effect gate; nil when it did nothing (unsupported: the next rung).
+    private func act(
+        _ node: AXNode, _ action: AXActName, _ via: ClickVia, _ shot: ReadBack.Snapshot, pid: Int32,
+        _ passed: ActChecks.Passed
+    ) -> Outcome? {
+        let io = world.press
+        io.setTimeout(node, Self.pressTimeoutS)
         if let refusal = checks.held(for: passed) { return .refused(refusal) }
         let start = world.nowNs()
         if let refusal = executor.gate(passed) { return .refused(refusal) }
-        let code = io.press(target)
-        io.setTimeout(target, WalkLimits.defaultCallTimeout)
+        let code = io.press(node, action)
+        io.setTimeout(node, WalkLimits.defaultCallTimeout)
         let pressed = world.nowNs()
         let act = ActExecutor.micros(pressed - start)
+        var done: Outcome
         switch code {
-        case .actionUnsupported, .notImplemented:  // nothing was pressed: the pointer may still click it
-            return pointer(passed, before)
+        case .actionUnsupported, .notImplemented: return nil  // nothing acted: the next rung
         // F061 D9: gone after a press call that may have landed: never "nothing happened" (no auto re-plan).
-        case .invalidElement: return Outcome(status: .unverifiable, reason: nil, actUs: act)
-        case .other: return Outcome(status: .failed, reason: .axError, actUs: act)
+        case .invalidElement: done = Outcome(status: .unverifiable, reason: nil, actUs: act)
+        case .other: done = Outcome(status: .failed, reason: .axError, actUs: act)
         case .success, .cannotComplete:
-            // pointer-click security pass HIGH: a press that may have landed is never followed by a click (an
-            // async Send or Pay would fire twice on one decision); `no_effect` goes back to be re-planned and gated
-            return readBack(code, target, pid: pid, before: before, pressed: pressed, act: act, passed)
+            // pointer-click security pass HIGH: an action that may have landed is never followed by another rung
+            // (an async Send or Pay would fire twice on one decision); `no_effect` goes back to be re-planned
+            done = readBack(code, node, pid: pid, before: shot, pressed: pressed, act: act, passed)
         }
+        done.via = via
+        return done
     }
 
     /// pointer-click (ADR 0071): the real-pointer click, or `failed/unsupported` when it can't run.
     private func pointer(_ passed: ActChecks.Passed, _ before: ReadBack.Snapshot) -> Outcome {
-        PointerClick(executor: executor).run(passed, before: before)
-            ?? early(.unsupported, failed: true, passed)
+        guard var done = PointerClick(executor: executor).run(passed, before: before) else {
+            return early(.unsupported, failed: true, passed)
+        }
+        if done.status != .refused { done.via = .pointer }
+        return done
     }
 
     /// P4–P8 on S0 (§ 2.2, § 14.1, § 14.6, security LOW-2/LOW-3): gone → stale; role unreadable → ax_error;
@@ -146,7 +132,12 @@ struct ActPress {
         // § 14.6 and LOW-3: window controls by subrole, identifier, or a title-bar parent.
         if let subrole, windowControls.contains(subrole) { return (.unsupported, true) }
         if ReadBack.isWindowControl(shot) { return (.unsupported, true) }
-        guard shot.enabled == .value(.bool(true)) else { return (.unsupported, true) }
+        // pointer-click ladder: text, images, groups, rows and cells often carry no AXEnabled at all; a control
+        // must say enabled, and anything that says disabled is never clicked.
+        let noFlagOK =
+            shot.enabled == .missing && !Self.pressRoles.contains(walkedRole)
+            && !ClickLadder.menuRoles.contains(walkedRole) && walkedRole != "AXMenuItem"
+        guard shot.enabled == .value(.bool(true)) || noFlagOK else { return (.unsupported, true) }
         return nil
     }
 
