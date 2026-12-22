@@ -28,7 +28,9 @@ import Testing
                 "caption",
                 StepBoard(
                     agent: "Atlas", tile: .listening,
-                    caption: Caption(mic: .listening, heard: "play some lo-fi music on you"), task: nil,
+                    caption: Caption(
+                        mic: .listening, heard: "play some lo-fi music on you", key: "⌃⌥V", since: 0, now: 1),
+                    task: nil,
                     steps: [],
                     ending: nil)
             ),

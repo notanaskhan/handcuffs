@@ -67,7 +67,9 @@ async def drive(monkeypatch: pytest.MonkeyPatch, script: tuple[str, ...], answer
 async def test_one_card(monkeypatch: pytest.MonkeyPatch, line: str, answer: object) -> None:
     rec = await drive(monkeypatch, (line,), (answer,))
     assert rec.prompts() == 1
-    assert len(rec.r.log.built) == len(rec.r.log.minted) == expected_acts((answer,))
+    # interact (input_front): a keys line first brings its app forward (its own bring_forward ticket)
+    built = [b for b in rec.r.log.built if getattr(b, "type", None) == "act"]
+    assert len(built) == len([t for t in rec.r.log.minted if t.kind == "act"]) == expected_acts((answer,))
 
 
 @pytest.mark.parametrize(("first", "second"), list(itertools.product(PAIR_ANSWERS, PAIR_ANSWERS)), ids=repr)

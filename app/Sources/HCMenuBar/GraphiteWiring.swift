@@ -56,6 +56,7 @@ final class GraphiteWiring {
     }
 
     func refresh() {
+        let caps = keys()
         let tile = tile
         if tile != lastTile {
             lastTile = tile
@@ -64,11 +65,12 @@ final class GraphiteWiring {
         let board = StepBoard(
             feed: feed, agent: snapshot.agentName, tile: tile,
             caption: Caption(
-                mic: bar.model.voice, heard: bar.model.heard, hint: bar.model.voiceHint, now: now),
+                mic: bar.model.voice, heard: bar.model.heard, hint: bar.model.voiceHint, now: now,
+                key: caps.joined(), since: bar.model.voiceSince),
             now: now)
         guard board != lastBoard else { return }
         lastBoard = board
-        renderer.render(board, keys: keys())
+        renderer.render(board, keys: caps)
     }
 
     func quit() {

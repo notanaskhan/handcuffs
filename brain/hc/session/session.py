@@ -45,6 +45,8 @@ from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import (
     cursor_target,
     decision_cost,
+    focus_put,
+    input_front,
     launch_catalog,
     session_claims,
     session_halt,
@@ -111,12 +113,8 @@ class Session:
     ) -> None:
         """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`).
         `ask_before_bring_forward` (F053): the agent's toggle; `self.focus` keeps the run's bring-forwards."""
-        if type(private) is not bool:
-            raise TypeError("Session private must be a bool")
-        if type(stop) is not StopSwitch:
-            raise TypeError("Session needs the run's StopSwitch (stop=)")
-        if type(agent) is not AgentRef:
-            raise TypeError("Session agent must be an AgentRef")
+        if type(private) is not bool or type(stop) is not StopSwitch or type(agent) is not AgentRef:
+            raise TypeError("Session needs bool private, the run's StopSwitch (stop=), an AgentRef agent")
         self.agent = agent
         self._private_app = target.bundle_id if private else None
         self._turn_pid: int | None = None
@@ -302,6 +300,9 @@ class Session:
     # --- the one path to the dispatcher --------------------------------------------------------------------
 
     async def submit(self, action: Action) -> Dispatched:
+        if focus_put.wants(action):  # interact: `put focus` is submitted as a put to its fresh focus
+            return await focus_put.bind(self, action)
+        await input_front.bring(self, action, armed=self._dispatcher.armed_now())  # interact: keys need front
         async with self._lock(action):
             await self._unheld.wait()
             judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None

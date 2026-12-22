@@ -51,6 +51,8 @@ class FocusState:
         self.not_needed = False  # set by the post-card re-check (E12): on screen, nothing to bring
         self.rebrings = 0  # security review L5b: re-brings after a confirm card, capped per task
         self.last_back: tuple[str | None, str | None] | None = None  # the last bring_back's (status, reason)
+        self.input_brings = 0  # interact (input_front): brings for keys this task
+        self.for_input = False  # interact: the rebring running now is input_front's (its own cap)
         self._card_release: Callable[[], Awaitable[None]] | None = None
         self._card_rebring: Callable[..., Awaitable[bool]] | None = None
 
@@ -75,12 +77,20 @@ class FocusState:
             return self._card_rebring is not None and await self._card_rebring(refuse=True)
         return self._card_rebring is not None and await self._card_rebring()
 
+    def has_rebring(self) -> bool:
+        return self._card_rebring is not None
+
+    async def rebring_now(self) -> bool:
+        """interact (input_front): the run's gated rebring, for a keys action."""
+        return self._card_rebring is not None and await self._card_rebring()
+
     def tried(self, bundle_id: str) -> bool:
         return bundle_id.casefold() in self.tried_apps
 
     def new_task(self) -> None:
         self.tried_apps = set()
         self.not_needed, self.rebrings, self.last_back = False, 0, None
+        self.input_brings = 0
 
     async def release(self, sender: Any, *, out: Any, clock: Clock, timing: SpanRecorder | None) -> None:
         """Send one `bring_back` for the hold, if any, and print what happened. Never raises (bar cancel)."""

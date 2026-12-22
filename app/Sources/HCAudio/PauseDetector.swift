@@ -35,6 +35,16 @@ public struct EndpointConfig: Sendable, Equatable {
         return config
     }()
 
+    /// The app's voice key since the continuous amendment to ADR 0068 (human 2026-12-22: "it should keep listening
+    /// to me until i turn it off"): no endpoint, so a pause never ends the utterance; only the second press, Esc or
+    /// the cap do. The early finalize at 300 ms of quiet stays: each pause settles the text so far, and the second
+    /// press only has to finalize the words after the last pause.
+    public static let voiceKey: EndpointConfig = {
+        var config = EndpointConfig.standard
+        config.endpointAfter = nil
+        return config
+    }()
+
     public init(
         marginDb: Int, initialFloorDb: Int, floorRiseDbPerSecond: Double, floorRange: ClosedRange<Int>,
         digitalSilenceDb: Int, minSpeech: Duration, finalizeAfter: Duration, endpointAfter: Duration?

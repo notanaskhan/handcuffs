@@ -35,8 +35,12 @@ async def test_decline_sends_nothing(monkeypatch: pytest.MonkeyPatch, name: str)
     rec = Rec(monkeypatch, Case(name, script, 0, answers=(NO, YES, YES), wired=True), rows=rows)
     run = await rec.play(*script, then=None)
     assert run.code == text.EXIT_TURN and rec.prompts() == 1
-    assert rec.r.log.minted == [] and rec.r.log.built == [] and "act" not in run.link.types()
-    assert rule in rec.r.log.decisions[0][1].rule_ids and len(rec.decided()) == 1  # line 1 only
+    # interact (input_front): a keys line first brings its app forward (its own gated ticket, never an act)
+    assert [t for t in rec.r.log.minted if t.kind == "act"] == [] and "act" not in run.link.types()
+    assert not [b for b in rec.r.log.built if getattr(b, "type", None) == "act"]
+    brings = {str(a.id) for _, a, _ in rec.r.log.submits if a.verb.value == "bring_forward"}
+    decisions = [(aid, d) for aid, d in rec.r.log.decisions if aid not in brings]
+    assert rule in decisions[0][1].rule_ids and len(decisions) == 1  # line 1 only
     for card in rec.r.queue._prompter.shown:  # type: ignore[attr-defined]
         assert "cmd+a" not in card
 
@@ -46,8 +50,12 @@ async def test_yes_sends_exactly_that_act(monkeypatch: pytest.MonkeyPatch, name:
     rows, script, _ = CASES[name]
     rec = Rec(monkeypatch, Case(name, script, 1, answers=(YES, NO), wired=True), rows=rows)
     await rec.play(*script)
-    assert len(rec.r.log.minted) == 1 and len(rec.r.log.built) == 1
-    assert rec.r.log.minted[0].action_id == str(rec.r.log.submits[0][1].id)  # the carded line, nothing else
+    # interact (input_front): a keys line first brings its app forward (its own gated bring_forward ticket)
+    minted = [t for t in rec.r.log.minted if t.kind == "act"]
+    built = [b for b in rec.r.log.built if getattr(b, "type", None) == "act"]
+    assert len(minted) == 1 and len(built) == 1
+    lines = [a for _, a, _ in rec.r.log.submits if a.verb.value != "bring_forward"]
+    assert minted[0].action_id == str(lines[0].id)  # the carded line, nothing else
 
 
 async def test_a_declined_send_drops_the_queued_second_send(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -26,7 +26,7 @@ from typing import Any
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Action, Verb
 from hc.core.catalog import shown
-from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
+from hc.safety.focus_moved import FOCUS_MOVED, NO_FOCUS, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
 from hc.safety.gate import GateDecision
 from hc.safety.gate import Outcome as GateOutcome
 from hc.safety.hard_deny import AMBIGUOUS, LOOKALIKE, SELF, SYSTEM, UNKNOWN, launch_app, launch_resolution
@@ -115,11 +115,12 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
 
 
 def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | Stale | Retry:
-    """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11."""
+    """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11.
+    interact: a `put focus` that found no editable focus (`deny.no_focus`) re-plans from a fresh look."""
     rule = session.replan
     if rule == STALE_TARGET:
         return Stale(step)
-    if rule == PLAN_STALE:  # F067: the screen changed since the plan (stale_lines)
+    if rule in (PLAN_STALE, NO_FOCUS):  # F067: re-plan from a fresh look
         return Retry(step, Why.CHANGED)
     if rule == UNREACHABLE and session.unreachable is not None:
         return Outcome(observe_text.EXIT_UNREACHABLE,

@@ -200,8 +200,9 @@ struct EndingRow: View {
     }
 }
 
-/// The 44 pt caption: an accent level meter, the transcript (its last word dimmed: not yet settled) and the
-/// push-to-talk keycaps.
+/// The caption (44 pt at rest, growing to four lines of transcript): an accent level meter, the transcript (its
+/// newest words, the head trimmed; its last word dimmed: not yet settled), the fixed prompt line (send / cancel
+/// keys, then the cap's countdown) and the voice keycaps.
 struct CaptionCard: View {
     let caption: Caption
     let keys: [String]
@@ -213,10 +214,17 @@ struct CaptionCard: View {
                     Capsule().fill(Color.gAccent).frame(width: 2.5, height: 16 * h)
                 }
             }
-            transcript.lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                transcript.lineLimit(4).truncationMode(.head).fixedSize(horizontal: false, vertical: true)
+                if let prompt = caption.prompt {
+                    Text(verbatim: prompt).font(.system(size: 11)).foregroundStyle(Color.gText2).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 3) { ForEach(keys, id: \.self) { Keycap(text: $0) } }
         }
-        .frame(height: 44 - 2 * 8)
+        .frame(minHeight: 44 - 2 * 8)
         .frame(width: Graphite.panelWidth - 2 * Graphite.panelPadding)
         .graphiteCard(padding: 8)
         .accessibilityElement(children: .combine)

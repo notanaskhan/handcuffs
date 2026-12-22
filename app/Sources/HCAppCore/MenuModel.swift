@@ -104,7 +104,7 @@ public struct MenuModel: Sendable, Equatable {
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))
         if let key = pushToTalk.first(where: \.checked)?.title, key != AppText.shortcutNone {
-            line(AppText.voiceHelp(key: key))  // tap to start: press once, speak, and it ends by itself
+            line(AppText.voiceHelp(key: key))  // continuous: press to talk, press again to send
         }
         items.append(
             Item(

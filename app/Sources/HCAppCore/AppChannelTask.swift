@@ -53,6 +53,8 @@ extension AppChannelCodec {
         case launchFailed = "launch_failed"  // 1.7: a launch the client failed (not a gate denial)
         case stepsFailed = "steps_failed"  // 1.7: the steps failed in the app (not gate denials)
         case noWindow = "no_window"  // 1.9 (reach-any): no window came, even after a reopen
+        case replyCutOff = "reply_cut_off"  // 1.10 (interact): the planner's reply stopped part way
+        case replyUnreadable = "reply_unreadable"  // 1.10: its lines couldn't run (unparsed or prose)
     }
 
     public struct Progress: Sendable, Equatable {

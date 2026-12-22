@@ -25,7 +25,8 @@ struct PushToTalkReservedTests {
     }
 
     @Test func theWatchdogIsPinnedToTheClientsListenConfig() {  // R6, mutant 27
-        let config = ListenConfig.standard
+        let config = VoiceWiring<ContinuousClock>.liveConfig  // the client's live config (VoiceLive)
+        #expect(config.endpointing.endpointAfter == nil && config.maxAudio == ListenConfig.voiceKey.maxAudio)
         func seconds(_ d: Duration) -> Double {
             Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
         }
@@ -34,6 +35,7 @@ struct PushToTalkReservedTests {
             PTTWatchdog.listeningWindow == seconds(config.backstop + config.finalizeTimeout)
                 + PTTWatchdog.margin)
         #expect(PTTWatchdog.finishingWindow == seconds(config.finalizeTimeout) + PTTWatchdog.margin)
+        #expect(PTTWatchdog.capSeconds == seconds(config.maxAudio))
         #expect(PTTWatchdog.startWindow > 2.0)
         #expect(PTTWatchdog.cancelGrace == 2.0)
     }
