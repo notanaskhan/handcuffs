@@ -221,14 +221,28 @@ public final class BringForward<
             if stopped() { return .failure(.stopped) }
             return .success(Prepared(pair: nil, target: target, plan: plan, long: true))
         }
-        guard let homePID = activator.frontmost() else { return .failure(.noHome) }
-        if homePID == pid {
-            guard repairs else { return .failure(.targetIsFrontmost) }
+        // front-ok (ADR 0070): a home that can't be restored (unknown, the target, a non-user or own app) → in place.
+        var front = activator.frontmost()
+        if front == nil && repairs { front = activator.frontmost() }
+        guard let homePID = front else {
+            guard repairs else { return .failure(.noHome) }
             if stopped() { return .failure(.stopped) }
-            return .success(Prepared(pair: nil, target: target, plan: plan, long: true))
+            // Unknown front: un-minimize at most (unhide and reopen activate), then wait (security MEDIUM).
+            let quiet = WindowRepairPlan(unminimize: plan.unminimize)
+            return .success(Prepared(pair: nil, target: target, plan: quiet, long: true))
         }
-        guard let home = activator.facts(pid: homePID), home.pid == homePID, home.isUserApp else {
-            return .failure(.noHome)
+        if homePID == pid {  // already in front: in place (ok once reachable)
+            guard repairs else { return .failure(.targetIsFrontmost) }
+            return stopped()
+                ? .failure(.stopped) : .success(Prepared(pair: nil, target: target, plan: plan, long: true))
+        }
+        let homeFacts = activator.facts(pid: homePID)
+        guard let home = homeFacts, home.pid == homePID, home.isUserApp, !isOwn(homePID, home.bundleID) else {
+            guard repairs, let other = homeFacts, other.pid == homePID, !other.terminated, !secureInput()
+            else { return .failure(.noHome) }
+            if stopped() { return .failure(.stopped) }
+            return .success(
+                Prepared(pair: nil, target: target, plan: plan, long: true, activateFrom: homePID))
         }
         span.homeBundleID = home.bundleID
         if stopped() { return .failure(.stopped) }
