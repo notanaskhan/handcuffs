@@ -197,7 +197,7 @@ class ProgressFeed:
             return  # interact: reading, waiting or talking is never "not allowed" (and never a step)
         if event == "planned" and record["would"] in WOULD:
             kind = WOULD[record["would"]]
-        elif event == "denied" and verb in INPUT_VERBS and NOT_DONE_RULES.intersection(rules):
+        elif event == "denied" and verb in INPUT_VERBS and rules and NOT_DONE_RULES.issuperset(rules):
             kind = (
                 "failed"  # interact: the app moved on before the step; it didn't happen, nothing was denied
             )

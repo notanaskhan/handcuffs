@@ -87,4 +87,7 @@ async def bind(session: Session, action: Action) -> Dispatched:
     if ref is None:
         session.replan = NO_FOCUS
         return session._refuse(action, NO_FOCUS, NO_FOCUS_WHY)
-    return await session.submit(replace(action, target=ref))
+    try:
+        return await session.submit(replace(action, target=ref))
+    finally:
+        session.resolver.end_adopted()  # security pass LOW: however that put ended, no later line may name it

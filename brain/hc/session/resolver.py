@@ -243,6 +243,11 @@ class ShownResolver:
         if action.verb not in KEEPS_FOCUS:
             self._stale = True
 
+    def end_adopted(self) -> None:
+        """interact: the adopted ref may no longer be named (its row stays readable until the next load)."""
+        if self._adopted is not None:
+            self._adopted.active = False
+
     def adopt_focus(self, action: Action, row: Row, *, modal: bool, consent: bool) -> str | None:
         """interact: `row` (the one focused, editable, non-secure row of a fresh look, picked by
         hc.session.focus_put) under a new ref no shown row has; returns that ref, or None (nothing loaded, not
