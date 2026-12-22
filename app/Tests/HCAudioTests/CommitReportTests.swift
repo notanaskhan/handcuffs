@@ -105,9 +105,10 @@ extension HCAudioTests {
         #expect(!rig.audio.isRunning && rig.controller.invariantHolds)
     }
 
-    /// Tap to start's endpoint: 800 ms of trailing quiet, finalising from 300 ms.
-    @Test func tapToStartEndsAfterEightHundredMilliseconds() {
-        #expect(ListenConfig.tapToStart.endpointing.endpointAfter == .milliseconds(800))
+    /// Tap to start's endpoint: 600 ms of trailing quiet (speed, ADR 0069; was 800), finalising from 300 ms.
+    @Test func tapToStartEndsAfterSixHundredMilliseconds() {
+        #expect(ListenConfig.tapToStart.endpointing.endpointAfter == .milliseconds(600))
+        #expect(EndpointConfig.tapToStartEndpoint == .milliseconds(600))
         #expect(ListenConfig.tapToStart.endpointing.finalizeAfter == .milliseconds(300))
         #expect(ListenConfig.tapToStart.endpointing.validated() == ListenConfig.tapToStart.endpointing)
         #expect(ListenConfig.tapToStart.maxAudio == ListenConfig.standard.maxAudio)

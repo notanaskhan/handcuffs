@@ -21,5 +21,13 @@
   ],
   "model": "fake-chat-model",
   "stream": true,
-  "system": "You are a fake planner."
+  "system": [
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "text": "You are a fake planner.",
+      "type": "text"
+    }
+  ]
 }

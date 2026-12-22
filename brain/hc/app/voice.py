@@ -6,7 +6,9 @@ Between the app channel and the client, for one utterance at a time:
   `routing_unavailable`), a client that can listen (`no_client_voice`). A refusal is one `mic{refused}` and
   nothing else. F185 (ADR 0051): a running task no longer refuses a press; only the final transcript, sent
   by the app as a `task`, replaces that task (a press alone cancels nothing). Otherwise `listen{start}` goes
-  to the client first, and only then is the route warmed.
+  to the client first, and only then is the route warmed. speed (ADR 0069): the route is warmed again when the
+  client reports `finishing` (the speech pause), so the task's first request finds a fresh connection; the
+  press's warm is often seconds old by then.
 - app `listen{end|cancel}` goes to the client for the active id only.
 - the client's `listen_status` / `transcript` come back as `mic` / `heard` for the active id only. Exactly one
   terminal state per id; `listening`, `finishing` and `max_duration` are not terminal. After a stop nothing
@@ -46,6 +48,7 @@ class VoiceRelay:
         self._to_client: ToClient | None = None
         self._client_voice = False
         self.active: str | None = None
+        self._app = ""  # the active utterance's app, for the warm at the speech pause
         self._finishing = False
         self._closed: deque[str] = deque(maxlen=SEEN_MAX)
         self._pending: set[asyncio.Task[None]] = set()
@@ -69,7 +72,7 @@ class VoiceRelay:
             self._close(utt, "refused", reason)
             self._record("ptt_start", began, "refused")
             return
-        self.active, self._finishing = utt, False
+        self.active, self._finishing, self._app = utt, False, app
         self._track(self._open(utt, app, began))
 
     def _refusal(self, utt: str) -> str | None:
@@ -114,6 +117,9 @@ class VoiceRelay:
             self._close(utt, state, reason)
         else:
             if state in ("finishing", "max_duration"):
+                if not self._finishing:
+                    with contextlib.suppress(Exception):  # a warm problem never touches the utterance
+                        self._warm(self._app)
                 self._finishing = True
             self._mic(Mic(id=utt, state=state, reason=None))
 

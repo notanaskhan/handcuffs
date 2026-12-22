@@ -36,6 +36,19 @@ extension HCAudioTests {
         #expect(ListenConfig.standard.endpointing == config)
     }
 
+    /// speed (ADR 0069): tap to start commits after 600 ms of quiet, but a 500 ms breath mid-sentence (speech,
+    /// pause, speech) never ends the utterance; it finalizes early once and the speech after it carries on.
+    @Test func tapToStartSurvivesABreathAndCommitsAtSixHundred() {
+        let speech = Self.repeated(-20, 5)
+        let breath = Self.repeated(-70, 5)
+        let (_, decisions) = Self.run(speech + breath + speech + Self.repeated(-70, 6), config: .tapToStart)
+        let firstPause = decisions[5..<10]
+        #expect(!firstPause.contains(.endpoint))
+        #expect(firstPause.contains(.finalize))
+        #expect(decisions[15..<20].allSatisfy { $0 != .endpoint })
+        #expect(decisions.last == .endpoint)
+    }
+
     @Test func chunksAreClassifiedAgainstTheFloorBeforeThem() {
         var detector = PauseDetector(config: .standard)
         #expect(detector.floorDb == -60)

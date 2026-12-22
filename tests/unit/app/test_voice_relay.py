@@ -243,3 +243,31 @@ async def test_a_raising_warm_never_breaks_the_relay() -> None:
     w.relay.client_status(UTT, "listening", None)
     assert w.states() == [(UTT, "listening", None)]
     await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_the_speech_pause_warms_the_route_again_once() -> None:
+    """speed (ADR 0069): the press's warm is seconds old when the task starts; `finishing` (the endpoint)
+    warms again for the same app, once per utterance, and never for another id."""
+    w = World()
+    await w.listen("start")
+    w.relay.client_status(UTT2, "finishing", None)
+    assert w.calls == [("client", UTT, "start"), ("warm", APP)]
+    w.relay.client_status(UTT, "listening", None)
+    w.relay.client_status(UTT, "finishing", None)
+    w.relay.client_status(UTT, "max_duration", None)
+    assert w.calls == [("client", UTT, "start"), ("warm", APP), ("warm", APP)]
+
+
+@pytest.mark.asyncio
+async def test_a_raising_pause_warm_never_breaks_the_relay() -> None:
+    w = World()
+    await w.listen("start")
+
+    def boom(app: str) -> None:
+        raise RuntimeError("warm failed")
+
+    w.relay._warm = boom  # type: ignore[attr-defined]
+    w.relay.client_status(UTT, "finishing", None)
+    assert w.relay.blocks_task() is False
+    assert w.states()[-1] == (UTT, "finishing", None)

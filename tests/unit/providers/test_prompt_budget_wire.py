@@ -59,9 +59,11 @@ def system_of(adapter: Adapter, body: dict[str, Any]) -> str:
         first = body["messages"][0]
         assert first["role"] == "system" and all(m["role"] != "system" for m in body["messages"][1:])
         return str(first["content"])
-    if adapter.name == "anthropic":
+    if adapter.name == "anthropic":  # speed (ADR 0069): one cached text block, the screen after it
         assert all(m["role"] != "system" for m in body["messages"])
-        return str(body["system"])
+        [block] = body["system"]
+        assert block["type"] == "text" and block["cache_control"] == {"type": "ephemeral"}
+        return str(block["text"])
     parts = body["systemInstruction"]["parts"]
     assert len(parts) == 1
     return str(parts[0]["text"])

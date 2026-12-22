@@ -105,3 +105,37 @@ async def test_the_browser_essentials_survive_prompt_trimming() -> None:
     assert prompt.trimmed_rows > 100
     for ref in ("e1", "e2", "e20", "e21", NEW_TAB, ADDRESS, YT_SEARCH, FIRST_RESULT):
         assert ref in prompt.shown_refs, ref
+
+
+async def test_one_reply_with_many_lines_keeps_the_stale_check() -> None:
+    """speed (ADR 0069): the prompt now asks for every sure line in one reply. The gate is unchanged: a
+    new tab is a structural change, so the put after it in the same reply is refused `deny.plan_stale`
+    before the gate and the run re-plans from a fresh look."""
+    run = live_rig(target=CHROME, reply=chrome_screen("blank"))
+    screens(run, [(0, "blank", None, None), (1, "new_tab", ADDRESS, None),
+                  (2, "new_tab", ADDRESS, "youtube.com"), (3, "youtube", None, None)])  # fmt: skip
+    planner = Turns(
+        ["keys cmd+t", f'put {ADDRESS} "youtube.com" replace', "keys return", 'done "Opened YouTube"'],
+        [f'put {ADDRESS} "youtube.com" replace', "keys return", 'done "Opened YouTube"'],
+    )
+    got = await play(run, planner, loop=True, task="open youtube in a new tab")
+    assert run.denied_rules() == ["deny.plan_stale"]
+    assert got.code == text.EXIT_OK, (got.err, run.denied_rules())
+    assert acts(run) == [("keys", None), ("set", ADDRESS), ("keys", None)]
+    [end] = ends(run)
+    assert end["end"] == "done", end
+
+
+async def test_typing_return_and_done_need_one_model_call() -> None:
+    """speed (ADR 0069): with the address bar on SCREEN, put + Return + done is one reply and one model call:
+    no look in between, no denial, and the turn ends done."""
+    run = live_rig(target=CHROME, reply=chrome_screen("new_tab", focus=ADDRESS))
+    screens(run, [(0, "new_tab", ADDRESS, None), (1, "new_tab", ADDRESS, "youtube.com"),
+                  (2, "youtube", None, None)])  # fmt: skip
+    planner = Turns([f'put {ADDRESS} "youtube.com" replace', "keys return", 'done "Opened YouTube"'])
+    got = await play(run, planner, loop=True, task="open youtube")
+    assert got.code == text.EXIT_OK, (got.err, run.denied_rules())
+    assert run.denied_rules() == []
+    assert acts(run) == [("set", ADDRESS), ("keys", None)]
+    [end] = ends(run)
+    assert end["end"] == "done", end

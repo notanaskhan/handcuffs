@@ -2513,3 +2513,30 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   changes what Return opens), and insert into a new Notes note. Latent, not fixed: `put` needs the target to be
   the focused element (F060 focus-first is not built), so a page search box that isn't focused is refused
   `focus_changed`.
+## 2026-12-22 — speed: voice to action faster (branch speed; merged without deep review (human 2026-12-22))
+
+- **Why:** human: "from voice to action the execution of task is super slow". The 2026-12-22 timing log (read-only):
+  ttft p50 1.4–1.9 s per planner call (Sonnet 5.5, adaptive thinking at default effort high), one call per step
+  ("look after a line that changes the window"), the first request waiting ~190 ms on a second warm HEAD at task
+  start, and 800 ms tap-to-start endpoint. ADR 0069 (docs links inside).
+- **Planner thinking off + effort low by default** (`hc.providers.anthropic_thinking`): `[planner]` Anthropic
+  routes without `thinking`/`effort` get thinking off (Sonnet 5.5: `between_tools`; `disabled` is a 400 there)
+  and `effort = "low"` where the model takes effort. Opt back in: `thinking = "on"` (+ `effort = "high"` = old).
+  Bad pairs (off + xhigh/max) fail at start-up. `[decisions]` unchanged.
+- **Prompt caching:** system prompt sent as one `cache_control: ephemeral` text block (no beta header); screen,
+  task and notes stay after it. `cache_system = false` turns it off. Golden request bodies updated.
+- **Fewer calls:** prompt asks for every sure line in one reply, `look` only when the window will change before
+  the next line, `done` in the same reply. Gate unchanged: a line after a structural change is still refused
+  `deny.plan_stale` and re-plans (new chrome tests: one-reply put+return+done is one call; cmd+t in the same
+  reply still re-plans). Golden prompt regenerated.
+- **Overlap:** the voice relay re-warms the route at `finishing` (speech pause); the pool skips a warm whose ok
+  warm finished < 1.5 s ago (`WARM_FRESH_S`), so the first turn no longer waits on a redundant HEAD.
+- **Endpoint 600 ms** (was 800; `EndpointConfig.tapToStartEndpoint`); test: a 500 ms breath never commits.
+- **Estimate (not measured live):** first action after speech ~3.0 s → ~1.3–1.6 s; 5-step task ~10–12 s → ~3–5 s.
+- **Not built:** speculative planning on the early transcript (needs the turn's own observation + session tag
+  reused when the final matches; design in ADR 0069), pre-observe during speech, endpoint as a user setting.
+  Fast route option: `claude-haiku-4-5` (leave `effort` unset) — faster/cheaper, weaker on long tables; human's call.
+- **Needs a live check:** `cache_read_input_tokens` > 0 from turn 2 on; ttft with thinking off; that Sonnet 5.5
+  writes several lines + done in one reply; no premature cut at 600 ms.
+- Tests: `make lint` green; `make test-client` green; brain 17247 passed — `test_catalog_timing` failed once
+  under load (1-min load ~18) and passes alone 3/3.

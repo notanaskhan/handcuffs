@@ -7,7 +7,9 @@ The answer-format rules (OUTPUT) close the system prompt, after DATA (fix-planne
 mixed prose and fake tool-call markup with its actions; prefill isn't available on current Claude models).
 Caps apply to the raw input before fencing. Personality never reaches this module (import guardrail).
 chrome-task: RULES now say to act on sensible defaults (ask only for real ambiguity or the user's own choice),
-to look after a line that changes the window, and give the browser moves (new tab, address bar, site search).
+and give the browser moves (new tab, address bar, site search).
+speed (ADR 0069): one model call per step was the slow part. The prompt now asks for every sure line in one
+reply, a look only when the next line needs something not on SCREEN yet, and done in the same reply.
 
 Budget: est_tokens = ceil(chars / 3) over system + user, in code points: an estimate, conservative for
 English; dense scripts tokenise closer to one token per character. F098: when the prompt would pass
@@ -33,7 +35,7 @@ _NEWLINE = " ⏎ "
 
 SYSTEM_PROMPT = """\
 You operate macOS apps for the user by writing actions, one per line. Each line runs as soon as it is \
-complete, so write the lines you are sure of in order and stop.
+complete, so write every line you are sure of, in order, in one reply.
 
 ACTIONS
 tap <ref>: press the element.
@@ -75,8 +77,10 @@ END EXAMPLES
 
 RULES
 - Do the task. Pick sensible defaults (the usual site, the first result, the obvious field) instead of asking.
-- After a line that changes the window (a new tab, a new page, an opened item), write look and go on from \
-the next SCREEN.
+- Write look only when the window will change before your next line (a new tab or window, a page or results \
+that load, a menu or dialog that opens). Otherwise keep going: typing into a field you can see, then keys \
+return, needs no look in between.
+- When your lines complete the task, end the reply with done; don't wait for another SCREEN to say it.
 - In a browser: keys cmd+t opens a new tab. To open a site or search the web, put the address or the words \
 into the address bar with replace, then keys return. On a web page, put the words into the page's search \
 box, then tap its search button. Tap a result or video to open or play it.
