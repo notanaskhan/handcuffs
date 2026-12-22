@@ -2253,7 +2253,10 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     can differ from the typed value; the allow-listed hash is public.
 ## 2026-12-22: Graphite UI, the visible experience (branch graphite-ui) — merged without deep review (human 2026-12-22)
 - **Merged without deep review (human 2026-12-22)**: UI only; no contract round, evaluator, security review or
-  mutants (review debt). Checks: `make lint` and `make test` green on the branch. Not merged by the builder.
+  mutants (review debt). Not merged by the builder. Checks: `make lint` green; pytest 16917 passed; Swift 735
+  tests, all app/overlay targets green. Under load average 43–83 (other builders), two tests in code this
+  branch doesn't touch failed: `test_catalog_timing` p95 (19.7 ms vs 5 ms, the flake chrome-focus also saw) and
+  `HoldSlotTests.abortVsReleaseOneActivation` (30 s wait; passes alone). Re-run both on a quiet machine.
 - **What the user sees** (docs/design.md direction A; boards in `docs/design/built/*.png`, light + dark):
   - **Atlas**: the built-in agent (`agt_cli`, profile `cli`) is shown as "Atlas" in the menu header, the task
     bar placeholder ("What should Atlas do?"), the step panel and the confirmation card. One value,
