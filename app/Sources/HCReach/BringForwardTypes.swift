@@ -132,6 +132,8 @@ public struct BringForwardSpan: Sendable, Equatable {
     public var settleUs: Int64 = 0
     /// Rev 7: the wait was extended to `stageMaxWait` (Stage Manager on or unknown, target in front).
     public var stageExtended = false
+    /// fix-f053-activation D5: what the frontmost sources answered (counts only).
+    public var reads = FrontReads()
 
     public init(agent: String, actionID: String, targetBundleID: String) {
         self.agent = agent

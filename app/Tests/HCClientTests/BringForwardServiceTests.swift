@@ -126,7 +126,10 @@ final class BringRig: @unchecked Sendable {
     let replay: ReplayWindow
     private let lock = NSLock()
     private var state = (now: bfNow, ticketOK: true, slept: false, sleeps: 0, secure: false)
+    private var reported: [BringForwardReport] = []
     private(set) var service: BringForwardService!
+    /// fix-f053-activation D5: every report the service handed to its event hook.
+    var reports: [BringForwardReport] { lock.withLock { reported } }
 
     init(
         runner: FakeRunner = FakeRunner(), armed: Bool = true, privacy: [String: String] = [:],
@@ -156,7 +159,9 @@ final class BringRig: @unchecked Sendable {
             secureInput: { [unowned self] in
                 self.lock.withLock { self.secureRead }?()
                 return self.read { $0.secure }
-            }, fence: fence)
+            },
+            onReport: { [unowned self] report in self.lock.withLock { self.reported.append(report) } },
+            fence: fence)
         service = BringForwardService(
             runner: runner, gates: gates, privacy: mirror, own: own, send: { outbox.send($0) })
     }
@@ -275,7 +280,28 @@ extension HCClientTests {
             $0.reachUs = nil
             $0.returnUs = 0
         }
-        #expect(never.status == .failed && never.returnUs == 0)
+        // fix-f053-activation (C0): an accepted activation that never landed and needed no restore is no focus
+        // change: return_us is null (the brain neither counts it nor records focus_change).
+        #expect(never.status == .failed && never.returnUs == nil)
+        let restored = body(.timedOut) {
+            $0.targetFrontUs = nil
+            $0.reachUs = nil
+            $0.restore = .restored
+            $0.returnUs = 30_000
+        }
+        #expect(restored.status == .failed && restored.returnUs == 30_000)  // a restore activation ran
+        let failedRestore = body(.failed(.homeNotRestored)) {
+            $0.targetFrontUs = nil
+            $0.restore = .failed
+            $0.returnUs = 210_000
+        }
+        #expect(failedRestore.returnUs == 210_000)
+        let landed = body(.timedOut) {
+            $0.targetFrontUs = 20_000
+            $0.restore = .notNeeded
+            $0.returnUs = 0
+        }
+        #expect(landed.returnUs == 0)  // it came to the front: a focus change, even with nothing to restore
         #expect(body(.refused(.stopped)).reason == .stopped)
         #expect(body(.refused(.userSwitched)) { $0.returnUs = 0 }.reason == .focusChanged)
         #expect(body(.refused(.ownApp)).reason == .wrongApp)
@@ -293,9 +319,14 @@ extension HCClientTests {
         for failure: BringForwardFailure in [.activationDenied, .targetQuit, .homeNotRestored] {
             #expect(body(.failed(failure)).status == .failed)
         }
-        // Focus-change rule: return_us is non-null iff the target was activated (0 when nothing was restored).
+        // Focus-change rule (C0, amending F052 Rev 2 item 7): return_us is non-null iff something moved.
         let activated = body(.refused(.stopped)) { $0.returnUs = nil }
-        #expect(activated.returnUs == 0)
+        #expect(activated.returnUs == nil)  // accepted, never seen in front, nothing restored
+        let stoppedAfterLanding = body(.refused(.stopped)) {
+            $0.targetFrontUs = 30_000
+            $0.returnUs = nil
+        }
+        #expect(stoppedAfterLanding.returnUs == 0)
         let notActivated = body(.refused(.stopped)) {
             $0.focusChange = false
             $0.returnUs = nil

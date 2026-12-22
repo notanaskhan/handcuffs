@@ -103,7 +103,8 @@ public final class BringForward<
             span.stage = .wait
             outcome = wait(request, pair, since: t0, span: &span)
         }
-        if request.hold, case .ok = outcome, let record = handOff(request) {
+        if request.hold, case .ok = outcome, let (record, reads) = handOff(request) {
+            span.reads = reads  // read under the hand-off's lock: the flight is cleared by then
             span.returnUs = 0  // activated, not yet restored (ADR 0037): focus_change stays true
             span.totalUs = micros(start)
             span.stage = .done
@@ -123,6 +124,7 @@ public final class BringForward<
             span.settleUs = micros(settleStart)
         }
         span.stage = .done
+        span.reads = lock.withLock { flight?.reads } ?? span.reads
         return BringForwardReport(outcome: outcome, span: span)
     }
 
@@ -153,13 +155,15 @@ public final class BringForward<
     }
 
     /// F053: hands the reached target over as a hold, unless an abort already claimed the run (then the
-    /// normal restore runs). Clears the flight, so a later `abort()` finds nothing in flight.
-    private func handOff(_ request: BringForwardRequest) -> HoldRecord? {
+    /// normal restore runs). Clears the flight, so a later `abort()` finds nothing in flight; returns the
+    /// flight's per-source reads with the record (fix-f053-activation D5).
+    private func handOff(_ request: BringForwardRequest) -> (HoldRecord, FrontReads)? {
         lock.withLock {
             guard let current = flight, !current.aborted, !current.restoredAfterReturn else { return nil }
             flight = nil
-            return HoldRecord(
+            let record = HoldRecord(
                 agent: request.agent, actionID: request.actionID, target: current.target, home: current.home)
+            return (record, current.reads)
         }
     }
 
@@ -355,11 +359,17 @@ public final class BringForward<
     private func kind(_ pair: Pair) -> FrontKind {
         let target = activator.isFrontmost(pid: pair.target.pid)
         let home = activator.isFrontmost(pid: pair.home.pid)
+        var wide: FrontKind?
         let front = FrontKind.resolve(target: target, home: home) {
-            FrontKind.classify(activator.frontmost(), home: pair.home.pid, target: pair.target.pid) {
+            let named = FrontKind.classify(
+                activator.frontmost(), home: pair.home.pid, target: pair.target.pid
+            ) {
                 activator.facts(pid: $0)
             }
+            wide = named
+            return named
         }
+        lock.withLock { flight?.reads.note(target: target, home: home, wide: wide) }
         if front == .target { lock.withLock { flight?.targetSeen = true } }
         return front
     }

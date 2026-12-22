@@ -29,6 +29,8 @@ enum BringForwardWiring {
         let onSleep: @Sendable () -> Void
         let privacy: PrivacyMirror
         let own: OwnApps
+        /// fix-f053-activation D5: where each engine run's report goes (client-events.jsonl).
+        let record: @Sendable (BringForwardReport) -> Void
         /// F185: the process's one task fence, shared with the act path.
         let fence: TaskFence
     }
@@ -50,7 +52,8 @@ enum BringForwardWiring {
             latch: latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             lease: parts.lease, hold: parts.hold, verify: { verifier.verify($0) },
             nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, slept: { sleepGap.slept() },
-            onSleep: parts.onSleep, secureInput: { RealSecureInput.isOn() }, fence: parts.fence)
+            onSleep: parts.onSleep, secureInput: { RealSecureInput.isOn() }, onReport: parts.record,
+            fence: parts.fence)
         return BringForwardService(
             runner: engine, gates: gates, privacy: parts.privacy, own: own,
             send: { message in

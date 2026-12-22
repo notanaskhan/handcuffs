@@ -150,3 +150,18 @@ per-app reads and the system-wide read show the target in front, home is the sam
 Input is off and no switch away or user takeover was seen during the hold; otherwise everything is left alone
 with a closed reason. Every other outcome of the bring step restores at once, as before. `hc-bring-check` keeps
 the original combined path (`hold: false`).
+
+## Amendment 2026-12-18 (fix-f053-activation, batch B; contract addendum docs/sprints/F053-activation.md)
+- **Finding.** On macOS 27.2 an accepted `activate(options: [])` (YES means the request was *sent*, per the SDK 27.3
+  header) can be dropped by cooperative activation: hc-client isn't the active app and the active app didn't
+  yield. Batch B: FixtureApp never came forward with TextEdit in front. The engine reported `failed` safely.
+- **Wire rule change (amends F052 Rev 2 item 7).** `bring_forward_done.return_us` is non-null only if the target
+  was seen in front, or a restore activation ran (`restored` or `failed`). An accepted request that macOS never
+  acted on reports `return_us: null`, so it is no focus change and isn't counted. Pinned by
+  `BringForwardServiceTests.outcomesMapToTheWireDeterministically`.
+- **Probe-only rungs.** `hc-bring-check --live --probe` also forces `ax_frontmost` (an AX `kAXFrontmostAttribute`
+  write) and `workspace_open` (`NSWorkspace.openApplication`, running app only). Both are measurement only:
+  - `ActivationRung` (the engine's ladder) has no case for them;
+  - their API calls live in `hc-bring-check/ProbeOnlyRungs.swift` alone (BringForwardScan);
+  - decision 1's ban stays for the engine. Adopting either needs this ADR amended again and a human decision,
+    after the D1–D4 probe results.

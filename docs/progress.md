@@ -2022,3 +2022,41 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   (launch_catalog.prepare). No Swift or protocol change; F191 security LOW 2 (LaunchTrust `anchor apple
   generic`) is ADR 0061 residual 9 + backlog.
 - Proposal for the planner: an app-channel field so the app bar shows the ambiguity question (backlog).
+## 2026-12-21: fix-f053-activation brought up to main (pending evaluator; not merged)
+- **Branch** fix-f053-activation: main merged in (182 commits). The only conflicts were F185's `fence` beside
+  D5's `onReport`, and both were kept. `f053-protocol` was already on main.
+- **Already on the branch:** C0 (honest outcome; "macOS didn't bring X forward; click X once, then run
+  again"), the probe-only rungs `ax_frontmost` / `workspace_open` with their guardrails, and the D5
+  diagnostics (`bring_forward` lines in client-events.jsonl, `hc-bring-check --queue`).
+- **New this session:**
+  - C0 now also covers F185's `replaced` answer (red/green, `TaskCancelBringTests`).
+  - The hc-bring-check `--queue` closure is boxed so it builds without warnings under main's concurrency
+    checks.
+- **Evidence:** main's batch B sitting 3 ran F053 B1 5/5 (pty, TextEdit home), so the batch B failure didn't
+  reproduce. B5's `unknown_front` points at unknown frontmost reads in hc-client, which D5 measures.
+- **Left:**
+  - the live re-check (addendum § 9: D5 tool/client runs, B1 ×5, B5);
+  - then the human's C1/C2 decision (ADR 0024) only if macOS drops the request.
+  - F053 stays `passes` as it is.
+- **Checks:** `make lint` green.
+  - `make test`: pytest 14528 passed + 94 timing, all green.
+  - Swift had one flake: `ModelSetupModelTests.liveBeginningDuringASavePostponesTheReload`, a menu-bar test
+    this branch doesn't touch, at load ~80. It passed 5/5 alone, and the full `swift test` rerun was green.
+  - Flake proposed for the backlog.
+## 2026-12-22: fix-f053-activation: the evaluator's three surviving mutants (pending re-evaluation; not merged)
+- **Main merged** (f0d836c7: F063, F067, F188, F191, F194, the prose fix). Only the progress log conflicted;
+  both sides kept.
+- **Tests added** (addendum § 8, "Evaluator FAIL fix"):
+  - S8 `aRunTheFenceEndsIsStillReportedOnce`;
+  - S10 `aHoldCarriesItsReads`;
+  - S19 the duplicate rung in `theDefaultProbeIsUnchanged`.
+- **Bug found by S10:** the hold path copied `flight?.reads` after `handOff` had cleared the flight, so hold
+  reports always carried zero reads. `handOff` now returns the reads with the record.
+- **Mutant proof:** each new test fails against its mutant in a scratch copy of `app/` (deleted after).
+- **Checks:** `make test-client` green (2308 Swift tests, corpus regenerated). `make lint` green.
+  - `pytest -n 2 tests/unit tests/guardrails tests/e2e`: 14704 passed, 1 failed.
+  - The failure is `test_catalog_timing.py::test_build_and_one_lookup_p95_under_5ms` (F191, `timing`, meant
+    for the serial pass). It measured p95 7–9 ms at load average 10–33, alone too. This branch doesn't touch
+    the catalog.
+  - An earlier run had 146 transient e2e errors while free disk fell to about 1–3 GB (other worktrees).
+    `tests/e2e` reran green (297 passed), and so did the full rerun above.

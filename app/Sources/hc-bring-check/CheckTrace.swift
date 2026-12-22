@@ -10,10 +10,12 @@ enum CheckArgs {
         guard args.first == "--live" else { return nil }
         var runs = 1
         var trace = false
+        var queue = false
         var rest = args.dropFirst()
         while let next = rest.popFirst() {
             switch next {
             case "--trace" where !trace: trace = true
+            case "--queue" where !queue: queue = true
             case "--runs":
                 guard let text = rest.popFirst(), let count = Int(text), (1...5).contains(count) else {
                     return nil
@@ -22,7 +24,7 @@ enum CheckArgs {
             default: return nil
             }
         }
-        return .runs(runs, trace: trace)
+        return .runs(runs, trace: trace, queue: queue)
     }
 }
 
