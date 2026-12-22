@@ -68,10 +68,15 @@ def app_folders(executable: str) -> list[Path]:
 def interpreter_bundles(
     *, path: PathReader = kernel_path, plist: PlistReader = read_bundle_id
 ) -> frozenset[str]:
-    """`org.python.python` plus every app bundle around the interpreter running hc (kernel path)."""
+    """`org.python.python` plus the app bundle whose own executable is the interpreter running hc (kernel
+    path, `X.app/Contents/MacOS/<exe>`, e.g. Python.app). F159: an app that merely carries an interpreter
+    elsewhere (handcuffs.app's bundled `Contents/Resources/brain/python/bin/python3.14`) is not an interpreter
+    app: it is the menu-bar app that hosts this brain and must count as a host (and a self id)."""
     own = path(os.getpid())
     found = {PYTHON_BUNDLE}
     for folder in app_folders(own) if own is not None else []:
+        if own is None or Path(own).parent != folder / "Contents" / "MacOS":
+            continue
         bundle = plist(folder)
         if bundle is not None and _BUNDLE.fullmatch(bundle):
             found.add(bundle)

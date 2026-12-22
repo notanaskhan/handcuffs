@@ -2077,3 +2077,32 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - 2026-12-22 F195 merged WITHOUT deep review (human: ship fast): main merged in, `make lint` + `make test` green
   (16696 passed + 101 timing, Swift green). `passes` stays false; evaluator/security review and the Chrome batch B
   check are open.
+
+## 2026-12-22: F159 bundled brain runtime + F160 DMG (branch f159) — merged without deep review (human 2026-12-22)
+- **Merged without deep review (human 2026-12-22)**: no contract round, evaluator, security review or mutants.
+  `passes` stays false for F159 and F160; that review debt is open. F158 is NOT done: release signing is
+  `HC_RELEASE_SIGNING_MODE` (default `adhoc`; the `handcuffs dev` identity is refused for releases, ADR 0057 (e)).
+- **What landed** (ADR 0063): `make app-release` builds `app/.build/handcuffs.app` with python-build-standalone
+  20261215 / CPython 3.14.11 (install_only_stripped, SHA-256 pinned and re-verified) + the locked runtime wheels
+  (by hash) + `brain/hc`, precompiled, scanned (`tools/bundle_scan.py`), nested code signed inside out.
+  The app runs `<bundle python> -I -B -m hc.entry session` (Info.plist `HCBrainRuntime`). `make dmg` builds
+  `app/.build/dmg/handcuffs-0.1-not-notarized.dmg` (+ `.sha256`, + tester notes `.txt` with the Open Anyway steps).
+- **Bugs found by running the bundle**: hc-client needs the `handcuffs_HCProtocol.bundle` resources (now in
+  Contents/Resources); `hc.cli.host` treated the app carrying the interpreter as an "interpreter app", so every
+  bundled session was refused as host-unknown (now only an app whose Contents/MacOS executable *is* the
+  interpreter counts); SIGTERM never quit the app (terminate ran inside the signal source's main-queue block and
+  deadlocked AppKit's `.terminateLater` wait; now handed to `RunLoop.main.perform`).
+- **Client grants**: `make app-dev` and the release app both ship `Contents/MacOS/hc-client`, signed with the app's
+  identity and identifier `dev.handcuffs.client`; the app names it to the brain (`HC_CLIENT_PATH`, computed from
+  its own bundle). Dev DRs: app `identifier "dev.handcuffs.app" and certificate leaf = H"33fd…045d"`, client
+  `identifier "dev.handcuffs.client" and certificate leaf = H"33fd…045d"`. Release (ad hoc) DRs are cdhashes.
+- **Proof** (outside the repo): the DMG mounts read-only with exactly `handcuffs.app` + `Applications`;
+  `hdiutil verify` and the `.sha256` pass; the copied app's python imports `hc` with `env -i`; launched via
+  `open` the process tree is HCMenuBar → bundle python3.14 → bundle hc-client; spawn → `ready` p50 ≈ 330 ms;
+  SIGTERM ends all three; `codesign --verify --deep --strict` still passes after running (nothing written).
+  Size: app 71 MB, DMG 41 MB.
+- **Checks**: `make lint` green; `make test`: 16720 passed + 101 timing (the F191 catalog p95 timing test failed
+  once at load 40 and passed alone), 2315 Swift tests green.
+- **Still manual / open**: a release identity (F158) so grants survive updates; clean-account install walk-through
+  (F160 step 4); x86_64 runtime (arm64 only); Developer ID / notarization; the human approval of the runtime pin
+  (L4) is recorded as given by the 2026-12-22 "proper standalone product" direction — confirm.

@@ -30,7 +30,8 @@ public struct SessionSpec: Sendable, Equatable {
     }
 
     /// The brain's argv: `<brain> session` (it takes no arguments; F036's phrase path can't run without one).
-    public var arguments: [String] { [brain.path, "session"] }
+    /// F159: a bundled interpreter gets its fixed flags in between (`<python> -I -B -m hc session`).
+    public var arguments: [String] { [brain.path] + brain.leading + ["session"] }
 
     /// F107 (K4): the same spec without its keys, for anything the host keeps after the spawn.
     func withoutKeys() -> SessionSpec { SessionSpec(brain: brain, keptEnv: env.withoutKeys(), live: live) }
@@ -39,6 +40,8 @@ public struct SessionSpec: Sendable, Equatable {
 /// The brain executable `BrainLocator` accepted (its memberwise init is internal: only the locator makes one).
 public struct BrainLocation: Sendable, Equatable {
     public let path: String
+    /// F159: the bundled interpreter's fixed flags before `session`; empty for a dev `hc` script.
+    public internal(set) var leading: [String] = []
 }
 
 /// F101 (I9, M17/M43): the brain's whole environment, an allowlist of the app's own plus the two descriptor
@@ -64,6 +67,7 @@ public struct BrainEnvironment: Sendable, Equatable {
         }
         values["HC_APP_FD"] = String(Self.channelFD)
         values["HC_APP_STOP_FD"] = String(Self.stopFD)
+        if let client = Self.ownClient { values[Self.clientKey] = client }  // F159: never copied from `app`
         self.values = values
         self.keys = keys
     }
