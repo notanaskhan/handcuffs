@@ -52,6 +52,12 @@ def _secure(row: Row) -> bool:
     return row.secure or row.role == SECURE_ROLE
 
 
+def secure_row(row: Row) -> bool:
+    """interact (focus_put): secure unless the flag says exactly False and neither role nor subrole is
+    AXSecureTextField (fails closed)."""
+    return row.secure is not False or SECURE_ROLE in (row.role, row.subrole)
+
+
 def _context(row: Row, consent: bool) -> str | None:
     """F137: the row's container; only a "none" row on a page with a consent cue becomes "consent"."""
     if row.container == NONE:
@@ -207,7 +213,10 @@ class ShownResolver:
 
     def shown_rows(self) -> tuple[Row, ...]:
         """F194: the rows the model was shown this turn (fresh_focus.pick matches the fresh focus to one)."""
-        return () if self._view is None else tuple(self._view.rows.values())
+        if self._view is None:
+            return ()
+        adopted = self._adopted  # interact: a box typed into by `put focus` is one the model was told about
+        return (*self._view.rows.values(), *((adopted.row,) if adopted is not None else ()))
 
     def selected(self, ref: str) -> bool | None:
         """F061: whether the shown row is selected as observed this turn; None for an unknown ref."""

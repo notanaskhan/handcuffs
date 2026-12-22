@@ -22,7 +22,7 @@ from hc.core.action import Action, Verb
 from hc.observe.table import ElementTable, Row
 from hc.safety.focus_moved import NO_FOCUS
 from hc.safety.intent import EDITABLE_ROLES
-from hc.session.resolver import SECURE_ROLE, table_flags
+from hc.session.resolver import secure_row, table_flags
 from hc.wire.observe import ObservationBody
 
 if TYPE_CHECKING:
@@ -54,17 +54,18 @@ def pick(body: object, *, bundle: str, pid: int | None, gen: int | None) -> tupl
     row = focused[0]
     if not row.fingerprint or sum(r.fingerprint == row.fingerprint for r in rows) != 1:
         return None
-    if row.secure is not False or SECURE_ROLE in (row.role, row.subrole) or row.role not in EDITABLE_ROLES:
+    if secure_row(row) or row.role not in EDITABLE_ROLES:
         return None
     modal, consent = table_flags(rows)
     return row, modal, consent
 
 
-async def bind(session: Session, action: Action) -> Action | Dispatched:
-    """The put rewritten to the adopted ref, or the refusal (`deny.no_focus`, or the stop refusal). Any other
-    action (or a stopped session: its own refusal comes next) is returned unchanged."""
-    if not wants(action) or session.stopped:
-        return action
+async def bind(session: Session, action: Action) -> Dispatched:
+    """Submit the put rewritten to the adopted ref (through `Session.submit`, the one path to the gate), or
+    refuse it (`deny.no_focus`, or the stop refusal). Waits for a held confirmation like any submit."""
+    await session._unheld.wait()
+    if session.stopped:
+        return session._refuse_stopped(action)
     observe = session.steps.observe
     body = None
     if observe is not None:
@@ -86,4 +87,4 @@ async def bind(session: Session, action: Action) -> Action | Dispatched:
     if ref is None:
         session.replan = NO_FOCUS
         return session._refuse(action, NO_FOCUS, NO_FOCUS_WHY)
-    return replace(action, target=ref)
+    return await session.submit(replace(action, target=ref))

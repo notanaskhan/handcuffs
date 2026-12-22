@@ -299,12 +299,10 @@ class Session:
     # --- the one path to the dispatcher --------------------------------------------------------------------
 
     async def submit(self, action: Action) -> Dispatched:
+        if focus_put.wants(action):  # interact: `put focus` is submitted as a put to its fresh focus
+            return await focus_put.bind(self, action)
         async with self._lock(action):
             await self._unheld.wait()
-            bound = await focus_put.bind(self, action)  # interact: `put focus`, judged on a fresh look
-            if isinstance(bound, Dispatched):
-                return bound
-            action = bound
             judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None
             refused = self._refused_first(action) or await self._before_step(action, judged)
             refused = refused or await launch_catalog.prepare(self, action)  # F192 D8 (not on confirm)

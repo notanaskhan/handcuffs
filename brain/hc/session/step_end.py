@@ -104,20 +104,17 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
     if got is Next.TERMINAL:  # F049: the result line is printed; the rest of the turn is dropped
         return Outcome(text.EXIT_TURN)
     if session.replan is not None:
-        return refused_step(session, io, tag, step, own_wait=True)
+        return refused_step(session, io, tag, step)
     return launch_end(session, io, tag, done, action, pending) if action.verb is Verb.LAUNCH else None
 
 
-def refused_step(session: Session, io: Any, tag: str, step: int, *, own_wait: bool = False
-                 ) -> Outcome | Stale | Retry:  # fmt: skip
+def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | Stale | Retry:
     """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11.
-    interact: with `own_wait` (never after a card), a focus that moved after the agent's own `wait` (its
-    click opened a search box, a menu, a dialog) is the app doing what it was asked: re-plan from a fresh
-    look. So is a `put focus` that found no editable focus (`deny.no_focus`)."""
+    interact: a `put focus` that found no editable focus (`deny.no_focus`) re-plans from a fresh look."""
     rule = session.replan
     if rule == STALE_TARGET:
         return Stale(step)
-    if rule in (PLAN_STALE, NO_FOCUS) or (rule == FOCUS_MOVED and own_wait):  # F067: re-plan, fresh look
+    if rule in (PLAN_STALE, NO_FOCUS):  # F067: re-plan from a fresh look
         return Retry(step, Why.CHANGED)
     if rule == UNREACHABLE and session.unreachable is not None:
         return Outcome(observe_text.EXIT_UNREACHABLE,

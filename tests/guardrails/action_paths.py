@@ -55,8 +55,9 @@ class ActionPath:
 
 
 PATHS = (
+    # interact: a planner `put focus` is submitted again by focus_put.bind as a put to its adopted fresh focus
     ActionPath("planner", "F030", f"{SESSION}:Session.submit", "dispatch",
-               frozenset({f"{RUN_ONCE}:_turn"}), "", "planner"),
+               frozenset({f"{RUN_ONCE}:_turn", "brain/hc/session/focus_put.py:bind"}), "", "planner"),
     ActionPath("confirm_yes", "F043", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",
                frozenset({f"{LIVE_CONFIRM}:LiveConfirm.resolve"}), "", "confirm_yes"),  # F183: hc run --live
     ActionPath("confirm_now", "F044", f"{SESSION}:Session.submit_confirmed", "dispatch_confirmed",

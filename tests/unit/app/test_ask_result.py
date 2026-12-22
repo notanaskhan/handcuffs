@@ -65,7 +65,10 @@ def test_the_question_is_escaped_and_capped() -> None:
 def test_a_paused_ask_is_cancelled_needs_answer_not_planner_failed() -> None:
     counts = Counts(ask=1, question="Which one?")
     assert classify("turn", run_text.EXIT_TURN, counts, None) == ("cancelled", "needs_answer")
-    assert classify("turn", run_text.EXIT_TURN, Counts(), None) == ("failed", "planner_failed")
+    assert classify("turn", run_text.EXIT_TURN, Counts(), None) == (
+        "failed",
+        "gave_up",
+    )  # interact: never planner_failed
 
 
 def test_the_result_carries_the_question_as_the_fixture_bytes() -> None:
