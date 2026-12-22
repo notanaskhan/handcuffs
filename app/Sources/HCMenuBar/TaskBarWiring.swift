@@ -82,7 +82,7 @@ final class TaskBarWiring: NSObject, NSWindowDelegate {
         case .show, .focus: renderer.panel.present()
         case .showPassive: renderer.panel.presentPassive()  // F120: never key while Live is acting
         case .hide: renderer.panel.dismiss()
-        case .send, .stop: break
+        case .send, .stop, .resumeLive: break
         }
     }
 

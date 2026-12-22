@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             scheduler: DispatchScheduler(queue: .main), locate: { BrainLocator.locate(info: info) },
             environment: ProcessInfo.processInfo.environment,
             keys: KeychainKeySource(store: keyStore, routed: setup.resolver),
+            secureTyping: { SecureTyping.isOn() },  // ADR 0063 amendment: a pause, not a missing grant
             onChange: { [weak self] snapshot in
                 MainActor.assumeIsolated {
                     self?.snapshot = snapshot
@@ -82,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let taskBar = TaskBarWiring(
             host: host, workspace: workspace, selfIDs: selfIDs, stop: { [weak host] in host?.stop() })
         self.taskBar = taskBar
+        taskBar.driver.resumeLive = { [weak live] in live?.resumeForTask() }  // ADR 0063 amendment
         // F153: the confirmation pop-up; submits (typed and spoken) are refused while a card is up.
         confirm = ConfirmWiring(host: host, bar: taskBar.model)
         let ptt = PTTWiring(bar: taskBar) { [weak self] in self?.render() }

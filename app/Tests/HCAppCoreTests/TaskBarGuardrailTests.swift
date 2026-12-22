@@ -76,7 +76,9 @@ import Testing
     @Test func gT4CarbonOnlyInOneFileAndNoMonitors() throws {
         for file in try AppSources.files(in: Self.appTargets) {
             if file.code.contains("import Carbon") {
-                #expect(file.path == "HCMenuBar/HotkeyCarbon.swift", "\(file.path) imports Carbon")
+                // ADR 0063 amendment: SecureTyping.swift reads Secure Event Input (read-only), nothing else.
+                let allowed = ["HCMenuBar/HotkeyCarbon.swift", "HCMenuBar/SecureTyping.swift"]
+                #expect(allowed.contains(file.path), "\(file.path) imports Carbon")
             }
             for name in Self.monitors { #expect(!file.code.contains(name), "\(file.path) names \(name)") }
         }
@@ -84,6 +86,12 @@ import Testing
         #expect(
             carbon.code.contains("RegisterEventHotKey(") && carbon.code.contains("UnregisterEventHotKey("))
         #expect(carbon.code.contains("api = HotkeyAPI.carbonRegisterEventHotKey"))
+        let secure = try #require(
+            try AppSources.files(in: Self.appTargets).first { $0.path == "HCMenuBar/SecureTyping.swift" })
+        #expect(secure.code.contains("IsSecureEventInputEnabled()"))
+        for call in ["EnableSecureEventInput", "DisableSecureEventInput", "RegisterEventHotKey"] {
+            #expect(!secure.code.contains(call), "SecureTyping.swift names \(call)")
+        }
     }
 
     // --- G-T5: nothing activates handcuffs (exact forms; DispatchSource.activate is fine) ------------------

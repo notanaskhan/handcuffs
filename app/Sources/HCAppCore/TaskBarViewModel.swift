@@ -78,6 +78,8 @@ public final class TaskBarDriver {
     public weak var voice: PTTModel?
     /// Graphite: told about every message the host queued (the step panel starts on a sent `task`).
     public var onSent: (AppChannelCodec.AppMessage) -> Void = { _ in }
+    /// ADR 0063 amendment: the bar's `.resumeLive` (the app routes it to the Live switch model).
+    public var resumeLive: () -> Void = {}
 
     public init(
         model: TaskBarModel, stop: @escaping () -> Void, host: TaskSubmitting?,
@@ -103,6 +105,7 @@ public final class TaskBarDriver {
                 } else {
                     model.sendRefused()
                 }
+            case .resumeLive: resumeLive()
             case .show, .showPassive, .hide, .focus: present(effect)
             }
         }

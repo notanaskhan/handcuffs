@@ -11,6 +11,10 @@ import Foundation
 ///   while the tree is ready). A press while Live is the switch to Rehearsal (lowering needs no click rule).
 /// - Disabled with a reason while the current Rehearsal tree reports a `live_block`; a refused attempt's reason
 ///   (the launch's included) is a note under an enabled switch.
+/// - ADR 0063 amendment (human 2026-12-22): a paused Live session (`LivePause`) asks for Live again by itself once
+///   the cause is gone (`autoResume`, at most `autoResumeLimit` times until Live is on again), and on each task
+///   the user sends while it is still paused (`resumeForTask`). Both use the same grant as the launch; never
+///   after the user chose Rehearsal (the snapshot then has no pause).
 
 /// The switch's permission for the session's trees to be Live-capable. Only `LiveSwitchModel` makes one
 /// (guardrail G-L4); only `SessionHost.goLive` takes one.
@@ -35,6 +39,11 @@ public final class LiveSwitchModel {
     /// Why the last attempt didn't turn Live on (shown under an enabled switch), if it didn't.
     public private(set) var note: AppChannelCodec.LiveBlock?
     public private(set) var phase: SessionHost.Phase = .starting
+    /// ADR 0063 amendment: the last snapshot's pause, if any.
+    public private(set) var pause: LivePause?
+    /// Automatic asks without Live coming on in between (a refusal that keeps coming back stops here).
+    public static let autoResumeLimit = 3
+    private var autoResumes = 0
     private var grants = 0
     private var launched = false
 
@@ -53,6 +62,10 @@ public final class LiveSwitchModel {
     public func snapshot(_ snapshot: SessionHost.Snapshot) {
         phase = snapshot.phase
         note = snapshot.liveRefused
+        pause = snapshot.livePause
+        // Security review HIGH: only a confirmed Live (the brain armed) resets the count; a Live-capable tree shows
+        // `mode: live` from its spawn, before a refusal.
+        if snapshot.liveConfirmed { autoResumes = 0 }
         if snapshot.mode == .live {
             state = .live
         } else if snapshot.liveRequested {
@@ -75,6 +88,20 @@ public final class LiveSwitchModel {
         return grant()
     }
 
+    /// ADR 0063 amendment: the paused session's cause is gone; ask for Live again (bounded).
+    public func autoResume() -> [Effect] {
+        guard canResume, autoResumes < Self.autoResumeLimit else { return [] }
+        autoResumes += 1
+        return grant()
+    }
+
+    /// ADR 0063 amendment: the user sent a task while paused and the cause is gone; ask for Live again.
+    public func resumeForTask() -> [Effect] {
+        canResume ? grant() : []
+    }
+
+    private var canResume: Bool { pause == .resumable && state == .rehearsal && phase == .ready }
+
     private func grant() -> [Effect] {
         grants += 1
         state = .turningOn
@@ -96,6 +123,7 @@ extension LiveSwitchModel {
     }
 
     public var noteLine: String? {
+        if pause == .secureTyping { return AppText.livePausedSecureNote }
         guard state == .rehearsal, let note else { return nil }
         return AppText.liveRefusedNote(note)
     }

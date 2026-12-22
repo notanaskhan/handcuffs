@@ -71,6 +71,12 @@ public final class SessionHost: @unchecked Sendable {
         public var liveRefused: AppChannelCodec.LiveBlock?
         /// F120 / ADR 0063: the session wants Live (a standing grant: the next spawn is Live-capable).
         public var liveRequested = false
+        /// ADR 0063 amendment: the user chose Rehearsal in the panel (never resumed by itself), until a grant.
+        public var rehearsalChosen = false
+        /// ADR 0063 amendment: Secure Event Input is on in some app, as read at the last publish.
+        public var secureTyping = false
+        /// ADR 0063 amendment: the current tree reported `mode: live` (the brain armed), not just spawned Live.
+        public var liveConfirmed = false
 
         public init(phase: Phase, mode: Mode, agentName: String?, unexpectedLive: Bool) {
             self.phase = phase
@@ -123,6 +129,8 @@ public final class SessionHost: @unchecked Sendable {
     let makeStop: (Int32) -> StopWriting
     let makeChannel: (Int32) -> ChannelEnd
     let timing: Timing
+    /// ADR 0063 amendment: whether some app has Secure Event Input on (the app passes the system's switch).
+    let secureTyping: () -> Bool
     let onChange: (Snapshot) -> Void
 
     var tree: Tree?
@@ -160,7 +168,7 @@ public final class SessionHost: @unchecked Sendable {
         keys: KeySource = NoKeys(),
         makeStop: @escaping (Int32) -> StopWriting = { StopLine(fd: $0) },
         makeChannel: ((Int32) -> ChannelEnd)? = nil, timing: Timing = Timing(),
-        onChange: @escaping (Snapshot) -> Void
+        secureTyping: @escaping () -> Bool = { false }, onChange: @escaping (Snapshot) -> Void
     ) {
         self.queue = queue
         self.launcher = launcher
@@ -172,6 +180,7 @@ public final class SessionHost: @unchecked Sendable {
         self.makeStop = makeStop
         self.makeChannel = makeChannel ?? { TreeChannel(fd: $0, queue: queue) }
         self.timing = timing
+        self.secureTyping = secureTyping
         self.onChange = onChange
         snapshot = .initial
     }

@@ -82,8 +82,14 @@ public struct MenuModel: Sendable, Equatable {
             items.append(Item(title: AppText.retry, action: .retry, enabled: true, separatorBefore: false))
         }
         if snapshot.unexpectedLive { line(AppText.unexpectedLive) }
-        if snapshot.mode == .rehearsal, let refused = snapshot.liveRefused {
-            line(AppText.liveRefusedMenu(refused))  // ADR 0063: the launch's Live was refused
+        // ADR 0063 amendment: a paused Live session says why, and that it resumes.
+        switch snapshot.livePause {
+        case .secureTyping?: line(AppText.livePausedSecureMenu)
+        case .resumable?: line(AppText.livePausedResumableMenu)
+        case nil:
+            if snapshot.mode == .rehearsal, let refused = snapshot.liveRefused {
+                line(AppText.liveRefusedMenu(refused))  // ADR 0063: the launch's Live was refused
+            }
         }
         Self.setupLines(snapshot).forEach(line)
         for row in speech {

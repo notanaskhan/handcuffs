@@ -40,4 +40,25 @@ extension AppText {
         case .unavailable: "In Rehearsal: Live isn't available right now"
         }
     }
+
+    // --- ADR 0063 amendment (human 2026-12-22): a paused Live session ------------------------------------
+
+    /// The menu's line while another app has secure typing on.
+    public static let livePausedSecureMenu =
+        "Live paused: another app has secure typing on (a password field). Live resumes when it's off."
+    /// The panel's note for the same.
+    public static let livePausedSecureNote = """
+        Live is paused: another app has secure typing on (a password field, or a terminal's secure keyboard \
+        entry), so handcuffs can't see Esc twice. Live turns back on by itself when it's off.
+        """
+    /// The menu's line once the cause is gone but Live hasn't come back yet.
+    public static let livePausedResumableMenu = "In Rehearsal: Live turns back on with your next task"
+    /// A task sent while another app has secure typing on: nothing is done.
+    public static let livePausedTask = """
+        Live is paused because another app has secure typing on (a password field), so Esc twice can't stop \
+        it. Nothing was done. Turn secure typing off and Live comes back by itself.
+        """
+    /// A task sent while paused once the cause is gone: Live is asked for again; the task isn't kept.
+    public static let liveResumingTask =
+        "Live was paused. Turning it back on now: send that again in a moment."
 }

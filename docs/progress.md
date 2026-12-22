@@ -2540,3 +2540,26 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   writes several lines + done in one reply; no premature cut at 600 ms.
 - Tests: `make lint` green; `make test-client` green; brain 17247 passed — `test_catalog_timing` failed once
   under load (1-min load ~18) and passes alone 3/3.
+## 2026-12-22 — live-retry: a passing Live refusal resumes by itself (branch live-retry; merged without deep review (human 2026-12-22))
+
+- **Why:** live case 18:21: the launch's Live was refused (`stop_gesture`; Input Monitoring granted, most likely
+  Secure Event Input on in another app). A minute later it was off, but the app stayed in Rehearsal ("Live needs
+  Input Monitoring") and "open Google Chrome" ran as "Would open". ADR 0063 amended (end of the ADR).
+- **Pause** (`HCAppCore/LivePause.swift`): a `stop_gesture`/`unavailable` refusal (never `not_trusted`, never
+  after the user chose Rehearsal: `Snapshot.rehearsalChosen`) is `secureTyping` while Secure Event Input is on
+  (the app reads it at each publish, `HCMenuBar/SecureTyping.swift`) or `resumable` once the Rehearsal tree is
+  ready with no `live_block` (the brain's tap mirror re-reports on change).
+- **Resume:** `LiveSwitchModel.autoResume` on a resumable snapshot (same LiveGrant path as the launch; performed
+  on the next main-queue turn; at most 3 asks until Live is confirmed on, i.e. the brain armed; security review
+  HIGH, fixed: the spawn-time Live indicator reset the count and let `unavailable` refusals loop);
+  `resumeForTask` on each task sent while still resumable. The brain still decides (TapWatch + client arm check): no Live without Accessibility and a healthy tap.
+- **Tasks while paused** are refused with a plain line and not kept (secure typing: "Live is paused because
+  another app has secure typing on…"; resumable: "Turning it back on now: send that again"). Spoken tasks show
+  the line in the caption. Menu: "Live paused: another app has secure typing on (a password field). Live resumes
+  when it's off." vs the Input Monitoring line.
+- Guardrails widened (read-only file): G-T4 Carbon files and F035 "secure input read in one file" allow
+  `HCMenuBar/SecureTyping.swift`. No protocol change (the heartbeat still says only ok/unhealthy/absent).
+- **Security review LOWs (backlog):** no "stay in Rehearsal" while paused; a Stop while paused is followed by the
+  automatic resume once the cause is gone.
+- **Not built:** holding a task across the Live respawn (it would need a queued action surviving a Stop); a
+  client-reported tap cause on the wire (would need a lockstep protocol minor).
