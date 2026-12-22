@@ -118,9 +118,9 @@ extension HCAudioTests {
             transcriberAssets: .supported, dictationLocale: nil, dictationAssets: .unsupported)
         #expect(await rig.controller.begin() == .refused(.sttUnavailable(.assetsNotInstalled)))
         #expect(await rig.controller.begin() == .refused(.sttUnavailable(.assetsNotInstalled)))
-        #expect(rig.log.calls == ["permission", "probe", "permission"])
+        // A not-ready probe isn't cached: the second press asks again (assets may have been downloaded since).
+        #expect(rig.log.calls == ["permission", "probe", "permission", "probe"])
         #expect(rig.sent.all.isEmpty)
-        rig.controller.refreshCapability()
         rig.speech.probeResult.transcriberAssets = .installed
         #expect(await rig.controller.begin() == .listening)
         #expect(rig.speech.engines == [SpeechEngine(kind: .transcriber, locale: Locale(identifier: "en_US"))])

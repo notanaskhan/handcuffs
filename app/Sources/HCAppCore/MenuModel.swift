@@ -14,6 +14,13 @@ public struct MenuModel: Sendable, Equatable {
         case openSetup  // F154: "Model setup…"
         case openLive  // F120: "Live switch…" opens the switch's panel; it never sets Live itself
         case tryKeychain  // F154 (R-B): reset the denial memo and reload
+        case downloadSpeech  // ADR 0065: the click is the consent to download Apple's speech model
+    }
+
+    /// ADR 0065: speech download rows from `SpeechSetupModel.menuRows`, shown after the setup lines.
+    public enum SpeechRow: Sendable, Equatable {
+        case download(String)
+        case line(String)
     }
 
     public struct Item: Sendable, Equatable {
@@ -44,7 +51,7 @@ public struct MenuModel: Sendable, Equatable {
 
     public init(
         _ snapshot: SessionHost.Snapshot, build: String, shortcuts: [ShortcutRow] = [],
-        pushToTalk: [ShortcutRow] = []
+        pushToTalk: [ShortcutRow] = [], speech: [SpeechRow] = []
     ) {
         mode = snapshot.mode
         phase = snapshot.phase
@@ -79,6 +86,14 @@ public struct MenuModel: Sendable, Equatable {
             line(AppText.liveRefusedMenu(refused))  // ADR 0063: the launch's Live was refused
         }
         Self.setupLines(snapshot).forEach(line)
+        for row in speech {
+            switch row {
+            case .line(let title): line(title)
+            case .download(let title):
+                items.append(
+                    Item(title: title, action: .downloadSpeech, enabled: true, separatorBefore: false))
+            }
+        }
         items.append(Item(title: AppText.stop, action: .stop, enabled: true, separatorBefore: true))
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))

@@ -304,6 +304,20 @@ import Testing
         #expect(rig.listens.count == 1)
     }
 
+    /// ADR 0065: a speech refusal shows the menu's download offer when the app has one; others keep their line.
+    @Test(arguments: [
+        (AppChannelCodec.MicReason.sttAssetsNotInstalled, "offer"), (.sttAssetsDownloading, "offer"),
+        (.noClientVoice, "offer"), (.microphoneDenied, AppText.microphoneOff),
+        (.sttLocaleUnsupported, AppText.speechNotReady),
+    ])
+    func aSpeechRefusalShowsTheDownloadHint(_ reason: AppChannelCodec.MicReason, _ line: String) {
+        let rig = Rig()
+        rig.ptt.speechHint = { "offer" }
+        rig.press()
+        rig.mic(.refused, Self.first, reason)
+        #expect(rig.bar.model.notice == line)
+    }
+
     @Test func everyReasonHasAFixedLine() {
         for reason in AppChannelCodec.MicReason.allCases {
             #expect(!AppText.micRefused(reason).isEmpty, "\(reason)")

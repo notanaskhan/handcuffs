@@ -179,13 +179,18 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             probe = cached
         } else {
             probe = await speech.probe(locale: config.locale)
-            lock.withLock { cachedProbe = probe }
         }
         if let aborted = await abortIfNeeded(utterance, session: nil) { return aborted }
         let engine: SpeechEngine
         switch SpeechCapability.choose(probe) {
-        case .success(let chosen): engine = chosen
-        case .failure(let reason): return abandon(utterance, .sttUnavailable(reason))
+        case .success(let chosen):
+            engine = chosen
+            lock.withLock { cachedProbe = probe }
+        case .failure(let reason):
+            // Only a usable probe is cached: assets can finish downloading while the client runs (the menu's
+            // consented download), so the next press asks the recognizer again.
+            lock.withLock { cachedProbe = nil }
+            return abandon(utterance, .sttUnavailable(reason))
         }
         let session: any SpeechSession
         do {

@@ -34,6 +34,9 @@ public final class PTTModel: @unchecked Sendable {
     private var submitted = false  // the active id's final went to the bar
     private var watchdog: Cancellable?
     private var watchGeneration = 0
+    /// ADR 0065: asked on a speech refusal (not installed, downloading, or no client voice); a non-nil line
+    /// (the menu's download offer or its progress) replaces "isn't ready". Never starts a download.
+    public var speechHint: (() -> String?)?
 
     public init(
         bar: TaskBarModel, ids: UtteranceIDSource, mic: MicAccess, scheduler: Scheduler,
@@ -155,7 +158,7 @@ public final class PTTModel: @unchecked Sendable {
             phase = .finishing(id)  // after the cap the key-up sends nothing (S7)
             watch(PTTWatchdog.finishingWindow)
         case .refused:
-            finish(notice: mic.reason.map(AppText.micRefused) ?? AppText.voiceFailed)
+            finish(notice: mic.reason.map(refusalLine) ?? AppText.voiceFailed)
         case .finished, .cancelled, .timedOut:
             finish(notice: submitted ? nil : AppText.didNotCatch)
         case .stopped:
@@ -164,6 +167,14 @@ public final class PTTModel: @unchecked Sendable {
             finish(notice: submitted ? nil : AppText.voiceFailed)
         }
         return []
+    }
+
+    func refusalLine(_ reason: AppChannelCodec.MicReason) -> String {
+        switch reason {
+        case .sttAssetsNotInstalled, .sttAssetsDownloading, .noClientVoice:
+            speechHint?() ?? AppText.micRefused(reason)
+        default: AppText.micRefused(reason)
+        }
     }
 
     func transcript(_ heard: AppChannelCodec.Heard) -> [TaskBarModel.Effect] {
