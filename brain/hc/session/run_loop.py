@@ -117,7 +117,7 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
     tries = 0 if isinstance(got, Stale) else progress.fail()
     if isinstance(got, Retry) and got.why is Why.NOT_OPENED and got.launched:  # chrome-task
         progress.failed_launches[got.launched.casefold()] = got.app_name or got.launched
-    if isinstance(got, Stale) and progress.replans >= MAX_STALE_REPLANS:
+    if isinstance(got, Stale) and progress.verified == progress.stale_at and progress.replans >= MAX_STALE_REPLANS:
         io.err(f"{tag} {text.REPLAN_CAP}")
         return Outcome(text.EXIT_TURN)
     if isinstance(got, Retry) and progress.pauses(got, tries):  # F067: pause

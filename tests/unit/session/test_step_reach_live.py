@@ -21,6 +21,15 @@ from hc.wire.observe import Element, ObservationBody
 from unit.session.run_support import observation
 from unit.session.step_support import at, live_rig, play, unreachable
 
+
+@pytest.fixture(autouse=True)
+def _one_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """web-act: a moved focus or a failed re-check now re-plans from a fresh look (within the stale cap); these
+    tests pin the first turn's refusal, so the cap is 0 here (the re-plan itself: test_replan_after_wait.py)."""
+    from hc.session import run_loop
+
+    monkeypatch.setattr(run_loop, "MAX_STALE_REPLANS", 0)
+
 pytestmark = pytest.mark.asyncio
 REACH = [code for code in get_args(ObservationBody.model_fields["reach"].annotation) if code != "ok"]
 
@@ -204,9 +213,9 @@ async def test_a_duplicated_observation_before_step_2_never_passes() -> None:
     run = live_rig(change=lambda i, body: None if i == 2 else body)
     run.link.before_reply[2] = [stale_copy(run)]
     done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == text.EXIT_TURN and len(run.link.act_messages()) == 1  # mutant M17
-    assert run.denied_rules() == [RECHECK_FAILED]
-    assert done.err[-1] == f"[cli · Notes] {text.STEP_RECHECK_FAILED}"
+    # web-act: step 2's refusal re-plans (a verified step 1 restarts the stale count) instead of ending
+    assert run.denied_rules()[0] == RECHECK_FAILED  # mutant M17
+    assert done.err[0] == f"[cli · Notes] {text.replanning(2, 1)}"
 
 
 async def test_a_duplicate_followed_by_a_newer_one_uses_the_newer() -> None:

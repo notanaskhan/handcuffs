@@ -112,9 +112,14 @@ def focus_verdict(body: ObservationBody | None, judged: Judged | None, *, bundle
     return StepVerdict(FOCUS_NOT_NEEDED) if body.reach == "ok" else StepVerdict(RECHECK_FAILED)
 
 
+# web-act: a look or find after a wait is itself a fresh look and posts nothing: no re-check (it used to refuse
+# a `look` as "Not allowed" when the app changed while waiting, ending the task instead of looking).
+LOOKING = frozenset({Verb.LOOK, Verb.FIND})
+
+
 def needs_check(action: Action, *, waited: bool, app_touching: frozenset[Verb]) -> bool:
-    """Every act step; after a wait, every app-touching action too."""
-    return action.verb in STEP_VERBS or (waited and action.verb in app_touching)
+    """Every act step; after a wait, every app-touching action too, but a look or find."""
+    return action.verb in STEP_VERBS or (waited and action.verb in app_touching - LOOKING)
 
 
 class StepCheck:

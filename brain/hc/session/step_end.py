@@ -6,7 +6,8 @@ returns None (the turn goes on), the run's `Outcome`, `Stale` (F050) or `Retry` 
   client `unreachable` is exit 4 (F051), failed / unverifiable / expired / busy re-plan (F067), anything else
   not verified ends the run (exit 11); otherwise the step check's refusal (`refused_step`) decides;
 - `refused_step`: the step check's or F179's re-check refusal: re-plan, unreachable, a lost client, or exit
-  11;
+  11 (web-act: a focus that moved or a re-check that failed while the client is still there re-plans from a
+  fresh look, within the stale re-plan cap, instead of ending the task);
 - `after_card` (F183): the armed Live card, then the confirmed path; only a confirmed act that went out
   lets the turn go on; a decline prints its fixed line and record (ids and the closed reason only); a
   declined one-tap card, a timed-out card or (F192 Rev 1 R6) any declined launch card is a final `Retry`
@@ -120,10 +121,9 @@ def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | St
                        stderr=observe_text.reach_line(session.unreachable, session.target.name))  # fmt: skip
     if rule == RECHECK_FAILED and io.lost.is_set():  # the client went away mid-step (§ 11.5): exit 6
         return Outcome(observe_text.EXIT_NO_OBSERVATION, stderr=observe_text.DISCONNECTED, lost=True)
-    if rule == FOCUS_MOVED:
-        io.err(f"{tag} {text.FOCUS_MOVED}")
-    else:  # the barrier stays set after a failed re-check: it tells a wait's re-check from a plain step's
-        io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
+    if rule in (FOCUS_MOVED, RECHECK_FAILED):  # web-act: the app changed (or couldn't be re-checked) while
+        return Stale(step)  # waiting or before the step: nothing was done; look again and re-plan (capped)
+    io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
     return Outcome(text.EXIT_TURN)
 
 

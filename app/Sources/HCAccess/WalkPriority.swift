@@ -1,6 +1,6 @@
-// Row priority under the cap (chrome-task): web content after every window's native rows, the focused row
-// never cut, and the per-window default-button seal across the deferred pass (F186 Rev 4). No backend call
-// is made here except through the walk's own visits.
+// Row priority under the cap (chrome-task; web-act): each window's web content after that window's native
+// rows, windows in order (frontmost first), the focused row never cut, and the per-window default-button
+// seal across the deferred pass (F186 Rev 4). No backend call is made here except through the walk's visits.
 
 /// F186 Rev 4, per root window: its walk saw a SwiftUI hosting view, or a part of it ended stopped or cut.
 struct WindowFacts {
@@ -19,11 +19,16 @@ struct DeferredWeb {
 }
 
 extension WalkSession {
-    /// The deferred pass: each web area's children in the order found, under its own window. Web areas
+    /// The deferred pass of the window just walked: each web area's children in the order found. Web areas
     /// nested inside are walked in place. A web area row's child text is gathered after its children
     /// (a no-op today: `AXWebArea` is not row-like, and rows after it are no longer only its subtree).
+    /// Deferring is on again afterwards, for the next window.
     mutating func walkDeferredWeb() {
         deferring = false
+        defer {
+            deferred.removeAll()
+            deferring = true
+        }
         for var entry in deferred {
             windowIndex = entry.window
             if !stopped {

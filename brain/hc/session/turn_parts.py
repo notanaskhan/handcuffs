@@ -62,8 +62,7 @@ def replan_note(session: Session, io: TurnIO, tag: str, got: Stale | Retry, trie
                 progress: Progress) -> str:  # fmt: skip
     """The re-plan's fixed line and the next turn's one fixed note (integers and closed enums only)."""
     if isinstance(got, Stale):
-        progress.replans += 1
-        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
+        io.err(f"{tag} {text.replanning(got.step, progress.stale())}")
         return note(got.step, progress.verified)
     io.err(f"{tag} {text.retrying(got.why.value, progress.verified + 1, tries)}")
     consecutive = session.outcomes.consecutive(str(session.agent.id), session.target.bundle_id)

@@ -82,6 +82,7 @@ class Progress:
     visits: list[str] = field(default_factory=list)
     moving: object | None = None
     steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
+    stale_at: int = 0  # web-act: `verified` when the stale re-plans were last counted from zero
     names: dict[str, str] = field(default_factory=dict)  # F068: casefolded bundle id -> the observed name
     # chrome-task: casefolded bundle ids of launches that didn't open -> the name for the could-not line
     failed_launches: dict[str, str] = field(default_factory=dict)
@@ -93,6 +94,14 @@ class Progress:
             self.failed_at, self.failures = self.work, 0
         self.failures += 1
         return self.failures
+
+    def stale(self) -> int:
+        """web-act: one more stale re-plan; the count starts again once a step was verified since the last
+        one (a web task re-plans after most page changes). Returns the count for this stretch."""
+        if self.verified != self.stale_at:
+            self.stale_at, self.replans = self.verified, 0
+        self.replans += 1
+        return self.replans
 
     def worked(self, bundle_id: str) -> None:
         """D4a: one more step of work in `bundle_id`; the bounce window starts again there."""

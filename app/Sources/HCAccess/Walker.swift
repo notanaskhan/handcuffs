@@ -17,9 +17,11 @@ import Foundation
 /// it says true the walk stops with `cancelled` set and reads nothing more.
 /// Focus (fix-focus-flag): the app's focused UI element is read once, before the windows, and only the row
 /// whose element is equal to it (`CFEqual`) is flagged `focused`; no element's own `AXFocused` is read.
-/// Priority under the row cap (chrome-task): an `AXWebArea` below a window gets its own row in place, but its
-/// children are walked only after the native parts of every window, in the order the web areas were found,
-/// with the context they would have had (paths, fingerprints and facts unchanged; only the order moves). A
+/// Priority under the row cap (chrome-task; web-act: per window): an `AXWebArea` below a window gets its own
+/// row in place, but its children are walked only after that window's native parts, in the order the web
+/// areas were found, with the context they would have had (paths, fingerprints and facts unchanged; only the
+/// order moves). Windows go in the app's order (frontmost first), each one whole before the next, so the
+/// front window's content is never cut for a background window's toolbar. A
 /// web area inside an unlabelled row or cell still waiting for its child text is walked in place. While the
 /// focused element has no row, other rows fill at most `maxRows - 1`; past that the walk (still bounded)
 /// emits only the focused row, then stops.
@@ -37,8 +39,8 @@ public enum Walker {
                 session.beginWindow()
                 session.visit(window, depth: 0, context: &siblings, viewport: nil)
                 session.endWindowPart()
+                session.walkDeferredWeb()
             }
-            session.walkDeferredWeb()
         }
         session.sealWindowDefaultButtons()
         return session.finish()
@@ -112,7 +114,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var rowWindows: [Int] = []
     /// The window being walked: the last one appended, or a deferred web area's in the deferred pass.
     var windowIndex: Int?
-    /// Web areas waiting for the deferred pass; `deferring` is false once it has begun.
+    /// Web areas of the current window waiting for its deferred pass; `deferring` is false while it runs.
     var deferred: [DeferredWeb] = []
     var deferring = true
     /// Emitted unlabelled rows or cells being walked that still wait for their child text.

@@ -26,6 +26,15 @@ from unit.session.live_confirm_support import Rec, no_cost_line, readies, record
 from unit.session.run_support import action
 from unit.session.support import HANG, settle
 
+
+@pytest.fixture(autouse=True)
+def _one_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """web-act: a moved focus or a failed re-check now re-plans from a fresh look (within the stale cap); these
+    tests pin the first turn's refusal, so the cap is 0 here (the re-plan itself: test_replan_after_wait.py)."""
+    from hc.session import run_loop
+
+    monkeypatch.setattr(run_loop, "MAX_STALE_REPLANS", 0)
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -236,8 +245,8 @@ def not_ok(body: ObservationBody) -> ObservationBody:
 
 
 @pytest.mark.parametrize(("change", "line", "code"), [
-    (focus_moved, text.FOCUS_MOVED, text.EXIT_TURN),
-    (other_pid, text.RECHECK_FAILED, text.EXIT_TURN),
+    (focus_moved, text.REPLAN_CAP, text.EXIT_TURN),  # web-act: these re-plan (the cap is 0 here)
+    (other_pid, text.REPLAN_CAP, text.EXIT_TURN),
     (not_ok, observe_text.reach_line("not_running", "Notes"), observe_text.EXIT_UNREACHABLE),  # F051: exit 4
 ], ids=["focus-moved", "relaunched", "quit"])  # fmt: skip
 async def test_app_changed_during_card(monkeypatch: pytest.MonkeyPatch, change: Callable[..., Any],
