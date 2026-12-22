@@ -139,13 +139,14 @@ public struct AppLauncher: Sendable {
     }
 
     public var trusted: @Sendable (String) -> Trust
-    /// Some process's kernel executable path lies inside the bundle (never NSWorkspace's cached list).
-    public var isRunning: @Sendable (URL) -> Bool
+    /// (bundle URL, bundle id): the kernel sees the app running, inside the bundle or as a signed code-sign
+    /// clone of it (`RunningCheck`; never NSWorkspace's cached list).
+    public var isRunning: @Sendable (URL, String) -> Bool
     /// Opens the app and brings it to the front; true iff the open call was accepted.
     public var open: @Sendable (URL) -> Bool
 
     public init(
-        trusted: @escaping @Sendable (String) -> Trust, isRunning: @escaping @Sendable (URL) -> Bool,
+        trusted: @escaping @Sendable (String) -> Trust, isRunning: @escaping @Sendable (URL, String) -> Bool,
         open: @escaping @Sendable (URL) -> Bool
     ) {
         self.trusted = trusted

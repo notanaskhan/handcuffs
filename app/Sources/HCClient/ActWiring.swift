@@ -90,7 +90,7 @@ enum ActWiring {
                     case .some(.none): .untrusted
                     case .some(.some(let url)): .trusted(url)
                     }
-                }, isRunning: { LaunchTrust.isRunning($0) },
+                }, isRunning: { LaunchTrust.isRunning($0, bundleID: $1) },
                 open: { LaunchTrust.open($0) }),
             press: ActPressIO(backend: { presser }, nowNs: uptime))
         // F053: the process's one ArmTag, SleepGap, FocusLease and HoldSlot, shared with the bring-forward path.

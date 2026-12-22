@@ -184,7 +184,7 @@ final class FakeWorld: @unchecked Sendable {
                         return self.trustedApps[id].map { .trusted($0) } ?? .untrusted
                     }
                 },
-                isRunning: { url in
+                isRunning: { url, _ in
                     self.read("isRunning") {
                         if let after = self.appearAfterMs, let opened = self.openedAt,
                             self.now - opened >= Int64(after) * 1_000_000

@@ -40,6 +40,10 @@ public final class StepFeed {
     public private(set) var taskID: String?
     public private(set) var task = ""
     public private(set) var appName: String?
+    /// launch-live: the app the latest allowed step ran in (the task follows a launched app), else nil.
+    public private(set) var currentApp: String?
+    /// The task's own bundle id (launch-live: a launch line never names it).
+    public private(set) var appBundle: String?
     public private(set) var steps: [Step] = []
     public private(set) var ending: Ending?
     public private(set) var endedAt: Double?
@@ -54,10 +58,12 @@ public final class StepFeed {
     }
 
     /// A task left for the brain (the host queued it). Starts a fresh panel.
-    public func started(id: String, text: String, appName: String?) {
+    public func started(id: String, text: String, appName: String?, appBundle: String? = nil) {
         taskID = id
         task = AppText.sanitise(text, max: 80)
         self.appName = appName
+        self.appBundle = appBundle
+        currentApp = nil
         steps = []
         ending = nil
         endedAt = nil
@@ -118,7 +124,11 @@ public final class StepFeed {
     }
 
     private func progress(_ p: AppChannelCodec.Progress, now: Double) {
-        let app = names(p.app) ?? (p.verb == .launch ? nil : appName)
+        // launch-live: a launch names the app being opened (the brain sends its bundle id), never the task's own.
+        let resolved = names(p.app)
+        let app =
+            p.verb == .launch ? (p.app == appBundle ? nil : resolved) : resolved ?? currentApp ?? appName
+        if let app, p.kind != .denied { currentApp = app }
         let text = StepText.line(p, app: app)
         settle(keepCurrent: false)
         let status: Status =
@@ -145,7 +155,7 @@ public final class StepFeed {
             end(r.reason == .replaced ? .note(AppText.replacedResult) : .stopped, now: now)
         case .cancelled, .failed:
             settle(keepCurrent: true)
-            end(.failed(HumanError.of(r, app: appName)), now: now)
+            end(.failed(HumanError.of(r, app: currentApp ?? appName)), now: now)
         }
     }
 

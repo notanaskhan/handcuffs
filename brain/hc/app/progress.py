@@ -8,6 +8,8 @@ task's `result` (hc.app.result). Nothing here changes what the gate decided or w
 What crosses to the app per step: the verb, the event kind and the target element's own `label`. Never
 `near`, `value`, typed text, other args, rule ids, refs or model text. The label is withheld (null) for a
 secure field, for any redacting rule or redacted arg, for `launch`, and when the ref doesn't resolve.
+launch-live: a launch step's `app` is the bundle id the gate resolved (`launch_bundle_id`), so the app names
+the app being opened; without one it stays the task's app.
 
 Which verbs are steps (Rev 2 R1): input verbs count as planned/denied; `find`, `wait`, `look`, `say` show a
 line but don't count; `done` and `ask` show nothing (chrome-task: the question is the result's own
@@ -19,8 +21,10 @@ F120 (contract § 0.5): a Live tree's feed (`live=True`) also reads what a Live 
 was written to the client) shows as `acting` and counts planned; `held` (a Live decision waiting for the
 user's answer) shows as `asking` and counts a confirmation until an `acting` for the same action id
 (approved). An act `result` (hc.session.act_send) other than verified/unverifiable, and a not-sent `denied`,
-count that step as denied with no line: it didn't happen. A bring result is ignored. A Rehearsal feed is
-unchanged.
+count that step as denied with no line: it didn't happen. A bring result is ignored, and so is the
+bring-forward's own `acting`/`held`/`denied` record (verb `bring_forward`, launch-live: it was counted
+`internal`, so every Live task that needed its app brought forward ended "Something went wrong"). A Rehearsal
+feed is unchanged.
 """
 
 import contextlib
@@ -32,6 +36,7 @@ from typing import Any, Final
 from hc.act.dispatcher import REDACTING
 from hc.app.channel import AGENT_ID, BUNDLE
 from hc.app.task_messages import APP_NAME_MAX, LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
+from hc.core.action import Verb
 from hc.core.printable import safe_text
 from hc.safety.hard_deny import launch_catalog
 from hc.safety.intent import lookup
@@ -39,6 +44,7 @@ from hc.safety.intent import lookup
 BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision_id", "agent", "app", "verb",
                               "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
 LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
+FOCUS_VERB: Final = Verb.BRING_FORWARD.value  # the bring-forward's own dispatcher record (Live only)
 INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
 QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is the result's own line
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
@@ -97,6 +103,13 @@ class ProgressFeed:
         if self._live and self._act_record(record, keys):
             return
         if keys not in (BASE_KEYS, LAUNCH_KEYS):
+            return
+        if self._live and keys == BASE_KEYS and record.get("verb") == FOCUS_VERB:
+            # launch-live: the bring-forward's own record is a focus move, not a step (never internal); a
+            # denied one is still a step that couldn't run (security pass MEDIUM: a re-bring after a Yes)
+            if record.get("event") == "denied":
+                self.counts.denied += 1
+                self.counts.act_failed += 1
             return
         self._record(record)
 
@@ -167,6 +180,9 @@ class ProgressFeed:
         if verb in QUIET_VERBS or c.shown >= STEP_MAX:
             return
         c.shown += 1
+        launched = record.get("launch_bundle_id")
+        if verb == "launch" and isinstance(launched, str) and BUNDLE.fullmatch(launched):
+            app = launched  # launch-live: "Opening Google Chrome", not the task's own app
         progress = Progress(task=self.task_id, agent=agent, app=app, step=c.shown, verb=verb, kind=kind,
                             label=self._label(record))  # fmt: skip
         try:
