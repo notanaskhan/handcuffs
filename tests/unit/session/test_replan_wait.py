@@ -1,4 +1,4 @@
-"""web-act: a UI change while waiting re-plans from a fresh look; it never shows as "Not allowed" or ends the task.
+"""web-act: a UI change while waiting re-plans from a fresh look; never "Not allowed", never an end.
 
 Live case 2026-12-22 (Granola, Electron): "Clicking 'Search'" ✓, "Waiting for Granola" ✓, then "⊘ Not allowed:
 look", and the task ended. The `look` after the `wait` was re-checked like an act step; the search panel had

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from hc.session import run_text as text
 from hc.session import progress_watch, task_end
+from hc.session import run_text as text
 from hc.session.task_loop import MAX_STEPS
 from unit.session.run_support import NOTES, element, turn
 from unit.session.step_support import LiveRun, Turns, live_rig, play

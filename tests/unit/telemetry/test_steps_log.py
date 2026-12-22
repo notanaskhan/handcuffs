@@ -31,9 +31,10 @@ def lines(directory: Path) -> list[dict[str, object]]:
 
 
 def good(log: StepsLog, **over: object) -> None:
-    args: dict[str, object] = dict(agent=AGENT, run=RUN, turn=TURN, step=3, verb=Verb.TAP, app="com.google.Chrome",
-                                   gate="allow", rules=("always_confirm.send",), event="acting", status="verified",
-                                   reason=None)  # fmt: skip
+    args: dict[str, object] = {
+        "agent": AGENT, "run": RUN, "turn": TURN, "step": 3, "verb": Verb.TAP, "app": "com.google.Chrome",
+        "gate": "allow", "rules": ("always_confirm.send",), "event": "acting", "status": "verified", "reason": None,
+    }  # fmt: skip
     args.update(over)
     log.step(**args)  # type: ignore[arg-type]
 
