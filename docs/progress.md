@@ -2749,6 +2749,16 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   app moved again right before the step; stopped so I don't get in your way." (a user takeover is never fought).
   The refusal reason is in the steps log. Rig tests (real Session/Gate/Dispatcher/tickets, fake client):
   tests/unit/session/test_replan_wait.py.
+- **Several windows (live, Chrome run 2: put/tap into "Address and search bar" failed; three windows had one
+  each):** the prompt now shows another window only as its AXWindow row (and a focused row); its controls never
+  reach the planner ("N of M shown" counts them). A `tap` on a text field / area / combo box / search field
+  takes keyboard focus (FocusFirst's one `kAXFocused` write, after ActPress's target checks, enabled, Secure
+  Event Input and the effect gate; verified only when the focus is then the target) instead of failing
+  `unsupported`. A `put focus` is never refused `plan_stale` and re-bases the turn's stale baseline to the
+  fresh look it was planned on (after cmd+t the new tab's address bar is the expected change). Prompt
+  (interact is done; edited here): "After keys cmd+t, cmd+l, cmd+f, cmd+k or tapping Search, type with put
+  focus"; browser rule uses cmd+t then put focus; "SCREEN shows only the front window; act there". Golden
+  regenerated. Rig tests: test_focus_key_flow.py; Swift FocusTapTests.
 - **Loops:** each next-turn note now also lists the steps already run, oldest first, in a closed vocabulary
   (verb, a keys combo of known key names, the target's role alias, "on the page", done / sent / may not have
   worked / not done; never labels, values, refs or typed text). 3 turns in a row with no new verified step
