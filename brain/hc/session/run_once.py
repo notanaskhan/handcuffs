@@ -45,10 +45,8 @@ prompt or provider call), and after every wait for a line (F066), before it is p
 a fixed line (its type and message never), so nothing from them can reach crash output.
 """
 
-import asyncio
 import contextlib
-from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Any
 
 from hc.act.dispatcher import INPUT_VERBS, Dispatched
@@ -56,79 +54,36 @@ from hc.core.clock import Clock
 from hc.core.ids import ActionId, TurnId
 from hc.core.language import app_language
 from hc.core.refs import AppRef
-from hc.core.spans import SpanRecorder
 from hc.lang.actions import to_action
 from hc.lang.parser import Command, ParseError, parse_line
 from hc.lang.prose import is_prose
 from hc.observe.table import ElementTable
-from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
+from hc.prompts.planner import PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderRequest
 from hc.providers.vision import VisionRefused
 from hc.session import bring_forward, observe_text, run_cost, stale_lines, step_end, verify_step
 from hc.session import run_text as text
 from hc.session.live_confirm import LiveConfirm
-from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
+from hc.session.observe_once import Outcome, Target, fetch_observation
 from hc.session.overlay_send import hide_cursor
-from hc.session.replan import (
-    MAX_PLANNER_TURNS,
-    MAX_STALE_REPLANS,
-    Progress,
-    Retry,
-    Stale,
-    note,  # fmt: skip
-    retry_note,
-)
+from hc.session.replan import MAX_PLANNER_TURNS, MAX_STALE_REPLANS, Progress, Retry, Stale
 from hc.session.session import Session
 from hc.session.session_focus import release_bounded
 from hc.session.stop import stopped_outcome
 from hc.session.turn_feed import End, TurnFeed
+from hc.session.turn_parts import RunSettings, TurnIO, check_task, replan_note
 from hc.telemetry.timing import PromptCounts
 
 TurnCard = LiveConfirm  # F183: the turn's confirm card (built by `hc run` only once armed Live)
+__all__ = ["RunSettings", "TurnIO", "check_task", "run_turn"]
 FIRST_CHUNK_TIMEOUT_S = 15.0
 IDLE_TIMEOUT_S = 10.0
 MAX_OUTPUT_TOKENS = 1024
 
 
-@dataclass(kw_only=True)
-class RunSettings:
-    """The session config of one run. `provider`/`model` are set only by tests (a FakeProvider); the CLI
-    leaves them None and the planner comes from routing.toml (hc.session.planner_route)."""
-
-    provider: Any = None
-    model: str | None = None
-    budget_tokens: int = PLANNER_BUDGET_TOKENS
-    reply_grace_s: float = REPLY_GRACE_S
-    custom_host: bool = False  # F116: from the planner route; a custom host is never priced
-    decisions_provider: Any = None  # F092: tests only (a FakeProvider for the decisions job), like `provider`
-    decisions_model: str | None = None
-
-
-@dataclass(kw_only=True)
-class TurnIO:
-    send: Callable[[Any], Any]
-    inbox: Inbox
-    lost: asyncio.Event
-    clock: Clock
-    timing: SpanRecorder | None
-    out: Callable[[str], None]
-    err: Callable[[str], None]
-    confirm: LiveConfirm | None = None  # F183: armed Live `hc run` only
-    floor: GenFloor = field(default_factory=GenFloor)  # F050/F051 § 11.1: every observe of this run
-
-
 class _NoSpans:
     def span(self, **_: object) -> None:
         return None
-
-
-def check_task(task: str) -> Outcome | None:
-    """A task over its raw cap is refused (exit 2), never silently cut (F015 note)."""
-    if not task.strip():
-        return Outcome(text.EXIT_USAGE, stderr=text.TASK_EMPTY)
-    if len(task) > TASK_MAX:
-        return Outcome(text.EXIT_USAGE, stderr=text.task_too_long(TASK_MAX))
-    return None
 
 
 def _ms(clock: Clock, start_ns: int) -> float:
@@ -207,7 +162,7 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
                 io.err(f"{tag} {text.TURN_CAP}")
                 return Outcome(text.EXIT_TURN)
             session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
-            notes = (_note(session, io, tag, got, tries, progress),)
+            notes = (replan_note(session, io, tag, got, tries, progress),)
     finally:  # F061: one summary per run, on every return path (cancel and internal error included)
         verify_step.run_summary(session, io, tag)
 
@@ -316,17 +271,6 @@ async def _turn(
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
-
-
-def _note(session: Session, io: TurnIO, tag: str, got: Stale | Retry, tries: int, progress: Progress) -> str:
-    """The re-plan's fixed line and the next turn's one fixed note (integers and closed enums only)."""
-    if isinstance(got, Stale):
-        progress.replans += 1
-        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
-        return note(got.step, progress.verified)
-    io.err(f"{tag} {text.retrying(got.why.value, progress.verified + 1, tries)}")
-    consecutive = session.outcomes.consecutive(str(session.agent.id), session.target.bundle_id)
-    return retry_note(got, done=progress.verified, consecutive=consecutive)
 
 
 _PRINTED_ENDS = (End.PROVIDER, End.TRUNCATED, End.STREAM, End.REFUSED, End.INTERNAL)

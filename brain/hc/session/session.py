@@ -26,7 +26,7 @@ from hc.act.dispatcher import Dispatched, Dispatcher
 from hc.agents import CLI_PROFILE
 from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
-from hc.core.claims import ClaimConflict, ClaimError, ClaimRegistry
+from hc.core.claims import ClaimRegistry
 from hc.core.clock import Clock, SystemClock
 from hc.core.ids import AgentId
 from hc.core.language import app_language
@@ -42,7 +42,14 @@ from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import RulesError
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
-from hc.session import cursor_target, decision_cost, launch_catalog, session_steps
+from hc.session import (
+    cursor_target,
+    decision_cost,
+    launch_catalog,
+    session_claims,
+    session_halt,
+    session_steps,
+)
 from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
@@ -162,20 +169,13 @@ class Session:
     # --- claims (F041) -------------------------------------------------------------------------------------
 
     def claim_target(self) -> Outcome | None:
-        """Claim the target before the first decide; a conflict is a fixed message with no ids."""
-        try:
-            self.claims.claim(self.agent, self.target)
-        except ClaimConflict:
-            return Outcome(text.EXIT_CLAIM, stderr=text.CLAIM_CONFLICT)
-        return None
+        return session_claims.claim_target(self)
 
     def release_target(self) -> None:
-        with contextlib.suppress(ClaimError):  # held by someone else: not ours to release
-            self.claims.release(self.agent, self.target.bundle_id)
+        session_claims.release_target(self)
 
     def holds_target(self) -> bool:
-        holder = self.claims.holder(self.target.bundle_id)
-        return holder is not None and holder.id == self.agent.id
+        return session_claims.holds_target(self)
 
     # --- turns ---------------------------------------------------------------------------------------------
 
@@ -280,21 +280,7 @@ class Session:
         """The StopSwitch's call (synchronous, never awaits): latch and wake first, then revoke the tickets,
         then release and clear. Each step after the latch runs on its own: one failing never skips the next
         (F034 security review)."""
-        self._halted = True
-        self._unheld.set()  # hold waiters wake, see the stop and are refused
-        steps = (
-            self._dispatcher.revoke_tickets,
-            self.release_target,
-            self.resolver.clear,
-            self.barrier.reset,
-            *((self._acts.halt,) if self._acts is not None else ()),  # F049: unsent acts dropped, waits end
-        )
-        for step in steps:
-            try:
-                step()
-            except Exception as err:
-                log.warning("halt: a step raised %s", type(err).__name__)
-        self._turn_pid = None
+        session_halt.halt(self, self._dispatcher.revoke_tickets)
 
     # --- the one path to the dispatcher --------------------------------------------------------------------
 

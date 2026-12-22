@@ -1,0 +1,64 @@
+"""Parts of `hc run`'s planner turn moved out of run_once.py so it stays under the size limit (F193 § 2):
+the run's settings and I/O, the task check, and the re-plan note. run_once re-exports each name."""
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from hc.core.clock import Clock
+from hc.core.spans import SpanRecorder
+from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX
+from hc.session import run_text as text
+from hc.session.live_confirm import LiveConfirm
+from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome
+from hc.session.replan import Progress, Retry, Stale, note, retry_note
+from hc.session.session import Session
+
+
+@dataclass(kw_only=True)
+class RunSettings:
+    """The session config of one run. `provider`/`model` are set only by tests (a FakeProvider); the CLI
+    leaves them None and the planner comes from routing.toml (hc.session.planner_route)."""
+
+    provider: Any = None
+    model: str | None = None
+    budget_tokens: int = PLANNER_BUDGET_TOKENS
+    reply_grace_s: float = REPLY_GRACE_S
+    custom_host: bool = False  # F116: from the planner route; a custom host is never priced
+    decisions_provider: Any = None  # F092: tests only (a FakeProvider for the decisions job), like `provider`
+    decisions_model: str | None = None
+
+
+@dataclass(kw_only=True)
+class TurnIO:
+    send: Callable[[Any], Any]
+    inbox: Inbox
+    lost: asyncio.Event
+    clock: Clock
+    timing: SpanRecorder | None
+    out: Callable[[str], None]
+    err: Callable[[str], None]
+    confirm: LiveConfirm | None = None  # F183: armed Live `hc run` only
+    floor: GenFloor = field(default_factory=GenFloor)  # F050/F051 § 11.1: every observe of this run
+
+
+def check_task(task: str) -> Outcome | None:
+    """A task over its raw cap is refused (exit 2), never silently cut (F015 note)."""
+    if not task.strip():
+        return Outcome(text.EXIT_USAGE, stderr=text.TASK_EMPTY)
+    if len(task) > TASK_MAX:
+        return Outcome(text.EXIT_USAGE, stderr=text.task_too_long(TASK_MAX))
+    return None
+
+
+def replan_note(session: Session, io: TurnIO, tag: str, got: Stale | Retry, tries: int,
+                progress: Progress) -> str:  # fmt: skip
+    """The re-plan's fixed line and the next turn's one fixed note (integers and closed enums only)."""
+    if isinstance(got, Stale):
+        progress.replans += 1
+        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
+        return note(got.step, progress.verified)
+    io.err(f"{tag} {text.retrying(got.why.value, progress.verified + 1, tries)}")
+    consecutive = session.outcomes.consecutive(str(session.agent.id), session.target.bundle_id)
+    return retry_note(got, done=progress.verified, consecutive=consecutive)
