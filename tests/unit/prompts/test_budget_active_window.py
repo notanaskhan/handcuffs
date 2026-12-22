@@ -6,6 +6,7 @@ a side guide, filter chips, then results with links, headings and text). Nothing
 tiers come from roles, flags, `in_web` and the window order only.
 """
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -127,3 +128,19 @@ def test_a_native_app_table_without_web_content_keeps_its_order() -> None:
     t = ElementTable(1, "Notes", "Shopping", True, "ok", "ax_rich", rows)
     fit = fit_table(t, len(render(t)))
     assert fit.table is t
+
+
+def test_another_window_shows_only_as_its_window_row_whatever_the_budget() -> None:
+    """Live 2026-12-22: three Chrome windows, three "Address and search bar" rows; the planner picked a
+    background window's and the put failed. Only the front window's controls reach the prompt."""
+    rows = (
+        Row("e1", "AXWindow", label="Front"), Row("e2", "AXTextField", label="Address and search bar"),
+        Row("e3", "AXWindow", label="Back"), Row("e4", "AXTextField", label="Address and search bar"),
+        Row("e5", "AXButton", label="New tab"),
+    )  # fmt: skip
+    t = ElementTable(1, "Google Chrome", "Front", True, "ok", "ax_rich", rows)
+    fit = fit_table(t, 100_000)
+    assert fit.shown_refs == frozenset({"e1", "e2", "e3"})
+    assert render(fit.table).splitlines()[0].endswith("3 of 5 shown (list rows: visible only)")
+    focused = (*rows[:4], Row("e5", "AXButton", label="x", flags=frozenset({"enabled", "focused"})))
+    assert "e5" in fit_table(dataclasses.replace(t, rows=focused), 100_000).shown_refs

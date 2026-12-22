@@ -15,7 +15,10 @@ text says:
      frontmost window whole first, its web content included), visible;
   8. offscreen.
 Tiers 2 to 6 are the active (first) window's rows; another window's visible rows are all tier 7, so the page
-or document the user is working with beats a background window's toolbar and tabs.
+or document the user is working with beats a background window's toolbar and tabs. Live 2026-12-22 (three
+Chrome windows, three "Address and search bar" rows): the planner put into a background window's address bar
+and the act failed. So another window now shows only as its AXWindow row (its title) and a focused row; its
+other rows never reach the prompt (they are counted in "N of M shown"), whatever the budget.
 Rows are taken in (tier, original position) order while they fit, and the first one that doesn't stops the
 fill, so a lower tier never displaces a higher one. Focused rows are always kept, even alone over budget
 (the caller then reports over budget). Kept rows keep their refs and order; a row is never split. The
@@ -78,6 +81,11 @@ def active_rows(rows: tuple[Row, ...]) -> list[bool]:
     return flags
 
 
+def _shown_elsewhere(row: Row) -> bool:
+    """web-act: the rows of another window that stay: its window row (title) and a focused row."""
+    return row.role == WINDOW_ROLE or "focused" in row.flags
+
+
 def fit_table(table: ElementTable, budget_chars: int) -> Fit:
     """`table` trimmed so `render()` of it is at most `budget_chars` long, where the focused rows allow."""
     if not isinstance(table, ElementTable):
@@ -86,10 +94,15 @@ def fit_table(table: ElementTable, budget_chars: int) -> Fit:
         raise ValueError("budget_chars must be an int >= 0")
     rows = table.rows
     total = len(rows) + table.trimmed
-    sizes = [len(render_row(row)) + 1 for row in rows]  # each row line plus its newline
-    if len(rows) <= MAX_ROWS and len(header(table, len(rows), total)) + 1 + sum(sizes) <= budget_chars:
-        return Fit(table, 0, frozenset(row.ref for row in rows))
     active = active_rows(rows)
+    sizes = [len(render_row(row)) + 1 for row in rows]  # each row line plus its newline
+    compact = all(_shown_elsewhere(row) for row, on in zip(rows, active, strict=True) if not on)
+    if (
+        compact
+        and len(rows) <= MAX_ROWS
+        and len(header(table, len(rows), total)) + 1 + sum(sizes) <= budget_chars
+    ):
+        return Fit(table, 0, frozenset(row.ref for row in rows))
     tiers = [tier(row, active=on) for row, on in zip(rows, active, strict=True)]
     order = sorted(range(len(rows)), key=lambda i: (tiers[i], i))
     kept: list[int] = []
@@ -97,6 +110,8 @@ def fit_table(table: ElementTable, budget_chars: int) -> Fit:
     for i in order:
         if len(kept) == MAX_ROWS:
             break
+        if not active[i] and not _shown_elsewhere(rows[i]):
+            continue  # web-act: another window shows only as its window row (its controls aren't actable)
         fits = len(header(table, len(kept) + 1, total)) + 1 + used + sizes[i] <= budget_chars
         if not fits and tiers[i] != 1:
             break

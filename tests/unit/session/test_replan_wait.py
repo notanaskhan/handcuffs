@@ -18,6 +18,8 @@ from hc.session.refusal import REPLAN_RULES
 from hc.session.stale_lines import PLAN_STALE
 from unit.session.test_refocus_live import Watch, moved, play
 
+FP = "fp_" + "f" * 16
+
 
 def denied(r: Any) -> list[dict[str, Any]]:
     printed: list[str] = r.session.printed
@@ -72,7 +74,7 @@ def _new_tab(index: int, body: Any) -> Any:
     if index < 2:
         return body
     rows = [e.model_copy(update={"flags": [f for f in e.flags if f != "focused"]}) for e in body.elements]
-    extra = body.elements[-1].model_copy(update={"ref": "e40", "fingerprint": "f" * 16, "label": "New page",
+    extra = body.elements[-1].model_copy(update={"ref": "e40", "fingerprint": FP, "label": "New page",
                                                  "flags": ["enabled", "focused", "editable"]})  # fmt: skip
     return body.model_copy(update={"elements": [*rows, extra]})
 

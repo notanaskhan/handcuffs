@@ -277,3 +277,14 @@ def test_the_planner_writes_many_lines_and_looks_only_when_needed() -> None:
     look = next(line for line in rules.splitlines() if "look" in line and line.startswith("- Write look"))
     assert "only when the window will change before your next line" in look
     assert "end the reply with done" in rules
+
+
+def test_the_planner_types_with_put_focus_after_focus_keys_and_stays_in_the_front_window() -> None:
+    """web-act (live 2026-12-22, Chrome with three windows): after cmd+t the planner put into a background
+    window's address bar and the act failed. After a focus-moving key it types with `put focus`; SCREEN shows
+    only the front window."""
+    rules = SYSTEM_PROMPT.split("\nRULES\n", 1)[1].split("\nDATA\n", 1)[0]
+    after = next(line for line in rules.splitlines() if line.startswith("- After keys"))
+    assert all(k in after for k in ("cmd+t", "cmd+l", "cmd+f", "cmd+k", "put focus"))
+    assert 'keys cmd+t (new tab, address bar ready), put focus "<address or words>" replace' in rules
+    assert "only the front window" in rules
