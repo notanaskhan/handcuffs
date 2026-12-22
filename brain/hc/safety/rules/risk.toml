@@ -45,6 +45,15 @@ bundles = [
   "com.todesktop.230313mzl4w4u92",
   "dev.zed.Zed",
   "com.apple.dt.Xcode",
+  # F192 security review LOW (launch any app makes these reachable): vendor-published ids, checked in
+  # F187 batch B2 like the others. Family ids match nested ids on a dot boundary (com.jetbrains.pycharm).
+  "com.microsoft.VSCodeInsiders",
+  "com.vscodium",
+  "com.jetbrains",
+  "com.sublimetext",
+  "com.exafunction.windsurf",
+  "co.zeit.hyper",
+  "org.tabby",
 ]
 
 # Anything the heuristics can't classify (unknown verb, unresolved target): a note since F187; the facts the

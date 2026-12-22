@@ -90,6 +90,10 @@ class TurnFeed:
             return 0.0
         return max(0, self.ended_ns - self.requested_ns) / 1e6
 
+    def pending(self) -> int:
+        """Complete lines queued and not yet taken (F192 D9: the count a launch drops); never their text."""
+        return len(self._lines)
+
     async def next(self) -> NumberedLine | End:
         """The next line in order, or how the feed ended. A failure comes before any queued line."""
         while True:

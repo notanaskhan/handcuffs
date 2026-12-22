@@ -1,0 +1,8 @@
+# The pinned copy of Unicode's confusables data (F192 D6, ADR 0061). hc.safety.confusables checks the file
+# against this record and its own constants at start; a mismatch is a broken rules file (exit 10).
+version = "18.0.0"
+source = "https://www.unicode.org/Public/18.0.0/security/confusables.txt"
+retrieved = "2026-12-21"
+bytes = 763128
+sha256 = "6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92"
+licence = "Unicode License v3, https://www.unicode.org/license.txt"

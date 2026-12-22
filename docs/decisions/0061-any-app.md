@@ -128,27 +128,20 @@ signature, and is opened with `activates = false`.
     at https://www.unicode.org/Public/17.0.0/security/confusables.txt (dated 2025-08-15, about 728 KB).
     Since 17.0, the security data lives in the versioned `Public/<version>/security/` directories.
   - **Licence:** the Unicode terms of use, https://www.unicode.org/terms_of_use.html.
-  - **SHA-256:** to be recorded here by the F192 builder when the file is downloaded (once, by hand).
-    The planner had no shell to compute it.
+  - **Pinned (F192, 2026-12-21): 18.0.0.** Downloaded once by hand on 2026-12-21; it is byte-identical to
+    https://www.unicode.org/Public/security/latest/confusables.txt that day (18.0.0 is the latest release).
+    763,128 bytes, header `# Version: 18.0.0` (line 8; `# Date: 2026-08-06`), 6,712 data lines, every one
+    of type `MA`, closing `# total: 6712`.
+  - **SHA-256:** `6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92` (also in
+    `brain/hc/safety/unicode/confusables.pin.toml` and `hc.safety.confusables.SHA256`).
+  - **Licence (shipped):** Unicode License v3, https://www.unicode.org/license.txt, copied to
+    `brain/hc/safety/unicode/LICENSE-UNICODE.txt`.
+  - **Unicode version gap:** the data is Unicode 18.0.0; Python 3.14.11's `unicodedata` is 16.0.0. The 125
+    mapped code points Python can't see are `Cn` to it, so a name holding one is refused (planner name:
+    hidden; catalog name: None, reachable by bundle id only). The gap fails closed.
 - F141's recorder should record launch steps so that "again" replays the switch through the gate.
 - README (F169) states the residuals above.
 
-## F193 notes (contract Rev 1, 2026-12-21)
-
-- **Bring-forward: one per app per task** (coordinator decision on the F193 contract's R3). F053's "one
-  bring-forward per task" becomes one per app per task: each app the task moves to gets its own single
-  bring-forward (so a moved-to Chrome that Stage Manager keeps off stage is brought forward once). Returning
-  to an app already brought forward in this task grants no second one; its off-stage view gets the reach
-  line. The set dies with the task. This amends ADR 0037's per-task rule for moves only.
-- **Bounce pause** (human 2026-12-21, with L36's no switch cap): moving between the same apps 3 or more
-  times with no other verified step pauses and asks (F193 D4a, why `switching`).
-- **Where the one resolved app's name or bundle id appears** (amends F191 D15, which allowed names in no
-  log, span or model request): the planner NOTEs `now in <name> (<bundle id>)` / `already in …` (name
-  escaped, capped at 64) and `<bundle id> did not open (…); still in <bundle id>` (ids only); the SCREEN
-  header (unchanged); stdout fixed lines and the run tag `[agent · app]` (incl. the F061 summary line); the
-  app channel's `state working AppInfo(bundle id, name)`; app progress records (bundle id only); the
-  `retarget` timing span (bundle ids only, never a name). Nowhere else, and never another catalog entry.
-  Every bundle id is checked against the bundle-id pattern before it is written to any of these.
 ## Implementation notes (F191, built 2026-12-21)
 
 - **One location rule** (`AppLocation`, shared by the catalog and `LaunchTrust.trustedPath`): `<root><X>.app`
@@ -167,6 +160,47 @@ signature, and is opened with `activates = false`.
 - **Names** are scrubbed in the brain (control, format, bidi, unassigned, separators, Unicode 16.0.0
   `Default_Ignorable_Code_Point` pinned in `hc.core.ignorable`, Hangul fillers and U+2800): the entry stays,
   reachable by bundle id only. Names never reach a log, a span, a prompt or the app channel.
+
+## Implementation notes (F192, built 2026-12-21)
+
+- **One resolver** (`hc.safety.launch_resolve.resolve`), reached only through `hard_deny.launch_target` /
+  `launch_resolution`: hidden characters, pinned never-names, never bundle ids, look-alikes, then the union
+  of the exact tiers (folded bundle id, name, last component), never candidates, the well-known binding,
+  then unknown / ambiguous / one; a truncated catalog resolves a name only through a unique bundle-id hit.
+  The resolved id keeps its exact case; every rule comparison folds it (risk, hard-deny's second check).
+- **Pinned names** (`safety/rules/launch.toml`): never-names and each well-known name bound to its bundle
+  ids. "Google Chrome" is bound to Google's four channel ids (`com.google.Chrome`, `.beta`, `.dev`,
+  `.canary`), so two real Chrome channels both named "Google Chrome" are a question, not a look-alike.
+- **Code-signing identifiers are exact strings.** Apple's *Code Signing Requirement Language*: "The
+  expression `identifier =` constant succeeds if the unique identifier string embedded in the code signature
+  is exactly equal to constant." So the act carries the catalog's exact id (the card shows it folded, for
+  its lowercase pattern only).
+- **A launch ends the task** (D9): one fixed line, the count of queued lines it dropped, exit 0; a declined
+  launch card never re-plans.
+- **Residual 9 (F192 Rev 1 R13; F191 security review LOW 2): LaunchTrust pins no team.** Its requirement is
+  `identifier "<id>" and anchor apple generic`, and Apple's doc says `anchor apple generic` accepts "code
+  signed by Apple, including code signed using a signing certificate issued by Apple to other developers",
+  while `anchor apple` is "Apple's own code, signed by Apple". So a notarized Developer ID impostor in
+  ~/Applications that signs as `com.google.Chrome` would pass. Not changed in F192 (no Swift change in this
+  feature); proposed for the backlog: `anchor apple` for `com.apple.*` ids, and the team id or the
+  designated requirement of the resolved catalog entry for the rest.
+
+## F193 notes (contract Rev 1, 2026-12-21)
+
+- **Bring-forward: one per app per task** (coordinator decision on the F193 contract's R3). F053's "one
+  bring-forward per task" becomes one per app per task: each app the task moves to gets its own single
+  bring-forward (so a moved-to Chrome that Stage Manager keeps off stage is brought forward once). Returning
+  to an app already brought forward in this task grants no second one; its off-stage view gets the reach
+  line. The set dies with the task. This amends ADR 0037's per-task rule for moves only.
+- **Bounce pause** (human 2026-12-21, with L36's no switch cap): moving between the same apps 3 or more
+  times with no other verified step pauses and asks (F193 D4a, why `switching`).
+- **Where the one resolved app's name or bundle id appears** (amends F191 D15, which allowed names in no
+  log, span or model request): the planner NOTEs `now in <name> (<bundle id>)` / `already in …` (name
+  escaped, capped at 64) and `<bundle id> did not open (…); still in <bundle id>` (ids only); the SCREEN
+  header (unchanged); stdout fixed lines and the run tag `[agent · app]` (incl. the F061 summary line); the
+  app channel's `state working AppInfo(bundle id, name)`; app progress records (bundle id only); the
+  `retarget` timing span (bundle ids only, never a name). Nowhere else, and never another catalog entry.
+  Every bundle id is checked against the bundle-id pattern before it is written to any of these.
 
 ## References (checked 2026-12-21)
 
@@ -198,6 +232,10 @@ signature, and is opened with `activates = false`.
 - Apple, `NSWorkspace.runningApplications` (macOS 10.6+; updates only while the main run loop runs in a
   common mode; KVO recommended):
   https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications
+- Apple, *Code Signing Requirement Language* (`identifier` is exact equality; `anchor apple` vs
+  `anchor apple generic`):
+  https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/RequirementLang/RequirementLang.html
+- Unicode License v3: https://www.unicode.org/license.txt
 - Unicode Technical Standard #39, *Unicode Security Mechanisms*, version 18.0.0 (2026-08-27): confusable
   skeletons and `confusables.txt`: https://www.unicode.org/reports/tr39/ · data
   https://www.unicode.org/Public/18.0.0/security/ · latest https://www.unicode.org/Public/security/latest/

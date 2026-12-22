@@ -55,10 +55,14 @@ _CLOSE: Final[dict[PanelAnswer, CloseReason]] = {
 
 
 def launch_for(ctx: Callable[[], GateContext]) -> Callable[[Action], str | None]:
-    """F138 (b): a launch card's trusted bundle id is the gate's own resolution (never the planner's name)."""
+    """F138 (b): a launch card's trusted bundle id is the gate's own resolution (never the planner's name),
+    casefolded for display only (F192 D10: the card's pattern is lowercase; the ticket keeps the exact id)."""
 
     def launch(action: Action) -> str | None:
-        return launch_target(action, ctx())[0] if action.verb is Verb.LAUNCH else None
+        if action.verb is not Verb.LAUNCH:
+            return None
+        bundle = launch_target(action, ctx())[0]
+        return bundle.casefold() if bundle is not None else None
 
     return launch
 

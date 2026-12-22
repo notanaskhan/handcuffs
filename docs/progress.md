@@ -2007,6 +2007,21 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - 2026-12-21 F191 resumed after disk pause: Python suites (15,256 passed, 1 skipped), `make test-client` and
   `make lint` green. Catalog p95 2.78/3.17/3.73 ms after the ignorable compiled class (21.9–26.4 ms before);
   timing and post-pause fixes in docs/sprints/F191.md § 14. Awaiting evaluator + security review; not merged.
+
+## 2026-12-22 — F192 launch any app (builder, branch f192; not merged, passes unset)
+- Branch f192 from f191 d90e665e + main, then main again after F191 merged (1405ea18). Moves-only commit for
+  size (Session._private_refusal → session_steps), red tests (f4f44896), then the build (63949550).
+- The gate resolves a planner `launch` against the task's AppCatalog: exact tiers only (folded bundle id,
+  name, last component, as a union), never-names and never ids with no card, high-risk apps one tap,
+  look-alikes denied over Unicode UTS #39 confusables 18.0.0 (pinned: sha256 6ed3ee96…5b92, Unicode License
+  v3, checked at start, exit 10 on a bad file), well-known names bound to their bundle ids, one refresh on an
+  unknown name, Private mode resolves only its app, the act carries the exact resolved id. A launch ends the
+  task with one fixed line (the ambiguity question comes from the catalog) and a dropped-lines count.
+- Deviations and the M1–M41 table: docs/sprints/F192.md § 9. Two need a reviewer's eye: R10 could not move
+  `submit`'s body (session_choke / F179 guardrails), and the F048 registry gained one pinned ctx store site
+  (launch_catalog.prepare). No Swift or protocol change; F191 security LOW 2 (LaunchTrust `anchor apple
+  generic`) is ADR 0061 residual 9 + backlog.
+- Proposal for the planner: an app-channel field so the app bar shows the ambiguity question (backlog).
 ## 2026-12-21: fix-f053-activation brought up to main (pending evaluator; not merged)
 - **Branch** fix-f053-activation: main merged in (182 commits). The only conflicts were F185's `fence` beside
   D5's `onReport`, and both were kept. `f053-protocol` was already on main.
@@ -2045,3 +2060,11 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     the catalog.
   - An earlier run had 146 transient e2e errors while free disk fell to about 1–3 GB (other worktrees).
     `tests/e2e` reran green (297 passed), and so did the full rerun above.
+
+## 2026-12-22: F192 launch any app merged WITHOUT deep review (human: ship fast)
+- Repo moved to ~/dev/handcuffs (fresh clone; iCloud "Optimize Mac Storage" had evicted .git objects and sources
+  under ~/Documents, which broke worktree creation with "Stale NFS file handle"). Old branches fetched as old/*.
+- Recovered uncommitted F192 security-LOW work (55e47b5f: more terminals/IDEs high-risk, lookalike tightening),
+  merged main in, `./init.sh` green: 16518 passed + 101 timing, Swift green, lint green.
+- **Merged without evaluator or security review** (human 2026-12-22: "ignore deep reviews for now and ship").
+  `passes` stays false; the review debt is open. Next: F193 (building on f193-build), then F068, F195 merge.

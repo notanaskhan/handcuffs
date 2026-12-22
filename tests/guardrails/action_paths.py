@@ -213,6 +213,8 @@ FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     "at turn start (only `replace(self.ctx, mode=Mode.LIVE)`; labels and everything else unchanged)",
     (SESSION, "Session._turn_language", "ctx"): "F179 (b): the turn's ui_language from the observation "
     "(only `replace(self.ctx, ui_language=...)`; pinned by tests/guardrails/live_path.py language_store)",
+    ("brain/hc/session/launch_catalog.py", "prepare", "ctx"): "F192 D8: the task's app catalog for a launch "
+    "(only `replace(session.ctx, catalog=...)`; pinned by tests/guardrails/test_launch_static.py)",
 }
 GUARDED_CLASSES = frozenset({"Gate", "GateContext", "Dispatcher", "Session", "TicketIssuer"})
 SETATTR_SITES: dict[tuple[str, str, str], str] = {

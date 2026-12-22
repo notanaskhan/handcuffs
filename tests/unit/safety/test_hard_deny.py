@@ -182,8 +182,12 @@ def test_launch() -> None:
 
     assert go("Safari", (NOTES, SAFARI)) == ALLOW
     assert go("ｓａｆａｒｉ", (NOTES, SAFARI)) == ALLOW  # NFKC + casefold
-    assert go("Safari", (NOTES,)) == deny(hd.NOT_ALLOWED, "launch-not-allowed")
-    assert go("Safari", (NOTES, SAFARI, fake_safari)) == deny(hd.NOT_ALLOWED, "launch-ambiguous")
+    assert go("Safari", (NOTES,)) == deny(hd.UNKNOWN, "launch-unknown")  # F192 D3 (was deny.not_allowed)
+    # F192 Rev 1 R4 (was ambiguous): "Safari" is pinned to com.apple.Safari, so a second one is a look-alike
+    assert go("Safari", (NOTES, SAFARI, fake_safari)) == deny(hd.LOOKALIKE, "launch-lookalike")
+    plain = AppRef(bundle_id="com.example.ledger", pid=None, name="Ledger")
+    other = AppRef(bundle_id="com.other.ledger", pid=None, name="Ledger")
+    assert go("Ledger", (NOTES, plain, other)) == deny(hd.AMBIGUOUS, "launch-ambiguous")
     assert go("System Settings", (NOTES, settings)) == deny(hd.SYSTEM, "system-security-app")
     passwords = AppRef(bundle_id="com.apple.Passwords", pid=3, name="Passwords")
     assert go("Safari", (passwords, SAFARI), app=passwords) == deny(hd.SYSTEM, "system-security-app")
@@ -306,10 +310,10 @@ def test_only_the_loader_touches_rules_and_nothing_writes() -> None:
     users = [
         p for p in brain.rglob("*.py") if "safety.rules" in p.read_text() or "safety/rules" in p.read_text()
     ]
-    # risk.toml's loader (F045); confirm.toml's loader (F187)
-    assert sorted(p.name for p in users) == ["confirm_rules.py", "hard_deny.py", "risk.py"]
+    # risk.toml's loader (F045); confirm.toml's loader (F187); launch.toml's loader (F192)
+    assert sorted(p.name for p in users) == ["confirm_rules.py", "hard_deny.py", "launch_rules.py", "risk.py"]
     writers = {"write_text", "write_bytes", "open", "unlink", "rename", "replace", "mkdir", "touch"}
-    for loader in ("confirm_rules.py", "hard_deny.py", "risk.py"):
+    for loader in ("confirm_rules.py", "hard_deny.py", "launch_rules.py", "risk.py", "confusables.py"):
         tree = ast.parse((brain / "hc/safety" / loader).read_text())
         calls = {
             n.func.attr
@@ -366,4 +370,4 @@ def test_policy_weakening_edits_are_refused_at_load(old: str, new: str) -> None:
 
 def test_launch_target_is_public_for_the_dispatcher() -> None:
     launch = Action(id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.LAUNCH, args={"app": "safari"})
-    assert hd.launch_target(launch, ctx((NOTES, SAFARI))) == ("com.apple.safari", None)
+    assert hd.launch_target(launch, ctx((NOTES, SAFARI))) == ("com.apple.Safari", None)  # F192: exact case

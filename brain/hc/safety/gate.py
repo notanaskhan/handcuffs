@@ -34,6 +34,7 @@ from enum import StrEnum
 from typing import Any
 
 from hc.core.action import Action
+from hc.core.catalog import AppCatalog
 from hc.core.claims import ClaimRegistry
 from hc.core.clock import Clock, SystemClock
 from hc.core.ids import ActionId
@@ -91,6 +92,7 @@ class GateContext:
     checks: DecisionChecks | None = None  # F092: the session's decision checks (risk_model); None: heuristics
     ask_before_bring_forward: bool = False  # F053: the agent's toggle (Q11: off); on -> confirm_must first
     self_pids: frozenset[int] = frozenset()  # F187: every handcuffs process (brain, client, app): deny.self
+    catalog: AppCatalog | None = None  # F192: the task's app catalog for `launch`; None: allowed_apps
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -105,6 +107,8 @@ class GateContext:
             raise TypeError("GateContext.self_bundle_ids must be a frozenset of bundle ids")
         if type(self.self_pids) is not frozenset or not all(type(p) is int and p > 0 for p in self.self_pids):
             raise TypeError("GateContext.self_pids must be a frozenset of positive ints")
+        if self.catalog is not None and type(self.catalog) is not AppCatalog:
+            raise TypeError("GateContext.catalog must be an AppCatalog or None")
         if self.claims is not None and type(self.claims) is not ClaimRegistry:
             raise TypeError("GateContext.claims must be a ClaimRegistry or None")
         if self.labels is not None and type(self.labels) is not Labels:
