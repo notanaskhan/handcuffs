@@ -23,8 +23,10 @@ Rules:
   JSON, citations, and any new type) are skipped; text in `content_block_start` is ignored;
 - every event except `ping` and `error` must come after one `message_start`;
 - `stop_reason`: `end_turn`/`stop_sequence` ok; `max_tokens`/`model_context_window_exceeded` give one final
-  empty truncated chunk, emitted only at `message_stop`; `refusal` is "provider stopped the response";
-  `tool_use`, `pause_turn` and anything else are errors (this adapter sends no tools);
+  empty truncated chunk, emitted only at `message_stop`; `refusal` is "provider stopped the response
+  (refusal)"; `tool_use`, `pause_turn` and anything else are errors (this adapter sends no tools).
+  chrome-task: a NAMED_STOPS reason is named in the message, "(tool_use)", so the inference span can carry
+  it; any other value is never echoed;
 - an `error` event names its type only from ERROR_TYPES, never the message text;
 - usage (F116; streaming docs checked 2026-12-17: "The token counts shown in the `usage` field of the
   `message_delta` event are *cumulative*"): input = `input_tokens` + `cache_creation_input_tokens` +
@@ -55,6 +57,7 @@ USAGE_KEYS = (*USAGE_IN, "output_tokens")
 
 STOPPED = "provider stopped the response"
 STOP_REASON = "unexpected stop reason"
+NAMED_STOPS = frozenset({"tool_use", "pause_turn", "refusal"})
 
 
 def error_type(obj: object) -> str | None:
@@ -158,4 +161,5 @@ class AnthropicReader:
         if reason in TRUNCATING_STOPS:
             self._truncated = True
             return
-        raise ProviderError(STOPPED if reason == "refusal" else STOP_REASON)
+        message = STOPPED if reason == "refusal" else STOP_REASON
+        raise ProviderError(f"{message} ({reason})" if reason in NAMED_STOPS else message)

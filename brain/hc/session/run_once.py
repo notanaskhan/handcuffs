@@ -92,7 +92,11 @@ TurnCard = LiveConfirm  # F183: the turn's confirm card (built by `hc run` only 
 __all__ = ["RunSettings", "TurnIO", "check_task", "run_turn"]
 FIRST_CHUNK_TIMEOUT_S = 15.0
 IDLE_TIMEOUT_S = 10.0
-MAX_OUTPUT_TOKENS = 1024
+# chrome-task: current Claude models think adaptively by default and thinking counts toward max_tokens
+# (https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive, checked 2026-12-22), so 1024 could
+# end a turn as cut off with no action written. The answer stays a few lines; this is room for thinking.
+# The Anthropic adapter's own cap (AnthropicConfig.max_tokens_cap, default 8192) still applies.
+MAX_OUTPUT_TOKENS = 8192
 
 
 class _NoSpans:
@@ -158,7 +162,9 @@ async def _turn(
     *,
     notes: tuple[str, ...] = (),
     progress: Progress | None = None,
-) -> Outcome | Stale | Retry | retarget.Move | retarget.Same | Again | Finish | Capped:
+) -> (
+    Outcome | Stale | Retry | retarget.Move | retarget.Same | retarget.GaveUpLaunch | Again | Finish | Capped
+):
     progress = progress if progress is not None else Progress()
     session.steps.baseline = None  # F067: set from this turn's own observation below
     target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
@@ -207,7 +213,18 @@ async def _turn(
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     feed = _feed(session, settings, io, prompt, app, turn, prompt_ms)
     step = ran = skips = 0
-    stop: Outcome | Stale | Retry | retarget.Move | retarget.Same | Again | Finish | Capped | None = None
+    stop: (
+        Outcome
+        | Stale
+        | Retry
+        | retarget.Move
+        | retarget.Same
+        | retarget.GaveUpLaunch
+        | Again
+        | Finish
+        | Capped
+        | None
+    ) = None
     try:  # F066: each complete line runs as it arrives, in order, one at a time; the stream goes on meanwhile
         while True:
             line = await feed.next()
@@ -230,6 +247,12 @@ async def _turn(
             elif action is not None:
                 if action.verb in INPUT_VERBS and progress.steps >= settings.max_steps:
                     stop = Capped()  # F068: the cap stops the turn before its next step
+                    break
+                gave_up = retarget.failed_before(
+                    session, progress, action
+                )  # chrome-task: no identical relaunch
+                if gave_up is not None:
+                    stop = gave_up
                     break
                 progress.steps += action.verb in INPUT_VERBS
                 step += action.verb in INPUT_VERBS

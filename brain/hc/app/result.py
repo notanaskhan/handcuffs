@@ -10,7 +10,8 @@ First match wins (row 0, F185: a task replaced while it ran → stopped/replaced
    `confirm_timeout` (no answer in 30 s) or `confirm_unavailable` (anything else: not shown, hidden, invalid);
 4. a pre-turn stage failed → its fixed reason;
 5. the turn ended with a non-zero code → one row per code (F120: a Live turn discarded because the client
-   refused or failed an act, code 11 with `act_failed`, is judged from the counts instead);
+   refused or failed an act, code 11 with `act_failed`, is judged from the counts instead; chrome-task: so is
+   code 11 after an `ask`, the task paused for an answer this tree can't take → cancelled / needs_answer);
 6. code 0 → from the counts: internal, then `ask`, then `fail`, then planned/denied. A Rehearsal plan's
    would-ask and would-heads-up steps are planned steps (F153: the bar shows their own progress lines; the
    result no longer says `confirm_unavailable` for a plan nothing was sent for).
@@ -67,8 +68,8 @@ def classify(
         return "failed", PRE[stage]
     if stage == "build":
         return "failed", BUILD.get(code, "internal")
-    if code == TURN_DISCARDED and counts.act_failed > 0:
-        return _from_counts(counts)
+    if code == TURN_DISCARDED and (counts.act_failed > 0 or counts.ask > 0):
+        return _from_counts(counts)  # chrome-task: a paused ask (no answer channel) is needs_answer
     if code != 0:
         return "failed", TURN.get(code, "internal")
     return _from_counts(counts)
@@ -83,6 +84,10 @@ def _from_counts(c: Counts) -> tuple[Outcome, Reason | None]:
         return "failed", "gave_up"
     if c.planned > 0:
         return ("done", None) if c.denied == 0 else ("partial", None)
-    if c.denied > 0:
+    if (
+        c.denied > 0
+    ):  # chrome-task: steps that failed in the app aren't denials ("every step was not allowed")
+        if c.act_failed >= c.denied:
+            return "failed", "launch_failed" if c.launch_failed > 0 else "steps_failed"
         return "failed", "all_denied"
     return "failed", "nothing_planned"

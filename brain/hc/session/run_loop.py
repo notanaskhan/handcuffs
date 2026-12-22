@@ -21,7 +21,7 @@ from hc.session import retarget, task_end, task_loop, verify_step
 from hc.session import run_text as text
 from hc.session.observe_once import Outcome
 from hc.session.replan import MAX_STALE_REPLANS, Progress, Retry, Stale, Why
-from hc.session.retarget_text import switching_paused
+from hc.session.retarget_text import couldnt_open_line, switching_paused
 from hc.session.session import Session
 from hc.session.stop import stopped_outcome
 from hc.session.task_end import End
@@ -75,6 +75,10 @@ async def turns(session: Session, task: str, io: TurnIO, settings: RunSettings, 
                 continue
             if isinstance(got, Capped):
                 return _cap(session, io, tag, progress)
+            if isinstance(got, retarget.GaveUpLaunch):  # chrome-task: the same app failed to open before
+                io.err(couldnt_open_line(tag, got.name, got.bundle_id))
+                task_end.finish(session, io, tag, progress, End.COULD_NOT)
+                return Outcome(text.EXIT_TURN)
             if isinstance(got, Finish):
                 if got.verb is not Verb.ASK:
                     return _finish(session, io, tag, progress, got)
@@ -111,6 +115,8 @@ async def turns(session: Session, task: str, io: TurnIO, settings: RunSettings, 
 def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress: Progress,
             settings: RunSettings) -> tuple[str, ...] | Outcome:  # fmt: skip
     tries = 0 if isinstance(got, Stale) else progress.fail()
+    if isinstance(got, Retry) and got.why is Why.NOT_OPENED and got.launched:  # chrome-task
+        progress.failed_launches[got.launched.casefold()] = got.app_name or got.launched
     if isinstance(got, Stale) and progress.replans >= MAX_STALE_REPLANS:
         io.err(f"{tag} {text.REPLAN_CAP}")
         return Outcome(text.EXIT_TURN)

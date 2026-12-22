@@ -219,11 +219,11 @@ public final class TaskBarModel {
             lines.append(TaskLines.progress(p))
         case .brain(.result(let r)) where replacing.contains(r.task):  // F185: once, then forgotten
             replacing.removeAll { $0 == r.task }
-            if lines.count < Self.maxLines { lines.append(TaskLines.result(r, mode: mode)) }
+            if lines.count < Self.maxLines { lines.append(TaskLines.result(r, mode: mode, agent: agentName)) }
             history.finish(taskID: r.task, outcome: r.outcome)
         case .brain(.result(let r)):
             guard r.task == pending?.id else { return }
-            lines.append(TaskLines.result(r, mode: mode))
+            lines.append(TaskLines.result(r, mode: mode, agent: agentName))
             history.finish(taskID: r.task, outcome: r.outcome)
             pending = nil
             replacedBy = nil

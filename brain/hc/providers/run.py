@@ -9,16 +9,22 @@ route (the adapter's `url_hash`) (F089): without one it is `VisionRefused` befor
 with an `inference` span `refused`. This is the one way to a provider's stream (guardrail
 tests/guardrails/stream_choke.py).
 
+chrome-task: the inference span names how the provider stopped when that is worth knowing: `cut_off` after
+a truncated chunk (the output limit, which thinking counts toward), or the closed stop name an adapter put in
+its fixed error text ("unexpected stop reason (tool_use)"); never any other error text.
+
 Callers wrap the result in `contextlib.aclosing(stream_turn(...))` so an abandoned turn closes the
 provider at once. Adapters must not swallow CancelledError; if one does, a late chunk still times out.
 """
 
 import asyncio
 import contextlib
+import re
 from collections.abc import AsyncGenerator
 
 from hc.core.clock import Clock
 from hc.core.spans import SpanRecorder
+from hc.providers import anthropic_events, gemini_events
 from hc.providers.base import (
     Chunk,
     Provider,
@@ -35,6 +41,9 @@ from hc.telemetry.timing import PromptCounts
 
 _PASS_THROUGH = (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit)
 CLOSE_TIMEOUT_S = 0.1
+CUT_OFF = "cut_off"
+STOP_NAMES = anthropic_events.NAMED_STOPS | gemini_events.FINISH_NAMED | gemini_events.BLOCK_NAMED
+_NAMED = re.compile(r" \(([A-Za-z_]{1,40})\)")
 
 
 async def stream_turn(
@@ -57,7 +66,7 @@ async def stream_turn(
     if prompt_counts is not None and type(prompt_counts) is not PromptCounts:  # no subclasses
         raise TypeError("prompt_counts must be PromptCounts (counts only, F098)")
 
-    def span(name: str, outcome: str | None = None) -> None:
+    def span(name: str, outcome: str | None = None, stop: str | None = None) -> None:
         ms = (clock.monotonic_ns() - start) / 1e6
         timing.span(
             agent=request.agent,
@@ -68,6 +77,7 @@ async def stream_turn(
             provider=provider.name,
             app=request.app.bundle_id,
             outcome=outcome,
+            stop=stop,
         )
 
     if prompt_counts is not None:  # counts only, validated by PromptCounts; written before the model is asked
@@ -87,6 +97,7 @@ async def stream_turn(
     error: BaseException | None = None
     first = True
     timed = False
+    cut = False
     chunks = provider.stream(request)
     try:
         while True:
@@ -103,6 +114,7 @@ async def stream_turn(
                 error = ProviderError("provider yielded something that is not a valid chunk")
                 break
             first = False
+            cut = cut or chunk.truncated
             if not timed and chunk.text:
                 timed = True
                 span("ttft")  # the first chunk with text; an empty truncated marker never counts
@@ -119,9 +131,20 @@ async def stream_turn(
     finally:
         await _close(chunks)
         with contextlib.suppress(Exception):
-            span("inference", outcome)
+            span("inference", outcome, CUT_OFF if cut else _stop_name(error))
     if error is not None:
         raise error  # raised outside every handler: no __cause__ or __context__ holding the original
+
+
+def _stop_name(error: BaseException | None) -> str | None:
+    """The closed stop name at the end of an adapter's fixed error text, or None."""
+    if not isinstance(error, ProviderError):
+        return None
+    with contextlib.suppress(Exception):
+        found = _NAMED.search(str(error))
+        if found is not None and found.end() == len(str(error)) and found.group(1) in STOP_NAMES:
+            return found.group(1)
+    return None
 
 
 _END = object()

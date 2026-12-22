@@ -1,0 +1,26 @@
+: made-up stream (chrome-task): adaptive thinking (display omitted: empty thinking text) uses the whole
+: max_tokens before any answer text, so the stop reason is max_tokens. Shapes from
+: https://platform.claude.com/docs/en/build-with-claude/streaming and
+: https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive (checked 2026-12-22)
+
+event: message_start
+data: {"type": "message_start", "message": {"id": "msg_fake0009", "type": "message", "role": "assistant", "content": [], "model": "fake-claude-model", "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 10878, "output_tokens": 1}}}
+
+event: content_block_start
+data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "ZmFrZS1zaWduYXR1cmUtbm90LXJlYWw="}}
+
+event: content_block_stop
+data: {"type": "content_block_stop", "index": 0}
+
+event: message_delta
+data: {"type": "message_delta", "delta": {"stop_reason": "max_tokens", "stop_sequence": null}, "usage": {"output_tokens": 1024}}
+
+event: message_stop
+data: {"type": "message_stop"}
+

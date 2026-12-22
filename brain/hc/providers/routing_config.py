@@ -10,6 +10,7 @@ File shape (one table per job; only `planner` is required):
     # allow_custom_host = true      # needed for any host other than the provider's usual one
     # connect_s, read_s, total_s, send_key_locally, and the adapter's own options
     # vision = true | false         # F089: overrides the provider's declared image support
+    # effort = "low"                # anthropic only: output_config.effort (how much the model thinks)
 
     [decisions]                     # optional: absent means heuristics only
     [stt]                           # optional: on_device (default, the client's Apple speech) | openai |

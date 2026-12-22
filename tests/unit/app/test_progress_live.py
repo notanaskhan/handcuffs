@@ -57,7 +57,7 @@ def test_a_result_that_did_not_happen_counts_denied(status: str) -> None:
     f(act_record("acting"))
     f(result_record(status, reason="focus_changed"))
     assert len(sent) == 1 and f.counts.denied == 1
-    assert classify("turn", 0, f.counts, None) == ("failed", "all_denied")
+    assert classify("turn", 0, f.counts, None) == ("failed", "steps_failed")  # chrome-task: not a denial
 
 
 def test_some_done_some_not_is_partial() -> None:

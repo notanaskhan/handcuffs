@@ -181,7 +181,7 @@ async def test_request_uses_the_fixed_limits_and_the_sessions_fence_tag() -> Non
     session = new_session()
     run = await turn(provider, session=session)
     (request,) = provider.requests
-    assert run.code == 0 and request.max_output_tokens == run_once.MAX_OUTPUT_TOKENS == 1024
+    assert run.code == 0 and request.max_output_tokens == run_once.MAX_OUTPUT_TOKENS == 8192
     assert (run_once.FIRST_CHUNK_TIMEOUT_S, run_once.IDLE_TIMEOUT_S) == (15.0, 10.0)
     assert f"<<<UNTRUSTED SCREEN DATA BEGIN {session.tag}>>>" in request.prompt
     assert str(request.agent) == "agt_cli" and request.app.bundle_id == "com.apple.Notes"

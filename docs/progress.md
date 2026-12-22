@@ -2352,3 +2352,47 @@ security-reviewer pass (result below).
   - Holding ⌃⌥V still opens the big task bar as before (PTTModel opens it); with the caption in place it could
     stay closed while listening. Not changed (PTT behaviour).
   - The glide doesn't arc; onboarding (§ P item 3) isn't part of this branch.
+## 2026-12-22: chrome-task — "Open Chrome and search YouTube for lo-fi music" (branch chrome-task) — merged without deep review (human 2026-12-22)
+Live evidence (Chrome in front, "open youtube in a new tab"): "1. Asking you before: ask you something", then
+"Could not do it: the model didn't answer properly". No evaluator, no mutants, no gate change (no security pass).
+- **Root cause of "didn't answer properly": not the model.** The human's timing log for that turn: inference
+  `ok`, 435 output tokens (under the 1024 cap), one line parsed: the planner wrote `ask`. The app tree has no
+  answer channel, so the task paused with exit 11 (`EXIT_TURN`), and `hc.app.result.classify` mapped every exit
+  11 without a failed act to `planner_failed`. The "Asking you before" step was the Live dispatcher's `held` for a
+  verb that is never input (ask/say/look/find/wait), which the progress feed read as a pending confirmation.
+  Fixed: exit 11 after an `ask` is `cancelled` / `needs_answer`; a `held` with outcome `allow` for a non-input verb
+  shows as a normal step; `ask` shows no step; the result carries the question (app channel 1.7
+  `result.question`, escaped + capped to 200 by the brain, sanitised by the app; ADR 0036 update) and the bar says
+  "<agent> asks: “…” — type your answer as a new task." The `planner_failed` sentence is plainer.
+- **Latent cut-off (docs checked 2026-12-22, adaptive thinking + effort pages):** current Claude models think
+  adaptively when `thinking` is omitted (the planner is `claude-sonnet-5-5`, default effort high) and thinking
+  counts toward `max_tokens`, so 1024 could end a turn as `max_tokens` with no action text. Planner
+  `MAX_OUTPUT_TOKENS` 1024 → 8192 (the adapter cap). New optional `effort` in an anthropic routing table
+  (`output_config.effort`; not sent unless set, older models reject it). The inference span now carries `stop`:
+  `cut_off` after a truncated chunk, or the closed name (`tool_use`, `pause_turn`, `refusal`, Gemini's finish
+  names) from the adapter's fixed error text; tool_use/pause_turn stay errors.
+- **Element table keeps the essentials:** prompt budget tiers put the app's own labelled controls (not in web)
+  above labelled page content, so tabs, New Tab, back/forward stay when a long page is trimmed (address bar is
+  editable: already tier 2; focused: tier 1). Client walker (HCAccess): web areas are walked after every window's
+  native rows (same paths/fingerprints, only order changes), and the focused element keeps one reserved row under
+  the 400 cap. Cap, budget, visit and depth limits unchanged.
+- **Planner prompt:** act on sensible defaults; `ask` only for real ambiguity or the user's own choice; look after
+  a line that changes the window; browsers: cmd+t, address bar put + Return, page search box + its search button,
+  tap a result to play. Golden updated. Note the gate still asks for Return in an in-page search field (R2-2), so
+  the prompt says to tap the page's search button; the pinned Chrome address bar Return runs with no card.
+- **Tests:** a recorded-shape Chrome table (tests/unit/session/chrome_support.py) and scripted planners through the
+  real Session/Gate/Dispatcher/tickets/ActSender (test_chrome_tasks.py): "open youtube in a new tab" (cmd+t, look,
+  put address bar, Return, look, done) and "search YouTube for lo-fi music and play the first result" (put search
+  box, tap Search, look, tap first result, done) both reach `done` with no denial; the ask case ends
+  `cancelled/needs_answer` with its question; essentials survive trimming of a web-first table.
+- **Coordinator follow-up (live "open chrome" from Cursor: 3 failed launches, then "every step was not
+  allowed"):** failed steps are not denials. New result reasons `launch_failed` (+ `app_name`, the catalog name)
+  and `steps_failed` (app channel 1.7); the bar says "I couldn't open Google Chrome." / "I tried, but the steps
+  didn't go through in the app."; `all_denied` only when the gate denied. A launch whose app already failed to open
+  in this task is never sent again (checked before the gate with the gate's own resolution, so it can only stop
+  things): the task ends "could not: couldn't open Google Chrome." and the re-plan note after the first failure
+  says not to launch it again (F193's 3-tries rule for launches is replaced; its test updated).
+- **Still needs a live check:** that Sonnet 5.5 now writes these lines (not `ask`) for both tasks; the new
+  question line in the bar; that the reordered Chrome walk keeps the address bar/tabs/focus under the cap; the
+  bring-forward fix (pending a human decision) is still needed when Chrome isn't frontmost. Suggest
+  `effort = "low"` in the human's `[planner]` table for speed (ttft was 4.4 s) after a live A/B.

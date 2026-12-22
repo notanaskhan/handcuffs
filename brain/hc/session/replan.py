@@ -59,6 +59,8 @@ class Retry:
     outcome: StepOutcome | None = None
     final: bool = False
     missed: str | None = None  # F193 D5: `Why.NOT_OPENED`'s fixed note (retarget_text.did_not_open)
+    launched: str | None = None  # chrome-task: NOT_OPENED's bundle id (never planned again this task)
+    app_name: str | None = None  # chrome-task: its catalog name, for the could-not line
 
 
 @dataclass(slots=True)
@@ -81,6 +83,8 @@ class Progress:
     moving: object | None = None
     steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
     names: dict[str, str] = field(default_factory=dict)  # F068: casefolded bundle id -> the observed name
+    # chrome-task: casefolded bundle ids of launches that didn't open -> the name for the could-not line
+    failed_launches: dict[str, str] = field(default_factory=dict)
 
     def fail(self) -> int:
         """One more failure; returns how many in a row on this step (Rev 1 M6: keyed on `work`, so a verified

@@ -25,7 +25,7 @@ from hc.core.claims import ClaimConflict, ClaimError
 from hc.core.refs import AppRef
 from hc.safety.gate import GateDecision, Mode
 from hc.safety.gate import Outcome as GateOutcome
-from hc.safety.hard_deny import launch_catalog
+from hc.safety.hard_deny import launch_catalog, launch_target
 from hc.session import run_text as text
 from hc.session.observe_once import Outcome
 from hc.session.outcome import StepOutcome
@@ -130,9 +130,32 @@ def not_opened(session: Session, io: Any, tag: str, done: Dispatched, step: int,
     if not bundle_ok(bundle) or not bundle_ok(current):
         return _end(text.EXIT_TURN, BAD_BUNDLE)
     entry = _entry(session, str(bundle))
-    io.out(didnt_open_line(tag, entry.name if entry is not None else None, str(bundle), session.target.name))
+    name = entry.name if entry is not None else None
+    io.out(didnt_open_line(tag, name, str(bundle), session.target.name))
     missed = did_not_open(str(bundle), str(done.status), done.reason, current)
-    return Retry(step, Why.NOT_OPENED, outcome, missed=missed)
+    return Retry(step, Why.NOT_OPENED, outcome, missed=missed, launched=str(bundle), app_name=name)
+
+
+@dataclass(frozen=True, slots=True)
+class GaveUpLaunch:
+    """chrome-task: the planner launched an app that already failed to open in this task: the task ends."""
+
+    bundle_id: str
+    name: str
+
+
+def failed_before(session: Session, progress: Progress, action: Action) -> GaveUpLaunch | None:
+    """A launch whose app (resolved exactly as the gate does) already failed to open in this task. Only ever
+    ends the task before the gate; it never lets anything through."""
+    if action.verb is not Verb.LAUNCH or not progress.failed_launches:
+        return None
+    try:
+        bundle, _ = launch_target(action, session.ctx)
+    except Exception:
+        return None
+    if bundle is None or bundle.casefold() not in progress.failed_launches:
+        return None
+    return GaveUpLaunch(bundle, progress.failed_launches[bundle.casefold()])
 
 
 async def move(session: Session, io: Any, got: Move | Same, progress: Progress) -> str | Outcome:

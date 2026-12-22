@@ -31,10 +31,20 @@ def already_in(name: str | None, bundle_id: str) -> str:
     return f"already in {_name(name, bundle_id)} ({bundle_id})"
 
 
+LAUNCH_FAILED_NOTE = "Do not launch it again: reach it another way, or write fail."  # chrome-task
+
+
 def did_not_open(bundle_id: str, status: str, reason: str | None, current: str) -> str:
-    """D5 (Rev 1 M7): the two bundle ids and closed enums only; the current app's name is not repeated."""
+    """D5 (Rev 1 M7): the two bundle ids and closed enums only; the current app's name is not repeated.
+    chrome-task: plus the fixed LAUNCH_FAILED_NOTE (the same launch is never planned again in this task)."""
     why = status if reason is None else f"{status}: {reason}"
-    return f"{bundle_id} did not open ({why}); still in {current}"
+    return f"{bundle_id} did not open ({why}); still in {current}. {LAUNCH_FAILED_NOTE}"
+
+
+def couldnt_open_line(tag: str, name: str | None, bundle_id: str) -> str:
+    """chrome-task: the task's end when the planner launches an app that already failed to open."""
+    shown = safe_text(name, NAME_MAX) if name else safe_text(bundle_id, NAME_MAX)
+    return f"{tag} could not: couldn't open {shown}."
 
 
 def didnt_open_line(tag: str, name: str | None, bundle_id: str, current: str) -> str:

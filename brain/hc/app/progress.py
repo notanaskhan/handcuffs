@@ -10,7 +10,8 @@ What crosses to the app per step: the verb, the event kind and the target elemen
 secure field, for any redacting rule or redacted arg, for `launch`, and when the ref doesn't resolve.
 
 Which verbs are steps (Rev 2 R1): input verbs count as planned/denied; `find`, `wait`, `look`, `say` show a
-line but don't count; `done` shows nothing; `ask` and `fail` show a line and are counted for the outcome.
+line but don't count; `done` and `ask` show nothing (chrome-task: the question is the result's own
+line, `result.question`); `ask` and `fail` are counted for the outcome.
 A record this feed can't account for (`held`/`ready` in a Rehearsal tree, an unknown `would`, an unknown verb,
 a bad id) is counted as `internal` and shown as nothing: the result then says failed, never done.
 
@@ -30,15 +31,16 @@ from typing import Any, Final
 
 from hc.act.dispatcher import REDACTING
 from hc.app.channel import AGENT_ID, BUNDLE
-from hc.app.task_messages import LABEL_MAX, STEP_MAX, VERBS, Kind, Progress
+from hc.app.task_messages import APP_NAME_MAX, LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
 from hc.core.printable import safe_text
+from hc.safety.hard_deny import launch_catalog
 from hc.safety.intent import lookup
 
 BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision_id", "agent", "app", "verb",
                               "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
 LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
 INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
-QUIET_VERBS: Final = frozenset({"done"})
+QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is the result's own line
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
 NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent
 DONE_STATUSES: Final = frozenset({"verified", "unverifiable"})
@@ -56,6 +58,9 @@ class Counts:
     internal: int = 0
     shown: int = 0
     act_failed: int = 0  # F120: Live acts the client refused or failed (or never got); also counted denied
+    question: str | None = None  # chrome-task: the last allowed `ask`'s text, escaped and capped (result 1.7)
+    launch_failed: int = 0  # chrome-task: Live launches the client failed (also act_failed and denied)
+    failed_app: str | None = None  # chrome-task: the last failed launch's catalog name (result 1.7 app_name)
 
 
 class ProgressFeed:
@@ -66,11 +71,14 @@ class ProgressFeed:
         self.counts = Counts()
         self._asking: set[str] = set()  # F120: held action ids not yet approved
         self._acted: set[str] = set()  # F120: action ids counted planned at `acting`
+        self._launches: dict[str, str] = {}  # chrome-task: launch action id -> its bundle id
         self._resolver: Callable[[], Any] = lambda: None
+        self._ctx: Callable[[], Any] = lambda: None
         self._muted = False
 
     def bind(self, session: Any) -> None:
         self._resolver = lambda: getattr(session, "resolver", None)
+        self._ctx = lambda: getattr(session, "ctx", None)
 
     def mute(self) -> None:
         """F185 (TaskScope.cancel): nothing more is sent or counted; the counts so far stay for the result."""
@@ -101,6 +109,10 @@ class ProgressFeed:
                 if record["action_id"] in self._acted:  # it was counted planned at `acting`
                     self._acted.discard(record["action_id"])
                     self.counts.planned -= 1
+                bundle = self._launches.get(record["action_id"])
+                if bundle is not None:  # chrome-task: a launch that failed, not a denial
+                    self.counts.launch_failed += 1
+                    self.counts.failed_app = self._app_name(bundle)
             return True
         if record.get("event") == "denied" and keys == NOT_SENT_KEYS:
             self.counts.denied += 1
@@ -123,7 +135,10 @@ class ProgressFeed:
         elif event == "denied":
             kind = "denied"
         elif self._live and event in ("acting", "held"):
-            kind = "acting" if event == "acting" else "asking"
+            # chrome-task: a verb that is never input, held only because Live has no act for it, waits for
+            # nothing: it is not a confirmation (the bar said "Asking you before: ask you something").
+            waits = event == "held" and (verb in INPUT_VERBS or record["outcome"] != "allow")
+            kind = "asking" if waits else "acting"
         else:  # held / ready / planned without a known `would`: impossible in a Rehearsal tree
             c.internal += 1
             return
@@ -135,6 +150,8 @@ class ProgressFeed:
                 c.planned += 1
                 if kind == "acting":
                     self._acted.add(action_id)
+                    if verb == "launch" and isinstance(record.get("launch_bundle_id"), str):
+                        self._launches[action_id] = record["launch_bundle_id"]
         if kind == "asking":
             self._asking.add(action_id)
         elif kind == "acting" and action_id in self._asking:
@@ -144,6 +161,7 @@ class ProgressFeed:
             c.confirm += 1
         if verb == "ask":
             c.ask += 1
+            c.question = _question(record) if kind != "denied" else None
         if verb == "fail":
             c.fail += 1
         if verb in QUIET_VERBS or c.shown >= STEP_MAX:
@@ -155,6 +173,14 @@ class ProgressFeed:
             self._send(progress)
         except ValueError:
             c.internal += 1
+
+    def _app_name(self, bundle: str) -> str | None:
+        """The launched app's catalog name (escaped, capped), or None."""
+        name = None
+        with contextlib.suppress(Exception):
+            found = launch_catalog(self._ctx()).by_bundle_fold(bundle)
+            name = next((a.name for a in found if a.bundle_id.casefold() == bundle.casefold()), None)
+        return safe_text(" ".join(name.split()), APP_NAME_MAX) or None if isinstance(name, str) else None
 
     def _label(self, record: dict[str, Any]) -> str | None:
         if record["verb"] == "launch" or not isinstance(record["target"], str):
@@ -178,3 +204,12 @@ class ProgressFeed:
             return None  # never `near`, `value` or `role`
         shown = safe_text(label, LABEL_MAX)
         return shown[:LABEL_MAX] or None
+
+
+def _question(record: dict[str, Any]) -> str | None:
+    """The `ask` text from the dispatcher's record (escaped there), escaped and capped for the wire."""
+    args = record["args"]
+    text = args.get("text") if isinstance(args, dict) else None
+    if not isinstance(text, str) or not text.strip() or text.startswith("<redacted"):
+        return None
+    return safe_text(" ".join(text.split()), QUESTION_MAX)

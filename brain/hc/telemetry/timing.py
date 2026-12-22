@@ -48,6 +48,7 @@ OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "faile
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 _KEY_LIKE = re.compile(r"(?i:sk-|aiza|xox[abp]-|ghp_)|[A-Za-z0-9]{32,}")
 _BUNDLE = re.compile(r"[A-Za-z0-9.-]{1,255}")
+_STOP = re.compile(r"[A-Za-z_]{1,40}")
 COUNT_MAX = 10**9
 PROMPT_FIELDS = ("prompt_chars", "est_tokens", "trimmed_rows")
 DAILY_CAP_BYTES = 50 * 1024 * 1024
@@ -145,6 +146,16 @@ def _catalog(span: str, apps: object, truncated: object) -> None:
         raise TypeError("truncated must be a bool")
 
 
+def _stop(span: str, stop: object) -> None:
+    """chrome-task: the provider's closed stop name (or `cut_off`), on the inference span only."""
+    if stop is None:
+        return
+    if span != "inference":
+        raise ValueError("stop belongs to the inference span only")
+    if type(stop) is not str or not _STOP.fullmatch(stop):
+        raise ValueError("stop must be a closed stop name")
+
+
 class TimingLog:
     """Rejected values never appear in error messages (they could be secrets)."""
 
@@ -188,8 +199,10 @@ class TimingLog:
         apps: int | None = None,
         truncated: bool | None = None,
         from_app: str | None = None,
+        stop: str | None = None,
     ) -> None:
         require(agent, AgentId, "agent")
+        _stop(span, stop)
         if from_app is not None:  # F193 D10: the app a move came from, on the retarget span only
             if span != "retarget":
                 raise ValueError("from_app belongs to the retarget span only")
@@ -238,6 +251,8 @@ class TimingLog:
         record.update({k: v for k, v in (("apps", apps), ("truncated", truncated)) if v is not None})
         if from_app is not None:
             record["from_app"] = from_app
+        if stop is not None:
+            record["stop"] = stop
         with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
             record["ts_ns"] = self._clock.monotonic_ns()
             line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()

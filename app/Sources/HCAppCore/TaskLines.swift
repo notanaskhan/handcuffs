@@ -1,7 +1,9 @@
 /// F180 (contract § 3.4, Rev 2 R1): progress and result messages → display lines, from fixed templates only.
 /// The one untrusted string a progress line carries (the target's label) is sanitised and capped like every
-/// other untrusted string, and quoted. A result has no free text at all: outcome, reason and counts pick the
-/// sentence. In Rehearsal nothing reads "Done": a finished plan says what was planned and that nothing was sent.
+/// other untrusted string, and quoted. A result's outcome, reason and counts pick the sentence; its one free
+/// text, the planner's question (1.7, only with `cancelled` + `needs_answer`), is sanitised and quoted inside a
+/// fixed template, with the agent's display name when the caller knows it. In Rehearsal nothing reads "Done":
+/// a finished plan says what was planned and that nothing was sent.
 public enum TaskLines {
     public static func phrase(_ verb: AppChannelCodec.Verb) -> String {
         switch verb {
@@ -40,7 +42,7 @@ public enum TaskLines {
         [.tap, .put, .keys, .scroll, .pick, .find].contains(verb)
     }
 
-    public static func result(_ r: AppChannelCodec.TaskResult, mode: Mode) -> String {
+    public static func result(_ r: AppChannelCodec.TaskResult, mode: Mode, agent: String? = nil) -> String {
         switch r.outcome {
         case .done:
             return mode == .rehearsal ? AppText.planned(r.planned) : AppText.finished
@@ -52,13 +54,22 @@ public enum TaskLines {
             return r.reason == .replaced ? AppText.replacedResult : AppText.stopped
         case .cancelled:
             switch r.reason {
-            case .needsAnswer?: return AppText.cancelledAnswer
+            case .needsAnswer?:
+                guard let question = r.question else { return AppText.cancelledAnswer }
+                return AppText.asks(
+                    agent: agent.map(AppText.sanitise) ?? AppText.theAgent,
+                    question: AppText.sanitise(question, max: AppChannelCodec.questionMax))
             case .declined?: return AppText.youSaidNo
             case .confirmTimeout?: return AppText.noAnswerInTime
             default: return AppText.cancelledConfirm
             }
         case .failed:
             if r.reason == .busy { return AppText.busyResult }
+            if r.reason == .launchFailed {  // 1.7: one plain sentence, the app's name when known
+                return AppText.couldntOpen(
+                    r.appName.map { AppText.sanitise($0, max: AppChannelCodec.labelMax) })
+            }
+            if r.reason == .stepsFailed { return AppText.stepsFailed }
             return AppText.couldNotDo(why(r.reason))
         }
     }
@@ -79,11 +90,13 @@ public enum TaskLines {
         case .unreachable?: "the app's window isn't showing right now — bring it on screen and try again"
         case .selfTarget?: "handcuffs never works in its own windows"
         case .noPlanner?: "no model is set up"
-        case .plannerFailed?: "the model didn't answer properly"
+        case .plannerFailed?: "the AI model's reply was cut off or couldn't be read — try again"
         case .rules?: "the safety rules couldn't be loaded"
         case .claimed?: "another agent is using that app"
         case .clientLost?: "the connection to the app was lost"
         case .vision?: "the model can't take images"
+        case .launchFailed?: "the app didn't open"
+        case .stepsFailed?: "the steps didn't go through"
         case .replaced?: "a new task replaced it"  // only with `stopped` on the wire (codec rule)
         case .internal?, nil: "something went wrong inside handcuffs"
         }

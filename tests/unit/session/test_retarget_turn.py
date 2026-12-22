@@ -81,11 +81,12 @@ async def test_terminal_refusals_end_the_run(reason: str) -> None:  # step 4 (AD
     assert ("claim", CLI, CHROME_ID) not in claims.calls
 
 
-async def test_not_opened_counts_toward_step_retries() -> None:  # M37
+async def test_not_opened_is_never_launched_again() -> None:  # M37; chrome-task: no identical relaunch
     run, _ = await rig(results=[("failed", "timeout")] * 5)
     got = await go(run, ['launch "Google Chrome"'], ['launch "Google Chrome"'], ['launch "Google Chrome"'])
     assert got.code == text.EXIT_TURN
-    assert any('"why":"not_opened"' in line for line in got.out)
+    assert len(acts(run)) == 1
+    assert any(line.endswith("could not: couldn't open Google Chrome.") for line in got.err)
 
 
 async def test_claim_conflict_between_gate_and_result() -> None:  # step 5

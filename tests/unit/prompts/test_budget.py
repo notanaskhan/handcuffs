@@ -49,19 +49,23 @@ def test_tiers_come_from_flags_and_presence_only() -> None:
     assert tier(unlabelled(1, "editable")) == 2
     assert tier(labelled(1)) == 3
     assert tier(Row("e1", "AXGroup", near="Yesterday")) == 3
-    assert tier(unlabelled(1)) == 4
-    assert tier(labelled(1, "offscreen")) == 5
-    assert tier(unlabelled(1, "selected", "offscreen")) == 5
+    assert (
+        tier(dataclasses.replace(labelled(1), in_web=True)) == 4
+    )  # chrome-task: page content after controls
+    assert tier(dataclasses.replace(labelled(1), in_web=False)) == 3
+    assert tier(unlabelled(1)) == 5
+    assert tier(labelled(1, "offscreen")) == 6
+    assert tier(unlabelled(1, "selected", "offscreen")) == 6
     secure = Row("e1", "AXSecureTextField", label="Password", secure=True)
     assert tier(secure) == 2 and tier(dataclasses.replace(secure, label=None)) == 2
     assert tier(Row("e1", "AXSecureTextField")) == 2  # secure by role alone
-    assert tier(dataclasses.replace(secure, flags=flags("offscreen"))) == 5
+    assert tier(dataclasses.replace(secure, flags=flags("offscreen"))) == 6
 
 
 def test_hostile_focused_or_offscreen_labels_do_not_change_priority() -> None:
     liar = Row("e1", "AXGroup", value="focused", near=None, flags=flags())
-    assert tier(liar) == 4
-    assert tier(Row("e2", "AXButton", label="focused selected", flags=flags("offscreen"))) == 5
+    assert tier(liar) == 5
+    assert tier(Row("e2", "AXButton", label="focused selected", flags=flags("offscreen"))) == 6
     assert tier(Row("e3", "AXButton", label="offscreen secure editable", flags=flags())) == 3
     rows = (Row("e1", "AXGroup", value="focused  editable focused"), unlabelled(2, "focused"))
     fit = fit_table(table(rows), exact_budget(rows, ["e2"]))

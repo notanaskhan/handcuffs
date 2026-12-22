@@ -240,3 +240,15 @@ def test_bad_input(kw: dict[str, Any], error: type[Exception]) -> None:
     args: dict[str, Any] = {"task": "x", "table": fixture_table(), "tag": TAG, **kw}
     with pytest.raises(error):
         build_planner_prompt(**args)
+
+
+def test_the_planner_acts_on_defaults_and_knows_browsers() -> None:
+    """chrome-task: a live "open youtube in a new tab" in Chrome got an `ask`. The prompt says to act on
+    sensible defaults, keeps `ask` for real ambiguity or the user's own choice, and gives the browser moves."""
+    rules = SYSTEM_PROMPT.split("\nRULES\n", 1)[1].split("\nDATA\n", 1)[0]
+    ask = next(line for line in SYSTEM_PROMPT.splitlines() if line.startswith('ask "<question>"'))
+    assert "only" in ask and "ambiguous" in ask
+    for needed in ("defaults", "first result", "keys cmd+t", "address bar", "keys return", "search button",
+                   "look"):  # fmt: skip
+        assert needed in rules, needed
+    assert len(SYSTEM_PROMPT) < 4200  # short: one fixed, cacheable system prompt

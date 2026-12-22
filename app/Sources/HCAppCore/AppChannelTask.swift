@@ -3,11 +3,14 @@ import HCProtocol
 
 /// F180 (app channel v1.1, ADR 0036): the per-task brain → app messages and the task id rule.
 /// `progress` carries a verb, an event kind and the target's own label (≤ 80 Unicode scalars, or null when the
-/// brain withheld it); `result` carries enums and counts only, no free text. Every string here is untrusted for
-/// display: the bar shows it only through `AppText.sanitise` inside fixed templates (TaskLines).
+/// brain withheld it); `result` carries enums and counts, and (1.7) only with `cancelled` + `needs_answer` an
+/// optional `question`: the planner's ask text, 1…200 Unicode scalars, no control or format character. Every
+/// string here is untrusted for display: the bar shows it only through `AppText.sanitise` inside fixed
+/// templates (TaskLines).
 extension AppChannelCodec {
     public static let labelMax = 80
     public static let countMax: Int64 = 999
+    public static let questionMax = 200
 
     public enum Verb: String, Sendable, Equatable, CaseIterable {
         case tap, put, keys, scroll, pick, find, launch, wait, look, ask, say, done, fail
@@ -46,6 +49,8 @@ extension AppChannelCodec {
         case declined  // F153 (1.4): only with `cancelled`
         case confirmTimeout = "confirm_timeout"
         case replaced  // F185 (app channel 1.3): only with outcome `stopped`
+        case launchFailed = "launch_failed"  // 1.7: a launch the client failed (not a gate denial)
+        case stepsFailed = "steps_failed"  // 1.7: the steps failed in the app (not gate denials)
     }
 
     public struct Progress: Sendable, Equatable {
@@ -65,6 +70,10 @@ extension AppChannelCodec {
         public let reason: Reason?
         public let planned: Int
         public let denied: Int
+        /// 1.7: the planner's question, only with `cancelled` + `needs_answer`; nil when the key is absent.
+        public var question: String? = nil
+        /// 1.7: the app a failed launch meant, only with `failed` + `launch_failed`; nil when absent.
+        public var appName: String? = nil
     }
 
     /// `tsk_` + 16…32 ASCII letters or digits.
@@ -124,8 +133,14 @@ extension AppChannelCodec {
     }
 
     static func result(_ body: JSONValue) throws(Invalid) -> TaskResult {
-        let fields = try object(
-            body, keys: ["agent", "denied", "outcome", "planned", "reason", "task"], "result")
+        var keys: Set<String> = ["agent", "denied", "outcome", "planned", "reason", "task"]
+        if case .object(let raw) = body {
+            for optional in ["question", "app_name"] where raw.members.contains(where: { $0.key == optional })
+            {
+                keys.insert(optional)
+            }
+        }
+        let fields = try object(body, keys: keys, "result")
         let (task, agent) = try ids(fields, "result")
         guard case .string(let rawOutcome) = fields["outcome"], let outcome = Outcome(rawValue: rawOutcome)
         else {
@@ -143,9 +158,35 @@ extension AppChannelCodec {
             throw Invalid(what: "result.reason")
         }
         if reason == .replaced, outcome != .stopped { throw Invalid(what: "result.reason") }  // F185
+        let question = keys.contains("question") ? try question(fields["question"]) : nil
+        if question != nil, outcome != .cancelled || reason != .needsAnswer {
+            throw Invalid(what: "result.question")
+        }
+        let appName = keys.contains("app_name") ? try appName(fields["app_name"]) : nil
+        if appName != nil, outcome != .failed || reason != .launchFailed {
+            throw Invalid(what: "result.app_name")
+        }
         return TaskResult(
             task: task, agent: agent, outcome: outcome, reason: reason,
             planned: try int(fields["planned"], 0...countMax, "result.planned"),
-            denied: try int(fields["denied"], 0...countMax, "result.denied"))
+            denied: try int(fields["denied"], 0...countMax, "result.denied"), question: question,
+            appName: appName)
+    }
+
+    /// 1.7: a present `app_name` is a string of 1…80 Unicode scalars passing the same field check.
+    static func appName(_ value: JSONValue?) throws(Invalid) -> String {
+        guard case .string(let text) = value, (1...labelMax).contains(text.unicodeScalars.count),
+            CardText.isClean(text, newlines: false)
+        else { throw Invalid(what: "result.app_name") }
+        return text
+    }
+
+    /// 1.7: a present `question` is a string of 1…200 Unicode scalars passing confirm_show's field check
+    /// (`CardText.isClean`, no newline); null or anything else is refused.
+    static func question(_ value: JSONValue?) throws(Invalid) -> String {
+        guard case .string(let text) = value, (1...questionMax).contains(text.unicodeScalars.count),
+            CardText.isClean(text, newlines: false)
+        else { throw Invalid(what: "result.question") }
+        return text
     }
 }

@@ -329,3 +329,13 @@ def test_from_app_only_on_retarget(tmp_path: Path) -> None:  # F193 D10
     with pytest.raises(ValueError):
         log.span(agent=AGENT, span="retarget", ms=1, from_app="Google Chrome")
     log.close()
+
+
+def test_stop_only_on_inference(tmp_path: Path) -> None:  # chrome-task
+    log, _, path = make(tmp_path)
+    log.span(agent=AGENT, span="inference", ms=3, outcome="error", stop="tool_use")
+    assert lines(path)[0]["stop"] == "tool_use"
+    for span, stop in (("ttft", "tool_use"), ("inference", "tool use!"), ("inference", "x" * 41)):
+        with pytest.raises(ValueError):
+            log.span(agent=AGENT, span=span, ms=1, stop=stop)
+    log.close()

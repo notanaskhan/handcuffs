@@ -15,6 +15,7 @@ from typing import Any
 
 from hc.act.journal import UndoJournal
 from hc.core.clock import FakeClock
+from hc.core.refs import AppRef
 from hc.providers.base import ProviderRequest
 from hc.providers.fake import FakeProvider, Step
 from hc.safety.tickets import TicketKeys
@@ -163,19 +164,20 @@ class LiveRun:
 
 def live_rig(*, change: Change | None = None, results: Sequence[tuple[str, str | None]] = (),
              rows: list[dict[str, Any]] | None = None, private: bool = False, live: bool = True,
-             act_timeout_s: float = 1.0, decisions: Any = None) -> LiveRun:  # fmt: skip
+             act_timeout_s: float = 1.0, decisions: Any = None, target: AppRef = NOTES,
+             reply: Observation | None = None) -> LiveRun:  # fmt: skip
     printed: list[str] = []
     spans = Spans()
     keys = TicketKeys()
     keys.new_session()
     switch = StopSwitch()
-    link = StepLink(observation(elements=rows or ROWS), change=change, results=results)
+    link = StepLink(reply or observation(elements=rows or ROWS), change=change, results=results)
     clock = FakeClock()
     sender = ActSender(send=link.send, stopped=switch.is_stopped, clock=clock, outbox=ActOutbox(),
                        arm_id=lambda: ARM, emit=printed.append, timing=spans,
                        timeout_s=act_timeout_s, journal=UndoJournal())  # fmt: skip
     link.sender = sender
-    session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=printed.append, tickets=keys.issuer(),
+    session = Session(target=target, self_bundle_ids=frozenset(), emit=printed.append, tickets=keys.issuer(),
                       clock=clock, ui_language="en", stop=switch, private=private, timing=spans,
                       live=(lambda: True) if live else (lambda: False), acts=sender,
                       decisions=decisions)  # fmt: skip

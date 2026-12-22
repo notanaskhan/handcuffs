@@ -5,11 +5,17 @@
   LABEL_MAX Unicode scalars, or null when withheld (hc.app.progress decides; ADR 0036).
 - `result{task, agent, outcome, reason, planned, denied}`: exactly one per accepted task (hc.app.result).
   F185 (app channel 1.3): `reason` `replaced` goes with `outcome` `stopped` only.
-  There is no free-text summary: the app builds every sentence from fixed templates (ADR 0036).
+  There is no free-text summary: the app builds every sentence from fixed templates (ADR 0036). The one
+  exception (chrome-task, app channel 1.7): `question`, on the wire only with `cancelled` / `needs_answer`, is
+  the planner's `ask` text, already escaped and capped by hc.core.printable (at most QUESTION_MAX scalars, no
+  control or format character), so the user can answer it as a new task. Display only, never logged.
+  Also 1.7: reasons `launch_failed` / `steps_failed` (steps the app failed, not gate denials) and `app_name`,
+  only with `failed` / `launch_failed`: the launched app's catalog name (escaped, at most APP_NAME_MAX).
 
 Encoding refuses anything out of range (ValueError) instead of sending it; it never truncates.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Final, Literal, get_args
 
@@ -18,6 +24,11 @@ from hc.app.channel import AGENT_ID, BUNDLE, TASK_ID, encode_line
 LABEL_MAX: Final = 80  # Unicode scalars (Python len), the same count the Swift codec uses
 STEP_MAX: Final = 999
 COUNT_MAX: Final = 999
+QUESTION_MAX: Final = 200  # Unicode scalars (app channel 1.7)
+APP_NAME_MAX: Final = 80  # Unicode scalars (app channel 1.7 `app_name`)
+# The schema's `field` pattern, negated: what a wire string may never hold.
+_NOT_FIELD: Final = re.compile("[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f"
+                               "\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]")  # fmt: skip
 
 Kind = Literal["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking"]  # F120: the last two
 Outcome = Literal["done", "partial", "failed", "stopped", "cancelled"]
@@ -25,6 +36,7 @@ Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
     "unknown_app", "not_trusted", "unreachable", "self_target", "no_planner", "planner_failed", "rules",
     "claimed", "client_lost", "vision", "internal", "declined", "confirm_timeout", "replaced",
+    "launch_failed", "steps_failed",
 ]  # fmt: skip
 CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.4): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
@@ -53,6 +65,8 @@ class Result:
     reason: Reason | None
     planned: int
     denied: int
+    question: str | None = None  # 1.7: only with cancelled / needs_answer
+    app_name: str | None = None  # 1.7: only with failed / launch_failed
 
 
 def _ids(task: str, agent: str) -> None:
@@ -88,5 +102,30 @@ def encode_result(r: Result) -> bytes:
         raise ValueError("invalid result")
     if not _int(r.planned, 0, COUNT_MAX) or not _int(r.denied, 0, COUNT_MAX):
         raise ValueError("invalid counts")
-    return encode_line("result", {"task": r.task, "agent": r.agent, "outcome": r.outcome, "reason": r.reason,
-                                  "planned": r.planned, "denied": r.denied})  # fmt: skip
+    body: dict[str, object] = {"task": r.task, "agent": r.agent, "outcome": r.outcome, "reason": r.reason,
+                               "planned": r.planned, "denied": r.denied}  # fmt: skip
+    if r.question is not None:
+        _question(r)
+        body["question"] = r.question
+    if r.app_name is not None:
+        _app_name(r)
+        body["app_name"] = r.app_name
+    return encode_line("result", body)
+
+
+def _app_name(r: Result) -> None:
+    """1.7: the app a failed launch meant (its catalog name), only on failed / launch_failed."""
+    if (r.outcome, r.reason) != ("failed", "launch_failed"):
+        raise ValueError("invalid result")
+    name = r.app_name
+    if not isinstance(name, str) or not 1 <= len(name) <= APP_NAME_MAX or _NOT_FIELD.search(name) is not None:
+        raise ValueError("invalid app name")
+
+
+def _question(r: Result) -> None:
+    """1.7: the planner's question rides only on cancelled / needs_answer, as a non-empty `field` string."""
+    if (r.outcome, r.reason) != ("cancelled", "needs_answer"):
+        raise ValueError("invalid result")
+    q = r.question
+    if not isinstance(q, str) or not 1 <= len(q) <= QUESTION_MAX or _NOT_FIELD.search(q) is not None:
+        raise ValueError("invalid question")

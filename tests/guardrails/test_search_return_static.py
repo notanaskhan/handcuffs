@@ -17,6 +17,9 @@ CLOSE_RULE = "safety/close.py"
 # ADR 0067 (security pass 2026-12-22 LOW): a tap into a long note just runs only in a native text area or
 # field (in_web exactly False); it never qualifies a search Return.
 LONG_TEXT_RULE = "safety/long_text.py"
+# chrome-task: the prompt budget orders rows (the app's own controls before web page content) on in_web, once;
+# it decides only which rows the planner sees first, never a Return, a gate outcome or a confirmation.
+PROMPT_ORDER = "prompts/budget.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {"wire/observe.py", "observe/table.py", "session/resolver.py", "safety/intent.py"}
 FACTS = {"subrole", "in_web", "window_default_button"}
@@ -32,10 +35,14 @@ def test_only_the_rule_module_reads_the_facts() -> None:
     offenders = []
     for path in sorted(BRAIN.rglob("*.py")):
         rel = path.relative_to(BRAIN).as_posix()
-        if rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE) or rel in PLUMBING:
+        if rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE, PROMPT_ORDER) or rel in PLUMBING:
             continue
         offenders += [f"{rel}:{line}" for line in _reads(path)]
     assert not offenders, f"{offenders} read subrole/in_web. {FIX}"
+
+
+def test_the_prompt_budget_reads_in_web_once() -> None:
+    assert len(_reads(BRAIN / PROMPT_ORDER)) == 1, f"{PROMPT_ORDER}: in_web once, for row order. {FIX}"
 
 
 def test_intent_reads_them_only_to_validate_and_flag() -> None:

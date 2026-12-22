@@ -1,12 +1,14 @@
 """Prompt budget: trim the element table by priority so the planner prompt fits (F098, plan.md 7).
 
-Tiers come from AX flags, the secure marker and whether a label or near text is present, never from what
-that text says:
+Tiers come from AX flags, the secure marker, whether the row is web page content (`in_web`) and whether a
+label or near text is present, never from what that text says:
   1. focused;
   2. visible (not offscreen) and state-bearing: selected, secure or editable;
-  3. visible and labelled (label or near text);
-  4. visible and unlabelled;
-  5. offscreen.
+  3. visible, labelled and the app's own control, not web page content (chrome-task: a browser's tabs,
+     New Tab, back / forward stay when a long page fills the budget; with no web area every row is here);
+  4. visible, labelled web page content (label or near text);
+  5. visible and unlabelled;
+  6. offscreen.
 Rows are taken in (tier, original position) order while they fit, and the first one that doesn't stops the
 fill, so a lower tier never displaces a higher one. Focused rows are always kept, even alone over budget
 (the caller then reports over budget). Kept rows keep their refs and order; a row is never split. The
@@ -34,12 +36,12 @@ def tier(row: Row) -> int:
     if "focused" in row.flags:
         return 1
     if "offscreen" in row.flags:
-        return 5
+        return 6
     if row.secure or row.role in SECURE_ROLES or not _STATE.isdisjoint(row.flags):
         return 2
     if row.label or row.near:
-        return 3
-    return 4
+        return 4 if row.in_web is True else 3
+    return 5
 
 
 def fit_table(table: ElementTable, budget_chars: int) -> Fit:
