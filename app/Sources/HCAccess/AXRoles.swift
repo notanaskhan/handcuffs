@@ -32,10 +32,15 @@ enum AXRoles {
     /// Web-content dialog subroles (ARIA `dialog` / `alertdialog`), as WebKit and Chromium report them.
     static let webDialogSubroles: Set<String> = ["AXApplicationDialog", "AXApplicationAlertDialog"]
 
+    /// Window subroles that are a real dialog (an alert or a dialog window; a sheet has its own role).
+    static let dialogWindowSubroles: Set<String> = ["AXDialog", "AXSystemDialog"]
+
     /// F137 (ADR 0025): a node's nearest modal container, from the role and subrole reads the walk already
-    /// made. A root (depth 0) is `none` only when it is an `AXWindow` whose subrole is exactly
-    /// `AXStandardWindow`; any other root is a dialog (fail closed). Deeper nodes inherit unless they are a
-    /// sheet, a popover or a web dialog themselves.
+    /// made. Structure, not vocabulary (music-fixes, human 2026-12-22): a root (depth 0) is a dialog only when
+    /// its subrole says so (`AXDialog`, `AXSystemDialog`, exact); a standard, floating or unknown window, or a
+    /// subrole that couldn't be read, is a normal window (`none`), so ordinary buttons there just click.
+    /// Deeper nodes inherit unless they are a sheet, a popover or a web dialog themselves. The brain still
+    /// treats every control of a system prompt process as modal (hc.safety.grant.SYSTEM_PROMPT_APPS).
     static func container(
         role: String?, subrole: AXAttrValue?, depth: Int, inherited: WalkContainer
     ) -> WalkContainer {
@@ -43,7 +48,7 @@ enum AXRoles {
         if role == "AXSheet" { return .sheet }
         if role == "AXPopover" { return .popover }
         if let sub, webDialogSubroles.contains(sub) { return .dialog }
-        if depth == 0 { return role == "AXWindow" && sub == "AXStandardWindow" ? .none : .dialog }
+        if depth == 0 { return sub.map(dialogWindowSubroles.contains) == true ? .dialog : .none }
         return inherited
     }
 

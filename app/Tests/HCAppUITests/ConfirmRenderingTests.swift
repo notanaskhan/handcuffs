@@ -108,6 +108,25 @@ import Testing
             heads.buttons.map(\.kind) == [.now, .cancel] && heads.header.stringValue == AppText.headsUpHeader)
     }
 
+    /// music-fixes (human 2026-12-22: clicking Yes "wasn't registering"): the button's title is an NSTextField
+    /// subview covering most of it, so AppKit's hit test sent a click on the word "Yes" to the label, never to
+    /// the button's mouseDown/mouseUp. Every point inside a button must hit the button itself.
+    @Test func aClickAnywhereOnAButtonReachesTheButton() throws {
+        let renderer = ConfirmRenderer()
+        renderer.layout(try Self.card())
+        for button in renderer.buttons {
+            let f = button.frame
+            for point in [
+                NSPoint(x: f.midX, y: f.midY), NSPoint(x: f.minX + 2, y: f.minY + 2),
+                NSPoint(x: f.maxX - 2, y: f.maxY - 2), NSPoint(x: f.minX + 10, y: f.midY),
+            ] {
+                // the point is in the superview's (content's) space
+                #expect(button.hitTest(point) === button)
+            }
+            #expect(button.hitTest(NSPoint(x: f.maxX + 3, y: f.midY)) == nil)
+        }
+    }
+
     /// Contract Rev 2 R6 (d): an event this process makes itself (no HID origin) is never an answer.
     @Test func anInProcessSyntheticClickIsRefused() throws {
         let renderer = ConfirmRenderer()

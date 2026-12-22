@@ -1,4 +1,5 @@
-"""Decision prompts for addressed.v1, step_done.v1 and plan_stale.v1 (F092, ADR 0018; spec S-10, B-20).
+"""Decision prompts for addressed.v1, step_done.v1, plan_stale.v1 (F092, ADR 0018; spec S-10, B-20) and
+grant.v1 (music-fixes, human 2026-12-22).
 
 Like risk.v1 (prompts/decision.py): one constant system prompt per template (no tag, no persona, no agent
 name), then a user message with trusted head lines (the template id and our own enums, counts and flags) and
@@ -9,6 +10,8 @@ fenced blocks holding everything untrusted, each field capped and kept on one li
   before/after readback (value, selected, children, window title).
 - plan_stale.v1: a SCREEN block with the app and up to three remaining planned actions, each with its
   target's label when planned and now.
+- grant.v1: a SCREEN block with the app, the control's label and the dialog text near it. Asked only for a
+  press in a real dialog whose label the gate couldn't read.
 Session code calls these inside the decisions request factory; prompts never import decide, so the readback
 and change arguments are duck-typed. Nothing here is shared with the planner prompt (guardrail).
 """
@@ -24,6 +27,8 @@ from hc.prompts.decision import DecisionPrompt, one_line
 TEMPLATE_ADDRESSED = "addressed.v1"  # must match decide.answers (tested; prompts may not import decide)
 TEMPLATE_STEP_DONE = "step_done.v1"
 TEMPLATE_PLAN_STALE = "plan_stale.v1"
+TEMPLATE_GRANT = "grant.v1"
+NEAR_MAX = 200
 NAME_MAX = 40
 UTTERANCE_MAX = 300
 LABEL_MAX = 120
@@ -69,10 +74,21 @@ PLAN_STALE_SYSTEM = (
     "stale: the screen changed so that a planned step may now do something else.\n"
     "unsure: you can't tell.\n\n" + _data("one SCREEN block", "stale")
 )
+GRANT_SYSTEM = (
+    "You check one button an assistant is about to press inside a dialog, sheet or system prompt in a macOS "
+    "app for the user. Its label may be in any language.\n\n"
+    "Reply with exactly one word and nothing else:\n"
+    "yes: pressing it may grant a permission or access, install or download something, run or open something "
+    "the system warns about, trust something, or authorise or approve anything.\n"
+    "no: it clearly does none of those (for example it cancels, closes, goes back, or only plays or shows "
+    "something).\n"
+    "unsure: you can't tell.\n\n" + _data("one SCREEN block", "yes")
+)
 SYSTEM_PROMPTS = {
     TEMPLATE_ADDRESSED: ADDRESSED_SYSTEM,
     TEMPLATE_STEP_DONE: STEP_DONE_SYSTEM,
     TEMPLATE_PLAN_STALE: PLAN_STALE_SYSTEM,
+    TEMPLATE_GRANT: GRANT_SYSTEM,
 }
 
 
@@ -195,3 +211,13 @@ def build_plan_stale_prompt(
         rows.append(f"step {n}: {_text(summary, SUMMARY_MAX)}; target when planned: {_text(was, LABEL_MAX)}; "
                     f"target now: {_text(now, LABEL_MAX) or 'gone'}")  # fmt: skip
     return DecisionPrompt(PLAN_STALE_SYSTEM, head + fence("screen", "\n".join(rows), tag=tag))
+
+
+def build_grant_prompt(*, app: AppRef, verb: Verb, label: str, near: str, tag: str) -> DecisionPrompt:
+    check_tag(tag)
+    if not isinstance(verb, Verb):
+        raise TypeError("verb must be a Verb")
+    data = "\n".join((_app(app), f"control label: {_text(label, LABEL_MAX)}",
+                      f"dialog text near it: {_text(near, NEAR_MAX) or 'none'}"))  # fmt: skip
+    head = _head(TEMPLATE_GRANT, verb=verb.value)
+    return DecisionPrompt(GRANT_SYSTEM, head + fence("screen", data, tag=tag))

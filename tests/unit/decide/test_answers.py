@@ -8,6 +8,7 @@ from hc.decide.answers import (
     MAX_OUTPUT_CHARS,
     SPAN_NAMES,
     TEMPLATE_ADDRESSED,
+    TEMPLATE_GRANT,
     TEMPLATE_PLAN_STALE,
     TEMPLATE_RISK,
     TEMPLATE_STEP_DONE,
@@ -24,6 +25,7 @@ VALUES = {
     TEMPLATE_ADDRESSED: {"yes", "no", "unsure"},
     TEMPLATE_STEP_DONE: {"done", "not_done", "unsure"},
     TEMPLATE_PLAN_STALE: {"fresh", "stale", "unsure"},
+    TEMPLATE_GRANT: {"yes", "no", "unsure"},  # music-fixes
 }
 
 
@@ -34,7 +36,7 @@ def test_the_four_templates_and_their_exact_answer_sets() -> None:
 def test_each_fail_closed_default() -> None:
     assert {t: d.value for t, d in DEFAULTS.items()} == {
         TEMPLATE_RISK: "ask", TEMPLATE_ADDRESSED: "unsure", TEMPLATE_STEP_DONE: "unsure",
-        TEMPLATE_PLAN_STALE: "stale",
+        TEMPLATE_PLAN_STALE: "stale", TEMPLATE_GRANT: "yes",
     }  # fmt: skip
 
 

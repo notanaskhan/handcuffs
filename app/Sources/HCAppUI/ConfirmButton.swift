@@ -50,6 +50,12 @@ public final class ConfirmButton: NSView {
     // a non-key panel; R4 guards it
     override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// music-fixes (human 2026-12-22): the title label is a subview over most of the button; without this, a
+    /// click on the word went to the label and never reached mouseDown/mouseUp here. The button is one target.
+    override public func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) && !isHidden ? self : nil
+    }
+
     override public func accessibilityPerformPress() -> Bool { false }  // T5d: never an answer
 
     /// Drops a recorded mouse-down: the panel was laid out for another card, or hidden.

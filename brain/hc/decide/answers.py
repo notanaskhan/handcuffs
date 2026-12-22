@@ -1,4 +1,4 @@
-"""The four decision templates and their closed answer sets (F092, ADR 0018). Part of the decide interface.
+"""The decision templates (F092, ADR 0018; grant.v1 since music-fixes) and their closed answer sets.
 
 Each template has exactly one answer set. A model's output is parsed strictly against the set of the
 template it was asked: at most MAX_OUTPUT_CHARS characters, and the whole trimmed text is exactly one of that
@@ -14,6 +14,7 @@ TEMPLATE_RISK = "risk.v1"
 TEMPLATE_ADDRESSED = "addressed.v1"
 TEMPLATE_STEP_DONE = "step_done.v1"
 TEMPLATE_PLAN_STALE = "plan_stale.v1"
+TEMPLATE_GRANT = "grant.v1"  # does pressing this control in a real dialog grant, install or authorise?
 MAX_OUTPUT_CHARS = 32
 
 
@@ -29,6 +30,12 @@ class StepAnswer(StrEnum):
     UNSURE = "unsure"
 
 
+class GrantAnswer(StrEnum):
+    YES = "yes"
+    NO = "no"
+    UNSURE = "unsure"
+
+
 class StaleAnswer(StrEnum):
     FRESH = "fresh"
     STALE = "stale"
@@ -40,12 +47,14 @@ ANSWERS: dict[str, type[StrEnum]] = {
     TEMPLATE_ADDRESSED: AddressedAnswer,
     TEMPLATE_STEP_DONE: StepAnswer,
     TEMPLATE_PLAN_STALE: StaleAnswer,
+    TEMPLATE_GRANT: GrantAnswer,
 }
 DEFAULTS: dict[str, StrEnum] = {
     TEMPLATE_RISK: DecisionAnswer.ASK,
     TEMPLATE_ADDRESSED: AddressedAnswer.UNSURE,
     TEMPLATE_STEP_DONE: StepAnswer.UNSURE,
     TEMPLATE_PLAN_STALE: StaleAnswer.STALE,
+    TEMPLATE_GRANT: GrantAnswer.YES,  # fail closed: no answer asks
 }
 # The model's own "not sure" for each template: it always means the template's default.
 UNSURE: dict[str, StrEnum] = {
@@ -53,12 +62,14 @@ UNSURE: dict[str, StrEnum] = {
     TEMPLATE_ADDRESSED: AddressedAnswer.UNSURE,
     TEMPLATE_STEP_DONE: StepAnswer.UNSURE,
     TEMPLATE_PLAN_STALE: StaleAnswer.UNSURE,
+    TEMPLATE_GRANT: GrantAnswer.UNSURE,
 }
 SPAN_NAMES = {
     TEMPLATE_RISK: "decision",
     TEMPLATE_ADDRESSED: "decision_addressed",
     TEMPLATE_STEP_DONE: "decision_step_done",
     TEMPLATE_PLAN_STALE: "decision_plan_stale",
+    TEMPLATE_GRANT: "decision_grant",
 }
 
 

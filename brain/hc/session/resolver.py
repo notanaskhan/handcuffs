@@ -32,6 +32,7 @@ from hc.safety.hard_deny import EXEMPT
 from hc.safety.intent import TargetInfo
 
 SECURE_ROLE = "AXSecureTextField"
+MODAL_CONTAINERS = frozenset({"sheet", "dialog", "popover"})
 # F179 (c): `ask` waits for the user's answer, so it no longer keeps focus (nor does `wait`).
 KEEPS_FOCUS = frozenset({Verb.SCROLL, Verb.LOOK, Verb.FIND}) | (EXEMPT - {Verb.WAIT, Verb.ASK})
 
@@ -68,9 +69,9 @@ def _cue(rows: tuple[Row, ...]) -> bool:
 
 
 def table_flags(rows: tuple[Row, ...]) -> tuple[bool, bool]:
-    """(modal, consent) over a whole table: any row in a sheet, dialog, popover or unknown container; a
-    consent cue anywhere (F137)."""
-    return any(row.container != NONE for row in rows), _cue(rows)
+    """(modal, consent) over a whole table: any row in a sheet, dialog or popover (music-fixes, human
+    2026-12-22: an unknown container is a normal window); a consent cue anywhere (F137)."""
+    return any(row.container in MODAL_CONTAINERS for row in rows), _cue(rows)
 
 
 def merge_looks(shown: Row, fresh: Row) -> Row | None:

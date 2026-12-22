@@ -46,6 +46,9 @@ extension HCAccessWalkTests {
             #expect(got.windowDefaultButton == false, "row \(index)")  // F186 Rev 3: no default button
             got.inWeb = nil
             got.windowDefaultButton = nil
+            // music-fixes: the root has no subrole, so it is a normal window (no longer a dialog)
+            #expect(got.container == WalkContainer.none, "row \(index)")
+            got.container = want.container
             #expect(got == want, "row \(index)")
         }
         #expect(result.errors == 0)

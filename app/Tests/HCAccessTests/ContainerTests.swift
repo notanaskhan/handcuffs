@@ -48,27 +48,47 @@ extension HCAccessWalkTests {
         #expect(got["In inner sheet"] == .sheet)  // the nearest wins
     }
 
-    @Test(arguments: [
-        "AXDialog", "AXSystemDialog", "AXFloatingWindow", "AXSystemFloatingWindow", "AXUnknown",
-        "axstandardwindow",
-        "AXStandardWindow ",
-    ])
-    func anyRootSubroleButExactlyStandardIsADialog(subrole: String) {
+    /// Structure, not vocabulary (music-fixes, human 2026-12-22): only a dialog subrole makes a root window a
+    /// dialog; standard, floating, unknown, misspelt or unreadable subroles are a normal window.
+    @Test(arguments: ["AXDialog", "AXSystemDialog"])
+    func aDialogSubroleIsADialog(subrole: String) {
         let fake = FakeAXBackend()
         let window = fake.add(element("AXWindow", title: "W", subrole: subrole))
         fake.add(element("AXButton", title: "B"), under: window)
         #expect(containers(fake)["B"] == .dialog)
     }
 
-    @Test func aMissingRootSubroleOrANonWindowRootIsADialog() {
+    @Test(arguments: [
+        "AXStandardWindow", "AXFloatingWindow", "AXSystemFloatingWindow", "AXUnknown", "axdialog",
+        "AXDialog ",
+    ])
+    func anyOtherRootSubroleIsANormalWindow(subrole: String) {
+        let fake = FakeAXBackend()
+        let window = fake.add(element("AXWindow", title: "W", subrole: subrole))
+        fake.add(element("AXButton", title: "B"), under: window)
+        #expect(containers(fake)["B"] == WalkContainer.none)
+    }
+
+    @Test func aMissingRootSubroleOrANonWindowRootIsANormalWindow() {
         let fake = FakeAXBackend()
         let window = fake.add(element("AXWindow", title: "W"))
         fake.add(element("AXButton", title: "B"), under: window)
         let odd = fake.add(element("AXGroup", title: "G", subrole: "AXStandardWindow"))
         fake.add(element("AXButton", title: "C"), under: odd)
         let got = containers(fake)
-        #expect(got["B"] == .dialog)
-        #expect(got["C"] == .dialog)
+        #expect(got["B"] == WalkContainer.none)
+        #expect(got["C"] == WalkContainer.none)
+    }
+
+    /// music-fixes: Music's main window as probed read-only on 2026-12-22 (macOS 27.2): a standard window, a
+    /// split group, SwiftUI hosting views, buttons by description. Every button is in a normal window.
+    @Test func aSwiftUIHostedButtonInAStandardWindowIsInANormalWindow() {
+        let fake = FakeAXBackend()
+        let window = fake.add(element("AXWindow", title: "Music", subrole: "AXStandardWindow"))
+        let split = fake.add(element("AXSplitGroup"), under: window)
+        let host = fake.add(element("AXGroup", subrole: "AXHostingView"), under: split)
+        fake.add(element("AXButton", title: "Start Listening"), under: host)
+        #expect(containers(fake)["Start Listening"] == WalkContainer.none)
     }
 
     @Test func aDefaultRowIsModalFailClosed() {

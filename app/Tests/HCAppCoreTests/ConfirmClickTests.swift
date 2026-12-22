@@ -32,6 +32,23 @@ import Testing
         #expect(ConfirmAssist.refuses(nil))
     }
 
+    /// music-fixes (human 2026-12-22: Yes "wasn't registering"): a built-in trackpad's click is a HID-system
+    /// mouse event with the touch subtype (NX_SUBTYPE_MOUSE_TOUCH = 3, IOLLEvent.h; NSEventSubtypeTouch). It is
+    /// a real hand on real hardware, so it answers; tablet points and proximity (1, 2) and anything else still
+    /// don't, and a touch-subtype event that a process posted still fails the origin rule.
+    @Test func aTrackpadClickAnswersButTabletsAndOtherSubtypesDont() {
+        let trackpad = EventOrigin(sourcePid: 0, sourceStateID: 1, subtype: 3)
+        #expect(ConfirmOrigin.isHuman(trackpad) && !ConfirmAssist.refuses(trackpad))
+        let up = ClickGate.Press(button: .yes, inside: true, epoch: 3, origin: trackpad)
+        #expect(ClickGate.decide(down: up, up: up, armed: 3) == .yes)
+        for subtype: Int64 in [1, 2, 4, -1, 99] {
+            #expect(ConfirmAssist.refuses(EventOrigin(sourcePid: 0, sourceStateID: 1, subtype: subtype)))
+        }
+        let posted = EventOrigin(sourcePid: 4242, sourceStateID: 1, subtype: 3)
+        let fake = ClickGate.Press(button: .yes, inside: true, epoch: 3, origin: posted)
+        #expect(ClickGate.decide(down: fake, up: fake, armed: 3) == nil)
+    }
+
     @Test func aRealArmedClickOnOneButtonAnswers() {
         #expect(ClickGate.decide(down: Self.press(), up: Self.press(), armed: 3) == .yes)
     }

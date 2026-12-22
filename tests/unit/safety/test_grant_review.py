@@ -2,8 +2,8 @@
 
 import pytest
 
-from hc.safety.grant import field_hit
-from unit.safety.grant_support import GRANT, MODAL, Resolver, button, keys, pick, stage, tap
+from hc.safety.grant import check, field_hit
+from unit.safety.grant_support import GRANT, MODAL, Resolver, button, gate, keys, pick, stage, tap
 
 LONG_FOREIGN = [
     "Zezwalaj podczas używania aplikacji",
@@ -13,29 +13,36 @@ LONG_FOREIGN = [
 
 
 @pytest.mark.parametrize("label", LONG_FOREIGN)
-@pytest.mark.parametrize("context", [*MODAL, None])
-def test_a_long_label_in_an_unlisted_language_asks_in_a_modal_context(
-    label: str, context: str | None
-) -> None:
-    _, rules, reasons = stage(tap(), Resolver(e1=button(label, context=context)))
-    assert GRANT in rules and "grant:unreadable" in reasons
+@pytest.mark.parametrize("context", MODAL)
+def test_a_long_label_in_an_unlisted_language_asks_in_a_modal_context(label: str, context: str) -> None:
+    """music-fixes: it is `grant:unreadable`, decided by the grant model stage; offline (no model) it asks."""
+    r = Resolver(e1=button(label, context=context))
+    assert "grant:unreadable" in check(tap(), r)
+    d = gate(tap(), r)
+    assert GRANT in d.rule_ids and "grant:unreadable" in d.reasons and "grant:model_none" in d.reasons
+
+
+@pytest.mark.parametrize("label", LONG_FOREIGN)
+def test_a_long_label_in_an_unknown_context_is_a_normal_window(label: str) -> None:
+    assert check(tap(), Resolver(e1=button(label, context=None))) == ()  # human 2026-12-22
 
 
 @pytest.mark.parametrize("label", LONG_FOREIGN)
 def test_the_first_three_tokens_also_count_on_space_and_a_menu_button(label: str) -> None:
     focus = button(label, role="AXMenuButton", context="sheet")
-    assert "grant:unreadable" in stage(keys("space"), Resolver(focus=focus))[2]
+    assert "grant:unreadable" in check(keys("space"), Resolver(focus=focus))
+    assert GRANT in gate(keys("space"), Resolver(focus=focus)).rule_ids
 
 
 def test_a_four_token_unknown_button_in_a_sheet_now_asks() -> None:
     label = "Quarterly Zorblat Frobnicator Settings"
-    assert "grant:unreadable" in stage(tap(), Resolver(e1=button(label, context="sheet")))[2]
+    assert "grant:unreadable" in check(tap(), Resolver(e1=button(label, context="sheet")))
 
 
 @pytest.mark.parametrize("label", LONG_FOREIGN)
 def test_role_verb_and_context_scoping_is_unchanged(label: str) -> None:
     assert GRANT not in stage(tap(), Resolver(e1=button(label)))[1]  # standard window
-    assert GRANT in stage(tap(), Resolver(e1=button(label, context="consent")))[1]  # F187: consent too (S-4)
+    assert GRANT in gate(tap(), Resolver(e1=button(label, context="consent"))).rule_ids  # F187: consent (S-4)
     assert GRANT not in stage(tap(), Resolver(e1=button(label, role="AXRow", context="dialog")))[1]
     popup = button("Where", role="AXPopUpButton", context="dialog")
     assert GRANT not in stage(pick(label), Resolver(e1=popup))[1]

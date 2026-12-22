@@ -201,7 +201,7 @@ import Testing
         return message
     }
 
-    @Test func launchOpensInTheBackgroundAndWaitsForTheKernel() throws {
+    @Test func launchOpensTheAppAndWaitsForTheKernel() throws {
         let rig = ActRig()
         rig.fake.appearAfterMs = 300
         let outcome = rig.answer(try launchAct(rig))
@@ -209,14 +209,24 @@ import Testing
         #expect(rig.fake.opens.count == 1 && rig.sink.attempts == 0)
     }
 
-    @Test func launchOfARunningAppOpensNothing() throws {
+    /// music-fixes (human 2026-12-22, "open Music" left Music behind): a launch of a running app opens it
+    /// again, which brings it to the front (`LaunchTrust.open`, `activates = true`); still no posted input.
+    @Test func launchOfARunningAppBringsItForward() throws {
         let rig = ActRig()
         rig.fake.runningApps = ["/System/Applications/Notes.app"]
         #expect(rig.answer(try launchAct(rig)).status == .verified)
-        #expect(rig.fake.opens.isEmpty)  // mutant M25
-        // F193 step 3 (D12): switching to a running app posts nothing and activates nothing; the only
-        // activation-capable path is `open` with `OpenConfiguration.activates = false` (ADR 0033).
+        #expect(rig.fake.opens == [URL(fileURLWithPath: "/System/Applications/Notes.app")])
         #expect(rig.sink.attempts == 0)
+    }
+
+    /// The running-app open passes the same gate as a cold launch: a stop first opens nothing.
+    @Test func aStoppedLaunchOfARunningAppOpensNothing() throws {
+        let rig = ActRig()
+        rig.fake.runningApps = ["/System/Applications/Notes.app"]
+        let latch = rig.latch
+        rig.fake.hooks["isRunning"] = { latch.trigger(reason: .manual) }
+        let outcome = rig.answer(try launchAct(rig))
+        #expect(outcome.status == .refused && rig.fake.opens.isEmpty)
     }
 
     @Test func launchThatNeverAppearsTimesOut() throws {

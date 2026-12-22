@@ -100,3 +100,16 @@ evaluator with Rev 2.1). Accepted when F153 passes. Stands in for F112 at launch
 - `NSAccessibilityProtocols.h:39` `accessibilityPerformPress`.
 - `CGWindowLevel.h:74-75` `kCGStatusWindowLevel` 25, `kCGPopUpMenuWindowLevel` 101.
 - `NSWindow.StyleMask.nonactivatingPanel`: ADR 0036 / 0049.
+
+## Update 2026-12-22 (music-fixes, human report: clicking Yes "wasn't registering")
+- **Root cause:** `ConfirmButton`'s title is an `NSTextField` subview covering most of the button
+  (`bounds.insetBy(dx: 4, dy: 7)`), so AppKit's hit test sent a click on the word "Yes" to the label; the
+  button's own mouseDown/mouseUp (and so `ClickGate`) never ran, and the card ran out (the brain's `confirm`
+  span: `timeout` after 30 s). Fixed: `ConfirmButton.hitTest` returns the button itself for any point inside it
+  (`aClickAnywhereOnAButtonReachesTheButton`, red before the fix).
+- **Widened, for review:** `ConfirmAssist` (and `LiveClick`) now accept mouse subtype 3
+  (`NX_SUBTYPE_MOUSE_TOUCH`, IOLLEvent.h; `NSEventSubtypeTouch`) besides 0: the subtype a built-in trackpad's
+  mouse events are documented to carry. Tablet point / proximity (1, 2) and any other value are still refused,
+  and the origin rule (pid 0, HID state) is unchanged, so a posted touch-subtype event is still refused. Not
+  measured on hardware yet (batch B C2 was never run); `swift run hc-card-check` prints the facts of a real
+  click (G-C8 keeps the app itself from logging them).

@@ -24,10 +24,19 @@ import Testing
         LiveClick.Facts(sourcePid: 0, stateID: 7, userData: 0, subtype: 0),  // a private source
         LiveClick.Facts(sourcePid: 0, stateID: 1, userData: 99, subtype: 0),  // tagged user data
         LiveClick.Facts(sourcePid: 0, stateID: 1, userData: 0, subtype: 1),  // tablet point
+        LiveClick.Facts(sourcePid: 0, stateID: 1, userData: 0, subtype: 2),  // tablet proximity
+        LiveClick.Facts(sourcePid: 4242, stateID: 1, userData: 0, subtype: 3),  // a posted "trackpad" click
     ])
     func anyNonHumanFactOnTheUpIsRefused(facts: LiveClick.Facts) {
         #expect(LiveClick.decide(down: Self.press(), up: Self.press(facts: facts), phase: .ready) == nil)
         #expect(LiveClick.decide(down: Self.press(facts: facts), up: Self.press(), phase: .ready) == nil)
+    }
+
+    /// music-fixes: a built-in trackpad's click carries the touch subtype (3); it is a real click.
+    @Test func aTrackpadClickCounts() {
+        let trackpad = LiveClick.Facts(sourcePid: 0, stateID: 1, userData: 0, subtype: 3)
+        let press = Self.press(facts: trackpad)
+        #expect(LiveClick.decide(down: press, up: press, phase: .ready) == .toggle)
     }
 
     @Test func aMissingEventOrDownIsRefused() {

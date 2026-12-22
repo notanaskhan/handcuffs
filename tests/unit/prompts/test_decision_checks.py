@@ -24,6 +24,7 @@ from hc.prompts.decision import DecisionPrompt, build_decision_prompt
 from hc.prompts.decision_checks import (
     SYSTEM_PROMPTS,
     build_addressed_prompt,
+    build_grant_prompt,
     build_plan_stale_prompt,
     build_step_done_prompt,
 )
@@ -64,7 +65,10 @@ def prompts(tag: str = TAG, name: str = "Nova") -> dict[str, DecisionPrompt]:
         remaining=[(Verb.TAP, "tap", "Save", "Save"), (Verb.PUT, "put done", "Name", "")],
         tag=tag,
     )
-    return {"risk.v1": risk, "addressed.v1": addressed, "step_done.v1": step, "plan_stale.v1": stale}
+    grant = build_grant_prompt(app=APP, verb=Verb.TAP, label="Zezwól", near="TextEdit chce uzyskać dostęp",
+                               tag=tag)  # fmt: skip
+    return {"risk.v1": risk, "addressed.v1": addressed, "step_done.v1": step, "plan_stale.v1": stale,
+            "grant.v1": grant}  # fmt: skip
 
 
 def as_text(p: DecisionPrompt) -> str:
@@ -84,6 +88,7 @@ def test_template_ids_match_decide() -> None:
     assert (decision_checks.TEMPLATE_ADDRESSED, decision_checks.TEMPLATE_STEP_DONE,
             decision_checks.TEMPLATE_PLAN_STALE) == (answers.TEMPLATE_ADDRESSED, answers.TEMPLATE_STEP_DONE,
                                                      answers.TEMPLATE_PLAN_STALE)  # fmt: skip
+    assert decision_checks.TEMPLATE_GRANT == answers.TEMPLATE_GRANT  # music-fixes
 
 
 @pytest.mark.parametrize("template", sorted(SYSTEM_PROMPTS))
@@ -127,7 +132,7 @@ def test_prompts_are_byte_identical_across_personalities() -> None:
     playful = dataclasses.replace(CLI_PROFILE, personality="Playful, chatty, lots of jokes.")
     assert calm != playful
     built = [{t: as_text(p) for t, p in prompts(name=profile.name).items()} for profile in (calm, playful)]
-    assert built[0] == built[1] and len(built[0]) == 4
+    assert built[0] == built[1] and len(built[0]) == 5  # music-fixes: grant.v1
     for module in (decision, decision_checks):
         source = Path(module.__file__ or "").read_text()
         assert "personality" not in source

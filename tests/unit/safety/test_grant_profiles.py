@@ -51,7 +51,8 @@ def test_a_grant_is_never_allowed_or_heads_up_under_any_profile(name: str, flags
     a, r = POSITIVES[name]
     d = decide(a, r, mode, flags)
     assert outcome(d) in (Outcome.CONFIRM_MUST, Outcome.DENY), (name, d.rule_ids)
-    assert GRANT in d.rule_ids
+    # music-fixes: an unreadable label alone is the grant model stage's, which skips after a deny
+    assert GRANT in d.rule_ids or (name == "unreadable_sheet" and outcome(d) is Outcome.DENY), d.rule_ids
     assert tier_for(d) is Tier.MUST
     if all(flags):
         assert outcome(d) is Outcome.CONFIRM_MUST

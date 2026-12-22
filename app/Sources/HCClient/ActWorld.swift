@@ -128,7 +128,7 @@ public struct ActEdit: Sendable {
     }
 }
 
-/// F049 (Rev 2 V8): launching an app in the background.
+/// F049 (Rev 2 V8): launching an app (music-fixes: it comes to the front).
 public struct AppLauncher: Sendable {
     /// The location and signature verdict for a bundle id (`LaunchTrust`, within `ActExecutor.trustBudgetMs`).
     public enum Trust: Sendable, Equatable {
@@ -141,7 +141,7 @@ public struct AppLauncher: Sendable {
     public var trusted: @Sendable (String) -> Trust
     /// Some process's kernel executable path lies inside the bundle (never NSWorkspace's cached list).
     public var isRunning: @Sendable (URL) -> Bool
-    /// Opens the app without activating it; true iff the open call was accepted.
+    /// Opens the app and brings it to the front; true iff the open call was accepted.
     public var open: @Sendable (URL) -> Bool
 
     public init(

@@ -108,3 +108,19 @@
 **Consequences.** Grants ask on every action path (planner, instant commands, replays, MCP) through the one
 gate. Consent is never stored: replays ask every time. The confirm card's trusted why-line reads "grants
 access or runs something (always_confirm.grant)".
+
+## Update 2026-12-22 (music-fixes, human decision): structure, not vocabulary
+Live: "click Start Listening" in Music asked as a grant (`grant:unreadable`: "listening" isn't in the English
+UI list). Music's main window probes (read-only, 2026-12-22) as `AXWindow` / `AXStandardWindow` with SwiftUI
+hosting views, so the walk already reports `none` there; the ask came from a modal context (most likely
+Music's welcome sheet) plus the word list. The human chose structure over growing word lists:
+1. A normal window (`none`) just clicks, any words, any language (unchanged).
+2. An unknown context is a normal window. Client: a root window is a dialog only for subrole `AXDialog` /
+   `AXSystemDialog` (sheets, popovers and web dialogs as before); standard, floating, unknown, missing or
+   unreadable subroles are `none`. Brain: `TargetInfo.context` None or any unexpected value is a normal window.
+   Every control of a system prompt process (`grant.SYSTEM_PROMPT_APPS`: SecurityAgent,
+   UserNotificationCenter, CoreServicesUIAgent, coreautha, ...) is modal whatever the walk read.
+3. In a real dialog GRANT_WORDS and CONTEXT_WORDS still ask, and `grant:unnamed` still asks. An unreadable
+   label alone (`grant.model_decides`) goes to the decisions model (grant.v1, `hc.safety.grant_model`): only
+   `no` lets it click; `yes`, `unsure`, a timeout, a malformed answer, an error, no decisions route, or an app
+   out of scope asks (`grant:model_yes` / `grant:model_none`). No word list was added.

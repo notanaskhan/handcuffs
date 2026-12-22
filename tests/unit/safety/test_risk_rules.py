@@ -9,6 +9,7 @@ import pytest
 import hc.safety.risk as risk
 from hc.safety.fence_text import FenceTextStage
 from hc.safety.focus_change import FocusChangeStage
+from hc.safety.grant_model import GrantModelStage
 from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
@@ -61,7 +62,7 @@ def test_rules_are_frozen_and_read_once(monkeypatch: pytest.MonkeyPatch) -> None
     try:
         stages = [default_stages() for _ in range(3)]
         assert len(reads) == 1
-        assert all(s[7].rules is stages[0][7].rules for s in stages)  # F063: the pre-undo stage is gone
+        assert all(s[8].rules is stages[0][8].rules for s in stages)  # music-fixes: grant model at 7
     finally:
         risk.default_rules.cache_clear()
 
@@ -178,7 +179,7 @@ def test_a_bad_file_fails_at_construction_not_at_runtime(monkeypatch: pytest.Mon
 def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
     names = [type(s) for s in default_stages()]
     i = names.index(RiskStage)
-    assert names[i - 1] is AlwaysConfirmStage
+    assert names[i - 2] is AlwaysConfirmStage and names[i - 1] is GrantModelStage  # music-fixes
     # F187: the model part runs last, after the floor, and only once an earlier stage asked for a card
     assert names[i + 1] is NameFloorStage and names[-1] is RiskModelStage
     assert names == [
@@ -190,6 +191,7 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
+        GrantModelStage,  # music-fixes
         RiskStage,
         NameFloorStage,
         RiskModelStage,

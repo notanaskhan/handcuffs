@@ -18,8 +18,11 @@ import Security
 /// - **Running:** from the kernel (`proc_listallpids` + `proc_pidpath` inside `Contents/MacOS/`), never
 ///   NSWorkspace's running list, which goes stale without an AppKit run loop (F069: hc-client runs one when
 ///   its overlay is on, but this read stays on the kernel either way, ADR 0049).
-/// - **Open:** `NSWorkspace.openApplication(at:configuration:)` with `activates = false` and
-///   `addsToRecentItems = false`. An app may still activate itself when it starts (ADR 0033).
+/// - **Open:** `NSWorkspace.openApplication(at:configuration:)` with `activates = true` and
+///   `addsToRecentItems = false`. music-fixes (human 2026-12-22) reverses ADR 0033's `activates = false`: a
+///   user who says "open Music" expects to see Music, so the launched (or already running) app comes to the
+///   front. The act itself is gated like any launch (brain launch rules + the focus-change toggle).
+///   https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/activates
 /// Compiled and type-checked; never called by tests (G2: built only in ClientApp).
 public enum LaunchTrust {
     public static func roots(home: String?) -> [String] { AppLocation.roots(home: home) }
@@ -98,7 +101,7 @@ public enum LaunchTrust {
 
     public static func open(_ url: URL) -> Bool {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
+        configuration.activates = true
         configuration.addsToRecentItems = false
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
         return true

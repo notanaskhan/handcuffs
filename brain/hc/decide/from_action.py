@@ -6,7 +6,8 @@ the target text the caller got from the resolver (`TargetText`: the label, plus 
 whose label doesn't name it; never the element's value) and a summary built from args:
 put -> the text (TYPED_MAX), or SECURE for a secure target; keys -> the combo; pick -> the item; launch ->
 the app asked for; scroll -> the direction; anything else -> the verb alone.
-`risk_question`, `step_question` and `stale_question` build the three action-based questions from it.
+`risk_question`, `step_question` and `stale_question` build the three action-based questions from it;
+`grant_question` (music-fixes) builds grant.v1's from the action's ids and the control's label and near text.
 Everything textual here is untrusted and capped; `prompts/decision*.py` fences it.
 """
 
@@ -18,6 +19,7 @@ from hc.core.action import Action, IntentClass, Verb
 from hc.core.ids import ActionId, AgentId, TurnId
 from hc.core.refs import AppRef, require
 from hc.decide.answers import TEMPLATE_PLAN_STALE, TEMPLATE_STEP_DONE
+from hc.decide.grant_question import GrantQuestion
 from hc.decide.question import DecisionQuestion
 
 SECURE = "[secure field]"
@@ -98,6 +100,15 @@ def risk_question(action: Action, *, intent: IntentClass | None, target: TargetT
     f = action_facts(action, intent=intent, target=target)
     return DecisionQuestion(action_id=f.action_id, agent=f.agent, turn=f.turn, app=f.app, verb=f.verb,
                             intent=f.intent, summary=f.summary, target=f.target)  # fmt: skip
+
+
+def grant_question(action: Action, *, label: str, near: str) -> GrantQuestion:
+    """music-fixes (grant.v1): the action's own ids, app and verb, and the control's label and the dialog text
+    near it (both untrusted, capped by GrantQuestion). Never the value or any typed text."""
+    if type(action) is not Action:
+        raise TypeError("grant_question needs an Action")
+    return GrantQuestion(action_id=action.id, agent=action.agent.id, turn=action.turn, app=action.app,
+                         verb=action.verb, label=label, near=near)  # fmt: skip
 
 
 class Verify(StrEnum):
