@@ -21,7 +21,7 @@ from hc.core.action import Action, Verb
 from hc.core.clock import Clock
 from hc.safety.focus_moved import FOCUS_NOT_NEEDED
 from hc.safety.gate import Mode
-from hc.safety.hard_deny import APP_TOUCHING
+from hc.safety.hard_deny import APP_TOUCHING, EXEMPT
 from hc.safety.private_mode import PRIVATE
 from hc.safety.stopped import STOPPED
 from hc.session import fresh_focus, stale_lines
@@ -41,7 +41,7 @@ def refused_first(session: Session, action: Action) -> Dispatched | None:
         return refuse_stopped(session, action)
     if not known(session, action):
         return session._refuse(action, UNKNOWN_REF, "not in the shown table")
-    if session._private_refusal(action):
+    if private_refusal(session, action):
         return session._refuse(action, PRIVATE, "private mode: one app only")
     return None
 
@@ -115,6 +115,15 @@ def _rebind_keys(session: Session, action: Action, body: object) -> None:
 def _end_rebind(session: Session) -> None:
     session.resolver.end_keys_focus()
     session.barrier.rebound_clear()
+
+
+def private_refusal(session: Session, action: Action) -> bool:
+    """True when Private mode refuses the action: another app (exact compare), or an unverified pid (F042;
+    moved out of session.py for size, unchanged)."""
+    if session.private_app is None or not isinstance(action, Action) or action.verb in EXEMPT:
+        return False
+    app = action.app
+    return app.bundle_id != session.private_app or app.pid is None or app.pid != session._turn_pid
 
 
 def refuse_stopped(session: Session, action: Action) -> Dispatched:

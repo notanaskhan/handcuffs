@@ -208,7 +208,7 @@ def test_launch_binds_the_gate_checked_bundle_id() -> None:
     a = act(Verb.LAUNCH, None, app="Notes")
     ticket = keys.issuer().issue(decide(a), a, binding=BIND)
     body = ticket.body()
-    assert body["args"] == {"op": "launch", "bundle_id": "com.apple.notes"}
+    assert body["args"] == {"op": "launch", "bundle_id": "com.apple.Notes"}  # F192 D10: exact (was folded)
     assert body["target"] is None and reference_verify(key, wire_message(ticket))
 
 
@@ -291,7 +291,10 @@ ROOT = Path(__file__).parents[3]
 HEX64 = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{64}(?![0-9a-fA-F])")
 GOLDEN = ROOT / "protocol/fixtures/tickets/golden.json"
 SKIP_SUFFIXES = (".lock", ".resolved", ".png", ".pdf")
-PUBLIC = {"95bd0aad6dced5ebc63436f459c06ab21a8d107cd842fb57f5c3a1e91bca8611"}  # Unicode confusables.txt hash
+PUBLIC = {
+    "95bd0aad6dced5ebc63436f459c06ab21a8d107cd842fb57f5c3a1e91bca8611",  # Unicode confusables.txt hash
+    "6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92",  # F192: confusables 18.0.0
+}
 
 
 def _obviously_fake(value: str) -> bool:

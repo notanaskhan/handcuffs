@@ -66,3 +66,24 @@ async def test_the_cards_launch_line_is_the_resolved_id_not_the_planners_name() 
     queue.cancel_all()
     await settle()
     assert task.done()
+
+
+def test_card_line_is_the_folded_resolved_id() -> None:  # F192 D10, M25
+    """The card's trusted line is the gate's resolved id folded for display (the F138 pattern is lowercase);
+    the ticket side keeps the exact id."""
+    from hc.app.confirm_card import card_body
+    from hc.safety.hard_deny import launch_target
+    from unit.safety.launch_support import FAKE
+    from unit.safety.launch_support import ctx as catalog_ctx
+    from unit.safety.launch_support import launch as catalog_launch
+
+    context = catalog_ctx(FAKE)
+    action = catalog_launch("Terminal")
+    assert launch_for(lambda: context)(action) == "com.apple.terminal"
+    assert launch_target(action, context)[0] == "com.apple.Terminal"  # the ticket body's id: exact
+    request = launch_request()
+    shown = card_body(request, card="cnf_" + "a" * 20, task=TASK, waiting=0, launch="com.apple.terminal")
+    hidden = card_body(request, card="cnf_" + "a" * 20, task=TASK, waiting=0, launch="com.apple.Terminal")
+    assert (
+        shown["launch"] == "com.apple.terminal" and hidden["launch"] is None
+    )  # the pattern hides exact case

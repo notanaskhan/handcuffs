@@ -26,12 +26,13 @@ from typing import Any, Literal
 from hc.act.bring_forward import BRING_WAIT_MS, message_from_ticket
 from hc.core.action import Action, Verb
 from hc.core.canonical import canonical_bytes
+from hc.core.catalog import shown as shown_app
 from hc.core.clock import Clock, SystemClock
 from hc.core.printable import safe_text
 from hc.safety.fence_text import FENCE_TEXT
 from hc.safety.gate import Gate, GateContext, GateDecision, GateInputError, Mode, Outcome
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
-from hc.safety.hard_deny import SECURE, launch_target
+from hc.safety.hard_deny import SECURE, launch_app, launch_target
 from hc.safety.intent import lookup
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
@@ -300,10 +301,9 @@ def _cap(value: str, limit: int) -> str:
 def _human(action: Action, ctx: GateContext, redact: Redact) -> str:
     who = f"[{safe_text(action.agent.name, NAME_MAX)} · {safe_text(action.app.name, NAME_MAX)}]"
     parts = [who, action.verb.value]
-    if action.verb is Verb.LAUNCH:
-        bundle, _ = launch_target(action, ctx)
-        parts.append(safe_text(bundle, ARG_MAX) if bundle else "(no allowed app by that name)")
-        return " ".join(parts)
+    if action.verb is Verb.LAUNCH:  # F192 D10: the gate's one resolved app, never the planner's name
+        app = launch_app(action, ctx)
+        return f"{who} open {shown_app(app) if app is not None else '(no app by that name)'}"
     if action.target is not None:
         target, ok = lookup(ctx.resolver, "resolve", action.target)
         label = (target.label or target.near or "") if ok and target is not None else "?"

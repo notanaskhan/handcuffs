@@ -1,0 +1,62 @@
+# Pinned launch names (F192 D5, Rev 1 R4; ADR 0061). Loaded strictly by hc.safety.launch_rules.
+# never_names: a planner `launch` whose name folds (NFKC + casefold) to one of these is denied, catalog or not.
+# well_known: each name may only be one of its bundle ids; a name-tier hit on any other bundle is a
+# look-alike (nothing opens). Ids from this Mac's installed apps (Info.plist) or the vendor's published id;
+# the build notes in docs/sprints/F192.md list which. A wrong pin fails closed (use the bundle id).
+version = 1
+
+[never_names]
+self = ["handcuffs", "hc-client"]
+system_security = [
+  "System Settings",
+  "System Preferences",
+  "Passwords",
+  "Keychain Access",
+  "Directory Utility",
+  "Certificate Assistant",
+]
+
+[well_known]
+"FixtureApp" = ["dev.hcfixture.FixtureApp"]
+"TextEdit" = ["com.apple.TextEdit"]
+"Notes" = ["com.apple.Notes"]
+"Mail" = ["com.apple.mail"]
+"Safari" = ["com.apple.Safari"]
+"Finder" = ["com.apple.finder"]
+"Terminal" = ["com.apple.Terminal"]
+"Preview" = ["com.apple.Preview"]
+"Calendar" = ["com.apple.iCal"]
+"Reminders" = ["com.apple.reminders"]
+"Google Chrome" = ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary"]
+"Firefox" = ["org.mozilla.firefox"]
+"Microsoft Edge" = ["com.microsoft.edgemac"]
+"Brave Browser" = ["com.brave.Browser"]
+"Arc" = ["company.thebrowser.Browser"]
+"Messages" = ["com.apple.MobileSMS"]
+"Music" = ["com.apple.Music"]
+"Photos" = ["com.apple.Photos"]
+"App Store" = ["com.apple.AppStore"]
+"Slack" = ["com.tinyspeck.slackmacgap"]
+"Zoom" = ["us.zoom.xos"]
+"zoom.us" = ["us.zoom.xos"]
+"Discord" = ["com.hnc.Discord"]
+"WhatsApp" = ["net.whatsapp.WhatsApp"]
+"Telegram" = ["ru.keepcoder.Telegram", "org.telegram.desktop"]
+"Spotify" = ["com.spotify.client"]
+"1Password" = ["com.1password.1password", "com.agilebits.onepassword7"]
+"Bitwarden" = ["com.bitwarden.desktop"]
+"iTerm" = ["com.googlecode.iterm2"]
+"iTerm2" = ["com.googlecode.iterm2"]
+"Script Editor" = ["com.apple.ScriptEditor2"]
+"Automator" = ["com.apple.Automator"]
+"Shortcuts" = ["com.apple.shortcuts"]
+"Installer" = ["com.apple.installer"]
+"Xcode" = ["com.apple.dt.Xcode"]
+"Visual Studio Code" = ["com.microsoft.VSCode"]
+"Cursor" = ["com.todesktop.230313mzl4w4u92"]
+"Zed" = ["dev.zed.Zed"]
+"Warp" = ["dev.warp.Warp-Stable"]
+"Ghostty" = ["com.mitchellh.ghostty"]
+"kitty" = ["net.kovidgoyal.kitty"]
+"WezTerm" = ["com.github.wez.wezterm"]
+"Alacritty" = ["org.alacritty"]

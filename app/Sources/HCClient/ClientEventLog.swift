@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HCReach
 
 /// The client's event log (F033, ADR 0011): `$HOME/Library/Logs/handcuffs/client-events.jsonl`, next to
 /// the brain's timing logs. One JSON line per release replay, counts only (no pids, keycodes or bundle
@@ -64,6 +65,32 @@ public struct ClientEventLog: Sendable {
     public func recordPreAct(code: String, us: Int64) {
         append(
             Self.preActLine(code: code, us: us, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
+    }
+
+    /// fix-f053-activation D5: one bring step: closed codes and numbers only (no pid, bundle id or name).
+    public static func bringLine(_ report: BringForwardReport, tsNs: Int64) -> String {
+        let span = report.span
+        let reads = span.reads
+        func num(_ value: Int64?) -> String { value.map(String.init) ?? "null" }
+        func text(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "null" }
+        let fields: [(String, String)] = [
+            ("activate_us", num(span.activateUs)), ("event", "\"bring_forward\""),
+            ("home_no", "\(reads.homeNo)"), ("home_unknown", "\(reads.homeUnknown)"),
+            ("home_yes", "\(reads.homeYes)"), ("outcome", text(report.outcome.code)),
+            ("polls", "\(reads.polls)"),
+            ("reach_us", num(span.reachUs)), ("restore", text(span.restore?.rawValue)),
+            ("return_us", num(span.returnUs)), ("rung", text(span.rung?.rawValue)),
+            ("stage_extended", "\(span.stageExtended)"), ("target_front_us", num(span.targetFrontUs)),
+            ("target_no", "\(reads.targetNo)"), ("target_unknown", "\(reads.targetUnknown)"),
+            ("target_yes", "\(reads.targetYes)"), ("total_us", "\(span.totalUs)"), ("ts_ns", "\(tsNs)"),
+            ("v", "1"), ("wide_home", "\(reads.wideHome)"), ("wide_other", "\(reads.wideOther)"),
+            ("wide_target", "\(reads.wideTarget)"), ("wide_unknown", "\(reads.wideUnknown)"),
+        ]
+        return "{" + fields.map { "\"\($0.0)\":\($0.1)" }.joined(separator: ",") + "}\n"
+    }
+
+    public func recordBring(_ report: BringForwardReport) {
+        append(Self.bringLine(report, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
     }
 
     func append(_ line: String) {

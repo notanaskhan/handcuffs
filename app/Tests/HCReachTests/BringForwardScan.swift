@@ -15,6 +15,13 @@ enum BringForwardScan {
     static let frontmostAttribute = "kAXFrontmost" + "Attribute"
     static let probePath = "HCReach/ActivationProbe.swift"
     static let toolMain = "hc-bring-check/main.swift"
+    /// fix-f053-activation: the probe-only rungs' one file (test tooling, never linked into the client).
+    static let probeOnlyType = "ProbeOnly" + "Rungs"
+    static let probeOnlyPath = "hc-bring-check/\(probeOnlyType).swift"
+    /// What that file alone may name, once each.
+    static let probeOnlyTokens = [
+        "kAXFrontmost" + "Attribute", "AXUIElementSet" + "AttributeValue", "open" + "Application",
+    ]
     /// Slice 2's production wiring (contract "Where it lives").
     static let wiringPath = "HCClient/BringForwardWiring.swift"
     /// F049: the act path's real wiring and ClientApp read the frontmost pid through the real reader's `ax()`.
@@ -83,6 +90,14 @@ enum BringForwardScan {
         return count(String(body), workspaceFront) == count(squeezed, workspaceFront)
     }
 
+    /// The probe-only rungs are named only inside the manual tool (never the client, HCReach or the app).
+    static func probeOnlyHits(_ files: [SourceFile]) -> [String] {
+        files.filter {
+            !isTool($0.path) && SwiftSource.code($0.text, keepStrings: true).contains(probeOnlyType)
+        }
+        .map { "\($0.path): \(probeOnlyType)" }
+    }
+
     /// Hits in app/Sources (paths relative to app/Sources).
     static func sourceHits(_ files: [SourceFile]) -> [String] {
         var hits: [String] = []
@@ -93,6 +108,8 @@ enum BringForwardScan {
             if inScope(file.path) {
                 for token in settings + moves
                 where names(code, token) && !(token == frontmostAttribute && file.path == appFrontPath) {
+                    let probeOnly = file.path == probeOnlyPath && probeOnlyTokens.contains(token)
+                    if probeOnly && count(code, token) == 1 { continue }
                     hit(token)
                 }
                 for token in words where names(code, token, whole: true) { hit(token) }

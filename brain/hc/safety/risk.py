@@ -83,8 +83,10 @@ MIN_HIGH_RISK = frozenset(
     for b in ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts",
               "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
               "net.kovidgoyal.kitty", "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode",
-              "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode")
-)  # fmt: skip  # F187 (L30, security review H4): terminals, code editors and IDEs
+              "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode",
+              "com.microsoft.VSCodeInsiders", "com.vscodium", "com.jetbrains", "com.sublimetext",
+              "com.exafunction.windsurf", "co.zeit.hyper", "org.tabby")
+)  # fmt: skip  # F187 (L30, security review H4) and F192 (security LOW): terminals, code editors and IDEs
 NOTE_ONLY = frozenset({"reversible_change", "unsure"})  # F187: tables the loader may go without
 MODEL_TIMEOUT_S = 0.4  # F046's decision call (decide.check_decision's default), awaited before the gate
 _TABLES = {
@@ -289,7 +291,7 @@ class RiskStage:
             hits.append((must, HIGH_RISK_APP, "risk:high_risk_app"))
         if verb is Verb.LAUNCH:
             launched, _ = launch_target(action, ctx)
-            if launched is not None and _under(launched, self.rules.high_risk):
+            if launched is not None and _under(launched.casefold(), self.rules.high_risk):  # F192 R1
                 hits.append((must, HIGH_RISK_APP, "risk:launch_high_risk"))
         if known and verb in _TARGETED and (not ok or target is None):
             hits.append((note, UNSURE, "risk:unresolved"))

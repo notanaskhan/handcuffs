@@ -9,16 +9,28 @@ returns None (the turn goes on), the run's `Outcome`, `Stale` (F050) or `Retry` 
   11;
 - `after_card` (F183): the armed Live card, then the confirmed path; only a confirmed act that went out
   lets the turn go on; a decline prints its fixed line and record (ids and the closed reason only); a
-  declined one-tap card or a timed-out card is a final `Retry` (the run pauses; F067 security review)."""
+  declined one-tap card, a timed-out card or (F192 Rev 1 R6) any declined launch card is a final `Retry`
+  (the run pauses; F067 security review);
+- `launch_end` (F192 D9): a `launch` ends the task: one fixed line (opened, or the denied line by precedence:
+  never > private > claim > look-alike > ambiguous > unknown; the ambiguity question is built from the
+  catalog the decision was made on, never from model text), the count of queued lines it dropped, exit 0.
+  These lines go only to `io.out`: never to the planner, a record, a log or a span."""
 
 import json
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Action, Verb
+from hc.core.catalog import shown
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
 from hc.safety.gate import GateDecision
+from hc.safety.gate import Outcome as GateOutcome
+from hc.safety.hard_deny import AMBIGUOUS, LOOKALIKE, SELF, SYSTEM, UNKNOWN, launch_app, launch_resolution
+from hc.safety.launch_resolve import Kind as LaunchKind
+from hc.safety.private_mode import PRIVATE
+from hc.safety.scope import CLAIM
 from hc.session import observe_text, verify_step
 from hc.session import run_text as text
 from hc.session.confirm import CancelReason
@@ -68,9 +80,10 @@ def verdict_for(verb: Verb, status: object, reason: object, act_us: object, *, b
     return Next.RETRY if status in ("failed", "unverifiable") else Next.TERMINAL
 
 
-def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int,
-          action: Action) -> Outcome | Stale | Retry | None:  # fmt: skip
-    """After one submitted action: None (the turn goes on), the run's outcome, Stale or Retry (re-plan)."""
+def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, action: Action, *,
+          pending: Callable[[], int] = lambda: 0) -> Outcome | Stale | Retry | None:  # fmt: skip
+    """After one submitted action: None (the turn goes on), the run's outcome, Stale or Retry (re-plan).
+    `pending` (F192 D9): how many queued lines a launch drops."""
     act = done.act
     bound = act is not None and act.body.action_id == str(action.id) and act.agent == str(action.agent.id)
     got = verdict_for(action.verb, done.status, done.reason, done.act_us, bound=bound)
@@ -85,7 +98,9 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int,
         return Retry(step, Why.FAILED, outcome)
     if got is Next.TERMINAL:  # F049: the result line is printed; the rest of the turn is dropped
         return Outcome(text.EXIT_TURN)
-    return None if session.replan is None else refused_step(session, io, tag, step)
+    if session.replan is not None:
+        return refused_step(session, io, tag, step)
+    return launch_end(session, io, tag, done, action, pending) if action.verb is Verb.LAUNCH else None
 
 
 def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | Stale | Retry:
@@ -116,7 +131,9 @@ async def after_card(session: Session, io: Any, confirm: LiveConfirm, tag: str, 
         return stopped_outcome(session.stop_switch.source)
     if isinstance(got, Declined):
         retry = got.reason in RETRY_DECLINES  # F067: the rest of the turn is dropped
-        final = retry and (got.reason is CancelReason.TIMEOUT or one_tap(done.decision))
+        final = retry and (
+            got.reason is CancelReason.TIMEOUT or one_tap(done.decision) or action.verb is Verb.LAUNCH
+        )  # F192 Rev 1 R6: a declined launch never re-plans
         io.out(text.declined(tag, got.reason.value, replan=retry and not final))
         io.out(_declined_record(action, done, got))
         return Retry(step, Why.DECLINED, final=final) if retry else Outcome(text.EXIT_TURN)
@@ -142,3 +159,51 @@ def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
               "decision_id": None if decision is None else decision.decision_id,
               "reason": got.reason.value}  # fmt: skip
     return json.dumps(record, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+
+
+def launch_end(session: Session, io: Any, tag: str, done: Dispatched, action: Action,
+               pending: Callable[[], int]) -> Outcome:  # fmt: skip
+    """F192 D9: the launch's one fixed line, the dropped-lines count, then the task ends (exit 0)."""
+    decision = done.decision
+    line: str | None = None
+    if type(decision) is GateDecision and decision.outcome is GateOutcome.DENY:
+        name = action.args.get("app")
+        line = denied_line(tag, decision.rule_ids, name if isinstance(name, str) else "",
+                           lambda: _question(session, tag, action))  # fmt: skip
+    elif done.sent and done.status == "verified":
+        app = launch_app(action, session.ctx)
+        line = text.opened(tag, shown(app)) if app is not None else None
+    if line is not None:
+        io.out(line)
+    dropped = pending()
+    if dropped > 0:
+        io.out(text.launch_dropped(tag, dropped))
+    return Outcome(text.EXIT_OK)
+
+
+_NEVER, _ORDER = frozenset({SELF, SYSTEM}), (PRIVATE, CLAIM, LOOKALIKE, AMBIGUOUS, UNKNOWN)
+
+
+def denied_line(tag: str, rule_ids: tuple[str, ...], name: str, ask: Callable[[], str | None]) -> str | None:
+    """The one denied line by precedence (never > private > claim > look-alike > ambiguous > unknown)."""
+    if _NEVER & set(rule_ids):
+        return f"{tag} {text.LAUNCH_NEVER}"
+    rule = next((r for r in _ORDER if r in rule_ids), None)
+    if rule == PRIVATE:
+        return f"{tag} {text.LAUNCH_PRIVATE}"
+    if rule == CLAIM:
+        return f"{tag} {text.LAUNCH_CLAIM}"
+    if rule == LOOKALIKE:
+        return text.launch_lookalike(tag, name)
+    if rule == AMBIGUOUS:
+        return ask()
+    return text.launch_unknown(tag, name) if rule == UNKNOWN else None
+
+
+def _question(session: Session, tag: str, action: Action) -> str | None:
+    got = launch_resolution(action, session.ctx)  # the snapshot the decision was made on (D8)
+    if got.kind not in (LaunchKind.AMBIGUOUS, LaunchKind.TRUNCATED) or not got.candidates:
+        return None
+    return text.which_app(
+        tag, tuple(shown(app) for app in got.candidates), truncated=got.kind is LaunchKind.TRUNCATED
+    )

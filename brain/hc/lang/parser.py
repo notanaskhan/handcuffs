@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from hc.core.action import Verb
+from hc.core.ignorable import is_ignorable
+from hc.core.printable import ESCAPED_CATEGORIES
 
 TEXT_MAX, FIND_MAX, APP_MAX = 2000, 200, 255
 WAIT_MAX_MS, SCROLL_MAX = 2000, 50
@@ -217,6 +219,21 @@ def _one_string(key: str, limit: int, single_line: bool = False) -> Callable[[li
     return parse
 
 
+HIDDEN_APP_CHAR = "app name holds an invisible, control or unassigned character"
+
+
+def _launch(t: list[_Tok]) -> Parsed:
+    """F192 D11: an app name holding a character the catalog's name scrub refuses (control, format, bidi,
+    zero-width, unassigned, default-ignorable, an extra blank) is refused here; the gate refuses it again."""
+    target, args, warnings = _one_string("app", APP_MAX, single_line=True)(t)
+    name = args["app"]
+    if not isinstance(name, str) or any(
+        unicodedata.category(c) in ESCAPED_CATEGORIES or is_ignorable(c) for c in name
+    ):
+        raise _Bad(HIDDEN_APP_CHAR)
+    return target, args, warnings
+
+
 def _wait(t: list[_Tok]) -> Parsed:
     _arity(t, 1, 1)
     ms = _int(t[0], "wait time")
@@ -239,7 +256,7 @@ _VERBS: dict[Verb, Callable[[list[_Tok]], Parsed]] = {
     Verb.SCROLL: _scroll,
     Verb.PICK: _pick,
     Verb.FIND: _one_string("text", FIND_MAX, single_line=True),
-    Verb.LAUNCH: _one_string("app", APP_MAX, single_line=True),
+    Verb.LAUNCH: _launch,
     Verb.WAIT: _wait,
     Verb.LOOK: _look,
     Verb.ASK: _one_string("text", TEXT_MAX),

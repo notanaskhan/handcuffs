@@ -3,7 +3,8 @@ not reach the gate yet.
 
 - `hc.prompts`, `hc.providers`, `hc.decide` and `hc.telemetry` never import `hc.core.catalog` or
   `hc.wire.apps` (nothing renders the catalog into a prompt: F193 keeps that rule).
-- `hc.safety` never imports `hc.core.catalog` or `hc.session.task_apps` (F192 removes this check on purpose).
+- `hc.safety` never imports `hc.session.task_apps`. F192 replaced the "never `hc.core.catalog`" half on
+  purpose (F191 R6): tests/guardrails/test_launch_static.py lets safety import the catalog value only.
 - No `log.*`, `print` or `emit` call in `task_apps.py` passes a CatalogApp, a `.name` or `.apps`.
 - Only `session/sender.py` builds an `apps` request (the Sender stays the one choke, D14).
 """
@@ -17,7 +18,7 @@ import pytest
 HC = Path(__file__).parents[2] / "brain/hc"
 NO_CATALOG = ("prompts", "providers", "decide", "telemetry")
 CATALOG = frozenset({"hc.core.catalog", "hc.wire.apps"})
-GATE_FREE = frozenset({"hc.core.catalog", "hc.session.task_apps"})
+GATE_FREE = frozenset({"hc.session.task_apps"})
 LOGGERS = frozenset({"debug", "info", "warning", "error", "exception", "critical", "print", "emit"})
 
 
@@ -80,7 +81,7 @@ def test_models_logs_and_spans_never_import_the_catalog() -> None:
     assert leaks(HC, NO_CATALOG, CATALOG) == []
 
 
-def test_safety_does_not_import_catalog() -> None:
+def test_safety_does_not_import_task_apps() -> None:
     assert leaks(HC, ("safety",), GATE_FREE) == []
 
 
@@ -108,7 +109,6 @@ def tree(tmp_path: Path) -> Path:
         ("providers/x.py", "import hc.wire.apps\n", "models"),
         ("telemetry/x.py", "from hc.core import catalog\n", "models"),
         ("safety/x.py", "from hc.session.task_apps import TaskApps\n", "safety"),
-        ("safety/y.py", "from hc.core.catalog import AppCatalog\n", "safety"),
         ("session/task_apps.py", "log.warning('x %s', app.name)\n", "logs"),
         ("session/task_apps.py", "print(catalog)\n", "logs"),
         ("session/other.py", "from hc.wire.codec import Apps\n", "builders"),
