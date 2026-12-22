@@ -7,7 +7,9 @@ with them.
 Always-confirm since F187 (spec S-4, S-4a, ADR 0055): only the one-tap classes ask (spend, delete incl.
 `keys:unplaced`, send, quit, grant, and the facts the gate couldn't read as `name_floor.unknown` /
 `name_floor.oversized`). Line breaks outside the allowlist, non-English UIs, uncertain classifications and
-search Returns just run: allow with a `note:<rule id>` reason, never a card. Credential entry is hard-deny's.
+search Returns just run: allow with a `note:<rule id>` reason, never a card. F195 (L37): the close class (a
+tab or window close: cmd+w, cmd+shift+w, cmd+alt+w, a window's close button, Close menu items) just runs
+with `note:always_confirm.close`; quit keeps `always_confirm.quit`. Credential entry is hard-deny's.
 
 F188 (ADR 0055 § 3): a press of a control showing money (hc.safety.spend.check: tap, pick, space or Return on
 a non-editable focus, put into a non-editable target) adds `always_confirm.spend` (+ `money:press`) in every
@@ -36,7 +38,8 @@ CARD_RULES = {IC.SEND: SEND_RULE, IC.DELETE: DELETE, IC.QUIT: QUIT, IC.SPEND: SP
 ALWAYS_CONFIRM_RULES = frozenset({*CARD_RULES.values(), grant.GRANT_RULE})  # the one-tap set (S-4)
 NEWLINE, UNCERTAIN = "always_confirm.newline", "always_confirm.uncertain"
 NON_ENGLISH_UI, NON_ENGLISH_FIELD = "always_confirm.non_english_ui", "always_confirm.non_english_field"
-NOTE_RULES = frozenset({NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD})  # just runs, with a note
+CLOSE = "always_confirm.close"  # F195 (L37): closing a tab or window just runs; quit keeps its tap
+NOTE_RULES = frozenset({NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD, CLOSE})  # just runs, a note
 FLOOR_UNKNOWN, FLOOR_OVERSIZED = "name_floor.unknown", "name_floor.oversized"
 UNREADABLE = frozenset(
     {"unknown-target", "resolver-error", "unknown-verb"}
@@ -147,6 +150,8 @@ class AlwaysConfirmStage:
                 extra.append("newline:send")
         if result.needs_confirm and not cards:
             notes.append(UNCERTAIN)
+        if result.intent is IC.CLOSE:
+            notes.append(CLOSE)
         granted = grant.check(action, ctx.resolver)  # independent of the classifier's single class
         if granted:
             cards.append(grant.GRANT_RULE)

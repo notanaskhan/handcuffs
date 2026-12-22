@@ -12,9 +12,10 @@ from unit.safety.support import AREA, BUTTON, FIELD, IC, Broken, Stub, _FakeComm
 
 COMBOS = [
     ("cmd+q", IC.QUIT), ("q+cmd", IC.QUIT), ("command+q", IC.QUIT), ("cmd++q", IC.QUIT),
-    ("cmd+alt+escape", IC.QUIT), ("option+cmd+esc", IC.QUIT), ("alt+cmd+escape", IC.QUIT), ("cmd+w", IC.QUIT),
-    ("cmd+shift+q", IC.QUIT), ("cmd+alt+shift+q", IC.QUIT), ("ctrl+cmd+q", IC.QUIT), ("cmd+shift+w", IC.QUIT),
-    ("cmd+alt+w", IC.QUIT), ("cmd+delete", IC.DELETE), ("cmd+backspace", IC.DELETE),
+    ("cmd+alt+escape", IC.QUIT), ("option+cmd+esc", IC.QUIT), ("alt+cmd+escape", IC.QUIT),
+    ("cmd+shift+q", IC.QUIT), ("cmd+alt+shift+q", IC.QUIT), ("ctrl+cmd+q", IC.QUIT),
+    ("cmd+w", IC.CLOSE), ("cmd+shift+w", IC.CLOSE), ("cmd+alt+w", IC.CLOSE),  # F195: closing is not quitting
+    ("cmd+delete", IC.DELETE), ("cmd+backspace", IC.DELETE),
     ("shift+delete", IC.DELETE),
     ("fn+delete", IC.DELETE), ("cmd+del", IC.DELETE), ("cmd+d", IC.DELETE), ("cmd+x", IC.DELETE),
     ("cmd+return", IC.SEND), ("cmd+enter", IC.SEND), ("ctrl+enter", IC.SEND), ("cmd+shift+d", IC.SEND),
