@@ -294,6 +294,7 @@ SKIP_SUFFIXES = (".lock", ".resolved", ".png", ".pdf")
 PUBLIC = {
     "95bd0aad6dced5ebc63436f459c06ab21a8d107cd842fb57f5c3a1e91bca8611",  # Unicode confusables.txt hash
     "6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92",  # F192: confusables 18.0.0
+    "31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c",  # F159: python-build-standalone archive
 }
 
 
