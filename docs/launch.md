@@ -5,6 +5,51 @@ Feature ids refer to `docs/features.json`. New launch features are **F136–F178
 
 ---
 
+## P. Product mode, ship now (human 2026-12-22): supersedes §§ 0–2 wherever they conflict
+
+**Goal.** A real, installable, beautiful Mac app in people's hands as fast as possible. **Success test:** a stranger
+installs the DMG, gets through onboarding without help, holds ⌃⌥V, says "open Chrome and search YouTube for lo-fi
+music", and it finishes on its own while they watch the agent cursor do it; then 4 more everyday tasks work the same way.
+
+**Rules for this sprint**
+1. **Feature freeze** on everything not listed below. No new features.json entries. Parked (cleanly, on their
+   branches): multi-agent (F122–F135), replay (F140–F150, F157; branch `f140-wip`), benchmarks (F099, F100, F134,
+   F135), extra model adapters, extra hardening, mutation testing, F094, F109, F110, F161–F173 except the items below.
+2. **Merge on green `make lint` + `make test`.** No evaluator rounds, no mutants. Skipped reviews are logged as review
+   debt in progress.md.
+3. **One exception:** changes to what the agent may do (safety gate, launch rules, risk classes, Live default,
+   confirmation logic) get **one** security-reviewer pass before merge; fix HIGH only. Applies to today's merges too
+   (F192, launch-from-high-risk fix, F193, F195, live-default ADR 0063, F068).
+4. **Non-negotiable safety (keep working):** double-Esc and menu Stop always stop everything; pay, delete, send, quit,
+   grant and high-risk apps (terminals, IDEs, password managers) still ask. The human's note says "sending and spending
+   are off by default at launch"; main has them **on behind one tap** since F188 (2026-12-21): open question **P1**.
+5. **Build vertically:** every session ends with something the human can try end to end.
+6. **2–3 parallel builders at most.**
+
+**The experience, in priority order**
+1. **Turn loop (F068)** until done/fail/needs-you, max 30 steps, and these 5 tasks reliable from the menu-bar app:
+   Chrome → YouTube lo-fi (play first result) · Notes "buy milk and eggs" · Safari → apple.com · Finder → Downloads ·
+   Calendar → today.
+2. **Visible experience** (design doc first, `docs/design.md`, 2 directions, human picks): agent name (placeholder
+   "Atlas", replaces "cli") + menu-bar character with states (idle, listening, thinking, acting, needs you, done,
+   stopped); live caption while holding ⌃⌥V; gliding agent cursor + target highlight; floating step panel; Done +
+   Undo; calm confirmation card (action, app, Allow/Cancel, countdown); human-sentence errors. Not Freefall-like, no
+   frosted-glass pill, no glowing orb, no purple gradients.
+3. **Onboarding** under 3 minutes: welcome → what it can do → Accessibility, Screen Recording, Microphone (plain
+   words, deep links, live checks) → model + API key (Keychain) → a practice task that works.
+4. **Installable** (F159 + F160): bundled Python, no repo/uv/terminal, `make dmg`; signing/notarization switchable
+   for the Developer ID; unsigned DMG with right-click → Open steps until then. Fix the SIGTERM quit bug.
+
+**Today:** public snapshot (squashed, scanned, Apache-2.0, README/CONTRIBUTING/SECURITY; the human publishes it, we
+never push it) and a 15–30 s demo script. **This week (alpha):** GitHub release with the DMG, install steps,
+Discussions for feedback, opt-in crash reports (no telemetry); README gets the GIF, install link, works-with list.
+
+**Reporting:** each session ends with: Try this now · Demo script · Needs you · Next. No test counts unless asked.
+
+**Open questions:** P1 Sends/Spends default (above). P2 licence: Apache-2.0 now (L3 said MIT; Apache-2.0 wins).
+
+---
+
 ## 0. Open questions for the human
 
 None of these block the first wave. Each one has a proposal that the plan assumes until you answer.

@@ -2155,3 +2155,13 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     Live (cosmetic);
   - F068 notes not done: red-team re-run on the real confirm wiring, `deny.focus_unknown` rename, per-app
     language, AppTreePrompter wiring.
+
+## 2026-12-22: PRODUCT MODE (human direction; docs/launch.md § P supersedes earlier order)
+- Feature freeze on everything but: F068 turn loop + 5 everyday tasks, the visible experience (design doc first),
+  onboarding, installable app (F159/F160, SIGTERM fix), public snapshot, demo script. Merge on green lint+test;
+  one security pass only for permission changes (today's F192, launch fix, F193, F195, live-default, F068 under
+  review now). Parked on their branches: replay (`f140-wip`), multi-agent, benchmarks, F094, F109, F110.
+- Live arm refused in the app at 12:07 (`arm` span `refused`): secure input is off, so the client lacks
+  Accessibility or Input Monitoring. Cause to fix in F159: hc-client runs from app/.build/debug, ad-hoc signed
+  (cdhash identity), outside the stably signed bundle; the move to ~/dev changed its path too.
+- Review debt (merged without deep review today): F192, F195, launch-from-high-risk fix, F193, live-default, F068.
