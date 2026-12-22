@@ -48,8 +48,8 @@ from hc.app.channel import AGENT_ID, BUNDLE
 from hc.app.task_messages import APP_NAME_MAX, LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
 from hc.core.action import READ_ONLY_VERBS, Verb
 from hc.core.printable import safe_text
-from hc.safety.hard_deny import launch_catalog
 from hc.safety.focus_moved import FOCUS_MOVED, NO_FOCUS, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
+from hc.safety.hard_deny import launch_catalog
 from hc.safety.intent import lookup
 from hc.session.stale_lines import PLAN_STALE
 
@@ -64,9 +64,14 @@ NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "ou
 DONE_STATUSES: Final = frozenset({"verified", "unverifiable"})
 READ_ONLY: Final = frozenset(v.value for v in READ_ONLY_VERBS)
 # interact: the session's own refusals of a step whose app moved on: the step didn't happen (not a denial)
-NOT_DONE_RULES: Final = frozenset({FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE, NO_FOCUS, PLAN_STALE})
+NOT_DONE_RULES: Final = frozenset(
+    {FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET, UNREACHABLE, NO_FOCUS, PLAN_STALE}
+)
 CUT_OFF_ENDS: Final = frozenset({"provider", "truncated", "stream", "refused"})  # run_text._ENDED_AFTER kinds
-_CUT_OFF_LINES = (" turn discarded: the p", " turn ended: the p")  # run_text DISCARD_* / _ENDED_AFTER, not internal
+_CUT_OFF_LINES = (
+    " turn discarded: the p",
+    " turn ended: the p",
+)  # run_text DISCARD_* / _ENDED_AFTER, not internal
 _PARSE_ERROR = " parse error, line "  # run_text.parse_error
 _SKIPPED = re.compile(r" skipped ([0-9]{1,6}) non-action lines$")  # run_text.skipped_lines
 WOULD: Final[dict[str, Kind]] = {"allow": "would_do", "confirm_must": "would_ask",
@@ -193,7 +198,9 @@ class ProgressFeed:
         if event == "planned" and record["would"] in WOULD:
             kind = WOULD[record["would"]]
         elif event == "denied" and verb in INPUT_VERBS and NOT_DONE_RULES.intersection(rules):
-            kind = "failed"  # interact: the app moved on before the step; it didn't happen, nothing was denied
+            kind = (
+                "failed"  # interact: the app moved on before the step; it didn't happen, nothing was denied
+            )
         elif event == "denied":
             kind = "denied"
         elif self._live and event in ("acting", "held"):

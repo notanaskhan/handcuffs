@@ -111,9 +111,9 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
 def refused_step(session: Session, io: Any, tag: str, step: int, *, own_wait: bool = False
                  ) -> Outcome | Stale | Retry:  # fmt: skip
     """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11.
-    interact: with `own_wait` (never after a card), a focus that moved after the agent's own `wait` (its click
-    opened a search box, a menu, a dialog) is the app doing what it was asked: re-plan from a fresh look. So is
-    a `put focus` that found no editable focus (`deny.no_focus`)."""
+    interact: with `own_wait` (never after a card), a focus that moved after the agent's own `wait` (its
+    click opened a search box, a menu, a dialog) is the app doing what it was asked: re-plan from a fresh
+    look. So is a `put focus` that found no editable focus (`deny.no_focus`)."""
     rule = session.replan
     if rule == STALE_TARGET:
         return Stale(step)

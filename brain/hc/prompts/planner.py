@@ -86,8 +86,8 @@ can see, then keys return, needs no look in between.
 - Search: put the words into the search box on SCREEN; if there is none, tap Search (or keys cmd+f in a \
 page, cmd+k in many apps), then put focus with the words. Then tap the search button by the box, else keys \
 return; look, and tap the matching result.
-- Submit: tap the form's button, or keys return. Cancel or close a dialog, menu or search: keys escape; a tab \
-or window: keys cmd+w; back in a browser: keys cmd+left.
+- Submit: tap the form's button, or keys return. Cancel or close a dialog, menu or search: keys escape; a \
+tab or window: keys cmd+w; back in a browser: keys cmd+left.
 - Not on SCREEN: scroll window down (or the list's ref), then look. A menu or popup: tap it, look, then tap \
 the item.
 - In a browser: keys cmd+t opens a new tab; to open a site or search the web, put the address or the words \

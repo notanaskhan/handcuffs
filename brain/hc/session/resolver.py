@@ -246,7 +246,9 @@ class ShownResolver:
         while f"e{n}" in self._view.rows:
             n += 1
         ref = f"e{n}"
-        self._adopted = _Adopted(str(action.id), replace(row, ref=ref), modal is not False, consent is not False)
+        self._adopted = _Adopted(
+            str(action.id), replace(row, ref=ref), modal is not False, consent is not False
+        )
         return ref
 
     def rebind_put_focus(self, action: Action, fingerprint: str) -> None:

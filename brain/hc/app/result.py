@@ -15,11 +15,11 @@ First match wins (row 0, F185: a task replaced while it ran → stopped/replaced
 6. code 0 → from the counts: internal, then `ask`, then `fail`, then planned/denied. A Rehearsal plan's
    would-ask and would-heads-up steps are planned steps (F153: the bar shows their own progress lines; the
    result no longer says `confirm_unavailable` for a plan nothing was sent for).
-interact (app channel 1.10, human 2026-12-22): endings tell the truth. A discarded turn (code 11) whose planner
-reply stopped part way is `reply_cut_off`; one whose lines didn't parse or were prose (and nothing ran) is
-`reply_unreadable`; any other discarded turn is `gave_up` ("I couldn't finish that"), never `planner_failed`
-(that line was shown for a refused `look`). With nothing planned at code 0, unreadable lines are
-`reply_unreadable` rather than `nothing_planned`. The app adds what last went through from its own step lines.
+interact (app channel 1.10, human 2026-12-22): endings tell the truth. A discarded turn (code 11) whose
+planner reply stopped part way is `reply_cut_off`; one whose lines didn't parse or were prose (and nothing
+ran) is `reply_unreadable`; any other discarded turn is `gave_up` ("I couldn't finish that"), never
+`planner_failed` (that line was shown for a refused `look`). With nothing planned at code 0, unreadable lines
+are `reply_unreadable` rather than `nothing_planned`. The app adds what last went through from its own lines.
 """
 
 from typing import Final, Literal

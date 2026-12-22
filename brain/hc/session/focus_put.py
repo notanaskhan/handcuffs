@@ -38,7 +38,12 @@ def wants(action: object) -> bool:
 
 def pick(body: object, *, bundle: str, pid: int | None, gen: int | None) -> tuple[Row, bool, bool] | None:
     """(the one focused editable row, the fresh table's modal, consent), or None (see the module doc)."""
-    if type(body) is not ObservationBody or body.reach != "ok" or type(pid) is not int or type(gen) is not int:
+    if (
+        type(body) is not ObservationBody
+        or body.reach != "ok"
+        or type(pid) is not int
+        or type(gen) is not int
+    ):
         return None
     if body.app.bundle_id != bundle or body.app.pid != pid or body.gen <= gen:
         return None
@@ -56,7 +61,10 @@ def pick(body: object, *, bundle: str, pid: int | None, gen: int | None) -> tupl
 
 
 async def bind(session: Session, action: Action) -> Action | Dispatched:
-    """The put rewritten to the adopted ref, or the refusal (`deny.no_focus`, or the stop refusal)."""
+    """The put rewritten to the adopted ref, or the refusal (`deny.no_focus`, or the stop refusal). Any other
+    action (or a stopped session: its own refusal comes next) is returned unchanged."""
+    if not wants(action) or session.stopped:
+        return action
     observe = session.steps.observe
     body = None
     if observe is not None:
