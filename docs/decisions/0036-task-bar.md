@@ -159,3 +159,14 @@ step. Now (app channel 1.7):
   steer the question's wording (prompt injection); it can't act, and the user reads it as the agent's question;
 - a Live `held` record for a verb that is never input (ask, say, look, find, wait) with an `allow` outcome is not
   a confirmation: it shows as a normal step, and `ask` shows no step at all (its question is the final line).
+
+## Update 2026-12-22 (chrome-typing): a step the app couldn't do is not a check and not a denial
+
+Live, three `put … replace` lines into Chrome's address bar were allowed by the gate and failed in the client
+(`set` was not built: `failed/unsupported`). The feed counted them `denied` with no line, so the panel kept "✓
+Typing into Google Chrome" and the end said "Partly finished: 3 not allowed." Now (app channel 1.8):
+- progress kind `failed`: when a Live act shown as `acting` gets a result other than verified/unverifiable, the
+  feed sends that step again (same number, verb and label) as `failed`. The panel replaces its line with
+  "Couldn't …" and a cross; the bar shows "N. Didn't go through: …". Labels follow the same withholding rules;
+- `result.reason` `steps_failed` may also go with `partial` (some steps ran, every step that didn't failed in
+  the app): "Partly finished: N steps didn't go through." A gate denial among them keeps `partial` with no reason.

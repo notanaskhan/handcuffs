@@ -108,6 +108,9 @@ struct StepRow: View {
         case .notAllowed:
             Image(systemName: "nosign").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.gText2)
         case .unfinished: Capsule().fill(Color.gText3).frame(width: 8, height: 2)
+        case .failed:
+            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(
+                Color.gText2)
         }
     }
 }

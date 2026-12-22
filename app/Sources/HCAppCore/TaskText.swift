@@ -62,6 +62,10 @@ extension AppText {
     public static let finished = "Finished."  // Live (F120 later)
 
     public static func partlyFinished(denied: Int) -> String { "Partly finished: \(denied) not allowed." }
+    /// chrome-typing (1.8): `partial` + `steps_failed`: the steps that didn't happen failed in the app.
+    public static func partlyFailed(_ failed: Int) -> String {
+        "Partly finished: \(failed) \(failed == 1 ? "step" : "steps") didn't go through."
+    }
 
     public static func couldNotDo(_ why: String) -> String { "Could not do it: \(why)" }
 

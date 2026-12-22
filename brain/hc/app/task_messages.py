@@ -11,6 +11,9 @@
   control or format character), so the user can answer it as a new task. Display only, never logged.
   Also 1.7: reasons `launch_failed` / `steps_failed` (steps the app failed, not gate denials) and `app_name`,
   only with `failed` / `launch_failed`: the launched app's catalog name (escaped, at most APP_NAME_MAX).
+- chrome-typing (app channel 1.8): progress kind `failed` repeats an `acting` step's number, verb and label
+  when the app answered that act with anything but verified/unverifiable (the step didn't happen; it was not a
+  gate denial). `steps_failed` may also go with `partial`: some steps ran, the others failed in the app.
 
 Encoding refuses anything out of range (ValueError) instead of sending it; it never truncates.
 """
@@ -30,7 +33,8 @@ APP_NAME_MAX: Final = 80  # Unicode scalars (app channel 1.7 `app_name`)
 _NOT_FIELD: Final = re.compile("[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f"
                                "\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]")  # fmt: skip
 
-Kind = Literal["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking"]  # F120: the last two
+# F120: acting, asking; chrome-typing (1.8): failed, a Live step the app couldn't do (its `acting` step again)
+Kind = Literal["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking", "failed"]
 Outcome = Literal["done", "partial", "failed", "stopped", "cancelled"]
 Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
@@ -41,7 +45,7 @@ Reason = Literal[
 CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.4): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
                 "done", "fail")  # fmt: skip
-KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied", "acting", "asking")
+KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied", "acting", "asking", "failed")
 OUTCOMES: Final = ("done", "partial", "failed", "stopped", "cancelled")
 REASONS: Final = get_args(Reason)
 

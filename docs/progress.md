@@ -2396,3 +2396,34 @@ Live evidence (Chrome in front, "open youtube in a new tab"): "1. Asking you bef
   question line in the bar; that the reordered Chrome walk keeps the address bar/tabs/focus under the cap; the
   bring-forward fix (pending a human decision) is still needed when Chrome isn't frontmost. Suggest
   `effort = "low"` in the human's `[planner]` table for speed (ttft was 4.4 s) after a live A/B.
+
+## 2026-12-22 — chrome-typing: `put` into Chrome's address bar / a new Notes note (merged without deep review (human 2026-12-22))
+
+- **Live evidence:** Chrome frontmost, "open youtube in a new tab": "✓ Pressing keys", "✓ Looking", "✓ Typing into
+  Google Chrome" x3, "Partly finished: 3 not allowed." Same shape in Notes ("Write a new note that says…").
+- **Not the gate.** The human's timing log (read-only) shows each `put`'s `dispatch` span `failed` right after an
+  `ok` pre-act reach: every put was allowed, ticketed and sent; the client failed it. Offline, the real gate
+  ALLOWs both tasks on a real Chrome walk (read-only capture, three windows, anonymised:
+  tests/fixtures/chrome/chrome-159-new-tab-walk.json) and on a Notes shape with the body appearing after
+  `tap New Note` + `look` (tests/e2e/test_chrome_typing.py).
+- **Cause 1 (Chrome):** the client never built `set` (the planner's `put … replace`, which chrome-task's prompt
+  asks for in the address bar): `ActExecutor` answered `failed/unsupported`. New `TextSet` (HCClient): judged focus
+  required (`set` is now a typing op in ActChecks), effect gate before each write, select (0, len) then one
+  `kAXSelectedText` write, byte-exact read-back; single-line roles, or any text role when the field is empty;
+  token fields (U+FFFC) refused; a read-back of the text plus a suffix that is exactly the selection (Chrome's
+  inline completion) is verified. Read-only check of the human's Chrome 159: the omnibox's value, selected text
+  and range are all settable.
+- **Cause 2 (Notes):** a new note's empty body answers `AXValue` with kAXErrorNoValue (AXNumberOfCharacters 0,
+  read-only check), which the client read as unreadable, so insert and set failed `unsupported`.
+  `RealAXEditBackend.stringValue` reads exactly that pair as "".
+- **Honest panel (app channel 1.8, ADR 0036 update):** a failed act was counted `denied` with no line, so the
+  panel kept the check and said "not allowed". Now the feed re-sends the `acting` step as kind `failed` (panel:
+  a cross, "Couldn't type into …"; bar: "N. Didn't go through: …") and the result is `partial` + `steps_failed`
+  ("Partly finished: N steps didn't go through.") when every missing step failed in the app.
+- Security pass (one): no HIGH. MEDIUM noted, not fixed: a `set` over existing text settles the undo journal
+  `uncertain` (no proven range, undo models inserts only), so it can't be undone. LOWs: inline-completion
+  verified in any app (not only the omnibox); token-field refusal added.
+- **Still needs a live check:** `put … replace` into Chrome's omnibox (and whether Chrome's inline completion
+  changes what Return opens), and insert into a new Notes note. Latent, not fixed: `put` needs the target to be
+  the focused element (F060 focus-first is not built), so a page search box that isn't focused is refused
+  `focus_changed`.

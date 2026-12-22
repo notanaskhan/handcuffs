@@ -83,7 +83,10 @@ def _from_counts(c: Counts) -> tuple[Outcome, Reason | None]:
     if c.fail > 0:
         return "failed", "gave_up"
     if c.planned > 0:
-        return ("done", None) if c.denied == 0 else ("partial", None)
+        if c.denied == 0:
+            return "done", None
+        # chrome-typing: steps that failed in the app aren't denials ("Partly finished: 3 not allowed")
+        return "partial", "steps_failed" if c.act_failed >= c.denied else None
     if (
         c.denied > 0
     ):  # chrome-task: steps that failed in the app aren't denials ("every step was not allowed")
