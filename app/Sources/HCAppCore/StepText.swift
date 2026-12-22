@@ -118,8 +118,12 @@ public struct HumanError: Sendable, Equatable {
                 detail: "Turn it on in System Settings, Privacy & Security.", retry: false)
         case .unreachable?:
             return .init(
-                sentence: "I couldn't see \(name.map { "\($0)’s" } ?? "the app’s") window.",
-                detail: "Bring it on screen and try again.")
+                sentence: "I couldn't bring up \(name.map { "\($0)’s" } ?? "the app’s") window.",
+                detail: "Try again in a moment.")
+        case .noWindow?:  // reach-any (app channel 1.9): asked to reopen, waited, still no window
+            return .init(
+                sentence: "\(name ?? "The app") didn't open a window.",
+                detail: "Open one yourself, then try again.")
         case .selfTarget?:
             return .init(
                 sentence: "I can't work in my own windows.", detail: "Pick another app.", retry: false)

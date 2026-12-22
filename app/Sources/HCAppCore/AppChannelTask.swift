@@ -52,6 +52,7 @@ extension AppChannelCodec {
         case replaced  // F185 (app channel 1.3): only with outcome `stopped`
         case launchFailed = "launch_failed"  // 1.7: a launch the client failed (not a gate denial)
         case stepsFailed = "steps_failed"  // 1.7: the steps failed in the app (not gate denials)
+        case noWindow = "no_window"  // 1.9 (reach-any): no window came, even after a reopen
     }
 
     public struct Progress: Sendable, Equatable {

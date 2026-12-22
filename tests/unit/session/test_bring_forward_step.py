@@ -128,12 +128,14 @@ async def test_toggle_on_yes_other_pid_refused() -> None:
     assert "bring_forward" not in link.types() and result.code == text.EXIT_TURN
 
 
-async def test_toggle_on_yes_other_code_refused() -> None:
+async def test_toggle_on_yes_still_not_showing_goes_on() -> None:
+    """reach-any (ADR 0070): the post-card re-check says minimized (still not showing): the bring-forward goes
+    on (the client un-minimizes it), it isn't refused."""
     link = BfLink(["off_stage", "minimized"])
     session, printed, _ = live_session(link=link, ask_first=True)
     confirm, _ = card(session, [b"y\n"])
-    result = await run(link, "tap e1", session=session, printed=printed, confirm=confirm)
-    assert "bring_forward" not in link.types() and result.code in (4, text.EXIT_TURN)
+    await run(link, "tap e1", session=session, printed=printed, confirm=confirm)
+    assert link.types().count("bring_forward") == 1
 
 
 # --- step 3 -----------------------------------------------------------------------------------------------
@@ -351,9 +353,10 @@ async def test_card_after_bring_yes_refuses_clearly_when_it_cannot_come_back() -
     session, printed, _ = live_session(link=link)
     confirm, _ = card(session, [b"y\n"])
     result = await run(link, "keys cmd+q", session=session, printed=printed, confirm=confirm)
-    assert link.types().count("bring_forward") == 1 and "act" not in link.types()
-    assert result.code in (4, text.EXIT_TURN)
-    assert text.bf_line(text.BF_NOT_BACK, "Notes") in result.text()
+    # reach-any: the re-bring's re-check (minimized) no longer refuses before sending: the re-bring is sent
+    assert link.types().count("bring_forward") == 2 and "act" not in link.types()
+    assert result.code == 4  # the confirmed act's re-check still says minimized: its line, nothing acted
+    assert "Notes's window is minimized." in result.text()
 
 
 # --- fix-f053-activation (C0): macOS dropped the activation request ----------------------------------------

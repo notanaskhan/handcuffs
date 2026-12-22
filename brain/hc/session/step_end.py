@@ -182,10 +182,11 @@ def launch_end(session: Session, io: Any, tag: str, done: Dispatched, action: Ac
         line = text.opened(tag, shown(app)) if app is not None else None
     if line is not None:
         io.out(line)
+    got = Outcome(text.EXIT_OK) if denied else retarget.decide(session, io, tag, done, action)
     dropped = pending()
-    if dropped > 0:
+    if dropped > 0 and not isinstance(got, Move | Same):  # a move: the turn may run a next launch (reach-any)
         io.out(text.launch_dropped(tag, dropped))
-    return Outcome(text.EXIT_OK) if denied else retarget.decide(session, io, tag, done, action)
+    return got
 
 
 _NEVER, _ORDER = frozenset({SELF, SYSTEM}), (PRIVATE, CLAIM, LOOKALIKE, AMBIGUOUS, UNKNOWN)

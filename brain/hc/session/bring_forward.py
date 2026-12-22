@@ -1,6 +1,9 @@
 """The bring-forward step of `hc run` (F053, ADR 0037; plan § 5.1 step 2; the F048 path `bring_forward`).
 
-Called by `run_once._turn` only when the turn's first observation says `off_stage`, at most once per task:
+Called by `run_once._turn` when the turn's first observation says the app isn't reachable but is running
+(`REACHABLE`: off_stage; since reach-any (ADR 0070) also off_space, minimized and fullscreen; the client
+decides from its own fresh check whether to unhide, un-minimize or reopen the app first, or to fix it in
+place when it is already in front), at most once per app per task:
 1. no verified pid, or a bring-forward already tried this task -> the off-stage line, exit 4 (never fights the
    user: an app that left the stage again was moved by them);
 2. the turn begins on the off-stage view (empty table, verified pid: the one Live-mode site stays
@@ -34,6 +37,7 @@ from hc.session.stop import stopped_outcome
 from hc.wire.observe import ObservationBody
 
 Fresh = Callable[[], Awaitable[Any]]  # one fresh turn observation: (Observation, ms) or an Outcome
+REACHABLE = frozenset({"off_stage", "off_space", "minimized", "fullscreen"})  # never not_running
 
 
 def focus_action(session: Session, pid: int, target: Target) -> Action:
@@ -76,7 +80,7 @@ async def step(session: Session, io: Any, body: ObservationBody, target: Target,
         return stopped_outcome(session.stop_switch.source)
     if done.event != "ready" or not done.sent:  # Rehearsal, held, denied or not sent: nothing came forward
         return reach
-    return await _answered(session, io, done, action, target, fresh)
+    return await _answered(session, io, done, action, target, fresh, code=body.reach)
 
 
 MAX_REBRINGS = 2  # per task: a card's Yes after a hold may bring the app back, a bounded number of times
@@ -108,9 +112,8 @@ async def rebring(session: Session, io: Any, target: Target, *, refuse: bool = F
     return True
 
 
-async def _answered(
-    session: Session, io: Any, done: Any, action: Action, target: Target, fresh: Fresh
-) -> Any:
+async def _answered(session: Session, io: Any, done: Any, action: Action, target: Target, fresh: Fresh, *,
+                    code: str = "off_stage") -> Any:  # fmt: skip
     session.focus.count.add(session.agent.id, target.bundle_id, return_us=done.return_us)
     status, reason, name = done.status, done.reason, target.name
     if status == "ok":
@@ -125,6 +128,8 @@ async def _answered(
         return Outcome(text.EXIT_TURN, stderr=text.bf_line(text.BF_NO_ANSWER, name))
     if status == "refused" and reason == "focus_changed":
         line = text.BF_USER_SWITCHED
+    elif status == "timeout" and code == "off_space":  # reach-any: asked to reopen, no window came
+        return Outcome(text.EXIT_NO_WINDOW, stderr=text.bf_line(text.BF_NO_WINDOW, name))
     elif status == "timeout":
         line = text.BF_TIMEOUT
     elif status == "failed" and reason is None:

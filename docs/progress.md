@@ -2604,3 +2604,32 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   automatic resume once the cause is gone.
 - **Not built:** holding a task across the Live respawn (it would need a queued action surviving a Stop); a
   client-reported tap cause on the wire (would need a lockstep protocol minor).
+## 2026-12-22 — reach-any: reach an app's window on its own (merged without deep review (human 2026-12-22))
+
+- **Live case:** "open Google Chrome and … open Granola" → "Opening Granola" → "I couldn't see Granola's window. Bring
+  it on screen and try again." Read-only probe (`hc-reach-check com.granola.app`): Granola running, Stage Manager on,
+  window a strip thumbnail (`off_stage`). After the launch Granola was already frontmost, so the F053 engine refused
+  (`targetIsFrontmost` → unreachable, exit 4); off_space / minimized / fullscreen / hidden were never brought forward.
+- **Now (ADR 0070):** every running-but-not-showing code (off_stage, off_space, minimized, fullscreen) gets the one
+  gated, disclosed bring-forward per app per task. The client picks window steps from its own fresh check: unhide
+  (hidden), `AXMinimized = false` on one window (minimized), reopen (no window at all: NSWorkspace open of the
+  trusted copy that is this very process; never a Stage Manager strip app), then the AX ladder activates (switches
+  Space / stage) and it waits up to 2 s. An app already in front is fixed in place (no activation, no hold). A stop
+  or abort between steps sends nothing more and activates nothing (security pass MEDIUM, fixed). Then a fresh look and
+  the task goes on. If no window comes: "Granola didn't open a window." (exit 17, app channel 1.9 `no_window`); the
+  generic line is now "I couldn't bring up X's window." Two `launch` lines in one turn both run; the task follows the
+  last. Electron: unchanged, F065's AXManualAccessibility probe runs once the window is up.
+- **Pins:** one file per new API, once each (RealUnhide, RealAXUnminimize, RealReopen; composite RealWindowRepair built
+  only by BringForwardWiring): BringForwardScan, GuardrailTests, FlagScan (one AX write: AXMinimized false),
+  ActGuardrail (`activates=true` allow-list + RealReopen).
+- **Not changed:** a step-level `unreachable` (the app moved between steps) still ends the run (the user moved it);
+  the planner prompt still says launch ends the turn (speed builder's file): proposal for the planner: "to open
+  several apps, write one launch line per app".
+- **Backlog (security pass LOWs):** reopen uses `activates = true` (a second, async activation path outside the
+  ladder; could land after an abort's restore; fix: activates false + narrow ActGuardrail carve-out); reopen's
+  check-then-open race could cold-start the same trusted copy if the app quits in between; the in-place run isn't
+  counted in `inProgress` (the focus lease still refuses acts); pin RealReopen to exactly one `.open` call and
+  `createsNewApplicationInstance=false`. Also: off_space can't tell "another Space" from "no window" on the wire, so
+  that timeout always says "didn't open a window".
+- **Needs a live check:** a fresh app build from this branch; "open Granola" with Granola in the Stage Manager strip,
+  minimized, hidden (cmd+h) and with its window closed.

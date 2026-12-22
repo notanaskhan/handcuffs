@@ -9,8 +9,8 @@ the client's answers.
 - `BringResults`: one future per (agent, action_id, kind) in flight; the Router delivers only answers that
   match a pending wait, everything else is counted and dropped. Separate from the act results, so an
   `act_result` can never end a bring-forward wait (or the reverse).
-- `BRING_WAIT_MS` >= 800 (F052 Rev 7: the Stage Manager strip-to-stage arrival); the brain waits for
-  `bring_forward_done` `BRING_RESULT_TIMEOUT_S` >= wait + 1.2 s (F052 delta review) and for
+- `BRING_WAIT_MS` >= 800 (F052 Rev 7: the Stage Manager strip-to-stage arrival; 2000 since reach-any); the
+  brain waits for `bring_forward_done` `BRING_RESULT_TIMEOUT_S` >= wait + 1.2 s (F052 delta review) and for
   `bring_back_done` `BRING_BACK_TIMEOUT_S` >= the client's 650 ms restore cap + 1.2 s.
 """
 
@@ -24,8 +24,10 @@ from hc.wire.codec import BringBack, BringBackDone, BringForward, BringForwardDo
 from hc.wire.common import Point
 from hc.wire.ui import OverlayBody
 
-BRING_WAIT_MS: Final = 800
-BRING_RESULT_TIMEOUT_S: Final = 2.5
+# reach-any (ADR 0070): the client caps the wait itself (300 ms on stage, 800 ms arriving on stage, 2000 ms
+# for another Space, full screen, minimized, hidden or no window yet), so the brain allows the longest.
+BRING_WAIT_MS: Final = 2000
+BRING_RESULT_TIMEOUT_S: Final = 4.0  # the wait, the window steps (AX reads time-boxed) and the restore
 BRING_BACK_TIMEOUT_S: Final = 2.0
 OVERLAY_COLOUR: Final = "#4f7cff"  # the default agent colour (act may not import hc.agents, plan 2.1)
 Kind = Literal["bring_forward", "bring_back"]

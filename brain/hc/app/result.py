@@ -28,7 +28,7 @@ BUILD: Final[dict[int, Reason]] = {8: "self_target", 10: "rules", 12: "claimed"}
 TURN: Final[dict[int, Reason]] = {
     2: "bad_task", 3: "not_trusted", 4: "unreachable", 5: "client_lost", 6: "client_lost", 7: "internal",
     8: "self_target", 9: "no_planner", 10: "rules", 11: "planner_failed", 12: "claimed", 14: "internal",
-    16: "vision",
+    16: "vision", 17: "no_window",
 }  # fmt: skip
 TURN_DISCARDED: Final = 11  # run_text.EXIT_TURN
 LOST_NOT_TRUSTED: Final = 3  # observe_text.EXIT_NOT_TRUSTED: a client that left with no Accessibility

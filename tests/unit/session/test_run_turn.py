@@ -139,7 +139,8 @@ async def test_reach_not_ok_builds_no_prompt_and_calls_no_provider(monkeypatch: 
     provider = Scripted([Chunk(0, "tap e1\n")])
     run = await turn(provider, reply=observation(name="observation--minimized", app=app))
     assert run.code == 4 and run.err == ["Notes's window is minimized."]
-    assert built == [] and provider.requests == [] and run.events == []
+    # reach-any: a minimized app gets the one bring-forward (Rehearsal plans it and sends nothing)
+    assert built == [] and provider.requests == [] and [e["verb"] for e in run.events] == ["bring_forward"]
     assert_released(run)
 
 

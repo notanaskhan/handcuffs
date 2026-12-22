@@ -8,34 +8,37 @@ import HCProtocol
 public final class BringForward<
     Workspace: WorkspaceBackend, Counter: AXWindowCounter, Backend: ActivationBackend, C: Clock<Duration>
 >: BringForwardRunner, @unchecked Sendable {
-    private let workspace: Workspace
-    private let ax: Counter
+    let workspace: Workspace
+    let ax: Counter
     let activator: Backend
     let clock: C
     let pause: (Duration) -> Void
-    private let isStopped: () -> Bool
+    let isStopped: () -> Bool
     /// F053: Secure Event Input is on (the restore step never activates then).
     let secureInput: () -> Bool
     private let isOwn: (Int32, String?) -> Bool
     /// Rev 7: one call per poll of the wait (the manual tool's `--trace`); nil in the client.
     private let onPoll: ((BringForwardPoll) -> Void)?
     let limits: BringForwardLimits
+    /// reach-any (ADR 0070): the target's window steps (unhide, un-minimize, reopen). nil keeps the F052/F053
+    /// engine exactly (only `off_stage` is brought forward); the client passes the real one.
+    let windows: (any WindowRepairBackend)?
     let lock = NSLock()
     /// The run in flight, shared with `abort()` (under `lock`).
-    private var flight: Flight?
+    var flight: Flight?
     /// F053: restore steps running now (under `lock`); counted by `inProgress`.
     var releasing = 0
     /// Set by `abort()` with nothing in flight (under `lock`): every later run is refused as stopped, the same
     /// as the stop latch. Security review MEDIUM.
-    private var stopMark = false
+    var stopMark = false
     /// F185: the run in flight's own stop (`run(_:cancelled:)`, under `lock`); runs are serial on one queue.
-    private var cancelled: @Sendable () -> Bool = { false }
+    var cancelled: @Sendable () -> Bool = { false }
 
     public init(
         workspace: Workspace, ax: Counter, activator: Backend, clock: C, pause: @escaping (Duration) -> Void,
         isStopped: @escaping () -> Bool, isOwn: @escaping (Int32, String?) -> Bool,
         onPoll: ((BringForwardPoll) -> Void)? = nil, limits: BringForwardLimits = BringForwardLimits(),
-        secureInput: @escaping () -> Bool = { false }
+        secureInput: @escaping () -> Bool = { false }, windows: (any WindowRepairBackend)? = nil
     ) {
         precondition(BringForwardLimits.valid(limits), "bring-forward limits out of range")
         self.workspace = workspace
@@ -48,6 +51,7 @@ public final class BringForward<
         self.limits = limits
         self.onPoll = onPoll
         self.secureInput = secureInput
+        self.windows = windows
     }
 
     /// The bring step (activate call through settle) and the restore step; never the hold between them.
@@ -68,10 +72,13 @@ public final class BringForward<
             agent: request.agent, actionID: request.actionID, targetBundleID: request.bundleID)
         if lock.withLock({ stopMark }) { return finish(.refused(.stopped), span, start) }
         let checked = check(request, span: &span)
-        guard case .success(let pair) = checked else {
+        guard case .success(let prepared) = checked else {
             if case .failure(let refusal) = checked { return finish(.refused(refusal), span, start) }
             return finish(.alreadyReachable, span, start)
         }
+        // reach-any: the target is already the frontmost app (a fresh launch, a window not made yet, an app
+        // arriving on stage): its windows are fixed in place, nothing is activated and no home is recorded.
+        guard let pair = prepared.pair else { return inPlace(request, prepared, span: span, start: start) }
         span.checkUs = micros(start)
         // Security review MEDIUM: record the run first, so an abort from here on finds it; then re-check the
         // latch, and the abort marks under the lock, right before the activate call.
@@ -86,7 +93,10 @@ public final class BringForward<
         span.focusChange = true
         span.stage = .activate
         let t0 = clock.now
-        let rung = activator.activate(pid: pair.target.pid, from: pair.home.pid)
+        span.repairs = repair(prepared.plan, pid: pair.target.pid, bundleID: request.bundleID, inFlight: true)
+        // reach-any (security review MEDIUM): a stop during the window steps activates nothing.
+        let halt = !prepared.plan.isEmpty && halted(inFlight: true)
+        let rung = halt ? nil : activator.activate(pid: pair.target.pid, from: pair.home.pid)
         span.activateUs = micros(t0)
         span.rung = rung
         let aborted = lock.withLock {
@@ -95,13 +105,13 @@ public final class BringForward<
             return flight?.aborted ?? false
         }
         var outcome: BringForwardOutcome
-        if aborted {
+        if aborted || rung == nil {
             outcome = .refused(.stopped)
         } else if rung == .denied {
             outcome = .failed(.activationDenied)
         } else {
             span.stage = .wait
-            outcome = wait(request, pair, since: t0, span: &span)
+            outcome = wait(request, pair, since: t0, long: prepared.long, span: &span)
         }
         if request.hold, case .ok = outcome, let (record, reads) = handOff(request) {
             span.reads = reads  // read under the hand-off's lock: the flight is cleared by then
@@ -169,9 +179,11 @@ public final class BringForward<
 
     // MARK: - Steps
 
-    /// Steps 1–4: `.success` to go on, `.failure` to refuse, or nil for "already reachable".
+    /// Steps 1–4: `.success` to go on, `.failure` to refuse, or nil for "already reachable". reach-any: with a
+    /// window backend, `off_space`, `fullscreen` and `minimized` (and a hidden target) are brought forward too,
+    /// with the window steps the fresh check calls for, and a target already in front is fixed in place.
     private func check(_ request: BringForwardRequest, span: inout BringForwardSpan) -> Result<
-        Pair, BringForwardRefusal
+        Prepared, BringForwardRefusal
     >? {
         if stopped() { return .failure(.stopped) }
         let reach: ReachResult
@@ -181,39 +193,59 @@ public final class BringForward<
         } catch {
             return .failure(.notTrusted)
         }
+        let repairs = windows != nil
         switch reach.code {
         case .ok:
             span.reachUs = 0
             return nil
         case .offStage: break
         case .notRunning: return .failure(.notRunning)
-        default: return .failure(.unreachable(reach.code))
+        default: if !repairs { return .failure(.unreachable(reach.code)) }
         }
         guard let pid = reach.pid, let target = activator.facts(pid: pid), target.pid == pid,
             !target.terminated,
             target.bundleID == request.bundleID, target.launchDate == reach.launchDate
         else { return .failure(.notRunning) }
         if isOwn(pid, target.bundleID) { return .failure(.ownApp) }
-        if target.hidden { return .failure(.hidden) }
+        if target.hidden && !repairs { return .failure(.hidden) }
         if !target.regular { return .failure(.notActivatable) }
+        var plan = WindowRepairPlan()
+        if repairs {
+            let count = try? ax.axWindowCount(pid: pid, timeout: Reach.axMessagingTimeout)
+            let own = workspace.windows(pid: pid)?.filter { $0.ownerPID == pid && $0.layer == 0 }.count
+            plan = WindowRepairPlan.plan(
+                code: reach.code, hidden: target.hidden, axWindows: count, serverWindows: own)
+        }
+        let long = repairs && (reach.code != .offStage || !plan.isEmpty)
+        if repairs, activator.isFrontmost(pid: pid) == true {
+            if stopped() { return .failure(.stopped) }
+            return .success(Prepared(pair: nil, target: target, plan: plan, long: true))
+        }
         guard let homePID = activator.frontmost() else { return .failure(.noHome) }
-        if homePID == pid { return .failure(.targetIsFrontmost) }
+        if homePID == pid {
+            guard repairs else { return .failure(.targetIsFrontmost) }
+            if stopped() { return .failure(.stopped) }
+            return .success(Prepared(pair: nil, target: target, plan: plan, long: true))
+        }
         guard let home = activator.facts(pid: homePID), home.pid == homePID, home.isUserApp else {
             return .failure(.noHome)
         }
         span.homeBundleID = home.bundleID
         if stopped() { return .failure(.stopped) }
-        return .success(Pair(home: home, target: target))
+        return .success(
+            Prepared(pair: Pair(home: home, target: target), target: target, plan: plan, long: long))
     }
 
     /// Step 6: poll until reachable, the user moves on, a stop, the target quits, or the deadline.
     /// Rev 7: with Stage Manager on or unknown, once the target is frontmost (it is arriving on stage) the
     /// deadline moves from `maxWait` to `stageMaxWait`, never past the brain's `wait_ms`.
     private func wait(
-        _ request: BringForwardRequest, _ pair: Pair, since t0: C.Instant, span: inout BringForwardSpan
+        _ request: BringForwardRequest, _ pair: Pair, since t0: C.Instant, long: Bool,
+        span: inout BringForwardSpan
     ) -> BringForwardOutcome {
         let requested: Duration = .milliseconds(max(request.waitMs, 1))
-        var wait = min(requested, limits.maxWait)
+        // reach-any: a Space switch, an un-minimize or a new window takes longer than a stage swap.
+        var wait = min(requested, long ? limits.repairMaxWait : limits.maxWait)
         let stageCap = workspace.stageManagerActive() == false ? wait : min(requested, limits.stageMaxWait)
         func report(_ front: FrontKind, _ reach: ReachNow?, at elapsedUs: Int64) {
             onPoll?(
@@ -350,37 +382,5 @@ public final class BringForward<
                 _ = activator.activate(pid: pair.home.pid, from: pair.target.pid)
             }
         }
-    }
-
-    // MARK: - Helpers
-
-    /// Rev 7: the per-app `AXFrontmost` reads of target and home come first (each with its own short
-    /// timeout); the system-wide focused-app read is the fallback, and the only way to name a third app.
-    private func kind(_ pair: Pair) -> FrontKind {
-        let target = activator.isFrontmost(pid: pair.target.pid)
-        let home = activator.isFrontmost(pid: pair.home.pid)
-        var wide: FrontKind?
-        let front = FrontKind.resolve(target: target, home: home) {
-            let named = FrontKind.classify(
-                activator.frontmost(), home: pair.home.pid, target: pair.target.pid
-            ) {
-                activator.facts(pid: $0)
-            }
-            wide = named
-            return named
-        }
-        lock.withLock { flight?.reads.note(target: target, home: home, wide: wide) }
-        if front == .target { lock.withLock { flight?.targetSeen = true } }
-        return front
-    }
-
-    /// Home still the same live app (pid, bundle id and launch date).
-    /// The stop latch, or this run's own cancel (F185).
-    private func stopped() -> Bool { isStopped() || lock.withLock { cancelled }() }
-
-    private func homeAlive(_ pair: Pair) -> Bool {
-        guard let now = activator.facts(pid: pair.home.pid) else { return false }
-        return now.pid == pair.home.pid && !now.terminated && now.bundleID == pair.home.bundleID
-            && now.launchDate == pair.home.launchDate
     }
 }

@@ -22,6 +22,8 @@ final class BringForwardScenario {
     var secureInput = false
     var ownPIDs: Set<Int32> = [999]
     var limits = BringForwardLimits()
+    /// reach-any: the window steps' fake (nil: the F052/F053 engine, no window steps).
+    var windows: FakeWindowRepair?
     private var built: BringForward<FakeWorkspace, FakeAXCounter, FakeActivator, ManualReachClock>?
 
     init() {
@@ -62,7 +64,7 @@ final class BringForwardScenario {
             workspace: workspace, ax: ax, activator: activator, clock: clock,
             pause: { [timeline] in timeline.pause($0) }, isStopped: { [unowned self] in self.stopped },
             isOwn: { [unowned self] pid, _ in self.ownPIDs.contains(pid) }, limits: limits,
-            secureInput: { [unowned self] in self.secureInput })
+            secureInput: { [unowned self] in self.secureInput }, windows: windows)
         built = made
         return made
     }

@@ -7,6 +7,7 @@ from typing import Any
 from hc.core.claims import ClaimRegistry
 from hc.core.refs import AgentRef, AppRef
 from hc.wire.observe import ObservationBody
+from unit.session.bf_support import done
 from unit.session.launch_session_support import NOTES_APP, entry, listed
 from unit.session.run_support import element
 from unit.session.step_support import LiveRun, StepLink, Turns, live_rig, play
@@ -51,10 +52,21 @@ class AppLink(StepLink):
         self.apps = apps
         self.reach: dict[str, list[str]] = {}
         self.asked: list[str] = []
+        # reach-any: the client's bring_forward answer (status, reason); None never answers. `brought` is the
+        # app each bring_forward named, in order.
+        self.bring: tuple[str, str | None] | None = ("timeout", None)
+        self.brought: list[str] = []
 
     async def send(self, message: Any) -> None:
-        if getattr(message, "type", None) == "observe":
+        kind = getattr(message, "type", None)
+        if kind == "observe":
             self.asked.append(message.body.app.bundle_id)
+        if kind == "bring_forward":
+            self.brought.append(message.body.app.bundle_id)
+            if self.bring is not None and self.sender is not None:
+                status, reason = self.bring
+                self.sender.bring_results.deliver(done(message.body.action_id, status, reason=reason))
+            return
         await super().send(message)
 
     def body(self, index: int) -> ObservationBody | None:

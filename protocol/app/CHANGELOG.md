@@ -88,3 +88,10 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
 - Fixtures: valid `result_needs_answer_question`, `result_launch_failed_app`, `result_steps_failed`; invalid
   `result_app_name_wrong_reason`, `result_question_wrong_reason`, `result_question_too_long`,
   `result_question_control`, `result_question_empty`, `result_question_null`.
+
+## 1.9 (reach-any, ADR 0069)
+- Brain → app only. Lockstep: the wire `v` stays `1`.
+- `result.reason` gains `no_window` (with `outcome` `failed`): the task's app never showed a window on this
+  screen, even after the bring-forward asked it to reopen and waited, so the bar says "Granola didn't open a
+  window." instead of the generic `unreachable` line.
+- Fixtures: valid `result_failed_no_window`.

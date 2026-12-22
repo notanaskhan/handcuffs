@@ -45,7 +45,9 @@ enum BringForwardWiring {
             workspace: parts.workspace, ax: RealAXCounter(), activator: RealActivator(), clock: clock,
             pause: { step in clock.sleepSync(step) }, isStopped: { latch.isStopped },
             isOwn: { pid, bundleID in own.contains(pid: pid, bundleID: bundleID ?? "") },
-            secureInput: { RealSecureInput.isOn() })
+            secureInput: { RealSecureInput.isOn() },
+            // reach-any (ADR 0070): unhide, un-minimize and reopen the ticketed target; reopen only its trusted copy.
+            windows: RealWindowRepair(trustedURL: { LaunchTrust.trustedURL(bundleID: $0) }))
         let verifier = TicketVerifier(keySource: { HCBridge.HCClient.ticketKey() })
         let sleepGap = parts.sleepGap
         let gates = BringForwardGates(
