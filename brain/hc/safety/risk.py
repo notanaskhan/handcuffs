@@ -287,7 +287,9 @@ class RiskStage:
         if erase_after_select:
             hits.append((must, SELECT_ALL_ERASE, "risk:select_all_erase"))
         bundle = action.app.bundle_id.casefold()
-        if (not known or verb in APP_TOUCHING) and _under(bundle, self.rules.high_risk):
+        # A launch leaves the task's app untouched: only the launched app's risk counts (human 2026-12-22)
+        touches_source = not known or (verb in APP_TOUCHING and verb is not Verb.LAUNCH)
+        if touches_source and _under(bundle, self.rules.high_risk):
             hits.append((must, HIGH_RISK_APP, "risk:high_risk_app"))
         if verb is Verb.LAUNCH:
             launched, _ = launch_target(action, ctx)

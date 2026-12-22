@@ -160,3 +160,33 @@ def test_more_ides_and_terminals_are_high_risk(bundle: str) -> None:
     from hc.safety.risk import _under, default_rules
 
     assert _under(bundle.casefold(), default_rules().high_risk), bundle
+
+
+CURSOR = AppRef(bundle_id="com.todesktop.230313mzl4w4u92", pid=77, name="Cursor")  # a high-risk code editor
+
+
+def _from_cursor(mode: Mode = Mode.LIVE) -> GateContext:
+    registry = claims()
+    registry.claim(CLI, CURSOR)
+    return dataclasses.replace(ctx(mode=mode, registry=registry), allowed_apps=(CURSOR,))
+
+
+@pytest.mark.parametrize("mode", MODES, ids=str)
+def test_launching_from_a_high_risk_app_just_runs(mode: Mode) -> None:
+    """Human 2026-12-22: a launch doesn't touch the app the task is in, so starting in a code editor
+    (Cursor) doesn't make "open Chrome" ask; only the launched app's own risk counts."""
+    d = decide(launch("Google Chrome", app=CURSOR), _from_cursor(mode))
+    assert level(d) == "allow", (d.rule_ids, d.reasons)
+    assert "risk.high_risk_app" not in d.rule_ids
+
+
+def test_launching_a_high_risk_app_from_a_high_risk_app_still_taps() -> None:
+    d = decide(launch("Terminal", app=CURSOR), _from_cursor())
+    assert level(d) == "confirm_must" and "risk:launch_high_risk" in d.reasons
+
+
+def test_other_actions_in_a_high_risk_app_still_tap() -> None:
+    tap = Action(id=ActionId.new(), agent=CLI, app=CURSOR, verb=Verb.TAP, target="e1", args={},
+                 turn=TurnId("trn_t"), line_no=1)  # fmt: skip
+    d = decide(tap, dataclasses.replace(_from_cursor(), resolver=Stub(e1=BUTTON)))
+    assert "risk.high_risk_app" in d.rule_ids
