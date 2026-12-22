@@ -64,3 +64,34 @@ public enum TileImage {
         return image
     }
 }
+
+/// The Tile as a plain AppKit view (not a control, never an accessibility element): the confirmation card's
+/// header. Drawn in the text colour, with the accent badge for needs-you.
+@MainActor
+public final class TileGlyphView: NSView {
+    public var state: TileState {
+        didSet { needsDisplay = true }
+    }
+
+    public init(state: TileState) {
+        self.state = state
+        super.init(frame: NSRect(x: 0, y: 0, width: 26, height: 26))
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override public var isFlipped: Bool { true }
+    override public var isOpaque: Bool { false }
+
+    override public func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let look = TileDrawing.Look(
+                ink: Graphite.text.cgColor, cut: Graphite.surface.cgColor, badge: Graphite.accent.cgColor,
+                level: nil)
+            TileDrawing.draw(state, in: ctx, bounds: bounds, look: look)
+        }
+    }
+}

@@ -108,6 +108,26 @@ import Testing
         }
     }
 
+    /// The confirmation card as built (AppKit, layer-backed), drawn off-screen into a PNG.
+    @Test func writeTheCardWhenAsked() throws {
+        guard let dir = ProcessInfo.processInfo.environment["HC_RENDER_DIR"] else { return }
+        for dark in [false, true] {
+            let renderer = ConfirmRenderer()
+            let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            renderer.panel.appearance = appearance
+            renderer.content.appearance = appearance
+            let card = try ConfirmRenderingTests.card(
+                target: "Send", text: "To Sam: Notes from today attached.")
+            renderer.layout(card)
+            let view = renderer.content
+            let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            rep.size = view.bounds.size
+            appearance?.performAsCurrentDrawingAppearance { view.cacheDisplay(in: view.bounds, to: rep) }
+            let image = try #require(rep.cgImage)
+            try Self.write(image, to: "\(dir)/graphite-card-\(dark ? "dark" : "light").png")
+        }
+    }
+
     static func image(_ view: some View, dark: Bool) -> CGImage? {
         var made: CGImage?
         NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {

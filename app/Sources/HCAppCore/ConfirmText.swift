@@ -3,11 +3,15 @@
 /// fields are labelled by fixed words and shown as the brain escaped them, mark-capped (`CardText`), in the
 /// untrusted box only. Nothing here is free text from the brain except those labelled untrusted fields.
 extension AppText {
-    public static let confirmHeader = "Confirmation needed"
-    public static let headsUpHeader = "Heads-up · goes ahead in 3 s"
+    /// Graphite: warm copy, sober controls. The agent's display name is ours (AgentName), never the brain's.
+    public static var confirmHeader: String { "\(AgentName.current) wants your OK" }
+    public static var headsUpHeader: String { "\(AgentName.current) will go ahead in 3 s" }
     public static let untrustedTitle = "From the screen and the plan, shown exactly:"
-    public static let mustHint = "Click Yes or No · 30 s, then cancelled"
-    public static let headsUpHint = "Click Now or Cancel · goes ahead in 3 s"
+    public static let mustHint = "Allow or Cancel · cancels in 30 s"
+    public static let headsUpHint = "Go now or Cancel · goes ahead in 3 s"
+
+    public static func cancelsIn(_ seconds: Int) -> String { "Cancels in \(seconds) s" }
+    public static func goesAheadIn(_ seconds: Int) -> String { "Goes ahead in \(seconds) s" }
 
     public static func moreWaiting(_ n: Int) -> String { "+\(n) more waiting" }
 }
@@ -15,9 +19,9 @@ extension AppText {
 public enum ConfirmText {
     public static func title(_ button: ConfirmCardModel.Button) -> String {
         switch button {
-        case .yes: "Yes"
-        case .no: "No"
-        case .now: "Now"
+        case .yes: "Allow"
+        case .no: "Cancel"
+        case .now: "Go now"
         case .cancel: "Cancel"
         }
     }
