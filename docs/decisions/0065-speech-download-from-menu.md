@@ -47,3 +47,21 @@ still refused until restarted (the hello never advertised `on_device_stt`, and a
 
 - The app now links Speech (asset inventory only). The reservation is the app's; the client uses the shared assets.
 - Residual: an unused reservation may be dropped by the system later; the menu offers the download again then.
+
+## Amendment 2026-12-22 (live report: "Speech ready", but `hc-stt-check probe` says `supported`; PTT says "Didn't catch that")
+
+Checked against the unified log on the human's Mac (read-only):
+
+- **The client has the model.** On every press `localspeechrecognition` subscribed `transcription.en` for subscriber
+  `dev.handcuffs.app` and logged "Found asset … at path"; TCC attributed hc-client's microphone use to the same
+  responsible app (`dev.handcuffs.app`, authValue 2). hc-client runs under the app's attribution, so the app's
+  download *is* the client's: no app → brain → client install request is needed.
+- **`hc-stt-check probe` reads a different subscriber.** Run from a terminal, its asset status is the terminal app's
+  (no reservation there), so `supported` is expected. The probe now prints that note.
+- **"Didn't catch that" was a short press, not the model.** The modifier key-ups (WindowServer `FlagsChanged` to
+  HCMenuBar) came 300–400 ms after the press, 15–100 ms after the client's audio engine started (start → stop
+  35–190 ms in all six presses); the release ended each utterance with almost no audio. Now a press released within
+  1.5 s that caught nothing says "Keep holding the push-to-talk key while you speak, then let go." Whether Carbon
+  reports a release when only ⌃/⌥ are let go while V is still down wasn't verified (no input was posted).
+- **Model not usable → hint, never "didn't catch that".** Unchanged and tested: the client re-probes on each press
+  and refuses with `stt_assets_not_installed` before opening the mic, and the app shows the download row's hint.

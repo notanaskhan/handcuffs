@@ -51,6 +51,8 @@ case .probe(let id):
     case .success(let engine): print("engine \(engine.kind.rawValue) \(engine.locale.identifier)")
     case .failure(let reason): print("unavailable \(reason.rawValue)")
     }
+    // ADR 0065: asset status is per subscribing app (the responsible app, e.g. this terminal), not per Mac.
+    print("note: asset status is for the app that runs this tool; handcuffs' own status is in its menu")
     exit(0)
 
 case .listen(let seconds, let fast, let id):
