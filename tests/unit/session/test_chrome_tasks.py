@@ -108,9 +108,9 @@ async def test_the_browser_essentials_survive_prompt_trimming() -> None:
 
 
 async def test_one_reply_with_many_lines_keeps_the_stale_check() -> None:
-    """speed (ADR 0069): the prompt now asks for every sure line in one reply. The gate is unchanged: a new tab
-    is a structural change, so the put after it in the same reply is refused `deny.plan_stale` before the gate
-    and the run re-plans from a fresh look (what the old "look after a window change" rule did by hand)."""
+    """speed (ADR 0069): the prompt now asks for every sure line in one reply. The gate is unchanged: a
+    new tab is a structural change, so the put after it in the same reply is refused `deny.plan_stale`
+    before the gate and the run re-plans from a fresh look."""
     run = live_rig(target=CHROME, reply=chrome_screen("blank"))
     screens(run, [(0, "blank", None, None), (1, "new_tab", ADDRESS, None),
                   (2, "new_tab", ADDRESS, "youtube.com"), (3, "youtube", None, None)])  # fmt: skip

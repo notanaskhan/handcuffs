@@ -42,10 +42,10 @@ extension HCAudioTests {
         let speech = Self.repeated(-20, 5)
         let breath = Self.repeated(-70, 5)
         let (_, decisions) = Self.run(speech + breath + speech + Self.repeated(-70, 6), config: .tapToStart)
-        let firstPause = decisions[5 ..< 10]
+        let firstPause = decisions[5..<10]
         #expect(!firstPause.contains(.endpoint))
         #expect(firstPause.contains(.finalize))
-        #expect(decisions[15 ..< 20].allSatisfy { $0 != .endpoint })
+        #expect(decisions[15..<20].allSatisfy { $0 != .endpoint })
         #expect(decisions.last == .endpoint)
     }
 

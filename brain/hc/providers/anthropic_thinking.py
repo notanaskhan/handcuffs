@@ -81,7 +81,7 @@ def check_combination(model: str, thinking: str | None, effort: str | None) -> s
         return None
     sent = thinking_field(model, thinking)
     if sent is not None and sent["type"] in ("between_tools", "disabled") and effort in _HIGH_ONLY:
-        return "thinking = \"off\" needs effort high or below on this model"
+        return 'thinking = "off" needs effort high or below on this model'
     if effort is not None and _version(model) is not None and not _supports_effort(model):
         return "this model takes no effort setting"
     return None
