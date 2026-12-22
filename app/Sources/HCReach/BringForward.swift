@@ -227,22 +227,19 @@ public final class BringForward<
         guard let homePID = front else {
             guard repairs else { return .failure(.noHome) }
             if stopped() { return .failure(.stopped) }
-            // Unknown front: no step that activates (unhide, reopen); un-minimize at most, then wait (security MEDIUM).
+            // Unknown front: un-minimize at most (unhide and reopen activate), then wait (security MEDIUM).
             let quiet = WindowRepairPlan(unminimize: plan.unminimize)
             return .success(Prepared(pair: nil, target: target, plan: quiet, long: true))
         }
-        if homePID == pid {
+        if homePID == pid {  // already in front: in place (ok once reachable)
             guard repairs else { return .failure(.targetIsFrontmost) }
-            if stopped() { return .failure(.stopped) }
-            return .success(Prepared(pair: nil, target: target, plan: plan, long: true))
+            return stopped()
+                ? .failure(.stopped) : .success(Prepared(pair: nil, target: target, plan: plan, long: true))
         }
         let homeFacts = activator.facts(pid: homePID)
         guard let home = homeFacts, home.pid == homePID, home.isUserApp, !isOwn(homePID, home.bundleID) else {
-            // Never over a secure-input prompt (a password panel): its keys could land in the target.
             guard repairs, let other = homeFacts, other.pid == homePID, !other.terminated, !secureInput()
-            else {
-                return .failure(.noHome)
-            }
+            else { return .failure(.noHome) }
             if stopped() { return .failure(.stopped) }
             return .success(
                 Prepared(pair: nil, target: target, plan: plan, long: true, activateFrom: homePID))

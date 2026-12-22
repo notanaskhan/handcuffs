@@ -2647,4 +2647,9 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   before the in-place activation, F053 unchanged without the backend).
 - **Checked:** brain asks only for not-ok reach codes; `bring_back` with no client hold is `none` (no line); the
   card re-bring and the brain hold handle an in-place `ok`; F193 bounces count moves, not bring-forwards.
+- **Security pass:** no HIGH. MEDIUMs fixed: never activate from a non-user front while Secure Event Input is on
+  (a password panel); an unknown front runs no activating window step (unhide, reopen). Backlog LOWs: the in-place
+  activation isn't a tracked flight (`inProgress` false, a stop in the tiny window before `activate` still
+  activates once); with an unknown front a user switch before the target is seen in front isn't detected (require
+  `isFrontmost(target)` before `ok` there); our own app in front now loses focus to the target.
 - **Needs a live check:** "open YouTube in a new tab in Chrome" from Cursor, voice.

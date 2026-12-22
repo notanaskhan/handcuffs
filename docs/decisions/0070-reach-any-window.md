@@ -88,9 +88,11 @@ Live: "open YouTube in a new tab in Chrome" from Cursor → launch verified → 
 with the window backend, a home that can't be restored never refuses:
 - the target already frontmost (per-app read or system-wide read) → in place, nothing activated, `ok` once reachable
   (already reachable when its window is on stage: nothing is done at all);
-- the frontmost read failing twice (mid launch, a Stage Manager swap) → in place, nothing activated;
+- the frontmost read failing twice (mid launch, a Stage Manager swap) → in place, nothing activated (only an
+  un-minimize may run: unhide and reopen activate, so they are dropped; security pass MEDIUM);
 - a non-user app (a panel, a menu-bar app) or our own app in front → the target is activated from it (the ladder),
-  with no hold: there is nothing to put back. This relaxes ADR 0024's "never activate without a home to restore" for
+  with no hold: there is nothing to put back. Never while Secure Event Input is on (a password panel in front: its
+  keys could land in the target; security pass MEDIUM). This relaxes ADR 0024's "never activate without a home to restore" for
   that case only; a regular user app in front is still recorded as home and restored at the turn's end.
 - The in-place wait counts "the user moved on" only after the target was seen in front.
 The brain never asks when the observation says `ok` (the target in front with its window on stage). `bring_back`
