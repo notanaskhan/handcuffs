@@ -68,15 +68,19 @@ enum FlagScan {
                 found.append("probe-only file: more than one set")
             }
         }
-        // F049/F058: the edit backend sets exactly kAXSelectedText and kAXSelectedTextRange, once each; never
+        // F049/F058/F060: the edit backend sets exactly kAXSelectedText, kAXSelectedTextRange and kAXFocused (true),
+        // once each; never
         // the value or the flag attribute (checked below too).
         for file in files where file.path == editPath {
             let code = SwiftSource.code(file.text, keepStrings: true)
-            if code.components(separatedBy: setCall).count != 3 {
-                found.append("edit file: not exactly two sets")
+            // F060 focus-first (keystroke-typing): the third, kAXFocused to true only.
+            if code.components(separatedBy: setCall).count != 4 {
+                found.append("edit file: not exactly three sets")
             }
             if !code.contains("kAXSelectedTextAttribute as CFString, text")
                 || !code.contains("kAXSelectedTextRangeAttribute as CFString, value")
+                || !code.contains("kAXFocusedAttribute as CFString, kCFBooleanTrue")
+                || code.contains("kCFBooleanFalse")
             {
                 found.append("edit file sets another")
             }

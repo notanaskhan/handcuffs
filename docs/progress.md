@@ -2540,3 +2540,43 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   writes several lines + done in one reply; no premature cut at 600 ms.
 - Tests: `make lint` green; `make test-client` green; brain 17247 passed — `test_catalog_timing` failed once
   under load (1-min load ~18) and passes alone 3/3.
+
+## 2026-12-22 — keystroke-typing: typing works in fields that ignore AX writes, and puts focus their field first (merged without deep review (human 2026-12-22))
+
+- **Why:** human 2026-12-22 "i want typing to work everywhere". Built on main ce28e425 (chrome-typing's `set`).
+- **F184 widened (client):** new `HCClient/TextType.swift`. `TextInsert` and `TextSet` call it only after their one
+  `kAXSelectedText` write reads back unchanged (reported written or failed), or when that attribute isn't settable,
+  with the caret already at the insertion point (re-read). It types exactly the gated text as key events (keycode 0
+  carrying a Unicode string, ≤ 20 UTF-16 units per event, whole grapheme clusters, 1 ms between events) through
+  `HeldLedger` to the target pid. Multi-line roles (AXTextArea: Gmail body, Slack, Notion, Docs, contenteditable,
+  Electron editors) get `\n` as Shift+Return, never a bare Return (guardrail-pinned); a send stays the planner's
+  own `keys return`. Before every down: latch, Live, task fence, Secure Event Input, the judged focus (the target),
+  frontmost unchanged vs the step. A 100 ms settle wait catches a late AX write (never typed twice); a first-chunk
+  probe stops an app that translates the keycode instead of the string; the read-back polls ≤ 1 s (byte-exact →
+  verified with range; NFC/NBSP/line-break folded → verified without one; else `unverifiable`). Refused: controls,
+  tab, CR, U+2028/9, bidi and every other format character (but ZWJ), > 4000 units, `\n` into single-line fields.
+  Apple docs (checked 2026-12-22): `CGEvent.keyboardSetUnicodeString` (macOS 10.4+; states no length limit, its
+  Discussion says apps may ignore the string → mandatory read-back); `kAXFocusedAttribute` (settable to true).
+- **HCInput:** `InputEvent.text`; `HeldLedger.down/up(text:)` (keys only, ≤ `maxUnicodeUnits` = 20, else
+  `.invalid`); `RealEventSink` sets the string. Releases after a stop carry no text.
+- **F060 focus-first (client):** a put whose target isn't focused (YouTube's search box) used to be refused
+  `focus_changed`. `ActChecks` now passes insert/set with `focusFirst` when the target is an editable, non-secure
+  text row and the focus is the walked, non-secure element the gate judged (or none, when it judged none);
+  `HCClient/FocusFirst.swift` runs the effect gate, one `kAXFocused = true` write, polls ≤ 300 ms, and
+  `ActChecks.refocused` makes the typing `Passed` only when the focus is exactly the target. No click fallback.
+- **Guardrails, updated exactly:** `ledger.down(`/`ledger.up(` in ActExecutor + TextType only; `edit.setFocused(`
+  in FocusFirst only; the edit backend makes exactly three AX sets (kAXFocused to true only); the real sink's
+  Unicode call pinned; new TextTypeGuardrailTests (Return only under Shift, no buttons/AX writes, callers =
+  TextInsert/TextSet). Old "never keys" expectations in TextInsert/TextSet/ActExecutor tests now expect the fallback.
+- **Merge fix (main):** a denied bring-forward is a denial, not an app failure (no `steps_failed`); the launch e2e
+  `keys cmd+t` ending is `partial/steps_failed` (chrome-typing's rule). ruff E501 in progress.py rewrapped.
+- **Security pass (one):** HIGH fixed: typing a put into a terminal/IDE would drive the program in it with no ask
+  (high-risk apps just run since ADR 0067) → no keystroke fallback in risk.toml's `[high_risk_app]` bundles (client
+  list, drift test against risk.toml). MEDIUM fixed: focus-first never takes a focus the gate didn't judge. LOWs
+  fixed: unwalked focus never moved; late AX write settle; Cf characters refused. LOW open: keycode 0 carrier
+  while the user physically holds Cmd (row 9b waits for keys up before the act, not per key).
+- **Not changed:** the brain gate (a line break outside the editors/devtools allowlist still asks once as a send;
+  Gmail/Slack multi-line puts ask once), the planner prompt, the wire (a partial typing is `unverifiable`; the
+  typed count is a client log line only).
+- **Still needs the batched Live check (F184/F060 stay `passes: false`):** YouTube search box in Chrome, a Gmail
+  body, Slack (Electron), FixtureApp web view field with AX writes ignored; no stuck keys after.

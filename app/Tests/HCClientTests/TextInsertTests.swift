@@ -100,12 +100,13 @@ final class TextBench: @unchecked Sendable {
 
     // MARK: test step 3: read-back verdicts (T4, T4b)
 
-    @Test func readBackUnchangedIsNoEffectWithAnActTime() throws {
+    @Test func readBackUnchangedIsTypedInsteadWithAnActTime() throws {
         let bench = TextBench("ab", caret: 2, role: "AXTextField")
         bench.model.lyingText = true
         let outcome = try bench.run("cd", .end)
-        #expect(outcome.status == .failed && outcome.reason == .noEffect)  // M11
-        #expect(outcome.actUs != nil)  // F184's trigger: a text write happened
+        // F184 (keystroke-typing): typed instead; this fake ignores keys too, so "may have acted".
+        #expect(outcome.status == .unverifiable && outcome.reason == nil)
+        #expect(outcome.actUs != nil && bench.rig.sink.attempts == 2)
         bench.noRetries()
         #expect(bench.noRangeWriteAfterText())
     }
@@ -138,7 +139,7 @@ final class TextBench: @unchecked Sendable {
     @Test func anErroringTextWriteIsReadBack() throws {
         typealias Case = (ActEdit.Write, Bool, String?, ActStatus, ActReason?)
         let cases: [Case] = [
-            (.failed, false, nil, .failed, .axError),
+            (.failed, false, nil, .unverifiable, nil),  // F184: typed instead (this fake ignores keys)
             (.failed, true, nil, .verified, nil),  // M30: the app wrote and reported an error
             (.failed, true, "!", .failed, .mismatch),
             (.timedOut, false, nil, .unverifiable, nil),
@@ -241,7 +242,6 @@ final class TextBench: @unchecked Sendable {
     @Test(
         arguments: [
             ("range not settable", { @Sendable (m: FakeTextModel) in m.rangeSettable = false }),  // M25
-            ("text not settable", { @Sendable (m: FakeTextModel) in m.textSettable = false }),
             ("no selected range", { @Sendable (m: FakeTextModel) in m.rangeReadable = false }),
             ("value unreadable", { @Sendable (m: FakeTextModel) in m.valueReadable = false }),
             ("range outside the value", { @Sendable (m: FakeTextModel) in m.selection = (9, 0) }),  // M38

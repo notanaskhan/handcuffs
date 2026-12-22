@@ -247,7 +247,7 @@ final class ActRig: @unchecked Sendable {
     let armTag = ArmTag()
     let replay = ReplayWindow()
     let steps = StepRecords()
-    let sink = FakeEventSink()
+    let sink: FakeEventSink
     /// F064: the process start of every pid the ledger reads (default: running, one start).
     let starts = FakeProcessStarts()
     let ledger: HeldLedger
@@ -282,7 +282,10 @@ final class ActRig: @unchecked Sendable {
     /// F064 T1: the frontmost app the whole time (row 11 compares "unchanged", not "the target").
     static let otherPid: Int32 = 100
 
-    init(armed: Bool = true) {
+    /// keystroke-typing: `onPost` runs on every post attempt (a fake app taking typed keys).
+    init(armed: Bool = true, onPost: (@Sendable (InputEvent) -> Void)? = nil) {
+        sink = FakeEventSink(onPost: onPost)
+        let sink = sink
         let latch = latch
         let arming = arming
         // As in ClientApp (security LOW 6): the ledger refuses downs once the latch is set or Live ended.

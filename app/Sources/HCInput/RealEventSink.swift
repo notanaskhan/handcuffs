@@ -11,6 +11,10 @@ import Foundation
 /// https://developer.apple.com/documentation/coregraphics/cgevent/init(mouseeventsource:mousetype:mousecursorposition:mousebutton:)
 /// https://developer.apple.com/documentation/coregraphics/cgmousebutton
 /// https://developer.apple.com/documentation/coregraphics/cgeventflags
+/// keystroke-typing (checked 2026-12-22): a key event's `text` goes on it with
+/// https://developer.apple.com/documentation/coregraphics/cgevent/keyboardsetunicodestring(stringlength:unicodestring:)
+/// (macOS 10.4+). Its Discussion: "application frameworks may ignore the Unicode string in a keyboard event and
+/// do their own translation based on the virtual keycode", hence the typing executor's mandatory read-back.
 public struct RealEventSink: EventSink {
     public init() {}
 
@@ -27,6 +31,12 @@ public struct RealEventSink: EventSink {
         }
         guard let cgEvent = built else { throw EventSinkError.couldNotCreate }
         cgEvent.flags = Self.flags(event.flags)
+        if case .key = event.input, !event.text.isEmpty {
+            guard event.text.count <= HeldLedger.maxUnicodeUnits else { throw EventSinkError.couldNotCreate }
+            event.text.withUnsafeBufferPointer { units in
+                cgEvent.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units.baseAddress)
+            }
+        }
         cgEvent.postToPid(pid_t(event.pid))
     }
 

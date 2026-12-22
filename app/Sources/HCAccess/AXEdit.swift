@@ -20,4 +20,6 @@ public protocol AXEditBackend {
     func canSetSelectedRange(_ node: AXNode) throws -> Bool
     /// F058: sets `kAXSelectedTextRangeAttribute` to an `AXValue` of type CFRange (UTF-16 units).
     func setSelectedRange(_ node: AXNode, location: Int, length: Int) throws
+    /// F060 focus-first: sets `kAXFocusedAttribute` to true (the element takes keyboard focus).
+    func setFocused(_ node: AXNode) throws
 }

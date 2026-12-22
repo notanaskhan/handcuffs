@@ -54,7 +54,12 @@ struct ActGuardrailTests {
     /// G3: effects (posts, AX writes, opens) are called only from the executor, which only runs a `Passed`.
     @Test func effectsHappenOnlyInTheExecutor() throws {
         let files = try SwiftSource.files(under: Self.sources).filter { $0.path.hasPrefix("HCClient/") }
-        #expect(Self.hits("ledger.down(", files) == ["HCClient/ActExecutor.swift"])
+        // keystroke-typing (F184): the typing fallback is the one other key poster, run only by TextInsert/TextSet.
+        #expect(
+            Self.hits("ledger.down(", files) == ["HCClient/ActExecutor.swift", "HCClient/TextType.swift"])
+        #expect(Self.hits("ledger.up(", files) == ["HCClient/ActExecutor.swift", "HCClient/TextType.swift"])
+        // F060 focus-first: the one focus write, only behind FocusFirst's effect gate.
+        #expect(Self.hits("edit.setFocused(", files) == ["HCClient/FocusFirst.swift"])
         // F058 TextInsert; F063 TextRestore (the undo's replace_range); chrome-typing TextSet (`set`); each
         // run only by ActExecutor.execute
         let writers: Set = [
@@ -93,6 +98,7 @@ struct ActGuardrailTests {
         let files = try SwiftSource.files(under: Self.sources).filter {
             $0.path.hasPrefix("HCClient/Act") || $0.path == "HCAccess/RealAXEditBackend.swift"
                 || $0.path == "HCClient/TextInsert.swift"
+                || $0.path == "HCClient/TextType.swift" || $0.path == "HCClient/FocusFirst.swift"
                 || $0.path == "HCAccess/RealAXPressBackend.swift"
         }
         #expect(files.count >= 5)

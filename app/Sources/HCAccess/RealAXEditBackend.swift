@@ -12,6 +12,9 @@ import Foundation
 //   AXValue of type CFRange), kAXValueAttribute and (chrome-typing, an empty field with no value)
 //   kAXNumberOfCharactersAttribute; AXUIElementIsAttributeSettable; AXUIElementGetPid;
 //   AXUIElementSetAttributeValue with kAXSelectedTextAttribute (AXAttributeConstants.h).
+// F060 focus-first (keystroke-typing, checked 2026-12-22): kAXFocusedAttribute set to kCFBooleanTrue, macOS 10.2+:
+// "you can set the value of the AXFocused attribute to true to accept keyboard focus"
+// (https://developer.apple.com/documentation/applicationservices/kaxfocusedattribute). Never false.
 
 public struct RealAXEditBackend: AXEditBackend, Sendable {
     public init() {}
@@ -58,6 +61,13 @@ public struct RealAXEditBackend: AXEditBackend, Sendable {
         }
         let error = AXUIElementSetAttributeValue(
             try Self.element(node), kAXSelectedTextRangeAttribute as CFString, value)
+        guard error == .success else { throw AXBackendError(code: error.rawValue) }
+    }
+
+    /// F060: the one focus write, to true only.
+    public func setFocused(_ node: AXNode) throws {
+        let error = AXUIElementSetAttributeValue(
+            try Self.element(node), kAXFocusedAttribute as CFString, kCFBooleanTrue)
         guard error == .success else { throw AXBackendError(code: error.rawValue) }
     }
 

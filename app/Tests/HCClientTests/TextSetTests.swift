@@ -54,11 +54,14 @@ import Testing
         #expect(outcome.status == .failed && outcome.reason == .mismatch)
     }
 
-    @Test func aLyingWriteIsNoEffect() throws {
+    /// F184 (keystroke-typing): a lying write is typed instead; this fake app ignores the keys too, so the one
+    /// typed chunk's probe fails and the answer is "may have acted".
+    @Test func aLyingWriteIsTypedInstead() throws {
         let bench = bench("old")
         bench.model.lyingText = true
         let outcome = try run(bench, "youtube.com")
-        #expect(outcome.status == .failed && outcome.reason == .noEffect)
+        #expect(outcome.status == .unverifiable && outcome.reason == nil)
+        #expect(bench.rig.sink.attempts == 2 && bench.rig.ledger.held.isEmpty)
     }
 
     @Test func anIgnoredRangeWriteWritesNoText() throws {

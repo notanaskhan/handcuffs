@@ -81,7 +81,7 @@ enum ActWiring {
                     Self.write {
                         try editor.setSelectedRange(timed(node), location: location, length: length)
                     }
-                }),
+                }, setFocused: { node in Self.write { try editor.setFocused(timed(node)) } }),
             launcher: AppLauncher(
                 trusted: { id in
                     switch Budget.run(ms: ActExecutor.trustBudgetMs, { LaunchTrust.trustedURL(bundleID: id) })
