@@ -90,7 +90,15 @@ public struct HumanError: Sendable, Equatable {
         case .declined?: return .init(sentence: "You said no.", detail: nothing)
         case .confirmTimeout?: return .init(sentence: "There was no answer in 30 seconds.", detail: nothing)
         case .needsAnswer?:
+            if let question = r.question.map({ AppText.sanitise($0) }), !question.isEmpty {
+                return .init(sentence: "“\(question)”", detail: "Answer it as a new task.")
+            }
             return .init(sentence: "I needed an answer to keep going.", detail: "Try saying a bit more.")
+        case .launchFailed?:
+            return .init(
+                sentence: AppText.couldntOpen(r.appName.map { AppText.sanitise($0) } ?? name),
+                detail: "Try again in a moment.")
+        case .stepsFailed?: return .init(sentence: AppText.stepsFailed, detail: "Try saying it another way.")
         case .gaveUp?:
             return .init(
                 sentence: "I couldn't finish that\(name.map { " in \($0)" } ?? "").",
