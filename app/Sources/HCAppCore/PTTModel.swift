@@ -55,6 +55,7 @@ public final class PTTModel: @unchecked Sendable {
     public static let quietAfterWords = 2.5
     /// How long an end-of-listening line stays in the caption.
     public static let hintSeconds = 3.0
+    public static let pauseHintSeconds = 6.0
     private var startedAt: Double?
     private var heardWords = false
     private var quiet = false  // ended because no words came: "Didn't hear anything."
@@ -237,7 +238,11 @@ public final class PTTModel: @unchecked Sendable {
             bar.notice = nothingHeard
             return []
         }
-        return bar.submitVoice(heard.text)
+        let effects = bar.submitVoice(heard.text)
+        if let line = bar.pauseNotice {  // ADR 0063 amendment: the bar is closed; the caption says it plainly
+            bar.voiceHint = TaskBarModel.VoiceHint(text: line, until: now() + Self.pauseHintSeconds)
+        }
+        return effects
     }
 
     /// Nothing was heard: no words at all ("Didn't hear anything."), or words the recognizer dropped.

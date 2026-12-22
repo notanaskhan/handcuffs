@@ -13,17 +13,21 @@ extension SessionHost {
         guard let tree, !tree.gone else {
             liveGrant = grant
             snapshot.liveRefused = nil
+            snapshot.rehearsalChosen = false
             return
         }
         guard tree.ready, !tree.facts.liveCapable, !tree.stopIssued, snapshot.phase == .ready else { return }
         liveGrant = grant
         snapshot.liveRefused = nil
+        snapshot.rehearsalChosen = false
         stopTree()
     }
 
     /// The switch while Live: drops the grant and stops a Live-capable tree (never gated: lowering).
+    /// ADR 0063 amendment: it also marks the session as Rehearsal by choice, so a pause is never resumed.
     public func goRehearsal() {
         liveGrant = nil
+        snapshot.rehearsalChosen = true
         guard let tree, !tree.gone, tree.facts.liveCapable else { return publish(phase: snapshot.phase) }
         stopTree()
     }
@@ -48,6 +52,8 @@ extension SessionHost {
     func publish(phase: Phase) {
         snapshot.phase = phase
         snapshot.mode = ModeIndicator.mode(tree?.facts, confirmedGone: tree == nil)
+        snapshot.secureTyping = secureTyping()
+        snapshot.liveConfirmed = tree.map { !$0.gone && $0.facts.anyLiveReport } ?? false
         onChange(snapshot)
     }
 }

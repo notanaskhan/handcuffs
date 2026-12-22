@@ -15,6 +15,9 @@
 /// - F185 (ADR 0051): a submit while a task is pending is `.replace`: the new task goes out the same way and the
 ///   brain stops the old one first. The old id's `stopped/replaced` result is shown once ("Stopped: replaced by your
 ///   new task.") and its history row finished; a refused send puts the old task back as pending.
+/// - ADR 0063 amendment: while the session's Live is paused (`LivePause`, read from the snapshot) a task is never
+///   sent to Rehearsal silently. Secure typing on: refused with a plain line. Cause gone: refused too, with
+///   `.resumeLive` (the switch model decides; the task isn't kept, so nothing runs later by surprise).
 public final class TaskBarModel {
     public enum Effect: Sendable, Equatable {
         case show
@@ -23,6 +26,7 @@ public final class TaskBarModel {
         case focus
         case send(AppChannelCodec.AppMessage)
         case stop
+        case resumeLive  // ADR 0063 amendment: ask the Live switch to turn a paused Live back on
     }
 
     public static let maxLines = 200
@@ -45,6 +49,9 @@ public final class TaskBarModel {
     public private(set) var lines: [String] = []
     public private(set) var history = TaskHistory()
     public internal(set) var notice: String?
+    /// ADR 0063 amendment: the snapshot's Live pause, and the line the last submit was refused with for it.
+    public private(set) var pause: LivePause?
+    public private(set) var pauseNotice: String?
     /// F102: the mic indicator and the latest partial transcript (untrusted; shown sanitised), set by PTTModel.
     public internal(set) var voice: MicIndicator.State = .off
     public internal(set) var heard: String?
@@ -158,6 +165,7 @@ public final class TaskBarModel {
     var targetUsable: Bool { TaskTarget.refusal(target, selfIDs: selfIDs, workspace: workspace) == nil }
 
     private func submit(text raw: String) -> [Effect] {
+        pauseNotice = nil
         let decided = decision
         if case .refuse(let line) = decided {
             notice = line
@@ -179,6 +187,11 @@ public final class TaskBarModel {
             notice = AppText.targetGone
             return []
         case nil: break
+        }
+        if let pause {
+            notice = pause == .secureTyping ? AppText.livePausedTask : AppText.liveResumingTask
+            pauseNotice = notice
+            return pause == .resumable ? [.resumeLive] : []
         }
         guard let target else { return [] }
         let id = ids.next()
@@ -225,6 +238,7 @@ public final class TaskBarModel {
         phase = snapshot.phase
         mode = snapshot.mode
         agentName = snapshot.agentName
+        pause = snapshot.livePause
         if case .working = snapshot.phase { pending?.sawWork = true }
     }
 

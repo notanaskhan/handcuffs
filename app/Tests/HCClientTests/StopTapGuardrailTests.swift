@@ -39,11 +39,15 @@ import Testing
         let only = ["HCClient/\(Self.realSecure).swift"]
         // F049: the keyboard-layout source imports Carbon.HIToolbox for TIS/UCKeyTranslate; F180 (ADR 0036): the
         // app's task bar shortcut (RegisterEventHotKey, pinned by TaskBarGuardrailTests G-T4). Neither reads
-        // Secure Event Input (checked on the next line).
+        // Secure Event Input (checked on the next line). ADR 0063 amendment: the menu-bar app reads it too
+        // (HCMenuBar/SecureTyping.swift), only to say Live is paused; the stop tap's own read stays here and the
+        // brain still refuses Live without a healthy tap.
+        let app = "HCMenuBar/SecureTyping.swift"
         #expect(
             Scan.hits(#"import\s+Carbon"#, in: all).sorted()
-                == (only + ["HCInput/RealKeyLayoutSource.swift", "HCMenuBar/HotkeyCarbon.swift"]).sorted())
-        #expect(Scan.hits("IsSecureEventInputEnabled", in: all) == only)
+                == (only + ["HCInput/RealKeyLayoutSource.swift", "HCMenuBar/HotkeyCarbon.swift", app])
+                .sorted())
+        #expect(Scan.hits("IsSecureEventInputEnabled", in: all).sorted() == (only + [app]).sorted())
     }
 
     @Test func theOffSwitchIsNamedInOneFile() throws {

@@ -202,6 +202,8 @@ final class Rig: @unchecked Sendable {
     private(set) var snapshots: [SessionHost.Snapshot] = []
     private(set) var host: SessionHost!
     var replies = 0
+    /// ADR 0063 amendment: the fake Secure Event Input switch the host reads at each publish.
+    var secureTyping = false
 
     init(
         environment: [String: String] = ["HOME": "/Users/test"], timing: SessionHost.Timing = .init(),
@@ -215,6 +217,7 @@ final class Rig: @unchecked Sendable {
             queue: DispatchQueue(label: "test.host"), launcher: launcher, group: group, scheduler: scheduler,
             locate: { [unowned self] in located }, environment: environment, keys: keys,
             makeStop: { launcher.makeStop($0) }, makeChannel: { launcher.makeChannel($0) }, timing: timing,
+            secureTyping: { [unowned self] in secureTyping },
             onChange: { [unowned self] in snapshots.append($0) })
     }
 

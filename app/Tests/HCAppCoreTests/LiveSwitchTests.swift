@@ -161,7 +161,8 @@ import Testing
 
     @Test(arguments: [AppChannelCodec.LiveBlock.stopGesture, .notTrusted, .unavailable])
     func aRefusedLiveIsALineInTheMenu(block: AppChannelCodec.LiveBlock) {
-        let model = MenuModel(LiveSwitchModelTests.snap(refused: block), build: "x")
+        // The tap still blocked (no secure typing): not a pause (ADR 0063 amendment, LivePauseTests).
+        let model = MenuModel(LiveSwitchModelTests.snap(block: .stopGesture, refused: block), build: "x")
         #expect(model.items.contains { $0.title == AppText.liveRefusedMenu(block) && !$0.enabled })
         let fine = MenuModel(LiveSwitchModelTests.snap(), build: "x")
         #expect(!fine.items.contains { $0.title == AppText.liveRefusedMenu(block) })
