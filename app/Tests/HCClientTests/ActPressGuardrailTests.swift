@@ -8,6 +8,9 @@ import Testing
 struct ActPressGuardrailTests {
     static let perform = "AXUIElement" + "PerformAction"
     static let realFile = "HCAccess/RealAXPressBackend.swift"
+    /// ADR 0024 amendment (human 2026-12-22): bring-forward's one raise of the target's main window.
+    static let raiseFile = "HCReach/RealAX" + "Raise.swift"
+    static let raiseCall = perform + "(window,kAXRaise" + "Action"
     static let pressFiles: Set<String> = [
         "HCClient/ActPress.swift", "HCAccess/ReadBack.swift", "HCAccess/ReadBackReader.swift",
         "HCAccess/AXPress.swift", realFile,
@@ -26,8 +29,14 @@ struct ActPressGuardrailTests {
 
     static func violations(_ files: [SourceFile]) -> [String] {
         var found: [String] = []
-        let performing = ActGuardrailTests.hits(perform, files, keepStrings: true)
+        let performing = ActGuardrailTests.hits(perform, files, keepStrings: true).filter { $0 != raiseFile }
         if performing != [realFile] { found.append("G-P1 perform in \(performing.sorted())") }
+        if let raise = files.first(where: { $0.path == raiseFile }) {
+            let squeezed = SwiftSource.squeezed(raise.text, keepStrings: true)
+            if squeezed.components(separatedBy: perform + "(").count != 2 || !squeezed.contains(raiseCall) {
+                found.append("G-P1 the raise file makes one perform call, with kAXRaiseAction")
+            }
+        }
         if let real = files.first(where: { $0.path == realFile }) {
             let squeezed = SwiftSource.squeezed(real.text, keepStrings: true)
             if squeezed.components(separatedBy: perform + "(").count != 2
@@ -36,8 +45,10 @@ struct ActPressGuardrailTests {
                 found.append("G-P1 one perform call with kAXPressAction")
             }
         }
-        for token in otherActions where !ActGuardrailTests.hits(token, files, keepStrings: true).isEmpty {
-            found.append("G-P1 \(token)")
+        for token in otherActions {
+            let at = ActGuardrailTests.hits(token, files, keepStrings: true)
+            let onlyTheRaise = token == "kAXRaise" + "Action" && at == [raiseFile]
+            if !at.isEmpty && !onlyTheRaise { found.append("G-P1 \(token)") }
         }
         for file in files where pressFiles.contains(file.path) {
             let code = SwiftSource.code(file.text, keepStrings: true)

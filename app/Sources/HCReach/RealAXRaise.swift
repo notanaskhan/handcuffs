@@ -20,14 +20,18 @@ enum RealAXRaise {
     /// True when the app accepted `AXFrontmost = true`. Raising the main window is best effort.
     static func raise(pid: Int32) -> Bool {
         let app = AXUIElementCreateApplication(pid)
-        _ = AXUIElementSetMessagingTimeout(app, timeout)
+        guard AXUIElementSetMessagingTimeout(app, timeout) == .success else { return false }
         let set = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         guard set == .success else { return false }
         var main: CFTypeRef?
         if AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &main) == .success,
             let main, CFGetTypeID(main) == AXUIElementGetTypeID()
         {
-            _ = AXUIElementPerformAction(main as! AXUIElement, kAXRaiseAction as CFString)
+            let window = main as! AXUIElement
+            // The timeout is per element: set it on the window too, so a stalled app can't hold the client.
+            if AXUIElementSetMessagingTimeout(window, timeout) == .success {
+                _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            }
         }
         return true
     }
