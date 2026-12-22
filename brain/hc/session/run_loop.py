@@ -130,7 +130,8 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings,
                 if isinstance(replan, Outcome):
                     return replan
                 diagnose.replan(session, progress, "stale" if isinstance(got, Stale) else got.why.value)
-                if progress.trail.end_turn(ran=1, noise=0) is Stop.NO_PROGRESS:  # web-act: re-plans count too
+                outdated = isinstance(got, Stale) or got.why is Why.CHANGED  # F067 bounds failures itself
+                if outdated and progress.trail.end_turn(ran=1, noise=0) is Stop.NO_PROGRESS:  # web-act
                     task_end.finish(session, io, tag, progress, End.COULD_NOT, said=NO_PROGRESS_SAID)
                     progress.ended = Stop.NO_PROGRESS.value
                     return Outcome(text.EXIT_TURN)
