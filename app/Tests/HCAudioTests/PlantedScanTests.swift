@@ -113,4 +113,26 @@ extension HCAudioTests {
             !Self.hits("rewrite(x)", path: "HCAudio/ListenFlow.swift").contains(
                 "HCAudio/ListenFlow.swift: write("))
     }
+
+    /// F094: the VAD module is banned everywhere, the real speech file included.
+    @Test func plantedVoiceActivityModuleIsCaught() {
+        let module = "Speech" + "Detector"
+        #expect(
+            Self.hits("let d = \(module)()", path: AudioScan.speechPath)
+                == ["\(AudioScan.speechPath): \(module)"])
+        #expect(Self.hits("let d = \(module)()") == ["HCClient/A.swift: \(module)"])
+    }
+
+    /// F094 Rev 2 item 4: levels and the detector stay out of the tool and the message builder.
+    @Test func plantedLevelLeaksAreCaught() {
+        #expect(
+            Self.hits("print(chunk.level)", path: AudioScan.toolMain) == ["\(AudioScan.toolMain): .level"])
+        #expect(
+            Self.hits("let d = PauseDetector(config: c)", path: "hc-stt-check/Summary.swift")
+                == ["hc-stt-check/Summary.swift: PauseDetector"])
+        #expect(
+            Self.hits("text += String(chunk.level)", path: "HCAudio/ListenFlow.swift")
+                == ["HCAudio/ListenFlow.swift: .level"])
+        #expect(Self.hits("let l = chunk.level", path: "HCAudio/ListenEndpoint.swift").isEmpty)
+    }
 }

@@ -29,7 +29,9 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     /// What to do after the lock is released (decided under it).
     enum Step {
         case none, stop, overflow, early
-        case maxDuration(any SpeechSession, String)
+        case maxDuration(any SpeechSession)
+        case finalize(any SpeechSession, Int64)
+        case endpoint(any SpeechSession)
         case partial(HCMessage)
         case final(HCMessage)
     }
@@ -46,7 +48,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case orphan
         case stop(Int)
         case timeout(Int)
-        case maxDuration(any SpeechSession, Int, String)
+        case maxDuration(any SpeechSession, Int)
     }
 
     /// Mutable per-utterance state, only touched under `lock`.
@@ -67,10 +69,25 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         var partialsSent = 0
         var partialsDropped = 0
         var sendFailures = 0
+        /// F094: the trailing-pause detector and what it saw.
+        var pause: PauseDetector
+        var speechEndUs: Int64?
+        var speechEndAt: C.Instant?
+        var earlyFinalizations = 0
+        var earlyFinalizeFailures = 0
+        var endpointed = false
+        /// The commit status (finishing, cap, endpoint) not reported yet, and whether the mic was stopped for
+        /// the finish. Whoever claims the finish first (the finish itself or an early final) reports it.
+        var pendingCommit: ListenStatus?
+        var finishClaimed = false
+        /// The commit status has been reported; until then a final waits here (`finishStarted` sends it).
+        var commitReported = false
+        var heldFinal: HCMessage?
 
-        init(generation: Int, began: C.Instant) {
+        init(generation: Int, began: C.Instant, endpointing: EndpointConfig) {
             self.generation = generation
             self.began = began
+            pause = PauseDetector(config: endpointing)
         }
     }
 
@@ -91,7 +108,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     let lock = NSLock()
     /// Work started by an audio callback (stop on a chunk, the caps, an interrupt) runs here, never on the
     /// tap thread: the engine is never stopped from inside its own tap.
-    let audioQueue = ListenQueue.make()
+    let audioQueue: DispatchQueue
     var phase = Phase.idle
     var current: Utterance?
     var generation = 0
@@ -100,15 +117,19 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
 
     public init(
         audio: any AudioBackend, speech: any SpeechBackend, clock: C, config: ListenConfig = .standard,
-        privacy: ListenPrivacy = .off, ids: UtteranceIDs = UtteranceIDs(),
+        privacy: ListenPrivacy = .off, audioQueue: DispatchQueue = ListenQueue.make(),
+        ids: UtteranceIDs = UtteranceIDs(),
         isStopped: @escaping @Sendable () -> Bool, uptimeNs: @escaping @Sendable () -> Int64,
         send: @escaping @Sendable (HCMessage) -> Bool,
         onStatus: @escaping @Sendable (String, ListenStatus) -> Void = { _, _ in },
         onSpan: @escaping @Sendable (ListenSpan) -> Void = { _ in }
     ) {
+        self.audioQueue = audioQueue
         self.audio = audio
         self.speech = speech
         self.clock = clock
+        var config = config
+        config.endpointing = config.endpointing.validated()
         self.config = config
         self.privacy = privacy
         self.ids = ids
@@ -163,7 +184,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             guard phase == .idle else { return nil }
             generation += 1
             phase = .starting
-            current = Utterance(generation: generation, began: clock.now)
+            current = Utterance(generation: generation, began: clock.now, endpointing: config.endpointing)
             current?.id = given ?? ""
             return current
         }
@@ -241,14 +262,14 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
 
     /// Push-to-talk up: stop the mic, then finalize; one final follows when the results end.
     public func end() {
-        let action: (session: any SpeechSession, gen: Int, id: String)? = lock.withLock {
+        let action: (session: any SpeechSession, gen: Int)? = lock.withLock {
             if phase == .starting {
                 current?.abort = current?.abort ?? .cancelled
                 return nil
             }
-            return beginFinishingLocked()
+            return beginFinishingLocked(.finishing)
         }
-        if let action { finishStarted(action.session, action.gen, action.id, status: .finishing) }
+        if let action { finishStarted(action.session, action.gen) }
     }
 
     /// Drop this utterance: nothing more is sent.
@@ -277,9 +298,9 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             case .listening:
                 if latched { return .stop(utterance.generation) }
                 if let started = utterance.audioStarted, started.duration(to: now) >= config.backstop,
-                    let action = beginFinishingLocked()
+                    let action = beginFinishingLocked(.maxDuration)
                 {
-                    return .maxDuration(action.session, action.gen, action.id)
+                    return .maxDuration(action.session, action.gen)
                 }
                 return .none
             case .finishing:
@@ -294,7 +315,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         case .none: break
         case .orphan: audio.stop()
         case .stop(let gen): terminate(.stopped, gen: gen)
-        case .maxDuration(let session, let gen, let id): finishStarted(session, gen, id, status: .maxDuration)
+        case .maxDuration(let session, let gen): finishStarted(session, gen)
         case .timeout(let gen): close(gen, status: .timedOut, outcome: .timedOut)
         }
     }

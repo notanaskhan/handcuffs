@@ -135,6 +135,7 @@ public enum ClientApp {
                 endLive: { sessionGuard.stop(.tapLost) }, isLive: isLive,
                 secureInput: { RealSecureInput.isOn() })
             monitor.onUserInput = { holdSlot.noteTakeover() }  // F053: a user key or click during a hold
+            monitor.onEscape = { voice.escape() }  // tap to start: Esc cancels the open utterance
             monitor.start()
             // F101 (ADR 0032): in a menu-bar app tree, the app's Stop reaches the gesture's path directly.
             appStopLine(environment: environment, monitor: monitor, sessionGuard: sessionGuard)

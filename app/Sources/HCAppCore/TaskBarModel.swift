@@ -48,6 +48,13 @@ public final class TaskBarModel {
     /// F102: the mic indicator and the latest partial transcript (untrusted; shown sanitised), set by PTTModel.
     public internal(set) var voice: MicIndicator.State = .off
     public internal(set) var heard: String?
+    /// Tap to start: a fixed end-of-listening line ("Didn't hear anything.") the caption shows until `until`
+    /// (seconds of system uptime), since the bar stays closed while listening.
+    public struct VoiceHint: Sendable, Equatable {
+        public let text: String
+        public let until: Double
+    }
+    public internal(set) var voiceHint: VoiceHint?
     /// F102: whether an utterance is open (PTTModel), and what closing the bar adds (its cancel).
     var voiceActive: () -> Bool = { false }
     /// F153: whether a confirmation card is up (ConfirmWiring); submits are refused while it is.
@@ -73,6 +80,15 @@ public final class TaskBarModel {
         targets = TaskTarget.choices(workspace.running(), selfIDs: selfIDs)
         if let target, !targets.contains(target) { targets.insert(target, at: 0) }
         return keyAllowed ? [.show] : [.showPassive]
+    }
+
+    /// Tap to start: the target captured exactly as `open` does, without showing the bar (the caption is the UI
+    /// while listening). An open bar keeps its target (it is never recaptured while open).
+    func prepareVoice(captured: TaskApp?) {
+        guard !isOpen else { return }
+        target = TaskTarget.capture(captured, selfIDs: selfIDs)
+        targets = TaskTarget.choices(workspace.running(), selfIDs: selfIDs)
+        if let target, !targets.contains(target) { targets.insert(target, at: 0) }
     }
 
     /// F120 (contract Rev 1 E1): the bar never holds the keyboard while Live is acting.

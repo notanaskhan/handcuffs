@@ -2396,3 +2396,56 @@ Live evidence (Chrome in front, "open youtube in a new tab"): "1. Asking you bef
   question line in the bar; that the reordered Chrome walk keeps the address bar/tabs/focus under the cap; the
   bring-forward fix (pending a human decision) is still needed when Chrome isn't frontmost. Suggest
   `effort = "low"` in the human's `[planner]` table for speed (ttft was 4.4 s) after a live A/B.
+
+## 2026-12-22 — speech-fix: "Speech ready" but PTT "didn't catch that" (branch speech-fix; merged without deep review (human 2026-12-22))
+
+- **Diagnosis (unified log, read-only; ADR 0065 amendment)**: the model *is* usable by hc-client: the speech daemon
+  subscribes and finds the asset for `dev.handcuffs.app`, which is hc-client's responsible app (TCC shows the same).
+  `hc-stt-check probe` from a terminal reads the terminal's own subscription, so `supported` there is expected. Every
+  press ended 35–190 ms after the audio engine started, right after the ⌃/⌥ key-ups (300–400 ms after the press):
+  a quick press records almost nothing, hence "Didn't catch that".
+- **Fix**: a press released within 1.5 s that heard nothing now says "Keep holding the push-to-talk key while you
+  speak, then let go." (PTTModel, injectable clock, tests). `hc-stt-check probe` prints that status is per app.
+  No app → brain → client install path: not needed (evidence above).
+- **Open (needs the human)**: hold ⌃⌥V *and keep all three keys down* for the whole sentence. If it still stops
+  early while holding, Carbon may report a release when ⌃/⌥ are let go with V still down; then consider a
+  tap-to-start / tap-to-send mode (PTTModel; needs a product call and coordination with the Graphite UI work).
+- **Checks**: `make lint` + `make test` green. No evaluator, security review or mutants (ship-fast; review debt).
+
+## 2026-12-22 — tap-to-talk: the voice key is tap to start and ends by itself (branch tap-to-talk; merged without deep review (human 2026-12-22))
+
+- **Why**: live, every hold of ⌃⌥V ended 35–190 ms after the mic opened (⌃/⌥ key-ups 300–400 ms into the press).
+  Human decision: "yes switch to tap to start". ADR 0068.
+- **What the human does / sees**: press ⌃⌥V once (no holding) and speak. The Tile shows listening and the Graphite
+  caption shows the words live; the big task bar stays closed. Stop talking: ~0.8 s later it ends by itself and the
+  task starts (same submit path as typing; F185 replacement; the gate decides everything). Press ⌃⌥V again to end
+  sooner; Esc cancels (nothing sent). Say nothing for 5 s: it stops and the caption says "Didn't hear anything."
+  for 3 s. 30 s cap unchanged. A refusal at the press (busy, mic off, no target, speech not ready) opens the bar
+  with its line as before. Menu: "Press ⌃⌥V and speak"; submenu renamed "Voice key". Typed tasks unchanged.
+- **Built**:
+  - App (HCAppCore): `PTTModel` is press-to-toggle (start / end; a press within 0.4 s of the start is auto-repeat),
+    no release API, `HotkeyDispatch` routes no releases; no-speech window 5 s (cancel + hint), 2.5 s without new
+    words → `listen{end}` (backstop); `TaskBarModel.prepareVoice` captures the target without showing the bar;
+    `VoiceHint` + `Caption(mic:heard:hint:now:)` show the end line. The speech-fix "keep holding" hint is gone.
+  - Client: f094 merged (energy VAD endpoint, early finalize, stt_tail). `ListenConfig.tapToStart` (800 ms endpoint,
+    finalize at 300 ms) in `VoiceLive`; `.endpointed` goes on the wire as `finishing`. **F094 MEDIUM fixed**:
+    `commitLock` removed; the commit status is reported with no lock held and a final arriving meanwhile is held on
+    the utterance and sent by the finish right after (CommitReportTests: re-entrant and blocking `onStatus`).
+  - Esc: the client's listen-only stop tap forwards each user Esc (not auto-repeat, not ours) to
+    `VoiceWiring.escape()` (own queue → cancel). Nothing is consumed; double-Esc Stop unchanged; the menu-bar app
+    still has no event monitors (G-T4).
+- **Tests (fakes)**: PTTTapTests (start on press with the bar closed, releases not routed, auto-repeat, client end
+  of speech submits once, words-then-quiet end, second press ends / third ignored, Esc cancels silently, 5 s
+  no-speech hint + caption expiry, cap, refusal opens the bar, menu copy), VoiceEscapeTests, CommitReportTests;
+  existing PTT tests moved to second-press semantics.
+- **Checks**: `make lint` + `make test` green (one earlier `make test` run had Python timing tests fail at load
+  average ~130 from other builders; the timing pass alone and a later full run were green). No evaluator or mutants
+  (ship-fast). One security-reviewer pass (voice input path): **CLEAR**, one LOW fixed: an Esc landing while a final
+  waited for its commit report was lost (the utterance had gone idle) and the final was submitted; now the
+  utterance stays current until the commit is reported and a cancel drops the held final
+  (`aCancelWhileTheFinalWaitsDropsIt`). Informational LOW (already in F102 notes): with auto-commit, speaker audio
+  heard after a press is submitted unless the user presses Esc; the caption shows it and the gate decides.
+- **Needs a live check**: endpoint levels on the human's mic (800 ms feel; a noisy room may need the 2.5 s
+  backstop); Esc needs the stop tap's Input Monitoring grant.
+- **Proposed (planner)**: F094 LOW backlog still open (mic stop before idle in deliverFinal, EndpointConfig µs floors,
+  hasText non-whitespace, audioQueue init SPI) plus its hardware check; F094 `passes` stays false (no evaluator).

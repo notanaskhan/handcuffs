@@ -31,6 +31,7 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     private var closed: [String] = []
     private var probed = false
     private var tasks: [Task<Void, Never>] = []
+    private let escapes = DispatchQueue(label: "handcuffs.voice.escape", qos: .userInteractive)
 
     public init(
         audio: any AudioBackend, speech: any SpeechBackend, clock: C, config: ListenConfig = .standard,
@@ -94,6 +95,15 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
         }
     }
 
+    /// Tap to start (ADR 0068): a user Esc (from the stop tap's thread) cancels the open utterance, like the app's
+    /// `listen{cancel}`; nothing is submitted. Off the tap thread: stopping the mic may take a moment.
+    public func escape() {
+        escapes.async { [weak self] in
+            guard let self, let id = self.lock.withLock({ self.active }) else { return }
+            if self.record(id, .cancel) { self.controller.cancel() }
+        }
+    }
+
     /// The stop path, after the latch is set: the mic closes now instead of at the next tick.
     public func stopNow() { controller.stopNow() }
 
@@ -132,7 +142,7 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     static func wire(_ status: ListenStatus) -> (ListenState, ListenRefusalReason?)? {
         switch status {
         case .listening: (.listening, nil)
-        case .finishing: (.finishing, nil)
+        case .finishing, .endpointed: (.finishing, nil)  // an endpoint ends like a second press
         case .maxDuration: (.maxDuration, nil)
         case .finished: (.finished, nil)
         case .cancelled: (.cancelled, nil)

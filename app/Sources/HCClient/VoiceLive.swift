@@ -17,6 +17,7 @@ extension VoiceWiring where C == ContinuousClock {
             }
         let voice = VoiceWiring(
             audio: RealAudioBackend(), speech: RealSpeechBackend(), clock: ContinuousClock(),
+            config: .tapToStart,
             privacy: listenPrivacy, isStopped: { latch.isStopped },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, send: send)
         voice.configure()

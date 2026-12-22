@@ -17,13 +17,16 @@ final class SpanBox: @unchecked Sendable {
 
     var value: ListenSpan? { lock.withLock { span } }
     func set(_ new: ListenSpan) { lock.withLock { span = new } }
+    func clear() { lock.withLock { span = nil } }
 }
 
 func describe(_ span: ListenSpan) -> String {
     func ms(_ us: Int64?) -> String { us.map { String($0 / 1000) } ?? "-" }
     return "span outcome=\(span.outcome.rawValue) start_ms=\(ms(span.startUs)) "
         + "first_partial_ms=\(ms(span.firstPartialUs)) tail_ms=\(ms(span.tailUs)) audio_ms=\(ms(span.audioUs)) "
-        + "partials=\(span.partialsSent) dropped=\(span.partialsDropped) ignored=\(span.resultsIgnored)"
+        + "partials=\(span.partialsSent) dropped=\(span.partialsDropped) ignored=\(span.resultsIgnored) "
+        + "speech_end_ms=\(ms(span.speechEndUs)) stt_tail_ms=\(ms(span.sttTailUs)) endpointed=\(span.endpointed) "
+        + "early_finalizes=\(span.earlyFinalizations)"
 }
 
 func locale(_ id: String?) -> Locale {
@@ -51,9 +54,11 @@ case .probe(let id):
     case .success(let engine): print("engine \(engine.kind.rawValue) \(engine.locale.identifier)")
     case .failure(let reason): print("unavailable \(reason.rawValue)")
     }
+    // ADR 0065: asset status is per subscribing app (the responsible app, e.g. this terminal), not per Mac.
+    print("note: asset status is for the app that runs this tool; handcuffs' own status is in its menu")
     exit(0)
 
-case .listen(let seconds, let fast, let id):
+case .listen(let seconds, let fast, let id, let endpoint, let runs):
     guard audio.microphonePermission() == .granted else {
         print("microphone not granted")
         exit(3)
@@ -73,6 +78,7 @@ case .listen(let seconds, let fast, let id):
     }
     var config = ListenConfig.standard
     config.locale = locale(id)
+    if !endpoint { config.endpointing.endpointAfter = nil }
     let spanBox = SpanBox()
     let controller = ListenController(
         audio: audio, speech: speech, clock: ContinuousClock(), config: config,
@@ -85,14 +91,24 @@ case .listen(let seconds, let fast, let id):
         },
         onStatus: { print("status \($1)") }, onSpan: { spanBox.set($0) })
     let ticker = Task { await controller.runTicker(every: .milliseconds(50)) }
-    print("engine \(engine.kind.rawValue) \(engine.locale.identifier); speak now for \(seconds) s")
-    guard await controller.begin() == .listening else { exit(5) }
-    try? await Task.sleep(for: .seconds(seconds))
-    controller.end()
-    for _ in 0..<300 where spanBox.value == nil {
-        try? await Task.sleep(for: .milliseconds(10))
+    var tails: [(endpointed: Bool, sttTailMs: Int64?)] = []
+    for run in 1...runs {
+        spanBox.clear()
+        print(
+            "run \(run)/\(runs) engine \(engine.kind.rawValue) \(engine.locale.identifier); "
+                + "speak now for \(seconds) s")
+        guard await controller.begin() == .listening else { exit(5) }
+        try? await Task.sleep(for: .seconds(seconds))
+        controller.end()
+        for _ in 0..<300 where spanBox.value == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        if let span = spanBox.value {
+            print(describe(span))
+            tails.append((span.endpointed, span.sttTailUs.map { $0 / 1000 }))
+        }
     }
     ticker.cancel()
-    if let span = spanBox.value { print(describe(span)) }
+    print(SttTailSummary.line(tails))
     exit(0)
 }

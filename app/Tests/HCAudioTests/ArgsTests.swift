@@ -31,4 +31,31 @@ extension HCAudioTests {
         #expect(SttCheckArgs.fastAllowed(fast: false, engine: .dictation))
         #expect(SttCheckArgs.fastUsage == "--fast needs the transcriber engine")
     }
+
+    /// F094: `--no-endpoint` (release-only) and `--runs`, for the stt_tail comparison.
+    @Test func endpointAndRunsParse() {
+        #expect(
+            SttCheckArgs.parse(["listen", "--seconds", "6"])
+                == .listen(seconds: 6, fast: false, locale: nil, endpoint: true, runs: 1))
+        #expect(
+            SttCheckArgs.parse(["listen", "--seconds", "6", "--no-endpoint", "--runs", "3"])
+                == .listen(seconds: 6, fast: false, locale: nil, endpoint: false, runs: 3))
+        for args in [
+            ["listen", "--seconds", "6", "--runs", "0"], ["listen", "--seconds", "6", "--runs", "6"],
+            ["listen", "--seconds", "6", "--runs", "x"], ["listen", "--seconds", "6", "--runs"],
+            ["probe", "--no-endpoint"], ["probe", "--runs", "2"],
+        ] {
+            #expect(SttCheckArgs.parse(args) == nil, "\(args)")
+        }
+    }
+
+    /// Spec 7 note: stt_tail grouped by how the utterance ended, with the bias spelled out.
+    @Test func sttTailSummaryIsSplitByEndpointed() {
+        let runs: [(endpointed: Bool, sttTailMs: Int64?)] = [
+            (true, 540), (false, 140), (true, 620), (false, nil),
+        ]
+        let bias = "(understated by up to one chunk plus input latency)"
+        #expect(SttTailSummary.line(runs) == "stt_tail_ms endpointed: 540 620 | released: 140 - \(bias)")
+        #expect(SttTailSummary.line([]) == "stt_tail_ms endpointed: - | released: - \(bias)")
+    }
 }

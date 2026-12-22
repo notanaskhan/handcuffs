@@ -108,6 +108,18 @@ private final class ConvertingTap: @unchecked Sendable {
         self.onInterrupt = onInterrupt
     }
 
+    /// F094: the RMS level of channel 0 of the converted buffer, in whole dBFS. Never stored or logged.
+    static func level(_ buffer: AVAudioPCMBuffer) -> Int? {
+        let count = Int(buffer.frameLength)
+        if let samples = buffer.floatChannelData {
+            return AudioLevel.dbfs(float: UnsafeBufferPointer(start: samples[0], count: count))
+        }
+        if let samples = buffer.int16ChannelData {
+            return AudioLevel.dbfs(int16: UnsafeBufferPointer(start: samples[0], count: count))
+        }
+        return nil
+    }
+
     func convert(_ buffer: AVAudioPCMBuffer) {
         let ratio = target.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 32
@@ -135,7 +147,7 @@ private final class ConvertingTap: @unchecked Sendable {
             return AudioChunk(
                 startFrame: nextFrame, frameCount: Int(output.frameLength),
                 sampleRate: Int(target.sampleRate),
-                payload: RealPCMPayload(buffer: output))
+                payload: RealPCMPayload(buffer: output), level: Self.level(output))
         }
         if let chunk { onChunk(chunk) }
     }

@@ -1,7 +1,8 @@
 /// F102 (contract § 0.2, Rev 2 R12; ADR 0043): which shortcut a Carbon hot key event is for. Carbon delivers
 /// `kEventHotKeyPressed` (5) and `kEventHotKeyReleased` (6) with the `EventHotKeyID` it was registered with
 /// (CarbonEvents.h:4693/:4715, MacOSX 27.3 SDK). Ours carry the signature 'hctb' and the role's id; anything
-/// else is not ours (the handler returns `eventNotHandledErr`). The task bar ignores releases.
+/// else is not ours (the handler returns `eventNotHandledErr`). Releases are ignored for both roles: the voice key
+/// is tap to start (ADR 0068), and macOS reported ⌃/⌥ key-ups 300–400 ms into a press.
 public enum HotkeyDispatch {
     public static let signature: UInt32 = 0x6863_7462  // 'hctb'
 
@@ -33,8 +34,7 @@ public enum HotkeyDispatch {
         }
         switch (role, kind) {
         case (_, .pressed): return .press(role)
-        case (.pushToTalk, .released): return .release(role)
-        case (.taskBar, .released): return nil
+        case (_, .released): return nil
         }
     }
 }

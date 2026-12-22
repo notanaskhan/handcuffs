@@ -68,7 +68,7 @@ extension AppText {
     // --- shortcut refusals --------------------------------------------------------------------------------
 
     public static let escIsStop = "Esc is the stop gesture"
-    public static let isPushToTalk = "That key is push-to-talk"
+    public static let isPushToTalk = "That key is the voice key"
     public static let needsCommandOrControl = "Add ⌘ or ⌃"
     public static let belongsToMacOS = "That shortcut belongs to macOS"
     public static let shortcutReset = "The saved shortcut wasn't usable, so the default is back"

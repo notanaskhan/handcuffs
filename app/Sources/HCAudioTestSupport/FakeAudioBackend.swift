@@ -70,13 +70,15 @@ public final class FakeAudioBackend: AudioBackend, @unchecked Sendable {
         }
     }
 
-    /// Delivers `ms` milliseconds of audio at `sampleRate` as one chunk (if running, or in late mode).
+    /// Delivers `ms` milliseconds of audio at `sampleRate` as one chunk (if running, or in late mode), with
+    /// `level` dBFS (nil = unknown, as F093's tests deliver).
     @discardableResult
-    public func deliver(ms: Int, sampleRate: Int = 16_000) -> Bool {
+    public func deliver(ms: Int, sampleRate: Int = 16_000, level: Int? = nil) -> Bool {
         let (sink, chunk): ((@Sendable (AudioChunk) -> Void)?, AudioChunk) = lock.withLock {
             let frames = sampleRate * ms / 1000
             let chunk = AudioChunk(
-                startFrame: nextFrame, frameCount: frames, sampleRate: sampleRate, payload: FakePayload())
+                startFrame: nextFrame, frameCount: frames, sampleRate: sampleRate, payload: FakePayload(),
+                level: level)
             nextFrame += Int64(frames)
             return (running || lateChunks ? chunkSink : nil, chunk)
         }

@@ -33,6 +33,9 @@ public final class StopController: @unchecked Sendable {
     /// F053: called on the tap thread for every user key down (not auto-repeat) and mouse down whose source
     /// isn't this process. It must not block (the client's `HoldSlot.noteTakeover` takes one Mutex).
     private var userInput: (@Sendable () -> Void)?
+    /// Tap to start (ADR 0068): called on the tap thread for every user Esc key down (not auto-repeat, not ours),
+    /// after the double-Esc decision. It must not block (the client's voice hops to its own queue).
+    private var escape: (@Sendable () -> Void)?
     private var detector: DoubleEscDetector
     private var handle: TapHandle?
     private var lostReported = false
@@ -136,13 +139,22 @@ public final class StopController: @unchecked Sendable {
         set { lock.withLock { userInput = newValue } }
     }
 
+    /// Tap to start: the Esc hook (set once by the client). It never affects the stop.
+    public var onEscape: (@Sendable () -> Void)? {
+        get { lock.withLock { escape } }
+        set { lock.withLock { escape = newValue } }
+    }
+
     /// Runs on the tap thread: decide, set the latch, hand off. Never blocks.
     private func handle(_ event: TapEvent) {
         switch event {
         case .keyDown(let key):
             let fired = lock.withLock { handle != nil && detector.observe(key) }
             if fired { triggerStop(reason: .doubleEsc) }  // L2: the stop first, then the takeover hook
-            if !key.autorepeat && key.sourcePID != ownPID { lock.withLock { userInput }?() }
+            if !key.autorepeat && key.sourcePID != ownPID {
+                lock.withLock { userInput }?()
+                if key.keycode == DoubleEscDetector.escKeycode { lock.withLock { escape }?() }
+            }
         case .mouseDown(let source):
             if source != ownPID { lock.withLock { userInput }?() }
         case .disabled:
