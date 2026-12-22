@@ -2790,3 +2790,31 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   accuracy (`app/result.py`, `app/progress.py`).
 - **Needs a live check:** fresh app build; the Chrome YouTube task and the Granola search task; then read the
   steps log for the run.
+
+## 2026-12-23 — hands-free: one press, then just talk; each command sends on a pause (branch hands-free; merged without deep review (human 2026-12-23))
+
+- **Why:** human 2026-12-23: "why do i have to press the push to talk button again to send, i just want it to be
+  able to do it just by voice". ADR 0068 amendment (2026-12-23).
+- **Built:** ⌃⌥V once turns listening mode on (`PTTModel.handsFree`); the client ends each utterance on a smart
+  pause (`EndpointConfig.handsFree`: 1.2 s, or 2.2 s while the words end in a continuation word or a trailing
+  comma — `UnfinishedSpeech`; `PauseDetector.unfinishedEndpointAfter`); the app classifies each final
+  (`HandsFreeCommand`): 2+ real words → a task through `submitVoice` (F185 replace semantics kept; no queue),
+  "stop"/"cancel" alone → the menu's Stop while a task is pending (else "Nothing to stop."), "stop listening" →
+  off, filler/single words → ignored; then a fresh `listen{start}` (new id, new recognizer session). Off: second
+  press (what was heard is still sent), "stop listening", Stop/tree end, refusal/failure, bar close, watchdog, or 3
+  quick empty ends in a row. Esc cancels only the utterance. The target is re-captured when each command ends.
+  Caption shows fixed hints while listening; new menu/caption copy. `VoiceWiring` drops finished begin tasks.
+- **Tests:** HCAudio HandsFreeEndpointTests (pause, continuation extension, fresh session per utterance), HCAppCore
+  PTTTapTests rewritten for hands-free (many commands per press, stop/stop listening/second press, Esc, noise,
+  bidi, loop guard, cap, card refusal, target), HandsFreeCommandTests, HCClient HandsFreeWiringTests (12
+  back-to-back utterances leave no begins behind). make lint, make test-brain (timing pass rerun alone: a catalog
+  p95 flaked at load ~26), Swift targets in chunks: green.
+- **Security review (one pass):** no HIGH. Fixed one LOW (a dropped `end` effect). Open for the human:
+  MEDIUM speaker/room/media audio with 2+ words becomes a task (replacing the running one) with no key press —
+  options: ignore finals while other audio plays, wake word on by default (seam: `HandsFreeCommand.classify`), or
+  require the agent's name to replace a pending task; MEDIUM no idle limit on the mode (ambient conversation goes
+  to the planner provider) — e.g. auto-off after 3 min with no task. LOWs (backlog): "stop" while `working` but no
+  bar pending says "Nothing to stop."; "stop it"/"please stop" become tasks; `next()` reopens the mic during a
+  card/stopping (submits are refused); a second press while finishing still sends the final; voice can now emit
+  `.resumeLive` (same as autoResume, through LiveSwitchModel).
+- **Needs a live check:** fresh app build; thresholds on the human's mic and voice; the gap between utterances.

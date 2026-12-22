@@ -86,8 +86,7 @@ extension PTTModel {
         let text: String
         switch HandsFreeCommand.classify(heard.text) {
         case .stopListening:
-            if handsFree { _ = listeningOff() }
-            return []
+            return handsFree ? listeningOff() : []  // security LOW: never drop an `end` it may return
         case .stop:
             // The menu's own Stop, only while a task is pending; it ends the tree (and this mic with it).
             guard bar.pending != nil else {
