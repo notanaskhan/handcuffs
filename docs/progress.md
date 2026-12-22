@@ -2314,3 +2314,41 @@ security-reviewer pass (result below).
   hostile/red-team modules under both `[asks]` settings, not only `asks_on`. Live Cursor case (bring_forward
   card) pinned by a test.
 - **Checks:** `make lint` green; `make test` green in this worktree. `passes` unchanged; review debt: no evaluator.
+## 2026-12-22: Graphite UI, the visible experience (branch graphite-ui) — merged without deep review (human 2026-12-22)
+- **Merged without deep review (human 2026-12-22)**: UI only; no contract round, evaluator, security review or
+  mutants (review debt). Not merged by the builder. Checks: `make lint` green; pytest 16917 passed; Swift 735
+  tests, all app/overlay targets green. Under load average 43–83 (other builders), two tests in code this
+  branch doesn't touch failed: `test_catalog_timing` p95 (19.7 ms vs 5 ms, the flake chrome-focus also saw) and
+  `HoldSlotTests.abortVsReleaseOneActivation` (30 s wait; passes alone). Re-run both on a quiet machine.
+- **What the user sees** (docs/design.md direction A; boards in `docs/design/built/*.png`, light + dark):
+  - **Atlas**: the built-in agent (`agt_cli`, profile `cli`) is shown as "Atlas" in the menu header, the task
+    bar placeholder ("What should Atlas do?"), the step panel and the confirmation card. One value,
+    `AgentName` (HCAppCore), overridable with `defaults write <app bundle id> HCAgentDisplayName <name>` (read
+    only; AppSettings' write allowlist is unchanged). Ids, profiles, the brain and the protocol are unchanged
+    (`hc run` in a terminal still says `cli`).
+  - **Tile in the menu bar**: 18 pt template glyph, 7 states (idle, listening, thinking, acting, needs you,
+    done, stopped) from the snapshot, push-to-talk, the step feed and the card (`TileState.of`). Needs-you's
+    orange badge is the only colour. Live is now the glyph alone (every launch is Live, ADR 0063); Rehearsal
+    shows the fixed word "Rehearsal" beside it (was: "LIVE" beside a hand glyph). Accessibility labels name the
+    mode and state.
+  - **Step panel**: an opaque, non-activating, never-key panel 8 pt under the menu bar, top-right; it moves to
+    the top-left when the target app's front window (window-server bounds only) would be under it. Task, steps
+    ("Opening Google Chrome…", "Typing into “Search”…") with check / spinner, esc esc keycaps and Stop (the
+    menu's Stop route). Ends with "Done: <task>" (Undo only when undoable), "Stopped. Nothing else will
+    happen.", Rehearsal's fixed plan line, or an error in one human sentence + "Try again" (reopens the task bar
+    with the task filled in; nothing is sent until the user submits). The task bar keeps the typed input.
+  - **Caption**: while ⌃⌥V is held, a 44 pt card on top of the column with the sanitised transcript tail.
+  - **Card**: Graphite restyle of ConfirmRenderer only ("Atlas wants your OK", trusted lines in SF Mono on a
+    raised box, untrusted box below, countdown bottom-left, Cancel / Allow bottom-right). ConfirmButton,
+    ClickGate, ConfirmPanel and ConfirmWiring untouched (music-fixes is fixing the click bug there).
+  - **Cursor**: the F069 cursor is the Tile (signal orange for the default agent colour), glides 120 ms +
+    0.25 ms/pt (cap 320 ms) and marks the point with a ring on arrival; Reduce Motion jumps. Stop still hides
+    first; the panel stays click-through.
+- **Not done / proposed (planner)**:
+  - Undo never shows: the app channel's `result` has no undo signal (F063/F190 live in the brain/CLI). Needs a
+    `result.undo` field (or an `undo_offer` message) plus an app → brain `undo` message.
+  - The target ring is a circle on the cursor point: `overlay` carries a point, not the element's frame. A
+    frame-shaped ring needs an optional `frame` in the overlay body.
+  - Holding ⌃⌥V still opens the big task bar as before (PTTModel opens it); with the caption in place it could
+    stay closed while listening. Not changed (PTT behaviour).
+  - The glide doesn't arc; onboarding (§ P item 3) isn't part of this branch.

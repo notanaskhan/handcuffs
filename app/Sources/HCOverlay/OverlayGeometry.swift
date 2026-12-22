@@ -13,4 +13,10 @@ public enum OverlayGeometry {
         return CGRect(
             x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height)
     }
+
+    /// Graphite's glide budget: 120 ms + 0.25 ms per point of travel, capped at 320 ms.
+    public static func glideSeconds(from a: CGPoint, to b: CGPoint) -> Double {
+        let distance = Double(hypot(b.x - a.x, b.y - a.y))
+        return min(0.32, 0.12 + 0.000_25 * distance)
+    }
 }

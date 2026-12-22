@@ -39,4 +39,7 @@ final class AppSettings: SettingsStore {
     }
 
     private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }
+
+    /// Graphite: the built-in agent's display name, read only (set with `defaults write`; never written here).
+    var agentDisplayName: String? { defaults.string(forKey: AgentName.defaultsKey) }
 }

@@ -10,6 +10,10 @@ import HCAppCore
 ///    each in its own clipping container, and the text in a clipped scroll view, never truncated;
 /// 4. the buttons (must: Yes / No; heads-up: Now / Cancel) and the status line (time left, cards waiting).
 /// No untrusted string is ever placed in the header or the trusted lines. Plain text only (`stringValue`).
+/// Graphite (human 2026-12-22): the same order and rules, drawn as a macOS-alert card: the Tile (needs you) and
+/// a 14 pt title, the trusted lines in SF Mono on a raised box, the untrusted box under a small caption, the
+/// countdown bottom-left and Cancel / Allow bottom-right. Only colours, fonts and frames changed here; the
+/// buttons' click handling (ConfirmButton, ClickGate) and the panel's configuration are untouched.
 @MainActor
 public final class ConfirmRenderer: ConfirmShell {
     public let panel: ConfirmPanel
@@ -23,6 +27,11 @@ public final class ConfirmRenderer: ConfirmShell {
     public let textLabel = ConfirmRenderer.label(mono: true)
     public private(set) var buttons: [ConfirmButton] = []
     public let status = ConfirmRenderer.label()
+    /// Graphite: the Tile in its needs-you state, and the raised box behind the trusted lines (plain views).
+    public let tile = TileGlyphView(state: .needsYou)
+    public let trustedBack = FlippedView()
+    private var countdown: Timer?
+    private var deadline: Double?
     /// Accepted clicks and the panel's visibility go to the driver.
     public var onClick: (ConfirmCardModel.Button, Int) -> Void = { _, _ in }
     public var onVisible: (Bool) -> Void = { _ in }
@@ -37,13 +46,20 @@ public final class ConfirmRenderer: ConfirmShell {
     public init(panel: ConfirmPanel = ConfirmPanel()) {
         self.panel = panel
         panel.contentView = content
+        panel.backgroundColor = .clear  // the card draws its own opaque, rounded surface
+        panel.isOpaque = false
         content.wantsLayer = true
         box.wantsLayer = true
         box.layer?.borderWidth = 1
-        box.layer?.cornerRadius = 6
-        box.layer?.borderColor = NSColor.separatorColor.cgColor
-        box.layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.6).cgColor
+        box.layer?.cornerRadius = Graphite.controlRadius
         box.layer?.masksToBounds = true
+        trustedBack.wantsLayer = true
+        trustedBack.layer?.cornerRadius = Graphite.controlRadius
+        content.layer?.cornerRadius = Graphite.panelRadius
+        content.layer?.cornerCurve = .continuous
+        content.layer?.borderWidth = 1
+        content.layer?.masksToBounds = true
+        paint()
         textScroll.hasVerticalScroller = true
         textScroll.drawsBackground = false
         textScroll.documentView = textLabel
@@ -69,11 +85,21 @@ public final class ConfirmRenderer: ConfirmShell {
         // the only place the pop-up is shown (G-T5: never key, never activating)
         panel.orderFrontRegardless()
         occlusionChanged()
+        deadline = ProcessInfo.processInfo.systemUptime + Double(card.show.limitMs) / 1000
+        countdown?.invalidate()
+        countdown = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tickCountdown() }
+        }
+        tickCountdown()
     }
 
     public func redraw(_ card: ConfirmCardModel.Card) {
         armed = card.armed && card.visible && !card.answered ? card.epoch : nil
-        for button in buttons { button.render(armed: armed != nil) }
+        for button in buttons {
+            button.render(armed: armed != nil)
+            style(button)
+        }
+        shown = card
         status.stringValue = statusLine(card)
     }
 
@@ -81,38 +107,61 @@ public final class ConfirmRenderer: ConfirmShell {
         armed = nil
         for button in buttons { button.forgetPress() }
         panel.orderOut(nil)
+        countdown?.invalidate()
+        countdown = nil
+        deadline = nil
+    }
+
+    private var shown: ConfirmCardModel.Card?
+
+    private func tickCountdown() {
+        guard let shown else { return }
+        status.stringValue = statusLine(shown)
     }
 
     func occlusionChanged() {
         onVisible(panel.isVisible && panel.occlusionState.contains(.visible))
     }
 
-    // --- layout -------------------------------------------------------------------------------------------
+    // --- layout ---------------------------------------------------------------------------------------------
 
     static let width = ConfirmPanel.size.width
-    static let margin: CGFloat = 14
-    static let lineHeight: CGFloat = 18
+    static let margin = Graphite.cardPadding
+    static let lineHeight: CGFloat = 17
+    static let buttonSize = NSSize(width: 92, height: 28)
 
     func layout(_ card: ConfirmCardModel.Card) {
         for button in buttons { button.forgetPress() }  // a press on the last card never carries over
         for view in content.subviews { view.removeFromSuperview() }
+        paint()
         let show = card.show
         let inner = Self.width - 2 * Self.margin
-        var y = Self.margin
+        tile.frame = NSRect(x: Self.margin, y: Self.margin, width: 26, height: 26)
+        content.addSubview(tile)
         header.stringValue = show.tier == .must ? AppText.confirmHeader : AppText.headsUpHeader
-        place(header, &y, width: inner)
+        header.frame = NSRect(x: Self.margin + 36, y: Self.margin + 3, width: inner - 36, height: 20)
+        content.addSubview(header)
+        var y = Self.margin + 26 + 12
+        let backTop = y
+        content.addSubview(trustedBack)
+        y += 8
         trusted = ConfirmText.trustedLines(show).map { line in
-            let field = Self.label()
+            let field = Self.label(mono: true, wraps: false)
             field.stringValue = line
-            place(field, &y, width: inner)
+            field.frame = NSRect(x: Self.margin + 10, y: y, width: inner - 20, height: Self.lineHeight)
+            content.addSubview(field)
+            y += Self.lineHeight
             return field
         }
-        y += 6
+        y += 8
+        trustedBack.frame = NSRect(x: Self.margin, y: backTop, width: inner, height: y - backTop)
+        y += 12
         boxTitle.stringValue = AppText.untrustedTitle
+        boxTitle.font = .systemFont(ofSize: 11, weight: .medium)
         place(boxTitle, &y, width: inner)
         let boxTop = y
-        let buttonsTop = ConfirmPanel.size.height - Self.margin - 32 - Self.lineHeight - 6
-        box.frame = NSRect(x: Self.margin, y: boxTop, width: inner, height: max(60, buttonsTop - 8 - boxTop))
+        let buttonsTop = ConfirmPanel.size.height - Self.margin - Self.buttonSize.height
+        box.frame = NSRect(x: Self.margin, y: boxTop, width: inner, height: max(60, buttonsTop - 12 - boxTop))
         content.addSubview(box)
         layoutBox(show, width: inner)
         buttons = card.buttons.map { kind in
@@ -122,14 +171,46 @@ public final class ConfirmRenderer: ConfirmShell {
             button.observed = { [weak self] down, up, accepted in self?.observed(down, up, accepted) }
             return button
         }
-        for (index, button) in buttons.enumerated() {
-            button.frame = NSRect(
-                x: Self.margin + CGFloat(index) * 132, y: buttonsTop, width: 120, height: 32)
+        // Graphite: the primary choice (Allow / Go now) sits at the far right, the other just left of it.
+        var x = Self.width - Self.margin
+        for button in buttons {
+            x -= Self.buttonSize.width
+            button.frame = NSRect(origin: NSPoint(x: x, y: buttonsTop), size: Self.buttonSize)
             content.addSubview(button)
+            x -= 8
         }
-        status.frame = NSRect(x: Self.margin, y: buttonsTop + 38, width: inner, height: Self.lineHeight)
+        status.frame = NSRect(
+            x: Self.margin, y: buttonsTop + 6, width: x - Self.margin - 8, height: Self.lineHeight)
+        status.textColor = Graphite.text3
         content.addSubview(status)
         redraw(card)
+    }
+
+    /// Graphite colours, read again on every layout (the system appearance may have changed).
+    private func paint() {
+        content.effectiveAppearance.performAsCurrentDrawingAppearance {
+            content.layer?.backgroundColor = Graphite.surface.cgColor
+            content.layer?.borderColor = Graphite.hairline.cgColor
+            trustedBack.layer?.backgroundColor = Graphite.raised.cgColor
+            box.layer?.borderColor = Graphite.hairline.cgColor
+            box.layer?.backgroundColor = Graphite.surface.cgColor
+        }
+        header.textColor = Graphite.text
+        boxTitle.textColor = Graphite.text3
+        tile.needsDisplay = true
+    }
+
+    /// Graphite button look over ConfirmButton's own render (which keeps the 45 % opacity until armed).
+    private func style(_ button: ConfirmButton) {
+        let primary = button.kind == .yes || button.kind == .now
+        content.effectiveAppearance.performAsCurrentDrawingAppearance {
+            button.layer?.cornerRadius = Graphite.controlRadius
+            button.layer?.backgroundColor = (primary ? Graphite.accent : Graphite.raised).cgColor
+            button.layer?.borderColor = (primary ? NSColor.clear : Graphite.hairline).cgColor
+        }
+        button.titleLabel.font = .systemFont(ofSize: 13, weight: primary ? .semibold : .regular)
+        button.titleLabel.textColor = primary ? Graphite.onAccent : Graphite.text
+        button.titleLabel.frame = button.bounds.insetBy(dx: 4, dy: 5)
     }
 
     private func layoutBox(_ show: AppChannelCodec.ConfirmShow, width: CGFloat) {
@@ -167,21 +248,28 @@ public final class ConfirmRenderer: ConfirmShell {
     private func statusLine(_ card: ConfirmCardModel.Card) -> String {
         var parts: [String] = []
         if card.show.waiting > 0 { parts.append(AppText.moreWaiting(card.show.waiting)) }
-        parts.append(card.show.tier == .must ? AppText.mustHint : AppText.headsUpHint)
+        let left = deadline.map { max(0, Int(($0 - ProcessInfo.processInfo.systemUptime).rounded(.up))) }
+        switch (card.show.tier, left) {
+        case (.must, let s?): parts.append(AppText.cancelsIn(s))
+        case (.headsUp, let s?): parts.append(AppText.goesAheadIn(s))
+        case (.must, nil): parts.append(AppText.mustHint)
+        case (.headsUp, nil): parts.append(AppText.headsUpHint)
+        }
         return parts.joined(separator: " · ")
     }
 
-    static func label(bold: Bool = false, mono: Bool = false) -> NSTextField {
+    static func label(bold: Bool = false, mono: Bool = false, wraps: Bool = true) -> NSTextField {
         let field = NSTextField(labelWithString: "")
         field.isSelectable = false
         field.isEditable = false
         field.allowsEditingTextAttributes = false
-        field.lineBreakMode = mono ? .byCharWrapping : .byTruncatingTail
-        field.maximumNumberOfLines = mono ? 0 : 1
+        field.lineBreakMode = mono && wraps ? .byCharWrapping : .byTruncatingTail
+        field.maximumNumberOfLines = mono && wraps ? 0 : 1
+        field.textColor = Graphite.text
         field.font =
             mono
-            ? .monospacedSystemFont(ofSize: 12, weight: .regular)
-            : bold ? .boldSystemFont(ofSize: 13) : .systemFont(ofSize: 12)
+            ? .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+            : bold ? .systemFont(ofSize: 14, weight: .semibold) : .systemFont(ofSize: 12)
         return field
     }
 

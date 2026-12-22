@@ -1,0 +1,164 @@
+/// Graphite (docs/design.md "Step panel", "Done + Undo", "Errors"): what the floating step panel shows for the
+/// task the app sent, without AppKit. Confined to the main queue like the task bar. It reads the same events
+/// the task bar does (only for the task id it was told about) and decides nothing about safety: it never sends,
+/// stops or approves anything. Times are seconds on one monotonic clock (the wiring's scheduler).
+public final class StepFeed {
+    public enum Status: Sendable, Equatable {
+        case done  // a finished step (grey check)
+        case current  // the step happening now (spinner)
+        case planned  // Rehearsal: what would happen (no spinner)
+        case notAllowed  // the gate said no
+        case unfinished  // the run stopped or failed during it
+    }
+
+    public struct Step: Sendable, Equatable {
+        public let text: String
+        public let status: Status
+
+        public init(text: String, status: Status) {
+            self.text = text
+            self.status = status
+        }
+    }
+
+    public enum Ending: Sendable, Equatable {
+        case done(summary: String, undo: Bool)
+        case note(String)  // Rehearsal's plan, a partly finished run: fixed sentences
+        case stopped
+        case failed(HumanError)
+    }
+
+    /// How long each ending stays before the panel collapses (design: the Undo bar drains over 6 s).
+    public static let doneSeconds = 6.0
+    public static let noteSeconds = 8.0
+    public static let stoppedSeconds = 4.0
+    public static let errorSeconds = 12.0
+    /// A step counts as "acting" (the Tile tilts) this long after its `acting` line.
+    public static let actingSeconds = 1.2
+    public static let maxSteps = 30
+
+    public private(set) var taskID: String?
+    public private(set) var task = ""
+    public private(set) var appName: String?
+    public private(set) var steps: [Step] = []
+    public private(set) var ending: Ending?
+    public private(set) var endedAt: Double?
+    public private(set) var lastActingAt: Double?
+    /// Hidden early by the user (the panel's close), until the next task.
+    public private(set) var dismissed = false
+    /// The shown name for a bundle id (the running apps the wiring knows), or nil.
+    let names: (String) -> String?
+
+    public init(names: @escaping (String) -> String? = { _ in nil }) {
+        self.names = names
+    }
+
+    /// A task left for the brain (the host queued it). Starts a fresh panel.
+    public func started(id: String, text: String, appName: String?) {
+        taskID = id
+        task = AppText.sanitise(text, max: 80)
+        self.appName = appName
+        steps = []
+        ending = nil
+        endedAt = nil
+        lastActingAt = nil
+        dismissed = false
+    }
+
+    public var running: Bool { taskID != nil && ending == nil }
+
+    public func task(_ event: TaskEvent, mode: Mode, now: Double) {
+        guard let id = taskID, ending == nil else { return }
+        switch event {
+        case .brain(.progress(let p)) where p.task == id:
+            progress(p, now: now)
+        case .brain(.result(let r)) where r.task == id:
+            result(r, mode: mode, now: now)
+        case .brain: break
+        case .treeEnded(let reason, let stopIssued):
+            settle(keepCurrent: true)
+            end(stopIssued || reason == .stopped ? .stopped : .failed(.endedEarly), now: now)
+        }
+    }
+
+    /// The menu's or the panel's Stop, or double Esc seen as a stopped tree: shown at once.
+    public func stopped(now: Double) {
+        guard running else { return }
+        settle(keepCurrent: true)
+        end(.stopped, now: now)
+    }
+
+    public func dismiss() { dismissed = true }
+
+    /// Whether the panel is up now.
+    public func visible(now: Double) -> Bool {
+        guard taskID != nil, !dismissed else { return false }
+        guard let endedAt, let ending else { return true }
+        return now < endedAt + Self.seconds(ending)
+    }
+
+    /// When the panel will collapse (the wiring re-renders then), or nil while running.
+    public var hideAt: Double? {
+        guard let endedAt, let ending else { return nil }
+        return endedAt + Self.seconds(ending)
+    }
+
+    public func acting(now: Double) -> Bool {
+        guard running, let lastActingAt else { return false }
+        return now - lastActingAt < Self.actingSeconds
+    }
+
+    static func seconds(_ ending: Ending) -> Double {
+        switch ending {
+        case .done: doneSeconds
+        case .note: noteSeconds
+        case .stopped: stoppedSeconds
+        case .failed: errorSeconds
+        }
+    }
+
+    private func progress(_ p: AppChannelCodec.Progress, now: Double) {
+        let app = names(p.app) ?? (p.verb == .launch ? nil : appName)
+        let text = StepText.line(p, app: app)
+        settle(keepCurrent: false)
+        let status: Status =
+            switch p.kind {
+            case .acting, .asking: .current
+            case .wouldDo, .wouldAsk, .wouldHeadsUp: .planned
+            case .denied: .notAllowed
+            }
+        if p.kind == .acting { lastActingAt = now }
+        if steps.count == Self.maxSteps { steps.removeFirst() }
+        steps.append(Step(text: text, status: status))
+    }
+
+    private func result(_ r: AppChannelCodec.TaskResult, mode: Mode, now: Double) {
+        switch r.outcome {
+        case .done where mode == .live:
+            settle(keepCurrent: false)
+            end(.done(summary: StepText.done(task: task), undo: false), now: now)
+        case .done, .partial:
+            settle(keepCurrent: false)
+            end(.note(TaskLines.result(r, mode: mode)), now: now)
+        case .stopped:
+            settle(keepCurrent: true)
+            end(r.reason == .replaced ? .note(AppText.replacedResult) : .stopped, now: now)
+        case .cancelled, .failed:
+            settle(keepCurrent: true)
+            end(.failed(HumanError.of(r, app: appName)), now: now)
+        }
+    }
+
+    /// The step that was current becomes done (or stays as it was, unfinished, when the run stopped).
+    private func settle(keepCurrent: Bool) {
+        guard let last = steps.last, last.status == .current else { return }
+        steps[steps.count - 1] = Step(
+            text: StepText.finished(last.text), status: keepCurrent ? .unfinished : .done)
+    }
+
+    private func end(_ ending: Ending, now: Double) {
+        self.ending = ending
+        endedAt = now
+        lastActingAt = nil
+    }
+}

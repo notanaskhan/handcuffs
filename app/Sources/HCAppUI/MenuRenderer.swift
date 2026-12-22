@@ -103,38 +103,38 @@ public enum MenuRenderer {
     }
 }
 
-/// F101 (§ 0.5, G-A3): the status button from the mode and phase only (no strings in: an app's or agent's
-/// name can never reach it). Live differs by shape and fixed text, not colour alone: the plain glyph in
-/// Rehearsal; a filled badge glyph plus "LIVE" in Live. F152 replaces the glyphs with the agent's art.
+/// F101 (§ 0.5, G-A3): the status button from enums only (no strings in: an app's or agent's name can never
+/// reach it). Graphite (human 2026-12-22): the glyph is the Tile in one of its seven states, an 18 pt template
+/// image in system ink; the needs-you badge is the only colour. Live and Rehearsal still differ by fixed text,
+/// not colour: every launch is Live now (ADR 0063), so the exception, Rehearsal, carries the word.
 public enum StatusButtonRenderer {
     public struct Look: Equatable, Sendable {
         public let title: String
-        public let symbol: String
+        public let tile: TileState
         public let accessibilityLabel: String
     }
 
-    public static let rehearsalSymbol = "hand.raised"
-    public static let liveSymbol = "record.circle.fill"
-    /// F102: shown while the microphone may be open (MicIndicator; an enum in, never a string).
-    public static let micSymbol = "mic.fill"
+    public static let rehearsalTitle = "Rehearsal"
 
     public static func look(mode: Mode, phase: SessionHost.Phase, mic: MicIndicator.State = .off) -> Look {
-        let base =
-            switch mode {
-            case .rehearsal:
-                Look(title: "", symbol: rehearsalSymbol, accessibilityLabel: AppText.rehearsalLabel)
-            case .live:
-                Look(title: AppText.liveBadge, symbol: liveSymbol, accessibilityLabel: AppText.liveLabel)
-            }
-        guard mic != .off else { return base }
-        return Look(title: base.title, symbol: micSymbol, accessibilityLabel: AppText.listeningLabel)
+        look(mode: mode, phase: phase, mic: mic, tile: .idle)
+    }
+
+    /// Graphite: the same, with the Tile's state (an enum).
+    public static func look(
+        mode: Mode, phase: SessionHost.Phase, mic: MicIndicator.State, tile: TileState
+    ) -> Look {
+        let shown = mic == .off ? tile : .listening
+        let base = mode == .live ? AppText.liveLabel : AppText.rehearsalLabel
+        let label = shown == .listening ? AppText.listeningLabel : "\(base), \(shown.spoken)"
+        return Look(title: mode == .live ? "" : rehearsalTitle, tile: shown, accessibilityLabel: label)
     }
 
     @MainActor
     public static func apply(_ look: Look, to button: NSStatusBarButton) {
         button.title = look.title
-        button.image = NSImage(
-            systemSymbolName: look.symbol, accessibilityDescription: look.accessibilityLabel)
+        button.image = TileImage.status(look.tile, darkBar: button.effectiveAppearance.isDark)
+        button.image?.accessibilityDescription = look.accessibilityLabel
         button.imagePosition = look.title.isEmpty ? .imageOnly : .imageLeading
         button.setAccessibilityLabel(look.accessibilityLabel)
     }

@@ -79,28 +79,108 @@ struct OverlayPanelTests {
 
     static func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 3.0 / 255 }
 
-    @Test func centreIsTheAgentColourAndTheFarCornerIsClear() throws {
+    /// Graphite: the hot spot is the Tile's sharp tip on the view's centre; the body hangs down-right (bitmap
+    /// rows run top-down, and the view is flipped, so "down" is a larger row too).
+    @Test func theTileHangsDownRightOfTheHotSpotInTheAgentColour() throws {
         let colour = try #require(OverlayColour(hex: "#5b8def"))
         let rep = try Self.pixels(colour)
-        let centre = Self.rgba(rep, x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)
-        #expect(Self.close(centre.0, colour.red) && Self.close(centre.1, colour.green))
-        #expect(Self.close(centre.2, colour.blue) && centre.3 > 0.99)
-        // The bottom-right corner (bitmap rows run top-down): nothing drawn there.
-        let corner = Self.rgba(rep, x: rep.pixelsWide - 1, y: rep.pixelsHigh - 1)
-        #expect(corner.3 < 0.01)
+        let scale = Double(rep.pixelsWide) / AgentCursorView.size.width
+        let inside = Int((AgentCursorView.size.width / 2 + AgentCursorView.tile / 2) * scale)
+        let body = Self.rgba(rep, x: inside, y: Int(Double(inside) * 0.8))
+        #expect(Self.close(body.0, colour.red) && Self.close(body.1, colour.green))
+        #expect(Self.close(body.2, colour.blue) && body.3 > 0.99)
+        let topLeft = Self.rgba(rep, x: 2, y: 2)
+        #expect(topLeft.3 < 0.01)
+        let upLeftOfTip = Self.rgba(
+            rep, x: rep.pixelsWide / 2 - Int(6 * scale), y: rep.pixelsHigh / 2 - Int(6 * scale))
+        #expect(upLeftOfTip.3 < 0.01)
     }
 
-    @Test func aBadColourDrawsTheDefault() throws {
+    @Test func theDefaultAgentColourDrawsGraphitesSignalOrange() throws {
         let bad = OverlayColour.parse("#ZZZZZZ")
         #expect(bad == .fallback)
         let rep = try Self.pixels(bad)
-        let centre = Self.rgba(rep, x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)
-        #expect(
-            Self.close(centre.2, OverlayColour.fallback.blue)
-                && Self.close(centre.0, OverlayColour.fallback.red))
+        let scale = Double(rep.pixelsWide) / AgentCursorView.size.width
+        let inside = Int((AgentCursorView.size.width / 2 + AgentCursorView.tile / 2) * scale)
+        let body = Self.rgba(rep, x: inside, y: Int(Double(inside) * 0.8))
+        let light =
+            Self.close(body.0, OverlayColour.signal.red) && Self.close(body.2, OverlayColour.signal.blue)
+        let dark =
+            Self.close(body.0, OverlayColour.signalDark.red)
+            && Self.close(body.2, OverlayColour.signalDark.blue)
+        #expect(light || dark)
+    }
+
+    @Test func theGlideFitsItsBudget() {
+        let origin = CGPoint.zero
+        #expect(OverlayGeometry.glideSeconds(from: origin, to: origin) == 0.12)
+        #expect(abs(OverlayGeometry.glideSeconds(from: origin, to: CGPoint(x: 400, y: 0)) - 0.22) < 1e-9)
+        #expect(OverlayGeometry.glideSeconds(from: origin, to: CGPoint(x: 3000, y: 2000)) == 0.32)
     }
 
     @Test func neverAnAccessibilityElement() {
         #expect(!AgentCursorView(frame: .zero).isAccessibilityElement())
+    }
+}
+
+/// Graphite: with `HC_RENDER_DIR` set, the cursor (at rest and in flight) is written over a plain field, with the
+/// target ring drawn at its settled look, for the human to look at. Otherwise nothing is written.
+@MainActor
+@Suite struct AgentCursorBoardTests {
+    @Test func writeTheCursorWhenAsked() throws {
+        guard let dir = ProcessInfo.processInfo.environment["HC_RENDER_DIR"] else { return }
+        for dark in [false, true] {
+            let size = NSSize(width: 420, height: 140)
+            let rep = try #require(
+                NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: 840, pixelsHigh: 280, bitsPerSample: 8,
+                    samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+                    bitsPerPixel: 0))
+            rep.size = size
+            let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            appearance?.performAsCurrentDrawingAppearance {
+                let back = dark ? NSColor(white: 0.12, alpha: 1) : NSColor(white: 0.96, alpha: 1)
+                back.setFill()
+                NSRect(origin: .zero, size: size).fill()
+                let field = dark ? NSColor(white: 0.2, alpha: 1) : NSColor.white
+                field.setFill()
+                NSBezierPath(
+                    roundedRect: NSRect(x: 20, y: 50, width: 240, height: 40), xRadius: 20, yRadius: 20
+                )
+                .fill()
+                for (index, flying) in [false, true].enumerated() {
+                    let view = AgentCursorView(frame: NSRect(origin: .zero, size: AgentCursorView.size))
+                    view.appearance = appearance
+                    view.flying = flying
+                    let centre = NSPoint(x: index == 0 ? 200 : 340, y: 70)
+                    if !flying {
+                        let accent = view.fill()
+                        let r = AgentCursorView.ringRadius
+                        let ring = NSBezierPath(
+                            ovalIn: NSRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r))
+                        accent.withAlphaComponent(0.12).setFill()
+                        ring.fill()
+                        accent.setStroke()
+                        ring.lineWidth = 2
+                        ring.stroke()
+                    }
+                    if let bits = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: bits)
+                        let rect = NSRect(
+                            x: centre.x - view.bounds.midX, y: centre.y - view.bounds.midY,
+                            width: view.bounds.width, height: view.bounds.height)
+                        bits.draw(
+                            in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                            hints: nil)
+                    }
+                }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            let data = try #require(rep.representation(using: .png, properties: [:]))
+            try data.write(to: URL(fileURLWithPath: "\(dir)/graphite-cursor-\(dark ? "dark" : "light").png"))
+        }
     }
 }

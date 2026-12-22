@@ -117,6 +117,10 @@ public struct OverlayColour: Equatable, Sendable {
 
     public static func parse(_ hex: String) -> OverlayColour { OverlayColour(hex: hex) ?? .fallback }
 
+    /// Graphite's signal accent (light / dark), drawn in place of the default agent colour.
+    public static let signal = OverlayColour(red: 0xC4 / 255, green: 0x47 / 255, blue: 0x0A / 255)
+    public static let signalDark = OverlayColour(red: 1, green: 0x8A / 255, blue: 0x3D / 255)
+
     private static func nibble(_ byte: UInt8) -> Int? {
         switch byte {
         case UInt8(ascii: "0")...UInt8(ascii: "9"): Int(byte - UInt8(ascii: "0"))

@@ -76,6 +76,8 @@ public final class TaskBarDriver {
     let present: (TaskBarModel.Effect) -> Void
     /// F102: push-to-talk, told when the host refuses one of its `listen` lines.
     public weak var voice: PTTModel?
+    /// Graphite: told about every message the host queued (the step panel starts on a sent `task`).
+    public var onSent: (AppChannelCodec.AppMessage) -> Void = { _ in }
 
     public init(
         model: TaskBarModel, stop: @escaping () -> Void, host: TaskSubmitting?,
@@ -92,7 +94,10 @@ public final class TaskBarDriver {
             switch effect {
             case .stop: stop()
             case .send(let message):
-                guard host?.submit(message) != true else { continue }
+                guard host?.submit(message) != true else {
+                    onSent(message)
+                    continue
+                }
                 if case .listen = message {
                     perform(voice?.sendFailed(message) ?? [])
                 } else {

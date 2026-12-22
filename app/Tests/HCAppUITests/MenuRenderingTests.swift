@@ -80,20 +80,35 @@ import Testing
         #expect(menu.items.first { $0.title == AppText.quit }?.keyEquivalent == "q")
     }
 
-    @Test func statusButtonLooksDifferByShapeAndText() {
+    /// Graphite: Live (every launch, ADR 0063) and Rehearsal differ by fixed text, never colour alone; the Tile's
+    /// state shows in the glyph and the accessibility label, from enums only.
+    @Test func statusButtonLooksDifferByText() {
         for phase in Self.phases {
-            let rehearsal = StatusButtonRenderer.look(mode: .rehearsal, phase: phase)
-            let live = StatusButtonRenderer.look(mode: .live, phase: phase)
-            #expect(rehearsal.title.isEmpty && rehearsal.symbol == StatusButtonRenderer.rehearsalSymbol)
-            #expect(live.title == "LIVE" && live.symbol != rehearsal.symbol)
-            #expect(rehearsal.accessibilityLabel == AppText.rehearsalLabel)
-            #expect(live.accessibilityLabel == AppText.liveLabel)
+            for tile in TileState.allCases {
+                let rehearsal = StatusButtonRenderer.look(
+                    mode: .rehearsal, phase: phase, mic: .off, tile: tile)
+                let live = StatusButtonRenderer.look(mode: .live, phase: phase, mic: .off, tile: tile)
+                #expect(rehearsal.title == StatusButtonRenderer.rehearsalTitle && live.title.isEmpty)
+                #expect(rehearsal.tile == tile && live.tile == tile)
+                let heard = tile == .listening
+                #expect(
+                    rehearsal.accessibilityLabel
+                        == (heard ? AppText.listeningLabel : "\(AppText.rehearsalLabel), \(tile.spoken)"))
+                #expect(
+                    live.accessibilityLabel
+                        == (heard ? AppText.listeningLabel : "\(AppText.liveLabel), \(tile.spoken)"))
+            }
         }
-        #expect(
-            NSImage(systemSymbolName: StatusButtonRenderer.rehearsalSymbol, accessibilityDescription: nil)
-                != nil)
-        #expect(
-            NSImage(systemSymbolName: StatusButtonRenderer.liveSymbol, accessibilityDescription: nil) != nil)
+    }
+
+    @Test func theTileImageIsATemplateExceptTheNeedsYouBadge() {
+        for tile in TileState.allCases {
+            for dark in [false, true] {
+                let image = TileImage.status(tile, darkBar: dark)
+                #expect(image.size == NSSize(width: 18, height: 18))
+                #expect(image.isTemplate == (tile != .needsYou), "\(tile)")
+            }
+        }
     }
 
     @Test func aHostileAppNameNeverReachesTheButton() {
@@ -101,6 +116,7 @@ import Testing
             phase: .working(app: "LIVE \u{202E}"), mode: .rehearsal, agentName: "LIVE", unexpectedLive: false)
         let model = MenuModel(snapshot, build: "x")
         let look = StatusButtonRenderer.look(mode: model.mode, phase: model.phase)
-        #expect(look.title.isEmpty && !look.accessibilityLabel.contains("LIVE"))
+        #expect(
+            look.title == StatusButtonRenderer.rehearsalTitle && !look.accessibilityLabel.contains("LIVE"))
     }
 }

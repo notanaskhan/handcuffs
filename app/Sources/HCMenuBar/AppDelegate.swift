@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var setup: ModelSetupWiring?
     private var live: LiveWiring?  // F120: the Live switch's panel
     private var confirm: ConfirmWiring?
+    private var graphite: GraphiteWiring?  // the Tile and the floating step column
     private var capturedAtMenuOpen: TaskApp?
     /// ADR 0065: the speech download offer (status read at launch, on a speech refusal and on menu open).
     private let speech = SpeechSetupModel(assets: SystemSpeechAssets(locale: .current))
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         let info = info
         let settings = AppSettings()
+        AgentName.configure(settings.agentDisplayName)  // Graphite: "Atlas" unless the user named it
         // F154: one key store, shared by the key source and model setup (its "Try again" resets this memo);
         // a spawn gets only the routed provider's key (R-A).
         let keyStore = KeyStore(backend: RealKeychain())
@@ -51,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 MainActor.assumeIsolated {
                     self?.snapshot = snapshot
                     self?.taskBar?.snapshot(snapshot)
+                    self?.graphite?.snapshot(snapshot)
                     self?.live?.snapshot(snapshot)
                     self?.setup?.refresh()
                     self?.render()
@@ -83,13 +86,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         confirm = ConfirmWiring(host: host, bar: taskBar.model)
         let ptt = PTTWiring(bar: taskBar) { [weak self] in self?.render() }
         self.ptt = ptt
+        let graphite = GraphiteWiring(bar: taskBar, host: host)
+        self.graphite = graphite
+        graphite.tileChanged = { [weak self] in self?.renderStatus() }
+        graphite.keys = { [weak ptt] in Self.keycaps(ptt?.hotkeys?.spec) }
         ptt.model.speechHint = { [weak self] in
             guard let speech = self?.speech else { return nil }
             Task { await speech.refresh() }  // the next line and the menu catch up
             return speech.pttHint
         }
-        host.onTask = { [weak taskBar, weak ptt] event in
+        host.onTask = { [weak taskBar, weak ptt, weak graphite] event in
             MainActor.assumeIsolated {
+                graphite?.task(event)  // first: it reads the event before the bar forgets the task
                 taskBar?.task(event)
                 if case .treeEnded = event { ptt?.treeEnded() }
             }
@@ -118,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quitting = true
         taskBar?.quit()
         ptt?.quit()
+        graphite?.quit()
         host.quit { _ in
             MainActor.assumeIsolated { NSApplication.shared.reply(toApplicationShouldTerminate: true) }
         }
@@ -147,10 +156,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             snapshot, build: SigningInfo.line(info: info), shortcuts: rows(taskBar?.hotkeys),
             pushToTalk: rows(ptt?.hotkeys), speech: speech.menuRows)
         MenuRenderer.render(model, into: menu, actions: actions)
-        if let button = statusItem?.button {
-            let mic = ptt?.model.indicator ?? .off
-            StatusButtonRenderer.apply(
-                StatusButtonRenderer.look(mode: model.mode, phase: model.phase, mic: mic), to: button)
+        renderStatus()
+        graphite?.refresh()
+    }
+
+    /// The status item only (the Tile changes often; the menu is rebuilt on its own events).
+    private func renderStatus() {
+        guard let button = statusItem?.button else { return }
+        let mic = ptt?.model.indicator ?? .off
+        let look = StatusButtonRenderer.look(
+            mode: snapshot.mode, phase: snapshot.phase, mic: mic, tile: graphite?.tile ?? .idle)
+        StatusButtonRenderer.apply(look, to: button)
+    }
+
+    /// The push-to-talk key as keycaps, from its menu preset title ("⌃⌥V" → ⌃ ⌥ V).
+    static func keycaps(_ spec: HotkeySpec?) -> [String] {
+        guard let spec, let title = PushToTalk.presets.first(where: { $0.spec == spec })?.title else {
+            return []
         }
+        return title.map { String($0) }
     }
 }

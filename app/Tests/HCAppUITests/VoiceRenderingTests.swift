@@ -11,12 +11,12 @@ import Testing
     @Test func theStatusItemShowsTheMicWhileItMayBeOpen() {
         for state in [MicIndicator.State.opening, .listening, .finishing] {
             let look = StatusButtonRenderer.look(mode: .rehearsal, phase: .ready, mic: state)
-            #expect(look.symbol == StatusButtonRenderer.micSymbol, "\(state)")
+            #expect(look.tile == .listening, "\(state)")
             #expect(look.accessibilityLabel == AppText.listeningLabel)
         }
         let off = StatusButtonRenderer.look(mode: .rehearsal, phase: .ready, mic: .off)
         #expect(off == StatusButtonRenderer.look(mode: .rehearsal, phase: .ready))
-        #expect(off.symbol == StatusButtonRenderer.rehearsalSymbol)
+        #expect(off.tile == .idle)
     }
 
     @Test func theBarShowsTheVoiceLineAsPlainSanitisedText() {

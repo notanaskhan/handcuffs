@@ -15,7 +15,8 @@ import Testing
         #expect(rig.phase == .starting)
         rig.launcher.channel.state(.ready, seq: 1)
         #expect(rig.phase == .ready && rig.mode == .rehearsal)
-        #expect(rig.snapshot.agentName == "cli")
+        // Graphite: the built-in agent is shown as Atlas
+        #expect(rig.snapshot.agentName == AgentName.current)
     }
 
     @Test func workingShowsTheAppAndBackToReady() {
