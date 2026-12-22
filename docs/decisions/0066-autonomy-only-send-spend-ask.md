@@ -14,7 +14,11 @@ security floor; double-Esc/Stop and never typing into secure fields stay.
 ## Decision
 
 - **Still one tap.** Send (`always_confirm.send`, name floor Send/Submit, Return outside a search field, a line
-  break where it isn't allowed to just run; so Return in a terminal still asks). Spend (`always_confirm.spend`,
+  break where it isn't allowed to just run; so Return in a terminal still asks). Since the security pass the
+  Return-equivalents ctrl+m, ctrl+j and ctrl+o (any modifiers but cmd; `keys:send:control`) and typed text
+  holding a control character other than tab and the line breaks (`put:control`) are sends too, in every app:
+  they used to be caught as unplaced deletes or by the high-risk card, and would otherwise run a typed terminal
+  command with no ask. (The planner language already refuses control characters in strings.) Spend (`always_confirm.spend`,
   name floor Pay). Grant (`always_confirm.grant`, unchanged; hc.safety.grant is untouched here). Password
   managers: a new rule `risk.password_manager` with its own list in `rules/risk.toml` (1Password incl. the
   `com.agilebits` family, Bitwarden, Dashlane, KeePassXC, LastPass, Proton Pass, Enpass), asking on launch and for
@@ -24,8 +28,9 @@ security floor; double-Esc/Stop and never typing into secure fields stay.
 - **Now just run, with `note:<rule id>`.** `always_confirm.delete` (incl. `keys:unplaced`), `name_floor.delete`,
   `always_confirm.quit`, `risk.high_risk_app` (terminals, IDEs, editors, Installer, Script Editor, Automator,
   Shortcuts; the list and its loader floor stay), `risk.select_all_erase`, and `name_floor.oversized` for a tap
-  into a text field or area in a normal window whose only unreadable fact is a long value (a long note:
-  `name_floor.long_text_tap`; its name is still read for send/pay/delete words). The note is kept in the
+  into a native text field or area (AXTextField/AXTextArea, `in_web` exactly False, not a combo box) in a
+  normal window whose only unreadable fact is a long value (a long note: `name_floor.long_text_tap`; its name
+  is still read for send/pay/delete words). Web text boxes keep asking: a page could hide a price past the cap. The note is kept in the
   decision's reasons, so the outcome/timing logs and the "did X" line still show the class.
 - **One switch back.** `rules/confirm.toml` gets `[asks]` with exactly five bools (`delete`, `quit`,
   `high_risk_app`, `select_all_erase`, `unreadable`), all false as shipped. `true` restores the old one tap for
@@ -46,6 +51,14 @@ security floor; double-Esc/Stop and never typing into secure fields stay.
   `grant:unnamed`, which the music-fixes work (model check for unreadable dialog labels) owns. Bidi, oversized
   names and mixed-script look-alikes keep asking because they can hide a Send or Pay word from the readers.
 - **Close** already just ran (F195, `note:always_confirm.close`).
+
+## Security pass (2026-12-22)
+
+One security-reviewer pass: 1 HIGH (ctrl+m/ctrl+j/ctrl+o ran a typed terminal command with no ask once
+unplaced keys and high-risk apps became notes), 1 MEDIUM (typed control characters into a terminal), 2 LOW
+(`long_text_tap` in web content and combo boxes; the hostile suites run only with every switch on). Fixed: the
+HIGH, the MEDIUM and the first LOW as above, plus a shipped-policy red-team file (`test_rt_autonomy.py`). Open
+(LOW, backlog): run the hostile and red-team modules under both switch settings.
 
 ## Consequences
 

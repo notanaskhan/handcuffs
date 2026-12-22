@@ -45,7 +45,7 @@ HIGH, ERASE, UNKNOWN = "risk.high_risk_app", "risk.select_all_erase", "name_floo
 OVERSIZED, LONG = "name_floor.oversized", "x" * 5000
 LIST = button("Files", role="AXList")
 ALL_ASKS = Asks(delete=True, quit=True, high_risk_app=True, select_all_erase=True, unreadable=True)
-ONE_PASSWORD = "com.1password.1password"
+ONE_PASSWORD, ITERM = "com.1password.1password", "com.googlecode.iterm2"
 
 JUST_RUNS: dict[str, tuple[Callable[..., GateDecision], str]] = {
     "delete": (lambda **k: tap(button("Delete"), **k), DELETE),
@@ -63,8 +63,6 @@ JUST_RUNS: dict[str, tuple[Callable[..., GateDecision], str]] = {
     "tap in shortcuts": (lambda **k: tap(button("Details"), "com.apple.shortcuts", **k), HIGH),
     "tap in automator": (lambda **k: tap(button("Details"), "com.apple.Automator", **k), HIGH),
     "tap into a long note": (lambda **k: tap(area("Body", value=LONG), NOTES, **k), OVERSIZED),
-    "tap into a long web field": (lambda **k: tap(field("Details", value=LONG, in_web=True), CHROME, **k),
-                                  OVERSIZED),
 }  # fmt: skip
 
 
@@ -115,6 +113,20 @@ STILL_ASKS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "return on a plain button": (lambda: keys("return", button("Go", window_default_button=False)), SEND),
     "bidi label": (lambda: tap(button("‮dneS")), UNKNOWN),
     "oversized label": (lambda: tap(button("x" * 5000)), OVERSIZED),
+    # security pass 2026-12-22 LOW: a web text box or a combo box can hide a price past the cap
+    "long web field": (lambda: tap(field("Details", value=LONG, in_web=True), CHROME), OVERSIZED),
+    "long field, in_web unknown": (lambda: tap(field("Details", value=LONG, in_web=None)), OVERSIZED),
+    "long combo box": (lambda: tap(field("Amount", role="AXComboBox", value=LONG)), OVERSIZED),
+    # security pass 2026-12-22 HIGH/MEDIUM: Return-equivalents and typed control characters run a command
+    "ctrl+m in iterm": (lambda: keys("ctrl+m", area("Shell"), ITERM), SEND),
+    "ctrl+j in terminal": (lambda: keys("ctrl+j", area("Shell"), TERMINAL), SEND),
+    "ctrl+o in terminal": (lambda: keys("ctrl+o", area("Shell"), TERMINAL), SEND),
+    "ctrl+shift+m in iterm": (lambda: keys("control+shift+M", area("Shell"), ITERM), SEND),
+    "ctrl+m in a chat field": (lambda: keys("ctrl+m", field("Message")), SEND),
+    "put with ^O into iterm": (lambda: put(area("Shell"), "ls\x0f", ITERM), SEND),
+    "put with ESC into terminal": (lambda: put(area("Shell"), "ls\x1b[A", TERMINAL), SEND),
+    "put with DEL into notes": (lambda: put(area("Body"), "a\x7fb", NOTES), SEND),
+    "put with NUL": (lambda: put(field("Title"), "a\x00b"), SEND),
     "delete in a password manager": (lambda: tap(button("Delete"), ONE_PASSWORD), PASSWORD_MANAGER),
 }  # fmt: skip
 
@@ -251,3 +263,21 @@ def test_bring_forward_and_reads_in_cursor_just_run_live(verb: Verb) -> None:
 def test_bring_forward_into_a_password_manager_still_asks() -> None:
     d = judge(act(Verb.BRING_FORWARD, None, bundle=ONE_PASSWORD), View(button("Details")))
     assert d.outcome is Outcome.CONFIRM_MUST and PASSWORD_MANAGER in d.rule_ids
+
+
+def test_a_tab_or_plain_text_in_a_terminal_still_just_runs() -> None:
+    for text in ("ls -la", "a\tb"):
+        d = put(area("Shell"), text, ITERM)
+        assert d.outcome is Outcome.ALLOW and f"note:{HIGH}" in d.reasons, (text, d.rule_ids)
+
+
+@pytest.mark.parametrize("combo", ["ctrl+c", "ctrl+r", "cmd+t", "cmd+k"])
+def test_other_terminal_shortcuts_just_run(combo: str) -> None:
+    d = keys(combo, area("Shell"), ITERM)
+    assert d.outcome is Outcome.ALLOW, (combo, d.rule_ids, d.reasons)
+
+
+def test_long_text_reads_the_floors_bidi_set() -> None:
+    from hc.safety import long_text, name_floor
+
+    assert long_text.BIDI_CONTROLS == name_floor.BIDI_CONTROLS

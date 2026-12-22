@@ -2237,4 +2237,10 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Not done (overlaps other branches):** "unreadable/unnamed controls in normal windows": unresolved targets are
   hard-deny's `secure-unknown` (chrome-focus branch); unnamed controls only ask in dialogs via `grant:unnamed`
   (grant.py, music-fixes branch).
+- **Security pass (one reviewer round):** HIGH ctrl+m/ctrl+j/ctrl+o ran a typed terminal command with no ask
+  (they were unplaced deletes) → now a send tap everywhere (`keys:send:control`); MEDIUM typed control
+  characters → send tap (`put:control`; the planner parser already refuses them); LOW long_text_tap in web
+  content/combo boxes → native text areas/fields only. Open LOW (backlog proposal for the planner): run the
+  hostile/red-team modules under both `[asks]` settings, not only `asks_on`. Live Cursor case (bring_forward
+  card) pinned by a test.
 - **Checks:** `make lint` green; `make test` green in this worktree. `passes` unchanged; review debt: no evaluator.

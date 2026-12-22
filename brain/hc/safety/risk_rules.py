@@ -73,7 +73,7 @@ class RiskRules:
     select_words: tuple[str, ...]
     erase_menu_words: tuple[str, ...]
     high_risk: frozenset[str]
-    password_managers: frozenset[str] = frozenset()
+    password_managers: frozenset[str]
 
 
 def _strings(table: dict[str, Any], key: str) -> list[str]:

@@ -56,6 +56,7 @@ from hc.safety import confirm_rules
 from hc.safety.confirm_rules import SEND_RULE, Asks
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_named, lookup, normalise_combo
+from hc.safety.long_text import long_text_tap
 
 FLOOR_WORDS = ("send", "delete", "pay", "submit")  # rule id order
 NAME_FLOOR_RULES = frozenset(f"name_floor.{w}" for w in (*FLOOR_WORDS, "unknown", "oversized"))
@@ -164,34 +165,6 @@ def _keys(action: Action, ctx: GateContext) -> StageResult:
     if "return" in pressed and result.outcome is Outcome.ALLOW:
         return _DEFAULT_BUTTON  # Return presses the default button, whatever has focus
     return result
-
-
-def _normal_view(ctx: GateContext) -> bool:
-    """No dialog, sheet, popover or consent row is shown (`grant_view()` exactly False); else fail closed."""
-    try:
-        return ctx.resolver.grant_view() is False
-    except Exception:
-        return False
-
-
-def long_text_tap(action: Action, target: TargetInfo | None, ctx: GateContext) -> bool:
-    """ADR 0066: a tap into a text field or area (not secure) in a normal window whose only unreadable fact is
-    a value longer than FIELD_CAP (a long note or document). Its label and near text must be readable (within
-    the cap, no bidi controls), the value holds no bidi controls, and no dialog, sheet, popover or consent row
-    is shown. A tap there focuses the text; it presses nothing."""
-    try:
-        if action.verb is not Verb.TAP or type(target) is not TargetInfo or target.secure is not False:
-            return False
-        if target.role not in EDITABLE_ROLES or target.context != "none":
-            return False
-        value, names = target.value, [f for f in (target.label, target.near) if f]
-        if not value or len(value) <= FIELD_CAP or not BIDI_CONTROLS.isdisjoint(value):
-            return False
-        if any(len(f) > FIELD_CAP or not BIDI_CONTROLS.isdisjoint(f) for f in names):
-            return False
-        return _normal_view(ctx)
-    except Exception:
-        return False
 
 
 def _item(action: Action) -> str | None:

@@ -5,7 +5,7 @@ decisions-model part of the risk check (F092), which runs only after a card (F18
 with them.
 
 Autonomy (human 2026-12-22, ADR 0066): delete (incl. `keys:unplaced`), quit and a tap into a long note or
-document in a normal window (name_floor.long_text_tap) just run with `note:<rule id>` while
+document in a normal window (hc.safety.long_text) just run with `note:<rule id>` while
 `rules/confirm.toml` `[asks]` says false; send, spend, grant and the other unreadable facts still ask.
 
 Always-confirm since F187 (spec S-4, S-4a, ADR 0055): only the one-tap classes ask (spend, delete incl.
@@ -32,9 +32,18 @@ from hc.safety import confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
-from hc.safety.intent import LINE_BREAKS, PRESS_KEYS, TYPE_KEYS, TargetInfo, classify, lookup, normalise_combo
+from hc.safety.intent import (
+    LINE_BREAKS,
+    MODIFIERS,
+    PRESS_KEYS,
+    TYPE_KEYS,
+    TargetInfo,
+    classify,
+    lookup,
+    normalise_combo,
+)
 from hc.safety.label_words import money
-from hc.safety.name_floor import long_text_tap
+from hc.safety.long_text import long_text_tap
 from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
 
 IC = IntentClass
@@ -52,6 +61,11 @@ UNREADABLE = frozenset(
 OVERSIZED = frozenset({"oversized-field", "oversized-text", "keys:oversized"})
 UNPLACED = ("keys:function:", "keys:unlisted:", "keys:shortcut:")  # M1: app shortcuts can delete
 UNPLACED_REASON = "keys:unplaced"
+# Security pass 2026-12-22 (ADR 0066): ctrl+m (CR), ctrl+j (LF) and ctrl+o (accept-line) run the typed line
+# in a terminal like Return; typed control characters other than tab can too. Both are one send tap
+# everywhere.
+CONTROL_RETURNS = frozenset({"m", "j", "o"})
+CONTROL_SEND_REASON, CONTROL_TEXT_REASON = "keys:send:control", "put:control"
 _ENGLISH = re.compile(r"en(?:[-_][a-z0-9]{2,8})*", re.IGNORECASE)
 
 
@@ -77,6 +91,27 @@ def _unplaced(action: Action, intent: IntentClass, needs: bool, reasons: tuple[s
     if any(r.startswith(UNPLACED) for r in reasons):
         return True
     return intent is IC.TYPE and all(r.startswith(TYPE_KEYS) for r in reasons)  # paste, focus not editable
+
+
+def _control_return(action: Action) -> bool:
+    """keys ctrl+m / ctrl+j / ctrl+o (any other modifiers but cmd): a Return in a terminal."""
+    if action.verb is not Verb.KEYS:
+        return False
+    combo = action.args.get("combo")
+    pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
+    if pressed is None or "ctrl" not in pressed or "cmd" in pressed:
+        return False
+    main = pressed - MODIFIERS
+    return len(main) == 1 and main <= CONTROL_RETURNS
+
+
+def _has_control(action: Action) -> bool:
+    """Typed text holding a C0 control character (but tab and the line breaks) or DEL: a terminal may run
+    it."""
+    if action.verb is not Verb.PUT:
+        return False
+    text = str(action.args.get("text", ""))
+    return any((c < " " or c == "\x7f") and c != "\t" and c not in LINE_BREAKS for c in text)
 
 
 def _target(action: Action, ctx: GateContext) -> TargetInfo | None:
@@ -154,6 +189,12 @@ class AlwaysConfirmStage:
         if send.UNREADABLE in sends:
             cards.append(FLOOR_UNKNOWN)
         extra.extend(sends)
+        if _control_return(action):  # security pass 2026-12-22 HIGH: a Return in a terminal is a send
+            cards.append(SEND_RULE)
+            extra.append(CONTROL_SEND_REASON)
+        if _has_control(action):  # security pass 2026-12-22 MEDIUM
+            cards.append(SEND_RULE)
+            extra.append(CONTROL_TEXT_REASON)
         if _has_line_break(action):
             if line_break_runs(_target(action, ctx), action.app.bundle_id, self.rules):
                 notes.append(NEWLINE)
