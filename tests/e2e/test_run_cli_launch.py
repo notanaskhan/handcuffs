@@ -100,7 +100,7 @@ async def go(short_tmp: Path, tmp_path: Path, client_bin: Path, line: str, *, li
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawn,
                     clock=FakeClock(), base_env={"HOME": "/Users/nobody"}, stdout=io.StringIO(),
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    settings=RunSettings(provider=planner, model="fake-model", reply_grace_s=1.0,
+                    settings=RunSettings(loop=False, provider=planner, model="fake-model", reply_grace_s=1.0,
                                          decisions_provider=decisions, decisions_model="fake"),
                     read_phrase=lambda _prompt: "accepted")  # fmt: skip
     code = await asyncio.wait_for(run_task(RunArgs("Open the canary app", "Notes", live, False), cfg), 20)

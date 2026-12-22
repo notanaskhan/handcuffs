@@ -116,8 +116,6 @@ def replanning(step: int, attempt: int) -> str:
 
 # F067 (docs/sprints/F067.md § 1): a failed, declined or outdated step re-plans, at most twice per step.
 MAX_STEP_RETRIES = 2
-MAX_PLANNER_TURNS = 10  # interim, per run; F068's max-steps cap replaces it
-TURN_CAP = f"stopped after {MAX_PLANNER_TURNS} planner turns; nothing more was done."
 PLAN_STALE_WHY = "the screen changed since the plan"
 _RETRYING = {
     "failed": "step {n} didn't work; looking again ({k} of {cap}).",

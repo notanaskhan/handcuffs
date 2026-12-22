@@ -15,7 +15,7 @@ from hc.providers.fake import Fail, Stall, Text
 from hc.session import run_text as text
 from hc.session.act_send import NO_ANSWER
 from hc.session.outcome import Cause, Effect, Kind, StepOutcome, failure_note
-from hc.session.replan import MAX_PLANNER_TURNS
+from hc.session.task_loop import MAX_STEPS
 from unit.session.run_support import CANARY, element
 from unit.session.step_support import NO_REPLY, ROWS, LiveRun, Turns, live_rig, play
 from unit.session.stream_support import Gated, answer, settle, start, until
@@ -274,12 +274,12 @@ def growing(i: int, body: Any) -> Any:
     )
 
 
-async def test_the_run_stops_after_ten_planner_turns() -> None:
+async def test_the_run_stops_at_the_step_cap() -> None:  # F068: the step cap replaced the 10-turn cap
     run = live_rig(change=growing)
     planner = Turns(["tap e8", "tap e9"])
     done = await play(run, planner)
-    assert done.code == text.EXIT_TURN and len(planner.requests) == MAX_PLANNER_TURNS
-    assert done.err[-1] == f"{TAG} {text.TURN_CAP}"
+    assert done.code == text.EXIT_TURN and len(planner.requests) == MAX_STEPS // 2  # two steps per turn
+    assert any(line.startswith(f"{TAG} partly done: stopped after {MAX_STEPS} steps.") for line in done.out)
 
 
 async def test_one_summary_and_a_cost_per_planner_call() -> None:

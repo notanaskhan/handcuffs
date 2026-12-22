@@ -93,7 +93,7 @@ class AppSide:
     def config(self, short_tmp: Path, tmp_path: Path, client: Path, spawner: Any, provider: Any = None,
                **extra: Any) -> SessionConfig:  # fmt: skip
         self.started = True  # run_session always starts the reader thread
-        settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=1.0)
+        settings = RunSettings(loop=False, provider=provider, model="fake-model", reply_grace_s=1.0)
         base_env = extra.pop("base_env", {"HOME": "/Users/nobody"})
         return SessionConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client,
                              spawn=spawner, clock=FakeClock(), base_env=base_env,

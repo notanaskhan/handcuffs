@@ -192,7 +192,7 @@ async def run(
     if sender is not None:
         sender._timing = spans  # the run's timing log (run_cmd passes it at construction)
     provider = provider if provider is not None else Recording(list(lines(*script)))
-    settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=0.2)
+    settings = RunSettings(loop=False, provider=provider, model="fake-model", reply_grace_s=0.2)
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
                 out=printed.append, err=err.append, confirm=confirm)  # fmt: skip
     outcome = await asyncio.wait_for(run_turn(session, "Add bread to the note", io, settings), limit_s)

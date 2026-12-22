@@ -2124,3 +2124,34 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   Swift 2058 passed, `ModelSetupModelTests.aTaskBeginningDuringASavePostponesTheReload` failed once at load 14–25 and
   passed 5/5 alone (same load race as the old `liveBeginning…` name). Backlog: make that test load-independent; also
   the menu-bar app ignores SIGTERM (needs kill -9 to restart; seen twice today).
+## 2026-12-22 — F068 the planner turn loop (branch f068; merged without deep review (human 2026-12-22))
+- **What:** a task now keeps going turn after turn in Live: observe → plan → act/verify (lines stream, F066),
+  then a fresh look and the next planner turn, until the planner writes `done` (exit 0), `fail` (`could not`,
+  exit 11) or `ask`, or the step cap (30 per task, `RunSettings.max_steps`) ends it `partly done` (exit 11).
+  `say` is shown (`<tag> says: "…"`), never executed; `look` / `find` end the turn. Every line still goes
+  through `Session.submit` and the gate first. Each launch counts as a step (F193), and a planner turn with no
+  input step counts as one. The cap replaced F067's interim 10-turn cap (and F193's `turns - moves` check).
+  One end line per task (done / partly done / could not / paused, the model's text escaped and capped, and the
+  changes per app from the outcome records; `done` only when no step is `couldn't check`, F092) plus a
+  `task_end` record (ids, closed enums, integers). `ask` waits on `TurnIO.ask` when a channel exists, appends
+  the answer to the task as the user's words (the model's question never goes back into a prompt) and re-plans
+  from a fresh observation; with no channel the task pauses (exit 11). Stop / replacement win over every end;
+  claims are released by run_turn's `finally` on every end.
+- **Decisions (docs/sprints/F068.md):** the loop runs in Live only (Rehearsal posts nothing, so it keeps one
+  pass); `RunSettings.loop` defaults True for production, and the pre-F068 single-pass fixtures pass
+  `loop=False` (guardrail tests/guardrails/test_task_loop_static.py keeps brain code from turning it off).
+- **Files:** new `hc/session/run_loop.py` (the turns, moved out of run_once.py), `task_loop.py`, `task_end.py`;
+  run_once.py, turn_parts.py, replan.py, run_text.py (TURN_CAP gone), outcome_log.py (`category` public),
+  cli/task_body.py. Tests: tests/unit/session/test_task_loop.py (16, incl. put-then-Return across turns),
+  the guardrail above; F067's turn-cap test now asserts the step cap.
+- **Checks:** `make lint` green; `make test` green: 16,761 passed, 1 skipped; timing pass 101 passed; swift
+  suites green.
+- **Process:** ship-fast (human 2026-12-22): no contract round, evaluator, security review or mutants.
+  `passes` not flipped.
+- **Left out / proposed for the planner:**
+  - an answer channel for `ask` in `hc run` (terminal) and in the app tree (protocol message + Swift UI);
+    until then `ask` pauses there;
+  - the dispatcher's `held: live input needs gate tickets (F037)` line for say / ask / done / fail in armed
+    Live (cosmetic);
+  - F068 notes not done: red-team re-run on the real confirm wiring, `deny.focus_unknown` rename, per-app
+    language, AppTreePrompter wiring.
