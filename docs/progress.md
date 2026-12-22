@@ -2074,3 +2074,6 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   merged main in, `./init.sh` green: 16518 passed + 101 timing, Swift green, lint green.
 - **Merged without evaluator or security review** (human 2026-12-22: "ignore deep reviews for now and ship").
   `passes` stays false; the review debt is open. Next: F193 (building on f193-build), then F068, F195 merge.
+- 2026-12-22 F195 merged WITHOUT deep review (human: ship fast): main merged in, `make lint` + `make test` green
+  (16696 passed + 101 timing, Swift green). `passes` stays false; evaluator/security review and the Chrome batch B
+  check are open.
