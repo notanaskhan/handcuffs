@@ -77,6 +77,9 @@ class Dispatched:
     # F069: where the character cursor goes right before the write (the target's frame centre, set by the
     # session); not a gate input, not in the ticket or the act body; never in a repr or a log line.
     cursor: Point | None = field(default=None, repr=False)
+    # F193 D1 (Rev 1 M5): a launch's bundle id as the gate resolved it (the same `launch_target` value as the
+    # record's `launch_bundle_id`); the task moves only when the sent act's bundle id equals it.
+    launch_bundle_id: str | None = None
 
 
 def _no_arm() -> str | None:
@@ -142,7 +145,7 @@ class Dispatcher:
             shown = _would_bring(action) if action.verb is Verb.BRING_FORWARD else _human(action, ctx, redact)
             human = f"planned: {shown}  ({WOULD[decision.would]})"
             self._out(human, _record("planned", action, ctx, decision, redact=redact))
-            return Dispatched(decision, "planned")
+            return Dispatched(decision, "planned", launch_bundle_id=_launched(action, ctx))
         # An outcome or mode this build doesn't know: fail closed.
         return self._denied(action, ctx, decision, INTERNAL)
 
@@ -217,7 +220,8 @@ class Dispatcher:
             acting = (disclosure(action), record)
             return Dispatched(decision, "ready", bring=message, ticket=ticket, acting=acting)
         acting = (f"acting: {_human(action, ctx, redact)}", record)
-        return Dispatched(decision, "ready", act=message, ticket=ticket, acting=acting)
+        return Dispatched(decision, "ready", act=message, ticket=ticket, acting=acting,
+                          launch_bundle_id=_launched(action, ctx))  # fmt: skip
 
     def _live_arm_id(self) -> str | None:
         try:
@@ -255,6 +259,10 @@ def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:
     if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
         raise TicketError("the wire body differs from the ticketed body")
     return Act(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="act", body=body)
+
+
+def _launched(action: Action, ctx: GateContext) -> str | None:
+    return launch_target(action, ctx)[0] if action.verb is Verb.LAUNCH else None
 
 
 def _app(action: Action) -> str:

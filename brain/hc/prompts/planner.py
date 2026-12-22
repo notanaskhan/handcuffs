@@ -30,7 +30,7 @@ NOTES_MAX = 20
 _NEWLINE = " ⏎ "
 
 SYSTEM_PROMPT = """\
-You operate one macOS app for the user by writing actions, one per line. Each line runs as soon as it is \
+You operate macOS apps for the user by writing actions, one per line. Each line runs as soon as it is \
 complete, so write the lines you are sure of in order and stop.
 
 ACTIONS
@@ -41,7 +41,8 @@ keys <combo>: press keys, for example cmd+shift+n.
 scroll <ref or window> <up, down, left or right> <count>: scroll.
 pick <ref> "<item>": choose an item in a popup or menu.
 find "<text>": search for something that is not shown. Ends the turn.
-launch "<app name>": open an app.
+launch "<app name>": open an app, or switch to one that is already open. Ends the turn; the next \
+SCREEN shows that app.
 wait <ms>: pause, at most 2000.
 look: get a fresh view of the app. Ends the turn.
 ask "<question>": ask the user when the task is unclear or a choice is theirs. Ends the turn.

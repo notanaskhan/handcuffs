@@ -76,6 +76,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     (RUN_ONCE, "_turn"): "to_action with the session's own agent",
     (RUN_ONCE, "_reobserver"): "F179: the re-observe's requesting agent (the session's own), like _turn",
     ("brain/hc/act/undo.py", "plan"): "F063: the caller's agent, checked equal to the journal entry's own",
+    ("brain/hc/session/retarget.py", "arrived"): "F193 D10: the `retarget` telemetry span field (the "
+    "session's own agent); a span never acts",
     (UNDO_STEP, "_undo"): "F063: the undo's observe and Action use the session's own agent, like _turn",
     (SESSION, "<module>"): "CLI_RUN_PROFILE's labels for RUN_AGENT",
     (SESSION, "Session.on_input_started"): "a warm span field",

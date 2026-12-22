@@ -45,10 +45,8 @@ prompt or provider call), and after every wait for a line (F066), before it is p
 a fixed line (its type and message never), so nothing from them can reach crash output.
 """
 
-import asyncio
 import contextlib
-from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Any
 
 from hc.act.dispatcher import INPUT_VERBS, Dispatched
@@ -56,65 +54,32 @@ from hc.core.clock import Clock
 from hc.core.ids import ActionId, TurnId
 from hc.core.language import app_language
 from hc.core.refs import AppRef
-from hc.core.spans import SpanRecorder
 from hc.lang.actions import to_action
 from hc.lang.parser import Command, ParseError, parse_line
 from hc.lang.prose import is_prose
 from hc.observe.table import ElementTable
-from hc.prompts.planner import PLANNER_BUDGET_TOKENS, TASK_MAX, PlannerPrompt, build_planner_prompt
+from hc.prompts.planner import PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderRequest
 from hc.providers.vision import VisionRefused
-from hc.session import bring_forward, observe_text, run_cost, stale_lines, step_end, verify_step
+from hc.session import bring_forward, observe_text, retarget, run_cost, stale_lines, step_end, verify_step
 from hc.session import run_text as text
 from hc.session.live_confirm import LiveConfirm
-from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome, Target, fetch_observation
+from hc.session.observe_once import Outcome, Target, fetch_observation
 from hc.session.overlay_send import hide_cursor
-from hc.session.replan import (
-    MAX_PLANNER_TURNS,
-    MAX_STALE_REPLANS,
-    Progress,
-    Retry,
-    Stale,
-    note,  # fmt: skip
-    retry_note,
-)
+from hc.session.replan import MAX_PLANNER_TURNS, MAX_STALE_REPLANS, Progress, Retry, Stale, Why
+from hc.session.retarget_text import switching_paused
 from hc.session.session import Session
 from hc.session.session_focus import release_bounded
 from hc.session.stop import stopped_outcome
 from hc.session.turn_feed import End, TurnFeed
+from hc.session.turn_parts import RunSettings, TurnIO, check_task, replan_note
 from hc.telemetry.timing import PromptCounts
 
 TurnCard = LiveConfirm  # F183: the turn's confirm card (built by `hc run` only once armed Live)
+__all__ = ["RunSettings", "TurnIO", "check_task", "run_turn"]
 FIRST_CHUNK_TIMEOUT_S = 15.0
 IDLE_TIMEOUT_S = 10.0
 MAX_OUTPUT_TOKENS = 1024
-
-
-@dataclass(kw_only=True)
-class RunSettings:
-    """The session config of one run. `provider`/`model` are set only by tests (a FakeProvider); the CLI
-    leaves them None and the planner comes from routing.toml (hc.session.planner_route)."""
-
-    provider: Any = None
-    model: str | None = None
-    budget_tokens: int = PLANNER_BUDGET_TOKENS
-    reply_grace_s: float = REPLY_GRACE_S
-    custom_host: bool = False  # F116: from the planner route; a custom host is never priced
-    decisions_provider: Any = None  # F092: tests only (a FakeProvider for the decisions job), like `provider`
-    decisions_model: str | None = None
-
-
-@dataclass(kw_only=True)
-class TurnIO:
-    send: Callable[[Any], Any]
-    inbox: Inbox
-    lost: asyncio.Event
-    clock: Clock
-    timing: SpanRecorder | None
-    out: Callable[[str], None]
-    err: Callable[[str], None]
-    confirm: LiveConfirm | None = None  # F183: armed Live `hc run` only
-    floor: GenFloor = field(default_factory=GenFloor)  # F050/F051 § 11.1: every observe of this run
 
 
 class _NoSpans:
@@ -122,17 +87,12 @@ class _NoSpans:
         return None
 
 
-def check_task(task: str) -> Outcome | None:
-    """A task over its raw cap is refused (exit 2), never silently cut (F015 note)."""
-    if not task.strip():
-        return Outcome(text.EXIT_USAGE, stderr=text.TASK_EMPTY)
-    if len(task) > TASK_MAX:
-        return Outcome(text.EXIT_USAGE, stderr=text.task_too_long(TASK_MAX))
-    return None
-
-
 def _ms(clock: Clock, start_ns: int) -> float:
     return max(0, clock.monotonic_ns() - start_ns) / 1e6
+
+
+def _target(session: Session) -> Target:
+    return Target(name=session.target.name, bundle_id=session.target.bundle_id)
 
 
 def _stopped(session: Session) -> Outcome:
@@ -148,11 +108,10 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     try:
         await hide_cursor(session.acts, str(session.agent.id))  # F069 R2.12: its panel exists, hidden
         session.focus.new_task()
-        target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
         session.focus.card_hooks(  # F053 L5b: a card ends the hold first; its Yes brings the app back, gated
             release=lambda: release_bounded(session.focus, session.acts, out=io.out, clock=io.clock,
                                             timing=io.timing),
-            rebring=lambda refuse=False: bring_forward.rebring(session, io, target,
+            rebring=lambda refuse=False: bring_forward.rebring(session, io, _target(session),
                                                                refuse=refuse))  # fmt: skip
         session.on_input_started(io.timing)
         if session.apps is not None:  # F191: one `apps`, never awaited (no wait before the first observe)
@@ -175,13 +134,13 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
                                           timing=io.timing)  # fmt: skip
             finally:
                 session.end_turn()
-                session.release_target()
+                session.release_claims()  # F193 D11: every app this task claimed
 
 
 async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
     """Planner turns until one ends other than a re-plan: F050 stale (at most MAX_STALE_REPLANS per run) and
     F067 failed / declined / changed (at most MAX_STEP_RETRIES per step, then paused); MAX_PLANNER_TURNS."""
-    progress = Progress()
+    progress = Progress(visits=[session.target.bundle_id.casefold()])
     notes: tuple[str, ...] = ()
     tag = text.who(session.agent.name, session.target.name)
     session.outcomes.begin_run()
@@ -189,6 +148,24 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
         while True:
             progress.turns += 1
             got = await _turn(session, task, io, settings, notes=notes, progress=progress)
+            if isinstance(got, retarget.Move | retarget.Same):  # F193: the task follows the app (D3, D4)
+                moved = await retarget.move(session, io, got, progress) if not session.stopped else None
+                if session.stopped or moved is None:
+                    return _stopped(session)
+                if isinstance(moved, Outcome):
+                    return moved
+                tag = text.who(session.agent.name, session.target.name)
+                if retarget.bounces(progress.visits):  # D4a: no switch cap, but bouncing pauses and asks
+                    io.err(switching_paused(tag))
+                    io.out(text.paused_record(str(session.agent.id), progress.work + 1,
+                                              len(progress.visits) - 1, Why.SWITCHING.value))  # fmt: skip
+                    return Outcome(text.EXIT_TURN)
+                if progress.turns - progress.moves >= MAX_PLANNER_TURNS:  # moves aren't re-plans (L36)
+                    io.err(f"{tag} {text.TURN_CAP}")
+                    return Outcome(text.EXIT_TURN)
+                session.end_turn()
+                notes = (moved,)
+                continue
             if not isinstance(got, Stale | Retry):
                 return got
             if session.stopped:  # a stop or a replacement wins over every re-plan, pause and cap
@@ -203,13 +180,13 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
                 io.err(f"{tag} {text.paused(progress.verified + 1, tries, got.why.value)}")
                 io.out(text.paused_record(str(session.agent.id), progress.verified + 1, tries, got.why.value))
                 return Outcome(text.EXIT_TURN)
-            if progress.turns >= MAX_PLANNER_TURNS:
+            if progress.turns - progress.moves >= MAX_PLANNER_TURNS:
                 io.err(f"{tag} {text.TURN_CAP}")
                 return Outcome(text.EXIT_TURN)
             session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
-            notes = (_note(session, io, tag, got, tries, progress),)
+            notes = (replan_note(session, io, tag, got, tries, progress),)
     finally:  # F061: one summary per run, on every return path (cancel and internal error included)
-        verify_step.run_summary(session, io, tag)
+        verify_step.run_summary(session, io, text.who(session.agent.name, session.target.name))
 
 
 async def _turn(
@@ -220,7 +197,7 @@ async def _turn(
     *,
     notes: tuple[str, ...] = (),
     progress: Progress | None = None,
-) -> Outcome | Stale | Retry:
+) -> Outcome | Stale | Retry | retarget.Move | retarget.Same:
     progress = progress if progress is not None else Progress()
     session.steps.baseline = None  # F067: set from this turn's own observation below
     target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
@@ -228,6 +205,9 @@ async def _turn(
     got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost, labels=session.labels,
                                   clock=io.clock, timing=io.timing, grace_s=settings.reply_grace_s,
                                   agent=session.agent, floor=io.floor)  # fmt: skip
+    if progress.moving is not None:  # F193 D3a/D10: the new app's first look (a cold launch settles)
+        got = await retarget.arrived(session, io, progress, got, _reobserver(session, target, io, settings,
+                                                                             turn=True))  # fmt: skip
     if isinstance(got, Outcome):
         return got
     if session.stopped:  # stopped while the observation was on its way: no prompt, no provider call
@@ -265,7 +245,7 @@ async def _turn(
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     feed = _feed(session, settings, io, prompt, app, turn, prompt_ms)
     step = ran = skips = 0
-    stop: Outcome | Stale | Retry | None = None
+    stop: Outcome | Stale | Retry | retarget.Move | retarget.Same | None = None
     try:  # F066: each complete line runs as it arrives, in order, one at a time; the stream goes on meanwhile
         while True:
             line = await feed.next()
@@ -298,6 +278,8 @@ async def _turn(
                     done = after
                 stale_lines.mark(session, done)
                 progress.verified += done.status == "verified"
+                if retarget.is_work(action, done):  # F193 D4a: real work resets the bounce window
+                    progress.worked(session.target.bundle_id)
                 stop = step_end.ended(session, io, tag, done, step, action, pending=feed.pending)
                 if stop is not None:
                     break
@@ -316,17 +298,6 @@ async def _turn(
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Outcome(text.EXIT_OK)
-
-
-def _note(session: Session, io: TurnIO, tag: str, got: Stale | Retry, tries: int, progress: Progress) -> str:
-    """The re-plan's fixed line and the next turn's one fixed note (integers and closed enums only)."""
-    if isinstance(got, Stale):
-        progress.replans += 1
-        io.err(f"{tag} {text.replanning(got.step, progress.replans)}")
-        return note(got.step, progress.verified)
-    io.err(f"{tag} {text.retrying(got.why.value, progress.verified + 1, tries)}")
-    consecutive = session.outcomes.consecutive(str(session.agent.id), session.target.bundle_id)
-    return retry_note(got, done=progress.verified, consecutive=consecutive)
 
 
 _PRINTED_ENDS = (End.PROVIDER, End.TRUNCATED, End.STREAM, End.REFUSED, End.INTERNAL)

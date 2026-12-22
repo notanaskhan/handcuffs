@@ -11,9 +11,10 @@ returns None (the turn goes on), the run's `Outcome`, `Stale` (F050) or `Retry` 
   lets the turn go on; a decline prints its fixed line and record (ids and the closed reason only); a
   declined one-tap card, a timed-out card or (F192 Rev 1 R6) any declined launch card is a final `Retry`
   (the run pauses; F067 security review);
-- `launch_end` (F192 D9): a `launch` ends the task: one fixed line (opened, or the denied line by precedence:
-  never > private > claim > look-alike > ambiguous > unknown; the ambiguity question is built from the
-  catalog the decision was made on, never from model text), the count of queued lines it dropped, exit 0.
+- `launch_end` (F192 D9; F193 moves the task when the launch was allowed): one fixed line (opened, or the
+  denied line by precedence: never > private > claim > look-alike > ambiguous > unknown; the ambiguity
+  question is built from the catalog the decision was made on, never from model text), the count of queued
+  lines it dropped, exit 0.
   These lines go only to `io.out`: never to the planner, a record, a log or a span."""
 
 import json
@@ -31,13 +32,14 @@ from hc.safety.hard_deny import AMBIGUOUS, LOOKALIKE, SELF, SYSTEM, UNKNOWN, lau
 from hc.safety.launch_resolve import Kind as LaunchKind
 from hc.safety.private_mode import PRIVATE
 from hc.safety.scope import CLAIM
-from hc.session import observe_text, verify_step
+from hc.session import observe_text, retarget, verify_step
 from hc.session import run_text as text
 from hc.session.confirm import CancelReason
 from hc.session.live_confirm import Declined, Halted, LiveConfirm
 from hc.session.observe_once import Outcome
 from hc.session.outcome import Cause, Kind, classify
 from hc.session.replan import Retry, Stale, Why
+from hc.session.retarget import Move, Same
 from hc.session.session import Session
 from hc.session.stale_lines import PLAN_STALE
 from hc.session.stop import stopped_outcome
@@ -81,7 +83,8 @@ def verdict_for(verb: Verb, status: object, reason: object, act_us: object, *, b
 
 
 def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, action: Action, *,
-          pending: Callable[[], int] = lambda: 0) -> Outcome | Stale | Retry | None:  # fmt: skip
+          pending: Callable[[], int] = lambda: 0
+          ) -> Outcome | Stale | Retry | Move | Same | None:  # fmt: skip
     """After one submitted action: None (the turn goes on), the run's outcome, Stale or Retry (re-plan).
     `pending` (F192 D9): how many queued lines a launch drops."""
     act = done.act
@@ -95,6 +98,8 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
         return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.client_unreachable(session.target.name))
     if got is Next.RETRY:
         outcome = classify(action.verb, done.status, done.reason, done.act_us, bound=bound)
+        if action.verb is Verb.LAUNCH:  # F193 D5: the app didn't open; the task stays, the planner is told
+            return retarget.not_opened(session, io, tag, done, step, outcome)
         return Retry(step, Why.FAILED, outcome)
     if got is Next.TERMINAL:  # F049: the result line is printed; the rest of the turn is dropped
         return Outcome(text.EXIT_TURN)
@@ -162,11 +167,13 @@ def _declined_record(action: Any, done: Dispatched, got: Declined) -> str:
 
 
 def launch_end(session: Session, io: Any, tag: str, done: Dispatched, action: Action,
-               pending: Callable[[], int]) -> Outcome:  # fmt: skip
-    """F192 D9: the launch's one fixed line, the dropped-lines count, then the task ends (exit 0)."""
+               pending: Callable[[], int]) -> Outcome | Move | Same:  # fmt: skip
+    """F192 D9: the launch's one fixed line and the dropped-lines count; a denied launch ends the task (exit
+    0). F193 D1: an allowed one moves the task (retarget.decide) or ends it with its fixed line."""
     decision = done.decision
     line: str | None = None
-    if type(decision) is GateDecision and decision.outcome is GateOutcome.DENY:
+    denied = type(decision) is GateDecision and decision.outcome is GateOutcome.DENY
+    if type(decision) is GateDecision and denied:
         name = action.args.get("app")
         line = denied_line(tag, decision.rule_ids, name if isinstance(name, str) else "",
                            lambda: _question(session, tag, action))  # fmt: skip
@@ -178,7 +185,7 @@ def launch_end(session: Session, io: Any, tag: str, done: Dispatched, action: Ac
     dropped = pending()
     if dropped > 0:
         io.out(text.launch_dropped(tag, dropped))
-    return Outcome(text.EXIT_OK)
+    return Outcome(text.EXIT_OK) if denied else retarget.decide(session, io, tag, done, action)
 
 
 _NEVER, _ORDER = frozenset({SELF, SYSTEM}), (PRIVATE, CLAIM, LOOKALIKE, AMBIGUOUS, UNKNOWN)

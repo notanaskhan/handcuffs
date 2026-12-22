@@ -202,6 +202,22 @@ signature, and is opened with `activates = false`.
   `retarget` timing span (bundle ids only, never a name). Nowhere else, and never another catalog entry.
   Every bundle id is checked against the bundle-id pattern before it is written to any of these.
 
+## Implementation notes (F193, built 2026-12-22; merged without deep review, human 2026-12-22)
+- Decision 5 as built: `hc.session.retarget` (`decide`, `move`, `arrived`, `bounces`, `not_opened`). The move
+  claims the new app **before** it ends the hold and releases the old claim (plan.md § 5.6 step 3 reordered),
+  so a claim conflict changes nothing. A stop is checked after each step; `Session.retarget_to` is the only
+  writer of `Session.target` after `__init__` and sets `allowed_apps` to the new app only.
+- The sent act's bundle id must equal `Dispatched.launch_bundle_id` (the gate's resolved id, set from the same
+  `launch_target` call as the dispatcher's record); nothing is re-resolved after the gate.
+- Every claim the task took is kept in `Session.claimed` and released at task end, stop, replacement and Live
+  end (`release_claims`, never `release_agent`).
+- Q1 answered (no switch cap): moves don't count toward `MAX_PLANNER_TURNS`; bouncing between the same apps 3
+  or more times with no other verified step pauses with why `switching`.
+- A cold launch settles: up to 10 read-only re-observes 200 ms apart while the new app is `off_space` or
+  `not_running`. The bring-forward allowance is one per app per task (`FocusState.tried_apps`).
+- Timing span `retarget` (`app`, typed `from_app`, never a name). The planner prompt's first line and launch
+  line changed (no personality, no app list).
+
 ## References (checked 2026-12-21)
 
 - Apple, `FileManager.enumerator(at:includingPropertiesForKeys:options:errorHandler:)` (macOS 10.6+):

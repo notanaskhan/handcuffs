@@ -97,6 +97,9 @@ async def real_turn(ctx: TurnCtx) -> None:
     card = ctx.open_card(session, link.timing)  # F153: registered with the switch and this task's scope
     ctx.stage = "turn"
     ctx.state("working", channel.AppInfo(bundle_id=target.bundle_id, name=target.name))
+    # F193 D9: the task bar names the app the task moved to; the next task still starts in `task.app` (L17)
+    session.on_retarget = lambda app: ctx.state("working", channel.AppInfo(bundle_id=app.bundle_id,
+                                                                           name=app.name))  # fmt: skip
     # F191 Rev 1 R3: this task's catalog, bound to the tree's router for this task only (token-checked unbind)
     session.apps = task_apps.for_session(session, env.send, link.authed.result(), clock=cfg.clock,
                                          timing=link.timing)  # fmt: skip

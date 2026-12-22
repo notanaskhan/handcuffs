@@ -45,7 +45,9 @@ async def test_private_app_itself_allows() -> None:
     session = private_session()
     spy.install(session)
     got = await run(session, 'launch "Notes"')
-    (record,) = [r for r in got.events if r.get("verb") == "launch"]
+    record = next(
+        r for r in got.events if r.get("verb") == "launch"
+    )  # F193: `Same`, then the planner goes on
     assert record["would"] == "allow" and record["launch_bundle_id"] == "com.apple.Notes"
     assert spy.writes() == 0 and (spy.current, spy.refresh) == (0, 0)
 

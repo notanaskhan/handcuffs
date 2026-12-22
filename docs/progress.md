@@ -2077,3 +2077,35 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - 2026-12-22 F195 merged WITHOUT deep review (human: ship fast): main merged in, `make lint` + `make test` green
   (16696 passed + 101 timing, Swift green). `passes` stays false; evaluator/security review and the Chrome batch B
   check are open.
+## 2026-12-22: F193 the task follows the app, built on `f193-build`; merged without deep review (human 2026-12-22)
+- **What:** after a launch the client verified (Live), or a Rehearsal launch of an app already running, the
+  task moves into that app (`hc.session.retarget`). The new app is claimed before the old hold ends and the
+  old claim is released, and a stop is checked between steps. The old table, refs and re-binds are dropped and
+  `allowed_apps` becomes the new app only. The next turn observes the new app and gets the NOTE
+  `now in <name> (<bundle id>)`. Launching the current app is `Same` (`already in …`). A launch that didn't
+  open re-plans with `<bundle id> did not open (…); still in <current bundle id>`. A cold launch settles
+  (≤ 10 re-observes, 200 ms apart). The bring-forward allowance is one per app per task. Every claim the task
+  took is released on every end. No switch cap, but bouncing between the same apps 3 or more times with no
+  other work pauses (`switching`). New `retarget` timing span. The planner prompt's first line and launch
+  line changed.
+- **Process (human 2026-12-22, ship fast):** no contract round, no mutants, no evaluator or security
+  subagent. The tests were written next to the code, not committed red first. The lean gaps are listed in
+  docs/sprints/F193.md § 9. `passes` is not flipped. Batch B (Live) is not run.
+- **Commits:** 8542591c, the moves-only size refactor (turn_parts.py, session_claims.py, session_halt.py),
+  then the feature commit.
+- **Checks:** `make lint` green.
+  - `make test`: 16,560 passed and 1 skipped on the parallel pass. The serial timing pass had 100 passed and
+    1 failed: F191's `test_catalog_timing`, the known GC-tail flake. It passes alone, and F193 doesn't touch
+    the catalog.
+  - `make test-client` green.
+- **Proposed for the planner (features.json F193, contract Rev 1 M8/H1):**
+  - step 4: only the re-plannable rows (failed, unverifiable, refused expired/busy) give the planner a NOTE;
+    the terminal rows (ADR 0060) end the run with their fixed line;
+  - step 10: "20 retargets to distinct running apps, and 20 alternating moves with verified work between them,
+    never pause; bouncing between the same apps 3 or more times with no other verified step pauses and asks";
+  - step 11: S-4b approvals are asserted by F189, which isn't built.
+- **Backlog notes:**
+  - for F068: each launch counts as a step;
+  - for F141: record launch steps;
+  - for F190: the "did X" lines read the progress records, which name the new app;
+  - for F063: undo after a move.

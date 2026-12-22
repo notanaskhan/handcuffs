@@ -84,4 +84,5 @@ class SpanRecorder(Protocol):
         focus_change: bool | None = None,
         apps: int | None = None,
         truncated: bool | None = None,
+        from_app: str | None = None,
     ) -> None: ...

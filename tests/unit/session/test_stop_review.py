@@ -97,7 +97,7 @@ async def test_halt_revokes_before_it_releases_the_claim_or_clears_the_view() ->
     session = Session(target=NOTES, self_bundle_ids=frozenset(), emit=lambda _: None, stop=switch)
     assert session.claim_target() is None
     order: list[str] = []
-    real_release, real_clear = session.release_target, session.resolver.clear
+    real_release, real_clear = session.release_claims, session.resolver.clear
 
     def revoke() -> None:
         order.append(f"revoke latched={session.stopped} held={session.holds_target()}")
@@ -111,7 +111,7 @@ async def test_halt_revokes_before_it_releases_the_claim_or_clears_the_view() ->
         real_clear()
 
     session._dispatcher.revoke_tickets = revoke  # type: ignore[method-assign]
-    session.release_target = release  # type: ignore[method-assign]
+    session.release_claims = release  # type: ignore[method-assign]  # F193 D11: every claim of the task
     session.resolver.clear = clear  # type: ignore[method-assign]
     switch.stop("button")
     assert order == ["revoke latched=True held=True", "release", "clear"]

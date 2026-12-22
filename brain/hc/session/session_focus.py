@@ -3,7 +3,8 @@
 - `ask_first`: the agent's "ask before bringing apps forward" toggle (profile schema 3, Q11 off; `hc run
   --ask-before-bring-forward` can only turn it on). Session copies it into the GateContext.
 - `count`: the bring-forward counter (FocusCount), per (agent, app).
-- `tried`: one bring-forward per task (never fights the user: a second off-stage view means they moved it).
+- `tried_apps`: one bring-forward per app per task (F193 D3; never fights the user: a second off-stage view of
+  the same app means they moved it). Never cleared by a move; reset at task start.
 - `hold`: what the client keeps in front until the task ends (the human's R1 decision, 2026-12-18).
 - `release`: at every turn end (run_once's `finally`, before the run disarms; also when stopped: the client
   answers `none` if a stop path already gave home back) one `bring_back`, the only scope that sends it
@@ -46,7 +47,7 @@ class FocusState:
         self.ask_first = ask_first
         self.count = FocusCount()
         self.hold: Hold | None = None
-        self.tried = False
+        self.tried_apps: set[str] = set()  # casefolded bundle ids brought forward in this task
         self.not_needed = False  # set by the post-card re-check (E12): on screen, nothing to bring
         self.rebrings = 0  # security review L5b: re-brings after a confirm card, capped per task
         self.last_back: tuple[str | None, str | None] | None = None  # the last bring_back's (status, reason)
@@ -74,8 +75,12 @@ class FocusState:
             return self._card_rebring is not None and await self._card_rebring(refuse=True)
         return self._card_rebring is not None and await self._card_rebring()
 
+    def tried(self, bundle_id: str) -> bool:
+        return bundle_id.casefold() in self.tried_apps
+
     def new_task(self) -> None:
-        self.tried, self.not_needed, self.rebrings, self.last_back = False, False, 0, None
+        self.tried_apps = set()
+        self.not_needed, self.rebrings, self.last_back = False, 0, None
 
     async def release(self, sender: Any, *, out: Any, clock: Clock, timing: SpanRecorder | None) -> None:
         """Send one `bring_back` for the hold, if any, and print what happened. Never raises (bar cancel)."""
