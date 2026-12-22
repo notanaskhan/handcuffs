@@ -53,7 +53,7 @@ public enum ListenStatus: Sendable, Equatable {
     case cancelled
     case stopped
     case timedOut
-    /// The 30 s cap was reached; the utterance ends as if push-to-talk were released.
+    /// The cap (`ListenConfig.maxAudio`) was reached; the utterance ends as if push-to-talk were released.
     case maxDuration
     /// A trailing pause while push-to-talk is held committed the utterance, as if it were released (F094).
     case endpointed
@@ -148,6 +148,20 @@ public struct ListenConfig: Sendable {
     public static let tapToStart: ListenConfig = {
         var config = ListenConfig.standard
         config.endpointing = .tapToStart
+        return config
+    }()
+
+    /// The app's voice key, continuous (ADR 0068 amendment): no endpoint, a 2-minute cap (backstop 2 s later),
+    /// and a 3 s finalize timeout (a timeout drops the utterance, so a long dictation gets more room). Apple's
+    /// one-minute audio limit is documented for SFSpeechRecognizer (a network service), not for SpeechAnalyzer /
+    /// SpeechTranscriber / DictationTranscriber, whose pages state no duration limit (checked 2026-12-22); the
+    /// 2 minutes are ours, sized so ~2000 scalars (the task limit) rarely overflow.
+    public static let voiceKey: ListenConfig = {
+        var config = ListenConfig.standard
+        config.endpointing = .voiceKey
+        config.maxAudio = .seconds(120)
+        config.backstop = .seconds(122)
+        config.finalizeTimeout = .seconds(3)
         return config
     }()
 

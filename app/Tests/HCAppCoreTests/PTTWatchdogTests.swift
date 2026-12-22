@@ -46,13 +46,9 @@ import Testing
         let rig = PTTModelTests.Rig()
         rig.press()
         rig.mic(.listening)
-        rig.heard("long", final: false)  // words, then quiet: the app ends it; the client never answers
+        rig.heard("long", final: false)  // words, then the client never answers (not even its cap)
         rig.scheduler.advance(PTTWatchdog.listeningWindow - 0.1)
-        #expect(
-            rig.listens == [
-                .listen(id: PTTModelTests.first, op: .start, app: "com.apple.Notes"),
-                .listen(id: PTTModelTests.first, op: .end, app: nil),
-            ])
+        #expect(rig.listens == [.listen(id: PTTModelTests.first, op: .start, app: "com.apple.Notes")])
         rig.scheduler.advance(0.2)
         #expect(rig.listens.last == .listen(id: PTTModelTests.first, op: .cancel, app: nil))
         rig.mic(.cancelled)
@@ -71,7 +67,8 @@ import Testing
     }
 
     @Test func theWindowsAreTheContractsNumbers() {
-        #expect(PTTWatchdog.startWindow == 10 && PTTWatchdog.listeningWindow == 36.5)
-        #expect(PTTWatchdog.finishingWindow == 4.5 && PTTWatchdog.cancelGrace == 2)
+        #expect(PTTWatchdog.startWindow == 10 && PTTWatchdog.listeningWindow == 128)
+        #expect(PTTWatchdog.finishingWindow == 6 && PTTWatchdog.cancelGrace == 2)
+        #expect(PTTWatchdog.capSeconds == 120 && PTTWatchdog.countdownSeconds == 10)
     }
 }

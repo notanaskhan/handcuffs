@@ -17,8 +17,16 @@ extension AppText {
     public static let voiceStopped = "Voice stopped: no answer from the session"
     public static let isTaskBarKey = "That key is the task bar shortcut"
     public static let pushToTalkMenu = "Voice key"
-    /// The menu's help line for the voice key (a preset title such as "⌃⌥V").
-    public static func voiceHelp(key: String) -> String { "Press \(key) and speak" }
+    /// The menu's help line for the voice key (a preset title such as "⌃⌥V"): continuous listening.
+    public static func voiceHelp(key: String) -> String { "Press \(key) to talk, again to send" }
+    /// The caption's line while listening (continuous, ADR 0068 amendment).
+    public static func listeningPrompt(key: String) -> String {
+        key.isEmpty ? "Listening — Esc to cancel" : "Listening — press \(key) to send, Esc to cancel"
+    }
+    /// The caption's line over the cap's last seconds.
+    public static func sendingIn(seconds: Int, key: String) -> String {
+        key.isEmpty ? "Sending in \(seconds) s" : "Sending in \(seconds) s — press \(key) to send now"
+    }
     public static let listeningLabel = "handcuffs, listening"
     /// How much of a partial transcript the bar shows, in Unicode scalars.
     public static let heardShown = 200

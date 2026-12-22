@@ -41,39 +41,69 @@ public enum TileState: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Graphite "Caption": what the live caption shows while listening (tap to start), then briefly a fixed
-/// end-of-listening line (`TaskBarModel.VoiceHint`). The transcript is untrusted
-/// (it is what the user said, as heard) and is shown sanitised, its tail only, in one line.
+/// Graphite "Caption": what the live caption shows while listening (tap to start, continuous), then briefly a
+/// fixed end-of-listening line (`TaskBarModel.VoiceHint`). The transcript is untrusted (it is what the user said,
+/// as heard): shown sanitised (controls and bidi dropped), its newest `shownTail` characters only. `prompt` is the
+/// fixed second line: which key sends and that Esc cancels, then the cap's countdown.
 public struct Caption: Sendable, Equatable {
-    public static let shownTail = 64
+    public static let shownTail = 140
 
     public let text: String
     public let hasWords: Bool
+    public let prompt: String?
 
-    /// With the mic off: the hint until it expires, else nil (the caption leaves).
-    public init?(mic: MicIndicator.State, heard: String?, hint: TaskBarModel.VoiceHint?, now: Double) {
+    /// With the mic off: the hint until it expires, else nil (the caption leaves). `key` is the voice key's title
+    /// ("⌃⌥V"; empty when none), `since` when listening began (same clock as `now`).
+    public init?(
+        mic: MicIndicator.State, heard: String?, hint: TaskBarModel.VoiceHint?, now: Double, key: String = "",
+        since: Double? = nil
+    ) {
         guard mic == .off else {
-            self.init(mic: mic, heard: heard)
+            self.init(mic: mic, heard: heard, key: key, since: since, now: now)
             return
         }
         guard let hint, now < hint.until else { return nil }
-        self.init(text: AppText.sanitise(hint.text, max: 400), hasWords: false)
+        self.init(text: AppText.sanitise(hint.text, max: 400), hasWords: false, prompt: nil)
     }
 
-    init(text: String, hasWords: Bool) {
+    init(text: String, hasWords: Bool, prompt: String?) {
         self.text = text
         self.hasWords = hasWords
+        self.prompt = prompt
     }
 
     /// Nil when the mic is off (the caption leaves).
-    public init?(mic: MicIndicator.State, heard: String?) {
+    public init?(
+        mic: MicIndicator.State, heard: String?, key: String = "", since: Double? = nil, now: Double = 0
+    ) {
         guard mic != .off else { return nil }
-        if let heard, !heard.isEmpty, case let shown = AppText.sanitise(heard, max: 400), shown != "?" {
+        let listening = AppText.listeningPrompt(key: key)
+        var prompt: String? = nil
+        if mic == .listening {
+            prompt = listening
+            if let since, case let left = PTTWatchdog.capSeconds - (now - since),
+                left <= PTTWatchdog.countdownSeconds
+            {
+                prompt = AppText.sendingIn(seconds: max(1, Int(left.rounded(.up))), key: key)
+            }
+        }
+        // The whole transcript is sanitised first (it is at most 4000 scalars), so the tail is never cut away.
+        if let heard, !heard.isEmpty, case let shown = AppText.sanitise(heard, max: Self.sanitiseMax),
+            shown != "?"
+        {
             text = shown.count > Self.shownTail ? "…" + String(shown.suffix(Self.shownTail)) : shown
             hasWords = true
+            self.prompt = prompt
         } else {
-            text = mic == .finishing ? AppText.finishing : StepText.listening
+            switch mic {
+            case .finishing: text = AppText.finishing
+            case .listening: text = listening
+            default: text = StepText.listening
+            }
             hasWords = false
+            self.prompt = prompt == listening ? nil : prompt
         }
     }
+
+    static let sanitiseMax = 8192
 }
