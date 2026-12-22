@@ -22,6 +22,14 @@ enum BringForwardScan {
     static let probeOnlyTokens = [
         "kAXFrontmost" + "Attribute", "AXUIElementSet" + "AttributeValue", "open" + "Application",
     ]
+    /// ADR 0024 amendment (human 2026-12-22): the production Accessibility rung's one file and what it alone
+    /// may name, once each.
+    static let axRaise = "Real" + "AXRaise"
+    static let axRaisePath = "HCReach/\(axRaise).swift"
+    static let axRaiseTokens = [
+        "kAXFrontmost" + "Attribute", "AXUIElementSet" + "AttributeValue", "AXUIElementPerform" + "Action",
+        "kAXRaise" + "Action",
+    ]
     /// Slice 2's production wiring (contract "Where it lives").
     static let wiringPath = "HCClient/BringForwardWiring.swift"
     /// F049: the act path's real wiring and ClientApp read the frontmost pid through the real reader's `ax()`.
@@ -110,6 +118,8 @@ enum BringForwardScan {
                 where names(code, token) && !(token == frontmostAttribute && file.path == appFrontPath) {
                     let probeOnly = file.path == probeOnlyPath && probeOnlyTokens.contains(token)
                     if probeOnly && count(code, token) == 1 { continue }
+                    let raise = file.path == axRaisePath && axRaiseTokens.contains(token)
+                    if raise && count(code, token) == 1 { continue }
                     hit(token)
                 }
                 for token in words where names(code, token, whole: true) { hit(token) }
@@ -148,6 +158,7 @@ enum BringForwardScan {
             {
                 hit(appFront)
             }
+            if code.contains(axRaise), ![axRaisePath, activatorPath].contains(file.path) { hit(axRaise) }
             if code.contains(activator), ![activatorPath, wiringPath].contains(file.path), !isTool(file.path)
             {
                 hit(activator)

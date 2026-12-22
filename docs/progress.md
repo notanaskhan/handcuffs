@@ -2287,3 +2287,6 @@ security-reviewer pass (result below).
   drops delete asks); Chrome-style permission bubbles may report a non-dialog subrole (probe once); spec S-4/S-4a/
   B-23 drift (planner); trackpad subtype unmeasured; grant.v1 sends near text for named controls; launch focus
   has no recent-typing check.
+- 2026-12-22 ax-frontmost (human approved in their own session): bring-forward's first rung is Accessibility
+  `AXFrontmost` + raise main window (HCReach/RealAXRaise.swift, ADR 0024 amendment). Merged without deep review
+  (human 2026-12-22); one security pass.

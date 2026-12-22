@@ -165,3 +165,21 @@ the original combined path (`hold: false`).
   - their API calls live in `hc-bring-check/ProbeOnlyRungs.swift` alone (BringForwardScan);
   - decision 1's ban stays for the engine. Adopting either needs this ADR amended again and a human decision,
     after the D1–D4 probe results.
+
+## Amendment 2026-12-22: Accessibility rung first (human decision)
+
+**Decision (the human, in their own session, 2026-12-22):** asked "use the Accessibility permission you already
+granted to tell macOS 'make this app frontmost' … the downside: the agent can pull any app to the front mid-task,
+even while you're typing somewhere else. Double-Esc still stops it. Approve it?", the human answered "yes".
+
+**Why:** live on macOS 27.2.1 the ladder's `activate(options:)` and `activate(from:options:)` were refused for the
+agent's background process (`bring_forward` failed after 2.2 s; "open Chrome, new tab, open YouTube" stopped after
+the new tab). An Accessibility client may set the app's `AXFrontmost`.
+
+**Change:** `ActivationRung.axFrontmost` is the ladder's first rung. `HCReach/RealAXRaise.swift` (the only file that
+may name `kAXFrontmostAttribute` for writing, `AXUIElementSetAttributeValue`, `AXUIElementPerformAction` and
+`kAXRaiseAction`, once each; pinned by BringForwardScan) sets `AXFrontmost = true` on the target app's element
+(50 ms element timeout) and raises its main window. The engine still verifies by re-reading the frontmost app; the
+plain and from-source rungs follow when the app refuses. `bring_forward` stays a gated focus-change action. The
+probe tool's probe-only `ax_frontmost` measurement is unchanged. Merged without deep review (human 2026-12-22, ship
+fast); one security-reviewer pass.

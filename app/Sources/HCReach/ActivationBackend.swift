@@ -30,6 +30,8 @@ public struct ActivationFacts: Sendable, Equatable {
 
 /// Which activation call the system accepted.
 public enum ActivationRung: String, Sendable, Equatable, CaseIterable {
+    /// Accessibility set the app's `AXFrontmost` (the first rung since the human's 2026-12-22 decision, ADR 0024).
+    case axFrontmost = "ax_frontmost"
     /// `activate(from:options:)` returned true (the fallback).
     case fromSource = "from_source"
     /// `activate(options:)` returned true (the primary).
