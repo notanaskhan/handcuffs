@@ -94,7 +94,9 @@ ROWS = [
     (Verb.TAP, "verified", None, None, True, END),  # inconsistent: no act_us
     (Verb.TAP, "verified", None, 1200, False, END),  # unbound
     (Verb.TAP, "refused", "stale", None, True, STALE),
-    (Verb.TAP, "refused", "unreachable", None, True, UNREACH),
+    *[
+        (Verb.TAP, "refused", r, None, True, STALE) for r in ("unreachable", "focus_changed", "wrong_app")
+    ],  # web-act
     (Verb.TAP, "failed", "no_effect", 1200, True, RETRY),
     (Verb.TAP, "failed", "ax_error", 1200, True, RETRY),
     (Verb.PUT, "failed", "mismatch", 1200, True, RETRY),
@@ -110,8 +112,6 @@ ROWS = [
             "not_armed",
             "bad_ticket",
             "secure_field",
-            "focus_changed",
-            "wrong_app",
             "replayed",
             "private_mode",
             "replaced",

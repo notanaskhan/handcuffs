@@ -57,6 +57,11 @@ class Next(StrEnum):
 
 
 RETRY_REFUSALS = frozenset({"expired", "busy"})  # nothing was posted; the client may take it next time
+# web-act (live 23:29: "Opening Google Chrome" ✓ then "Couldn't press keys": the launch moved the front app
+# after the step's observation): client refusals that mean "the screen moved under the step" re-plan from a
+# fresh observation like `stale` (nothing was posted; the stale cap bounds it); the turn observation then
+# decides, so an app that really is gone still ends with its reach line.
+STALE_REFUSALS = frozenset({"stale", "focus_changed", "wrong_app", "unreachable"})
 RETRY_DECLINES = frozenset({CancelReason.DECLINED, CancelReason.TIMEOUT, CancelReason.OTHER_INPUT})
 _GOES_ON = (Kind.VERIFIED, Cause.NO_READBACK)
 # One-tap consequential classes (ADR 0055): always_confirm.send/spend/delete (incl. keys:unplaced)/quit/grant
@@ -72,10 +77,8 @@ def verdict_for(verb: Verb, status: object, reason: object, act_us: object, *, b
     outcome = classify(verb, status, reason, act_us, bound=bound)
     if status == "verified":
         return Next.GO if outcome.kind in _GOES_ON or outcome.cause in _GOES_ON else Next.TERMINAL
-    if status == "refused" and reason == "stale":  # F050/F051 rows, keyed on the wire as before
+    if status == "refused" and reason in STALE_REFUSALS:  # F050/F051 rows; web-act: the transient ones too
         return Next.STALE
-    if status == "refused" and reason == "unreachable":
-        return Next.UNREACHABLE
     if outcome.cause is Cause.UNKNOWN_REASON or outcome.cause is Cause.UNBOUND:
         return Next.TERMINAL
     if status == "refused":
@@ -93,8 +96,10 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
     got = verdict_for(action.verb, done.status, done.reason, done.act_us, bound=bound)
     if got is not Next.GO and session.stopped:
         return stopped_outcome(session.stop_switch.source)
-    if got is Next.STALE:
-        return Stale(step)  # F050: the client's re-verify found the target changed
+    if (
+        got is Next.STALE
+    ):  # F050: the client's re-verify found the target changed; web-act: or the screen moved
+        return Stale(step, transient=done.reason != "stale")
     if got is Next.UNREACHABLE:  # F051: the client's own pre-act check
         return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.client_unreachable(session.target.name))
     if got is Next.RETRY:

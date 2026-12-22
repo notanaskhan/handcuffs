@@ -149,6 +149,11 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
     if isinstance(got, Retry) and got.why is Why.NOT_OPENED and got.launched:  # chrome-task
         progress.failed_launches[got.launched.casefold()] = got.app_name or got.launched
     stuck = progress.verified == progress.stale_at  # web-act: the cap counts re-plans since verified progress
+    if isinstance(got, Stale) and got.transient:  # web-act: one fresh look per stretch; a second one ends
+        if progress.transient_at == progress.verified:  # (the user may have taken over: never fight them)
+            io.err(f"{tag} {text.TRANSIENT_AGAIN}")
+            return Outcome(text.EXIT_TURN)
+        progress.transient_at = progress.verified
     if isinstance(got, Stale) and stuck and progress.replans >= MAX_STALE_REPLANS:
         io.err(f"{tag} {text.REPLAN_CAP}")
         return Outcome(text.EXIT_TURN)

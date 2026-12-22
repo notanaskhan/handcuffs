@@ -49,7 +49,9 @@ async def test_a_result_other_than_verified_ends_the_turn_with_exit_11(status: s
 
 async def test_a_client_unreachable_is_exit_4_and_other_refusals_stay_11() -> None:
     """F051 (docs/sprints/F050.md § 11.9): F049 ended every refusal with 11; `unreachable` is now exit 4."""
-    for reason, code in (("unreachable", 4), ("secure_field", text.EXIT_TURN), (None, text.EXIT_TURN)):
+    # web-act: a client `unreachable` now re-plans from a fresh look (test_replan_wait.py); the turn
+    # observation then decides, and an unreachable app ends with the reach line (exit 4) there
+    for reason, code in (("secure_field", text.EXIT_TURN), (None, text.EXIT_TURN)):
         session = new_session()
         seen: list[str] = []
 

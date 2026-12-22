@@ -38,9 +38,11 @@ __all__ = ["MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale"
 
 @dataclass(frozen=True, slots=True)
 class Stale:
-    """A turn that ended on a stale step (n as above)."""
+    """A turn that ended on a stale step (n as above). web-act: `transient` for a client refusal that the
+    screen moved under the step (focus_changed, wrong_app, unreachable): retried once per stretch."""
 
     step: int
+    transient: bool = False
 
 
 class Why(StrEnum):
@@ -85,6 +87,7 @@ class Progress:
     moving: object | None = None
     steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
     stale_at: int = 0  # web-act: `verified` when the stale re-plans were last counted from zero
+    transient_at: int = -1  # web-act: `verified` at the last transient client refusal (one retry each)
     trail: Trail = field(default_factory=Trail)  # web-act: the steps run so far, and the no-progress count
     diag: Any = None  # web-act: the run's step diagnostics log (hc.telemetry.steps_log), or None
     run: str = ""  # web-act: the run id in that log

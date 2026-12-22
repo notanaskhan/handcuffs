@@ -108,3 +108,22 @@ async def test_a_stale_plan_refusal_of_an_input_line_re_plans_and_never_pauses()
     assert stale and all(r["rule_ids"] == [PLAN_STALE] and r.get("replan") is True for r in stale)
     assert not any("paused" in line for line in got.err + got.out)
     assert len(planner.requests) >= 2
+
+
+# --- live case 23:29 (Chrome): the launch moved the front app; the next keys was refused focus_changed ------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["focus_changed", "wrong_app", "unreachable", "stale"])
+async def test_a_transient_client_refusal_re_observes_and_retries(reason: str) -> None:
+    from unit.session.step_support import Turns, live_rig
+    from unit.session.step_support import play as play_live
+
+    run = live_rig(results=[("verified", None), ("refused", reason), ("verified", None)])
+    planner = Turns(['launch "Notes"'], ["keys cmd+l"], ["keys cmd+l", 'done "Focused the address bar"'])
+    got = await play_live(run, planner, loop=True, limit_s=30)
+    assert got.code == text.EXIT_OK, got.err
+    assert any(text.replanning(1, 1) in line for line in got.err)  # looked again, never an end
+    assert len(run.link.act_messages()) == 3
+    observes = run.link.observe_messages()
+    assert sum(1 for m in observes if m.body.step is False) == 3  # each turn from a fresh turn observation

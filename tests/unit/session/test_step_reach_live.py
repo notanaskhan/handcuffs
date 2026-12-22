@@ -19,7 +19,7 @@ from hc.session.observe_once import GenFloor
 from hc.wire.codec import Observation, parse
 from hc.wire.observe import Element, ObservationBody
 from unit.session.run_support import observation
-from unit.session.step_support import at, live_rig, play, unreachable
+from unit.session.step_support import Turns, at, live_rig, play, unreachable
 
 
 @pytest.fixture(autouse=True)
@@ -136,11 +136,12 @@ async def test_one_observe_span_per_step() -> None:
 
 
 async def test_client_unreachable_after_an_ok_step_observe() -> None:
+    """web-act: the client's own `unreachable` takes the re-plan path (a fresh turn observation decides; the
+    stale cap is 0 in this module, so it stops there)."""
     run = live_rig(results=[("refused", "unreachable")])
     done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == observe_text.EXIT_UNREACHABLE  # F049 said 11; F051 makes it the unreachable flow
     assert "result: refused (unreachable)" in run.printed
-    assert done.err[-1] == text.client_unreachable("Notes")
+    assert done.err[-1] == f"[cli · Notes] {text.REPLAN_CAP}"
     assert run.link.types() == ["observe", "observe", "act"]  # line 2 never submitted
 
 
@@ -241,11 +242,12 @@ async def test_a_queued_observation_is_drained_before_the_step_observe() -> None
 # --- B22: a frontmost switch is refused by the client (row 11 against the turn) -----------------------------
 
 
-async def test_a_client_focus_changed_ends_the_turn_without_a_re_plan() -> None:
-    run = live_rig(results=[("verified", None), ("refused", "focus_changed")])
-    done = await play(run, ["tap e8", "tap e9"])
-    assert done.code == text.EXIT_TURN and len(done.provider.requests) == 1
-    assert [m.body.step for m in run.link.observe_messages()] == [False, True, True]
+async def test_a_client_focus_changed_re_plans_once_then_ends() -> None:
+    """web-act: one fresh look per stretch; a second focus_changed in a row ends (never fight the user)."""
+    run = live_rig(results=[("verified", None), ("refused", "focus_changed"), ("refused", "focus_changed")])
+    done = await play(run, Turns(["tap e8", "tap e9"], ["tap e9"]))
+    assert done.code == text.EXIT_TURN and len(done.provider.requests) == 2
+    assert done.err[-1] == f"[cli · Notes] {text.TRANSIENT_AGAIN}"
 
 
 # --- B24, B25, B27: timeout, lost client, an unknown reach value --------------------------------------------

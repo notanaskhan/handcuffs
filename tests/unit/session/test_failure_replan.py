@@ -144,7 +144,7 @@ async def test_these_re_plan(result: tuple[str, str | None]) -> None:
 
 
 @pytest.mark.parametrize("result", [
-    ("refused", "secure_field"), ("refused", "focus_changed"), ("refused", "wrong_app"),
+    ("refused", "secure_field"),  # web-act: focus_changed / wrong_app re-plan once (test_replan_wait.py)
     ("refused", "not_armed"), ("refused", "bad_ticket"), ("refused", "replayed"), ("refused", "private_mode"),
     NO_REPLY,
 ])  # fmt: skip
