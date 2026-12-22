@@ -9,6 +9,8 @@
   exception (chrome-task, app channel 1.7): `question`, on the wire only with `cancelled` / `needs_answer`, is
   the planner's `ask` text, already escaped and capped by hc.core.printable (at most QUESTION_MAX scalars, no
   control or format character), so the user can answer it as a new task. Display only, never logged.
+  Also 1.7: reasons `launch_failed` / `steps_failed` (steps the app failed, not gate denials) and `app_name`,
+  only with `failed` / `launch_failed`: the launched app's catalog name (escaped, at most APP_NAME_MAX).
 
 Encoding refuses anything out of range (ValueError) instead of sending it; it never truncates.
 """
@@ -23,6 +25,7 @@ LABEL_MAX: Final = 80  # Unicode scalars (Python len), the same count the Swift 
 STEP_MAX: Final = 999
 COUNT_MAX: Final = 999
 QUESTION_MAX: Final = 200  # Unicode scalars (app channel 1.7)
+APP_NAME_MAX: Final = 80  # Unicode scalars (app channel 1.7 `app_name`)
 # The schema's `field` pattern, negated: what a wire string may never hold.
 _NOT_FIELD: Final = re.compile("[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f"
                                "\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]")  # fmt: skip
@@ -33,6 +36,7 @@ Reason = Literal[
     "confirm_unavailable", "needs_answer", "gave_up", "nothing_planned", "all_denied", "busy", "bad_task",
     "unknown_app", "not_trusted", "unreachable", "self_target", "no_planner", "planner_failed", "rules",
     "claimed", "client_lost", "vision", "internal", "declined", "confirm_timeout", "replaced",
+    "launch_failed", "steps_failed",
 ]  # fmt: skip
 CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.4): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
@@ -62,6 +66,7 @@ class Result:
     planned: int
     denied: int
     question: str | None = None  # 1.7: only with cancelled / needs_answer
+    app_name: str | None = None  # 1.7: only with failed / launch_failed
 
 
 def _ids(task: str, agent: str) -> None:
@@ -102,7 +107,19 @@ def encode_result(r: Result) -> bytes:
     if r.question is not None:
         _question(r)
         body["question"] = r.question
+    if r.app_name is not None:
+        _app_name(r)
+        body["app_name"] = r.app_name
     return encode_line("result", body)
+
+
+def _app_name(r: Result) -> None:
+    """1.7: the app a failed launch meant (its catalog name), only on failed / launch_failed."""
+    if (r.outcome, r.reason) != ("failed", "launch_failed"):
+        raise ValueError("invalid result")
+    name = r.app_name
+    if not isinstance(name, str) or not 1 <= len(name) <= APP_NAME_MAX or _NOT_FIELD.search(name) is not None:
+        raise ValueError("invalid app name")
 
 
 def _question(r: Result) -> None:

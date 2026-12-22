@@ -142,7 +142,7 @@ async def test_a_live_act_that_fails_is_not_done(
         await tree.until_state(phase="ready", mode="live")
         tree.side.send("task", text="Add bread", app="com.apple.Notes")
         _, result, _ = await task_messages(tree.side, task_id(1))
-        assert (result["outcome"], result["reason"]) == ("failed", "all_denied")
+        assert (result["outcome"], result["reason"]) == ("failed", "steps_failed")  # not a gate deny
         tree.side.send("bye")
         assert await tree.code() == 0
     finally:

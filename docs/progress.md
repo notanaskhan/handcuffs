@@ -2320,6 +2320,13 @@ Live evidence (Chrome in front, "open youtube in a new tab"): "1. Asking you bef
   put address bar, Return, look, done) and "search YouTube for lo-fi music and play the first result" (put search
   box, tap Search, look, tap first result, done) both reach `done` with no denial; the ask case ends
   `cancelled/needs_answer` with its question; essentials survive trimming of a web-first table.
+- **Coordinator follow-up (live "open chrome" from Cursor: 3 failed launches, then "every step was not
+  allowed"):** failed steps are not denials. New result reasons `launch_failed` (+ `app_name`, the catalog name)
+  and `steps_failed` (app channel 1.7); the bar says "I couldn't open Google Chrome." / "I tried, but the steps
+  didn't go through in the app."; `all_denied` only when the gate denied. A launch whose app already failed to open
+  in this task is never sent again (checked before the gate with the gate's own resolution, so it can only stop
+  things): the task ends "could not: couldn't open Google Chrome." and the re-plan note after the first failure
+  says not to launch it again (F193's 3-tries rule for launches is replaced; its test updated).
 - **Still needs a live check:** that Sonnet 5.5 now writes these lines (not `ask`) for both tasks; the new
   question line in the bar; that the reordered Chrome walk keeps the address bar/tabs/focus under the cap; the
   bring-forward fix (pending a human decision) is still needed when Chrome isn't frontmost. Suggest

@@ -65,6 +65,11 @@ public enum TaskLines {
             }
         case .failed:
             if r.reason == .busy { return AppText.busyResult }
+            if r.reason == .launchFailed {  // 1.7: one plain sentence, the app's name when known
+                return AppText.couldntOpen(
+                    r.appName.map { AppText.sanitise($0, max: AppChannelCodec.labelMax) })
+            }
+            if r.reason == .stepsFailed { return AppText.stepsFailed }
             return AppText.couldNotDo(why(r.reason))
         }
     }
@@ -90,6 +95,8 @@ public enum TaskLines {
         case .claimed?: "another agent is using that app"
         case .clientLost?: "the connection to the app was lost"
         case .vision?: "the model can't take images"
+        case .launchFailed?: "the app didn't open"
+        case .stepsFailed?: "the steps didn't go through"
         case .replaced?: "a new task replaced it"  // only with `stopped` on the wire (codec rule)
         case .internal?, nil: "something went wrong inside handcuffs"
         }

@@ -38,6 +38,9 @@ extension AppText {
     public static func asks(agent: String, question: String) -> String {
         "\(agent) asks: “\(question)” — type your answer as a new task."
     }
+    /// 1.7: a launch the client failed (not a gate denial); `app` is already sanitised.
+    public static func couldntOpen(_ app: String?) -> String { "I couldn't open \(app ?? "the app")." }
+    public static let stepsFailed = "I tried, but the steps didn't go through in the app."
     public static let busyResult = "Busy with another task."
     public static let answerCardFirst = "Answer the confirmation first."  // F153
 

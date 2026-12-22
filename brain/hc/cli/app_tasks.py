@@ -242,9 +242,10 @@ class AppTasks:
 
     def _send(self, task_id: str, outcome: Any, reason: Any, counts: Counts) -> None:
         asked = counts.question if (outcome, reason) == ("cancelled", "needs_answer") else None
+        app_name = counts.failed_app if (outcome, reason) == ("failed", "launch_failed") else None
         result = Result(task=task_id, agent=str(RUN_AGENT.id), outcome=outcome, reason=reason,
                         planned=min(counts.planned, 999), denied=min(counts.denied, 999),
-                        question=asked)  # fmt: skip
+                        question=asked, app_name=app_name)  # fmt: skip
         if self.io is not None:
             with contextlib.suppress(ValueError):
                 self.io.send_result(result)

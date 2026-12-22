@@ -49,6 +49,8 @@ extension AppChannelCodec {
         case declined  // F153 (1.4): only with `cancelled`
         case confirmTimeout = "confirm_timeout"
         case replaced  // F185 (app channel 1.3): only with outcome `stopped`
+        case launchFailed = "launch_failed"  // 1.7: a launch the client failed (not a gate denial)
+        case stepsFailed = "steps_failed"  // 1.7: the steps failed in the app (not gate denials)
     }
 
     public struct Progress: Sendable, Equatable {
@@ -70,6 +72,8 @@ extension AppChannelCodec {
         public let denied: Int
         /// 1.7: the planner's question, only with `cancelled` + `needs_answer`; nil when the key is absent.
         public var question: String? = nil
+        /// 1.7: the app a failed launch meant, only with `failed` + `launch_failed`; nil when absent.
+        public var appName: String? = nil
     }
 
     /// `tsk_` + 16…32 ASCII letters or digits.
@@ -130,8 +134,11 @@ extension AppChannelCodec {
 
     static func result(_ body: JSONValue) throws(Invalid) -> TaskResult {
         var keys: Set<String> = ["agent", "denied", "outcome", "planned", "reason", "task"]
-        if case .object(let raw) = body, raw.members.contains(where: { $0.key == "question" }) {
-            keys.insert("question")
+        if case .object(let raw) = body {
+            for optional in ["question", "app_name"] where raw.members.contains(where: { $0.key == optional })
+            {
+                keys.insert(optional)
+            }
         }
         let fields = try object(body, keys: keys, "result")
         let (task, agent) = try ids(fields, "result")
@@ -155,10 +162,23 @@ extension AppChannelCodec {
         if question != nil, outcome != .cancelled || reason != .needsAnswer {
             throw Invalid(what: "result.question")
         }
+        let appName = keys.contains("app_name") ? try appName(fields["app_name"]) : nil
+        if appName != nil, outcome != .failed || reason != .launchFailed {
+            throw Invalid(what: "result.app_name")
+        }
         return TaskResult(
             task: task, agent: agent, outcome: outcome, reason: reason,
             planned: try int(fields["planned"], 0...countMax, "result.planned"),
-            denied: try int(fields["denied"], 0...countMax, "result.denied"), question: question)
+            denied: try int(fields["denied"], 0...countMax, "result.denied"), question: question,
+            appName: appName)
+    }
+
+    /// 1.7: a present `app_name` is a string of 1…80 Unicode scalars passing the same field check.
+    static func appName(_ value: JSONValue?) throws(Invalid) -> String {
+        guard case .string(let text) = value, (1...labelMax).contains(text.unicodeScalars.count),
+            CardText.isClean(text, newlines: false)
+        else { throw Invalid(what: "result.app_name") }
+        return text
     }
 
     /// 1.7: a present `question` is a string of 1…200 Unicode scalars passing confirm_show's field check

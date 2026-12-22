@@ -31,8 +31,9 @@ from typing import Any, Final
 
 from hc.act.dispatcher import REDACTING
 from hc.app.channel import AGENT_ID, BUNDLE
-from hc.app.task_messages import LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
+from hc.app.task_messages import APP_NAME_MAX, LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
 from hc.core.printable import safe_text
+from hc.safety.hard_deny import launch_catalog
 from hc.safety.intent import lookup
 
 BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision_id", "agent", "app", "verb",
@@ -58,6 +59,8 @@ class Counts:
     shown: int = 0
     act_failed: int = 0  # F120: Live acts the client refused or failed (or never got); also counted denied
     question: str | None = None  # chrome-task: the last allowed `ask`'s text, escaped and capped (result 1.7)
+    launch_failed: int = 0  # chrome-task: Live launches the client failed (also act_failed and denied)
+    failed_app: str | None = None  # chrome-task: the last failed launch's catalog name (result 1.7 app_name)
 
 
 class ProgressFeed:
@@ -68,11 +71,14 @@ class ProgressFeed:
         self.counts = Counts()
         self._asking: set[str] = set()  # F120: held action ids not yet approved
         self._acted: set[str] = set()  # F120: action ids counted planned at `acting`
+        self._launches: dict[str, str] = {}  # chrome-task: launch action id -> its bundle id
         self._resolver: Callable[[], Any] = lambda: None
+        self._ctx: Callable[[], Any] = lambda: None
         self._muted = False
 
     def bind(self, session: Any) -> None:
         self._resolver = lambda: getattr(session, "resolver", None)
+        self._ctx = lambda: getattr(session, "ctx", None)
 
     def mute(self) -> None:
         """F185 (TaskScope.cancel): nothing more is sent or counted; the counts so far stay for the result."""
@@ -103,6 +109,10 @@ class ProgressFeed:
                 if record["action_id"] in self._acted:  # it was counted planned at `acting`
                     self._acted.discard(record["action_id"])
                     self.counts.planned -= 1
+                bundle = self._launches.get(record["action_id"])
+                if bundle is not None:  # chrome-task: a launch that failed, not a denial
+                    self.counts.launch_failed += 1
+                    self.counts.failed_app = self._app_name(bundle)
             return True
         if record.get("event") == "denied" and keys == NOT_SENT_KEYS:
             self.counts.denied += 1
@@ -140,6 +150,8 @@ class ProgressFeed:
                 c.planned += 1
                 if kind == "acting":
                     self._acted.add(action_id)
+                    if verb == "launch" and isinstance(record.get("launch_bundle_id"), str):
+                        self._launches[action_id] = record["launch_bundle_id"]
         if kind == "asking":
             self._asking.add(action_id)
         elif kind == "acting" and action_id in self._asking:
@@ -161,6 +173,14 @@ class ProgressFeed:
             self._send(progress)
         except ValueError:
             c.internal += 1
+
+    def _app_name(self, bundle: str) -> str | None:
+        """The launched app's catalog name (escaped, capped), or None."""
+        name = None
+        with contextlib.suppress(Exception):
+            found = launch_catalog(self._ctx()).by_bundle_fold(bundle)
+            name = next((a.name for a in found if a.bundle_id.casefold() == bundle.casefold()), None)
+        return safe_text(" ".join(name.split()), APP_NAME_MAX) or None if isinstance(name, str) else None
 
     def _label(self, record: dict[str, Any]) -> str | None:
         if record["verb"] == "launch" or not isinstance(record["target"], str):

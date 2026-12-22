@@ -81,5 +81,10 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   "<agent> asks: “…” — type your answer as a new task." 1–200 Unicode scalars, the `field` pattern (no control or
   format character). The brain escapes and caps it (hc.core.printable); the app sanitises it again on display and
   never logs it. It is the only model text in a result.
-- Fixtures: valid `result_needs_answer_question`; invalid `result_question_wrong_reason`, `result_question_too_long`,
+- `result.reason` gains `launch_failed` (a launch the client failed: the app didn't open) and `steps_failed`
+  (every step that didn't happen failed in the app; none was denied by the gate). `all_denied` stays for gate
+  denials. `result.app_name` (optional, only with `failed` / `launch_failed`, 1–80 scalars, `field` pattern): the
+  launched app's catalog name, so the bar says "I couldn't open Google Chrome."
+- Fixtures: valid `result_needs_answer_question`, `result_launch_failed_app`, `result_steps_failed`; invalid
+  `result_app_name_wrong_reason`, `result_question_wrong_reason`, `result_question_too_long`,
   `result_question_control`, `result_question_empty`, `result_question_null`.

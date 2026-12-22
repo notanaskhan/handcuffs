@@ -105,3 +105,21 @@ def test_the_invalid_question_fixtures_are_refused_by_the_schema(name: str) -> N
     assert jsonschema.Draft202012Validator(schema).is_valid(
         json.loads((FIXTURES / "valid/result_needs_answer_question.json").read_text())
     )
+
+
+@pytest.mark.parametrize("name", ["result_launch_failed_app", "result_steps_failed"])
+def test_the_failed_step_results_encode_to_the_fixture_bytes(name: str) -> None:
+    path = FIXTURES / f"valid/{name}.json"
+    fields = dict(json.loads(path.read_text())["body"])
+    assert tm.encode_result(tm.Result(**fields)) == path.read_bytes()  # type: ignore[arg-type]
+
+
+BAD_NAMES = [{"app_name": "Chrome", "outcome": "failed", "reason": "all_denied"},
+             {"app_name": "", "outcome": "failed", "reason": "launch_failed"},
+             {"app_name": "x" * 81, "outcome": "failed", "reason": "launch_failed"}]  # fmt: skip
+
+
+@pytest.mark.parametrize("bad", BAD_NAMES)
+def test_a_bad_app_name_is_never_encoded(bad: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        tm.encode_result(result(**bad))
