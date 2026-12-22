@@ -47,6 +47,9 @@ import Testing
         #expect(appCode.components(separatedBy: "SIG_IGN").count == 2)
         #expect(appCode.contains("Darwin.signal(number, SIG_IGN)"))
         #expect(appCode.contains("makeSignalSource(signal: number"))
+        // F159: the quit runs from the run loop, never inside the source's main-queue block (that deadlocked
+        // AppKit's .terminateLater wait, so SIGTERM never quit the app).
+        #expect(appCode.contains("RunLoop.main.perform(inModes: [.default])"))
         let files = all.filter { $0.path != tool && $0.path != app }
         let only = ["HCClient/ExitSignals.swift"]
         #expect(Self.hits(#"(^|[^A-Za-z0-9_.])signal\s*\("#, in: files).isEmpty)

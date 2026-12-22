@@ -103,12 +103,43 @@ if [ -n "$sha" ]; then
 fi
 sign_argv+=(--options runtime --entitlements "$entitlements" --timestamp=none "$staged")
 
+# F159 (ADR 0064): nested code (the bundled CPython, its extension modules and Contents/MacOS/hc-client) is
+# signed first, inside out, with the same identity and no entitlements. hc-client gets the hardened runtime; the
+# interpreter and its modules don't (library validation would refuse self-signed/ad hoc modules; ADR 0064).
+nested=()
+if [ -d "$staged/Contents" ]; then
+    while IFS= read -r -d '' file; do
+        [ "$file" = "$staged/Contents/MacOS/HCMenuBar" ] && continue
+        magic="$(od -An -tx1 -N4 "$file" 2>/dev/null | tr -d ' \n')"
+        case "$magic" in cffaedfe | cafebabe) nested+=("$file") ;; esac
+    done < <(find "$staged/Contents" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -print0 | sort -z -r)
+fi
+# hc-client is signed with a stable identifier derived from the app's bundle id (dev.handcuffs.app ->
+# dev.handcuffs.client), so in self-signed mode its DR is as stable as the app's and its grants survive rebuilds.
+client="$staged/Contents/MacOS/hc-client"
+client_id=""
+if [ ${#nested[@]} -gt 0 ]; then
+    app_id="$(/usr/bin/plutil -extract CFBundleIdentifier raw "$staged/Contents/Info.plist" 2>/dev/null)" || app_id=""
+    hc_check_bundle_id "$app_id" || fail "bad bundle id in the staged Info.plist"
+    client_id="${app_id%.*}.client"
+fi
+nested_argv() {  # sets nargv for one nested file
+    nargv=(--force --sign "$identity")
+    [ -z "$sha" ] || nargv+=(--keychain "$keychain")
+    [ "$1" != "$client" ] || nargv+=(--identifier "$client_id" --options runtime)
+    nargv+=(--timestamp=none "$1")
+}
+
 if [ -n "$dry" ]; then
     if [ -n "$sha" ]; then
         echo "identity $sha ($name)"
         echo "expect designated => $expected"
     fi
     echo "plist HCSigningMode=$mode"
+    for file in ${nested[@]+"${nested[@]}"}; do
+        nested_argv "$file"
+        printf 'nested'; printf ' %q' "$codesign" "${nargv[@]}"; echo
+    done
     printf 'sign'; printf ' %q' "$codesign" "${sign_argv[@]}"; echo
     printf 'verify'; printf ' %q' "$codesign" --verify --strict "$staged"; echo
     if [ -n "$sha" ]; then
@@ -124,6 +155,10 @@ fi
 # iCloud/File Provider tags on files under ~/Documents (also re-added on the plist just written) make codesign
 # refuse with "resource fork, Finder information, or similar detritus not allowed".
 /usr/bin/xattr -cr "$staged" || fail "could not clear extended attributes"
+for file in ${nested[@]+"${nested[@]}"}; do
+    nested_argv "$file"
+    "$codesign" "${nargv[@]}" >/dev/null 2>&1 || fail "codesign failed on nested code: $file"
+done
 "$codesign" "${sign_argv[@]}" || fail "codesign failed"
 "$codesign" --verify --strict "$staged" || fail "codesign --verify failed"
 if [ -n "$sha" ]; then
@@ -136,6 +171,11 @@ if [ -n "$sha" ]; then
     got="$("$codesign" -d --entitlements - --xml "$staged" 2>/dev/null \
         | /usr/bin/plutil -convert xml1 -o - - 2>/dev/null)" || got=""
     [ "$got" = "$want" ] || fail "the signed entitlements are not exactly the committed file"
+    if [ -f "$client" ]; then
+        dr_out="$("$codesign" -d -r- "$client" 2>/dev/null)" || fail "could not read hc-client's requirement"
+        actual="$(printf '%s\n' "$dr_out" | hc_read_dr)" || actual=""
+        [ "$actual" = "$(hc_expected_dr "$client_id" "$sha")" ] || fail "hc-client's DR is not stable: '$actual'"
+    fi
 fi
 aside=""
 if [ -e "$final" ]; then

@@ -12,7 +12,8 @@ import Foundation
 ///   the first line is at most 512 bytes and names an absolute path; it is resolved with `realpath` once; the
 ///   resolved file must be a regular, executable file owned by the user or root and not group/world-writable,
 ///   and every directory from `/` down to it must be owned by the user or root and not group/world-writable.
-/// F159 replaces all this with the bundled interpreter inside the signed bundle.
+/// F159: a release bundle names `HCBrainRuntime` instead, the bundled interpreter inside the signed bundle
+/// (`BrainLocator+Bundled.swift`); it wins over `HCBrainExecutable`.
 public enum BrainLocator {
     public static let infoKey = "HCBrainExecutable"
     static let shebangMax = 512
@@ -22,7 +23,12 @@ public enum BrainLocator {
         case parentUnsafe, shebang, interpreterUnsafe
     }
 
-    public static func locate(info: [String: Any], uid: uid_t = getuid()) -> Result<BrainLocation, Refusal> {
+    public static func locate(
+        info: [String: Any], resources: String? = Bundle.main.resourcePath, uid: uid_t = getuid()
+    ) -> Result<BrainLocation, Refusal> {
+        if let runtime = info[runtimeKey] as? String {
+            return bundled(relative: runtime, resources: resources, uid: uid)
+        }
         guard let path = info[infoKey] as? String, !path.isEmpty else { return .failure(.missing) }
         return check(path: path, uid: uid)
     }

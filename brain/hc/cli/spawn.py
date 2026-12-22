@@ -22,7 +22,29 @@ from typing import Any, Protocol
 
 CLIENT_ENV_KEEP = ("HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")  # never keys, PATH or DYLD_*
 _APP_BUILD = Path(__file__).resolve().parents[3] / "app" / ".build"
-CLIENT_CANDIDATES = (_APP_BUILD / "debug" / "hc-client", _APP_BUILD / "release" / "hc-client")
+# F159: in the release bundle this file is X.app/Contents/Resources/brain/python/lib/python3.14/site-packages/
+# hc/cli/spawn.py, and the signed client is X.app/Contents/MacOS/hc-client.
+_BUNDLE_TAIL = ("Contents", "Resources", "brain", "python", "lib")
+
+
+def bundled_client(spawn_file: Path) -> tuple[Path, ...]:
+    """The bundle's hc-client when `spawn_file` sits in the release bundle layout, else nothing."""
+    parents = spawn_file.parents
+    if len(parents) < 10 or parents[2].name != "site-packages" or not parents[3].name.startswith("python3"):
+        return ()
+    contents = parents[8]
+    if tuple(p.name for p in (contents, parents[7], parents[6], parents[5], parents[4])) != _BUNDLE_TAIL:
+        return ()
+    if parents[9].suffix != ".app":
+        return ()
+    return (contents / "MacOS" / "hc-client",)
+
+
+CLIENT_CANDIDATES = (
+    *bundled_client(Path(__file__).resolve()),
+    _APP_BUILD / "debug" / "hc-client",
+    _APP_BUILD / "release" / "hc-client",
+)
 DEFAULT_RUN_DIR = Path.home() / "Library/Application Support/handcuffs/run"
 APP_STOP_ENV = "HC_APP_STOP_FD"  # F101: the menu-bar app's stop line, passed through to the client only
 REAP_S = 1.0

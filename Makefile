@@ -1,6 +1,7 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
 .PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
-	fixture-electron-like demo demo-clean app-dev sign-identity sign-check
+	fixture-electron-like demo demo-clean app-dev sign-identity sign-check \
+	app-release dmg
 
 # pytest-xdist worker count for test-brain (ADR 0029). Override: `make test PYTEST_WORKERS=4`.
 PYTEST_WORKERS ?= auto
@@ -96,3 +97,12 @@ sign-identity:
 # F106: reports how every bundle in app/.build is signed and whether privacy grants survive a rebuild. Read-only.
 sign-check:
 	env -u HC_SIGN_TEST_ROOT -u HC_SECURITY -u HC_OPENSSL -u HC_CODESIGN -u HC_SIGN_ENTITLEMENTS app/Support/sign-check.sh
+
+# F159 (ADR 0064): the standalone app app/.build/handcuffs.app with the bundled CPython brain (no repo, no uv).
+# Downloads the pinned runtime once (checksum-verified) and the locked wheels. HC_RELEASE_SIGNING_MODE, default adhoc.
+app-release:
+	app/Support/make-release-app.sh
+
+# F160: app/.build/dmg/handcuffs-<version>-not-notarized.dmg (+ .sha256): the app and an Applications link.
+dmg: app-release
+	app/Support/make-dmg.sh

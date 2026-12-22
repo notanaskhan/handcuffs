@@ -21,3 +21,7 @@ def main() -> int:
     except KeyboardInterrupt:
         print(INTERRUPTED, file=sys.stderr, flush=True)
         return EXIT_INTERRUPTED
+
+
+if __name__ == "__main__":  # F159: the app runs the bundled brain as `python -I -B -m hc.entry session`
+    sys.exit(main())
