@@ -5,7 +5,7 @@ import Foundation
 /// appear through `sanitise` inside the fixed templates here, never on their own, never in the status button.
 public enum AppText {
     public static let rehearsalLine = "Rehearsal — nothing is sent to your apps"
-    public static let liveLine = "Live — acting in your apps"
+    public static let liveLine = "Live — acts in your apps"
     public static let liveBadge = "LIVE"
     public static let starting = "Starting…"
     public static let ready = "Ready"

@@ -1,106 +1,78 @@
 import Foundation
 
-/// F120 (contract § 0.3, Rev 1 E6; spec S-6; ADR 0058): the Live switch, as plain data. `HCAppUI.LivePanel`
-/// draws it; `HCMenuBar.LiveWiring` connects it to the host.
+/// F120 (contract § 0.3, Rev 1 E6; spec S-6; ADR 0058), changed by ADR 0063 (human 2026-12-22: the app starts in
+/// Live): the Live switch, as plain data. `HCAppUI.LivePanel` draws it; `HCMenuBar.LiveWiring` connects it to the
+/// host.
 ///
-/// - Every launch shows Rehearsal: the state follows the host's snapshot, and Live is never stored. The only
-///   stored fact is that the first-time explanation was seen (`LiveExplanationStore`).
-/// - A press changes anything only if `LiveClick.decide` accepts it (a real mouse-up in our own panel, while
-///   the tree is ready). The first time, the switch shows the explanation; its "Turn on Live" asks for Live,
-///   Cancel keeps Rehearsal. Later, one press asks for Live.
-/// - Asking for Live is a `LiveGrant` (made only here) for `SessionHost.goLive`. While Live, a press on the
-///   switch is the Stop (lowering needs no click rule).
+/// - `launch()` asks for Live once per launch, before the first spawn (no click, no explanation). The host keeps
+///   that grant for the session (Stop and crashes come back Live); nothing is stored, so every launch starts
+///   Live again from here.
+/// - A press in Rehearsal asks for Live only if `LiveClick.decide` accepts it (a real mouse-up in our own panel,
+///   while the tree is ready). A press while Live is the switch to Rehearsal (lowering needs no click rule).
 /// - Disabled with a reason while the current Rehearsal tree reports a `live_block`; a refused attempt's reason
-///   is a note under an enabled switch.
+///   (the launch's included) is a note under an enabled switch.
 
-/// The switch's one-shot permission for the next spawn to be Live-capable. Only `LiveSwitchModel` makes one
+/// The switch's permission for the session's trees to be Live-capable. Only `LiveSwitchModel` makes one
 /// (guardrail G-L4); only `SessionHost.goLive` takes one.
 public struct LiveGrant: Sendable, Equatable {
     let id: Int  // internal memberwise init: only this module can make one
-}
-
-/// The one stored Live-related fact: the explanation was seen (never Live itself).
-public protocol LiveExplanationStore: AnyObject {
-    var explanationSeen: Bool { get }
-    func markSeen()
-}
-
-/// The fact's one key (HCMenuBar `LiveExplanationDefaults` stores it, next to the app's other settings).
-public enum LiveExplanation {
-    public static let key = "HCLiveExplanationSeen"
 }
 
 public final class LiveSwitchModel {
     public enum State: Sendable, Equatable {
         case rehearsal
         case unavailable(AppChannelCodec.LiveBlock)
-        case explaining
         case turningOn
         case live
     }
 
     public enum Effect: Sendable, Equatable {
         case goLive(LiveGrant)
-        case stop
+        case rehearsal
     }
 
-    let store: LiveExplanationStore
     public private(set) var state: State = .rehearsal
     /// Why the last attempt didn't turn Live on (shown under an enabled switch), if it didn't.
     public private(set) var note: AppChannelCodec.LiveBlock?
     public private(set) var phase: SessionHost.Phase = .starting
-    private var explaining = false
     private var grants = 0
+    private var launched = false
 
-    public init(store: LiveExplanationStore) { self.store = store }
+    public init() {}
 
     /// Whether a press can turn Live on now (the view greys the switch otherwise).
     public var enabled: Bool { state == .rehearsal && phase == .ready }
+
+    /// ADR 0063: the launch's grant, once (the app calls it before the host's first spawn).
+    public func launch() -> [Effect] {
+        guard !launched else { return [] }
+        launched = true
+        return grant()
+    }
 
     public func snapshot(_ snapshot: SessionHost.Snapshot) {
         phase = snapshot.phase
         note = snapshot.liveRefused
         if snapshot.mode == .live {
-            explaining = false
             state = .live
         } else if snapshot.liveRequested {
             state = .turningOn
         } else if let block = snapshot.liveBlock {
-            explaining = false
             state = .unavailable(block)
         } else {
-            state = explaining ? .explaining : .rehearsal
+            state = .rehearsal
         }
     }
 
-    /// One press on the switch or on "Turn on Live" (`down` is the same control's mouse-down, if any).
+    /// One press on the switch (`down` is its mouse-down, if any).
     public func click(down: LiveClick.Press?, up: LiveClick.Press) -> [Effect] {
         if state == .live {
-            return up.control == .toggle && up.inside ? [.stop] : []
+            return up.control == .toggle && up.inside ? [.rehearsal] : []
         }
-        guard let control = LiveClick.decide(down: down, up: up, phase: phase) else { return [] }
-        switch (state, control) {
-        case (.rehearsal, .toggle):
-            guard store.explanationSeen else {
-                explaining = true
-                state = .explaining
-                return []
-            }
-            return grant()
-        case (.explaining, .turnOn):
-            store.markSeen()
-            explaining = false
-            return grant()
-        default:
+        guard state == .rehearsal, LiveClick.decide(down: down, up: up, phase: phase) == .toggle else {
             return []
         }
-    }
-
-    /// The explanation's Cancel: Rehearsal stays, nothing is stored.
-    public func cancel() {
-        guard state == .explaining else { return }
-        explaining = false
-        state = .rehearsal
+        return grant()
     }
 
     private func grant() -> [Effect] {
@@ -119,14 +91,12 @@ extension LiveSwitchModel {
         case .live: AppText.liveOnLine
         case .turningOn: AppText.liveTurningOn
         case .unavailable(let block): AppText.liveBlocked(block)
-        case .explaining, .rehearsal: phase == .ready ? AppText.liveOffLine : AppText.liveNotReady
+        case .rehearsal: phase == .ready ? AppText.liveOffLine : AppText.liveNotReady
         }
     }
 
     public var noteLine: String? {
-        guard state == .rehearsal || state == .explaining, let note else { return nil }
+        guard state == .rehearsal, let note else { return nil }
         return AppText.liveRefusedNote(note)
     }
-
-    public var showsExplanation: Bool { state == .explaining }
 }

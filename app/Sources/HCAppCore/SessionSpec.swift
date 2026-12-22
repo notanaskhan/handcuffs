@@ -1,9 +1,10 @@
 import Foundation
 
 /// F101 (§ 3.2, guardrail G-A2): what the app spawns for one session tree: where the brain is and its
-/// environment. F120 (ADR 0058): `live` is true only for a spec built from a `LiveGrant` (the switch's gated
-/// click, consumed by `SessionHost`'s next spawn); its environment then carries the spawn-time Live marker,
-/// the brain's only Live input. The public init is always Rehearsal; nothing persists a spec.
+/// environment. F120 (ADR 0058, ADR 0063): `live` is true only for a spec built from a `LiveGrant` (the switch
+/// model's launch grant or gated click, held by `SessionHost` for the session); its environment then carries
+/// the spawn-time Live marker, the brain's only Live input. The public init is always Rehearsal; nothing
+/// persists a spec.
 public struct SessionSpec: Sendable, Equatable {
     public let brain: BrainLocation
     public let env: BrainEnvironment
@@ -15,7 +16,7 @@ public struct SessionSpec: Sendable, Equatable {
         live = false
     }
 
-    /// F120: the one Live-capable spec, for the spawn a grant was consumed by.
+    /// F120: the one Live-capable spec, for a spawn while the session holds a grant.
     init(brain: BrainLocation, env: BrainEnvironment, grant: LiveGrant) {
         self.brain = brain
         self.env = env.live()

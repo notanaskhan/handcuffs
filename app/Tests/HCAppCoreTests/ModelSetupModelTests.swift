@@ -217,23 +217,26 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: h.temp.file))
     }
 
-    @Test func saveIsRefusedInLive() throws {  // step 5, mutant 21b
+    /// ADR 0063: the app starts Live, so an idle Live session may save (its reload respawns Live); a Live task
+    /// running may not.
+    @Test func saveIsAllowedInAnIdleLiveSessionAndRefusedWhileLiveWorks() throws {  // step 5, mutant 21b
         let h = try Harness()
         let host = FakeSetupHost()
         h.model = ModelSetupModel(
             keyStore: h.store, writer: h.writer, store: SetupStore(settings: h.settings), host: host,
             worker: SetupWorker(work: h.work, deliver: h.ui))
         h.keychain.put("handcuffs-anthropic", Canary.make())
+        host.setupSnapshot.mode = .live
         h.act { $0.open() }
         #expect(h.view.saveEnabled)
-        host.setupSnapshot.mode = .live
+        host.setupSnapshot.phase = .working(app: "Notes")
         h.act { $0.refresh() }
         #expect(!h.view.saveEnabled && h.view.reason == AppText.saveWhileWorking)
         h.act { $0.save() }
         #expect(!FileManager.default.fileExists(atPath: h.temp.file) && host.reloads == 0)
     }
 
-    @Test func liveBeginningDuringASavePostponesTheReload() throws {  // security L1, mutant 48d; L-f
+    @Test func aTaskBeginningDuringASavePostponesTheReload() throws {  // security L1, mutant 48d; L-f
         let h = try Harness()
         let host = FakeSetupHost()
         h.model = ModelSetupModel(
@@ -253,11 +256,11 @@ import Testing
         }
         h.ui.sync { h.model.save() }
         #expect(entered.wait(timeout: .now() + 5) == .success)
-        host.setupSnapshot.mode = .live
+        host.setupSnapshot.phase = .working(app: "Notes")
         gate.signal()
         h.settle()
         #expect(host.reloads == 0 && h.view.notice == AppText.savedRestartLater)
-        host.setupSnapshot.mode = .rehearsal
+        host.setupSnapshot.phase = .ready
         // L-f: refresh() is called from the host's own onChange; the reload must not run inside it.
         h.ui.sync { h.model.refresh() }
         #expect(host.reloads == 0)

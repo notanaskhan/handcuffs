@@ -69,7 +69,7 @@ public final class SessionHost: @unchecked Sendable {
         public var labels: AppChannelCodec.Labels?
         /// F120: why the last Live attempt didn't turn on (a `live_refused` tree's block), until the next one.
         public var liveRefused: AppChannelCodec.LiveBlock?
-        /// F120: a grant is waiting for the next spawn.
+        /// F120 / ADR 0063: the session wants Live (a standing grant: the next spawn is Live-capable).
         public var liveRequested = false
 
         public init(phase: Phase, mode: Mode, agentName: String?, unexpectedLive: Bool) {
@@ -147,9 +147,10 @@ public final class SessionHost: @unchecked Sendable {
     }
     /// F107 L4: Stop was clicked while this generation's load was pending; its keys are never spawned with.
     var stopDuringLoad = false
-    /// F120: the switch's grant, consumed by the next spawn only; every Stop, Quit, retry or failure clears it.
-    var pendingGrant: LiveGrant? {
-        didSet { snapshot.liveRequested = pendingGrant != nil }
+    /// F120 / ADR 0063: the session's standing Live grant (the launch's, or the switch's). Every spawn while it
+    /// is held is Live-capable; only `goRehearsal`, a `live_refused` tree or Quit drops it.
+    var liveGrant: LiveGrant? {
+        didSet { snapshot.liveRequested = liveGrant != nil }
     }
 
     public init(
@@ -179,7 +180,6 @@ public final class SessionHost: @unchecked Sendable {
 
     /// The menu's Try again: clears the crash-loop guard and the no-brain state, then spawns.
     public func retry() {
-        pendingGrant = nil
         guard !quitting else { return }
         crashes.removeAll()
         if case .failed = snapshot.phase { publish(phase: .starting) }
@@ -189,9 +189,8 @@ public final class SessionHost: @unchecked Sendable {
     // --- Stop ---------------------------------------------------------------------------------------------
 
     /// The menu's Stop. Layer 1 (the stop byte) first and synchronously; with no tree it does nothing.
-    /// F120: a Stop also drops a pending Live grant (the next tree is Rehearsal).
+    /// ADR 0063: a Stop ends the tree at once but keeps the session's mode (a Live session's next tree is Live).
     public func stop() {
-        pendingGrant = nil
         stopTree()
     }
 
@@ -345,14 +344,12 @@ public final class SessionHost: @unchecked Sendable {
     }
 
     func unexplainedExit() {
-        pendingGrant = nil
         recordCrash()
         if crashes.count >= timing.crashLimit { return publish(phase: .failed(.wontStart)) }
         start()
     }
 
     private func backOff() {
-        pendingGrant = nil
         let delays = timing.backoff
         let delay = delays[min(backoffIndex, delays.count - 1)]
         backoffIndex += 1
@@ -368,7 +365,7 @@ public final class SessionHost: @unchecked Sendable {
     public func quit(reply: @escaping (Bool) -> Void) {
         guard !quitting else { return }
         quitting = true
-        pendingGrant = nil
+        liveGrant = nil
         onConfirm?(.hideAll)
         self.reply = reply
         pending?.cancel()

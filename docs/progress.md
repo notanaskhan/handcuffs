@@ -2077,3 +2077,14 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - 2026-12-22 F195 merged WITHOUT deep review (human: ship fast): main merged in, `make lint` + `make test` green
   (16696 passed + 101 timing, Swift green). `passes` stays false; evaluator/security review and the Chrome batch B
   check are open.
+
+## 2026-12-22: live-default: the menu-bar app starts in Live (merged without deep review (human 2026-12-22))
+- Human decision (explicit, overriding "Default to dry-run" for the app): "start in live, and do it quickly i want
+  to ship". ADR 0063; CLAUDE.md's dry-run line now scopes dry-run to the CLI.
+- `LiveSwitchModel.launch()` grants Live once per launch, before the first spawn; the host keeps that grant for
+  the session (Stop, crash, retry, back-off and a saved setup respawn Live). Only "Switch to Rehearsal…", a
+  `live_refused` tree (stop gesture / Input Monitoring / Accessibility) or Quit drops it. Refusal shows
+  "In Rehearsal: Live needs …" in the menu. The first-time explanation and its stored flag are removed.
+- Model setup may save in an idle Live session (never while a task runs).
+- `hc` CLI unchanged (dry-run default). No `passes` flipped. Review debt open: no contract, evaluator or
+  security review. Proposed for the planner: amend spec US-6/S-6 and F120's text to point at ADR 0063.

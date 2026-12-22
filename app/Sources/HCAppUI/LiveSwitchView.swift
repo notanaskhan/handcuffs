@@ -1,7 +1,7 @@
 import AppKit
 import HCAppCore
 
-/// F120 (contract § 0.3; guardrail G-L5): the Live switch and the first-time "Turn on Live" button. A plain view
+/// F120 (contract § 0.3; guardrail G-L5): the Live switch. A plain view
 /// that takes only real pointer clicks: it reads each mouse-down and mouse-up's source facts off the event
 /// (fields 41, 45, 42 and 7; CGEventTypes.h, macOS SDK 27.3) and hands both presses to the model, which decides
 /// (`HCAppCore.LiveClick`). It never becomes first responder, has no key equivalent and refuses the

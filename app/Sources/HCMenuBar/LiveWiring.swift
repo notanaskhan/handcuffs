@@ -2,30 +2,26 @@ import AppKit
 import HCAppCore
 import HCAppUI
 
-/// F120 (contract § 0.3; ADR 0058): connects the Live panel to the host. Every decision is in
-/// `HCAppCore.LiveSwitchModel` (the click rule, the explanation, the grant); this only forwards presses and
-/// snapshots and performs the model's two effects: `goLive` (a grant for the next spawn) and `stop`.
+/// F120 (contract § 0.3; ADR 0058, ADR 0063): connects the Live panel to the host. Every decision is in
+/// `HCAppCore.LiveSwitchModel` (the launch grant, the click rule); this only forwards presses and snapshots and
+/// performs the model's two effects: `goLive` (the session's grant) and `rehearsal`. It is made before the host's
+/// first spawn, so the launch grant makes the first tree Live.
 @MainActor
 final class LiveWiring {
-    let model: LiveSwitchModel
+    let model = LiveSwitchModel()
     let panel = LivePanel()
     private weak var host: SessionHost?
 
-    init(host: SessionHost, store: LiveExplanationStore) {
+    init(host: SessionHost) {
         self.host = host
-        model = LiveSwitchModel(store: store)
-        let handle: (LiveClick.Press?, LiveClick.Press) -> Void = { [weak self] down, up in
-            self?.pressed(down, up)
+        panel.toggle.onPress = { [weak self] down, up in
+            guard let self else { return }
+            perform(model.click(down: down, up: up))
         }
-        panel.toggle.onPress = handle
-        panel.turnOn.onPress = handle
-        panel.onCancel = { [weak self] in
-            self?.model.cancel()
-            self?.render()
-        }
+        perform(model.launch())
     }
 
-    /// The menu's "Live switch…": shows the panel (never sets Live).
+    /// The menu's "Switch to …": shows the panel (never sets anything).
     func open() {
         render()
         panel.present()
@@ -36,11 +32,11 @@ final class LiveWiring {
         render()
     }
 
-    private func pressed(_ down: LiveClick.Press?, _ up: LiveClick.Press) {
-        for effect in model.click(down: down, up: up) {
+    private func perform(_ effects: [LiveSwitchModel.Effect]) {
+        for effect in effects {
             switch effect {
             case .goLive(let grant): host?.goLive(grant)
-            case .stop: host?.stop()
+            case .rehearsal: host?.goRehearsal()
             }
         }
         render()
