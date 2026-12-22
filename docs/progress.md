@@ -2691,5 +2691,15 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   fallback inside a put doesn't bring the app forward (the brain can't know a put will fall back); the
   web-act builder owns automatic re-observe after a focus move (a `wait` then input step still ends the run
   on `focus_moved`).
+- **Security pass (one, no HIGH):** fixed LOWs: the adopted ref ends with its own put however it ended; a step
+  refusal shows `failed` only when every rule id is a step refusal. **Open, backlog:** MEDIUM: input_front can
+  pull the target app forward while the user is typing in another app (no hold, no `user_moved` yet), so their
+  keystrokes could land in it; fix: treat a frontmost change away from the target after a bring/not-needed as
+  `user_moved` for the task, or check recent user input before bringing. LOWs: the bring runs before the keys
+  action is judged (a denied keys line still moves focus, ≤6/task); a `put focus` can't be confirmed (held →
+  unknown_ref on the Yes, fails closed); a gate-denied say/ask is hidden; `note()` substring matches could be
+  steered by echoed text (ending wording only).
+- **Tests:** make lint green; brain 18k+ parallel green except `test_offline_guard::test_allowed_unix_path_rules`
+  (only under a basetemp outside $TMPDIR, passes alone), timing pass green; Swift all suites green.
 - **Needs a live check:** Granola search for a transcript, YouTube search from another app, a chat message, a
   rename dialog.
