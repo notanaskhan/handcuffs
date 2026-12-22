@@ -14,11 +14,12 @@ from unit.session.test_refocus_live import Watch, moved
 
 @pytest.fixture(autouse=True)
 def _one_turn(monkeypatch: pytest.MonkeyPatch) -> None:
-    """web-act: a moved focus or a failed re-check now re-plans from a fresh look (within the stale cap); these
-    tests pin the first turn's refusal, so the cap is 0 here (the re-plan itself: test_replan_after_wait.py)."""
+    """web-act: a moved focus or a failed re-check now re-plans from a fresh look (within the stale cap);
+    these tests pin the first turn's refusal, so the cap is 0 here (the re-plan: test_replan_wait.py)."""
     from hc.session import run_loop
 
     monkeypatch.setattr(run_loop, "MAX_STALE_REPLANS", 0)
+
 
 pytestmark = pytest.mark.asyncio
 ROWS = [

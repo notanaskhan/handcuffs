@@ -1,9 +1,9 @@
-"""web-act: the prompt budget keeps the active window's content (its page or document) before any other window.
+"""web-act: the prompt budget keeps the active window's content (its page or document) before other windows.
 
 Built on a real, read-only walk of a three-window Chrome (tests/fixtures/walks, shape only), with the front
-window's page replaced by a long results page shaped like a video site's (search box and button at the top, a
-side guide, filter chips, then results with links, headings and text). Nothing here is site-specific: tiers come
-from roles, flags, `in_web` and the window order only.
+window's page replaced by a long results page shaped like a video site's (search box and button at the top,
+a side guide, filter chips, then results with links, headings and text). Nothing here is site-specific:
+tiers come from roles, flags, `in_web` and the window order only.
 """
 
 import json

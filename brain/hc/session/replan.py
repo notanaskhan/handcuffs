@@ -26,8 +26,10 @@ F068 bounds the run by its step cap (hc.session.task_loop), which replaced F067'
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from hc.session.outcome import StepOutcome, failure_note
+from hc.session.progress_watch import Trail
 from hc.session.run_text import MAX_STALE_REPLANS, MAX_STEP_RETRIES
 
 __all__ = ["MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale", "Why",
@@ -83,6 +85,10 @@ class Progress:
     moving: object | None = None
     steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
     stale_at: int = 0  # web-act: `verified` when the stale re-plans were last counted from zero
+    trail: Trail = field(default_factory=Trail)  # web-act: the steps run so far, and the no-progress count
+    diag: Any = None  # web-act: the run's step diagnostics log (hc.telemetry.steps_log), or None
+    run: str = ""  # web-act: the run id in that log
+    ended: str | None = None  # web-act: how the task ended (the log's end value), once it has
     names: dict[str, str] = field(default_factory=dict)  # F068: casefolded bundle id -> the observed name
     # chrome-task: casefolded bundle ids of launches that didn't open -> the name for the could-not line
     failed_launches: dict[str, str] = field(default_factory=dict)

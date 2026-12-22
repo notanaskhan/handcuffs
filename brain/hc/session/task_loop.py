@@ -36,7 +36,11 @@ ANSWER_NOTE = (
 
 @dataclass(frozen=True, slots=True)
 class Again:
-    """The turn ended (its stream, or a look / find) and the task goes on: plan the next turn."""
+    """The turn ended (its stream, or a look / find) and the task goes on: plan the next turn. web-act: `ran`
+    lines went through the session; `noise` lines were prose, markup or parse errors."""
+
+    ran: int = 0
+    noise: int = 0
 
 
 @dataclass(frozen=True, slots=True)

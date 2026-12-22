@@ -272,6 +272,15 @@ class TimingLog:
                 return
             self._failing = False
 
+    @property
+    def directory(self) -> Path:
+        """web-act: where this log writes (the step diagnostics log sits beside it)."""
+        return self._dir
+
+    @property
+    def clock(self) -> Clock:
+        return self._clock
+
     def _file(self) -> int:
         today = self._clock.today()
         if self._fd is not None and self._fd_date == today:
