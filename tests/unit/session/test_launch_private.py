@@ -54,4 +54,5 @@ def test_a_catalog_in_the_ctx_never_widens_private() -> None:  # M10
     context = ctx(FAKE, private_app=FIXTURE.bundle_id)
     d = decide(launch("Safari"), context)
     assert d.outcome is Outcome.DENY and "deny.private_mode" in d.rule_ids
+    assert "launch.unknown" in d.rule_ids  # D7: hard-deny resolves only against the private app (M10)
     assert decide(launch("FixtureApp"), context).outcome is Outcome.ALLOW

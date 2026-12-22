@@ -1,8 +1,9 @@
 """Look-alike app names (F192 D4, spec S-3a, ADR 0061; UTS #39 § 4 skeletons over the pinned data).
 
 `skeleton(s) = NFD(map(NFD(s)))`, where `map` replaces each code point found in the pinned confusables data
-(hc.safety.confusables) with its prototype. Names are compared in `form(s)`: the skeleton of `fold(s)` (NFKC
-+ casefold + collapsed whitespace, hc.core.catalog) with combining marks (`Mn`, `Me`) dropped (Rev 1 R3), so
+(hc.safety.confusables) with its prototype. Names are compared in `forms(s)`: the skeleton of `fold(s)`
+(NFKC + casefold + collapsed whitespace, hc.core.catalog), and the casefolded skeleton of the uncased text
+(F192 evaluator HIGH), each with combining marks (`Mn`, `Me`) dropped (Rev 1 R3), so
 "Śafari" with a combining acute still looks like "Safari". The exact tiers never use this form.
 
 A planner name is a look-alike when some reference R has `form(name) == form(R)` but `fold(name) != fold(R)`,
@@ -41,15 +42,31 @@ def skeleton(text: str) -> str:
     return unicodedata.normalize("NFD", mapped)
 
 
+def _bare(text: str) -> str:
+    return "".join(c for c in text if unicodedata.category(c) not in _MARKS)
+
+
 def form(text: str) -> str:
     """The comparison form: the skeleton of the folded text, combining marks dropped."""
-    return "".join(c for c in skeleton(fold(text)) if unicodedata.category(c) not in _MARKS)
+    return _bare(skeleton(fold(text)))
+
+
+def forms(text: str) -> tuple[str, ...]:
+    """Every comparison form of `text`: `form`, and the skeleton taken BEFORE casefolding, then folded.
+    Casefolding first loses the capital mappings (Cyrillic/Greek capitals such as U+0422 fold to small
+    letters whose prototypes are small capitals, not ASCII), so both are compared; a second form only ever
+    adds matches."""
+    uncased = " ".join(unicodedata.normalize("NFKC", text).split())
+    return tuple(
+        dict.fromkeys((form(text), _bare(unicodedata.normalize("NFD", skeleton(uncased).casefold()))))
+    )
 
 
 def _table(texts: Iterator[str]) -> Table:
     out: dict[str, set[str]] = {}
     for text in texts:
-        out.setdefault(form(text), set()).add(fold(text))
+        for f in forms(text):
+            out.setdefault(f, set()).add(fold(text))
     return {k: frozenset(v) for k, v in out.items()}
 
 
@@ -89,8 +106,8 @@ def is_lookalike(name: str, catalog: AppCatalog, rules: LaunchRules) -> bool:
     folded = fold(name)
     if folded in rules.pinned:
         return False
-    mine = form(name)
-    for table in (pinned_table(rules), catalog_table(catalog)):
-        if any(other != folded for other in table.get(mine, ())):
-            return True
+    for mine in forms(name):
+        for table in (pinned_table(rules), catalog_table(catalog)):
+            if any(other != folded for other in table.get(mine, ())):
+                return True
     return False

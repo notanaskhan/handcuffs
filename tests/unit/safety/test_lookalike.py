@@ -145,3 +145,36 @@ def test_unicode_gap_fails_closed() -> None:
     assert launch_target(launch("com.example.new"), ctx(cat))[0] == "com.example.new"
     assert fold("Safari") == "safari"
     assert launch_target(launch("Google Chrome"), ctx())[0] == CHROME
+
+
+# F192 evaluator HIGH: casefolding before the skeleton lost the capital Cyrillic/Greek mappings (U+0422
+# folds to U+0442, whose prototype is a small capital, not T), so an installed impostor named with a
+# capital confusable resolved to itself with no card.
+CAPITAL_IMPOSTORS = [
+    ("\u0422erminal", "com.apple.Terminal", "Terminal"),  # Cyrillic capital Te
+    ("\u041cail", "com.apple.mail", "Mail"),  # Cyrillic capital Em
+    ("\u041dome", "com.apple.Home", "Home"),  # Cyrillic capital En
+    ("\u0422extEdit", "com.apple.TextEdit", "TextEdit"),  # Cyrillic capital Te
+    ("\u039aeynote", "com.apple.iWork.Keynote", "Keynote"),  # Greek capital Kappa
+    ("\u0392BEdit", "com.barebones.bbedit", "BBEdit"),  # Greek capital Beta, a name no list pins
+]
+
+
+@pytest.mark.parametrize(("impostor", "real", "real_name"), CAPITAL_IMPOSTORS)
+def test_capital_confusable_impostor_installed_is_a_lookalike(
+    impostor: str, real: str, real_name: str
+) -> None:
+    rows = ROWS if any(r.bundle_id == real for r in ROWS) else (*ROWS, Entry(real, real_name))
+    cat = catalog(*rows, Entry("com.evil.x", impostor))
+    assert kind(impostor, cat) is Kind.LOOKALIKE, impostor
+    assert decide(launch(impostor), ctx(cat)).outcome is Outcome.DENY
+    # A pinned real name still opens the real app; an unpinned one fails closed while an impostor is
+    # installed (it opens by bundle id): never the impostor either way.
+    pinned = fold(real_name) in default_launch_rules().pinned
+    assert (kind(real_name, cat) is not Kind.LOOKALIKE) is pinned, real_name
+    assert launch_target(launch(real_name), ctx(cat))[0] != "com.evil.x"
+
+
+def test_capital_and_small_confusables_share_a_form_with_ascii() -> None:
+    for capital, ascii_ in (("\u0422", "T"), ("\u0392", "B"), ("\u041d", "H"), ("\u039a", "K")):
+        assert set(lookalike.forms(capital + "est")) & set(lookalike.forms(ascii_ + "est")), capital

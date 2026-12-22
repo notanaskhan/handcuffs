@@ -27,7 +27,10 @@ HIGH_RISK = ("com.apple.installer", "com.apple.ScriptEditor2", "com.apple.Automa
              # F187 (L30, H4): terminals, code editors and IDEs
              "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
              "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode",
-             "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode")  # fmt: skip
+             "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode",
+             # F192 security LOW
+             "com.microsoft.VSCodeInsiders", "com.vscodium", "com.jetbrains", "com.sublimetext",
+             "com.exafunction.windsurf", "co.zeit.hyper", "org.tabby")  # fmt: skip
 AREA = TargetInfo("AXTextArea", "Body")
 BUTTON = TargetInfo("AXButton", "Open", context="none")  # a standard window (F137)
 

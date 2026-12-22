@@ -147,3 +147,16 @@ def test_gate_context_catalog_type(bad: object) -> None:  # M28
         GateContext(resolver=NoTargets(), catalog=bad)  # type: ignore[arg-type]
     assert GateContext(resolver=NoTargets(), catalog=FAKE).catalog is FAKE
     assert type(AppCatalog.of_refs((FIXTURE,))) is AppCatalog
+
+
+# F192 security review LOW: IDEs and terminals that "launch any app" makes reachable tap like the others.
+EXTRA_HIGH_RISK = ("com.microsoft.VSCodeInsiders", "com.vscodium", "com.jetbrains.pycharm",
+                   "com.jetbrains.intellij", "com.sublimetext.4", "com.exafunction.windsurf", "co.zeit.hyper",
+                   "org.tabby")  # fmt: skip
+
+
+@pytest.mark.parametrize("bundle", EXTRA_HIGH_RISK)
+def test_more_ides_and_terminals_are_high_risk(bundle: str) -> None:
+    from hc.safety.risk import _under, default_rules
+
+    assert _under(bundle.casefold(), default_rules().high_risk), bundle

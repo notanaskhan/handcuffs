@@ -60,8 +60,10 @@ def test_version_header() -> None:
 
 
 def _edited(data: bytes) -> bytes:
-    i = data.index(b"0441 ;")
-    return data[:i] + b"0442" + data[i + 4 :]
+    """A same-size, well-formed edit (U+0441 maps to d instead of c): only the checksum can refuse it."""
+    old = b"0441 ;\t0063 ;\tMA"
+    assert data.count(old) == 1
+    return data.replace(old, b"0441 ;\t0064 ;\tMA")
 
 
 CASES = ("missing", "edited", "other-version", "malformed", "sidecar", "sidecar-version")
@@ -97,8 +99,10 @@ def test_loader_refuses(case: str, fresh: None, monkeypatch: pytest.MonkeyPatch)
                    else pin.replace(confusables.SHA256, "0" * 64))  # fmt: skip
         assert swapped != pin
         monkeypatch.setattr(confusables, "_read_pin", lambda: swapped)
-    with pytest.raises(RulesError):
+    with pytest.raises(RulesError) as refused:
         confusables.load()
+    if case == "edited":  # M19: the integrity pin itself refuses, not a format check
+        assert "SHA-256" in str(refused.value)
 
 
 def test_the_unpatched_loader_accepts_the_pinned_file(fresh: None) -> None:
