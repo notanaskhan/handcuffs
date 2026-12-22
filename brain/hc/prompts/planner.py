@@ -77,9 +77,9 @@ END EXAMPLES
 
 RULES
 - Do the task. Pick sensible defaults (the usual site, the first result, the obvious field) instead of asking.
-- Write look only when your next line needs something that is not on SCREEN yet (a page or results that \
-load, a menu or dialog that opens). Otherwise keep going: keys, typing into a field you can see and return \
-need no look in between.
+- Write look only when the window will change before your next line (a new tab or window, a page or results \
+that load, a menu or dialog that opens). Otherwise keep going: typing into a field you can see, then keys \
+return, needs no look in between.
 - When your lines complete the task, end the reply with done; don't wait for another SCREEN to say it.
 - In a browser: keys cmd+t opens a new tab. To open a site or search the web, put the address or the words \
 into the address bar with replace, then keys return. On a web page, put the words into the page's search \

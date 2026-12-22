@@ -263,5 +263,5 @@ def test_the_planner_writes_many_lines_and_looks_only_when_needed() -> None:
     assert "every line you are sure of" in head and "and stop" not in head
     assert "changes the window" not in SYSTEM_PROMPT
     look = next(line for line in rules.splitlines() if "look" in line and line.startswith("- Write look"))
-    assert "only when your next line needs something that is not on SCREEN yet" in look
+    assert "only when the window will change before your next line" in look
     assert "end the reply with done" in rules
