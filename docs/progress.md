@@ -2653,3 +2653,43 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   activates once); with an unknown front a user switch before the target is seen in front isn't detected (require
   `isFrontmost(target)` before `ok` there); our own app in front now loses focus to the target.
 - **Needs a live check:** "open YouTube in a new tab in Chrome" from Cursor, voice.
+## 2026-12-22 — interact: one general interaction model for every app (branch interact; merged without deep review (human 2026-12-22))
+
+- **Why (human rule 2026-12-22: fix the broader issue, not the screenshot):** live Granola "search for a transcript
+  called opus" ended "⊘ Not allowed: look … The model didn't answer properly. Nothing was done." after three steps
+  went through; live Chrome/YouTube looped on keys/wait/look with prose lines; Chrome's `keys` were refused twice
+  while the human spoke from another app.
+- **Reads are never "not allowed":** `READ_ONLY_VERBS` (look, find, wait, say, done, fail, ask; hc.core.action).
+  The armed-Live step check never runs for them (a `look` after a `wait` was refused `deny.focus_moved`: a look is
+  the fresh look). The progress feed never shows or counts a refused read; the app's StepText/TaskLines say
+  "Couldn't look" if one ever arrives. Step refusals where the app moved on (focus_moved, stale_target,
+  plan_stale, recheck_failed, unreachable, no_focus) show as `failed` ("Couldn't …"), never "Not allowed".
+- **Type into what has focus:** `put focus "<text>" [where]` (parser; prompt ACTIONS). hc.session.focus_put takes
+  one read-only step observe, picks the one focused row (same app and pid, newer gen, unique fingerprint, an
+  editable text role, never secure by flag/role/subrole), adopts it in the resolver under `e900000+` (known only
+  for that put; kept in `shown_rows` so a following Return is judged on it, F194) and re-submits the put through
+  `Session.submit` (same gate, step check, ticket, client set/insert/keystroke paths). Else `deny.no_focus`,
+  nothing typed, the run re-plans. Guardrail registry: focus_put.bind is a planner-path caller.
+- **Keys go to the app in front:** hc.session.input_front: before any `keys` action in armed Live (own agent and
+  app, no hold, not after the user moved away, ≤6 per task) the run's gated `rebring` brings the app forward (the
+  client fixes an already-front app in place), held to the turn's end, home restored. AX-only acts (tap, put)
+  stay in the background. Client check that refused (from code, live log has no reason): row 16 focus judge /
+  keystrokes posted to a background app; not changed client-side.
+- **Prompt (general patterns, no app names):** search (box on SCREEN, else tap Search or cmd+f / cmd+k, then
+  `put focus`, then the search button or Return, look, tap the matching result), submit, escape, cmd+w, back
+  (cmd+left in a browser), scroll then look, menus, wait 1000 before a look for loads. Cap 4500 chars. Golden
+  updated.
+- **Endings tell the truth (app channel 1.10):** `reply_cut_off` (stream ended part way) and `reply_unreadable`
+  (only unparsed/prose lines) from `ProgressFeed.note` (the run's own out/err lines, counted only); any other
+  discarded turn is `gave_up`, never `planner_failed`. The app's StepFeed keeps the last step that went through
+  and the one that didn't: "Clicked “Search” in Granola, but couldn't type into it." / "…; nothing after that
+  ran." — never "Nothing was done." after a step went through.
+- **Gate rules unchanged:** a Return in an AX search field (role or subrole, native or web) just runs (F186); a box
+  only *labelled* Search (YouTube's combobox, many Electron inputs) is still a send (one tap): screen text never
+  qualifies a field. The prompt prefers the search button next to the box.
+- **Not done / backlog:** "/" and cmd+[ aren't key names in the grammar (gate key tables); keystroke-typing
+  fallback inside a put doesn't bring the app forward (the brain can't know a put will fall back); the
+  web-act builder owns automatic re-observe after a focus move (a `wait` then input step still ends the run
+  on `focus_moved`).
+- **Needs a live check:** Granola search for a transcript, YouTube search from another app, a chat message, a
+  rename dialog.
