@@ -38,7 +38,7 @@ async def test_cmd_t_then_put_focus_then_return_runs_and_finishes() -> None:
 
 
 async def test_chrome_cmd_t_put_focus_and_return_just_run_in_one_reply() -> None:
-    """Live 00:56 (Chrome, several windows): "Not allowed: press keys" for the Return right after a type. After
+    """Live 00:56 (Chrome, several windows): "Not allowed: press keys" for the Return after a type. After
     cmd+t, `put focus` types into the new tab's pinned address bar and the Return there is the omnibox Return:
     no card, no refusal, all in one reply."""
     from unit.session.chrome_support import ADDRESS, CHROME, chrome_screen
