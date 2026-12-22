@@ -10,7 +10,8 @@ What crosses to the app per step: the verb, the event kind and the target elemen
 secure field, for any redacting rule or redacted arg, for `launch`, and when the ref doesn't resolve.
 
 Which verbs are steps (Rev 2 R1): input verbs count as planned/denied; `find`, `wait`, `look`, `say` show a
-line but don't count; `done` shows nothing; `ask` and `fail` show a line and are counted for the outcome.
+line but don't count; `done` and `ask` show nothing (chrome-task: the question is the result's own
+line, `result.question`); `ask` and `fail` are counted for the outcome.
 A record this feed can't account for (`held`/`ready` in a Rehearsal tree, an unknown `would`, an unknown verb,
 a bad id) is counted as `internal` and shown as nothing: the result then says failed, never done.
 
@@ -30,7 +31,7 @@ from typing import Any, Final
 
 from hc.act.dispatcher import REDACTING
 from hc.app.channel import AGENT_ID, BUNDLE
-from hc.app.task_messages import LABEL_MAX, STEP_MAX, VERBS, Kind, Progress
+from hc.app.task_messages import LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
 from hc.core.printable import safe_text
 from hc.safety.intent import lookup
 
@@ -38,7 +39,7 @@ BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision
                               "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
 LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
 INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
-QUIET_VERBS: Final = frozenset({"done"})
+QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is the result's own line
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
 NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent
 DONE_STATUSES: Final = frozenset({"verified", "unverifiable"})
@@ -56,6 +57,7 @@ class Counts:
     internal: int = 0
     shown: int = 0
     act_failed: int = 0  # F120: Live acts the client refused or failed (or never got); also counted denied
+    question: str | None = None  # chrome-task: the last allowed `ask`'s text, escaped and capped (result 1.7)
 
 
 class ProgressFeed:
@@ -123,7 +125,10 @@ class ProgressFeed:
         elif event == "denied":
             kind = "denied"
         elif self._live and event in ("acting", "held"):
-            kind = "acting" if event == "acting" else "asking"
+            # chrome-task: a verb that is never input, held only because Live has no act for it, waits for
+            # nothing: it is not a confirmation (the bar said "Asking you before: ask you something").
+            waits = event == "held" and (verb in INPUT_VERBS or record["outcome"] != "allow")
+            kind = "asking" if waits else "acting"
         else:  # held / ready / planned without a known `would`: impossible in a Rehearsal tree
             c.internal += 1
             return
@@ -144,6 +149,7 @@ class ProgressFeed:
             c.confirm += 1
         if verb == "ask":
             c.ask += 1
+            c.question = _question(record) if kind != "denied" else None
         if verb == "fail":
             c.fail += 1
         if verb in QUIET_VERBS or c.shown >= STEP_MAX:
@@ -178,3 +184,12 @@ class ProgressFeed:
             return None  # never `near`, `value` or `role`
         shown = safe_text(label, LABEL_MAX)
         return shown[:LABEL_MAX] or None
+
+
+def _question(record: dict[str, Any]) -> str | None:
+    """The `ask` text from the dispatcher's record (escaped there), escaped and capped for the wire."""
+    args = record["args"]
+    text = args.get("text") if isinstance(args, dict) else None
+    if not isinstance(text, str) or not text.strip() or text.startswith("<redacted"):
+        return None
+    return safe_text(" ".join(text.split()), QUESTION_MAX)

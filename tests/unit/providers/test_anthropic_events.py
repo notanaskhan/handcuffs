@@ -180,17 +180,39 @@ def test_refusal_is_an_error(tmp_path: Path, monkeypatch: Any) -> None:
     got, err = asyncio.run(
         failure(env.run(env.provider(stream_server(Body([anthropic_fixture("refusal.txt")])))))
     )
-    assert [c.text for c in got] == ["tap the"] and str(err) == "provider stopped the response"
-    assert env.spans()[-1]["outcome"] == "error"
+    assert [c.text for c in got] == ["tap the"] and str(err) == "provider stopped the response (refusal)"
+    assert env.spans()[-1]["outcome"] == "error" and env.spans()[-1]["stop"] == "refusal"
 
 
-@pytest.mark.parametrize("reason", ["tool_use", "pause_turn", "future_reason", 5, ANTHROPIC_KEY])
+@pytest.mark.parametrize("reason", ["tool_use", "pause_turn"])
+def test_named_stop_reasons_are_errors_with_their_name(tmp_path: Path, monkeypatch: Any, reason: str) -> None:
+    """chrome-task: the closed stop-reason name is in the error and on the error span (never other text)."""
+    env = env_for(tmp_path, monkeypatch)
+    piece = anthropic_event({"type": "message_delta", "delta": {"stop_reason": reason}})
+    for err in errors(env, stream_server(Body([START, BLOCK, text_delta("tap"), piece, STOP]))):
+        assert str(err) == f"unexpected stop reason ({reason})"
+    span = env.spans()[-1]
+    assert (span["span"], span["outcome"], span["stop"]) == ("inference", "error", reason)
+
+
+@pytest.mark.parametrize("reason", ["future_reason", 5, ANTHROPIC_KEY])
 def test_other_stop_reasons_are_errors(tmp_path: Path, monkeypatch: Any, reason: object) -> None:
     env = env_for(tmp_path, monkeypatch)
     piece = anthropic_event({"type": "message_delta", "delta": {"stop_reason": reason}})
     for err in errors(env, stream_server(Body([START, BLOCK, text_delta("tap"), piece, STOP]))):
         assert str(err) == "unexpected stop reason"
         assert_clean(err, ANTHROPIC_KEY, "future_reason")
+    assert "stop" not in env.spans()[-1] and "future_reason" not in env.log_text()
+
+
+def test_thinking_that_uses_the_whole_output_limit_is_a_cut_off(tmp_path: Path, monkeypatch: Any) -> None:
+    """chrome-task: thinking counts toward max_tokens; all of it spent on thinking leaves no answer text."""
+    env = env_for(tmp_path, monkeypatch)
+    got = asyncio.run(collect(env.run(env.provider(stream_server(
+        Body([anthropic_fixture("thinking_max_tokens.txt")]))))))  # fmt: skip
+    assert [(c.text, c.truncated) for c in got] == [("", True)]
+    span = env.spans()[-1]
+    assert (span["span"], span["outcome"], span["stop"]) == ("inference", "ok", "cut_off")
 
 
 def test_mid_stream_error_fixtures(tmp_path: Path, monkeypatch: Any) -> None:

@@ -56,7 +56,7 @@ def test_the_invalid_label_fixtures_exist() -> None:
 
 def test_the_schema_names_channel_1_6() -> None:
     schema = json.loads((FIXTURES.parent / "app-channel.schema.json").read_text(encoding="utf-8"))
-    assert "v1.6" in schema["title"] and "state.labels" in schema["description"]
+    assert "v1.7" in schema["title"] and "state.labels" in schema["description"]  # chrome-task: 1.7
     labels = schema["$defs"]["state"]["properties"]["body"]["properties"]["labels"]
     assert labels["required"] == ["sends", "spends"] and labels["additionalProperties"] is False
 

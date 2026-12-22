@@ -92,7 +92,11 @@ TurnCard = LiveConfirm  # F183: the turn's confirm card (built by `hc run` only 
 __all__ = ["RunSettings", "TurnIO", "check_task", "run_turn"]
 FIRST_CHUNK_TIMEOUT_S = 15.0
 IDLE_TIMEOUT_S = 10.0
-MAX_OUTPUT_TOKENS = 1024
+# chrome-task: current Claude models think adaptively by default and thinking counts toward max_tokens
+# (https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive, checked 2026-12-22), so 1024 could
+# end a turn as cut off with no action written. The answer stays a few lines; this is room for thinking.
+# The Anthropic adapter's own cap (AnthropicConfig.max_tokens_cap, default 8192) still applies.
+MAX_OUTPUT_TOKENS = 8192
 
 
 class _NoSpans:

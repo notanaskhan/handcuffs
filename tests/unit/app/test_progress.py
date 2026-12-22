@@ -181,7 +181,8 @@ def test_step_rules() -> None:
     f(record(verb="ask", target=None))
     f(record(verb="fail", target=None))
     assert f.counts.ask == 1 and f.counts.fail == 1 and f.counts.planned == 0
-    assert [p.step for p in sent] == [1, 2, 3, 4, 5, 6]
+    assert [p.verb for p in sent][-1] == "fail"  # chrome-task: `ask` shows nothing (its question is the end)
+    assert [p.step for p in sent] == [1, 2, 3, 4, 5]
 
 
 def test_steps_stop_at_999_but_counting_goes_on() -> None:

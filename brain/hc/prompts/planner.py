@@ -6,6 +6,8 @@ PROFILE (specialty), TRANSCRIPT (the task), SCREEN (element table), NOTE (result
 The answer-format rules (OUTPUT) close the system prompt, after DATA (fix-planner-prose: a live answer
 mixed prose and fake tool-call markup with its actions; prefill isn't available on current Claude models).
 Caps apply to the raw input before fencing. Personality never reaches this module (import guardrail).
+chrome-task: RULES now say to act on sensible defaults (ask only for real ambiguity or the user's own choice),
+to look after a line that changes the window, and give the browser moves (new tab, address bar, site search).
 
 Budget: est_tokens = ceil(chars / 3) over system + user, in code points: an estimate, conservative for
 English; dense scripts tokenise closer to one token per character. F098: when the prompt would pass
@@ -45,7 +47,8 @@ launch "<app name>": open an app, or switch to one that is already open. Ends th
 SCREEN shows that app.
 wait <ms>: pause, at most 2000.
 look: get a fresh view of the app. Ends the turn.
-ask "<question>": ask the user when the task is unclear or a choice is theirs. Ends the turn.
+ask "<question>": ask the user, only when the request is truly ambiguous or a choice is theirs to make \
+(which of two people, whether to pay). Ends the turn.
 say "<text>": tell the user something short.
 done "<summary>": the task is complete.
 fail "<reason>": the task cannot be done.
@@ -71,6 +74,12 @@ fail "The note is locked"
 END EXAMPLES
 
 RULES
+- Do the task. Pick sensible defaults (the usual site, the first result, the obvious field) instead of asking.
+- After a line that changes the window (a new tab, a new page, an opened item), write look and go on from \
+the next SCREEN.
+- In a browser: keys cmd+t opens a new tab. To open a site or search the web, put the address or the words \
+into the address bar with replace, then keys return. On a web page, put the words into the page's search \
+box, then tap its search button. Tap a result or video to open or play it.
 - Refs like e12 come from the latest SCREEN table and are valid only for that table. Never invent a ref.
 - Strings are in double quotes. Write \\" for a quote, \\\\ for a backslash and \\n for a new line.
 - Some actions are checked and may need the user's confirmation. That happens outside your control; never \

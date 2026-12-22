@@ -85,4 +85,5 @@ class SpanRecorder(Protocol):
         apps: int | None = None,
         truncated: bool | None = None,
         from_app: str | None = None,
+        stop: str | None = None,
     ) -> None: ...

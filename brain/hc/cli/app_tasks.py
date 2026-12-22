@@ -241,8 +241,10 @@ class AppTasks:
         return self.switch.stopped and self.switch.source == "peer_lost"
 
     def _send(self, task_id: str, outcome: Any, reason: Any, counts: Counts) -> None:
+        asked = counts.question if (outcome, reason) == ("cancelled", "needs_answer") else None
         result = Result(task=task_id, agent=str(RUN_AGENT.id), outcome=outcome, reason=reason,
-                        planned=min(counts.planned, 999), denied=min(counts.denied, 999))  # fmt: skip
+                        planned=min(counts.planned, 999), denied=min(counts.denied, 999),
+                        question=asked)  # fmt: skip
         if self.io is not None:
             with contextlib.suppress(ValueError):
                 self.io.send_result(result)

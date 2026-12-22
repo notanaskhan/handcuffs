@@ -103,6 +103,23 @@ def test_max_tokens_is_capped(tmp_path: Path, monkeypatch: Any, asked: int, cap:
     assert server.requests[0].content == json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()
 
 
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_effort_is_sent_in_output_config(tmp_path: Path, monkeypatch: Any, effort: str) -> None:
+    """chrome-task: `effort` (routing.toml) is the documented control for how much a current model thinks
+    (https://platform.claude.com/docs/en/build-with-claude/effort, checked 2026-12-22); unset, none sent."""
+    env = env_for(tmp_path, monkeypatch)
+    server = stream_server(Body([sse("anthropic.txt")]))
+    asyncio.run(collect(env.provider(server, effort=effort).stream(request())))
+    expected = {**json.loads(golden("body_text.json")), "output_config": {"effort": effort}}
+    assert server.requests[0].content == json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()
+
+
+@pytest.mark.parametrize("effort", ["", "LOW", "fast", 1, None.__class__])
+def test_bad_effort_rejected_at_config(effort: object) -> None:
+    with pytest.raises((ValueError, TypeError), match="effort"):
+        AnthropicConfig(base_url=HTTPS, key_env=ANTHROPIC_ENV, effort=effort)  # type: ignore[arg-type]
+
+
 def test_config_defaults() -> None:
     config = AnthropicConfig(base_url=HTTPS, key_env=ANTHROPIC_ENV)
     assert (config.anthropic_version, config.max_tokens_cap, config.send_key_locally) == (
@@ -111,6 +128,7 @@ def test_config_defaults() -> None:
         False,
     )
     assert (config.connect_s, config.read_s, config.total_s) == (5, 30, 120)
+    assert config.effort is None
 
 
 def test_anthropic_version_is_pinned_from_config(tmp_path: Path, monkeypatch: Any) -> None:

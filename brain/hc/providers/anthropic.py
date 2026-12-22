@@ -19,6 +19,12 @@ Docs checked 2026-12-16:
   per-image limit 10 MB base64 on the Claude API and 5 MB base64 on Amazon Bedrock; images before text
   work best): https://platform.claude.com/docs/en/build-with-claude/vision
 - httpx 0.29.0: https://www.python-httpx.org/api/
+- Effort and thinking (checked 2026-12-22, chrome-task): current models think adaptively when `thinking` is
+  omitted, and thinking counts toward `max_tokens` (a tight cap can end with `stop_reason: "max_tokens"` and
+  no answer text); `output_config: {"effort": "low"|"medium"|"high"|"xhigh"|"max"}` controls how much they
+  think: https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive and
+  https://platform.claude.com/docs/en/build-with-claude/effort. `effort` is sent only when routing.toml sets
+  it (older models reject it); `thinking` is never sent.
 
 Security (spec S-11): the key is read from `os.environ[config.key_env]` on every call and sent only as
 `x-api-key` (never in the URL, an error or a log); a local base URL gets no key unless
@@ -48,6 +54,7 @@ MAX_IMAGE_BASE64 = 5_000_000  # bytes of base64 per image: the strictest documen
 DEFAULT_VERSION = "2023-06-01"
 IMAGE_TOO_LARGE = "image too large for the provider"
 _VERSION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +67,7 @@ class AnthropicConfig:
     total_s: float = 120
     max_tokens_cap: int = 8192
     send_key_locally: bool = False
+    effort: str | None = None  # chrome-task: output_config.effort; None sends nothing (the model's default)
 
     def __post_init__(self) -> None:
         http.check_connection(self.base_url, self.key_env, self.connect_s, self.read_s, self.total_s,
@@ -69,11 +77,13 @@ class AnthropicConfig:
         require(self.max_tokens_cap, int, "max_tokens_cap")
         if self.max_tokens_cap < 1:
             raise ValueError("max_tokens_cap must be >= 1")
+        if self.effort is not None and (type(self.effort) is not str or self.effort not in EFFORTS):
+            raise ValueError("effort must be one of low, medium, high, xhigh, max")
 
 
-def request_body(request: ProviderRequest, max_tokens_cap: int) -> bytes:
+def request_body(request: ProviderRequest, max_tokens_cap: int, effort: str | None = None) -> bytes:
     """Sorted-key JSON. Images go before the text, as base64 PNG blocks; one over MAX_IMAGE_BASE64 is
-    refused here, before any request is sent."""
+    refused here, before any request is sent. `effort` (checked by AnthropicConfig) goes in output_config."""
     user: str | list[dict[str, Any]] = request.prompt
     if request.images:
         user = [_image_block(image) for image in request.images]
@@ -85,6 +95,8 @@ def request_body(request: ProviderRequest, max_tokens_cap: int) -> bytes:
         "system": request.system,
         "messages": [{"role": "user", "content": user}],
     }
+    if effort is not None:
+        body["output_config"] = {"effort": effort}
     return json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -131,4 +143,4 @@ class AnthropicProvider:
         if problem is not None:
             raise ProviderError(problem)
         headers["anthropic-version"] = cfg.anthropic_version
-        return headers, request_body(request, cfg.max_tokens_cap)
+        return headers, request_body(request, cfg.max_tokens_cap, cfg.effort)

@@ -17,6 +17,12 @@ import Foundation
 /// it says true the walk stops with `cancelled` set and reads nothing more.
 /// Focus (fix-focus-flag): the app's focused UI element is read once, before the windows, and only the row
 /// whose element is equal to it (`CFEqual`) is flagged `focused`; no element's own `AXFocused` is read.
+/// Priority under the row cap (chrome-task): an `AXWebArea` below a window gets its own row in place, but its
+/// children are walked only after the native parts of every window, in the order the web areas were found,
+/// with the context they would have had (paths, fingerprints and facts unchanged; only the order moves). A
+/// web area inside an unlabelled row or cell still waiting for its child text is walked in place. While the
+/// focused element has no row, other rows fill at most `maxRows - 1`; past that the walk (still bounded)
+/// emits only the focused row, then stops.
 public enum Walker {
     /// `clock` is monotonic: `ContinuousClock` in production, a fake in tests.
     public static func walk(
@@ -28,9 +34,13 @@ public enum Walker {
         if session.enter(app), session.readAppFocus(app), let windows = session.windows(of: app) {
             var siblings = SiblingContext(parentLabel: nil)
             for window in windows where !session.stopped {
+                session.beginWindow()
                 session.visit(window, depth: 0, context: &siblings, viewport: nil)
+                session.endWindowPart()
             }
+            session.walkDeferredWeb()
         }
+        session.sealWindowDefaultButtons()
         return session.finish()
     }
 }
@@ -95,9 +105,21 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     var stopped = false
     /// The app's focused UI element, read once per walk before any window; the only node flagged `focused`.
     var appFocused: AXNode?
-    /// F186 Rev 4: the current root window holds a SwiftUI hosting view (`AXHostingView`), whose
-    /// `.defaultAction` shortcut doesn't show up as `AXDefaultButton` (probed): its default-button fact is unknown.
-    var hostingSeen = false
+    /// F186 Rev 4, one entry per root window walked. A window holding a SwiftUI hosting view
+    /// (`AXHostingView`), whose `.defaultAction` shortcut doesn't show up as `AXDefaultButton` (probed), has
+    /// an unknown default-button fact. `rowWindows[i]` is the window of `result.rows[i]`.
+    var windowFacts: [WindowFacts] = []
+    var rowWindows: [Int] = []
+    /// The window being walked: the last one appended, or a deferred web area's in the deferred pass.
+    var windowIndex: Int?
+    /// Web areas waiting for the deferred pass; `deferring` is false once it has begun.
+    var deferred: [DeferredWeb] = []
+    var deferring = true
+    /// Emitted unlabelled rows or cells being walked that still wait for their child text.
+    var childTextPending = 0
+    /// The focused element's row is out; `focusOnly`: the cap left room for that row alone.
+    var focusEmitted = false
+    var focusOnly = false
     let isCancelled: () -> Bool
 
     init(
@@ -120,9 +142,6 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         guard !stopped, countVisit() else { return }
         guard depth < limits.maxDepth else { return truncate(.cap) }
         guard visited.insert(node).inserted, enter(node) else { return }
-        let windowStart = result.rows.count
-        if depth == 0 { hostingSeen = false }
-        defer { if depth == 0 { sealWindowDefaultButton(from: windowStart) } }
 
         // Role and subrole are both read before anything else. A secure role or subrole (any case or
         // padding), either read failing, or a role that is missing or not a string seals the subtree:
@@ -134,7 +153,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             return
         }
         let probe = RoleProbe(role: role, subrole: read(node, .subrole, maxScalars: WalkNormalize.roleCap))
-        if case .string(AXRoles.hostingView)? = probe.subrole { hostingSeen = true }
+        if case .string(AXRoles.hostingView)? = probe.subrole, let windowIndex {
+            windowFacts[windowIndex].hosting = true
+        }
         let secure = SecureGuard.treatAsSecure(
             role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
             subroleError: probe.subroleUnverified)
@@ -152,8 +173,13 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         guard !stopped else { return }
         var ownFrame: WalkFrame??
         var rowIndex: Int?
-        if let roleName, !(AXRoles.structural.contains(roleName) && label == nil) {
-            guard result.rows.count < limits.maxRows else { return truncate(.cap, stop: true) }
+        let wantsRow = roleName.map { !(AXRoles.structural.contains($0) && label == nil) } ?? false
+        if let roleName, wantsRow, !mayEmitRow(node) {
+            guard !stopped else { return }
+            let offered = offeredText(
+                unemitted: node, role: roleName, probe: probe, label: label, secure: secure)
+            if let offered { context.precedingText = offered }
+        } else if let roleName, wantsRow {
             var (row, frame) = makeRow(
                 node, role: roleName, probe: probe, label: label, secure: secure, near: context.near)
             row.container = container
@@ -167,8 +193,13 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             rowIndex = result.rows.count
             result.rows.append(row)
             result.nodes.append(node)
+            rowWindows.append(windowIndex ?? -1)
             ownFrame = .some(frame)
             if let offered = offeredText(row) { context.precedingText = offered }
+            if row.flags.contains(.focused) {
+                focusEmitted = true
+                if focusOnly { truncate(.cap, stop: true) }
+            }
         }
         guard !stopped else { return }
         if secure {
@@ -179,16 +210,19 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
                 parentLabel: label, parentPath: path,
                 windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle,
                 container: container, inWeb: inWeb, windowDefaultButton: windowDefaultButton)
+            if deferring, depth > 0, rawRole == AXRoles.webArea, childTextPending == 0, let windowIndex {
+                deferred.append(
+                    DeferredWeb(
+                        node: node, depth: depth, viewport: inner, siblings: siblings, rowIndex: rowIndex,
+                        window: windowIndex))
+                return
+            }
+            let waits = rowIndex.map { awaitsChildText(result.rows[$0]) } ?? false
+            if waits { childTextPending += 1 }
             walkChildren(of: node, role: roleName, depth: depth, viewport: inner, siblings: &siblings)
+            if waits { childTextPending -= 1 }
             if let rowIndex { gatherChildText(forRowAt: rowIndex) }
         }
-    }
-
-    /// F186 Rev 4: a root window whose walk saw a SwiftUI hosting view, stopped or was cut has an unknown
-    /// default-button fact on every one of its rows (a search Return there stays a send).
-    private mutating func sealWindowDefaultButton(from start: Int) {
-        guard hostingSeen || stopped || result.truncated else { return }
-        for index in start..<result.rows.count { result.rows[index].windowDefaultButton = nil }
     }
 
     /// Counts a secure node's direct children without visiting them (no attribute of theirs is read).
@@ -197,7 +231,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         result.secureChildrenSkipped += max(children, 0)
     }
 
-    private mutating func walkChildren(
+    mutating func walkChildren(
         of node: AXNode, role: String?, depth: Int, viewport: WalkFrame?, siblings: inout SiblingContext
     ) {
         guard let children = childrenToWalk(of: node, role: role, viewport: viewport) else { return }
@@ -232,13 +266,7 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         _ node: AXNode, role: String, probe: RoleProbe, label: String?, secure: Bool, near: String?
     ) -> (WalkRow, WalkFrame?) {
         var row = WalkRow(role: role, label: label, secure: secure)
-        if SecureGuard.mayRequestValue(
-            role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
-            subroleError: probe.subroleUnverified),
-            !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value)
-        {
-            row.value = WalkNormalize.value(value, role: role)
-        }
+        row.value = readValue(node, role: role, probe: probe, secure: secure)
         if label == nil, AXRoles.wantsNear(role, secure: secure) {
             row.near = near
         }
@@ -246,6 +274,17 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         row.frame = frame ?? .zero
         row.flags = readFlags(node, role: role, secure: secure)
         return (row, frame)
+    }
+
+    /// The value, requested only behind `SecureGuard.mayRequestValue` (F024).
+    private mutating func readValue(_ node: AXNode, role: String, probe: RoleProbe, secure: Bool) -> String? {
+        guard
+            SecureGuard.mayRequestValue(
+                role: probe.role, subrole: probe.subrole, roleError: probe.roleUnverified,
+                subroleError: probe.subroleUnverified),
+            !secure, AXRoles.carriesValue.contains(role), let value = read(node, .value)
+        else { return nil }
+        return WalkNormalize.value(value, role: role)
     }
 
     /// The clamped frame, or nil when missing, failed or not finite (not finite counts an error). Position
@@ -289,6 +328,18 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
     private mutating func settable(_ node: AXNode, _ attr: AXAttr) -> Bool {
         let backend = self.backend
         return call { try backend.isSettable(node, attr) } ?? false
+    }
+
+    /// The text a node left without a row (focus-only walk) would offer, so the focused row's `near` is the
+    /// same as in an uncut walk. Only a static text's value is read.
+    private mutating func offeredText(
+        unemitted node: AXNode, role: String, probe: RoleProbe, label: String?, secure: Bool
+    ) -> String? {
+        var row = WalkRow(role: role, label: label, secure: secure)
+        if role == AXRoles.staticText {
+            row.value = readValue(node, role: role, probe: probe, secure: secure)
+        }
+        return offeredText(row)
     }
 
     /// Text a row offers as `near` to later siblings: static text value or label, or a labelled group's label.

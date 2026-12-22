@@ -32,6 +32,12 @@ extension AppText {
     public static let youSaidNo = "You said no. Nothing was done."  // F153
     public static let noAnswerInTime = "No answer in 30 s. Nothing was done."  // F153
     public static let cancelledAnswer = "Cancelled: the agent needed an answer, and the app can't ask yet."
+    public static let theAgent = "The agent"  // 1.7: when the agent's name isn't known
+
+    /// 1.7: the planner's question, from a fixed template; `agent` and `question` are already sanitised.
+    public static func asks(agent: String, question: String) -> String {
+        "\(agent) asks: “\(question)” — type your answer as a new task."
+    }
     public static let busyResult = "Busy with another task."
     public static let answerCardFirst = "Answer the confirmation first."  // F153
 

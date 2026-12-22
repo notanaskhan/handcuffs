@@ -146,3 +146,16 @@ changed.
 - `RegisterEventHotKey` is a Carbon API. It is not deprecated in the 27.3 SDK, but Apple may restrict it further
   (as in 15.0). If it fails, "Type a task…" in the menu still works, and the menu shows the shortcut as not
   available.
+
+## Update 2026-12-22 (chrome-task): the planner's question on the result line
+
+Live, a planner `ask` in the app tree (no answer channel) paused the task with exit 11, which the result read as
+`planner_failed` ("the model didn't answer properly"), after a misleading "Asking you before: ask you something"
+step. Now (app channel 1.7):
+- a paused `ask` is `cancelled` / `needs_answer`, and the result carries `question`: the planner's ask text,
+  escaped and capped to 200 scalars by the brain, sanitised again by the app, never logged. The bar shows
+  "<agent> asks: “…” — type your answer as a new task." This is the one exception to "no free text in a result";
+  it is model text, so it is display only, like the confirmation card's untrusted fields (ADR 0053). A page could
+  steer the question's wording (prompt injection); it can't act, and the user reads it as the agent's question;
+- a Live `held` record for a verb that is never input (ask, say, look, find, wait) with an `allow` outcome is not
+  a confirmation: it shows as a normal step, and `ask` shows no step at all (its question is the final line).
