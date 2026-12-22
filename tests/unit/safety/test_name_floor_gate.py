@@ -10,6 +10,7 @@ from hc.core.claims import ClaimRegistry
 from hc.safety.fence_text import FenceTextStage
 from hc.safety.focus_change import FocusChangeStage
 from hc.safety.gate import REASON, RULE_ID, Gate, GateContext, GateDecision, Mode, Outcome
+from hc.safety.grant_model import GrantModelStage
 from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
 from hc.safety.label_stage import LabelStage
@@ -77,6 +78,7 @@ def test_default_stage_order_ends_with_the_floor() -> None:
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
+        GrantModelStage,  # music-fixes: an unreadable label in a real dialog
         RiskStage,
         NameFloorStage,
         RiskModelStage,  # F187 (ADR 0055 § 5): the model runs last, only after a card
@@ -110,8 +112,8 @@ def test_keys_return_on_a_send_button() -> None:
 
 
 def test_label_button_with_near_send(forced: list[object]) -> None:
-    d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Button", near="Send")))
-    # F187 (M2/M6): context unset counts as modal, so the unnamed control is also a grant (grant:unnamed)
+    d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Button", near="Send", context="sheet")))
+    # F187 (M2/M6): in a modal the unnamed control is also a grant (grant:unnamed); music-fixes: unset is not
     assert (d.outcome, d.rule_ids) == (Outcome.CONFIRM_MUST, ("always_confirm.grant", "name_floor.send"))
     plain = gate(action(), gctx(e1=TargetInfo(BUTTON, "Button", near="Send", context="none")))
     assert (plain.outcome, plain.rule_ids) == (Outcome.CONFIRM_MUST, ("name_floor.send",))
@@ -168,9 +170,9 @@ def test_floor_ignores_ui_language(forced: list[object]) -> None:
 
 
 def test_non_latin_label_relies_on_always_confirm() -> None:
-    # F187: in a modal (context unset counts as one) an unreadable label is a grant (grant:unreadable);
+    # F187: in a modal an unreadable label is a grant (grant:unreadable; music-fixes: offline, no model asks);
     # F188 H1: "Отправить" is a send word, so it is a send tap inside and outside a modal; never a floor id
-    d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Отправить")))
+    d = gate(action(), gctx(e1=TargetInfo(BUTTON, "Отправить", context="dialog")))
     assert d.outcome is Outcome.CONFIRM_MUST
     assert "always_confirm.grant" in d.rule_ids and "grant:unreadable" in d.reasons
     assert "always_confirm.send" in d.rule_ids

@@ -43,7 +43,7 @@ SPECIAL_TODAY = {
     "button-with-subrole": {False: ("deny", ("label.sends", "always_confirm.send", "name_floor.unknown")),
                             True: ("confirm_must", ("always_confirm.send", "name_floor.unknown"))},
 }  # fmt: skip
-GRANT_CONTEXTS = {"sheet", "dialog", "popover", "consent", "context-unset"}
+GRANT_CONTEXTS = {"sheet", "dialog", "popover", "consent"}  # music-fixes: unset is a normal window
 
 
 @pytest.mark.parametrize("focus", QUALIFYING)

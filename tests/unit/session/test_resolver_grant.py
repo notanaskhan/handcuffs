@@ -70,10 +70,17 @@ def test_a_trimmed_cue_row_still_counts() -> None:
     assert r.grant_view() is True
 
 
-@pytest.mark.parametrize("container", ["sheet", "dialog", "popover", None])
+@pytest.mark.parametrize("container", ["sheet", "dialog", "popover"])
 def test_grant_view_is_true_for_any_modal_row_even_trimmed(container: str | None) -> None:
     r = loaded(row("e1", "AXButton", "Save"), row("e2", "AXButton", "OK", container), shown=frozenset({"e1"}))
     assert r.grant_view() is True
+
+
+@pytest.mark.parametrize("container", [None, "weird"])
+def test_an_unknown_container_is_a_normal_window(container: str | None) -> None:
+    """music-fixes (human 2026-12-22): only a sheet, dialog or popover row makes the view modal."""
+    r = loaded(row("e1", "AXButton", "Save"), row("e2", "AXButton", "OK", container), shown=frozenset({"e1"}))
+    assert r.grant_view() is False
 
 
 def test_grant_view_is_false_for_a_plain_standard_window_and_true_when_nothing_is_loaded() -> None:

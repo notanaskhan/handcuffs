@@ -36,10 +36,17 @@ public enum ConfirmOrigin {
 /// any fact that tells such a click apart from a hardware one: a non-zero user data field or a non-zero mouse
 /// subtype (tablet point / proximity). Batch B C5b measures each method; one that can't be told apart is a
 /// residual for the human (ADR 0053), and the feature waits for that decision.
+///
+/// music-fixes (human 2026-12-22, Yes "wasn't registering"): the mouse subtype may be 0 (a mouse) or 3, the touch
+/// subtype a built-in trackpad's clicks carry (`NX_SUBTYPE_MOUSE_TOUCH`, IOLLEvent.h; `NSEventSubtypeTouch`).
+/// Tablet point / proximity (1, 2) and any other value are still refused; the origin rule is unchanged.
 public enum ConfirmAssist {
+    /// Mouse subtypes a real pointer click may carry: default (0) and touch (3, a trackpad).
+    public static let pointerSubtypes: Set<Int64> = [0, 3]
+
     public static func refuses(_ origin: EventOrigin?) -> Bool {
         guard let origin else { return true }
-        return origin.userData != 0 || origin.subtype != 0
+        return origin.userData != 0 || !pointerSubtypes.contains(origin.subtype)
     }
 }
 

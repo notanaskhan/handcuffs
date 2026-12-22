@@ -13,6 +13,7 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.fence_text import FenceTextStage
 from hc.safety.focus_change import FocusChangeStage
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
+from hc.safety.grant_model import GrantModelStage
 from hc.safety.hard_deny import EXEMPT, HardDenyStage, default_rules
 from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
@@ -212,13 +213,14 @@ def test_default_stage_order() -> None:
         PrivateModeStage,
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
+        GrantModelStage,  # music-fixes
         RiskStage,
         NameFloorStage,
         RiskModelStage,  # F187 (ADR 0055 § 5): last, and only after a card
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[7].rules is default_risk_rules()  # F063: one stage fewer before it
+    assert stages[8].rules is default_risk_rules()  # music-fixes: the grant model stage sits before it
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

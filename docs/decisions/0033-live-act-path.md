@@ -210,3 +210,11 @@ a focus decision mints only a `bring_forward` ticket, any other decision only an
 Keys: once the key down went out, a stop, a disarm or a sealed down answers `unverifiable` with `act_us`, never
 `refused`. A refusal before the key went out is unchanged. The brain treats a keys `verified` as "sent, not
 checked" (no read-back exists) and a keys `refused` as "may have changed".
+
+## Update 2026-12-22 (music-fixes, human direction)
+A `launch` act now opens with `NSWorkspace.OpenConfiguration.activates = true`, and a launch of an app that is
+already running opens it again (same gate first) so it comes to the front: the human said "open Music" and
+Music opened behind their window. The agent's "ask before bringing apps forward" toggle now asks for a launch
+too (hc.safety.focus_change). Launch trust (location + Apple-anchored signature) and the brain's launch rules
+are unchanged. Doc: https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/activates
+(default true: "brings the app to the foreground").

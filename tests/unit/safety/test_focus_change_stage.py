@@ -102,3 +102,22 @@ def test_focus_decision_makes_no_model_call() -> None:
 def test_the_toggle_must_be_an_exact_bool(value: object) -> None:
     with pytest.raises(TypeError):
         dataclasses.replace(ctx(), ask_before_bring_forward=value)
+
+
+def launch(app: AppRef = TEXTEDIT) -> Action:
+    return Action(id=ActionId.new(), agent=A, app=dataclasses.replace(app, pid=None), verb=Verb.LAUNCH,
+                  turn=T1, line_no=1, args={"bundle_id": app.bundle_id})  # fmt: skip
+
+
+def test_a_launch_brings_the_app_forward_so_the_toggle_asks_first_too() -> None:
+    """music-fixes (human 2026-12-22): "open X" now shows X in front (the client opens it activating), so
+    the agent's "ask before bringing apps forward" toggle covers a launch as well; off, the stage allows."""
+    stage = FocusChangeStage()
+    on = stage(launch(), toggled(ctx()))
+    assert on.outcome is Outcome.CONFIRM_MUST and on.rule_ids == (ASK_FIRST,)
+    assert stage(launch(), ctx()).outcome is Outcome.ALLOW
+
+
+def test_a_launch_with_no_pid_is_not_denied_as_unverified() -> None:
+    """A launch's app usually isn't running yet: no pid is normal there, unlike a bring-forward."""
+    assert FocusChangeStage()(launch(), ctx()).outcome is Outcome.ALLOW

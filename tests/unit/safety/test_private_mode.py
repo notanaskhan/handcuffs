@@ -13,6 +13,7 @@ from hc.core.refs import AgentRef, AppRef
 from hc.safety.fence_text import FenceTextStage
 from hc.safety.focus_change import FocusChangeStage
 from hc.safety.gate import Gate, GateContext, Mode, Outcome
+from hc.safety.grant_model import GrantModelStage
 from hc.safety.hard_deny import APP_TOUCHING, EXEMPT, HardDenyStage
 from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
@@ -136,7 +137,8 @@ def test_may_observe_private_is_exact() -> None:
 def test_default_stages_order() -> None:
     kinds = [type(s) for s in default_stages()]
     assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage,  # F063: no PreUndoTypingStage
-                     PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, RiskStage, NameFloorStage,
+                     PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, GrantModelStage, RiskStage,
+                     NameFloorStage,
                      RiskModelStage]  # fmt: skip  # F187: the model stage runs last, only after a card
 
 

@@ -153,7 +153,7 @@ class AlwaysConfirmStage:
         if result.intent is IC.CLOSE:
             notes.append(CLOSE)
         granted = grant.check(action, ctx.resolver)  # independent of the classifier's single class
-        if granted:
+        if granted and not grant.model_decides(granted):  # an unreadable label alone: hc.safety.grant_model
             cards.append(grant.GRANT_RULE)
             reasons += tuple(r for r in granted if REASON.fullmatch(r))
         if not is_english(ctx.ui_language):  # security review MEDIUM 1: a note beside any card too, so
@@ -185,6 +185,7 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     test seam for a copy of rules/confirm.toml; production passes nothing."""
     from hc.safety.fence_text import FenceTextStage
     from hc.safety.focus_change import FocusChangeStage
+    from hc.safety.grant_model import GrantModelStage
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
@@ -203,8 +204,10 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # asked confirm_must (`only_after_card`), so a just-runs action never costs a model call or gets a card.
     # Focus change (F053) sits right after private mode: a bring-forward is judged as a focus change.
     # F063 removed F062's temporary pre-undo typing stage (undo exists now).
+    # Grant model (music-fixes, human 2026-12-22) sits right after always-confirm: an unreadable label in a
+    # real dialog asks only when the decisions model says it may grant something (or can't answer in time).
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
-            PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules),
+            PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules), GrantModelStage(),
             RiskStage(risk_rules()), NameFloorStage(send_taps=rules.send_taps), RiskModelStage()]  # fmt: skip
 
 

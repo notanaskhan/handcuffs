@@ -71,16 +71,17 @@ struct ActGuardrailTests {
         #expect(Self.hits("HC_LIVE" + "_HARNESS", files, keepStrings: true).isEmpty)
     }
 
-    /// M24: launch never activates (`activates = false` set, `true` nowhere).
-    @Test func launchNeverActivates() throws {
+    /// M24, changed by music-fixes (human 2026-12-22): a launch shows the app it opens ("open Music" must bring
+    /// Music to the front). Only `LaunchTrust.open` (the gated launch act) and the manual tool's probe-only rung
+    /// ask LaunchServices to activate; nothing else sets `activates`.
+    @Test func onlyTheLaunchActActivates() throws {
         let files = try SwiftSource.files(under: Self.sources)
         let squeezed = files.map { ($0.path, SwiftSource.squeezed($0.text, keepStrings: true)) }
-        // fix-f053-activation: only the manual tool's probe-only rung (`workspace_open`) asks LaunchServices to
-        // activate; it is never linked into the client (BringForwardScan).
-        let activating = squeezed.filter { $0.1.contains(".activates=true") }.map(\.0)
-        #expect(activating == ["hc-bring-check/ProbeOnly" + "Rungs.swift"])
+        let activating = squeezed.filter { $0.1.contains(".activates=true") }.map(\.0).sorted()
+        #expect(activating == ["HCClient/LaunchTrust.swift", "hc-bring-check/ProbeOnly" + "Rungs.swift"])
+        #expect(squeezed.filter { $0.1.contains(".activates=false") }.isEmpty)
         let trust = try #require(squeezed.first { $0.0 == "HCClient/LaunchTrust.swift" })
-        #expect(trust.1.contains("configuration.activates=false"))
+        #expect(trust.1.contains("configuration.activates=true"))
     }
 
     /// G8: the act path's AX calls never touch the system-wide element (ADR 0024).

@@ -5,7 +5,7 @@
 /// A press counts only when the mouse-down and the mouse-up are on the same control, the up is inside it, both
 /// are single clicks, both events came from the HID system (CGEventTypes.h, macOS SDK 27.3:
 /// `kCGEventSourceUnixProcessID` (41) == 0 and `kCGEventSourceStateID` (45) == `kCGEventSourceStateHIDSystemState`
-/// (1)), carry no user data (42) and no mouse subtype (7), and the tree is `.ready` (the agent is not mid-act).
+/// (1)), carry no user data (42) and a pointer mouse subtype (7: 0, or 3 for a trackpad), and the tree is `.ready` (the agent is not mid-act).
 /// A posted event carries its poster's pid or a non-HID state, so no handcuffs process (or any other poster) can
 /// make one; a missing event is refused. Lowering Live (the Stop) needs none of this.
 public enum LiveClick {
@@ -48,7 +48,7 @@ public enum LiveClick {
     public static func isHuman(_ facts: Facts?) -> Bool {
         guard let facts else { return false }
         return facts.sourcePid == 0 && facts.stateID == hidSystemState && facts.userData == 0
-            && facts.subtype == 0
+            && ConfirmAssist.pointerSubtypes.contains(facts.subtype)  // music-fixes: 3 is a trackpad click
     }
 
     public static func decide(down: Press?, up: Press, phase: SessionHost.Phase) -> Control? {

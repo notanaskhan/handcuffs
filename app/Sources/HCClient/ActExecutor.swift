@@ -127,8 +127,12 @@ public struct ActExecutor: Sendable {
         }
         let start = world.nowNs()
         if world.launcher.isRunning(url) {
+            // music-fixes (human 2026-12-22): "open X" shows X. Opening a running app again brings it to the
+            // front (`LaunchTrust.open`, activating), behind the same gate as a cold launch.
+            if let refusal = gate(passed) { return .refused(refusal) }
+            guard world.launcher.open(url) else { return .failed(.axError) }
             return Outcome(
-                status: .verified, reason: nil, actUs: 0, verifyUs: Self.micros(since: start, world))
+                status: .verified, reason: nil, actUs: Self.micros(since: start, world), verifyUs: 0)
         }
         if let refusal = gate(passed) { return .refused(refusal) }
         guard world.launcher.open(url) else { return .failed(.axError) }

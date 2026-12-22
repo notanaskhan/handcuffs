@@ -2251,3 +2251,39 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     rows" signal before the set grows.
   - LOWs: cmd+w can close a background Chrome tab with no card (F195, accepted); Chrome's default suggestion
     can differ from the typed value; the allow-listed hash is public.
+## 2026-12-22: music-fixes (branch music-fixes) — merged without deep review (human 2026-12-22)
+Three problems the human hit live in the menu-bar app (Live): "open Music" left Music behind; "click Start
+Listening" asked a grant card; clicking Yes on the card never registered. No evaluator, no mutants; one
+security-reviewer pass (result below).
+- **1. "Open X" brings X to the front.** Root cause: by design (ADR 0033 M24) `LaunchTrust.open` used
+  `OpenConfiguration.activates = false`, and a launch of a running app did nothing; the brain's follow-up
+  bring-forward then refused (`refused_no_home` in the human's log). Now `activates = true`, and a launch of a
+  running app opens it again (activating) behind the same `gate()` as a cold launch. The agent's "ask before
+  bringing apps forward" toggle asks for a launch too (`FocusChangeStage`). Guardrail `onlyTheLaunchActActivates`
+  replaces `launchNeverActivates`. ADR 0033 update.
+- **2. Grant by structure, not vocabulary (human decision; no word list added).** Music's main window probes
+  read-only as `AXWindow`/`AXStandardWindow` + SwiftUI hosting views, so the walk already said `none` there;
+  the card came from a modal context (most likely Music's welcome sheet) plus `grant:unreadable` ("listening"
+  not in the English UI list). Now: (a) client walker: a root is a dialog only for `AXDialog`/`AXSystemDialog`;
+  unknown, floating, missing or unreadable subroles are a normal window; (b) brain: context None/unknown is a
+  normal window, every control of a system prompt process (`grant.SYSTEM_PROMPT_APPS`) is modal; (c) in a real
+  dialog grant/context words and `grant:unnamed` still ask; an unreadable label alone goes to a new decisions
+  check (grant.v1, `hc.safety.grant_model.GrantModelStage`, right after always-confirm): only the model's `no`
+  clicks; yes/unsure/timeout/malformed/error/offline/out of scope ask. New span `decision_grant` (plan.md 4.4).
+  ADR 0025 update.
+- **3. Yes didn't register.** Root cause: `ConfirmButton`'s title `NSTextField` subview covered most of the
+  button and took the hit test, so mouseDown/mouseUp never reached the button (the brain's `confirm` span:
+  `timeout` at 30 s). Fixed with `hitTest` returning the button (test red before). Also accept mouse subtype 3
+  (trackpad touch) in `ConfirmAssist` and `LiveClick` (origin rule unchanged; unmeasured on hardware: measure
+  with `hc-card-check`). ADR 0053 update.
+- Also: shortened a comment in tests/unit/safety/test_tickets.py that made `ruff` (E501) fail on main.
+- **Still manual:** a live check of all three in the real app (the human's running app was not restarted).
+- **Not done, needs the human:** making bring-forward work live (an Accessibility `AXFrontmost` write plus a
+  main-window raise as a production rung ahead of `activate(options:)`; live evidence: "open chrome, new tab,
+  open youtube" stopped when `bring_forward` failed after 2.2 s). ADR 0024 says adopting the probe-only rungs
+  needs a human decision, and widening BringForwardScan to allow it was refused without one. The change is small
+  (one HCReach file, a new `ActivationRung.axFrontmost` first in RealActivator's ladder, the scan allowance).
+  Security review LOWs from this branch: grant.v1 doesn't name delete/erase (MEDIUM, but the human's new policy
+  drops delete asks); Chrome-style permission bubbles may report a non-dialog subrole (probe once); spec S-4/S-4a/
+  B-23 drift (planner); trackpad subtype unmeasured; grant.v1 sends near text for named controls; launch focus
+  has no recent-typing check.

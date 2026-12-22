@@ -26,7 +26,9 @@ DECIDE_INTERFACE = frozenset(
 FIX_IMPORT = "Fix: safety may import only the decide interface (decide.checks, never decide.model)"
 NEVER_ACT = frozenset({"submit", "submit_confirmed", "dispatch", "dispatch_confirmed", "Dispatcher",
                        "TicketIssuer", "Act", "ActBody", "issue"})  # fmt: skip
-QUESTIONS = frozenset({"DecisionQuestion", "AddressedQuestion", "StepQuestion", "StaleQuestion"})
+QUESTIONS = frozenset(
+    {"DecisionQuestion", "AddressedQuestion", "StepQuestion", "StaleQuestion", "GrantQuestion"}
+)
 BUILDERS = frozenset({"brain/hc/decide/from_action.py", "brain/hc/decide/addressed.py"})
 
 

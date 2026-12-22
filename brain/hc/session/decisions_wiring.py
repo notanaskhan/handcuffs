@@ -2,7 +2,7 @@
 
 `build_checks` makes one DecisionChecks per session. With a `DecisionRoute` (routing.toml's [decisions] job,
 or a test's FakeProvider) its decider is a ModelDecider whose request factory builds the template's prompt
-(prompts/decision.py for risk.v1, prompts/decision_checks.py for the other three) with the session's fence
+(prompts/decision.py for risk.v1, prompts/decision_checks.py for the others) with the session's fence
 tag; with none, the checks are heuristics only. The gate's per-stage limit is passed in so a timeout that
 wouldn't end well inside it is refused at start. A request's turn is the question's, or a fresh TurnId when
 it has none (spans only). A decision request never holds an image, the task, the planner prompt or the
@@ -21,10 +21,16 @@ from hc.decide.addressed import AddressedQuestion
 from hc.decide.calls import CallSink
 from hc.decide.checks import DecisionChecks
 from hc.decide.from_action import StaleQuestion, StepQuestion
+from hc.decide.grant_question import GrantQuestion
 from hc.decide.model import ModelDecider
 from hc.decide.question import DecisionQuestion
 from hc.prompts.decision import DECISION_MAX_OUTPUT_TOKENS, DecisionPrompt, build_decision_prompt
-from hc.prompts.decision_checks import build_addressed_prompt, build_plan_stale_prompt, build_step_done_prompt
+from hc.prompts.decision_checks import (
+    build_addressed_prompt,
+    build_grant_prompt,
+    build_plan_stale_prompt,
+    build_step_done_prompt,
+)
 from hc.providers.base import ProviderRequest
 from hc.safety.gate import STAGE_TIMEOUT_S
 
@@ -61,6 +67,9 @@ def prompt_for(question: object, tag: str) -> DecisionPrompt:
     if type(question) is StaleQuestion:
         rows = [(r.facts.verb, r.facts.summary, r.facts.target, r.now) for r in question.remaining]
         return build_plan_stale_prompt(app=question.app, change=question.change, remaining=rows, tag=tag)
+    if type(question) is GrantQuestion:
+        return build_grant_prompt(app=question.app, verb=question.verb, label=question.label,
+                                  near=question.near, tag=tag)  # fmt: skip
     raise TypeError("not a decision question")
 
 

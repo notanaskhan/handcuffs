@@ -9,10 +9,15 @@ lowers anything: it only adds a rule.
 Words (hard-coded frozensets, like the name floor; no data file can weaken them):
 - GRANT_WORDS confirm anywhere: a window, a sheet, a web page or a menu.
 - CONTEXT_WORDS ("Open", "OK", "Continue", ...) confirm only when the control is in a modal or consent
-  context: `TargetInfo.context` is anything but exactly "none" (None, a typo and "consent" included).
+  context: `TargetInfo.context` is "sheet", "dialog", "popover" or "consent", or the app is a system prompt
+  process (SYSTEM_PROMPT_APPS: SecurityAgent, UserNotificationCenter, CoreServicesUIAgent, coreautha, ...).
+  Structure, not vocabulary (human 2026-12-22, music-fixes): "none", None and any other value are a normal
+  window, where ordinary buttons just click in any words and any language.
 - Inside a modal or consent context (consent since F187), a press-like control whose label's first 3
-  tokens hold a word the English UI list doesn't know, or any letter of another script, confirms too
-  (`grant:unreadable`): a "Zezwól", "允许" or "Tillåt alltid för denna app" button. Since F187 (security
+  tokens hold a word the English UI list doesn't know, or any letter of another script, is
+  `grant:unreadable`: a "Zezwól", "允许" or "Tillåt alltid för denna app" button. It no longer asks by itself:
+  `model_decides` routes it to the decisions model (hc.safety.grant_model), which asks only on a "yes", an
+  "unsure" or no answer in time. Since F187 (security
   review M2/M6, MEDIUM 2), any non-editable pressed control in a
   modal or consent context that the label doesn't name (`is_named` false: icon-only, a placeholder, a symbol
   name) confirms too (`grant:unnamed`), in every UI language, for taps, picks and space presses.
@@ -81,6 +86,20 @@ UNREADABLE_MAX_TOKENS = 3  # the unreadable test reads the label's first tokens 
 # "unsafe" next to one of these is a security override ("Continue to site (unsafe)", "Open (unsafe)").
 UNSAFE_VERBS = frozenset({"visit", "continue", "proceed", "open", "go", "keep"})
 _CONTEXT_NAMES = frozenset({"sheet", "dialog", "popover", "consent"})
+# music-fixes (human 2026-12-22): system prompt processes. Every control of theirs is in a modal context,
+# whatever the walk read. Most are hard-denied too (rules/hard_deny.toml); this is belt and braces. Dot
+# boundary, casefolded.
+SYSTEM_PROMPT_APPS = frozenset(b.casefold() for b in (
+    "com.apple.SecurityAgent", "com.apple.UserNotificationCenter", "com.apple.coreservices.uiagent",
+    "com.apple.coreautha", "com.apple.LocalAuthentication.UIAgent",
+    "com.apple.tcc.AuthorizationPromptService", "com.apple.CoreLocationAgent",
+    "com.apple.AccessibilityUIServer", "com.apple.NetAuthAgent", "com.apple.EscrowSecurityAlert",
+    "com.apple.security.Keychain-Circle-Notification",
+    "com.apple.AppSSOAgent", "com.apple.authkit.AuthKitHeadlessUIHelper", "com.apple.BluetoothUIServer",
+    "com.apple.wifi.WiFiAgent", "com.apple.notificationcenterui",
+))  # fmt: skip
+# The reasons a model-decided unreadable press may carry; any other grant reason keeps its card.
+_SOFT = ("grant:unreadable", "grant:field:", "grant:context:", "grant:keys:space")
 _IGNORED = frozenset({"don", "t", "dont", "not", "never"})  # negation tokens are not "unreadable"
 _ASCII_LOOKALIKES = str.maketrans({"0": "o", "1": "l", "|": "l", "I": "l"})
 _TOKEN = re.compile(r"[a-z0-9]+")
@@ -162,12 +181,33 @@ def _unreadable(text: str) -> bool:
 
 
 def _context_reason(context: object) -> str:
-    return f"grant:context:{context if context in _CONTEXT_NAMES else 'unknown'}"
+    return f"grant:context:{context if context in _CONTEXT_NAMES else 'system'}"
 
 
-def _press(target: TargetInfo, item: str, *, unreadable: bool, label_name: str = "label") -> list[str]:
-    """Reasons for pressing `target` (with a picked `item`); [] when it isn't a grant."""
-    outside = target.context == NONE
+def system_prompt_app(bundle_id: object) -> bool:
+    """Whether a bundle id is a system prompt process (SYSTEM_PROMPT_APPS, dot boundary, casefolded)."""
+    if not isinstance(bundle_id, str):
+        return False
+    b = bundle_id.casefold()
+    return any(b == s or b.startswith(s + ".") for s in SYSTEM_PROMPT_APPS)
+
+
+def modal(context: object, app: object) -> bool:
+    """A real dialog: a sheet, dialog, popover or consent page, or any control of a system prompt process.
+    Anything else ("none", None, an unknown value) is a normal window (human 2026-12-22)."""
+    return context in _CONTEXT_NAMES or system_prompt_app(app)
+
+
+def model_decides(reasons: tuple[str, ...] | list[str]) -> bool:
+    """Whether the only grant finding is an unreadable label in a real dialog: the decisions model decides
+    (hc.safety.grant_model) instead of a card. Any word, unnamed, Return, newline or error reason keeps it."""
+    return "grant:unreadable" in reasons and all(r.startswith(_SOFT) for r in reasons)
+
+
+def _press(target: TargetInfo, item: str, *, unreadable: bool, app: object = None,
+           label_name: str = "label") -> list[str]:  # fmt: skip
+    """Reasons for pressing `target` (with a picked `item`) in `app`; [] when it isn't a grant."""
+    outside = not modal(target.context, app)
     named = is_named(target, item)
     fields = [(label_name, target.label), ("item", item), ("near", None if named else target.near)]
     present = [(name, text) for name, text in fields if text]
@@ -182,6 +222,7 @@ def _press(target: TargetInfo, item: str, *, unreadable: bool, label_name: str =
     if (  # F187 (spec S-4): sheets, dialogs, popovers and consent pages alike
         not reasons
         and unreadable
+        and named  # an unnamed control (an icon, a symbol name) is `grant:unnamed` below: it keeps its card
         and not outside
         and target.role in UNREADABLE_ROLES
         and label
@@ -205,7 +246,7 @@ def _view(resolver: Any) -> bool:
         return True
 
 
-def _keys(action: Action, resolver: Any) -> list[str]:
+def _keys(action: Action, resolver: Any, app: object) -> list[str]:
     combo = action.args.get("combo")
     pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= COMBO_MAX else None
     if pressed is None or not pressed & {"space", "return"}:
@@ -215,29 +256,30 @@ def _keys(action: Action, resolver: Any) -> list[str]:
     if "return" in pressed:  # Return presses the default button, often "Allow" or "OK" on a sheet
         reasons: list[str] = []
         if known and focused is not None:
-            if focused.context != NONE:
+            if modal(focused.context, app):
                 reasons.append(_context_reason(focused.context))
-            reasons += _press(focused, "", unreadable=False, label_name="focus")
-        return ["grant:keys:return", *reasons] if reasons or _view(resolver) else []
+            reasons += _press(focused, "", unreadable=False, app=app, label_name="focus")
+        return ["grant:keys:return", *reasons] if reasons or _view(resolver) or system_prompt_app(app) else []
     if not known or focused is None or focused.role in EDITABLE_ROLES:
         return []  # space with an unknown focus: hard-deny / labels; in a field it is typing
-    reasons = _press(focused, "", unreadable=True, label_name="focus")
+    reasons = _press(focused, "", unreadable=True, app=app, label_name="focus")
     return ["grant:keys:space", *reasons] if reasons else []
 
 
-def _put(action: Action, target: TargetInfo) -> list[str]:
+def _put(action: Action, target: TargetInfo, app: object) -> list[str]:
     text = str(action.args.get("text", ""))
     reasons: list[str] = []
-    if target.context != NONE and any(c in LINE_BREAKS for c in text):
+    if modal(target.context, app) and any(c in LINE_BREAKS for c in text):
         reasons += ["grant:put:newline", _context_reason(target.context)]  # Return presses the default button
     if target.role not in EDITABLE_ROLES:
-        reasons += _press(target, "", unreadable=True)  # a typed space can press a focused button
+        reasons += _press(target, "", unreadable=True, app=app)  # a typed space can press a focused button
     return list(dict.fromkeys(reasons))
 
 
 def _check(action: Action, resolver: Any) -> list[str]:
+    app = action.app.bundle_id
     if action.verb is Verb.KEYS:
-        return _keys(action, resolver)
+        return _keys(action, resolver, app)
     if action.verb not in (Verb.TAP, Verb.PICK, Verb.PUT):
         return []
     ref = action.target
@@ -245,10 +287,10 @@ def _check(action: Action, resolver: Any) -> list[str]:
     if not ok or target is None:
         return []  # unresolvable: hard-deny and the floor already deny or ask
     if action.verb is Verb.PUT:
-        return _put(action, target)
+        return _put(action, target, app)
     item = action.args.get("item", "") if action.verb is Verb.PICK else ""
     item = str(item) if isinstance(item, (str, int)) and not isinstance(item, bool) else ""
-    return _press(target, item, unreadable=action.verb is Verb.TAP)
+    return _press(target, item, unreadable=action.verb is Verb.TAP, app=app)
 
 
 def check(action: Action, resolver: Any) -> tuple[str, ...]:
@@ -260,5 +302,5 @@ def check(action: Action, resolver: Any) -> tuple[str, ...]:
 
 
 __all__ = ["CONSENT_CUES", "CONTEXT_WORDS", "GRANT_RULE", "GRANT_WORDS", "NEGATIONS", "RUN_ON_SUFFIXES",
-           "UNREADABLE_MAX_TOKENS", "UNREADABLE_ROLES", "UNSAFE_VERBS", "check", "field_hit",
-           "has_cue"]  # fmt: skip
+           "SYSTEM_PROMPT_APPS", "UNREADABLE_MAX_TOKENS", "UNREADABLE_ROLES", "UNSAFE_VERBS", "check",
+           "field_hit", "has_cue", "modal", "model_decides", "system_prompt_app"]  # fmt: skip

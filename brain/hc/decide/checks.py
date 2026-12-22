@@ -11,6 +11,7 @@ Order in each non-gate check: heuristic first, then the model, then the fail-clo
    returned (`source=model`);
 3. otherwise (no decider, timeout, malformed, error, or the model's own `unsure`): the template's default
    (`source=default`): addressed `unsure`, step done `unsure`, plan stale `stale`.
+`grant` (music-fixes, human 2026-12-22) has no heuristic: the model's `yes` / `no`, else `yes` (asks).
 `risky` is F046's check_decision (ADR 0007: a failure is `ask`), asked for every action the gate's
 `risk_model` stage sends; with no decider it returns None (the gate keeps exactly the F045 heuristics) and
 records nothing. Each result is bound to the action (or the addressed question) it was asked about.
@@ -31,6 +32,7 @@ from hc.decide.answers import (
     DEFAULTS,
     SPAN_NAMES,
     TEMPLATE_ADDRESSED,
+    TEMPLATE_GRANT,
     TEMPLATE_PLAN_STALE,
     TEMPLATE_STEP_DONE,
     UNSURE,
@@ -46,6 +48,7 @@ from hc.decide.check import (
     record_span,
 )
 from hc.decide.from_action import StaleQuestion, StepQuestion
+from hc.decide.grant_question import GrantQuestion as GrantQuestion  # re-exported for safety (interface)
 from hc.decide.heuristics import addressed_guess, stale_guess, step_guess
 from hc.decide.question import DecisionQuestion
 from hc.decide.verdict import Verdict
@@ -114,6 +117,12 @@ class DecisionChecks:
             raise TypeError("plan_stale needs a StaleQuestion")
         return await self._check(question, TEMPLATE_PLAN_STALE, stale_guess)
 
+    async def grant(self, question: GrantQuestion) -> CheckResult:
+        """music-fixes: no heuristic; the model's yes or no, else the default `yes` (the gate asks)."""
+        if type(question) is not GrantQuestion:
+            raise TypeError("grant needs a GrantQuestion")
+        return await self._check(question, TEMPLATE_GRANT, _no_guess)
+
     async def _check(self, question: Any, template: str, guess: Any) -> CheckResult:
         start = self.clock.monotonic_ns()
         span = SPAN_NAMES[template]
@@ -137,3 +146,7 @@ class DecisionChecks:
     ) -> CheckResult:
         record_span(self.timing, self.clock, start, question, span, outcome)
         return CheckResult(template=template, answer=answer, source=source, bound_to=question.bound_to)
+
+
+def _no_guess(_: object) -> None:
+    return None  # grant.v1 has no offline heuristic: only the model (or the default) answers

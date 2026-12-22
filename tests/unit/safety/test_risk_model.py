@@ -16,6 +16,7 @@ from hc.decide.checks import DecisionChecks
 from hc.decide.fake import FakeDecider, Hang, Raise
 from hc.safety import risk_model
 from hc.safety.gate import STAGE_TIMEOUT_S, STRICTNESS, Gate, GateContext, GateDecision, Outcome, StageResult
+from hc.safety.grant_model import GrantModelStage
 from hc.safety.intent import TargetInfo
 from hc.safety.risk import ERROR, MODEL_ASK, MODEL_DENY
 from hc.safety.risk_model import RiskModelStage
@@ -207,7 +208,7 @@ def test_an_app_outside_scope_or_private_mode_is_ask_without_a_call() -> None:
 
 def test_only_the_model_stage_skips_after_deny() -> None:
     flagged = [s for s in default_stages() if getattr(s, "skip_after_deny", False) is True]
-    assert [type(s) for s in flagged] == [RiskModelStage]
+    assert [type(s) for s in flagged] == [GrantModelStage, RiskModelStage]  # music-fixes: the grant model
 
 
 # --- the question it asks ---------------------------------------------------------------------------------
@@ -227,8 +228,9 @@ def test_the_question_uses_the_classifier_and_the_resolver_label_never_the_value
 
 
 def test_near_only_for_an_unnamed_control_and_keys_name_the_focused_field() -> None:
-    assert "paperplane.fill Message to Bob" in _prompt(act(Verb.TAP, "e1"), ctx(e1=ICON))
-    named = TargetInfo("AXButton", "Open", near="near-text")
+    icon = dataclasses.replace(ICON, context="dialog")  # an unnamed control in a dialog: a card, so asked
+    assert "paperplane.fill Message to Bob" in _prompt(act(Verb.TAP, "e1"), ctx(e1=icon))
+    named = TargetInfo("AXButton", "Open", near="near-text", context="dialog")  # "Open" in a dialog: a card
     assert "near-text" not in _prompt(act(Verb.TAP, "e1"), ctx(e1=named))
     prompt = _prompt(keys("cmd+b"), ctx(resolver=Stub(focus=AREA)))
     assert "target: Body" in prompt and "action: keys cmd+b" in prompt

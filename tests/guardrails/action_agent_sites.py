@@ -44,6 +44,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "into decision-question data; a question never acts",
     ("brain/hc/decide/from_action.py", "risk_question"): "F092: the risk question built from action_facts "
     "(the action's own agent)",
+    ("brain/hc/decide/from_action.py", "grant_question"): "music-fixes: the grant.v1 question names the "
+    "action's own agent; a question never acts",
     ("brain/hc/session/decisions_wiring.py", "request_factory"): "F092: the decisions provider request's "
     "agent, from the question (for spans), never an acting agent",
     ("brain/hc/lang/actions.py", "to_action"): "the Action takes the session's agent, passed in",

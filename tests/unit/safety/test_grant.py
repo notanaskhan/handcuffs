@@ -64,11 +64,18 @@ def test_every_context_free_word_confirms_on_space_and_return_and_put_as_press(w
 
 
 @pytest.mark.parametrize("word", CONTEXT)
-@pytest.mark.parametrize("context", [*MODAL, "consent", None, "weird", "NONE", " none", ""])
-def test_context_words_confirm_in_any_context_but_exactly_none(word: str, context: str | None) -> None:
+@pytest.mark.parametrize("context", [*MODAL, "consent"])
+def test_context_words_confirm_in_a_real_dialog(word: str, context: str) -> None:
     reasons = _must(tap(), Resolver(e1=button(word.title(), context=context)))
-    known = context if context in (*MODAL, "consent") else "unknown"
-    assert f"grant:context:{known}" in reasons
+    assert f"grant:context:{context}" in reasons
+
+
+@pytest.mark.parametrize("word", CONTEXT)
+@pytest.mark.parametrize("context", [None, "weird", "NONE", " none", ""])
+def test_an_unknown_context_is_a_normal_window(word: str, context: str | None) -> None:
+    """music-fixes (human 2026-12-22): structure, not vocabulary. Only a sheet, dialog, popover or consent
+    page is a real dialog; an unknown context is a normal window, where context words just click."""
+    _no_grant(tap(), Resolver(e1=button(word.title(), context=context)))
 
 
 @pytest.mark.parametrize("word", CONTEXT)
@@ -98,7 +105,7 @@ def test_return_with_unknown_or_standard_focus_grants_only_when_the_view_is_moda
     _no_grant(keys("return"), Resolver(focus=focus, view=False))  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("context", [*MODAL, "consent", None])
+@pytest.mark.parametrize("context", [*MODAL, "consent"])
 def test_return_with_focus_in_a_modal_or_consent_context_grants(context: str | None) -> None:
     field = button("Name", role="AXTextField", context=context)
     assert "grant:keys:return" in _must(keys("return"), Resolver(focus=field, view=False))
@@ -138,7 +145,7 @@ def test_space_on_an_editable_focus_is_typing_not_a_grant() -> None:
 # --- put -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("context", [*MODAL, "consent", None])
+@pytest.mark.parametrize("context", [*MODAL, "consent"])
 def test_put_with_a_line_break_in_a_modal_or_consent_context_grants(context: str | None) -> None:
     field = button("Name", role="AXTextField", context=context)
     assert "grant:put:newline" in _must(put("a\nb"), Resolver(e1=field))
