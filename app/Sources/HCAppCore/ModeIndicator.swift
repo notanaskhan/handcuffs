@@ -3,9 +3,9 @@
 /// The rule: Live while (the tree was spawned Live-capable, or it ever reported Live) and its process group is
 /// not confirmed gone. A brain message can only raise the indicator, never lower it: `anyLiveReport` is sticky
 /// for the tree's whole life, and `TreeFacts` is reset only when `GroupProbe` says the group is gone, never on
-/// `ended` or the leader's exit (the client may still be alive). Nothing persists the mode, so every launch and
-/// relaunch starts in Rehearsal. F120: `liveCapable` is the spawned spec's `live` (only a switch grant makes
-/// one), so a Live tree shows Live from its spawn until its group is gone.
+/// `ended` or the leader's exit (the client may still be alive). Nothing persists the mode. F120: `liveCapable`
+/// is the spawned spec's `live` (only a switch model grant makes one; ADR 0063: the launch grants one, so the
+/// app starts Live), so a Live tree shows Live from its spawn until its group is gone.
 public enum Mode: String, Sendable, Equatable, CaseIterable {
     case rehearsal
     case live

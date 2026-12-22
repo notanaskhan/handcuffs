@@ -8,7 +8,7 @@ import Dispatch
 ///   wait behind a read already on the store's queue (item 6). Ambiguous isn't a stored key (item 7).
 /// - Save: the key (if typed) into the Keychain, then routing.toml; the choice is stored right after the rename
 ///   (item 9); then the host reloads (a fresh tree, still Rehearsal). A failed key save keeps the field.
-/// - Save is refused while a task runs or in Live: it never ends either by surprise.
+/// - Save is refused while a task runs: it never ends one by surprise (ADR 0063: an idle Live session may).
 /// - "Try again" resets the keychain denial memo, then reloads the host (retry in `.failed`, item 8).
 public protocol SetupHostControl: AnyObject {
     var setupSnapshot: SessionHost.Snapshot { get }
@@ -141,10 +141,10 @@ public final class ModelSetupModel: @unchecked Sendable {
         changed()
     }
 
-    /// A task runs or the session is Live: nothing here may stop it.
+    /// A task runs: nothing here may stop it. ADR 0063: an idle Live session may reload (it respawns Live).
     var taskActive: Bool {
         if case .working = snapshot.phase { return true }
-        return snapshot.mode == .live
+        return false
     }
 
     /// Why Save is off, or nil when it may run.

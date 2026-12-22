@@ -16,8 +16,6 @@ import Testing
 
     @Test func aHumanClickOnTheSwitchWhileReadyCounts() {
         #expect(LiveClick.decide(down: Self.press(), up: Self.press(), phase: .ready) == .toggle)
-        #expect(
-            LiveClick.decide(down: Self.press(.turnOn), up: Self.press(.turnOn), phase: .ready) == .turnOn)
     }
 
     @Test(arguments: [
@@ -37,11 +35,10 @@ import Testing
         #expect(LiveClick.decide(down: nil, up: Self.press(), phase: .ready) == nil)
     }
 
-    @Test func doubleClicksUpsOutsideAndOtherControlsAreRefused() {
+    @Test func doubleClicksAndUpsOutsideAreRefused() {
         #expect(
             LiveClick.decide(down: Self.press(clicks: 2), up: Self.press(clicks: 2), phase: .ready) == nil)
         #expect(LiveClick.decide(down: Self.press(), up: Self.press(inside: false), phase: .ready) == nil)
-        #expect(LiveClick.decide(down: Self.press(.turnOn), up: Self.press(), phase: .ready) == nil)
     }
 
     @Test(arguments: [
@@ -53,16 +50,9 @@ import Testing
     }
 }
 
-final class FakeExplanation: LiveExplanationStore {
-    var explanationSeen = false
-    var writes = 0
-    init(seen: Bool = false) { explanationSeen = seen }
-    func markSeen() {
-        explanationSeen = true
-        writes += 1
-    }
-}
-
+/// ADR 0063 (human 2026-12-22): the app starts in Live. The model's launch grant is asked for once, with no
+/// click and no explanation; afterwards the switch toggles: a press while Live is the switch to Rehearsal (no
+/// click rule: lowering), a press in Rehearsal asks for Live (only a real click, only while ready).
 @Suite struct LiveSwitchModelTests {
     static func snap(
         _ phase: SessionHost.Phase = .ready, mode: Mode = .rehearsal, block: AppChannelCodec.LiveBlock? = nil,
@@ -75,70 +65,42 @@ final class FakeExplanation: LiveExplanationStore {
         return snapshot
     }
 
-    static func click(_ model: LiveSwitchModel, _ control: LiveClick.Control = .toggle, human: Bool = true)
-        -> [LiveSwitchModel.Effect]
-    {
+    static func click(_ model: LiveSwitchModel, human: Bool = true) -> [LiveSwitchModel.Effect] {
         let facts =
             human ? LiveClickTests.human : LiveClick.Facts(sourcePid: 77, stateID: 1, userData: 0, subtype: 0)
-        let press = LiveClickTests.press(control, facts: facts)
+        let press = LiveClickTests.press(facts: facts)
         return model.click(down: press, up: press)
     }
 
-    @Test func theFirstClickExplainsAndCancelKeepsRehearsalWithNothingStored() {
-        let store = FakeExplanation()
-        let model = LiveSwitchModel(store: store)
+    static func isGoLive(_ effects: [LiveSwitchModel.Effect]) -> Bool {
+        guard effects.count == 1, case .goLive = effects[0] else { return false }
+        return true
+    }
+
+    @Test func theLaunchAsksForLiveOnceWithoutAClick() {
+        let model = LiveSwitchModel()
+        #expect(Self.isGoLive(model.launch()))
+        #expect(model.state == .turningOn)
+        #expect(model.launch().isEmpty)  // once per launch
+    }
+
+    @Test func oneHumanClickInRehearsalAsksForLiveWithNoExplanation() {
+        let model = LiveSwitchModel()
         model.snapshot(Self.snap())
         #expect(model.state == .rehearsal && model.enabled)
-        #expect(Self.click(model).isEmpty)
-        #expect(model.state == .explaining)
-        model.cancel()
-        #expect(model.state == .rehearsal && store.writes == 0 && !store.explanationSeen)
-    }
-
-    @Test func turnOnLiveStoresSeenAndAsksForLiveOnce() {
-        let store = FakeExplanation()
-        let model = LiveSwitchModel(store: store)
-        model.snapshot(Self.snap())
-        _ = Self.click(model)
-        let effects = Self.click(model, .turnOn)
-        guard case .goLive = effects.first, effects.count == 1 else {
-            Issue.record("expected one goLive, got \(effects)")
-            return
-        }
-        #expect(store.explanationSeen && store.writes == 1)
+        #expect(Self.isGoLive(Self.click(model)))
         #expect(model.state == .turningOn)
-        #expect(Self.click(model).isEmpty && Self.click(model, .turnOn).isEmpty)  // no second request
-    }
-
-    @Test func onceSeenOneClickAsksForLive() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
-        model.snapshot(Self.snap())
-        guard case .goLive = Self.click(model).first else {
-            Issue.record("expected goLive")
-            return
-        }
-        #expect(model.state == .turningOn)
+        #expect(Self.click(model).isEmpty)  // no second request
     }
 
     @Test func aClickThatFailsTheRuleChangesNothing() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
+        let model = LiveSwitchModel()
         model.snapshot(Self.snap())
         #expect(Self.click(model, human: false).isEmpty && model.state == .rehearsal)
-        let explaining = LiveSwitchModel(store: FakeExplanation())
-        explaining.snapshot(Self.snap())
-        #expect(Self.click(explaining, human: false).isEmpty && explaining.state == .rehearsal)
-        _ = Self.click(explaining)
-        #expect(Self.click(explaining, .turnOn, human: false).isEmpty && explaining.state == .explaining)
-    }
-
-    @Test func turnOnIsOnlyForTheExplanationAndTheToggleNeverSkipsIt() {
-        let model = LiveSwitchModel(store: FakeExplanation())
-        model.snapshot(Self.snap())
-        #expect(Self.click(model, .turnOn).isEmpty && model.state == .rehearsal)
     }
 
     @Test func aBlockedTreeIsUnavailableWithItsReason() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
+        let model = LiveSwitchModel()
         model.snapshot(Self.snap(block: .stopGesture))
         #expect(model.state == .unavailable(.stopGesture) && !model.enabled)
         #expect(Self.click(model).isEmpty)
@@ -146,36 +108,53 @@ final class FakeExplanation: LiveExplanationStore {
         #expect(model.state == .rehearsal && model.enabled)
     }
 
-    @Test func aRefusedAttemptIsANoteUnderAnEnabledSwitch() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
+    @Test func aRefusedLaunchIsANoteUnderAnEnabledSwitch() {
+        let model = LiveSwitchModel()
+        _ = model.launch()
         model.snapshot(Self.snap(refused: .notTrusted))
         #expect(model.state == .rehearsal && model.enabled && model.note == .notTrusted)
+        #expect(model.noteLine == AppText.liveRefusedNote(.notTrusted))
     }
 
-    @Test func liveFollowsTheSnapshotAndAClickWhileLiveIsTheStop() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
+    @Test func liveFollowsTheSnapshotAndAClickWhileLiveIsTheSwitchToRehearsal() {
+        let model = LiveSwitchModel()
         model.snapshot(Self.snap(.working(app: "Notes"), mode: .live))
-        #expect(model.state == .live)
+        #expect(model.state == .live && model.statusLine == AppText.liveOnLine)
         let off = LiveClickTests.press(facts: nil)  // lowering needs no click rule
-        #expect(model.click(down: off, up: off) == [.stop])
+        #expect(model.click(down: off, up: off) == [.rehearsal])
         model.snapshot(Self.snap())  // the tree ended; a fresh Rehearsal tree
-        #expect(model.state == .rehearsal)
+        #expect(model.state == .rehearsal && model.statusLine == AppText.liveOffLine)
     }
 
     @Test func aRequestedGrantShowsTurningOn() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
+        let model = LiveSwitchModel()
         model.snapshot(Self.snap(.stopping, requested: true))
         #expect(model.state == .turningOn)
     }
 
     @Test func notReadyIsShownButNotEnabled() {
-        let model = LiveSwitchModel(store: FakeExplanation(seen: true))
+        let model = LiveSwitchModel()
         model.snapshot(Self.snap(.working(app: "Notes")))
         #expect(model.state == .rehearsal && !model.enabled)
         #expect(Self.click(model).isEmpty)
     }
+}
 
-    @Test func theStoredFactHasItsOneKey() {
-        #expect(LiveExplanation.key == "HCLiveExplanationSeen")
+/// ADR 0063: the menu names the switch by where it goes, and a refused Live says so in one line.
+@Suite struct LiveMenuTests {
+    @Test func theMenuItemNamesTheOtherMode() {
+        let live = MenuModel(LiveSwitchModelTests.snap(mode: .live), build: "x")
+        #expect(live.items.contains { $0.title == AppText.liveMenuToRehearsal && $0.action == .openLive })
+        #expect(live.items[1].title == AppText.liveLine && AppText.liveLine == "Live — acts in your apps")
+        let rehearsal = MenuModel(LiveSwitchModelTests.snap(), build: "x")
+        #expect(rehearsal.items.contains { $0.title == AppText.liveMenuToLive && $0.action == .openLive })
+    }
+
+    @Test(arguments: [AppChannelCodec.LiveBlock.stopGesture, .notTrusted, .unavailable])
+    func aRefusedLiveIsALineInTheMenu(block: AppChannelCodec.LiveBlock) {
+        let model = MenuModel(LiveSwitchModelTests.snap(refused: block), build: "x")
+        #expect(model.items.contains { $0.title == AppText.liveRefusedMenu(block) && !$0.enabled })
+        let fine = MenuModel(LiveSwitchModelTests.snap(), build: "x")
+        #expect(!fine.items.contains { $0.title == AppText.liveRefusedMenu(block) })
     }
 }

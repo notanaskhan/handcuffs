@@ -7,7 +7,8 @@ import Testing
 ///   takes one (no other `LiveGrant` parameter).
 /// - G-L5: the switch views take only mouse-down/up: no AX press (it returns false), never first responder, no
 ///   key equivalent, first mouse accepted (one click while handcuffs isn't active).
-/// - G-L6: the only stored Live-related fact is `HCLiveExplanationSeen`.
+/// - G-L6: no Live-related fact is stored (ADR 0063: every launch starts Live from the switch model's launch
+///   grant, never from a stored preference).
 @Suite struct LiveGuardrailTests {
     static let targets = ["HCAppCore", "HCAppUI", "HCMenuBar"]
 
@@ -50,7 +51,7 @@ import Testing
         }
     }
 
-    @Test func gL6OnlyTheExplanationFactIsStored() throws {
+    @Test func gL6NoLiveFactIsStored() throws {
         let pattern = try NSRegularExpression(pattern: "\"HC[A-Za-z]*Live[A-Za-z]*\"")
         var keys: Set<String> = []
         for file in try Self.all() {
@@ -59,7 +60,7 @@ import Testing
                 keys.insert(String(file.code[Range(match.range, in: file.code)!]))
             }
         }
-        #expect(keys == ["\"HCLiveExplanationSeen\""])
+        #expect(keys.isEmpty)
         let menu = try #require(try Self.all().first { $0.path == "HCAppCore/MenuModel.swift" })
         #expect(menu.code.contains("case openLive"))  // the menu only opens the panel
         #expect(!menu.code.contains("goLive"))

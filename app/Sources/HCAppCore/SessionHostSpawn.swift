@@ -20,7 +20,6 @@ extension SessionHost {
         let brain: BrainLocation
         switch locate() {
         case .failure:
-            pendingGrant = nil  // F120: a failure before the spawn drops the grant
             return publish(phase: .failed(.noBrain))
         case .success(let found):
             brain = found
@@ -56,8 +55,7 @@ extension SessionHost {
             return start()
         }
         let env = BrainEnvironment(from: appEnvironment, keys: loaded)
-        if let grant = pendingGrant {  // F120: consumed by this spawn only
-            pendingGrant = nil
+        if let grant = liveGrant {  // F120 / ADR 0063: the session's standing grant
             return spawn(SessionSpec(brain: brain, env: env, grant: grant))
         }
         spawn(SessionSpec(brain: brain, env: env))

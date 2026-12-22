@@ -1,5 +1,5 @@
-/// F120 (contract § 0.3; spec S-6; ADR 0058): the click-source rule for the Live switch and the first-time
-/// "Turn on Live" button. Pure: the switch view (HCAppUI/LiveSwitchView) reads the facts off each real event;
+/// F120 (contract § 0.3; spec S-6; ADR 0058): the click-source rule for turning the Live switch on (ADR 0063:
+/// the app starts Live; this gates only the user's switch back from Rehearsal). Pure: the switch view (HCAppUI/LiveSwitchView) reads the facts off each real event;
 /// this decides. Nothing in the app posts an event.
 ///
 /// A press counts only when the mouse-down and the mouse-up are on the same control, the up is inside it, both
@@ -11,7 +11,6 @@
 public enum LiveClick {
     public enum Control: Sendable, Equatable {
         case toggle  // the switch
-        case turnOn  // the first-time explanation's "Turn on Live"
     }
 
     /// What one mouse event says about where it came from. Read, never written.

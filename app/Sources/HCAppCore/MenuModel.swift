@@ -75,12 +75,17 @@ public struct MenuModel: Sendable, Equatable {
             items.append(Item(title: AppText.retry, action: .retry, enabled: true, separatorBefore: false))
         }
         if snapshot.unexpectedLive { line(AppText.unexpectedLive) }
+        if snapshot.mode == .rehearsal, let refused = snapshot.liveRefused {
+            line(AppText.liveRefusedMenu(refused))  // ADR 0063: the launch's Live was refused
+        }
         Self.setupLines(snapshot).forEach(line)
         items.append(Item(title: AppText.stop, action: .stop, enabled: true, separatorBefore: true))
         items.append(
             Item(title: AppText.typeATask, action: .openTaskBar, enabled: true, separatorBefore: false))
         items.append(
-            Item(title: AppText.liveSwitchMenu, action: .openLive, enabled: true, separatorBefore: false))
+            Item(
+                title: snapshot.mode == .live ? AppText.liveMenuToRehearsal : AppText.liveMenuToLive,
+                action: .openLive, enabled: true, separatorBefore: false))
         items.append(
             Item(title: AppText.modelSetup, action: .openSetup, enabled: true, separatorBefore: false))
         if snapshot.keyIssue == .denied {

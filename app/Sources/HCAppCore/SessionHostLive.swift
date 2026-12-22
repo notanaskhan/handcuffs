@@ -1,31 +1,40 @@
-/// F120 (contract § 0.3; ADR 0058): the Live half of `SessionHost`, and its snapshot helpers.
+/// F120 (contract § 0.3; ADR 0058), changed by ADR 0063 (human 2026-12-22: the app starts in Live): the Live half
+/// of `SessionHost`, and its snapshot helpers.
 ///
-/// A `LiveGrant` (the switch's gated click) makes only the next spawn Live-capable: `goLive` stops a ready
-/// Rehearsal tree and `keysLoaded` consumes the grant. Every Stop, Quit, retry, crash, back-off or missing brain
-/// clears a pending grant, and a Live tree's end never leaves one, so whatever ends Live, the next tree is
-/// Rehearsal. Nothing here is stored.
+/// A `LiveGrant` (the switch model's launch grant, or its gated click) is the session's standing grant: every
+/// spawn while it is held is Live-capable, so a Stop, a crash, the retry or a back-off comes back Live. Only
+/// `goRehearsal` (the switch), a `live_refused` tree (stop gesture or Accessibility missing) or Quit drops it.
+/// Nothing here is stored.
 extension SessionHost {
-    /// The switch's gated click. Only a ready Rehearsal tree, not stopping, not quitting and with no other grant
-    /// pending, is stopped; the next spawn is then Live-capable (the grant is consumed there).
+    /// The switch model's grant. With no tree (before the first spawn, or between trees) it is held for the next
+    /// spawn. With a tree, only a ready Rehearsal tree, not stopping, is stopped (the next spawn is then Live).
     public func goLive(_ grant: LiveGrant) {
-        guard let tree, !tree.gone, tree.ready, !tree.facts.liveCapable, !tree.stopIssued, !quitting,
-            pendingGrant == nil, snapshot.phase == .ready
-        else { return }
-        pendingGrant = grant
+        guard !quitting, liveGrant == nil else { return }
+        guard let tree, !tree.gone else {
+            liveGrant = grant
+            snapshot.liveRefused = nil
+            return
+        }
+        guard tree.ready, !tree.facts.liveCapable, !tree.stopIssued, snapshot.phase == .ready else { return }
+        liveGrant = grant
         snapshot.liveRefused = nil
         stopTree()
     }
 
-    /// At a tree's end: a `live_refused` tree keeps its reason for the switch and is never a crash (true: the
-    /// caller starts a Rehearsal tree at once); a Live tree's end clears any grant (never a second period).
+    /// The switch while Live: drops the grant and stops a Live-capable tree (never gated: lowering).
+    public func goRehearsal() {
+        liveGrant = nil
+        guard let tree, !tree.gone, tree.facts.liveCapable else { return publish(phase: snapshot.phase) }
+        stopTree()
+    }
+
+    /// At a tree's end: a `live_refused` tree keeps its reason for the switch and the menu, drops the grant and is
+    /// never a crash (true: the caller starts a Rehearsal tree at once).
     func liveEnded(_ tree: Tree) -> Bool {
-        if tree.ended == .liveRefused {
-            snapshot.liveRefused = tree.lastLiveBlock ?? .unavailable
-            pendingGrant = nil
-            return true
-        }
-        if tree.facts.liveCapable { pendingGrant = nil }
-        return false
+        guard tree.ended == .liveRefused else { return false }
+        snapshot.liveRefused = tree.lastLiveBlock ?? .unavailable
+        liveGrant = nil
+        return true
     }
 
     // --- snapshot -----------------------------------------------------------------------------------------
