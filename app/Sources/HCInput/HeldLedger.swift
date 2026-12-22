@@ -38,6 +38,11 @@ import Foundation
 public final class HeldLedger: @unchecked Sendable {
     /// The most entries the ledger holds.
     public static let capacity = 64
+    /// keystroke-typing (F184): the most UTF-16 units one key event carries. Apple's page for
+    /// `CGEvent.keyboardSetUnicodeString(stringLength:unicodeString:)` (macOS 10.4+, checked 2026-12-22) states
+    /// no limit; events longer than 20 units are widely reported cut, so the ledger never posts more. The typing
+    /// executor's read-back catches anything an app drops anyway.
+    public static let maxUnicodeUnits = 20
 
     private struct Slot: Hashable {
         var input: HeldInput
@@ -123,11 +128,13 @@ public final class HeldLedger: @unchecked Sendable {
     @discardableResult
     public func down(
         _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil,
-        expecting: Int64? = nil,
+        expecting: Int64? = nil, text: [UInt16] = [],
         started: inout Int64?
     ) -> PostResult {
         started = nil
-        guard input.isValid, !Self.isButton(input) || location != nil else { return .invalid }
+        guard input.isValid, !Self.isButton(input) || location != nil, Self.carries(text, input) else {
+            return .invalid
+        }
         let (result, stamp) = lock.withLock { () -> (PostResult, Int64?) in
             guard !sealed, !isStopped() else { return (.sealed, nil) }
             let now = processStart(pid)
@@ -135,7 +142,8 @@ public final class HeldLedger: @unchecked Sendable {
             guard case .started(let startMs) = now, expecting.map({ $0 == startMs }) ?? true else {
                 return (.gone, nil)
             }
-            let result = recordAndPost(input, pid: pid, agent: agent, location: location, startMs: startMs)
+            let result = recordAndPost(
+                input, pid: pid, agent: agent, location: location, startMs: startMs, text: text)
             return (result, result == .posted || result == .failed ? startMs : nil)
         }
         started = stamp
@@ -144,7 +152,7 @@ public final class HeldLedger: @unchecked Sendable {
 
     /// Under the lock, after the identity checks: the F032/F033 record-then-post of one down.
     private func recordAndPost(
-        _ input: HeldInput, pid: Int32, agent: String, location: InputPoint?, startMs: Int64
+        _ input: HeldInput, pid: Int32, agent: String, location: InputPoint?, startMs: Int64, text: [UInt16]
     ) -> PostResult {
         let slot = Slot(input: input, pid: pid)
         let existing = index(of: slot)
@@ -172,7 +180,7 @@ public final class HeldLedger: @unchecked Sendable {
             }
         }
         let event = InputEvent(
-            input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid)
+            input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid, text: text)
         let posted = attempt(event)
         mark(slot, stuck: !posted)
         return posted ? .posted : .failed
@@ -185,9 +193,11 @@ public final class HeldLedger: @unchecked Sendable {
     /// an input that isn't held is `.gone` when the pid's start isn't `expecting`.
     @discardableResult
     public func up(
-        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil, expecting: Int64? = nil
+        _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil,
+        expecting: Int64? = nil,
+        text: [UInt16] = []
     ) -> PostResult {
-        guard input.isValid else { return .invalid }
+        guard input.isValid, Self.carries(text, input) else { return .invalid }
         return lock.withLock {
             let slot = Slot(input: input, pid: pid)
             let now = processStart(pid)
@@ -205,7 +215,7 @@ public final class HeldLedger: @unchecked Sendable {
             if held == nil, let expecting, now != .started(expecting), now != .unknown { return .gone }
             let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
             if Self.isButton(input), point == nil { return .invalid }
-            guard releaseLocked(input: input, pid: pid, location: point) else { return .failed }
+            guard releaseLocked(input: input, pid: pid, location: point, text: text) else { return .failed }
             if held != nil { _ = persist() }
             return .posted
         }
@@ -289,10 +299,13 @@ public final class HeldLedger: @unchecked Sendable {
 
     /// Posts the up with the modifiers still held for `pid` once this one is up; removes on success,
     /// marks the entry stuck on failure.
-    private func releaseLocked(input: HeldInput, pid: Int32, location: InputPoint?) -> Bool {
+    private func releaseLocked(input: HeldInput, pid: Int32, location: InputPoint?, text: [UInt16] = [])
+        -> Bool
+    {
         var flags = modifiers(for: pid)
         if case .modifier(let modifier) = input { flags.remove(modifier) }
-        let event = InputEvent(input: input, down: false, flags: flags, location: location, pid: pid)
+        let event = InputEvent(
+            input: input, down: false, flags: flags, location: location, pid: pid, text: text)
         let slot = Slot(input: input, pid: pid)
         guard attempt(event) else {
             if index(of: slot) != nil { mark(slot, stuck: true) }
@@ -330,6 +343,13 @@ public final class HeldLedger: @unchecked Sendable {
                 guard entry.pid == pid, case .modifier(let modifier) = entry.input else { return nil }
                 return modifier
             })
+    }
+
+    /// A Unicode string rides only on a key, and is at most `maxUnicodeUnits` long.
+    private static func carries(_ text: [UInt16], _ input: HeldInput) -> Bool {
+        guard !text.isEmpty else { return true }
+        guard case .key = input else { return false }
+        return text.count <= maxUnicodeUnits
     }
 
     private static func isButton(_ input: HeldInput) -> Bool {

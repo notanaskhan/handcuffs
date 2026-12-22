@@ -119,10 +119,11 @@ import Testing
         #expect(rangeError.reason == .axError && rangeError.actUs == nil)
         let rangeTimeout = try run { $0.rangeResult = .timedOut }
         #expect(rangeTimeout.reason == .timeout && rangeTimeout.actUs == nil)
+        // F184 (keystroke-typing): an ignored write is typed instead; this fake app ignores the keys too.
         let readBackNoEffect = try run { $0.lyingText = true }
-        #expect(readBackNoEffect.reason == .noEffect && readBackNoEffect.actUs != nil)
+        #expect(readBackNoEffect.status == .unverifiable && readBackNoEffect.actUs != nil)
         let readBackError = try run { $0.textResult = .failed }
-        #expect(readBackError.reason == .axError && readBackError.actUs != nil)
+        #expect(readBackError.status == .unverifiable && readBackError.actUs != nil)
         let mismatch = try run { $0.appendsExtra = "!" }
         #expect(mismatch.reason == .mismatch && mismatch.actUs != nil)
     }

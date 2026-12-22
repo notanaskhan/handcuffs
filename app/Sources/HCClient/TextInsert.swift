@@ -44,8 +44,10 @@ enum UTF16Bytes {
 /// F058 (docs/sprints/F058.md § 1 with Rev 2, ADR 0041): `insert` at end, start or the empty selection, on
 /// the ladder's `Passed` target only. Plan from bounded reads → effect gate → range write (location, 0) →
 /// re-read (range and value unchanged, else stale) → effect gate → one `kAXSelectedText` write → byte-exact
-/// read-back → for end/start, the user's selection put back behind its own gate. Never a value write, never
-/// keys, never a retry. Every AX call goes through the wiring's per-element timeout.
+/// read-back → for end/start, the user's selection put back behind its own gate. Never a value write, never a
+/// retry. Every AX call goes through the wiring's per-element timeout. keystroke-typing (F184): when the text
+/// write reads back unchanged (written or failed) or `kAXSelectedText` isn't settable, `TextType` types the
+/// same text at the caret instead, under its own per-key checks.
 struct TextInsert {
     typealias Outcome = ActExecutor.Outcome
 
@@ -73,9 +75,13 @@ struct TextInsert {
             return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
         }
         if let refusal = checks.held(for: passed) { return .refused(refusal) }
-        guard let range = edit.selectedRange(node), edit.canSetSelectedRange(node),
-            edit.canSetSelectedText(node)
-        else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported) }
+        guard let range = edit.selectedRange(node), edit.canSetSelectedRange(node) else {
+            return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
+        }
+        let canText = edit.canSetSelectedText(node)  // F184: not settable, the text is typed instead
+        guard canText || TextType.chunks(insert, role: role) != nil else {
+            return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
+        }
         let units = Array(original.utf16)
         // Security review L1: no addition, so a hostile CFRange (location Int.max) can't overflow and trap.
         guard range.location >= 0, range.length >= 0, range.location <= units.count,
@@ -115,6 +121,16 @@ struct TextInsert {
             UTF16Bytes.same(current, units), reread.length == 0
         else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.stale) }
         if reread.location != location { return .failed(.noEffect) }  // the range write was ignored
+        func typedInstead(_ fallback: Outcome) -> Outcome {
+            let spot = TextType.Spot(before: units, location: location, replaced: 0, completes: false)
+            let outcome = TextType(executor: executor).run(
+                insert, node: node, spot: spot, fallback: fallback, passed)
+            if outcome.range != nil, at != .selection, range.location != location || range.length > 0 {
+                restore(node, range, location: location, count: typed.count, target, passed)
+            }
+            return outcome
+        }
+        if !canText { return typedInstead(.failed(.unsupported)) }  // F184: no AX text write here
         // 7–8. Effect gate, then the one text write.
         if let refusal = effectGate(passed) { return .refused(refusal) }
         let write = edit.setSelectedText(node, insert)
@@ -138,8 +154,8 @@ struct TextInsert {
         }
         guard UTF16Bytes.same(readBack, units) else { return result(.failed, .mismatch) }
         switch write {
-        case .written: return result(.failed, .noEffect)  // F184's one trigger
-        case .failed: return result(.failed, .axError)
+        case .written: return typedInstead(result(.failed, .noEffect))  // F184: the write was ignored
+        case .failed: return typedInstead(result(.failed, .axError))
         case .timedOut: return result(.unverifiable, nil)  // a late write may still land
         }
     }

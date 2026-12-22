@@ -73,13 +73,21 @@ public struct InputEvent: Equatable, Sendable {
     /// Buttons only: the point recorded with the down (a button event without one is not posted: the real sink throws `couldNotCreate`).
     public var location: InputPoint?
     public var pid: Int32
+    /// keystroke-typing (F184): keys only, the Unicode string the event carries in place of the keycode's own
+    /// character (`CGEvent.keyboardSetUnicodeString`), at most `HeldLedger.maxUnicodeUnits` UTF-16 units; empty
+    /// for every other event.
+    public var text: [UInt16]
 
-    public init(input: HeldInput, down: Bool, flags: Set<Modifier>, location: InputPoint?, pid: Int32) {
+    public init(
+        input: HeldInput, down: Bool, flags: Set<Modifier>, location: InputPoint?, pid: Int32,
+        text: [UInt16] = []
+    ) {
         self.input = input
         self.down = down
         self.flags = flags
         self.location = location
         self.pid = pid
+        self.text = text
     }
 }
 

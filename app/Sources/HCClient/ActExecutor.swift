@@ -15,7 +15,7 @@ import HCStop
 ///   `.sealed` up was already released by `releaseAll`, a `.gone` one has no process left to release it in.
 ///   An up that fails twice ends Live (`endLive`). Reporting order: docs/sprints/F064.md Rev 2 R8.
 /// - `insert` (F058): `TextInsert`: set the insertion point, then one `kAXSelectedText` write, read back
-///   byte-exact. Never keys as a fallback.
+///   byte-exact; read back unchanged, `TextType` types it instead (F184, keystroke-typing).
 /// - `press` (F057): `ActPress`: one AXPress on the re-verified target, then the read-back.
 /// - `replace_range` (F063): `TextRestore`: only if the field holds exactly `expect` at the range.
 /// - `set` (chrome-typing): `TextSet`: the whole value of a focused single-line field, as a range insert.
@@ -109,8 +109,10 @@ public struct ActExecutor: Sendable {
         case .launch(let bundleID): return launch(bundleID, passed)
         case .press: return ActPress(executor: self).run(passed)
         case .keys: return keys(passed)
-        case .insert(let text, let at): return TextInsert(executor: self).run(text, at: at, passed)
-        case .set(let text): return TextSet(executor: self).run(text, passed)  // chrome-typing: put … replace
+        case .insert(let text, let at):  // F060: focus the target first when the ladder allowed it
+            return FocusFirst(executor: self).run(passed) { TextInsert(executor: self).run(text, at: at, $0) }
+        case .set(let text):  // chrome-typing: put … replace
+            return FocusFirst(executor: self).run(passed) { TextSet(executor: self).run(text, $0) }
         case .replaceRange(let text, let location, let length, let expect):  // F063: the undo's restore
             return TextRestore(executor: self).run(
                 text, location: location, length: length, expect: expect, passed)

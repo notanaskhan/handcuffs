@@ -245,12 +245,14 @@ import Testing
         let none = ActRig()
         none.fake.focus = .none
         #expect(none.refused(try none.act(.keys(combo: "cmd+t"), focusFp: nil)) == nil)
+        // F060 focus-first: no focus and no judged one, an insert focuses its text target first (this fake
+        // world's focus write fails: nothing is written).
         let noneInsert = ActRig()
         noneInsert.fake.focus = .none
+        let focusFirst = noneInsert.answer(
+            try noneInsert.act(.insert(text: "x", at: .selection), target: Self.target, focusFp: nil))
         #expect(
-            noneInsert.refused(
-                try noneInsert.act(.insert(text: "x", at: .selection), target: Self.target, focusFp: nil))
-                == .focusChanged)
+            focusFirst.status == .failed && focusFirst.reason == .axError && noneInsert.fake.writes.isEmpty)
         let unknownRow = ActRig()
         unknownRow.fake.focus = .element(node(7), owner: ActRig.pid)  // not in the walk: no fingerprint
         #expect(unknownRow.refused(try unknownRow.act()) == .focusChanged)

@@ -7,7 +7,9 @@ import HCProtocol
 /// on the ladder's `Passed` target, which must be the judged focus. A multi-line field that holds text is
 /// refused (`unsupported`): a whole-value replace there could drop rich text (spike finding 11). Bounded reads
 /// → effect gate → range write (0, whole length) → re-read (that range, value unchanged) → effect gate → one
-/// `kAXSelectedText` write → byte-exact read-back. Never a value write, never keys, never a retry. Before this
+/// `kAXSelectedText` write → byte-exact read-back. Never a value write, never a retry. keystroke-typing (F184):
+/// a text write read back unchanged, or a field whose `kAXSelectedText` isn't settable, gets the same text
+/// typed over the selected value instead (`TextType`, its own per-key checks). Before this
 /// the client answered every `set` with `failed/unsupported`, so typing into Chrome's address bar never ran.
 ///
 /// The read-back is verified when the field holds exactly `text`, or `text` followed by a suffix that is the
@@ -37,8 +39,13 @@ struct TextSet {
             return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
         }
         if let refusal = checks.held(for: passed) { return .refused(refusal) }
-        guard edit.selectedRange(node) != nil, edit.canSetSelectedRange(node), edit.canSetSelectedText(node)
-        else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported) }
+        guard edit.selectedRange(node) != nil, edit.canSetSelectedRange(node) else {
+            return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
+        }
+        let canText = edit.canSetSelectedText(node)  // F184: not settable, the text is typed instead
+        guard canText || TextType.chunks(text, role: role) != nil else {
+            return checks.held(for: passed).map(Outcome.refused) ?? .failed(.unsupported)
+        }
         let units = Array(original.utf16)
         if !singleLine, !units.isEmpty { return .failed(.unsupported) }
         // Security pass LOW: a token field (Mail's To) holds its tokens as U+FFFC; never replace them wholesale.
@@ -56,6 +63,11 @@ struct TextSet {
             UTF16Bytes.same(current, units)
         else { return checks.held(for: passed).map(Outcome.refused) ?? .failed(.stale) }
         if reread.location != 0 || reread.length != units.count { return .failed(.noEffect) }
+        func typedInstead(_ fallback: Outcome) -> Outcome {
+            let spot = TextType.Spot(before: units, location: 0, replaced: units.count, completes: true)
+            return TextType(executor: executor).run(text, node: node, spot: spot, fallback: fallback, passed)
+        }
+        if !canText { return typedInstead(.failed(.unsupported)) }  // F184: no AX text write here
         // 5. Effect gate, then the one text write.
         if let refusal = effectGate(passed) { return .refused(refusal) }
         let write = edit.setSelectedText(node, text)
@@ -72,8 +84,8 @@ struct TextSet {
         if completes(readBack, typed, edit.selectedRange(node)) { return result(.verified, nil) }
         guard UTF16Bytes.same(readBack, units) else { return result(.failed, .mismatch) }
         switch write {
-        case .written: return result(.failed, .noEffect)
-        case .failed: return result(.failed, .axError)
+        case .written: return typedInstead(result(.failed, .noEffect))  // F184: the write was ignored
+        case .failed: return typedInstead(result(.failed, .axError))
         case .timedOut: return result(.unverifiable, nil)  // a late write may still land
         }
     }

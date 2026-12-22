@@ -28,6 +28,7 @@ extension ActExecutorTests {
         let failed = ActRig()
         failed.fake.writeResult = .failed
         failed.fake.lyingSet = true
-        #expect(failed.answer(try failed.act(Self.insert, target: Self.target)).reason == .axError)
+        // F184 (keystroke-typing): typed instead; the fake world ignores keys, so "may have acted".
+        #expect(failed.answer(try failed.act(Self.insert, target: Self.target)).status == .unverifiable)
     }
 }

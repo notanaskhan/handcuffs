@@ -43,11 +43,16 @@ public struct ActChecks: Sendable {
         public let targetLabel: String?
         public let combo: KeyCombo?
         public let keycode: UInt16?
+        /// F060 focus-first (`insert`, `set`): the target is an editable, non-secure text row that isn't the
+        /// focus yet; `focus` is what is focused now (unchanged since judged). The executor focuses the target
+        /// behind the effect gate and only then gets the typing `Passed` from `refocused(_:)`.
+        public let focusFirst: Bool
 
         fileprivate init(
             body: ActBody, agent: String, pid: Int32?, target: AXNode?, focus: AXNode?, combo: KeyCombo?,
-            keycode: UInt16?, targetRole: String? = nil, targetLabel: String? = nil
+            keycode: UInt16?, targetRole: String? = nil, targetLabel: String? = nil, focusFirst: Bool = false
         ) {
+            self.focusFirst = focusFirst
             self.targetRole = targetRole
             self.targetLabel = targetLabel
             self.body = body
@@ -62,6 +67,8 @@ public struct ActChecks: Sendable {
 
     public static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
     static let targetedOps: Set<String> = ["press", "insert", "replace_range", "set", "pick"]
+    /// F060: the put ops that may focus their target first.
+    static let focusFirstOps: Set<String> = ["insert", "set"]
 
     let latch: StopLatch
     let arming: LiveArming
@@ -198,11 +205,13 @@ public struct ActChecks: Sendable {
         if let refusal = held() { return .refused(refusal) }
         var focus: AXNode?
         var combo: KeyCombo?
+        var focusFirst = false
         if typing {
             combo = op == "keys" ? keysCombo(body) : nil
-            switch judgeFocus(body, pid: pid, rows: rows, target: target, combo: combo) {
+            let mayFocus = Self.focusFirstOps.contains(op) && target.map(Self.focusable) == true
+            switch judgeFocus(body, pid: pid, rows: rows, target: target, combo: combo, mayFocus: mayFocus) {
             case .failure(let refusal): return .refused(held() ?? refusal.reason)
-            case .success(let node): focus = node
+            case .success(let judged): (focus, focusFirst) = judged
             }
             if let refusal = held() { return .refused(refusal) }
         }
@@ -210,7 +219,8 @@ public struct ActChecks: Sendable {
             return .passed(
                 Passed(
                     body: body, agent: message.agent, pid: pid, target: target?.node, focus: focus,
-                    combo: nil, keycode: nil, targetRole: target?.role, targetLabel: target?.label))
+                    combo: nil, keycode: nil, targetRole: target?.role, targetLabel: target?.label,
+                    focusFirst: focusFirst))
         }
         guard let combo else { return .failed(.unsupported) }
         if SystemCombos.isSystem(combo) { return .refused(.wrongApp) }
@@ -256,21 +266,35 @@ public struct ActChecks: Sendable {
     /// must be the one walked row with that fingerprint. Without one, `keys` is allowed only for a cmd/ctrl
     /// combo whose focused element is known not to be a text-entry role; `insert` always needs one, and its
     /// focused element must be the target itself.
+    /// F060: with `mayFocus` (a put onto an editable, non-secure text row), a focus that isn't the target is
+    /// not a refusal: no focus at all when the gate judged none, or the walked, non-secure element of the pid
+    /// that is still the judged one, passes with `focusFirst`. Everything else is as before.
     private func judgeFocus(
-        _ body: ActBody, pid: Int32, rows: [ActWorld.WalkedRow], target: ActWorld.WalkedRow?, combo: KeyCombo?
-    ) -> Result<AXNode?, FocusRefusal> {
+        _ body: ActBody, pid: Int32, rows: [ActWorld.WalkedRow], target: ActWorld.WalkedRow?,
+        combo: KeyCombo?,
+        mayFocus: Bool = false
+    ) -> Result<(AXNode?, Bool), FocusRefusal> {
         let shortcut = combo.map { !$0.modifiers.isDisjoint(with: [.command, .control]) } ?? false
         switch world.focus(pid) {
         case .unreadable: return .failure(FocusRefusal(.focusChanged))
         case .none:
+            if mayFocus, body.focusFp == nil { return .success((nil, true)) }  // still no focus, as judged
             if body.focusFp != nil || target != nil || !shortcut {
                 return .failure(FocusRefusal(.focusChanged))
             }
-            return .success(nil)
+            return .success((nil, false))
         case .element(let node, let owner):
             guard owner == pid else { return .failure(FocusRefusal(.wrongApp)) }
             let row = rows.first { $0.node == node }
             if row?.secure == true { return .failure(FocusRefusal(.secureField)) }
+            // Security pass MEDIUM/LOW: only away from the walked, non-secure element the gate judged; with no
+            // judged focus, a focus that appeared since is the user's (never taken from them).
+            if mayFocus, let target, target.node != node {
+                guard let wanted = body.focusFp, let row, !row.secure, Self.same(row.fingerprint, wanted),
+                    rows.filter({ Self.same($0.fingerprint, wanted) }).count == 1
+                else { return .failure(FocusRefusal(.focusChanged)) }
+                return .success((node, true))
+            }
             if let wanted = body.focusFp {
                 guard let row, Self.same(row.fingerprint, wanted),
                     rows.filter({ Self.same($0.fingerprint, wanted) }).count == 1
@@ -281,8 +305,23 @@ public struct ActChecks: Sendable {
                 }
             }
             if let target, target.node != node { return .failure(FocusRefusal(.focusChanged)) }
-            return .success(node)
+            return .success((node, false))
         }
+    }
+
+    /// F060: a text role, not secure.
+    static func focusable(_ row: ActWorld.WalkedRow) -> Bool { !row.secure && textRoles.contains(row.role) }
+
+    /// F060: after the executor's focus write, the typing `Passed`, only when the pid's focus is now exactly the
+    /// target (same element, owned by the pid) and the latch, Live and the task fence still hold; else nil.
+    func refocused(_ passed: Passed) -> Passed? {
+        guard passed.focusFirst, let target = passed.target, let pid = passed.pid, held(for: passed) == nil,
+            case .element(let node, let owner) = world.focus(pid), owner == pid, node == target,
+            held(for: passed) == nil
+        else { return nil }
+        return Passed(
+            body: passed.body, agent: passed.agent, pid: pid, target: target, focus: node, combo: nil,
+            keycode: nil, targetRole: passed.targetRole, targetLabel: passed.targetLabel)
     }
 
     struct FocusRefusal: Error {

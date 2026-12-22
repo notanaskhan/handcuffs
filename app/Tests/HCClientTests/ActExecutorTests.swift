@@ -145,11 +145,12 @@ import Testing
         #expect(rig.sink.attempts == 0)  // never keys for text
     }
 
-    @Test func aLyingSetIsNoEffect() throws {
+    @Test func aLyingSetIsTypedInstead() throws {
         let rig = ActRig()
         rig.fake.lyingSet = true
         let outcome = rig.answer(try rig.act(Self.insert, target: Self.target))
-        #expect(outcome.status == .failed && outcome.reason == .noEffect)  // mutant M27
+        // F184 (keystroke-typing): typed instead; the fake world ignores keys, so "may have acted", never verified.
+        #expect(outcome.status == .unverifiable && outcome.reason == nil)
     }
 
     @Test func aNonEmptySelectionIsRefusedBeforeTheWrite() throws {

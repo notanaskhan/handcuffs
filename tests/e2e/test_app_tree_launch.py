@@ -189,7 +189,7 @@ async def test_open_youtube_in_chrome_from_cursor_moves_into_chrome_and_is_done(
 @pytest.mark.parametrize(("then", "ending"), [
     ('fail "I could not open Chrome"', ("failed", "gave_up")),
     ('launch "Google Chrome"', ("failed", "launch_failed")),
-    ("keys cmd+t", ("partial", None)),
+    ("keys cmd+t", ("partial", "steps_failed")),  # chrome-typing: the failed launch failed in the app
     ("", ("failed", "launch_failed")),
 ])  # fmt: skip
 async def test_a_failed_launch_from_cursor_never_ends_internal(

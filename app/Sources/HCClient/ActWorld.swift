@@ -110,6 +110,8 @@ public struct ActEdit: Sendable {
     public var canSetSelectedRange: @Sendable (AXNode) -> Bool
     /// F058: sets the selected range (location, length) in UTF-16 units.
     public var setSelectedRange: @Sendable (AXNode, Int, Int) -> Write
+    /// F060 focus-first: sets `kAXFocused` to true on the element (a put's target that isn't focused yet).
+    public var setFocused: @Sendable (AXNode) -> Write
 
     public init(
         selectedRange: @escaping @Sendable (AXNode) -> (location: Int, length: Int)?,
@@ -117,8 +119,10 @@ public struct ActEdit: Sendable {
         setSelectedText: @escaping @Sendable (AXNode, String) -> Write,
         value: @escaping @Sendable (AXNode) -> String?,
         canSetSelectedRange: @escaping @Sendable (AXNode) -> Bool,
-        setSelectedRange: @escaping @Sendable (AXNode, Int, Int) -> Write
+        setSelectedRange: @escaping @Sendable (AXNode, Int, Int) -> Write,
+        setFocused: @escaping @Sendable (AXNode) -> Write = { _ in .failed }
     ) {
+        self.setFocused = setFocused
         self.selectedRange = selectedRange
         self.canSetSelectedText = canSetSelectedText
         self.setSelectedText = setSelectedText

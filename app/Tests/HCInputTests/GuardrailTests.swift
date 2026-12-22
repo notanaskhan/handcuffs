@@ -130,6 +130,9 @@ extension HCInputTests {
             "postToPid(", "CGEvent(keyboardEventSource:", "CGEvent(mouseEventSource:", ".leftMouseDown",
             ".leftMouseUp", ".rightMouseDown", ".rightMouseUp", ".otherMouseDown", ".otherMouseUp", ".flags=",
             "EventSinkError.couldNotCreate",
+            // keystroke-typing (F184): a key's Unicode string, capped at the ledger's limit, keys only.
+            "keyboardSetUnicodeString(stringLength:units.count,unicodeString:units.baseAddress)",
+            "event.text.count<=HeldLedger.maxUnicodeUnits", "ifcase.key=event.input,!event.text.isEmpty",
         ] {
             #expect(code.contains(token), "missing \(token)")
         }
