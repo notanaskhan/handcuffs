@@ -121,7 +121,9 @@ class Progress:
             self.declines += 1
             if retry.final or self.declines > MAX_STEP_RETRIES:
                 return True
-        return tries > MAX_STEP_RETRIES
+        # web-act: a plan the screen outdated (`changed`) never pauses: the run looks again and re-plans, and
+        # the no-progress check (progress_watch) or the step cap bounds it
+        return tries > MAX_STEP_RETRIES and retry.why is not Why.CHANGED
 
 
 def _ints(step: object, done: object) -> None:

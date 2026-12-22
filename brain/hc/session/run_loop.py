@@ -130,6 +130,10 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings,
                 if isinstance(replan, Outcome):
                     return replan
                 diagnose.replan(session, progress, "stale" if isinstance(got, Stale) else got.why.value)
+                if progress.trail.end_turn(ran=1, noise=0) is Stop.NO_PROGRESS:  # web-act: re-plans count too
+                    task_end.finish(session, io, tag, progress, End.COULD_NOT, said=NO_PROGRESS_SAID)
+                    progress.ended = Stop.NO_PROGRESS.value
+                    return Outcome(text.EXIT_TURN)
                 notes = _with_trail(replan[0], progress)
             if _capped(progress, settings):
                 return _cap(session, io, tag, progress)

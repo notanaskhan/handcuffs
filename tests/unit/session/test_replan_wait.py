@@ -61,3 +61,50 @@ async def test_a_card_re_check_that_cant_be_trusted_re_plans(monkeypatch: pytest
 
 def test_every_re_plan_rule_is_marked() -> None:
     assert frozenset({PLAN_STALE, STALE_TARGET, FOCUS_MOVED, RECHECK_FAILED}) == REPLAN_RULES
+
+
+# --- live case 23:10 (Chrome): cmd+t, wait, look after a structural change -------------------------------
+
+
+def _new_tab(index: int, body: Any) -> Any:
+    """From the step observe after the first act on, the window has one more row (a new tab's address bar),
+    and it has the focus (cmd+t focuses it): a look after a wait used to be refused on that moved focus."""
+    if index < 2:
+        return body
+    rows = [e.model_copy(update={"flags": [f for f in e.flags if f != "focused"]}) for e in body.elements]
+    extra = body.elements[-1].model_copy(update={"ref": "e40", "fingerprint": "f" * 16, "label": "New page",
+                                                 "flags": ["enabled", "focused", "editable"]})  # fmt: skip
+    return body.model_copy(update={"elements": [*rows, extra]})
+
+
+@pytest.mark.asyncio
+async def test_keys_wait_look_after_a_structural_change_re_observes_and_finishes() -> None:
+    from unit.session.step_support import Turns, live_rig
+    from unit.session.step_support import play as play_live
+
+    run = live_rig(change=_new_tab)
+    planner = Turns(["keys cmd+t", "wait 100", "look", "tap e8"], ["tap e9", 'done "Opened a new tab"'])
+    got = await play_live(run, planner, loop=True, limit_s=30)
+    assert got.code == text.EXIT_OK, got.err
+    records = run.records()
+    assert [r for r in records if r.get("event") == "denied"] == []  # the look is never "Not allowed"
+    assert len(planner.requests) == 2  # the look ended turn 1; turn 2 planned from a fresh observation
+    assert [a.body.target.ref for a in run.link.act_messages() if a.body.target is not None] == ["e9"]
+    assert "Steps you already ran in this task" in planner.requests[1].prompt
+
+
+@pytest.mark.asyncio
+async def test_a_stale_plan_refusal_of_an_input_line_re_plans_and_never_pauses() -> None:
+    """A structural change after the first act makes the next tap stale (`deny.plan_stale`): the rest of the
+    turn is dropped, the run looks again and re-plans, marked so the bar never shows "Not allowed"."""
+    from unit.session.step_support import Turns, live_rig
+    from unit.session.step_support import play as play_live
+
+    run = live_rig(change=_new_tab)
+    planner = Turns(["keys cmd+t", "tap e8"], ["keys cmd+t", "tap e8"], ["keys cmd+t", "tap e8"],
+                    ["tap e9", 'done "ok"'])  # fmt: skip
+    got = await play_live(run, planner, loop=True, limit_s=30)
+    stale = [r for r in run.records() if r.get("event") == "denied"]
+    assert stale and all(r["rule_ids"] == [PLAN_STALE] and r.get("replan") is True for r in stale)
+    assert not any("paused" in line for line in got.err + got.out)
+    assert len(planner.requests) >= 2
