@@ -151,7 +151,8 @@ public struct ListenConfig: Sendable {
         return config
     }()
 
-    /// The app's voice key, continuous (ADR 0068 amendment): no endpoint, a 2-minute cap (backstop 2 s later),
+    /// The app's voice key, hands-free (ADR 0068 amendments 2026-12-22 and 2026-12-23): each command ends on a
+    /// smart pause (`EndpointConfig.handsFree`), a 2-minute cap per utterance (backstop 2 s later),
     /// and a 3 s finalize timeout (a timeout drops the utterance, so a long dictation gets more room). Apple's
     /// one-minute audio limit is documented for SFSpeechRecognizer (a network service), not for SpeechAnalyzer /
     /// SpeechTranscriber / DictationTranscriber, whose pages state no duration limit (checked 2026-12-22); the

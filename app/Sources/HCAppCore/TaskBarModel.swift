@@ -100,6 +100,14 @@ public final class TaskBarModel {
         if let target, !targets.contains(target) { targets.insert(target, at: 0) }
     }
 
+    /// Hands-free (ADR 0068 amendment 2026-12-23): when a spoken command ends, the frontmost app becomes the
+    /// target (the user may have switched apps since listening began). Kept when the frontmost can't be a target
+    /// (handcuffs itself, a denied app); an open bar keeps its own. The target is a hint, never authority.
+    func recaptureVoiceTarget() {
+        guard !isOpen, let fresh = TaskTarget.capture(workspace.frontmost(), selfIDs: selfIDs) else { return }
+        prepareVoice(captured: fresh)
+    }
+
     /// F120 (contract Rev 1 E1): the bar never holds the keyboard while Live is acting.
     public var keyAllowed: Bool {
         guard mode == .live, case .working = phase else { return true }

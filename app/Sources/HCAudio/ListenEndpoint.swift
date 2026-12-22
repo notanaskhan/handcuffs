@@ -8,7 +8,8 @@ extension ListenController {
         _ utterance: Utterance, _ session: any SpeechSession, _ chunk: AudioChunk, durationUs: Int64
     ) -> Step {
         let seen = utterance.pause.observe(
-            level: chunk.level, durationUs: durationUs, hasText: utterance.assembler.hasText)
+            level: chunk.level, durationUs: durationUs, hasText: utterance.assembler.hasText,
+            unfinished: { UnfinishedSpeech.isUnfinished(utterance.assembler.text) })
         if seen.isSpeech {
             utterance.speechEndUs = utterance.fedUs
             utterance.speechEndAt = clock.now

@@ -185,7 +185,7 @@ import Testing
         #expect(long?.text.hasPrefix("…") == true && long!.text.count == Caption.shownTail + 1)
     }
 
-    /// Continuous listening (ADR 0068 amendment): the hint names the key, the transcript keeps its newest words
+    /// Hands-free listening (ADR 0068 amendments): the hint names the key, the transcript keeps its newest words
     /// however long it gets, and the last 10 s of the cap count down.
     @Test func theCaptionHintsTheKeysAndCountsDownToTheCap() {
         let since = 50.0
@@ -193,28 +193,30 @@ import Testing
             Caption(mic: mic, heard: heard, hint: nil, now: since + elapsed, key: "⌃⌥V", since: since)
         }
         let quiet = caption(nil, at: 1)
-        #expect(quiet?.text == "Listening — press ⌃⌥V to send, Esc to cancel" && quiet?.prompt == nil)
+        #expect(
+            quiet?.text == "Listening — just talk; ⌃⌥V to stop listening, Esc to cancel"
+                && quiet?.prompt == nil)
         let words = caption("book a table", at: 1)
         #expect(words?.text == "book a table" && words?.hasWords == true)
-        #expect(words?.prompt == "Listening — press ⌃⌥V to send, Esc to cancel")
+        #expect(words?.prompt == "Listening — just talk; ⌃⌥V to stop listening, Esc to cancel")
         #expect(caption("book", at: PTTWatchdog.capSeconds - 10.5)?.prompt == words?.prompt)
         #expect(
             caption("book", at: PTTWatchdog.capSeconds - 10)?.prompt
-                == "Sending in 10 s — press ⌃⌥V to send now")
+                == "Sending in 10 s — pause to send now")
         #expect(
             caption("book", at: PTTWatchdog.capSeconds - 8.2)?.prompt
-                == "Sending in 9 s — press ⌃⌥V to send now")
+                == "Sending in 9 s — pause to send now")
         #expect(
             caption("book", at: PTTWatchdog.capSeconds + 3)?.prompt
-                == "Sending in 1 s — press ⌃⌥V to send now")
+                == "Sending in 1 s — pause to send now")
         #expect(
-            caption(nil, at: PTTWatchdog.capSeconds - 5)?.prompt == "Sending in 5 s — press ⌃⌥V to send now")
+            caption(nil, at: PTTWatchdog.capSeconds - 5)?.prompt == "Sending in 5 s — pause to send now")
         let finishing = caption("book a table", at: 30, mic: .finishing)
         #expect(finishing?.text == "book a table" && finishing?.prompt == nil)
         #expect(caption(nil, at: 30, mic: .finishing)?.text == AppText.finishing)
         #expect(
             Caption(mic: .listening, heard: nil, hint: nil, now: 1, key: "", since: 0)?.text
-                == "Listening — Esc to cancel")
+                == "Listening — just talk, Esc to cancel")
     }
 
     @Test func aLongTranscriptKeepsItsNewestWordsAndDropsControls() {

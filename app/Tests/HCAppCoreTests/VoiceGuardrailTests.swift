@@ -45,8 +45,8 @@ import Testing
         }
         let all = try AppSources.files(in: Self.appTargets)
         let heardUsers = all.filter { $0.code.contains("case .heard") }.map(\.path).sorted()
-        #expect(heardUsers == ["HCAppCore/PTTModel.swift"], "\(heardUsers)")
-        let ptt = try #require(all.first { $0.path == "HCAppCore/PTTModel.swift" })
+        #expect(heardUsers == ["HCAppCore/PTTReports.swift"], "\(heardUsers)")  // split from PTTModel.swift
+        let ptt = try #require(all.first { $0.path == "HCAppCore/PTTReports.swift" })
         #expect(ptt.code.contains("submitVoice("))
     }
 
