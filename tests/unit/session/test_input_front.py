@@ -1,7 +1,8 @@
 """interact (live 23:16, "open youtube and search for lo fi music" in Chrome while the human was in another
 app): the client refused Chrome's `keys` act twice. Keystrokes go to the app in front, so before any `keys`
 action in armed Live the app is put in front through the gated bring-forward (hc.session.input_front), then
-the keys run; AX-only acts never steal focus. Full armed Live `hc run` turns on the F053 BfLink fake client."""
+the keys run; AX-only acts never steal focus. Full armed Live `hc run` turns on the F053 BfLink fake
+client."""
 
 import pytest
 
