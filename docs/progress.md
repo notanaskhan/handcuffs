@@ -2060,3 +2060,11 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
     the catalog.
   - An earlier run had 146 transient e2e errors while free disk fell to about 1–3 GB (other worktrees).
     `tests/e2e` reran green (297 passed), and so did the full rerun above.
+
+## 2026-12-22: F192 launch any app merged WITHOUT deep review (human: ship fast)
+- Repo moved to ~/dev/handcuffs (fresh clone; iCloud "Optimize Mac Storage" had evicted .git objects and sources
+  under ~/Documents, which broke worktree creation with "Stale NFS file handle"). Old branches fetched as old/*.
+- Recovered uncommitted F192 security-LOW work (55e47b5f: more terminals/IDEs high-risk, lookalike tightening),
+  merged main in, `./init.sh` green: 16518 passed + 101 timing, Swift green, lint green.
+- **Merged without evaluator or security review** (human 2026-12-22: "ignore deep reviews for now and ship").
+  `passes` stays false; the review debt is open. Next: F193 (building on f193-build), then F068, F195 merge.
