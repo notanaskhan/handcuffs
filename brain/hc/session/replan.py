@@ -23,7 +23,7 @@ values or anything the client or the model wrote.
 - `m`: acts with result `verified` so far in this run, across every planner turn.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from hc.session.outcome import StepOutcome, failure_note
@@ -44,6 +44,8 @@ class Why(StrEnum):
     FAILED = "failed"
     DECLINED = "declined"
     CHANGED = "changed"
+    NOT_OPENED = "not_opened"  # F193 D5: a launch that didn't open (re-plannable rows only)
+    SWITCHING = "switching"  # F193 D4a: the bounce pause (never a Retry; the paused line's why)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,13 +57,16 @@ class Retry:
     why: Why
     outcome: StepOutcome | None = None
     final: bool = False
+    missed: str | None = None  # F193 D5: `Why.NOT_OPENED`'s fixed note (retarget_text.did_not_open)
 
 
 @dataclass(slots=True)
 class Progress:
     """Counts across one `hc run`: verified acts (m), stale re-plans, planner turns, and the failures of the
-    current step (`failed_at`: the verified count when they happened), and the run's declined cards
-    (`declines`: sticky, never reset)."""
+    current step (`failed_at`: the work count when they happened), and the run's declined cards
+    (`declines`: sticky, never reset). F193: `work` (verified, or in Rehearsal planned, non-launch input
+    acts), `moves` (task moves; never a Same), `visits` (D4a's window: the bundle ids reached since `work`
+    last grew, seeded with the app it started in) and `moving` (the move whose first observation is due)."""
 
     verified: int = 0
     replans: int = 0
@@ -69,13 +74,23 @@ class Progress:
     failed_at: int = -1
     failures: int = 0
     declines: int = 0
+    work: int = 0
+    moves: int = 0
+    visits: list[str] = field(default_factory=list)
+    moving: object | None = None
 
     def fail(self) -> int:
-        """One more failure; returns how many in a row on this step (a verified step in between resets)."""
-        if self.failed_at != self.verified:
-            self.failed_at, self.failures = self.verified, 0
+        """One more failure; returns how many in a row on this step (Rev 1 M6: keyed on `work`, so a verified
+        launch in between never resets it)."""
+        if self.failed_at != self.work:
+            self.failed_at, self.failures = self.work, 0
         self.failures += 1
         return self.failures
+
+    def worked(self, bundle_id: str) -> None:
+        """D4a: one more step of work in `bundle_id`; the bounce window starts again there."""
+        self.work += 1
+        self.visits = [bundle_id.casefold()]
 
     def pauses(self, retry: Retry, tries: int) -> bool:
         """Whether this re-plan cause pauses the run instead: a final decline, the run's third decline, or
@@ -114,6 +129,10 @@ def retry_note(retry: Retry, *, done: int, consecutive: int) -> str:
         return declined_note(retry.step, done)
     if retry.why is Why.CHANGED:
         return note(retry.step, done)
+    if retry.why is Why.NOT_OPENED:
+        if retry.missed is None:
+            raise ValueError("a launch that didn't open needs its note")
+        return retry.missed
     if retry.outcome is None:
         raise ValueError("a failed step's note needs its outcome")
     return failure_note(retry.step, retry.outcome, done=done, consecutive=consecutive)

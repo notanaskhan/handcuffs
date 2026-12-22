@@ -214,6 +214,9 @@ import Testing
         rig.fake.runningApps = ["/System/Applications/Notes.app"]
         #expect(rig.answer(try launchAct(rig)).status == .verified)
         #expect(rig.fake.opens.isEmpty)  // mutant M25
+        // F193 step 3 (D12): switching to a running app posts nothing and activates nothing; the only
+        // activation-capable path is `open` with `OpenConfiguration.activates = false` (ADR 0033).
+        #expect(rig.sink.attempts == 0)
     }
 
     @Test func launchThatNeverAppearsTimesOut() throws {

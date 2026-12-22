@@ -28,7 +28,8 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
      "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "stt_request",
-     "decision_cost", "arm", "confirm", "recheck", "bring_back", "ptt_start", "ptt_relay", "replace", "apps"}
+     "decision_cost", "arm", "confirm", "recheck", "bring_back", "ptt_start", "ptt_relay", "replace", "apps",
+     "retarget"}
 )  # fmt: skip
 FOCUS_SPANS = frozenset({"bring_forward", "bring_back"})  # F053: they carry `focus_change`
 COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls
@@ -186,8 +187,14 @@ class TimingLog:
         focus_change: bool | None = None,
         apps: int | None = None,
         truncated: bool | None = None,
+        from_app: str | None = None,
     ) -> None:
         require(agent, AgentId, "agent")
+        if from_app is not None:  # F193 D10: the app a move came from, on the retarget span only
+            if span != "retarget":
+                raise ValueError("from_app belongs to the retarget span only")
+            if not isinstance(from_app, str) or not _BUNDLE.fullmatch(from_app):
+                raise ValueError("from_app must be a bundle id")
         _catalog(span, apps, truncated)
         if focus_change is not None:  # F053: a typed bool, on the two focus spans only
             if type(focus_change) is not bool:
@@ -229,6 +236,8 @@ class TimingLog:
         if focus_change is not None:
             record["focus_change"] = focus_change
         record.update({k: v for k, v in (("apps", apps), ("truncated", truncated)) if v is not None})
+        if from_app is not None:
+            record["from_app"] = from_app
         with self._lock:  # ts_ns read under the lock, so lines are in ts_ns order across threads
             record["ts_ns"] = self._clock.monotonic_ns()
             line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()

@@ -156,6 +156,8 @@ class Session:
         self.outcomes = OutcomeLog()  # F061: step outcomes and per-app failure counters (in memory only)
         self.step_before: tuple[str, bool | None] | None = None  # F061: (action id, selected) at step check
         self.apps: TaskApps | None = None  # F191: started in run_turn right after the claim, never awaited
+        self.claimed: set[str] = set()  # F193 D11: casefolded bundle ids of every claim this task took
+        self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),
@@ -176,6 +178,21 @@ class Session:
 
     def holds_target(self) -> bool:
         return session_claims.holds_target(self)
+
+    def release_claims(self) -> None:
+        session_claims.release_claims(self)
+
+    def retarget_to(self, app: AppRef) -> None:
+        """F193 D3.5 (hc.session.retarget.move only): the task now works in `app`. The allowed apps become
+        the new app only (never grown); the old table, refs, re-binds, barrier and turn pid are gone; the
+        next `begin_turn` recomputes `ui_language` from the new app's observation."""
+        self.target = app
+        self.ctx = replace(self.ctx, allowed_apps=(app,), ui_language=None)
+        self.resolver.clear()
+        self.barrier.reset()
+        self.step_before = None
+        self.steps.baseline = self.steps.observe = None
+        self._turn_pid = None
 
     # --- turns ---------------------------------------------------------------------------------------------
 

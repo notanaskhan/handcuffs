@@ -24,6 +24,7 @@ from unit.session.live_confirm_support import Rec
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("no_lost_tasks")]
 TAG = "[cli · Notes]"
+COLD_CHROME = entry("com.google.Chrome", "Google Chrome")  # F193: not running, so Rehearsal stops (D1)
 
 
 def acts(link: Any) -> int:
@@ -90,7 +91,7 @@ async def test_truncated_catalog_asks_with_the_tail() -> None:  # R2
 async def test_lines_after_a_launch_are_dropped(variant: str, monkeypatch: pytest.MonkeyPatch) -> None:  # M23
     name = "Frobnicator" if variant == "deny" else "chrome"
     script = f'launch "{name}"\nput e3 "hi"\ntap e8'
-    spy = await listed(CHROME, NOTES_APP)
+    spy = await listed(CHROME if variant == "allow" else COLD_CHROME, NOTES_APP)  # F193: a cold app ends it
     if variant == "allow":  # armed Live: the act is built and recorded (the rig has no sender)
         rec = Rec(monkeypatch, Case("launch", (script,), 1, wired=True))
         spy.install(rec.r.session)
@@ -113,7 +114,7 @@ async def test_lines_after_a_launch_are_dropped(variant: str, monkeypatch: pytes
 
 
 async def test_a_launch_alone_prints_no_count_line() -> None:
-    got = await run(session_with(await listed(CHROME, NOTES_APP)), 'launch "chrome"')
+    got = await run(session_with(await listed(COLD_CHROME, NOTES_APP)), 'launch "chrome"')
     assert not any("after the launch" in x for x in got.out) and got.code == text.EXIT_OK
 
 

@@ -19,7 +19,7 @@ def halt(session: Session, revoke: Callable[[], None]) -> None:
     acts = session.acts
     steps = (
         revoke,
-        session.release_target,
+        session.release_claims,  # F193 D11: every app this task claimed
         session.resolver.clear,
         session.barrier.reset,
         *((acts.halt,) if acts is not None else ()),  # F049: unsent acts dropped, waits end

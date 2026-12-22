@@ -51,7 +51,7 @@ def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     # F092 "decision_addressed", "decision_step_done" and "decision_plan_stale", F095 "stt_request",
     # F151 added "decision_cost", F036 "arm", F183 "confirm" and F179's "recheck" (named but never allowed),
     # F053 "bring_back", F102 "ptt_start" and "ptt_relay", F185 "replace"
-    assert len(SPANS) == 32  # F191: apps
+    assert len(SPANS) == 33  # F191: apps; F193: retarget
     assert {"ptt_start", "ptt_relay", "bring_back"} <= SPANS
     for name in sorted(SPANS):
         if name in ("cost", "decision_cost"):  # an event with counts, never a duration (F116)
@@ -317,3 +317,15 @@ def test_rejected_span_name_is_not_echoed(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as info:
         log.span(agent=AGENT, span="my password is hunter2", ms=1)
     assert "hunter2" not in str(info.value)
+
+
+def test_from_app_only_on_retarget(tmp_path: Path) -> None:  # F193 D10
+    log, _, path = make(tmp_path)
+    log.span(agent=AGENT, span="retarget", ms=3, app="com.google.Chrome", from_app="com.apple.Notes",
+             outcome="ok")  # fmt: skip
+    assert lines(path)[0]["from_app"] == "com.apple.Notes" and "name" not in lines(path)[0]
+    with pytest.raises(ValueError):
+        log.span(agent=AGENT, span="observe", ms=1, from_app="com.apple.Notes")
+    with pytest.raises(ValueError):
+        log.span(agent=AGENT, span="retarget", ms=1, from_app="Google Chrome")
+    log.close()

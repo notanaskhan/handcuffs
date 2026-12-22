@@ -213,6 +213,9 @@ FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     "at turn start (only `replace(self.ctx, mode=Mode.LIVE)`; labels and everything else unchanged)",
     (SESSION, "Session._turn_language", "ctx"): "F179 (b): the turn's ui_language from the observation "
     "(only `replace(self.ctx, ui_language=...)`; pinned by tests/guardrails/live_path.py language_store)",
+    (SESSION, "Session.retarget_to", "ctx"): "F193 D3.5: the task moved to a verified app; only "
+    "`replace(self.ctx, allowed_apps=(app,), ui_language=None)` (the new app only, never grown; pinned by "
+    "tests/guardrails/test_retarget_static.py)",
     ("brain/hc/session/launch_catalog.py", "prepare", "ctx"): "F192 D8: the task's app catalog for a launch "
     "(only `replace(session.ctx, catalog=...)`; pinned by tests/guardrails/test_launch_static.py)",
 }

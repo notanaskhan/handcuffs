@@ -18,7 +18,7 @@ from e2e.test_run_cli import HOSTS
 from e2e.test_run_cli_live import ARM_TYPES
 from hc.cli.run_cmd import RunArgs, RunConfig, run_task
 from hc.core.clock import FakeClock
-from hc.providers.fake import Text
+from hc.providers.fake import FakeProvider, Text
 from hc.session.run_once import RunSettings
 from unit.safety.stage_support import lift_pre_undo_guard
 
@@ -70,8 +70,9 @@ def client() -> Any:
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
                                           "verify_us": 300, "range": None}})  # fmt: skip
-            elif message["type"] == "observe":
-                await conn.send(observation_for(message, "observation", gen=41 + observes))
+            elif message["type"] == "observe":  # F193: answered as the app it names (the task follows it)
+                await conn.send(observation_for(message, "observation", gen=41 + observes,
+                                                app=_app(message["body"]["app"]["bundle_id"])))  # fmt: skip
                 observes += 1
         await forever()
         return None
@@ -79,8 +80,23 @@ def client() -> Any:
     return run
 
 
+def _app(bundle_id: str) -> dict[str, Any]:
+    entry = next(a for a in APPS if a["bundle_id"] == bundle_id)
+    return {"bundle_id": bundle_id, "pid": entry["pids"][0], "name": entry["name"]}
+
+
+class Then(Spy):
+    """F193: the planner answers the first request with the script, every later one with nothing (done)."""
+
+    def stream(self, request: Any) -> Any:
+        if self.requests:
+            self.requests.append(request)
+            return FakeProvider([]).stream(request)
+        return super().stream(request)
+
+
 async def go(short_tmp: Path, tmp_path: Path, client_bin: Path, line: str, *, live: bool = False) -> Any:
-    spawn, planner, decisions = FakeSpawner(client()), Spy([Text(line + "\n")]), Spy([])
+    spawn, planner, decisions = FakeSpawner(client()), Then([Text(line + "\n")]), Spy([])
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawn,
                     clock=FakeClock(), base_env={"HOME": "/Users/nobody"}, stdout=io.StringIO(),
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
@@ -120,8 +136,8 @@ async def test_catalog_names_only_in_the_question(short_tmp: Path, tmp_path: Pat
 async def test_live_launch_sends_the_exact_id(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                               monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     lift_pre_undo_guard(monkeypatch, "com.apple.Notes")
-    code, out, err, _logs, spawn, *_ = await go(short_tmp, tmp_path, client_bin, 'launch "Google Chrome"',
-                                               live=True)  # fmt: skip
+    code, out, err, _logs, spawn, planner, _ = await go(short_tmp, tmp_path, client_bin,
+                                                        'launch "Google Chrome"', live=True)  # fmt: skip
     assert code == 0, err
     acts = [m for m in spawn.child.requests if m["type"] == "act"]
     assert len(acts) == 1
@@ -129,3 +145,6 @@ async def test_live_launch_sends_the_exact_id(short_tmp: Path, tmp_path: Path, c
     assert body["args"] == {"op": "launch", "bundle_id": "com.google.Chrome"}
     assert body["app"]["bundle_id"] == "com.google.Chrome"
     assert '[cli · Notes] opened "Google Chrome" (com.google.Chrome)' in out.splitlines()
+    observes = [m["body"]["app"]["bundle_id"] for m in spawn.child.requests if m["type"] == "observe"]
+    assert observes[-1] == "com.google.Chrome"  # F193: the task followed the app
+    assert "now in Google Chrome (com.google.Chrome)" in planner.requests[1].prompt

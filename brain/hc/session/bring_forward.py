@@ -52,9 +52,9 @@ async def step(session: Session, io: Any, body: ObservationBody, target: Target,
     """The fresh observation to plan on, `(Observation, ms)`, or the run's Outcome."""
     reach = Outcome(observe_text.EXIT_UNREACHABLE, stderr=observe_text.reach_line(body.reach, target.name))
     pid = _pid(body.app.pid)
-    if session.focus.tried or pid is None or body.app.bundle_id != target.bundle_id:
+    if session.focus.tried(target.bundle_id) or pid is None or body.app.bundle_id != target.bundle_id:
         return reach
-    session.focus.tried = True
+    session.focus.tried_apps.add(target.bundle_id.casefold())  # F193 D3: one per app per task
     table = replace(ElementTable.from_observation(body), app_name=target.name)
     session.begin_turn(table, frozenset(), pid=pid, language=None)
     session.steps.observe = reobserve

@@ -65,3 +65,12 @@ wire it. F066 (ADR 0054) streams lines and handed two things here: calling `plan
   verified and reset the per-step count (bounded by the turn cap). F189's carry-over rows for
   `focus_changed`/`unreachable` need F068's resume, since F067 keeps them terminal. `deny.focus_moved` keeps
   its F179 line ("Re-planning from a fresh look") but still ends the run: backlog LOW for F068.
+
+## Addendum (F193, 2026-12-22)
+- A launch whose result is a re-plannable row (`failed`, `unverifiable`, `refused` `expired`/`busy`) re-plans
+  with why `not_opened` and the fixed note `<bundle id> did not open (<status>[: <reason>]); still in <current
+  bundle id>`: two pattern-checked bundle ids and closed enums, no app name. Every terminal row stays terminal.
+- `Progress.fail()` keys "one step" on `Progress.work` (verified non-launch input acts; in Rehearsal planned
+  ones), so a verified launch in between never resets a step's failure count.
+- The bounce pause (F193 D4a) is a new closed why `switching` on the `paused` record; it is never re-planned.
+- A planner turn that moved the task is not a re-plan: `MAX_PLANNER_TURNS` counts `turns - moves`.

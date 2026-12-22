@@ -61,12 +61,13 @@ from hc.observe.table import ElementTable
 from hc.prompts.planner import PlannerPrompt, build_planner_prompt
 from hc.providers.base import ProviderRequest
 from hc.providers.vision import VisionRefused
-from hc.session import bring_forward, observe_text, run_cost, stale_lines, step_end, verify_step
+from hc.session import bring_forward, observe_text, retarget, run_cost, stale_lines, step_end, verify_step
 from hc.session import run_text as text
 from hc.session.live_confirm import LiveConfirm
 from hc.session.observe_once import Outcome, Target, fetch_observation
 from hc.session.overlay_send import hide_cursor
-from hc.session.replan import MAX_PLANNER_TURNS, MAX_STALE_REPLANS, Progress, Retry, Stale
+from hc.session.replan import MAX_PLANNER_TURNS, MAX_STALE_REPLANS, Progress, Retry, Stale, Why
+from hc.session.retarget_text import switching_paused
 from hc.session.session import Session
 from hc.session.session_focus import release_bounded
 from hc.session.stop import stopped_outcome
@@ -90,6 +91,10 @@ def _ms(clock: Clock, start_ns: int) -> float:
     return max(0, clock.monotonic_ns() - start_ns) / 1e6
 
 
+def _target(session: Session) -> Target:
+    return Target(name=session.target.name, bundle_id=session.target.bundle_id)
+
+
 def _stopped(session: Session) -> Outcome:
     return stopped_outcome(session.stop_switch.source)
 
@@ -103,11 +108,10 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     try:
         await hide_cursor(session.acts, str(session.agent.id))  # F069 R2.12: its panel exists, hidden
         session.focus.new_task()
-        target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
         session.focus.card_hooks(  # F053 L5b: a card ends the hold first; its Yes brings the app back, gated
             release=lambda: release_bounded(session.focus, session.acts, out=io.out, clock=io.clock,
                                             timing=io.timing),
-            rebring=lambda refuse=False: bring_forward.rebring(session, io, target,
+            rebring=lambda refuse=False: bring_forward.rebring(session, io, _target(session),
                                                                refuse=refuse))  # fmt: skip
         session.on_input_started(io.timing)
         if session.apps is not None:  # F191: one `apps`, never awaited (no wait before the first observe)
@@ -130,13 +134,13 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
                                           timing=io.timing)  # fmt: skip
             finally:
                 session.end_turn()
-                session.release_target()
+                session.release_claims()  # F193 D11: every app this task claimed
 
 
 async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings) -> Outcome:
     """Planner turns until one ends other than a re-plan: F050 stale (at most MAX_STALE_REPLANS per run) and
     F067 failed / declined / changed (at most MAX_STEP_RETRIES per step, then paused); MAX_PLANNER_TURNS."""
-    progress = Progress()
+    progress = Progress(visits=[session.target.bundle_id.casefold()])
     notes: tuple[str, ...] = ()
     tag = text.who(session.agent.name, session.target.name)
     session.outcomes.begin_run()
@@ -144,6 +148,24 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
         while True:
             progress.turns += 1
             got = await _turn(session, task, io, settings, notes=notes, progress=progress)
+            if isinstance(got, retarget.Move | retarget.Same):  # F193: the task follows the app (D3, D4)
+                moved = await retarget.move(session, io, got, progress) if not session.stopped else None
+                if session.stopped or moved is None:
+                    return _stopped(session)
+                if isinstance(moved, Outcome):
+                    return moved
+                tag = text.who(session.agent.name, session.target.name)
+                if retarget.bounces(progress.visits):  # D4a: no switch cap, but bouncing pauses and asks
+                    io.err(switching_paused(tag))
+                    io.out(text.paused_record(str(session.agent.id), progress.work + 1,
+                                              len(progress.visits) - 1, Why.SWITCHING.value))  # fmt: skip
+                    return Outcome(text.EXIT_TURN)
+                if progress.turns - progress.moves >= MAX_PLANNER_TURNS:  # moves aren't re-plans (L36)
+                    io.err(f"{tag} {text.TURN_CAP}")
+                    return Outcome(text.EXIT_TURN)
+                session.end_turn()
+                notes = (moved,)
+                continue
             if not isinstance(got, Stale | Retry):
                 return got
             if session.stopped:  # a stop or a replacement wins over every re-plan, pause and cap
@@ -158,13 +180,13 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings)
                 io.err(f"{tag} {text.paused(progress.verified + 1, tries, got.why.value)}")
                 io.out(text.paused_record(str(session.agent.id), progress.verified + 1, tries, got.why.value))
                 return Outcome(text.EXIT_TURN)
-            if progress.turns >= MAX_PLANNER_TURNS:
+            if progress.turns - progress.moves >= MAX_PLANNER_TURNS:
                 io.err(f"{tag} {text.TURN_CAP}")
                 return Outcome(text.EXIT_TURN)
             session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
             notes = (replan_note(session, io, tag, got, tries, progress),)
     finally:  # F061: one summary per run, on every return path (cancel and internal error included)
-        verify_step.run_summary(session, io, tag)
+        verify_step.run_summary(session, io, text.who(session.agent.name, session.target.name))
 
 
 async def _turn(
@@ -175,7 +197,7 @@ async def _turn(
     *,
     notes: tuple[str, ...] = (),
     progress: Progress | None = None,
-) -> Outcome | Stale | Retry:
+) -> Outcome | Stale | Retry | retarget.Move | retarget.Same:
     progress = progress if progress is not None else Progress()
     session.steps.baseline = None  # F067: set from this turn's own observation below
     target = Target(name=session.target.name, bundle_id=session.target.bundle_id)
@@ -183,6 +205,9 @@ async def _turn(
     got = await fetch_observation(session.sender(io.send), target, io.inbox, io.lost, labels=session.labels,
                                   clock=io.clock, timing=io.timing, grace_s=settings.reply_grace_s,
                                   agent=session.agent, floor=io.floor)  # fmt: skip
+    if progress.moving is not None:  # F193 D3a/D10: the new app's first look (a cold launch settles)
+        got = await retarget.arrived(session, io, progress, got, _reobserver(session, target, io, settings,
+                                                                             turn=True))  # fmt: skip
     if isinstance(got, Outcome):
         return got
     if session.stopped:  # stopped while the observation was on its way: no prompt, no provider call
@@ -220,7 +245,7 @@ async def _turn(
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     feed = _feed(session, settings, io, prompt, app, turn, prompt_ms)
     step = ran = skips = 0
-    stop: Outcome | Stale | Retry | None = None
+    stop: Outcome | Stale | Retry | retarget.Move | retarget.Same | None = None
     try:  # F066: each complete line runs as it arrives, in order, one at a time; the stream goes on meanwhile
         while True:
             line = await feed.next()
@@ -253,6 +278,8 @@ async def _turn(
                     done = after
                 stale_lines.mark(session, done)
                 progress.verified += done.status == "verified"
+                if retarget.is_work(action, done):  # F193 D4a: real work resets the bounce window
+                    progress.worked(session.target.bundle_id)
                 stop = step_end.ended(session, io, tag, done, step, action, pending=feed.pending)
                 if stop is not None:
                     break

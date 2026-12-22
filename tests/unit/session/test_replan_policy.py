@@ -30,10 +30,12 @@ def test_the_caps() -> None:
 def test_progress_counts_failures_on_the_same_step_and_resets_on_progress() -> None:
     p = Progress()
     assert [p.fail(), p.fail(), p.fail()] == [1, 2, 3]
-    p.verified += 1
-    assert p.fail() == 1  # a verified step in between: a new step
+    p.work += 1
+    assert p.fail() == 1  # a verified step of work in between: a new step
     assert p.fail() == 2
-    p.verified += 2
+    p.verified += 2  # F193 Rev 1 M6: a verified launch (not work) never resets the count
+    assert p.fail() == 3
+    p.work += 2
     assert p.fail() == 1
 
 

@@ -123,6 +123,8 @@ _RETRYING = {
     "failed": "step {n} didn't work; looking again ({k} of {cap}).",
     "declined": "step {n} was not approved; planning the rest again ({k} of {cap}).",
     "changed": "the screen changed before step {n}; planning the rest again ({k} of {cap}).",
+    "not_opened": "step {n}'s app didn't open; planning the rest again ({k} of {cap}).",  # F193 D5
+    "switching": "",  # F193 D4a: never re-planned; only the paused record's closed why
 }
 
 
