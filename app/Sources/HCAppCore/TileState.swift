@@ -41,13 +41,29 @@ public enum TileState: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Graphite "Caption": what the live caption shows while push-to-talk is held. The transcript is untrusted
+/// Graphite "Caption": what the live caption shows while listening (tap to start), then briefly a fixed
+/// end-of-listening line (`TaskBarModel.VoiceHint`). The transcript is untrusted
 /// (it is what the user said, as heard) and is shown sanitised, its tail only, in one line.
 public struct Caption: Sendable, Equatable {
     public static let shownTail = 64
 
     public let text: String
     public let hasWords: Bool
+
+    /// With the mic off: the hint until it expires, else nil (the caption leaves).
+    public init?(mic: MicIndicator.State, heard: String?, hint: TaskBarModel.VoiceHint?, now: Double) {
+        guard mic == .off else {
+            self.init(mic: mic, heard: heard)
+            return
+        }
+        guard let hint, now < hint.until else { return nil }
+        self.init(text: AppText.sanitise(hint.text, max: 400), hasWords: false)
+    }
+
+    init(text: String, hasWords: Bool) {
+        self.text = text
+        self.hasWords = hasWords
+    }
 
     /// Nil when the mic is off (the caption leaves).
     public init?(mic: MicIndicator.State, heard: String?) {

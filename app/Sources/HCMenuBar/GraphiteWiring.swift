@@ -63,7 +63,9 @@ final class GraphiteWiring {
         }
         let board = StepBoard(
             feed: feed, agent: snapshot.agentName, tile: tile,
-            caption: Caption(mic: bar.model.voice, heard: bar.model.heard), now: now)
+            caption: Caption(
+                mic: bar.model.voice, heard: bar.model.heard, hint: bar.model.voiceHint, now: now),
+            now: now)
         guard board != lastBoard else { return }
         lastBoard = board
         renderer.render(board, keys: keys())

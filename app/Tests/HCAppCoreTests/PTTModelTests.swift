@@ -19,7 +19,7 @@ import Testing
         let scheduler = FakeScheduler()
         var ptt: PTTModel!
         var clock = 100.0
-        /// How long `release()` holds the key first (a deliberate hold unless a test says otherwise).
+        /// Tap to start: how long after the first press `release()` presses again (the second press ends).
         var hold = 3.0
 
         init(phase: SessionHost.Phase = .ready) {
@@ -32,9 +32,10 @@ import Testing
         }
 
         func press() { bar.driver.perform(ptt.press(captured: bar.workspace.frontmost())) }
+        /// The second press (it was the key-up before tap to start).
         func release() {
             clock += hold
-            bar.driver.perform(ptt.release())
+            press()
         }
         func mic(
             _ state: AppChannelCodec.MicState, _ id: String = PTTModelTests.first,
@@ -61,7 +62,8 @@ import Testing
         let rig = Rig()
         rig.press()
         #expect(rig.listens == [.listen(id: Self.first, op: .start, app: "com.apple.Notes")])
-        #expect(rig.bar.presented.contains(.show))  // the bar shows the voice line
+        // Tap to start: the caption is the UI.
+        #expect(!rig.bar.presented.contains(.show) && !rig.bar.model.isOpen)
         #expect(rig.ptt.indicator == .opening)
         rig.press()  // auto-repeat: still one start (mutant 3)
         #expect(rig.listens.count == 1)
@@ -86,15 +88,17 @@ import Testing
         #expect(rig.ptt.indicator == .finishing)
         let closed = Rig()
         closed.press()
+        // The typed bar, open while listening.
+        closed.bar.driver.perform(closed.bar.model.open(captured: nil))
         closed.bar.driver.perform(closed.bar.model.escape())
         closed.mic(.listening)
         #expect(closed.listens.last == .listen(id: Self.first, op: .cancel, app: nil))
     }
 
-    @Test func aReleaseWithNoPressDoesNothing() {
+    @Test func aSecondPressWithNothingOpenStartsInstead() {
         let rig = Rig()
         rig.release()
-        #expect(rig.bar.host.sent.isEmpty)
+        #expect(rig.listens == [.listen(id: Self.first, op: .start, app: "com.apple.Notes")])
     }
 
     @Test(arguments: [
@@ -182,7 +186,7 @@ import Testing
         rig.mic(.listening)
         rig.bar.driver.perform(rig.ptt.treeEnded())
         #expect(rig.ptt.indicator == .off && rig.ptt.phase == .idle)
-        rig.release()
+        rig.scheduler.advance(60)
         #expect(rig.listens.count == 1)  // nothing for a gone tree
     }
 
@@ -307,7 +311,8 @@ import Testing
         rig.press()
         rig.mic(.refused, Self.first, reason)
         #expect(rig.ptt.indicator == .off && rig.bar.model.notice == line)
-        rig.release()
+        #expect(rig.bar.model.isOpen)  // the line is too long for the caption: the bar shows it
+        rig.scheduler.advance(60)
         #expect(rig.listens.count == 1)
     }
 
@@ -345,6 +350,7 @@ import Testing
         let rig = Rig()
         rig.press()
         rig.mic(.listening)
+        rig.bar.driver.perform(rig.bar.model.open(captured: nil))  // the typed bar, open while listening
         rig.bar.driver.perform(rig.bar.model.escape())
         #expect(rig.listens.last == .listen(id: Self.first, op: .cancel, app: nil))
         rig.release()

@@ -172,7 +172,7 @@ import Testing
 }
 
 /// F102 (contract § 0.2, Rev 2 R12): Carbon's hot key events, routed by the EventHotKeyID (signature 'hctb',
-/// id 1 = task bar, id 2 = push-to-talk). The task bar ignores releases; anything else is not ours.
+/// id 1 = task bar, id 2 = the voice key). Both ignore releases (tap to start); anything else is not ours.
 @Suite struct HotkeyDispatchTests {
     @Test func routesByIDAndKind() {  // mutant 1
         let sig = HotkeyDispatch.signature
@@ -180,7 +180,7 @@ import Testing
         #expect(HotkeyDispatch.route(signature: sig, id: 1, kind: .pressed) == .press(.taskBar))
         #expect(HotkeyDispatch.route(signature: sig, id: 1, kind: .released) == nil)
         #expect(HotkeyDispatch.route(signature: sig, id: 2, kind: .pressed) == .press(.pushToTalk))
-        #expect(HotkeyDispatch.route(signature: sig, id: 2, kind: .released) == .release(.pushToTalk))
+        #expect(HotkeyDispatch.route(signature: sig, id: 2, kind: .released) == nil)  // tap to start
         #expect(HotkeyDispatch.route(signature: sig, id: 3, kind: .pressed) == nil)
         #expect(HotkeyDispatch.route(signature: 0x1234_5678, id: 1, kind: .pressed) == nil)
         #expect(HotkeyRole.taskBar.carbonID == 1 && HotkeyRole.pushToTalk.carbonID == 2)

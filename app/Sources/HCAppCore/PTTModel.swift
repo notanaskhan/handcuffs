@@ -1,18 +1,23 @@
 import Foundation
 
-/// F102 (contract § 0.4/§ 0.5/§ 0.6, Rev 2 R3/R6/R10/R11a/R13, Rev 3 S2/S7; ADR 0043): push-to-talk in the
-/// app, without AppKit. Confined to the main queue like the task bar. Returns the task bar's effects; the
-/// driver performs them (a `listen` goes to the host like a `task`).
+/// F102 (contract § 0.4/§ 0.5/§ 0.6, Rev 2 R3/R6/R10/R11a/R13, Rev 3 S2/S7; ADR 0043): voice in the app, without
+/// AppKit. Confined to the main queue like the task bar. Returns the task bar's effects; the driver performs them
+/// (a `listen` goes to the host like a `task`).
 ///
-/// - Press: the task bar's submit rule first (a refusal shows its fixed line and the mic never opens), then the
-///   microphone permission (asked once, only here), then the target (captured like the task bar's shortcut), then
-///   `listen{start}` with a fresh id. Auto-repeat presses do nothing. F185 (ADR 0051): while a task is pending the
-///   rule says `.replace`: the mic opens with the notice "Your new task will replace the current one."; the press
-///   itself never cancels anything; only a non-empty final, submitted like typing, replaces the task.
-/// - Release: `listen{end}`, once, and never after the client hit its cap (`max_duration`) or after a cancel.
+/// Tap to start (human 2026-12-22; ADR 0068): the key is pressed once, never held. Releases mean nothing.
+/// - Press while idle: the task bar's submit rule first, then the microphone permission (asked once, only here),
+///   then the target (captured like the task bar's shortcut, the bar stays closed: the Graphite caption is the
+///   UI), then `listen{start}` with a fresh id. A refusal opens the bar with its fixed line; the mic never opens.
+///   F185 (ADR 0051): while a task is pending the rule says `.replace`: the press itself never cancels anything;
+///   only a non-empty final, submitted like typing, replaces the task.
+/// - Listening ends at the end of speech (the client's endpoint, or `quietAfterWords` with no new words), on a
+///   second press (`listen{end}`), on Esc (the client's stop tap cancels; nothing is submitted), at the cap, or with
+///   "Didn't hear anything." when no words came within `noSpeechWindow` (a cancel). A press within `repeatGap` of
+///   the start is the same press (key auto-repeat).
 /// - The client's reports for the active id drive the indicator (`MicIndicator`); anything for another id is
 ///   ignored. The final transcript is submitted through `TaskBarModel.submitVoice` (the bar's one submit path)
-///   and arrives before `finished`. One final per id; none after a cancel.
+///   and arrives before `finished`. One final per id; none after a cancel. A transcript is user intent only: the
+///   brain's gate still decides every action.
 /// - Closing the bar while listening cancels the utterance; nothing is submitted.
 /// - The watchdog (PTTWatchdog) is re-armed on every report: on expiry `listen{cancel}`, then the menu's Stop.
 public final class PTTModel: @unchecked Sendable {
@@ -39,12 +44,23 @@ public final class PTTModel: @unchecked Sendable {
     /// ADR 0065: asked on a speech refusal (not installed, downloading, or no client voice); a non-nil line
     /// (the menu's download offer or its progress) replaces "isn't ready". Never starts a download.
     public var speechHint: (() -> String?)?
-    /// Seconds on a monotonic clock (tests inject one). A press released within `shortHold` that caught no words
-    /// says to hold the key while speaking: starting the mic takes a few hundred ms, so a tap records almost nothing.
+    /// Seconds on a monotonic clock (tests inject one); the caption hint's clock too (system uptime).
     public var now: () -> Double = { ProcessInfo.processInfo.systemUptime }
-    public static let shortHold = 1.5
-    private var pressedAt: Double?
-    private var heldBriefly = false
+    /// A second press this soon after the start is the same press (auto-repeat), never an end.
+    public static let repeatGap = 0.4
+    /// From `mic{listening}`: no words by then ends the utterance with "Didn't hear anything." (a cancel).
+    public static let noSpeechWindow = 5.0
+    /// After the latest new words: the end of speech if the client's endpoint hasn't said so first (a backstop
+    /// for a room too loud for its level detector).
+    public static let quietAfterWords = 2.5
+    /// How long an end-of-listening line stays in the caption.
+    public static let hintSeconds = 3.0
+    private var startedAt: Double?
+    private var heardWords = false
+    private var quiet = false  // ended because no words came: "Didn't hear anything."
+    private var ended = false  // this app asked the client to end (a second press, or quiet after words)
+    private var ear: Cancellable?
+    private var earGeneration = 0
 
     public init(
         bar: TaskBarModel, ids: UtteranceIDSource, mic: MicAccess, scheduler: Scheduler,
@@ -77,64 +93,71 @@ public final class PTTModel: @unchecked Sendable {
 
     // --- the key ----------------------------------------------------------------------------------------------
 
+    /// One press of the voice key: starts listening when idle, ends it when listening (a second press).
     public func press(captured: TaskApp?) -> [TaskBarModel.Effect] {
-        guard phase == .idle else { return [] }
-        var effects = bar.open(captured: captured)
-        if case .refuse(let line) = bar.decision {
-            bar.notice = line
-            return effects
+        switch phase {
+        case .idle: return start(captured: captured)
+        case .opening(let id), .listening(let id):
+            guard !cancelled, let startedAt, now() - startedAt >= Self.repeatGap else { return [] }
+            return end(id)
+        case .finishing: return []
         }
+    }
+
+    private func start(captured: TaskApp?) -> [TaskBarModel.Effect] {
+        bar.prepareVoice(captured: captured)
+        if case .refuse(let line) = bar.decision { return show(line, captured: captured) }
         switch mic.status() {
         case .granted: break
-        case .denied:
-            bar.notice = AppText.microphoneOff
-            return effects
+        case .denied: return show(AppText.microphoneOff, captured: captured)
         case .undetermined:
-            bar.notice = AppText.allowMicrophone
             if !asking {
                 asking = true
                 mic.request { [weak self] _ in self?.asking = false }
             }
-            return effects
+            return show(AppText.allowMicrophone, captured: captured)
         }
         guard let target = bar.target, bar.targetUsable else {
-            bar.notice = AppText.noTarget
-            return effects
+            return show(AppText.noTarget, captured: captured)
         }
         let id = ids.next()
         cancelled = false
         submitted = false
+        quiet = false
+        ended = false
+        heardWords = false
         bar.heard = nil
         bar.notice = nil
+        bar.voiceHint = nil
         // F185 (Rev 2 R14): set after the clear above, so the replace notice stays visible.
         if bar.decision == .replace { bar.notice = AppText.replaceNotice }
         phase = .opening(id)
-        pressedAt = now()
-        heldBriefly = false
+        startedAt = now()
         watch(PTTWatchdog.startWindow)
-        effects.append(.send(.listen(id: id, op: .start, app: target.bundleID)))
+        return [.send(.listen(id: id, op: .start, app: target.bundleID))]
+    }
+
+    /// A refusal at the press: the bar opens with its fixed line (it is too long for the caption).
+    private func show(_ line: String, captured: TaskApp?) -> [TaskBarModel.Effect] {
+        let effects = bar.open(captured: captured)
+        bar.notice = line
         return effects
     }
 
-    public func release() -> [TaskBarModel.Effect] {
-        if activeID != nil, !cancelled, let pressedAt, phase.isOpenOrListening {
-            heldBriefly = now() - pressedAt < Self.shortHold
-        }
-        guard case .opening(let id) = phase, !cancelled else {
-            if case .listening(let id) = phase, !cancelled {
-                phase = .finishing(id)
-                return [.send(.listen(id: id, op: .end, app: nil))]
-            }
-            return []
-        }
+    private func end(_ id: String) -> [TaskBarModel.Effect] {
+        unear()
+        ended = true
         phase = .finishing(id)
         return [.send(.listen(id: id, op: .end, app: nil))]
     }
 
-    /// Esc or losing focus while an utterance is active (Rev 2 R13): cancel it; its final is never submitted.
-    public func barClosed() -> [TaskBarModel.Effect] {
+    /// Closing the bar while an utterance is active (Rev 2 R13): cancel it; its final is never submitted.
+    public func barClosed() -> [TaskBarModel.Effect] { cancelActive() }
+
+    private func cancelActive() -> [TaskBarModel.Effect] {
         guard let id = activeID, !cancelled else { return [] }
         cancelled = true
+        unear()
         if case .opening = phase { phase = .finishing(id) }
         if case .listening = phase { phase = .finishing(id) }
         return [.send(.listen(id: id, op: .cancel, app: nil))]
@@ -166,13 +189,21 @@ public final class PTTModel: @unchecked Sendable {
                 // The client's start raced the key-up (or a bar close): say it again, so the mic closes.
                 return [.send(.listen(id: id, op: cancelled ? .cancel : .end, app: nil))]
             }
-            if case .opening = phase { phase = .listening(id) }
+            if case .opening = phase {
+                phase = .listening(id)
+                if !heardWords { listen(Self.noSpeechWindow) }
+            }
         case .finishing, .maxDuration:
-            phase = .finishing(id)  // after the cap the key-up sends nothing (S7)
+            unear()
+            phase = .finishing(id)  // the end of speech, or the cap: a second press sends nothing (S7)
             watch(PTTWatchdog.finishingWindow)
         case .refused:
-            finish(notice: mic.reason.map(refusalLine) ?? AppText.voiceFailed)
-        case .finished, .cancelled, .timedOut:
+            let line = mic.reason.map(refusalLine) ?? AppText.voiceFailed
+            finish(notice: nil)
+            return show(line, captured: bar.target)
+        case .cancelled:  // Esc (the client's) or a closed bar say nothing; an end that caught nothing does
+            finish(notice: submitted || !(quiet || ended) ? nil : nothingHeard)
+        case .finished, .timedOut:
             finish(notice: submitted ? nil : nothingHeard)
         case .stopped:
             finish(notice: submitted ? nil : AppText.stopped)
@@ -194,6 +225,10 @@ public final class PTTModel: @unchecked Sendable {
         guard let id = activeID, heard.id == id, !cancelled, !submitted else { return [] }
         guard heard.final else {
             bar.heard = heard.text
+            if case .listening = phase, case .ok = TaskInput.check(heard.text) {
+                heardWords = true
+                listen(Self.quietAfterWords)
+            }
             return []
         }
         submitted = true
@@ -205,12 +240,13 @@ public final class PTTModel: @unchecked Sendable {
         return bar.submitVoice(heard.text)
     }
 
-    /// Nothing was heard: after a quick tap, say how push-to-talk works instead of "didn't catch that".
-    var nothingHeard: String { heldBriefly && !cancelled ? AppText.holdWhileSpeaking : AppText.didNotCatch }
+    /// Nothing was heard: no words at all ("Didn't hear anything."), or words the recognizer dropped.
+    var nothingHeard: String { quiet ? AppText.didNotHear : AppText.didNotCatch }
 
     /// The tree is gone: its client (and its mic) with it.
     public func treeEnded() -> [TaskBarModel.Effect] {
         unwatch()
+        unear()
         phase = .idle
         bar.heard = nil
         return []
@@ -218,9 +254,37 @@ public final class PTTModel: @unchecked Sendable {
 
     private func finish(notice: String?) {
         unwatch()
+        unear()
         phase = .idle
         bar.heard = nil
-        if let notice { bar.notice = notice }
+        guard let notice else { return }
+        bar.notice = notice
+        bar.voiceHint = TaskBarModel.VoiceHint(text: notice, until: now() + Self.hintSeconds)
+    }
+
+    // --- the end of speech, seen from here ----------------------------------------------------------------------
+
+    private func listen(_ seconds: Double) {
+        unear()
+        earGeneration += 1
+        let generation = earGeneration
+        ear = scheduler.after(seconds) { [weak self] in self?.heardEnough(generation) }
+    }
+
+    private func unear() {
+        ear?.cancel()
+        ear = nil
+    }
+
+    /// No words yet: cancel ("Didn't hear anything."). Words, then quiet: the end of speech (`listen{end}`).
+    private func heardEnough(_ generation: Int) {
+        guard generation == earGeneration, case .listening(let id) = phase, !cancelled else { return }
+        if heardWords {
+            perform(end(id))
+        } else {
+            quiet = true
+            perform(cancelActive())
+        }
     }
 
     // --- the watchdog (Rev 2 R6) ------------------------------------------------------------------------------

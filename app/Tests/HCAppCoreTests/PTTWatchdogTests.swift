@@ -28,8 +28,10 @@ import Testing
         rig.press()
         rig.scheduler.advance(2)
         rig.mic(.listening)
-        rig.scheduler.advance(32)
+        rig.heard("long", final: false)  // words, so the no-speech window doesn't end it
+        rig.scheduler.advance(2)
         rig.release()
+        rig.scheduler.advance(30)
         rig.mic(.finishing)
         rig.scheduler.advance(1)
         rig.heard("long", final: true)
@@ -44,8 +46,13 @@ import Testing
         let rig = PTTModelTests.Rig()
         rig.press()
         rig.mic(.listening)
+        rig.heard("long", final: false)  // words, then quiet: the app ends it; the client never answers
         rig.scheduler.advance(PTTWatchdog.listeningWindow - 0.1)
-        #expect(rig.listens.count == 1)
+        #expect(
+            rig.listens == [
+                .listen(id: PTTModelTests.first, op: .start, app: "com.apple.Notes"),
+                .listen(id: PTTModelTests.first, op: .end, app: nil),
+            ])
         rig.scheduler.advance(0.2)
         #expect(rig.listens.last == .listen(id: PTTModelTests.first, op: .cancel, app: nil))
         rig.mic(.cancelled)

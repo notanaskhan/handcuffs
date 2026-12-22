@@ -1,10 +1,11 @@
 import AppKit
 import HCAppCore
 
-/// F102 (ADR 0043): joins push-to-talk's model (HCAppCore) to the task bar, the host, the shared hot key
-/// registrar and the microphone permission. All decisions are in PTTModel; this only forwards events. A press
-/// captures the frontmost app before the bar is shown, like the task bar's shortcut. Nothing here captures audio
-/// (the client does); the only permission request is SystemMicAccess's, on a press.
+/// F102 (ADR 0043, ADR 0068 tap to start): joins the voice model (HCAppCore) to the task bar, the host, the shared
+/// hot key registrar and the microphone permission. All decisions are in PTTModel; this only forwards events. A
+/// press captures the frontmost app first, like the task bar's shortcut; key releases are not listened to (Esc is
+/// the client's: its stop tap already sees every key). Nothing here captures audio (the client does); the only
+/// permission request is SystemMicAccess's, on a press.
 @MainActor
 final class PTTWiring {
     let model: PTTModel
@@ -33,7 +34,7 @@ final class PTTWiring {
         let hotkeys = HotkeyController(
             registrar: registrar, store: store, role: .pushToTalk,
             reserved: { ReservedKeys(taskBar: taskBar()) },
-            onPress: { [weak self] in self?.pressed() }, onRelease: { [weak self] in self?.released() })
+            onPress: { [weak self] in self?.pressed() })
         self.hotkeys = hotkeys
         hotkeys.start()
     }
@@ -43,17 +44,12 @@ final class PTTWiring {
         apply(model.press(captured: captured))
     }
 
-    private func released() { apply(model.release()) }
-
     func voice(_ message: AppChannelCodec.BrainMessage) { apply(model.voice(message)) }
 
     func treeEnded() { apply(model.treeEnded()) }
 
-    /// A menu choice; changing the key while it is held counts as a release (§ 0.3).
-    func choose(_ spec: HotkeySpec?) -> String? {
-        apply(model.release())
-        return hotkeys?.choose(spec)
-    }
+    /// A menu choice. An utterance in progress keeps going (Esc or the end of speech still end it).
+    func choose(_ spec: HotkeySpec?) -> String? { hotkeys?.choose(spec) }
 
     func quit() { hotkeys?.quit() }
 

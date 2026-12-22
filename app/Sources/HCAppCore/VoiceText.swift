@@ -4,9 +4,9 @@ extension AppText {
     public static let listening = "Listening…"
     public static let finishing = "Finishing…"
     public static let didNotCatch = "Didn't catch that."
-    public static let holdWhileSpeaking = "Keep holding the push-to-talk key while you speak, then let go."
+    public static let didNotHear = "Didn't hear anything."
     public static let alreadyListening = "Already listening."
-    public static let allowMicrophone = "Allow the microphone, then hold the key again"
+    public static let allowMicrophone = "Allow the microphone, then press the key again"
     public static let microphoneOff =
         "Microphone access is off for handcuffs. Turn it on in System Settings › Privacy & Security › Microphone."
     public static let voiceNeedsOnDevice = "Voice in the app uses on-device speech only for now."
@@ -16,7 +16,9 @@ extension AppText {
     public static let voiceFailed = "Voice input didn't start. Try again."
     public static let voiceStopped = "Voice stopped: no answer from the session"
     public static let isTaskBarKey = "That key is the task bar shortcut"
-    public static let pushToTalkMenu = "Push-to-talk key"
+    public static let pushToTalkMenu = "Voice key"
+    /// The menu's help line for the voice key (a preset title such as "⌃⌥V").
+    public static func voiceHelp(key: String) -> String { "Press \(key) and speak" }
     public static let listeningLabel = "handcuffs, listening"
     /// How much of a partial transcript the bar shows, in Unicode scalars.
     public static let heardShown = 200

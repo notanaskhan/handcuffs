@@ -108,6 +108,16 @@ final class RealSpeechSession: SpeechSession, @unchecked Sendable {
         input.yield(AnalyzerInput(buffer: payload.buffer, bufferStartTime: start))
     }
 
+    /// F094's early finalize: everything heard through `throughUs` is finalized; the session continues.
+    /// https://developer.apple.com/documentation/speech/speechanalyzer/finalize(through:) (macOS 26.0+)
+    func finalize(throughUs: Int64) async throws(SpeechBackendError) {
+        do {
+            try await analyzer.finalize(through: CMTime(value: throughUs, timescale: 1_000_000))
+        } catch {
+            throw .failed(code: (error as NSError).code)
+        }
+    }
+
     func finish() async throws(SpeechBackendError) {
         input.finish()
         do {

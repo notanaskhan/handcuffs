@@ -75,6 +75,13 @@ public final class StopTapMonitor: @unchecked Sendable {
         set { controller?.onUserInput = newValue }
     }
 
+    /// Tap to start (ADR 0068): a user Esc, forwarded from the controller's tap (no tap: Esc cancels nothing; a
+    /// second press of the voice key still ends listening).
+    public var onEscape: (@Sendable () -> Void)? {
+        get { controller?.onEscape }
+        set { controller?.onEscape = newValue }
+    }
+
     /// Whether the environment allows a real tap (anything but exactly `HC_STOP_TAP=off`).
     public static func enabled(environment: [String: String]) -> Bool {
         environment[offVariable] != "off"
