@@ -18,9 +18,42 @@ public enum StepText {
         case .wouldDo: return "Would \(core.plain)"
         case .wouldAsk: return "Would ask before it will \(core.plain)"
         case .wouldHeadsUp: return "Would give a heads-up, then \(core.plain)"
+        case .denied where readOnly(p.verb): return "Couldn't \(core.plain)"  // interact: never "not allowed"
         case .denied: return "Not allowed: \(core.plain)"
         case .failed: return "Couldn't \(core.plain)"
         }
+    }
+
+    /// interact: verbs that only read, wait or talk. Reading is never "not allowed" (the brain doesn't send
+    /// such a line; this is the app's own guard).
+    public static func readOnly(_ verb: AppChannelCodec.Verb) -> Bool {
+        [.look, .find, .wait, .ask, .say, .done, .fail].contains(verb)
+    }
+
+    /// interact: an input step that went through, in the past tense ("Clicked “Search” in Granola"); nil for a
+    /// verb that changes nothing in the app.
+    public static func did(_ p: AppChannelCodec.Progress, app: String?) -> String? {
+        let name = app.map { AppText.sanitise($0) }
+        let label = p.label.map(quoted)
+        let inApp = name.map { " in \($0)" } ?? ""
+        let thing = label.map { $0 + inApp } ?? name ?? "it"
+        switch p.verb {
+        case .launch: return "Opened \(name ?? "the app")"
+        case .tap: return "Clicked \(thing)"
+        case .put: return "Typed into \(thing)"
+        case .keys: return "Pressed keys\(inApp)"
+        case .scroll: return "Scrolled \(thing)"
+        case .pick: return "Chose from \(thing)"
+        default: return nil
+        }
+    }
+
+    /// interact: the plain form of a step that didn't go through ("type into “Search”"), for the ending.
+    public static func missed(_ p: AppChannelCodec.Progress, app: String?) -> String {
+        let shown = app.map { AppText.sanitise($0) }
+        let label = p.label.map(quoted)
+        if p.verb == .put && label == nil { return "type into it" }  // `put focus`: whatever had focus
+        return phrase(p.verb, label: label, app: shown).plain
     }
 
     /// The line once its step is over (the acting form, without the ellipsis).
@@ -82,7 +115,44 @@ public struct HumanError: Sendable, Equatable {
     public static let endedEarly = HumanError(
         sentence: "The session ended before the task finished.", detail: "Nothing else will happen.")
 
-    public static func of(_ r: AppChannelCodec.TaskResult, app: String?) -> HumanError {
+    /// interact: endings tell the truth. `worked` is the last step that went through (StepText.did) and
+    /// `missed` the plain form of a step after it that didn't (StepText.missed), both from the panel's own
+    /// lines. With a step that went through, the ending never says "Nothing was done.": it says what worked
+    /// and, when one is known, what didn't ("Clicked “Search” in Granola, but couldn't type into it.").
+    public static func of(
+        _ r: AppChannelCodec.TaskResult, app: String?, worked: String? = nil, missed: String? = nil
+    ) -> HumanError {
+        let base = plain(r, app: app)
+        let nothing = "Nothing was done."
+        guard let worked else {
+            if let missed, r.reason == .stepsFailed {
+                return .init(sentence: "I couldn't \(missed).", detail: base.detail, retry: base.retry)
+            }
+            return base
+        }
+        if let missed, unfinished.contains(r.reason) {
+            return .init(sentence: "\(worked), but couldn't \(missed).", detail: reasonLine(r, base), retry: base.retry)
+        }
+        let after = "\(worked); nothing after that ran."
+        let detail = base.detail.hasPrefix(nothing) ? after : base.detail
+        return .init(sentence: base.sentence, detail: detail, retry: base.retry)
+    }
+
+    /// The reasons that mean "the task didn't get to its end" (the ones a missed step explains).
+    static let unfinished: Set<AppChannelCodec.Reason?> = [
+        .stepsFailed, .gaveUp, .plannerFailed, .replyCutOff, .replyUnreadable, .nothingPlanned, .allDenied,
+        .internal, nil,
+    ]
+
+    /// The second line under "X worked, but couldn't Y.": why, when it isn't the app's own failure.
+    static func reasonLine(_ r: AppChannelCodec.TaskResult, _ base: HumanError) -> String {
+        switch r.reason {
+        case .replyCutOff?, .replyUnreadable?, .plannerFailed?: return "\(base.sentence) Try again."
+        default: return "Try saying it another way."
+        }
+    }
+
+    static func plain(_ r: AppChannelCodec.TaskResult, app: String?) -> HumanError {
         let name = app.map { AppText.sanitise($0) }
         let nothing = "Nothing was done."
         switch r.reason {
@@ -131,6 +201,11 @@ public struct HumanError: Sendable, Equatable {
             return .init(
                 sentence: "No model is set up yet.", detail: "Open Model setup… in the menu.", retry: false)
         case .plannerFailed?: return .init(sentence: "The model didn't answer properly.", detail: nothing)
+        case .replyCutOff?:  // 1.10 (interact)
+            return .init(sentence: "The model's reply was cut off.", detail: "\(nothing) Try again.")
+        case .replyUnreadable?:
+            return .init(
+                sentence: "The model's reply had nothing I could run.", detail: "\(nothing) Try again.")
         case .rules?: return .init(sentence: "The safety rules couldn't be loaded.", detail: nothing)
         case .claimed?:
             return .init(

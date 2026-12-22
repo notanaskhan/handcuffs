@@ -41,6 +41,7 @@ ACTIONS
 tap <ref>: press the element.
 put <ref> "<text>" <where>: type text. <where> is at end, at start, at selection or replace (replace only \
 for plain single-line fields).
+put focus "<text>" <where>: type into what has keyboard focus now (a box that just opened, not on SCREEN).
 keys <combo>: press keys, for example cmd+shift+n.
 scroll <ref or window> <up, down, left or right> <count>: scroll.
 pick <ref> "<item>": choose an item in a popup or menu.
@@ -61,6 +62,7 @@ put e7 "bread" at end
 put e7 "Dear Sam," at start
 put e7 " (draft)" at selection
 put e4 "Shopping" replace
+put focus "quarterly report"
 keys cmd+shift+n
 scroll e3 down 3
 scroll window up 1
@@ -78,12 +80,18 @@ END EXAMPLES
 RULES
 - Do the task. Pick sensible defaults (the usual site, the first result, the obvious field) instead of asking.
 - Write look only when the window will change before your next line (a new tab or window, a page or results \
-that load, a menu or dialog that opens). Otherwise keep going: typing into a field you can see, then keys \
-return, needs no look in between.
+that load (wait 1000 first), a menu or dialog that opens). Otherwise keep going: typing into a field you \
+can see, then keys return, needs no look in between.
 - When your lines complete the task, end the reply with done; don't wait for another SCREEN to say it.
-- In a browser: keys cmd+t opens a new tab. To open a site or search the web, put the address or the words \
-into the address bar with replace, then keys return. On a web page, put the words into the page's search \
-box, then tap its search button. Tap a result or video to open or play it.
+- Search: put the words into the search box on SCREEN; if there is none, tap Search (or keys cmd+f in a \
+page, cmd+k in many apps), then put focus with the words. Then tap the search button by the box, else keys \
+return; look, and tap the matching result.
+- Submit: tap the form's button, or keys return. Cancel or close a dialog, menu or search: keys escape; a tab \
+or window: keys cmd+w; back in a browser: keys cmd+left.
+- Not on SCREEN: scroll window down (or the list's ref), then look. A menu or popup: tap it, look, then tap \
+the item.
+- In a browser: keys cmd+t opens a new tab; to open a site or search the web, put the address or the words \
+into the address bar with replace, then keys return. Tap a result or video to open or play it.
 - Refs like e12 come from the latest SCREEN table and are valid only for that table. Never invent a ref.
 - Strings are in double quotes. Write \\" for a quote, \\\\ for a backslash and \\n for a new line.
 - Some actions are checked and may need the user's confirmation. That happens outside your control; never \

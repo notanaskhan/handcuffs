@@ -19,3 +19,6 @@ UNREACHABLE: Final = "deny.unreachable"
 # F053 (ADR 0037, contract Rev 3 E12): after a toggle-on card, the re-observe shows the app already on screen
 # (same bundle, same pid): no bring-forward is needed, nothing is sent; the turn goes on with a fresh look.
 FOCUS_NOT_NEEDED: Final = "focus_change.not_needed"
+# interact: `put focus "<text>"` found no single, known, editable, non-secure focused element in a fresh look
+# (hc.session.focus_put). Nothing is typed; the run re-plans from a fresh look.
+NO_FOCUS: Final = "deny.no_focus"

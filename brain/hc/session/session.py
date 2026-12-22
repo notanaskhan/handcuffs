@@ -42,14 +42,8 @@ from hc.safety.gate import Gate, GateContext, Mode
 from hc.safety.hard_deny import RulesError
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
-from hc.session import (
-    cursor_target,
-    decision_cost,
-    launch_catalog,
-    session_claims,
-    session_halt,
-    session_steps,
-)
+from hc.session import cursor_target, decision_cost, focus_put, launch_catalog, session_claims, session_halt
+from hc.session import session_steps
 from hc.session import run_text as text
 from hc.session.act_send import ActSender
 from hc.session.decisions_wiring import DecisionRoute, build_checks
@@ -304,6 +298,11 @@ class Session:
     async def submit(self, action: Action) -> Dispatched:
         async with self._lock(action):
             await self._unheld.wait()
+            if focus_put.wants(action) and not self.stopped:  # interact: `put focus`, on a fresh look
+                bound = await focus_put.bind(self, action)
+                if isinstance(bound, Dispatched):
+                    return bound
+                action = bound
             judged = self.barrier.snapshot(action, self.resolver) if isinstance(action, Action) else None
             refused = self._refused_first(action) or await self._before_step(action, judged)
             refused = refused or await launch_catalog.prepare(self, action)  # F192 D8 (not on confirm)

@@ -49,6 +49,14 @@ public final class StepFeed {
     public private(set) var ending: Ending?
     public private(set) var endedAt: Double?
     public private(set) var lastActingAt: Double?
+    /// interact: the last step that went through (an `acting` input step that settled without failing), the
+    /// step that didn't go through after it, and the step still in flight. The failed ending says what
+    /// worked and what didn't (HumanError.of), never "Nothing was done." after a step went through.
+    public private(set) var worked: String?
+    public private(set) var missed: String?
+    private var inFlight: (step: Int, did: String?)?
+    /// interact: the step number of the last line appended (a `failed` line replaces only its own step's line).
+    private var lastStep: Int?
     /// Hidden early by the user (the panel's close), until the next task.
     public private(set) var dismissed = false
     /// The shown name for a bundle id (the running apps the wiring knows), or nil.
@@ -66,6 +74,10 @@ public final class StepFeed {
         self.appBundle = appBundle
         currentApp = nil
         steps = []
+        worked = nil
+        missed = nil
+        inFlight = nil
+        lastStep = nil
         ending = nil
         endedAt = nil
         lastActingAt = nil
@@ -132,15 +144,22 @@ public final class StepFeed {
         if let app, p.kind != .denied { currentApp = app }
         let text = StepText.line(p, app: app)
         if p.kind == .failed {  // chrome-typing: the step that is current didn't go through
-            if let last = steps.last, last.status == .current {
+            if inFlight?.step == p.step { inFlight = nil }
+            missed = StepText.missed(p, app: app)
+            if let last = steps.last, last.status == .current, lastStep == p.step {
                 steps[steps.count - 1] = Step(text: text, status: .failed)
-            } else {
+            } else {  // interact: a step refused before it ran (the app moved on) is its own line
+                settle(keepCurrent: false)
                 if steps.count == Self.maxSteps { steps.removeFirst() }
                 steps.append(Step(text: text, status: .failed))
+                lastStep = p.step
             }
             return
         }
         settle(keepCurrent: false)
+        if p.kind == .denied { missed = StepText.missed(p, app: app) }
+        if p.kind == .acting, let did = StepText.did(p, app: app) { inFlight = (p.step, did) }
+        lastStep = p.step
         let status: Status =
             switch p.kind {
             case .acting, .asking: .current
@@ -166,12 +185,19 @@ public final class StepFeed {
             end(r.reason == .replaced ? .note(AppText.replacedResult) : .stopped, now: now)
         case .cancelled, .failed:
             settle(keepCurrent: true)
-            end(.failed(HumanError.of(r, app: currentApp ?? appName)), now: now)
+            end(.failed(HumanError.of(r, app: currentApp ?? appName, worked: worked, missed: missed)), now: now)
         }
     }
 
     /// The step that was current becomes done (or stays as it was, unfinished, when the run stopped).
     private func settle(keepCurrent: Bool) {
+        if !keepCurrent, let flight = inFlight {  // interact: it went through
+            inFlight = nil
+            if let did = flight.did {
+                worked = did
+                missed = nil
+            }
+        }
         guard let last = steps.last, last.status == .current else { return }
         steps[steps.count - 1] = Step(
             text: StepText.finished(last.text), status: keepCurrent ? .unfinished : .done)

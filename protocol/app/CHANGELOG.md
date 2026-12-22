@@ -95,3 +95,13 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   screen, even after the bring-forward asked it to reopen and waited, so the bar says "Granola didn't open a
   window." instead of the generic `unreachable` line.
 - Fixtures: valid `result_failed_no_window`.
+
+## 1.10 (interact, human 2026-12-22)
+- Brain → app only. Lockstep: the wire `v` stays `1`.
+- `result.reason` gains `reply_cut_off` (the planner's reply stopped part way: provider error, output limit, an
+  inconsistent stream or a provider refusal) and `reply_unreadable` (its lines didn't parse or were prose, and
+  nothing ran from them), both with `outcome` `failed`. A discarded turn that is neither is now `gave_up`, never
+  `planner_failed` ("the model didn't answer properly" was shown for step refusals). The app adds what last
+  went through and what didn't from its own step lines, so an ending never says "Nothing was done." after a step
+  went through.
+- Fixtures: valid `result_reply_cut_off`, `result_reply_unreadable`.

@@ -163,9 +163,14 @@ def _tap(t: list[_Tok]) -> Parsed:
     return _ref(t[0]), {}, []
 
 
+FOCUS_WORD = "focus"  # interact: `put focus "<text>"` types into whatever has keyboard focus (target None)
+
+
 def _put(t: list[_Tok]) -> Parsed:
+    """`put <ref> "<text>" [where]`, or `put focus "<text>" [where]`: the element focused right then, judged
+    on a fresh look before the gate (hc.session.focus_put); a put with no target is never anything else."""
     _arity(t, 2, 4)
-    target = _ref(t[0])
+    target = None if not t[0].quoted and t[0].text == FOCUS_WORD else _ref(t[0])
     where = [_word(x, "position") for x in t[2:]]
     text = _string(t[1], "text", TEXT_MAX, allow_empty=tuple(where) == ("replace",))
     positions = {(): "end", ("at", "end"): "end", ("at", "start"): "start",

@@ -32,6 +32,11 @@ class Verb(StrEnum):
     BRING_FORWARD = "bring_forward"  # runtime-only (F053): never parsed from a planner line
 
 
+# interact (human 2026-12-22): verbs that only read, wait or talk. They never post input, so nothing on the
+# way to the gate refuses them for a stale view or a moved focus (a look IS the re-observe).
+READ_ONLY_VERBS = frozenset({Verb.LOOK, Verb.FIND, Verb.WAIT, Verb.SAY, Verb.DONE, Verb.FAIL, Verb.ASK})
+
+
 class IntentClass(StrEnum):
     """What the gate reasons about (plan.md section 4.2). Assigned by F012, never by the model."""
 
