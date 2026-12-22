@@ -16,7 +16,7 @@ from hc.core.action import Action, Verb
 from hc.observe.table import ElementTable, Row
 from hc.safety.intent import MODIFIERS, normalise_combo
 from hc.safety.search_return import plain_return
-from hc.session.resolver import merge_looks, table_flags
+from hc.session.resolver import ADOPTED_BASE, merge_looks, table_flags
 from hc.wire.observe import ObservationBody
 
 if TYPE_CHECKING:
@@ -62,7 +62,13 @@ def pick(body: object, *, bundle: str, pid: int | None, gen: int, shown: tuple[R
     if sum(r.fingerprint == fresh.fingerprint for r in rows) != 1:
         return None
     matched = [r for r in shown if r.fingerprint == fresh.fingerprint]
+    if len(matched) > 1:  # web-act (live 00:56: Return after a put focus denied): a `put focus` adopted the
+        matched = [r for r in matched if not _adopted_ref(r.ref)]  # shown row itself; that is one element
     return merge_looks(matched[0], fresh) if len(matched) == 1 else None
+
+
+def _adopted_ref(ref: str) -> bool:
+    return ref[1:].isdigit() and int(ref[1:]) >= ADOPTED_BASE
 
 
 def fresh_flags(body: ObservationBody) -> tuple[bool, bool]:

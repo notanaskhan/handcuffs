@@ -136,12 +136,12 @@ async def test_one_observe_span_per_step() -> None:
 
 
 async def test_client_unreachable_after_an_ok_step_observe() -> None:
-    """web-act: the client's own `unreachable` takes the re-plan path (a fresh turn observation decides; the
-    stale cap is 0 in this module, so it stops there)."""
+    """web-act: a client `unreachable` right after a step that didn't move the app itself may be the user
+    taking over: it ends with a plain line (security pass HIGH), never fighting them."""
     run = live_rig(results=[("refused", "unreachable")])
     done = await play(run, ["tap e8", "tap e9"])
     assert "result: refused (unreachable)" in run.printed
-    assert done.err[-1] == f"[cli · Notes] {text.REPLAN_CAP}"
+    assert done.code == text.EXIT_TURN and done.err[-1] == f"[cli · Notes] {text.TRANSIENT_AGAIN}"
     assert run.link.types() == ["observe", "observe", "act"]  # line 2 never submitted
 
 
@@ -242,11 +242,12 @@ async def test_a_queued_observation_is_drained_before_the_step_observe() -> None
 # --- B22: a frontmost switch is refused by the client (row 11 against the turn) -----------------------------
 
 
-async def test_a_client_focus_changed_re_plans_once_then_ends() -> None:
-    """web-act: one fresh look per stretch; a second focus_changed in a row ends (never fight the user)."""
-    run = live_rig(results=[("verified", None), ("refused", "focus_changed"), ("refused", "focus_changed")])
+async def test_a_client_focus_changed_after_a_tap_ends_the_turn() -> None:
+    """web-act (security pass HIGH): focus_changed after a step that didn't move the focus itself may be the
+    user taking over: it ends with a plain line and no re-plan."""
+    run = live_rig(results=[("verified", None), ("refused", "focus_changed")])
     done = await play(run, Turns(["tap e8", "tap e9"], ["tap e9"]))
-    assert done.code == text.EXIT_TURN and len(done.provider.requests) == 2
+    assert done.code == text.EXIT_TURN and len(done.provider.requests) == 1
     assert done.err[-1] == f"[cli · Notes] {text.TRANSIENT_AGAIN}"
 
 

@@ -35,3 +35,22 @@ async def test_cmd_t_then_put_focus_then_return_runs_and_finishes() -> None:
     ops = [a.body.args.op for a in run.link.act_messages()]
     assert ops[:2] == ["keys", "set"]  # cmd+t, then the put into the newly focused field: never plan_stale
     assert len(planner.requests) == 2
+
+
+async def test_chrome_cmd_t_put_focus_and_return_just_run_in_one_reply() -> None:
+    """Live 00:56 (Chrome, several windows): "Not allowed: press keys" for the Return right after a type. After
+    cmd+t, `put focus` types into the new tab's pinned address bar and the Return there is the omnibox Return:
+    no card, no refusal, all in one reply."""
+    from unit.session.chrome_support import ADDRESS, CHROME, chrome_screen
+    from unit.session.test_chrome_tasks import acts, screens
+
+    run = live_rig(target=CHROME, reply=chrome_screen("blank"))
+    screens(run, [(0, "blank", None, None), (1, "new_tab", ADDRESS, None),
+                  (2, "new_tab", ADDRESS, "youtube.com"), (3, "youtube", None, None)])  # fmt: skip
+    planner = Turns(['keys cmd+t', 'put focus "youtube.com" replace', "keys return", "wait 1000", "look"],
+                    ['done "Opened YouTube"'])  # fmt: skip
+    got = await play(run, planner, loop=True, limit_s=30, task="open youtube in chrome")
+    assert got.code == text.EXIT_OK, (got.err, run.denied_rules())
+    assert run.denied_rules() == []
+    assert [op for op, _ in acts(run)] == ["keys", "set", "keys"]
+    assert len(planner.requests) == 2

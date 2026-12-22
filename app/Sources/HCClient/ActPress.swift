@@ -87,7 +87,9 @@ struct ActPress {
             {
                 return early(reason, failed: failed, passed)
             }
-            guard before.enabled == .value(.bool(true)) else { return early(.unsupported, failed: true, passed) }
+            guard before.enabled == .value(.bool(true)) else {
+                return early(.unsupported, failed: true, passed)
+            }
             return FocusFirst(executor: executor).tap(passed)
         }
         if let (reason, failed) = Self.judge(before, walkedRole: walkedRole, walkedLabel: passed.targetLabel)

@@ -31,6 +31,7 @@ from hc.session.turn_parts import RunSettings, TurnIO, replan_note
 from hc.telemetry import steps_log
 
 Turn = Callable[..., Awaitable[Any]]
+MAX_TRANSIENTS = 2  # web-act: transient re-plans per task
 
 
 def _stopped(session: Session) -> Outcome:
@@ -149,11 +150,11 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
     if isinstance(got, Retry) and got.why is Why.NOT_OPENED and got.launched:  # chrome-task
         progress.failed_launches[got.launched.casefold()] = got.app_name or got.launched
     stuck = progress.verified == progress.stale_at  # web-act: the cap counts re-plans since verified progress
-    if isinstance(got, Stale) and got.transient:  # web-act: one fresh look per stretch; a second one ends
-        if progress.transient_at == progress.verified:  # (the user may have taken over: never fight them)
+    if isinstance(got, Stale) and got.transient:  # web-act: maybe the user took over: never fight them
+        if not _transient_ok(session, progress, got.transient):
             io.err(f"{tag} {text.TRANSIENT_AGAIN}")
             return Outcome(text.EXIT_TURN)
-        progress.transient_at = progress.verified
+        progress.transients += 1
     if isinstance(got, Stale) and stuck and progress.replans >= MAX_STALE_REPLANS:
         io.err(f"{tag} {text.REPLAN_CAP}")
         return Outcome(text.EXIT_TURN)
@@ -164,6 +165,16 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
     if _capped(progress, settings):
         return _cap(session, io, tag, progress)
     return (replan_note(session, io, tag, got, tries, progress),)
+
+
+def _transient_ok(session: Session, progress: Progress, kind: str) -> bool:
+    """web-act (security pass HIGH: a user takeover reaches the brain only as `focus_changed`): a transient
+    refusal re-plans only when it was most likely the agent's own doing: no takeover recorded (a hold left
+    alone because the user moved), at most MAX_TRANSIENTS per task (never re-armed), and for a client refusal
+    the step just before was a launch or a shortcut `keys` (they move the front app or the focus)."""
+    if progress.transients >= MAX_TRANSIENTS or session.focus.last_back == ("left_alone", "user_moved"):
+        return False
+    return kind == "wait" or progress.trail.self_moved()
 
 
 def _with_trail(note: str, progress: Progress) -> tuple[str, ...]:

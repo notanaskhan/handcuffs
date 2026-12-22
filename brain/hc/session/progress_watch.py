@@ -97,17 +97,29 @@ class Trail:
     patterns: deque[tuple[str, ...]] = field(default_factory=lambda: deque(maxlen=2))
     quiet: int = 0
     empty: int = 0
+    recent: deque[str] = field(default_factory=lambda: deque(maxlen=2))  # the last two steps' patterns
 
     def add(self, action: Action, done: Dispatched, resolver: Any) -> None:
         """After one submitted line (never raises)."""
         try:
-            self.turn.append(_combo(action) if action.verb is Verb.KEYS else action.verb.value)
+            pattern = _combo(action) if action.verb is Verb.KEYS else action.verb.value
+            self.turn.append(pattern)
+            if action.verb in INPUT_VERBS:
+                self.recent.append(pattern)
             self.verified = self.verified or done.status == "verified"
             if action.verb in _SHOWN_VERBS:
                 self.shown += 1
                 self.history.append(f"{self.shown}. {describe(action, done, resolver)}")
         except Exception:
             return
+
+    def self_moved(self) -> bool:
+        """The input step before the latest one was a launch or a shortcut (keys with a modifier): the
+        agent's own move of the front app or the focus."""
+        if len(self.recent) < 2:
+            return False
+        before = self.recent[0]
+        return before == Verb.LAUNCH.value or (before.startswith("keys ") and "+" in before)
 
     def moved(self) -> None:
         """The task moved to another app: that is progress."""

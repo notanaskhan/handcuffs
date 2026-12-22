@@ -38,11 +38,13 @@ __all__ = ["MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale"
 
 @dataclass(frozen=True, slots=True)
 class Stale:
-    """A turn that ended on a stale step (n as above). web-act: `transient` for a client refusal that the
-    screen moved under the step (focus_changed, wrong_app, unreachable): retried once per stretch."""
+    """A turn that ended on a stale step (n as above). web-act: `transient` is "client" for a client refusal
+    that the front app or focus moved under the step (focus_changed, wrong_app, unreachable) and "wait" for a
+    focus that moved, or a re-check that failed, while the planner's `wait` ran; "" otherwise. Those could be
+    the user taking over, so they re-plan only on the conditions of run_loop._transient_ok."""
 
     step: int
-    transient: bool = False
+    transient: str = ""
 
 
 class Why(StrEnum):
@@ -87,7 +89,7 @@ class Progress:
     moving: object | None = None
     steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
     stale_at: int = 0  # web-act: `verified` when the stale re-plans were last counted from zero
-    transient_at: int = -1  # web-act: `verified` at the last transient client refusal (one retry each)
+    transients: int = 0  # web-act: transient re-plans this task (never re-armed by progress: MAX_TRANSIENTS)
     trail: Trail = field(default_factory=Trail)  # web-act: the steps run so far, and the no-progress count
     diag: Any = None  # web-act: the run's step diagnostics log (hc.telemetry.steps_log), or None
     run: str = ""  # web-act: the run id in that log

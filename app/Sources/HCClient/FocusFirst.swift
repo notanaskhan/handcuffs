@@ -47,6 +47,7 @@ struct FocusFirst {
     /// when the pid's focus is then exactly the target (already focused: verified, nothing written).
     func tap(_ passed: ActChecks.Passed) -> Outcome {
         guard let target = passed.target, let pid = passed.pid else { return .failed(.unsupported) }
+        if let refusal = checks.held(for: passed) { return .refused(refusal) }  // security pass LOW
         if case .element(let node, let owner) = world.focus(pid), owner == pid, node == target {
             return Outcome(status: .verified, reason: nil, actUs: 0, verifyUs: 0)
         }

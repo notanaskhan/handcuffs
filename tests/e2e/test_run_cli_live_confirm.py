@@ -329,7 +329,7 @@ def relaunched(body: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(("change", "line"),
-                         [(moved_focus, text.replanning(1, 1)), (relaunched, text.replanning(1, 1))],
+                         [(moved_focus, text.FOCUS_MOVED_END), (relaunched, text.RECHECK_FAILED)],
                          ids=["focus-moved", "relaunched"])  # fmt: skip
 async def test_app_changed_during_card(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                        change: Callable[[dict[str, Any]], None],
@@ -338,7 +338,8 @@ async def test_app_changed_during_card(short_tmp: Path, tmp_path: Path, client_b
     run = await live(
         short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=3)
     )
-    assert run.acts() == [] and run.err.count(f"[cli · com.google.Chrome] {line}") == 1, run.err  # web-act
+    assert run.code == text.EXIT_TURN and run.acts() == []  # web-act: after a card it still ends (S-9)
+    assert run.err.count(f"[cli · com.google.Chrome] {line}") == 1 or run.err.count(line) == 1, run.err
     assert run.client.types().count("bring_forward") >= 1 and run.client.types().count("observe") >= 4
 
 

@@ -99,7 +99,7 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
     if (
         got is Next.STALE
     ):  # F050: the client's re-verify found the target changed; web-act: or the screen moved
-        return Stale(step, transient=done.reason != "stale")
+        return Stale(step, transient="" if done.reason == "stale" else "client")
     if got is Next.UNREACHABLE:  # F051: the client's own pre-act check
         return Outcome(observe_text.EXIT_UNREACHABLE, stderr=text.client_unreachable(session.target.name))
     if got is Next.RETRY:
@@ -114,7 +114,8 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
     return launch_end(session, io, tag, done, action, pending) if action.verb is Verb.LAUNCH else None
 
 
-def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | Stale | Retry:
+def refused_step(session: Session, io: Any, tag: str, step: int, *,
+                 card: bool = False) -> Outcome | Stale | Retry:  # fmt: skip
     """The step check (or F179's re-check) refused: re-plan, unreachable, a lost client, or exit 11.
     interact: a `put focus` that found no editable focus (`deny.no_focus`) re-plans from a fresh look."""
     rule = session.replan
@@ -127,8 +128,11 @@ def refused_step(session: Session, io: Any, tag: str, step: int) -> Outcome | St
                        stderr=observe_text.reach_line(session.unreachable, session.target.name))  # fmt: skip
     if rule == RECHECK_FAILED and io.lost.is_set():  # the client went away mid-step (§ 11.5): exit 6
         return Outcome(observe_text.EXIT_NO_OBSERVATION, stderr=observe_text.DISCONNECTED, lost=True)
-    if rule in (FOCUS_MOVED, RECHECK_FAILED):  # web-act: the app changed (or couldn't be re-checked) while
-        return Stale(step)  # waiting or before the step: nothing was done; look again and re-plan (capped)
+    if rule in (FOCUS_MOVED, RECHECK_FAILED) and not card:  # web-act: nothing was done; look again (bounded,
+        return Stale(step, transient="wait" if session.barrier.waited else "")  # never after a card: S-9)
+    if rule == FOCUS_MOVED:
+        io.err(f"{tag} {text.FOCUS_MOVED_END}")
+        return Outcome(text.EXIT_TURN)
     io.err(f"{tag} {text.RECHECK_FAILED if session.barrier.waited else text.STEP_RECHECK_FAILED}")
     return Outcome(text.EXIT_TURN)
 
@@ -150,8 +154,8 @@ async def after_card(session: Session, io: Any, confirm: LiveConfirm, tag: str, 
         return Retry(step, Why.DECLINED, final=final) if retry else Outcome(text.EXIT_TURN)
     if got.event == "ready":  # sent (F049's sender makes an unsent act `denied`); its status decides next
         return got
-    if session.replan is not None:  # F179 (c): the re-check after the card refused
-        return refused_step(session, io, tag, step)
+    if session.replan is not None:  # F179 (c): the re-check after the card refused (the user was there: end)
+        return refused_step(session, io, tag, step, card=True)
     return Outcome(text.EXIT_TURN)
 
 

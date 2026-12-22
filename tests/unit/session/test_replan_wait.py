@@ -11,7 +11,9 @@ from typing import Any
 import pytest
 
 from guardrails.action_path_drivers import YES, Case, rig
+from hc.act.dispatcher import Dispatched
 from hc.app.progress import BASE_KEYS
+from hc.core.action import Verb
 from hc.safety.focus_moved import FOCUS_MOVED, RECHECK_FAILED, STALE_TARGET
 from hc.session import run_text as text
 from hc.session.refusal import REPLAN_RULES
@@ -129,3 +131,47 @@ async def test_a_transient_client_refusal_re_observes_and_retries(reason: str) -
     assert len(run.link.act_messages()) == 3
     observes = run.link.observe_messages()
     assert sum(1 for m in observes if m.body.step is False) == 3  # each turn from a fresh turn observation
+
+
+@pytest.mark.asyncio
+async def test_transient_re_plans_are_capped_per_task_and_never_re_armed_by_progress() -> None:
+    """Security pass HIGH: a takeover reaches the brain only as `focus_changed`; verified steps never re-arm
+    the transient allowance: a user who keeps moving away is never fought more than MAX_TRANSIENTS times."""
+    from hc.session.run_loop import MAX_TRANSIENTS
+    from unit.session.step_support import Turns, live_rig
+    from unit.session.step_support import play as play_live
+
+    moved = ("refused", "focus_changed")
+    ok = ("verified", None)
+    run = live_rig(results=[ok, moved, ok, moved, ok, moved, ok, moved])
+    planner = Turns(["keys cmd+l", "keys cmd+t"])
+    got = await play_live(run, planner, loop=True, limit_s=30)
+    assert got.code == text.EXIT_TURN
+    assert any(line.endswith(text.TRANSIENT_AGAIN) for line in got.err)
+    assert len(planner.requests) == MAX_TRANSIENTS + 1
+
+
+def test_a_recorded_takeover_or_a_non_moving_step_never_re_plans() -> None:
+    from types import SimpleNamespace
+
+    from hc.session.replan import Progress
+    from hc.session.run_loop import MAX_TRANSIENTS, _transient_ok
+    from unit.session.run_support import action
+
+    progress = Progress()
+    for verb, args in ((Verb.LAUNCH, {}), (Verb.KEYS, {"combo": "cmd+t"})):
+        progress.trail.add(
+            action(verb, **args), Dispatched(None, "acting", sent=True, status="verified"), None
+        )
+    plain = SimpleNamespace(focus=SimpleNamespace(last_back=None))
+    took_over = SimpleNamespace(focus=SimpleNamespace(last_back=("left_alone", "user_moved")))
+    assert _transient_ok(plain, progress, "client")  # type: ignore[arg-type]
+    assert not _transient_ok(took_over, progress, "client")  # type: ignore[arg-type]
+    assert not _transient_ok(took_over, progress, "wait")  # type: ignore[arg-type]
+    progress.trail.add(action(Verb.TAP, "e1"), Dispatched(None, "acting", sent=True, status="verified"), None)
+    progress.trail.add(action(Verb.TAP, "e2"), Dispatched(None, "acting", sent=True, status="refused"), None)
+    # a tap moved nothing itself
+    assert not _transient_ok(plain, progress, "client")  # type: ignore[arg-type]
+    assert _transient_ok(plain, progress, "wait")  # type: ignore[arg-type]
+    progress.transients = MAX_TRANSIENTS
+    assert not _transient_ok(plain, progress, "wait")  # type: ignore[arg-type]

@@ -246,8 +246,8 @@ def not_ok(body: ObservationBody) -> ObservationBody:
 
 
 @pytest.mark.parametrize(("change", "line", "code"), [
-    (focus_moved, text.REPLAN_CAP, text.EXIT_TURN),  # web-act: these re-plan (the cap is 0 here)
-    (other_pid, text.REPLAN_CAP, text.EXIT_TURN),
+    (focus_moved, text.FOCUS_MOVED_END, text.EXIT_TURN),  # web-act: after a card these still end (S-9)
+    (other_pid, text.RECHECK_FAILED, text.EXIT_TURN),
     (not_ok, observe_text.reach_line("not_running", "Notes"), observe_text.EXIT_UNREACHABLE),  # F051: exit 4
 ], ids=["focus-moved", "relaunched", "quit"])  # fmt: skip
 async def test_app_changed_during_card(monkeypatch: pytest.MonkeyPatch, change: Callable[..., Any],
