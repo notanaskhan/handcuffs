@@ -28,6 +28,7 @@ EXIT_CLAIM = 12
 EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_STOPPED = observe.EXIT_STOPPED
 EXIT_VISION = 16  # F089
+EXIT_NO_WINDOW = 17  # reach-any: no window came, even after the bring-forward asked the app to reopen
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 ON, OFF = "on (asks once)", "off"  # F188 D6: the labels line
 
@@ -255,6 +256,8 @@ BF_OK = "brought {app} forward; it stays in front until this task is done"
 BF_DECLINED = "not brought forward (you said no): {app} isn't showing, so nothing was done"
 BF_USER_SWITCHED = "you switched apps, so {app} wasn't brought forward again"
 BF_TIMEOUT = "{app} didn't come forward in time"
+# reach-any (ADR 0069): the app had no window on this screen and none came, even after it was asked to reopen.
+BF_NO_WINDOW = "{app} didn't open a window"
 BF_REFUSED = "couldn't bring {app} forward ({reason})"
 # fix-f053-activation C0: the request was accepted but macOS never brought the app forward (cooperative
 # activation, macOS 14+): say what helps instead of "(unknown)".

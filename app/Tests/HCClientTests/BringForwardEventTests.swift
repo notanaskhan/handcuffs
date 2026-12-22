@@ -38,14 +38,26 @@ import Testing
                 "return_us", "total_us", "stage_extended", "polls", "target_yes", "target_no",
                 "target_unknown",
                 "home_yes", "home_no", "home_unknown", "wide_target", "wide_home", "wide_other",
-                "wide_unknown",
+                "wide_unknown", "in_place", "repairs",
             ])
+        #expect(object["in_place"] as? Bool == false && (object["repairs"] as? [String]) == [])
         #expect(object["event"] as? String == "bring_forward")
         #expect(object["outcome"] as? String == "failed_home_not_restored")
         #expect(object["rung"] as? String == "plain" && object["restore"] as? String == "failed")
         #expect(object["target_unknown"] as? Int == 40 && object["wide_unknown"] as? Int == 40)
         #expect(object["target_front_us"] is NSNull)
         for banned in ["FixtureApp", "TextEdit", "agt_cli", "act_1"] { #expect(!line.contains(banned)) }
+    }
+
+    /// reach-any: the window steps are logged as closed names, in order.
+    @Test func windowStepsAreClosedNames() throws {
+        var span = Self.span()
+        span.repairs = [.unhide, .reopen]
+        span.inPlace = true
+        let line = ClientEventLog.bringLine(BringForwardReport(outcome: .ok, span: span), tsNs: 7)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(object["repairs"] as? [String] == ["unhide", "reopen"])
+        #expect(object["in_place"] as? Bool == true)
     }
 
     @Test(arguments: [

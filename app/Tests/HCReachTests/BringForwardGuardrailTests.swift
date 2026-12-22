@@ -181,6 +181,37 @@ extension HCReachTests {
         #expect(Self.hits(call, path: BringForwardScan.activatorPath).isEmpty)
     }
 
+    /// reach-any (ADR 0069): each window step's API lives in its one file, once; only the composite names the step
+    /// types and only the client wiring builds the composite.
+    @Test func theWindowStepsArePinnedToTheirFiles() throws {
+        let files = try SwiftSource.files(under: Self.allSources)
+        for pin in BringForwardScan.windowPins {
+            let file = try #require(files.first { $0.path == pin.path }, "\(pin.path)")
+            let code = SwiftSource.code(file.text, keepStrings: true)
+            #expect(BringForwardScan.count(code, pin.token) == 1, "\(pin.path)")
+            #expect(BringForwardScan.sourceHits([file]) == [], "\(pin.path)")
+            let twice = "_ = a.\(pin.token)x)\n_ = b.\(pin.token)y)"
+            #expect(!Self.hits(twice, path: pin.path).isEmpty, "\(pin.path) twice")
+            #expect(!Self.hits("_ = a.\(pin.token)x)", path: "HCReach/BringForward.swift").isEmpty)
+            for other in BringForwardScan.windowPins where other.path != pin.path {
+                #expect(!Self.hits("_ = a.\(other.token)x)", path: pin.path).isEmpty, "\(other.token)")
+            }
+        }
+        let repair = BringForwardScan.windowRepair
+        #expect(Self.hits("let r = \(repair)(trustedURL: f)", path: BringForwardScan.wiringPath).isEmpty)
+        #expect(
+            Self.hits("let r = \(repair)(trustedURL: f)", path: "HCClient/ClientApp.swift") == [
+                "HCClient/ClientApp.swift: \(repair)"
+            ])
+        for step in BringForwardScan.windowSteps {
+            #expect(Self.hits("_ = \(step).x()", path: BringForwardScan.windowRepairPath).isEmpty)
+            #expect(
+                Self.hits("_ = \(step).x()", path: "HCReach/BringForward.swift") == [
+                    "HCReach/BringForward.swift: \(step)"
+                ])
+        }
+    }
+
     @Test func plantedSystemWideTimeoutIsCaught() {
         let both = "let s = AXUIElementCreateSystemWide()\nAXUIElementSetMessagingTimeout(s, 0.05)"
         #expect(

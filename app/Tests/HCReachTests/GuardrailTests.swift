@@ -10,6 +10,8 @@ extension HCReachTests {
     /// `BringForwardScan` instead of `realBackendsAreReadOnly`.
     private static let activationNames = [
         "Real" + "Activator", "Real" + "Frontmost", "Real" + "AppFront", "Real" + "AXRaise",
+        // reach-any (ADR 0069): the window steps, pinned by BringForwardScan.
+        "Real" + "Unhide", "RealAX" + "Unminimize", "Real" + "Reopen", "Real" + "WindowRepair",
     ]
 
     /// Source with `//` comments removed, so docstrings may describe what the code never does.

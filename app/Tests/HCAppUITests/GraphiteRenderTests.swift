@@ -18,7 +18,7 @@ import Testing
     static var boards: [(String, StepBoard)] {
         let task = "Play lo-fi music on YouTube"
         let error = HumanError(
-            sentence: "I couldn't see Google Chrome’s window.", detail: "Bring it on screen and try again.")
+            sentence: "I couldn't bring up Google Chrome’s window.", detail: "Try again in a moment.")
         return [
             (
                 "steps",

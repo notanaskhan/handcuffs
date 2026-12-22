@@ -52,8 +52,17 @@ enum FlagScan {
         let probeOnly = "hc-bring-check/ProbeOnly" + "Rungs.swift"
         // ADR 0024 amendment (human 2026-12-22): bring-forward's one write, AXFrontmost on the target app.
         let raise = "HCReach/RealAX" + "Raise.swift"
-        if set.filter({ $0 != probeOnly && $0 != raise }).sorted() != [editPath, realPath] {
+        // reach-any (ADR 0069): bring-forward's un-minimize, AXMinimized to false on the target's window.
+        let unminimize = "HCReach/RealAX" + "Unminimize.swift"
+        if set.filter({ ![probeOnly, raise, unminimize].contains($0) }).sorted() != [editPath, realPath] {
             found.append("set call in \(set)")
+        }
+        for file in files where file.path == unminimize {
+            let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
+            let write = setCall + "(window,kAXMinimized" + "AttributeasCFString,kCFBooleanFalse)"
+            if squeezed.components(separatedBy: setCall).count != 2 || !squeezed.contains(write) {
+                found.append("unminimize file: one set, of AXMinimized to false")
+            }
         }
         for file in files where file.path == raise {
             let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)

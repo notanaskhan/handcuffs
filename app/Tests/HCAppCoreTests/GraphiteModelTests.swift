@@ -85,7 +85,12 @@ import Testing
         }
         let unreachable = AppChannelCodec.TaskResult(
             task: Self.id, agent: "agt_cli", outcome: .failed, reason: .unreachable, planned: 0, denied: 0)
-        #expect(HumanError.of(unreachable, app: "Chrome").sentence == "I couldn't see Chrome’s window.")
+        #expect(HumanError.of(unreachable, app: "Chrome").sentence == "I couldn't bring up Chrome’s window.")
+        // reach-any (app channel 1.9): asked to reopen, waited, still no window.
+        let noWindow = AppChannelCodec.TaskResult(
+            task: Self.id, agent: "agt_cli", outcome: .failed, reason: .noWindow, planned: 1, denied: 0)
+        #expect(HumanError.of(noWindow, app: "Granola").sentence == "Granola didn't open a window.")
+        #expect(HumanError.of(noWindow, app: nil).sentence == "The app didn't open a window.")
     }
 
     // --- the feed ----------------------------------------------------------------------------------------

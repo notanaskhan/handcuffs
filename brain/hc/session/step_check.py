@@ -107,7 +107,7 @@ def focus_verdict(body: ObservationBody | None, judged: Judged | None, *, bundle
         return StepVerdict(RECHECK_FAILED)
     if body.app.bundle_id != bundle or body.app.pid != pid or body.gen <= judged.gen:
         return StepVerdict(RECHECK_FAILED)
-    if body.reach == "off_stage":
+    if body.reach in ("off_stage", "off_space", "minimized", "fullscreen"):  # reach-any: still not showing
         return PASS
     return StepVerdict(FOCUS_NOT_NEEDED) if body.reach == "ok" else StepVerdict(RECHECK_FAILED)
 

@@ -30,6 +30,16 @@ enum BringForwardScan {
         "kAXFrontmost" + "Attribute", "AXUIElementSet" + "AttributeValue", "AXUIElementPerform" + "Action",
         "kAXRaise" + "Action",
     ]
+    /// reach-any (ADR 0069): each window step's one file and the one token it alone may name, once.
+    static let windowPins: [(path: String, token: String)] = [
+        ("HCReach/Real" + "Unhide.swift", "un" + "hide("),
+        ("HCReach/RealAX" + "Unminimize.swift", "AXUIElementSet" + "AttributeValue"),
+        ("HCReach/Real" + "Reopen.swift", "open" + "Application"),
+    ]
+    /// Only the composite may name the three step types, and only the client wiring may build the composite.
+    static let windowSteps = ["Real" + "Unhide", "RealAX" + "Unminimize", "Real" + "Reopen"]
+    static let windowRepair = "Real" + "WindowRepair"
+    static let windowRepairPath = "HCReach/\(windowRepair).swift"
     /// Slice 2's production wiring (contract "Where it lives").
     static let wiringPath = "HCClient/BringForwardWiring.swift"
     /// F049: the act path's real wiring and ClientApp read the frontmost pid through the real reader's `ax()`.
@@ -120,6 +130,8 @@ enum BringForwardScan {
                     if probeOnly && count(code, token) == 1 { continue }
                     let raise = file.path == axRaisePath && axRaiseTokens.contains(token)
                     if raise && count(code, token) == 1 { continue }
+                    let pinned = windowPins.contains { $0.path == file.path && $0.token == token }
+                    if pinned && count(code, token) == 1 { continue }
                     hit(token)
                 }
                 for token in words where names(code, token, whole: true) { hit(token) }
@@ -159,6 +171,12 @@ enum BringForwardScan {
                 hit(appFront)
             }
             if code.contains(axRaise), ![axRaisePath, activatorPath].contains(file.path) { hit(axRaise) }
+            for step in windowSteps where names(code, step, whole: true) {
+                if ![windowRepairPath, "HCReach/\(step).swift"].contains(file.path) { hit(step) }
+            }
+            if names(code, windowRepair, whole: true), ![windowRepairPath, wiringPath].contains(file.path) {
+                hit(windowRepair)
+            }
             if code.contains(activator), ![activatorPath, wiringPath].contains(file.path), !isTool(file.path)
             {
                 hit(activator)

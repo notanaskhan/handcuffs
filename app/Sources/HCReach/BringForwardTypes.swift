@@ -37,6 +37,11 @@ public struct BringForwardLimits: Sendable, Equatable {
     /// Rev 7: with Stage Manager on or unknown and the target already frontmost (it is arriving on stage),
     /// the wait may run to this instead of `maxWait`, never past the brain's `wait_ms`.
     public var stageMaxWait: Duration = .milliseconds(800)
+    /// reach-any (ADR 0069): the wait when the target was on another Space, in full screen, minimized, hidden or
+    /// had no window (a Space switch, an un-minimize or a new window), never past the brain's `wait_ms`.
+    public var repairMaxWait: Duration = .milliseconds(2000)
+    /// reach-any: the in-place wait's poll interval (each poll reads AX and the window list).
+    public var repairPoll: Duration = .milliseconds(25)
 
     public init() {}
 
@@ -47,7 +52,9 @@ public struct BringForwardLimits: Sendable, Equatable {
             && limits.returnBudget > .zero && limits.returnBudget <= .milliseconds(500)
             && limits.settle >= .zero
             && limits.settle <= .milliseconds(200) && limits.stageMaxWait >= limits.maxWait
-            && limits.stageMaxWait <= .milliseconds(1000)
+            && limits.stageMaxWait <= .milliseconds(1000) && limits.repairMaxWait >= limits.stageMaxWait
+            && limits.repairMaxWait <= .milliseconds(2000) && limits.repairPoll >= limits.pollInterval
+            && limits.repairPoll <= .milliseconds(100)
     }
 }
 
@@ -56,7 +63,8 @@ public enum BringForwardRefusal: Error, Sendable, Equatable {
     case stopped
     case notTrusted
     case notRunning
-    /// Reach is `off_space`, `fullscreen` or `minimized`: tell the user, don't bring forward (ADR 0001 § 5).
+    /// Reach is `off_space`, `fullscreen` or `minimized` and the engine has no window backend (ADR 0001 § 5;
+    /// reach-any brings them forward when it has one).
     case unreachable(ReachCode)
     case hidden
     case notActivatable
@@ -134,6 +142,10 @@ public struct BringForwardSpan: Sendable, Equatable {
     public var stageExtended = false
     /// fix-f053-activation D5: what the frontmost sources answered (counts only).
     public var reads = FrontReads()
+    /// reach-any (ADR 0069): the window steps that were sent, in order (closed names only).
+    public var repairs: [WindowRepairStep] = []
+    /// reach-any: the target was already the frontmost app; nothing was activated and no home was recorded.
+    public var inPlace = false
 
     public init(agent: String, actionID: String, targetBundleID: String) {
         self.agent = agent

@@ -98,6 +98,7 @@ public enum TaskLines {
         case .clientLost?: "the connection to the app was lost"
         case .vision?: "the model can't take images"
         case .launchFailed?: "the app didn't open"
+        case .noWindow?: "the app didn't open a window"
         case .stepsFailed?: "the steps didn't go through"
         case .replaced?: "a new task replaced it"  // only with `stopped` on the wire (codec rule)
         case .internal?, nil: "something went wrong inside handcuffs"

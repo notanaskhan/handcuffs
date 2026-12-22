@@ -53,6 +53,7 @@ from dataclasses import replace
 from typing import Any
 
 from hc.act.dispatcher import INPUT_VERBS, Dispatched
+from hc.core.action import Verb
 from hc.core.clock import Clock
 from hc.core.ids import ActionId, TurnId
 from hc.core.language import app_language
@@ -181,7 +182,7 @@ async def _turn(
         return _stopped(session)
     observation, observe_ms = got
     body = observation.body
-    if body.reach == "off_stage":  # F053: one gated, disclosed bring-forward per task, then a fresh look
+    if body.reach in bring_forward.REACHABLE:  # F053 + reach-any: one gated, disclosed bring-forward per app
         reobserve = _reobserver(session, target, io, settings)
         fresh = _reobserver(session, target, io, settings, turn=True)
         got = await bring_forward.step(session, io, body, target, reobserve=reobserve, fresh=fresh)
@@ -213,6 +214,7 @@ async def _turn(
     turn = TurnId.new()  # minted here, never parsed from model output (F045)
     feed = _feed(session, settings, io, prompt, app, turn, prompt_ms)
     step = ran = skips = 0
+    held: Any = None  # reach-any: the next line, taken early to see whether it is another launch
     stop: (
         Outcome
         | Stale
@@ -227,7 +229,7 @@ async def _turn(
     ) = None
     try:  # F066: each complete line runs as it arrives, in order, one at a time; the stream goes on meanwhile
         while True:
-            line = await feed.next()
+            line, held = (held if held is not None else await feed.next()), None
             if session.stopped:  # after every wait for a line, before it is parsed: nothing after the stop
                 return _stopped(session)
             if isinstance(line, End):
@@ -272,6 +274,11 @@ async def _turn(
                 stop = step_end.ended(session, io, tag, done, step, action, pending=feed.pending)
                 if stop is None and loop:  # F068: say is shown; done / fail / ask / look / find end the turn
                     stop = task_loop.line_end(io, tag, action, done)
+                if isinstance(stop, retarget.Move | retarget.Same) and action.verb is Verb.LAUNCH:
+                    held = await _next_launch(session, io, tag, feed)
+                    if held is not None:  # "open Chrome and Granola": each launch runs, the last one moves
+                        stop = None
+                        continue
                 if stop is not None:
                     break
     finally:  # every way out: the reader cancelled, the provider closed, the turn closed, priced once
@@ -292,6 +299,20 @@ async def _turn(
     session.flush_costs()  # F151: the decisions of this turn are in the printed estimate
     run_cost.print_line(session, tag, io.clock, io.out, io.err)
     return Again() if loop else Outcome(text.EXIT_OK)  # F068: in Live the task goes on
+
+
+async def _next_launch(session: Session, io: TurnIO, tag: str, feed: TurnFeed) -> Any:
+    """reach-any: after an allowed launch, the turn's next line when it is another launch (one utterance
+    naming several apps opens each in turn; the task follows the last); otherwise None, and the lines left
+    (that one included) are counted as not run (F192 D9's line)."""
+    after = await feed.next()
+    if session.stopped or isinstance(after, End):
+        return None
+    parsed = parse_line(after.text, after.line_no)
+    if isinstance(parsed, Command) and parsed.verb is Verb.LAUNCH:
+        return after
+    io.out(text.launch_dropped(tag, feed.pending() + 1))
+    return None
 
 
 _PRINTED_ENDS = (End.PROVIDER, End.TRUNCATED, End.STREAM, End.REFUSED, End.INTERNAL)

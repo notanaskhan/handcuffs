@@ -76,12 +76,17 @@ struct ActGuardrailTests {
 
     /// M24, changed by music-fixes (human 2026-12-22): a launch shows the app it opens ("open Music" must bring
     /// Music to the front). Only `LaunchTrust.open` (the gated launch act) and the manual tool's probe-only rung
-    /// ask LaunchServices to activate; nothing else sets `activates`.
+    /// ask LaunchServices to activate; nothing else sets `activates`. reach-any (ADR 0069): the bring-forward's
+    /// reopen of the ticketed running app (its trusted copy only) activates too.
     @Test func onlyTheLaunchActActivates() throws {
         let files = try SwiftSource.files(under: Self.sources)
         let squeezed = files.map { ($0.path, SwiftSource.squeezed($0.text, keepStrings: true)) }
         let activating = squeezed.filter { $0.1.contains(".activates=true") }.map(\.0).sorted()
-        #expect(activating == ["HCClient/LaunchTrust.swift", "hc-bring-check/ProbeOnly" + "Rungs.swift"])
+        #expect(
+            activating == [
+                "HCClient/LaunchTrust.swift", "HCReach/Real" + "Reopen.swift",
+                "hc-bring-check/ProbeOnly" + "Rungs.swift",
+            ])
         #expect(squeezed.filter { $0.1.contains(".activates=false") }.isEmpty)
         let trust = try #require(squeezed.first { $0.0 == "HCClient/LaunchTrust.swift" })
         #expect(trust.1.contains("configuration.activates=true"))
