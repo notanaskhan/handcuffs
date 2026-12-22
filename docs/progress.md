@@ -2580,3 +2580,4 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   typed count is a client log line only).
 - **Still needs the batched Live check (F184/F060 stay `passes: false`):** YouTube search box in Chrome, a Gmail
   body, Slack (Electron), FixtureApp web view field with AX writes ignored; no stuck keys after.
+- 2026-12-22 keystroke-typing merged to main: brain 17248 + 101 timing green; Swift 2213 passed, `BundledBrainTests.theRuntimeKeyWinsOverTheDevScript` failed once in the full run (`.parentUnsafe`, temp-dir permissions under parallel suites) and passed 3/3 alone. Backlog: make that test's temp dir private to the test.
