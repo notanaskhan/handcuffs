@@ -37,7 +37,8 @@ def route_for(
 
 def settings_for(route: PlannerRoute, base: RunSettings) -> RunSettings:
     return RunSettings(provider=route.provider, model=route.model, budget_tokens=base.budget_tokens,
-                       reply_grace_s=base.reply_grace_s, custom_host=route.custom_host)  # fmt: skip
+                       reply_grace_s=base.reply_grace_s, custom_host=route.custom_host, loop=base.loop,
+                       max_steps=base.max_steps)  # fmt: skip
 
 
 async def run_one(

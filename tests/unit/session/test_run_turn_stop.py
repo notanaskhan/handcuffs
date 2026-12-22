@@ -35,7 +35,7 @@ def io_for(link: FakeLink, out: list[str], spans: Spans | None = None) -> TurnIO
 
 
 def settings(provider: Any) -> RunSettings:
-    return RunSettings(provider=provider, model="fake-model", reply_grace_s=0.5)
+    return RunSettings(loop=False, provider=provider, model="fake-model", reply_grace_s=0.5)
 
 
 def stop_before_chunk(

@@ -8,7 +8,6 @@ from hc.core.action import Verb
 from hc.session import run_text as text
 from hc.session.outcome import Cause, Effect, Kind, StepOutcome, failure_note
 from hc.session.replan import (
-    MAX_PLANNER_TURNS,
     MAX_STEP_RETRIES,
     Progress,
     Retry,
@@ -18,12 +17,13 @@ from hc.session.replan import (
     retry_note,
 )
 from hc.session.step_end import RETRY_REFUSALS, Next, verdict_for
+from hc.session.task_loop import MAX_STEPS
 
 FAILED = StepOutcome(Kind.FAILED, Cause.NO_EFFECT, Effect.NONE)
 
 
 def test_the_caps() -> None:
-    assert MAX_STEP_RETRIES == 2 and MAX_PLANNER_TURNS == 10
+    assert MAX_STEP_RETRIES == 2 and MAX_STEPS == 30  # F068's step cap replaced the 10-turn cap
     assert frozenset({"expired", "busy"}) == RETRY_REFUSALS
 
 
@@ -72,7 +72,7 @@ def test_retry_lines() -> None:
         == "the screen changed before step 2; planning the rest again (1 of 2)."
     )
     assert text.paused(2, 3) == "step 2 still didn't work after 3 tries; paused. Tell me how to go on."
-    assert text.TURN_CAP == "stopped after 10 planner turns; nothing more was done."
+    assert not hasattr(text, "TURN_CAP")  # F068: the step cap ends the run instead (task_end)
     assert text.paused_record("agt_cli", 2, 3, "failed") == (
         '{"agent":"agt_cli","event":"paused","step":2,"tries":3,"why":"failed"}'
     )

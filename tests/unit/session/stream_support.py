@@ -171,6 +171,6 @@ def start(provider: Any, *, rig: LiveRun | None = None, session: Session | None 
     err: list[str] = []
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=clock, timing=spans, out=out.append,
                 err=err.append, confirm=confirm)  # fmt: skip
-    settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=grace)
+    settings = RunSettings(loop=False, provider=provider, model="fake-model", reply_grace_s=grace)
     task = asyncio.ensure_future(run_turn(session, "Do the thing", io, settings))
     return Running(task, session, link, provider, clock, out, err, spans, clock.monotonic_ns())

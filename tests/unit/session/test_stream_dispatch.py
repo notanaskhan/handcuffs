@@ -167,7 +167,7 @@ async def test_stop_at_600_ms_tracked_cancels_the_stream() -> None:  # TS3, trac
 
     io = TurnIO(send=rig.link.send, inbox=rig.link.inbox, lost=rig.link.lost, clock=r.clock, timing=rig.spans,
                 out=rig.printed.append, err=r.err.append)  # fmt: skip
-    settings = RunSettings(provider=provider, model="fake-model")
+    settings = RunSettings(loop=False, provider=provider, model="fake-model")
     task = asyncio.ensure_future(run_tracked(session.stop_switch, session.agent.id,
                                              run_turn(session, "x", io, settings)))  # fmt: skip
     await until(lambda: provider.requests != [])

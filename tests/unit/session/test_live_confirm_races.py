@@ -87,7 +87,7 @@ async def test_stop_after_yes_before_submit_confirmed(monkeypatch: pytest.Monkey
 async def test_turn_cancelled_during_card(monkeypatch: pytest.MonkeyPatch, order: str) -> None:
     rec = Rec(monkeypatch, Case("race b", ("tap e5",), 0, answers=(HANG,), wired=True))
     session, switch = rec.r.session, rec.r.session.stop_switch
-    settings = RunSettings(provider=_provider("tap e5"), model="fake-model", reply_grace_s=0.2)
+    settings = RunSettings(loop=False, provider=_provider("tap e5"), model="fake-model", reply_grace_s=0.2)
     out: list[str] = []
     turn_io = TurnIO(send=rec.link.send, inbox=rec.link.inbox, lost=rec.link.lost, clock=session._clock,
                      timing=rec.spans, out=out.append, err=out.append, confirm=rec.confirm)  # fmt: skip

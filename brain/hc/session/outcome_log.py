@@ -112,7 +112,7 @@ LABELS = (
 )
 
 
-def _category(rec: StepRecord) -> str:
+def category(rec: StepRecord) -> str:
     if rec.outcome.cause is Cause.NO_READBACK and rec.judged is Judged.UNVERIFIED:
         return "sent_not_checked"
     return rec.judged.value
@@ -123,7 +123,7 @@ def summary_lines(log: OutcomeLog, agent: str, tag: str) -> tuple[str, str] | No
     records = log.run_records(agent)
     if not records:
         return None
-    totals = Counter(_category(r) for r in records)
+    totals = Counter(category(r) for r in records)
     parts = [f"{totals[key]} {label}" for key, label in LABELS if totals[key]]
     apps: dict[str, Counter[str]] = {}
     for r in records:

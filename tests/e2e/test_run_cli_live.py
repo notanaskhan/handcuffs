@@ -123,7 +123,8 @@ async def run(short_tmp: Path, tmp_path: Path, client_bin: Path, behaviour: Any,
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawner,
                     clock=FakeClock(), base_env={"HOME": "/Users/nobody"}, stdout=io.StringIO(),
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    settings=RunSettings(provider=FakeProvider(THREE), model="fake-model", reply_grace_s=1.0),
+                    settings=RunSettings(loop=False,
+                                         provider=FakeProvider(THREE), model="fake-model", reply_grace_s=1.0),
                     read_phrase=reader)  # fmt: skip
     if arm_sleep is not None:
         cfg.arm_sleep = arm_sleep

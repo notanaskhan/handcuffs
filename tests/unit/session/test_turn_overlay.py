@@ -22,7 +22,7 @@ from hc.observe.table import ElementTable, Row
 from hc.providers.fake import FakeProvider, Stall
 from hc.safety.gate import Gate, Outcome
 from hc.safety.tickets import TicketKeys
-from hc.session import run_once
+from hc.session import run_loop
 from hc.session.act_send import ActSender
 from hc.session.run_once import RunSettings, TurnIO, run_turn
 from hc.session.session import Session
@@ -49,7 +49,7 @@ class Rig:
                                clock=FakeClock(), ui_language="en", stop=self.switch,
                                acts=self.acts)  # fmt: skip
         provider = script if hasattr(script, "stream") else FakeProvider(list(script))
-        self.settings = RunSettings(provider=provider, model="fake-model", reply_grace_s=0.2)
+        self.settings = RunSettings(loop=False, provider=provider, model="fake-model", reply_grace_s=0.2)
         self.io = TurnIO(send=self.link.send, inbox=self.link.inbox, lost=self.link.lost, clock=FakeClock(),
                          timing=None, out=self.printed.append, err=self.printed.append)  # fmt: skip
 
@@ -98,7 +98,7 @@ async def test_an_error_still_hides_last(monkeypatch: pytest.MonkeyPatch) -> Non
     async def broken(*_: Any, **__: Any) -> Any:
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(run_once, "_turns", broken)
+    monkeypatch.setattr(run_loop, "turns", broken)
     r = Rig(lines("say done"))
     await r.run()
     assert r.overlays()[-1].body.cursor is None and r.kinds()[-1] == "overlay"

@@ -21,15 +21,16 @@ values or anything the client or the model wrote.
 - `n`: the 1-based index of the stopped action among the turn's submitted actions with an input verb
   (tap put keys scroll pick launch; say, ask, wait, look, find, done and fail don't count);
 - `m`: acts with result `verified` so far in this run, across every planner turn.
+F068 bounds the run by its step cap (hc.session.task_loop), which replaced F067's interim planner-turn cap.
 """
 
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from hc.session.outcome import StepOutcome, failure_note
-from hc.session.run_text import MAX_PLANNER_TURNS, MAX_STALE_REPLANS, MAX_STEP_RETRIES
+from hc.session.run_text import MAX_STALE_REPLANS, MAX_STEP_RETRIES
 
-__all__ = ["MAX_PLANNER_TURNS", "MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale", "Why",
+__all__ = ["MAX_STALE_REPLANS", "MAX_STEP_RETRIES", "Progress", "Retry", "Stale", "Why",
            "declined_note", "note", "retry_note"]  # fmt: skip
 
 
@@ -78,6 +79,8 @@ class Progress:
     moves: int = 0
     visits: list[str] = field(default_factory=list)
     moving: object | None = None
+    steps: int = 0  # F068: input steps this task (each launch too) plus one per planner turn with none
+    names: dict[str, str] = field(default_factory=dict)  # F068: casefolded bundle id -> the observed name
 
     def fail(self) -> int:
         """One more failure; returns how many in a row on this step (Rev 1 M6: keyed on `work`, so a verified

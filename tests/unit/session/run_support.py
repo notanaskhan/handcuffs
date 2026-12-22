@@ -139,18 +139,24 @@ async def turn(script: Sequence[Step] | Any, *, task: str = "Add bread to the no
                reply: Any = "default", session: Session | None = None, budget: int | None = None,
                grace: float = 0.2, model: str = "fake-model", custom_host: bool = False,
                spans: Any = None, confirm: Any = None, link: FakeLink | None = None,
-               limit_s: float = 10, floor: Any = None) -> Turn:  # fmt: skip
+               limit_s: float = 10, floor: Any = None, loop: bool = False, max_steps: int | None = None,
+               ask: Any = None) -> Turn:  # fmt: skip
+    """One `run_turn`. F068: `loop` False (default) keeps the single planner pass these fixtures were written
+    for; True runs the turn loop (Live only), with `max_steps` and the `ask` answer channel."""
     session = session or new_session()
     out: list[str] = session.printed  # type: ignore[attr-defined]  # events and turn lines, in order
     err: list[str] = []
     link = link or FakeLink(observation() if reply == "default" else reply)
     spans = spans or Spans()
     provider = script if hasattr(script, "stream") else FakeProvider(list(script))
-    settings = RunSettings(provider=provider, model=model, reply_grace_s=grace, custom_host=custom_host)
+    settings = RunSettings(provider=provider, model=model, reply_grace_s=grace, custom_host=custom_host,
+                           loop=loop)  # fmt: skip
+    if max_steps is not None:
+        settings.max_steps = max_steps
     if budget is not None:
         settings.budget_tokens = budget
     io = TurnIO(send=link.send, inbox=link.inbox, lost=link.lost, clock=FakeClock(), timing=spans,
-                out=out.append, err=err.append, confirm=confirm)  # fmt: skip
+                out=out.append, err=err.append, confirm=confirm, ask=ask)  # fmt: skip
     if floor is not None:
         io.floor = floor  # F050/F051 Rev 2 § 11.1: the run's one gen floor, for tests that inspect it
     outcome = await asyncio.wait_for(run_turn(session, task, io, settings), limit_s)

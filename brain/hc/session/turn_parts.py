@@ -2,7 +2,7 @@
 the run's settings and I/O, the task check, and the re-plan note. run_once re-exports each name."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,6 +14,7 @@ from hc.session.live_confirm import LiveConfirm
 from hc.session.observe_once import REPLY_GRACE_S, GenFloor, Inbox, Outcome
 from hc.session.replan import Progress, Retry, Stale, note, retry_note
 from hc.session.session import Session
+from hc.session.task_loop import MAX_STEPS
 
 
 @dataclass(kw_only=True)
@@ -28,6 +29,8 @@ class RunSettings:
     custom_host: bool = False  # F116: from the planner route; a custom host is never priced
     decisions_provider: Any = None  # F092: tests only (a FakeProvider for the decisions job), like `provider`
     decisions_model: str | None = None
+    loop: bool = True  # F068: in Live, plan again after each turn until done / fail / ask / the step cap
+    max_steps: int = MAX_STEPS  # F068: input steps per task (each launch is one; a turn with none is one)
 
 
 @dataclass(kw_only=True)
@@ -41,6 +44,9 @@ class TurnIO:
     err: Callable[[str], None]
     confirm: LiveConfirm | None = None  # F183: armed Live `hc run` only
     floor: GenFloor = field(default_factory=GenFloor)  # F050/F051 § 11.1: every observe of this run
+    # F068: the answer channel for `ask` (the shown question -> the user's answer, None: no answer). None: the
+    # run has no channel, so an `ask` pauses the task.
+    ask: Callable[[str], Awaitable[str | None]] | None = None
 
 
 def check_task(task: str) -> Outcome | None:

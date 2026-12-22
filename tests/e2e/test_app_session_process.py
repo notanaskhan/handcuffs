@@ -113,7 +113,7 @@ def test_hc_run_beside_a_running_tree_is_refused_with_exit_7(short_tmp: Path, tm
             stderr=err,
             hello_timeout_s=2.0,
             host=lambda: frozenset({"com.apple.Terminal"}),
-            settings=RunSettings(provider=FakeProvider([Text('say "x"\n')]), model="m"),
+            settings=RunSettings(loop=False, provider=FakeProvider([Text('say "x"\n')]), model="m"),
         )
         code = asyncio.run(run_task(RunArgs("Add bread", "Notes"), cfg))
         assert code == 7

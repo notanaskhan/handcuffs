@@ -1,0 +1,149 @@
+"""The planner turns of one task (F068, docs/sprints/F068.md; moved out of run_once.py, which keeps the turn).
+
+Turn after turn until one ends the task:
+- F050 stale (at most MAX_STALE_REPLANS per run) and F067 failed / declined / changed (at most
+  MAX_STEP_RETRIES per step, then paused) re-plan from a fresh observation with one fixed note;
+- F193: a launch moves the task (or `Same`); bouncing between apps pauses;
+- F068 (Live only, `task_loop.looping`): a turn that ended plans again (`Again`, a fixed integers-only note);
+  `done` / `fail` end the task with its end line and record (hc.session.task_end); `ask` shows the question
+  and waits for the answer through `TurnIO.ask` (none: the task pauses), then plans from a fresh look with the
+  answer in the task; the step cap (`RunSettings.max_steps`, every input step and each turn with none)
+  ends it partly done. The cap replaced F067's interim planner-turn cap, in both modes.
+A stop or a replacement wins over every re-plan, pause, answer and cap. The caller (`run_turn`) releases the
+claims and brings home back on every return, so every end here ends cleanly.
+"""
+
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from hc.core.action import Verb
+from hc.session import retarget, task_end, task_loop, verify_step
+from hc.session import run_text as text
+from hc.session.observe_once import Outcome
+from hc.session.replan import MAX_STALE_REPLANS, Progress, Retry, Stale, Why
+from hc.session.retarget_text import switching_paused
+from hc.session.session import Session
+from hc.session.stop import stopped_outcome
+from hc.session.task_end import End
+from hc.session.task_loop import Again, Capped, Finish
+from hc.session.turn_parts import RunSettings, TurnIO, replan_note
+
+Turn = Callable[..., Awaitable[Any]]
+
+
+def _stopped(session: Session) -> Outcome:
+    return stopped_outcome(session.stop_switch.source)
+
+
+def _tag(session: Session) -> str:
+    return text.who(session.agent.name, session.target.name)
+
+
+async def turns(session: Session, task: str, io: TurnIO, settings: RunSettings, turn: Turn) -> Outcome:
+    progress = Progress(visits=[session.target.bundle_id.casefold()])
+    notes: tuple[str, ...] = ()
+    session.outcomes.begin_run()
+    try:
+        while True:
+            progress.turns += 1
+            progress.names[session.target.bundle_id.casefold()] = session.target.name
+            before = progress.steps
+            got = await turn(session, task, io, settings, notes=notes, progress=progress)
+            tag = _tag(session)
+            if isinstance(got, Outcome):
+                return got
+            if session.stopped:  # a stop or a replacement wins over every re-plan, pause, answer and cap
+                return _stopped(session)
+            if session.replaced:
+                return Outcome(text.EXIT_TURN)
+            if isinstance(got, retarget.Move | retarget.Same):  # F193: the task follows the app (D3, D4)
+                moved = await retarget.move(session, io, got, progress)
+                if session.stopped or moved is None:
+                    return _stopped(session)
+                if isinstance(moved, Outcome):
+                    return moved
+                tag = _tag(session)
+                if retarget.bounces(progress.visits):  # D4a: no switch cap, but bouncing pauses and asks
+                    io.err(switching_paused(tag))
+                    io.out(text.paused_record(str(session.agent.id), progress.work + 1,
+                                              len(progress.visits) - 1, Why.SWITCHING.value))  # fmt: skip
+                    return Outcome(text.EXIT_TURN)
+                if _capped(progress, settings):
+                    return _cap(session, io, tag, progress)
+                session.end_turn()
+                notes = (moved,)
+                continue
+            if isinstance(got, Capped):
+                return _cap(session, io, tag, progress)
+            if isinstance(got, Finish):
+                if got.verb is not Verb.ASK:
+                    return _finish(session, io, tag, progress, got)
+                if progress.steps == before:
+                    progress.steps += 1
+                answer = await _ask(io, tag, got)
+                if session.stopped:
+                    return _stopped(session)
+                if session.replaced:
+                    return Outcome(text.EXIT_TURN)
+                if answer is None:
+                    io.err(f"{tag} {task_end.PAUSED_ASK}")
+                    task_end.finish(session, io, tag, progress, End.PAUSED)
+                    return Outcome(text.EXIT_TURN)
+                task = task_loop.answered(task, answer)
+                notes = (task_loop.ANSWER_NOTE,)
+            elif isinstance(got, Again):
+                ran = progress.steps - before
+                progress.steps += ran == 0  # a turn with no step counts as one
+                left = max(0, settings.max_steps - progress.steps)
+                notes = (task_loop.again_note(ran, progress.verified, left),)
+            else:
+                replan = _replan(session, io, tag, got, progress, settings)
+                if isinstance(replan, Outcome):
+                    return replan
+                notes = replan
+            if _capped(progress, settings):
+                return _cap(session, io, tag, progress)
+            session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
+    finally:  # F061: one summary per run, on every return path (cancel and internal error included)
+        verify_step.run_summary(session, io, _tag(session))
+
+
+def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress: Progress,
+            settings: RunSettings) -> tuple[str, ...] | Outcome:  # fmt: skip
+    tries = 0 if isinstance(got, Stale) else progress.fail()
+    if isinstance(got, Stale) and progress.replans >= MAX_STALE_REPLANS:
+        io.err(f"{tag} {text.REPLAN_CAP}")
+        return Outcome(text.EXIT_TURN)
+    if isinstance(got, Retry) and progress.pauses(got, tries):  # F067: pause
+        io.err(f"{tag} {text.paused(progress.verified + 1, tries, got.why.value)}")
+        io.out(text.paused_record(str(session.agent.id), progress.verified + 1, tries, got.why.value))
+        return Outcome(text.EXIT_TURN)
+    if _capped(progress, settings):
+        return _cap(session, io, tag, progress)
+    return (replan_note(session, io, tag, got, tries, progress),)
+
+
+def _capped(progress: Progress, settings: RunSettings) -> bool:
+    return progress.steps >= settings.max_steps
+
+
+def _cap(session: Session, io: TurnIO, tag: str, progress: Progress) -> Outcome:
+    task_end.finish(session, io, tag, progress, End.PARTLY, capped=progress.steps)
+    return Outcome(text.EXIT_TURN)
+
+
+def _finish(session: Session, io: TurnIO, tag: str, progress: Progress, got: Finish) -> Outcome:
+    if got.verb is Verb.FAIL:
+        task_end.finish(session, io, tag, progress, End.COULD_NOT, said=got.text)
+        return Outcome(text.EXIT_TURN)
+    end = task_end.verdict(session.outcomes.run_records(str(session.agent.id)))
+    task_end.finish(session, io, tag, progress, end, said=got.text)
+    return Outcome(text.EXIT_OK)
+
+
+async def _ask(io: TurnIO, tag: str, got: Finish) -> str | None:
+    """Show the question (a gate-denied one isn't shown and gets no answer), then wait for the answer."""
+    if got.text is None:
+        return None
+    io.out(f"{tag} asks: {task_loop.shown(got.text)}")
+    return await task_loop.wait_for_answer(io, got.text)

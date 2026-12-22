@@ -141,7 +141,7 @@ async def live(short_tmp: Path, tmp_path: Path, client_bin: Path, at_card: Actio
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin,
                     spawn=FakeSpawner(fake), clock=FakeClock(), base_env={"HOME": "/Users/nobody"},
                     stdout=io.StringIO(), stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    settings=RunSettings(provider=Replans(script), model="fake-model",
+                    settings=RunSettings(loop=False, provider=Replans(script), model="fake-model",
                                          reply_grace_s=1.0),
                     read_phrase=lambda _: phrase, prompter=(prompter or (lambda p: p.prompter()))(pty),
                     confirm_clock=pty.clock)  # fmt: skip

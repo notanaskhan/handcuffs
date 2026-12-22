@@ -31,7 +31,8 @@ def spawn(*_):
 cfg = RunConfig(run_dir=Path(sys.argv[1]), timing_dir=None, client=Path(sys.argv[2]), spawn=spawn,
                 clock=FakeClock(), base_env={"HOME": "/Users/nobody"}, hello_timeout_s=2.0,
                 host=lambda: frozenset({"com.apple.Terminal"}),
-                settings=RunSettings(provider=FakeProvider([Text('say "x"\\n')]), model="fake-model"))
+                settings=RunSettings(loop=False,
+                                     provider=FakeProvider([Text('say "x"\\n')]), model="fake-model"))
 sys.exit(asyncio.run(run_task(RunArgs("Add bread", "Notes", live=True), cfg)))
 """
 

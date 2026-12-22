@@ -121,7 +121,8 @@ async def live_run(short_tmp: Path, tmp_path: Path, client_bin: Path, text: str,
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawner,
                     clock=FakeClock(), base_env={"HOME": str(tmp_path / "home")}, stdout=io.StringIO(),
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    settings=RunSettings(provider=Recording(script), model="fake-model", reply_grace_s=1.0),
+                    settings=RunSettings(loop=False,
+                                         provider=Recording(script), model="fake-model", reply_grace_s=1.0),
                     read_phrase=lambda _prompt: "accepted")  # fmt: skip
     code = await asyncio.wait_for(run_task(RunArgs("Add it", FIXTURE, True, private), cfg), 20)
     return code, cfg.stdout.getvalue(), cfg.stderr.getvalue(), spawner  # type: ignore[attr-defined]
@@ -209,7 +210,7 @@ async def test_rehearsal_journals_nothing(short_tmp: Path, tmp_path: Path, clien
     cfg = RunConfig(run_dir=short_tmp / "run", timing_dir=tmp_path / "logs", client=client_bin, spawn=spawner,
                     clock=FakeClock(), base_env={"HOME": str(tmp_path / "home")}, stdout=io.StringIO(),
                     stderr=io.StringIO(), hello_timeout_s=2.0, host=lambda: HOSTS,
-                    settings=RunSettings(provider=Recording([Text('put e7 "x" at end\n')]),
+                    settings=RunSettings(loop=False, provider=Recording([Text('put e7 "x" at end\n')]),
                                          model="fake-model", reply_grace_s=1.0),
                     read_phrase=lambda _prompt: "accepted")  # fmt: skip
     code = await asyncio.wait_for(run_task(RunArgs("Add it", FIXTURE, False, False), cfg), 20)

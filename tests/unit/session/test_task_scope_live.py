@@ -122,7 +122,7 @@ async def test_a_line_that_completes_after_the_cancel_never_runs() -> None:  # F
     scope = scoped(run)
     run.link.after_act[0] = scope.cancel
     planner = FakeProvider([Text("tap e8\n"), Text("tap e9\n", delay_s=0.3)])
-    settings = RunSettings(provider=planner, model="fake-model", reply_grace_s=0.2)
+    settings = RunSettings(loop=False, provider=planner, model="fake-model", reply_grace_s=0.2)
     lines: list[str] = []
     outcome = await run_one(run.session, "Bold then italic", settings, switch=run.session.stop_switch,
                             send=run.link.send, inbox=run.link.inbox, lost=run.link.lost, clock=FakeClock(),
