@@ -9,13 +9,17 @@ struct Prepared {
     var plan: WindowRepairPlan
     /// The wait may run to `repairMaxWait` (a Space switch, an un-minimize or a new window).
     var long: Bool
+    /// front-ok: in place, the app in front is no home to restore (a panel, a menu-bar app, our own app): the
+    /// target is activated from it and no hold is handed back. nil: nothing is activated.
+    var activateFrom: Int32? = nil
 }
 
 extension BringForward {
     /// reach-any: the target is already in front but not reachable (no window yet, minimized, hidden, still
     /// arriving on stage). Runs the window steps, then polls `Reach.reachableNow` until reachable, the user moves
     /// to another app, a stop, the target quits, or the wait (≤ `repairMaxWait`, ≤ the brain's `wait_ms`) ends.
-    /// Nothing is activated and no hold is handed back: there is no home to restore.
+    /// No hold is handed back: there is no home to restore. front-ok: also when the frontmost app is unknown
+    /// (nothing is activated) or isn't one to restore (`activateFrom`: the target is activated from it).
     func inPlace(
         _ request: BringForwardRequest, _ prepared: Prepared, span: BringForwardSpan, start: C.Instant
     )
@@ -29,8 +33,19 @@ extension BringForward {
         span.stage = .activate
         let t0 = clock.now
         span.repairs = repair(prepared.plan, pid: target.pid, bundleID: request.bundleID, inFlight: false)
-        span.activateUs = micros(t0)
         span.focusChange = !span.repairs.isEmpty
+        var seen = false  // front-ok: the user-moved-on check starts once the target was seen in front
+        if let source = prepared.activateFrom {
+            if halted(inFlight: false) { return finish(.refused(.stopped), span, start) }
+            let rung = activator.activate(pid: target.pid, from: source)
+            span.rung = rung
+            span.focusChange = true
+            if rung == .denied {
+                span.activateUs = micros(t0)
+                return finish(.failed(.activationDenied), span, start)
+            }
+        }
+        span.activateUs = micros(t0)
         span.targetFrontUs = 0
         span.stage = .wait
         let wait = min(Duration.milliseconds(max(request.waitMs, 1)), limits.repairMaxWait)
@@ -41,7 +56,8 @@ extension BringForward {
                 outcome = .refused(.stopped)
                 break
             }
-            if movedOn(from: target.pid) {
+            if !seen, activator.isFrontmost(pid: target.pid) == true { seen = true }
+            if seen, movedOn(from: target.pid) {
                 outcome = .refused(.userSwitched)
                 break
             }
