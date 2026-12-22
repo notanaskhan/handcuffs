@@ -24,8 +24,8 @@ user's answer) shows as `asking` and counts a confirmation until an `acting` for
 count that step as denied: it didn't happen. chrome-typing (app channel 1.8): a failed result for a step shown
 as `acting` sends that step again (same number, verb and label) as `failed`, so the panel never keeps a check
 on it. A bring result is ignored, and so is the bring-forward's own `acting`/`held`/`denied` record (verb
-`bring_forward`, launch-live: it was counted `internal`, so every Live task that needed its app brought forward
-ended "Something went wrong"). A Rehearsal feed is unchanged.
+`bring_forward`, launch-live: it was counted `internal`, so every Live task that needed its app brought
+forward ended "Something went wrong"). A Rehearsal feed is unchanged.
 """
 
 import contextlib
