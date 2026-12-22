@@ -2671,6 +2671,15 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   re-plans from a fresh look instead of ending the task; the stale re-plan cap (2) now counts since the last
   verified step. Refusals the run re-plans from (`deny.plan_stale`, `stale_target`, `focus_moved`,
   `recheck_failed`) carry `"replan": true` in their record, which the app's step list ignores (no "Not allowed").
+- **Live 23:10 / 23:29 (later the same evening):** "cmd+t ✓, wait ✓, ⊘ Not allowed: look" was the after-wait
+  re-check refusing `look` on the focus the new tab took (fixed above); a stale-plan refusal of an input line
+  (`deny.plan_stale`) now never pauses (re-plans, bounded by the no-progress check and the step cap). "Opening
+  Google Chrome ✓, ✗ Couldn't press keys": the client refused the keys (the launch moved the front app after the
+  step's observation). Client refusals `focus_changed`, `wrong_app` and `unreachable` now re-plan from a fresh
+  turn observation like `stale`, once per stretch without verified progress; a second in a row ends with "the
+  app moved again right before the step; stopped so I don't get in your way." (a user takeover is never fought).
+  The refusal reason is in the steps log. Rig tests (real Session/Gate/Dispatcher/tickets, fake client):
+  tests/unit/session/test_replan_wait.py.
 - **Loops:** each next-turn note now also lists the steps already run, oldest first, in a closed vocabulary
   (verb, a keys combo of known key names, the target's role alias, "on the page", done / sent / may not have
   worked / not done; never labels, values, refs or typed text). 3 turns in a row with no new verified step
