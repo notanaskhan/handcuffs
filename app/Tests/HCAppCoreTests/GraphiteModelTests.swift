@@ -185,6 +185,46 @@ import Testing
         #expect(long?.text.hasPrefix("…") == true && long!.text.count == Caption.shownTail + 1)
     }
 
+    /// Continuous listening (ADR 0068 amendment): the hint names the key, the transcript keeps its newest words
+    /// however long it gets, and the last 10 s of the cap count down.
+    @Test func theCaptionHintsTheKeysAndCountsDownToTheCap() {
+        let since = 50.0
+        func caption(_ heard: String?, at elapsed: Double, mic: MicIndicator.State = .listening) -> Caption? {
+            Caption(mic: mic, heard: heard, hint: nil, now: since + elapsed, key: "⌃⌥V", since: since)
+        }
+        let quiet = caption(nil, at: 1)
+        #expect(quiet?.text == "Listening — press ⌃⌥V to send, Esc to cancel" && quiet?.prompt == nil)
+        let words = caption("book a table", at: 1)
+        #expect(words?.text == "book a table" && words?.hasWords == true)
+        #expect(words?.prompt == "Listening — press ⌃⌥V to send, Esc to cancel")
+        #expect(caption("book", at: PTTWatchdog.capSeconds - 10.5)?.prompt == words?.prompt)
+        #expect(
+            caption("book", at: PTTWatchdog.capSeconds - 10)?.prompt
+                == "Sending in 10 s — press ⌃⌥V to send now")
+        #expect(
+            caption("book", at: PTTWatchdog.capSeconds - 8.2)?.prompt
+                == "Sending in 9 s — press ⌃⌥V to send now")
+        #expect(
+            caption("book", at: PTTWatchdog.capSeconds + 3)?.prompt
+                == "Sending in 1 s — press ⌃⌥V to send now")
+        #expect(
+            caption(nil, at: PTTWatchdog.capSeconds - 5)?.prompt == "Sending in 5 s — press ⌃⌥V to send now")
+        let finishing = caption("book a table", at: 30, mic: .finishing)
+        #expect(finishing?.text == "book a table" && finishing?.prompt == nil)
+        #expect(caption(nil, at: 30, mic: .finishing)?.text == AppText.finishing)
+        #expect(
+            Caption(mic: .listening, heard: nil, hint: nil, now: 1, key: "", since: 0)?.text
+                == "Listening — Esc to cancel")
+    }
+
+    @Test func aLongTranscriptKeepsItsNewestWordsAndDropsControls() {
+        let long = String(repeating: "early words ", count: 300) + "the \u{202E}newest\u{0007} words"
+        let shown = Caption(mic: .listening, heard: long, hint: nil, now: 0, key: "⌃⌥V", since: 0)
+        #expect(shown?.text.hasPrefix("…") == true && shown?.text.hasSuffix("the newest words") == true)
+        #expect(shown?.text.count == Caption.shownTail + 1)
+        #expect(shown?.text.unicodeScalars.contains { AppText.isHidden($0) } == false)
+    }
+
     @Test func theBoardIsEmptyWhenNothingIsGoingOn() {
         let idle = StepBoard(feed: nil, agent: nil, tile: .idle, caption: nil, now: 0)
         #expect(idle.isEmpty && idle.agent == AgentName.current)

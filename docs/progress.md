@@ -2633,3 +2633,22 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   that timeout always says "didn't open a window".
 - **Needs a live check:** a fresh app build from this branch; "open Granola" with Granola in the Stage Manager strip,
   minimized, hidden (cmd+h) and with its window closed.
+## 2026-12-22 — voice-continuous: the voice key keeps listening until you press it again (merged without deep review (human 2026-12-22))
+
+- **Human (20:21):** "the voice input cuts off after a few seconds, it should keep listening to me until i turn it
+  off". Before: 600 ms endpoint (client), 2.5 s no-new-words end and 5 s no-speech cancel (app), 30 s cap.
+- **Now (ADR 0068 amendment):** ⌃⌥V starts; pauses never end it (client `ListenConfig.voiceKey`: no endpoint, early
+  finalize at 300 ms kept so the stop press is fast); ⌃⌥V again sends the whole transcript as one task; Esc cancels
+  (unchanged, never swallowed). Cap 2 min (backstop 122 s, finalize timeout 3 s), caption countdown over the last
+  10 s, then what was heard is sent. Caption: newest 140 chars of the sanitised transcript (head trimmed, up to 4
+  lines) + "Listening — press ⌃⌥V to send, Esc to cancel". A final over the 2000-scalar task limit opens the bar
+  with the text and "too long" (nothing sent). Menu: "Press ⌃⌥V to talk, again to send". Apple docs checked: the
+  one-minute limit is SFSpeechRecognizer's (network); SpeechAnalyzer/SpeechTranscriber/DictationTranscriber state
+  none.
+- **Tests:** HCAudioTests/ContinuousListenTests (config, pauses never end, cap at 120 s), PTTTapTests (pauses and
+  silence never end it, send with nothing heard, countdown start kept/cleared, too-long final opens the bar),
+  GraphiteModelTests (prompt, countdown, long tail kept, controls stripped), watchdog pins to the live config.
+- **Not touched:** planner / walker / gate (web-act builder's files). No evaluator, mutants or security pass (what
+  can be submitted or authorised is unchanged: same submit path, same gate).
+- **Needs a live check:** fresh app build; dictate ~30 s with pauses, press ⌃⌥V to send; Esc mid-dictation; let it
+  run to the 2-minute countdown; look at the multi-line caption.

@@ -6,6 +6,10 @@ import HCStop
 /// F102: the real push-to-talk wiring for `hc-client`: the real mic (status-only permission) and on-device
 /// recognizer, the process's one stop latch, Private mode as HCAudio sees it, the probe and the ticker started.
 extension VoiceWiring where C == ContinuousClock {
+    /// The voice key's config: continuous listening until the second press, Esc or the 2-minute cap (ADR 0068
+    /// amendment). The app's watchdog and countdown are pinned to it (PushToTalkReservedTests).
+    static var liveConfig: ListenConfig { .voiceKey }
+
     static func live(
         latch: StopLatch, privacy: PrivateLatch.State, send: @escaping @Sendable (HCMessage) -> Bool
     ) -> VoiceWiring<ContinuousClock> {
@@ -17,7 +21,7 @@ extension VoiceWiring where C == ContinuousClock {
             }
         let voice = VoiceWiring(
             audio: RealAudioBackend(), speech: RealSpeechBackend(), clock: ContinuousClock(),
-            config: .tapToStart,
+            config: liveConfig,
             privacy: listenPrivacy, isStopped: { latch.isStopped },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, send: send)
         voice.configure()

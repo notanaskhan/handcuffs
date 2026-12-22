@@ -3,9 +3,10 @@ import Testing
 
 @testable import HCAppCore
 
-/// Tap to start (human 2026-12-22, ADR 0068), on PTTModelTests' rig: one press starts listening at once; releases
-/// mean nothing; listening ends at the end of speech, on a second press, on Esc (the client's cancel), after
-/// `noSpeechWindow` with no words, or at the cap; the final is submitted once, through the bar's submit path.
+/// Tap to start (human 2026-12-22, ADR 0068 + its continuous amendment), on PTTModelTests' rig: one press starts
+/// listening at once; releases mean nothing; it keeps listening through pauses and silence, and ends only on a
+/// second press (send), on Esc (the client's cancel), or at the cap (send what was heard); the final is
+/// submitted once, through the bar's submit path.
 extension PTTModelTests {
     typealias Effect = TaskBarModel.Effect
     static let start = AppChannelCodec.AppMessage.listen(id: first, op: .start, app: "com.apple.Notes")
@@ -61,21 +62,25 @@ extension PTTModelTests {
         #expect(rig.listens == [Self.start] && rig.bar.stops == 0)
     }
 
-    @Test func wordsThenQuietEndItFromTheApp() {
+    @Test func pausesAndSilenceNeverEndItFromTheApp() {
         let rig = Rig()
         rig.press()
         rig.mic(.listening)
         rig.scheduler.advance(1)
         rig.heard("add milk", final: false)
-        rig.scheduler.advance(PTTModel.quietAfterWords - 0.1)
-        rig.heard("add milk to", final: false)  // new words re-arm it
-        rig.scheduler.advance(PTTModel.quietAfterWords - 0.1)
-        #expect(rig.listens == [Self.start])
-        rig.scheduler.advance(0.2)
+        rig.scheduler.advance(30)  // a long think: still listening
+        rig.heard("add milk to the list", final: false)
+        rig.scheduler.advance(60)
+        #expect(rig.listens == [Self.start] && rig.ptt.indicator == .listening)
+        rig.clock += 91
+        rig.press()  // the second press sends
         #expect(rig.listens == [Self.start, Self.end])
         rig.heard("add milk to the list", final: true)
         rig.mic(.finished)
-        #expect(rig.tasks.count == 1)
+        #expect(
+            rig.tasks == [
+                .task(id: "tsk_0000000000000001", text: "add milk to the list", app: "com.apple.Notes")
+            ])
     }
 
     @Test func aSecondPressEndsAndAThirdDoesNothing() {
@@ -89,8 +94,8 @@ extension PTTModelTests {
         rig.clock += 1
         rig.press()
         #expect(rig.listens.count == 2)
-        rig.scheduler.advance(PTTModel.quietAfterWords + 1)
-        #expect(rig.listens.count == 2)  // the quiet timer was dropped with the end
+        rig.scheduler.advance(30)
+        #expect(rig.listens.count == 2)
         rig.heard("click send", final: true)
         rig.mic(.finished)
         #expect(rig.tasks.count == 1 && rig.ptt.indicator == .off)
@@ -108,17 +113,18 @@ extension PTTModelTests {
         #expect(rig.listens == [Self.start])
     }
 
-    @Test func nothingHeardForFiveSecondsStopsQuietlyWithAHint() {
+    @Test func silenceNeverCancelsAndASendWithNothingHeardSaysSo() {
         let rig = Rig()
         rig.press()
-        rig.scheduler.advance(2)  // a cold start: the window counts from `listening`
+        rig.scheduler.advance(2)
         rig.mic(.listening)
-        rig.scheduler.advance(PTTModel.noSpeechWindow - 0.1)
-        #expect(rig.listens == [Self.start])
         rig.heard("", final: false)  // an empty partial is not words
-        rig.scheduler.advance(0.2)
-        #expect(rig.listens == [Self.start, Self.cancel])
-        rig.mic(.cancelled)
+        rig.scheduler.advance(100)
+        #expect(rig.listens == [Self.start] && rig.ptt.indicator == .listening)
+        rig.clock += 100
+        rig.press()
+        #expect(rig.listens == [Self.start, Self.end])
+        rig.mic(.cancelled)  // the client's end caught no words
         #expect(rig.ptt.indicator == .off && rig.tasks.isEmpty)
         #expect(rig.bar.model.notice == AppText.didNotHear)
         let hint = rig.bar.model.voiceHint
@@ -132,6 +138,32 @@ extension PTTModelTests {
         #expect(rig.bar.stops == 0)
     }
 
+    @Test func theListeningStartIsKeptForTheCountdownAndClearedAtTheEnd() {
+        let rig = Rig()
+        rig.press()
+        #expect(rig.bar.model.voiceSince == nil)
+        rig.clock += 0.5
+        rig.mic(.listening)
+        #expect(rig.bar.model.voiceSince == 100.5)
+        rig.mic(.maxDuration)
+        rig.heard("book a table", final: true)
+        rig.mic(.finished)
+        #expect(rig.bar.model.voiceSince == nil && rig.tasks.count == 1)
+    }
+
+    @Test func aFinalTooLongToSendOpensTheBarWithItToEdit() {
+        let rig = Rig()
+        rig.press()
+        rig.mic(.listening)
+        let long = String(repeating: "word ", count: 500)  // 2500 scalars, over the task limit
+        rig.mic(.maxDuration)
+        rig.heard(long, final: true)
+        rig.mic(.finished)
+        #expect(rig.tasks.isEmpty)
+        #expect(rig.bar.model.isOpen && rig.bar.model.notice == AppText.tooLong)
+        #expect(rig.bar.model.field == TaskInput.clean(long))
+    }
+
     @Test func theCapEndsItAndTheFinalIsStillSubmitted() {
         let rig = Rig()
         rig.press()
@@ -140,7 +172,7 @@ extension PTTModelTests {
         rig.mic(.maxDuration)
         rig.clock += 1
         rig.press()  // after the cap a press sends nothing
-        rig.scheduler.advance(PTTModel.quietAfterWords + 1)
+        rig.scheduler.advance(2)
         #expect(rig.listens == [Self.start])
         rig.heard("a very long request", final: true)
         rig.mic(.finished)
@@ -161,7 +193,7 @@ extension PTTModelTests {
             MenuModel.ShortcutRow(title: AppText.shortcutNone, checked: false, enabled: true),
         ]
         let menu = MenuModel(.initial, build: "adhoc", pushToTalk: rows)
-        #expect(menu.items.contains { $0.title == "Press ⌃⌥V and speak" && !$0.enabled })
+        #expect(menu.items.contains { $0.title == "Press ⌃⌥V to talk, again to send" && !$0.enabled })
         #expect(menu.items.contains { $0.title == "Voice key" })
         let off = [
             MenuModel.ShortcutRow(title: "⌃⌥V", checked: false, enabled: true),
