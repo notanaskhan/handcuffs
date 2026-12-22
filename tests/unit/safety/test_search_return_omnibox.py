@@ -36,7 +36,8 @@ def test_gate_allows_pinned_address_bar_with_unknown_ui(bundle: str, monkeypatch
     assert classify(keys(bundle=bundle), View(omnibox(bundle))).reasons == (OMNIBOX_RETURN,)
 
 
-def test_default_pins_are_empty_so_chrome_stays_send() -> None:
+def test_without_a_pin_chrome_stays_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(omnibox_pins, "PINS", ())  # chrome-focus: production now ships Chrome's pin
     assert search_kind("return", omnibox(), True, CHROME) is None
     assert short(judge(omnibox(), bundle=CHROME, ui=None)) == SEND_OFF
 

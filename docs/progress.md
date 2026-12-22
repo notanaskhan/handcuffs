@@ -2194,3 +2194,35 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Still manual / open**: a release identity (F158) so grants survive updates; clean-account install walk-through
   (F160 step 4); x86_64 runtime (arm64 only); Developer ID / notarization; the human approval of the runtime pin
   (L4) is recorded as given by the 2026-12-22 "proper standalone product" direction — confirm.
+
+## 2026-12-22: chrome-focus — "everything is not allowed in Chrome" (branch chrome-focus) — merged without deep review (human 2026-12-22)
+- **Merged without deep review (human 2026-12-22)**: no contract round, evaluator or mutants; one security pass. Checks: `make lint` green; `make test` 16917 + 101 timing (catalog p95 flaked once under load, passed alone) + Swift green.
+  ADR 0065.
+- **Finding (read-only, Chrome 159.0.8154.113, macOS 27.2.1):** Chrome reports no focused element only while
+  it isn't the active app (`AXFocusedUIElement` -25212 on the app; its tree is on: 400-row walk, both address
+  bars). `AXManualAccessibility` is unsupported in Chrome (-25205); a balanced `AXEnhancedUserInterface`
+  true/false returned -25208 and focus stayed absent. So the client change the brief proposed (set
+  `AXEnhancedUserInterface`) was NOT made: it doesn't help, and ADR 0017 bans it. With Chrome in front, focus
+  is reported (F194's Live record).
+- **Gate:** hard-deny lets no-text shortcuts (cmd+l/t/n/w/r/f/g/1-9/left/right, cmd+shift+t/n/w/r/g,
+  ctrl+tab, ctrl+shift+tab) past `secure-unknown` when the resolver reports no focus; typing, paste, Return,
+  cmd+a/c/x/z/d/q and other ctrl/alt chords stay denied; a secure focus or resolver error still denies.
+- **Pin:** first production omnibox pin, Chrome 159 (`AXTextField`, no subrole, "Address and search bar"),
+  fixture `tests/fixtures/omnibox/chrome-159.0.8154.113-macos27.2.1.json` (from the walk row; Chrome was in the
+  background, so not a focused probe; D4 saw no other native field). A Return after a query in Chrome's address
+  bar now runs with no card. Safari: no pin (not running).
+- **Also:** the secret scan's public-hash list gains F159's python-build-standalone SHA-256 (main was red).
+- **Proposed feature (planner):** bring an on-screen but not frontmost target forward through the gate before
+  a turn that plans `keys` (F053 only brings `off_stage` apps forward), so typing/Return in Chrome can be judged
+  on a real focus. Until then, a voice task in a Chrome window behind another app still gets "Not allowed" for
+  typing and Return.
+- **Security pass (one, 2026-12-22): CLEAR, no HIGH.** Open for the human:
+  - MEDIUM: the pinned address bar makes Return on a planner-chosen `https://host/?d=…` card-free, which is
+    a channel to any host (spec S-2a accepts address-bar Return as navigation). Suggested: card-free only for
+    plain search queries, and a card for a value that parses as a URL or host.
+  - MEDIUM: the resolver's `focused()` gives `(None, ok)` for stale, no view, several focused rows and a
+    focused-but-unshown row as well as for a real "no focus", so the exemption covers all of them. Today
+    that's harmless (every chord in the set is non-text). Suggested: a separate "observed, zero focused
+    rows" signal before the set grows.
+  - LOWs: cmd+w can close a background Chrome tab with no card (F195, accepted); Chrome's default suggestion
+    can differ from the typed value; the allow-listed hash is public.

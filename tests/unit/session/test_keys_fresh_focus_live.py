@@ -10,6 +10,7 @@ import pytest
 from hc.core.action import Verb
 from hc.core.ids import AgentId
 from hc.core.refs import AgentRef
+from hc.safety import omnibox_pins
 from hc.safety.gate import Outcome
 from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
 from hc.session import session_steps
@@ -64,8 +65,9 @@ async def test_return_after_a_put_in_the_address_bar_navigates_without_a_card(mo
 
 
 @pytest.mark.asyncio
-async def test_without_the_pin_the_same_return_is_a_send() -> None:
+async def test_without_the_pin_the_same_return_is_a_send(monkeypatch: Any) -> None:
     # non-vacuity: the pin is what makes it navigation; the fresh focus alone never does
+    monkeypatch.setattr(omnibox_pins, "PINS", ())  # chrome-focus: production now ships Chrome's pin
     rig = Rig(after_put(bar_focus=True, value="flights to goa", focus="bar"))
     _, done = await put_then(rig)
     assert (

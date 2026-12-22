@@ -44,9 +44,22 @@ def test_constant_is_the_sdk_subrole() -> None:
     assert SEARCH_SUBROLE == "AXSearchField"  # kAXSearchFieldSubrole, AXRoleConstants.h, MacOSX27.3.sdk
 
 
-def test_shipped_pins_are_empty_until_the_probe() -> None:
-    # D8 / M17: batch B B1 replaces this assertion with the fixture <-> pin test.
-    assert omnibox_pins.PINS == ()
+def test_every_shipped_pin_has_its_probe_fixture_and_matches_it() -> None:
+    # D8 / M17 (chrome-focus): every pin has a fixture in the repo, its facts equal the fixture's, and every
+    # fixture has a pin. Synthetic pins never ship.
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).parents[3]
+    fixtures = sorted((root / "tests/fixtures/omnibox").glob("*.json"))
+    assert {str(f.relative_to(root)) for f in fixtures} == {p.fixture for p in omnibox_pins.PINS}
+    for pin in omnibox_pins.PINS:
+        data = json.loads((root / pin.fixture).read_text(encoding="utf-8"))
+        row = data["address_bar_row"]
+        assert data["bundle_id"] == pin.bundle_id and data["browser_version"] == pin.browser_version
+        assert (row["role"], row["subrole"], row["label"]) == (pin.role, pin.subrole, pin.label)
+        assert row["in_web"] is False and row["secure"] is False
+        assert "synthetic" not in (pin.browser_version, pin.macos_version, pin.probed)
 
 
 @pytest.mark.parametrize("combo", ["return", "Return", "RETURN", "enter", "Enter"])
