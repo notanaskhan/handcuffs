@@ -314,6 +314,22 @@ import Testing
         #expect(none.wiring.capabilities == [])
     }
 
+    /// Supported but not yet downloaded still advertises: each press re-probes, so the menu's download makes
+    /// push-to-talk work without restarting the client.
+    @Test func aDownloadableModelIsAdvertised() async {
+        let rig = Rig { _, speech in
+            speech.probeResult = SpeechProbe(
+                transcriberAvailable: true, transcriberLocale: Locale(identifier: "en_IN"),
+                transcriberAssets: .supported, dictationLocale: nil, dictationAssets: .unsupported)
+        }
+        rig.wiring.startProbe()
+        await Self.until { rig.wiring.capabilities == [.onDeviceStt] }
+        let wire = VoiceWiring<ManualAudioClock>.self
+        #expect(wire.advertises(.failure(.assetsDownloading)))
+        #expect(!wire.advertises(.failure(.localeUnsupported)))
+        #expect(!wire.advertises(.failure(.deviceUnsupported)))
+    }
+
     /// R14 (files and the event log: the source scan below).
     @Test func theTranscriptNeverReachesStderr() async throws {
         let canary = "CANARYVOICE_SWIFT_3b9c"

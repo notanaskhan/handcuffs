@@ -2204,3 +2204,19 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
   judged by the model's decision check, not by word lists (human: dictionaries don't scale).
 - Vision (human): extreme autonomy by voice — multi-step, multi-app in one utterance, background apps, near-real-time
   listening, visible cursor, no permission prompts beyond the above.
+## 2026-12-22 — Speech download from the menu (branch speech-download; merged without deep review (human 2026-12-22))
+
+- **Why**: the human's Mac has en_IN supported but not installed (`hc-stt-check probe`: `assets_not_installed`), so
+  ⌃⌥V only said "On-device speech isn't ready on this Mac." ADR 0065.
+- **What**: the menu shows "Download speech for English (India) from Apple" when the model is supported but missing;
+  the click is the consent (`AssetInventory.assetInstallationRequest` + `downloadAndInstall`, transcriber first,
+  dictation fallback), then "Downloading speech… N%", then "Speech ready". Failure: "Couldn't download speech. Check
+  your internet and try again." with the row kept for a retry. A speech refusal on ⌃⌥V now points at that row (or
+  shows the progress). No size shown: the API doesn't expose one.
+- **No restart**: the client advertises `on_device_stt` when a model is usable or downloadable, and caches only a
+  usable probe, so the next press after the download listens.
+- **Files**: HCAppCore/SpeechSetup.swift (model + text, fake-tested), HCMenuBar/SpeechAssets.swift (the app's only
+  Speech import; guardrails G-V3 and the F093 scan allow exactly that path), MenuModel/MenuRenderer row,
+  PTTModel `speechHint`, VoiceWiring `advertises`, ListenController probe cache.
+- **Checks**: `make lint` and `make test` green. No evaluator, security review or mutants (ship-fast; review debt).
+- **Needs a live check**: click the row on the human's Mac, watch progress, then hold ⌃⌥V. Not run by the builder.

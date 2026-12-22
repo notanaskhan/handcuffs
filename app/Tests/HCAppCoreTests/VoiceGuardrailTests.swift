@@ -59,9 +59,20 @@ import Testing
 
     static func captureHits(_ code: String) -> [String] { capture.filter { code.contains($0) } }
 
+    /// ADR 0065: the app's one Speech file reads and installs Apple's model assets after a menu click; it may
+    /// import Speech, nothing else of the capture list.
+    static let speechAssetsPath = "HCMenuBar/SpeechAssets.swift"
+
     @Test func gV3NoCaptureAndOneMicRequest() throws {
         let all = try AppSources.files(in: Self.appTargets)
-        for file in all { #expect(Self.captureHits(file.code).isEmpty, "\(file.path)") }
+        for file in all {
+            let hits = Self.captureHits(file.code).filter {
+                !(file.path == Self.speechAssetsPath && $0 == "import Speech")
+            }
+            #expect(hits.isEmpty, "\(file.path)")
+        }
+        let speech = all.filter { $0.code.contains("import Speech") }.map(\.path)
+        #expect(speech == [Self.speechAssetsPath], "\(speech)")
         let avf = all.filter {
             $0.code.contains("import AVFAudio") || $0.code.contains("import AVFoundation")
         }

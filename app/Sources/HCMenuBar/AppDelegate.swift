@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var live: LiveWiring?  // F120: the Live switch's panel
     private var confirm: ConfirmWiring?
     private var capturedAtMenuOpen: TaskApp?
+    /// ADR 0065: the speech download offer (status read at launch, on a speech refusal and on menu open).
+    private let speech = SpeechSetupModel(assets: SystemSpeechAssets(locale: .current))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -68,6 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let live = LiveWiring(host: host)
         self.live = live
         actions?.openLive = { [weak live] in live?.open() }
+        speech.onChange = { [weak self] in self?.render() }
+        actions?.downloadSpeech = { [weak self] in
+            guard let speech = self?.speech else { return }
+            Task { await speech.download() }  // the click is the consent
+        }
         let selfIDs = Set([Bundle.main.bundleIdentifier, TaskTarget.placeholderID].compactMap { $0 })
         let taskBar = TaskBarWiring(
             host: host, workspace: workspace, selfIDs: selfIDs, stop: { [weak host] in host?.stop() })
@@ -76,6 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         confirm = ConfirmWiring(host: host, bar: taskBar.model)
         let ptt = PTTWiring(bar: taskBar) { [weak self] in self?.render() }
         self.ptt = ptt
+        ptt.model.speechHint = { [weak self] in
+            guard let speech = self?.speech else { return nil }
+            Task { await speech.refresh() }  // the next line and the menu catch up
+            return speech.pttHint
+        }
         host.onTask = { [weak taskBar, weak ptt] event in
             MainActor.assumeIsolated {
                 taskBar?.task(event)
@@ -91,11 +103,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()  // the status item shows before any tree exists (a host spawns nothing until start())
         AppSignals.install { NSApplication.shared.terminate(nil) }
         host.start()
+        Task { [speech] in await speech.refresh() }  // reads status only
     }
 
     func menuWillOpen(_ menu: NSMenu) { capturedAtMenuOpen = workspace.frontmost() }
 
-    func menuNeedsUpdate(_ menu: NSMenu) { render() }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        render()
+        Task { [speech] in await speech.refresh() }  // e.g. installed from elsewhere; re-renders on change
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let host, !quitting else { return quitting ? .terminateLater : .terminateNow }
@@ -129,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let model = MenuModel(
             snapshot, build: SigningInfo.line(info: info), shortcuts: rows(taskBar?.hotkeys),
-            pushToTalk: rows(ptt?.hotkeys))
+            pushToTalk: rows(ptt?.hotkeys), speech: speech.menuRows)
         MenuRenderer.render(model, into: menu, actions: actions)
         if let button = statusItem?.button {
             let mic = ptt?.model.indicator ?? .off

@@ -22,6 +22,13 @@ enum AudioScan {
     static let appMicAllowed: Set<String> = [
         "requestRecordPermission", "AVFAudio", "AVAudio", "AVAudioApplication",
     ]
+    /// ADR 0065: the menu-bar app's model download, after the user's click. It names the asset inventory, the
+    /// two modules (to say which model) and the install request; never an analyzer, audio or the microphone.
+    static let appAssetsPath = "HCMenuBar/SpeechAssets.swift"
+    static let appAssetsAllowed: Set<String> = [
+        "importSpeech", "SpeechTranscriber", "DictationTranscriber", "AssetInventory", "SpeechModule",
+        "assetInstallationRequest", "downloadAndInstall",
+    ]
     static let speechFiles: Set<String> = [speechPath, probePath]
     static let realFiles: Set<String> = [audioPath, speechPath, probePath]
 
@@ -77,6 +84,7 @@ enum AudioScan {
             func hit(_ tokens: [String]) {
                 for token in tokens where code.contains(token) {
                     if file.path == appMicPath && appMicAllowed.contains(token) { continue }
+                    if file.path == appAssetsPath && appAssetsAllowed.contains(token) { continue }
                     hits.append("\(file.path): \(token)")
                 }
             }

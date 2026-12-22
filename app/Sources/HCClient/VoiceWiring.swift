@@ -170,9 +170,19 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
         track(
             Task { [weak self] in
                 let probe = await speech.probe(locale: locale)
-                guard !Task.isCancelled, case .success = SpeechCapability.choose(probe) else { return }
+                guard !Task.isCancelled, Self.advertises(SpeechCapability.choose(probe)) else { return }
                 self?.lock.withLock { self?.probed = true }
             })
+    }
+
+    /// `on_device_stt` once an engine is usable, or once this Mac supports one whose model is only waiting for
+    /// (or in) the menu's consented download: the brain then forwards presses, and each press re-probes and
+    /// either listens or refuses with the precise `stt_assets_*` reason. No restart after the download.
+    static func advertises(_ choice: Result<SpeechEngine, SttUnavailable>) -> Bool {
+        switch choice {
+        case .success, .failure(.assetsNotInstalled), .failure(.assetsDownloading): true
+        case .failure(.localeUnsupported), .failure(.deviceUnsupported): false
+        }
     }
 
     public var capabilities: [ClientCapability] { lock.withLock { probed ? [.onDeviceStt] : [] } }

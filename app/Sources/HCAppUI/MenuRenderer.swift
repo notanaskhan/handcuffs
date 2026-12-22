@@ -16,6 +16,7 @@ public final class MenuActions: NSObject {
     public var openSetup: () -> Void = {}
     public var openLive: () -> Void = {}  // F120: opens the Live panel only
     public var tryKeychain: () -> Void = {}
+    public var downloadSpeech: () -> Void = {}  // ADR 0065: the user's consent click
 
     public init(
         stop: @escaping () -> Void, retry: @escaping () -> Void, quit: @escaping () -> Void,
@@ -50,6 +51,7 @@ public final class MenuActions: NSObject {
     @objc public func openSetupItem(_ sender: Any?) { openSetup() }
     @objc public func openLiveItem(_ sender: Any?) { openLive() }
     @objc public func tryKeychainItem(_ sender: Any?) { tryKeychain() }
+    @objc public func downloadSpeechItem(_ sender: Any?) { downloadSpeech() }
 }
 
 @MainActor
@@ -86,6 +88,7 @@ public enum MenuRenderer {
         case .openSetup: menuItem.action = #selector(MenuActions.openSetupItem(_:))
         case .openLive: menuItem.action = #selector(MenuActions.openLiveItem(_:))
         case .tryKeychain: menuItem.action = #selector(MenuActions.tryKeychainItem(_:))
+        case .downloadSpeech: menuItem.action = #selector(MenuActions.downloadSpeechItem(_:))
         }
         if item.action != .none { menuItem.target = actions }
         menuItem.isEnabled = item.enabled
