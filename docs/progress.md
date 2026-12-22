@@ -2222,3 +2222,12 @@ security-reviewer pass (result below).
   with `hc-card-check`). ADR 0053 update.
 - Also: shortened a comment in tests/unit/safety/test_tickets.py that made `ruff` (E501) fail on main.
 - **Still manual:** a live check of all three in the real app (the human's running app was not restarted).
+- **Not done, needs the human:** making bring-forward work live (an Accessibility `AXFrontmost` write plus a
+  main-window raise as a production rung ahead of `activate(options:)`; live evidence: "open chrome, new tab,
+  open youtube" stopped when `bring_forward` failed after 2.2 s). ADR 0024 says adopting the probe-only rungs
+  needs a human decision, and widening BringForwardScan to allow it was refused without one. The change is small
+  (one HCReach file, a new `ActivationRung.axFrontmost` first in RealActivator's ladder, the scan allowance).
+  Security review LOWs from this branch: grant.v1 doesn't name delete/erase (MEDIUM, but the human's new policy
+  drops delete asks); Chrome-style permission bubbles may report a non-dialog subrole (probe once); spec S-4/S-4a/
+  B-23 drift (planner); trackpad subtype unmeasured; grant.v1 sends near text for named controls; launch focus
+  has no recent-typing check.
