@@ -66,7 +66,9 @@ async def test_the_next_turn_gets_a_fixed_note_of_integers() -> None:
 
 
 async def test_never_done_stops_at_thirty_steps_partly_done(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(progress_watch, "NO_PROGRESS_TURNS", 99)  # web-act: the cap itself, not the loop check
+    monkeypatch.setattr(
+        progress_watch, "NO_PROGRESS_TURNS", 99
+    )  # web-act: the cap itself, not the loop check
     run = live_rig()
     planner = Turns(["tap e8"])
     got = await play(run, planner, loop=True, limit_s=30)
@@ -87,7 +89,9 @@ async def test_the_cap_stops_inside_a_long_turn() -> None:
 
 
 async def test_turns_with_no_step_count_toward_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(progress_watch, "NO_PROGRESS_TURNS", 99)  # web-act: the cap itself, not the loop check
+    monkeypatch.setattr(
+        progress_watch, "NO_PROGRESS_TURNS", 99
+    )  # web-act: the cap itself, not the loop check
     run = live_rig()
     planner = Turns(['say "thinking"'])
     got = await play(run, planner, loop=True, max_steps=4)
