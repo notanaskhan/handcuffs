@@ -252,3 +252,16 @@ def test_the_planner_acts_on_defaults_and_knows_browsers() -> None:
                    "look"):  # fmt: skip
         assert needed in rules, needed
     assert len(SYSTEM_PROMPT) < 4200  # short: one fixed, cacheable system prompt
+
+
+def test_the_planner_writes_many_lines_and_looks_only_when_needed() -> None:
+    """speed (ADR 0069): one model call per step made a 5-step task ~10 s. The prompt asks for every sure line
+    in one reply, a look only when the next line needs what isn't on SCREEN yet, and done in the same reply.
+    The old "look after anything that changes the window" rule is gone."""
+    head = SYSTEM_PROMPT.split("\n\nACTIONS\n", 1)[0]
+    rules = SYSTEM_PROMPT.split("\nRULES\n", 1)[1].split("\nDATA\n", 1)[0]
+    assert "every line you are sure of" in head and "and stop" not in head
+    assert "changes the window" not in SYSTEM_PROMPT
+    look = next(line for line in rules.splitlines() if "look" in line and line.startswith("- Write look"))
+    assert "only when your next line needs something that is not on SCREEN yet" in look
+    assert "end the reply with done" in rules

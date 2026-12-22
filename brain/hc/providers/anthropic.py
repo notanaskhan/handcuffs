@@ -24,7 +24,12 @@ Docs checked 2026-12-16:
   no answer text); `output_config: {"effort": "low"|"medium"|"high"|"xhigh"|"max"}` controls how much they
   think: https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive and
   https://platform.claude.com/docs/en/build-with-claude/effort. `effort` is sent only when routing.toml sets
-  it (older models reject it); `thinking` is never sent.
+  it (older models reject it).
+- Thinking and caching (checked 2026-12-22, speed, ADR 0069): `thinking` is sent per model by
+  `anthropic_thinking` when routing sets `thinking` (the planner defaults to off, effort low); the system
+  prompt goes as one text block with `cache_control: {"type": "ephemeral"}` (GA, no beta header; prefix
+  match over tools, system, messages; a prefix under the model's minimum silently isn't cached):
+  https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 
 Security (spec S-11): the key is read from `os.environ[config.key_env]` on every call and sent only as
 `x-api-key` (never in the URL, an error or a log); a local base URL gets no key unless
@@ -44,6 +49,7 @@ from hc.core.clock import Clock
 from hc.core.refs import require
 from hc.providers import http_common as http
 from hc.providers.anthropic_events import END_EVENTS, AnthropicReader, describe_error_body
+from hc.providers.anthropic_thinking import THINKING, thinking_field
 from hc.providers.base import Chunk, ProviderError, ProviderRequest, url_hash
 from hc.providers.http_common import new_client
 from hc.providers.http_stream import HTTPStream, Prepared
@@ -68,6 +74,8 @@ class AnthropicConfig:
     max_tokens_cap: int = 8192
     send_key_locally: bool = False
     effort: str | None = None  # chrome-task: output_config.effort; None sends nothing (the model's default)
+    thinking: str | None = None  # speed: "off" | "on" (anthropic_thinking); None sends nothing
+    cache_system: bool = True  # speed: mark the system prompt as a cache breakpoint
 
     def __post_init__(self) -> None:
         http.check_connection(self.base_url, self.key_env, self.connect_s, self.read_s, self.total_s,
@@ -79,11 +87,17 @@ class AnthropicConfig:
             raise ValueError("max_tokens_cap must be >= 1")
         if self.effort is not None and (type(self.effort) is not str or self.effort not in EFFORTS):
             raise ValueError("effort must be one of low, medium, high, xhigh, max")
+        if self.thinking is not None and (type(self.thinking) is not str or self.thinking not in THINKING):
+            raise ValueError("thinking must be off or on")
+        require(self.cache_system, bool, "cache_system")
 
 
-def request_body(request: ProviderRequest, max_tokens_cap: int, effort: str | None = None) -> bytes:
+def request_body(request: ProviderRequest, max_tokens_cap: int, effort: str | None = None, *,
+                 thinking: str | None = None, cache_system: bool = False) -> bytes:  # fmt: skip
     """Sorted-key JSON. Images go before the text, as base64 PNG blocks; one over MAX_IMAGE_BASE64 is
-    refused here, before any request is sent. `effort` (checked by AnthropicConfig) goes in output_config."""
+    refused here, before any request is sent. `effort` (checked by AnthropicConfig) goes in output_config;
+    `thinking` becomes the model's own `thinking` object (or none); `cache_system` sends the fixed system
+    prompt as a cached text block, so every turn after the first reads it from the cache."""
     user: str | list[dict[str, Any]] = request.prompt
     if request.images:
         user = [_image_block(image) for image in request.images]
@@ -92,12 +106,21 @@ def request_body(request: ProviderRequest, max_tokens_cap: int, effort: str | No
         "model": request.model,
         "max_tokens": min(request.max_output_tokens, max_tokens_cap),
         "stream": True,
-        "system": request.system,
+        "system": _system(request.system) if cache_system else request.system,
         "messages": [{"role": "user", "content": user}],
     }
     if effort is not None:
         body["output_config"] = {"effort": effort}
+    sent = thinking_field(request.model, thinking)
+    if sent is not None:
+        body["thinking"] = sent
     return json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _system(text: str) -> str | list[dict[str, Any]]:
+    if not text:
+        return text  # an empty text block is an API error; nothing to cache
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 
 
 def _image_block(image: bytes) -> dict[str, Any]:
@@ -143,4 +166,5 @@ class AnthropicProvider:
         if problem is not None:
             raise ProviderError(problem)
         headers["anthropic-version"] = cfg.anthropic_version
-        return headers, request_body(request, cfg.max_tokens_cap, cfg.effort)
+        return headers, request_body(request, cfg.max_tokens_cap, cfg.effort, thinking=cfg.thinking,
+                                     cache_system=cfg.cache_system)  # fmt: skip

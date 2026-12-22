@@ -23,12 +23,15 @@ public struct EndpointConfig: Sendable, Equatable {
         digitalSilenceDb: -100, minSpeech: .milliseconds(100), finalizeAfter: .milliseconds(300),
         endpointAfter: .milliseconds(500))
 
-    /// Tap to start (ADR 0068): nothing is held, so the endpoint is how most utterances end. 800 ms leaves room
-    /// for a short breath between words; the early finalize still starts at 300 ms, so the final is usually
-    /// ready when the endpoint commits.
+    /// Tap to start (ADR 0068): nothing is held, so the endpoint is how most utterances end. 600 ms (speed,
+    /// ADR 0069; was 800) still leaves room for a breath between words (fluent pauses are well under 300 ms) and
+    /// is 200 ms sooner on every voice task; the early finalize still starts at 300 ms, so the final is usually
+    /// ready when the endpoint commits. Change `tapToStartEndpoint` to tune it.
+    public static let tapToStartEndpoint: Duration = .milliseconds(600)
+
     public static let tapToStart: EndpointConfig = {
         var config = EndpointConfig.standard
-        config.endpointAfter = .milliseconds(800)
+        config.endpointAfter = tapToStartEndpoint
         return config
     }()
 

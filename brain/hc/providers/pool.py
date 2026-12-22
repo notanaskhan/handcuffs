@@ -10,6 +10,9 @@
   no redirects, under a small fixed timeout. Its failure is swallowed: one fixed log line (no URL or host)
   and a `warm` timing span with the outcome, agent and app only. A turn that starts while it is in flight
   waits for it up to TURN_WAIT_S (`settle`), so it reuses the warmed connection instead of opening another.
+- speed (ADR 0069): a warm that finished `ok` less than WARM_FRESH_S ago is not repeated (`warm` returns
+  None): the voice relay warms again at the speech pause, so the task's own warm a moment later would only
+  make the first turn wait for a second HEAD.
 - `aclose()` (session end) cancels and awaits in-flight warms, then closes every client.
 
 Tests reach the in-process Unix-socket server through the pool-private `_uds` parameter: the pool itself
@@ -39,6 +42,7 @@ if TYPE_CHECKING:  # a runtime import would cycle: routing_config -> adapters ->
 __all__ = [
     "TURN_WAIT_S",
     "WARM_FAILED",
+    "WARM_FRESH_S",
     "WARM_JOBS",
     "WARM_TIMEOUT_S",
     "ClientPool",
@@ -49,6 +53,7 @@ __all__ = [
 WARM_JOBS = frozenset({"planner", "decisions"})
 WARM_TIMEOUT_S = 2.0  # the whole warm-up (connect + HEAD), then it gives up quietly
 TURN_WAIT_S = 0.5  # how long a turn waits for an in-flight warm before going on without it
+WARM_FRESH_S = 1.5  # speed: an ok warm this recent is reused, not repeated
 WARM_FAILED = "provider warm-up {outcome}"  # the only log line; outcome is from a fixed vocabulary
 _SECRET_HEADER_PARTS = ("auth", "key", "token", "secret", "cookie", "session")
 _log = logging.getLogger("hc.providers.pool")
@@ -99,6 +104,7 @@ class ClientPool:
         self._roots: dict[_Key, httpx.URL] = {}
         self._jobs: dict[str, _Key] = {}
         self._warming: dict[_Key, asyncio.Task[None]] = {}
+        self._warmed_ns: dict[_Key, int] = {}  # speed: when each client's last ok warm finished
         self._closed = False
 
     def __repr__(self) -> str:
@@ -149,6 +155,8 @@ class ClientPool:
         if key is None or self._closed:
             return None
         task = self._warming.get(key)
+        if (task is None or task.done()) and self._fresh(key):
+            return None  # speed: warmed a moment ago; a second HEAD would only delay the turn
         if task is None or task.done():
             task = asyncio.get_running_loop().create_task(self._warm(key, agent, app, timing))
             self._warming[key] = task
@@ -169,7 +177,13 @@ class ClientPool:
             outcome = "error"
         if outcome != "ok":
             _log.info(WARM_FAILED.format(outcome=outcome))
+        else:
+            self._warmed_ns[key] = self._clock.monotonic_ns()
         self._span(timing, agent, app, start, outcome)
+
+    def _fresh(self, key: _Key) -> bool:
+        done = self._warmed_ns.get(key)
+        return done is not None and self._clock.monotonic_ns() - done < WARM_FRESH_S * 1e9
 
     async def _head(self, key: _Key) -> None:
         client = self._clients[key]

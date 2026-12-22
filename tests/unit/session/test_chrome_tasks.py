@@ -105,3 +105,20 @@ async def test_the_browser_essentials_survive_prompt_trimming() -> None:
     assert prompt.trimmed_rows > 100
     for ref in ("e1", "e2", "e20", "e21", NEW_TAB, ADDRESS, YT_SEARCH, FIRST_RESULT):
         assert ref in prompt.shown_refs, ref
+
+
+async def test_open_youtube_in_one_planner_turn() -> None:
+    """speed (ADR 0069): the prompt now asks for every sure line in one reply and done at the end. The same task
+    as one turn (no look) goes through the real gate line by line and reaches done with a single model call."""
+    run = live_rig(target=CHROME, reply=chrome_screen("blank"))
+    screens(run, [(0, "blank", None, None), (1, "new_tab", ADDRESS, None),
+                  (2, "new_tab", ADDRESS, "youtube.com"), (3, "youtube", None, None)])  # fmt: skip
+    planner = Turns(
+        ["keys cmd+t", f'put {ADDRESS} "youtube.com" replace', "keys return", 'done "Opened YouTube"'],
+    )
+    got = await play(run, planner, loop=True, task="open youtube in a new tab")
+    assert got.code == text.EXIT_OK, (got.err, run.denied_rules())
+    assert run.denied_rules() == []
+    assert acts(run) == [("keys", None), ("set", ADDRESS), ("keys", None)]
+    [end] = ends(run)
+    assert end["end"] == "done", end

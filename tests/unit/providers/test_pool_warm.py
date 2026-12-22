@@ -160,10 +160,12 @@ async def test_warm_logs_one_fixed_line_without_url_or_host(
 async def test_warm_span_has_outcome_agent_and_app_only(short_tmp: Path, tmp_path: Path) -> None:
     assert "warm" in SPANS
     async with UDSServer(short_tmp / "s", sse_reply) as server:
-        pool = ClientPool(clock=FakeClock(), _uds=str(server.path))
+        clock = FakeClock()
+        pool = ClientPool(clock=clock, _uds=str(server.path))
         router(pool)
         spans = Spans()
         await pool.warm("planner", agent=AGENT, app=APP, timing=spans)  # type: ignore[misc]
+        clock.advance(int(pool_mod.WARM_FRESH_S * 1e9))  # past the fresh window: a second warm runs
         log = TimingLog(tmp_path / "logs", FakeClock())
         await pool.warm("planner", agent=AGENT, app=APP, timing=log)  # type: ignore[misc]
         log.close()
@@ -240,3 +242,42 @@ async def test_aclose_cancels_and_awaits_warms_before_closing_clients(short_tmp:
         never.set()
         await until(lambda: server.open == 0)
     assert order == ["client.aclose(warm done=True, cancelled=True)"]
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_ok_warm_is_not_repeated(short_tmp: Path) -> None:
+    """speed (ADR 0069): the relay warms at the speech pause; the task's own warm a moment later is skipped,
+    so the first turn never waits for a second HEAD. After WARM_FRESH_S, or after a failed warm, it runs."""
+    async with UDSServer(short_tmp / "s", held_head()) as server:
+        clock = FakeClock()
+        pool = ClientPool(clock=clock, _uds=str(server.path))
+        router(pool)
+        first = pool.warm("planner", agent=AGENT, app=APP)
+        assert first is not None
+        await first
+        assert pool.warm("planner", agent=AGENT, app=APP) is None
+        clock.advance(int(pool_mod.WARM_FRESH_S * 1e9) - 1)
+        assert pool.warm("planner", agent=AGENT, app=APP) is None
+        clock.advance(1)
+        again = pool.warm("planner", agent=AGENT, app=APP)
+        assert again is not None
+        await again
+        await pool.aclose()
+    assert server.methods() == ["HEAD", "HEAD"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_warm_is_never_fresh(short_tmp: Path) -> None:
+    async with UDSServer(short_tmp / "s", held_head(delay_s=0.3)) as server:
+        pool = ClientPool(clock=FakeClock(), _uds=str(server.path))
+        router(pool)
+        pool_mod_timeout = pool_mod.WARM_TIMEOUT_S
+        try:
+            pool_mod.WARM_TIMEOUT_S = 0.05
+            first = pool.warm("planner", agent=AGENT, app=APP)
+            assert first is not None
+            await first
+        finally:
+            pool_mod.WARM_TIMEOUT_S = pool_mod_timeout
+        assert pool.warm("planner", agent=AGENT, app=APP) is not None
+        await pool.aclose()

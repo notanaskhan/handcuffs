@@ -11,6 +11,10 @@ File shape (one table per job; only `planner` is required):
     # connect_s, read_s, total_s, send_key_locally, and the adapter's own options
     # vision = true | false         # F089: overrides the provider's declared image support
     # effort = "low"                # anthropic only: output_config.effort (how much the model thinks)
+    # thinking = "off"              # anthropic only: "off" | "on" (speed, ADR 0069). The planner defaults
+                                    # to thinking off and effort low where the model takes them; "on" plus
+                                    # effort = "high" is the old behaviour
+    # cache_system = true           # anthropic only: cache the fixed system prompt (default true)
 
     [decisions]                     # optional: absent means heuristics only
     [stt]                           # optional: on_device (default, the client's Apple speech) | openai |
@@ -52,6 +56,7 @@ import httpx
 from hc.providers import gemini
 from hc.providers import http_common as http
 from hc.providers.anthropic import AnthropicConfig
+from hc.providers.anthropic_thinking import check_combination, planner_defaults
 from hc.providers.gemini import GeminiConfig
 from hc.providers.openai_compat import OpenAICompatConfig
 from hc.providers.routing_file import RoutingError
@@ -226,12 +231,23 @@ def _model_route(job: str, value: object) -> JobRoute:
     settings = {k: v for k, v in table.items() if k in options}
     if settings.get("send_key_locally") is True and (provider not in LOCAL_PROVIDERS or custom):
         raise RoutingError(f"[{job}] send_key_locally: {SEND_KEY_LOCALLY}")
+    if cls is AnthropicConfig:
+        settings = _anthropic_settings(job, model, settings)
     extra = {"name": provider} if cls is OpenAICompatConfig else {}
     config = _build(job, provider, cls, base_url, key_env, extra | settings)
     vision = table.get("vision")
     if vision is not None and type(vision) is not bool:
         raise RoutingError(f"[{job}] vision: must be true or false")
     return JobRoute(provider, model, config, custom, vision)
+
+
+def _anthropic_settings(job: str, model: str, settings: dict[str, Any]) -> dict[str, Any]:
+    """speed (ADR 0069): the planner's fast defaults; a thinking/effort pair the model rejects fails here."""
+    filled = planner_defaults(model, settings) if job == "planner" else settings
+    problem = check_combination(model, filled.get("thinking"), filled.get("effort"))
+    if problem is not None:
+        raise RoutingError(f"[{job}] {problem}")
+    return filled
 
 
 def _model(job: str, provider: str, model: str | None) -> str:
