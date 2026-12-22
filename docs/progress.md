@@ -2120,3 +2120,7 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - Model setup may save in an idle Live session (never while a task runs).
 - `hc` CLI unchanged (dry-run default). No `passes` flipped. Review debt open: no contract, evaluator or
   security review. Proposed for the planner: amend spec US-6/S-6 and F120's text to point at ADR 0063.
+- 2026-12-22 live-default merged to main (b54eb7d7): pytest 16743 + timing green (catalog timing flake passed alone);
+  Swift 2058 passed, `ModelSetupModelTests.aTaskBeginningDuringASavePostponesTheReload` failed once at load 14–25 and
+  passed 5/5 alone (same load race as the old `liveBeginning…` name). Backlog: make that test load-independent; also
+  the menu-bar app ignores SIGTERM (needs kill -9 to restart; seen twice today).
