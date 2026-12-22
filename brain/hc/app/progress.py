@@ -111,8 +111,7 @@ class ProgressFeed:
             # launch-live: the bring-forward's own record is a focus move, not a step (never internal); a
             # denied one is still a step that couldn't run (security pass MEDIUM: a re-bring after a Yes)
             if record.get("event") == "denied":
-                self.counts.denied += 1
-                self.counts.act_failed += 1
+                self.counts.denied += 1  # a gate denial ("not allowed"), not an app failure (chrome-typing)
             return
         self._record(record)
 
