@@ -65,6 +65,41 @@ NON_EDITING = frozenset(
     if k
 )
 _TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
+# chrome-focus (ADR 0066): window and browser shortcuts that insert no text, submit nothing and move no
+# secret (no paste, cut, copy, select-all, undo, delete, Return or space). Allowed past the secure-field rule
+# only when the resolver answered and reported no focus (a background browser reports none); a secure focus or
+# a resolver error still denies them. Code, not rules data: the set may only shrink. Later stages still judge
+# each one (cmd+w is a close, cmd+r an unlisted shortcut that asks, and so on).
+_NO_TEXT_MAIN = (
+    "l",
+    "t",
+    "n",
+    "w",
+    "r",
+    "f",
+    "g",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "left",
+    "right",
+)
+NO_TEXT_SHORTCUTS = frozenset(
+    k
+    for k in (
+        *(normalise_combo(f"cmd+{m}") for m in _NO_TEXT_MAIN),
+        *(normalise_combo(f"cmd+shift+{m}") for m in ("t", "n", "w", "r", "g")),
+        normalise_combo("ctrl+tab"),
+        normalise_combo("ctrl+shift+tab"),
+    )
+    if k
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +218,8 @@ class HardDenyStage:
             keys = normalise_combo(combo) if isinstance(combo, str) else None
             if keys is not None and keys in self._rules.safe_keys:
                 return None
+            if ok and focused is None and keys in NO_TEXT_SHORTCUTS:
+                return None  # no reported focus, and the chord can't type into or out of a field (ADR 0066)
             return "secure-target" if ok and focused is not None else "secure-unknown"
         return None
 

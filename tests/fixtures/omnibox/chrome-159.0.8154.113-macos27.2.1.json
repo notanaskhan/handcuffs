@@ -1,0 +1,15 @@
+{
+  "browser_version" : "159.0.8154.113",
+  "bundle_id" : "com.google.Chrome",
+  "captured" : "2026-12-22, read-only walk of the running Chrome (hc-focus-probe's Walker, no input, Chrome in the background so no element was focused): the browser-chrome text field rows outside every web area. Both windows' address bars gave these facts; no other native text field was on screen.",
+  "address_bar_row" : {
+    "container" : "none",
+    "in_web" : false,
+    "label" : "Address and search bar",
+    "role" : "AXTextField",
+    "secure" : false,
+    "subrole" : null,
+    "window_default_button" : false
+  },
+  "macos_version" : "Version 27.2.1 (Build 26B131)"
+}
