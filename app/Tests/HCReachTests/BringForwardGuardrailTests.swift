@@ -161,6 +161,26 @@ extension HCReachTests {
         #expect(Self.hits("source.activate()", path: "HCClient/ExitSignals.swift").isEmpty)
     }
 
+    /// ADR 0024 amendment (human 2026-12-22): the Accessibility rung's APIs are allowed in its one file, once each,
+    /// and nowhere else; only the activator may call it.
+    @Test func theAXRaiseRungIsPinnedToItsOneFile() throws {
+        let files = try SwiftSource.files(under: Self.allSources)
+        let raise = try #require(files.first { $0.path == BringForwardScan.axRaisePath })
+        #expect(BringForwardScan.sourceHits([raise]) == [])
+        let set =
+            "AXUIElementSet" + "AttributeValue(app, kAXFrontmost" + "Attribute as CFString, kCFBooleanTrue)"
+        #expect(!Self.hits(set, path: "HCReach/BringForward.swift").isEmpty)
+        #expect(!Self.hits(set + "\n" + set, path: BringForwardScan.axRaisePath).isEmpty)  // twice is a hit
+        let press = "AXUIElementPerform" + "Action(w, kAXRaise" + "Action as CFString)"
+        #expect(!Self.hits(press, path: "HCClient/BringForwardWiring.swift").isEmpty)
+        let call = "_ = " + BringForwardScan.axRaise + ".raise(pid: 1)"
+        #expect(
+            Self.hits(call, path: "HCReach/BringForward.swift") == [
+                "HCReach/BringForward.swift: \(BringForwardScan.axRaise)"
+            ])
+        #expect(Self.hits(call, path: BringForwardScan.activatorPath).isEmpty)
+    }
+
     @Test func plantedSystemWideTimeoutIsCaught() {
         let both = "let s = AXUIElementCreateSystemWide()\nAXUIElementSetMessagingTimeout(s, 0.05)"
         #expect(

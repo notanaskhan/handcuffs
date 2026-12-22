@@ -58,7 +58,10 @@ extension HCReachTests {
     @Test func theProductionLadderCannotExpressTheProbeOnlyRungs() {
         #expect(ProbeRung.fromSource.ladder == .fromSource && ProbeRung.plain.ladder == .plain)
         #expect(ProbeRung.axFrontmost.ladder == nil && ProbeRung.workspaceOpen.ladder == nil)
-        #expect(Set(ActivationRung.allCases.map(\.rawValue)) == ["from_source", "plain", "denied"])
+        #expect(
+            Set(ActivationRung.allCases.map(\.rawValue)) == [
+                "ax_frontmost", "from_source", "plain", "denied",
+            ])
     }
 
     @Test func probeOnlyAPIsLiveInTheToolsProbeOnlyFile() throws {

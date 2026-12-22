@@ -8,7 +8,9 @@ extension HCReachTests {
     private static let realNames = ["Real" + "Workspace", "Real" + "AXCounter"]
     /// F052: the activation backends. Not read-only by design (ADR 0024), so they are pinned by
     /// `BringForwardScan` instead of `realBackendsAreReadOnly`.
-    private static let activationNames = ["Real" + "Activator", "Real" + "Frontmost", "Real" + "AppFront"]
+    private static let activationNames = [
+        "Real" + "Activator", "Real" + "Frontmost", "Real" + "AppFront", "Real" + "AXRaise",
+    ]
 
     /// Source with `//` comments removed, so docstrings may describe what the code never does.
     private static func code(_ file: URL) throws -> String {

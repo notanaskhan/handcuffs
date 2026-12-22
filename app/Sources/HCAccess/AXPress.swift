@@ -58,7 +58,7 @@ public protocol AXPressBackend: AXBackend {
     func identifier(of node: AXNode) throws -> String?
     /// One element-valued attribute; nil when there is none.
     func linked(_ node: AXNode, _ link: AXLink) throws -> AXNode?
-    /// `AXUIElementPerformAction(node, kAXPressAction)`: the only action anywhere in app/Sources. Callers call it
+    /// `AXUIElementPerformAction(node, kAXPressAction)`: the only act action in app/Sources (bring-forward also raises the target window, HCReach/RealAXRaise). Callers call it
     /// at most once per act and never retry.
     func press(_ node: AXNode) -> PressCode
 }

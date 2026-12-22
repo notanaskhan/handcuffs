@@ -2,11 +2,11 @@ import AppKit
 import Foundation
 
 // The only code in the repo that asks macOS to activate an app (F052, ADR 0024). Compiled and
-// type-checked; never called by tests. It never launches, unhides, un-minimizes, raises or moves anything,
-// and never changes a setting (guardrail: BringForwardScan).
+// type-checked; never called by tests. It never launches, unhides, un-minimizes or moves anything, and never
+// changes a setting (guardrail: BringForwardScan). Its first rung raises through Accessibility (RealAXRaise).
 //
-// The ladder is activate(options: []) first, then activate(from:options: []) if that returned false (batch A
-// evidence, ADR 0024: only the plain request activated anything from a background process on macOS 27.2).
+// The ladder (human decision 2026-12-22, ADR 0024 amendment): Accessibility `AXFrontmost` first (live: macOS
+// refused the plain request from the background), then activate(options: []), then activate(from:options: []).
 // Cooperative activation (macOS 14+, checked 2026-12-17 against the doc JSON and the SDK 27.3 headers):
 // - activate(from:options:): "Attempts to activate the application … Returns true if the request is allowed
 //   by the system … doesn't guarantee app activation. For cooperative activation, the other application
@@ -44,6 +44,7 @@ public struct RealActivator: ActivationBackend {
 
     public func activate(pid: Int32, from source: Int32) -> ActivationRung {
         guard let (target, from) = Self.pair(pid, source) else { return .denied }
+        if RealAXRaise.raise(pid: target.processIdentifier) { return .axFrontmost }
         // Batch A (ADR 0024 Evidence): plain worked 3/3 from a background process; from-source never did.
         if Self.plain(target) { return .plain }
         return Self.fromSource(target, from) ? .fromSource : .denied
@@ -52,6 +53,7 @@ public struct RealActivator: ActivationBackend {
     public func probe(pid: Int32, from source: Int32, rung: ActivationRung) -> Bool {
         guard let (target, from) = Self.pair(pid, source) else { return false }
         switch rung {
+        case .axFrontmost: return RealAXRaise.raise(pid: target.processIdentifier)
         case .fromSource: return Self.fromSource(target, from)
         case .plain: return Self.plain(target)
         case .denied: return false

@@ -50,8 +50,18 @@ enum FlagScan {
         // fix-f053-activation: the manual tool's probe-only file makes one AX write (kAXFrontmostAttribute);
         // never linked into the client (BringForwardScan pins it).
         let probeOnly = "hc-bring-check/ProbeOnly" + "Rungs.swift"
-        if set.filter({ $0 != probeOnly }).sorted() != [editPath, realPath] {
+        // ADR 0024 amendment (human 2026-12-22): bring-forward's one write, AXFrontmost on the target app.
+        let raise = "HCReach/RealAX" + "Raise.swift"
+        if set.filter({ $0 != probeOnly && $0 != raise }).sorted() != [editPath, realPath] {
             found.append("set call in \(set)")
+        }
+        for file in files where file.path == raise {
+            let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
+            if squeezed.components(separatedBy: setCall).count != 2
+                || !squeezed.contains(setCall + "(app,kAXFrontmost" + "AttributeasCFString,kCFBooleanTrue)")
+            {
+                found.append("raise file: one set, of AXFrontmost to true")
+            }
         }
         for file in files where file.path == probeOnly {
             if SwiftSource.code(file.text, keepStrings: true).components(separatedBy: setCall).count > 2 {
