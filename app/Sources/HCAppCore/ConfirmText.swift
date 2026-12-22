@@ -39,7 +39,7 @@ public enum ConfirmText {
 
     public static func untrustedFields(_ show: AppChannelCodec.ConfirmShow) -> [String] {
         [
-            "Agent name: \(CardText.capMarks(show.agentName))",
+            "Agent name: \(CardText.capMarks(AgentName.shown(id: show.agentID, name: show.agentName) ?? show.agentName))",
             "App name: \(CardText.capMarks(show.appName))",
             "Target: \(show.target.isEmpty ? "(none)" : CardText.capMarks(show.target))",
         ]

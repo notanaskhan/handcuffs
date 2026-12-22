@@ -92,7 +92,10 @@ final class UIIDs: TaskIDSource {
     @Test func theStatusButtonIsUnchangedByAHostileProgressLine() {  // G-A3 re-run with the bar in use
         _ = Self.hostileModel()
         let look = StatusButtonRenderer.look(mode: .rehearsal, phase: .working(app: Self.hostile))
-        #expect(look.title.isEmpty && look.accessibilityLabel == AppText.rehearsalLabel)
+        #expect(look.title == StatusButtonRenderer.rehearsalTitle)
+        #expect(
+            look.accessibilityLabel.hasPrefix(AppText.rehearsalLabel)
+                && !look.accessibilityLabel.contains("evil"))
     }
 
     @Test func buttonsRouteTheirActions() throws {

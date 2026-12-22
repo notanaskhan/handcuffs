@@ -18,7 +18,7 @@ public enum AppText {
     public static let stop = "Stop"
     public static let retry = "Try again"
     public static let quit = "Quit handcuffs"
-    public static let defaultAgent = "Agent"
+    public static var defaultAgent: String { AgentName.current }  // Graphite: "Atlas" unless configured
     public static let rehearsalLabel = "handcuffs, Rehearsal"
     public static let liveLabel = "handcuffs, Live"
 

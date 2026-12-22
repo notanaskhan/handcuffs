@@ -257,7 +257,7 @@ public final class SessionHost: @unchecked Sendable {
             tree.lastLiveBlock = state.liveBlock ?? tree.lastLiveBlock
             // F120: only a Rehearsal tree's block disables the switch; a Live tree's explains its refusal.
             if !tree.facts.liveCapable { snapshot.liveBlock = state.liveBlock }
-            snapshot.agentName = state.agentName
+            snapshot.agentName = AgentName.shown(id: state.agentID, name: state.agentName)
             if let labels = state.labels { snapshot.labels = labels }
             if state.mode == .live && !tree.facts.liveCapable {
                 snapshot.unexpectedLive = true
