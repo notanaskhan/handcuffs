@@ -1,12 +1,19 @@
 import Foundation
-import HCAudio
 import HCAudioTestSupport
 import HCProtocol
 import Testing
 
+@testable import HCAudio
+
 /// F094 security MEDIUM (fixed on tap-to-talk): the commit status (`endpointed`, `finishing`, `maxDuration`) is
 /// reported with no controller lock held. A slow or re-entrant `onStatus` stalls nothing, and the final still
-/// goes out after its commit (it waits on the utterance and the finish sends it).
+/// goes out after its commit (it waits on the utterance and the finish sends it). Security LOW (tap-to-talk
+/// review): while it waits, the utterance stays current, so an Esc (cancel) still drops it.
+extension ListenController {
+    /// A final is waiting for its commit report (test-only read).
+    var holdsFinal: Bool { lock.withLock { current?.heldFinal != nil } }
+}
+
 extension HCAudioTests {
     /// The final arrives while `onStatus(.endpointed)` is still running: the recognizer's end claims the
     /// utterance (no lock wait), and the final is sent only once the commit report returns.
@@ -16,14 +23,14 @@ extension HCAudioTests {
         rig.speak(5)
         await rig.hear(.fake("add milk", startMs: 0, endMs: 500))
         let session = try #require(rig.session)
-        let sawIdle = Flag()
+        let sawHeld = Flag()
         let finalsDuringReport = Box<Int>()
         rig.statusHook = { [controller = rig.controller, sent = rig.sent] status in
             guard status == .endpointed else { return }
             // The recognizer ends now: deliverFinal runs while this report is in progress.
             session.endStream()
-            for _ in 0..<2000 where !controller.isIdle { usleep(1000) }
-            if controller.isIdle { sawIdle.set() }
+            for _ in 0..<2000 where !controller.holdsFinal { usleep(1000) }
+            if controller.holdsFinal && !controller.isIdle { sawHeld.set() }
             controller.end()  // re-entrant calls return at once
             controller.tick()
             let finals = sent.all.filter {
@@ -33,7 +40,7 @@ extension HCAudioTests {
         }
         rig.pause(8)  // the endpoint commits
         await eventually { rig.finals.count == 1 }
-        #expect(sawIdle.isSet)
+        #expect(sawHeld.isSet)
         #expect(finalsDuringReport.all == [0])  // nothing went out before the commit was reported
         #expect(rig.statuses.all == [.listening, .endpointed, .finished])
         #expect(rig.finals.first?.text == "add milk")
@@ -68,6 +75,34 @@ extension HCAudioTests {
         #expect(rig.statuses.all.dropFirst().first == .endpointed)
         #expect(rig.finals.isEmpty)  // cancelled before the final: nothing is sent
         #expect(!rig.audio.isRunning)
+    }
+
+    /// Esc lands while the final waits for its commit report: the cancel closes the utterance and the held
+    /// final is never sent.
+    @Test func aCancelWhileTheFinalWaitsDropsIt() async throws {
+        let rig = Rig()
+        await rig.listen()
+        rig.speak(5)
+        await rig.hear(.fake("send it", startMs: 0, endMs: 500))
+        let session = try #require(rig.session)
+        let gate = DispatchSemaphore(value: 0)
+        let entered = Flag()
+        rig.statusHook = { status in
+            guard status == .endpointed else { return }
+            entered.set()
+            _ = gate.wait(timeout: .now() + 5)
+        }
+        rig.pause(8)
+        await eventually { entered.isSet }
+        session.endStream()
+        await eventually { rig.controller.holdsFinal }
+        rig.controller.cancel()
+        gate.signal()
+        await eventually { rig.controller.isIdle }
+        await settle()
+        #expect(rig.statuses.all == [.listening, .endpointed, .cancelled])
+        #expect(rig.finals.isEmpty)
+        #expect(!rig.audio.isRunning && rig.controller.invariantHolds)
     }
 
     /// Tap to start's endpoint: 800 ms of trailing quiet, finalising from 300 ms.

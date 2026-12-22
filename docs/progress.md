@@ -2394,9 +2394,13 @@ security-reviewer pass (result below).
   of speech submits once, words-then-quiet end, second press ends / third ignored, Esc cancels silently, 5 s
   no-speech hint + caption expiry, cap, refusal opens the bar, menu copy), VoiceEscapeTests, CommitReportTests;
   existing PTT tests moved to second-press semantics.
-- **Checks**: `make lint` green; `swift test` green; pytest non-timing pass green (17117). The serial `timing` pass
-  failed under load average ~130 (other builders; only Python wall-clock tests, nothing touched here) and was
-  rerun alone (see below). No evaluator or mutants (ship-fast). One security-reviewer pass (voice input path).
+- **Checks**: `make lint` + `make test` green (one earlier `make test` run had Python timing tests fail at load
+  average ~130 from other builders; the timing pass alone and a later full run were green). No evaluator or mutants
+  (ship-fast). One security-reviewer pass (voice input path): **CLEAR**, one LOW fixed: an Esc landing while a final
+  waited for its commit report was lost (the utterance had gone idle) and the final was submitted; now the
+  utterance stays current until the commit is reported and a cancel drops the held final
+  (`aCancelWhileTheFinalWaitsDropsIt`). Informational LOW (already in F102 notes): with auto-commit, speaker audio
+  heard after a press is submitted unless the user presses Esc; the caption shows it and the gate decides.
 - **Needs a live check**: endpoint levels on the human's mic (800 ms feel; a noisy room may need the 2.5 s
   backstop); Esc needs the stop tap's Input Monitoring grant.
 - **Proposed (planner)**: F094 LOW backlog still open (mic stop before idle in deliverFinal, EndpointConfig µs floors,

@@ -86,10 +86,17 @@ extension ListenController {
         guard let claim else { return }
         audio.stop()
         onStatus(lock.withLock { claim.utterance.id }, claim.status)
+        // A final held meanwhile goes out now, unless a cancel, stop or timeout closed the utterance first.
         let held: HCMessage? = lock.withLock {
-            claim.utterance.commitReported = true
-            defer { claim.utterance.heldFinal = nil }
-            return claim.utterance.heldFinal
+            let utterance = claim.utterance
+            utterance.commitReported = true
+            defer { utterance.heldFinal = nil }
+            guard let message = utterance.heldFinal, current === utterance, phase == .finishing else {
+                return nil
+            }
+            current = nil
+            phase = .idle
+            return message
         }
         if let held { sendFinal(held, claim.utterance) }
         Task { [weak self] in
@@ -144,6 +151,7 @@ extension ListenController {
             }
             current = nil
             phase = .idle
+            utterance.heldFinal = nil  // a final waiting for its commit is dropped with the utterance
             return utterance
         }
         guard let closing else { return }
@@ -326,15 +334,19 @@ extension ListenController {
     /// (`finishStarted` sends it); no lock is held across a callback.
     func deliverFinal(_ message: HCMessage, _ gen: Int) {
         let claim: (utterance: Utterance, commit: ListenStatus?, micOn: Bool, held: Bool)? = lock.withLock {
-            guard phase == .finishing, let utterance = current, utterance.generation == gen else {
-                return nil
+            guard phase == .finishing, let utterance = current, utterance.generation == gen,
+                utterance.heldFinal == nil
+            else { return nil }
+            // Held: the utterance stays current (a cancel can still close it) until the commit is reported.
+            let held = utterance.finishClaimed && !utterance.commitReported
+            if held {
+                utterance.heldFinal = message
+                return (utterance, nil, false, true)
             }
             current = nil
             phase = .idle
             // The recognizer ended before the finish ran: stop the mic and report the commit here.
             let micOn = !utterance.finishClaimed
-            let held = utterance.finishClaimed && !utterance.commitReported
-            if held { utterance.heldFinal = message }
             utterance.finishClaimed = true
             defer { utterance.pendingCommit = nil }
             return (utterance, utterance.pendingCommit, micOn, held)
