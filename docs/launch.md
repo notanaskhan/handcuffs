@@ -46,7 +46,7 @@ Discussions for feedback, opt-in crash reports (no telemetry); README gets the G
 
 **Reporting:** each session ends with: Try this now · Demo script · Needs you · Next. No test counts unless asked.
 
-**Open questions:** P1 Sends/Spends default (above). P2 licence: Apache-2.0 now (L3 said MIT; Apache-2.0 wins).
+**Answered 2026-12-22:** P1 Sends/Spends on, each asks once; every other ask class removed except the security floor (system permission grants, password managers); design direction Graphite. **Open:** P2 licence: Apache-2.0 now (L3 said MIT; Apache-2.0 wins).
 
 ---
 

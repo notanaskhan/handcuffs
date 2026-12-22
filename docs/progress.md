@@ -2194,3 +2194,13 @@ In flight: F102 (evaluator), F058 (building, v1.6). Next live: 1.2–1.6, Part 2
 - **Still manual / open**: a release identity (F158) so grants survive updates; clean-account install walk-through
   (F160 step 4); x86_64 runtime (arm64 only); Developer ID / notarization; the human approval of the runtime pin
   (L4) is recorded as given by the 2026-12-22 "proper standalone product" direction — confirm.
+
+## 2026-12-22: Human decisions (product mode)
+- **Design: Graphite** (docs/design.md direction A). Build the visible experience in Graphite.
+- **Asks (autonomy policy):** sending and spending stay ON and ask once. Everything else that asked before just
+  runs: delete, quit/close, high-risk apps (terminals, IDEs), unreadable/unnamed controls in normal windows.
+  Kept as a security floor unless the human removes it: macOS permission grants (system prompts) and password
+  managers. Always: double-Esc/Stop, never type into secure fields. Unreadable labels inside real dialogs are
+  judged by the model's decision check, not by word lists (human: dictionaries don't scale).
+- Vision (human): extreme autonomy by voice — multi-step, multi-app in one utterance, background apps, near-real-time
+  listening, visible cursor, no permission prompts beyond the above.
