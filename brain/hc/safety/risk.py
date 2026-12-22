@@ -85,8 +85,10 @@ MIN_HIGH_RISK = frozenset(
               "net.kovidgoyal.kitty", "com.github.wez.wezterm", "org.alacritty", "com.microsoft.VSCode",
               "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.dt.Xcode",
               "com.microsoft.VSCodeInsiders", "com.vscodium", "com.jetbrains", "com.sublimetext",
-              "com.exafunction.windsurf", "co.zeit.hyper", "org.tabby")
-)  # fmt: skip  # F187 (L30, security review H4) and F192 (security LOW): terminals, code editors and IDEs
+              "com.exafunction.windsurf", "co.zeit.hyper", "org.tabby", "com.1password", "com.agilebits",
+              "com.bitwarden", "com.dashlane", "org.keepassxc", "com.lastpass", "me.proton.pass",
+              "in.sinew.Enpass-Desktop")
+)  # fmt: skip  # F187 (L30, H4), F192 (LOW), 2026-12-22 HIGH: terminals, editors, IDEs, password managers
 NOTE_ONLY = frozenset({"reversible_change", "unsure"})  # F187: tables the loader may go without
 MODEL_TIMEOUT_S = 0.4  # F046's decision call (decide.check_decision's default), awaited before the gate
 _TABLES = {

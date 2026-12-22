@@ -54,6 +54,16 @@ bundles = [
   "com.exafunction.windsurf",
   "co.zeit.hyper",
   "org.tabby",
+  # Security pass 2026-12-22 HIGH: third-party password managers (vendor bundle-id families; Apple's Passwords
+  # and Keychain Access stay never-allowed in hard_deny.toml).
+  "com.1password",
+  "com.agilebits",
+  "com.bitwarden",
+  "com.dashlane",
+  "org.keepassxc",
+  "com.lastpass",
+  "me.proton.pass",
+  "in.sinew.Enpass-Desktop",
 ]
 
 # Anything the heuristics can't classify (unknown verb, unresolved target): a note since F187; the facts the

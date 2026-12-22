@@ -190,3 +190,23 @@ def test_other_actions_in_a_high_risk_app_still_tap() -> None:
                  turn=TurnId("trn_t"), line_no=1)  # fmt: skip
     d = decide(tap, dataclasses.replace(_from_cursor(), resolver=Stub(e1=BUTTON)))
     assert "risk.high_risk_app" in d.rule_ids
+
+
+PASSWORD_MANAGERS = (Entry("com.1password.1password", "1Password"),
+                     Entry("com.agilebits.onepassword7", "1Password 7"),
+                     Entry("com.bitwarden.desktop", "Bitwarden"))  # fmt: skip
+
+
+@pytest.mark.parametrize("entry", PASSWORD_MANAGERS, ids=lambda e: e.name)
+def test_password_managers_tap_on_launch_and_inside(entry: Entry) -> None:
+    """Security pass 2026-12-22 HIGH: launch any app made password managers reachable with no tap."""
+    context = ctx(catalog(*ROWS, entry))
+    d = decide(launch(entry.name), context)
+    assert level(d) == "confirm_must" and "risk:launch_high_risk" in d.reasons
+    app = AppRef(bundle_id=entry.bundle_id, pid=88, name=entry.name)
+    registry = claims()
+    registry.claim(CLI, app)
+    inside = dataclasses.replace(context, allowed_apps=(app,), claims=registry, resolver=Stub(e1=BUTTON))
+    tap = Action(id=ActionId.new(), agent=CLI, app=app, verb=Verb.TAP, target="e1", args={},
+                 turn=TurnId("trn_t"), line_no=1)  # fmt: skip
+    assert "risk.high_risk_app" in decide(tap, inside).rule_ids
