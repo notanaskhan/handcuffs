@@ -2352,3 +2352,18 @@ security-reviewer pass (result below).
   - Holding ⌃⌥V still opens the big task bar as before (PTTModel opens it); with the caption in place it could
     stay closed while listening. Not changed (PTT behaviour).
   - The glide doesn't arc; onboarding (§ P item 3) isn't part of this branch.
+
+## 2026-12-22 — speech-fix: "Speech ready" but PTT "didn't catch that" (branch speech-fix; merged without deep review (human 2026-12-22))
+
+- **Diagnosis (unified log, read-only; ADR 0065 amendment)**: the model *is* usable by hc-client: the speech daemon
+  subscribes and finds the asset for `dev.handcuffs.app`, which is hc-client's responsible app (TCC shows the same).
+  `hc-stt-check probe` from a terminal reads the terminal's own subscription, so `supported` there is expected. Every
+  press ended 35–190 ms after the audio engine started, right after the ⌃/⌥ key-ups (300–400 ms after the press):
+  a quick press records almost nothing, hence "Didn't catch that".
+- **Fix**: a press released within 1.5 s that heard nothing now says "Keep holding the push-to-talk key while you
+  speak, then let go." (PTTModel, injectable clock, tests). `hc-stt-check probe` prints that status is per app.
+  No app → brain → client install path: not needed (evidence above).
+- **Open (needs the human)**: hold ⌃⌥V *and keep all three keys down* for the whole sentence. If it still stops
+  early while holding, Carbon may report a release when ⌃/⌥ are let go with V still down; then consider a
+  tap-to-start / tap-to-send mode (PTTModel; needs a product call and coordination with the Graphite UI work).
+- **Checks**: `make lint` + `make test` green. No evaluator, security review or mutants (ship-fast; review debt).

@@ -1,3 +1,5 @@
+import Foundation
+
 /// F102 (contract § 0.4/§ 0.5/§ 0.6, Rev 2 R3/R6/R10/R11a/R13, Rev 3 S2/S7; ADR 0043): push-to-talk in the
 /// app, without AppKit. Confined to the main queue like the task bar. Returns the task bar's effects; the
 /// driver performs them (a `listen` goes to the host like a `task`).
@@ -37,6 +39,12 @@ public final class PTTModel: @unchecked Sendable {
     /// ADR 0065: asked on a speech refusal (not installed, downloading, or no client voice); a non-nil line
     /// (the menu's download offer or its progress) replaces "isn't ready". Never starts a download.
     public var speechHint: (() -> String?)?
+    /// Seconds on a monotonic clock (tests inject one). A press released within `shortHold` that caught no words
+    /// says to hold the key while speaking: starting the mic takes a few hundred ms, so a tap records almost nothing.
+    public var now: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    public static let shortHold = 1.5
+    private var pressedAt: Double?
+    private var heldBriefly = false
 
     public init(
         bar: TaskBarModel, ids: UtteranceIDSource, mic: MicAccess, scheduler: Scheduler,
@@ -101,12 +109,17 @@ public final class PTTModel: @unchecked Sendable {
         // F185 (Rev 2 R14): set after the clear above, so the replace notice stays visible.
         if bar.decision == .replace { bar.notice = AppText.replaceNotice }
         phase = .opening(id)
+        pressedAt = now()
+        heldBriefly = false
         watch(PTTWatchdog.startWindow)
         effects.append(.send(.listen(id: id, op: .start, app: target.bundleID)))
         return effects
     }
 
     public func release() -> [TaskBarModel.Effect] {
+        if activeID != nil, !cancelled, let pressedAt, phase.isOpenOrListening {
+            heldBriefly = now() - pressedAt < Self.shortHold
+        }
         guard case .opening(let id) = phase, !cancelled else {
             if case .listening(let id) = phase, !cancelled {
                 phase = .finishing(id)
@@ -160,7 +173,7 @@ public final class PTTModel: @unchecked Sendable {
         case .refused:
             finish(notice: mic.reason.map(refusalLine) ?? AppText.voiceFailed)
         case .finished, .cancelled, .timedOut:
-            finish(notice: submitted ? nil : AppText.didNotCatch)
+            finish(notice: submitted ? nil : nothingHeard)
         case .stopped:
             finish(notice: submitted ? nil : AppText.stopped)
         case .speechFailed, .audioFailed:
@@ -186,11 +199,14 @@ public final class PTTModel: @unchecked Sendable {
         submitted = true
         bar.heard = nil
         if case .empty = TaskInput.check(heard.text) {
-            bar.notice = AppText.didNotCatch
+            bar.notice = nothingHeard
             return []
         }
         return bar.submitVoice(heard.text)
     }
+
+    /// Nothing was heard: after a quick tap, say how push-to-talk works instead of "didn't catch that".
+    var nothingHeard: String { heldBriefly && !cancelled ? AppText.holdWhileSpeaking : AppText.didNotCatch }
 
     /// The tree is gone: its client (and its mic) with it.
     public func treeEnded() -> [TaskBarModel.Effect] {
@@ -231,6 +247,15 @@ public final class PTTModel: @unchecked Sendable {
             guard let self, next == self.watchGeneration, self.activeID != nil else { return }
             self.bar.notice = AppText.voiceStopped
             self.perform([.stop])
+        }
+    }
+}
+
+extension PTTModel.Phase {
+    var isOpenOrListening: Bool {
+        switch self {
+        case .opening, .listening: true
+        case .idle, .finishing: false
         }
     }
 }

@@ -18,17 +18,24 @@ import Testing
         let mic = FakeMic()
         let scheduler = FakeScheduler()
         var ptt: PTTModel!
+        var clock = 100.0
+        /// How long `release()` holds the key first (a deliberate hold unless a test says otherwise).
+        var hold = 3.0
 
         init(phase: SessionHost.Phase = .ready) {
             ptt = PTTModel(
                 bar: bar.model, ids: CountingUtterances(), mic: mic, scheduler: scheduler,
                 perform: { [unowned self] in bar.driver.perform($0) })
+            ptt.now = { [unowned self] in clock }
             bar.driver.voice = ptt
             bar.model.snapshot(BarRig.snap(phase))
         }
 
         func press() { bar.driver.perform(ptt.press(captured: bar.workspace.frontmost())) }
-        func release() { bar.driver.perform(ptt.release()) }
+        func release() {
+            clock += hold
+            bar.driver.perform(ptt.release())
+        }
         func mic(
             _ state: AppChannelCodec.MicState, _ id: String = PTTModelTests.first,
             _ reason: AppChannelCodec.MicReason? = nil

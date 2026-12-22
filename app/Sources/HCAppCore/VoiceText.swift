@@ -4,6 +4,7 @@ extension AppText {
     public static let listening = "Listening…"
     public static let finishing = "Finishing…"
     public static let didNotCatch = "Didn't catch that."
+    public static let holdWhileSpeaking = "Keep holding the push-to-talk key while you speak, then let go."
     public static let alreadyListening = "Already listening."
     public static let allowMicrophone = "Allow the microphone, then hold the key again"
     public static let microphoneOff =
