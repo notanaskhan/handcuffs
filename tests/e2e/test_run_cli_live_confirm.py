@@ -338,10 +338,8 @@ async def test_app_changed_during_card(short_tmp: Path, tmp_path: Path, client_b
     run = await live(
         short_tmp, tmp_path, client_bin, typing(b"y\n"), client=Client(change=change, change_from=3)
     )
-    # web-act: the changed app re-plans from a fresh look (the scripted planner then has nothing left)
-    assert run.acts() == [] and run.err.count(f"[cli · com.google.Chrome] {line}") == 1, run.err
-    types = run.client.types()
-    assert types.count("bring_forward") >= 1 and types.count("observe") >= 4
+    assert run.acts() == [] and run.err.count(f"[cli · com.google.Chrome] {line}") == 1, run.err  # web-act
+    assert run.client.types().count("bring_forward") >= 1 and run.client.types().count("observe") >= 4
 
 
 async def test_a_relaunch_before_the_card_is_refused_by_the_step_observe(
