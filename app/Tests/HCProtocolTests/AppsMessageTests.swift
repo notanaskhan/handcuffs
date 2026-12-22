@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 12)
+        #expect(ProtocolVersion.minor == 13)  // pointer-click v1.13 moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

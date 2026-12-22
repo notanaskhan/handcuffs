@@ -48,11 +48,13 @@ extension FakeAXBackend: AXPressBackend {
         }
     }
 
-    public func press(_ node: AXNode) -> PressCode {
+    public func press(_ node: AXNode, _ action: AXActName) -> PressCode {
         guard let handle = node.handle(as: Handle.self) else { return .other(-25201) }
         record(.press(handle.index))
         checkTimed(node)
         presses.append(handle.index)
+        performed.append((handle.index, action))
+        if let code = codes[action] { return code }
         guard elements.indices.contains(handle.index), !invalid.contains(handle.index) else {
             return .invalidElement
         }

@@ -32,6 +32,9 @@ enum ScanRules {
     static let banned = [
         "@_silgen_name", "dlsym", "dlopen", "NSAppleScript", "osascript", "IOHIDPostEvent", "CGPost",
         "CGEvent(source:", "setIntegerValueField",
+        // pointer-click (ADR 0071): the HID tap and pointer moves live only in the real sink's file.
+        ".cghidEventTap", "CGWarpMouseCursorPosition", "CGDisplayMoveCursorToPoint",
+        "CGAssociateMouseAndMouseCursorPosition",
     ]
 
     /// Test-side allowances, each narrow: (file, token).
@@ -82,7 +85,10 @@ enum ScanRules {
             if code.contains(realName), file.path != realPath, file.path != wiringPath {
                 hits.append("\(file.path): \(realName)")
             }
-            if usesPost(code), file.path != ledgerPath { hits.append("\(file.path): .post") }
+            // pointer-click: the real sink's one `.post(tap: .cghidEventTap)` (pinned in GuardrailTests)
+            if usesPost(code), file.path != ledgerPath, file.path != realPath {
+                hits.append("\(file.path): .post")
+            }
         }
         return hits
     }

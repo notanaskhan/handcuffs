@@ -74,6 +74,7 @@ from hc.session import (
     run_loop,
     stale_lines,
     step_end,
+    tap_fallback,
     task_loop,
     verify_step,
 )
@@ -252,9 +253,9 @@ async def _turn(
                 if action.verb in INPUT_VERBS and progress.steps >= settings.max_steps:
                     stop = Capped()  # F068: the cap stops the turn before its next step
                     break
-                gave_up = retarget.failed_before(
+                gave_up = retarget.failed_before(  # chrome-task: no identical relaunch
                     session, progress, action
-                )  # chrome-task: no identical relaunch
+                ) or tap_fallback.blocked_retry(session, action, step + 1)  # pointer-click: no identical tap
                 if gave_up is not None:
                     stop = gave_up
                     break

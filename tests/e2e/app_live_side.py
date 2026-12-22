@@ -61,7 +61,7 @@ class LiveClient:
             elif kind == "act":
                 body = {"action_id": message["body"]["action_id"], "status": self.act_status,
                         "reason": self.act_reason, "ax_error": None, "readback": None, "act_us": 1200,
-                        "verify_us": 300, "range": None}  # fmt: skip
+                        "verify_us": 300, "range": None, "via": None}  # fmt: skip
                 await conn.send(_msg("act_result", body, agent=message["agent"], ident="msg_actresult0001"))
             elif kind == "observe":
                 self.observes += 1

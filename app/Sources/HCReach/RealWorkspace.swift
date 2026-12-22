@@ -73,6 +73,26 @@ public struct RealWorkspace: WorkspaceBackend {
         return facts
     }
 
+    /// pointer-click (ADR 0071): every on-screen window of every app, front to back (the window server's order
+    /// with `.optionOnScreenOnly`; same entry fields as `windows(pid:)`). Nil when the list can't be read.
+    public func windowsFrontToBack() -> [WindowFacts]? {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        return list.compactMap { entry in
+            guard let owner = (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+                let layer = (entry[kCGWindowLayer as String] as? NSNumber)?.intValue,
+                let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
+                let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
+            else { return nil }
+            let alpha = (entry[kCGWindowAlpha as String] as? NSNumber)?.doubleValue
+            return WindowFacts(
+                ownerPID: owner, onScreen: true, layer: layer, bounds: Self.rect(bounds),
+                alpha: alpha.flatMap { $0.isFinite ? $0 : nil })
+        }
+    }
+
     /// F179 (d): active display frames (CGGetActiveDisplayList + CGDisplayBounds, macOS 10.0+, not
     /// deprecated, no permission; https://developer.apple.com/documentation/coregraphics/cggetactivedisplaylist(_:_:_:)).
     /// Same global top-left space as kCGWindowBounds. Any error or no display: nil (no stage evidence).

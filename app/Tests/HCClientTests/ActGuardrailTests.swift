@@ -12,7 +12,8 @@ struct ActGuardrailTests {
     static let wiring: Set<String> = ["HCClient/ClientApp.swift", "HCClient/ActWiring.swift"]
     static let realBuilders = [
         "Real" + "KeyLayoutSource(", "Real" + "AXEditBackend(", "Launch" + "Trust.open(",
-        "Real" + "AXPressBackend(",
+        "Real" + "AXPressBackend(", "Real" + "Pointer(", "RealAX" + "HitTest(",
+        "RealAX" + "SelectBackend(",
     ]
 
     static func hits(_ token: String, _ files: [SourceFile], keepStrings: Bool = false) -> Set<String> {
@@ -55,9 +56,16 @@ struct ActGuardrailTests {
     @Test func effectsHappenOnlyInTheExecutor() throws {
         let files = try SwiftSource.files(under: Self.sources).filter { $0.path.hasPrefix("HCClient/") }
         // keystroke-typing (F184): the typing fallback is the one other key poster, run only by TextInsert/TextSet.
+        // pointer-click (ADR 0071): the one button poster, run only by ActPress (`executor.ledger`).
+        let posters: Set = [
+            "HCClient/ActExecutor.swift", "HCClient/TextType.swift", "HCClient/PointerClick.swift",
+        ]
+        #expect(Self.hits("ledger.down(", files) == posters)
+        #expect(Self.hits("ledger.up(", files) == posters)
         #expect(
-            Self.hits("ledger.down(", files) == ["HCClient/ActExecutor.swift", "HCClient/TextType.swift"])
-        #expect(Self.hits("ledger.up(", files) == ["HCClient/ActExecutor.swift", "HCClient/TextType.swift"])
+            Self.hits(".button(", files) == ["HCClient/PointerClick.swift", "HCClient/HeldInputCodec.swift"])
+        // pointer-click ladder rung 3: the one selection write, only behind SelectRow's effect gate.
+        #expect(Self.hits("io.select(", files) == ["HCClient/ClickLadder.swift"])
         // F060 focus-first: the one focus write, only behind FocusFirst's effect gate.
         #expect(Self.hits("edit.setFocused(", files) == ["HCClient/FocusFirst.swift"])
         // F058 TextInsert; F063 TextRestore (the undo's replace_range); chrome-typing TextSet (`set`); each

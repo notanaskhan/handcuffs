@@ -23,7 +23,7 @@ def step(session: Any, progress: Any, action: Action, done: Dispatched, n: int) 
             rules = (session.replan,)  # a session refusal before the gate (stale, re-check)
         log.step(agent=action.agent.id, run=progress.run, turn=action.turn, step=n, verb=action.verb,
                  app=action.app.bundle_id, gate=gate, rules=rules, event=done.event, status=done.status,
-                 reason=done.reason)  # fmt: skip
+                 reason=done.reason, via=done.via)  # fmt: skip
 
 
 def replan(session: Any, progress: Any, why: str) -> None:

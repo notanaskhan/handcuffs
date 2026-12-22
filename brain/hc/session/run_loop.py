@@ -136,7 +136,7 @@ async def _turns(session: Session, task: str, io: TurnIO, settings: RunSettings,
                     task_end.finish(session, io, tag, progress, End.COULD_NOT, said=NO_PROGRESS_SAID)
                     progress.ended = Stop.NO_PROGRESS.value
                     return Outcome(text.EXIT_TURN)
-                notes = _with_trail(replan[0], progress)
+                notes = _with_trail(replan[0], progress, *replan[1:])
             if _capped(progress, settings):
                 return _cap(session, io, tag, progress)
             session.end_turn()  # nothing of the ended turn (tickets, outbox, resolver, barrier) goes on
@@ -164,7 +164,8 @@ def _replan(session: Session, io: TurnIO, tag: str, got: Stale | Retry, progress
         return Outcome(text.EXIT_TURN)
     if _capped(progress, settings):
         return _cap(session, io, tag, progress)
-    return (replan_note(session, io, tag, got, tries, progress),)
+    hint = (got.hint,) if isinstance(got, Retry) and got.hint else ()  # pointer-click: a fixed second note
+    return (replan_note(session, io, tag, got, tries, progress), *hint)
 
 
 def _transient_ok(session: Session, progress: Progress, kind: str) -> bool:
@@ -177,10 +178,11 @@ def _transient_ok(session: Session, progress: Progress, kind: str) -> bool:
     return kind == "wait" or progress.trail.self_moved()
 
 
-def _with_trail(note: str, progress: Progress) -> tuple[str, ...]:
-    """web-act: the turn's fixed note, then the steps already run (closed vocabulary, progress_watch)."""
+def _with_trail(note: str, progress: Progress, *more: str) -> tuple[str, ...]:
+    """web-act: the turn's fixed note (pointer-click: and its fixed hints), then the steps already run (closed
+    vocabulary, progress_watch)."""
     trail = progress.trail.note()
-    return (note,) if trail is None else (note, trail)
+    return (note, *more) if trail is None else (note, *more, trail)
 
 
 def _capped(progress: Progress, settings: RunSettings) -> bool:

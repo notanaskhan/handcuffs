@@ -34,11 +34,14 @@ public struct ActExecutor: Sendable {
         public var verifyUs: Int64?
         /// F062: an insert's range, proven by the read-back and one caret read (`provenRange`); else nil.
         public var range: InsertedRange?
+        /// pointer-click (v1.13): the click-ladder rung that acted (taps only).
+        public var via: ClickVia?
 
         public init(
             status: ActStatus, reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil,
-            range: InsertedRange? = nil
+            range: InsertedRange? = nil, via: ClickVia? = nil
         ) {
+            self.via = via
             self.status = status
             self.reason = reason
             self.actUs = actUs

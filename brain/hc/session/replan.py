@@ -67,6 +67,7 @@ class Retry:
     missed: str | None = None  # F193 D5: `Why.NOT_OPENED`'s fixed note (retarget_text.did_not_open)
     launched: str | None = None  # chrome-task: NOT_OPENED's bundle id (never planned again this task)
     app_name: str | None = None  # chrome-task: its catalog name, for the could-not line
+    hint: str | None = None  # pointer-click: tap_fallback.UNCLICKABLE_NOTE, its own note
 
 
 @dataclass(slots=True)

@@ -115,7 +115,7 @@ class BfLink:
             result = ActResultBody(action_id=message.body.action_id, status=self.act_status,  # type: ignore[arg-type]
                                    reason=self.act_reason,
                                    ax_error=None, readback=None, act_us=900 if timed else None,
-                                   verify_us=None, range=None)  # fmt: skip
+                                   verify_us=None, range=None, via=None)  # fmt: skip
             self.sender.results.deliver(ActResult(v=1, id="msg_actresult01", agent=message.agent, ts_ns=1,
                                                   type="act_result", body=result))  # fmt: skip
 

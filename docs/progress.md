@@ -2818,3 +2818,43 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   card/stopping (submits are refused); a second press while finishing still sends the final; voice can now emit
   `.resumeLive` (same as autoResume, through LiveSwitchModel).
 - **Needs a live check:** fresh app build; thresholds on the human's mic and voice; the gap between utterances.
+## 2026-12-23 — pointer-click: a click ladder for every tap, ending in a real-pointer click (branch pointer-click; merged without deep review (human 2026-12-23))
+- **Why:** steps log 02:35, Chrome "open YouTube … search for lo-fi music": `tap` "YouTube" failed `unsupported`
+  ×4; 03:12, Music.app "play a random music": `tap` "Music" (a sidebar row's text) failed `unsupported` ×3.
+- **Client ladder (ADR 0071, HCClient.ClickLadder):** after F057's target checks (text/images/groups/rows/cells
+  may lack AXEnabled; never disabled), in order, moving on only when a rung did nothing: (1) AXPress on the
+  target; (2) AXPress on the nearest pressable ancestor (≤ 3, unlabelled or labelled like the target, enabled,
+  not secure, not a window control); (3) select the nearest `AXRow` (else the `AXCell`): one
+  `kAXSelected = true` write (new `HCAccess/RealAXSelectBackend.swift`, pinned), verified when it reads selected;
+  (4) AXShowMenu / AXPick for pop-up/menu buttons and menu items that offer no AXPress (closed `AXActName` switch,
+  still one perform call); (5) the real pointer (`PointerClick`): HID-tap left down/up through `HeldLedger` at the
+  visible centre (frame clipped to window and screen), only with the app frontmost, the window on top there the
+  app's own (our overlay cursor looked through), the AX hit-test the target or an inert descendant; user hands
+  quiet (no key/button, no mouse move for 300 ms, else `busy`), Secure Event Input, re-aim, effect gate; pointer
+  restored unless the user moved it; re-observe → verified / unverifiable. Any rung that may have acted ends the
+  tap (`no_effect` is re-planned and re-gated; never a second action on one decision). No double-click / "open".
+- **Protocol v1.13 (lockstep):** `act_result.via` (press / ancestor_press / select / show_menu / pick / focus /
+  pointer, or null; never on refused); fixtures + 3 invalid; the brain's steps log writes `via`.
+- **Brain (hc.session.tap_fallback):** in armed Live a tap the AX ladder may not serve (text, images, groups, …)
+  brings its app forward first through input_front's gated rebring (same cap, same "never"s); a target that
+  still fails `unsupported` with the app in front is unclickable for the task: an identical tap is never
+  dispatched again, and the planner gets one fixed note ("That element can't be clicked here … try another way:
+  a keyboard shortcut, a different element, or searching instead").
+- **Gate:** unchanged and not bypassed: every rung is the same `tap` decision (send/spend/grant/password managers
+  still ask; the classifier is label-based, role-agnostic).
+- **Guardrails:** CG mouse/pointer APIs only in `RealEventSink.swift` (one `post(tap: .cghidEventTap)` in the
+  button branch; keys still `postToPid`; one pointer read, one warp; `.cghidEventTap`/warp banned elsewhere); the
+  AX hit-test only in `RealAXHitTest.swift` (app element, read-only); the selection write only in
+  `RealAXSelectBackend.swift` and only right after SelectRow's gate; the button down only right after
+  PointerClick's gate; `RealPointer`/`RealAXHitTest`/`RealAXSelectBackend` built only in ActWiring.
+- **Security pass (one):** HIGH fixed (no rung after an action that may have landed; hit-test through inert
+  descendants only, never an ancestor; list/table/bar containers never clicked); MEDIUM fixed (re-aim before the
+  gate). Backlog (proposed, for the planner): MEDIUM grant `unreadable-label` rule to cover every clickable role
+  (brain/hc/safety/grant.py UNREADABLE_ROLES); LOW give HID-posted clicks a private CGEventSource marker and pin
+  that our confirm card refuses them; LOW post a stop's/replay's spare button-up at the current pointer, not the
+  recorded point; an "open" form (double-click / AXPress on a row) when the planner asks to open.
+- **Notes:** F083/F130 notes updated (this is neither vision coordinates nor the opt-in pointer loan). The F069
+  overlay already glides to the target row's centre, awaited, before every act.
+- **Needs a live check:** fresh app build; Chrome YouTube task; Music "play a random music"; Finder sidebar; read
+  the steps log's `via` per tap. Watch for: the overlay window vs the window-stack rule, `.hidSystemState` mouse
+  times after our own clicks (only delays), hover-gated web menus (click reads `unverifiable`).

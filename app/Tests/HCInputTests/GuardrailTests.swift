@@ -67,8 +67,12 @@ extension HCInputTests {
         let text = "let u = \"http://x\"; CGEventPost(.cghidEventTap, e)"
         #expect(
             ScanRules.sourceHits([SourceFile(path: "HCClient/A.swift", text: text)]) == [
-                "HCClient/A.swift: CGEventPost"
+                "HCClient/A.swift: CGEventPost", "HCClient/A.swift: .cghidEventTap",
             ])
+        // pointer-click: a pointer warp or HID-tap post outside the real sink's file is a hit too.
+        for token in ["CGWarpMouseCursorPosition(p)", "e.post(tap: .cghidEventTap)"] {
+            #expect(!ScanRules.sourceHits([SourceFile(path: "HCClient/B.swift", text: token)]).isEmpty)
+        }
     }
 
     @Test func plantedCallInsideAnInterpolationIsCaught() {
@@ -124,7 +128,7 @@ extension HCInputTests {
 
     // MARK: - The real sink, imports, packaging, seal
 
-    @Test func realSinkPostsOnlyToAPid() throws {
+    @Test func realSinkPostsKeysToAPidAndClicksAtTheHIDTap() throws {
         let code = SwiftSource.squeezed(try Self.file(ScanRules.realPath).text)
         for token in [
             "postToPid(", "CGEvent(keyboardEventSource:", "CGEvent(mouseEventSource:", ".leftMouseDown",
@@ -136,11 +140,18 @@ extension HCInputTests {
         ] {
             #expect(code.contains(token), "missing \(token)")
         }
-        for token in [
-            "post(tap:", ".cghidEventTap", ".cgSessionEventTap", ".cgAnnotatedSessionEventTap", "stateID",
-            ".zero", "CGEvent(source:",
-        ] {
+        for token in [".cgSessionEventTap", ".cgAnnotatedSessionEventTap", "stateID", ".zero", "postToPSN"] {
             #expect(!code.contains(token), "contains \(token)")
+        }
+        // pointer-click (ADR 0071): exactly one HID-tap post, only for a button, and keys still go to a pid;
+        // one pointer read, one warp, no other source or tap.
+        let once = [
+            "ifcase.button=event.input{cgEvent.post(tap:.cghidEventTap)return}cgEvent.postToPid(pid_t(event.pid))",
+            "CGEvent(source:nil)?.location", "CGWarpMouseCursorPosition(CGPoint(x:point.x,y:point.y))",
+        ]
+        for token in once { #expect(code.components(separatedBy: token).count == 2, "once: \(token)") }
+        for token in ["post(tap:", ".cghidEventTap", "CGEvent(source:", "CGWarpMouseCursorPosition("] {
+            #expect(code.components(separatedBy: token).count == 2, "exactly one \(token)")
         }
     }
 

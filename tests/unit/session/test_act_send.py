@@ -33,7 +33,7 @@ def result_message(a: Act, status: str = "verified", reason: str | None = None, 
     timed = status != "refused"
     body = ActResultBody(action_id=a.body.action_id, status=status, reason=reason, ax_error=None,  # type: ignore[arg-type]
                          readback=readback, act_us=1200 if timed else None, verify_us=None,
-                         range=None)  # fmt: skip
+                         range=None, via=None)  # fmt: skip
     return ActResult(v=1, id="msg_resultaaaa1", agent=agent or a.agent, ts_ns=1, type="act_result", body=body)
 
 

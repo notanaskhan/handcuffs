@@ -72,7 +72,7 @@ def two_put_client(after_first_act: str | None = FOCUSED_E7) -> Any:
                                  "ts_ns": 1, "v": 1, "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": "verified",
                                           "reason": None, "ax_error": None, "readback": None, "act_us": 1200,
-                                          "verify_us": 300, "range": None}})  # fmt: skip
+                                          "verify_us": 300, "range": None, "via": None}})  # fmt: skip
             elif message["type"] == "observe":
                 seen = observation_for(message, "observation", gen=41 + observes)
                 observes += 1

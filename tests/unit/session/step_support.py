@@ -125,7 +125,7 @@ def result(a: Act, status: str, reason: str | None, *, readback: str | None = No
            act_us: int | str | None = "default") -> ActResult:  # fmt: skip
     timed = (1200 if status != "refused" else None) if act_us == "default" else act_us
     body = ActResultBody(action_id=a.body.action_id, status=status, reason=reason, ax_error=None,  # type: ignore[arg-type]
-                         readback=readback, act_us=timed, verify_us=None, range=None)  # fmt: skip
+                         readback=readback, act_us=timed, verify_us=None, range=None, via=None)  # fmt: skip
     return ActResult(v=1, id="msg_resultaaaa1", agent=a.agent, ts_ns=1, type="act_result", body=body)
 
 
