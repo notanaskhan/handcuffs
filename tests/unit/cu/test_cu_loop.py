@@ -1,5 +1,7 @@
 """vision-core: the computer-use loop end to end on fakes (gate, tickets, client answers, batch halts)."""
 
+from typing import Any
+
 import pytest
 
 from hc.cu.calls import HALT
@@ -112,3 +114,56 @@ async def test_cost_line_and_end() -> None:
     provider = FakeCu("Done already.")
     run = await play(rig(provider))
     assert any("cost" in line and "¢" in line for line in run.out)
+
+
+class Apps:
+    """A task catalog stub: Notes and Chrome are installed."""
+
+    async def start(self) -> None:
+        return None
+
+    async def current(self) -> Any:
+        from hc.core.catalog import AppCatalog
+        from hc.core.refs import AppRef
+
+        return AppCatalog.of_refs((AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes"),
+                                   AppRef(bundle_id="com.google.Chrome", pid=None, name="Google Chrome")))  # fmt: skip
+
+    refresh = current
+
+
+def launch(app: str, n: int = 1) -> dict[str, Any]:
+    return {"type": "tool_use", "id": f"toolu_launch_{n}", "name": "launch", "input": {"app": app}}
+
+
+async def test_two_launches_landing_out_of_order_replan_from_a_fresh_look() -> None:
+    """Live 15:11 (AX path): two activating launches land late, so the front app flips under the next step. The
+    client refuses that step `stale`; the model gets a fresh look and the task goes on (it never ends)."""
+    provider = FakeCu((launch("Notes"), launch("Google Chrome", 2), call("type", text="lo-fi")),
+                      (call("type", 2, text="lo-fi"),), "Typed it.")  # fmt: skip
+    run = rig(provider, inputs=[("done", None), ("done", None), ("refused", "stale")])
+    run.session.apps = Apps()  # type: ignore[assignment]
+    await play(run)
+    inputs = run.link.of("input")
+    assert [m.body.member for m in inputs] == ["launch", "launch", "type", "type"]
+    assert [m.body.app.bundle_id for m in inputs[:2]] == ["com.apple.Notes", "com.google.Chrome"]
+    assert inputs[0].body.args.text == "com.apple.Notes"  # the bundle id the gate resolved, never the name
+    stale = provider.sent[1].results[2]
+    assert stale.is_error and "app you just opened" in (stale.text or "")
+    assert run.code == 0
+
+
+@pytest.mark.parametrize(
+    "hit",
+    [
+        facts("AXButton", "Unlock", bundle="com.1password.1password"),  # password manager: deny
+        facts("AXCheckBox", "I'm not a robot"),  # CAPTCHA: deny
+        facts("AXTextField", "Card number"),  # payment step: deny
+        None,  # no element at the point: fail closed
+    ],
+)
+async def test_policy_denies_on_the_vision_path(hit: Any) -> None:
+    provider = FakeCu((call("left_click", coordinate=[5, 5]),), "stop")
+    run = await play(rig(provider, hits=[hit]))
+    assert run.link.of("input") == []
+    assert provider.sent[1].results[0].is_error

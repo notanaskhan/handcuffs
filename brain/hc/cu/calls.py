@@ -36,6 +36,8 @@ REASONS = {
     "unsupported": "Error: that action isn't supported here.",
 }
 USER_ACTIVE = frozenset({"user_active", "busy"})
+OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at the "
+              "fresh screenshot and continue.")  # fmt: skip
 
 
 @dataclass
@@ -55,6 +57,7 @@ class State:
     started: float = field(default_factory=time.monotonic)
     paused: bool = False
     stopped: bool = False
+    last: str | None = None  # the last member the client did (a launch's activation can land late)
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -115,7 +118,7 @@ class Runner:
         return CuResult(tool_id, toolset, text="done")
 
     async def _read(self, cu: CuAction, toolset: str | None) -> CuResult:
-        verb = Verb.WAIT if cu.name == "wait" else Verb.LOOK
+        verb = Verb.LOOK  # docs/policy.md "Vision path": screenshot, zoom, wait and cursor_position are `look`
         denied = await self._gate_read(cu, verb)
         if denied is not None:
             return _err(cu.tool_id, toolset, denied)
@@ -228,6 +231,7 @@ class Runner:
         self.posted += 1
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
         if sent.status == "done":
+            self.state.last = cu.name
             if self.state.first_action_ms is None:
                 self.state.first_action_ms = int((time.monotonic() - self.state.started) * 1000)
             if point is not None:
@@ -235,6 +239,9 @@ class Runner:
             return None
         if sent.reason in USER_ACTIVE:
             self.state.paused = True
+        if sent.reason == "stale" and self.state.last == "launch":  # our own launch came forward late
+            self.state.last = cu.name
+            return _err(cu.tool_id, toolset, OWN_SWITCH)
         if sent.status == "stopped":
             self.state.stopped = True
         return _err(cu.tool_id, toolset, REASONS.get(sent.reason or "", f"Error: not done ({sent.status})."))

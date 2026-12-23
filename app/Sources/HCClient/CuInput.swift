@@ -236,11 +236,34 @@ public struct CuInput: Sendable {
         }
     }
 
+    static let settleStableMs = 300
+    static let settleMaxMs = 2000
+    static let settleStepMs = 50
+
+    /// Opens (or brings forward) the app the gate resolved, then waits until the front app has stayed the same
+    /// for `settleStableMs` (at most `settleMaxMs`): an activation that lands late must not flip the front app
+    /// under the next step (live 2026-12-23: two launches, then every step refused `focus_changed`).
     private func launch(_ passed: CuChecks.Passed) -> Outcome {
         let bundleID = passed.body.app.bundleId
         guard passed.body.args.text == bundleID else { return .failure(.badTicket) }
         guard case .trusted(let url) = world.launcher.trusted(bundleID) else { return .failure(.unsupported) }
         if let refusal = held(passed) { return .failure(refusal) }
-        return world.launcher.open(url) ? .success(()) : .failure(.failed)
+        guard world.launcher.open(url) else { return .failure(.failed) }
+        settle(passed)
+        return .success(())
+    }
+
+    /// Bounded: returns when the front app was stable long enough, the budget ran out, or a stop landed.
+    func settle(_ passed: CuChecks.Passed) {
+        var last = world.frontApp()?.pid
+        var stable = 0
+        var waited = 0
+        while waited < Self.settleMaxMs, stable < Self.settleStableMs, held(passed) == nil {
+            world.sleepMs(Self.settleStepMs)
+            waited += Self.settleStepMs
+            let now = world.frontApp()?.pid
+            stable = now == last ? stable + Self.settleStepMs : 0
+            last = now
+        }
     }
 }

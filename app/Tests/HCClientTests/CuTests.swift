@@ -66,8 +66,9 @@ final class CuRig: @unchecked Sendable {
             world: world)
     }
 
-    func message(_ member: String, args: [String: Any] = [:], fingerprint: String? = nil) throws -> HCMessage
-    {
+    func message(
+        _ member: String, args: [String: Any] = [:], fingerprint: String? = nil, appPid: Any = Int(CuRig.pid)
+    ) throws -> HCMessage {
         var allArgs: [String: Any] = [
             "point": NSNull(), "to": NSNull(), "text": NSNull(), "direction": NSNull(),
             "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull(),
@@ -78,7 +79,7 @@ final class CuRig: @unchecked Sendable {
             "ticket": String(repeating: "a", count: 64),
             "arm_id": Self.armID, "expires_ns": now + 1_000_000_000, "task_seq": 1, "shot_id": Self.shotID,
             "member": member, "args": allArgs,
-            "app": ["bundle_id": "com.apple.Safari", "pid": Int(Self.pid)],
+            "app": ["bundle_id": "com.apple.Safari", "pid": appPid],
             "fingerprint": fingerprint ?? NSNull(),
         ]
         let line: [String: Any] = [
@@ -252,5 +253,38 @@ extension Result {
     var failureValue: Failure? {
         if case .failure(let error) = self { return error }
         return nil
+    }
+}
+
+struct CuLaunchSettleTests {
+    /// Two launches whose activations land out of order: the front app flips twice after `open`; the launch
+    /// returns only once the front app has stayed put for 300 ms.
+    @Test func launchWaitsForTheFrontAppToSettle() throws {
+        let rig = CuRig()
+        let fronts = Box<[Int32]>([1, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+        let sleeps = Box(0)
+        var world = rig.world
+        world.frontApp = {
+            var next: Int32 = 2
+            fronts.update { if !$0.isEmpty { next = $0.removeFirst() } }
+            return CuApp(pid: next, bundleID: nil, name: nil)
+        }
+        world.sleepMs = { _ in sleeps.update { $0 += 1 } }
+        world.launcher = AppLauncher(
+            trusted: { _ in .trusted(URL(fileURLWithPath: "/Applications/Notes.app")) },
+            isRunning: { _, _ in true }, open: { _ in true })
+        let checks = CuChecks(
+            latch: rig.latch, arming: rig.arming, armTag: rig.armTag, replay: ReplayWindow(), fence: nil,
+            shots: rig.shots, world: world)
+        let message = try rig.message("launch", args: ["text": "com.apple.Safari"], appPid: NSNull())
+        guard case .input(let body) = message.body else { return }
+        guard case .success(let passed) = checks.run(message, body) else {
+            Issue.record("checks refused the launch")
+            return
+        }
+        #expect((try? CuInput(checks: checks, ledger: rig.ledger).execute(passed).get()) != nil)
+        // 3 flips, then 6 steady 50 ms reads (300 ms) before it returns; never the 2 s bound
+        #expect(sleeps.get >= CuInput.settleStableMs / CuInput.settleStepMs)
+        #expect(sleeps.get < CuInput.settleMaxMs / CuInput.settleStepMs)
     }
 }
