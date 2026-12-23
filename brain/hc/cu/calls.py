@@ -36,7 +36,8 @@ REASONS = {
     "unsupported": "Error: that action isn't supported here.",
 }
 USER_ACTIVE = frozenset({"user_active", "busy"})
-OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at the "
+OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
+              "the "
               "fresh screenshot and continue.")  # fmt: skip
 
 
@@ -118,7 +119,7 @@ class Runner:
         return CuResult(tool_id, toolset, text="done")
 
     async def _read(self, cu: CuAction, toolset: str | None) -> CuResult:
-        verb = Verb.LOOK  # docs/policy.md "Vision path": screenshot, zoom, wait and cursor_position are `look`
+        verb = Verb.LOOK  # docs/policy.md "Vision path": screenshot, zoom, wait, cursor_position are `look`
         denied = await self._gate_read(cu, verb)
         if denied is not None:
             return _err(cu.tool_id, toolset, denied)

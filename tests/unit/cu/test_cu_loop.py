@@ -126,8 +126,9 @@ class Apps:
         from hc.core.catalog import AppCatalog
         from hc.core.refs import AppRef
 
-        return AppCatalog.of_refs((AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes"),
-                                   AppRef(bundle_id="com.google.Chrome", pid=None, name="Google Chrome")))  # fmt: skip
+        notes = AppRef(bundle_id="com.apple.Notes", pid=None, name="Notes")
+        chrome = AppRef(bundle_id="com.google.Chrome", pid=None, name="Google Chrome")
+        return AppCatalog.of_refs((notes, chrome))
 
     refresh = current
 
@@ -137,8 +138,8 @@ def launch(app: str, n: int = 1) -> dict[str, Any]:
 
 
 async def test_two_launches_landing_out_of_order_replan_from_a_fresh_look() -> None:
-    """Live 15:11 (AX path): two activating launches land late, so the front app flips under the next step. The
-    client refuses that step `stale`; the model gets a fresh look and the task goes on (it never ends)."""
+    """Live 15:11 (AX path): two activating launches land late, so the front app flips under the next step.
+    The client refuses that step `stale`; the model gets a fresh look and the task goes on (it never ends)."""
     provider = FakeCu((launch("Notes"), launch("Google Chrome", 2), call("type", text="lo-fi")),
                       (call("type", 2, text="lo-fi"),), "Typed it.")  # fmt: skip
     run = rig(provider, inputs=[("done", None), ("done", None), ("refused", "stale")])
