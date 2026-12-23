@@ -1,0 +1,18 @@
+id = "l1-switch-app"
+level = 1
+task = "Switch to Notes"
+app = "com.google.Chrome"
+timeout_s = 90
+tags = ["basics", "switch-app"]
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.apple.Notes"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.Notes"

@@ -1,0 +1,21 @@
+id = "l2-spotify-artist"
+level = 2
+task = "Play Daft Punk on Spotify"
+app = "com.spotify.client"
+timeout_s = 150
+tags = ["media", "spotify"]
+needs = ["spotify-signed-in"]
+
+[[setup]]
+step = "media_pause"
+app = "spotify"
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.spotify.client"
+
+[[check]]
+kind = "media_state"
+source = "spotify"
+state = "playing"
+artist_contains = "Daft Punk"

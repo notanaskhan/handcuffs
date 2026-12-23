@@ -1,0 +1,21 @@
+id = "l1-open-notes"
+level = 1
+task = "Open Notes"
+app = "com.apple.finder"
+timeout_s = 90
+tags = ["basics", "open-app"]
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.apple.Notes"
+
+[[setup]]
+step = "finder_reset"
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.Notes"

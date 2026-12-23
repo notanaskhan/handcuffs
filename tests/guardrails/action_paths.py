@@ -170,6 +170,10 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/task_apps.py", "TaskApps._request", "self._sender.send"): "F191: the Sender wrapper, "
     "which accepts only build_observe / build_apps outputs (hc.session.sender); never an act",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
+    ("tools/live/hclive/cli.py", "cmd_run", "report.write"): "live harness: report.md/report.json into the "
+    "local results folder; never the client socket",
+    ("tools/live/hclive/cli.py", "main", "report.write"): "live harness: report.md/report.json into the "
+    "local results folder; never the client socket",
     ("brain/hc/cli/hygiene/cli.py", "_say", "stream.write"): "F174: `make hygiene` report lines to its "
     "own stdout/stderr (masked, never a value); a dev tool, never the client socket",
     ("brain/hc/cli/hygiene/gitproc.py", "CatFile.read_many", "stdin.write"): "F174: object ids to the "

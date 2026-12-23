@@ -2918,3 +2918,27 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   resume idle time, effort, compaction, paste of files, payment detection, cost).
 - **Proposed (for the planner):** features for the vision path per the module map; a VM-only signing identity so
   grants survive new builds in the VM; `hc-harness` control socket (harness-mode only).
+## 2026-12-23 — live-harness: live scenario harness, CLI first (branch live-harness; not merged)
+
+- **Why:** docs/launch.md § V step (4), ADR 0073 § 8: gate merges on live results in a macOS VM, not only on
+  offline fakes. How to run: docs/live/README.md.
+- **Scenarios** (`tests/live/scenarios/*.toml`, strict loader): 19 for levels 1-2: open Calculator / TextEdit /
+  Chrome / System Settings / Notes, switch apps, open a URL, new tab, scroll, close a tab, Finder → Downloads,
+  Calendar → today; YouTube search+play / pause / resume / next, Music and Spotify play an artist, Google →
+  open the 2nd result (the expected URL is captured in setup).
+- **Harness** (`tools/live/hclive`, `tools/hc-live`; not shipped, never imported by the brain): setup steps,
+  read-only checkers (front app/window, browser URL/title/tabs/scroll, media playing (position must move),
+  Finder path, Calendar today, Notes), runner (reset hook, timeout, screenshots every 2 s, the run's slice of
+  steps/timing logs, time to first action, cost from `cost` spans), root-cause classifier, hard budget stop
+  (default $25: before each run and mid-run), report (pass rate per level, n/N, failures with cause, spend).
+  Runs inside the VM from Terminal, or from the host over ssh (hc started by the VM's Terminal via `do
+  script`, since hc refuses ssh hosts). Menu-bar app control hook designed in the README, not built.
+- **hc:** `hc run --live --harness-confirm` (exit 18 when refused) replaces only the typed phrase, and only when
+  `HC_HARNESS_VM=1`, `kern.hv_vmm_present == 1` (new `proc_path.hypervisor_present`) and a root-owned marker
+  `/var/db/handcuffs-harness-vm` all hold (hc.cli.harness_vm). Arming, the gate and the confirm card are
+  unchanged. The harness runs its own VM check before touching the machine (hclive.vmguard).
+- **Lint/tests:** `make lint` now covers tools/live (ruff, format, mypy `hclive`); file-size guardrail too.
+  Offline tests: tests/unit/live (fakes), tests/unit/cli/test_harness_vm.py, tests/e2e/test_run_cli_harness.py.
+- **Needs the VM:** every AppleScript setup/check against real apps, Calendar's static-text read, the
+  Chrome/Safari JS reads (Allow JavaScript from Apple Events in the test profile), Music/Spotify reads,
+  screencapture permission, the Terminal launcher, real cost spans, then the level 1-2 baseline (§ V step 5).

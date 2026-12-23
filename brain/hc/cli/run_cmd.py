@@ -23,6 +23,8 @@ through one OutputHold, held while a card is up and released before the final ou
 F063: once the task's turn has ended, still armed and not stopped, the run offers undo on the same terminal
 prompter (hc.session.undo_offer), as a task the switch tracks; Live is re-checked before each undo.
 F191: the task's TaskApps (hc.session.task_apps) on the session's Sender, bound to the router for the turn.
+Live harness: `--live --harness-confirm` replaces the typed phrase only inside an attested harness VM
+(hc.cli.harness_vm, checked at the phrase's place); anywhere else the run exits 18 before anything is spawned.
 """
 
 import asyncio
@@ -34,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from hc.agents import CLI_PROFILE
+from hc.cli import harness_vm
 from hc.cli.host import host_bundle_ids
 from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.live_phrase import PhraseReader, tty_reader
@@ -71,6 +74,8 @@ class RunConfig(LinkConfig):
     # F036: the `--live` phrase prompt (None: the real terminal reader); the arm wait's sleep (tests fake it)
     read_phrase: PhraseReader | None = field(default=None, repr=False)
     arm_sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep, repr=False)
+    # Live harness: what --harness-confirm's attestation reads (None: the real machine; tests fake it)
+    harness_probe: harness_vm.Probe | None = field(default=None, repr=False)
     # F183 test seams (None in production: the real terminal prompter and the loop's clock)
     prompter: Prompter | None = field(default=None, repr=False)
     confirm_clock: AsyncClock | None = field(default=None, repr=False)
@@ -84,6 +89,7 @@ class RunArgs:
     private: bool = False
     no_release_replay: bool = False  # F033 kill switch for the startup release replay (ADR 0011)
     ask_before_bring_forward: bool = False  # F053: stricter only; the agent's toggle can only be turned on
+    harness_confirm: bool = False  # live harness: honoured only in an attested harness VM (hc.cli.harness_vm)
 
 
 def parse_args(args: list[str]) -> RunArgs | None:
@@ -93,6 +99,7 @@ def parse_args(args: list[str]) -> RunArgs | None:
     private = False
     no_replay = False
     ask_first = False
+    harness = False
     rest = list(args)
     while rest:
         arg = rest.pop(0)
@@ -104,6 +111,8 @@ def parse_args(args: list[str]) -> RunArgs | None:
             no_replay = True
         elif arg == "--ask-before-bring-forward" and not ask_first:
             ask_first = True
+        elif arg == "--harness-confirm" and not harness:
+            harness = True
         elif arg == "--app" and rest and app is None:
             app = rest.pop(0)
         elif arg.startswith("--app=") and app is None:
@@ -112,9 +121,9 @@ def parse_args(args: list[str]) -> RunArgs | None:
             return None
         else:
             task = arg
-    if task is None or not app:
+    if task is None or not app or (harness and not live):
         return None
-    return RunArgs(task, app, live, private, no_replay, ask_first)
+    return RunArgs(task, app, live, private, no_replay, ask_first, harness)
 
 
 def ask_first(args: RunArgs) -> bool:
@@ -122,8 +131,15 @@ def ask_first(args: RunArgs) -> bool:
     return CLI_PROFILE.ask_before_bring_forward or args.ask_before_bring_forward is True
 
 
-def _ask_phrase(cfg: RunConfig, out: OutputHold, agent: str, app: str) -> Outcome | bool:
-    """F036: True when the phrase was typed; False (after its fixed line) to rehearse; Ctrl-C: the outcome."""
+def _ask_phrase(cfg: RunConfig, out: OutputHold, agent: str, app: str,
+                harness: bool = False) -> Outcome | bool:  # fmt: skip
+    """F036: True when the phrase was typed; False (after its fixed line) to rehearse; Ctrl-C: the outcome.
+    Live harness: with --harness-confirm, the attestation instead of the phrase; refused: exit 18."""
+    if harness:
+        if not harness_vm.attested(cfg.harness_probe):
+            return Outcome(text.EXIT_HARNESS, stderr=harness_vm.REFUSED)
+        out.line(cfg.stderr, harness_vm.ACCEPTED)
+        return True
     reader = cfg.read_phrase or tty_reader(sys.stdin, cfg.stderr)
     answer = reader(live_text.prompt(agent, app))
     if answer == "interrupted":
@@ -178,7 +194,7 @@ async def run_task(args: RunArgs, cfg: RunConfig) -> int:
     ready: Session = session
     wants_live = False
     if args.live:  # F036: after every start refusal, before anything is spawned
-        asked = _ask_phrase(cfg, out, RUN_AGENT.name, found.name)
+        asked = _ask_phrase(cfg, out, RUN_AGENT.name, found.name, args.harness_confirm)
         if isinstance(asked, Outcome):
             link.close_unstarted()
             await ready.aclose()

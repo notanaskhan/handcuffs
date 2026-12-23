@@ -1,0 +1,21 @@
+id = "l2-music-artist"
+level = 2
+task = "Play Taylor Swift in Music"
+app = "com.apple.Music"
+timeout_s = 150
+tags = ["media", "music"]
+needs = ["music-signed-in"]
+
+[[setup]]
+step = "media_pause"
+app = "music"
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.apple.Music"
+
+[[check]]
+kind = "media_state"
+source = "music"
+state = "playing"
+artist_contains = "Taylor Swift"
