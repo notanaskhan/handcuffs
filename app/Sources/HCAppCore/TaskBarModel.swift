@@ -225,7 +225,8 @@ public final class TaskBarModel {
             history.add(taskID: id, text: text, appName: target.name)
             return [.send(.followUp(id: id, text: text, app: target.bundleID, follows: follows))]
         }
-        let carried = follows.flatMap { pending == nil && $0 == lastEnded ? $0 : nil }  // just ended: carries it
+        // Task stream: it follows the task that just ended: a new task that carries it.
+        let carried = follows.flatMap { pending == nil && $0 == lastEnded ? $0 : nil }
         if decided == .replace, let replaced = pending {  // F185: shown once its `stopped/replaced` arrives
             replacedBy = (replaced, id)
             replacing.append(replaced.id)
@@ -306,7 +307,8 @@ public final class TaskBarModel {
             replacedBy = nil
             lastEnded = r.task
             following.removeAll { $0 == r.task }
-            if let newest = following.popLast() {  // the brain started it as a new task (it came after the end)
+            // The brain started the follow-up as a new task (it came after the end).
+            if let newest = following.popLast() {
                 pending = SubmitRule.Pending(id: newest)
             }
         case .brain: break

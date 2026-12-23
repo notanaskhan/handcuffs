@@ -50,7 +50,8 @@ import Testing
         Tap.say(rig, 1, "open notes")
         rig.clock += 1.5  // kept talking
         Tap.say(rig, 2, "and make a new note")
-        #expect(Self.sent(rig) == [Tap.task(1, "open notes"), Self.follow(2, "and make a new note", follows: 1)])
+        let expected = [Tap.task(1, "open notes"), Self.follow(2, "and make a new note", follows: 1)]
+        #expect(Self.sent(rig) == expected)
         #expect(rig.bar.model.pending?.id == Self.id(1) && rig.bar.model.following == [Self.id(2)])
         #expect(rig.bar.model.replacing.isEmpty && rig.bar.stops == 0)  // nothing replaced or stopped
         rig.clock += 2  // each follow-up keeps the stretch going

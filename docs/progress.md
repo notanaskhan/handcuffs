@@ -3127,3 +3127,10 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   catalog timing flake only) and voice-fast (fast results; root cause of the ~5.8 s cut: 4 s volatile bursts +
   1.5 s settle). HCReach + Cu client tests green, lint green. Known flake: ModelSetupModelTests
   aTaskBeginningDuringASavePostponesTheReload (1/3). Open: amend a just-sent task when speech continues.
+- 2026-12-24 task-stream (branch `task-stream`, not merged): hands-free speech within 3 s of the last command's
+  final continues the running task (`HandsFreeCommand.continueTask`, no name needed; a new request after the
+  gap or a new press still needs "Atlas"). App channel 1.12 `task.follows`; the brain joins it to the running
+  task (hc.cli.app_follow, hc.session.follow_ups); the vision loop appends "The user added: ..." at the next
+  turn boundary and doesn't end while some is queued; after the end (≤ 10 s) or when nothing took it, a new
+  task carries the previous one. Prompt: "Later user messages may add steps or change the task; follow the
+  latest." Open: live check; Graphite shows follow-ups only via the running task's panel.
