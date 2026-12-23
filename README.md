@@ -43,4 +43,4 @@ How we build: [CLAUDE.md](CLAUDE.md), [docs/workflow.md](docs/workflow.md). Safe
 
 ## License
 
-Apache-2.0 (docs/launch.md § P); the LICENSE file ships with the public snapshot.
+MIT (human decision 2026-12-20). See LICENSE.
