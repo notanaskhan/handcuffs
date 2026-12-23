@@ -71,6 +71,13 @@ public struct WalkRow: Equatable, Sendable {
     /// F186 Rev 3: the root window has a default button (true: AppKit fires it on Return before the focused
     /// field sees the key), none (false), or the read failed or gave something else (nil). Not a fingerprint input.
     public var windowDefaultButton: Bool?
+    /// return-smart (ADR 0072): under an `AXLandmarkSearch` / an `AXToolbar` (inherited like `inWeb`; nil
+    /// when an ancestor's role couldn't be verified), and a text row's suggestion-list structure
+    /// (`AXAutocompleteValue` list/both/inline, or `AXHasPopup` with `AXPopupValue` listbox; false for
+    /// non-text rows; nil for secure rows or a failed read). None is a fingerprint input.
+    public var inSearch: Bool?
+    public var inToolbar: Bool?
+    public var autocomplete: Bool?
 
     public init(
         role: String, label: String? = nil, value: String? = nil, near: String? = nil,

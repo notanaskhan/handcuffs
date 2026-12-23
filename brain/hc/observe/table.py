@@ -56,6 +56,10 @@ class Row:
     subrole: str | None = None
     in_web: bool | None = None
     window_default_button: bool | None = None  # F186 Rev 3; None (built directly): unknown, a send
+    # return-smart (ADR 0072): Return-structure facts (never rendered); None (built directly): unknown.
+    in_search: bool | None = None
+    in_toolbar: bool | None = None
+    autocomplete: bool | None = None
 
     def __post_init__(self) -> None:
         """Rows may be built directly (tests, fakes), so the parts rendered unescaped are validated here."""
@@ -71,6 +75,10 @@ class Row:
             raise ValueError("Row.in_web must be a bool or None")
         if self.window_default_button is not None and type(self.window_default_button) is not bool:
             raise ValueError("Row.window_default_button must be a bool or None")
+        for name in ("in_search", "in_toolbar", "autocomplete"):
+            fact = getattr(self, name)
+            if fact is not None and type(fact) is not bool:
+                raise ValueError(f"Row.{name} must be a bool or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +102,7 @@ class ElementTable:
         rows = tuple(
             Row(e.ref, e.role, e.label, e.value, e.near, (e.frame.x, e.frame.y, e.frame.w, e.frame.h),
                 frozenset(e.flags), e.secure, e.fingerprint, e.container, e.subrole, e.in_web,
-                e.window_default_button)
+                e.window_default_button, e.in_search, e.in_toolbar, e.autocomplete)
             for e in body.elements
         )  # fmt: skip
         title = body.window.title if body.window else None

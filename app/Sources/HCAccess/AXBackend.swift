@@ -13,6 +13,9 @@ public enum AXAttr: String, CaseIterable, Sendable {
     case visibleChildren, header
     /// F186 Rev 3: a window's `kAXDefaultButtonAttribute` (an element, never text); read once per root window.
     case defaultButton
+    /// return-smart (protocol v1.14): a text row's combobox structure. `AXAutocompleteValue` (ARIA
+    /// `aria-autocomplete`), `AXHasPopup` and `AXPopupValue` (`aria-haspopup`); short tokens, never text.
+    case autocompleteValue, hasPopup, popupValue
 }
 
 /// Up to `maxChildren` elements of an element-array attribute, plus how many the attribute holds in total

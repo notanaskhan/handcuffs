@@ -19,6 +19,7 @@ from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
 from hc.safety.private_mode import PrivateModeStage
+from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk import default_rules as default_risk_rules
 from hc.safety.risk_model import RiskModelStage
@@ -214,13 +215,14 @@ def test_default_stage_order() -> None:
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         GrantModelStage,  # music-fixes
+        ReturnModelStage,  # return-smart
         RiskStage,
         NameFloorStage,
         RiskModelStage,  # F187 (ADR 0055 § 5): last, and only after a card
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[8].rules is default_risk_rules()  # music-fixes: the grant model stage sits before it
+    assert stages[9].rules is default_risk_rules()  # the grant and Return model stages sit before it
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

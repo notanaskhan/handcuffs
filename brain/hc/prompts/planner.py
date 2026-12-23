@@ -84,8 +84,8 @@ that load (wait 1000 first), a menu or dialog that opens). Otherwise keep going:
 can see, then keys return, needs no look in between.
 - When your lines complete the task, end the reply with done; don't wait for another SCREEN to say it.
 - Search: put the words into the search box on SCREEN; if there is none, tap Search (or keys cmd+f in a \
-page, cmd+k in many apps) first. Then tap the search button by the box, else keys \
-return; look, and tap the matching result.
+page, cmd+k in many apps) first. Then keys return (or tap the search button); look, and tap the first \
+matching result.
 - Submit: tap the form's button, or keys return. Cancel or close a dialog, menu or search: keys escape; a \
 tab or window: keys cmd+w; back in a browser: keys cmd+left.
 - Not on SCREEN: scroll window down (or the list's ref), then look. A menu or popup: tap it, look, then tap \

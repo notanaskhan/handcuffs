@@ -14,6 +14,7 @@ from hc.core.browsers import is_browser
 from hc.safety import omnibox_pins
 from hc.safety.intent import KEY_ALIASES, TargetInfo, classify
 from hc.safety.search_return import (
+    AMBIGUOUS_RETURN,
     OMNIBOX_RETURN,
     SEARCH_RETURN,
     SEARCH_SUBROLE,
@@ -147,10 +148,18 @@ def test_still_send_kind(name: str) -> None:
     assert kind(STILL_SEND[name]) is None
 
 
+# return-smart (ADR 0072): single-line fields with no search structure are still a send to the classifier,
+# marked for the decisions model (hc.safety.return_model), which asks unless it answers `search`.
+AMBIGUOUS = frozenset({"label-search-no-subrole", "near-search-youtube", "combo-no-subrole",
+                       "combo-no-subrole-web", "chat-message", "subrole-x", "subrole-space", "subrole-lower",
+                       "subrole-short"})  # fmt: skip
+
+
 @pytest.mark.parametrize("name", sorted(STILL_SEND))
 def test_still_send_classify(name: str) -> None:
     result = classify(keys(), View(STILL_SEND[name]))
-    assert (result.intent, result.reasons) == (IC.SEND, ("keys:send:return", "always-confirm:send"))
+    marked = ("keys:send:return", AMBIGUOUS_RETURN) if name in AMBIGUOUS else ("keys:send:return",)
+    assert (result.intent, result.reasons) == (IC.SEND, (*marked, "always-confirm:send"))
 
 
 def test_focus_none_and_not_ok() -> None:

@@ -73,12 +73,21 @@ public struct Element: Codable, Sendable, Equatable {
     @Nullable public var inWeb: Bool?
     /// F186 Rev 3 (v1.9): the root window has a default button; null when the walk couldn't tell.
     @Nullable public var windowDefaultButton: Bool?
+    /// return-smart (v1.14, ADR 0072): under a search landmark, under a toolbar, a suggestion-list text
+    /// field; null when the walk couldn't tell. Not fingerprint inputs.
+    @Nullable public var inSearch: Bool?
+    @Nullable public var inToolbar: Bool?
+    @Nullable public var autocomplete: Bool?
 
     public init(
         ref: String, role: String, label: String?, value: String?, near: String?, frame: Rect,
         flags: [ElementFlag], fingerprint: String, secure: Bool, container: ElementContainer,
-        subrole: String? = nil, inWeb: Bool? = nil, windowDefaultButton: Bool? = nil
+        subrole: String? = nil, inWeb: Bool? = nil, windowDefaultButton: Bool? = nil,
+        inSearch: Bool? = nil, inToolbar: Bool? = nil, autocomplete: Bool? = nil
     ) {
+        self.inSearch = inSearch
+        self.inToolbar = inToolbar
+        self.autocomplete = autocomplete
         self.subrole = subrole
         self.inWeb = inWeb
         self.windowDefaultButton = windowDefaultButton

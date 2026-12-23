@@ -98,6 +98,10 @@ public final class FakeAXBackend: AXBackend {
         public var axIdentifier: String?
         /// F186 Rev 3: a window's `kAXDefaultButtonAttribute`; nil reads as `.missing` (no default button).
         public var defaultButton: Int?
+        /// return-smart: `AXAutocompleteValue`, `AXHasPopup`, `AXPopupValue`; nil reads as `.missing`.
+        public var autocomplete: String?
+        public var hasPopup: Bool?
+        public var popupValue: String?
 
         public init(
             id: String? = nil, role: String? = nil, subrole: String? = nil, title: String? = nil,
@@ -385,15 +389,9 @@ public final class FakeAXBackend: AXBackend {
         case .visibleChildren: return element.visibleChildren.map { .nodes($0.map(node)) } ?? .missing
         case .header: return element.header.map { .nodes([node($0)]) } ?? .missing
         case .defaultButton: return element.defaultButton.map { .nodes([node($0)]) } ?? .missing
+        case .autocompleteValue: return text(element.autocomplete)
+        case .hasPopup: return flag(element.hasPopup)
+        case .popupValue: return text(element.popupValue)
         }
-    }
-}
-
-/// pointer-click (ADR 0071): the selection write over the fake tree.
-extension FakeAXBackend: AXSelectBackend {
-    public func select(_ node: AXNode) throws {
-        guard let handle = node.handle(as: Handle.self) else { throw AXBackendError(code: -25202) }
-        selects.append(handle.index)
-        if selectWorks { update(handle.index) { $0.selected = true } }
     }
 }

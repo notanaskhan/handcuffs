@@ -20,7 +20,13 @@ from typing import Any, Protocol
 from hc.core.action import IntentClass, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
 from hc.safety.close import close_combo, close_press
-from hc.safety.search_return import WEB_SEARCH_FLAG, plain_return, search_kind
+from hc.safety.search_return import (
+    AMBIGUOUS_RETURN,
+    WEB_SEARCH_FLAG,
+    ambiguous_return,
+    plain_return,
+    search_kind,
+)
 
 IC = IntentClass
 ALWAYS_CONFIRM = frozenset({IC.SEND, IC.DELETE, IC.QUIT, IC.SPEND, IC.CREDENTIAL})
@@ -89,6 +95,10 @@ class TargetInfo:
     in_web: bool | None = None
     # F186 Rev 3: the element's window has a default button (Return fires it first); None: unknown.
     window_default_button: bool | None = None
+    # ADR 0072: search landmark, toolbar, autocompletes (None: unknown); only search_return decides on them
+    in_search: bool | None = None
+    in_toolbar: bool | None = None
+    autocomplete: bool | None = None
 
 
 class TargetResolver(Protocol):
@@ -127,9 +137,8 @@ def _done(intent: IntentClass, reasons: list[str], confirm: bool = False) -> Cla
 def _valid(t: object) -> bool:
     if not isinstance(t, TargetInfo):
         return False
-    if not (t.in_web is None or type(t.in_web) is bool):
-        return False
-    if not (t.window_default_button is None or type(t.window_default_button) is bool):
+    facts = (t.in_web, t.window_default_button, t.in_search, t.in_toolbar, t.autocomplete)
+    if not all(f is None or type(f) is bool for f in facts):
         return False
     return all(
         x is None or isinstance(x, str) for x in (t.role, t.label, t.value, t.near, t.context, t.subrole)
@@ -250,6 +259,8 @@ def _search_return(combo: str, resolver: Any, bundle_id: object) -> Classificati
     still ask: an in-page field (R2-2), letters the English sets can't read, an oversized label."""
     focus, ok = _ask(resolver, "focused")
     kind = search_kind(combo, focus, ok, bundle_id)
+    if kind is None and ambiguous_return(combo, focus, ok, bundle_id):  # ADR 0072: the decisions model judges
+        return _done(IC.SEND, ["keys:send:return", AMBIGUOUS_RETURN])
     if kind is None or focus is None:
         return None
     flags = [WEB_SEARCH_FLAG] if focus.in_web is True else []

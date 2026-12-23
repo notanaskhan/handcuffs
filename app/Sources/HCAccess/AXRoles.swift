@@ -66,6 +66,29 @@ enum AXRoles {
         return inherited
     }
 
+    /// return-smart (ADR 0072): ARIA `role=search` / `<search>` (Chromium and WebKit) and a toolbar.
+    static let landmarkSearch = "AXLandmarkSearch"
+    static let toolbar = "AXToolbar"
+    /// `AXAutocompleteValue` tokens that mean a suggestion list (ARIA `aria-autocomplete`).
+    static let autocompleteTokens: Set<String> = ["list", "both", "inline"]
+
+    /// return-smart: under (or is) a search landmark. Inherited true wins; an invalid raw role is unknown
+    /// (nil); otherwise true when the node's own subrole is exactly `AXLandmarkSearch`. Roots start false.
+    static func inSearch(rawRole: String?, subrole: AXAttrValue?, inherited: Bool?) -> Bool? {
+        if inherited == true { return true }
+        guard let rawRole, normalized(rawRole) == rawRole else { return nil }
+        if case .string(landmarkSearch)? = subrole { return true }
+        return inherited
+    }
+
+    /// return-smart: under (or is) an `AXToolbar`; same shape as `inWeb`.
+    static func inToolbar(rawRole: String?, inherited: Bool?) -> Bool? {
+        if inherited == true { return true }
+        guard let rawRole, normalized(rawRole) == rawRole else { return nil }
+        if rawRole == toolbar { return true }
+        return inherited
+    }
+
     /// F186 Rev 3: a window's default-button read: none (`.missing`) is false, one element is true, a failed
     /// read (nil) or any other value is unknown (nil).
     static func defaultButton(_ value: AXAttrValue?) -> Bool? {

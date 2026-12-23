@@ -46,6 +46,11 @@ extension HCAccessWalkTests {
             #expect(got.windowDefaultButton == false, "row \(index)")  // F186 Rev 3: no default button
             got.inWeb = nil
             got.windowDefaultButton = nil
+            // return-smart: no search landmark and no suggestion list here (toolbar ancestry: ReturnFactsTests)
+            #expect(got.inSearch == false && got.autocomplete == false, "row \(index)")
+            got.inSearch = nil
+            got.inToolbar = nil
+            got.autocomplete = nil
             // music-fixes: the root has no subrole, so it is a normal window (no longer a dialog)
             #expect(got.container == WalkContainer.none, "row \(index)")
             got.container = want.container

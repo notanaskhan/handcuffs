@@ -10,6 +10,7 @@ from hc.decide.answers import (
     TEMPLATE_ADDRESSED,
     TEMPLATE_GRANT,
     TEMPLATE_PLAN_STALE,
+    TEMPLATE_RETURN,
     TEMPLATE_RISK,
     TEMPLATE_STEP_DONE,
     MalformedAnswer,
@@ -26,6 +27,7 @@ VALUES = {
     TEMPLATE_STEP_DONE: {"done", "not_done", "unsure"},
     TEMPLATE_PLAN_STALE: {"fresh", "stale", "unsure"},
     TEMPLATE_GRANT: {"yes", "no", "unsure"},  # music-fixes
+    TEMPLATE_RETURN: {"search", "send", "unsure"},  # return-smart
 }
 
 
@@ -36,7 +38,7 @@ def test_the_four_templates_and_their_exact_answer_sets() -> None:
 def test_each_fail_closed_default() -> None:
     assert {t: d.value for t, d in DEFAULTS.items()} == {
         TEMPLATE_RISK: "ask", TEMPLATE_ADDRESSED: "unsure", TEMPLATE_STEP_DONE: "unsure",
-        TEMPLATE_PLAN_STALE: "stale", TEMPLATE_GRANT: "yes",
+        TEMPLATE_PLAN_STALE: "stale", TEMPLATE_GRANT: "yes", TEMPLATE_RETURN: "send",
     }  # fmt: skip
 
 

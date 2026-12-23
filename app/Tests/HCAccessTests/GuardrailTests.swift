@@ -64,6 +64,8 @@ extension HCAccessWalkTests {
                 "visibleChildren", "header",
                 // F186 Rev 3: the window's default button (an element reference, read once per window).
                 "defaultButton",
+                // return-smart: a text row's suggestion-list tokens (short ARIA tokens, never text content).
+                "autocompleteValue", "hasPopup", "popupValue",
             ])
         #expect(
             names.allSatisfy {

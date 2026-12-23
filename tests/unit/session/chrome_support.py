@@ -56,6 +56,7 @@ def youtube_rows(*, results: bool, focus: str | None) -> list[dict[str, Any]]:
             value="lo-fi music" if results else None,
             flags=search_flags,
             in_web=True,
+            autocomplete=True,  # return-smart: YouTube's box is a combobox with aria-autocomplete (ADR 0072)
         ),
         element(YT_SEARCH_BUTTON, "AXButton", "Search", in_web=True),
     ]

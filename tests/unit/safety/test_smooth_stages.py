@@ -129,12 +129,14 @@ def test_with_no_decisions_route_the_model_is_never_called() -> None:
 
 def test_with_a_route_the_model_is_called_only_for_one_tap_rows() -> None:
     plain = Gate(stages_without_pre_undo())
-    card_rows = [r for r in ALL_ROWS if _decide(plain, None, *r).outcome is Outcome.CONFIRM_MUST]
-    decider = FakeDecider([DecisionAnswer.NO_RISK] * len(ALL_ROWS))
+    plain_runs = [_decide(plain, None, *r) for r in ALL_ROWS]
+    cards = [d for d in plain_runs if d.outcome is Outcome.CONFIRM_MUST]
+    returns = sum("keys:return-ambiguous" in d.reasons for d in cards)  # ADR 0072: + one return.v1 call each
+    decider = FakeDecider([DecisionAnswer.NO_RISK] * 2 * len(ALL_ROWS))
     gate, chk = _gate_with(decider)
     for a, view, ui in ALL_ROWS:
         _decide(gate, chk, a, view, ui)
-    assert 0 < decider.calls == len(card_rows)
+    assert 0 < decider.calls == len(cards) + returns
 
 
 def test_model_deny_on_a_one_tap_row_denies() -> None:

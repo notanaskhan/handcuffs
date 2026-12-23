@@ -16,6 +16,7 @@ from hc.safety.intent import Classification, TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
 from hc.safety.private_mode import PrivateModeStage
+from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk_model import RiskModelStage
 from hc.safety.scope import ScopeStage
@@ -79,6 +80,7 @@ def test_default_stage_order_ends_with_the_floor() -> None:
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         GrantModelStage,  # music-fixes: an unreadable label in a real dialog
+        ReturnModelStage,  # return-smart (ADR 0072): a Return the structure can't place
         RiskStage,
         NameFloorStage,
         RiskModelStage,  # F187 (ADR 0055 § 5): the model runs last, only after a card

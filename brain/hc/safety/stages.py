@@ -27,7 +27,6 @@ import re
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
-from hc.core.match import FIELD_CAP, normalise
 from hc.safety import confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
@@ -42,9 +41,9 @@ from hc.safety.intent import (
     lookup,
     normalise_combo,
 )
-from hc.safety.label_words import money
 from hc.safety.long_text import long_text_tap
-from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_RETURN
+from hc.safety.return_model import model_decides, money_return, structural_floor
+from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_KINDS
 
 IC = IntentClass
 SPEND, DELETE, QUIT = "always_confirm.spend", "always_confirm.delete", "always_confirm.quit"
@@ -78,7 +77,8 @@ def _non_english_rule(action: Action, reasons: tuple[str, ...]) -> str | None:
     """Which note a non-English UI gets (the English word sets can't read it; ADR 0055 L25: just runs)."""
     if action.verb in (Verb.TAP, Verb.PICK) or any(r.startswith(PRESS_KEYS) for r in reasons):
         return NON_ENGLISH_UI
-    if action.verb is Verb.PUT or any(r.startswith(TYPE_KEYS) for r in reasons) or SEARCH_RETURN in reasons:
+    typing = action.verb is Verb.PUT or any(r.startswith(TYPE_KEYS) for r in reasons)
+    if typing or not SEARCH_KINDS.isdisjoint(reasons):
         return NON_ENGLISH_FIELD
     return None  # OMNIBOX_RETURN: its pin holds the browser's English label
 
@@ -122,26 +122,6 @@ def _target(action: Action, ctx: GateContext) -> TargetInfo | None:
     return target if ok else None
 
 
-def _money_return(action: Action, ctx: GateContext) -> bool:
-    """M3: a Return (or a typed line break, judged like one) whose field shows money (a price, a currency, a
-    commit-to-pay word). An unknown field counts as money: the send flip must never lower it."""
-    if action.verb is Verb.PUT:
-        if not _has_line_break(action):
-            return False
-        ref = action.target
-        focus, ok = lookup(ctx.resolver, "resolve", ref) if isinstance(ref, str) and ref else (None, False)
-    else:
-        combo = action.args.get("combo")
-        pressed = normalise_combo(combo) if isinstance(combo, str) and len(combo) <= 200 else None
-        if action.verb is not Verb.KEYS or pressed is None or "return" not in pressed:
-            return False
-        focus, ok = lookup(ctx.resolver, "focused")
-    if not ok or focus is None:
-        return True
-    read = [f[:FIELD_CAP] for f in (focus.label, focus.value, focus.near) if f]
-    return money(read, normalise(" ".join(read)))
-
-
 class AlwaysConfirmStage:
     """Classifies the action itself (never trusts Action.intent); asks only for the one-tap classes."""
 
@@ -166,7 +146,10 @@ class AlwaysConfirmStage:
         if result.needs_confirm and result.intent in CARD_RULES:
             rule = CARD_RULES[result.intent]
             relaxed = (rule == DELETE and not asks.delete) or (rule == QUIT and not asks.quit)
-            (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
+            if rule == SEND_RULE and model_decides(action, ctx, raw, self.rules.send_taps):
+                pass  # ADR 0072: a Return the structure can't place is hc.safety.return_model's to judge
+            else:
+                (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
         if not UNREADABLE.isdisjoint(raw):
             cards.append(FLOOR_UNKNOWN)
         oversized = OVERSIZED.intersection(raw)
@@ -189,6 +172,10 @@ class AlwaysConfirmStage:
         if send.UNREADABLE in sends:
             cards.append(FLOOR_UNKNOWN)
         extra.extend(sends)
+        floor = structural_floor(action, ctx) if result.intent is IC.NAVIGATE else None
+        if floor is not None:  # ADR 0072 security pass HIGH: a structural search Return keeps the floors
+            cards.append(SPEND if floor == "money" else SEND_RULE)
+            extra.append(f"search:{floor}")
         if _control_return(action):  # security pass 2026-12-22 HIGH: a Return in a terminal is a send
             cards.append(SEND_RULE)
             extra.append(CONTROL_SEND_REASON)
@@ -217,7 +204,7 @@ class AlwaysConfirmStage:
         if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
             cards = [c for c in cards if c != SEND_RULE]  # every send reading (classifier, words, newline)
             notes.append(SEND_RULE)
-            if _money_return(action, ctx):
+            if money_return(action, ctx):
                 cards.append(SPEND)
         reasons += (*extra, *(f"{NOTE}{n}" for n in notes))
         if cards:
@@ -244,6 +231,7 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
     from hc.safety.private_mode import PrivateModeStage
+    from hc.safety.return_model import ReturnModelStage
     from hc.safety.risk import RiskStage
     from hc.safety.risk import default_rules as risk_rules
     from hc.safety.risk_model import RiskModelStage
@@ -260,8 +248,11 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # F063 removed F062's temporary pre-undo typing stage (undo exists now).
     # Grant model (music-fixes, human 2026-12-22) sits right after always-confirm: an unreadable label in a
     # real dialog asks only when the decisions model says it may grant something (or can't answer in time).
+    # Return model (return-smart, ADR 0072) sits right after it: a Return in a field the structure can't place
+    # just runs only when the decisions model says it only searches.
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
             PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules), GrantModelStage(),
+            ReturnModelStage(send_taps=rules.send_taps),
             RiskStage(risk_rules(), asks=rules.asks),
             NameFloorStage(send_taps=rules.send_taps, asks=rules.asks), RiskModelStage()]  # fmt: skip
 

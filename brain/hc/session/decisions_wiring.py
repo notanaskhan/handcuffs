@@ -24,11 +24,13 @@ from hc.decide.from_action import StaleQuestion, StepQuestion
 from hc.decide.grant_question import GrantQuestion
 from hc.decide.model import ModelDecider
 from hc.decide.question import DecisionQuestion
+from hc.decide.return_question import ReturnQuestion
 from hc.prompts.decision import DECISION_MAX_OUTPUT_TOKENS, DecisionPrompt, build_decision_prompt
 from hc.prompts.decision_checks import (
     build_addressed_prompt,
     build_grant_prompt,
     build_plan_stale_prompt,
+    build_return_prompt,
     build_step_done_prompt,
 )
 from hc.providers.base import ProviderRequest
@@ -70,6 +72,10 @@ def prompt_for(question: object, tag: str) -> DecisionPrompt:
     if type(question) is GrantQuestion:
         return build_grant_prompt(app=question.app, verb=question.verb, label=question.label,
                                   near=question.near, tag=tag)  # fmt: skip
+    if type(question) is ReturnQuestion:
+        return build_return_prompt(app=question.app, kind=question.kind, in_web=question.web_page,
+                                   autocomplete=question.autocompletes, label=question.label,
+                                   near=question.near, title=question.title, tag=tag)  # fmt: skip
     raise TypeError("not a decision question")
 
 

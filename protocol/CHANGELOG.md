@@ -104,3 +104,11 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - Lockstep minor 13 on both sides (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 13`.
 - `act_result` gains a required `via`: the tap click-ladder rung that acted, `"press" | "ancestor_press" | "select" | "show_menu" | "pick" | "focus" | "pointer"`, or `null` (every other verb, nothing tried). Always `null` on `refused` (schema `allOf`, both models). Closed values only; the brain writes it to the local steps log.
 - Fixtures: every `act_result*` carries `via`; new `act_result--verified-via`; invalid `act_result--via-{missing,unknown,on-refused}`.
+
+## v1.14 (return-smart, ADR 0072)
+- Lockstep minor 14 on both sides (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 14`. A peer on any other minor is refused with `version_mismatch` / `.versionMismatch`. Minor 13 is pointer-click's, 12 F191's (renumbered at merge). **Renumber rule** (F191 D1): at merge, minor = merged main's client minor + 1; the constants, the golden hellos, this heading, the Swift schema copy and the lockstep tests move together in one commit.
+- `observation` elements gain three required, nullable booleans (Return structure; none is a fingerprint input or rendered; only `hc.safety.search_return` decides on them, and `null` never qualifies a search):
+  - `in_search`: under an ancestor whose subrole is exactly `AXLandmarkSearch` (ARIA `role=search`, `<search>`, a `<form role=search>`); inherited like `in_web`, `null` under an ancestor whose role isn't a valid role string. No new AX read.
+  - `in_toolbar`: under an ancestor whose role is exactly `AXToolbar`; same inheritance. No new AX read.
+  - `autocomplete`: a non-secure text row (`AXTextField`, `AXTextArea`, `AXSearchField`, `AXComboBox`) whose `AXAutocompleteValue` is exactly `list`, `both` or `inline`, or whose `AXHasPopup` is true with an `AXPopupValue` of exactly `listbox`; `false` otherwise (and for every non-text row); `null` when one of those reads failed or the row is secure. At most three budgeted reads per text row.
+- Fixtures: every `observation*` element carries the three keys; new valid `observation--return-facts`; invalid `observation--{in-search,in-toolbar,autocomplete}-{missing,string}`.
