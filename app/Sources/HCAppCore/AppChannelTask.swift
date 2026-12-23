@@ -23,6 +23,7 @@ extension AppChannelCodec {
         case acting, asking  // F120 (1.4): a Live act written; a Live decision waiting for the user
         case denied
         case failed  // chrome-typing (1.8): an `acting` step the app couldn't do, sent again (same step)
+        case paused  // vision-p2 (1.11): the user is using the Mac; the computer-use loop yielded
     }
 
     public enum Outcome: String, Sendable, Equatable, CaseIterable {

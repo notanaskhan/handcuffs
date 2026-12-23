@@ -47,4 +47,9 @@ public enum ActivityKind: String, Codable, Sendable {
 public struct UserActivityBody: Codable, Sendable, Equatable {
     public var bundleId: String
     public var kind: ActivityKind
+
+    public init(bundleId: String, kind: ActivityKind) {
+        self.bundleId = bundleId
+        self.kind = kind
+    }
 }

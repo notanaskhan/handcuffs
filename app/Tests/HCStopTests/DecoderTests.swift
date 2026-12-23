@@ -69,6 +69,42 @@ extension HCStopTests {
         #expect(KeyEventDecoder.decode(type: .keyUp, event: event) == nil)
         #expect(KeyEventDecoder.decode(type: .flagsChanged, event: event) == nil)
         #expect(KeyEventDecoder.decode(type: .leftMouseUp, event: event) == nil)
-        #expect(KeyEventDecoder.decode(type: .mouseMoved, event: event) == nil)
+        // vision-p2 (ADR 0076): a mouse move is now `.pointer` activity (tested below), never a key.
+        #expect(KeyEventDecoder.decode(type: .otherMouseUp, event: event) == nil)
     }
+
+    // vision-p2 (ADR 0076): pointer activity and our event-source marker.
+    private func activityEvent(source: Int64? = nil, marker: Int64? = nil) throws -> CGEvent {
+        let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true))
+        if let source { event.setIntegerValueField(.eventSourceUnixProcessID, value: source) }
+        if let marker { event.setIntegerValueField(.eventSourceUserData, value: marker) }
+        return event
+    }
+
+    @Test func pointerActivityDecodesWithItsSource() throws {
+        let plain = try activityEvent(source: 77)
+        for type: CGEventType in [
+            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .otherMouseDown,
+            .scrollWheel,
+        ] {
+            #expect(KeyEventDecoder.decode(type: type, event: plain, ownPID: 1) == .pointer(sourcePID: 77))
+        }
+    }
+
+    @Test func aMarkedEventIsOursWhateverItsPid() throws {
+        let marked = try activityEvent(source: 77, marker: EventMarker.value)
+        #expect(KeyEventDecoder.decode(type: .mouseMoved, event: marked, ownPID: 9) == .pointer(sourcePID: 9))
+        #expect(
+            KeyEventDecoder.decode(type: .leftMouseDown, event: marked, ownPID: 9) == .mouseDown(sourcePID: 9)
+        )
+        guard case .keyDown(let key)? = KeyEventDecoder.decode(type: .keyDown, event: marked, ownPID: 9)
+        else {
+            Issue.record("not a key")
+            return
+        }
+        #expect(key.sourcePID == 9)
+        let other = try activityEvent(source: 77, marker: 12345)
+        #expect(KeyEventDecoder.decode(type: .mouseMoved, event: other, ownPID: 9) == .pointer(sourcePID: 77))
+    }
+
 }

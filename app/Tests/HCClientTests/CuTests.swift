@@ -29,6 +29,16 @@ final class CuRig: @unchecked Sendable {
         role: "AXButton", subrole: nil, label: "Search", inWeb: true, frame: nil)
     var pasted: [String] = []
     var now: Int64 = 1_000
+    // vision-p2
+    var userActive = false
+    var typingPaused = true
+    var privatePids: Set<Int32> = []
+    var spotlightPid: Int32?
+    var trusted = false
+    var handles = true
+    var opened: [URL] = []
+    var focus: CuElement?
+    var focusSet = false
 
     init() {
         let arming = arming
@@ -48,16 +58,26 @@ final class CuRig: @unchecked Sendable {
             nowNs: { [self] in now }, verify: { [self] _ in ticketOK ? nil : .badTicket },
             privateMode: { false },
             frontApp: { [self] in front }, appAt: { [self] _ in under }, element: { [self] _, _ in element },
-            focused: { [self] _ in element },
+            focused: { [self] _ in focusSet ? focus : element },
             isOwn: { _, bundle in bundle?.hasPrefix("dev.handcuffs") == true },
             userInputDown: { false }, secureInputOn: { false }, sleepMs: { _ in }, pointer: { nil },
             warp: { _ in true }, layout: FakeLayout(),
             launcher: AppLauncher(
-                trusted: { _ in .untrusted }, isRunning: { _, _ in false }, open: { _ in false }),
+                trusted: { [self] id in
+                    trusted ? .trusted(URL(fileURLWithPath: "/Applications/\(id).app")) : .untrusted
+                }, isRunning: { _, _ in false }, open: { _ in true }),
             paste: { [self] text, keys in
                 pasted.append(text)
                 return keys()
-            })
+            },
+            userActive: { [self] in userActive }, typingPaused: { [self] in typingPaused },
+            privateWindow: { [self] pid in privatePids.contains(pid) },
+            opensURL: { [self] _, _ in handles },
+            openURL: { [self] url, _ in
+                opened.append(url)
+                return true
+            },
+            spotlight: { [self] in spotlightPid })
     }
 
     var checks: CuChecks {
@@ -67,7 +87,8 @@ final class CuRig: @unchecked Sendable {
     }
 
     func message(
-        _ member: String, args: [String: Any] = [:], fingerprint: String? = nil, appPid: Any = Int(CuRig.pid)
+        _ member: String, args: [String: Any] = [:], fingerprint: String? = nil, appPid: Any = Int(CuRig.pid),
+        bundle: String = "com.apple.Safari"
     ) throws -> HCMessage {
         var allArgs: [String: Any] = [
             "point": NSNull(), "to": NSNull(), "text": NSNull(), "direction": NSNull(),
@@ -79,7 +100,7 @@ final class CuRig: @unchecked Sendable {
             "ticket": String(repeating: "a", count: 64),
             "arm_id": Self.armID, "expires_ns": now + 1_000_000_000, "task_seq": 1, "shot_id": Self.shotID,
             "member": member, "args": allArgs,
-            "app": ["bundle_id": "com.apple.Safari", "pid": appPid],
+            "app": ["bundle_id": bundle, "pid": appPid],
             "fingerprint": fingerprint ?? NSNull(),
         ]
         let line: [String: Any] = [

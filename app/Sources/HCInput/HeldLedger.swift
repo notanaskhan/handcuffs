@@ -225,6 +225,17 @@ public final class HeldLedger: @unchecked Sendable {
         }
     }
 
+    /// vision-p2 (ADR 0076): one whole system chord (⌘Space, ⌃←, ⌃→) at the HID tap. Nothing is recorded:
+    /// the sink posts down and up in one call, so nothing is left held. Refused after a stop or when a
+    /// modifier is stuck on `pid` (the front app), like a down.
+    public func chord(_ chord: SystemChord, pid: Int32) -> PostResult {
+        lock.withLock {
+            guard !sealed, !isStopped() else { return .sealed }
+            if hasStuckModifier(pid) { return .stuck }
+            return (try? sink.postChord(chord)) != nil ? .posted : .failed
+        }
+    }
+
     /// vision-core: one pointer motion (move, drag step, scroll) with the modifiers held for `pid`. Nothing is
     /// recorded (nothing stays down); refused `.sealed` once stopped, like a down.
     @discardableResult

@@ -53,6 +53,15 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
         lock.withLock { moved.append(motion) }
     }
 
+    private var chordList: [SystemChord] = []
+
+    /// vision-p2: the system chords that posted, in order.
+    public var chords: [SystemChord] { lock.withLock { chordList } }
+
+    public func postChord(_ chord: SystemChord) throws {
+        lock.withLock { chordList.append(chord) }
+    }
+
     /// Every call to `post`, including ones that threw.
     public var attempts: Int { lock.withLock { attemptCount } }
 

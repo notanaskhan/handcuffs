@@ -15,6 +15,8 @@ extension CuService {
         guard capture.screenRecordingGranted() else { return refused(.noPermission) }
         let front = world.frontApp()
         if let bundle = front?.bundleID, CaptureExclusions.excluded(bundle) { return refused(.deniedApp) }
+        // vision-p2 (M3, docs/policy.md): a private browsing window in front is never captured.
+        if let front, world.privateWindow(front.pid) { return refused(.privateWindow) }
         if body.purpose == .cursor {
             guard let shot = shots.latest else { return refused(.failed) }
             return .screenResult(
@@ -61,12 +63,15 @@ extension CuService {
         if body.purpose == .turn { shots.add(shotID, full) }
         let context = front.map { app in
             let focus = world.focused(app.pid)
+            // vision-p2: the window title, a browser's URL and the labelled controls (turn shots only)
+            let window = body.purpose == .turn ? world.windowContext(app) : nil
             return ScreenContext(
-                app: Self.cap(app.name, 128), bundleId: app.bundleID, pid: Int(app.pid), windowTitle: nil,
-                url: nil,
+                app: Self.cap(app.name, 128), bundleId: app.bundleID, pid: Int(app.pid),
+                windowTitle: Self.cap(window?.title, CuContext.titleMax),
+                url: CuContext.isBrowser(app.bundleID) ? CuContext.urlSummary(window?.url) : nil,
                 focused: focus.map {
                     ScreenFocused(role: Self.role($0.role), label: Self.cap($0.label), secure: $0.secure)
-                }, controls: [])
+                }, controls: window.map { CuContext.controls($0.controls, shot: full) } ?? [])
         }
         return .screenResult(
             ScreenResultBody(

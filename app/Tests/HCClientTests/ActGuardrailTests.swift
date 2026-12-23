@@ -82,8 +82,9 @@ struct ActGuardrailTests {
         ]
         #expect(Self.hits("edit.setSelectedText(", files) == writers)
         #expect(Self.hits("edit.setSelectedRange(", files) == writers)
+        // vision-p2 (ADR 0076): the computer-use launch moved with the other app-level routes to CuRoutes.
         #expect(
-            Self.hits("launcher.open(", files) == ["HCClient/ActExecutor.swift", "HCClient/CuInput.swift"])
+            Self.hits("launcher.open(", files) == ["HCClient/ActExecutor.swift", "HCClient/CuRoutes.swift"])
         let checks = try #require(files.first { $0.path == "HCClient/ActChecks.swift" })
         #expect(SwiftSource.code(checks.text).contains("fileprivate init("))
     }
@@ -98,14 +99,15 @@ struct ActGuardrailTests {
     /// M24, changed by music-fixes (human 2026-12-22): a launch shows the app it opens ("open Music" must bring
     /// Music to the front). Only `LaunchTrust.open` (the gated launch act) and the manual tool's probe-only rung
     /// ask LaunchServices to activate; nothing else sets `activates`. reach-any (ADR 0070): the bring-forward's
-    /// reopen of the ticketed running app (its trusted copy only) activates too.
+    /// reopen of the ticketed running app (its trusted copy only) activates too. vision-p2 (ADR 0076): the
+    /// computer-use `open_url` opens the gated URL with exactly the browser the gate resolved, activating it.
     @Test func onlyTheLaunchActActivates() throws {
         let files = try SwiftSource.files(under: Self.sources)
         let squeezed = files.map { ($0.path, SwiftSource.squeezed($0.text, keepStrings: true)) }
         let activating = squeezed.filter { $0.1.contains(".activates=true") }.map(\.0).sorted()
         #expect(
             activating == [
-                "HCClient/LaunchTrust.swift", "HCReach/Real" + "Reopen.swift",
+                "HCClient/CuSystem.swift", "HCClient/LaunchTrust.swift", "HCReach/Real" + "Reopen.swift",
                 "hc-bring-check/ProbeOnly" + "Rungs.swift",
             ])
         #expect(squeezed.filter { $0.1.contains(".activates=false") }.isEmpty)

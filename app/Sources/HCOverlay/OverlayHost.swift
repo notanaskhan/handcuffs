@@ -98,7 +98,7 @@ public final class OverlayHost: OverlayHiding, @unchecked Sendable {
     public func handle(_ message: HCMessage) {
         guard started, case .overlay(let body) = message.body else { return }
         let agent = message.agent
-        enqueue { $0.apply(cursor: body.cursor, colour: body.colour, agent: agent) }
+        enqueue { $0.apply(cursor: body.cursor, colour: body.colour, agent: agent, notice: body.notice) }
     }
 
     /// Every stop path (first hook, latch observer, after release, after disarm). Latches even when not

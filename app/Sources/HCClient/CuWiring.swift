@@ -23,6 +23,18 @@ enum CuWiring {
         let own: OwnApps
         let fence: TaskFence
         let send: @Sendable (HCMessage) -> Void
+        /// vision-p2: the user's own input, fed by the stop tap's `onActivity` (ClientApp).
+        let screen: ScreenOwner
+    }
+
+    /// vision-p2 (ADR 0076): the process's one `ScreenOwner`, telling the brain about user input while Live.
+    static func screenOwner(
+        arming: LiveArming, frontBundle: @escaping @Sendable () -> String?,
+        send: @escaping @Sendable (HCMessage) -> Void
+    ) -> ScreenOwner {
+        ScreenOwner(
+            now: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
+            notify: CuSystem.activitySender(isLive: { arming.isLive }, front: frontBundle, send: send))
     }
 
     static let readTimeout = 0.25
@@ -43,6 +55,10 @@ enum CuWiring {
             }
         }
         let read: @Sendable (AXNode) -> CuElement = { node in elementFacts(node, presser) }
+        let reader = CuWindowReader(ax: presser, clock: { ProcessInfo.processInfo.systemUptime })
+        let privates = PrivateWindowCache()
+        let screen = parts.screen
+        let nowNs: @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
         let world = CuWorld(
             nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
             verify: { verifier.verify($0) }, privateMode: { privacy.state != .off },
@@ -78,7 +94,24 @@ enum CuWiring {
                     case .some(.some(let url)): .trusted(url)
                     }
                 }, isRunning: { LaunchTrust.isRunning($0, bundleID: $1) }, open: { LaunchTrust.open($0) }),
-            paste: { text, keys in PasteboardSwap.paste(text, keys: keys) })
+            paste: { text, keys in PasteboardSwap.paste(text, keys: keys) },
+            userActive: { screen.userActive() }, typingPaused: { screen.typingPaused() },
+            privateWindow: { pid in
+                guard let bundle = app(pid)?.bundleID, CuContext.isBrowser(bundle) else { return false }
+                return privates.answer(pid: pid, now: nowNs()) {
+                    // M3 heuristic (ADR 0076; verify on the VM): an unreadable window is not called private.
+                    guard let pass = reader.read(pid: pid) else { return false }
+                    return CuContext.isPrivate(
+                        bundleID: bundle, title: pass.title, toolbarLabels: pass.toolbarLabels)
+                }
+            },
+            opensURL: { CuSystem.opensURL($0, $1) }, openURL: { CuSystem.openURL($0, $1) },
+            spotlight: { CuSystem.spotlight(workspace) },
+            windowContext: { app in
+                reader.read(pid: app.pid).map {
+                    CuWindowContext(title: $0.title, url: $0.address, controls: $0.controls)
+                }
+            })
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
@@ -88,7 +121,7 @@ enum CuWiring {
             send: parts.send)
     }
 
-    /// Role, subrole, label (title > description > help), the frame, and whether an ancestor is a web area.
+    /// Role, subrole, label (title > description > help), the frame, and the ancestry facts (vision-p2).
     static func elementFacts(_ node: AXNode, _ ax: RealAXPressBackend) -> CuElement {
         try? ax.setTimeout(node, seconds: readTimeout)
         func text(_ attr: AXAttr) -> String? {
@@ -103,26 +136,35 @@ enum CuWiring {
         {
             frame = AXRect(x: x, y: y, width: w, height: h)
         }
-        var inWeb: Bool? = false
+        // vision-p2 (protocol v1.16): the ancestor chain up to the window, with the observation walk's rules
+        // (HitAncestry): in_web, the modal container, the search landmark, the toolbar, the default button.
+        var chain: [AncestorReads] = []
         var current: AXNode? = node
-        for _ in 0..<32 {
+        for _ in 0..<HitAncestry.maxDepth {
             guard let at = current else { break }
-            guard case .string(let role)? = try? ax.attribute(at, .role, maxScalars: 64) else {
-                inWeb = nil
-                break
-            }
-            if role == "AXWebArea" {
-                inWeb = true
-                break
-            }
+            let raw: String? =
+                if case .string(let role)? = try? ax.attribute(at, .role, maxScalars: 64) { role } else {
+                    nil
+                }
+            let subrole = try? ax.attribute(at, .subrole, maxScalars: 64)
+            let window = raw == "AXWindow"
+            chain.append(
+                AncestorReads(
+                    role: raw, subrole: subrole,
+                    defaultButton: window ? (try? ax.attribute(at, .defaultButton, maxScalars: 0)) : nil))
+            if window || raw == nil { break }
             current = (try? ax.linked(at, .parent)).flatMap { $0 }
         }
         let role = text(.role)
         let subrole = text(.subrole)
         let secure = role == "AXSecureTextField" || subrole == "AXSecureTextField"
+        let ancestry = HitAncestry.facts(chain: chain, secure: secure) { attr in
+            try? ax.attribute(node, attr, maxScalars: 16)
+        }
         return CuElement(
             role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
-            near: near(node, ax), value: secure ? nil : text(.value), inWeb: inWeb, frame: frame)
+            near: near(node, ax), value: secure ? nil : text(.value), inWeb: ancestry.inWeb, frame: frame,
+            ancestry: ancestry)
     }
 
     /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend
@@ -139,31 +181,5 @@ enum CuWiring {
             current = (try? ax.linked(at, .parent)).flatMap { $0 }
         }
         return nil
-    }
-}
-
-/// The user's pasteboard saved, our text pasted, then put back (design note § 4): every item and type is
-/// copied out first; it is restored only if the change count is still the one our write made (the user
-/// didn't copy something meanwhile). File promises and lazily provided data can't be kept (open question 6).
-enum PasteboardSwap {
-    static func paste(_ text: String, keys: () -> Bool) -> Bool {
-        let board = NSPasteboard.general
-        let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
-            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
-        }
-        board.clearContents()
-        guard board.setString(text, forType: .string) else { return false }
-        let ours = board.changeCount
-        let posted = keys()
-        if board.changeCount == ours {
-            board.clearContents()
-            let items = saved.map { pairs -> NSPasteboardItem in
-                let item = NSPasteboardItem()
-                for (type, data) in pairs { item.setData(data, forType: type) }
-                return item
-            }
-            if !items.isEmpty { board.writeObjects(items) }
-        }
-        return posted
     }
 }

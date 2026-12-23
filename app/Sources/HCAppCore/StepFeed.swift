@@ -136,7 +136,21 @@ public final class StepFeed {
         }
     }
 
+    /// vision-p2 (1.11): whether the last line is the transient "Paused" line (the next step line replaces it).
+    private var pausedShown = false
+
     private func progress(_ p: AppChannelCodec.Progress, now: Double) {
+        if p.kind == .paused {  // vision-p2: one transient status line, never a step and never a check
+            guard !pausedShown else { return }
+            if steps.count == Self.maxSteps { steps.removeFirst() }
+            steps.append(Step(text: StepText.paused, status: .unfinished))
+            pausedShown = true
+            return
+        }
+        if pausedShown {
+            if steps.last?.text == StepText.paused { steps.removeLast() }
+            pausedShown = false
+        }
         // launch-live: a launch names the app being opened (the brain sends its bundle id), never the task's own.
         let resolved = names(p.app)
         let app =
@@ -166,6 +180,7 @@ public final class StepFeed {
             case .wouldDo, .wouldAsk, .wouldHeadsUp: .planned
             case .denied: .notAllowed
             case .failed: .failed  // handled above
+            case .paused: .unfinished  // handled above
             }
         if p.kind == .acting { lastActingAt = now }
         if steps.count == Self.maxSteps { steps.removeFirst() }
@@ -173,6 +188,10 @@ public final class StepFeed {
     }
 
     private func result(_ r: AppChannelCodec.TaskResult, mode: Mode, now: Double) {
+        if pausedShown {  // vision-p2: the transient "Paused" line never outlives the run
+            if steps.last?.text == StepText.paused { steps.removeLast() }
+            pausedShown = false
+        }
         switch r.outcome {
         case .done where mode == .live:
             settle(keepCurrent: false)

@@ -5,11 +5,16 @@ import AppKit
 /// corner is the hot spot and sits on the view's centre (the point the brain sent); the body hangs down-right,
 /// filled in the agent colour with a 2 pt white keyline, eyes narrowed (acting). It tilts −10° about the tip
 /// while gliding. Around the hot spot, a 2 pt accent ring with a 12 % fill marks the target on arrival, then
-/// fades. It never draws text and is never an accessibility element.
+/// fades. It is never an accessibility element.
+/// vision-p2 (ADR 0076): beside the Tile it draws one short label ("Atlas · Clicking"): the brain's fixed
+/// step template through the overlay `notice`, never screen text, at most `OverlayModel.labelMax` characters, in
+/// a small rounded capsule (white text on the agent colour, legible on light and dark).
 @MainActor
 public final class AgentCursorView: NSView {
-    /// Room for the 30 pt Tile and the ring around the hot spot (the centre).
-    public static let size = NSSize(width: 72, height: 72)
+    /// Room for the 30 pt Tile and the ring around the hot spot (the centre), and the label to its right (the
+    /// view stays centred on the hot spot, so it is as wide again to the left; that half is always clear).
+    public static let size = NSSize(width: 600, height: 72)
+    public static let labelFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
     public static let tile: CGFloat = 30
     public static let ringRadius: CGFloat = 15
 
@@ -20,6 +25,11 @@ public final class AgentCursorView: NSView {
     /// True while gliding: the Tile tilts −10° about its tip.
     public var flying = false {
         didSet { if flying != oldValue { needsDisplay = true } }
+    }
+
+    /// vision-p2: the step label beside the Tile (nil: none).
+    public var label: String? {
+        didSet { if label != oldValue { needsDisplay = true } }
     }
 
     let ring = CAShapeLayer()
@@ -76,6 +86,31 @@ public final class AgentCursorView: NSView {
         }
         ctx.strokePath()
         ctx.restoreGState()
+        drawLabel(tip: tip)
+    }
+
+    /// The label capsule, starting 8 pt right of the Tile, vertically at its middle; clipped to the view.
+    private func drawLabel(tip: CGPoint) {
+        guard let label, !label.isEmpty else { return }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: Self.labelFont, .foregroundColor: NSColor.white, .paragraphStyle: style,
+        ]
+        let text = NSAttributedString(string: label, attributes: attributes)
+        let x = tip.x + Self.tile + 8
+        let room = max(0, bounds.maxX - x - 12)
+        let width = min(ceil(text.size().width), room)
+        let height = ceil(text.size().height)
+        let capsule = CGRect(
+            x: x, y: tip.y + Self.tile / 2 - height / 2 - 3, width: width + 14, height: height + 6)
+        let path = NSBezierPath(
+            roundedRect: capsule, xRadius: capsule.height / 2, yRadius: capsule.height / 2)
+        fill().withAlphaComponent(0.92).setFill()
+        path.fill()
+        text.draw(
+            with: capsule.insetBy(dx: 7, dy: 3),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
     /// The Tile's outline: top-left corner sharp (the tip), the others rounded at 30 % of the width.
