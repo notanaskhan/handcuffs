@@ -288,3 +288,31 @@ struct CuLaunchSettleTests {
         #expect(sleeps.get < CuInput.settleMaxMs / CuInput.settleStepMs)
     }
 }
+
+struct CuSecurityPassTests {
+    @Test func aButtonIsNeverLeftDownAcrossSteps() throws {
+        let rig = CuRig()
+        let got = rig.run(try rig.message("left_mouse_down", args: ["point": ["x": 5, "y": 5]]))
+        #expect(got.failureValue == .unsupported && rig.sink.events.isEmpty && rig.ledger.held.isEmpty)
+    }
+
+    @Test func aDragEndingOnAnotherAppIsStale() throws {
+        let rig = CuRig()
+        var world = rig.world
+        world.appAt = { point in
+            point.x > 100 ? CuApp(pid: 77, bundleID: "com.apple.dock", name: "Dock") : rig.under
+        }
+        let checks = CuChecks(
+            latch: rig.latch, arming: rig.arming, armTag: rig.armTag, replay: ReplayWindow(), fence: nil,
+            shots: rig.shots, world: world)
+        let message = try rig.message(
+            "left_click_drag", args: ["point": ["x": 5, "y": 5], "to": ["x": 900, "y": 5]])
+        guard case .input(let body) = message.body, case .success(let passed) = checks.run(message, body)
+        else {
+            Issue.record("checks refused")
+            return
+        }
+        #expect(CuInput(checks: checks, ledger: rig.ledger).execute(passed).failureValue == .stale)
+        #expect(rig.sink.events.isEmpty)
+    }
+}

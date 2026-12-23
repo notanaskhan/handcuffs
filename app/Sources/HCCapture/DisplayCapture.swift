@@ -42,6 +42,8 @@ public enum CaptureExclusions {
         "com.apple.authkit.AuthKitHeadlessUIHelper", "com.apple.ManagedClient", "com.apple.mcx.ProfileHelper",
         "com.apple.devicemanagementclient.alertagent", "com.apple.wifi.WiFiAgent",
         "com.apple.BluetoothUIServer", "com.apple.SetupAssistant", "com.apple.SoftwareUpdate",
+        // notification banners: message previews and one-time codes (security pass MEDIUM 3)
+        "com.apple.notificationcenterui",
         // password managers (design note § 6)
         "com.1password.1password", "com.agilebits.onepassword7", "com.agilebits.onepassword-osx",
         "com.bitwarden.desktop", "com.dashlane.dashlanephonefinal", "com.dashlane.Dashlane",

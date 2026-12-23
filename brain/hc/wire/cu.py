@@ -126,6 +126,8 @@ class HitFacts(Wire):
     role: Role | None
     subrole: Role | None
     label: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]
+    near: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]  # the nearest named ancestor's label
+    value: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]  # never for a secure element
     secure: bool
     in_web: bool | None
     bundle_id: BundleId | None

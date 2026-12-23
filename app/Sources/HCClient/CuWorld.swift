@@ -24,13 +24,21 @@ public struct CuElement: Sendable, Equatable {
     public var role: String?
     public var subrole: String?
     public var label: String?
+    public var near: String?
+    public var value: String?
     public var inWeb: Bool?
     public var frame: AXRect?
 
-    public init(role: String?, subrole: String?, label: String?, inWeb: Bool?, frame: AXRect?) {
+    public init(
+        role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
+        inWeb: Bool?,
+        frame: AXRect?
+    ) {
         self.role = role
         self.subrole = subrole
         self.label = label
+        self.near = near
+        self.value = value
         self.inWeb = inWeb
         self.frame = frame
     }

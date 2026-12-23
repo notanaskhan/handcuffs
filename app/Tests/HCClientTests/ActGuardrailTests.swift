@@ -9,7 +9,10 @@ struct ActGuardrailTests {
     static var sources: URL { ClientPaths.app.appendingPathComponent("Sources") }
     static var tests: URL { ClientPaths.app.appendingPathComponent("Tests") }
     static var repo: URL { ClientPaths.app.deletingLastPathComponent() }
-    static let wiring: Set<String> = ["HCClient/ClientApp.swift", "HCClient/ActWiring.swift"]
+    /// vision-core (ADR 0075): the computer-use wiring builds its own read-only AX, pointer, layout and launch seams.
+    static let wiring: Set<String> = [
+        "HCClient/ClientApp.swift", "HCClient/ActWiring.swift", "HCClient/CuWiring.swift",
+    ]
     static let realBuilders = [
         "Real" + "KeyLayoutSource(", "Real" + "AXEditBackend(", "Launch" + "Trust.open(",
         "Real" + "AXPressBackend(", "Real" + "Pointer(", "RealAX" + "HitTest(",
@@ -57,13 +60,17 @@ struct ActGuardrailTests {
         let files = try SwiftSource.files(under: Self.sources).filter { $0.path.hasPrefix("HCClient/") }
         // keystroke-typing (F184): the typing fallback is the one other key poster, run only by TextInsert/TextSet.
         // pointer-click (ADR 0071): the one button poster, run only by ActPress (`executor.ledger`).
+        // vision-core (ADR 0075): CuInput posts a checked computer-use `input` (CuService runs it after CuChecks).
         let posters: Set = [
             "HCClient/ActExecutor.swift", "HCClient/TextType.swift", "HCClient/PointerClick.swift",
+            "HCClient/CuInput.swift",
         ]
         #expect(Self.hits("ledger.down(", files) == posters)
         #expect(Self.hits("ledger.up(", files) == posters)
         #expect(
-            Self.hits(".button(", files) == ["HCClient/PointerClick.swift", "HCClient/HeldInputCodec.swift"])
+            Self.hits(".button(", files) == [
+                "HCClient/PointerClick.swift", "HCClient/HeldInputCodec.swift", "HCClient/CuInput.swift",
+            ])
         // pointer-click ladder rung 3: the one selection write, only behind SelectRow's effect gate.
         #expect(Self.hits("io.select(", files) == ["HCClient/ClickLadder.swift"])
         // F060 focus-first: the one focus write, only behind FocusFirst's effect gate.
@@ -75,7 +82,8 @@ struct ActGuardrailTests {
         ]
         #expect(Self.hits("edit.setSelectedText(", files) == writers)
         #expect(Self.hits("edit.setSelectedRange(", files) == writers)
-        #expect(Self.hits("launcher.open(", files) == ["HCClient/ActExecutor.swift"])
+        #expect(
+            Self.hits("launcher.open(", files) == ["HCClient/ActExecutor.swift", "HCClient/CuInput.swift"])
         let checks = try #require(files.first { $0.path == "HCClient/ActChecks.swift" })
         #expect(SwiftSource.code(checks.text).contains("fileprivate init("))
     }

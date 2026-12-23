@@ -17,6 +17,7 @@ from hc.cu import keys
 TOOLSET = "computer"
 CLICKS = frozenset({"left_click", "right_click", "middle_click", "double_click", "triple_click"})
 POINTER = CLICKS | {"mouse_move", "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll"}
+HELD_BUTTON = frozenset({"left_mouse_down", "left_mouse_up"})
 READS = frozenset({"screenshot", "zoom", "cursor_position", "wait"})  # post nothing
 MEMBERS = POINTER | READS | {"type", "key", "hold_key"}
 EXTRAS = frozenset({"launch"})
@@ -85,6 +86,8 @@ def parse(block: dict[str, Any], width: int, height: int) -> CuAction:
         return _launch(tool_id, data)
     if name not in MEMBERS:
         raise _fail("Error: this action isn't supported here.")
+    if name in HELD_BUTTON:  # security pass HIGH 2: a button left down across steps; drags use left_click_drag
+        raise _fail("Error: left_mouse_down/left_mouse_up aren't supported here; use left_click_drag.")
     base: dict[str, Any] = {"tool_id": tool_id, "name": name}
     if name in CLICKS | {"scroll"}:
         mods = keys.modifiers(data.get("text"))

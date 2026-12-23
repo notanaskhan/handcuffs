@@ -38,7 +38,8 @@ public struct CuInput: Sendable {
         case .middleClick: return click(.other(2), count: 1, passed, pid, mods)
         case .doubleClick: return click(.left, count: 2, passed, pid, mods)
         case .tripleClick: return click(.left, count: 3, passed, pid, mods)
-        case .leftMouseDown, .leftMouseUp: return button(down: body.member == .leftMouseDown, passed, pid)
+        // security pass HIGH 2: a button held across steps could stay down after a halt; drags use one step
+        case .leftMouseDown, .leftMouseUp: return .failure(.unsupported)
         case .mouseMove: return move(passed, pid)
         case .leftClickDrag: return drag(passed, pid, mods)
         case .scroll: return scroll(passed, pid, mods)
@@ -63,6 +64,8 @@ public struct CuInput: Sendable {
         default:
             guard let point = passed.point else { return .outOfRange }
             guard let owner = world.appAt(point), owner.pid == pid else { return .stale }
+            // security pass MEDIUM 4: a drag must also end on the judged app (never the Dock or another app)
+            if let to = passed.to, world.appAt(to)?.pid != pid { return .stale }
             guard let want = passed.body.fingerprint else { return nil }
             let now = world.element(pid, point)?.fingerprint(owner: owner.bundleID)
             return now == want ? nil : .stale

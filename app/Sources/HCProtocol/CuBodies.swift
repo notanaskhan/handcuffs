@@ -160,6 +160,10 @@ public struct HitFacts: Codable, Sendable, Equatable {
     @Nullable public var role: String?
     @Nullable public var subrole: String?
     @Nullable public var label: String?
+    /// The nearest named ancestor's label (the AX path's `near`), for the send and spend checks.
+    @Nullable public var near: String?
+    /// The element's value (≤ 80), never for a secure element.
+    @Nullable public var value: String?
     public var secure: Bool
     @Nullable public var inWeb: Bool?
     @Nullable public var bundleId: String?
@@ -167,12 +171,15 @@ public struct HitFacts: Codable, Sendable, Equatable {
     @Nullable public var fingerprint: String?
 
     public init(
-        role: String?, subrole: String?, label: String?, secure: Bool, inWeb: Bool?, bundleId: String?,
-        pid: Int?, fingerprint: String?
+        role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
+        secure: Bool,
+        inWeb: Bool?, bundleId: String?, pid: Int?, fingerprint: String?
     ) {
         self.role = role
         self.subrole = subrole
         self.label = label
+        self.near = near
+        self.value = secure ? nil : value
         self.secure = secure
         self.inWeb = inWeb
         self.bundleId = bundleId

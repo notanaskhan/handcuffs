@@ -47,9 +47,12 @@ enum CuWiring {
             nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
             verify: { verifier.verify($0) }, privateMode: { privacy.state != .off },
             frontApp: { frontmost.ax().flatMap(app) },
+            // security pass HIGH 1: the topmost window under the point at ANY layer (a click posted at the HID tap
+            // goes to it: Dock, banners, system prompts, floating panels), skipping only our own click-through
+            // windows; the gate and the stale-click guard then judge that window's app.
             appAt: { point in
                 let top = workspace.base.windowsFrontToBack()?.first { window in
-                    window.layer == 0 && !own.pids.contains(window.ownerPID)
+                    !own.pids.contains(window.ownerPID) && (window.alpha ?? 1) > 0
                         && PointerAim.contains(window.bounds, point)
                 }
                 return top.flatMap { app($0.ownerPID) }
@@ -114,10 +117,28 @@ enum CuWiring {
             }
             current = (try? ax.linked(at, .parent)).flatMap { $0 }
         }
+        let role = text(.role)
+        let subrole = text(.subrole)
+        let secure = role == "AXSecureTextField" || subrole == "AXSecureTextField"
         return CuElement(
-            role: text(.role), subrole: text(.subrole),
-            label: text(.title) ?? text(.description) ?? text(.help),
-            inWeb: inWeb, frame: frame)
+            role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
+            near: near(node, ax), value: secure ? nil : text(.value), inWeb: inWeb, frame: frame)
+    }
+
+    /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend
+    /// checks on icon-only controls).
+    static func near(_ node: AXNode, _ ax: RealAXPressBackend) -> String? {
+        var current = (try? ax.linked(node, .parent)).flatMap { $0 }
+        for _ in 0..<3 {
+            guard let at = current else { return nil }
+            for attr in [AXAttr.title, .description] {
+                if case .string(let value)? = try? ax.attribute(at, attr, maxScalars: 80), !value.isEmpty {
+                    return value
+                }
+            }
+            current = (try? ax.linked(at, .parent)).flatMap { $0 }
+        }
+        return nil
     }
 }
 

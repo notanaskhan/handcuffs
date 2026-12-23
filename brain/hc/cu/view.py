@@ -20,8 +20,9 @@ UNKNOWN_ROLE = "AXUnknown"
 def target_info(facts: HitFacts | None) -> TargetInfo | None:
     if facts is None:
         return None
-    return TargetInfo(role=facts.role or UNKNOWN_ROLE, label=facts.label, secure=facts.secure, context=None,
-                      subrole=facts.subrole, in_web=facts.in_web)  # fmt: skip
+    return TargetInfo(role=facts.role or UNKNOWN_ROLE, label=facts.label, value=facts.value, near=facts.near,
+                      secure=facts.secure, context=None, subrole=facts.subrole,
+                      in_web=facts.in_web)  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

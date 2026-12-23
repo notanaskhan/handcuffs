@@ -168,3 +168,18 @@ async def test_policy_denies_on_the_vision_path(hit: Any) -> None:
     run = await play(rig(provider, hits=[hit]))
     assert run.link.of("input") == []
     assert provider.sent[1].results[0].is_error
+
+
+async def test_a_spend_word_near_an_unnamed_button_still_asks() -> None:
+    """Security pass HIGH 3: the hit facts carry `near` (the nearest named ancestor), so a price or a send word
+    beside an icon-only control asks like on the AX path."""
+    provider = FakeCu((call("left_click", coordinate=[5, 5]),), "stop")
+    run = await play(rig(provider, hits=[facts("AXButton", None, near="Pay $25.00 now")]))
+    assert run.link.of("input") == []
+    assert "user's OK" in (provider.sent[1].results[0].text or "")  # held for a spend card
+
+
+async def test_holding_the_button_across_steps_is_refused() -> None:
+    provider = FakeCu((call("left_mouse_down"),), "stop")
+    run = await play(rig(provider))
+    assert run.link.of("input") == [] and "left_click_drag" in (provider.sent[1].results[0].text or "")

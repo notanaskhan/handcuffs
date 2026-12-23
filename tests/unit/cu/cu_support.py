@@ -35,8 +35,9 @@ CTX = ScreenContext(app="Safari", bundle_id="com.apple.Safari", pid=4242, window
 
 
 def facts(role: str | None = "AXButton", label: str | None = "Search", *, secure: bool = False,
-          bundle: str = "com.apple.Safari", pid: int = 4242) -> HitFacts:  # fmt: skip
-    return HitFacts(role=role, subrole=None, label=label, secure=secure, in_web=True, bundle_id=bundle,
+          bundle: str = "com.apple.Safari", pid: int = 4242, near: str | None = None) -> HitFacts:  # fmt: skip
+    return HitFacts(role=role, subrole=None, label=label, near=near, value=None, secure=secure, in_web=True,
+                    bundle_id=bundle,
                     pid=pid,
                     fingerprint="fp_00000000000000aa")  # fmt: skip
 

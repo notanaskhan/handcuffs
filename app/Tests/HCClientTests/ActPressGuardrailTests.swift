@@ -72,7 +72,7 @@ struct ActPressGuardrailTests {
         }
         found += gateViolations(files)
         let builds = ActGuardrailTests.hits("RealAXPress" + "Backend(", files)
-        if !builds.isSubset(of: ["HCClient/ActWiring.swift"]) {
+        if !builds.isSubset(of: ["HCClient/ActWiring.swift", "HCClient/CuWiring.swift"]) {  // CU: reads only
             found.append("G-P4 built in \(builds.sorted())")
         }
         if let wiring = files.first(where: { $0.path == "HCClient/ActWiring.swift" }),

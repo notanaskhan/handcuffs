@@ -111,6 +111,7 @@ public final class CuService: @unchecked Sendable {
         let facts = HitFacts(
             role: Self.role(element.role), subrole: Self.role(element.subrole),
             label: Self.cap(element.label),
+            near: Self.cap(element.near), value: element.secure ? nil : Self.cap(element.value),
             secure: element.secure, inWeb: element.inWeb, bundleId: app.bundleID, pid: Int(app.pid),
             fingerprint: element.fingerprint(owner: app.bundleID))
         return HitResultBody(replyTo: id, status: .ok, reason: nil, facts: facts, screen: screen)

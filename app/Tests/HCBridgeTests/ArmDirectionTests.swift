@@ -9,7 +9,8 @@ import Testing
 @Suite struct ArmDirectionTests {
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
-        #expect(all.count == 29)  // F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2)
+        // F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2), vision-core v1.15 (+6)
+        #expect(all.count == 35)
         #expect(HCMessageType.brainToClient.contains(.apps) && !HCMessageType.clientToBrain.contains(.apps))
         #expect(HCMessageType.clientToBrain.contains(.appsResult))
         #expect(!HCMessageType.brainToClient.contains(.appsResult))
@@ -102,7 +103,7 @@ import Testing
     }
 
     // F058 6, F102 7, F062 8, F185 9, F186 10, F063 11, F191 12, pointer-click 13, return-smart 14, vision-core 15: others.
-    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15])
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
     func helloOkWithAnotherMinorIsAVersionMismatch(minor: Int) async throws {
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))

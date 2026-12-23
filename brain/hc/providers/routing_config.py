@@ -15,6 +15,9 @@ File shape (one table per job; only `planner` is required):
                                     # to thinking off and effort low where the model takes them; "on" plus
                                     # effort = "high" is the old behaviour
     # cache_system = true           # anthropic only: cache the fixed system prompt (default true)
+    # acting = "vision"             # planner only, anthropic only (ADR 0073/0075): the computer-use loop;
+                                    # default "ax" (the line grammar)
+    # cu_model = "claude-sonnet-5-6"  # planner only: the computer-use model (default claude-sonnet-5-6)
 
     [decisions]                     # optional: absent means heuristics only
     [stt]                           # optional: on_device (default, the client's Apple speech) | openai |

@@ -2613,6 +2613,8 @@
         "role",
         "subrole",
         "label",
+        "near",
+        "value",
         "secure",
         "in_web",
         "bundle_id",
@@ -2641,6 +2643,28 @@
           ]
         },
         "label": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "near": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
           "anyOf": [
             {
               "type": "string",
