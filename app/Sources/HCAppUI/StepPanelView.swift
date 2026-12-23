@@ -196,7 +196,8 @@ struct EndingRow: View {
                     .fontWeight(.medium)
             }
         }
-        .font(.system(size: 14)).lineLimit(4).fixedSize(horizontal: false, vertical: true)  // 1.12: answers wrap
+        // 1.12: answers wrap
+        .font(.system(size: 14)).lineLimit(4).fixedSize(horizontal: false, vertical: true)
     }
 }
 

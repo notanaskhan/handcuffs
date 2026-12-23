@@ -18,7 +18,8 @@ import Testing
     }
 
     @Test func aDoneResultCarriesItsAnswer() throws {
-        let r = try #require(try Self.result(Self.line("done", #","answer":"The Burj Khalifa is 828 m tall.""#)))
+        let said = #","answer":"The Burj Khalifa is 828 m tall.""#
+        let r = try #require(try Self.result(Self.line("done", said)))
         #expect(r.answer == "The Burj Khalifa is 828 m tall.")
         #expect(TaskLines.result(r, mode: .live) == "The Burj Khalifa is 828 m tall.")
     }
