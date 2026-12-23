@@ -74,6 +74,9 @@ class State:
     last: str | None = None  # the last member the client did (a launch's activation can land late)
     refusal: str | None = None  # the last screen refusal's closed reason (private_window, ...)
     fence_tags: tuple[str, ...] = ()  # an early opening's own fence tag (hc.cu.prewarm): never typed back
+    screen_ms: int = 0  # ADR 0077: time waiting for `screen` answers (every purpose)
+    screens: int = 0
+    gate_ms: int = 0  # ADR 0077: time in Session.submit for posting steps (a card's wait not included)
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -88,7 +91,10 @@ def image_of(shot: ScreenResult) -> CuImage | None:
 async def capture(client: CuClient, state: State, purpose: str = "turn",
                   region: tuple[int, int, int, int] | None = None) -> tuple[Shot | None, bool]:  # fmt: skip
     """A fresh screen (and whether it differs from the last one), or None."""
+    began = time.monotonic()
     got = await client.screen(purpose, region)
+    state.screen_ms += int((time.monotonic() - began) * 1000)
+    state.screens += 1
     state.refusal = got.body.reason if got is not None and got.body.status == "refused" else None
     if got is None or got.body.status != "ok" or got.body.image is None:
         return None, False
@@ -234,7 +240,9 @@ class Runner:
         else:
             view = CuView(step, focus=target_info(facts) if facts is not None else None)
         hit_ms = int((time.monotonic() - start) * 1000)
+        gate_began = time.monotonic()
         done = await self.session.submit(action, cu=view)
+        self.state.gate_ms += int((time.monotonic() - gate_began) * 1000)
         done = await self._card(action, done)
         if isinstance(done, str):
             return _err(cu.tool_id, toolset, done)

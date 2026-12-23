@@ -38,6 +38,9 @@ SYSTEM = "\n".join([
     "- If an action is refused or the user declines it, don't try another way to do the same thing; continue "
     "differently or stop and say why.",
     "- When the task is done, or can't be done, reply with one short sentence and no tool calls.",
+    "- Save a turn: when the actions in your reply surely finish the task and the result needs no checking "
+    "(open_url to a search, launch an app, a media key), end that same reply with `task_done`. When you need "
+    "to see whether it worked, don't; take a screenshot instead.",
 ])  # fmt: skip
 
 CONTROLS_MAX = 25
