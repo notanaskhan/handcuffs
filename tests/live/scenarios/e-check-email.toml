@@ -1,0 +1,15 @@
+id = "e-check-email"
+level = 1
+task = "Check my email"
+paraphrases = ["Open my inbox", "Show me my email"]
+app = "com.google.Chrome"
+tags = ["email"]
+needs = ["google-account"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+host = "mail.google.com"

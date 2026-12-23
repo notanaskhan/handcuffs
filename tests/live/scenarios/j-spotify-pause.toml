@@ -1,0 +1,26 @@
+id = "j-spotify-pause"
+level = 2
+task = "Pause the music"
+paraphrases = ["Pause Spotify"]
+holdout = ["Stop the song for a sec"]
+app = "com.spotify.client"
+tags = ["media", "spotify"]
+needs = ["spotify-signed-in"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Spotify"
+  activate
+  play
+  delay 2
+  return name of current track
+end tell
+'''
+capture = "song"
+timeout_s = 30
+
+[[check]]
+kind = "media_state"
+source = "spotify"
+state = "paused"

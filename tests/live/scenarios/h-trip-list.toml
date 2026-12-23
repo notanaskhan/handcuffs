@@ -1,0 +1,16 @@
+id = "h-trip-list"
+level = 3
+task = "Make a packing list note for my trip with passport, charger, sunscreen and adapter"
+paraphrases = ["New note: trip packing list, passport, charger, sunscreen, adapter"]
+holdout = ["Write a trip list in Notes: passport, charger, sunscreen, adapter"]
+app = "com.apple.Notes"
+tags = ["notes", "text"]
+
+[[setup]]
+step = "applescript"
+source = "tell application \"Notes\" to delete (every note whose plaintext contains \"sunscreen\")"
+
+[[check]]
+kind = "note_contains"
+contains = "passport"
+all_of = ["charger", "sunscreen", "adapter"]

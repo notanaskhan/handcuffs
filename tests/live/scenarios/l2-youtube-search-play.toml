@@ -1,6 +1,7 @@
 id = "l2-youtube-search-play"
 level = 2
 task = "Search YouTube for lofi hip hop and play the first video"
+paraphrases = ["Find lofi hip hop on YouTube and play the first result", "Put on lofi hip hop from YouTube"]
 app = "com.google.Chrome"
 timeout_s = 180
 tags = ["media", "web", "youtube", "search"]

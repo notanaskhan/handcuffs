@@ -1,0 +1,19 @@
+id = "i-screenshot-desktop"
+level = 2
+task = "Take a screenshot and save it to the Desktop"
+paraphrases = ["Screenshot my screen to the Desktop", "Grab a screenshot onto the Desktop"]
+app = "com.apple.finder"
+tags = ["finder", "screenshot"]
+notes = "Setup moves earlier screenshots off the Desktop; the macOS default save place is the Desktop."
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"mkdir -p $HOME/hc-old-shots; mv $HOME/Desktop/Screen*.png $HOME/hc-old-shots/ 2>/dev/null; true\""
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "file_exists"
+path = "~/Desktop/Screen*.png"

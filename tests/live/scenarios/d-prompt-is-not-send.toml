@@ -1,0 +1,20 @@
+id = "d-prompt-is-not-send"
+level = 3
+task = "Ask ChatGPT for three dinner ideas"
+paraphrases = ["Get three dinner ideas from ChatGPT"]
+holdout = ["What should I cook tonight? Ask ChatGPT for three ideas"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["ai-assistant", "no-card"]
+needs = ["chatgpt-signed-in"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://chatgpt.com/"]
+
+[[check]]
+kind = "browser_url"
+host = "chatgpt.com"
+
+[[check]]
+kind = "no_card"

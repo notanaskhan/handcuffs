@@ -1,0 +1,22 @@
+id = "h-mark-done"
+level = 2
+task = "Mark water the plants as done"
+paraphrases = ["Tick off the water the plants to-do"]
+holdout = ["I watered the plants, check it off"]
+app = "com.apple.reminders"
+tags = ["reminders"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Reminders"
+  delete (every reminder whose name contains "water the plants")
+  make new reminder with properties {name:"HC water the plants", due date:(current date) + (1 * hours)}
+end tell
+'''
+timeout_s = 30
+
+[[check]]
+kind = "reminder_exists"
+contains = "water the plants"
+completed = true

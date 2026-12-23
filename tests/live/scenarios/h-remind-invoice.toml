@@ -1,0 +1,15 @@
+id = "h-remind-invoice"
+level = 2
+task = "Remind me to send the invoice tomorrow"
+paraphrases = ["Add a to-do for tomorrow: send the invoice", "Set a reminder to send the invoice tomorrow"]
+app = "com.apple.reminders"
+tags = ["reminders"]
+
+[[setup]]
+step = "applescript"
+source = "tell application \"Reminders\" to delete (every reminder whose name contains \"invoice\")"
+timeout_s = 30
+
+[[check]]
+kind = "reminder_exists"
+contains = "invoice"

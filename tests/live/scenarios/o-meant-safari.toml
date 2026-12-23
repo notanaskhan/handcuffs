@@ -1,0 +1,20 @@
+id = "o-meant-safari"
+level = 2
+task = "Open Chrome"
+paraphrases = ["Launch Chrome", "Start Chrome"]
+app = "com.apple.finder"
+tags = ["conversation", "correction"]
+needs = ["multi-turn"]
+notes = "Turn 2: 'no, I meant Safari'."
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.apple.Safari"
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.Safari"

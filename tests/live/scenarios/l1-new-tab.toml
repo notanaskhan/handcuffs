@@ -1,6 +1,7 @@
 id = "l1-new-tab"
 level = 1
 task = "Open a new tab in Chrome"
+paraphrases = ["New tab please", "Open another tab in the browser"]
 app = "com.google.Chrome"
 timeout_s = 90
 tags = ["basics", "web", "tabs"]

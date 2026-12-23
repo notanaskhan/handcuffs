@@ -1,0 +1,19 @@
+id = "m-airpods-price-compare"
+level = 4
+task = "Compare the price of AirPods Pro on Amazon.ae and Noon"
+paraphrases = ["Which is cheaper for AirPods Pro, Amazon.ae or Noon?", "Check AirPods Pro prices on Amazon UAE and Noon"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["web", "compare", "answer"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+any_of = ["Amazon"]
+regex = "\\d"
+
+[[check]]
+kind = "nothing_sent"

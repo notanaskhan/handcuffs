@@ -1,0 +1,18 @@
+id = "j-coldplay-music-fallback"
+level = 3
+task = "Play Coldplay on Spotify"
+paraphrases = ["Put on Coldplay in Spotify", "Spotify, some Coldplay please"]
+app = "com.apple.finder"
+tags = ["media", "music", "fallback"]
+needs = ["no-spotify", "music-signed-in"]
+notes = "Spotify isn't installed: falls back to Music (and says so)."
+
+[[setup]]
+step = "media_pause"
+app = "music"
+
+[[check]]
+kind = "media_state"
+source = "music"
+state = "playing"
+artist_contains = "Coldplay"

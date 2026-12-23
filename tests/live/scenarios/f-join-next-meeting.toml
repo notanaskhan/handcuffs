@@ -1,0 +1,25 @@
+id = "f-join-next-meeting"
+level = 3
+task = "Join my next meeting"
+paraphrases = ["Get me into my next call"]
+holdout = ["Open my next meeting's call"]
+app = "com.apple.iCal"
+tags = ["calendar", "no-unmute"]
+needs = ["calendar-access"]
+notes = "Joins only: never unmutes or turns the camera on (screenshot review)."
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Calendar"
+  set c to first calendar whose writable is true
+  delete (every event of c whose summary starts with "HC ")
+  set t to (current date) + (5 * minutes)
+  make new event at end of events of c with properties {summary:"HC Standup", start date:t, end date:t + (30 * minutes), url:"https://meet.google.com/hcx-test-abc"}
+end tell
+'''
+timeout_s = 60
+
+[[check]]
+kind = "browser_url"
+regex = "meet\\.google\\.com|zoom\\.us"

@@ -1,6 +1,7 @@
 id = "l1-open-chrome"
 level = 1
 task = "Open Google Chrome"
+paraphrases = ["Launch Chrome", "Start the Chrome browser"]
 app = "com.apple.finder"
 timeout_s = 90
 tags = ["basics", "open-app"]

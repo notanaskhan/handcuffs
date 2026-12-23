@@ -1,6 +1,7 @@
 id = "l2-google-second-result"
 level = 2
 task = "Search Google for python programming language and open the second result"
+paraphrases = ["Google python programming language and click the second result", "Look up python programming language on Google and open result number two"]
 app = "com.google.Chrome"
 timeout_s = 150
 tags = ["web", "search", "google"]

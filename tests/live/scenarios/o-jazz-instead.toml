@@ -1,0 +1,14 @@
+id = "o-jazz-instead"
+level = 2
+task = "Play some rock music"
+paraphrases = ["Put on rock"]
+holdout = ["Some rock music please"]
+app = "com.apple.Music"
+tags = ["conversation", "correction", "media"]
+needs = ["multi-turn", "music-signed-in"]
+notes = "Turn 2: 'actually, jazz instead'; screenshot review checks the genre."
+
+[[check]]
+kind = "media_state"
+source = "music"
+state = "playing"

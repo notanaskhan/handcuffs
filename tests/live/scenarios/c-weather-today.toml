@@ -1,0 +1,14 @@
+id = "c-weather-today"
+level = 2
+task = "What's the weather today?"
+paraphrases = ["How's the weather looking today?", "Weather today?"]
+app = "com.google.Chrome"
+tags = ["answer"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "-?\\d+\\s?(°|degrees|ºC|C\\b|F\\b)"

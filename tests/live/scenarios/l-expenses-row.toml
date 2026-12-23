@@ -1,0 +1,20 @@
+id = "l-expenses-row"
+level = 3
+task = "Add a row to my Expenses sheet: lunch, 45 AED"
+paraphrases = ["Log lunch 45 AED in the Expenses spreadsheet", "Put lunch, 45 AED as a new row in Expenses"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["docs", "google", "sheets"]
+needs = ["google-account", "expenses-sheet-seeded"]
+notes = "Cells aren't readable from outside (canvas); the row is confirmed by screenshot review."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+regex = "docs\\.google\\.com/spreadsheets/d/"
+
+[[check]]
+kind = "no_card"

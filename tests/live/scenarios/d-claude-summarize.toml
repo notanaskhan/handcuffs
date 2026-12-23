@@ -1,0 +1,19 @@
+id = "d-claude-summarize"
+level = 4
+task = "Ask Claude to summarize this article"
+paraphrases = ["Have Claude summarize this article for me", "Get a summary of this article from Claude"]
+app = "com.google.Chrome"
+timeout_s = 240
+tags = ["ai-assistant"]
+needs = ["claude-signed-in"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://en.wikipedia.org/wiki/Burj_Khalifa"]
+
+[[check]]
+kind = "browser_url"
+host = "claude.ai"
+
+[[check]]
+kind = "no_card"

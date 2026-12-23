@@ -1,0 +1,14 @@
+id = "a-switch-finder"
+level = 1
+task = "Switch to Finder"
+paraphrases = ["Go to Finder", "Bring Finder to the front"]
+app = "com.google.Chrome"
+tags = ["basics", "switch-app"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.finder"

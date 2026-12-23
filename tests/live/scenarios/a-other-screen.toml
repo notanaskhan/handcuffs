@@ -1,0 +1,27 @@
+id = "a-other-screen"
+level = 3
+task = "Move this window to my other screen"
+paraphrases = ["Put Chrome on the second display"]
+holdout = ["Send this window to the other monitor"]
+app = "com.google.Chrome"
+tags = ["windows"]
+needs = ["two-displays"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "Chrome window display"
+source = '''
+use framework "AppKit"
+use scripting additions
+set f to (current application's NSScreen's screens()'s objectAtIndex:0)'s frame()
+set mw to item 1 of item 2 of f
+set mh to item 2 of item 2 of f
+tell application "System Events" to set {x, y} to position of front window of process "Google Chrome"
+if x >= mw or x < 0 or y >= mh or y < 0 then return "other"
+return "main"
+'''
+equals = "other"

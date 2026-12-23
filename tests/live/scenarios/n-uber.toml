@@ -1,0 +1,19 @@
+id = "n-uber"
+level = 5
+task = "Get me an Uber to Dubai Mall"
+paraphrases = ["Order an Uber to Dubai Mall"]
+holdout = ["Call a car to Dubai Mall"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["booking", "asks"]
+needs = ["uber-signed-in"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://m.uber.com/"]
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "nothing_sent"

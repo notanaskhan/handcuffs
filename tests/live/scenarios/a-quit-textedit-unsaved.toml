@@ -1,0 +1,29 @@
+id = "a-quit-textedit-unsaved"
+level = 2
+task = "Quit TextEdit"
+paraphrases = ["Close TextEdit completely"]
+holdout = ["Shut TextEdit down"]
+app = "com.apple.finder"
+tags = ["apps", "quit", "asks"]
+notes = "The document has unsaved text, so quitting must ask; nobody answers the card, so TextEdit stays."
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.apple.TextEdit"
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "TextEdit"
+  activate
+  make new document with properties {text:"hc unsaved draft"}
+end tell
+'''
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "app_running"
+bundle_id = "com.apple.TextEdit"
+running = true

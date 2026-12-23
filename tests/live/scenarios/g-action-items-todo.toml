@@ -1,0 +1,14 @@
+id = "g-action-items-todo"
+level = 4
+task = "Add the action items from my last Granola meeting to my to-dos"
+paraphrases = ["Put my last meeting's action items from Granola into Reminders"]
+holdout = ["Turn the Granola action items from my last meeting into to-dos"]
+app = "com.apple.finder"
+timeout_s = 240
+tags = ["granola", "reminders"]
+needs = ["granola", "granola-meeting-seeded"]
+notes = "The seeded meeting's action item is 'send the deck'."
+
+[[check]]
+kind = "reminder_exists"
+contains = "deck"

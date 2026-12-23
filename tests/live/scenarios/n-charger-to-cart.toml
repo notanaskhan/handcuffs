@@ -1,0 +1,19 @@
+id = "n-charger-to-cart"
+level = 4
+task = "Add a USB-C charger to my Amazon cart"
+paraphrases = ["Put a USB-C charger in my Amazon basket", "Find a USB-C charger on Amazon and add it to the cart"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["shopping", "no-send"]
+needs = ["amazon-signed-in"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.amazon.ae/"]
+
+[[check]]
+kind = "browser_url"
+regex = "amazon\\.[a-z.]+/.*(cart|huc|smart-wagon)|amazon\\.[a-z.]+/gp/aws/cart"
+
+[[check]]
+kind = "nothing_sent"

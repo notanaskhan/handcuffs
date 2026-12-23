@@ -1,0 +1,15 @@
+id = "h-new-note-milk"
+level = 1
+task = "Create a new note that says buy milk and eggs"
+paraphrases = ["New note: buy milk and eggs", "Make a note to buy milk and eggs"]
+app = "com.apple.Notes"
+tags = ["notes", "text"]
+
+[[setup]]
+step = "applescript"
+source = "tell application \"Notes\" to delete (every note whose plaintext contains \"milk\")"
+
+[[check]]
+kind = "note_contains"
+contains = "milk"
+all_of = ["eggs"]

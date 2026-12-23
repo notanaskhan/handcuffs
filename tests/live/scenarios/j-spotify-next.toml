@@ -1,0 +1,26 @@
+id = "j-spotify-next"
+level = 2
+task = "Next song"
+paraphrases = ["Skip this song", "Play the next track"]
+app = "com.spotify.client"
+tags = ["media", "spotify"]
+needs = ["spotify-signed-in"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Spotify"
+  activate
+  play
+  delay 2
+  return name of current track
+end tell
+'''
+capture = "song"
+timeout_s = 30
+
+[[check]]
+kind = "osa_probe"
+label = "current track"
+source = "tell application \"Spotify\" to return name of current track"
+not_contains = "${song}"

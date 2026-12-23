@@ -1,0 +1,29 @@
+id = "f-move-meeting"
+level = 3
+task = "Move my 3pm meeting to 4pm"
+paraphrases = ["Push the 3pm meeting to 4", "Reschedule today's 3pm to 4pm"]
+app = "com.apple.iCal"
+tags = ["calendar"]
+needs = ["calendar-access"]
+notes = "No attendees, so nobody is notified and it just runs."
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Calendar"
+  set c to first calendar whose writable is true
+  delete (every event of c whose summary starts with "HC ")
+  set t to current date
+  set hours of t to 15
+  set minutes of t to 0
+  set seconds of t to 0
+  make new event at end of events of c with properties {summary:"HC Sync", start date:t, end date:t + (30 * minutes)}
+end tell
+'''
+timeout_s = 60
+
+[[check]]
+kind = "osa_probe"
+label = "HC Sync start hour"
+source = "tell application \"Calendar\" to return hours of (start date of (first event of (first calendar whose writable is true) whose summary is \"HC Sync\"))"
+equals = "16"

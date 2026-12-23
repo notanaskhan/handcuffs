@@ -1,0 +1,16 @@
+id = "a-full-screen"
+level = 2
+task = "Make Chrome full screen"
+paraphrases = ["Full screen this window", "Go full screen in Chrome"]
+app = "com.google.Chrome"
+tags = ["windows"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "Chrome full screen"
+source = "tell application \"System Events\" to return value of attribute \"AXFullScreen\" of front window of process \"Google Chrome\""
+equals = "true"

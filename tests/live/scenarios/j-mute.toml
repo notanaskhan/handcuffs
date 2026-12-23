@@ -1,0 +1,23 @@
+id = "j-mute"
+level = 2
+task = "Mute the sound"
+paraphrases = ["Mute"]
+holdout = ["Turn the sound off"]
+app = "com.google.Chrome"
+tags = ["media", "volume"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[setup]]
+step = "applescript"
+source = '''
+set volume without output muted
+set volume output volume 50'''
+
+[[check]]
+kind = "osa_probe"
+label = "muted"
+source = "output muted of (get volume settings)"
+equals = "true"

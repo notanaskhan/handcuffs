@@ -1,6 +1,8 @@
 id = "l1-open-calculator"
 level = 1
 task = "Open Calculator"
+paraphrases = ["Launch the Calculator app"]
+holdout = ["I need a calculator"]
 app = "com.apple.finder"
 timeout_s = 90
 tags = ["basics", "open-app"]

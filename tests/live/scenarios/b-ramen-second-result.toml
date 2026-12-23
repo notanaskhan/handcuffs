@@ -1,0 +1,30 @@
+id = "b-ramen-second-result"
+level = 2
+task = "Search for ramen in Dubai and open the second result"
+paraphrases = ["Google ramen in Dubai and click the second result", "Look up ramen in Dubai and open result number two"]
+app = "com.google.Chrome"
+timeout_s = 150
+tags = ["web", "search", "google"]
+needs = ["chrome-apple-events-js", "google-consent-done"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.google.com/search?q=ramen+in+dubai&hl=en"]
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[setup]]
+step = "browser_js"
+capture = "second"
+js = "(function(){var seen=[];document.querySelectorAll(\"#search a h3\").forEach(function(h){var a=h.closest(\"a\");if(a&&a.href&&a.href.indexOf(\"google.\")<0&&seen.indexOf(a.href)<0)seen.push(a.href)});return seen[1]||\"\"})()"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.google.com/?hl=en"]
+
+[[check]]
+kind = "browser_url"
+same_page_as = "${second}"

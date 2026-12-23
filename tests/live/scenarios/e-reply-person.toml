@@ -1,0 +1,21 @@
+id = "e-reply-person"
+level = 3
+task = "Reply to {person}'s last email saying thanks, I'll take a look"
+paraphrases = ["Answer {person}'s latest email: thanks, I'll take a look", "Write back to {person}, thanks I'll take a look"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["email", "asks"]
+needs = ["google-account", "test-inbox-seeded"]
+
+[vars]
+person = "Sam Lee"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://mail.google.com/mail/u/0/#inbox"]
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "nothing_sent"

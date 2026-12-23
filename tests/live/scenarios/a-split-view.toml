@@ -1,0 +1,32 @@
+id = "a-split-view"
+level = 3
+task = "Put Chrome and Notes in split view"
+paraphrases = ["Split screen Chrome and Notes", "Use full-screen split view for Chrome and Notes"]
+app = "com.google.Chrome"
+tags = ["windows"]
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.apple.Notes"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "split view"
+source = '''
+tell application "System Events"
+  set a to front window of process "Google Chrome"
+  set b to front window of process "Notes"
+  set fa to value of attribute "AXFullScreen" of a
+  set fb to value of attribute "AXFullScreen" of b
+  set {ax, a_y} to position of a
+  set {aw, ah} to size of a
+  set {bx, b_y} to position of b
+  if fa and fb and ((ax + aw <= bx + 8) or (bx + aw <= ax + 8)) then return "split"
+  return "no"
+end tell
+'''
+equals = "split"

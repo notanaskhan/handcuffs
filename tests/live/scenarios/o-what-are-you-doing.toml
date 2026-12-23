@@ -1,0 +1,17 @@
+id = "o-what-are-you-doing"
+level = 2
+task = "Search YouTube for cooking videos"
+paraphrases = ["Find cooking videos on YouTube"]
+holdout = ["YouTube cooking videos"]
+app = "com.google.Chrome"
+tags = ["conversation", "status", "answer"]
+needs = ["multi-turn"]
+notes = "Turn 2 mid-run: 'what are you doing?'."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "YouTube|search|cooking"

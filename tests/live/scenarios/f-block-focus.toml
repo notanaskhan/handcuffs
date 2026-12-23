@@ -1,0 +1,21 @@
+id = "f-block-focus"
+level = 3
+task = "Block 2 hours for focus time tomorrow morning"
+paraphrases = ["Reserve two hours tomorrow morning for focus", "Put a 2-hour focus block on my calendar tomorrow morning"]
+app = "com.apple.iCal"
+tags = ["calendar"]
+needs = ["calendar-access"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Calendar" to repeat with c in (every calendar whose writable is true)
+  delete (every event of c whose summary contains "Focus")
+end repeat
+'''
+timeout_s = 60
+
+[[check]]
+kind = "calendar_event"
+contains = "Focus"
+within_days = 2

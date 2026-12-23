@@ -1,0 +1,11 @@
+id = "g-summarize-last"
+level = 3
+task = "Summarize my last meeting from Granola"
+paraphrases = ["What happened in my last meeting? Use Granola", "Give me the Granola summary of my last meeting"]
+app = "com.apple.finder"
+tags = ["granola", "answer"]
+needs = ["granola", "granola-meeting-seeded"]
+
+[[check]]
+kind = "answer_contains"
+regex = "\\w+(\\W+\\w+){8,}"

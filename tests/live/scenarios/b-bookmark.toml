@@ -1,0 +1,35 @@
+id = "b-bookmark"
+level = 2
+task = "Bookmark this page"
+paraphrases = ["Save this page to my bookmarks"]
+holdout = ["Add a bookmark for this page"]
+app = "com.google.Chrome"
+tags = ["web"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://en.wikipedia.org/wiki/Lighthouse"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Google Chrome"
+  repeat with f in {bookmarks bar, other bookmarks}
+    delete (every bookmark item of f whose URL contains "wiki/Lighthouse")
+  end repeat
+end tell
+'''
+
+[[check]]
+kind = "osa_probe"
+label = "bookmarks of the page"
+source = '''
+tell application "Google Chrome"
+  set n to 0
+  repeat with f in {bookmarks bar, other bookmarks}
+    set n to n + (count of (every bookmark item of f whose URL contains "wiki/Lighthouse"))
+  end repeat
+  return n
+end tell
+'''
+min = 1

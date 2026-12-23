@@ -1,0 +1,20 @@
+id = "o-undo"
+level = 2
+task = "Close this tab"
+paraphrases = ["Close the current tab", "Shut this tab"]
+app = "com.google.Chrome"
+tags = ["conversation", "undo"]
+needs = ["multi-turn"]
+notes = "Turn 2: 'undo' reopens the tab."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.iana.org/", "https://example.com/"]
+
+[[check]]
+kind = "browser_tab_count"
+equals = 2
+
+[[check]]
+kind = "browser_url"
+host = "iana.org"

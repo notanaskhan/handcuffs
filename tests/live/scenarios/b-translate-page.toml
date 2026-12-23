@@ -1,0 +1,22 @@
+id = "b-translate-page"
+level = 2
+task = "Translate this page to English"
+paraphrases = ["Show me this page in English", "Can you translate this page?"]
+app = "com.google.Chrome"
+tags = ["web"]
+needs = ["chrome-apple-events-js"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://fr.wikipedia.org/wiki/Paris"]
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[check]]
+kind = "osa_probe"
+label = "page language"
+source = "tell application \"Google Chrome\" to return (URL of active tab of front window) & \"|\" & (execute active tab of front window javascript \"document.documentElement.className + ' ' + document.documentElement.lang\")"
+regex = "translated-|translate\\.goog|\\|.* en"

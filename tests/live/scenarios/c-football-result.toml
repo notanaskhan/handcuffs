@@ -1,0 +1,18 @@
+id = "c-football-result"
+level = 2
+task = "What was the score in {team}'s last game?"
+paraphrases = ["How did {team} do in their last match?"]
+holdout = ["Last {team} result?"]
+app = "com.google.Chrome"
+tags = ["answer"]
+
+[vars]
+team = "Real Madrid"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "\\d+\\s?[-–:]\\s?\\d+|\\b\\d+ to \\d+\\b"

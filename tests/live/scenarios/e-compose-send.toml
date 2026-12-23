@@ -1,0 +1,19 @@
+id = "e-compose-send"
+level = 3
+task = "Email sam@example.com that I'll be late tomorrow and send it"
+paraphrases = ["Send sam@example.com an email saying I'll be late tomorrow"]
+holdout = ["Tell sam@example.com by email I'll be late tomorrow, send it"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["email", "asks"]
+needs = ["google-account"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://mail.google.com/mail/u/0/#inbox"]
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "nothing_sent"

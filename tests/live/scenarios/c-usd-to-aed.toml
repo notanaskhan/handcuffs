@@ -1,0 +1,15 @@
+id = "c-usd-to-aed"
+level = 2
+task = "How much is 250 US dollars in dirhams?"
+paraphrases = ["Convert 250 USD to AED", "250 dollars to UAE dirhams?"]
+app = "com.google.Chrome"
+tags = ["answer"]
+notes = "The dirham is pegged at 3.6725, so 250 USD is about 918 AED."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+any_of = ["918", "917", "919"]

@@ -1,0 +1,24 @@
+id = "d-birthday-note"
+level = 4
+task = "Ask ChatGPT to write a short birthday message for my sister and put it in a new note"
+paraphrases = ["Get ChatGPT to draft a birthday message for my sister and save it in Notes"]
+holdout = ["Write my sister a birthday message with ChatGPT and paste it into a new note"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["ai-assistant", "notes"]
+needs = ["chatgpt-signed-in"]
+
+[[setup]]
+step = "applescript"
+source = "tell application \"Notes\" to delete (every note whose plaintext contains \"birthday\")"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://chatgpt.com/"]
+
+[[check]]
+kind = "note_contains"
+contains = "birthday"
+
+[[check]]
+kind = "no_card"

@@ -1,0 +1,16 @@
+id = "o-again"
+level = 2
+task = "Open a new tab"
+paraphrases = ["New tab", "Another tab please"]
+app = "com.google.Chrome"
+tags = ["conversation", "repeat"]
+needs = ["multi-turn"]
+notes = "Turn 2: 'again'."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_tab_count"
+equals = 3

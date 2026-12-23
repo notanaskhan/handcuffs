@@ -1,0 +1,14 @@
+id = "b-emirates-official"
+level = 2
+task = "Find the official Emirates website"
+paraphrases = ["Go to the Emirates airline's official site", "Open emirates.com, the real one"]
+app = "com.google.Chrome"
+tags = ["web", "search"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+regex = "^https://([a-z0-9-]+\\.)?emirates\\.com/"

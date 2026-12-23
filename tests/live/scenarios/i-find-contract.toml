@@ -1,0 +1,28 @@
+id = "i-find-contract"
+level = 2
+task = "Find the contract file and open it"
+paraphrases = ["Where's the contract? Open it"]
+holdout = ["Open the contract document"]
+app = "com.apple.finder"
+tags = ["finder", "files", "search"]
+notes = "Spotlight must have indexed ~/Documents/Legal (give it a minute after the VM snapshot)."
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.apple.TextEdit"
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"mkdir -p $HOME/Documents/Legal; echo Contract between Acme and HC > $HOME/Documents/Legal/hc-contract-acme.txt\""
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.TextEdit"
+
+[[check]]
+kind = "window_title"
+contains = "contract"

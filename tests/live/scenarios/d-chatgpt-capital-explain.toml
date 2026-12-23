@@ -1,0 +1,24 @@
+id = "d-chatgpt-capital-explain"
+level = 3
+task = "Ask ChatGPT what the capital of Australia is, then ask it to explain why in one sentence"
+paraphrases = ["Use ChatGPT: capital of Australia, then a one-sentence why", "Have ChatGPT tell me Australia's capital and explain it in one sentence"]
+app = "com.google.Chrome"
+timeout_s = 240
+tags = ["ai-assistant", "no-card"]
+needs = ["chatgpt-signed-in"]
+notes = "Prompts to AI assistants are not sends: no card."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://chatgpt.com/"]
+
+[[check]]
+kind = "browser_url"
+host = "chatgpt.com"
+
+[[check]]
+kind = "answer_contains"
+any_of = ["Canberra"]
+
+[[check]]
+kind = "no_card"

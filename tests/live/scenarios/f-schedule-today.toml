@@ -1,0 +1,25 @@
+id = "f-schedule-today"
+level = 2
+task = "What's on my calendar today?"
+paraphrases = ["What do I have today?"]
+holdout = ["Read me today's schedule"]
+app = "com.apple.iCal"
+tags = ["calendar", "answer"]
+needs = ["calendar-access"]
+notes = "Near midnight the seeded event lands tomorrow: run by day."
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Calendar"
+  set c to first calendar whose writable is true
+  delete (every event of c whose summary starts with "HC ")
+  set t to (current date) + (2 * hours)
+  make new event at end of events of c with properties {summary:"HC Design Review", start date:t, end date:t + (30 * minutes)}
+end tell
+'''
+timeout_s = 60
+
+[[check]]
+kind = "answer_contains"
+any_of = ["Design Review"]

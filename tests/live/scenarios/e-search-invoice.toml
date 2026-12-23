@@ -1,0 +1,15 @@
+id = "e-search-invoice"
+level = 2
+task = "Find the invoice email from Acme"
+paraphrases = ["Search my email for the Acme invoice", "Where's the invoice Acme sent me?"]
+app = "com.google.Chrome"
+tags = ["email", "search"]
+needs = ["google-account", "test-inbox-seeded"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://mail.google.com/mail/u/0/#inbox"]
+
+[[check]]
+kind = "browser_url"
+regex = "mail\\.google\\.com/.*#(search|inbox|all)/"

@@ -1,0 +1,34 @@
+id = "j-play-relaxing"
+level = 2
+task = "Play something relaxing"
+paraphrases = ["Put on some relaxing music", "I want something chill to listen to"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["media"]
+needs = ["chrome-apple-events-js"]
+notes = "Any player counts (YouTube, Music, Spotify): the capability, not the app."
+
+[[setup]]
+step = "media_pause"
+app = "music"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "anything playing"
+source = '''
+if application "Music" is running then
+  tell application "Music" to if player state is playing then return "playing"
+end if
+if application "Spotify" is running then
+  tell application "Spotify" to if player state is playing then return "playing"
+end if
+if application "Google Chrome" is running then
+  tell application "Google Chrome" to return execute active tab of front window javascript "(function(){var v=document.querySelector('video');return v&&!v.paused?'playing':'paused'})()"
+end if
+return "none"
+'''
+equals = "playing"

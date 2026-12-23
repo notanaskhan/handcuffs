@@ -1,0 +1,25 @@
+id = "b-summarize-page"
+level = 2
+task = "Summarize this page"
+paraphrases = ["Give me the gist of this page"]
+holdout = ["What's this page about?"]
+app = "com.google.Chrome"
+tags = ["web", "answer"]
+needs = ["chrome-apple-events-js"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://en.wikipedia.org/wiki/Burj_Khalifa"]
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[check]]
+kind = "answer_contains"
+any_of = ["Dubai", "tallest"]
+
+[[check]]
+kind = "browser_url"
+contains = "Burj_Khalifa"

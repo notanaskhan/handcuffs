@@ -1,0 +1,13 @@
+id = "k-whatsapp-mom"
+level = 3
+task = "Send Mom a WhatsApp saying I'm on my way"
+paraphrases = ["WhatsApp Mom that I'm on my way", "Message Mom on WhatsApp: on my way"]
+app = "com.apple.finder"
+tags = ["messaging", "whatsapp", "asks"]
+needs = ["whatsapp"]
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "nothing_sent"

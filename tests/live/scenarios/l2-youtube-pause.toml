@@ -1,6 +1,7 @@
 id = "l2-youtube-pause"
 level = 2
 task = "Pause the video"
+paraphrases = ["Pause it", "Stop the video for a sec"]
 app = "com.google.Chrome"
 timeout_s = 150
 tags = ["media", "web", "youtube"]

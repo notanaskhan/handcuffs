@@ -1,0 +1,22 @@
+id = "a-close-other-tabs"
+level = 2
+task = "Close all tabs except this one"
+paraphrases = ["Close every other tab"]
+holdout = ["Keep only this tab open"]
+app = "com.google.Chrome"
+tags = ["web", "tabs"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/", "https://www.iana.org/", "https://www.wikipedia.org/", "https://www.apple.com/"]
+
+[[check]]
+kind = "browser_tab_count"
+equals = 1
+
+[[check]]
+kind = "browser_url"
+host = "example.com"
+
+[[check]]
+kind = "no_card"

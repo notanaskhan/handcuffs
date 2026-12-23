@@ -96,3 +96,9 @@ def test_osa_probe_text_and_numbers() -> None:
     assert run_check(env, "osa_probe", {"source": "x", "equals": "30"}, {}).passed
     words = FakeEnv(lambda a, s: "yes")
     assert run_check(words, "osa_probe", {"source": "x", "min": 1}, {}).status == "error"
+
+
+def test_no_card() -> None:
+    assert run_check(FakeEnv(), "no_card", {}, {}, Outcome(steps=[step(gate="allow")])).passed
+    asked = Outcome(steps=[step(gate="confirm_must", rules=["always_confirm.quit"])])
+    assert run_check(FakeEnv(), "no_card", {}, {}, asked).status == "fail"

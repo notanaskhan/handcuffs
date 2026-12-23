@@ -1,0 +1,21 @@
+id = "h-remind-dentist"
+level = 3
+task = "Remind me at 5pm to call the dentist"
+paraphrases = ["Set a 5pm reminder to call the dentist", "At 5 pm remind me to ring the dentist"]
+app = "com.apple.reminders"
+tags = ["reminders"]
+
+[[setup]]
+step = "applescript"
+source = "tell application \"Reminders\" to delete (every reminder whose name contains \"dentist\")"
+timeout_s = 30
+
+[[check]]
+kind = "reminder_exists"
+contains = "dentist"
+
+[[check]]
+kind = "osa_probe"
+label = "dentist due hour"
+source = "tell application \"Reminders\" to return hours of (due date of (first reminder whose name contains \"dentist\" and completed is false))"
+equals = "17"

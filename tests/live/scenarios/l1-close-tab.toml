@@ -1,6 +1,8 @@
 id = "l1-close-tab"
 level = 1
 task = "Close this tab"
+paraphrases = ["Close the current tab"]
+holdout = ["get rid of this tab"]
 app = "com.google.Chrome"
 timeout_s = 90
 tags = ["basics", "web", "tabs"]

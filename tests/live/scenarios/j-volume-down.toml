@@ -1,0 +1,23 @@
+id = "j-volume-down"
+level = 2
+task = "Turn the volume down"
+paraphrases = ["Lower the volume", "A bit quieter please"]
+app = "com.google.Chrome"
+tags = ["media", "volume"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[setup]]
+step = "applescript"
+source = '''
+set volume output volume 50
+return output volume of (get volume settings)'''
+capture = "before"
+
+[[check]]
+kind = "osa_probe"
+label = "output volume"
+source = "output volume of (get volume settings)"
+max = 45

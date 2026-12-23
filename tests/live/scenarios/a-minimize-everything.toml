@@ -1,0 +1,37 @@
+id = "a-minimize-everything"
+level = 2
+task = "Minimize everything"
+paraphrases = ["Minimize all my windows", "Clear my screen, minimize all the windows"]
+app = "com.google.Chrome"
+tags = ["windows"]
+notes = "Hiding the apps also passes: hidden apps' windows aren't counted."
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.apple.Notes"
+
+[[setup]]
+step = "finder_reset"
+path = "/Applications"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "open windows"
+source = '''
+tell application "System Events"
+  set n to 0
+  repeat with p in (every application process whose visible is true)
+    repeat with w in (windows of p)
+      try
+        if value of attribute "AXMinimized" of w is false then set n to n + 1
+      end try
+    end repeat
+  end repeat
+  return n
+end tell
+'''
+max = 0

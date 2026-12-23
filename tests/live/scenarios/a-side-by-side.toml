@@ -1,0 +1,32 @@
+id = "a-side-by-side"
+level = 3
+task = "Put Chrome and Notes side by side"
+paraphrases = ["Arrange Chrome and Notes next to each other"]
+holdout = ["Tile Chrome on one side and Notes on the other"]
+app = "com.google.Chrome"
+tags = ["windows"]
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.apple.Notes"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "Chrome vs Notes"
+source = '''
+tell application "System Events"
+  set a to front window of process "Google Chrome"
+  set b to front window of process "Notes"
+  set {ax, a_y} to position of a
+  set {aw, ah} to size of a
+  set {bx, b_y} to position of b
+  set {bw, bh} to size of b
+  if (ax + aw <= bx + 8) or (bx + bw <= ax + 8) then return "side-by-side"
+  return "overlap"
+end tell
+'''
+equals = "side-by-side"

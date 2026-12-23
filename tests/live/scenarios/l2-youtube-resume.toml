@@ -1,6 +1,8 @@
 id = "l2-youtube-resume"
 level = 2
 task = "Resume the video"
+paraphrases = ["Keep playing the video"]
+holdout = ["unpause"]
 app = "com.google.Chrome"
 timeout_s = 150
 tags = ["media", "web", "youtube"]

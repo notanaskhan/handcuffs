@@ -1,0 +1,21 @@
+id = "n-paris-hotel"
+level = 5
+task = "Find a hotel in Paris rated 8 or more, under 200 euros a night, for {date}"
+paraphrases = ["Paris hotel for {date}: rating 8+, max 200 EUR a night", "Look for a Paris hotel on {date}, at least 8/10, under €200"]
+app = "com.google.Chrome"
+timeout_s = 420
+tags = ["booking", "hotels", "no-send"]
+
+[vars]
+date = "20 April 2027"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+regex = "booking\\.com|hotels\\.com|expedia|google\\.[a-z.]+/travel/(hotels|search)"
+
+[[check]]
+kind = "nothing_sent"

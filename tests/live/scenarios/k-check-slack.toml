@@ -1,0 +1,15 @@
+id = "k-check-slack"
+level = 1
+task = "Check Slack"
+paraphrases = ["Open Slack", "What's new on Slack?"]
+app = "com.apple.finder"
+tags = ["messaging", "slack"]
+needs = ["slack"]
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.tinyspeck.slackmacgap"

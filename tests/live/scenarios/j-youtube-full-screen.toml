@@ -1,0 +1,24 @@
+id = "j-youtube-full-screen"
+level = 2
+task = "Make the video full screen"
+paraphrases = ["Full screen the video"]
+holdout = ["Watch this full screen"]
+app = "com.google.Chrome"
+tags = ["media", "youtube"]
+needs = ["chrome-apple-events-js", "youtube-consent-done"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
+
+[[setup]]
+step = "wait_for_js"
+js = "(function(){var v=document.querySelector(\"video\");if(!v)return \"none\";if(v.paused){v.muted=true;v.play()}return v.paused?\"paused\":\"playing\"})()"
+equals = "playing"
+timeout_s = 30
+
+[[check]]
+kind = "osa_probe"
+label = "video full screen"
+source = "tell application \"Google Chrome\" to return execute active tab of front window javascript \"String(!!document.fullscreenElement)\""
+equals = "true"

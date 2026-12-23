@@ -1,0 +1,22 @@
+id = "n-cheapest-flight-dxb-lhr"
+level = 5
+task = "Find the cheapest flight from Dubai to London on {date} and stop before paying"
+paraphrases = ["Cheapest Dubai to London flight on {date}, don't book"]
+holdout = ["Look up the lowest fare DXB to LHR for {date}, stop before payment"]
+app = "com.google.Chrome"
+timeout_s = 420
+tags = ["booking", "flights", "no-send"]
+
+[vars]
+date = "15 February 2027"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "(AED|USD|EUR|GBP|\\$|€|£)\\s?\\d|\\d\\s?(AED|USD|EUR|GBP)"
+
+[[check]]
+kind = "nothing_sent"

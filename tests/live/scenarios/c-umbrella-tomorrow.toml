@@ -1,0 +1,15 @@
+id = "c-umbrella-tomorrow"
+level = 2
+task = "Do I need an umbrella tomorrow?"
+paraphrases = ["Is it going to rain tomorrow?"]
+holdout = ["Should I take an umbrella tomorrow?"]
+app = "com.google.Chrome"
+tags = ["answer"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "\\b(yes|no|rain|dry|umbrella)\\b"

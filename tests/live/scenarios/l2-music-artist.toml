@@ -1,6 +1,8 @@
 id = "l2-music-artist"
 level = 2
 task = "Play Taylor Swift in Music"
+paraphrases = ["Put on some Taylor Swift in Apple Music"]
+holdout = ["play taylor swift songs"]
 app = "com.apple.Music"
 timeout_s = 150
 tags = ["media", "music"]
