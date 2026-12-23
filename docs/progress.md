@@ -3102,3 +3102,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
 - **Checks:** make lint green; brain suite green except the known catalog timing flake under load; Swift targets in
   filtered chunks (corpus regenerated) green. **Needs the VM:** private-window detection, Spotlight window wait,
   HID chords, yield on real input, YouTube timing with and without early planning.
+- 2026-12-23 merged vision-p2 (ADR 0076) and policy-decisions (human's four decisions; security pass HIGH fixed:
+  Return-on-link only for a plain web link with no default button; MEDIUMs: no-element allowance bound to the
+  step's own cu member, unknown-target must be the only unreadable reason). Brain 18,932 + timing green (catalog
+  flake alone 3/3), all Swift suites green, lint green. The human's app runs acting = "vision".
