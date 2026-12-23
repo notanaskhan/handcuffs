@@ -97,7 +97,8 @@ public struct FileOutcome: Codable, Sendable, Equatable {
     @Nullable public var more: Int?
     @Nullable public var undo: [FileMove]?
 
-    public init(facts: FileFacts? = nil, items: [FileItem]? = nil, more: Int? = nil, undo: [FileMove]? = nil) {
+    public init(facts: FileFacts? = nil, items: [FileItem]? = nil, more: Int? = nil, undo: [FileMove]? = nil)
+    {
         self.facts = facts
         self.items = items
         self.more = more

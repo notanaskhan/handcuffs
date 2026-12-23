@@ -20,17 +20,22 @@ extension FileTools {
     public func screenshot(
         _ args: FileArgs, held: Held, capture: (FileWindow) async -> CGImage?
     ) async -> Outcome {
-        guard args.op == .screenshot, args.judged != nil, let raw = one(args) else { return .failure(.unsupported) }
+        guard args.op == .screenshot, args.judged != nil, let raw = one(args) else {
+            return .failure(.unsupported)
+        }
         let resolved = confine.resolve(raw, mustExist: true, allowHome: true)
         guard case .success(let folder) = resolved else { return .failure(resolved.failureReason) }
         var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else { return .failure(.notFound) }
+        guard fm.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else {
+            return .failure(.notFound)
+        }
         guard let image = await capture(args.window ?? .front) else { return .failure(.failed) }
         // the folder may have changed while the capture ran: confine again right before the write
         guard case .success(folder) = confine.resolve(raw, mustExist: true, allowHome: true) else {
             return .failure(.stale)
         }
-        let path = unique(in: folder, base: "Screenshot " + Self.shotName.string(from: world.now()), ext: "png")
+        let path = unique(
+            in: folder, base: "Screenshot " + Self.shotName.string(from: world.now()), ext: "png")
         guard confine.confined(path, allowHome: false) else { return .failure(.offLimits) }
         if let why = held() { return .failure(why) }
         guard Self.writePNG(image, to: path) else { return .failure(.failed) }
@@ -40,7 +45,8 @@ extension FileTools {
     /// ImageIO: CGImageDestinationCreateWithURL + AddImage + Finalize (a new file; never over an existing one).
     static func writePNG(_ image: CGImage, to path: String) -> Bool {
         let url = URL(fileURLWithPath: path) as CFURL
-        guard let dest = CGImageDestinationCreateWithURL(url, UTType.png.identifier as CFString, 1, nil) else {
+        guard let dest = CGImageDestinationCreateWithURL(url, UTType.png.identifier as CFString, 1, nil)
+        else {
             return false
         }
         CGImageDestinationAddImage(dest, image, nil)

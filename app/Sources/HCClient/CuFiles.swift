@@ -22,7 +22,8 @@ extension CuService {
         let passed: CuChecks.Passed
         switch checks.run(message, body) {
         case .failure(let why):
-            return reply(message, .inputResult(.init(actionId: body.actionId, status: .refused, reason: why, ms: nil)))
+            return reply(
+                message, .inputResult(.init(actionId: body.actionId, status: .refused, reason: why, ms: nil)))
         case .success(let got): passed = got
         }
         guard let tools = files, let args = body.args.files, body.app.bundleId == Self.finder else {
@@ -50,11 +51,13 @@ extension CuService {
     static func result(_ body: InputBody, _ got: FileTools.Outcome, ms: Int?) -> InputResultBody {
         switch got {
         case .success(let outcome):
-            return InputResultBody(actionId: body.actionId, status: .done, reason: nil, ms: ms, files: outcome)
+            return InputResultBody(
+                actionId: body.actionId, status: .done, reason: nil, ms: ms, files: outcome)
         case .failure(let why):
             let refused = refusedReasons.contains(why)
             return InputResultBody(
-                actionId: body.actionId, status: refused ? .refused : .failed, reason: why, ms: refused ? nil : ms)
+                actionId: body.actionId, status: refused ? .refused : .failed, reason: why,
+                ms: refused ? nil : ms)
         }
     }
 

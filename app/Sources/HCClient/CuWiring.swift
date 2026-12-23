@@ -122,7 +122,8 @@ enum CuWiring {
             checks: checks, input: CuInput(checks: checks, ledger: parts.ledger),
             capture: RealCaptureBackend(),
             files: FileWiring.tools(
-                home: FileManager.default.homeDirectoryForCurrentUser.path, bundlePath: Bundle.main.bundlePath),
+                home: FileManager.default.homeDirectoryForCurrentUser.path, bundlePath: Bundle.main.bundlePath
+            ),
             send: parts.send)
     }
 

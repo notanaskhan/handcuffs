@@ -24,7 +24,9 @@ public struct FileConfine: Sendable {
 
     /// The resolved, confined path for `raw`; `mustExist`: the item itself must exist (else `not_found`).
     /// `allowHome`: home itself is acceptable (listing it; never as the item a change moves or trashes).
-    public func resolve(_ raw: String, mustExist: Bool, allowHome: Bool = false) -> Result<String, InputReason> {
+    public func resolve(_ raw: String, mustExist: Bool, allowHome: Bool = false) -> Result<
+        String, InputReason
+    > {
         guard !raw.isEmpty, raw.count <= 1024, !raw.unicodeScalars.contains(where: Self.isControl) else {
             return .failure(.offLimits)
         }
@@ -62,7 +64,8 @@ public struct FileConfine: Sendable {
 
     /// A plain new name: not empty, at most 255 characters, no `/`, no `:`, not hidden, no control characters.
     public static func validName(_ name: String) -> Bool {
-        !name.isEmpty && name.count <= 255 && !name.contains("/") && !name.contains(":") && !name.hasPrefix(".")
+        !name.isEmpty && name.count <= 255 && !name.contains("/") && !name.contains(":")
+            && !name.hasPrefix(".")
             && name != "." && name != ".." && !name.unicodeScalars.contains(where: isControl)
     }
 

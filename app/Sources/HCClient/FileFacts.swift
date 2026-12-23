@@ -11,7 +11,8 @@ public enum FileFactsReader {
     public static let runnableExtensions: Set<String> = [
         "app", "appex", "bundle", "plugin", "prefpane", "kext", "osax", "saver", "qlgenerator", "mdimporter",
         "pkg", "mpkg", "dmg", "iso", "sparseimage", "sparsebundle", "command", "tool", "sh", "bash", "zsh",
-        "csh", "tcsh", "ksh", "fish", "py", "pl", "rb", "php", "js", "scpt", "scptd", "applescript", "workflow",
+        "csh", "tcsh", "ksh", "fish", "py", "pl", "rb", "php", "js", "scpt", "scptd", "applescript",
+        "workflow",
         "action", "terminal", "jar", "run", "bin", "exe", "mobileconfig", "webloc", "inetloc", "fileloc",
     ]
 
@@ -30,7 +31,9 @@ public enum FileFactsReader {
     /// The display name of the folder the items are in ("Downloads"), or "several folders".
     public static func folder(_ paths: [String]) -> String? {
         let parents = Set(paths.map { ($0 as NSString).deletingLastPathComponent })
-        guard parents.count == 1, let parent = parents.first else { return parents.isEmpty ? nil : "several folders" }
+        guard parents.count == 1, let parent = parents.first else {
+            return parents.isEmpty ? nil : "several folders"
+        }
         return String(FileManager.default.displayName(atPath: parent).prefix(80))
     }
 
@@ -53,7 +56,9 @@ public enum FileFactsReader {
 
     /// The destination exists and is not the item itself (a case-only rename on a case-insensitive volume).
     public static func overwrites(_ source: String, _ target: String) -> Bool {
-        guard FileManager.default.fileExists(atPath: target) || FileConfine.isLink(target) else { return false }
+        guard FileManager.default.fileExists(atPath: target) || FileConfine.isLink(target) else {
+            return false
+        }
         let a = try? FileManager.default.attributesOfItem(atPath: source)
         let b = try? FileManager.default.attributesOfItem(atPath: target)
         let same =
@@ -88,9 +93,11 @@ public enum FileFactsReader {
             let link = values?.isSymbolicLink == true
             let dir = values?.isDirectory == true
             let kind: FileKind =
-                link ? .alias
-                : dir ? (url.pathExtension.lowercased() == "app" ? .app : .folder)
-                : values?.isRegularFile == true ? .file : .other
+                link
+                ? .alias
+                : dir
+                    ? (url.pathExtension.lowercased() == "app" ? .app : .folder)
+                    : values?.isRegularFile == true ? .file : .other
             let name = String(url.lastPathComponent.prefix(255))
             guard !name.isEmpty else { continue }
             let added = values?.addedToDirectoryDate
@@ -98,7 +105,8 @@ public enum FileFactsReader {
             let bytes = kind == .file ? values?.fileSize : nil
             rows.append(
                 (
-                    FileItem(name: name, kind: kind, bytes: bytes, modified: stamp(modified), added: stamp(added)),
+                    FileItem(
+                        name: name, kind: kind, bytes: bytes, modified: stamp(modified), added: stamp(added)),
                     added ?? modified ?? .distantPast
                 ))
         }

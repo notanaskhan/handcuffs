@@ -9,15 +9,21 @@ import Testing
 /// file-tools (ADR 0079): the `files` member through `CuService` (CuChecks first: latch, Live, ticket, fence,
 /// expiry, replay; Finder with no pid; `files` args only on `files`), on a temp folder and fakes.
 struct FilesServiceTests {
-    func message(_ rig: CuRig, _ files: [String: Any], member: String = "files", bundle: String = "com.apple.finder",
-                 pid: Any = NSNull()) throws -> HCMessage {
-        var full: [String: Any] = ["dest": NSNull(), "name": NSNull(), "window": NSNull(), "judged": NSNull()]
+    func message(
+        _ rig: CuRig, _ files: [String: Any], member: String = "files", bundle: String = "com.apple.finder",
+        pid: Any = NSNull()
+    ) throws -> HCMessage {
+        var full: [String: Any] = [
+            "dest": NSNull(), "name": NSNull(), "window": NSNull(), "judged": NSNull(),
+        ]
         for (k, v) in files { full[k] = v }
         return try rig.message(member, args: ["files": full], appPid: pid, bundle: bundle)
     }
 
-    func answer(_ rig: CuRig, _ files: FileRig?, _ message: HCMessage,
-                capture: any DisplayCaptureBackend = NoCapture()) async throws -> InputResultBody {
+    func answer(
+        _ rig: CuRig, _ files: FileRig?, _ message: HCMessage,
+        capture: any DisplayCaptureBackend = NoCapture()
+    ) async throws -> InputResultBody {
         let got = Box<[HCMessage]>([])
         let service = CuService(
             checks: rig.checks, input: CuInput(checks: rig.checks, ledger: rig.ledger), capture: capture,
@@ -35,7 +41,8 @@ struct FilesServiceTests {
         let files = try FileRig()
         files.file("Downloads/contract.pdf")
         let one = ["count": 1, "overwrite": false, "runnable": false] as [String: Any]
-        let body = try await answer(rig, files, message(rig, ["op": "list", "paths": ["~/Downloads"], "judged": one]))
+        let body = try await answer(
+            rig, files, message(rig, ["op": "list", "paths": ["~/Downloads"], "judged": one]))
         #expect(body.status == .done && body.files?.items?.map(\.name) == ["contract.pdf"])
     }
 
@@ -59,11 +66,13 @@ struct FilesServiceTests {
         let pid = try await answer(rig, files, message(rig, stat, pid: Int(CuRig.pid)))
         #expect(pid.reason == .wrongApp)
         let click = try await answer(
-            rig, files, message(rig, stat, member: "left_click", bundle: "com.apple.Safari", pid: Int(CuRig.pid)))
+            rig, files,
+            message(rig, stat, member: "left_click", bundle: "com.apple.Safari", pid: Int(CuRig.pid)))
         #expect(click.reason == .unsupported)
         let none = try await answer(rig, nil, message(rig, stat))
         #expect(none.reason == .unsupported)
-        let off = try await answer(rig, files, message(rig, ["op": "stat", "paths": ["~/Library/Keychains"]]))
+        let off = try await answer(
+            rig, files, message(rig, ["op": "stat", "paths": ["~/Library/Keychains"]]))
         #expect(off.status == .refused && off.reason == .offLimits)
     }
 
@@ -72,13 +81,15 @@ struct FilesServiceTests {
         let files = try FileRig()
         rig.front = CuApp(pid: 7, bundleID: "com.1password.1password", name: nil)
         let one = ["count": 1, "overwrite": false, "runnable": false] as [String: Any]
-        let shot = ["op": "screenshot", "paths": ["~/Documents"], "window": "screen", "judged": one] as [String: Any]
+        let shot =
+            ["op": "screenshot", "paths": ["~/Documents"], "window": "screen", "judged": one] as [String: Any]
         let body = try await answer(rig, files, message(rig, shot), capture: ImageCapture())
         #expect(body.status == .failed && body.reason == .failed)
         rig.front = CuApp(pid: CuRig.pid, bundleID: "com.apple.Safari", name: "Safari")
         let ok = try await answer(rig, files, message(rig, shot), capture: ImageCapture())
         #expect(ok.status == .done && ok.files?.undo?.first?.dst?.hasSuffix(".png") == true, "\(ok)")
-        let front = ["op": "screenshot", "paths": ["~/Documents"], "window": "front", "judged": one] as [String: Any]
+        let front =
+            ["op": "screenshot", "paths": ["~/Documents"], "window": "front", "judged": one] as [String: Any]
         let noWindow = try await answer(rig, files, message(rig, front), capture: ImageCapture())
         #expect(noWindow.reason == .failed)  // the fake world has no front window frame
     }
@@ -92,7 +103,9 @@ struct ImageCapture: DisplayCaptureBackend {
     func captureDisplay(
         _ displayID: UInt32, size: PixelSize, source: CaptureRect?, excluded: @Sendable (String) -> Bool
     ) async throws(CaptureBackendError) -> CGImage {
-        guard excluded("com.1password.1password"), let image = FileToolsTests.image() else { throw .permissionDenied }
+        guard excluded("com.1password.1password"), let image = FileToolsTests.image() else {
+            throw .permissionDenied
+        }
         return image
     }
 }

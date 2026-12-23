@@ -13,7 +13,9 @@ import HCCapture
 /// ditto(1): `ditto -c -k --keepParent src archive.zip` (PKZip archive, the parent folder's name embedded).
 enum FileWiring {
     static let ditto = "/usr/bin/ditto"
-    static let zipTimeoutSeconds = 120.0
+    /// The step waits at most this long (the brain's answer window is 4.5 s); a bigger archive keeps going in
+    /// the background and appears when ditto finishes (it only ever creates the new .zip).
+    static let zipWaitSeconds = 3.0
 
     static func tools(home: String, bundlePath: String) -> FileTools {
         let confine = FileConfine(home: home, forbidden: [bundlePath])
@@ -31,11 +33,13 @@ enum FileWiring {
     /// that volume). https://developer.apple.com/documentation/foundation/filemanager/trashitem(at:resultingitemurl:)
     static func trash(_ url: URL) -> String? {
         var trashed: NSURL?
-        guard (try? FileManager.default.trashItem(at: url, resultingItemURL: &trashed)) != nil else { return nil }
+        guard (try? FileManager.default.trashItem(at: url, resultingItemURL: &trashed)) != nil else {
+            return nil
+        }
         return trashed?.path ?? ""
     }
 
-    /// ditto with fixed arguments (never a shell); bounded wait, then terminated.
+    /// ditto with fixed arguments (never a shell); a bounded wait for small items.
     static func zip(_ source: String, _ archive: String) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ditto)
@@ -46,17 +50,16 @@ enum FileWiring {
         let done = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in done.signal() }
         do { try process.run() } catch { return false }
-        if done.wait(timeout: .now() + zipTimeoutSeconds) == .timedOut {
-            process.terminate()
-            return false
-        }
+        if done.wait(timeout: .now() + zipWaitSeconds) == .timedOut { return true }  // still zipping
         return process.terminationStatus == 0
     }
 
     /// The app's frontmost normal (layer 0) on-screen window, global points, top-left origin.
     static func frontWindowFrame(_ pid: Int32) -> CaptureRect? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
         for info in list {
             guard (info[kCGWindowOwnerPID as String] as? Int32) == pid,
                 (info[kCGWindowLayer as String] as? Int) == 0,

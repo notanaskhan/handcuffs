@@ -44,7 +44,9 @@ public struct FileTools: Sendable {
 
     /// Every operation but `screenshot` (see `screenshot`).
     public func run(_ args: FileArgs, held: Held) -> Outcome {
-        guard (args.op == .stat) == (args.judged == nil), !args.paths.isEmpty else { return .failure(.unsupported) }
+        guard (args.op == .stat) == (args.judged == nil), !args.paths.isEmpty else {
+            return .failure(.unsupported)
+        }
         switch args.op {
         case .stat: return stat(args)
         case .list: return list(args)
@@ -96,7 +98,8 @@ public struct FileTools: Sendable {
         if args.op == .open, FileFactsReader.runnable(path) != judged.runnable { return .failure(.stale) }
         if let why = held() { return .failure(why) }
         let url = URL(fileURLWithPath: path)
-        return (args.op == .open ? world.open(url) : world.reveal(url)) ? .success(FileOutcome()) : .failure(.failed)
+        return (args.op == .open ? world.open(url) : world.reveal(url))
+            ? .success(FileOutcome()) : .failure(.failed)
     }
 
     func newFolder(_ args: FileArgs, held: Held) -> Outcome {
@@ -161,7 +164,9 @@ public struct FileTools: Sendable {
         if resolved.count != judged.count || Set(resolved).count != resolved.count { return .failure(.stale) }
         var moves: [(String?, String?)] = []
         for path in resolved {
-            if let why = held() { return moves.isEmpty ? .failure(why) : .success(FileOutcome(undo: Self.undo(moves))) }
+            if let why = held() {
+                return moves.isEmpty ? .failure(why) : .success(FileOutcome(undo: Self.undo(moves)))
+            }
             guard let trashed = world.trash(URL(fileURLWithPath: path)) else {
                 return moves.isEmpty ? .failure(.failed) : .success(FileOutcome(undo: Self.undo(moves)))
             }
@@ -196,7 +201,9 @@ public struct FileTools: Sendable {
     /// Undo records the wire can carry (paths of at most 1,024 characters with no control characters).
     static func undo(_ moves: [(String?, String?)]) -> [FileMove] {
         func ok(_ p: String?) -> Bool {
-            p == nil || (p!.count <= 1024 && !p!.isEmpty && !p!.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F })
+            p == nil
+                || (p!.count <= 1024 && !p!.isEmpty
+                    && !p!.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F })
         }
         return moves.filter { ok($0.0) && ok($0.1) }.prefix(100).map { FileMove(src: $0.0, dst: $0.1) }
     }

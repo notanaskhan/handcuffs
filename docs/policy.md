@@ -46,6 +46,13 @@ secure flag, bundle id) decides every allow.
   `launch` / `open_url` / `spotlight` are `launch` / `launch` / `keys cmd+space`; screenshot, zoom, wait and
   cursor_position are `look`. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
   both ends.
+- **File tools (ADR 0079).** The `files` tool's operations are the runtime-only `file` verb with the kinds
+  `file_read` (list, reveal), `file_open`, `file_change` (new folder, move, rename, zip, screenshot) and `file_trash`.
+  Paths are resolved and confined to the home folder in the client (no ~/Library, no hidden items, no handcuffs app,
+  no symlink escape; refused `off_limits`, never a card). A trash always asks with the count and the folder ("Move
+  12 items from Downloads to the Trash?"), a move or rename onto an existing item asks (`file_overwrite`), opening
+  an app, installer, disk image or script asks (the grant row); everything else in home just runs. Never a permanent
+  delete.
 
 ## What moved from the behaviour before the table (2026-12-22)
 

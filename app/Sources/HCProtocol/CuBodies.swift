@@ -344,7 +344,9 @@ public struct InputResultBody: Codable, Sendable, Equatable {
     /// v1.18 (ADR 0079): a `files` step's answer.
     @Nullable public var files: FileOutcome?
 
-    public init(actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil) {
+    public init(
+        actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil
+    ) {
         self.actionId = actionId
         self.status = status
         self.reason = status == .done ? nil : reason

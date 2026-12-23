@@ -3163,3 +3163,10 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   author, no remote) at ~/dev/handcuffs-public-v0.1 for the human to publish. MIT (human 2026-12-20; launch.md
   still says Apache-2.0: human to confirm). Deferred to v0.2: spoken answers (needs mute-while-speaking), AI
   assistant prompts without a card (needs the page URL read at Return time), model-based early start.
+- 2026-12-24 file-tools (branch `file-tools`, not merged; protocol v1.18, coordinator renumbers): one custom tool
+  `files` (list / reveal / open / new_folder / move / rename / zip / trash / screenshot; ADR 0079). Paths resolved
+  and confined in the client (home only; no ~/Library, dotfiles, handcuffs app; realpath, no symlink escape), again
+  at post time; changes that need facts run a gated read-only `stat` first. Gate: runtime-only `Verb.FILE`, kinds
+  file_read/open/change/trash, new situation file_overwrite (`always_confirm.overwrite`); trash = delete row (ask,
+  card "Move N items from <folder> to the Trash?"), runnable open = grant row (ask), overwrite asks; ask floors
+  pinned. Undo record kept on the session (undo not built). File names never logged. Live checks listed in ADR 0079.
