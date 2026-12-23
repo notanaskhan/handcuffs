@@ -2972,3 +2972,10 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   narrowed to the editor apps; LOW open: parse_rules still accepts `[asks]`/`tap` (no production caller).
 - **Needs the human:** the open rows in docs/policy.md (grant words in a normal window, clicks with no AX element,
   a plain Return on an ordinary control, unsaved-work detection, English-only CAPTCHA/card words).
+- 2026-12-23 policy-gate merged (ADR 0074): one table drives the gate; password managers / permission prompts /
+  CAPTCHAs / payment step now deny; Don't Save/Discard/Revert ask; editor Return allows. Brain 18,482 green; the
+  catalog timing test passed 3/3 alone. Open for the human: grant words in normal windows, clicks with no AX element,
+  Return on ordinary buttons/links, closing with unsaved work.
+- 2026-12-23 live 15:11 "open notes and also open Chrome …": keys refused focus_changed ×3 after two launches
+  (activation race). Not patched in the AX path; folded into vision-core as a general rule (wait for a stable
+  front app after launches/switches; re-screenshot instead of failing after the agent's own switch).
