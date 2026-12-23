@@ -148,6 +148,12 @@ class ProgressFeed:
         elif (found := _SKIPPED.search(line)) is not None:
             c.unreadable += int(found.group(1))
 
+    def asked(self, text: str) -> None:
+        """v0.2: a vision `ask_user` question (hc.session.run_loop): the task ends needs_answer with it."""
+        if not self._muted and isinstance(text, str) and text.strip():
+            self.counts.ask += 1
+            self.counts.question = safe_text(" ".join(text.split()), QUESTION_MAX) or None
+
     def answered(self, text: str) -> None:
         """launch v0.1: the task's closing sentence (hc.session.task_end), kept for the result's `answer`.
         Never shown as a step, stored or logged."""

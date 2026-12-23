@@ -26,7 +26,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import calls, finish, labels, yield_wait
+from hc.cu import ask, calls, finish, labels, yield_wait
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
@@ -103,6 +103,10 @@ class CuTask:
             return stopped_outcome(session.stop_switch.source)
         if reply.stop_reason == "refusal":
             return Finish(Verb.FAIL, "The model declined this task.")
+        if any(ask.is_ask(c) for c in reply.calls):  # v0.2: the model asks the user to choose
+            asked = ask.question(reply.calls[0]) if len(reply.calls) == 1 else None
+            if asked is not None:
+                return self._said(settings, Finish(Verb.ASK, asked))
         batch, done = finish.split(reply.calls)
         if not batch:
             if self._more(session, settings):  # the user added to the task: it goes on
@@ -174,7 +178,12 @@ class CuTask:
             if failed or runner.session.stopped:
                 results.append(CuResult(str(call.get("id", "")), toolset, text=HALT, is_error=True))
                 continue
-            got = finish.refused(call, finish.NOT_LAST) if finish.is_finish(call) else await runner.run(call)
+            if ask.is_ask(call):
+                got = ask.refused(call)
+            elif finish.is_finish(call):
+                got = finish.refused(call, finish.NOT_LAST)
+            else:
+                got = await runner.run(call)
             results.append(got)
             failed = got.is_error
         return results

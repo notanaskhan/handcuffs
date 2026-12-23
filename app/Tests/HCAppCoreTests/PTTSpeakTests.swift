@@ -39,3 +39,24 @@ import Testing
         #expect(rig.ptt.speakingEnded().isEmpty)  // once
     }
 }
+
+extension PTTSpeakTests {
+    @Test func theAnswerToAQuestionCarriesTheTaskThatAsked() {
+        let rig = Rig()
+        rig.press()
+        Tap.say(rig, 1, "open Jordan's email")
+        let asked = AppChannelCodec.TaskResult(
+            task: TaskStreamTests.id(1), agent: "agt_cli", outcome: .cancelled, reason: .needsAnswer,
+            planned: 0,
+            denied: 0, question: "Which Jordan? Jordan Lee, or Jordan Park.")
+        rig.bar.driver.perform(rig.bar.model.task(.brain(.result(asked))))
+        #expect(rig.ptt.answerToSpeak(asked) == "Which Jordan? Jordan Lee, or Jordan Park.")
+        rig.clock += 20  // long after the 3 s stretch, inside the answer window
+        Tap.say(rig, 2, "the second one")
+        guard case .task(_, let text, _, let follows)? = rig.bar.host.sent.last else {
+            Issue.record("no task")
+            return
+        }
+        #expect(text == "the second one" && follows == TaskStreamTests.id(1))
+    }
+}

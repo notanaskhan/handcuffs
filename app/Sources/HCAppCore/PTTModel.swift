@@ -46,6 +46,8 @@ public final class PTTModel: @unchecked Sendable {
     var submitted = false  // the active id's final went to the bar
     /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
     public internal(set) var speaking = false
+    /// v0.2 ask_user: when the last task ended asking the user a question (its answer carries that task).
+    var askedAt: Double?
     private var watchdog: Cancellable?
     private var watchGeneration = 0
     var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing

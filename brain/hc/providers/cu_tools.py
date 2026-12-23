@@ -34,6 +34,12 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "Paste text at the current focus (faster and more reliable than type for more than a few characters "
         "in browsers, Electron apps and rich editors). Never into a password field."),
      "strict": True, "input_schema": _object({"text": _STR}, ["text"])},
+    {"name": "ask_user", "description": (
+        "Ask the user to choose when the task is ambiguous (two people with the same name, several matching "
+        "files): the only call in its reply. `question` is one short question; `choices` are up to 4 short "
+        "options read from the screen. The task waits for their answer."),
+     "strict": True, "input_schema": _object({"question": _STR, "choices": {"type": "array", "items": _STR}},
+                                             ["question", "choices"])},
     {"name": "task_done", "description": (
         "Finish the task in this same reply, without another look: put it last, after the actions, only when "
         "they surely complete the task and the result needs no checking (for example open_url to a search, "
