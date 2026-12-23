@@ -8,12 +8,16 @@ import HCStop
 /// failure wins (the act path's rows, F049): 1 stopped · 2 not armed · 3 ticket MAC · 4 arm id · 5 task fence ·
 /// 6 expiry (and not far ahead) · 7 replay (recorded only now) · 8 Private mode · 9 own or excluded app
 /// (handcuffs, password managers, hard-deny system apps) · 10 the user's hands (a key or button down: wait up
-/// to 1 s, else `user_active`). Then the shot: it must be one this client made (`stale`) and the point must map
+/// to 1 s, else `user_active`; vision-p2: any user input in the last 250 ms is `user_active` at once, and a
+/// private browsing window in front is `private_window`). Then the shot: it must be one this client made (`stale`) and the point must map
 /// inside it (`out_of_range`). The executor re-reads the latch and Live before every effect.
 public struct CuChecks: Sendable {
     public static let ttlNs: Int64 = 2_000_000_000
     public static let inputWaitMs = 1000
     public static let inputStepMs = 20
+    /// vision-p2: members that act on the system or open an app, not on one pid's element: the pid may be null
+    /// (launch and open_url name the app to open; Spotlight and Spaces act on the front app's focus).
+    public static let appLevel: Set<CuMember> = [.launch, .openURL, .spotlight, .spaceLeft, .spaceRight]
 
     public struct Passed: Sendable {
         public let body: InputBody
@@ -71,7 +75,12 @@ public struct CuChecks: Sendable {
         if world.isOwn(pid ?? -1, body.app.bundleId) || CaptureExclusions.excluded(body.app.bundleId) {
             return .failure(.wrongApp)
         }
-        if body.member != .launch, pid == nil { return .failure(.wrongApp) }
+        if !Self.appLevel.contains(body.member), pid == nil { return .failure(.wrongApp) }
+        // vision-p2 (M3): never act while a private browsing window is in front (nor on one, for a pid'd step).
+        if let front = world.frontApp(), world.privateWindow(front.pid) { return .failure(.privateWindow) }
+        if let pid, world.privateWindow(pid) { return .failure(.privateWindow) }
+        // vision-p2 (ADR 0076): the user moved, clicked or typed just now: yield at once, no waiting.
+        if world.userActive() { return .failure(.userActive) }
         if let refusal = waitForHands(message.agent, body) { return .failure(refusal) }
         guard let shot = shots.get(body.shotId) else { return .failure(.stale) }
         var point: InputPoint?

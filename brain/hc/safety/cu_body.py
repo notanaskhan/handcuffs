@@ -17,6 +17,7 @@ from types import MappingProxyType
 from typing import Any
 
 from hc.core.action import Action, Verb
+from hc.core.browsers import is_browser
 from hc.safety.hard_deny import launch_target
 
 FINGERPRINT = re.compile(r"fp_[0-9a-f]{16}")
@@ -24,7 +25,12 @@ SHOT = re.compile(r"shot_[0-9a-f]{8,32}")
 TAPS = frozenset({"left_click", "right_click", "middle_click", "double_click", "triple_click",
                   "left_click_drag", "left_mouse_down", "left_mouse_up"})  # fmt: skip
 VERB_OF = {**dict.fromkeys(TAPS, Verb.TAP), "mouse_move": Verb.SCROLL, "scroll": Verb.SCROLL,
-           "type": Verb.PUT, "key": Verb.KEYS, "hold_key": Verb.KEYS, "launch": Verb.LAUNCH}  # fmt: skip
+           "type": Verb.PUT, "paste": Verb.PUT, "key": Verb.KEYS, "hold_key": Verb.KEYS,
+           "launch": Verb.LAUNCH, "open_url": Verb.LAUNCH, "spotlight": Verb.KEYS, "space_left": Verb.KEYS,
+           "space_right": Verb.KEYS}  # fmt: skip
+# ADR 0076: the one chord each of these extras posts (the client posts exactly these at the HID tap)
+CHORD_OF = {"spotlight": "cmd+space", "space_left": "ctrl+left", "space_right": "ctrl+right"}
+OPENS = frozenset({"launch", "open_url"})  # the app is the one hard-deny resolved, not the front app
 ARG_KEYS = ("point", "to", "text", "direction", "amount", "repeat", "duration_ms", "mods")
 
 
@@ -60,10 +66,19 @@ def _agrees(step: CuStep, action: Action) -> bool:
     to = _point(step.args.get("to"))
     if (a.get("x2"), a.get("y2")) != ((to[0], to[1]) if to else (None, None)):
         return False
-    if step.member == "type":
+    if step.args.get("mods") != a.get("mods") or step.args.get("repeat") != a.get("repeat"):
+        return False  # ADR 0076 (M6): modifiers and repeat counts are what the gate judged
+    if step.member in ("type", "paste"):
         return step.args.get("text") == a.get("text")
     if step.member in ("key", "hold_key"):
         return step.args.get("text") == a.get("combo")
+    if step.member in CHORD_OF:
+        if a.get("combo") != CHORD_OF[step.member]:
+            return False
+        return step.args.get("text") == a.get("query") if step.member == "spotlight" else (
+            step.args.get("text") is None)  # fmt: skip
+    if step.member == "open_url":
+        return type(a.get("url")) is str and step.args.get("text") == a.get("url")
     return step.member == "launch" or step.args.get("text") is None
 
 
@@ -77,12 +92,13 @@ def input_body(decision: Any, action: Action, ctx: Any) -> dict[str, Any] | None
     args = {k: step.args.get(k) for k in ARG_KEYS}
     if set(step.args) - set(ARG_KEYS):
         return None
-    if step.member == "launch":
+    if step.member in OPENS:
         bundle, _ = launch_target(action, ctx)
-        if bundle is None:
-            return None
+        if bundle is None or (step.member == "open_url" and not is_browser(bundle)):
+            return None  # ADR 0076: a URL opens only in a known browser the gate resolved
         app: dict[str, Any] = {"bundle_id": bundle, "pid": None}
-        args["text"] = bundle
+        if step.member == "launch":
+            args["text"] = bundle
     elif type(action.app.pid) is not int:
         return None
     else:

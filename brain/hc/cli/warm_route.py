@@ -52,6 +52,10 @@ class WarmRoute:
             self._warm(self._route, app)
         self._restart_timer()
 
+    def peek(self, app: str) -> Any:
+        """The held route for `app` without taking it (vision-p2: the early opening uses its provider)."""
+        return self._route if self._app == app else None
+
     def take(self, app: str) -> Any:
         if self._route is None:
             return None

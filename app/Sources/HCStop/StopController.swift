@@ -36,6 +36,9 @@ public final class StopController: @unchecked Sendable {
     /// Tap to start (ADR 0068): called on the tap thread for every user Esc key down (not auto-repeat, not ours),
     /// after the double-Esc decision. It must not block (the client's voice hops to its own queue).
     private var escape: (@Sendable () -> Void)?
+    /// vision-p2 (ADR 0076): called on the tap thread for every user key down (auto-repeat included), mouse
+    /// down, move, drag and scroll whose source isn't this process (nor marked ours). Must not block.
+    private var activity: (@Sendable (UserInputKind) -> Void)?
     private var detector: DoubleEscDetector
     private var handle: TapHandle?
     private var lostReported = false
@@ -139,6 +142,12 @@ public final class StopController: @unchecked Sendable {
         set { lock.withLock { userInput = newValue } }
     }
 
+    /// vision-p2 (ADR 0076): the computer-use yield hook (set once by the client). It never affects the stop.
+    public var onActivity: (@Sendable (UserInputKind) -> Void)? {
+        get { lock.withLock { activity } }
+        set { lock.withLock { activity = newValue } }
+    }
+
     /// Tap to start: the Esc hook (set once by the client). It never affects the stop.
     public var onEscape: (@Sendable () -> Void)? {
         get { lock.withLock { escape } }
@@ -155,8 +164,14 @@ public final class StopController: @unchecked Sendable {
                 lock.withLock { userInput }?()
                 if key.keycode == DoubleEscDetector.escKeycode { lock.withLock { escape }?() }
             }
+            if key.sourcePID != ownPID { lock.withLock { activity }?(.key) }
         case .mouseDown(let source):
-            if source != ownPID { lock.withLock { userInput }?() }
+            if source != ownPID {
+                lock.withLock { userInput }?()
+                lock.withLock { activity }?(.mouse)
+            }
+        case .pointer(let source):
+            if source != ownPID { lock.withLock { activity }?(.mouse) }
         case .disabled:
             guard let current = lock.withLock({ handle }) else { return }
             backend.enable(current)

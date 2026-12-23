@@ -28,11 +28,13 @@ public struct CuElement: Sendable, Equatable {
     public var value: String?
     public var inWeb: Bool?
     public var frame: AXRect?
+    /// vision-p2 (protocol v1.16): the Return structure facts (`HitAncestry`); nil is unknown.
+    public var ancestry: HitAncestryFacts?
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         inWeb: Bool?,
-        frame: AXRect?
+        frame: AXRect?, ancestry: HitAncestryFacts? = nil
     ) {
         self.role = role
         self.subrole = subrole
@@ -41,6 +43,7 @@ public struct CuElement: Sendable, Equatable {
         self.value = value
         self.inWeb = inWeb
         self.frame = frame
+        self.ancestry = ancestry
     }
 
     public var secure: Bool { role == "AXSecureTextField" || subrole == "AXSecureTextField" }
@@ -77,6 +80,21 @@ public struct CuWorld: Sendable {
     public var layout: any KeyLayoutSource
     public var launcher: AppLauncher
     public var paste: @Sendable (String, () -> Bool) -> Bool
+    // vision-p2 (ADR 0076)
+    /// The user moved, clicked or typed in the last 250 ms (`ScreenOwner.userActive`).
+    public var userActive: @Sendable () -> Bool
+    /// No user key down for 500 ms (`ScreenOwner.typingPaused`).
+    public var typingPaused: @Sendable () -> Bool
+    /// The app's front window is a private browsing window (`PrivateWindow`; browsers only).
+    public var privateWindow: @Sendable (Int32) -> Bool
+    /// Whether the app at the URL is one of the handlers for the web URL.
+    public var opensURL: @Sendable (URL, URL) -> Bool
+    /// Opens the web URL with exactly that app.
+    public var openURL: @Sendable (URL, URL) -> Bool
+    /// Spotlight's pid while its search window is up and frontmost, else nil.
+    public var spotlight: @Sendable () -> Int32?
+    /// The front window's title, URL summary and labelled controls (global points) for the screen context.
+    public var windowContext: @Sendable (CuApp) -> CuWindowContext?
 
     public init(
         nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
@@ -88,7 +106,14 @@ public struct CuWorld: Sendable {
         userInputDown: @escaping @Sendable () -> Bool, secureInputOn: @escaping @Sendable () -> Bool,
         sleepMs: @escaping @Sendable (Int) -> Void, pointer: @escaping @Sendable () -> InputPoint?,
         warp: @escaping @Sendable (InputPoint) -> Bool, layout: any KeyLayoutSource, launcher: AppLauncher,
-        paste: @escaping @Sendable (String, () -> Bool) -> Bool
+        paste: @escaping @Sendable (String, () -> Bool) -> Bool,
+        userActive: @escaping @Sendable () -> Bool = { false },
+        typingPaused: @escaping @Sendable () -> Bool = { true },
+        privateWindow: @escaping @Sendable (Int32) -> Bool = { _ in false },
+        opensURL: @escaping @Sendable (URL, URL) -> Bool = { _, _ in false },
+        openURL: @escaping @Sendable (URL, URL) -> Bool = { _, _ in false },
+        spotlight: @escaping @Sendable () -> Int32? = { nil },
+        windowContext: @escaping @Sendable (CuApp) -> CuWindowContext? = { _ in nil }
     ) {
         self.nowNs = nowNs
         self.verify = verify
@@ -106,6 +131,13 @@ public struct CuWorld: Sendable {
         self.layout = layout
         self.launcher = launcher
         self.paste = paste
+        self.userActive = userActive
+        self.typingPaused = typingPaused
+        self.privateWindow = privateWindow
+        self.opensURL = opensURL
+        self.openURL = openURL
+        self.spotlight = spotlight
+        self.windowContext = windowContext
     }
 }
 

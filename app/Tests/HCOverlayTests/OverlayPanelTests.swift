@@ -86,7 +86,9 @@ struct OverlayPanelTests {
         let rep = try Self.pixels(colour)
         let scale = Double(rep.pixelsWide) / AgentCursorView.size.width
         let inside = Int((AgentCursorView.size.width / 2 + AgentCursorView.tile / 2) * scale)
-        let body = Self.rgba(rep, x: inside, y: Int(Double(inside) * 0.8))
+        // vision-p2: the view is wider than high (the label room), so the row comes from the height
+        let row = Int((AgentCursorView.size.height / 2 + AgentCursorView.tile * 0.16) * scale)
+        let body = Self.rgba(rep, x: inside, y: row)
         #expect(Self.close(body.0, colour.red) && Self.close(body.1, colour.green))
         #expect(Self.close(body.2, colour.blue) && body.3 > 0.99)
         let topLeft = Self.rgba(rep, x: 2, y: 2)
@@ -102,7 +104,9 @@ struct OverlayPanelTests {
         let rep = try Self.pixels(bad)
         let scale = Double(rep.pixelsWide) / AgentCursorView.size.width
         let inside = Int((AgentCursorView.size.width / 2 + AgentCursorView.tile / 2) * scale)
-        let body = Self.rgba(rep, x: inside, y: Int(Double(inside) * 0.8))
+        // vision-p2: the view is wider than high (the label room), so the row comes from the height
+        let row = Int((AgentCursorView.size.height / 2 + AgentCursorView.tile * 0.16) * scale)
+        let body = Self.rgba(rep, x: inside, y: row)
         let light =
             Self.close(body.0, OverlayColour.signal.red) && Self.close(body.2, OverlayColour.signal.blue)
         let dark =

@@ -2,7 +2,7 @@
 
 Members are the docs' 17 (`computer_toolset_20260801`, read 2026-12-23,
 https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool); extras are our custom tools
-(§ 4; this slice ships `launch`). Bounds are ours and tighter than the docs': every point inside the fixed
+(§ 4, hc.cu.extras). Bounds are ours and tighter than the docs': every point inside the fixed
 shot `[0, W) x [0, H)` (refused, never clamped), `repeat` <= 20, `scroll_amount` <= 15, `wait` <= 10 s,
 `hold_key` <= 2 s, typed text <= 4,000 characters. A block that fails is `CuParseError` with a fixed message
 the model sees as the block's `is_error` text: never the input echoed back.
@@ -12,7 +12,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from hc.cu import keys
+from hc.cu import extras, keys
+from hc.cu.errors import CuParseError
 
 TOOLSET = "computer"
 CLICKS = frozenset({"left_click", "right_click", "middle_click", "double_click", "triple_click"})
@@ -20,13 +21,14 @@ POINTER = CLICKS | {"mouse_move", "left_click_drag", "left_mouse_down", "left_mo
 HELD_BUTTON = frozenset({"left_mouse_down", "left_mouse_up"})
 READS = frozenset({"screenshot", "zoom", "cursor_position", "wait"})  # post nothing
 MEMBERS = POINTER | READS | {"type", "key", "hold_key"}
-EXTRAS = frozenset({"launch"})
-TEXT_MAX, REPEAT_MAX, SCROLL_MAX, WAIT_MAX_S, HOLD_MAX_S, APP_MAX = 4000, 20, 15, 10.0, 2.0, 128
+EXTRAS = extras.NAMES
+TEXT_MAX, REPEAT_MAX, SCROLL_MAX, WAIT_MAX_S, HOLD_MAX_S = 4000, 20, 15, 10.0, 2.0
 DIRECTIONS = frozenset({"up", "down", "left", "right"})
-
-
-class CuParseError(ValueError):
-    """A block we won't run; `str()` is fixed text for the model."""
+# ADR 0076 (M6): only keys that move, step or erase may repeat in one step (shift allowed); anything else (a
+# Return, a shortcut) goes one press per step, so every press is gated on its own.
+REPEATABLE = frozenset({"up", "down", "left", "right", "tab", "pageup", "pagedown", "home", "end", "delete",
+                        "forwarddelete", "escape"})  # fmt: skip
+NO_POINT = frozenset({"type", "key", "hold_key", *EXTRAS})  # members and extras with no pointer target
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +38,8 @@ class CuAction:
     extra: bool = False
     point: tuple[int, int] | None = None  # shot pixels
     to: tuple[int, int] | None = None  # left_click_drag's end
-    text: str | None = None  # type text, launch app name
+    text: str | None = None  # type / paste text, launch or open_url app name, spotlight query
+    url: str | None = None  # open_url
     combos: tuple[str, ...] = ()  # key / hold_key, our grammar
     mods: tuple[str, ...] = ()  # click / scroll modifiers
     direction: str | None = None
@@ -83,7 +86,7 @@ def parse(block: dict[str, Any], width: int, height: int) -> CuAction:
     if extra:
         if name not in EXTRAS:
             raise _fail("Error: unknown tool.")
-        return _launch(tool_id, data)
+        return CuAction(**extras.fields(tool_id, name, data))
     if name not in MEMBERS:
         raise _fail("Error: this action isn't supported here.")
     if name in HELD_BUTTON:  # security pass HIGH 2: never a button held across steps (use left_click_drag)
@@ -129,6 +132,9 @@ def parse(block: dict[str, Any], width: int, height: int) -> CuAction:
             repeat = data.get("repeat", 1)
             if type(repeat) is not int or not 1 <= repeat <= REPEAT_MAX:
                 raise _fail(f"Error: repeat must be 1 to {REPEAT_MAX}.")
+            if repeat > 1 and not all(repeatable(c) for c in combos):
+                raise _fail("Error: repeat works only for arrow, Tab, Page, Home/End, Delete and Escape "
+                            "keys; press other keys one at a time.")  # fmt: skip
             base["repeat"] = repeat
         else:
             base["duration_s"] = _seconds(data.get("duration"), HOLD_MAX_S, "duration")
@@ -153,8 +159,7 @@ def _region(value: Any, width: int, height: int) -> tuple[int, int, int, int]:
     return x0, y0, x1, y1
 
 
-def _launch(tool_id: str, data: dict[str, Any]) -> CuAction:
-    app = data.get("app")
-    if type(app) is not str or not app.strip() or len(app) > APP_MAX:
-        raise _fail("Error: app must name an application.")
-    return CuAction(tool_id=tool_id, name="launch", extra=True, text=app.strip())
+def repeatable(combo: str) -> bool:
+    """A combo that may repeat in one step: a REPEATABLE key with at most shift."""
+    *mods, key = combo.split("+")
+    return key in REPEATABLE and set(mods) <= {"shift"}

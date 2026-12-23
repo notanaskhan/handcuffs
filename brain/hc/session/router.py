@@ -50,6 +50,7 @@ from hc.wire.codec import (
     Stopped,
     TaskCancelled,
     Transcript,
+    UserActivity,
 )
 from hc.wire.common import SESSION_AGENT
 from hc.wire.session import StoppedBody
@@ -135,6 +136,8 @@ class Router:
         elif isinstance(message, ScreenResult | HitResult | InputResult):  # vision-core: the waiting request
             if message.agent != SESSION_AGENT:
                 self.inbox.cu.deliver(message)
+        elif isinstance(message, UserActivity) and message.agent == SESSION_AGENT:  # ADR 0076: yield
+            self.inbox.cu.note_user()
         elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
             if self.voice is not None:
                 self.voice(message)

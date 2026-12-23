@@ -15,8 +15,16 @@ import Foundation
 /// https://developer.apple.com/documentation/coregraphics/cgeventfield/keyboardeventautorepeat
 /// https://developer.apple.com/documentation/coregraphics/cgeventtype/tapdisabledbytimeout
 /// https://developer.apple.com/documentation/coregraphics/cgeventtype/tapdisabledbyuserinput
+/// - vision-p2 (ADR 0076): mouse moves, drags, scrolls and other-button downs become `.pointer` (user activity
+///   only). An event carrying our `EventMarker` in `eventSourceUserData` reports `ownPID` as its source, so
+///   everything downstream treats it as ours (a marked Esc still counts toward a stop: the detector ignores
+///   the source).
+///   https://developer.apple.com/documentation/coregraphics/cgeventfield/eventsourceuserdata
 public enum KeyEventDecoder {
-    public static func decode(type: CGEventType, event: CGEvent) -> TapEvent? {
+    public static func decode(type: CGEventType, event: CGEvent, ownPID: Int64 = Int64(getpid())) -> TapEvent?
+    {
+        let marked = event.getIntegerValueField(.eventSourceUserData) == EventMarker.value
+        func source() -> Int64 { marked ? ownPID : event.getIntegerValueField(.eventSourceUnixProcessID) }
         switch type {
         case .tapDisabledByTimeout:
             return .disabled(.timeout)
@@ -25,10 +33,12 @@ public enum KeyEventDecoder {
         case .keyDown:
             let keycode = event.getIntegerValueField(.keyboardEventKeycode)
             let autorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            let source = event.getIntegerValueField(.eventSourceUnixProcessID)
-            return .keyDown(KeyDown(keycode: keycode, autorepeat: autorepeat, sourcePID: source))
+            return .keyDown(KeyDown(keycode: keycode, autorepeat: autorepeat, sourcePID: source()))
         case .leftMouseDown, .rightMouseDown:
-            return .mouseDown(sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID))
+            return .mouseDown(sourcePID: source())
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .otherMouseDown,
+            .scrollWheel:
+            return .pointer(sourcePID: source())
         default:
             return nil
         }

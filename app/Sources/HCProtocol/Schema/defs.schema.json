@@ -2474,7 +2474,8 @@
                 "denied_app",
                 "no_permission",
                 "failed",
-                "stopped"
+                "stopped",
+                "private_window"
               ]
             },
             {
@@ -2617,6 +2618,11 @@
         "value",
         "secure",
         "in_web",
+        "container",
+        "in_search",
+        "in_toolbar",
+        "autocomplete",
+        "default_button",
         "bundle_id",
         "pid",
         "fingerprint"
@@ -2679,6 +2685,62 @@
           "type": "boolean"
         },
         "in_web": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "container": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "sheet",
+                "dialog",
+                "popover"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_search": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_toolbar": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autocomplete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "default_button": {
           "anyOf": [
             {
               "type": "boolean"
@@ -2751,7 +2813,8 @@
                 "out_of_range",
                 "private_mode",
                 "denied_app",
-                "stopped"
+                "stopped",
+                "private_window"
               ]
             },
             {
@@ -2969,7 +3032,12 @@
             "type",
             "key",
             "hold_key",
-            "launch"
+            "launch",
+            "paste",
+            "open_url",
+            "spotlight",
+            "space_left",
+            "space_right"
           ]
         },
         "args": {
@@ -3031,7 +3099,8 @@
                 "user_active",
                 "unsupported",
                 "failed",
-                "gone"
+                "gone",
+                "private_window"
               ]
             },
             {

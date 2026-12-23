@@ -17,8 +17,27 @@ public struct OverlayModel: Sendable {
 
     public init() {}
 
+    /// vision-p2 (ADR 0076): the most characters of the notice drawn beside the cursor.
+    public static let labelMax = 40
+
+    /// The label drawn beside the cursor: the notice (the brain's fixed templates, e.g. "Atlas · Clicking"),
+    /// with control and format characters removed, trimmed, at most `labelMax` characters (longer ends in "…").
+    public static func label(_ notice: String?) -> String? {
+        guard let notice else { return nil }
+        let kept = String(
+            String.UnicodeScalarView(
+                notice.unicodeScalars.filter {
+                    !CharacterSet.controlCharacters.contains($0) && $0.properties.generalCategory != .format
+                })
+        ).trimmingCharacters(in: .whitespaces)
+        guard !kept.isEmpty else { return nil }
+        return kept.count <= labelMax ? kept : String(kept.prefix(labelMax - 1)) + "…"
+    }
+
     /// The commands for one `overlay` message from `agent`.
-    public mutating func apply(cursor: Point?, colour: String, agent: String) -> [OverlayCommand] {
+    public mutating func apply(cursor: Point?, colour: String, agent: String, notice: String? = nil)
+        -> [OverlayCommand]
+    {
         if agent == Self.sessionAgent { return cursor == nil ? [.hideAll] : [] }
         guard !isLatched else { return [] }
         var commands: [OverlayCommand] = []
@@ -32,7 +51,9 @@ public struct OverlayModel: Sendable {
         }
         if let cursor {
             commands.append(
-                .place(agent: agent, x: cursor.x, y: cursor.y, colour: OverlayColour.parse(colour)))
+                .place(
+                    agent: agent, x: cursor.x, y: cursor.y, colour: OverlayColour.parse(colour),
+                    label: Self.label(notice)))
         } else {
             commands.append(.hide(agent: agent))
         }
@@ -49,13 +70,14 @@ public struct OverlayModel: Sendable {
 /// What the renderer does on main. `place` points are in AX global space (top-left of the primary display).
 public enum OverlayCommand: Equatable, Sendable {
     case create(agent: String)
-    case place(agent: String, x: Int, y: Int, colour: OverlayColour)
+    /// vision-p2: `label` is drawn beside the cursor (nil: none).
+    case place(agent: String, x: Int, y: Int, colour: OverlayColour, label: String? = nil)
     case hide(agent: String)
     case hideAll
 
     var agent: String? {
         switch self {
-        case .create(let agent), .place(let agent, _, _, _), .hide(let agent): agent
+        case .create(let agent), .place(let agent, _, _, _, _), .hide(let agent): agent
         case .hideAll: nil
         }
     }

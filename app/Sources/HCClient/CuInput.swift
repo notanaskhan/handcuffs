@@ -27,10 +27,18 @@ public struct CuInput: Sendable {
 
     public func execute(_ passed: CuChecks.Passed) -> Outcome {
         let body = passed.body
-        if body.member == .launch { return launch(passed) }
+        if let refusal = held(passed) { return .failure(refusal) }
+        switch body.member {  // vision-p2: app-level routes act on the system, not one pid's element
+        case .launch: return launch(passed)
+        case .openURL: return openURL(passed)
+        case .spotlight: return spotlight(passed)
+        case .spaceLeft: return space(.spaceLeft, passed)
+        case .spaceRight: return space(.spaceRight, passed)
+        default: break
+        }
         guard let pid = passed.pid else { return .failure(.wrongApp) }
         if let refusal = guardTarget(passed, pid: pid) { return .failure(refusal) }
-        if let refusal = held(passed) { return .failure(refusal) }
+        if movesFocus(passed, pid: pid), let refusal = waitForTypingPause(passed) { return .failure(refusal) }
         let mods = modifiers(body.args.mods)
         switch body.member {
         case .leftClick: return click(.left, count: 1, passed, pid, mods)
@@ -44,23 +52,43 @@ public struct CuInput: Sendable {
         case .leftClickDrag: return drag(passed, pid, mods)
         case .scroll: return scroll(passed, pid, mods)
         case .type: return type(passed, pid)
+        case .paste: return paste(passed, pid)
         case .key: return keys(passed, pid, hold: false)
         case .holdKey: return keys(passed, pid, hold: true)
-        case .launch: return launch(passed)
+        case .launch, .openURL, .spotlight, .spaceLeft, .spaceRight: return .failure(.unsupported)
         }
     }
 
-    private func held(_ passed: CuChecks.Passed) -> InputReason? {
-        checks.held(agent: passed.agent, seq: passed.body.taskSeq)
+    /// The latch, Live and the task fence (`CuChecks.held`), then the user's own input (vision-p2, ADR 0076):
+    /// re-read before every effect, so a step that is running stops the moment the user moves, clicks or types.
+    func held(_ passed: CuChecks.Passed) -> InputReason? {
+        if let refusal = checks.held(agent: passed.agent, seq: passed.body.taskSeq) { return refusal }
+        return world.userActive() ? .userActive : nil
     }
 
-    /// The stale-click guard.
+    /// vision-p2: a click on an app that isn't in front moves keyboard focus there.
+    private func movesFocus(_ passed: CuChecks.Passed, pid: Int32) -> Bool {
+        switch passed.body.member {
+        case .leftClick, .rightClick, .middleClick, .doubleClick, .tripleClick, .leftClickDrag:
+            return world.frontApp()?.pid != pid
+        default:
+            return false
+        }
+    }
+
+    /// The stale-click guard; vision-p2 (M1): typing and keys also re-read the focused element right before
+    /// posting and must find the one the gate judged.
     private func guardTarget(_ passed: CuChecks.Passed, pid: Int32) -> InputReason? {
         switch passed.body.member {
-        case .type, .key, .holdKey:
-            guard world.frontApp()?.pid == pid else { return .stale }
+        case .type, .key, .holdKey, .paste:
+            guard let front = world.frontApp(), front.pid == pid else { return .stale }
             if world.secureInputOn() { return .secureField }
-            return nil
+            let focus = world.focused(pid)
+            if focus?.secure == true, passed.body.member == .type || passed.body.member == .paste {
+                return .secureField
+            }
+            guard let want = passed.body.fingerprint else { return nil }
+            return focus?.fingerprint(owner: front.bundleID) == want ? nil : .stale
         default:
             guard let point = passed.point else { return .outOfRange }
             guard let owner = world.appAt(point), owner.pid == pid else { return .stale }
@@ -77,13 +105,13 @@ public struct CuInput: Sendable {
         return (text ?? "").split(separator: "+").compactMap { table[String($0)] }
     }
 
-    private func posted(_ result: PostResult) -> Bool { result == .posted }
+    func posted(_ result: PostResult) -> Bool { result == .posted }
 
-    private func failure(_ result: PostResult) -> InputReason {
+    func failure(_ result: PostResult) -> InputReason {
         result == .sealed ? .stopped : .failed
     }
 
-    private func withModifiers(_ mods: [Modifier], pid: Int32, agent: String, _ body: () -> Outcome)
+    func withModifiers(_ mods: [Modifier], pid: Int32, agent: String, _ body: () -> Outcome)
         -> Outcome
     {
         var down: [Modifier] = []
@@ -181,23 +209,39 @@ public struct CuInput: Sendable {
         if text.count == 1, units.count <= HeldLedger.maxUnicodeUnits, text != "\n", text != "\r" {
             return stroke(.key(0), text: units, passed, pid)
         }
+        return pasteText(text, pid: pid, passed)
+    }
+
+    /// vision-p2: `paste` always pastes, even one character.
+    private func paste(_ passed: CuChecks.Passed, _ pid: Int32) -> Outcome {
+        guard let text = passed.body.args.text, !text.isEmpty else { return .failure(.unsupported) }
+        return pasteText(text, pid: pid, passed)
+    }
+
+    /// The text on the pasteboard (saved and put back by `world.paste`), then ⌘V to `pid` through the ledger.
+    func pasteText(_ text: String, pid: Int32, _ passed: CuChecks.Passed) -> Outcome {
         guard let combo = KeyCombo.parse("cmd+v"),
             case .success(let code) = KeyLayout.keycode(for: combo, source: world.layout)
         else { return .failure(.unsupported) }
         var outcome: Outcome = .failure(.failed)
         let pasted = world.paste(text) {
-            if held(passed) != nil { return false }
+            if let refusal = held(passed) {
+                outcome = .failure(refusal)
+                return false
+            }
             outcome = withModifiers([.command], pid: pid, agent: passed.agent) {
                 stroke(.key(code), text: [], passed, pid)
             }
             world.sleepMs(Self.pasteSettleMs)
             return (try? outcome.get()) != nil
         }
-        if let refusal = held(passed) { return .failure(refusal) }
+        if let refusal = checks.held(agent: passed.agent, seq: passed.body.taskSeq) {
+            return .failure(refusal)
+        }
         return pasted ? .success(()) : outcome
     }
 
-    private func stroke(_ input: HeldInput, text: [UInt16], _ passed: CuChecks.Passed, _ pid: Int32)
+    func stroke(_ input: HeldInput, text: [UInt16], _ passed: CuChecks.Passed, _ pid: Int32)
         -> Outcome
     {
         var stamp: Int64?
@@ -236,37 +280,6 @@ public struct CuInput: Sendable {
                 ledger.up(.key(code), pid: pid, agent: passed.agent, expecting: stamp)
             }
             return .success(())
-        }
-    }
-
-    static let settleStableMs = 300
-    static let settleMaxMs = 2000
-    static let settleStepMs = 50
-
-    /// Opens (or brings forward) the app the gate resolved, then waits until the front app has stayed the same
-    /// for `settleStableMs` (at most `settleMaxMs`): an activation that lands late must not flip the front app
-    /// under the next step (live 2026-12-23: two launches, then every step refused `focus_changed`).
-    private func launch(_ passed: CuChecks.Passed) -> Outcome {
-        let bundleID = passed.body.app.bundleId
-        guard passed.body.args.text == bundleID else { return .failure(.badTicket) }
-        guard case .trusted(let url) = world.launcher.trusted(bundleID) else { return .failure(.unsupported) }
-        if let refusal = held(passed) { return .failure(refusal) }
-        guard world.launcher.open(url) else { return .failure(.failed) }
-        settle(passed)
-        return .success(())
-    }
-
-    /// Bounded: returns when the front app was stable long enough, the budget ran out, or a stop landed.
-    func settle(_ passed: CuChecks.Passed) {
-        var last = world.frontApp()?.pid
-        var stable = 0
-        var waited = 0
-        while waited < Self.settleMaxMs, stable < Self.settleStableMs, held(passed) == nil {
-            world.sleepMs(Self.settleStepMs)
-            waited += Self.settleStepMs
-            let now = world.frontApp()?.pid
-            stable = now == last ? stable + Self.settleStepMs : 0
-            last = now
         }
     }
 }

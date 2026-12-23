@@ -8,6 +8,8 @@ public enum StepText {
     public static let undo = "Undo"
     public static let tryAgain = "Try again"
     public static let listening = "Listening…"
+    /// vision-p2 (app channel 1.11): the computer-use loop yielded to the user's own mouse or keyboard.
+    public static let paused = "Paused — you're using the Mac"
 
     /// One step's line. `app` is the app's shown name (nil when unknown); the label comes from the progress.
     public static func line(_ p: AppChannelCodec.Progress, app: String?) -> String {
@@ -21,6 +23,7 @@ public enum StepText {
         case .denied where readOnly(p.verb): return "Couldn't \(core.plain)"  // interact: never "not allowed"
         case .denied: return "Not allowed: \(core.plain)"
         case .failed: return "Couldn't \(core.plain)"
+        case .paused: return paused
         }
     }
 

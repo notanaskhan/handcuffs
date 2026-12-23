@@ -75,6 +75,12 @@ public final class StopTapMonitor: @unchecked Sendable {
         set { controller?.onUserInput = newValue }
     }
 
+    /// vision-p2 (ADR 0076): every user key, click, move or scroll (not ours), for the computer-use yield.
+    public var onActivity: (@Sendable (UserInputKind) -> Void)? {
+        get { controller?.onActivity }
+        set { controller?.onActivity = newValue }
+    }
+
     /// Tap to start (ADR 0068): a user Esc, forwarded from the controller's tap (no tap: Esc cancels nothing; a
     /// second press of the voice key still ends listening).
     public var onEscape: (@Sendable () -> Void)? {

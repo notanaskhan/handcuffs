@@ -43,6 +43,7 @@ public struct RealEventSink: EventSink {
         }
         guard let cgEvent = built else { throw EventSinkError.couldNotCreate }
         cgEvent.flags = Self.flags(event.flags)
+        Self.mark(cgEvent)
         if case .key = event.input, !event.text.isEmpty {
             guard event.text.count <= HeldLedger.maxUnicodeUnits else { throw EventSinkError.couldNotCreate }
             event.text.withUnsafeBufferPointer { units in
@@ -79,8 +80,39 @@ public struct RealEventSink: EventSink {
             built?.location = point
         }
         guard let cgEvent = built else { throw EventSinkError.couldNotCreate }
+        Self.mark(cgEvent)
         cgEvent.flags = Self.flags(motion.flags)
         cgEvent.post(tap: .cghidEventTap)
+    }
+
+    /// vision-p2 (ADR 0076): one whole system chord (only the three `SystemChord` cases: ⌘Space, ⌃←, ⌃→) at the
+    /// HID tap, where the window server reads system hotkeys: modifier down, key down, key up, modifier up, all
+    /// built before the first is posted (nothing is posted if one can't be built). Docs (checked 2026-12-23):
+    /// https://developer.apple.com/documentation/coregraphics/cgevent/post(tap:)
+    public func postChord(_ chord: SystemChord) throws {
+        let flags = Self.flags([chord.modifier])
+        let steps: [(UInt16, Bool, CGEventFlags)] = [
+            (chord.modifier.keycode, true, flags), (chord.keycode, true, flags),
+            (chord.keycode, false, flags),
+            (chord.modifier.keycode, false, []),
+        ]
+        let events = steps.compactMap { code, down, flags -> CGEvent? in
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
+            event?.flags = flags
+            return event
+        }
+        guard events.count == steps.count else { throw EventSinkError.couldNotCreate }
+        for event in events {
+            Self.mark(event)
+            event.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// vision-p2 (ADR 0076): every event we post carries `InputMarker.value` in `eventSourceUserData`, so the
+    /// stop tap never reads our own input as the user's. Docs (checked 2026-12-23):
+    /// https://developer.apple.com/documentation/coregraphics/cgeventfield/eventsourceuserdata
+    private static func mark(_ event: CGEvent) {
+        event.setIntegerValueField(.eventSourceUserData, value: InputMarker.value)
     }
 
     /// Nil (so `post` throws `couldNotCreate`) when there is no recorded point: a button event is

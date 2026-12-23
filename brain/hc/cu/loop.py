@@ -9,7 +9,10 @@
   later call with the docs' halt text;
 4. after a batch that posted something and didn't end with a screenshot, a fresh capture goes on the last
   result, or `Screen unchanged.` when the frame is the same (no image resent);
-5. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
+5. vision-p2 (ADR 0076): when the user moves, clicks or types, the batch halts with nothing more posted, the
+  panel shows "Paused — you're using the Mac", and after 1.5 s idle the loop goes on from a fresh screenshot
+  (hc.cu.yield_wait); a stop ends the wait at once;
+6. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
   go to the steps log (`cu_end`, integers only) and one cost line per task.
 """
 
@@ -18,7 +21,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import calls
+from hc.cu import calls, labels, yield_wait
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
@@ -34,8 +37,13 @@ from hc.session.stop import stopped_outcome
 from hc.session.task_loop import Again, Capped, Finish
 
 CAPTURE_FAILED = "couldn't see the screen (check Screen Recording permission, or Private mode is on)"
+PRIVATE_WINDOW = "a private browsing window is in front; I don't look at private windows"
 PROVIDER_FAILED = "the computer-use model didn't answer; nothing more was done"
 PAUSED = "paused: you're using the Mac"
+RESUMED = (
+    "The user used the Mac, so you paused; they have stopped now. Check the screen below for what "
+    "changed before going on."
+)
 
 
 class CuTask:
@@ -45,6 +53,7 @@ class CuTask:
         self.state = State()
         self.pending: tuple[CuResult, ...] = ()
         self.spend = Spend(getattr(provider, "model", ""))
+        self.prewarm_ms = 0  # ADR 0076: how long the early opening had run when the task claimed it
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -52,12 +61,21 @@ class CuTask:
         tag = text.who(session.agent.name, session.target.name)
         client = CuClient(io.send, io.inbox.cu, str(session.agent.id), io.clock, lambda: session.stopped)
         _begin(session)
-        if self.history is None:
+        early = None
+        if self.history is None and settings.cu_prewarm is not None:
+            early = await settings.cu_prewarm.claim(task)  # ADR 0076: done on the early transcript
+        if early is not None:
+            self.history, reply = early.history, early.reply
+            self.state.shot, self.state.pointer = early.state.shot, early.state.pointer
+            self.state.fence_tags = early.state.fence_tags
+            self.prewarm_ms = max(1, early.head_start_ms)
+        elif self.history is None:
             shot, _ = await capture(client, self.state)
             if session.stopped:
                 return stopped_outcome(session.stop_switch.source)
             if shot is None:
-                return Outcome(text.EXIT_TURN, stderr=f"{tag} {CAPTURE_FAILED}")
+                why = PRIVATE_WINDOW if self.state.refusal == "private_window" else CAPTURE_FAILED
+                return Outcome(text.EXIT_TURN, stderr=f"{tag} {why}")
             self.history = self.provider.new_history(SYSTEM)
             ctx = shot.result.body.context
             content = CuContent(text=opening(task, ctx, session.tag), image=image_of(shot.result))
@@ -65,10 +83,11 @@ class CuTask:
             content = CuContent(results=self.pending)
         if session.stopped:
             return stopped_outcome(session.stop_switch.source)
-        try:
-            reply = await self.provider.step(self.history, content)
-        except ProviderError:
-            return Outcome(text.EXIT_TURN, stderr=f"{tag} {PROVIDER_FAILED}")
+        if early is None:
+            try:
+                reply = await self.provider.step(self.history, content)
+            except ProviderError:
+                return Outcome(text.EXIT_TURN, stderr=f"{tag} {PROVIDER_FAILED}")
         self.spend.add(reply.usage, reply.model_ms)
         if session.stopped:
             return stopped_outcome(session.stop_switch.source)
@@ -84,7 +103,15 @@ class CuTask:
         if session.stopped or self.state.stopped:
             return stopped_outcome(session.stop_switch.source)
         if self.state.paused:
-            return Outcome(text.EXIT_TURN, stderr=f"{tag} {PAUSED}")
+            resumed = await self._yield(client, session, reply.calls, results)
+            if resumed is None:
+                if session.stopped or self.state.stopped:
+                    return stopped_outcome(session.stop_switch.source)
+                return Outcome(text.EXIT_TURN, stderr=f"{tag} {PAUSED}")
+            self.pending = resumed
+            if not task_loop.looping(session, settings):
+                return Outcome(text.EXIT_OK)
+            return Again(ran=len(reply.calls))
         if runner.capped:
             return Capped()
         self.pending = await self._settle(client, session, reply.calls, results, posted=runner.posted)
@@ -105,12 +132,35 @@ class CuTask:
             failed = got.is_error
         return results
 
+    async def _yield(self, client: CuClient, session: Any, batch: tuple[dict[str, Any], ...],
+                     results: list[CuResult]) -> tuple[CuResult, ...] | None:  # fmt: skip
+        """ADR 0076: the user is using the Mac. Show the pause, wait until they stop (1.5 s idle), then the
+        results with a fresh look; None on a stop or a pause too long."""
+        acts, agent = session.acts, str(session.agent.id)
+        if acts is not None:
+            acts.emit(yield_wait.yield_record(agent, self._app(session)))
+            overlay = getattr(acts, "overlay", None)
+            if overlay is not None:
+                overlay.state.noticed(agent, labels.label(session.agent.name, labels.PAUSED))
+        idle = await yield_wait.until_idle(client.replies, lambda: session.stopped or self.state.stopped)
+        if not idle:
+            return None
+        self.state.paused = False
+        return await self._settle(client, session, batch, results, posted=1, resumed=True)
+
+    @staticmethod
+    def _app(session: Any) -> str:
+        bundle = getattr(getattr(session, "target", None), "bundle_id", None)
+        return bundle if isinstance(bundle, str) and bundle else "unknown"
+
     async def _settle(self, client: CuClient, session: Any, batch: tuple[dict[str, Any], ...],
-                      results: list[CuResult], *, posted: int) -> tuple[CuResult, ...]:  # fmt: skip
+                      results: list[CuResult], *, posted: int,
+                      resumed: bool = False) -> tuple[CuResult, ...]:  # fmt: skip
         """After a batch that posted input, the last result that ran (never a halt answer, whose text is the
-        docs' exact sentence) carries a fresh look, or `Screen unchanged.`, and fresh context."""
+        docs' exact sentence) carries a fresh look, or `Screen unchanged.`, and fresh context. After a pause
+        (`resumed`) the fresh look always comes, with a line saying the user used the Mac meanwhile."""
         ran = [i for i, r in enumerate(results) if r.text != HALT]
-        if not posted or not ran or batch[-1].get("name") == "screenshot":
+        if not ran or (not resumed and (not posted or batch[-1].get("name") == "screenshot")):
             return tuple(results)
         shot, changed = await capture(client, self.state)
         index = ran[-1]
@@ -120,6 +170,8 @@ class CuTask:
         note = context_block(shot.result.body.context, session.tag)
         if not changed:
             note = f"{calls.UNCHANGED}\n{note}"
+        if resumed:
+            note = f"{RESUMED}\n{note}"
         body = f"{last.text}\n{note}" if last.text else note
         image = image_of(shot.result) if changed else None
         results[index] = CuResult(last.tool_id, last.toolset, text=body, image=image, is_error=last.is_error)
@@ -137,7 +189,8 @@ class CuTask:
                   "first_action_ms": self.state.first_action_ms or 0, "in_tokens": self.spend.input_tokens,
                   "cached_tokens": self.spend.cache_read, "cache_write_tokens": self.spend.cache_write,
                   "out_tokens": self.spend.output_tokens, "cost_micro_usd": self.spend.micro_usd(),
-                  "task_ms": int((time.monotonic() - self.state.started) * 1000)}  # fmt: skip
+                  "task_ms": int((time.monotonic() - self.state.started) * 1000),
+                  "prewarm_ms": self.prewarm_ms}  # fmt: skip
         log.cu_end(agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts)
 
 

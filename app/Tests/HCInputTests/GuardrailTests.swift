@@ -156,10 +156,18 @@ extension HCInputTests {
             #expect(code.components(separatedBy: token).count == 2, "exactly one \(token)")
         }
         // vision-core (ADR 0073): a second HID-tap post, for pointer motion only (`postMotion`).
+        // vision-p2 (ADR 0076): a third, for the three system chords only (`postChord`: ⌘Space for Spotlight,
+        // ⌃←/⌃→ for Spaces). A pid-addressed key never reaches the system's hotkeys; the chord type is a closed
+        // allowlist (`SystemChord`), and every chord is posted whole (down and up in one call).
         for token in ["post(tap:", ".cghidEventTap"] {
-            #expect(code.components(separatedBy: token).count == 3, "exactly two \(token)")
+            #expect(code.components(separatedBy: token).count == 4, "exactly three \(token)")
         }
         #expect(code.contains("cgEvent.flags=Self.flags(motion.flags)cgEvent.post(tap:.cghidEventTap)"))
+        #expect(code.contains("foreventinevents{Self.mark(event)event.post(tap:.cghidEventTap)}"))
+        #expect(code.contains("publicfuncpostChord(_chord:SystemChord)throws"))
+        // vision-p2: the event-source marker, set in exactly one place, on every posted event.
+        #expect(code.components(separatedBy: "setIntegerValueField(.eventSourceUserData").count == 2)
+        #expect(code.components(separatedBy: "Self.mark(").count == 4)
     }
 
     @Test func inputImportsFoundationAndOnlyTheRealSinkImportsCoreGraphics() throws {

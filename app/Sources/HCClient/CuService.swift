@@ -105,6 +105,11 @@ public final class CuService: @unchecked Sendable {
         }
         if let bundle = app?.bundleID, CaptureExclusions.excluded(bundle) { return refused(.deniedApp) }
         if let app, world.isOwn(app.pid, app.bundleID) { return refused(.deniedApp) }
+        // vision-p2 (M3): nothing is read in a private browsing window (at the point, or the front one).
+        if let app, world.privateWindow(app.pid) { return refused(.privateWindow) }
+        if let front = world.frontApp(), front.pid != app?.pid, world.privateWindow(front.pid) {
+            return refused(.privateWindow)
+        }
         guard let app, let element else {
             return HitResultBody(replyTo: id, status: .none, reason: nil, facts: nil, screen: screen)
         }
@@ -112,8 +117,11 @@ public final class CuService: @unchecked Sendable {
             role: Self.role(element.role), subrole: Self.role(element.subrole),
             label: Self.cap(element.label),
             near: Self.cap(element.near), value: element.secure ? nil : Self.cap(element.value),
-            secure: element.secure, inWeb: element.inWeb, bundleId: app.bundleID, pid: Int(app.pid),
-            fingerprint: element.fingerprint(owner: app.bundleID))
+            secure: element.secure, inWeb: element.ancestry?.inWeb ?? element.inWeb,
+            container: element.ancestry?.container.flatMap { HitContainer(rawValue: $0.rawValue) },
+            inSearch: element.ancestry?.inSearch, inToolbar: element.ancestry?.inToolbar,
+            autocomplete: element.ancestry?.autocomplete, defaultButton: element.ancestry?.defaultButton,
+            bundleId: app.bundleID, pid: Int(app.pid), fingerprint: element.fingerprint(owner: app.bundleID))
         return HitResultBody(replyTo: id, status: .ok, reason: nil, facts: facts, screen: screen)
     }
 

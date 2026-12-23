@@ -29,6 +29,9 @@ public final class TaskCancelHandler: Sendable {
     private let actQueue: DispatchQueue
     private let ledger: HeldLedger
     private let bringQueue: DispatchQueue
+    /// vision-p2 (M7): the computer-use queue. An `input` already queued or running there drains first (each
+    /// re-reads the raised fence before every effect and stops), so the release runs after its last effect.
+    private let cuQueue: DispatchQueue?
     private let cancelHold: @Sendable (String, UInt64) -> BringBackStatus
     private let stopAll: @Sendable () -> Void
     private let send: @Sendable (HCMessage) -> Bool
@@ -37,6 +40,7 @@ public final class TaskCancelHandler: Sendable {
 
     public init(
         fence: TaskFence, actQueue: DispatchQueue, ledger: HeldLedger, bringQueue: DispatchQueue,
+        cuQueue: DispatchQueue? = nil,
         cancelHold: @escaping @Sendable (String, UInt64) -> BringBackStatus,
         stopAll: @escaping @Sendable () -> Void, send: @escaping @Sendable (HCMessage) -> Bool,
         log: @escaping @Sendable (String) -> Void,
@@ -46,6 +50,7 @@ public final class TaskCancelHandler: Sendable {
         self.actQueue = actQueue
         self.ledger = ledger
         self.bringQueue = bringQueue
+        self.cuQueue = cuQueue
         self.cancelHold = cancelHold
         self.stopAll = stopAll
         self.send = send
@@ -62,7 +67,16 @@ public final class TaskCancelHandler: Sendable {
         let seq = body.taskSeq
         let arrived = uptimeNs()
         let moved = fence.raise(agent: agent, seq: seq)  // 1: before anything else is queued
-        actQueue.async {
+        // M7 (vision-p2): with a computer-use queue, step 2 first lets every input queued there before this
+        // cancel finish (each stops at its next effect, fenced), then joins the act queue.
+        let enqueue: (@escaping @Sendable () -> Void) -> Void = { [actQueue, cuQueue] work in
+            if let cuQueue {
+                cuQueue.async { actQueue.async(execute: work) }
+            } else {
+                actQueue.async(execute: work)
+            }
+        }
+        enqueue {
             let report = moved ? self.ledger.release(agent: agent) : nil  // 2
             let released = report?.released.count ?? 0
             let failed = report?.failed.count ?? 0

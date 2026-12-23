@@ -61,6 +61,7 @@ INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"
 QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is the result's own line
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
 NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent
+YIELD_KEYS: Final = frozenset({"event", "agent", "app"})  # vision-p2: hc.cu.yield_wait.yield_record
 DONE_STATUSES: Final = frozenset({"verified", "unverifiable"})
 READ_ONLY: Final = frozenset(v.value for v in READ_ONLY_VERBS)
 # interact: the session's own refusals of a step whose app moved on: the step didn't happen (not a denial)
@@ -147,6 +148,9 @@ class ProgressFeed:
         if not isinstance(record, dict):
             return
         keys = frozenset(record)
+        if keys == YIELD_KEYS and record.get("event") == "yield":
+            self._paused(record)
+            return
         if self._live and self._act_record(record, keys):
             return
         if keys not in (BASE_KEYS, LAUNCH_KEYS):
@@ -251,6 +255,17 @@ class ProgressFeed:
             return
         if kind == "acting" and verb in INPUT_VERBS and action_id:
             self._shown[action_id] = progress
+
+    def _paused(self, record: dict[str, Any]) -> None:
+        """vision-p2: the computer-use loop yielded to the user: one `paused` line, never a counted step."""
+        app, agent = record["app"], record["agent"]
+        if not (isinstance(app, str) and BUNDLE.fullmatch(app) and isinstance(agent, str)
+                and AGENT_ID.fullmatch(agent)):  # fmt: skip
+            return
+        step = min(STEP_MAX, self.counts.shown + 1)
+        with contextlib.suppress(ValueError):
+            self._send(Progress(task=self.task_id, agent=agent, app=app, step=step, verb="wait",
+                                kind="paused", label=None))  # fmt: skip
 
     def _failed(self, action_id: object) -> None:
         """chrome-typing: the `acting` line of an act the app failed, sent again as `failed`."""

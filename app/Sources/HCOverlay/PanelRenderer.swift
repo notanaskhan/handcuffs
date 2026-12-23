@@ -27,7 +27,7 @@ public final class PanelRenderer: OverlayRenderer, @unchecked Sendable {
         switch command {
         case .create(let agent):
             if panels[agent] == nil { panels[agent] = OverlayPanel() }
-        case .place(let agent, let x, let y, let colour):
+        case .place(let agent, let x, let y, let colour, let label):
             guard let panel = panels[agent] else { return }
             guard let frame = OverlayGeometry.frame(x: x, y: y, size: AgentCursorView.size, screens: screens)
             else {
@@ -35,6 +35,7 @@ public final class PanelRenderer: OverlayRenderer, @unchecked Sendable {
                 return
             }
             panel.cursorView.colour = colour
+            panel.cursorView.label = label
             glide(panel, to: frame)
         case .hide(let agent):
             panels[agent]?.cursorView.clearMark()

@@ -47,6 +47,8 @@ public enum ScreenRefusal: String, Codable, Sendable {
     case deniedApp = "denied_app"
     case noPermission = "no_permission"
     case failed, stopped
+    /// v1.16: a private browsing window is in front (nothing is captured).
+    case privateWindow = "private_window"
 }
 
 public struct ScreenImage: Codable, Sendable, Equatable {
@@ -166,6 +168,13 @@ public struct HitFacts: Codable, Sendable, Equatable {
     @Nullable public var value: String?
     public var secure: Bool
     @Nullable public var inWeb: Bool?
+    /// v1.16 (ADR 0072's Return structure, from the same ancestor walk as `inWeb`; nil is unknown).
+    @Nullable public var container: HitContainer?
+    @Nullable public var inSearch: Bool?
+    @Nullable public var inToolbar: Bool?
+    @Nullable public var autocomplete: Bool?
+    /// The element's window has a default button (Return fires it first).
+    @Nullable public var defaultButton: Bool?
     @Nullable public var bundleId: String?
     @Nullable public var pid: Int?
     @Nullable public var fingerprint: String?
@@ -173,7 +182,9 @@ public struct HitFacts: Codable, Sendable, Equatable {
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         secure: Bool,
-        inWeb: Bool?, bundleId: String?, pid: Int?, fingerprint: String?
+        inWeb: Bool?, container: HitContainer? = nil, inSearch: Bool? = nil, inToolbar: Bool? = nil,
+        autocomplete: Bool? = nil, defaultButton: Bool? = nil, bundleId: String?, pid: Int?,
+        fingerprint: String?
     ) {
         self.role = role
         self.subrole = subrole
@@ -182,10 +193,20 @@ public struct HitFacts: Codable, Sendable, Equatable {
         self.value = secure ? nil : value
         self.secure = secure
         self.inWeb = inWeb
+        self.container = container
+        self.inSearch = inSearch
+        self.inToolbar = inToolbar
+        self.autocomplete = autocomplete
+        self.defaultButton = defaultButton
         self.bundleId = bundleId
         self.pid = pid
         self.fingerprint = fingerprint
     }
+}
+
+/// The element's nearest modal container (F137's rule, v1.16).
+public enum HitContainer: String, Codable, Sendable {
+    case none, sheet, dialog, popover
 }
 
 public enum HitStatus: String, Codable, Sendable {
@@ -198,6 +219,7 @@ public enum HitRefusal: String, Codable, Sendable {
     case privateMode = "private_mode"
     case deniedApp = "denied_app"
     case stopped
+    case privateWindow = "private_window"
 }
 
 public struct HitResultBody: Codable, Sendable, Equatable {
@@ -229,6 +251,12 @@ public enum CuMember: String, Codable, Sendable, CaseIterable {
     case scroll, type, key
     case holdKey = "hold_key"
     case launch
+    // v1.16 direct routes (ADR 0076)
+    case paste
+    case openURL = "open_url"
+    case spotlight
+    case spaceLeft = "space_left"
+    case spaceRight = "space_right"
 }
 
 public struct InputArgs: Codable, Sendable, Equatable {
@@ -287,6 +315,7 @@ public enum InputReason: String, Codable, Sendable, Error {
     case secureField = "secure_field"
     case userActive = "user_active"
     case unsupported, failed, gone
+    case privateWindow = "private_window"
 }
 
 public struct InputResultBody: Codable, Sendable, Equatable {

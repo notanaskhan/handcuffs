@@ -136,6 +136,17 @@ public enum ClientApp {
                 secureInput: { RealSecureInput.isOn() })
             monitor.onUserInput = { holdSlot.noteTakeover() }  // F053: a user key or click during a hold
             monitor.onEscape = { voice.escape() }  // tap to start: Esc cancels the open utterance
+            // vision-p2 (ADR 0076): the user's own input (never ours: pid or event-source marker) yields the
+            // computer-use path at once and is told to the brain while Live (`user_activity`, ≤ every 250 ms).
+            let activityWorkspace = SendableWorkspace(workspace)
+            let activityFront = RealFrontmost()
+            let screenOwner = CuWiring.screenOwner(
+                arming: arming,
+                frontBundle: {
+                    activityFront.ax().flatMap { activityWorkspace.base.runningApp(pid: $0)?.bundleID }
+                },
+                send: { message in _ = send(message) })
+            monitor.onActivity = { screenOwner.note($0) }
             monitor.start()
             // F101 (ADR 0032): in a menu-bar app tree, the app's Stop reaches the gesture's path directly.
             appStopLine(environment: environment, monitor: monitor, sessionGuard: sessionGuard)
@@ -169,10 +180,11 @@ public enum ClientApp {
                         if !send(message) {
                             fputs("handcuffs client: a screen answer could not be sent\n", stderr)
                         }
-                    }))
+                    }, screen: screenOwner))
             // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
             let taskCancel = TaskCancelHandler(
                 fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,
+                cuQueue: cu.queue,
                 cancelHold: { agent, atNs in bringForward.cancel(agent: agent, atNs: atNs) },
                 stopAll: { sessionGuard.stop(.error) }, send: send, log: log)
             let apps = AppsService(

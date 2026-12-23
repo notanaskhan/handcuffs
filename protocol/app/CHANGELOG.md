@@ -105,3 +105,11 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   went through and what didn't from its own step lines, so an ending never says "Nothing was done." after a step
   went through.
 - Fixtures: valid `result_reply_cut_off`, `result_reply_unreadable`.
+
+## 1.11 (vision-p2, ADR 0076)
+- Brain → app only. Lockstep: the wire `v` stays `1`.
+- `progress.kind` gains `paused`: the computer-use loop yielded because the user is using the Mac (their own mouse
+  or keyboard); nothing more is posted until they stop for 1.5 s, then it goes on from a fresh screenshot. The
+  step is the next step's number, `verb` is `wait`, `label` is null. The app shows one fixed line
+  ("Paused — you're using the Mac"); the next `acting` line replaces it.
+- Fixtures: valid `progress_paused`.

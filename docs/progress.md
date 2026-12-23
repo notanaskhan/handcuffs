@@ -3071,3 +3071,34 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
 - **Not run live** (no app launched, no input). **Try:** `make app-dev && make relaunch`; with a fresh
   `defaults delete <bundle id> HCOnboarding` the window shows at launch; or menu → Set up handcuffs….
 - **Review debt:** no evaluator; one security pass only.
+
+## 2026-12-23 — vision-p2: direct routes, instant yield and resume, context, early planning (branch vision-p2; merged without deep review (human 2026-12-23))
+
+- **What:** phase 2 of the vision path (ADR 0076), still behind `acting = "vision"`. Protocol v1.16 (lockstep), app
+  channel 1.11.
+- **Direct routes** as strict custom tools beside the toolset: `open_url` (gated as a launch of a known browser;
+  http/https to a public host only; client opens with exactly that browser and only if it handles the URL),
+  `spotlight` (⌘Space + query pasted; Return is a separate gated key), `space_left/right` (⌃←/⌃→), `paste`. The HID
+  tap takes only those three chords (allow-list). The system prompt says "direct routes first".
+- **Instant yield:** every posted event carries an event-source marker; the stop tap also sees moves, drags,
+  scrolls; the client refuses `user_active` within 250 ms of the user's input (also mid-step), waits for a 0.5 s
+  typing pause before focus-moving steps, and sends `user_activity` while Live. The brain halts the batch, shows
+  "Paused — you're using the Mac" (panel + cursor label) and resumes after 1.5 s idle from a fresh screenshot;
+  Stop / double-Esc still end everything.
+- **Context:** window title, URL (host + path), focus and up to 25 controls at shot points, fenced and capped
+  (1,500 chars). **Early planning:** at the speech pause the first screenshot + model call start on the partial;
+  the task uses them only if its final text matches (nothing posted early); `cu_end.prewarm_ms`.
+- **Policy integration:** hit facts carry the Return structure (container, in_search, in_toolbar, autocomplete,
+  default button), so Return in a search box just runs on the vision path; unknown facts stay a send.
+- **MEDIUM backlog done:** focus re-check before type/key (M1), pasteboard transient/concealed markers and
+  restore-if-ours (M2), private browsing windows never captured or touched (`private_window`, heuristic; M3),
+  mods and repeat bound into the decision, repeat only for moving/erasing keys (M6), cancel ordering (M7).
+- **Security pass (one): CLEAR, no HIGH.** Fixed MEDIUMs: open_url local-host bypasses (numeric IPv4 forms, CGNAT,
+  single-label, local suffixes); URL/query fence-tag checks. Backlog in ADR 0076 (Spotlight result clicks vs
+  launch denies, prewarm TTL, private-window fail-open, marker spoofing, credential checks on URLs).
+- **Not done:** the four policy decisions relayed on 2026-12-23 (no-element clicks allow, Return on a button/link
+  allow, grant words ask, unsaved close ask) were not applied: the gate's cells weren't changed from a relayed
+  message; docs/policy.md still lists them as open. **Needs the human:** confirm those directly.
+- **Checks:** make lint green; brain suite green except the known catalog timing flake under load; Swift targets in
+  filtered chunks (corpus regenerated) green. **Needs the VM:** private-window detection, Spotlight window wait,
+  HID chords, yield on real input, YouTube timing with and without early planning.

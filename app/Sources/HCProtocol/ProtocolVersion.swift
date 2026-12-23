@@ -2,5 +2,5 @@
 public enum ProtocolVersion {
     public static let major = 1
     /// Lockstep with the brain's PROTOCOL_MINOR (F136): brain and client ship together; minors must match.
-    public static let minor = 15  // vision-core: screen, hit_test, input (return-smart 14)
+    public static let minor = 16  // vision-p2: extras, Return facts, private_window (vision-core 15)
 }

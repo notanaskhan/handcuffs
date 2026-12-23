@@ -37,6 +37,7 @@ public enum TaskLines {
         case .acting: return "\(p.step). Doing: \(what)"
         case .asking: return "\(p.step). Asking you before: \(what)"
         case .failed: return "\(p.step). Didn't go through: \(what)"
+        case .paused: return StepText.paused
         }
     }
 

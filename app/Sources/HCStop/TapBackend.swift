@@ -62,7 +62,22 @@ public enum TapEvent: Equatable, Sendable {
     case keyDown(KeyDown)
     /// F053: a left or right mouse down (never counts toward a stop), with its source pid.
     case mouseDown(sourcePID: Int64)
+    /// vision-p2 (ADR 0076): a mouse move, drag, scroll or other-button down: user activity only (never a stop
+    /// and never the F053 takeover), with its source pid.
+    case pointer(sourcePID: Int64)
     case disabled(TapDisableReason)
+}
+
+/// vision-p2 (ADR 0076): what kind of user input the tap saw (the `user_activity` kind).
+public enum UserInputKind: String, Equatable, Sendable {
+    case key, mouse
+}
+
+/// vision-p2 (ADR 0076): the value every event the client posts carries in `eventSourceUserData`
+/// (HCInput's `InputMarker.value`, held equal by a client test). An event with it is ours, whatever its pid.
+/// https://developer.apple.com/documentation/coregraphics/cgeventfield/eventsourceuserdata
+public enum EventMarker {
+    public static let value: Int64 = 0x6863_6375_6666_7331  // "hccuffs1"
 }
 
 public enum StopError: Error, Equatable, Sendable {

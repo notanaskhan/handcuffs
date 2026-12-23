@@ -40,6 +40,10 @@ class CuClient:
             stopped,
         )
 
+    @property
+    def replies(self) -> CuReplies:
+        return self._replies
+
     def _id(self) -> str:
         return f"msg_{secrets.token_hex(12)}"
 

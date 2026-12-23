@@ -5,9 +5,13 @@
 |---|---|---|
 | left/right/middle/double/triple_click, left_mouse_down/up, left_click_drag | tap | the hit at the point |
 | mouse_move, scroll | scroll | the hit at the point |
-| type | put (at the selection) | the focused element |
+| type, paste (extra) | put (at the selection) | the focused element |
 | key, hold_key | keys (one combo per step) | none; the gate reads the focus |
-| launch (extra) | launch | none; hard-deny resolves the app name |
+| spotlight, space_left/right | keys cmd+space / ctrl+left / ctrl+right | none; the gate reads the focus |
+| launch, open_url (extras) | launch (open_url: the browser, plus `url`) | none; hard-deny resolves the app |
+
+ADR 0076 (M6): click and scroll modifiers (`mods`) and a key's `repeat` are Action args too, so the decision's
+digest binds them and `hc.safety.cu_body` refuses a body that differs.
 
 The runtime mints every id (turn, action); nothing from the model becomes one.
 """
@@ -32,7 +36,7 @@ def _ms(seconds: float | None) -> int | None:
 
 def wire_args(cu: CuAction, combo: str | None) -> dict[str, Any]:
     """The `input` args for one step (closed, all keys present)."""
-    text = combo if cu.name in ("key", "hold_key") else cu.text
+    text = combo if cu.name in ("key", "hold_key") else cu.url if cu.name == "open_url" else cu.text
     return {
         "point": _xy(cu.point), "to": _xy(cu.to), "text": text, "direction": cu.direction,
         "amount": cu.amount, "repeat": cu.repeat if cu.name == "key" else None,
@@ -42,7 +46,9 @@ def wire_args(cu: CuAction, combo: str | None) -> dict[str, Any]:
 
 
 def build(cu: CuAction, *, combo: str | None, shot_id: str, fingerprint: str | None, agent: AgentRef,
-          app: AppRef, turn: TurnId, line_no: int, targeted: bool) -> tuple[Action, CuStep]:  # fmt: skip
+          app: AppRef, turn: TurnId, line_no: int, targeted: bool,
+          front: str | None = None) -> tuple[Action, CuStep]:  # fmt: skip
+    """`front`: the front app's bundle id, the browser an `open_url` with no `app` opens in."""
     verb = VERB_OF[cu.name]
     args: dict[str, str | int] = {"cu": cu.name}
     if cu.point is not None:
@@ -53,10 +59,18 @@ def build(cu: CuAction, *, combo: str | None, shot_id: str, fingerprint: str | N
         args["text"], args["at"] = cu.text or "", "selection"
     elif verb is Verb.KEYS:
         args["combo"] = combo or ""
+        if cu.name == "spotlight":
+            args["query"] = cu.text or ""
     elif verb is Verb.LAUNCH:
-        args["app"] = cu.text or ""
+        args["app"] = (front or "") if cu.name == "open_url" and cu.text is None else cu.text or ""
+        if cu.url is not None:
+            args["url"] = cu.url
     elif cu.name == "scroll":
         args["direction"], args["amount"] = cu.direction or "down", cu.amount or 1
+    if cu.mods:
+        args["mods"] = "+".join(cu.mods)
+    if cu.name == "key":
+        args["repeat"] = cu.repeat
     target = REF if targeted and verb in (Verb.TAP, Verb.PUT, Verb.SCROLL) else None
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=target, turn=turn,
                     line_no=line_no)  # fmt: skip
