@@ -3031,3 +3031,43 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   AX controls + window title/URL in the context; drag end-point gate; pre-warm on partial transcript; streaming;
   overlay `label` ("Atlas · Clicking"); the MEDIUM backlog above. **Needs the VM:** every live check (levels 1–2 on
   the vision path, the 4 px target click on each display layout, the YouTube timing benchmark, cents per task).
+## 2026-12-23 — Onboarding: first run in the menu-bar app (branch onboarding; merged without deep review (human 2026-12-23))
+- **What:** a Graphite onboarding window (docs/design.md direction A), shown on first launch and from the menu
+  ("Set up handcuffs…"): welcome → what it can do (one line + the step panel as the visual) → permissions →
+  speech download (ADR 0065's own download) → model + key (opens F154's model setup) → practice task → done with
+  the voice key (⌃⌥V keycaps). Resumable (`HCOnboarding` in defaults: step, skips, clicked permissions, done; no
+  secrets; strict parse, anything odd starts fresh). Every step but Done skips, with its consequence shown beside
+  Skip; Done lists what is still to do.
+- **Permissions:** Accessibility (required), Input Monitoring (double-Esc; required for Live), Screen Recording
+  (vision; with the disclosure "screenshots … sent to Anthropic … handcuffs' own windows, Private mode and password
+  managers are never captured"), Microphone (optional). Live ticks from preflight reads only, polled every 0.5 s
+  while the window shows (`AXIsProcessTrusted`, `CGPreflightListenEventAccess`, `CGPreflightScreenCaptureAccess`,
+  the existing `SystemMicAccess.status()`; SDK 27.3 header lines and Apple doc links in
+  HCMenuBar/SystemPermissions.swift). The app still never shows the AX / Input Monitoring / Screen Recording system
+  prompts (existing guardrails ban them app-wide): those rows' buttons open the Privacy pane (deep link, click only)
+  with "Not in the list? Click + …". The microphone's "Allow…" reuses the one existing mic request (click only).
+  Once a row was clicked and is still off: "On in Settings but not ticking?" → remove every handcuffs entry, reopen
+  from Finder/Dock, turn it on again. A terminal launch (parent ≠ launchd, or TERM/TERM_PROGRAM set) shows a banner.
+- **Practice:** "Try it" sends "Open Notes and write hello" through the task bar's ordinary submit (gate, agent id,
+  app claim, SubmitRule), aimed at Finder; refused while a task runs or the bar is open/pending; Stop shown while
+  it runs (`host.stop()`); done when its own `result` says done.
+- **Reused, not duplicated:** SpeechSetupModel, model setup panel, MicAccess, task bar driver, TileView /
+  StepPanelView / Graphite tokens. F156/F103/F104 had no code yet; this stands in for them (no `passes` flipped;
+  planner to decide whether it closes F156).
+- **Guardrails changed (narrow, each documented):** AppGuardrail and G-T4 allow the preflight reads in
+  SystemPermissions.swift only; HCCapture's scan allows `CGPreflightScreenCaptureAccess` there only; G-S3 allowlist
+  adds the one onboarding key. New OnboardingGuardrailTests: no prompting API anywhere, reads in one file, the only
+  ask is the mic request, nothing asks at launch.
+- **Security pass (one):** CLEAR, no HIGH. Fixed: MEDIUM (Try it could replace a running task / take over an open
+  bar), LOW (frontmost-app fallback when Finder isn't running), LOW (guardrail: `SystemPermissions(` built only in
+  the wiring). The pass ran when the window still used the AX / Input Monitoring prompts; those were then removed.
+- **Checks:** make lint green. make test-brain: 18797 passed + timing 101 passed; 2 e2e failed under load avg ~215
+  (`test_chrome_typing::…new_tab…`, `test_run_cli_live_pty::test_ctrl_c…`) and both pass alone (no brain/tests
+  change on this branch). Swift targets in filtered chunks (`timeout 600`) green except two known load flakes that
+  pass alone (`ModelSetupModelTests.aTaskBeginningDuringASavePostponesTheReload`,
+  `StopTapReviewTests.anIsLiveThatTakesAnotherLockCannotDeadlockAPoll`).
+- **Visual check:** docs/design/built/onboarding-{welcome,intro,permissions,permissions-help,speech,model,practice,
+  practice-running,done}-{light,dark}.png (rendered by OnboardingRenderTests with HC_RENDER_DIR).
+- **Not run live** (no app launched, no input). **Try:** `make app-dev && make relaunch`; with a fresh
+  `defaults delete <bundle id> HCOnboarding` the window shows at launch; or menu → Set up handcuffs….
+- **Review debt:** no evaluator; one security pass only.
