@@ -21,7 +21,10 @@ SYSTEM = "\n".join([
     "  - an app: `launch` with its name (it also switches to an open app);",
     "  - a file or a document on this Mac: `spotlight` with a query, then key Return;",
     "  - another desktop: `space_left` / `space_right`;",
-    "  - text longer than a few characters: `paste` (faster than `type`).",
+    "  - text longer than a few characters: `paste` (faster than `type`);",
+    "  - playing, pausing or skipping music and videos, the volume and mute: `media` (no need to find the "
+    "player's buttons);",
+    "  - full screen, minimizing, two apps side by side, moving a window to another screen: `window`.",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "

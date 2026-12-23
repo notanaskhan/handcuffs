@@ -38,6 +38,7 @@ REASONS = {
     "private_mode": "Not allowed: Private mode.",
     "denied_app": "Not allowed: that app is off limits; tell the user.",
     "unsupported": "Error: that action isn't supported here.",
+    "not_running": "Error: that app isn't open; launch it first.",  # ADR 0078: a window step
     "private_window": (
         "Not allowed: a private browsing window is in front; nothing there is looked at or "
         "touched. Stop and tell the user."
@@ -48,7 +49,7 @@ NO_ELEMENT = (
     "checked. Click into a window or a field first, or use another way."
 )
 NO_BROWSER = "Error: no browser is in front; give open_url an app (for example Safari or Google Chrome)."
-OPENS = frozenset({"launch", "open_url"})  # nothing to hit-test: hard-deny resolves the app
+OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
               "the "

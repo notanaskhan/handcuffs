@@ -14,7 +14,7 @@ LINE_ACTIONS = {
     Kind.KEY: "other `keys` (space, cmd+b, F-keys)", Kind.SHORTCUT: "`keys cmd+l/t/n/r/f/g/1-9`, `ctrl+tab`",
     Kind.RETURN: "`keys return` (any modifiers), a typed line break", Kind.ESCAPE: "`keys escape/tab/arrows`",
     Kind.CLOSE: "`keys cmd+w`, a close button or Close item", Kind.QUIT: "`keys cmd+q`, a Quit item",
-    Kind.MEDIA_KEY: "—", Kind.READ: "`look`, `find`",
+    Kind.MEDIA_KEY: "—", Kind.WINDOW: "—", Kind.READ: "`look`, `find`",
 }  # fmt: skip
 
 

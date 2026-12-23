@@ -225,14 +225,17 @@ public final class HeldLedger: @unchecked Sendable {
         }
     }
 
-    /// vision-p2 (ADR 0076): one whole system chord (⌘Space, ⌃←, ⌃→) at the HID tap. Nothing is recorded:
-    /// the sink posts down and up in one call, so nothing is left held. Refused after a stop or when a
-    /// modifier is stuck on `pid` (the front app), like a down.
+    /// One whole system chord (⌘Space, ⌃←, ⌃→; ADR 0076) or media key (ADR 0078) at the HID tap, nothing recorded
+    /// (down and up in one sink call); refused after a stop or with a modifier stuck on `pid`, like a down.
     public func chord(_ chord: SystemChord, pid: Int32) -> PostResult {
+        whole(pid) { try sink.postChord(chord) }
+    }
+    public func media(_ key: MediaKey, pid: Int32) -> PostResult { whole(pid) { try sink.postMedia(key) } }
+    private func whole(_ pid: Int32, _ post: () throws -> Void) -> PostResult {
         lock.withLock {
             guard !sealed, !isStopped() else { return .sealed }
             if hasStuckModifier(pid) { return .stuck }
-            return (try? sink.postChord(chord)) != nil ? .posted : .failed
+            return (try? post()) != nil ? .posted : .failed
         }
     }
 

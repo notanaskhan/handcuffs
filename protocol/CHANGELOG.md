@@ -134,3 +134,8 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - `hit_facts.site` (required, nullable): the host of the web page holding the element (lowercase
   `[a-z0-9.-]{1,253}`), read by the client at hit time from the nearest AXWebArea's AXURL; null outside web
   content or unread. The gate's assistant-site rule (hc.safety.assistants) reads it.
+## v1.17 (sys-controls, ADR 0078)
+- Lockstep minor 17 on both sides (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 17`. Renumber rule as in v1.16: at merge, minor = merged main's client minor + 1 (another branch may take 17 first).
+- `input.member` gains `media` (`args.text`: one of `play_pause | next | previous | volume_up | volume_down | mute`; `app`: the front app the gate judged the key against, with its pid; the client posts the system media / volume key, an `NX_SUBTYPE_AUX_CONTROL_BUTTONS` system-defined event, at the HID tap, only while that app is in front) and `window` (`args.text`: one of `full_screen | exit_full_screen | minimize | minimize_all | tile_left | tile_right | other_display`; `app.bundle_id`: the app hard-deny resolved, `pid` null; the client arranges that running app's focused window through Accessibility, or for `minimize_all` hides every regular app but its own and the excluded ones). The closed value sets are enforced by the brain's body check and the client, not the schema (`args.text` stays a bounded string).
+- `input_result.reason` gains `not_running`: the app a `window` step names has no running regular instance.
+- Fixtures: valid `input--{media,window}`, `input_result--refused-not-running`.

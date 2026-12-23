@@ -11,7 +11,7 @@
 # is the outcome of every kind not listed. "na" means the situation can't arise for that kind.
 version = 1
 kinds = ["open_app", "open_url", "spotlight", "switch_app", "click", "secondary_click", "drag", "scroll",
-         "type", "key", "shortcut", "return", "escape", "close", "quit", "media_key", "read"]
+         "type", "key", "shortcut", "return", "escape", "close", "quit", "media_key", "window", "read"]
 
 [situation.ordinary]
 id = "policy.ordinary"
@@ -22,6 +22,8 @@ rest = "allow"
 [situation.ordinary.notes]
 return = "a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed. Human 2026-12-23: a Return on a focused link is judged as a click on it (hc.safety.return_press): it just runs unless the link is a send / spend / grant control; on buttons Return presses the default button, so the agent clicks buttons"
 type = "text without a line break; a line break is a Return"
+window = "ADR 0078: judged as a launch of the app it arranges (hard-deny resolves the name; none named: the front app); it touches no element. The client acts only on that app's running windows, never on handcuffs, a password manager or a hard-deny system app"
+media_key = "ADR 0078: the media tool is gated as its Apple-keyboard F-key (F7-F12) read against the focus; the client posts the system media or volume key"
 
 [situation.editor_text]
 id = "always_confirm.newline"
@@ -151,7 +153,7 @@ id = "launch.lookalike"
 also = ["launch.ambiguous", "launch.unknown"]
 title = "Look-alike app name"
 facts = "The app name to open resolves to a look-alike, a hidden character, several apps or no app (hc.safety.launch_resolve)."
-deny = ["open_app", "open_url"]
+deny = ["open_app", "open_url", "window"]
 rest = "na"
 
 [situation.permission_prompt]

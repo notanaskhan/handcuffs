@@ -4,7 +4,10 @@ cached prefix (toolset + these, sorted by name) stays byte-stable.
 
 vision-speed (ADR 0077): `task_done` lets a reply end the task after its last action, saving the extra model
 turn (and the settle screenshot) that only said "done". It posts nothing; hc.cu.finish honours it only when
-every earlier call of the batch ran."""
+every earlier call of the batch ran.
+
+sys-controls (ADR 0078): `media` (the system media and volume keys) and `window` (full screen, minimize, tile,
+other display), each with a closed `action` enum. hc.cu.extras parses against the same lists."""
 
 from typing import Any
 
@@ -14,6 +17,9 @@ def _object(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
 
 
 _STR = {"type": "string"}
+MEDIA = ["play_pause", "next", "previous", "volume_up", "volume_down", "mute"]
+WINDOW = ["full_screen", "exit_full_screen", "minimize", "minimize_all", "tile_left", "tile_right",
+          "other_display"]  # fmt: skip
 SCHEMAS: tuple[dict[str, Any], ...] = (
     {"name": "launch", "description": "Open or switch to an application on this Mac by its name.",
      "strict": True, "input_schema": _object({"app": _STR}, ["app"])},
@@ -40,6 +46,18 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "options read from the screen. The task waits for their answer."),
      "strict": True, "input_schema": _object({"question": _STR, "choices": {"type": "array", "items": _STR}},
                                              ["question", "choices"])},
+    {"name": "media", "description": (
+        "Press a system media or volume key: play_pause, next, previous (track), volume_up, volume_down "
+        "(one step each), mute (toggles). It controls whatever is playing (Spotify, Music, a video in the "
+        "browser) without clicking its controls."),
+     "strict": True, "input_schema": _object({"action": {"type": "string", "enum": MEDIA}}, ["action"])},
+    {"name": "window", "description": (
+        "Arrange an app's front window: full_screen, exit_full_screen, minimize, tile_left / tile_right (the "
+        "left or right half of its screen; two apps side by side = tile_left one, tile_right the other), "
+        "other_display (move it to the next screen), or minimize_all (hide every app's windows to show the "
+        "desktop). `app` is the app's name; leave it out for the app in front."),
+     "strict": True, "input_schema": _object({"action": {"type": "string", "enum": WINDOW}, "app": _STR},
+                                             ["action"])},
     {"name": "task_done", "description": (
         "Finish the task in this same reply, without another look: put it last, after the actions, only when "
         "they surely complete the task and the result needs no checking (for example open_url to a search, "

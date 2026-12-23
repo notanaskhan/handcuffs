@@ -38,8 +38,9 @@ class CuAction:
     extra: bool = False
     point: tuple[int, int] | None = None  # shot pixels
     to: tuple[int, int] | None = None  # left_click_drag's end
-    text: str | None = None  # type / paste text, launch or open_url app name, spotlight query
+    text: str | None = None  # type / paste text, launch / open_url / window app name, spotlight query
     url: str | None = None  # open_url
+    control: str | None = None  # media / window: the closed action (ADR 0078)
     combos: tuple[str, ...] = ()  # key / hold_key, our grammar
     mods: tuple[str, ...] = ()  # click / scroll modifiers
     direction: str | None = None

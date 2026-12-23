@@ -11,7 +11,8 @@ import HCStop
 import HCTicket
 
 /// vision-core: the computer-use service on the real backends. Built only by `ClientApp`; compiled, never run
-/// by tests. Read-only AX (hit-test and attribute reads, no AX writes); input only through the HeldLedger.
+/// by tests. Read-only AX (hit-test and attribute reads) except the window tool's pinned writes (CuWindowAX,
+/// ADR 0078); input only through the HeldLedger.
 enum CuWiring {
     struct Parts {
         let latch: StopLatch
@@ -114,7 +115,7 @@ enum CuWiring {
                 reader.read(pid: app.pid).map {
                     CuWindowContext(title: $0.title, url: $0.address, controls: $0.controls)
                 }
-            })
+            }, windows: CuWindowAX.live)
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)

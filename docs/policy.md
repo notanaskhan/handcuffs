@@ -44,7 +44,10 @@ secure flag, bundle id) decides every allow.
   double/right/middle/triple click or drag start is a `tap` on the hit-test element (`e1` resolved to the hit facts);
   `type` / `paste` is a `put` into the focused element; `key` is `keys` with the combo; `scroll` is `scroll`;
   `launch` / `open_url` / `spotlight` are `launch` / `launch` / `keys cmd+space`; screenshot, zoom, wait and
-  cursor_position are `look`. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
+  cursor_position are `look`. ADR 0078: `media` is `keys` with its Apple-keyboard F-key (F7 previous, F8
+  play/pause, F9 next, F10 mute, F11/F12 volume) read against the focus, plus the `media_key` kind; `window` is a
+  `launch` of the app it arranges (none named: the front app), plus the `window` kind, so hard-deny resolves the
+  name and password managers, System Settings, handcuffs and look-alikes are denied. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
   both ends.
 
 ## What moved from the behaviour before the table (2026-12-22)
@@ -91,29 +94,29 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 
 ### Matrix (situation x action kind)
 
-| Situation | `open_app` | `open_url` | `spotlight` | `switch_app` | `click` | `secondary_click` | `drag` | `scroll` | `type` | `key` | `shortcut` | `return` | `escape` | `close` | `quit` | `media_key` | `read` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Ordinary control or field (`ordinary`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
-| Document text in an editor (`editor_text`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
-| Search or filter field (`search_field`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
-| Send control (`send_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| Spend control (`spend_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow |
-| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | **DENY** | allow |
-| Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
-| Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
-| Terminal, IDE or automation app (`high_risk_app`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
-| Select-all then erase (`select_all_erase`) | — | — | — | — | — | — | — | — | allow | allow | — | **ask** | — | — | — | — | — |
-| Password manager (`password_manager`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
-| System Settings, Passwords, Keychain, system prompts (`system_security`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
-| handcuffs itself (`self_app`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
-| Look-alike app name (`lookalike`) | **DENY** | **DENY** | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| Permission prompt (`permission_prompt`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | allow | allow |
-| Install / download / run in a normal window (`grant_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| CAPTCHA (`captcha`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow |
-| Payment step (`payment_step`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow |
-| Unsaved work (`unsaved_work`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | **ask** | **ask** | **ask** | allow |
+| Situation | `open_app` | `open_url` | `spotlight` | `switch_app` | `click` | `secondary_click` | `drag` | `scroll` | `type` | `key` | `shortcut` | `return` | `escape` | `close` | `quit` | `media_key` | `window` | `read` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ordinary control or field (`ordinary`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| Document text in an editor (`editor_text`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
+| Search or filter field (`search_field`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
+| Send control (`send_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| Spend control (`spend_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | allow |
+| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | **DENY** | allow | allow |
+| Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
+| Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| Terminal, IDE or automation app (`high_risk_app`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| Select-all then erase (`select_all_erase`) | — | — | — | — | — | — | — | — | allow | allow | — | **ask** | — | — | — | — | — | — |
+| Password manager (`password_manager`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
+| System Settings, Passwords, Keychain, system prompts (`system_security`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
+| handcuffs itself (`self_app`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
+| Look-alike app name (`lookalike`) | **DENY** | **DENY** | — | — | — | — | — | — | — | — | — | — | — | — | — | — | **DENY** | — |
+| Permission prompt (`permission_prompt`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | allow | allow | allow |
+| Install / download / run in a normal window (`grant_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
+| CAPTCHA (`captcha`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow | allow |
+| Payment step (`payment_step`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow | allow |
+| Unsaved work (`unsaved_work`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | allow |
 
 ### Situations: the facts each row reads and its rule id
 
@@ -145,6 +148,8 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 
 - `ordinary` x `return` (ask): a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed. Human 2026-12-23: a Return on a focused link is judged as a click on it (hc.safety.return_press): it just runs unless the link is a send / spend / grant control; on buttons Return presses the default button, so the agent clicks buttons
 - `ordinary` x `type` (allow): text without a line break; a line break is a Return
+- `ordinary` x `window` (allow): ADR 0078: judged as a launch of the app it arranges (hard-deny resolves the name; none named: the front app); it touches no element. The client acts only on that app's running windows, never on handcuffs, a password manager or a hard-deny system app
+- `ordinary` x `media_key` (allow): ADR 0078: the media tool is gated as its Apple-keyboard F-key (F7-F12) read against the focus; the client posts the system media or volume key
 - `send_control` x `type` (ask): typed text with a line break (or typed onto a focused Send button) is a Return
 - `send_control` x `key` (ask): space on a focused Send button presses it
 - `send_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
@@ -193,6 +198,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `close` | `keys cmd+w`, a close button or Close item | — |
 | `quit` | `keys cmd+q`, a Quit item | — |
 | `media_key` | — | `media` |
+| `window` | — | `window` |
 | `read` | `look`, `find` | `screenshot`, `zoom`, `wait`, `cursor_position`, `mouse_move` |
 
 ### Cross-cutting rule ids (tighten only, or a note on an allow)

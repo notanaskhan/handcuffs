@@ -27,10 +27,17 @@ TAPS = frozenset({"left_click", "right_click", "middle_click", "double_click", "
 VERB_OF = {**dict.fromkeys(TAPS, Verb.TAP), "mouse_move": Verb.SCROLL, "scroll": Verb.SCROLL,
            "type": Verb.PUT, "paste": Verb.PUT, "key": Verb.KEYS, "hold_key": Verb.KEYS,
            "launch": Verb.LAUNCH, "open_url": Verb.LAUNCH, "spotlight": Verb.KEYS, "space_left": Verb.KEYS,
-           "space_right": Verb.KEYS}  # fmt: skip
+           "space_right": Verb.KEYS, "media": Verb.KEYS, "window": Verb.LAUNCH}  # fmt: skip
 # ADR 0076: the one chord each of these extras posts (the client posts exactly these at the HID tap)
 CHORD_OF = {"spotlight": "cmd+space", "space_left": "ctrl+left", "space_right": "ctrl+right"}
-OPENS = frozenset({"launch", "open_url"})  # the app is the one hard-deny resolved, not the front app
+OPENS = frozenset(
+    {"launch", "open_url", "window"}
+)  # the app is the one hard-deny resolved, not the front app
+# ADR 0078: the F-key chord the gate judged for each media key, and the window moves (closed sets)
+MEDIA_CHORD = {"previous": "f7", "play_pause": "f8", "next": "f9", "mute": "f10", "volume_down": "f11",
+               "volume_up": "f12"}  # fmt: skip
+WINDOW_MOVES = frozenset({"full_screen", "exit_full_screen", "minimize", "minimize_all", "tile_left",
+                          "tile_right", "other_display"})  # fmt: skip
 ARG_KEYS = ("point", "to", "text", "direction", "amount", "repeat", "duration_ms", "mods")
 
 
@@ -79,6 +86,12 @@ def _agrees(step: CuStep, action: Action) -> bool:
             step.args.get("text") is None)  # fmt: skip
     if step.member == "open_url":
         return type(a.get("url")) is str and step.args.get("text") == a.get("url")
+    text = step.args.get("text")
+    if step.member == "media":  # ADR 0078: the one system key the gate judged as its F-key chord
+        return type(text) is str and text in MEDIA_CHORD and a.get("media") == text and (
+            a.get("combo") == MEDIA_CHORD[text])  # fmt: skip
+    if step.member == "window":
+        return type(text) is str and text in WINDOW_MOVES and a.get("window") == text
     return step.member == "launch" or step.args.get("text") is None
 
 

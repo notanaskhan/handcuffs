@@ -3049,7 +3049,9 @@
             "open_url",
             "spotlight",
             "space_left",
-            "space_right"
+            "space_right",
+            "media",
+            "window"
           ]
         },
         "args": {
@@ -3112,7 +3114,8 @@
                 "unsupported",
                 "failed",
                 "gone",
-                "private_window"
+                "private_window",
+                "not_running"
               ]
             },
             {

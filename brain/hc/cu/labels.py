@@ -14,6 +14,7 @@ PHRASES = {
     "scroll": "Scrolling", "type": "Typing", "paste": "Typing", "key": "Pressing keys",
     "hold_key": "Pressing keys", "launch": "Opening an app", "open_url": "Opening a link",
     "spotlight": "Searching Spotlight", "space_left": "Switching Space", "space_right": "Switching Space",
+    "media": "Controlling media", "window": "Arranging windows",
     PAUSED: "Paused",
 }  # fmt: skip
 

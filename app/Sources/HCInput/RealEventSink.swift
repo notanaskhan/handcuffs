@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -103,6 +104,27 @@ public struct RealEventSink: EventSink {
         }
         guard events.count == steps.count else { throw EventSinkError.couldNotCreate }
         for event in events {
+            Self.mark(event)
+            event.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// sys-controls (ADR 0078): one system media or volume key (only the six `MediaKey` cases) at the HID tap, where
+    /// the system's media and volume handling reads it: an aux-control system-defined key down, then key up, both
+    /// built before the first is posted. Docs (checked 2026-12-24):
+    /// https://developer.apple.com/documentation/appkit/nsevent/otherevent(with:location:modifierflags:timestamp:windownumber:context:subtype:data1:data2:)
+    /// https://developer.apple.com/documentation/appkit/nsevent/eventtype/systemdefined
+    /// https://developer.apple.com/documentation/appkit/nsevent/cgevent (macOS 10.5+)
+    public func postMedia(_ key: MediaKey) throws {
+        let media = [true, false].compactMap { down -> CGEvent? in
+            NSEvent.otherEvent(
+                with: .systemDefined, location: CGPoint(x: 0, y: 0),
+                modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(MediaKey.state(down: down) << 8)),
+                timestamp: 0, windowNumber: 0, context: nil, subtype: MediaKey.auxControlSubtype,
+                data1: key.data1(down: down), data2: MediaKey.data2)?.cgEvent
+        }
+        guard media.count == 2 else { throw EventSinkError.couldNotCreate }
+        for event in media {
             Self.mark(event)
             event.post(tap: .cghidEventTap)
         }

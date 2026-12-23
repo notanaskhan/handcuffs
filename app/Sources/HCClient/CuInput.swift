@@ -34,6 +34,8 @@ public struct CuInput: Sendable {
         case .spotlight: return spotlight(passed)
         case .spaceLeft: return space(.spaceLeft, passed)
         case .spaceRight: return space(.spaceRight, passed)
+        case .media: return media(passed)  // sys-controls (ADR 0078)
+        case .window: return window(passed)
         default: break
         }
         guard let pid = passed.pid else { return .failure(.wrongApp) }
@@ -55,7 +57,8 @@ public struct CuInput: Sendable {
         case .paste: return paste(passed, pid)
         case .key: return keys(passed, pid, hold: false)
         case .holdKey: return keys(passed, pid, hold: true)
-        case .launch, .openURL, .spotlight, .spaceLeft, .spaceRight: return .failure(.unsupported)
+        case .launch, .openURL, .spotlight, .spaceLeft, .spaceRight, .media, .window:
+            return .failure(.unsupported)
         }
     }
 
