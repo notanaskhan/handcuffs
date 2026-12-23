@@ -163,8 +163,8 @@ class View:
 
 _KEYS = {K.KEY: "space", K.SHORTCUT: "cmd+l", K.RETURN: "return", K.ESCAPE: "escape", K.CLOSE: "cmd+w",
          K.QUIT: "cmd+q", K.MEDIA_KEY: "f8", K.SPOTLIGHT: "cmd+space"}  # fmt: skip
-_MEMBER = {K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag", K.MEDIA_KEY: "media",
-           K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight"}  # fmt: skip
+_MEMBER = {K.CLICK: "left_click", K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag",
+           K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight"}  # fmt: skip
 
 
 def _act(verb: Verb, bundle: str, target: str | None = None, **args: Any) -> Action:

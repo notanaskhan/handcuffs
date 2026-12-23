@@ -31,6 +31,7 @@ from hc.safety import confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
+from hc.safety.hard_deny import vision_pointer
 from hc.safety.intent import (
     LINE_BREAKS,
     MODIFIERS,
@@ -156,7 +157,12 @@ class AlwaysConfirmStage:
                 )  # policy 2026-12-23: a Return in an editor's document is a typed newline
             else:
                 (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
-        if not UNREADABLE.isdisjoint(raw):
+        no_element_click = (
+            action.verb is Verb.TAP and "unknown-target" in raw and vision_pointer(ctx.resolver)
+        )
+        if (
+            not UNREADABLE.isdisjoint(raw) and not no_element_click
+        ):  # human 2026-12-23: vision click, no element
             cards.append(FLOOR_UNKNOWN)
         oversized = OVERSIZED.intersection(raw)
         if oversized:  # ADR 0067: a tap into a long note or document in a normal window just runs

@@ -61,7 +61,14 @@ secure flag, bundle id) decides every allow.
 
 Everything else is unchanged; the matrix pins today's behaviour for it.
 
-## Open for the human
+## Decided by the human (2026-12-23)
+
+- Install / Download / Run / Accept / Agree in a normal window: **ask** (unchanged).
+- A vision-path click, right-click, drag or scroll at a point with no AX element: **allow** (typing, keys and Return there stay denied).
+- Return on a focused **link**: judged as a **click** on it (just runs unless it's a send / spend / grant control). On buttons Return presses the window's default button (macOS), so it keeps asking; the agent clicks buttons instead.
+- Closing a tab or window with unsaved work: **ask** (unchanged).
+
+## Still open
 
 - **Grant words in a normal window** (Install, Download, Run, Accept, Agree on a page or in an app window) still
   **ask** (`grant_control`). The human rows don't name them; allow would loosen a security floor, deny would block
@@ -89,7 +96,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | Send control (`send_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
 | Spend control (`spend_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
 | Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow |
-| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | **DENY** | allow |
+| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | **DENY** | allow |
 | Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
 | Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
 | Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
@@ -133,18 +140,21 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 
 ### Cell notes
 
-- `ordinary` x `return` (ask): a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed
+- `ordinary` x `return` (ask): a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed. Human 2026-12-23: a Return on a focused link is judged as a click on it (hc.safety.return_press): it just runs unless the link is a send / spend / grant control; on buttons Return presses the default button, so the agent clicks buttons
 - `ordinary` x `type` (allow): text without a line break; a line break is a Return
 - `send_control` x `type` (ask): typed text with a line break (or typed onto a focused Send button) is a Return
 - `send_control` x `key` (ask): space on a focused Send button presses it
 - `send_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `spend_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `secure_field` x `escape` (allow): escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml safe_keys)
+- `no_element` x `click` (allow): human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)
+- `no_element` x `secondary_click` (allow): as click
+- `no_element` x `drag` (allow): as click
 - `no_element` x `shortcut` (allow): with no focus reported, a no-text shortcut (cmd+l/t/n/r/f/g/1-9, ctrl+tab; hard_deny.NO_TEXT_SHORTCUTS) can't type into a field; a resolver error still denies
 - `no_element` x `close` (allow): cmd+w is a no-text shortcut (as above)
 - `no_element` x `quit` (deny): cmd+q and cmd+space are not no-text shortcuts (ADR 0066 keeps them denied with no focus)
 - `unreadable` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
-- `delete_control` x `return` (ask): a Return on a focused button presses the default button: the send row, fail closed
+- `delete_control` x `return` (ask): a Return on a focused button presses the window's default button (macOS): the send row, fail closed. A Return on a focused link is a click on it (hc.safety.return_press, human 2026-12-23)
 - `high_risk_app` x `return` (ask): a Return in a terminal runs the typed line: the send row
 - `select_all_erase` x `key` (allow): space types over the selection
 - `select_all_erase` x `return` (ask): a Return in the selected field is judged as a send (fail closed)

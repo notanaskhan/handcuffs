@@ -8,8 +8,7 @@ safe answer is the default. Keys are allowlist-first: only listed safe combos pa
 any combo with return confirms as send; anything unlisted confirms. Unknown verbs, unknown or unlabelled
 targets, labels in non-Latin scripts the English stems can't read, oversized fields or text, line-break
 characters in typed text and resolver failures all set needs_confirm. Known gap: Latin-script non-English
-labels ("Supprimer", "Senden") read as plain words; localised keyword sets are a proposed feature.
-Reasons carry rule ids and our own keywords only.
+labels ("Supprimer", "Senden") read as plain words; localised sets are proposed. Reasons: rule ids only.
 """
 
 import re
@@ -20,6 +19,7 @@ from typing import Any, Protocol
 from hc.core.action import IntentClass, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
 from hc.safety.close import close_combo, close_press
+from hc.safety.return_press import as_click
 from hc.safety.search_return import (
     AMBIGUOUS_RETURN,
     WEB_SEARCH_FLAG,
@@ -274,8 +274,8 @@ def _search_return(combo: str, resolver: Any, bundle_id: object) -> Classificati
 
 def _keys(combo: str, resolver: Any, bundle_id: object = None) -> Classification:
     if plain_return(combo):
-        found = _search_return(combo, resolver, bundle_id)
-        if found is not None:
+        found = _search_return(combo, resolver, bundle_id) or as_click(*_ask(resolver, "focused"), _press)
+        if found is not None:  # a search Return navigates; a Return on a focused link is a click on it
             return found
     pressed = normalise_combo(combo)
     if pressed is None:

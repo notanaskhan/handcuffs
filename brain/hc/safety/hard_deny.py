@@ -65,6 +65,9 @@ NON_EDITING = frozenset(
     if k
 )
 _TARGETED = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
+# Vision-path pointer members (hc.cu.actions CLICKS, drag, scroll): human 2026-12-23 no-element decision.
+VISION_POINTER_MEMBERS = frozenset({"left_click", "right_click", "middle_click", "double_click",
+                                    "triple_click", "left_click_drag", "scroll"})  # fmt: skip
 # chrome-focus (ADR 0066): window and browser shortcuts that insert no text, submit nothing and move no
 # secret (no paste, cut, copy, select-all, undo, delete, Return or space). Allowed past the secure-field rule
 # only when the resolver answered and reported no focus (a background browser reports none); a secure focus or
@@ -208,6 +211,8 @@ class HardDenyStage:
         if action.verb in _TARGETED:
             target, ok = lookup(ctx.resolver, "resolve", action.target) if action.target else (None, False)
             if not ok or target is None:
+                if action.verb is Verb.TAP and vision_pointer(ctx.resolver):
+                    return None  # human 2026-12-23: a vision click at a point with no element can't type
                 return "secure-unknown"
             return "secure-target" if is_secure(target) else None
         if action.verb is Verb.KEYS:
@@ -227,6 +232,22 @@ class HardDenyStage:
         if bundle in {b.casefold() for b in ctx.self_bundle_ids}:
             return True
         return _under(bundle, self._rules.self_prefixes)
+
+
+def vision_pointer(resolver: object) -> bool:
+    """A vision-path pointer step (a click, drag or scroll at a point; hc.cu.view policy_facts).
+
+    Human 2026-12-23: such a step where AX finds no element is allowed; a click at a pixel can't type into a
+    secure field (typing and keys there stay denied: the focus check). The client's window-ownership,
+    topmost-window and stale-click guards still run at the point."""
+    facts = getattr(resolver, "policy_facts", None)
+    if not callable(facts):
+        return False
+    try:
+        member = facts().get("member")
+    except Exception:
+        return False
+    return member in VISION_POINTER_MEMBERS
 
 
 def _parseable(combo: object) -> bool:

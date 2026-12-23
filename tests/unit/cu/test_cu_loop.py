@@ -203,7 +203,6 @@ async def test_two_launches_landing_out_of_order_replan_from_a_fresh_look() -> N
         facts("AXButton", "Unlock", bundle="com.1password.1password"),  # password manager: deny
         facts("AXCheckBox", "I'm not a robot"),  # CAPTCHA: deny
         facts("AXTextField", "Card number"),  # payment step: deny
-        None,  # no element at the point: fail closed
     ],
 )
 async def test_policy_denies_on_the_vision_path(hit: Any) -> None:
@@ -211,6 +210,13 @@ async def test_policy_denies_on_the_vision_path(hit: Any) -> None:
     run = await play(rig(provider, hits=[hit]))
     assert run.link.of("input") == []
     assert provider.sent[1].results[0].is_error
+
+
+async def test_a_click_where_ax_finds_nothing_runs() -> None:
+    """Human 2026-12-23: a vision click at a point with no AX element (canvas, poor-AX apps) is allowed."""
+    provider = FakeCu((call("left_click", coordinate=[5, 5]),), "stop")
+    run = await play(rig(provider, hits=[None]))
+    assert len(run.link.of("input")) == 1
 
 
 async def test_a_spend_word_near_an_unnamed_button_still_asks() -> None:
