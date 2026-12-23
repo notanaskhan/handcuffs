@@ -118,7 +118,8 @@ extension PTTModel {
             follows = bar.pending?.id
         case .task(let cleaned):
             text = cleaned
-            if continuing || answering, bar.pending == nil { follows = bar.lastEnded }  // it just ended: carry it
+            // it just ended (or asked a question): carry it
+            if continuing || answering, bar.pending == nil { follows = bar.lastEnded }
             askedAt = nil
         }
         bar.recaptureVoiceTarget()

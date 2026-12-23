@@ -11,7 +11,8 @@ extension PTTModel {
 
     /// The text to speak for this result, or nil (not hands-free, no answer, or not a done/partial result).
     public func answerToSpeak(_ r: AppChannelCodec.TaskResult) -> String? {
-        askedAt = r.reason == .needsAnswer && r.question != nil ? now() : nil  // ask_user: the next words answer
+        // ask_user: the next words answer the question
+        askedAt = r.reason == .needsAnswer && r.question != nil ? now() : nil
         guard handsFree else { return nil }
         if r.reason == .needsAnswer, let q = r.question {
             let text = AppText.sanitise(q, max: AppChannelCodec.questionMax)
