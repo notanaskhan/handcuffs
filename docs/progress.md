@@ -3170,3 +3170,9 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   file_read/open/change/trash, new situation file_overwrite (`always_confirm.overwrite`); trash = delete row (ask,
   card "Move N items from <folder> to the Trash?"), runnable open = grant row (ask), overwrite asks; ask floors
   pinned. Undo record kept on the session (undo not built). File names never logged. Live checks listed in ADR 0079.
+- 2026-12-24 file-tools security pass (branch `file-tools`, new commits on top): HIGH 1 trash card names the
+  resolved items with nested counts; items (path, kind, count, dev:inode) bound into `judged` and re-checked;
+  links trashed/moved/renamed as links; home and top-level home folders refused. HIGH 2 aliases resolved and
+  re-confined on open; runnable is UTType-based + default app + longer extension list. M3 zip(1) without dot
+  files; M4 zip watched and terminated on stop; M5 no screenshot with any private window visible. ADR 0079 §
+  "Security pass 2026-12-24".
