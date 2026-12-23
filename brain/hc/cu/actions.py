@@ -86,7 +86,7 @@ def parse(block: dict[str, Any], width: int, height: int) -> CuAction:
         return _launch(tool_id, data)
     if name not in MEMBERS:
         raise _fail("Error: this action isn't supported here.")
-    if name in HELD_BUTTON:  # security pass HIGH 2: a button left down across steps; drags use left_click_drag
+    if name in HELD_BUTTON:  # security pass HIGH 2: never a button held across steps (use left_click_drag)
         raise _fail("Error: left_mouse_down/left_mouse_up aren't supported here; use left_click_drag.")
     base: dict[str, Any] = {"tool_id": tool_id, "name": name}
     if name in CLICKS | {"scroll"}:

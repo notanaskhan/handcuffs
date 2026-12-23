@@ -171,8 +171,8 @@ async def test_policy_denies_on_the_vision_path(hit: Any) -> None:
 
 
 async def test_a_spend_word_near_an_unnamed_button_still_asks() -> None:
-    """Security pass HIGH 3: the hit facts carry `near` (the nearest named ancestor), so a price or a send word
-    beside an icon-only control asks like on the AX path."""
+    """Security pass HIGH 3: the hit facts carry `near` (the nearest named ancestor), so a price or a send
+    word beside an icon-only control asks like on the AX path."""
     provider = FakeCu((call("left_click", coordinate=[5, 5]),), "stop")
     run = await play(rig(provider, hits=[facts("AXButton", None, near="Pay $25.00 now")]))
     assert run.link.of("input") == []
