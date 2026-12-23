@@ -22,6 +22,7 @@ from hc.cu.errors import CuParseError
 from hc.cu.view import CuView, target_info
 from hc.providers.computer_use import CuImage, CuResult
 from hc.safety.cu_body import CuStep
+from hc.safety.fence_text import carries_fence_text
 from hc.session.live_confirm import Declined, Halted
 from hc.wire.codec import ScreenResult
 
@@ -123,7 +124,7 @@ class Runner:
             return _err(tool_id, toolset, str(err))
         if not cu.posts:
             return await self._read(cu, toolset)
-        if any(t in s for t in self.state.fence_tags for s in (cu.text or "", cu.url or "")):
+        if _carries_fence(cu, (self.session.tag, *self.state.fence_tags)):
             return _err(tool_id, toolset, "Not allowed here (deny.fence_text). Stop and tell the user.")
         if self.state.steps >= self.cap:
             self.capped = True
@@ -295,6 +296,14 @@ class Runner:
                     gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
                     reason=reason,
                     ms={"hit": hit_ms, "act": act_ms})  # fmt: skip
+
+
+def _carries_fence(cu: CuAction, tags: tuple[str, ...]) -> bool:
+    """Security pass MEDIUM 2: every string a step carries (typed text, a URL, a Spotlight query) is read for
+    the session's and an early opening's fence tags and the marker word, folded like the gate's fence-text
+    stage (which reads only typed text and combos)."""
+    texts = [t for t in (cu.text, cu.url) if t]
+    return any(carries_fence_text(t, tag) for t in texts for tag in tags)
 
 
 def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:

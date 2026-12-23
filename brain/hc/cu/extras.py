@@ -14,6 +14,7 @@ input is bounds-checked here; a bad one is `CuParseError` with fixed text (never
 """
 
 import ipaddress
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -27,6 +28,8 @@ APP_MAX, URL_MAX, QUERY_MAX, TEXT_MAX = 128, 2048, 200, 4000
 SPACE_COMBO = {"space_left": "ctrl+left", "space_right": "ctrl+right"}
 SPOTLIGHT_COMBO = "cmd+space"
 _SCHEMES = frozenset({"http", "https"})
+_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa", ".intranet", ".corp")
+_NUMERIC = re.compile(r"(0x[0-9a-f]*|[0-9]+)")
 
 
 def check_url(value: Any) -> str:
@@ -47,15 +50,38 @@ def check_url(value: Any) -> str:
 
 
 def _local(host: str) -> bool:
-    """Loopback, private, link-local and `.local` hosts: a page on the user's own machine or network."""
+    """Not a public internet host (security pass MEDIUM 1): loopback, private, link-local, CGNAT, reserved
+    and unspecified addresses in any form a browser accepts (IPv4 shorthand, decimal, hex and octal parts:
+    inet_aton's rules), single-label names and local-only suffixes. A public name that resolves to a
+    private address (DNS rebinding, nip.io) is a known gap (ADR 0076)."""
     name = host.casefold().rstrip(".")
-    if name == "localhost" or name.endswith((".localhost", ".local")):
+    if "." not in name and ":" not in name and not name.isdigit() and not name.startswith("0x"):
+        return True  # a single label: an intranet or router name
+    if name == "localhost" or name.endswith(_LOCAL_SUFFIXES):
         return True
+    ip = _address(name.strip("[]"))
+    return ip is not None and not ip.is_global
+
+
+def _address(name: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
-        ip = ipaddress.ip_address(name.strip("[]"))
+        return ipaddress.ip_address(name)
     except ValueError:
-        return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified
+        pass
+    parts = name.split(".")
+    if not all(part and _NUMERIC.fullmatch(part) for part in parts):
+        return None
+    try:  # inet_aton's rules: 1-4 parts, each decimal, 0x hex or 0 octal; the last fills the remaining bytes
+        values = [int(p, 16) if p.startswith("0x") else int(p, 8) if len(p) > 1 and p[0] == "0" else int(p)
+                  for p in parts]  # fmt: skip
+        if len(values) > 4 or any(v > 255 for v in values[:-1]) or values[-1] >= 256 ** (5 - len(values)):
+            raise ValueError
+        number = 0
+        for v in values[:-1]:
+            number = number * 256 + v
+        return ipaddress.IPv4Address(number * 256 ** (5 - len(values)) + values[-1])
+    except ValueError:
+        return ipaddress.IPv4Address(0)  # numeric but malformed: unspecified, so refused
 
 
 def _text(value: Any, limit: int, field: str) -> str:
