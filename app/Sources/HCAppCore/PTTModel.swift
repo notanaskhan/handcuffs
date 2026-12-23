@@ -62,11 +62,16 @@ public final class PTTModel: @unchecked Sendable {
     /// Hands-free listening mode is on: each utterance that ends starts the next.
     public internal(set) var handsFree = false
     private var modeStartedAt: Double?
+    /// When hands-free last got a real command (or turned on): the idle limit counts from here.
+    var lastCommandAt: Double?
     var turnedOff = false  // the user turned the mode off; the last utterance's end says so
     var quickEnds = 0
     /// Utterances in a row that end within `quickEndSeconds` of their start with no words: then the mode stops
     /// (a client that ends every utterance at once would otherwise loop).
     public static let maxQuickEnds = 3
+    /// Hands-free turns itself off after this long with no command (human 2026-12-23): room talk can't flow to
+    /// the model for ever.
+    public static let idleLimitSeconds = 180.0
     public static let quickEndSeconds = 1.0
 
     public init(
@@ -114,6 +119,7 @@ public final class PTTModel: @unchecked Sendable {
                 turnedOff = false
                 quickEnds = 0
                 modeStartedAt = now()
+                lastCommandAt = now()
             }
             return effects
         case .opening(let id), .listening(let id):
@@ -163,6 +169,11 @@ public final class PTTModel: @unchecked Sendable {
     /// Hands-free: after an utterance ended, the next one. The submit rule is checked at each submit, not here;
     /// the microphone and the target are checked again (a refusal turns the mode off).
     func next() -> [TaskBarModel.Effect] {
+        if let last = lastCommandAt, now() - last >= Self.idleLimitSeconds {
+            modeOff()
+            hint(AppText.listeningTimedOut)
+            return []
+        }
         let quick = startedAt.map { now() - $0 < Self.quickEndSeconds } ?? true
         quickEnds = quick && !heardWords && !submitted ? quickEnds + 1 : 0
         if quickEnds >= Self.maxQuickEnds {
@@ -201,6 +212,7 @@ public final class PTTModel: @unchecked Sendable {
     func modeOff() {
         handsFree = false
         modeStartedAt = nil
+        lastCommandAt = nil
     }
 
     func hint(_ text: String) {

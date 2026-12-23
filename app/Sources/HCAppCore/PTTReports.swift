@@ -84,7 +84,8 @@ extension PTTModel {
         submitted = true
         bar.heard = nil
         let text: String
-        switch HandsFreeCommand.classify(heard.text) {
+        switch HandsFreeCommand.classify(heard.text, taskRunning: bar.pending != nil, name: AgentName.current)
+        {
         case .stopListening:
             return handsFree ? listeningOff() : []  // security LOW: never drop an `end` it may return
         case .stop:
@@ -94,9 +95,12 @@ extension PTTModel {
                 return []
             }
             modeOff()
-            return [.stop]
+            return [.stop]  // a spoken Stop ends the mode too (the tree and its mic end)
         case .ignore(let words):
             if words > 0 { hint(AppText.didNotCatch) }
+            return []
+        case .needsName:
+            hint(AppText.sayNameFirst(AgentName.current))
             return []
         case .task(let cleaned): text = cleaned
         }
@@ -114,6 +118,7 @@ extension PTTModel {
         case .ok: break
         }
         let effects = bar.submitVoice(text)
+        if effects.contains(where: Self.isTask) { lastCommandAt = now() }
         if let line = bar.pauseNotice {  // ADR 0063 amendment: the bar is closed; the caption says it plainly
             bar.voiceHint = TaskBarModel.VoiceHint(text: line, until: now() + Self.pauseHintSeconds)
         } else if !effects.contains(where: Self.isTask), let line = bar.notice {

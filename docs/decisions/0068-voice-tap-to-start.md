@@ -144,3 +144,11 @@ speakers becomes a task. **Optional wake word** ("Atlas, …") is the later fix:
 **Consequences:** the mic stays open (in per-utterance sessions) for as long as the mode is on; the brain warms
 the route at each utterance start (a connection warm, no model request). Thresholds (1.2 s / 2.2 s, the word lists)
 need a live check on the human's Mac and voice.
+
+## Amendment 2026-12-23 (b): human decisions on hands-free safety
+- **Name while a task runs (decision (c)):** while a task is running, a spoken task must start with the agent's
+  name ("Atlas, …", "hey Atlas …", "ok Atlas …"); without it nothing is sent and the caption says "Atlas is busy.
+  Say "Atlas, …" to give a new task." "stop" / "cancel" and "stop listening" never need the name. With nothing
+  running, the name is optional and dropped from the task text (`HandsFreeCommand.classify(_:taskRunning:name:)`).
+- **Idle auto-off:** hands-free turns itself off after 3 minutes with no command (`PTTModel.idleLimitSeconds`),
+  checked when an utterance ends; the caption says "Stopped listening after 3 minutes without a command."
