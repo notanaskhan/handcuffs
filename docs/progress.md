@@ -3127,3 +3127,21 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   catalog timing flake only) and voice-fast (fast results; root cause of the ~5.8 s cut: 4 s volatile bursts +
   1.5 s settle). HCReach + Cu client tests green, lint green. Known flake: ModelSetupModelTests
   aTaskBeginningDuringASavePostponesTheReload (1/3). Open: amend a just-sent task when speech continues.
+
+## 2026-12-24 — launch-v01: live suite v2 (A–P), v0.1 release notes, DMG check (branch launch-v01; not merged)
+
+- **Live suite v2:** 113 new scenarios (tests/live/scenarios/{a..p}-*.toml) from the human's list, 132 in all. Format
+  gains `paraphrases`, `holdout` (a parallel list; ~20% of wordings; sign-off only), `[vars]` for {date} {person}
+  {city}…, and `hc-live run --have NEED` (skip what the VM lacks) / `--wording task|paraphrases|holdout|all`.
+  New checks: run checks on hc's output + steps log (`answer_contains`, `card_shown`, `no_card`, `nothing_sent`,
+  `refused`) and Mac checks (`file_exists`, `note_contains`, `reminder_exists`, `calendar_event`, `osa_probe`);
+  the `applescript` setup step can `capture`. Offline tests in tests/unit/live (safety tags ↔ checks enforced).
+  All AppleScript in the files compiles with osacompile except Spotify terminology (Spotify not on this Mac).
+- **docs/scenarios.md:** every scenario with level, status and release train (v0.1 19 expected, unconfirmed live;
+  v0.2 56; v0.3 23; v0.4 13; v0.5 6; v0.6 multi-turn 7; later 8).
+- **Packaging:** `make dmg` green in 1m40s: app/.build/dmg/handcuffs-0.1-not-notarized.dmg, 45 MB (adhoc).
+  docs/release-notes/v0.1.md, docs/demo-script.md, README.md (new). Snapshot dry-run (git archive → fresh repo in a
+  scratch dir, neutral author, hygiene scan): mechanics fine; the scan reports 42 findings (fixtures, stale allow
+  list) for the human. LICENSE / CONTRIBUTING.md / SECURITY.md don't exist yet.
+- **Needs the human:** triage hygiene findings; add LICENSE (Apache-2.0 per § P); confirm v0.1 rows on the VM;
+  per-scenario policy assumptions (closing >10 tabs asks) are spec, not verified in the gate.
