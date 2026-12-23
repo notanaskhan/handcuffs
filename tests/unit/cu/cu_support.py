@@ -154,9 +154,9 @@ def rig(provider: FakeCu, *, hits: list[Any] | None = None, inputs: list[Any] | 
 
 
 async def play(run: CuRun, task: str = "Search YouTube for lo-fi music", *, max_steps: int = 30,
-               confirm: Any = None, prewarm: Any = None) -> CuRun:  # fmt: skip
+               confirm: Any = None, prewarm: Any = None, follow_ups: Any = None) -> CuRun:  # fmt: skip
     settings = RunSettings(acting="vision", cu_provider=run.provider, loop=True, max_steps=max_steps,
-                           cu_prewarm=prewarm)  # fmt: skip
+                           cu_prewarm=prewarm, follow_ups=follow_ups)  # fmt: skip
     io = TurnIO(send=run.link.send, inbox=run.link.inbox, lost=run.link.lost, clock=FakeClock(), timing=None,
                 out=run.out.append, err=run.err.append, confirm=confirm)  # fmt: skip
     outcome = await asyncio.wait_for(run_turn(run.session, task, io, settings), 10)

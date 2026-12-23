@@ -20,6 +20,7 @@ NAME = "task_done"
 SUMMARY_MAX = 200
 NOT_DONE = "Not finished: an action before task_done didn't complete. Look at the results and go on."
 NOT_LAST = "Error: task_done must be the last call of a reply."
+MORE = "Not finished: the user added to the task (below). Go on with it."  # task-stream
 
 
 def is_finish(call: dict[str, Any]) -> bool:

@@ -14,7 +14,10 @@
   (hc.cu.yield_wait); a stop ends the wait at once;
 6. vision-speed (ADR 0077): a reply that ends with `task_done` after its actions ends the task as soon as
   those actions all ran (hc.cu.finish): no settle screenshot, no extra model turn just to say done;
-7. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
+7. task-stream (human 2026-12-24): what the user said after the task started (`settings.follow_ups`,
+  hc.session.follow_ups) joins at the next turn boundary as a user text block ("The user added: ..."); a task
+  that would end (no tool calls, or `task_done`) while some is queued goes on instead. Live only;
+8. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
   go to the steps log (`cu_end`, integers only) and one cost line per task.
 """
 
@@ -32,6 +35,7 @@ from hc.cu.prompt import SYSTEM, context_block, opening
 from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult
+from hc.session import follow_ups as follow
 from hc.session import run_text as text
 from hc.session import task_loop
 from hc.session.observe_once import Outcome
@@ -82,9 +86,11 @@ class CuTask:
                 return Outcome(text.EXIT_TURN, stderr=f"{tag} {why}")
             self.history = self.provider.new_history(SYSTEM)
             ctx = shot.result.body.context
-            content = CuContent(text=opening(task, ctx, session.tag), image=image_of(shot.result))
+            added = self._added(session, settings)
+            first = opening(task, ctx, session.tag)
+            content = CuContent(text=f"{first}\n\n{added}" if added else first, image=image_of(shot.result))
         else:
-            content = CuContent(results=self.pending)
+            content = CuContent(results=self.pending, text=self._added(session, settings))
         if session.stopped:
             return stopped_outcome(session.stop_switch.source)
         if early is None:
@@ -99,8 +105,11 @@ class CuTask:
             return Finish(Verb.FAIL, "The model declined this task.")
         batch, done = finish.split(reply.calls)
         if not batch:
+            if self._more(session, settings):  # the user added to the task: it goes on
+                self.pending = (finish.refused(done, finish.MORE),) if done is not None else ()
+                return Again(ran=len(reply.calls))
             said = finish.summary(done, reply.text) if done else reply.text.strip()
-            return Finish(Verb.DONE, said or None)
+            return self._said(settings, Finish(Verb.DONE, said or None))
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
         results = await self._batch(runner, batch)
@@ -121,18 +130,41 @@ class CuTask:
         if runner.capped:
             return Capped()
         looping = task_loop.looping(session, settings)
-        if done is not None and looping and finish.honoured(results):
+        more = self._more(session, settings)
+        if done is not None and looping and finish.honoured(results) and not more:
             self.done_early = 1
-            return Finish(Verb.DONE, finish.summary(done, reply.text))
+            return self._said(settings, Finish(Verb.DONE, finish.summary(done, reply.text)))
         began = time.monotonic()
         settled = list(await self._settle(client, session, batch, results, posted=runner.posted))
         self.settle_ms += int((time.monotonic() - began) * 1000)
         if done is not None:
-            settled.append(finish.refused(done))
+            settled.append(finish.refused(done, finish.MORE if more else finish.NOT_DONE))
         self.pending = tuple(settled)
         if not looping:
             return Outcome(text.EXIT_OK)
         return Again(ran=len(reply.calls))
+
+    @staticmethod
+    def _more(session: Any, settings: Any) -> bool:
+        """task-stream: follow-ups are queued and this task loops (Live): it doesn't end yet."""
+        queued = getattr(settings, "follow_ups", None)
+        return queued is not None and queued.pending and task_loop.looping(session, settings)
+
+    @staticmethod
+    def _added(session: Any, settings: Any) -> str | None:
+        """task-stream: the queued follow-ups as this turn's user text (Live only; they're then joined)."""
+        queued = getattr(settings, "follow_ups", None)
+        if queued is None or not task_loop.looping(session, settings):
+            return None
+        return follow.note(queued.take())
+
+    @staticmethod
+    def _said(settings: Any, end: Finish) -> Finish:
+        """The task's final sentence, kept for a follow-up that arrives just after it ended."""
+        queued = getattr(settings, "follow_ups", None)
+        if queued is not None:
+            queued.summary = end.text
+        return end
 
     async def _batch(self, runner: Runner, batch: tuple[dict[str, Any], ...]) -> list[CuResult]:
         results: list[CuResult] = []
