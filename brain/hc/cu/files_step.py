@@ -110,11 +110,12 @@ def items_text(facts: FileFacts) -> str:
 
 
 def args_of(req: FileReq, op: str, facts: FileFacts) -> dict[str, str | int]:
-    return {"cu": "files", "op": op, "paths": "\n".join(req.paths), "dest": req.dest or "",
-            "name": req.name or "", "window": req.window or "", "count": facts.count,
-            "folder": (facts.folder or "")[:80], "overwrite": int(facts.overwrite),
-            "runnable": int(facts.runnable), "items": items_text(facts),
-            "summary": summary(req, facts)}  # fmt: skip
+    return {
+        "cu": "files", "op": op, "purpose": req.op if op == "stat" else "", "paths": "\n".join(req.paths),
+        "dest": req.dest or "", "name": req.name or "", "window": req.window or "", "count": facts.count,
+        "folder": (facts.folder or "")[:80], "overwrite": int(facts.overwrite),
+        "runnable": int(facts.runnable), "items": items_text(facts), "summary": summary(req, facts),
+    }  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

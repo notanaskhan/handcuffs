@@ -201,6 +201,7 @@ class FileArgs(Wire):
     name: Annotated[FileName | None, Field(repr=False)]
     window: Literal["front", "screen"] | None
     judged: FileJudged | None
+    purpose: Literal["open", "move", "rename", "trash"] | None  # a stat's: the operation it checks for
 
 
 class FileFacts(Wire):

@@ -3214,7 +3214,8 @@
         "dest",
         "name",
         "window",
-        "judged"
+        "judged",
+        "purpose"
       ],
       "properties": {
         "op": {
@@ -3281,6 +3282,22 @@
           "anyOf": [
             {
               "$ref": "#/$defs/file_judged"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "open",
+                "move",
+                "rename",
+                "trash"
+              ]
             },
             {
               "type": "null"

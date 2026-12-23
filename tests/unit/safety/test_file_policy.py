@@ -48,6 +48,12 @@ def _file(**args: Any) -> Action:
                   line_no=1)  # fmt: skip
 
 
+def test_a_stat_names_the_operation_it_checks_for_and_nothing_else_does() -> None:
+    assert file_args(_file(op="stat", purpose="trash"))["purpose"] == "trash"  # type: ignore[index]
+    assert file_args(_file(op="stat")) is None and file_args(_file(op="list", purpose="trash")) is None
+    assert file_args(_file(op="stat", purpose="list")) is None
+
+
 def test_an_unknown_operation_is_the_strictest_file_kind() -> None:
     assert base_kind(_file(op="list")) is Kind.FILE_READ and base_kind(_file(op="zip")) is Kind.FILE_CHANGE
     assert base_kind(_file(op="shred")) is Kind.FILE_TRASH
@@ -77,7 +83,8 @@ def test_the_body_is_rebuilt_from_the_action_and_names_finder() -> None:
     assert body["args"]["files"] == {"op": "trash", "paths": list(TRASH.paths),
                                      "dest": None, "name": None, "window": None,
                                      "judged": {"count": 2, "overwrite": False, "runnable": False,
-                                                "items": [i.model_dump() for i in ITEMS]}}  # fmt: skip
+                                                "items": [i.model_dump() for i in ITEMS]},
+                                     "purpose": None}  # fmt: skip
     assert action.args["summary"] == "Move a.dmg and b.zip from Downloads to the Trash?"
 
 

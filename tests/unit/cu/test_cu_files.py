@@ -80,7 +80,8 @@ def test_list_just_runs_and_the_listing_comes_back_fenced() -> None:
     asyncio.run(play(run, "find the contract I downloaded yesterday"))
     assert sent_files(run) == [{"op": "list", "paths": ["~/Downloads"], "dest": None, "name": None,
                                 "window": None, "judged": {"count": 1, "overwrite": False,
-                                                           "runnable": False, "items": []}}]  # fmt: skip
+                                                           "runnable": False, "items": []},
+                                "purpose": None}]  # fmt: skip
     (result,) = results(run)
     assert (
         not result.is_error and "Contract (signed).pdf (file, 179.9 KB, added 2026-12-23 16:02" in result.text

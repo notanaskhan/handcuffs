@@ -72,6 +72,7 @@ KEYS: Final[dict[Verb, frozenset[str]]] = {
     Verb.FILE: frozenset(
         {
             "op",
+            "purpose",
             "paths",
             "dest",
             "name",
