@@ -113,3 +113,27 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   step is the next step's number, `verb` is `wait`, `label` is null. The app shows one fixed line
   ("Paused — you're using the Mac"); the next `acting` line replaces it.
 - Fixtures: valid `progress_paused`.
+
+## 1.12 (task-stream, human 2026-12-24)
+- App → brain only. Lockstep: the wire `v` stays `1`; old lines are unchanged (the key is optional).
+- `task` gains an optional `follows` (a task id, never `null`, never the task's own id): the user kept talking
+  after the auto-send (hands-free, the same listening stretch: words within 3 s of the last command's final, no
+  "Atlas" needed), so this speech continues the task the app saw running.
+  - `follows` is the brain's current task: the text joins it (hc.session.follow_ups); the computer-use loop adds
+    it at the next turn boundary as a user text block ("The user added: ..."), and the task doesn't end while
+    some is queued. Nothing is cancelled or replaced. The id gets the same `result` as that task, sent just
+    before it.
+  - `follows` is the task waiting to start: its text is added to that task's; the id shares its result.
+  - `follows` is the task that ended last, at most 10 s ago, and nothing runs: a new task whose text carries the
+    previous task and its final sentence as context. Speech the running task never took (the line-grammar
+    path, Rehearsal) starts the same way after it ends.
+  - Otherwise: an ordinary `task`.
+  - The app: the pending task stays pending; if its result comes before the follow-up's, the newest follow-up
+    becomes pending (the brain started it as a new task).
+- Follow-up text is the user's speech, checked like any task text; every action it leads to goes through the gate.
+- Fixtures: valid `task_follows`; invalid `task_follows_null`, `task_follows_bad_id`.
+
+## 1.13 (launch v0.1, 2026-12-24)
+- brain → app: `result.answer`, optional, only with `done` / `partial`: the vision model's closing sentence (what
+  it found or did), escaped and capped (400 Unicode scalars) by the brain. Untrusted model text: display only,
+  never logged, never a command. The panel shows it in place of the generic Done line.

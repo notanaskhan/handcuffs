@@ -79,7 +79,7 @@ extension AppChannelCodec {
         public var question: String? = nil
         /// 1.7: the app a failed launch meant, only with `failed` + `launch_failed`; nil when absent.
         public var appName: String? = nil
-        /// 1.12 (launch v0.1): the model's closing sentence, only with `done` / `partial`; untrusted model text,
+        /// 1.13 (launch v0.1): the model's closing sentence, only with `done` / `partial`; untrusted model text,
         /// display and speech only, never logged.
         public var answer: String? = nil
     }
@@ -183,7 +183,7 @@ extension AppChannelCodec {
             appName: appName, answer: answer)
     }
 
-    /// 1.12: a present `answer` is a string of 1…400 Unicode scalars passing the field check.
+    /// 1.13: a present `answer` is a string of 1…400 Unicode scalars passing the field check.
     static let answerMax = 400
     static func answer(_ value: JSONValue?) throws(Invalid) -> String {
         guard case .string(let text) = value, (1...answerMax).contains(text.unicodeScalars.count),

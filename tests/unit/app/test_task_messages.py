@@ -100,7 +100,7 @@ def test_the_schema_ties_replaced_to_stopped() -> None:
 
 
 def test_answer_rides_only_on_done_or_partial() -> None:
-    """1.12 (launch v0.1): the model's closing sentence, escaped and capped, display only."""
+    """1.13 (launch v0.1): the model's closing sentence, escaped and capped, display only."""
     from hc.app.task_messages import ANSWER_MAX, Result, encode_result
 
     base = {"task": "tsk_A1b2C3d4E5f6G7h8", "agent": "agt_cli", "reason": None, "planned": 1, "denied": 0}

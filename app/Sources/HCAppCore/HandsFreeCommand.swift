@@ -9,6 +9,11 @@
 /// name ("Atlas, …", "hey Atlas …"), so sound from speakers or the room can't replace the running task; "stop" and
 /// "stop listening" never need it (stopping must always work). With no task running the name is optional and
 /// is dropped from the task text when present.
+///
+/// Task stream (human 2026-12-24): speech from the same listening stretch as the last command (`continuing`:
+/// the user kept talking after the auto-send, PTTModel's `continueGap`) continues the running task without the
+/// name (`.continueTask`): it goes to the brain as a follow-up of that task, never a replacement. A new request
+/// after a longer silence, or a new press, still needs the name; with the name it is a new task (`.task`).
 public enum HandsFreeCommand: Equatable, Sendable {
     /// Submit it as the next task (cleaned).
     case task(String)
@@ -20,6 +25,8 @@ public enum HandsFreeCommand: Equatable, Sendable {
     case ignore(words: Int)
     /// A task was heard while another task runs, without the agent's name first: nothing is sent.
     case needsName
+    /// Task stream: more words for the running task, from the same listening stretch (cleaned).
+    case continueTask(String)
 
     /// Words alone that mean Stop.
     public static let stopWords: Set<String> = ["stop", "cancel"]
@@ -37,9 +44,9 @@ public enum HandsFreeCommand: Equatable, Sendable {
     /// Leading words that may come before the name ("hey Atlas", "ok Atlas").
     static let namePrefixes: Set<String> = ["hey", "ok", "okay"]
 
-    public static func classify(_ transcript: String, taskRunning: Bool = false, name: String = "Atlas")
-        -> HandsFreeCommand
-    {
+    public static func classify(
+        _ transcript: String, taskRunning: Bool = false, continuing: Bool = false, name: String = "Atlas"
+    ) -> HandsFreeCommand {
         let cleaned = TaskInput.clean(transcript)
         let words = normalisedWords(cleaned)
         var real = words.filter { !fillers.contains($0) }
@@ -48,7 +55,7 @@ public enum HandsFreeCommand: Equatable, Sendable {
         if real.count == 1, stopWords.contains(phrase) { return .stop }
         if stopListeningPhrases.contains(phrase) { return .stopListening }
         if real.count < minWords { return .ignore(words: real.count) }
-        if taskRunning && !named { return .needsName }
+        if taskRunning && !named { return continuing ? .continueTask(cleaned) : .needsName }
         return .task(named ? dropName(cleaned, name: name) : cleaned)
     }
 

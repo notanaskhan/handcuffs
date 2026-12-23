@@ -3,7 +3,7 @@ import Testing
 
 @testable import HCAppCore
 
-/// App channel 1.12 (launch v0.1): `result.answer`, the model's closing sentence, only with `done` / `partial`;
+/// App channel 1.13 (launch v0.1): `result.answer`, the model's closing sentence, only with `done` / `partial`;
 /// the panel shows it sanitised in place of the generic "Done" line. Untrusted text: display only.
 @Suite struct ResultAnswerTests {
     static func line(_ outcome: String, _ extra: String) -> Data {

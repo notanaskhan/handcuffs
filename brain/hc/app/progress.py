@@ -103,7 +103,7 @@ class Counts:
     failed_app: str | None = None  # chrome-task: the last failed launch's catalog name (result 1.7 app_name)
     cut_off: int = 0  # interact: planner replies that stopped part way (provider, output limit, stream)
     unreadable: int = 0  # interact: planner lines that didn't parse, or prose lines that were skipped
-    answer: str | None = None  # launch v0.1: the model's closing sentence, escaped and capped (result 1.12)
+    answer: str | None = None  # launch v0.1: the model's closing sentence, escaped and capped (result 1.13)
 
 
 class ProgressFeed:

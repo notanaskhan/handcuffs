@@ -37,6 +37,7 @@ SYSTEM = "\n".join([
     "tell the user what is needed.",
     "- If an action is refused or the user declines it, don't try another way to do the same thing; continue "
     "differently or stop and say why.",
+    "- Later user messages may add steps or change the task; follow the latest.",
     "- When the task is done, or can't be done, reply with one short sentence and no tool calls.",
     "- If the user asked a question or to be told something (\"tell me\", \"what's\", \"check\"), "
     "that sentence IS the answer, with the facts and numbers you read on screen (\"The Burj Khalifa is 828 m "

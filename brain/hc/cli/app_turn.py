@@ -57,6 +57,7 @@ class TurnCtx:
     stage: Stage = "check"
     code: int = NO_OUTCOME  # set only from a returned Outcome: an exception is never "done"
     app: str | None = field(default=None)  # the resolved target's bundle id (the `replace` span)
+    follow_ups: Any = None  # task-stream: the task's hc.session.follow_ups.FollowUps (the CU loop takes them)
 
 
 async def real_turn(ctx: TurnCtx) -> None:
@@ -106,7 +107,8 @@ async def real_turn(ctx: TurnCtx) -> None:
     try:
         try:
             with task_apps.bound(env.router, session.apps):
-                settings = replace(settings_for(route, cfg.settings), cu_prewarm=tree.early.prewarm)
+                settings = replace(settings_for(route, cfg.settings), cu_prewarm=tree.early.prewarm,
+                                   follow_ups=ctx.follow_ups)  # fmt: skip
                 outcome = await run_one(session, task.text, settings,
                                         switch=tree.switch, send=env.send, inbox=env.router.inbox,
                                         lost=env.lost, clock=cfg.clock, timing=link.timing, out=ctx.feed.note,

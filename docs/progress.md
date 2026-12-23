@@ -3150,3 +3150,10 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   list) for the human. LICENSE / CONTRIBUTING.md / SECURITY.md don't exist yet.
 - **Needs the human:** triage hygiene findings; add LICENSE (Apache-2.0 per § P); confirm v0.1 rows on the VM;
   per-scenario policy assumptions (closing >10 tabs asks) are spec, not verified in the gate.
+- 2026-12-24 task-stream (branch `task-stream`, not merged): hands-free speech within 3 s of the last command's
+  final continues the running task (`HandsFreeCommand.continueTask`, no name needed; a new request after the
+  gap or a new press still needs "Atlas"). App channel 1.12 `task.follows`; the brain joins it to the running
+  task (hc.cli.app_follow, hc.session.follow_ups); the vision loop appends "The user added: ..." at the next
+  turn boundary and doesn't end while some is queued; after the end (≤ 10 s) or when nothing took it, a new
+  task carries the previous one. Prompt: "Later user messages may add steps or change the task; follow the
+  latest." Open: live check; Graphite shows follow-ups only via the running task's panel.

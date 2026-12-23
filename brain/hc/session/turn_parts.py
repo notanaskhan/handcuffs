@@ -34,6 +34,7 @@ class RunSettings:
     acting: str = "ax"  # vision-core (ADR 0073): "vision" runs the computer-use loop (routing.toml [planner])
     cu_provider: Any = None  # vision-core: the CuProvider (routing builds it; tests pass a fake)
     cu_prewarm: Any = None  # vision-p2 (ADR 0076): the app tree's hc.cu.prewarm.Prewarm (early transcript)
+    follow_ups: Any = None  # task-stream: the running app task's hc.session.follow_ups.FollowUps
 
 
 @dataclass(kw_only=True)
@@ -50,7 +51,7 @@ class TurnIO:
     # F068: the answer channel for `ask` (the shown question -> the user's answer, None: no answer). None: the
     # run has no channel, so an `ask` pauses the task.
     ask: Callable[[str], Awaitable[str | None]] | None = None
-    # launch v0.1 (app channel 1.12): the task's closing sentence, handed straight to the app's feed (never
+    # launch v0.1 (app channel 1.13): the task's closing sentence, handed straight to the app's feed (never
     # put in a record or a log line). None: no app (hc run prints it in the done line as before).
     answered: Callable[[str], None] | None = None
 

@@ -70,6 +70,8 @@ public enum AppChannelCodec {
 
     public enum AppMessage: Sendable, Equatable {
         case task(id: String, text: String, app: String)
+        /// task-stream (1.12): a `task` with `follows`, the running (or just ended) task this speech continues.
+        case followUp(id: String, text: String, app: String, follows: String)
         case stop
         case bye
         case listen(id: String, op: ListenOp, app: String?)
@@ -194,8 +196,18 @@ public enum AppChannelCodec {
 
     /// One canonical line, with its newline. A `task` must carry 1-2000 code points of text (the brain's limit,
     /// counted like Python's `len`) and a bundle id; anything else is refused here, never sent.
+    public static func taskFields(_ message: AppMessage) -> (String, String, String)? {
+        switch message {
+        case .task(let id, let text, let app), .followUp(let id, let text, let app, _): (id, text, app)
+        default: nil
+        }
+    }
+
     public static func encode(_ message: AppMessage) throws(Invalid) -> Data {
-        if case .task(let id, let text, let app) = message {
+        if case .followUp(let id, _, _, let follows) = message, !isTaskID(follows) || follows == id {
+            throw Invalid(what: "task.follows")
+        }
+        if let (id, text, app) = taskFields(message) {
             guard isTaskID(id) else { throw Invalid(what: "task.id") }
             guard (1...taskTextMax).contains(text.unicodeScalars.count) else {
                 throw Invalid(what: "task.text")
@@ -210,6 +222,14 @@ public enum AppChannelCodec {
             switch message {
             case .task(let id, let text, let app):
                 ("task", [("id", .string(id)), ("text", .string(text)), ("app", .string(app))])
+            case .followUp(let id, let text, let app, let follows):
+                (
+                    "task",
+                    [
+                        ("id", .string(id)), ("text", .string(text)), ("app", .string(app)),
+                        ("follows", .string(follows)),
+                    ]
+                )
             case .listen(let id, let op, let app):
                 (
                     "listen",

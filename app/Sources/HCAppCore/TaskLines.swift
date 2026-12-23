@@ -45,7 +45,7 @@ public enum TaskLines {
         [.tap, .put, .keys, .scroll, .pick, .find].contains(verb)
     }
 
-    /// 1.12: the model's closing sentence, cleaned for display (untrusted text: never a command), or nil.
+    /// 1.13: the model's closing sentence, cleaned for display (untrusted text: never a command), or nil.
     public static func answer(_ r: AppChannelCodec.TaskResult) -> String? {
         guard let raw = r.answer else { return nil }
         let text = AppText.sanitise(raw, max: AppChannelCodec.answerMax)
@@ -56,7 +56,7 @@ public enum TaskLines {
         switch r.outcome {
         case .done:
             if mode == .rehearsal { return AppText.planned(r.planned) }
-            return answer(r) ?? AppText.finished  // 1.12 (launch v0.1): Atlas answers back
+            return answer(r) ?? AppText.finished  // 1.13 (launch v0.1): Atlas answers back
         case .partial:
             if mode == .rehearsal { return AppText.partlyPlanned(r.planned, denied: r.denied) }
             let line =

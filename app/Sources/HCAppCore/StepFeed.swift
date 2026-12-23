@@ -195,7 +195,7 @@ public final class StepFeed {
         switch r.outcome {
         case .done where mode == .live:
             settle(keepCurrent: false)
-            // 1.12 (launch v0.1): the answer, when the model gave one, replaces the generic summary
+            // 1.13 (launch v0.1): the answer, when the model gave one, replaces the generic summary
             end(.done(summary: TaskLines.answer(r) ?? StepText.done(task: task), undo: false), now: now)
         case .done, .partial:
             settle(keepCurrent: false)

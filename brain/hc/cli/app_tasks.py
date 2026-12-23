@@ -33,6 +33,8 @@
   tier policy, passed to `run_one(card=)`. The tree's `live` and `act_sender` are F120's seams (literal
   False / None until then, guardrail G-C6), so in production no app-tree decision is Live and no card shows.
   `on_confirm` hands the app's `confirm_view` / `confirm_reply` to the running task's prompter only.
+- task-stream (app channel 1.12): a task that `follows` the current one joins it instead of replacing it
+  (hc.cli.app_follow); its id shares the current task's result.
 """
 
 import asyncio
@@ -49,6 +51,7 @@ from hc.app.progress import Counts, ProgressFeed
 from hc.app.prompter import STALE, AppPrompter, launch_for
 from hc.app.result import Stage, classify
 from hc.app.task_messages import Result
+from hc.cli.app_follow import Slot
 from hc.cli.app_turn import NO_OUTCOME, TurnCtx, TurnEnv, real_turn
 from hc.session.confirm import ConfirmQueue, LoopClock
 from hc.session.live_confirm import LiveConfirm, NullHold
@@ -102,6 +105,7 @@ class AppTasks:
         self.floor = GenFloor()
         self.live_feed = False
         self.feed: ProgressFeed | None = None
+        self.follow = Slot()  # task-stream: the current task's follow-ups, and the last ended task
 
     @property
     def busy(self) -> bool:
@@ -123,15 +127,21 @@ class AppTasks:
             self._err(BUSY)
             self._send(task.id, "failed", "busy", Counts())
             return
+        if task.follows is not None:
+            if _runnable(task.text) and self._joined(task):
+                return
+            task = self.follow.carried(task, self._now_ns()) if not self.busy else task
         if not self.busy:
-            self.current, self.started, self._counts = task.id, False, Counts()
+            self._become(task)
             self.queue.put_nowait(task)
             return
         if not _runnable(task.text):  # nothing that can't run ever cancels (I7)
             self._send(task.id, "failed", "bad_task", Counts())
             return
         if self.next is not None:
-            self._send(self.next.id, "stopped", "replaced", Counts())
+            for replaced in (*self.follow.next_joined, self.next.id):
+                self._send(replaced, "stopped", "replaced", Counts())
+            self.follow.next_joined = []
             self.next = task
             return
         if self.current is not None and not self.started:
@@ -150,6 +160,23 @@ class AppTasks:
             self.app = self._ctx.app
         self._start_handoff()
 
+    def _joined(self, task: channel.Task) -> bool:
+        """task-stream: the speech continues the current task (its follow-ups) or the waiting one (its
+        text)."""
+        queue = self.follow.current
+        if task.follows == self.current and not self._replaced and queue is not None:
+            return queue.add(task.id, task.text)
+        if self.next is not None and task.follows == self.next.id:
+            merged = self.follow.join_next(self.next, task)
+            if merged is not None:
+                self.next = merged
+                return True
+        return False
+
+    def _become(self, task: channel.Task, joined: list[str] | None = None) -> None:
+        self.current, self.started, self._counts = task.id, False, Counts()
+        self.follow.begin(task, joined)
+
     def _start_handoff(self) -> None:
         """The client round trip starts at the cancel instant (contract 0.2 step 5): the fence goes up while
         the old task still unwinds, and one bound covers the ack and the unwind (security review L1). A
@@ -163,10 +190,12 @@ class AppTasks:
 
     def _replace_queued(self, task: channel.Task) -> None:
         assert self.current is not None
+        for replaced in self.follow.finished(self.current, self._now_ns()):
+            self._send(replaced, "stopped", "replaced", Counts())
         self._send(self.current, "stopped", "replaced", Counts())
         with contextlib.suppress(asyncio.QueueEmpty):
             self.queue.get_nowait()  # gone already if the serve loop took it (it re-checks: R6)
-        self.current, self.started, self._counts = task.id, False, Counts()
+        self._become(task)
         self.queue.put_nowait(task)
 
     # --- results
@@ -180,6 +209,8 @@ class AppTasks:
         replaced, self._replaced = self._replaced, False
         stop = self.switch.source if self.switch.stopped else None
         outcome, reason = classify(stage, code, counts, stop, self._card, replaced=replaced)
+        for joined in self.follow.finished(task_id, self._now_ns()):  # task-stream: before the task's own
+            self._send(joined, outcome, reason, counts)
         self._send(task_id, outcome, reason, counts)
 
     def abandon(self, code: int = 0) -> None:
@@ -189,7 +220,9 @@ class AppTasks:
         self.finish("turn" if self.started else "queued", code, self._counts)
         waiting, self.next = self.next, None
         if waiting is not None:
-            self._send(waiting.id, "stopped", None, Counts())
+            for task_id in (*self.follow.next_joined, waiting.id):
+                self._send(task_id, "stopped", None, Counts())
+            self.follow.next_joined = []
 
     def on_confirm(self, message: ConfirmView | ConfirmReply) -> None:
         """F153: the app's view or reply goes to the running task's prompter, and nowhere else."""
@@ -299,7 +332,8 @@ class AppTasks:
             return None
         task, self.next = self.next, None
         if task is not None:
-            self.current, self.started, self._counts = task.id, False, Counts()
+            joined, self.follow.next_joined = self.follow.next_joined, []
+            self._become(task, joined)
         return task
 
     async def run_body(
@@ -314,7 +348,7 @@ class AppTasks:
         scope.register_feed(feed)
         self._scope = scope
         ctx = self._ctx = TurnCtx(task=task, task_seq=self.task_seq, scope=scope, feed=feed, floor=self.floor,
-                      state=state,
+                      state=state, follow_ups=self.follow.current,
                       turn_done=self._mark_turn_done, env=env)  # fmt: skip
         self._card = None  # F153: this task's card ending, if any
         if env is not None:
@@ -329,6 +363,8 @@ class AppTasks:
                 self._unwound.set()  # the replaced task's run has returned (security review L1)
                 self._unwound = None
             if self._replaced or not self._lost():  # a lost client's result comes from `abandon` (module doc)
+                if not self._replaced and not self.switch.stopped and self.next is None:
+                    self.next = self.follow.left_over(task)  # task-stream: speech nobody took starts next
                 self.finish(ctx.stage, ctx.code, feed.counts)
             if not self.switch.stopped and self.next is None and self._cancel is None:
                 state("ready")

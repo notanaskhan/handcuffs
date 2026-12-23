@@ -76,6 +76,11 @@ public final class PTTModel: @unchecked Sendable {
     /// the model for ever.
     public static let idleLimitSeconds = 180.0
     public static let quickEndSeconds = 1.0
+    /// Task stream (human 2026-12-24): words that start within this long after the last command's final are
+    /// the same listening stretch: they continue that task without the name (`HandsFreeCommand.continueTask`).
+    public static let continueGap = 3.0
+    var lastFinalAt: Double?  // when the last command's final went to the bar (hands-free)
+    var firstWordsAt: Double?  // when this utterance's first words were heard
 
     public init(
         bar: TaskBarModel, ids: UtteranceIDSource, mic: MicAccess, scheduler: Scheduler,
@@ -162,6 +167,7 @@ public final class PTTModel: @unchecked Sendable {
         submitted = false
         ended = false
         heardWords = false
+        firstWordsAt = nil
         previousHeard = nil
         disarmSettle()
         bar.heard = nil
@@ -219,6 +225,7 @@ public final class PTTModel: @unchecked Sendable {
         handsFree = false
         modeStartedAt = nil
         lastCommandAt = nil
+        lastFinalAt = nil
     }
 
     func hint(_ text: String) {
@@ -313,6 +320,7 @@ public final class PTTModel: @unchecked Sendable {
 extension PTTModel {
     static func isTask(_ effect: TaskBarModel.Effect) -> Bool {
         if case .send(.task) = effect { return true }
+        if case .send(.followUp) = effect { return true }
         return false
     }
 }
