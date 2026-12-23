@@ -17,7 +17,7 @@ def client(run: CuRun) -> CuClient:
 
 
 def test_the_key_ignores_case_spacing_and_trailing_punctuation() -> None:
-    assert key("  Play  lo-fi music. ") == key("play lo-fi music") == "play lo-fi music"
+    assert key("  Play  lo-fi music. ") == key("play lo-fi music") == "playlofimusic"
     assert key("play lo-fi music") != key("play lo-fi musicals")
     assert key("") == "" and key(None) == ""  # type: ignore[arg-type]
 

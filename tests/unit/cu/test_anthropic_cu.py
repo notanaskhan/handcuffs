@@ -63,7 +63,15 @@ async def test_request_uses_the_toolset_without_a_beta_header(monkeypatch: pytes
     assert "anthropic-beta" not in rec.requests[0].headers
     assert rec.requests[0].headers["x-api-key"] == "sk-test-key"
     names = {t.get("name") for t in body["tools"][1:]}
-    assert names == {"launch", "open_url", "spotlight", "space_left", "space_right", "paste"}  # ADR 0076
+    assert names == {
+        "launch",
+        "open_url",
+        "spotlight",
+        "space_left",
+        "space_right",
+        "paste",
+        "task_done",
+    }  # ADR 0076, ADR 0077 (task_done)
     assert body["tools"][-1]["strict"] is True
     assert body["messages"][0]["content"][0]["type"] == "text"  # instruction text before the screenshot
     assert turn.calls == (call,) and turn.usage.cache_read == 4000

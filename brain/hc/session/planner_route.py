@@ -83,11 +83,23 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
                         custom_host=route.custom_host is True, decisions=decisions,
                         acting=getattr(route, "acting", "ax"),
-                        cu=cu_provider(route))  # fmt: skip
+                        cu=cu_provider(route, client=_cu_client(pool, route)))  # fmt: skip
 
 
-def cu_provider(route: Any) -> Any:
-    """vision-core: the computer-use adapter on the planner's connection (base URL, key env, timeouts)."""
+def _cu_client(pool: ClientPool, route: Any) -> Any:
+    """vision-speed (ADR 0077): the planner's pooled client (warmed at the press), or None (a fresh client per
+    call, as before) when the pool can't give one."""
+    if getattr(route, "acting", "ax") != "vision":
+        return None
+    try:
+        return pool.client_factory("planner", route)
+    except ValueError, TypeError, AttributeError:
+        return None
+
+
+def cu_provider(route: Any, *, client: Any = None) -> Any:
+    """vision-core: the computer-use adapter on the planner's connection (base URL, key env, timeouts);
+    `client`: the run pool's shared keep-alive client for that connection (ADR 0077)."""
     if getattr(route, "acting", "ax") != "vision" or getattr(route, "adapter_config", None) is None:
         return None
     from hc.providers.anthropic_cu import DEFAULT_MODEL, AnthropicCuConfig, AnthropicCuProvider
@@ -99,7 +111,8 @@ def cu_provider(route: Any) -> Any:
             key_env=cfg.key_env,
             model=route.cu_model or DEFAULT_MODEL,
             send_key_locally=cfg.send_key_locally,
-        )
+        ),
+        client=client,
     )
 
 

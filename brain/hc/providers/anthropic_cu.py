@@ -17,6 +17,9 @@ Docs read 2026-12-23 (https://platform.claude.com/docs/en/agents-and-tools/tool-
   Default model `claude-sonnet-5-6` (in the toolset's supported list); `output_config.effort` is sent when
   set.
 
+vision-speed (ADR 0077): the route hands the adapter the run pool's planner client (same provider and base
+URL), so every turn reuses one warmed keep-alive connection instead of a new TCP + TLS handshake per call.
+
 Security (spec S-11): the key comes from the environment on every call and goes only in `x-api-key`; error
 bodies are never echoed (an allow-listed error type only). Nothing here logs.
 """
@@ -30,6 +33,7 @@ from typing import Any
 import httpx
 
 from hc.providers import http_common as http
+from hc.providers import pool
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult, CuTurn, CuUsage
 from hc.providers.cu_tools import SCHEMAS
@@ -196,6 +200,10 @@ class AnthropicCuProvider:
             headers["anthropic-beta"] = PRUNE_BETA
         payload = json.dumps(request_body(history, cfg), separators=(",", ":")).encode()
         client = self._client or http.new_client(cfg.connect_s, cfg.read_s)
+        if self._client is not None:
+            if client.is_closed:
+                raise ProviderError(http.CLIENT_CLOSED)
+            await pool.settle(client)  # vision-speed (ADR 0077): reuse the press's warmed connection
         start = time.monotonic()
         try:
             response = await client.post(self._url, content=payload, headers=headers)

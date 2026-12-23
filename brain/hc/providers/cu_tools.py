@@ -1,6 +1,10 @@
 """vision-p2 (ADR 0076): the custom tool definitions sent beside the computer use toolset (the direct routes;
 their parsing and bounds live in hc.cu.extras). Fixed text: no screen or user data ever goes in here, so the
-cached prefix (toolset + these, sorted by name) stays byte-stable."""
+cached prefix (toolset + these, sorted by name) stays byte-stable.
+
+vision-speed (ADR 0077): `task_done` lets a reply end the task after its last action, saving the extra model
+turn (and the settle screenshot) that only said "done". It posts nothing; hc.cu.finish honours it only when
+every earlier call of the batch ran."""
 
 from typing import Any
 
@@ -30,4 +34,10 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "Paste text at the current focus (faster and more reliable than type for more than a few characters "
         "in browsers, Electron apps and rich editors). Never into a password field."),
      "strict": True, "input_schema": _object({"text": _STR}, ["text"])},
+    {"name": "task_done", "description": (
+        "Finish the task in this same reply, without another look: put it last, after the actions, only when "
+        "they surely complete the task and the result needs no checking (for example open_url to a search, "
+        "launch an app, a media key). `summary` is one short sentence for the user. If an action before it "
+        "fails you get the results instead and go on."),
+     "strict": True, "input_schema": _object({"summary": _STR}, ["summary"])},
 )  # fmt: skip

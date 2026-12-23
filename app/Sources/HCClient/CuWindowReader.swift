@@ -42,6 +42,9 @@ struct CuWindowReader: Sendable {
         while !queue.isEmpty, seen < Self.maxNodes, clock() < deadline {
             let item = queue.removeFirst()
             seen += 1
+            // vision-speed (ADR 0077): a messaging timeout is per element, so a child read on a busy app (a
+            // page still loading) could block for the 6 s system default; bound every node by what's left.
+            try? ax.setTimeout(item.node, seconds: max(0.01, deadline - clock()))
             let role = text(item.node, .role, 64) ?? ""
             let inWeb = item.inWeb || role == "AXWebArea"
             let inToolbar = item.inToolbar || role == "AXToolbar"

@@ -10,6 +10,12 @@ model is usually already answering when the final transcript arrives as the task
 Nothing is posted early: only a read-only `screen` and the model call. Every action the reply holds still goes
 hit-test -> gate -> ticket -> client when the task runs (hc.cu.calls), exactly as without a prewarm. The early
 opening is fenced with its own tag; the task refuses typed text carrying that tag too (State.fence_tags).
+
+vision-speed (ADR 0077): live, the final came ~50 ms after the speech pause, so a start at `finishing` gave
+almost no head start, and most finals missed the key (the app drops a leading "Atlas," and the recognizer's
+inner punctuation moves). Now the tree also starts when the partial has settled (hc.session.early_plan), the
+key ignores all punctuation, fillers and a leading "[hey|ok] <name>", a second `begin` for the same key keeps
+the opening already running, and an opening older than MAX_AGE_S is not used (the screen may have moved).
 """
 
 import asyncio
@@ -25,13 +31,35 @@ from hc.observe.fence import new_tag
 from hc.providers.computer_use import CuContent, CuTurn
 
 CLAIM_TIMEOUT_S = 30.0
-_SPACE = re.compile(r"\s+")
-_TRAIL = re.compile(r"[\s.!?,;:…]+$")
+MAX_AGE_S = 15.0
+NAME = "atlas"  # the agent's name, as the app's hands-free classifier drops it (HandsFreeCommand)
+_WORD = re.compile(r"[^\W_]+")
+FILLERS = frozenset({"um", "uh", "uhm", "umm", "erm", "er", "ah", "oh", "hmm", "hm", "mm", "mhm", "mmm",
+                     "huh"})  # fmt: skip
+_GREETINGS = frozenset({"hey", "ok", "okay"})
 
 
-def key(text: str) -> str:
-    """The comparison key: casefolded, spacing collapsed, trailing punctuation dropped."""
-    return _TRAIL.sub("", _SPACE.sub(" ", text.casefold()).strip()) if isinstance(text, str) else ""
+def words(text: str, name: str = NAME) -> list[str]:
+    """Casefolded words without punctuation or fillers, and without a leading "[hey|ok|okay] <name>"."""
+    if not isinstance(text, str):
+        return []
+    got = [w for w in _WORD.findall(text.casefold()) if w not in FILLERS]
+    target = name.casefold()
+    if len(got) > 1 and got[0] in _GREETINGS and got[1] == target:
+        return got[2:]
+    return got[1:] if got and got[0] == target else got
+
+
+def task_text(text: str, name: str = NAME) -> str:
+    """The early text as the task will read: a leading "[hey|ok|okay] <name>," dropped (like the app)."""
+    lead = re.compile(rf"^\s*(?:(?:hey|ok|okay)[\s,]+)?{re.escape(name)}\b[\s,.:]*", re.IGNORECASE)
+    rest = lead.sub("", text, count=1)
+    return rest if rest.strip() else text
+
+
+def key(text: str, name: str = NAME) -> str:
+    """The comparison key: the words joined with no separator, so "lo-fi", "lo fi" and "lofi" match."""
+    return "".join(words(text, name))
 
 
 @dataclass
@@ -55,14 +83,33 @@ class Prewarm:
         self.misses = 0
 
     def begin(self, text: str, provider: Any, client: Any) -> bool:
-        """Start the early opening for `text`, replacing any earlier one; False when there's nothing to do."""
+        """Start the early opening for `text`, replacing any earlier one for other words; an opening already
+        running (or done well) for the same words is kept. False when there's nothing to do."""
         wanted = key(text)
         if not wanted or provider is None or client is None:
             return False
+        if self.running(wanted):
+            return True
         self.drop()
-        task = asyncio.ensure_future(_open(text, provider, client))
+        task = asyncio.ensure_future(_open(task_text(text), provider, client))
         self._slot = (wanted, task, time.monotonic())
         return True
+
+    def running(self, wanted: str) -> bool:
+        """An opening for this key is in flight, or finished with a usable result."""
+        slot = self._slot
+        if slot is None or slot[0] != wanted:
+            return False
+        task = slot[1]
+        if not task.done():
+            return True
+        return not task.cancelled() and task.exception() is None and task.result() is not None
+
+    def keep_only(self, text: str) -> None:
+        """A newer partial: an opening for other words is dropped (the user kept talking)."""
+        slot = self._slot
+        if slot is not None and slot[0] != key(text):
+            self.drop()
 
     async def claim(self, text: str) -> Opening | None:
         """The early opening when `text` matches it and it finished well, else None (and it is discarded)."""
@@ -75,6 +122,10 @@ class Prewarm:
             self.misses += 1
             return None
         head_start = int((time.monotonic() - began) * 1000)
+        if head_start > MAX_AGE_S * 1000:
+            task.cancel()
+            self.misses += 1
+            return None
         try:
             got = await asyncio.wait_for(asyncio.shield(task), CLAIM_TIMEOUT_S)
         except Exception:

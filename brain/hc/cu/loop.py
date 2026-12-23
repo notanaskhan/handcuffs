@@ -12,7 +12,9 @@
 5. vision-p2 (ADR 0076): when the user moves, clicks or types, the batch halts with nothing more posted, the
   panel shows "Paused — you're using the Mac", and after 1.5 s idle the loop goes on from a fresh screenshot
   (hc.cu.yield_wait); a stop ends the wait at once;
-6. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
+6. vision-speed (ADR 0077): a reply that ends with `task_done` after its actions ends the task as soon as
+  those actions all ran (hc.cu.finish): no settle screenshot, no extra model turn just to say done;
+7. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
   go to the steps log (`cu_end`, integers only) and one cost line per task.
 """
 
@@ -21,7 +23,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import calls, labels, yield_wait
+from hc.cu import calls, finish, labels, yield_wait
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
@@ -54,6 +56,8 @@ class CuTask:
         self.pending: tuple[CuResult, ...] = ()
         self.spend = Spend(getattr(provider, "model", ""))
         self.prewarm_ms = 0  # ADR 0076: how long the early opening had run when the task claimed it
+        self.settle_ms = 0  # ADR 0077: time spent on the after-batch screenshots
+        self.done_early = 0  # ADR 0077: 1 when a trailing task_done ended the task (no extra turn)
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -93,29 +97,40 @@ class CuTask:
             return stopped_outcome(session.stop_switch.source)
         if reply.stop_reason == "refusal":
             return Finish(Verb.FAIL, "The model declined this task.")
-        if not reply.calls:
-            return Finish(Verb.DONE, reply.text.strip() or None)
+        batch, done = finish.split(reply.calls)
+        if not batch:
+            said = finish.summary(done, reply.text) if done else reply.text.strip()
+            return Finish(Verb.DONE, said or None)
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
-        results = await self._batch(runner, reply.calls)
+        results = await self._batch(runner, batch)
         if progress is not None:
             progress.steps = self.state.steps
         if session.stopped or self.state.stopped:
             return stopped_outcome(session.stop_switch.source)
         if self.state.paused:
-            resumed = await self._yield(client, session, reply.calls, results)
+            resumed = await self._yield(client, session, batch, results)
             if resumed is None:
                 if session.stopped or self.state.stopped:
                     return stopped_outcome(session.stop_switch.source)
                 return Outcome(text.EXIT_TURN, stderr=f"{tag} {PAUSED}")
-            self.pending = resumed
+            self.pending = resumed if done is None else (*resumed, finish.refused(done))
             if not task_loop.looping(session, settings):
                 return Outcome(text.EXIT_OK)
             return Again(ran=len(reply.calls))
         if runner.capped:
             return Capped()
-        self.pending = await self._settle(client, session, reply.calls, results, posted=runner.posted)
-        if not task_loop.looping(session, settings):
+        looping = task_loop.looping(session, settings)
+        if done is not None and looping and finish.honoured(results):
+            self.done_early = 1
+            return Finish(Verb.DONE, finish.summary(done, reply.text))
+        began = time.monotonic()
+        settled = list(await self._settle(client, session, batch, results, posted=runner.posted))
+        self.settle_ms += int((time.monotonic() - began) * 1000)
+        if done is not None:
+            settled.append(finish.refused(done))
+        self.pending = tuple(settled)
+        if not looping:
             return Outcome(text.EXIT_OK)
         return Again(ran=len(reply.calls))
 
@@ -127,7 +142,7 @@ class CuTask:
             if failed or runner.session.stopped:
                 results.append(CuResult(str(call.get("id", "")), toolset, text=HALT, is_error=True))
                 continue
-            got = await runner.run(call)
+            got = finish.refused(call, finish.NOT_LAST) if finish.is_finish(call) else await runner.run(call)
             results.append(got)
             failed = got.is_error
         return results
@@ -190,7 +205,9 @@ class CuTask:
                   "cached_tokens": self.spend.cache_read, "cache_write_tokens": self.spend.cache_write,
                   "out_tokens": self.spend.output_tokens, "cost_micro_usd": self.spend.micro_usd(),
                   "task_ms": int((time.monotonic() - self.state.started) * 1000),
-                  "prewarm_ms": self.prewarm_ms}  # fmt: skip
+                  "prewarm_ms": self.prewarm_ms, "screen_ms": self.state.screen_ms,
+                  "screens": self.state.screens, "settle_ms": self.settle_ms, "gate_ms": self.state.gate_ms,
+                  "done_early": self.done_early}  # fmt: skip
         log.cu_end(agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts)
 
 
