@@ -268,7 +268,7 @@ public enum InputStatus: String, Codable, Sendable {
     case done, failed, refused
 }
 
-public enum InputReason: String, Codable, Sendable {
+public enum InputReason: String, Codable, Sendable, Error {
     case stopped
     case notArmed = "not_armed"
     case badTicket = "bad_ticket"

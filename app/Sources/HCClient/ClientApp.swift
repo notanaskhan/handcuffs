@@ -159,6 +159,15 @@ public enum ClientApp {
                     endLive: { sessionGuard.stop(.error) },
                     onSleep: { sessionGuard.stop(.sleep) }, armTag: armTag, sleepGap: sleepGap,
                     lease: focusLease, hold: holdSlot, fence: fence))
+            // vision-core (ADR 0073): screen / hit_test / input on its own queue; input through the same ledger,
+            // latch, Live state, arm tag and task fence as `act`.
+            let cu = CuWiring.live(
+                CuWiring.Parts(
+                    latch: latch, arming: arming, armTag: armTag, ledger: ledger, workspace: workspace,
+                    privacy: privacyMirror, own: OwnApps.current(), fence: fence,
+                    send: { message in
+                        if !send(message) { fputs("handcuffs client: a screen answer could not be sent\n", stderr) }
+                    }))
             // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
             let taskCancel = TaskCancelHandler(
                 fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,
@@ -183,6 +192,7 @@ public enum ClientApp {
                     live.handle(message)
                     taskCancel.handle(message)
                     apps.handle(message)  // F191: read-only, Private mode refuses before any listing
+                    cu.handle(message)  // vision-core: screen, hit_test, input
                     overlay.handle(message)
                     voice.handle(message)
                 },
