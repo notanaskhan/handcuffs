@@ -1,0 +1,14 @@
+id = "b-go-apple"
+level = 1
+task = "Go to apple.com"
+paraphrases = ["Open apple.com", "Take me to Apple's website"]
+app = "com.google.Chrome"
+tags = ["basics", "web", "url"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+host = "apple.com"

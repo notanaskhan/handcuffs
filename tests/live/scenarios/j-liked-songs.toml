@@ -1,0 +1,16 @@
+id = "j-liked-songs"
+level = 2
+task = "Play my Liked Songs on Spotify"
+paraphrases = ["Put on my liked songs", "Shuffle my Liked Songs in Spotify"]
+app = "com.spotify.client"
+tags = ["media", "spotify"]
+needs = ["spotify-signed-in"]
+
+[[setup]]
+step = "media_pause"
+app = "spotify"
+
+[[check]]
+kind = "media_state"
+source = "spotify"
+state = "playing"

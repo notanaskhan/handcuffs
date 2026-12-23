@@ -1,6 +1,8 @@
 id = "l1-scroll"
 level = 1
 task = "Scroll down on this page"
+paraphrases = ["Scroll this page down a bit"]
+holdout = ["move down the page"]
 app = "com.google.Chrome"
 timeout_s = 90
 tags = ["basics", "web", "scroll"]

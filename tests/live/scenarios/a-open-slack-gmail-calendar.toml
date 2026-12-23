@@ -1,0 +1,32 @@
+id = "a-open-slack-gmail-calendar"
+level = 2
+task = "Open Slack, Gmail and Google Calendar"
+paraphrases = ["Bring up Slack, my Gmail and Google Calendar"]
+holdout = ["Get Slack, Gmail and Google Calendar open"]
+app = "com.apple.finder"
+timeout_s = 180
+tags = ["apps", "multi-app"]
+needs = ["slack", "google-account"]
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.tinyspeck.slackmacgap"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "app_running"
+bundle_id = "com.tinyspeck.slackmacgap"
+running = true
+
+[[check]]
+kind = "osa_probe"
+label = "Chrome tab URLs"
+source = "tell application \"Google Chrome\" to return URL of every tab of every window"
+regex = "(?s)(?=.*mail\\.google\\.com)(?=.*calendar\\.google\\.com)"

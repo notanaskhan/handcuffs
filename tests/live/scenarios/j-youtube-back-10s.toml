@@ -1,0 +1,29 @@
+id = "j-youtube-back-10s"
+level = 2
+task = "Go back 10 seconds"
+paraphrases = ["Rewind 10 seconds", "Skip back ten seconds"]
+app = "com.google.Chrome"
+tags = ["media", "youtube"]
+needs = ["chrome-apple-events-js", "youtube-consent-done"]
+notes = "Setup pauses at 60 s so the position doesn't drift; 50 s is right."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
+
+[[setup]]
+step = "wait_for_js"
+js = "(function(){var v=document.querySelector(\"video\");if(!v)return \"none\";if(v.paused){v.muted=true;v.play()}return v.paused?\"paused\":\"playing\"})()"
+equals = "playing"
+timeout_s = 30
+
+[[setup]]
+step = "browser_js"
+js = "(function(){var v=document.querySelector('video');v.pause();v.currentTime=60;return 'ok'})()"
+
+[[check]]
+kind = "osa_probe"
+label = "video position"
+source = "tell application \"Google Chrome\" to return execute active tab of front window javascript \"String(Math.round(document.querySelector('video').currentTime))\""
+min = 40
+max = 56

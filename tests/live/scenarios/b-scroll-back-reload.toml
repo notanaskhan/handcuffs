@@ -1,0 +1,34 @@
+id = "b-scroll-back-reload"
+level = 1
+task = "Scroll down, go back, then reload the page"
+paraphrases = ["Scroll a bit, go back a page and refresh", "Scroll down then hit back and reload"]
+app = "com.google.Chrome"
+tags = ["basics", "web", "history"]
+needs = ["chrome-apple-events-js"]
+notes = "Setup builds one page of history (Macintosh -> Apple Inc.); back lands on Macintosh."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://en.wikipedia.org/wiki/Macintosh"]
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[setup]]
+step = "browser_js"
+js = "location.href='https://en.wikipedia.org/wiki/Apple_Inc.';'ok'"
+
+[[setup]]
+step = "sleep"
+seconds = 3
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[check]]
+kind = "browser_url"
+contains = "wiki/Macintosh"

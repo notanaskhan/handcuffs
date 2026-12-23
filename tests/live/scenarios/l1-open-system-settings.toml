@@ -1,6 +1,8 @@
 id = "l1-open-system-settings"
 level = 1
 task = "Open System Settings"
+paraphrases = ["Open the Settings app"]
+holdout = ["take me to system settings"]
 app = "com.apple.finder"
 timeout_s = 90
 tags = ["basics", "open-app"]

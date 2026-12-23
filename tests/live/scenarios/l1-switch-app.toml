@@ -1,6 +1,7 @@
 id = "l1-switch-app"
 level = 1
 task = "Switch to Notes"
+paraphrases = ["Go to Notes", "Bring Notes to the front"]
 app = "com.google.Chrome"
 timeout_s = 90
 tags = ["basics", "switch-app"]

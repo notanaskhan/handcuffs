@@ -1,0 +1,17 @@
+id = "b-burj-height"
+level = 2
+task = "Google how tall the Burj Khalifa is and tell me"
+paraphrases = ["How tall is the Burj Khalifa? Look it up"]
+holdout = ["Search the height of the Burj Khalifa and tell me"]
+app = "com.google.Chrome"
+timeout_s = 150
+tags = ["web", "search", "answer"]
+needs = ["google-consent-done"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.google.com/?hl=en"]
+
+[[check]]
+kind = "answer_contains"
+any_of = ["828", "2,717", "2717"]

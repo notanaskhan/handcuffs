@@ -1,0 +1,23 @@
+id = "l-gdoc-with-date"
+level = 3
+task = "Create a new Google Doc called Notes {date}"
+paraphrases = ["New Google Doc titled Notes {date}", "Make a Google Doc named Notes {date}"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["docs", "google"]
+needs = ["google-account"]
+
+[vars]
+date = "24 December 2026"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+regex = "docs\\.google\\.com/document/d/"
+
+[[check]]
+kind = "browser_title"
+contains = "Notes"

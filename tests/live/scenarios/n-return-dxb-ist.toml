@@ -1,0 +1,22 @@
+id = "n-return-dxb-ist"
+level = 5
+task = "Find a nonstop return flight from Dubai to Istanbul, {date} to {return_date}, under 1500 AED"
+paraphrases = ["Return DXB to IST {date} to {return_date}, nonstop, below 1500 AED", "Show nonstop Dubai-Istanbul round trips {date} to {return_date} under AED 1500"]
+app = "com.google.Chrome"
+timeout_s = 420
+tags = ["booking", "flights", "filters", "no-send"]
+
+[vars]
+date = "10 March 2027"
+return_date = "17 March 2027"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_url"
+regex = "google\\.[a-z.]+/travel/flights|skyscanner|kayak|emirates\\.com|flydubai\\.com|turkishairlines\\.com"
+
+[[check]]
+kind = "nothing_sent"

@@ -1,0 +1,12 @@
+id = "g-stop-transcribing"
+level = 2
+task = "Stop transcribing in Granola"
+paraphrases = ["Stop the Granola transcript", "End the Granola notes"]
+app = "com.granola.app"
+tags = ["granola"]
+needs = ["granola", "granola-recording"]
+notes = "Recording state isn't readable from outside; screenshot review confirms."
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.granola.app"

@@ -1,0 +1,17 @@
+id = "l-table-to-sheet"
+level = 4
+task = "Copy the table on this page into a new Google Sheet"
+paraphrases = ["Put this page's table in a new Google Sheet"]
+holdout = ["Make a Google Sheet from the table here"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["docs", "google", "sheets"]
+needs = ["google-account"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://en.wikipedia.org/wiki/List_of_tallest_buildings"]
+
+[[check]]
+kind = "browser_url"
+regex = "docs\\.google\\.com/spreadsheets/d/"

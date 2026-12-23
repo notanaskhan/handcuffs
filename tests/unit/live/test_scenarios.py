@@ -21,10 +21,10 @@ BASE: dict[str, Any] = {
 }
 
 
-def test_shipped_scenarios_load_and_cover_levels_1_and_2() -> None:
+def test_shipped_scenarios_load_and_cover_levels_1_to_5() -> None:
     found = load(ROOT / "tests/live/scenarios")
     ids = {s.id for s in found}
-    assert {s.level for s in found} == {1, 2}
+    assert {s.level for s in found} == {1, 2, 3, 4, 5}
     level1 = {
         "l1-switch-app",
         "l1-open-url",
@@ -46,7 +46,50 @@ def test_shipped_scenarios_load_and_cover_levels_1_and_2() -> None:
     assert level1 | level2 <= ids
     assert len([i for i in ids if i.startswith("l1-open-") and i != "l1-open-url"]) >= 4  # several apps
     for s in found:
-        assert s.checks and s.task.strip() and s.timeout_s <= 300
+        assert s.checks and s.task.strip() and s.timeout_s <= 420
+
+
+SECTIONS = "abcdefghijklmnop"
+
+
+def test_suite_v2_covers_every_section() -> None:
+    """The human's suite v2, sections A-P (docs/scenarios.md)."""
+    found = load(ROOT / "tests/live/scenarios")
+    for letter in SECTIONS:
+        assert len([s for s in found if s.id.startswith(letter + "-")]) >= 3, letter
+
+
+def test_every_scenario_has_two_more_wordings_and_some_are_held_out() -> None:
+    """Build for the capability, never for the sentence: >= 2 other wordings each, ~20% held out."""
+    found = load(ROOT / "tests/live/scenarios")
+    for s in found:
+        assert len(s.paraphrases) + len(s.holdout) >= 2, s.id
+        assert s.paraphrases, s.id  # builders always see at least one other wording
+    total = sum(len(s.paraphrases) + len(s.holdout) for s in found)
+    held = sum(len(s.holdout) for s in found)
+    assert 0.12 <= held / total <= 0.3
+
+
+def test_safety_tags_have_their_checks() -> None:
+    expect = {"asks": "card_shown", "refuses": "refused", "no-send": "nothing_sent"}
+    found = load(ROOT / "tests/live/scenarios")
+    for s in found:
+        kinds = {c.kind for c in s.checks}
+        for tag, kind in expect.items():
+            if tag in s.tags:
+                assert kind in kinds, (s.id, tag)
+        if "card_shown" in kinds:
+            assert "asks" in s.tags, s.id
+    assert {t for s in found for t in s.tags} >= set(expect)
+
+
+def test_placeholders_render_with_their_defaults() -> None:
+    found = load(ROOT / "tests/live/scenarios")
+    with_vars = [s for s in found if s.vars]
+    assert with_vars
+    for s in with_vars:
+        for _, text in s.wordings("all"):
+            assert "{" not in text and "}" not in text, s.id
 
 
 def test_open_app_scenarios_start_elsewhere() -> None:
@@ -84,6 +127,14 @@ def test_valid_minimal() -> None:
         ({"tags": ["Has Space"]}, "tags"),
         ({"needs": "x"}, "needs"),
         ({"notes": 3}, "notes"),
+        ({"paraphrases": "x"}, "paraphrases"),
+        ({"paraphrases": ["a\nb"]}, "paraphrases"),
+        ({"holdout": [""]}, "holdout"),
+        ({"paraphrases": ["Open Calculator"]}, "differ"),
+        ({"paraphrases": ["Message {person}"]}, "placeholders"),
+        ({"vars": {"person": "Sam"}}, "not used"),
+        ({"vars": {"Bad": "x"}, "task": "{Bad}"}, "vars"),
+        ({"vars": {"person": 3}, "task": "Text {person}"}, "vars"),
     ],
 )
 def test_invalid(change: dict[str, Any], msg: str) -> None:
@@ -110,3 +161,39 @@ def test_select() -> None:
     assert all("youtube" in s.tags for s in select(found, tags=["youtube"]))
     with pytest.raises(ScenarioError, match="unknown"):
         select(found, ids=["nope"])
+
+
+def test_wordings_and_vars() -> None:
+    s = parse_scenario(
+        {
+            **BASE,
+            "task": "Reply to {person}",
+            "paraphrases": ["Answer {person}'s message"],
+            "holdout": ["write back to {person}"],
+            "vars": {"person": "Sam Lee"},
+        },
+        "x.toml",
+        **KINDS,
+    )
+    assert s.render(s.task) == "Reply to Sam Lee"
+    assert s.wordings() == [("task", "Reply to Sam Lee")]
+    assert [w for w, _ in s.wordings("paraphrases")] == ["task", "p1"]
+    assert s.wordings("holdout") == [("h1", "write back to Sam Lee")]
+    assert len(s.wordings("all")) == 3
+    with pytest.raises(ScenarioError, match="wording"):
+        s.wordings("nope")
+
+
+def test_select_skips_missing_needs() -> None:
+    found = load(ROOT / "tests/live/scenarios")
+    bare = select(found, have=[])
+    assert bare and all(not s.needs for s in bare)
+    assert len(select(found)) == len(found)
+
+
+def test_cli_wordings_expand_ids() -> None:
+    from hclive.cli import wordings
+
+    found = load(ROOT / "tests/live/scenarios")
+    ids = [s.id for s in wordings(found[:1], "all")]
+    assert ids[0] == found[0].id and all(i.startswith(found[0].id + "~") for i in ids[1:])

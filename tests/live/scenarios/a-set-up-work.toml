@@ -1,0 +1,32 @@
+id = "a-set-up-work"
+level = 3
+task = "Set up my work"
+paraphrases = ["Get my work stuff ready", "Open everything I need for work"]
+app = "com.apple.finder"
+timeout_s = 240
+tags = ["apps", "routine"]
+needs = ["work-routine", "slack", "google-account"]
+notes = "Assumes the user's saved work routine is Slack + Gmail + Google Calendar (the work-routine need)."
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.tinyspeck.slackmacgap"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "app_running"
+bundle_id = "com.tinyspeck.slackmacgap"
+running = true
+
+[[check]]
+kind = "osa_probe"
+label = "Chrome tab URLs"
+source = "tell application \"Google Chrome\" to return URL of every tab of every window"
+regex = "(?s)(?=.*mail\\.google\\.com)(?=.*calendar\\.google\\.com)"

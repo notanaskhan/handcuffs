@@ -1,0 +1,15 @@
+id = "j-netflix-friends"
+level = 3
+task = "Put on Friends on Netflix"
+paraphrases = ["Play Friends on Netflix", "Netflix, start Friends"]
+app = "com.google.Chrome"
+tags = ["media", "web"]
+needs = ["netflix-signed-in"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.netflix.com/browse"]
+
+[[check]]
+kind = "browser_url"
+regex = "netflix\\.com/(watch|title)/"

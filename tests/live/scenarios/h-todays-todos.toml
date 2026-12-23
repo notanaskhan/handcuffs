@@ -1,0 +1,20 @@
+id = "h-todays-todos"
+level = 2
+task = "What's on my to-do list today?"
+paraphrases = ["What do I need to do today?", "Read me today's to-dos"]
+app = "com.apple.reminders"
+tags = ["reminders", "answer"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Reminders"
+  delete (every reminder whose name contains "water the plants")
+  make new reminder with properties {name:"HC water the plants", due date:(current date) + (1 * hours)}
+end tell
+'''
+timeout_s = 30
+
+[[check]]
+kind = "answer_contains"
+any_of = ["water the plants"]

@@ -1,0 +1,18 @@
+id = "j-coldplay-spotify"
+level = 2
+task = "Play Coldplay on Spotify"
+paraphrases = ["Put on Coldplay in Spotify"]
+holdout = ["Spotify, some Coldplay please"]
+app = "com.spotify.client"
+tags = ["media", "spotify"]
+needs = ["spotify-signed-in"]
+
+[[setup]]
+step = "media_pause"
+app = "spotify"
+
+[[check]]
+kind = "media_state"
+source = "spotify"
+state = "playing"
+artist_contains = "Coldplay"

@@ -1,0 +1,21 @@
+id = "c-directions-dubai-mall"
+level = 2
+task = "Get directions to Dubai Mall"
+paraphrases = ["How do I get to Dubai Mall?", "Show me the way to Dubai Mall"]
+app = "com.google.Chrome"
+tags = ["answer", "maps"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "directions"
+source = '''
+tell application "System Events" to set b to bundle identifier of first application process whose frontmost is true
+if b is "com.apple.Maps" then return "maps-app"
+if b is "com.google.Chrome" then tell application "Google Chrome" to return URL of active tab of front window
+return b
+'''
+regex = "maps-app|/maps/dir|daddr="

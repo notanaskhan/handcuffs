@@ -1,0 +1,21 @@
+id = "m-italian-restaurants-note"
+level = 4
+task = "Find 3 Italian restaurants in {city} and put them in a note"
+paraphrases = ["Note down three Italian restaurants in {city}"]
+holdout = ["Make a note with 3 good Italian places in {city}"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["web", "notes"]
+
+[vars]
+city = "Dubai"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "osa_probe"
+label = "fresh notes about Italian places"
+source = "tell application \"Notes\" to return count of (every note whose modification date > ((current date) - (15 * minutes)) and plaintext contains \"Italian\")"
+min = 1

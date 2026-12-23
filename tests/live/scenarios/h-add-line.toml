@@ -1,0 +1,21 @@
+id = "h-add-line"
+level = 3
+task = "Add bread to my shopping note"
+paraphrases = ["Put bread on the shopping note"]
+holdout = ["Add a line to my shopping note: bread"]
+app = "com.apple.Notes"
+tags = ["notes", "text"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Notes"
+  delete (every note whose name is "Shopping")
+  make new note with properties {body:"<h1>Shopping</h1><div>buy milk and eggs</div>"}
+end tell
+'''
+
+[[check]]
+kind = "notes_note"
+title = "Shopping"
+regex = "(?s)milk.*bread|bread.*milk"

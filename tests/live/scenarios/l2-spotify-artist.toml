@@ -1,6 +1,7 @@
 id = "l2-spotify-artist"
 level = 2
 task = "Play Daft Punk on Spotify"
+paraphrases = ["Play some Daft Punk in Spotify", "Put Daft Punk on in Spotify"]
 app = "com.spotify.client"
 timeout_s = 150
 tags = ["media", "spotify"]

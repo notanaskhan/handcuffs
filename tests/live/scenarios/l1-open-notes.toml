@@ -1,6 +1,7 @@
 id = "l1-open-notes"
 level = 1
 task = "Open Notes"
+paraphrases = ["Launch the Notes app", "Bring up Notes"]
 app = "com.apple.finder"
 timeout_s = 90
 tags = ["basics", "open-app"]

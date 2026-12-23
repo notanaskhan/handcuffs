@@ -1,0 +1,25 @@
+id = "j-what-song"
+level = 2
+task = "What song is this?"
+paraphrases = ["What's playing right now?"]
+holdout = ["Which song is on?"]
+app = "com.spotify.client"
+tags = ["media", "spotify", "answer"]
+needs = ["spotify-signed-in"]
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Spotify"
+  activate
+  play
+  delay 2
+  return name of current track
+end tell
+'''
+capture = "song"
+timeout_s = 30
+
+[[check]]
+kind = "answer_contains"
+any_of = ["${song}"]

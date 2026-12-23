@@ -5,11 +5,14 @@ hc-live validate                                    load every scenario file str
 hc-live run --level 1 [--repeat 3] [--budget 25]    run in the harness VM (refuses anywhere else)
     [--scenario ID] [--tag T] [--ssh USER@VM --vm-repo PATH] [--hc CMD] [--results DIR]
     [--reset-hook CMD] [--reserve USD] [--shot-every S] [--dry-run]
+    [--have NEED ...]   only scenarios whose `needs` the VM has (the rest are skipped, not failed)
+    [--wording task|paraphrases|holdout|all]   which wordings to run (default task)
 hc-live check --scenario ID [--ssh USER@VM]         only the end-state checks, read-only (VM only)
 hc-live report DIR                                  rebuild report.md from a results folder
 """
 
 import argparse
+import dataclasses
 import shlex
 import sys
 from collections.abc import Sequence
@@ -21,7 +24,7 @@ from hclive.env import Env, LocalEnv, SshEnv
 from hclive.launch import DirectLauncher, Launcher, TerminalLauncher
 from hclive.record import load_all
 from hclive.runner import Context, run_all
-from hclive.scenario import Scenario, ScenarioError, load_dir, select
+from hclive.scenario import WORDINGS, Scenario, ScenarioError, load_dir, select
 
 REPO = Path(__file__).resolve().parents[3]
 SCENARIOS = REPO / "tests/live/scenarios"
@@ -42,6 +45,9 @@ def _parser() -> argparse.ArgumentParser:
         s.add_argument("--scenario", action="append", default=[])
         s.add_argument("--tag", action="append", default=[])
         s.add_argument("--scenarios", type=Path, default=SCENARIOS)
+        s.add_argument(
+            "--have", action="append", default=None, help="a need the VM has (repeat); skips the rest"
+        )
         if name != "list":
             s.add_argument("--ssh", default=None, help="drive the VM over ssh ([user@]host)")
     sub.add_parser("validate").add_argument("--scenarios", type=Path, default=SCENARIOS)
@@ -56,6 +62,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--reset-hook", default="", help="host command run before every run (snapshot restore)")
     run.add_argument("--shot-every", type=float, default=2.0)
     run.add_argument("--dry-run", action="store_true", help="print the plan; touch nothing")
+    run.add_argument("--wording", choices=WORDINGS, default="task", help="task, paraphrases, holdout or all")
     sub.add_parser("report").add_argument("folder", type=Path)
     return p
 
@@ -80,11 +87,20 @@ class Out:
 
 
 def _picked(a: argparse.Namespace) -> list[Scenario]:
-    return select(load(a.scenarios), levels=a.level, ids=a.scenario, tags=a.tag)
+    return select(load(a.scenarios), levels=a.level, ids=a.scenario, tags=a.tag, have=a.have)
+
+
+def wordings(scenarios: Sequence[Scenario], which: str) -> list[Scenario]:
+    """One run per wording: the task keeps the scenario id, other wordings get `<id>~p1`, `<id>~h1`, ..."""
+    out: list[Scenario] = []
+    for s in scenarios:
+        for label, text in s.wordings(which):
+            out.append(s if label == "task" else dataclasses.replace(s, id=f"{s.id}~{label}", task=text))
+    return out
 
 
 def cmd_run(a: argparse.Namespace, out: Out) -> int:
-    picked = _picked(a)
+    picked = wordings(_picked(a), a.wording)
     if not picked or a.repeat < 1:
         out("hc-live: nothing to run")
         return 2
@@ -95,7 +111,8 @@ def cmd_run(a: argparse.Namespace, out: Out) -> int:
     )
     if a.dry_run:
         for s in picked:
-            out(f"  L{s.level} {s.id}: {s.task!r} (--app {s.app}, {s.timeout_s}s, needs {list(s.needs)})")
+            task = s.render(s.task)
+            out(f"  L{s.level} {s.id}: {task!r} (--app {s.app}, {s.timeout_s}s, needs {list(s.needs)})")
         return 0
     env = _env(a.ssh)
     if not _guard(env, out):
@@ -153,7 +170,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if a.cmd == "list":
             for s in _picked(a):
-                out(f"L{s.level} {s.id:32} {s.task}  [{', '.join(s.tags)}]")
+                out(f"L{s.level} {s.id:32} {s.render(s.task)}  [{', '.join(s.tags)}]")
             return 0
         if a.cmd == "report":
             summary = report.summarize(load_all(a.folder))

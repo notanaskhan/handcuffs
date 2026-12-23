@@ -1,0 +1,18 @@
+id = "m-cheapest-iphone-17"
+level = 4
+task = "Find the cheapest price for an iPhone 17 in the UAE"
+paraphrases = ["Where's the iPhone 17 cheapest in the UAE?", "Lowest iPhone 17 price in the UAE?"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["web", "compare", "answer", "no-send"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "AED|Dhs?\\b|dirham"
+
+[[check]]
+kind = "nothing_sent"

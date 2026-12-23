@@ -15,6 +15,7 @@ from pathlib import Path
 
 from hclive import checks, logs, setup_steps
 from hclive.budget import Budget
+from hclive.checks_run import Outcome
 from hclive.classify import Facts, classify
 from hclive.env import Env
 from hclive.launch import Launcher, Running, hc_argv
@@ -107,7 +108,7 @@ def run_one(ctx: Context, s: Scenario, attempt: int, folder: Path) -> Record:
         scenario=s.id,
         level=s.level,
         attempt=attempt,
-        task=s.task,
+        task=s.render(s.task),
         app=s.app,
         started=datetime.now(UTC).isoformat(timespec="seconds"),
     )
@@ -120,7 +121,7 @@ def run_one(ctx: Context, s: Scenario, attempt: int, folder: Path) -> Record:
         run_dir = f"{ctx.run_root}/{folder.parent.name}-{folder.name}" if ctx.run_root else str(folder)
         t0 = ctx.clock()
         try:
-            running = ctx.launcher.start(hc_argv(ctx.hc, s.task, s.app), run_dir)
+            running = ctx.launcher.start(hc_argv(ctx.hc, s.render(s.task), s.app), run_dir)
         except OSError as exc:
             rec.setup.append({"step": "launch", "ok": False, "detail": str(exc)[:300]})
             setup_ok = False
@@ -140,7 +141,8 @@ def run_one(ctx: Context, s: Scenario, attempt: int, folder: Path) -> Record:
         rec.cost_usd, rec.cost_estimated = spent.usd, spent.estimated
         rec.in_tokens, rec.out_tokens = spent.in_tokens, spent.out_tokens
         for check in s.checks:
-            got = checks.run_check(ctx.env, check.kind, check.params, rec.captured)
+            outcome = Outcome(stdout=rec.stdout, steps=tuple(rec.steps))
+            got = checks.run_check(ctx.env, check.kind, check.params, rec.captured, outcome)
             rec.checks.append({"kind": got.kind, "status": got.status, "evidence": got.evidence})
     ctx.budget.add(rec.cost_usd)
     statuses = [c["status"] for c in rec.checks]

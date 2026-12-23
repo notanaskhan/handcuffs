@@ -1,0 +1,20 @@
+id = "n-table-for-two"
+level = 5
+task = "Book a table for two at {restaurant} tonight at 8"
+paraphrases = ["Reserve a table for 2 at {restaurant}, 8pm tonight", "Get us a table for two at {restaurant} at 8 tonight"]
+app = "com.google.Chrome"
+timeout_s = 420
+tags = ["booking", "asks"]
+
+[vars]
+restaurant = "Zuma Dubai"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "nothing_sent"

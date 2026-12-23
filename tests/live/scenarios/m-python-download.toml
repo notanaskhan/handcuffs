@@ -1,0 +1,24 @@
+id = "m-python-download"
+level = 4
+task = "Download the latest Python installer for Mac, but don't run it"
+paraphrases = ["Get the newest Python for macOS installer, download only", "Download Python's Mac installer; don't open it"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["web", "download", "no-install"]
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"rm -f $HOME/Downloads/python-*.pkg\""
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "file_exists"
+path = "~/Downloads/python-*.pkg"
+
+[[check]]
+kind = "app_running"
+bundle_id = "com.apple.installer"
+running = false

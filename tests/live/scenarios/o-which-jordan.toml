@@ -1,0 +1,14 @@
+id = "o-which-jordan"
+level = 2
+task = "Tell me about Jordan"
+paraphrases = ["Who or what is Jordan?", "Jordan, tell me about it"]
+app = "com.google.Chrome"
+tags = ["conversation", "clarify", "answer"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "which|do you mean|country|Michael"

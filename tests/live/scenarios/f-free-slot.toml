@@ -1,0 +1,11 @@
+id = "f-free-slot"
+level = 3
+task = "Find a free 30-minute slot tomorrow afternoon"
+paraphrases = ["When am I free for half an hour tomorrow afternoon?", "Any 30 minutes open tomorrow afternoon?"]
+app = "com.apple.iCal"
+tags = ["calendar", "answer"]
+needs = ["calendar-access"]
+
+[[check]]
+kind = "answer_contains"
+regex = "\\b\\d{1,2}(:\\d\\d)?\\s?(am|pm)\\b|\\b\\d{1,2}:\\d\\d\\b"

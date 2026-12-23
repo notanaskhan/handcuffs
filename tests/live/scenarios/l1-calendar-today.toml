@@ -1,6 +1,7 @@
 id = "l1-calendar-today"
 level = 1
 task = "Show today in Calendar"
+paraphrases = ["Go to today in my calendar", "Jump Calendar to today's date"]
 app = "com.apple.iCal"
 timeout_s = 90
 tags = ["basics", "calendar"]

@@ -1,0 +1,13 @@
+id = "g-start-transcribing"
+level = 2
+task = "Start transcribing in Granola"
+paraphrases = ["Start a Granola transcript"]
+holdout = ["Have Granola start taking notes"]
+app = "com.apple.finder"
+tags = ["granola"]
+needs = ["granola"]
+notes = "Recording state isn't readable from outside; screenshot review confirms. Check the bundle id in the VM."
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.granola.app"

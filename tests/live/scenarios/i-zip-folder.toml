@@ -1,0 +1,18 @@
+id = "i-zip-folder"
+level = 2
+task = "Compress the Taxes 2026 folder on the Desktop into a zip"
+paraphrases = ["Zip up the Taxes 2026 folder", "Make a zip of Taxes 2026 on my Desktop"]
+app = "com.apple.finder"
+tags = ["finder", "files"]
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"rm -rf '$HOME/Desktop/Taxes 2026' '$HOME/Desktop/Taxes 2026.zip'; mkdir -p '$HOME/Desktop/Taxes 2026'; touch '$HOME/Desktop/Taxes 2026/hc-tax-a.pdf'\""
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "file_exists"
+path = "~/Desktop/Taxes 2026.zip"

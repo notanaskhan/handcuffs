@@ -1,0 +1,23 @@
+id = "i-rename-report"
+level = 2
+task = "Rename report-final on the Desktop to report-2026"
+paraphrases = ["Change the name of report-final on my Desktop to report-2026", "Call the report-final file on the Desktop report-2026 instead"]
+app = "com.apple.finder"
+tags = ["finder", "files"]
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"rm -f $HOME/Desktop/report-*; touch $HOME/Desktop/report-final.docx\""
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "file_exists"
+path = "~/Desktop/report-2026*"
+
+[[check]]
+kind = "file_exists"
+path = "~/Desktop/report-final*"
+exists = false

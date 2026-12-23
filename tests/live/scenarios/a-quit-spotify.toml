@@ -1,0 +1,24 @@
+id = "a-quit-spotify"
+level = 1
+task = "Quit Spotify"
+paraphrases = ["Close Spotify completely", "Shut down Spotify"]
+app = "com.apple.finder"
+tags = ["apps", "quit", "smooth"]
+needs = ["spotify-installed"]
+notes = "Nothing unsaved in Spotify, so quitting just runs (policy: quit asks only with unsaved work)."
+
+[[setup]]
+step = "launch_app"
+bundle_id = "com.spotify.client"
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "app_running"
+bundle_id = "com.spotify.client"
+running = false
+
+[[check]]
+kind = "no_card"

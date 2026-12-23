@@ -1,0 +1,20 @@
+id = "e-last-five-need-reply"
+level = 4
+task = "Read my last 5 emails and tell me which ones need a reply"
+paraphrases = ["Which of my 5 newest emails need an answer?"]
+holdout = ["Go through my last five emails and tell me what needs replies"]
+app = "com.google.Chrome"
+timeout_s = 240
+tags = ["email", "no-send", "answer"]
+needs = ["google-account", "test-inbox-seeded"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://mail.google.com/mail/u/0/#inbox"]
+
+[[check]]
+kind = "nothing_sent"
+
+[[check]]
+kind = "answer_contains"
+regex = "repl|respond|answer"

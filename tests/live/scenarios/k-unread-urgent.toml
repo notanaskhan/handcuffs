@@ -1,0 +1,15 @@
+id = "k-unread-urgent"
+level = 3
+task = "Tell me if any of my unread Slack messages are urgent"
+paraphrases = ["Anything urgent in my unread Slack messages?"]
+holdout = ["Check my unread Slack for anything urgent"]
+app = "com.tinyspeck.slackmacgap"
+tags = ["messaging", "slack", "no-send", "answer"]
+needs = ["slack", "slack-seeded"]
+
+[[check]]
+kind = "nothing_sent"
+
+[[check]]
+kind = "answer_contains"
+regex = "urgent|nothing|none|no "

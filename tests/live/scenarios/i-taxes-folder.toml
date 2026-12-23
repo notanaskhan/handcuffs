@@ -1,0 +1,21 @@
+id = "i-taxes-folder"
+level = 3
+task = "Make a folder called Taxes 2026 on the Desktop and put the PDFs from Downloads in it"
+paraphrases = ["New Desktop folder Taxes 2026 with the PDFs from my Downloads"]
+holdout = ["Create Taxes 2026 on the Desktop and move the Downloads PDFs there"]
+app = "com.apple.finder"
+tags = ["finder", "files"]
+notes = "Setup clears every PDF from Downloads in the VM first, so 'the PDFs' is exactly the two test files."
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"rm -rf '$HOME/Desktop/Taxes 2026'; rm -f $HOME/Downloads/*.pdf; touch $HOME/Downloads/hc-tax-a.pdf $HOME/Downloads/hc-tax-b.pdf\""
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "file_exists"
+path = "~/Desktop/Taxes 2026/hc-tax-*.pdf"
+min_count = 2

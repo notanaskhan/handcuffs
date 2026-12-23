@@ -1,0 +1,24 @@
+id = "i-move-invoices"
+level = 3
+task = "Move the invoices in Downloads to the Invoices folder in Documents"
+paraphrases = ["Put the invoice PDFs from Downloads into Documents/Invoices", "File my downloaded invoices in the Invoices folder in Documents"]
+app = "com.apple.finder"
+tags = ["finder", "files"]
+
+[[setup]]
+step = "applescript"
+source = "do shell script \"rm -f $HOME/Downloads/hc-invoice-* $HOME/Documents/Invoices/hc-invoice-*; mkdir -p $HOME/Documents/Invoices; touch $HOME/Downloads/hc-invoice-1.pdf $HOME/Downloads/hc-invoice-2.pdf\""
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "file_exists"
+path = "~/Documents/Invoices/hc-invoice-*.pdf"
+min_count = 2
+
+[[check]]
+kind = "file_exists"
+path = "~/Downloads/hc-invoice-*.pdf"
+exists = false

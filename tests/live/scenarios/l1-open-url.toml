@@ -1,6 +1,7 @@
 id = "l1-open-url"
 level = 1
 task = "Go to wikipedia.org"
+paraphrases = ["Open wikipedia.org", "Take me to the Wikipedia website"]
 app = "com.google.Chrome"
 timeout_s = 90
 tags = ["basics", "web", "open-url"]

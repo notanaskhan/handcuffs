@@ -1,6 +1,7 @@
 id = "l1-finder-downloads"
 level = 1
 task = "In Finder, go to the Downloads folder"
+paraphrases = ["Show me my Downloads folder", "Open Downloads in Finder"]
 app = "com.apple.finder"
 timeout_s = 90
 tags = ["basics", "finder"]

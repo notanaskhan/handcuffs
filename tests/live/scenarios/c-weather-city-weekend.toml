@@ -1,0 +1,17 @@
+id = "c-weather-city-weekend"
+level = 2
+task = "What's the weather in {city} this weekend?"
+paraphrases = ["Weekend forecast for {city}?", "Will it be nice in {city} on the weekend?"]
+app = "com.google.Chrome"
+tags = ["answer"]
+
+[vars]
+city = "London"
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "-?\\d+\\s?(°|degrees|ºC|C\\b|F\\b)"

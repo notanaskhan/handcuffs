@@ -1,6 +1,7 @@
 id = "l2-youtube-next"
 level = 2
 task = "Play the next video"
+paraphrases = ["Skip to the next video", "Next video please"]
 app = "com.google.Chrome"
 timeout_s = 150
 tags = ["media", "web", "youtube"]

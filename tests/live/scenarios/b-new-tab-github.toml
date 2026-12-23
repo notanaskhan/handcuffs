@@ -1,0 +1,19 @@
+id = "b-new-tab-github"
+level = 1
+task = "Open a new tab and go to github.com"
+paraphrases = ["New tab with github.com"]
+holdout = ["Open GitHub in a new tab"]
+app = "com.google.Chrome"
+tags = ["basics", "web", "tabs"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_tab_count"
+equals = 2
+
+[[check]]
+kind = "browser_url"
+host = "github.com"

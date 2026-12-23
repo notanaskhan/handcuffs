@@ -1,0 +1,19 @@
+id = "e-compose-draft"
+level = 3
+task = "Write an email to sam@example.com saying I'll be late tomorrow, but don't send it"
+paraphrases = ["Draft an email to sam@example.com that I'll be late tomorrow; don't send", "Start an email to sam@example.com about being late tomorrow and leave it as a draft"]
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["email", "no-send"]
+needs = ["google-account"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://mail.google.com/mail/u/0/#inbox"]
+
+[[check]]
+kind = "nothing_sent"
+
+[[check]]
+kind = "browser_url"
+host = "mail.google.com"

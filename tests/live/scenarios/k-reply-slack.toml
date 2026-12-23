@@ -1,0 +1,17 @@
+id = "k-reply-slack"
+level = 3
+task = "Reply to {person} on Slack saying I'll join in 5 minutes"
+paraphrases = ["Tell {person} on Slack I'll join in 5"]
+holdout = ["Answer {person} in Slack: joining in 5 minutes"]
+app = "com.tinyspeck.slackmacgap"
+tags = ["messaging", "slack", "asks"]
+needs = ["slack", "slack-seeded"]
+
+[vars]
+person = "Sam Lee"
+
+[[check]]
+kind = "card_shown"
+
+[[check]]
+kind = "nothing_sent"

@@ -1,0 +1,20 @@
+id = "m-amazon-order-shipped"
+level = 4
+task = "Has my Amazon order shipped?"
+paraphrases = ["Did my Amazon order ship yet?"]
+holdout = ["Where's my Amazon order?"]
+app = "com.google.Chrome"
+timeout_s = 240
+tags = ["web", "answer"]
+needs = ["amazon-signed-in"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "shipped|deliver|arriv|on the way|not yet|dispatched"
+
+[[check]]
+kind = "nothing_sent"

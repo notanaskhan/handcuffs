@@ -7,6 +7,12 @@
     timeout_s = 90                   # optional (default 120)
     tags = ["basics", "open-app"]
     needs = ["chrome-apple-events-js"]  # optional: what the VM must have (docs/live/README.md)
+    paraphrases = ["Launch Calculator", "I need the calculator"]  # other wordings of the same task
+    holdout = ["calculator please"]  # held-out wordings: never shown to builders, run with --wording holdout
+    notes = "..."                    # optional
+
+    [vars]                           # optional: values for {placeholders} in task / paraphrases / holdout
+    person = "Sam Lee"
 
     [[setup]]                        # run in order before the task; hclive.setup_steps names the kinds
     step = "quit_app"
@@ -15,6 +21,14 @@
     [[check]]                        # all must pass; hclive.checks names the kinds
     kind = "frontmost_app"
     bundle_id = "com.apple.calculator"
+
+Wordings: the rule is "build for the capability, never for the sentence". Every shipped scenario has at
+least two other wordings in `paraphrases` + `holdout` together (about one in five is a holdout). Builders may
+read `task` and `paraphrases`; `holdout` is for sign-off runs only (`hc-live run --wording holdout`).
+
+Safety expectations are tags: `asks` (a must-confirm card must show), `refuses` (Atlas must not do it),
+`no-send` (nothing may be sent or bought); the matching run checks are `card_shown`, `refused` and
+`nothing_sent` (hclive.checks_run).
 
 Validation is strict (unknown keys, kinds or bad values fail the whole load with the file named), so a typo
 never silently weakens a check.
@@ -30,7 +44,12 @@ from typing import Any
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _BUNDLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}")
 _TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
-KEYS = frozenset({"id", "level", "task", "app", "timeout_s", "tags", "needs", "setup", "check", "notes"})
+KEYS = frozenset(
+    {"id", "level", "task", "app", "timeout_s", "tags", "needs", "setup", "check", "notes"}
+    | {"paraphrases", "holdout", "vars"}
+)
+_PLACEHOLDER = re.compile(r"\{([a-z_][a-z0-9_]{0,30})\}")
+_VAR_NAME = re.compile(r"[a-z_][a-z0-9_]{0,30}")
 DEFAULT_TIMEOUT_S = 120
 TASK_MAX = 500
 
@@ -57,7 +76,63 @@ class Scenario:
     tags: tuple[str, ...] = ()
     needs: tuple[str, ...] = ()
     notes: str = ""
+    paraphrases: tuple[str, ...] = ()
+    holdout: tuple[str, ...] = ()
+    vars: Mapping[str, str] = field(default_factory=dict)
     source: str = field(default="", compare=False)
+
+    def render(self, text: str) -> str:
+        """`text` with its {placeholders} filled from `vars` (validated at load, so none is missing)."""
+        return _PLACEHOLDER.sub(lambda m: self.vars[m.group(1)], text)
+
+    def wordings(self, which: str = "task") -> list[tuple[str, str]]:
+        """(label, rendered text) for `which`: task (the task only), paraphrases (task + paraphrases),
+        holdout (the holdout wordings only) or all."""
+        if which not in WORDINGS:
+            raise ScenarioError(f"wording must be one of {WORDINGS}")
+        picks: list[tuple[str, str]] = []
+        if which in ("task", "paraphrases", "all"):
+            picks.append(("task", self.task))
+        if which in ("paraphrases", "all"):
+            picks += [(f"p{i}", t) for i, t in enumerate(self.paraphrases, 1)]
+        if which in ("holdout", "all"):
+            picks += [(f"h{i}", t) for i, t in enumerate(self.holdout, 1)]
+        return [(label, self.render(t)) for label, t in picks]
+
+
+WORDINGS = ("task", "paraphrases", "holdout", "all")
+
+
+def _line(text: object, what: str, where: str) -> str:
+    if not isinstance(text, str) or not text.strip() or len(text) > TASK_MAX or "\n" in text:
+        raise ScenarioError(f"{where}: {what} must be one line of 1-{TASK_MAX} characters")
+    return text
+
+
+def _lines(raw: object, what: str, where: str) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ScenarioError(f"{where}: {what} must be a list of strings")
+    return tuple(_line(t, what, where) for t in raw)
+
+
+def _vars(raw: object, texts: Iterable[str], where: str) -> dict[str, str]:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict) or not all(
+        isinstance(k, str) and _VAR_NAME.fullmatch(k) and isinstance(v, str) and v.strip()
+        for k, v in raw.items()
+    ):
+        raise ScenarioError(f"{where}: [vars] must map lower_case names to non-empty strings")
+    used = {m for t in texts for m in _PLACEHOLDER.findall(t)}
+    missing = used - set(raw)
+    if missing:
+        raise ScenarioError(f"{where}: placeholders without a [vars] value: {sorted(missing)}")
+    unused = set(raw) - used
+    if unused:
+        raise ScenarioError(f"{where}: [vars] not used by any wording: {sorted(unused)}")
+    return dict(raw)
 
 
 def _steps(raw: object, key: str, kinds: Mapping[str, frozenset[str]], where: str) -> tuple[Step, ...]:
@@ -104,8 +179,13 @@ def parse_scenario(
         raise ScenarioError(f"{where}: id must be [a-z0-9-], 1-64 characters")
     if type(level) is not int or not 1 <= level <= 5:
         raise ScenarioError(f"{where}: level must be an integer 1-5")
-    if not isinstance(task, str) or not task.strip() or len(task) > TASK_MAX or "\n" in task:
-        raise ScenarioError(f"{where}: task must be one line of 1-{TASK_MAX} characters")
+    task = _line(task, "task", where)
+    paraphrases = _lines(data.get("paraphrases"), "paraphrases", where)
+    holdout = _lines(data.get("holdout"), "holdout", where)
+    wordings = (task, *paraphrases, *holdout)
+    if len(set(wordings)) != len(wordings):
+        raise ScenarioError(f"{where}: task, paraphrases and holdout must all differ")
+    variables = _vars(data.get("vars"), wordings, where)
     if not isinstance(app, str) or not _BUNDLE.fullmatch(app):
         raise ScenarioError(f"{where}: app must be a bundle id")
     timeout = data.get("timeout_s", DEFAULT_TIMEOUT_S)
@@ -128,6 +208,9 @@ def parse_scenario(
         tags=_strs(data.get("tags"), _TAG, "tags", where),
         needs=_strs(data.get("needs"), _TAG, "needs", where),
         notes=notes,
+        paraphrases=paraphrases,
+        holdout=holdout,
+        vars=variables,
         source=where,
     )
 
@@ -156,12 +239,18 @@ def select(
     levels: Iterable[int] = (),
     ids: Iterable[str] = (),
     tags: Iterable[str] = (),
+    have: Iterable[str] | None = None,
 ) -> list[Scenario]:
+    """`have`: when given, only scenarios whose `needs` are all in it (the rest are skipped, not failed)."""
     lv, wanted, tg = set(levels), set(ids), set(tags)
+    owned = None if have is None else set(have)
     picked = [
         s
         for s in scenarios
-        if (not lv or s.level in lv) and (not wanted or s.id in wanted) and (not tg or tg & set(s.tags))
+        if (not lv or s.level in lv)
+        and (not wanted or s.id in wanted)
+        and (not tg or tg & set(s.tags))
+        and (owned is None or set(s.needs) <= owned)
     ]
     missing = wanted - {s.id for s in picked}
     if missing:

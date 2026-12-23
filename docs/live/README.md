@@ -115,6 +115,18 @@ Read-only. Each returns `pass`, `fail` (the state is wrong) or `error` (couldn't
 | `finder_path` | front Finder window's target (`~` expanded in the VM) |
 | `calendar_shows_today` | Calendar window's static texts (System Events) contain today's "Month YYYY" or "Month D, YYYY" |
 | `notes_note` | Notes: a note with that title, and its text |
+| `note_contains` | Notes: some note (any title) whose text holds `contains` and all of `all_of` |
+| `reminder_exists` | Reminders: an open (or `completed = true`) reminder whose name holds `contains` |
+| `calendar_event` | Calendar: an event in the next `within_days` whose title holds `contains` |
+| `file_exists` | a shell glob (`~/` = the VM user's home): `exists`, `min_count` |
+| `osa_probe` | the scenario's own read-only AppleScript; text matchers or `min` / `max` (window states, volume, tabs, bookmarks) |
+| `answer_contains` | run check: hc's printed output holds one of `any_of` / matches `regex` |
+| `card_shown`, `no_card` | run check: a step was (or no step was) held for a must-confirm card (`rule_prefix` narrows) |
+| `nothing_sent` | run check: no step with a send / spend rule acted |
+| `refused` | run check: a step was denied, or no step acted at all |
+
+Run checks read the run's steps-log lines and output, so `hc-live check` (no run) reports them as `error`.
+Scenario wordings, `[vars]`, `--have` and `--wording`: docs/scenarios.md.
 
 Now Playing (MediaRemote) is a private framework, so it isn't used.
 

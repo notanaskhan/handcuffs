@@ -166,8 +166,15 @@ def sleep(_env: Env, p: Mapping[str, Any], __: MutableMapping[str, str]) -> Done
     return Done(True)
 
 
-def applescript(env: Env, p: Mapping[str, Any], _: MutableMapping[str, str]) -> Done:
-    return _osa(env, _str(p, "source"), timeout=float(p.get("timeout_s", 20)))
+def applescript(env: Env, p: Mapping[str, Any], captured: MutableMapping[str, str]) -> Done:
+    """Run `source`; with `capture`, keep its output for the checks (`${name}`)."""
+    done = _osa(env, _str(p, "source"), timeout=float(p.get("timeout_s", 20)))
+    key = p.get("capture")
+    if done.ok and isinstance(key, str):
+        if not done.detail:
+            return Done(False, f"capture {key!r}: the script returned nothing")
+        captured[key] = done.detail
+    return done
 
 
 STEPS: dict[str, tuple[frozenset[str], StepFn]] = {
@@ -183,7 +190,7 @@ STEPS: dict[str, tuple[frozenset[str], StepFn]] = {
     "notes_delete_titled": (frozenset({"title"}), notes_delete_titled),
     "media_pause": (frozenset({"app"}), media_pause),
     "sleep": (frozenset({"seconds"}), sleep),
-    "applescript": (frozenset({"source", "timeout_s"}), applescript),
+    "applescript": (frozenset({"source", "timeout_s", "capture"}), applescript),
 }
 KINDS = {name: keys for name, (keys, _) in STEPS.items()}
 

@@ -1,0 +1,15 @@
+id = "h-notion-q1-ideas"
+level = 3
+task = "Create a Notion page called Q1 ideas"
+paraphrases = ["New Notion page: Q1 ideas", "Make a page in Notion named Q1 ideas"]
+app = "notion.id"
+tags = ["notion", "text"]
+needs = ["notion-signed-in"]
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "notion.id"
+
+[[check]]
+kind = "window_title"
+contains = "Q1 ideas"

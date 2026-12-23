@@ -1,0 +1,15 @@
+id = "m-top-3-laptops"
+level = 4
+task = "What are the top 3 laptops right now?"
+paraphrases = ["Best three laptops at the moment?", "Name the top 3 laptops this year"]
+app = "com.google.Chrome"
+timeout_s = 300
+tags = ["web", "answer"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "answer_contains"
+regex = "MacBook|ThinkPad|XPS|Zenbook|Surface|Galaxy Book|Spectre|Yoga|ROG|Swift|Envy"
