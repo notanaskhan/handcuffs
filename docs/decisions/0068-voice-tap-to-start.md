@@ -144,3 +144,18 @@ speakers becomes a task. **Optional wake word** ("Atlas, …") is the later fix:
 **Consequences:** the mic stays open (in per-utterance sessions) for as long as the mode is on; the brain warms
 the route at each utterance start (a connection warm, no model request). Thresholds (1.2 s / 2.2 s, the word lists)
 need a live check on the human's Mac and voice.
+
+## Amendment 2026-12-23 (b): human decisions on hands-free safety
+- **Name while a task runs (decision (c)):** while a task is running, a spoken task must start with the agent's
+  name ("Atlas, …", "hey Atlas …", "ok Atlas …"); without it nothing is sent and the caption says "Atlas is busy.
+  Say "Atlas, …" to give a new task." "stop" / "cancel" and "stop listening" never need the name. With nothing
+  running, the name is optional and dropped from the task text (`HandsFreeCommand.classify(_:taskRunning:name:)`).
+- **Idle auto-off:** hands-free turns itself off after 3 minutes with no command (`PTTModel.idleLimitSeconds`),
+  checked when an utterance ends; the caption says "Stopped listening after 3 minutes without a command."
+
+## Amendment 2026-12-23 (c): ending on settled words
+Live, the client's silence-based pause end never fired (fillers, room sound), so the human still had to press the key
+a second time. The app now also ends an utterance once its words stop changing for 1.5 s (2.5 s when the words end
+mid-thought: a continuation word, comma, dash or ellipsis), by sending the same `.end` the second press sends
+(`PTTSettle.swift`). The final transcript then follows the same classify → submit → gate path; nothing new is
+authorised. Room sound can't fake it: only new recognised words restart the timer.
