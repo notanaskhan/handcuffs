@@ -10,7 +10,7 @@ from hc.safety.gate import GateDecision
 from hc.session.confirm import ConfirmQueue, ConfirmRequest
 from hc.session.live_confirm import Declined
 from hc.session.session import Session
-from hc.wire.cu import FileFacts, FileItem, FileMove, FileOutcome
+from hc.wire.cu import FileFacts, FileItem, FileMove, FileOutcome, FileStatItem
 from unit.cu.cu_support import FakeCu, play, rig
 from unit.session.keys_focus_support import Prompter
 
@@ -23,8 +23,15 @@ def outcome(**kw: Any) -> FileOutcome:
     return FileOutcome(**{"facts": None, "items": None, "more": None, "undo": None, **kw})
 
 
-def stat(count: int, folder: str = "Downloads", *, overwrite: bool = False, runnable: bool = False) -> Any:
-    facts = FileFacts(count=count, folder=folder, overwrite=overwrite, runnable=runnable)
+def item(name: str, kind: str = "file", inside: int | None = None, folder: str = "Downloads") -> FileStatItem:
+    return FileStatItem(path=f"/Users/x/{folder}/{name}", name=name, kind=kind, inside=inside,  # type: ignore[arg-type]
+                        id=f"1:{abs(hash(name)) % 10**9}")  # fmt: skip
+
+
+def stat(count: int, folder: str = "Downloads", *, overwrite: bool = False, runnable: bool = False,
+         items: list[FileStatItem] | None = None) -> Any:  # fmt: skip
+    got = items if items is not None else [item(f"item{i}.zip", folder=folder) for i in range(count)]
+    facts = FileFacts(count=count, folder=folder, overwrite=overwrite, runnable=runnable, items=got)
     return ("done", None, outcome(facts=facts))
 
 
@@ -73,7 +80,8 @@ def test_list_just_runs_and_the_listing_comes_back_fenced() -> None:
     asyncio.run(play(run, "find the contract I downloaded yesterday"))
     assert sent_files(run) == [{"op": "list", "paths": ["~/Downloads"], "dest": None, "name": None,
                                 "window": None, "judged": {"count": 1, "overwrite": False,
-                                                           "runnable": False}}]  # fmt: skip
+                                                           "runnable": False, "items": []},
+                                "purpose": None}]  # fmt: skip
     (result,) = results(run)
     assert (
         not result.is_error and "Contract (signed).pdf (file, 179.9 KB, added 2026-12-23 16:02" in result.text
@@ -83,18 +91,19 @@ def test_list_just_runs_and_the_listing_comes_back_fenced() -> None:
 
 def test_trash_stats_first_then_asks_with_the_count_and_the_folder() -> None:
     run = rig(FakeCu((files(action="trash", paths=["~/Downloads/a.dmg", "~/Downloads/b.zip"]),)),
-              inputs=[stat(2), ("done", None, outcome(undo=[FileMove(src="/Users/x/Downloads/a.dmg",
+              inputs=[stat(2, items=[item("a.dmg"), item("b.zip")]),
+                      ("done", None, outcome(undo=[FileMove(src="/Users/x/Downloads/a.dmg",
                                                        dst="/Users/x/.Trash/a.dmg")]))])  # fmt: skip
     card = Card(run.session)
     asyncio.run(play(run, "clear my downloads", confirm=card))
     stat_args, trash_args = sent_files(run)
     assert stat_args["op"] == "stat" and stat_args["judged"] is None
-    assert trash_args == {"op": "trash", "paths": ["~/Downloads/a.dmg", "~/Downloads/b.zip"], "dest": None,
-                          "name": None, "window": None,
-                          "judged": {"count": 2, "overwrite": False, "runnable": False}}  # fmt: skip
+    assert trash_args["judged"]["count"] == 2 and [i["name"] for i in trash_args["judged"]["items"]] == [
+        "a.dmg", "b.zip"]  # the resolved items the card named are bound into the ticket  # fmt: skip
+    assert trash_args["paths"] == ["~/Downloads/a.dmg", "~/Downloads/b.zip"]
     assert card.asked == 1
     shown = "\n".join(card.prompter.shown)
-    assert "Move 2 items from Downloads to the Trash?" in shown and "file trash 2" in shown
+    assert "Move a.dmg and b.zip from Downloads to the Trash?" in shown and "file trash 2" in shown
     (result,) = results(run)
     assert result.text.startswith("Moved 2 items to the Trash (it can be put back).")
     assert run.session.tag not in shown
@@ -121,9 +130,8 @@ def test_a_move_onto_an_existing_item_asks_and_a_plain_move_just_runs() -> None:
                      (files(2, action="move", **{"from": "~/Downloads/b.pdf", "to": "~/Documents"}),)),
               inputs=[stat(1, overwrite=True), stat(1), ("done", None, outcome())])  # fmt: skip
     asyncio.run(play(run, "file my pdfs"))
-    ops = [(f["op"], f["judged"]) for f in sent_files(run)]
-    assert ops == [("stat", None), ("stat", None),
-                   ("move", {"count": 1, "overwrite": False, "runnable": False})]  # fmt: skip
+    ops = [(f["op"], f["judged"] and f["judged"]["overwrite"]) for f in sent_files(run)]
+    assert ops == [("stat", None), ("stat", None), ("move", False)]
     assert "always_confirm.overwrite" in run.denied_rules() or any(
         "always_confirm.overwrite" in rec.get("rule_ids", []) for rec in run.records()
     )
@@ -150,3 +158,38 @@ def test_file_names_never_reach_the_steps_records() -> None:
               inputs=[stat(1, "Desktop"), ("done", None, outcome())])  # fmt: skip
     asyncio.run(play(run, "rename it"))
     assert "secret-plan" not in "\n".join(run.printed + run.out)
+
+
+def test_the_trash_card_names_folders_and_counts_what_is_inside() -> None:
+    items = [item("Projects", "folder", 1240, "Documents"), item("notes.txt", folder="Documents"),
+             item("a.txt", folder="Documents"), item("b.txt", folder="Documents")]  # fmt: skip
+    paths = ["~/Documents/Projects", "~/Documents/notes.txt", "~/Documents/a.txt", "~/Documents/b.txt"]
+    run = rig(FakeCu((files(action="trash", paths=paths),)), inputs=[stat(4, "Documents", items=items)])
+    card = Card(run.session, b"n\n")
+    asyncio.run(play(run, "clean up", confirm=card))
+    shown = "\n".join(card.prompter.shown)
+    flat = shown.replace("\n│ ", "")  # the card wraps its text block
+    assert (
+        "Move Projects (folder, 1,240 items), notes.txt, a.txt and 1 more from Documents to the Trash?"
+        in flat
+    )
+    assert "1,244 items in all, 1,240 of them inside folders." in flat
+
+
+def test_the_open_card_names_the_resolved_item_not_the_typed_one() -> None:
+    target = [item("Installer.pkg", folder="Downloads")]
+    run = rig(FakeCu((files(action="open", path="~/Desktop/harmless.txt"),)),
+              inputs=[stat(1, "Downloads", runnable=True, items=target)])  # fmt: skip
+    card = Card(run.session, b"n\n")
+    asyncio.run(play(run, "open it", confirm=card))
+    shown = "\n".join(card.prompter.shown).replace("\n│ ", "")
+    assert "Open Installer.pkg from Downloads?" in shown and "harmless" not in shown
+
+
+def test_a_stat_that_answers_for_fewer_items_than_asked_stops_the_step() -> None:
+    run = rig(FakeCu((files(action="trash", paths=["~/Downloads/a", "~/Downloads/b"]),)),
+              inputs=[stat(2, items=[item("a")])])  # fmt: skip
+    asyncio.run(play(run, "trash"))
+    assert [f["op"] for f in sent_files(run)] == ["stat"]
+    (result,) = results(run)
+    assert result.is_error and "couldn't be checked" in result.text

@@ -11,27 +11,33 @@ import HCProtocol
 public struct FileWorld: Sendable {
     public var reveal: @Sendable (URL) -> Bool
     public var open: @Sendable (URL) -> Bool
-    /// ditto -c -k --keepParent src archive (a .zip next to the item)
-    public var zip: @Sendable (String, String) -> Bool
+    /// zip(1) of the item into the archive, dot files and folders left out; `held` ends it part way (the
+    /// partial archive removed). Security pass M3/M4.
+    public var zip: @Sendable (String, String, @escaping FileTools.Held) -> Bool
     /// Moves the item to the Trash (FileManager.trashItem); its place in the Trash, or nil when it failed.
     public var trash: @Sendable (URL) -> String?
+    /// The bundle id of the app that opens the file by default (security pass HIGH 2), or nil.
+    public var defaultApp: @Sendable (URL) -> String?
     public var now: @Sendable () -> Date
 
     public init(
         reveal: @escaping @Sendable (URL) -> Bool, open: @escaping @Sendable (URL) -> Bool,
-        zip: @escaping @Sendable (String, String) -> Bool, trash: @escaping @Sendable (URL) -> String?,
+        zip: @escaping @Sendable (String, String, @escaping FileTools.Held) -> Bool,
+        trash: @escaping @Sendable (URL) -> String?,
+        defaultApp: @escaping @Sendable (URL) -> String? = { _ in nil },
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.reveal = reveal
         self.open = open
         self.zip = zip
         self.trash = trash
+        self.defaultApp = defaultApp
         self.now = now
     }
 }
 
 public struct FileTools: Sendable {
-    public typealias Held = () -> InputReason?
+    public typealias Held = @Sendable () -> InputReason?
     public typealias Outcome = Result<FileOutcome, InputReason>
     let confine: FileConfine
     let world: FileWorld
@@ -43,7 +49,7 @@ public struct FileTools: Sendable {
     }
 
     /// Every operation but `screenshot` (see `screenshot`).
-    public func run(_ args: FileArgs, held: Held) -> Outcome {
+    public func run(_ args: FileArgs, held: @escaping Held) -> Outcome {
         guard (args.op == .stat) == (args.judged == nil), !args.paths.isEmpty else {
             return .failure(.unsupported)
         }
@@ -61,25 +67,49 @@ public struct FileTools: Sendable {
 
     func one(_ args: FileArgs) -> String? { args.paths.count == 1 ? args.paths[0] : nil }
 
-    func stat(_ args: FileArgs) -> Outcome {
-        var resolved: [String] = []
+    func runnable(_ path: String) -> Bool { FileItems.runnable(path, defaultApp: world.defaultApp) }
+
+    /// The items an operation acts on, resolved for it: trash / move / rename the items themselves (links not
+    /// followed), open the alias-resolved target. The same reading at stat time and right before the effect.
+    func items(_ args: FileArgs, for purpose: FileOp) -> Result<[FileStatItem], InputReason> {
+        guard purpose == .trash || args.paths.count == 1 else { return .failure(.unsupported) }
+        var out: [FileStatItem] = []
         for raw in args.paths {
-            switch confine.resolve(raw, mustExist: true) {
-            case .failure(let why): return .failure(why)
-            case .success(let path): resolved.append(path)
-            }
+            let got = purpose == .open ? confine.resolveOpen(raw) : confine.resolveItem(raw)
+            guard case .success(let path) = got else { return .failure(got.failureReason) }
+            guard let item = FileItems.item(path) else { return .failure(.notFound) }
+            out.append(item)
         }
+        if Set(out.map(\.path)).count != out.count { return .failure(.unsupported) }
+        return .success(out)
+    }
+
+    /// Security pass HIGH 1 / M6: the items still are exactly what the gate judged (path, kind, nested count,
+    /// dev:inode), else `stale`.
+    func recheck(_ args: FileArgs, _ judged: FileJudged, for purpose: FileOp) -> Result<
+        [FileStatItem], InputReason
+    > {
+        let got = items(args, for: purpose)
+        guard case .success(let now) = got else { return got }
+        return now == judged.items && now.count == judged.count ? .success(now) : .failure(.stale)
+    }
+
+    func stat(_ args: FileArgs) -> Outcome {
+        guard let purpose = args.purpose, [.open, .move, .rename, .trash].contains(purpose) else {
+            return .failure(.unsupported)
+        }
+        let got = items(args, for: purpose)
+        guard case .success(let found) = got else { return .failure(got.failureReason) }
         var overwrite = false
-        if args.dest != nil || args.name != nil, let source = resolved.first {
-            let op: FileOp = args.name != nil ? .rename : .move
-            guard case .success(let dest) = destination(args, op: op, source: source) else {
-                return .failure(.offLimits)
-            }
+        if purpose == .move || purpose == .rename, let source = found.first?.path {
+            let target = destination(args, op: purpose, source: source)
+            guard case .success(let dest) = target else { return .failure(target.failureReason) }
             overwrite = FileFactsReader.overwrites(source, dest)
         }
+        let paths = found.map(\.path)
         let facts = FileFacts(
-            count: resolved.count, folder: FileFactsReader.folder(resolved), overwrite: overwrite,
-            runnable: resolved.contains(where: FileFactsReader.runnable))
+            count: found.count, folder: FileFactsReader.folder(paths), overwrite: overwrite,
+            runnable: purpose == .open && paths.contains(where: runnable), items: found)
         return .success(FileOutcome(facts: facts))
     }
 
@@ -91,18 +121,28 @@ public struct FileTools: Sendable {
         return .success(FileOutcome(items: got.items, more: got.more))
     }
 
-    func show(_ args: FileArgs, held: Held) -> Outcome {
+    func show(_ args: FileArgs, held: @escaping Held) -> Outcome {
         guard let raw = one(args), let judged = args.judged else { return .failure(.unsupported) }
-        let resolved = confine.resolve(raw, mustExist: true, allowHome: args.op == .reveal)
-        guard case .success(let path) = resolved else { return .failure(resolved.failureReason) }
-        if args.op == .open, FileFactsReader.runnable(path) != judged.runnable { return .failure(.stale) }
+        let path: String
+        if args.op == .open {  // the alias-resolved target the card named, its runnable fact unchanged
+            let got = recheck(args, judged, for: .open)
+            guard case .success(let items) = got, let item = items.first else {
+                return .failure(got.failureReason)
+            }
+            if runnable(item.path) != judged.runnable { return .failure(.stale) }
+            path = item.path
+        } else {
+            let resolved = confine.resolve(raw, mustExist: true, allowHome: true)
+            guard case .success(let found) = resolved else { return .failure(resolved.failureReason) }
+            path = found
+        }
         if let why = held() { return .failure(why) }
         let url = URL(fileURLWithPath: path)
         return (args.op == .open ? world.open(url) : world.reveal(url))
             ? .success(FileOutcome()) : .failure(.failed)
     }
 
-    func newFolder(_ args: FileArgs, held: Held) -> Outcome {
+    func newFolder(_ args: FileArgs, held: @escaping Held) -> Outcome {
         guard let raw = one(args) else { return .failure(.unsupported) }
         let resolved = confine.resolve(raw, mustExist: false)
         guard case .success(let path) = resolved else { return .failure(resolved.failureReason) }
@@ -133,10 +173,12 @@ public struct FileTools: Sendable {
         return .success(target)
     }
 
-    func move(_ args: FileArgs, held: Held) -> Outcome {
-        guard let raw = one(args), let judged = args.judged else { return .failure(.unsupported) }
-        let resolved = confine.resolve(raw, mustExist: true)
-        guard case .success(let source) = resolved else { return .failure(resolved.failureReason) }
+    func move(_ args: FileArgs, held: @escaping Held) -> Outcome {
+        guard one(args) != nil, let judged = args.judged else { return .failure(.unsupported) }
+        let checked = recheck(args, judged, for: args.op)
+        guard case .success(let items) = checked, let source = items.first?.path else {
+            return .failure(checked.failureReason)
+        }
         let target = destination(args, op: args.op, source: source)
         guard case .success(let dest) = target else { return .failure(target.failureReason) }
         let overwrite = FileFactsReader.overwrites(source, dest)
@@ -153,15 +195,11 @@ public struct FileTools: Sendable {
         return .success(FileOutcome(undo: Self.undo(moves)))
     }
 
-    func trash(_ args: FileArgs, held: Held) -> Outcome {
+    func trash(_ args: FileArgs, held: @escaping Held) -> Outcome {
         guard let judged = args.judged else { return .failure(.unsupported) }
-        var resolved: [String] = []
-        for raw in args.paths {
-            let got = confine.resolve(raw, mustExist: true)
-            guard case .success(let path) = got else { return .failure(got.failureReason) }
-            resolved.append(path)
-        }
-        if resolved.count != judged.count || Set(resolved).count != resolved.count { return .failure(.stale) }
+        let checked = recheck(args, judged, for: .trash)
+        guard case .success(let items) = checked else { return .failure(checked.failureReason) }
+        let resolved = items.map(\.path)
         var moves: [(String?, String?)] = []
         for path in resolved {
             if let why = held() {
@@ -175,7 +213,7 @@ public struct FileTools: Sendable {
         return .success(FileOutcome(undo: Self.undo(moves)))
     }
 
-    func zip(_ args: FileArgs, held: Held) -> Outcome {
+    func zip(_ args: FileArgs, held: @escaping Held) -> Outcome {
         guard let raw = one(args) else { return .failure(.unsupported) }
         let resolved = confine.resolve(raw, mustExist: true)
         guard case .success(let source) = resolved else { return .failure(resolved.failureReason) }
@@ -184,7 +222,7 @@ public struct FileTools: Sendable {
         let archive = unique(in: parent, base: base, ext: "zip")
         guard confine.confined(archive, allowHome: false) else { return .failure(.offLimits) }
         if let why = held() { return .failure(why) }
-        guard world.zip(source, archive) else { return .failure(.failed) }
+        guard world.zip(source, archive, held) else { return .failure(held() ?? .failed) }
         return .success(FileOutcome(undo: Self.undo([(nil, archive)])))
     }
 

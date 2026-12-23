@@ -16,7 +16,7 @@ folder", "clear my Downloads", "screenshot this window to my Desktop". Clicking 
 1. **One custom tool `files`** (hc.providers.cu_tools, strict schema; hc.cu.files parses and bounds it):
    `list {folder}` (names, kinds, sizes, dates added and modified, newest first, at most 200 plus a count),
    `reveal {path}`, `open {path}`, `new_folder {path}`, `move {from, to}`, `rename {path, name}`, `zip {path}`
-   (a .zip next to it, `ditto -c -k --keepParent`, a fresh name), `trash {paths}` (1–100; to the Trash, never a
+   (a .zip next to it, a fresh name; zip(1) since the security pass, dot files left out), `trash {paths}` (1–100; to the Trash, never a
    permanent delete), `screenshot {to_folder = ~/Desktop, window = front | screen}` (a PNG file). The prompt says
    to use it instead of clicking in Finder.
 2. **Paths are resolved and confined in the client** (`FileConfine`), again right before every effect (never cached
@@ -83,12 +83,51 @@ folder", "clear my Downloads", "screenshot this window to my Desktop". Clicking 
 - NSWorkspace.activateFileViewerSelecting(_:) and open(_:) — https://developer.apple.com/documentation/appkit/nsworkspace
 - CGWindowListCopyWindowInfo(_:_:) — https://developer.apple.com/documentation/coregraphics/cgwindowlistcopywindowinfo(_:_:)
 - CGImageDestinationCreateWithURL / AddImage / Finalize — https://developer.apple.com/documentation/imageio/cgimagedestination
-- realpath(3) and ditto(1): the macOS man pages on this Mac (`ditto -c -k --keepParent src archive.zip`).
+- realpath(3), lstat(2), zip(1): the macOS man pages on this Mac (`zip -r -q -y -X archive name -x '.*' '*/.*'`).
+- URL(resolvingAliasFileAt:options:) and URLResourceKey.isAliasFileKey — https://developer.apple.com/documentation/foundation/url/init(resolvingaliasfileat:options:)
+- URL.bookmarkData(options:) .suitableForBookmarkFile / URL.writeBookmarkData(_:to:) (tests) — https://developer.apple.com/documentation/foundation/url/writebookmarkdata(_:to:)
+- UTType conformance (.executable, .application, .applicationBundle, .script, .shellScript, .diskImage, …) — https://developer.apple.com/documentation/uniformtypeidentifiers/uttype-swift.struct
+- NSWorkspace.urlForApplication(toOpen:) — https://developer.apple.com/documentation/appkit/nsworkspace/urlforapplication(toopen:)-7qkzf
+
+## Security pass 2026-12-24 (fixed on this branch)
+
+- **HIGH 1 — an uninformative trash card; links followed.** The stat now returns every item as the client resolved
+  it (`FileStatItem`: real path, name, kind folder / file / app / alias / link / other, a folder's nested item count
+  capped at 10,000, `dev:inode` from lstat). The brain binds the list into the Action (canonical JSON in `items`,
+  so the digest binds it) and into the ticket's `judged.items`; the client recomputes it right before the effect
+  and refuses `stale` on any difference (an item added to a folder, a file swapped for another of the same name).
+  The card names up to three items and the rest by count, with the total including folder contents ("Move
+  Projects (folder, 1,240 items), notes.txt, a.txt and 1 more from Documents to the Trash? That is 1,244 items in
+  all, 1,240 of them inside folders."). Trash, move and rename act on the item itself (`FileConfine.resolveItem`:
+  the folder resolved, the last name kept, lstat): a symbolic link is trashed as the link, never its target, and
+  is confined where it is. Home and every folder right under home (Desktop, Documents, Downloads, …) are refused
+  (`off_limits`) as the item of a trash, move or rename. A stat carries its `purpose` (open, move, rename,
+  trash) so the client resolves the items the same way at stat time and at post time.
+- **HIGH 2 — Finder aliases opened their target unasked, even outside home.** `open` resolves an alias file
+  (isAliasFileKey; URL(resolvingAliasFileAt:) without UI or mounting) and re-confines the target (outside home:
+  `off_limits`); the target is what the card names, what `runnable` judges and what is opened. `runnable` is
+  type-based (UTType conformance to executable, Unix executable, application / bundle / extension, plug-in,
+  preference pane, script, shell script, disk image, installer package), then any execute bit on a regular file,
+  then the default app (Terminal, iTerm, Installer, DiskImageMounter, Script Editor, Automator, Shortcuts, Keychain
+  Access, System Settings, ProfileHelper, Archive Utility), with the extension list as a backstop (now also url,
+  webloc, inetloc, fileloc, shortcut, cer, crt, p12, pem, keychain, provisionprofile, configprofile, mobileconfig,
+  img, cdr, toast, xip, sketchplugin, alfredworkflow, kmmacros).
+- **M2:** the open card names the resolved item ("Open Setup.pkg from Documents? It is an app, installer, …").
+- **M3:** zip uses `/usr/bin/zip -r -q -y -X archive name -x '.*' '*/.*'` in the item's folder: dot files and
+  folders are left out, links are stored as links (never followed out of home).
+- **M4:** the zip process is watched (`ZipWatch`): a stop, the end of Live or a newer task (the latch / fence
+  `held`) terminates it and removes the partial archive, while the step waits (3 s) and after it returned.
+- **M5:** no full-screen (or window) screenshot while any on-screen window's owner reports a private browsing
+  window (`CuWorld.visibleApps`, CGWindowListCopyWindowInfo). Residual: the private-window heuristic reads each
+  browser's front window only (ADR 0076 backlog).
+- **M6:** every item's resolved path and `dev:inode` are bound and re-checked (above).
+- **M7 (note only):** a race where a parent folder is swapped between the re-check and the effect (TOCTOU) is not
+  closed; the window is the time between the lstat re-check and the FileManager call.
 
 ## Not done here / needs a live check
 
 - Live (VM): trash to the real Trash (and an external volume without one: `failed`), Finder reveal, `open` of a
-  document vs an installer card, `ditto` on a large folder (the step waits 3 s, then the archive keeps being written in the background), the front-window screenshot crop on a
+  document vs an installer card, zip on a large folder (the step waits 3 s, then zip keeps going, watched for a stop), Finder alias resolution of a real alias on the VM, the front-window screenshot crop on a
   Retina and a non-Retina display, the case-only rename on the VM's volume, added-date sorting in Downloads.
 - "Undo that" for file changes (the record is kept; the action isn't built).
 - A move of several items in one call (one `from` per call today); trash takes up to 100.

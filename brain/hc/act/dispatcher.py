@@ -59,7 +59,7 @@ HELD = "held: live input needs gate tickets (F037)"
 FENCE_TEXT_NOTE = "(typed text matched handcuffs' screen-text fence marker; it is never typed)"
 # F063: an undo's `expect` is text the agent typed; ADR 0079: file and folder names (a `file` step's paths,
 # destination, new name, folder and card summary) are the user's own data: never printed or logged
-ALWAYS_REDACTED = frozenset({"expect", "paths", "dest", "name", "folder", "summary"})
+ALWAYS_REDACTED = frozenset({"expect", "paths", "dest", "name", "folder", "items", "summary"})
 Redact = frozenset[str]  # the arg keys whose values are never printed for one decision
 LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 

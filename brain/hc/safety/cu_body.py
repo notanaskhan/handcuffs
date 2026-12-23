@@ -14,6 +14,7 @@ facts the read-only stat step reported (count, overwrite, runnable); its body's 
 those Action args (`file_args`) and must equal the step's, and its app is Finder with no pid.
 """
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -115,7 +116,7 @@ def file_args(action: Action) -> dict[str, Any] | None:
     op, paths = a["op"], a["paths"]
     if type(op) is not str or type(paths) is not str or not paths:
         return None
-    strs = [a[k] for k in ("dest", "name", "window", "folder", "summary")]
+    strs = [a[k] for k in ("dest", "name", "window", "folder", "summary", "items", "purpose")]
     nums = [a[k] for k in ("count", "overwrite", "runnable")]
     if not all(type(v) is str for v in strs) or not all(type(v) is int for v in nums):
         return None
@@ -124,15 +125,44 @@ def file_args(action: Action) -> dict[str, Any] | None:
         return None
     if not 0 <= count <= 100:
         return None
+    items = _items(a["items"])
+    if items is None or (op == "stat" and items):
+        return None
+    purpose = a["purpose"] or None
+    if (op == "stat") != (purpose is not None) or (purpose is not None and purpose not in PURPOSES):
+        return None
     judged = None if op == "stat" else {"count": count, "overwrite": a["overwrite"] == 1,
-                                        "runnable": a["runnable"] == 1}  # fmt: skip
+                                        "runnable": a["runnable"] == 1, "items": items}  # fmt: skip
     return {"op": op, "paths": paths.split("\n"), "dest": a["dest"] or None, "name": a["name"] or None,
-            "window": a["window"] or None, "judged": judged}  # fmt: skip
+            "window": a["window"] or None, "judged": judged, "purpose": purpose}  # fmt: skip
 
 
 # ADR 0079: a `file` Action's args, always all present (empty text / 0 when they don't apply)
-FILE_ACTION_KEYS = frozenset({"cu", "op", "paths", "dest", "name", "window", "count", "folder", "overwrite",
-                              "runnable", "summary"})  # fmt: skip
+FILE_ACTION_KEYS = frozenset({"cu", "op", "purpose", "paths", "dest", "name", "window", "count", "folder",
+                              "overwrite", "runnable", "items", "summary"})  # fmt: skip
+PURPOSES = frozenset({"open", "move", "rename", "trash"})
+_ITEM_KEYS = frozenset({"path", "name", "kind", "inside", "id"})
+
+
+def _items(text: object) -> list[dict[str, Any]] | None:
+    """Security pass 2026-12-24: the stat items the gate judged (canonical JSON text in the Action's args),
+    or None when they aren't exactly that shape."""
+    if type(text) is not str or len(text) > 200_000:
+        return None
+    try:
+        got = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(got, list) or len(got) > 100:
+        return None
+    for item in got:
+        if not isinstance(item, dict) or set(item) != _ITEM_KEYS:
+            return None
+        if not all(type(item[k]) is str for k in ("path", "name", "kind", "id")):
+            return None
+        if item["inside"] is not None and type(item["inside"]) is not int:
+            return None
+    return got
 
 
 def input_body(decision: Any, action: Action, ctx: Any) -> dict[str, Any] | None:

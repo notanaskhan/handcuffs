@@ -173,12 +173,28 @@ FileCount = Annotated[int, Field(ge=0, le=100)]
 Minute = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$")]
 
 
+FileId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}:[0-9]{1,20}$")]
+
+
+class FileStatItem(Wire):
+    """Security pass 2026-12-24 (ADR 0079): one item as the client resolved it: its real path (a symbolic
+    link's own place, never its target, for trash / move / rename), display name, kind, how many items a
+    folder holds (nested, capped at 10,000) and its device:inode. Bound into `judged`, re-checked at post."""
+
+    path: Annotated[FilePath, Field(repr=False)]
+    name: Annotated[str, StringConstraints(min_length=1, max_length=255), Field(repr=False)]
+    kind: Literal["folder", "file", "app", "alias", "link", "other"]
+    inside: Annotated[int, Field(ge=0, le=10000)] | None
+    id: FileId
+
+
 class FileJudged(Wire):
     """v1.18 (ADR 0079): the stat facts the gate judged; the client re-reads them and refuses `stale`."""
 
     count: FileCount
     overwrite: bool
     runnable: bool
+    items: Annotated[list[FileStatItem], Field(max_length=100, repr=False)]
 
 
 class FileArgs(Wire):
@@ -188,6 +204,7 @@ class FileArgs(Wire):
     name: Annotated[FileName | None, Field(repr=False)]
     window: Literal["front", "screen"] | None
     judged: FileJudged | None
+    purpose: Literal["open", "move", "rename", "trash"] | None  # a stat's: the operation it checks for
 
 
 class FileFacts(Wire):
@@ -195,6 +212,7 @@ class FileFacts(Wire):
     folder: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]  # their folder's display name
     overwrite: bool  # a move / rename destination already exists
     runnable: bool  # an app bundle, installer, disk image, script or executable
+    items: Annotated[list[FileStatItem], Field(max_length=100, repr=False)]
 
 
 class FileItem(Wire):

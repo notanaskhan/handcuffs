@@ -3196,7 +3196,8 @@
       "required": [
         "count",
         "overwrite",
-        "runnable"
+        "runnable",
+        "items"
       ],
       "properties": {
         "count": {
@@ -3209,6 +3210,13 @@
         },
         "runnable": {
           "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/file_stat_item"
+          }
         }
       }
     },
@@ -3221,7 +3229,8 @@
         "dest",
         "name",
         "window",
-        "judged"
+        "judged",
+        "purpose"
       ],
       "properties": {
         "op": {
@@ -3293,6 +3302,22 @@
               "type": "null"
             }
           ]
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "open",
+                "move",
+                "rename",
+                "trash"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -3303,7 +3328,8 @@
         "count",
         "folder",
         "overwrite",
-        "runnable"
+        "runnable",
+        "items"
       ],
       "properties": {
         "count": {
@@ -3327,6 +3353,13 @@
         },
         "runnable": {
           "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/file_stat_item"
+          }
         }
       }
     },
@@ -3481,6 +3514,54 @@
               "type": "null"
             }
           ]
+        }
+      }
+    },
+    "file_stat_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "name",
+        "kind",
+        "inside",
+        "id"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/file_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "folder",
+            "file",
+            "app",
+            "alias",
+            "link",
+            "other"
+          ]
+        },
+        "inside": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}:[0-9]{1,20}(?!\\n)$"
         }
       }
     }

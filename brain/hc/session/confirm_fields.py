@@ -70,7 +70,20 @@ KEYS: Final[dict[Verb, frozenset[str]]] = {
     # ADR 0079: a `files` step: the line shows the operation and the item count; the summary ("Move 12 items
     # from Downloads to the Trash?") goes in the untrusted block (folder names are the user's file names)
     Verb.FILE: frozenset(
-        {"op", "paths", "dest", "name", "window", "count", "folder", "overwrite", "runnable", "summary"}
+        {
+            "op",
+            "purpose",
+            "paths",
+            "dest",
+            "name",
+            "window",
+            "count",
+            "folder",
+            "overwrite",
+            "runnable",
+            "items",
+            "summary",
+        }
     ),
     **{v: frozenset({"text"}) for v in TEXT_VERBS},
 }

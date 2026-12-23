@@ -213,7 +213,8 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
         action = _act(Verb.FILE, b, cu="files", op=op, paths="~/Downloads/contract.pdf",
                       dest="~/Documents" if op == "move" else "", name="", window="", count=1,
                       folder="Downloads", overwrite=int(fx.get("overwrite", False)),
-                      runnable=int(fx.get("runnable", False)), summary="the file step")  # fmt: skip
+                      runnable=int(fx.get("runnable", False)), items="[]",
+                      summary="the file step")  # fmt: skip
     else:
         raise AssertionError(kind)
     before = [_act(Verb.KEYS, b, combo="cmd+a")] if f.select_first else []
