@@ -41,6 +41,10 @@ REASONS = {
         "touched. Stop and tell the user."
     ),
 }
+NO_ELEMENT = (
+    "Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
+    "checked. Click into a window or a field first, or use another way."
+)
 NO_BROWSER = "Error: no browser is in front; give open_url an app (for example Safari or Google Chrome)."
 OPENS = frozenset({"launch", "open_url"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
@@ -233,7 +237,7 @@ class Runner:
         done = await self._card(action, done)
         if isinstance(done, str):
             return _err(cu.tool_id, toolset, done)
-        denied = _denied(done)
+        denied = _denied(done, unread=hit is not None and hit.body.facts is None)
         if denied is not None:
             self._log(cu, done, "denied", None, hit_ms, 0)
             return _err(cu.tool_id, toolset, denied)
@@ -299,11 +303,14 @@ def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:
     return replace(cu, point=point)
 
 
-def _denied(done: Dispatched) -> str | None:
+def _denied(done: Dispatched, *, unread: bool = False) -> str | None:
+    """Fixed text for a denial. `unread`: the hit-test found no element (the policy's no_element row)."""
     if done.event != "denied":
         return None
     rules = done.decision.rule_ids if done.decision is not None else ()
     rule = rules[0] if rules else "gate.denied"
+    if unread and rule == "deny.secure_field":
+        return NO_ELEMENT
     if rule.startswith("deny.secure") or "credential" in rule:
         return REASONS["secure_field"]
     if rule == "deny.stopped" or rule.endswith("stopped"):
