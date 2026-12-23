@@ -149,7 +149,7 @@ extension PTTModel {
     /// only; a new press starts a new stretch).
     var continuing: Bool {
         guard handsFree, let last = lastFinalAt else { return false }
-        return (firstWordsAt ?? now()) - last <= Self.continueGap
+        return (firstWordsAt ?? now()) - last < Self.continueGap
     }
 
     /// Nothing was heard: the mic was open and no words came ("Didn't hear anything."), or words the recognizer
