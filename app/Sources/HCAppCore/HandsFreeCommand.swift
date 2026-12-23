@@ -5,8 +5,10 @@
 /// `TaskInput.clean`), case- and punctuation-insensitive, and only for the whole utterance: "stop the music" is a
 /// task, "stop" alone is the command.
 ///
-/// Wake-word seam (not built): a later "Atlas, …" requirement would go in `classify`, before the commands, so an
-/// utterance without it is `.ignore`.
+/// Wake word (human 2026-12-23, decision (c)): while a task is running, a spoken task must start with the agent's
+/// name ("Atlas, …", "hey Atlas …"), so sound from speakers or the room can't replace the running task; "stop" and
+/// "stop listening" never need it (stopping must always work). With no task running the name is optional and
+/// is dropped from the task text when present.
 public enum HandsFreeCommand: Equatable, Sendable {
     /// Submit it as the next task (cleaned).
     case task(String)
@@ -16,6 +18,8 @@ public enum HandsFreeCommand: Equatable, Sendable {
     case stopListening
     /// Noise or filler: nothing is sent. `words` counts the real words heard (0: silent ignore).
     case ignore(words: Int)
+    /// A task was heard while another task runs, without the agent's name first: nothing is sent.
+    case needsName
 
     /// Words alone that mean Stop.
     public static let stopWords: Set<String> = ["stop", "cancel"]
@@ -30,15 +34,44 @@ public enum HandsFreeCommand: Equatable, Sendable {
     /// A task needs at least this many real words (a single word is too easily noise or the speakers).
     public static let minWords = 2
 
-    public static func classify(_ transcript: String) -> HandsFreeCommand {
+    /// Leading words that may come before the name ("hey Atlas", "ok Atlas").
+    static let namePrefixes: Set<String> = ["hey", "ok", "okay"]
+
+    public static func classify(_ transcript: String, taskRunning: Bool = false, name: String = "Atlas")
+        -> HandsFreeCommand
+    {
         let cleaned = TaskInput.clean(transcript)
         let words = normalisedWords(cleaned)
-        let real = words.filter { !fillers.contains($0) }
+        var real = words.filter { !fillers.contains($0) }
+        let named = stripName(&real, name: name)
         let phrase = real.joined(separator: " ")
         if real.count == 1, stopWords.contains(phrase) { return .stop }
         if stopListeningPhrases.contains(phrase) { return .stopListening }
         if real.count < minWords { return .ignore(words: real.count) }
-        return .task(cleaned)
+        if taskRunning && !named { return .needsName }
+        return .task(named ? dropName(cleaned, name: name) : cleaned)
+    }
+
+    /// Removes a leading "[hey|ok|okay] <name>" from the words; true when it was there.
+    static func stripName(_ words: inout [String], name: String) -> Bool {
+        let target = name.lowercased()
+        var index = 0
+        if words.count > 1, namePrefixes.contains(words[0]), words[1] == target {
+            index = 2
+        } else if words.first == target {
+            index = 1
+        }
+        guard index > 0 else { return false }
+        words.removeFirst(index)
+        return true
+    }
+
+    /// The task text without its leading name and the punctuation right after it ("Atlas, open Notes" → "open Notes").
+    static func dropName(_ text: String, name: String) -> String {
+        let lower = text.lowercased()
+        guard let range = lower.range(of: name.lowercased()) else { return text }
+        let after = text[range.upperBound...].drop { $0 == "," || $0 == ":" || $0.isWhitespace || $0 == "." }
+        return after.isEmpty ? text : String(after)
     }
 
     /// Lowercased words with surrounding punctuation trimmed; empty pieces dropped.
