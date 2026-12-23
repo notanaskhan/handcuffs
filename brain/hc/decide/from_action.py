@@ -21,6 +21,7 @@ from hc.core.refs import AppRef, require
 from hc.decide.answers import TEMPLATE_PLAN_STALE, TEMPLATE_STEP_DONE
 from hc.decide.grant_question import GrantQuestion
 from hc.decide.question import DecisionQuestion
+from hc.decide.return_question import ReturnQuestion
 
 SECURE = "[secure field]"
 TYPED_MAX = 120
@@ -109,6 +110,17 @@ def grant_question(action: Action, *, label: str, near: str) -> GrantQuestion:
         raise TypeError("grant_question needs an Action")
     return GrantQuestion(action_id=action.id, agent=action.agent.id, turn=action.turn, app=action.app,
                          verb=action.verb, label=label, near=near)  # fmt: skip
+
+
+def return_question(action: Action, *, kind: str, in_web: bool, autocomplete: bool | None, label: str,
+                    near: str, title: str) -> ReturnQuestion:  # fmt: skip
+    """return-smart (return.v1, ADR 0071): the action's own ids and app, our facts about the field, and its
+    label, near text and window title (untrusted, capped by ReturnQuestion). Never the value or typed text."""
+    if type(action) is not Action:
+        raise TypeError("return_question needs an Action")
+    return ReturnQuestion(action_id=action.id, agent=action.agent.id, turn=action.turn, app=action.app,
+                          kind=kind, web_page=in_web, autocompletes=autocomplete, label=label, near=near,
+                          title=title)  # fmt: skip
 
 
 class Verify(StrEnum):

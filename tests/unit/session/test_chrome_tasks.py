@@ -80,6 +80,23 @@ async def test_search_youtube_for_lofi_and_play_the_first_result_reaches_done() 
     assert end["end"] == "done", end
 
 
+async def test_search_youtube_with_return_then_open_the_first_result_reaches_done() -> None:
+    """return-smart (human 2026-12-23, ADR 0071): Return in YouTube's search box (a web combo box that
+    autocompletes) just runs with no card; the planner looks and opens the first result (closed loop)."""
+    run = live_rig(target=CHROME, reply=chrome_screen("youtube"))
+    screens(run, [(0, "youtube", None, None), (1, "youtube", YT_SEARCH, None), (2, "results", None, None)])
+    planner = Turns(
+        [f'put {YT_SEARCH} "lo-fi music" replace', "keys return", "look"],
+        [f"tap {FIRST_RESULT}", 'done "Playing lofi hip hop radio"'],
+    )
+    got = await play(run, planner, loop=True, task="search YouTube for lo-fi music and play the first result")
+    assert got.code == text.EXIT_OK, (got.err, run.denied_rules())
+    assert run.denied_rules() == []
+    assert acts(run) == [("set", YT_SEARCH), ("keys", None), ("press", FIRST_RESULT)]
+    [end] = ends(run)
+    assert end["end"] == "done", end
+
+
 async def test_an_ask_with_no_answer_channel_ends_with_the_question_not_planner_failed() -> None:
     """The live evidence: Chrome in front, "open youtube in a new tab", the planner asked. The app tree has no
     answer channel, so the task pauses (exit 11); the result is cancelled / needs_answer with the question."""

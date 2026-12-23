@@ -26,7 +26,7 @@ from unit.safety.search_support import (
     search,
     short,
 )
-from unit.safety.test_search_return import QUALIFYING, STILL_SEND
+from unit.safety.test_search_return import AMBIGUOUS, QUALIFYING, STILL_SEND
 
 ALLOW = ("allow", ())
 UNCERTAIN_NOTE = "note:always_confirm.uncertain"  # F187: the R2-2 in-page flag just runs with this note
@@ -57,6 +57,8 @@ def test_qualifies(focus: TargetInfo, combo: str) -> None:
 
 
 def _today(name: str, sends: bool) -> tuple[str, tuple[str, ...]]:
+    if name in AMBIGUOUS and not sends:  # ADR 0071: the label deny comes first; the Return model is skipped
+        return "deny", ("label.sends",)
     if name in SPECIAL_TODAY:
         return SPECIAL_TODAY[name][sends]
     if name in GRANT_CONTEXTS:
@@ -161,7 +163,8 @@ def test_spends_off_search_return_is_not_label_unknown() -> None:
 
 
 def test_spends_off_non_search_return_is_todays_label_unknown() -> None:
-    assert short(judge(search(subrole=None), sends=True, spends=False)) == SEND_SPENDS_OFF
+    assert short(judge(search(subrole=None), sends=True, spends=False)) == ("deny", ("label.unknown",))
+    assert short(judge(search(subrole=None, role="AXTextArea"), sends=True, spends=False)) == SEND_SPENDS_OFF
 
 
 def test_spends_off_sends_off_search_return_allows() -> None:

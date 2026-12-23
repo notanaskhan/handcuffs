@@ -10,6 +10,7 @@ from unit.safety.search_support import (
     CHROME,
     SAFARI,
     SEND_OFF,
+    SEND_ON,
     SYNTHETIC_PINS,
     View,
     judge,
@@ -83,7 +84,8 @@ def test_address_bar_modifiers_send(combo: str) -> None:
 
 def test_imitation_in_page_bar_is_send_at_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(omnibox_pins, "PINS", SYNTHETIC_PINS)
-    assert short(judge(omnibox(in_web=True), bundle=CHROME, ui=None)) == SEND_OFF
+    assert short(judge(omnibox(in_web=True), bundle=CHROME, ui=None)) == ("deny", ("label.sends",))
+    assert short(judge(omnibox(in_web=True), bundle=CHROME, ui=None, sends=True, spends=True)) == SEND_ON
 
 
 # --- step 9: the value check ----------------------------------------------------------------------------

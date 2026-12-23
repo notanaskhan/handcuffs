@@ -19,6 +19,7 @@ from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
 from hc.safety.private_mode import PRIVATE, PrivateModeStage, may_observe_private
+from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import RiskStage
 from hc.safety.risk_model import RiskModelStage
 from hc.safety.scope import ScopeStage
@@ -137,7 +138,8 @@ def test_may_observe_private_is_exact() -> None:
 def test_default_stages_order() -> None:
     kinds = [type(s) for s in default_stages()]
     assert kinds == [HardDenyStage, FenceTextStage, LabelStage, ScopeStage,  # F063: no PreUndoTypingStage
-                     PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, GrantModelStage, RiskStage,
+                     PrivateModeStage, FocusChangeStage, AlwaysConfirmStage, GrantModelStage,
+                     ReturnModelStage, RiskStage,
                      NameFloorStage,
                      RiskModelStage]  # fmt: skip  # F187: the model stage runs last, only after a card
 

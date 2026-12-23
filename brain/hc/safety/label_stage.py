@@ -60,7 +60,7 @@ from hc.safety.intent import (
 from hc.safety.label_words import editing, unfamiliar
 from hc.safety.labels import READS, SENDS, SPENDS, TYPES, UNKNOWN, granted
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, floor_words
-from hc.safety.search_return import search_kind
+from hc.safety.search_return import STRUCT_KINDS, search_kind
 from hc.safety.stages import is_english
 
 # Findings: what the action would do, before the labels are looked at.
@@ -132,7 +132,10 @@ def _keys(action: Action, ctx: GateContext) -> set[str]:
         found.add(T)
     if key in ("tab", "space", "return"):
         focus, ok = _focus(ctx)
-        if key == "return" and search_kind(combo, focus, ok, action.app.bundle_id) is not None:
+        kind = search_kind(combo, focus, ok, action.app.bundle_id) if key == "return" else None
+        if kind in STRUCT_KINDS:  # ADR 0071 security HIGH: a form submit may pay
+            return found | {UNSURE}
+        if kind is not None:
             return found  # F186: Return in a search field or a pinned address bar navigates
         if not ok:
             return found | {ERROR}

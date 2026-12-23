@@ -260,6 +260,8 @@ def test_the_planner_knows_the_general_interaction_patterns() -> None:
     for needed in ("Search:", "put focus", "keys cmd+f", "cmd+k", "matching result", "Submit:", "keys escape",
                    "keys cmd+w", "cmd+left", "scroll window down", "A menu or popup", "wait 1000"):  # fmt: skip
         assert needed in rules, needed
+    # return-smart (ADR 0071): a search runs with Return (it just runs now), then the first result is opened
+    assert "Then keys return (or tap the search button); look, and tap the first matching result." in rules
     actions = SYSTEM_PROMPT.split("\nACTIONS\n", 1)[1].split("\nEXAMPLES:\n", 1)[0]
     assert 'put focus "<text>"' in actions and 'put focus "' in SYSTEM_PROMPT.split("END EXAMPLES")[0]
     for app in ("Granola", "YouTube", "Slack", "Chrome", "Safari", "Finder", "Notes"):

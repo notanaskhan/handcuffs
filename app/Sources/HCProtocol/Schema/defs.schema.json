@@ -723,7 +723,10 @@
         "container",
         "subrole",
         "in_web",
-        "window_default_button"
+        "window_default_button",
+        "in_search",
+        "in_toolbar",
+        "autocomplete"
       ],
       "properties": {
         "ref": {
@@ -819,6 +822,36 @@
           ]
         },
         "window_default_button": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_search": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_toolbar": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autocomplete": {
           "anyOf": [
             {
               "type": "boolean"

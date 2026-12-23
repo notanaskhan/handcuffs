@@ -12,6 +12,7 @@ Order in each non-gate check: heuristic first, then the model, then the fail-clo
 3. otherwise (no decider, timeout, malformed, error, or the model's own `unsure`): the template's default
    (`source=default`): addressed `unsure`, step done `unsure`, plan stale `stale`.
 `grant` (music-fixes, human 2026-12-22) has no heuristic: the model's `yes` / `no`, else `yes` (asks).
+`returns` (return-smart, ADR 0071) has none either: the model's `search` / `send`, else `send` (asks).
 `risky` is F046's check_decision (ADR 0007: a failure is `ask`), asked for every action the gate's
 `risk_model` stage sends; with no decider it returns None (the gate keeps exactly the F045 heuristics) and
 records nothing. Each result is bound to the action (or the addressed question) it was asked about.
@@ -34,6 +35,7 @@ from hc.decide.answers import (
     TEMPLATE_ADDRESSED,
     TEMPLATE_GRANT,
     TEMPLATE_PLAN_STALE,
+    TEMPLATE_RETURN,
     TEMPLATE_STEP_DONE,
     UNSURE,
 )
@@ -51,6 +53,7 @@ from hc.decide.from_action import StaleQuestion, StepQuestion
 from hc.decide.grant_question import GrantQuestion as GrantQuestion  # re-exported for safety (interface)
 from hc.decide.heuristics import addressed_guess, stale_guess, step_guess
 from hc.decide.question import DecisionQuestion
+from hc.decide.return_question import ReturnQuestion as ReturnQuestion  # re-exported for safety (interface)
 from hc.decide.verdict import Verdict
 
 SOURCES = frozenset({"heuristic", "model", "default"})
@@ -123,6 +126,12 @@ class DecisionChecks:
             raise TypeError("grant needs a GrantQuestion")
         return await self._check(question, TEMPLATE_GRANT, _no_guess)
 
+    async def returns(self, question: ReturnQuestion) -> CheckResult:
+        """return-smart: no heuristic; the model's search or send, else the default `send` (the gate asks)."""
+        if type(question) is not ReturnQuestion:
+            raise TypeError("returns needs a ReturnQuestion")
+        return await self._check(question, TEMPLATE_RETURN, _no_guess)
+
     async def _check(self, question: Any, template: str, guess: Any) -> CheckResult:
         start = self.clock.monotonic_ns()
         span = SPAN_NAMES[template]
@@ -149,4 +158,4 @@ class DecisionChecks:
 
 
 def _no_guess(_: object) -> None:
-    return None  # grant.v1 has no offline heuristic: only the model (or the default) answers
+    return None  # grant.v1 and return.v1 have no offline heuristic: only the model (or the default) answers

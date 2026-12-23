@@ -22,7 +22,7 @@ LONG_TEXT_RULE = "safety/long_text.py"
 PROMPT_ORDER = "prompts/budget.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {"wire/observe.py", "observe/table.py", "session/resolver.py", "safety/intent.py"}
-FACTS = {"subrole", "in_web", "window_default_button"}
+FACTS = {"subrole", "in_web", "window_default_button", "in_search", "in_toolbar", "autocomplete"}  # ADR 0071
 FIX = "Fix: decide on subrole/in_web only in hc/safety/search_return.py (F186, contract § 5)."
 
 
@@ -47,9 +47,9 @@ def test_the_prompt_budget_reads_in_web_once() -> None:
 
 def test_intent_reads_them_only_to_validate_and_flag() -> None:
     # intent.py: TargetInfo's _valid type checks (in_web and window_default_button twice each, subrole once)
-    # and the in-page flag of the search path (R2-2), nothing else.
+    # and the in-page flag of the search path (R2-2), nothing else. ADR 0071: _valid checks the 3 new facts.
     lines = _reads(BRAIN / "safety/intent.py")
-    assert len(lines) <= 6, f"intent.py reads subrole/in_web at {lines}. {FIX}"
+    assert len(lines) <= 7, f"intent.py reads subrole/in_web at {lines}. {FIX}"
 
 
 def test_classifier_and_label_stage_both_call_search_kind() -> None:

@@ -18,6 +18,7 @@ from hc.safety import risk_model
 from hc.safety.gate import STAGE_TIMEOUT_S, STRICTNESS, Gate, GateContext, GateDecision, Outcome, StageResult
 from hc.safety.grant_model import GrantModelStage
 from hc.safety.intent import TargetInfo
+from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import ERROR, MODEL_ASK, MODEL_DENY
 from hc.safety.risk_model import RiskModelStage
 from hc.safety.stages import default_stages
@@ -213,7 +214,11 @@ def test_an_app_outside_scope_or_private_mode_is_ask_without_a_call() -> None:
 
 def test_only_the_model_stage_skips_after_deny() -> None:
     flagged = [s for s in default_stages() if getattr(s, "skip_after_deny", False) is True]
-    assert [type(s) for s in flagged] == [GrantModelStage, RiskModelStage]  # music-fixes: the grant model
+    assert [type(s) for s in flagged] == [
+        GrantModelStage,
+        ReturnModelStage,
+        RiskModelStage,
+    ]  # music-fixes; return-smart
 
 
 # --- the question it asks ---------------------------------------------------------------------------------

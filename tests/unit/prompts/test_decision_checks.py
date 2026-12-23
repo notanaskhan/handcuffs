@@ -26,6 +26,7 @@ from hc.prompts.decision_checks import (
     build_addressed_prompt,
     build_grant_prompt,
     build_plan_stale_prompt,
+    build_return_prompt,
     build_step_done_prompt,
 )
 
@@ -67,8 +68,10 @@ def prompts(tag: str = TAG, name: str = "Nova") -> dict[str, DecisionPrompt]:
     )
     grant = build_grant_prompt(app=APP, verb=Verb.TAP, label="Zezwól", near="TextEdit chce uzyskać dostęp",
                                tag=tag)  # fmt: skip
+    ret = build_return_prompt(app=APP, kind="combo box", in_web=True, autocomplete=None, label="Kommentar",
+                              near="Antworten", title="Watch later - YouTube", tag=tag)  # fmt: skip
     return {"risk.v1": risk, "addressed.v1": addressed, "step_done.v1": step, "plan_stale.v1": stale,
-            "grant.v1": grant}  # fmt: skip
+            "grant.v1": grant, "return.v1": ret}  # fmt: skip
 
 
 def as_text(p: DecisionPrompt) -> str:
@@ -89,6 +92,7 @@ def test_template_ids_match_decide() -> None:
             decision_checks.TEMPLATE_PLAN_STALE) == (answers.TEMPLATE_ADDRESSED, answers.TEMPLATE_STEP_DONE,
                                                      answers.TEMPLATE_PLAN_STALE)  # fmt: skip
     assert decision_checks.TEMPLATE_GRANT == answers.TEMPLATE_GRANT  # music-fixes
+    assert decision_checks.TEMPLATE_RETURN == answers.TEMPLATE_RETURN  # return-smart
 
 
 @pytest.mark.parametrize("template", sorted(SYSTEM_PROMPTS))
@@ -132,7 +136,7 @@ def test_prompts_are_byte_identical_across_personalities() -> None:
     playful = dataclasses.replace(CLI_PROFILE, personality="Playful, chatty, lots of jokes.")
     assert calm != playful
     built = [{t: as_text(p) for t, p in prompts(name=profile.name).items()} for profile in (calm, playful)]
-    assert built[0] == built[1] and len(built[0]) == 5  # music-fixes: grant.v1
+    assert built[0] == built[1] and len(built[0]) == 6  # music-fixes: grant.v1; return.v1
     for module in (decision, decision_checks):
         source = Path(module.__file__ or "").read_text()
         assert "personality" not in source

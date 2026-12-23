@@ -33,3 +33,14 @@ SEARCH_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("body", "elements", 0, "window_default_button"),
     ),
 }
+# return-smart (protocol v1.13, ADR 0071): the three Return-structure facts, each a boolean or null, required.
+_FACTS = (("in_search", "in-search"), ("in_toolbar", "in-toolbar"), ("autocomplete", "autocomplete"))
+for _key, _slug in _FACTS:
+    SEARCH_EXPECTED[f"observation--{_slug}-string"] = (
+        ("anyOf", f"body/elements/0/{_key}"),
+        ("body", "elements", 0, _key),
+    )
+    SEARCH_EXPECTED[f"observation--{_slug}-missing"] = (
+        ("required", "body/elements/0"),
+        ("body", "elements", 0, _key),
+    )

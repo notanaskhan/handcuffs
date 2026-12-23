@@ -60,8 +60,8 @@ import Testing
                 && !HCMessageType.brainToClient.contains(.appsResult))
     }
 
-    @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 12)
+    @Test func minorIsThirteen() {  // return-smart v1.13 (F191 was 12)
+        #expect(ProtocolVersion.minor == 13)
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

@@ -60,10 +60,10 @@ def test_directions() -> None:
     assert "apps" in directions.BRAIN_SESSION and "apps_result" in directions.CLIENT_SESSION
 
 
-def test_minor_is_12() -> None:
-    assert hello.PROTOCOL_MINOR == 12
+def test_minor_is_13() -> None:  # return-smart v1.13 (F191 was 12)
+    assert hello.PROTOCOL_MINOR == 13
     for name in ("hello", "hello_ok", "hello--test-harness"):
-        assert load(VALID / f"{name}.json")["body"]["minor"] == 12
+        assert load(VALID / f"{name}.json")["body"]["minor"] == 13
 
 
 def test_changelog_records_v1_12() -> None:

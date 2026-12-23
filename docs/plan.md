@@ -209,7 +209,7 @@ the `cost` and `decision_cost` spans carry `in_tokens`, `out_tokens`, `approx`, 
 `prices_date` when an estimate exists (F116, F151; `ms` is 0, they mark events).
 `span ∈ {stt_tail, observe, transport, ttft, inference, parse, gate, dispatch, app_response, verify,
 bring_forward, feedback, stop, prompt, decision, decision_addressed, decision_step_done,
-decision_plan_stale, decision_grant, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm,
+decision_plan_stale, decision_grant, decision_return, warm, probe_ttft, probe, cost, decision_cost, stt_request, arm, confirm,
 recheck, bring_back, ptt_start, ptt_relay, replace, apps, retarget}`.
 Each name in backticks:
 - turn loop: `stt_tail`, `observe`, `transport`, `ttft`, `inference`, `parse`, `gate`, `dispatch`,
@@ -217,8 +217,9 @@ Each name in backticks:
   of a planner turn: ids, `ms`, ok/error; its ts marks when the line was taken (line → act latency =
   `dispatch` start − `parse` ts);
 - planner prompt (F098): `prompt`;
-- decision checks (F046, F092; music-fixes grant.v1): `decision` (risk), `decision_addressed`,
-  `decision_step_done`, `decision_plan_stale`, `decision_grant`, with outcome no_risk/ask/deny, yes/no/unsure, done/not_done/unsure,
+- decision checks (F046, F092; music-fixes grant.v1; return-smart return.v1): `decision` (risk),
+  `decision_addressed`, `decision_step_done`, `decision_plan_stale`, `decision_grant`, `decision_return`,
+  with outcome no_risk/ask/deny, yes/no/unsure, done/not_done/unsure, search/send/unsure,
   fresh/stale/unsure, or timeout, malformed, error, heuristic (no model call), offline (no decisions
   route);
 - connections and checks (F089, F090): `warm`, `probe_ttft`, `probe`;

@@ -104,8 +104,8 @@ def test_lockstep_minor_is_the_same_on_both_sides() -> None:
 def test_lockstep_minor_is_twelve_on_both_sides() -> None:
     # F191 (v1.12; v1.11 is F063's): apps / apps_result. Renumber rule: docs/sprints/F062.md Rev 2 R1
     # (at merge, minor = merged main's + 1; everything moves together).
-    assert hello.PROTOCOL_MINOR == 12
-    assert re.search(r"public static let minor = 12\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+    assert hello.PROTOCOL_MINOR == 13
+    assert re.search(r"public static let minor = 13\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:

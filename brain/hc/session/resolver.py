@@ -46,6 +46,7 @@ class _View:
     rows: dict[str, Row]
     consent: bool  # a consent cue anywhere in the table (trimmed rows included)
     modal: bool  # any row of the table in a sheet, dialog or popover, or with an unknown container
+    title: str | None = None  # return-smart: the window title, untrusted, only for the return.v1 question
 
 
 def _secure(row: Row) -> bool:
@@ -70,7 +71,8 @@ def _info(row: Row, consent: bool) -> TargetInfo:
     value = None if secure else row.value
     return TargetInfo(role=row.role, label=row.label, value=value, near=row.near, secure=secure,
                       context=_context(row, consent), subrole=row.subrole, in_web=row.in_web,
-                      window_default_button=row.window_default_button)  # fmt: skip
+                      window_default_button=row.window_default_button, in_search=row.in_search,
+                      in_toolbar=row.in_toolbar, autocomplete=row.autocomplete)  # fmt: skip
 
 
 def _cue(rows: tuple[Row, ...]) -> bool:
@@ -91,10 +93,16 @@ def merge_looks(shown: Row, fresh: Row) -> Row | None:
     if (fresh.role, fresh.subrole, fresh.in_web, fresh.container) != (shown.role, shown.subrole, shown.in_web,
                                                                        shown.container):  # fmt: skip
         return None
+    if _facts(fresh) != _facts(shown):  # return-smart: the Return-structure facts must agree too
+        return None
     container = fresh.container if fresh.container != NONE else shown.container
     default = fresh.window_default_button is not False or shown.window_default_button is not False
     secure = any(r.secure is not False or SECURE_ROLE in (r.role, r.subrole) for r in (fresh, shown))
     return replace(fresh, ref=shown.ref, secure=secure, container=container, window_default_button=default)
+
+
+def _facts(row: Row) -> tuple[bool | None, bool | None, bool | None]:
+    return row.in_search, row.in_toolbar, row.autocomplete
 
 
 ADOPTED_BASE = 900000  # interact: adopted focus refs are e900000 and up (never a shown ref)
@@ -134,7 +142,7 @@ class ShownResolver:
             raise TypeError("load() needs an ElementTable and the prompt's shown refs")
         rows = {row.ref: row for row in table.rows if row.ref in shown_refs}
         modal, consent = table_flags(table.rows)  # the whole table, before the shown filter (F137 Rev 2 #11)
-        self._view = _View(table.gen, rows, consent, modal)
+        self._view = _View(table.gen, rows, consent, modal, table.window_title)
         self._stale = False
         self._put_focus = self._keys_focus = self._adopted = None
 
@@ -199,6 +207,10 @@ class ShownResolver:
             return None
         rows = [row for row in self._view.rows.values() if "focused" in row.flags]
         return rows[0].frame if len(rows) == 1 else None
+
+    def window_title(self) -> str | None:
+        """return-smart: the table's window title (untrusted screen text, for the return.v1 question only)."""
+        return None if self._view is None else self._view.title
 
     def knows_any(self) -> bool:
         return self._view is not None

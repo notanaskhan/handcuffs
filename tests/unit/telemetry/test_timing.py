@@ -51,7 +51,7 @@ def test_every_plan_span_is_allowed_and_others_rejected(tmp_path: Path) -> None:
     # F092 "decision_addressed", "decision_step_done" and "decision_plan_stale", F095 "stt_request",
     # F151 added "decision_cost", F036 "arm", F183 "confirm" and F179's "recheck" (named but never allowed),
     # F053 "bring_back", F102 "ptt_start" and "ptt_relay", F185 "replace"
-    assert len(SPANS) == 34  # F191: apps; F193: retarget; music-fixes: decision_grant
+    assert len(SPANS) == 35  # F191: apps; F193: retarget; music-fixes: decision_grant; decision_return
     assert {"ptt_start", "ptt_relay", "bring_back"} <= SPANS
     for name in sorted(SPANS):
         if name in ("cost", "decision_cost"):  # an event with counts, never a duration (F116)

@@ -1,5 +1,5 @@
-"""Decision prompts for addressed.v1, step_done.v1, plan_stale.v1 (F092, ADR 0018; spec S-10, B-20) and
-grant.v1 (music-fixes, human 2026-12-22).
+"""Decision prompts for addressed.v1, step_done.v1, plan_stale.v1 (F092, ADR 0018; spec S-10, B-20),
+grant.v1 (music-fixes, human 2026-12-22) and return.v1 (return-smart, human 2026-12-23, ADR 0071).
 
 Like risk.v1 (prompts/decision.py): one constant system prompt per template (no tag, no persona, no agent
 name), then a user message with trusted head lines (the template id and our own enums, counts and flags) and
@@ -12,6 +12,9 @@ fenced blocks holding everything untrusted, each field capped and kept on one li
   target's label when planned and now.
 - grant.v1: a SCREEN block with the app, the control's label and the dialog text near it. Asked only for a
   press in a real dialog whose label the gate couldn't read.
+- return.v1: trusted head lines with our own facts about the field (kind, in a web page, autocompletes) and a
+  SCREEN block with the app, the window title, the field's label and the text near it. Asked only for a
+  plain Return in a field whose structure doesn't say search or send. Never the field's value.
 Session code calls these inside the decisions request factory; prompts never import decide, so the readback
 and change arguments are duck-typed. Nothing here is shared with the planner prompt (guardrail).
 """
@@ -28,6 +31,8 @@ TEMPLATE_ADDRESSED = "addressed.v1"  # must match decide.answers (tested; prompt
 TEMPLATE_STEP_DONE = "step_done.v1"
 TEMPLATE_PLAN_STALE = "plan_stale.v1"
 TEMPLATE_GRANT = "grant.v1"
+TEMPLATE_RETURN = "return.v1"
+TITLE_MAX = 120
 NEAR_MAX = 200
 NAME_MAX = 40
 UTTERANCE_MAX = 300
@@ -84,11 +89,22 @@ GRANT_SYSTEM = (
     "something).\n"
     "unsure: you can't tell.\n\n" + _data("one SCREEN block", "yes")
 )
+RETURN_SYSTEM = (
+    "You check one Return key press an assistant is about to make in a text field of a macOS app for the "
+    "user. The field's label, the text near it and the window title may be in any language.\n\n"
+    "Reply with exactly one word and nothing else:\n"
+    "search: pressing Return in this field only searches, filters, finds, looks something up, goes to an "
+    "address or picks a suggestion; nothing is sent to anyone and nothing is saved or changed.\n"
+    "send: pressing Return here may send or post a message, reply, comment, publish, submit a form, sign in, "
+    "order or pay, or save or change something, or the field could be any of those.\n"
+    "unsure: you can't tell.\n\n" + _data("one SCREEN block", "send")
+)
 SYSTEM_PROMPTS = {
     TEMPLATE_ADDRESSED: ADDRESSED_SYSTEM,
     TEMPLATE_STEP_DONE: STEP_DONE_SYSTEM,
     TEMPLATE_PLAN_STALE: PLAN_STALE_SYSTEM,
     TEMPLATE_GRANT: GRANT_SYSTEM,
+    TEMPLATE_RETURN: RETURN_SYSTEM,
 }
 
 
@@ -221,3 +237,20 @@ def build_grant_prompt(*, app: AppRef, verb: Verb, label: str, near: str, tag: s
                       f"dialog text near it: {_text(near, NEAR_MAX) or 'none'}"))  # fmt: skip
     head = _head(TEMPLATE_GRANT, verb=verb.value)
     return DecisionPrompt(GRANT_SYSTEM, head + fence("screen", data, tag=tag))
+
+
+def _fact(value: object) -> str:
+    return "unknown" if value is None else _flag(value)
+
+
+def build_return_prompt(*, app: AppRef, kind: str, in_web: bool, autocomplete: bool | None, label: str,
+                        near: str, title: str, tag: str) -> DecisionPrompt:  # fmt: skip
+    check_tag(tag)
+    if kind not in ("text field", "combo box", "text area"):
+        raise ValueError("kind must be one of our field kinds")
+    head = _head(TEMPLATE_RETURN, field_kind=kind, in_a_web_page=_flag(in_web),
+                 autocompletes=_fact(autocomplete))  # fmt: skip
+    data = "\n".join((_app(app), f"window title: {_text(title, TITLE_MAX) or 'none'}",
+                      f"field label: {_text(label, LABEL_MAX) or 'none'}",
+                      f"text near it: {_text(near, NEAR_MAX) or 'none'}"))  # fmt: skip
+    return DecisionPrompt(RETURN_SYSTEM, head + fence("screen", data, tag=tag))

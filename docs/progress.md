@@ -2790,3 +2790,31 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   accuracy (`app/result.py`, `app/progress.py`).
 - **Needs a live check:** fresh app build; the Chrome YouTube task and the Granola search task; then read the
   steps log for the run.
+
+## 2026-12-23 — return-smart: Return that runs a search just runs in every app; real sends ask once (branch return-smart; merged without deep review (human 2026-12-23))
+
+- **Why:** human 2026-12-23 ("after searching youtube in the search bar in chrome the agent should click enter or
+  execute that search"). Return was a send everywhere but `AXSearchField`s and pinned address bars, so YouTube's
+  combo box, Google/Bing boxes and Electron search inputs asked and the planner avoided Return. Fix the class:
+  structure first, then the decisions model; no per-language word lists (ADR 0071).
+- **Structure (just runs, `hc.safety.search_return`):** a field under an ARIA search landmark, a web combo box
+  whose AX autocompletes, a native toolbar field (plus `AXSearchField` and pinned omniboxes as before), behind
+  every F186 floor. Multi-line editors (Gmail body, chat composers) stay sends with no model call.
+- **Model (`hc.safety.return_model`, template `return.v1`):** single-line fields with no structure, and text
+  areas that autocomplete (Chrome new-tab box, Bing): `search` just runs, anything else asks once; send words
+  in label/near/window title ask with no call; money keeps the card; out of scope / Private mode never sent.
+- **Protocol v1.13:** element facts `in_search`, `in_toolbar` (inherited, no new read), `autocomplete` (≤ 3
+  budgeted reads per text row). Read-only Chrome probe recorded in ADR 0071 (YouTube itself not probed live:
+  no YouTube tab in front and we don't navigate the human's browser).
+- **Planner:** "Then keys return (or tap the search button); look, and tap the first matching result."; the
+  YouTube put → Return → look → tap first result → done loop is pinned offline (test_chrome_tasks).
+- **Security pass (one):** HIGH fixed: structural kinds keep the money / send-word / window-title floors and
+  the Spends-off label deny (a checkout's autocompleting address box submits on Return). Backlog (MEDIUM):
+  reset `in_search`/`in_toolbar` at each `AXWebArea` (iframe wrapped in `role=search`) and send landmark text
+  areas to the model; require a fresh focus read whose facts agree before a structural kind just runs (state-
+  dependent combobox roles). ADR 0071 § Security pass.
+- **Checks:** make lint, make test-brain, Swift filtered suites (HCAccess, HCProtocol, corpus, HCBridge,
+  fingerprint) green. Note: ADR number 0071 and protocol minor 13 may collide with parallel branches;
+  renumber at merge.
+- **Needs a live check:** the YouTube search-by-Return task in Chrome; a live read of YouTube's box facts with
+  the walker (expect `AXComboBox`, `autocomplete: true`).

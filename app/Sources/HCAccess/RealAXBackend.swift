@@ -250,6 +250,10 @@ public struct RealAXBackend: AXBackend, Sendable {
         case .visibleChildren: kAXVisibleChildrenAttribute
         case .header: kAXHeaderAttribute
         case .defaultButton: kAXDefaultButtonAttribute
+        // Chromium/WebKit attribute names (no SDK constant); probed read-only on Chrome 2026-12-23.
+        case .autocompleteValue: "AXAutocompleteValue"
+        case .hasPopup: "AXHasPopup"
+        case .popupValue: "AXPopupValue"
         }
     }
 }

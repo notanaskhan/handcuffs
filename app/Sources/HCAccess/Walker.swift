@@ -62,6 +62,9 @@ struct SiblingContext {
     let inWeb: Bool?
     /// F186 Rev 3: the root window's default-button fact, inherited by every row in that window.
     let windowDefaultButton: Bool?
+    /// return-smart: whether the parent is under (or is) a search landmark / a toolbar; nil: unverified.
+    var inSearch: Bool? = false
+    var inToolbar: Bool? = false
     /// Siblings iterated so far at this level, by normalized role (`?` when unknown).
     var siblingRoles = AXPathCounter()
 
@@ -170,6 +173,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
         let container = AXRoles.container(
             role: rawRole, subrole: probe.subrole, depth: depth, inherited: context.container)
         let inWeb = AXRoles.inWeb(rawRole: rawRole, inherited: depth == 0 ? false : context.inWeb)
+        let inSearch = AXRoles.inSearch(
+            rawRole: rawRole, subrole: probe.subrole, inherited: depth == 0 ? false : context.inSearch)
+        let inToolbar = AXRoles.inToolbar(rawRole: rawRole, inherited: depth == 0 ? false : context.inToolbar)
         let windowDefaultButton =
             depth == 0 ? AXRoles.defaultButton(read(node, .defaultButton)) : context.windowDefaultButton
         guard !stopped else { return }
@@ -188,6 +194,9 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
             row.subrole = AXRoles.wireSubrole(probe.subrole)
             row.inWeb = inWeb
             row.windowDefaultButton = windowDefaultButton
+            row.inSearch = inSearch
+            row.inToolbar = inToolbar
+            row.autocomplete = readAutocomplete(node, role: roleName, secure: secure)
             guard !stopped else { return }
             row.identify(
                 path: path, frame: frame, windowOrigin: depth == 0 ? frame?.origin : context.windowOrigin,
@@ -212,6 +221,8 @@ struct WalkSession<Backend: AXBackend, WalkClock: Clock<Duration>> {
                 parentLabel: label, parentPath: path,
                 windowOrigin: depth == 0 ? inner?.origin : context.windowOrigin, windowTitle: windowTitle,
                 container: container, inWeb: inWeb, windowDefaultButton: windowDefaultButton)
+            siblings.inSearch = inSearch
+            siblings.inToolbar = inToolbar
             if deferring, depth > 0, rawRole == AXRoles.webArea, childTextPending == 0, let windowIndex {
                 deferred.append(
                     DeferredWeb(

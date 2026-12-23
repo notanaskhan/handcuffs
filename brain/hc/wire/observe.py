@@ -62,6 +62,14 @@ class Element(Wire):
     # F186 Rev 3: the row's root window has a default button (true: Return fires it before the focused field
     # sees the key), none (false), or the walk couldn't tell (null).
     window_default_button: StrictBool | None
+    # return-smart (protocol v1.13, ADR 0071): Return-structure facts, none rendered or a fingerprint input;
+    # only hc.safety.search_return decides on them. `in_search`: under an ARIA search landmark
+    # (AXLandmarkSearch); `in_toolbar`: under an AXToolbar; `autocomplete`: a text row whose AX says it
+    # autocompletes (AXAutocompleteValue list/both/inline, or AXHasPopup with an AXPopupValue of listbox).
+    # Null: the walk couldn't tell (fail closed: no structural search).
+    in_search: StrictBool | None
+    in_toolbar: StrictBool | None
+    autocomplete: StrictBool | None
 
     @model_validator(mode="after")
     def _secure_has_no_value(self) -> Self:

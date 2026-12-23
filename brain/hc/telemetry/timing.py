@@ -28,8 +28,8 @@ SPANS = frozenset(
     {"stt_tail", "observe", "transport", "ttft", "inference", "parse", "gate", "dispatch", "app_response",
      "verify", "bring_forward", "feedback", "stop", "decision", "prompt", "warm", "probe_ttft", "probe",
      "cost", "decision_addressed", "decision_step_done", "decision_plan_stale", "decision_grant",
-     "stt_request", "decision_cost", "arm", "confirm", "recheck", "bring_back", "ptt_start", "ptt_relay",
-     "replace", "apps", "retarget"}
+     "decision_return", "stt_request", "decision_cost", "arm", "confirm", "recheck", "bring_back",
+     "ptt_start", "ptt_relay", "replace", "apps", "retarget"}
 )  # fmt: skip
 FOCUS_SPANS = frozenset({"bring_forward", "bring_back"})  # F053: they carry `focus_change`
 COST_SPANS = frozenset({"cost", "decision_cost"})  # F116 planner calls, F151 decisions-model calls
@@ -39,7 +39,8 @@ PROVIDERS = frozenset({"anthropic", "openai", "gemini", "openrouter", "ollama", 
 OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "failed", "unverifiable", "refused",
                       "ok", "timeout", "cancelled", "error", "stopped",
                       "no_risk", "ask", "malformed", "yes", "no", "unsure", "done", "not_done", "fresh",
-                      "stale", "heuristic", "offline", "armed", "skipped", "listed", "invalid"})  # fmt: skip
+                      "stale", "heuristic", "offline", "armed", "skipped", "listed", "invalid",
+                      "search", "send"})  # fmt: skip  # search/send: return.v1's answers (ADR 0071)
 # F046's decision span: no_risk, ask, deny, timeout, malformed or error (never question or answer text).
 # F092's decision_* spans: the model's answer, timeout, malformed, error, heuristic (no call) or offline.
 # F036's arm span: armed, refused, timeout or stopped (never a client reason's text).

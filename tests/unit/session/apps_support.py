@@ -22,7 +22,7 @@ MS = 1_000_000
 
 @dataclass(frozen=True)
 class Peer:
-    minor: int = 12
+    minor: int = 13
     types: frozenset[str] = frozenset({"hello", "observe", "observation", "apps", "apps_result"})
 
 
