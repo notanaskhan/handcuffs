@@ -1,6 +1,7 @@
-"""vision-core: the brain's two read-only requests to the client, `screen` and `hit_test` (no ticket: they post
-nothing), and the wait for their answers (CuReplies, fed by the Router). Each wait ends at its timeout, at a
-stop (polled every 50 ms) or at the answer, whichever comes first; None means no usable answer."""
+"""vision-core: the brain's two read-only requests to the client, `screen` and `hit_test` (no ticket: they
+post nothing), and the wait for their answers (CuReplies, fed by the Router). Each wait ends at its
+timeout, at a stop (polled every 50 ms) or at the answer, whichever comes first; None means no usable
+answer."""
 
 import asyncio
 import secrets
@@ -31,7 +32,13 @@ async def wait(future: asyncio.Future[Any], timeout_s: float, stopped: Callable[
 class CuClient:
     def __init__(self, send: Callable[[Any], Awaitable[None]], replies: CuReplies, agent: str, clock: Clock,
                  stopped: Callable[[], bool]) -> None:  # fmt: skip
-        self._send, self._replies, self._agent, self._clock, self._stopped = send, replies, agent, clock, stopped
+        self._send, self._replies, self._agent, self._clock, self._stopped = (
+            send,
+            replies,
+            agent,
+            clock,
+            stopped,
+        )
 
     def _id(self) -> str:
         return f"msg_{secrets.token_hex(12)}"
@@ -49,7 +56,8 @@ class CuClient:
     async def screen(self, purpose: str = "turn",
                      region: tuple[int, int, int, int] | None = None) -> ScreenResult | None:  # fmt: skip
         box = None if region is None else Region(x0=region[0], y0=region[1], x1=region[2], y1=region[3])
-        message = Screen(v=1, id=self._id(), agent=self._agent, ts_ns=self._clock.monotonic_ns(), type="screen",
+        message = Screen(v=1, id=self._id(), agent=self._agent, ts_ns=self._clock.monotonic_ns(),
+                         type="screen",
                          body=ScreenBody(purpose=purpose, region=box))  # type: ignore[arg-type]  # fmt: skip
         got = await self._ask(message, SCREEN_TIMEOUT_S)
         return got if isinstance(got, ScreenResult) else None

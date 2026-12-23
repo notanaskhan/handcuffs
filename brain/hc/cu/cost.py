@@ -39,12 +39,14 @@ class Spend:
 
     def micro_usd(self) -> int:
         price_in, price_out, price_read, price_write = PRICES.get(self.model, DEFAULT)
-        dollars = (self.input_tokens * price_in + self.output_tokens * price_out + self.cache_read * price_read
+        dollars = (self.input_tokens * price_in + self.output_tokens * price_out
+                   + self.cache_read * price_read
                    + self.cache_write * price_write) / 1_000_000  # fmt: skip
         return round(dollars * 1_000_000)
 
     def line(self) -> str:
         cents = self.micro_usd() / 10_000
         mark = "~" if self.approximate else ""
-        return (f"cost {mark}{cents:.2f}¢ ({self.turns} model call(s): {self.input_tokens} in, {self.cache_read} "
+        return (f"cost {mark}{cents:.2f}¢ ({self.turns} model call(s): {self.input_tokens} in, "
+                f"{self.cache_read} "
                 f"cached, {self.cache_write} cache-write, {self.output_tokens} out)")  # fmt: skip

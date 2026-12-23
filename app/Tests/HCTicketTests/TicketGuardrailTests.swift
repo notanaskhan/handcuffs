@@ -37,6 +37,7 @@ extension HCTicketTests {
                 path.hasPrefix("HCTicket/") || path == "HCBridge/Bridge.swift"
                 || path == "HCBridge/HCClient.swift"
                 || path == "HCClient/ActWiring.swift" || path == "HCClient/BringForwardWiring.swift"
+                || path == "HCClient/CuWiring.swift"  // vision-core: the `input` verifier
             #expect(allowed, "\(path) reads the ticket key")
         }
     }

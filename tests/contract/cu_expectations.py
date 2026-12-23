@@ -1,5 +1,6 @@
 """vision-core (protocol v1.15): the invalid `screen` / `hit_test` / `input` (and result) fixtures' expected
-reasons, for test_messages (kept here so that file stays under the size limit). Agent-scoped; closed bodies."""
+reasons, for test_messages (kept here so that file stays under the size limit). Agent-scoped; closed
+bodies."""
 
 CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "screen--agt-session": (("not", "agent"), ()),

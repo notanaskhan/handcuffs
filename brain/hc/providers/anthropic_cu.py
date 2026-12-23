@@ -1,11 +1,12 @@
-"""The Anthropic computer-use adapter (design note § 0, § 8, § 9): the Messages API with the computer use toolset.
+"""The Anthropic computer-use adapter (design note § 0, § 8, § 9): the Messages API with the computer use
+   toolset.
 
 Docs read 2026-12-23 (https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool):
 - the toolset entry is `{"type": "computer_toolset_20260801"}`; "The request needs no beta header"; it rejects
   `name`, `display_width_px`, `display_height_px`, `display_number`, `enable_zoom`; it takes `cache_control`;
-- Claude calls members as `tool_use` blocks with `"toolset_name": "computer"`; every `tool_result` answering one
-  must echo `"toolset_name": "computer"`; only `text` and `image` content in a result; custom tools may be listed
-  in the same `tools` array (dispatch on the pair (toolset_name, name));
+- Claude calls members as `tool_use` blocks with `"toolset_name": "computer"`; every `tool_result` answering
+  one must echo `"toolset_name": "computer"`; only `text` and `image` content in a result; custom tools may be
+  listed in the same `tools` array (dispatch on the pair (toolset_name, name));
 - caching: one breakpoint after the system prompt and tool definitions, up to three more on the latest turns'
   last `tool_result`, moved forward every turn (four at most);
 - preserved thinking: removing a screenshot "invalidates every later thinking block already in the history. A
@@ -13,7 +14,8 @@ Docs read 2026-12-23 (https://platform.claude.com/docs/en/agents-and-tools/tool-
   sends the `thinking-binding-controls-2026-08-01` beta header with `thinking.type: "adaptive"` and
   `thinking.block_binding.prefix_mismatch_behavior: "drop_block"`. We keep the last `keep_images` screenshots
   (cost; human 2026-12-23) and replace older ones with a short text placeholder, so we send exactly that.
-Default model `claude-sonnet-5-6` (in the toolset's supported list); `output_config.effort` is sent when set.
+  Default model `claude-sonnet-5-6` (in the toolset's supported list); `output_config.effort` is sent when
+  set.
 
 Security (spec S-11): the key comes from the environment on every call and goes only in `x-api-key`; error
 bodies are never echoed (an allow-listed error type only). Nothing here logs.
@@ -35,8 +37,9 @@ TOOLSET = {"type": "computer_toolset_20260801"}
 PRUNE_BETA = "thinking-binding-controls-2026-08-01"
 DEFAULT_MODEL = "claude-sonnet-5-6"
 PLACEHOLDER = "[an earlier screenshot, removed to save space]"
-ERROR_TYPES = frozenset({"invalid_request_error", "authentication_error", "permission_error", "not_found_error",
-                         "request_too_large", "rate_limit_error", "api_error", "overloaded_error"})  # fmt: skip
+ERROR_TYPES = frozenset({"invalid_request_error", "authentication_error", "permission_error",
+                         "not_found_error", "request_too_large", "rate_limit_error", "api_error",
+                         "overloaded_error"})  # fmt: skip
 EXTRAS: tuple[dict[str, Any], ...] = (
     {"name": "launch", "description": "Open or switch to an application on this Mac by its name.",
      "strict": True, "input_schema": {"type": "object", "additionalProperties": False, "required": ["app"],
@@ -58,7 +61,9 @@ class AnthropicCuConfig:
     send_key_locally: bool = False
 
     def __post_init__(self) -> None:
-        http.check_connection(self.base_url, self.key_env, self.connect_s, self.read_s, 120, self.send_key_locally)
+        http.check_connection(
+            self.base_url, self.key_env, self.connect_s, self.read_s, 120, self.send_key_locally
+        )
         if type(self.keep_images) is not int or not 1 <= self.keep_images <= 10:
             raise ValueError("keep_images must be 1 to 10")
 
@@ -125,7 +130,10 @@ def prune(history: History, keep: int) -> None:
 
 
 def request_body(history: History, config: AnthropicCuConfig) -> dict[str, Any]:
-    tools: list[dict[str, Any]] = [dict(TOOLSET), *(copy.deepcopy(e) for e in sorted(EXTRAS, key=lambda e: e["name"]))]
+    tools: list[dict[str, Any]] = [
+        dict(TOOLSET),
+        *(copy.deepcopy(e) for e in sorted(EXTRAS, key=lambda e: e["name"])),
+    ]
     tools[-1]["cache_control"] = {"type": "ephemeral"}  # breakpoint 1: the toolset + extras (frozen)
     messages = copy.deepcopy(history.messages)
     marked = 0
@@ -153,10 +161,12 @@ def parse_turn(data: Any, model_ms: float) -> tuple[CuTurn, list[dict[str, Any]]
     content = data["content"]
     calls = tuple(b for b in content if isinstance(b, dict) and b.get("type") == "tool_use")
     text = "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    u = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    raw_usage = data.get("usage")
+    u: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
     usage = CuUsage(*(int(u.get(k) or 0) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",
                                                     "cache_creation_input_tokens")))  # fmt: skip
-    stop = data.get("stop_reason") if isinstance(data.get("stop_reason"), str) else "end_turn"
+    raw_stop = data.get("stop_reason")
+    stop = raw_stop if isinstance(raw_stop, str) else "end_turn"
     return CuTurn(calls=calls, text=text, stop_reason=stop, usage=usage, model_ms=model_ms), content
 
 
@@ -179,7 +189,8 @@ class AnthropicCuProvider:
         history.messages.append({"role": "user", "content": render(content)})
         prune(history, self._config.keep_images)
         cfg = self._config
-        headers, problem = http.auth_headers(cfg.key_env, local=self._local, send_key_locally=cfg.send_key_locally,
+        headers, problem = http.auth_headers(cfg.key_env, local=self._local,
+                                             send_key_locally=cfg.send_key_locally,
                                              header="x-api-key")  # fmt: skip
         if problem is not None:
             raise ProviderError(problem)
@@ -204,7 +215,9 @@ class AnthropicCuProvider:
             data = None
         if response.status_code != 200:
             kind = data.get("error", {}).get("type") if isinstance(data, dict) else None
-            raise ProviderError(f"computer-use request failed ({kind if kind in ERROR_TYPES else response.status_code})")
+            raise ProviderError(
+                f"computer-use request failed ({kind if kind in ERROR_TYPES else response.status_code})"
+            )
         turn, assistant = parse_turn(data, model_ms)
         history.messages.append({"role": "assistant", "content": assistant})
         return turn

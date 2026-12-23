@@ -5,19 +5,19 @@ synchronous, then replies `stopped{cancelled}` through the server's send: that s
 await, so the reply goes out with no clock wait (spec S-7). A client may only claim the sources it can see
 (gesture, button, permission_lost); anything else (peer_lost, signal: brain-side sources with their own exit
 codes) is taken as `button` (security review). A repeat stop is answered with `cancelled: 0`, up to
-MAX_REPEAT_REPLIES times, then no more (a client can't make the brain write without bound). A failed reply
-is logged by type name only. After the first stop's reply, one `stop` span per registered agent records the
-time from receipt to the sent reply; repeats write none.
-Observations go to the Inbox, which drops them once the switch is stopped. F035: a client heartbeat
-(agt_session) goes to the run's TapWatch, which may stop the switch while Live (synchronously). F136:
-an `arm_result` (agt_session) goes to the run's ArmExchange (`deliver`, synchronous, no reply); without
-one it is ignored. F049: an `act_result` (any agent but agt_session) goes to the run's ActResults, which
-matches agent and action id. F102: `listen_status` and `transcript` (agt_session) go to the app tree's voice
-handler (`voice`, synchronous, no reply); without one they are ignored. F191: an `apps_result` (any agent
-but agt_session) goes to the task's TaskApps (`deliver`, synchronous), bound per task (`bind_apps` returns a
-token; `unbind_apps` clears only that token's binding, so a replaced task's late unbind never clears the next
-one); unbound or session-agent answers are ignored and counted (`apps_unbound`). vision-core: `screen_result`,
-`hit_result` and `input_result` (any agent but agt_session) go to the Inbox's CuReplies. Other types are ignored.
+MAX_REPEAT_REPLIES times, then no more (a client can't make the brain write without bound). A failed reply is
+logged by type name only. After the first stop's reply, one `stop` span per registered agent records the time
+from receipt to the sent reply; repeats write none. Observations go to the Inbox, which drops them once the
+switch is stopped. F035: a client heartbeat (agt_session) goes to the run's TapWatch, which may stop the
+switch while Live (synchronously). F136: an `arm_result` (agt_session) goes to the run's ArmExchange
+(`deliver`, synchronous, no reply); without one it is ignored. F049: an `act_result` (any agent but
+agt_session) goes to the run's ActResults, which matches agent and action id. F102: `listen_status` and
+`transcript` (agt_session) go to the app tree's voice handler (`voice`, synchronous, no reply); without one
+they are ignored. F191: an `apps_result` (any agent but agt_session) goes to the task's TaskApps (`deliver`,
+synchronous), bound per task (`bind_apps` returns a token; `unbind_apps` clears only that token's binding, so
+a replaced task's late unbind never clears the next one); unbound or session-agent answers are ignored and
+counted (`apps_unbound`). vision-core: `screen_result`, `hit_result` and `input_result` (any agent but
+agt_session) go to the Inbox's CuReplies. Other types are ignored.
 """
 
 import logging
@@ -37,11 +37,11 @@ from hc.wire.codec import (
     ActResult,
     AppsResult,
     ArmResult,
-    HitResult,
-    InputResult,
     BringBackDone,
     BringForwardDone,
     Heartbeat,
+    HitResult,
+    InputResult,
     ListenStatus,
     Message,
     Observation,

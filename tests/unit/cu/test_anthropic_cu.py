@@ -1,4 +1,5 @@
-"""vision-core: the Anthropic computer-use request (toolset per the docs, caching, pruning) on a mock transport."""
+"""vision-core: the Anthropic computer-use request (toolset per the docs, caching, pruning) on a mock
+transport."""
 
 import json
 from typing import Any
@@ -35,7 +36,9 @@ class Recorder:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(self.status, json=self.answers.pop(0) if self.answers else answer([], "end_turn"))
+        return httpx.Response(
+            self.status, json=self.answers.pop(0) if self.answers else answer([], "end_turn")
+        )
 
     def body(self, i: int) -> dict[str, Any]:
         out: dict[str, Any] = json.loads(self.requests[i].content)
@@ -93,7 +96,10 @@ async def test_pruning_keeps_two_screenshots_and_sends_the_drop_block_controls(
     await cu.step(history, CuContent(results=(CuResult("toolu_b", "computer", image=IMG),)))
     assert rec.requests[2].headers["anthropic-beta"] == PRUNE_BETA
     body = rec.body(2)
-    assert body["thinking"] == {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}
+    assert body["thinking"] == {
+        "type": "adaptive",
+        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+    }
     text = json.dumps(body)
     assert text.count('"type": "image"') == 2 and PLACEHOLDER in text
 

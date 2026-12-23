@@ -19,8 +19,9 @@ from guardrails.action_paths import (
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
 # is an agent the session already holds, propagated; none mints a new one.
 AGENT_SITES: dict[tuple[str, str], str] = {
-    (DISPATCHER, "_input_from_ticket"): "vision-core: the input's envelope agent is the ticket's, bound by safety",
-    ("brain/hc/cu/calls.py", "Runner._gate_read"): "vision-core: a read-only step's Action takes the session's "
+    (DISPATCHER, "_input_from_ticket"): "vision-core: the input's envelope agent is the ticket's (safety)",
+    ("brain/hc/cu/calls.py", "Runner._gate_read"): "vision-core: a read-only step's Action takes the "
+    "session's "
     "own agent",
     ("brain/hc/cu/calls.py", "Runner._post"): "vision-core: a step's Action takes the session's own agent",
     ("brain/hc/cu/calls.py", "Runner._log"): "vision-core: the step diagnostics line names the session's own "
@@ -29,7 +30,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "session's own agent (as build_observe)",
     ("brain/hc/cu/client.py", "CuClient.hit"): "vision-core: the read-only `hit_test` request carries the "
     "session's own agent",
-    ("brain/hc/cu/gate_action.py", "build"): "vision-core: the step's Action takes the agent its caller passed "
+    ("brain/hc/cu/gate_action.py", "build"): "vision-core: the step's Action takes the agent its caller "
+    "passed "
     "(the session's own)",
     ("brain/hc/cu/loop.py", "CuTask.finish"): "vision-core: the task's cu_end diagnostics line names the "
     "session's own agent; a log line never acts",

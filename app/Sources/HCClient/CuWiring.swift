@@ -72,7 +72,7 @@ enum CuWiring {
                     case .some(.some(let url)): .trusted(url)
                     }
                 }, isRunning: { LaunchTrust.isRunning($0, bundleID: $1) }, open: { LaunchTrust.open($0) }),
-            paste: { text, post in PasteboardSwap.paste(text, post: post) })
+            paste: { text, keys in PasteboardSwap.paste(text, keys: keys) })
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
@@ -118,7 +118,7 @@ enum CuWiring {
 /// copied out first; it is restored only if the change count is still the one our write made (the user
 /// didn't copy something meanwhile). File promises and lazily provided data can't be kept (open question 6).
 enum PasteboardSwap {
-    static func paste(_ text: String, post: () -> Bool) -> Bool {
+    static func paste(_ text: String, keys: () -> Bool) -> Bool {
         let board = NSPasteboard.general
         let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
             item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
@@ -126,7 +126,7 @@ enum PasteboardSwap {
         board.clearContents()
         guard board.setString(text, forType: .string) else { return false }
         let ours = board.changeCount
-        let posted = post()
+        let posted = keys()
         if board.changeCount == ours {
             board.clearContents()
             let items = saved.map { pairs -> NSPasteboardItem in

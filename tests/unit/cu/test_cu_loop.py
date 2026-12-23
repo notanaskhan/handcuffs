@@ -15,8 +15,10 @@ async def test_a_click_type_return_batch_runs_through_the_gate_with_tickets() ->
                                          facts("AXTextField", "Search")]))  # fmt: skip
     inputs = run.link.of("input")
     assert [m.body.member for m in inputs] == ["left_click", "type", "key"]
-    assert inputs[0].body.args.point is not None and (inputs[0].body.args.point.x, inputs[0].body.args.point.y) == (
-        640, 120)
+    assert inputs[0].body.args.point is not None and (
+        inputs[0].body.args.point.x,
+        inputs[0].body.args.point.y,
+    ) == (640, 120)
     assert inputs[1].body.args.text == "lo-fi music" and inputs[2].body.args.text == "ctrl+a"
     assert all(m.body.app.bundle_id == "com.apple.Safari" and m.body.app.pid == 4242 for m in inputs)
     assert run.code == 0

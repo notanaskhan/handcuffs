@@ -1,7 +1,7 @@
-"""vision-core: the client's answers to `screen`, `hit_test` (by the request's message id) and `input` (by agent
-and action id), each to the one waiting future. Owned by the run's Inbox, fed by the Router (synchronous,
-never raises). Unknown, late, duplicate or foreign answers are dropped and counted; a stop resolves every wait
-at once with None."""
+"""vision-core: the client's answers to `screen`, `hit_test` (by the request's message id) and `input` (by
+agent and action id), each to the one waiting future. Owned by the run's Inbox, fed by the Router
+(synchronous, never raises). Unknown, late, duplicate or foreign answers are dropped and counted; a stop
+resolves every wait at once with None."""
 
 import asyncio
 from typing import Any

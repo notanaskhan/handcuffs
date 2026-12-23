@@ -86,8 +86,9 @@ LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "vllm"})
 STT_CONFIG_CLASSES: dict[str, type[SttConfig]] = {"openai": SttConfig, "whisper_cpp": SttConfig}
 STT_COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host"})
 STT_OPTIONS = frozenset({"language", "path", "connect_s", "read_s", "total_s", "send_key_locally"})
-COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host", "vision", "acting",
-                    "cu_model"})  # vision-core: [planner] acting = "ax" | "vision", cu_model
+COMMON = frozenset(
+    {"provider", "model", "base_url", "key_env", "allow_custom_host", "vision", "acting", "cu_model"}
+)  # vision-core: [planner] acting = "ax" | "vision", cu_model
 _SET_BY_ROUTING = frozenset({"base_url", "key_env", "name"})
 
 UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt)"

@@ -1,16 +1,16 @@
 """vision-core: the computer-use turn (design note § 1), behind `acting = "vision"` (routing.toml [planner]).
 
-`CuTask.turn` has run_once's turn signature, so `run_loop.turns` drives it: stop, the step cap, `done` / `fail`
-and every ending work exactly as for the line grammar. One turn:
+`CuTask.turn` has run_once's turn signature, so `run_loop.turns` drives it: stop, the step cap, `done` /
+`fail` and every ending work exactly as for the line grammar. One turn:
 1. the first turn captures the screen and opens the history (task text, then the fenced AX context, then the
-   screenshot); later turns send the last batch's results;
+  screenshot); later turns send the last batch's results;
 2. the provider's reply: a refusal ends the task (could not); no tool calls is `done` with its sentence;
 3. the calls run in order (hc.cu.calls: hit-test -> gate -> ticket -> client); the first failure answers every
-   later call with the docs' halt text;
+  later call with the docs' halt text;
 4. after a batch that posted something and didn't end with a screenshot, a fresh capture goes on the last
-   result, or `Screen unchanged.` when the frame is the same (no image resent);
-5. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted).
-Spend and timing go to the steps log (`cu_end`, integers only) and one cost line per task.
+  result, or `Screen unchanged.` when the frame is the same (no image resent);
+5. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
+  go to the steps log (`cu_end`, integers only) and one cost line per task.
 """
 
 import time
@@ -19,6 +19,7 @@ from typing import Any
 from hc.core.action import Verb
 from hc.core.ids import TurnId
 from hc.cu import calls
+from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
 from hc.cu.cost import Spend
@@ -95,7 +96,7 @@ class CuTask:
         results: list[CuResult] = []
         failed = False
         for call in batch:
-            toolset = calls.TOOLSET if call.get("toolset_name") == calls.TOOLSET else None
+            toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
             if failed or runner.session.stopped:
                 results.append(CuResult(str(call.get("id", "")), toolset, text=HALT, is_error=True))
                 continue
@@ -149,7 +150,7 @@ def _begin(session: Any) -> None:
 
 
 async def run(session: Any, task: str, io: Any, settings: Any) -> Any:
-    """One task on the computer-use path: `run_loop.turns` over `CuTask.turn`, then its cost line and record."""
+    """One task on the computer-use path: `run_loop.turns` over `CuTask.turn`, then its cost line, record."""
     from hc.session import run_loop  # run_loop imports the session package; late, like run_once's turn
 
     cu = CuTask(settings.cu_provider)

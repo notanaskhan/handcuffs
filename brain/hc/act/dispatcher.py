@@ -38,8 +38,8 @@ from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
 from hc.wire.codec import Act, BringForward, Input
-from hc.wire.cu import InputBody
 from hc.wire.common import Point
+from hc.wire.cu import InputBody
 from hc.wire.outbox import ActOutbox
 
 Event = Literal["planned", "denied", "held", "ready", "acting"]
@@ -82,7 +82,7 @@ class Dispatched:
     # F193 D1 (Rev 1 M5): a launch's bundle id as the gate resolved it (the same `launch_target` value as the
     # record's `launch_bundle_id`); the task moves only when the sent act's bundle id equals it.
     launch_bundle_id: str | None = None
-    input: Input | None = None  # vision-core `ready` only: the computer-use input from `ticket`, in the outbox
+    input: Input | None = None  # vision-core `ready` only: the computer-use input from `ticket` (outbox)
 
 
 def _no_arm() -> str | None:

@@ -1,5 +1,5 @@
-"""A computer-use step as the gate's `Action` and its `CuStep` (design note § 3): the verb by effect, the member
-and its shot coordinates in `args` (so the decision's digest binds them), the hit target as `e1`.
+"""A computer-use step as the gate's `Action` and its `CuStep` (design note § 3): the verb by effect, the
+   member and its shot coordinates in `args` (so the decision's digest binds them), the hit target as `e1`.
 
 | member | verb | target |
 |---|---|---|
@@ -26,13 +26,17 @@ def _xy(point: tuple[int, int] | None) -> dict[str, int] | None:
     return None if point is None else {"x": point[0], "y": point[1]}
 
 
+def _ms(seconds: float | None) -> int | None:
+    return None if seconds is None else int(seconds * 1000)
+
+
 def wire_args(cu: CuAction, combo: str | None) -> dict[str, Any]:
     """The `input` args for one step (closed, all keys present)."""
     text = combo if cu.name in ("key", "hold_key") else cu.text
     return {
         "point": _xy(cu.point), "to": _xy(cu.to), "text": text, "direction": cu.direction,
         "amount": cu.amount, "repeat": cu.repeat if cu.name == "key" else None,
-        "duration_ms": int(cu.duration_s * 1000) if cu.name == "hold_key" and cu.duration_s is not None else None,
+        "duration_ms": _ms(cu.duration_s) if cu.name == "hold_key" else None,
         "mods": "+".join(cu.mods) if cu.mods else None,
     }  # fmt: skip
 

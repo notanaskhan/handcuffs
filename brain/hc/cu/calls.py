@@ -1,8 +1,8 @@
-"""vision-core: one tool call of a batch, end to end (design note § 1 step 2): parse and bounds-check, hit-test at
-the point (or read the focus), build the gate's Action and view, `Session.submit` (the gate; a card when it
-asks), then the ticketed `input` and its answer. Read-only members (screenshot, zoom, cursor_position, wait) go
-through the gate too and post nothing. Every answer is a `CuResult`; its error text is fixed (closed values
-only), never screen or model text echoed back.
+"""vision-core: one tool call of a batch, end to end (design note § 1 step 2): parse and bounds-check,
+hit-test at the point (or read the focus), build the gate's Action and view, `Session.submit` (the gate; a
+card when it asks), then the ticketed `input` and its answer. Read-only members (screenshot, zoom,
+cursor_position, wait) go through the gate too and post nothing. Every answer is a `CuResult`; its error
+text is fixed (closed values only), never screen or model text echoed back.
 """
 
 import asyncio
@@ -160,11 +160,14 @@ class Runner:
         if bundle is None and ctx is not None and ctx.bundle_id is not None:
             bundle, pid = ctx.bundle_id, ctx.pid
         if bundle is None:
-            return self.session.target
+            target: AppRef = self.session.target
+            return target
         name = (ctx.app if ctx is not None and ctx.bundle_id == bundle and ctx.app else None) or bundle
         return AppRef(bundle_id=bundle, pid=pid, name=name[:255])
 
-    async def _post(self, cu: CuAction, combo: str | None, toolset: str | None, shot_id: str) -> CuResult | None:
+    async def _post(
+        self, cu: CuAction, combo: str | None, toolset: str | None, shot_id: str
+    ) -> CuResult | None:
         """One posting step; None when it was done, else the batch-halting result."""
         start = time.monotonic()
         pointer = cu.name not in ("type", "key", "hold_key", "launch")
@@ -178,18 +181,26 @@ class Runner:
         if cu.name != "launch":
             hit = await self.client.hit(shot_id, point if pointer else None)
             if hit is None:
-                return _err(cu.tool_id, toolset, "Error: the screen couldn't be read here; take a screenshot.")
+                return _err(
+                    cu.tool_id, toolset, "Error: the screen couldn't be read here; take a screenshot."
+                )
             if hit.body.status == "refused":
                 return _err(cu.tool_id, toolset, REASONS.get(hit.body.reason or "", REASONS["stale"]))
         facts = hit.body.facts if hit is not None else None
-        app = self._front(facts.bundle_id, facts.pid) if facts is not None and facts.bundle_id else self._front()
+        app = (
+            self._front(facts.bundle_id, facts.pid)
+            if facts is not None and facts.bundle_id
+            else self._front()
+        )
         action, step = gate_action.build(cu, combo=combo, shot_id=shot_id,
                                          fingerprint=facts.fingerprint if facts is not None else None,
                                          agent=self.session.agent, app=app, turn=self.turn,
                                          line_no=self._line(), targeted=hit is not None)  # fmt: skip
         if pointer:
             view = CuView(step, target=target_info(facts))
-        elif cu.name == "type":  # typing goes into the focus: the focus is the target (secure-unknown if none)
+        elif (
+            cu.name == "type"
+        ):  # typing goes into the focus: the focus is the target (secure-unknown if none)
             view = CuView(step, target=target_info(facts) if facts is not None else None,
                           focus=target_info(facts) if facts is not None else None)  # fmt: skip
         else:
@@ -238,7 +249,8 @@ class Runner:
             return "Stopped by the user."
         if isinstance(got, Declined):
             return "The user declined this action. Don't retry it."
-        return got
+        confirmed: Dispatched = got
+        return confirmed
 
     def _log(self, cu: CuAction, done: Dispatched, status: str, reason: str | None, hit_ms: int,
              act_ms: int) -> None:  # fmt: skip
@@ -246,7 +258,8 @@ class Runner:
         if log is None or done.decision is None:
             return
         log.cu_step(agent=self.session.agent.id, run=self.run_id, step=self.state.steps, member=cu.name,
-                    gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status, reason=reason,
+                    gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
+                    reason=reason,
                     ms={"hit": hit_ms, "act": act_ms})  # fmt: skip
 
 

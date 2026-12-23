@@ -140,7 +140,8 @@ def test_an_extra_dispatcher_parameter_and_method_are_tolerated(repo: Path) -> N
 
 
 def test_a_registered_entry_without_a_gate_call_fails(repo: Path) -> None:
-    edit(repo, SESSION_PY, "return await self._dispatcher.dispatch(action, self.ctx)", "return None")  # vision
+    vision = "return await self._dispatcher.dispatch(action, self.ctx)"
+    edit(repo, SESSION_PY, vision, "return None")
     found = edit(repo, SESSION_PY, "done = await self._dispatcher.dispatch(action, self.ctx)", "done = None")
     assert any("planner" in v and "has no gate call" in v and REGISTRY in v for v in found), found
 

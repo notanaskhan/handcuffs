@@ -138,7 +138,8 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         if session.apps is not None:  # F191: one `apps`, never awaited (no wait before the first observe)
             await session.apps.start()
         if settings.acting == "vision" and settings.cu_provider is not None and session.private_app is None:
-            return await cu_loop.run(session, task, io, settings)  # vision-core (ADR 0073); Private mode: AX
+            got: Outcome = await cu_loop.run(session, task, io, settings)  # vision-core (ADR 0073)
+            return got  # Private mode keeps the AX path
         return await run_loop.turns(session, task, io, settings, _turn)
     except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16
         return text.vision_refused(err)

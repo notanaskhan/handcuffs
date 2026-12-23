@@ -1,13 +1,14 @@
 """One `Session` per run (F030): the single Gate, the claims, the fence tag, the one path to the dispatcher.
 
-Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
-to exit 10, F018 eval). One `Gate(default_stages())` (F045), one `ClaimRegistry` (F041), one fence tag (F015);
-`agt_cli` with `CLI_RUN_PROFILE` (F188); a `GateContext`: Rehearsal, the target as the one allowed app, self ids
-(F018, F043), claims, labels, the resolver, fence tag (F047), `ui_language` (F179 (b)), `checks` (F092).
+Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it to
+exit 10, F018 eval). One `Gate(default_stages())` (F045), one `ClaimRegistry` (F041), one fence tag (F015);
+`agt_cli` with `CLI_RUN_PROFILE` (F188); a `GateContext`: Rehearsal, the target as the one allowed app, self
+ids (F018, F043), claims, labels, the resolver, fence tag (F047), `ui_language` (F179 (b)), `checks` (F092).
 Private mode (F042): one app. `submit()` / `submit_confirmed()` alone call the dispatcher (guardrail): unknown
 refs refused first (F098), one action per agent at a time, held while a card is up (F043); F049 `acts` sends
 inside the lock; vision-core `submit(cu=)` judges a computer-use step on its hit facts (cu_submit). Stop
-(F034): `halt()` latches, releases, clears and revokes tickets. Armed Live (F050/F051): steps observe afresh."""
+(F034): `halt()` latches, releases, clears and revokes tickets. Armed Live (F050/F051): steps observe
+afresh."""
 
 import asyncio
 import contextlib
@@ -105,7 +106,7 @@ class Session:
         ask_before_bring_forward: bool = False,
         task_seq: int = 1,  # F185 (ADR 0051): the task epoch in every ticket (`hc run`: 1)
     ) -> None:
-        """`live` (F036): the run's LiveState reader; `ask_before_bring_forward` (F053): the agent's toggle."""
+        """`live` (F036): the run's LiveState reader; `ask_before_bring_forward` (F053): the toggle."""
         if type(private) is not bool or type(stop) is not StopSwitch or type(agent) is not AgentRef:
             raise TypeError("Session needs bool private, the run's StopSwitch (stop=), an AgentRef agent")
         self.agent = agent

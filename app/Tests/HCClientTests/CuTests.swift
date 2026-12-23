@@ -46,9 +46,9 @@ final class CuRig: @unchecked Sendable {
             userInputDown: { false }, secureInputOn: { false }, sleepMs: { _ in }, pointer: { nil },
             warp: { _ in true }, layout: FakeLayout(),
             launcher: AppLauncher(trusted: { _ in .untrusted }, isRunning: { _, _ in false }, open: { _ in false }),
-            paste: { [self] text, post in
+            paste: { [self] text, keys in
                 pasted.append(text)
-                return post()
+                return keys()
             })
     }
 

@@ -12,6 +12,10 @@ enum CaptureScan {
     static let toolMain = "hc-capture-check/main.swift"
     /// The future production wiring file (F075/F077) may construct the real backend.
     static let wiringPath = "HCClient/ClientApp.swift"
+    /// vision-core (ADR 0073): the computer-use wiring builds the real backend for full-display capture, and
+    /// the screen answer (`CuScreen.swift`) reaches it through the `DisplayCaptureBackend` seam only.
+    static let cuWiringPath = "HCClient/CuWiring.swift"
+    static let cuScreenPath = "HCClient/CuScreen.swift"
 
     /// ScreenCaptureKit and the Screen Recording preflight: only the real backend may name them.
     static let screenCaptureKit = [
@@ -23,7 +27,9 @@ enum CaptureScan {
     static let banned = [
         "CGRequestScreenCaptureAccess", "CGWindowListCreateImage", "CGDisplayCreateImage", "CGDisplayStream",
         "AVCaptureScreenInput", "screencapture", "SCContentSharingPicker", "captureScreenshot(",
-        "captureSampleBuffer", "SCStreamOutput", "init(display:", "SCContentFilter(display:", "dlsym",
+        "captureSampleBuffer", "SCStreamOutput", "dlsym",
+        // vision-core: a display filter only ever excludes apps (ours, password managers, hard-deny apps)
+        "excludingWindows:",
         "dlopen",
         "@_silgen_name",
     ]
@@ -58,7 +64,7 @@ enum CaptureScan {
     }
 
     static func mayUseBackend(_ path: String) -> Bool {
-        isCaptureCode(path) || path.hasPrefix("HCCaptureTestSupport/")
+        isCaptureCode(path) || path.hasPrefix("HCCaptureTestSupport/") || path == cuScreenPath
     }
 
     /// `token` not preceded by an identifier character when it starts with one (so `startProcess(` and
@@ -93,7 +99,7 @@ enum CaptureScan {
                 hit(backendCalls)
                 if conformsToBackend(code) { hits.append("\(file.path): CaptureBackend conformance") }
             }
-            if code.contains(realName), ![realPath, toolMain, wiringPath].contains(file.path) {
+            if code.contains(realName), ![realPath, toolMain, wiringPath, cuWiringPath].contains(file.path) {
                 hits.append("\(file.path): \(realName)")
             }
         }

@@ -35,7 +35,7 @@ extension HCCaptureTests {
     @Test func plantedDisplayFilterInTheRealBackendIsCaught() {
         let hits = Self.sourceHits(
             "let f = SCContentFilter(display: d, excludingWindows: [])", path: CaptureScan.realPath)
-        #expect(hits.contains("\(CaptureScan.realPath): SCContentFilter(display:"))
+        #expect(hits.contains("\(CaptureScan.realPath): excludingWindows:"))  // vision-core: apps-excluding only
     }
 
     @Test func plantedLoggingInHCCaptureIsCaught() {

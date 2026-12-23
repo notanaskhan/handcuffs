@@ -17,7 +17,8 @@ from hc.safety.tickets import LiveBinding, TicketError, TicketKeys
 from unit.safety.ticket_support import AGENT, NOTES, TURN, Table
 
 SHOT = "shot_0123456789abcdef"
-ARGS = {"point": {"x": 5, "y": 6}, "to": None, "text": None, "direction": None, "amount": None, "repeat": None,
+ARGS = {"point": {"x": 5, "y": 6}, "to": None, "text": None, "direction": None, "amount": None,
+        "repeat": None,
         "duration_ms": None, "mods": None}  # fmt: skip
 
 
@@ -42,7 +43,13 @@ def ctx(resolver: object) -> GateContext:
 
 
 def view(**step: object) -> CuView:
-    fields = {"shot_id": SHOT, "member": "left_click", "args": ARGS, "fingerprint": "fp_00000000000000aa", **step}
+    fields = {
+        "shot_id": SHOT,
+        "member": "left_click",
+        "args": ARGS,
+        "fingerprint": "fp_00000000000000aa",
+        **step,
+    }
     return CuView(CuStep(**fields), target=target_info(None))  # type: ignore[arg-type]
 
 
@@ -67,7 +74,9 @@ def test_a_cu_decision_mints_an_input_ticket_only() -> None:
 def test_an_element_table_decision_never_mints_input() -> None:
     keys = TicketKeys()
     keys.new_session()
-    action = Action(id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.TAP, target="e1", turn=TURN, line_no=1)
+    action = Action(
+        id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.TAP, target="e1", turn=TURN, line_no=1
+    )
     decision = decide(action, Table())
     with pytest.raises(TicketError):
         keys.issuer().issue(decision, action, binding=LiveBinding("msg_testarm00001", 1), kind="input")  # type: ignore[arg-type]
@@ -92,7 +101,8 @@ def test_no_body_unless_the_step_agrees_with_the_action(change: dict[str, object
 def test_typed_text_must_be_what_the_gate_read() -> None:
     from hc.safety.gate import GateDecision, Outcome
 
-    action = Action(id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.PUT, target="e1", turn=TURN, line_no=1,
+    action = Action(id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.PUT, target="e1", turn=TURN,
+                    line_no=1,
                     args={"cu": "type", "text": "hello", "at": "selection"})  # fmt: skip
     decision = GateDecision("dec_1", action.id, AGENT, NOTES, Mode.LIVE, Outcome.ALLOW, None, (), (), 0.0)
     step = {"member": "type", "args": {**ARGS, "point": None, "text": "hello"}}

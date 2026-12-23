@@ -81,7 +81,8 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
                             speech_host=router.speech_destination(private=private))  # fmt: skip
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
-                        custom_host=route.custom_host is True, decisions=decisions, acting=getattr(route, "acting", "ax"),
+                        custom_host=route.custom_host is True, decisions=decisions,
+                        acting=getattr(route, "acting", "ax"),
                         cu=cu_provider(route))  # fmt: skip
 
 
@@ -92,9 +93,14 @@ def cu_provider(route: Any) -> Any:
     from hc.providers.anthropic_cu import DEFAULT_MODEL, AnthropicCuConfig, AnthropicCuProvider
 
     cfg = route.adapter_config
-    return AnthropicCuProvider(AnthropicCuConfig(base_url=cfg.base_url, key_env=cfg.key_env,
-                                                 model=route.cu_model or DEFAULT_MODEL,
-                                                 send_key_locally=cfg.send_key_locally))
+    return AnthropicCuProvider(
+        AnthropicCuConfig(
+            base_url=cfg.base_url,
+            key_env=cfg.key_env,
+            model=route.cu_model or DEFAULT_MODEL,
+            send_key_locally=cfg.send_key_locally,
+        )
+    )
 
 
 def _decisions(router: Router) -> DecisionRoute | None:

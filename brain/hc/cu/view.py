@@ -1,11 +1,11 @@
 """The gate's view of one computer-use step (design note § 2-3): the client's hit facts as the one target `e1`
-and the focus facts as `focused()`, plus the `CuStep` the input ticket is built from. Immutable per step, so
-nothing the gate reads can change while a stage awaits.
+   and the focus facts as `focused()`, plus the `CuStep` the input ticket is built from. Immutable per step,
+   so nothing the gate reads can change while a stage awaits.
 
-The facts are the client's AX hit-test; the AX context the model saw is never used here. A point where AX found
-nothing readable is an unnamed, non-secure element for a click (the classifier treats it as unlabelled: it
-just runs with a note, never as a known control); typing or keys with no readable focus have no focus, which
-hard-deny refuses as `secure-unknown` (it might be a password field).
+The facts are the client's AX hit-test; the AX context the model saw is never used here. A point where AX
+found nothing readable is an unnamed, non-secure element for a click (the classifier treats it as unlabelled:
+it just runs with a note, never as a known control); typing or keys with no readable focus have no focus,
+which hard-deny refuses as `secure-unknown` (it might be a password field).
 """
 
 from dataclasses import dataclass

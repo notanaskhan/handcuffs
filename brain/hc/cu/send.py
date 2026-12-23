@@ -1,11 +1,11 @@
 """vision-core: writing one ticketed `input` and waiting for its `input_result` (the act path's order, F049).
 
-Anything but a `ready` Dispatched carrying an `input` passes through untouched. For a ready one, in order:
-the overlay cursor glides to the hit's screen point (awaited, so before the checks); the result future is
+Anything but a `ready` Dispatched carrying an `input` passes through untouched. For a ready one, in order: the
+overlay cursor glides to the hit's screen point (awaited, so before the checks); the result future is
 registered; then with no await before the write: the run's stop, the ticket's expiry on the brain's clock,
-`send(input)` (BrainServer.send accepts only an outbox message, once); `acting:` is printed only after the write;
-then the answer within RESULT_TIMEOUT_S, a stop ending the wait at once. Nothing from the client is printed but
-closed enum values.
+`send(input)` (BrainServer.send accepts only an outbox message, once); `acting:` is printed only after the
+write; then the answer within RESULT_TIMEOUT_S, a stop ending the wait at once. Nothing from the client is
+printed but closed enum values.
 """
 
 import json

@@ -167,7 +167,9 @@ CU_KEYS: Final = frozenset({"cu", "x", "y", "x2", "y2"})  # vision-core: a step'
 def _cu_keys(action: Action) -> frozenset[str]:
     """vision-core: a computer-use step's own keys (the member and its shot coordinates; never shown)."""
     cu = action.args.get("cu")
-    return CU_KEYS & frozenset(action.args) if type(cu) is str and re.fullmatch(r"[a-z_]{1,24}", cu) else frozenset()
+    if type(cu) is not str or not re.fullmatch(r"[a-z_]{1,24}", cu):
+        return frozenset()
+    return CU_KEYS & frozenset(action.args)
 
 
 def action_line(action: Action) -> ActionLine:

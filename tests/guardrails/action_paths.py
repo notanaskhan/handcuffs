@@ -33,7 +33,7 @@ UNDO_STEP, UNDO_CALLER = "brain/hc/session/undo_step.py", "brain/hc/session/undo
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
     (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
-    (DISPATCHER, "_input_from_ticket"): "vision-core: InputBody.model_validate of the ticket-bound body, strict",
+    (DISPATCHER, "_input_from_ticket"): "vision-core: InputBody.model_validate of the ticket-bound body",
 }
 RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
 CONFIRM = "brain/hc/session/confirm.py"
@@ -84,8 +84,18 @@ SOURCES: dict[str, frozenset[str]] = {
 
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
 DEFINERS: dict[str, frozenset[str]] = {
-    DISPATCHER: frozenset({"Act", "ActBody", "_act_from_ticket", "ConfirmedDecision", "BringForward", "Input",
-                           "InputBody", "_input_from_ticket"}),
+    DISPATCHER: frozenset(
+        {
+            "Act",
+            "ActBody",
+            "_act_from_ticket",
+            "ConfirmedDecision",
+            "BringForward",
+            "Input",
+            "InputBody",
+            "_input_from_ticket",
+        }
+    ),
     BRING: frozenset({"BringForward", "BringForwardBody"}),  # F053: message_from_ticket, from a GateTicket
     "brain/hc/wire/codec.py": frozenset(
         {"Act", "ActBody", "BringForward", "BringForwardBody", "parse", "Message", "Input", "InputBody"}
@@ -178,7 +188,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
     (UNDO_STEP, "_undo", "io.send"): "F063: the undo's observe, wrapped by session.sender (observe only)",
-    ("brain/hc/cu/loop.py", "CuTask.turn", "io.send"): "vision-core: handed to CuClient, which sends only the "
+    ("brain/hc/cu/loop.py", "CuTask.turn", "io.send"): "vision-core: handed to CuClient, which sends only "
+    "the "
     "read-only `screen` and `hit_test` it builds itself; an `input` goes only through cu.send from the "
     "dispatcher's outbox (BrainServer.send checks it)",
     ("brain/hc/session/task_apps.py", "TaskApps._request", "self._sender.send"): "F191: the Sender wrapper, "

@@ -17,7 +17,8 @@ from unit.cu.cu_support import CuLink, FakeCu, call, facts
 
 
 async def play_vision(r: Any) -> Any:
-    provider = FakeCu((call("left_click", coordinate=[10, 10]),), (call("left_click", 2, coordinate=[20, 20]),),
+    provider = FakeCu((call("left_click", coordinate=[10, 10]),),
+                      (call("left_click", 2, coordinate=[20, 20]),),
                       (call("type", text="hunter2"),), "Done.")  # fmt: skip
     hits = [facts("AXButton", "Bold"), facts("AXButton", "Send"), facts("AXSecureTextField", "Password",
                                                                         secure=True)]  # fmt: skip

@@ -90,5 +90,6 @@ def input_body(decision: Any, action: Action, ctx: Any) -> dict[str, Any] | None
     for key in ("point", "to"):
         point = _point(args[key])
         args[key] = {"x": point[0], "y": point[1]} if point else None
-    return {"action_id": str(decision.action_id), "decision_id": decision.decision_id, "shot_id": step.shot_id,
+    return {"action_id": str(decision.action_id), "decision_id": decision.decision_id,
+            "shot_id": step.shot_id,
             "member": step.member, "args": args, "app": app, "fingerprint": step.fingerprint}  # fmt: skip

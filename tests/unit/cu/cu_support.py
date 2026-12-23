@@ -1,5 +1,6 @@
 """vision-core rig: an armed Live (or Rehearsal) session with a real ActSender, a fake client that answers
-`screen`, `hit_test` and `input` by script, and a fake computer-use provider replaying recorded tool_use turns.
+   `screen`, `hit_test` and `input` by script, and a fake computer-use provider replaying recorded tool_use
+   turns.
 
 Offline: no socket, no capture, no input. Every `input` the client receives is checked: it was taken from the
 outbox once, and its ticket verifies with the session key (the independent reference verifier).
@@ -35,7 +36,8 @@ CTX = ScreenContext(app="Safari", bundle_id="com.apple.Safari", pid=4242, window
 
 def facts(role: str | None = "AXButton", label: str | None = "Search", *, secure: bool = False,
           bundle: str = "com.apple.Safari", pid: int = 4242) -> HitFacts:  # fmt: skip
-    return HitFacts(role=role, subrole=None, label=label, secure=secure, in_web=True, bundle_id=bundle, pid=pid,
+    return HitFacts(role=role, subrole=None, label=label, secure=secure, in_web=True, bundle_id=bundle,
+                    pid=pid,
                     fingerprint="fp_00000000000000aa")  # fmt: skip
 
 
@@ -66,10 +68,11 @@ class FakeCu:
 
 
 class CuLink:
-    """The fake client. `hits`: label per hit_test in order (a HitFacts, None for nothing there, or "refused").
-    `inputs`: (status, reason) per input in order (default done)."""
+    """The fake client. `hits`: label per hit_test in order (a HitFacts, None for nothing there, or
+    "refused"). `inputs`: (status, reason) per input in order (default done)."""
 
-    def __init__(self, key: str, hits: list[Any] | None = None, inputs: list[tuple[str, str | None]] | None = None,
+    def __init__(self, key: str, hits: list[Any] | None = None,
+                 inputs: list[tuple[str, str | None]] | None = None,
                  image: str = "AAAA") -> None:  # fmt: skip
         self.key, self.hits, self.inputs, self.image = key, list(hits or []), list(inputs or []), image
         self.sent: list[Any] = []
@@ -93,7 +96,8 @@ class CuLink:
         elif message.type == "hit_test":
             got = self.hits.pop(0) if self.hits else facts()
             status = "refused" if got == "refused" else "none" if got is None else "ok"
-            body = HitResultBody(reply_to=message.id, status=status, reason="stale" if status == "refused" else None,
+            reason = "stale" if status == "refused" else None
+            body = HitResultBody(reply_to=message.id, status=status, reason=reason,
                                  facts=got if isinstance(got, HitFacts) else None,
                                  screen={"x": 100, "y": 200})  # type: ignore[arg-type]  # fmt: skip
             self.inbox.cu.deliver(HitResult(v=1, id="msg_hitresult001", agent=message.agent, ts_ns=1,
@@ -135,10 +139,12 @@ def rig(provider: FakeCu, *, hits: list[Any] | None = None, inputs: list[Any] | 
     link = CuLink(key, hits, inputs)
     clock = FakeClock()
     sender = ActSender(send=link.send, stopped=switch.is_stopped, clock=clock, outbox=ActOutbox(),
-                       arm_id=lambda: ARM, emit=printed.append, timeout_s=1.0, journal=UndoJournal())  # fmt: skip
+                       arm_id=lambda: ARM, emit=printed.append, timeout_s=1.0,
+                       journal=UndoJournal())  # fmt: skip
     link.sender = sender
     session = Session(target=target, self_bundle_ids=frozenset(), emit=printed.append, tickets=keys.issuer(),
-                      clock=clock, ui_language="en", stop=switch, live=(lambda: True) if live else (lambda: False),
+                      clock=clock, ui_language="en", stop=switch,
+                      live=(lambda: True) if live else (lambda: False),
                       acts=sender)  # fmt: skip
     session.ctx = replace(session.ctx, labels=SENDS_ON)
     return CuRun(session, link, provider, printed)

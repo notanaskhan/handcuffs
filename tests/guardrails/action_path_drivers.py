@@ -331,7 +331,8 @@ def assert_every_act_gated(log: Log) -> None:
     results = [done for _, _, done in log.submits]
     for act in log.built:
         assert sum(done.act is act or done.bring is act or done.input is act for done in results) == 1, (
-            f"{OUTSIDE}. {FIX}")
+            f"{OUTSIDE}. {FIX}"
+        )
     for ticket in log.minted:
         assert sum(done.ticket is ticket for done in results) == 1, (
             f"a ticket was minted outside a path. {FIX}"
@@ -366,7 +367,8 @@ def assert_every_act_gated(log: Log) -> None:
 
 def _client_acts(log: Log) -> None:
     """Every client message is a parsed wire model; each produced act reaches the client at most once."""
-    unsent = [dump(m) for _, _, done in ready(log) for m in (done.act, done.bring, done.input) if m is not None]
+    built = ((done.act, done.bring, done.input) for _, _, done in ready(log))
+    unsent = [dump(m) for messages in built for m in messages if m is not None]
     for message in log.client:
         assert isinstance(message, Envelope), f"a client message is not a parsed wire message. {FIX}"
         line = dump(message)  # type: ignore[arg-type]

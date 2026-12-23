@@ -29,6 +29,8 @@ extension HCCaptureTests {
             "CGPreflightScreenCaptureAccess()", "desktopIndependentWindow:", "captureImage(contentFilter:",
             "showsCursor=false", "excludingDesktopWindows(", "userDeclined", "ignoreShadowsSingleWindow=true",
             "scalesToFit=true", "onScreenWindowsOnlyAbove:",
+            // vision-core: full-display capture with every excluded app (and this process) left out
+            "SCContentFilter(display:display,excludingApplications:apps,exceptingWindows:[])",
         ] {
             #expect(code.contains(token), "\(token)")
         }
@@ -81,7 +83,7 @@ extension HCCaptureTests {
         for file in try Self.sourceFiles where file.target != "HCCaptureTestSupport" {
             #expect(!file.text.contains("HCCaptureTestSupport"), "\(file.path)")
         }
-        #expect(!(lines.first { $0.contains("name: \"HCClient\"") } ?? "").contains("HCCapture"))
+        // vision-core (ADR 0073): HCClient depends on HCCapture for full-display capture (CuWiring only).
     }
 
     @Test func noTestOrTestSupportFileNamesTheRealBackend() throws {

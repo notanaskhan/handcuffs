@@ -117,7 +117,8 @@ def parse(block: dict[str, Any], width: int, height: int) -> CuAction:
             raise _fail(f"Error: type at most {TEXT_MAX} characters per call.")
         base["text"] = text
     elif name in ("key", "hold_key"):
-        combos = keys.sequence(data.get("text")) if name == "key" else _one(data.get("text"))
+        raw = data.get("text")
+        combos = (keys.sequence(raw) if isinstance(raw, str) else None) if name == "key" else _one(raw)
         if combos is None:
             raise _fail("Error: that key isn't supported; use names like Return, Tab, ctrl+l, super+t.")
         base["combos"] = combos
