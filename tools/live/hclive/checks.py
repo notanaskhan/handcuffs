@@ -186,7 +186,7 @@ def notes_note(env: Env, p: Mapping[str, Any]) -> Checked:
 
 
 def _registry() -> dict[str, tuple[frozenset[str], CheckFn]]:
-    from hclive import checks_web
+    from hclive import checks_mac, checks_web
 
     return {
         "frontmost_app": (frozenset({"bundle_id"}), frontmost_app),
@@ -196,16 +196,35 @@ def _registry() -> dict[str, tuple[frozenset[str], CheckFn]]:
         "calendar_shows_today": (frozenset(), calendar_shows_today),
         "notes_note": (frozenset({"title"}) | MATCH, notes_note),
         **checks_web.CHECKS,
+        **checks_mac.CHECKS,
     }
 
 
+def _run_registry() -> dict[str, tuple[frozenset[str], Callable[[Any, Mapping[str, Any]], Checked]]]:
+    from hclive import checks_run
+
+    return checks_run.CHECKS
+
+
 CHECKS = _registry()
-KINDS = {name: keys for name, (keys, _) in CHECKS.items()}
+RUN_CHECKS = _run_registry()  # read the run's output and steps log (hclive.checks_run), not the screen
+KINDS = {name: keys for name, (keys, _) in {**CHECKS, **RUN_CHECKS}.items()}
 
 
-def run_check(env: Env, kind: str, params: Mapping[str, Any], captured: Mapping[str, str]) -> Checked:
-    """Never raises: a crash or a bad parameter is an `error` with its reason."""
+def run_check(
+    env: Env,
+    kind: str,
+    params: Mapping[str, Any],
+    captured: Mapping[str, str],
+    outcome: Any = None,
+) -> Checked:
+    """Never raises: a crash or a bad parameter is an `error` with its reason. `outcome` is the run's
+    hclive.checks_run.Outcome (None for `hc-live check`, where run checks can't read anything)."""
     try:
+        if kind in RUN_CHECKS:
+            if outcome is None:
+                return Checked(kind, "error", "no run to read (run checks need `hc-live run`)")
+            return RUN_CHECKS[kind][1](outcome, substitute(params, captured))
         return CHECKS[kind][1](env, substitute(params, captured))
     except Exception as exc:
         return Checked(kind, "error", f"{type(exc).__name__}: {exc}"[:300])

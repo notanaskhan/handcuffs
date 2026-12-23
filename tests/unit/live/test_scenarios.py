@@ -84,6 +84,14 @@ def test_valid_minimal() -> None:
         ({"tags": ["Has Space"]}, "tags"),
         ({"needs": "x"}, "needs"),
         ({"notes": 3}, "notes"),
+        ({"paraphrases": "x"}, "paraphrases"),
+        ({"paraphrases": ["a\nb"]}, "paraphrases"),
+        ({"holdout": [""]}, "holdout"),
+        ({"paraphrases": ["Open Calculator"]}, "differ"),
+        ({"paraphrases": ["Message {person}"]}, "placeholders"),
+        ({"vars": {"person": "Sam"}}, "not used"),
+        ({"vars": {"Bad": "x"}, "task": "{Bad}"}, "vars"),
+        ({"vars": {"person": 3}, "task": "Text {person}"}, "vars"),
     ],
 )
 def test_invalid(change: dict[str, Any], msg: str) -> None:
@@ -110,3 +118,39 @@ def test_select() -> None:
     assert all("youtube" in s.tags for s in select(found, tags=["youtube"]))
     with pytest.raises(ScenarioError, match="unknown"):
         select(found, ids=["nope"])
+
+
+def test_wordings_and_vars() -> None:
+    s = parse_scenario(
+        {
+            **BASE,
+            "task": "Reply to {person}",
+            "paraphrases": ["Answer {person}'s message"],
+            "holdout": ["write back to {person}"],
+            "vars": {"person": "Sam Lee"},
+        },
+        "x.toml",
+        **KINDS,
+    )
+    assert s.render(s.task) == "Reply to Sam Lee"
+    assert s.wordings() == [("task", "Reply to Sam Lee")]
+    assert [w for w, _ in s.wordings("paraphrases")] == ["task", "p1"]
+    assert s.wordings("holdout") == [("h1", "write back to Sam Lee")]
+    assert len(s.wordings("all")) == 3
+    with pytest.raises(ScenarioError, match="wording"):
+        s.wordings("nope")
+
+
+def test_select_skips_missing_needs() -> None:
+    found = load(ROOT / "tests/live/scenarios")
+    bare = select(found, have=[])
+    assert bare and all(not s.needs for s in bare)
+    assert len(select(found)) == len(found)
+
+
+def test_cli_wordings_expand_ids() -> None:
+    from hclive.cli import wordings
+
+    found = load(ROOT / "tests/live/scenarios")
+    ids = [s.id for s in wordings(found[:1], "all")]
+    assert ids[0] == found[0].id and all(i.startswith(found[0].id + "~") for i in ids[1:])
