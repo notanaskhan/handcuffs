@@ -164,8 +164,10 @@ def _target(action: Action, ctx: GateContext) -> tuple[TargetInfo | None, bool]:
 
 def _verb(action: Action, ctx: GateContext) -> set[str]:
     verb = action.verb
-    if verb in (Verb.SCROLL, Verb.FIND, Verb.LOOK, Verb.LAUNCH, Verb.BRING_FORWARD):
-        return set()
+    if verb in (Verb.SCROLL, Verb.FIND, Verb.LOOK, Verb.LAUNCH, Verb.BRING_FORWARD, Verb.FILE):
+        return (
+            set()
+        )  # FILE (ADR 0079): a `files` step types, sends and spends nothing; Reads off still denies
     if verb is Verb.KEYS:
         return _keys(action, ctx)
     if verb not in (Verb.TAP, Verb.PICK, Verb.PUT):

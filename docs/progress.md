@@ -3172,3 +3172,10 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   file, CuWindowAX), `minimize_all` hides every regular app but ours and the excluded ones. New reason
   `not_running`. Open: media with no readable focus is denied (table rule; human to decide); every live check
   (media keys in Spotify/Music/YouTube, volume step size, AXFullScreen, tiling frames, two displays).
+- 2026-12-24 file-tools (branch `file-tools`, not merged; protocol v1.18, coordinator renumbers): one custom tool
+  `files` (list / reveal / open / new_folder / move / rename / zip / trash / screenshot; ADR 0079). Paths resolved
+  and confined in the client (home only; no ~/Library, dotfiles, handcuffs app; realpath, no symlink escape), again
+  at post time; changes that need facts run a gated read-only `stat` first. Gate: runtime-only `Verb.FILE`, kinds
+  file_read/open/change/trash, new situation file_overwrite (`always_confirm.overwrite`); trash = delete row (ask,
+  card "Move N items from <folder> to the Trash?"), runnable open = grant row (ask), overwrite asks; ask floors
+  pinned. Undo record kept on the session (undo not built). File names never logged. Live checks listed in ADR 0079.

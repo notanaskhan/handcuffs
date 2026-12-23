@@ -66,7 +66,7 @@ BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision
                               "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
 LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
 FOCUS_VERB: Final = Verb.BRING_FORWARD.value  # the bring-forward's own dispatcher record (Live only)
-INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
+INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch", "file"})
 QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is the result's own line
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
 NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent

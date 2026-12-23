@@ -32,6 +32,7 @@ WHY: Final = {
     "always_confirm.non_english_ui": "button language not checked",
     "always_confirm.non_english_field": "field language not checked",
     "always_confirm.grant": "grants access or runs something",
+    "always_confirm.overwrite": "replaces an existing file",
     "name_floor.send": "target is named Send",
     "name_floor.delete": "target is named Delete",
     "name_floor.pay": "target is named Pay",
@@ -66,15 +67,27 @@ KEYS: Final[dict[Verb, frozenset[str]]] = {
     Verb.LAUNCH: frozenset({"app"}),
     Verb.WAIT: frozenset({"ms"}),
     Verb.BRING_FORWARD: frozenset(),  # F053: the card's line is "bring forward"; the app is its own field
+    # ADR 0079: a `files` step: the line shows the operation and the item count; the summary ("Move 12 items
+    # from Downloads to the Trash?") goes in the untrusted block (folder names are the user's file names)
+    Verb.FILE: frozenset(
+        {"op", "paths", "dest", "name", "window", "count", "folder", "overwrite", "runnable", "summary"}
+    ),
     **{v: frozenset({"text"}) for v in TEXT_VERBS},
 }
 FREE_TEXT: Final = {
     Verb.PUT: "text",
     Verb.PICK: "item",
     Verb.LAUNCH: "app",
+    Verb.FILE: "summary",
     **{v: "text" for v in TEXT_VERBS},
 }
-BELOW: Final = {"text": "(text below)", "item": "(item below)", "app": "(app name below)"}
+BELOW: Final = {"text": "(text below)", "item": "(item below)", "app": "(app name below)",
+                "summary": "(details below)"}  # fmt: skip
+FILE_OPS: Final = {"stat": "check", "list": "list", "reveal": "reveal", "open": "open",
+                   "new_folder": "new folder",
+                   "move": "move", "rename": "rename", "zip": "zip", "trash": "trash",
+                   "screenshot": "screenshot"}  # fmt: skip
+FILE_COUNT_MAX = 100
 
 Arg = tuple[str, str | int]
 
@@ -156,6 +169,12 @@ def _closed_args(action: Action) -> tuple[Arg, ...]:
         return (("direction", direction), ("amount", _int(a, "amount", 1, SCROLL_MAX)))
     if verb is Verb.WAIT:
         return (("ms", _int(a, "ms", 0, WAIT_MAX_MS)),)
+    if verb is Verb.FILE:
+        op = _str(a, "op")
+        if op not in FILE_OPS:
+            raise ValueError("unknown file operation")
+        _str(a, "summary")
+        return (("op", FILE_OPS[op]), ("count", _int(a, "count", 0, FILE_COUNT_MAX)))
     if verb in FREE_TEXT:
         _str(a, FREE_TEXT[verb])
     return ()

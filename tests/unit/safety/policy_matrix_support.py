@@ -123,7 +123,8 @@ def facts(situation: Situation, p: str) -> Facts | None:
         return Facts(home, el, text=" ", modal=True)
     if situation is S.GRANT_CONTROL:
         label = {NATIVE: "Install", WEB: "Download", ELECTRON: "Run"}[p]
-        return Facts(home, button(p, label), text=" ")
+        runnable = {K.FILE_OPEN: {"runnable": True}}  # ADR 0079: open of an app / installer / script
+        return Facts(home, button(p, label), text=" ", kinds_extras=runnable)
     if situation is S.CAPTCHA:
         if p == NATIVE:
             return None
@@ -141,6 +142,8 @@ def facts(situation: Situation, p: str) -> Facts | None:
                          kinds_extras=unsaved)  # fmt: skip
         return Facts(home, button(p, "Details"), kinds_extras=unsaved,
                      only=frozenset({K.QUIT, K.CLOSE}))  # a web form or a chat draft  # fmt: skip
+    if situation is S.FILE_OVERWRITE:  # ADR 0079: the stat step found the move's destination
+        return Facts(home, button(p, "Details"), kinds_extras={K.FILE_CHANGE: {"overwrite": True}})
     raise AssertionError(situation)
 
 
@@ -163,6 +166,7 @@ class View:
 
 _KEYS = {K.KEY: "space", K.SHORTCUT: "cmd+l", K.RETURN: "return", K.ESCAPE: "escape", K.CLOSE: "cmd+w",
          K.QUIT: "cmd+q", K.MEDIA_KEY: "f8", K.SPOTLIGHT: "cmd+space"}  # fmt: skip
+_FILE_OP = {K.FILE_READ: "list", K.FILE_OPEN: "open", K.FILE_CHANGE: "move", K.FILE_TRASH: "trash"}
 _MEMBER = {K.CLICK: "left_click", K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag",
            K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight",
            K.WINDOW: "window"}  # fmt: skip
@@ -181,6 +185,8 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
     extras = {**f.extras, **f.kinds_extras.get(kind, {})}
     if kind in _MEMBER:
         extras["member"] = _MEMBER[kind]
+    if kind in _FILE_OP:
+        extras["member"] = "files." + _FILE_OP[kind]
     view = View(f, focus, extras)
     b = f.bundle
     if kind in (K.CLICK, K.SECONDARY_CLICK, K.DRAG):
@@ -202,6 +208,12 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
         action = _act(Verb.BRING_FORWARD, b)
     elif kind is K.READ:
         action = _act(Verb.LOOK, b)
+    elif kind in _FILE_OP:  # ADR 0079: a `files` step (the front app is the action's app)
+        op, fx = _FILE_OP[kind], f.kinds_extras.get(kind, {})
+        action = _act(Verb.FILE, b, cu="files", op=op, paths="~/Downloads/contract.pdf",
+                      dest="~/Documents" if op == "move" else "", name="", window="", count=1,
+                      folder="Downloads", overwrite=int(fx.get("overwrite", False)),
+                      runnable=int(fx.get("runnable", False)), summary="the file step")  # fmt: skip
     else:
         raise AssertionError(kind)
     before = [_act(Verb.KEYS, b, combo="cmd+a")] if f.select_first else []

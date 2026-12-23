@@ -7,6 +7,7 @@ note § 4).
 - `spotlight` {query}: ⌘Space, then the query pasted into Spotlight (Return is the model's next `key`).
 - `space_left` / `space_right` {}: ⌃← / ⌃→ (switch Spaces).
 - `paste` {text}: the text pasted at the focus (the user's pasteboard saved and put back).
+- `files` {action, ...}: file operations in the user's home folder (file-tools, ADR 0079; hc.cu.files).
 
 sys-controls (ADR 0078): system controls that are slow or impossible by clicking pixels.
 - `media` {action}: one system media or volume key (play_pause, next, previous, volume_up, volume_down,
@@ -25,13 +26,14 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from hc.cu import files
 from hc.cu.errors import CuParseError
 from hc.providers.cu_tools import MEDIA, SCHEMAS, WINDOW
 
 __all__ = ["MEDIA_ACTIONS", "MEDIA_COMBO", "NAMES", "SCHEMAS", "WINDOW_ACTIONS", "check_url", "fields"]
 
 NAMES = frozenset(
-    {"launch", "open_url", "spotlight", "space_left", "space_right", "paste", "media", "window"}
+    {"launch", "open_url", "spotlight", "space_left", "space_right", "paste", "media", "window", "files"}
 )
 MEDIA_ACTIONS = tuple(MEDIA)
 # The Apple keyboard's media row: the chord the gate judges for each (the client posts the system key)
@@ -145,6 +147,8 @@ def fields(tool_id: str, name: str, data: dict[str, Any]) -> dict[str, Any]:
         app = data.get("app")
         if app is not None:
             base["text"] = _text(app, APP_MAX, "app").strip()
+    elif name == "files":
+        base["files"] = files.request(data)
     else:
         raise CuParseError("Error: unknown tool.")
     return base

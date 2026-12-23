@@ -40,10 +40,11 @@ Mods = Annotated[str, StringConstraints(pattern=r"^(cmd|ctrl|alt|shift)(\+(cmd|c
 Member = Literal["left_click", "right_click", "middle_click", "double_click", "triple_click", "mouse_move",
                  "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key",
                  "launch", "paste", "open_url", "spotlight", "space_left", "space_right", "media",
-                 "window"]  # fmt: skip
+                 "window", "files"]  # fmt: skip
 InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed", "replaced", "busy",
                       "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
-                      "unsupported", "failed", "gone", "private_window", "not_running"]  # fmt: skip
+                      "unsupported", "failed", "gone", "private_window", "not_running", "off_limits",
+                      "not_found", "exists"]  # fmt: skip
 ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped", "private_window"]
 HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped", "private_window"]
 Container = Literal["none", "sheet", "dialog", "popover"]
@@ -163,6 +164,63 @@ class HitResultBody(Wire):
         return self
 
 
+FilePath = Annotated[str, StringConstraints(min_length=1, max_length=1024, pattern=r"^[^\x00-\x1f\x7f]+$")]
+FileName = Annotated[str, StringConstraints(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f/:]+$")]
+FileOp = Literal[
+    "stat", "list", "reveal", "open", "new_folder", "move", "rename", "zip", "trash", "screenshot"
+]
+FileCount = Annotated[int, Field(ge=0, le=100)]
+Minute = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$")]
+
+
+class FileJudged(Wire):
+    """v1.18 (ADR 0079): the stat facts the gate judged; the client re-reads them and refuses `stale`."""
+
+    count: FileCount
+    overwrite: bool
+    runnable: bool
+
+
+class FileArgs(Wire):
+    op: FileOp
+    paths: Annotated[list[FilePath], Field(min_length=1, max_length=100, repr=False)]
+    dest: Annotated[FilePath | None, Field(repr=False)]
+    name: Annotated[FileName | None, Field(repr=False)]
+    window: Literal["front", "screen"] | None
+    judged: FileJudged | None
+
+
+class FileFacts(Wire):
+    count: FileCount  # how many of the paths exist
+    folder: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]  # their folder's display name
+    overwrite: bool  # a move / rename destination already exists
+    runnable: bool  # an app bundle, installer, disk image, script or executable
+
+
+class FileItem(Wire):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=255), Field(repr=False)]
+    kind: Literal["folder", "file", "app", "alias", "other"]
+    bytes: Annotated[int, Field(ge=0, le=9007199254740991)] | None
+    modified: Minute | None
+    added: Minute | None
+
+
+class FileMove(Wire):
+    """One undo record: src -> dst (src None: created; dst the Trash location for a trash)."""
+
+    src: Annotated[FilePath | None, Field(repr=False)]
+    dst: Annotated[FilePath | None, Field(repr=False)]
+
+
+class FileOutcome(Wire):
+    facts: FileFacts | None  # stat
+    items: Annotated[
+        Annotated[list[FileItem], Field(max_length=200)] | None, Field(repr=False)
+    ]  # newest first
+    more: Annotated[int, Field(ge=0, le=1000000)] | None  # list: items past the cap
+    undo: Annotated[Annotated[list[FileMove], Field(max_length=100)] | None, Field(repr=False)]
+
+
 class InputArgs(Wire):
     point: ShotPoint | None
     to: ShotPoint | None
@@ -172,6 +230,7 @@ class InputArgs(Wire):
     repeat: Annotated[int, Field(ge=1, le=20)] | None
     duration_ms: Annotated[int, Field(ge=0, le=10000)] | None
     mods: Mods | None
+    files: FileArgs | None  # v1.18 (ADR 0079): member `files` only
 
 
 class InputBody(Wire):
@@ -193,6 +252,7 @@ class InputResultBody(Wire):
     status: Literal["done", "failed", "refused"]
     reason: InputReason | None
     ms: Annotated[int, Field(ge=0, le=600000)] | None
+    files: FileOutcome | None  # v1.18 (ADR 0079): a `files` step's answer
 
     @model_validator(mode="after")
     def _rules(self) -> Self:

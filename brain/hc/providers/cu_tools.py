@@ -21,6 +21,21 @@ MEDIA = ["play_pause", "next", "previous", "volume_up", "volume_down", "mute"]
 WINDOW = ["full_screen", "exit_full_screen", "minimize", "minimize_all", "tile_left", "tile_right",
           "other_display"]  # fmt: skip
 SCHEMAS: tuple[dict[str, Any], ...] = (
+    {"name": "files", "description": (
+        "Work with files and folders in the user's home folder, faster and surer than clicking in Finder. "
+        "action: list {folder} (names, kinds, sizes, dates added and modified, newest first: use it to find "
+        "a "
+        "file, e.g. the contract downloaded yesterday in ~/Downloads); reveal {path} (show it in Finder); "
+        "open {path}; new_folder {path}; move {from, to} (to: a folder); rename {path, name}; zip {path} (a "
+        ".zip next to it); trash {paths} (to the Trash; the user is asked first); screenshot {to_folder, "
+        "window: front or screen} (a picture file of the front window or the whole screen). Paths start with "
+        "~/ (home). Hidden files, ~/Library and anything outside home are off limits."),
+     "strict": True, "input_schema": _object({
+         "action": {"type": "string", "enum": ["list", "reveal", "open", "new_folder", "move", "rename",
+                                               "zip", "trash", "screenshot"]},
+         "folder": _STR, "path": _STR, "from": _STR, "to": _STR, "name": _STR,
+         "paths": {"type": "array", "items": _STR}, "to_folder": _STR,
+         "window": {"type": "string", "enum": ["front", "screen"]}}, ["action"])},
     {"name": "launch", "description": "Open or switch to an application on this Mac by its name.",
      "strict": True, "input_schema": _object({"app": _STR}, ["app"])},
     {"name": "open_url", "description": (

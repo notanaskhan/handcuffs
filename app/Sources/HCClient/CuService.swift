@@ -24,13 +24,17 @@ public final class CuService: @unchecked Sendable {
     let capture: any DisplayCaptureBackend
     let longEdge: Int
     let send: @Sendable (HCMessage) -> Void
+    /// file-tools (ADR 0079): the `files` member's effects; nil refuses it (`unsupported`).
+    let files: FileTools?
     var world: CuWorld { checks.world }
     var shots: CuShots { checks.shots }
 
     public init(
         checks: CuChecks, input: CuInput, capture: any DisplayCaptureBackend,
-        longEdge: Int = ScreenMap.defaultLongEdge, send: @escaping @Sendable (HCMessage) -> Void
+        longEdge: Int = ScreenMap.defaultLongEdge, files: FileTools? = nil,
+        send: @escaping @Sendable (HCMessage) -> Void
     ) {
+        self.files = files
         self.checks = checks
         self.input = input
         self.capture = capture
@@ -44,6 +48,8 @@ public final class CuService: @unchecked Sendable {
             Task { await self.reply(message, self.screen(message.id, body)) }
         case .hitTest(let body):
             queue.async { self.reply(message, .hitResult(self.hit(message.id, body))) }
+        case .input(let body) where body.member == .files:
+            queue.async { self.runFiles(message, body) }
         case .input(let body):
             queue.async { self.reply(message, .inputResult(self.run(message, body))) }
         default:
@@ -51,7 +57,7 @@ public final class CuService: @unchecked Sendable {
         }
     }
 
-    private func reply(_ request: HCMessage, _ body: HCBody) {
+    func reply(_ request: HCMessage, _ body: HCBody) {
         let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
         send(HCMessage(id: HCMessage.makeID(), agent: request.agent, tsNs: tsNs, body: body))
     }

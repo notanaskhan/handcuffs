@@ -36,6 +36,7 @@ public struct CuInput: Sendable {
         case .spaceRight: return space(.spaceRight, passed)
         case .media: return media(passed)  // sys-controls (ADR 0078)
         case .window: return window(passed)
+        case .files: return .failure(.unsupported)  // ADR 0079: CuService.runFiles, never here
         default: break
         }
         guard let pid = passed.pid else { return .failure(.wrongApp) }
@@ -59,6 +60,7 @@ public struct CuInput: Sendable {
         case .holdKey: return keys(passed, pid, hold: true)
         case .launch, .openURL, .spotlight, .spaceLeft, .spaceRight, .media, .window:
             return .failure(.unsupported)
+        case .files: return .failure(.unsupported)  // ADR 0079: CuService.runFiles, never here
         }
     }
 

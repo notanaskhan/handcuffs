@@ -8,6 +8,10 @@ body a ticket may carry. It is built here from the Action and the step, never fr
 when they agree: the member maps to the verb the gate judged, the point is the one in the Action's args, typed
 text and key combos are exactly what the stages read, and `launch` carries the one bundle id hard-deny
 resolved. Anything else: no body, so no `input` ticket can be minted.
+
+file-tools (ADR 0079): a `files` step is a `file` Action whose args carry the operation, the paths, and the
+facts the read-only stat step reported (count, overwrite, runnable); its body's `files` args are rebuilt from
+those Action args (`file_args`) and must equal the step's, and its app is Finder with no pid.
 """
 
 import re
@@ -27,18 +31,19 @@ TAPS = frozenset({"left_click", "right_click", "middle_click", "double_click", "
 VERB_OF = {**dict.fromkeys(TAPS, Verb.TAP), "mouse_move": Verb.SCROLL, "scroll": Verb.SCROLL,
            "type": Verb.PUT, "paste": Verb.PUT, "key": Verb.KEYS, "hold_key": Verb.KEYS,
            "launch": Verb.LAUNCH, "open_url": Verb.LAUNCH, "spotlight": Verb.KEYS, "space_left": Verb.KEYS,
-           "space_right": Verb.KEYS, "media": Verb.KEYS, "window": Verb.LAUNCH}  # fmt: skip
+           "space_right": Verb.KEYS, "media": Verb.KEYS, "window": Verb.LAUNCH,
+           "files": Verb.FILE}  # fmt: skip
 # ADR 0076: the one chord each of these extras posts (the client posts exactly these at the HID tap)
 CHORD_OF = {"spotlight": "cmd+space", "space_left": "ctrl+left", "space_right": "ctrl+right"}
-OPENS = frozenset(
-    {"launch", "open_url", "window"}
-)  # the app is the one hard-deny resolved, not the front app
+OPENS = frozenset({"launch", "open_url", "window"})  # the app hard-deny resolved, not the front app
 # ADR 0078: the F-key chord the gate judged for each media key, and the window moves (closed sets)
 MEDIA_CHORD = {"previous": "f7", "play_pause": "f8", "next": "f9", "mute": "f10", "volume_down": "f11",
                "volume_up": "f12"}  # fmt: skip
 WINDOW_MOVES = frozenset({"full_screen", "exit_full_screen", "minimize", "minimize_all", "tile_left",
                           "tile_right", "other_display"})  # fmt: skip
-ARG_KEYS = ("point", "to", "text", "direction", "amount", "repeat", "duration_ms", "mods")
+ARG_KEYS = ("point", "to", "text", "direction", "amount", "repeat", "duration_ms", "mods", "files")
+FINDER = "com.apple.finder"  # ADR 0079: a `files` step's wire app (the client does the work; no pid)
+_FILE_FIELDS = ("op", "paths", "dest", "name", "window", "judged")
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +91,10 @@ def _agrees(step: CuStep, action: Action) -> bool:
             step.args.get("text") is None)  # fmt: skip
     if step.member == "open_url":
         return type(a.get("url")) is str and step.args.get("text") == a.get("url")
+    if step.member == "files":
+        return step.args.get("text") is None and step.args.get("files") == file_args(action)
+    if step.args.get("files") is not None:
+        return False
     text = step.args.get("text")
     if step.member == "media":  # ADR 0078: the one system key the gate judged as its F-key chord
         return type(text) is str and text in MEDIA_CHORD and a.get("media") == text and (
@@ -93,6 +102,37 @@ def _agrees(step: CuStep, action: Action) -> bool:
     if step.member == "window":
         return type(text) is str and text in WINDOW_MOVES and a.get("window") == text
     return step.member == "launch" or step.args.get("text") is None
+
+
+def file_args(action: Action) -> dict[str, Any] | None:
+    """ADR 0079: the wire `files` args a `file` Action stands for, exactly as the gate judged it: the paths
+    (one per line), the destination, the new name, the window, and for every change the stat facts the client
+    re-checks at post time (`judged`; None for the read-only stat). None when the args don't have that
+    shape."""
+    a = action.args
+    if action.verb is not Verb.FILE or set(a) != FILE_ACTION_KEYS:
+        return None
+    op, paths = a["op"], a["paths"]
+    if type(op) is not str or type(paths) is not str or not paths:
+        return None
+    strs = [a[k] for k in ("dest", "name", "window", "folder", "summary")]
+    nums = [a[k] for k in ("count", "overwrite", "runnable")]
+    if not all(type(v) is str for v in strs) or not all(type(v) is int for v in nums):
+        return None
+    count = a["count"]
+    if a["overwrite"] not in (0, 1) or a["runnable"] not in (0, 1) or type(count) is not int:
+        return None
+    if not 0 <= count <= 100:
+        return None
+    judged = None if op == "stat" else {"count": count, "overwrite": a["overwrite"] == 1,
+                                        "runnable": a["runnable"] == 1}  # fmt: skip
+    return {"op": op, "paths": paths.split("\n"), "dest": a["dest"] or None, "name": a["name"] or None,
+            "window": a["window"] or None, "judged": judged}  # fmt: skip
+
+
+# ADR 0079: a `file` Action's args, always all present (empty text / 0 when they don't apply)
+FILE_ACTION_KEYS = frozenset({"cu", "op", "paths", "dest", "name", "window", "count", "folder", "overwrite",
+                              "runnable", "summary"})  # fmt: skip
 
 
 def input_body(decision: Any, action: Action, ctx: Any) -> dict[str, Any] | None:
@@ -105,11 +145,13 @@ def input_body(decision: Any, action: Action, ctx: Any) -> dict[str, Any] | None
     args = {k: step.args.get(k) for k in ARG_KEYS}
     if set(step.args) - set(ARG_KEYS):
         return None
-    if step.member in OPENS:
+    if step.member == "files":
+        app: dict[str, Any] = {"bundle_id": FINDER, "pid": None}
+    elif step.member in OPENS:
         bundle, _ = launch_target(action, ctx)
         if bundle is None or (step.member == "open_url" and not is_browser(bundle)):
             return None  # ADR 0076: a URL opens only in a known browser the gate resolved
-        app: dict[str, Any] = {"bundle_id": bundle, "pid": None}
+        app = {"bundle_id": bundle, "pid": None}
         if step.member == "launch":
             args["text"] = bundle
     elif type(action.app.pid) is not int:

@@ -95,6 +95,7 @@ final class CuRig: @unchecked Sendable {
         var allArgs: [String: Any] = [
             "point": NSNull(), "to": NSNull(), "text": NSNull(), "direction": NSNull(),
             "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull(),
+            "files": NSNull(),
         ]
         for (key, value) in args { allArgs[key] = value }
         let body: [String: Any] = [

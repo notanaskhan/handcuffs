@@ -177,7 +177,19 @@ def test_tap_without_target_is_unknown() -> None:
 
 
 def test_every_verb_is_exempt_or_floor_checked() -> None:
-    exempt = {"say", "ask", "done", "fail", "wait", "scroll", "find", "look", "launch", "bring_forward"}
+    exempt = {
+        "say",
+        "ask",
+        "done",
+        "fail",
+        "wait",
+        "scroll",
+        "find",
+        "look",
+        "launch",
+        "bring_forward",
+        "file",
+    }
     assert frozenset(exempt) == EXEMPT
     send = TargetInfo(BUTTON, "Send")
     for verb in Verb:
