@@ -53,6 +53,13 @@ public final class RealFrontmost: @unchecked Sendable {
         return box.get()
     }
 
+    /// 2026-12-23 (Granola): Electron apps may not answer the system-wide AX focused-app read, which left the
+    /// vision path with no front app (typing refused, `gate.ticket_refused`). The fallback: the owner of the
+    /// frontmost on-screen layer-0 window, skipping `own` (our panels). Not NSWorkspace: it can be stale here.
+    public func axOrWindow(own: Set<Int32>) -> Int32? {
+        ax() ?? Self.frontWindowOwner(skipping: own)
+    }
+
     /// All three sources, for the batch A probe.
     public func report() -> FrontmostReport {
         FrontmostReport(
@@ -75,13 +82,15 @@ public final class RealFrontmost: @unchecked Sendable {
         return pid
     }
 
-    private static func frontWindowOwner() -> Int32? {
+    private static func frontWindowOwner(skipping own: Set<Int32> = []) -> Int32? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
         for entry in list where (entry[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 {
-            return (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+            let owner = (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+            if let owner, own.contains(owner) { continue }
+            return owner
         }
         return nil
     }
