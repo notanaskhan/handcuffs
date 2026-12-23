@@ -12,7 +12,7 @@ import Testing
 @Suite struct RunningCheckTests {
     static let chrome = "/Applications/Google Chrome.app"
     static let clone =
-        "/private/var/folders/bq/x/X/com.google.Chrome.code_sign_clone/code_sign_clone.Ugf/"
+        "/private/var/folders/zz/x/X/com.google.Chrome.code_sign_clone/code_sign_clone.Ugf/"
         + "Google Chrome.app.bundle/Contents/MacOS/Google Chrome"
     static let helper =
         "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/1/"

@@ -262,7 +262,7 @@ in the unified log. FixtureApp launched first (counter 0). `.venv` was not hidde
 - The brain that was running (pid 62606, spawned at the Save) still had `HC_ANTHROPIC_KEY` in its environment. The
   agent read it from there in a script and re-created the item with `security -i` on stdin. The value was never
   printed and never went into argv or a file. A hash check showed it matches. The item is now service
-  `handcuffs-anthropic`, account `anaskhan`, created 2026-12-20 12:10:16Z.
+  `handcuffs-anthropic`, account `testuser`, created 2026-12-20 12:10:16Z.
 - **Changes from before:** the ACL now trusts only `/usr/bin/security` and the partition list is `apple-tool:`
   only. The app's cdhash entries (73cb0329…, a26878f0…) are gone. So **the next tree spawn (Stop, Esc Esc, Save,
   relaunch) will show a keychain prompt**: Always Allow, or the login password (K1 again).

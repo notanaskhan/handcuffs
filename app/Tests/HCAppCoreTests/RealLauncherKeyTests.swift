@@ -13,7 +13,7 @@ import Testing
         let home = try RealLauncherTests.Home(mode: "keyed")
         let canary = Canary.make()
         let keychain = FakeKeychain()
-        keychain.put("handcuffs-anthropic", account: "anaskhan", canary)
+        keychain.put("handcuffs-anthropic", account: "testuser", canary)
         let keys = StoreKeySource(store: KeyStore(backend: keychain, account: "tester"))
         let queue = DispatchQueue(label: "test.host.f107")
         let location = home.spec.brain

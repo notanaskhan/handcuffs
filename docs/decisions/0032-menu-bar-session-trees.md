@@ -120,7 +120,7 @@ The reply comes when the group is gone, or at the cap. Nothing respawns once qui
 5. **The dev brain's interpreter.**
    - `BrainLocator` refuses an interpreter if any ancestor directory is group- or world-writable.
    - On this Mac, the checkout's `.venv/bin/python` points at Homebrew's Python, under `/opt/homebrew/Cellar`,
-     which is `drwxrwxr-x anaskhan admin`. So the dev app shows "The brain isn't installed where this build
+     which is `drwxrwxr-x testuser admin`. So the dev app shows "The brain isn't installed where this build
      expects it".
    - The fix is to build the venv from a uv-managed Python (`~/.local/share/uv/python`, user-owned, 0755), or
      to wait for F159's bundled interpreter.

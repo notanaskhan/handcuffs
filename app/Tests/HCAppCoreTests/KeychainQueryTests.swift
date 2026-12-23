@@ -27,9 +27,9 @@ import Testing
     }
 
     @Test func theDataReadNamesServiceAndAccountAndOneMatch() {
-        let query = KeychainQuery.read(service: "handcuffs-anthropic", account: "anaskhan")
+        let query = KeychainQuery.read(service: "handcuffs-anthropic", account: "testuser")
         #expect(Self.keys(query) == ["class", "svce", "acct", "r_Data", "m_Limit"])
-        #expect(Self.string(query, "acct") == "anaskhan" && Self.flag(query, "r_Data") == true)
+        #expect(Self.string(query, "acct") == "testuser" && Self.flag(query, "r_Data") == true)
         #expect(Self.string(query, "m_Limit") == "m_LimitOne")
     }
 

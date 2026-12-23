@@ -18,7 +18,7 @@ import Testing
     @Test func deletingAKeyRemovesItFromTheNextSpawnAndRotationUsesTheNewValue() {
         let keychain = FakeKeychain()
         let first = Canary.make()
-        keychain.put("handcuffs-anthropic", account: "anaskhan", first)
+        keychain.put("handcuffs-anthropic", account: "testuser", first)
         let store = KeyStore(backend: keychain, account: "tester")
         let rig = Rig(keys: StoreKeySource(store: store))
         rig.ready()

@@ -66,10 +66,10 @@ import Testing
     @Test func readsTheHumansItemWhateverItsAccount() {
         let keychain = FakeKeychain()
         let canary = Canary.make()
-        keychain.put("handcuffs-anthropic", account: "anaskhan", canary)
+        keychain.put("handcuffs-anthropic", account: "testuser", canary)
         let store = Self.store(keychain)
         #expect(value(store, .anthropic) == (canary, .present))
-        #expect(keychain.log == ["count handcuffs-anthropic", "read handcuffs-anthropic anaskhan"])
+        #expect(keychain.log == ["count handcuffs-anthropic", "read handcuffs-anthropic testuser"])
     }
 
     @Test func twoItemsForOneServiceInjectNothing() {
