@@ -3127,3 +3127,8 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   catalog timing flake only) and voice-fast (fast results; root cause of the ~5.8 s cut: 4 s volatile bursts +
   1.5 s settle). HCReach + Cu client tests green, lint green. Known flake: ModelSetupModelTests
   aTaskBeginningDuringASavePostponesTheReload (1/3). Open: amend a just-sent task when speech continues.
+- 2026-12-24 01:30 answers merged (app channel 1.12 result.answer: the vision model's closing sentence, escaped,
+  capped 400, handed to the feed via TurnIO.answered, never in a record/log; panel shows it in place of "Done";
+  prompt: questions get the answer itself). Spoken answers deferred to v0.2 (needs a mute-while-speaking guard
+  so hands-free doesn't hear Atlas). Brain functional 18,956 green; timing tests red only under load 44.
+  Builders running: task-stream (continue the running task by voice), launch-v01 (scenarios, DMG, release notes).
