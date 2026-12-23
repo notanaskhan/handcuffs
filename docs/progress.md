@@ -3113,3 +3113,9 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   Input between repeated keys; OTP/PIN, CAPTCHA, CVV words aren't seen when focus is hidden (full card numbers still
   deny); single-key web shortcuts (e, #) run with hidden focus; policy matrix cell no_element×type shows the line
   path's deny, the vision exception lives in the note. Brain 18,943 green, HCClientTests 887 green, lint green.
+- 2026-12-23 vision path front app fallback: Electron apps (Granola) may not answer the system-wide AX
+  focused-app read, so screenshots had no front app, steps had no pid, and typing/keys ended in
+  gate.ticket_refused (reproduced offline: type with context pid None). The client's frontApp now falls back to
+  the owner of the frontmost layer-0 window, skipping handcuffs' own processes (RealFrontmost.axOrWindow).
+  Human direction 2026-12-23: "forget the proving the field part, it should be able to click and search
+  everywhere". Follow-up: log the dispatcher rule in the steps log (a denied step showed rules=[]).

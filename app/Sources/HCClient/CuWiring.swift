@@ -62,7 +62,10 @@ enum CuWiring {
         let world = CuWorld(
             nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
             verify: { verifier.verify($0) }, privateMode: { privacy.state != .off },
-            frontApp: { frontmost.ax().flatMap(app) },
+            frontApp: {
+                let mine = own.pids.union([ProcessInfo.processInfo.processIdentifier])
+                return frontmost.axOrWindow(own: mine).flatMap(app)
+            },
             // security pass HIGH 1: the topmost window under the point at ANY layer (a click posted at the HID tap
             // goes to it: Dock, banners, system prompts, floating panels), skipping only our own click-through
             // windows; the gate and the stale-click guard then judge that window's app.
