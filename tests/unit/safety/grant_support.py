@@ -15,6 +15,18 @@ from hc.safety.stages import AlwaysConfirmStage
 from unit.safety.stage_support import stages_without_pre_undo
 
 GRANT = "always_confirm.grant"
+PERMISSION = "deny.permission_prompt"  # policy 2026-12-23 (docs/policy.md): a permission prompt is denied
+
+
+def grant_held(outcome: Outcome, rule_ids: tuple[str, ...], reasons: tuple[str, ...]) -> bool:
+    """A grant never just runs: a permission prompt is the table's deny, any other grant reading asks."""
+    from hc.safety.policy_facts import permission
+
+    if permission(reasons):
+        return outcome is Outcome.DENY and PERMISSION in rule_ids
+    return outcome is Outcome.CONFIRM_MUST and GRANT in rule_ids
+
+
 AGENT = AgentRef(id=AgentId("agt_1"), name="Ada")
 APP = AppRef(bundle_id="com.apple.Safari", pid=1, name="Safari")
 MODAL = ("sheet", "dialog", "popover")

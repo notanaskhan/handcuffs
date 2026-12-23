@@ -15,6 +15,7 @@ from hc.safety.hard_deny import HardDenyStage
 from hc.safety.intent import Classification, TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
+from hc.safety.policy_stage import PolicyStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import RiskStage
@@ -73,6 +74,7 @@ def test_default_stage_order_ends_with_the_floor() -> None:
     order = [
         HardDenyStage,
         FenceTextStage,
+        PolicyStage,
         LabelStage,
         ScopeStage,
         # F063: PreUndoTypingStage (F062's temporary guard) is gone

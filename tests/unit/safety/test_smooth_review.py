@@ -70,8 +70,8 @@ def test_pick_on_an_unnamed_button_in_a_sheet_is_a_grant() -> None:
 
 
 def _flipped() -> list[object]:
-    rules = parse_rules(RULES_FILE.read_text(encoding="utf-8").replace("tap = true", "tap = false", 1))
-    return default_stages(confirm=rules)  # F063: no pre-undo stage left to drop
+    rules = dataclasses.replace(parse_rules(RULES_FILE.read_text(encoding="utf-8")), send_taps=False)
+    return default_stages(confirm=rules)  # a test copy: the policy table pins send to ask (2026-12-23)
 
 
 def test_flip_floor_line_break_into_a_field_with_money_is_spend() -> None:
@@ -109,7 +109,7 @@ def test_flip_floor_return_with_an_unknown_focus_counts_as_money() -> None:
     """The M3 floor's fail-closed branch: the focus can't be read, so the flip must not lower the Return."""
     from hc.safety.stages import AlwaysConfirmStage
 
-    flipped = parse_rules(RULES_FILE.read_text(encoding="utf-8").replace("tap = true", "tap = false", 1))
+    flipped = dataclasses.replace(parse_rules(RULES_FILE.read_text(encoding="utf-8")), send_taps=False)
     a = act(Verb.KEYS, None, combo="return")
     result = AlwaysConfirmStage(flipped)(a, context(View(error=True)))
     assert result.outcome is Outcome.CONFIRM_MUST and "always_confirm.spend" in result.rule_ids, result

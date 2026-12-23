@@ -16,6 +16,7 @@ from unit.safety.grant_support import (
     act,
     button,
     gate,
+    grant_held,
     keys,
     pick,
     put,
@@ -28,10 +29,11 @@ CONTEXT = sorted(CONTEXT_WORDS)
 
 
 def _must(a: object, r: Resolver) -> tuple[str, ...]:
+    """Asks (always_confirm.grant), or since the policy table (2026-12-23) a permission prompt's deny."""
     out, rules, reasons = stage(a, r)  # type: ignore[arg-type]
-    assert out is Outcome.CONFIRM_MUST and GRANT in rules, (rules, reasons)
+    assert grant_held(out, rules, reasons), (out, rules, reasons)
     d = gate(a, r)  # type: ignore[arg-type]
-    assert d.outcome is Outcome.CONFIRM_MUST and GRANT in d.rule_ids, d.rule_ids
+    assert grant_held(d.outcome, d.rule_ids, d.reasons), (d.outcome, d.rule_ids)
     assert all(REASON.fullmatch(x) for x in reasons)
     return reasons
 

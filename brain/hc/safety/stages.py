@@ -42,6 +42,8 @@ from hc.safety.intent import (
     normalise_combo,
 )
 from hc.safety.long_text import long_text_tap
+from hc.safety.policy import Situation, decide, kinds_of
+from hc.safety.policy_facts import permission
 from hc.safety.return_model import model_decides, money_return, structural_floor
 from hc.safety.search_return import OMNIBOX_RETURN, SEARCH_KINDS
 
@@ -148,6 +150,10 @@ class AlwaysConfirmStage:
             relaxed = (rule == DELETE and not asks.delete) or (rule == QUIT and not asks.quit)
             if rule == SEND_RULE and model_decides(action, ctx, raw, self.rules.send_taps):
                 pass  # ADR 0072: a Return the structure can't place is hc.safety.return_model's to judge
+            elif rule == SEND_RULE and _editor_return(action, ctx, self.rules):
+                notes.append(
+                    NEWLINE
+                )  # policy 2026-12-23: a Return in an editor's document is a typed newline
             else:
                 (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
         if not UNREADABLE.isdisjoint(raw):
@@ -194,7 +200,13 @@ class AlwaysConfirmStage:
         if result.intent is IC.CLOSE:
             notes.append(CLOSE)
         granted = grant.check(action, ctx.resolver)  # independent of the classifier's single class
-        if granted and not grant.model_decides(granted):  # an unreadable label alone: hc.safety.grant_model
+        verdict = decide(kinds_of(action, ctx.resolver), (Situation.PERMISSION_PROMPT,)) if granted else None
+        if granted and permission(granted) and verdict is not None and verdict.outcome is Outcome.DENY:
+            # policy 2026-12-23: a permission prompt is the table's deny. Only a deny returns early (security
+            # review HIGH): anything weaker keeps every card collected above and below.
+            kept = tuple(r for r in (*reasons, *granted, *verdict.reasons) if REASON.fullmatch(r))
+            return StageResult(verdict.outcome, verdict.rule_ids, tuple(dict.fromkeys(kept)))
+        if granted and not grant.model_decides(granted):  # an unreadable label alone: grant_model
             cards.append(grant.GRANT_RULE)
             reasons += tuple(r for r in granted if REASON.fullmatch(r))
         if not is_english(ctx.ui_language):  # security review MEDIUM 1: a note beside any card too, so
@@ -214,6 +226,17 @@ class AlwaysConfirmStage:
         return StageResult(Outcome.ALLOW, (), tuple(dict.fromkeys(f"{NOTE}{n}" for n in notes)))
 
 
+def _editor_return(action: Action, ctx: GateContext, rules: ConfirmRules) -> bool:
+    """keys return (exactly, no modifier) with the focus in a document text area of an editor app: the same
+    facts a typed line break just runs on (confirm_rules.line_break_runs; docs/policy.md editor_text row)."""
+    if action.verb is not Verb.KEYS or action.args.get("combo") not in ("return", "enter"):
+        return False
+    if action.app.bundle_id.casefold() not in rules.editors:  # security review LOW: never a web text area
+        return False
+    focus, ok = lookup(ctx.resolver, "focused")
+    return ok and focus is not None and line_break_runs(focus, action.app.bundle_id, rules)
+
+
 def _has_line_break(action: Action) -> bool:
     """Typed text with a line break can submit or send; scanned in full, not the capped prefix."""
     if action.verb is not Verb.PUT:
@@ -230,6 +253,7 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     from hc.safety.hard_deny import HardDenyStage, default_rules  # hard_deny imports this module's peers
     from hc.safety.label_stage import LabelStage
     from hc.safety.name_floor import NameFloorStage
+    from hc.safety.policy_stage import PolicyStage
     from hc.safety.private_mode import PrivateModeStage
     from hc.safety.return_model import ReturnModelStage
     from hc.safety.risk import RiskStage
@@ -250,7 +274,9 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # real dialog asks only when the decisions model says it may grant something (or can't answer in time).
     # Return model (return-smart, ADR 0072) sits right after it: a Return in a field the structure can't place
     # just runs only when the decisions model says it only searches.
-    return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
+    # Policy (docs/policy.md, ADR 0074) sits right after fence text: the table's own rows (password managers,
+    # permission prompts, CAPTCHAs, the payment step, unsaved work); it only ever denies or asks.
+    return [HardDenyStage(default_rules()), FenceTextStage(), PolicyStage(), LabelStage(), ScopeStage(),
             PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules), GrantModelStage(),
             ReturnModelStage(send_taps=rules.send_taps),
             RiskStage(risk_rules(), asks=rules.asks),

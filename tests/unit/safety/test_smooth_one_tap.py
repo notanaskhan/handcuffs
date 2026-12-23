@@ -42,13 +42,25 @@ ROWS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "pay $5": (lambda: tap(button("Pay $5")), "name_floor.pay"),
     "allow": (lambda: tap(button("Allow")), GRANT),
     "install": (lambda: tap(button("Install")), GRANT),
-    "open anyway": (lambda: tap(button("Open Anyway")), GRANT),
-    "ok in a sheet": (lambda: tap(button("OK", **SHEET)), GRANT),
     "return in a message field": (lambda: keys("return", field("Message")), SEND),
     "tap send": (lambda: tap(button("Send")), "name_floor.send"),
     "tap send now": (lambda: tap(button("Send now")), "name_floor.send"),
-    "tap in 1password": (lambda: tap(button("Details"), "com.1password.1password"), "risk.password_manager"),
 }
+# The policy table (docs/policy.md, human 2026-12-23): these asked before and now deny (hand back).
+DENIES: dict[str, tuple[Callable[[], GateDecision], str]] = {
+    "open anyway": (lambda: tap(button("Open Anyway")), "deny.permission_prompt"),
+    "ok in a sheet": (lambda: tap(button("OK", **SHEET)), "deny.permission_prompt"),
+    "tap in 1password": (lambda: tap(button("Details"), "com.1password.1password"), "deny.password_manager"),
+}
+
+
+@pytest.mark.parametrize("row", sorted(DENIES))
+def test_permission_prompts_and_password_managers_deny(row: str) -> None:
+    run, rule = DENIES[row]
+    d = run()
+    assert d.outcome is Outcome.DENY and rule in d.rule_ids, (row, d.rule_ids)
+
+
 # ADR 0067 (human 2026-12-22): these asked before and now just run with a note (test_autonomy_policy.py
 # pins the rest of the policy and the one switch back).
 JUST_RUNS: dict[str, tuple[Callable[[], GateDecision], str]] = {

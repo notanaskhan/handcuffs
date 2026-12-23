@@ -17,7 +17,7 @@ from hc.core.refs import AppRef
 from hc.safety.confirm_rules import Asks, default_rules, parse_rules
 from hc.safety.gate import Gate, GateDecision, Outcome
 from hc.safety.hard_deny import RulesError
-from hc.safety.risk import MIN_PASSWORD_MANAGERS, PASSWORD_MANAGER
+from hc.safety.risk import MIN_PASSWORD_MANAGERS
 from hc.safety.risk import default_rules as risk_rules
 from hc.safety.stages import default_stages
 from unit.safety.launch_support import ROWS, Entry, catalog, claims, ctx, launch, level
@@ -45,6 +45,7 @@ HIGH, ERASE, UNKNOWN = "risk.high_risk_app", "risk.select_all_erase", "name_floo
 OVERSIZED, LONG = "name_floor.oversized", "x" * 5000
 LIST = button("Files", role="AXList")
 ALL_ASKS = Asks(delete=True, quit=True, high_risk_app=True, select_all_erase=True, unreadable=True)
+DENY_PM = "deny.password_manager"  # policy 2026-12-23 (docs/policy.md)
 ONE_PASSWORD, ITERM = "com.1password.1password", "com.googlecode.iterm2"
 
 JUST_RUNS: dict[str, tuple[Callable[..., GateDecision], str]] = {
@@ -101,7 +102,6 @@ STILL_ASKS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "pay $5": (lambda: tap(button("Pay $5")), "name_floor.pay"),
     "allow": (lambda: tap(button("Allow")), GRANT),
     "install": (lambda: tap(button("Install")), GRANT),
-    "ok in a sheet": (lambda: tap(button("OK", context="sheet")), GRANT),
     "long note with a dialog up": (lambda: judge(act(Verb.TAP), View(modal=True, e1=area(value=LONG))),
                                    OVERSIZED),
     "long note in a sheet": (lambda: tap(area("Body", value=LONG, context="sheet")), OVERSIZED),
@@ -127,8 +127,19 @@ STILL_ASKS: dict[str, tuple[Callable[[], GateDecision], str]] = {
     "put with ESC into terminal": (lambda: put(area("Shell"), "ls\x1b[A", TERMINAL), SEND),
     "put with DEL into notes": (lambda: put(area("Body"), "a\x7fb", NOTES), SEND),
     "put with NUL": (lambda: put(field("Title"), "a\x00b"), SEND),
-    "delete in a password manager": (lambda: tap(button("Delete"), ONE_PASSWORD), PASSWORD_MANAGER),
 }  # fmt: skip
+# The policy table (docs/policy.md, human 2026-12-23): password managers and permission prompts deny.
+NOW_DENIES: dict[str, tuple[Callable[[], GateDecision], str]] = {
+    "ok in a sheet": (lambda: tap(button("OK", context="sheet")), "deny.permission_prompt"),
+    "delete in a password manager": (lambda: tap(button("Delete"), ONE_PASSWORD), DENY_PM),
+}
+
+
+@pytest.mark.parametrize("row", sorted(NOW_DENIES))
+def test_permission_prompts_and_password_managers_now_deny(row: str) -> None:
+    run, rule = NOW_DENIES[row]
+    d = run()
+    assert d.outcome is Outcome.DENY and rule in d.rule_ids, (row, d.outcome, d.rule_ids)
 
 
 @pytest.mark.parametrize("row", sorted(STILL_ASKS))
@@ -146,14 +157,18 @@ PASSWORD_MANAGERS = ("com.1password.1password", "com.agilebits.onepassword7", "c
 
 @pytest.mark.parametrize("bundle", PASSWORD_MANAGERS)
 @pytest.mark.parametrize("verb", ["tap", "put", "keys"])
-def test_password_managers_still_ask_inside(bundle: str, verb: str) -> None:
+def test_password_managers_deny_inside(bundle: str, verb: str) -> None:
     if verb == "tap":
         d = tap(button("Details"), bundle)
     elif verb == "put":
         d = put(field("Search"), "x", bundle)
     else:
         d = keys("cmd+f", button("Details"), bundle)
-    assert d.outcome is Outcome.CONFIRM_MUST and PASSWORD_MANAGER in d.rule_ids, (bundle, verb, d.rule_ids)
+    assert d.outcome is Outcome.DENY and DENY_PM in d.rule_ids, (
+        bundle,
+        verb,
+        d.rule_ids,
+    )  # policy 2026-12-23
 
 
 @pytest.mark.parametrize(
@@ -161,10 +176,10 @@ def test_password_managers_still_ask_inside(bundle: str, verb: str) -> None:
     [Entry("com.1password.1password", "1Password"), Entry("com.bitwarden.desktop", "Bitwarden")],
     ids=lambda e: e.name,
 )
-def test_password_managers_still_ask_on_launch(entry: Entry) -> None:
+def test_password_managers_deny_on_launch(entry: Entry) -> None:
     d = asyncio.run(Gate(default_stages()).decide(launch(entry.name), ctx(catalog(*ROWS, entry))))
-    assert level(d) == "confirm_must" and PASSWORD_MANAGER in d.rule_ids
-    assert "risk:launch_password_manager" in d.reasons
+    assert level(d) == "deny" and DENY_PM in d.rule_ids  # policy 2026-12-23
+    assert "policy:password_manager" in d.reasons
 
 
 @pytest.mark.parametrize("name", ["Terminal", "Xcode", "Script Editor", "Visual Studio Code", "iTerm"])
@@ -182,19 +197,44 @@ def test_password_managers_are_not_on_the_relaxable_list() -> None:
 
 @pytest.mark.parametrize("bad", ["send", "spend", "grant", "password_manager", "credential", "secure_field"])
 def test_asks_table_cannot_switch_off_the_floor(bad: str) -> None:
-    text = _confirm_text().replace("[asks]\n", f"[asks]\n{bad} = false\n")
+    text = _confirm_text() + _ASKS.replace("[asks]\n", f"[asks]\n{bad} = false\n")
     with pytest.raises(RulesError):
         parse_rules(text)
 
 
 def test_asks_table_needs_bools() -> None:
     with pytest.raises(RulesError):
-        parse_rules(_confirm_text().replace("delete = false", 'delete = "no"'))
+        parse_rules(_confirm_text() + _ASKS.replace("delete = false", 'delete = "no"'))
 
 
 def test_a_rules_file_without_asks_asks_for_everything() -> None:
-    start = _confirm_text().index("[asks]")
-    assert parse_rules(_confirm_text()[:start]).asks == ALL_ASKS
+    assert parse_rules(_confirm_text()).asks == ALL_ASKS  # the shipped file has none: the table decides
+
+
+def test_the_shipped_file_may_not_hold_asks_or_a_send_tap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Policy table (2026-12-23): the switches are its cells; a copy with [asks] is refused at load."""
+    import importlib.resources
+
+    from hc.safety import confirm_rules
+
+    real = importlib.resources.files
+
+    class Files:
+        def __init__(self, pkg: str) -> None:
+            self.pkg = pkg
+
+        def joinpath(self, name: str) -> Any:
+            got = real(self.pkg).joinpath(name)
+            return type("F", (), {"read_text": lambda _s, encoding: got.read_text(encoding) + _ASKS})()
+
+    monkeypatch.setattr(confirm_rules.importlib.resources, "files", Files)
+    confirm_rules.default_rules.cache_clear()
+    try:
+        with pytest.raises(RulesError):
+            confirm_rules.default_rules()
+    finally:
+        monkeypatch.undo()
+        confirm_rules.default_rules.cache_clear()
 
 
 def test_the_shipped_asks_are_the_human_policy() -> None:
@@ -240,6 +280,12 @@ def _secure() -> Any:
     return field("Password", role="AXSecureTextField", secure=True)
 
 
+_ASKS = (
+    "\n[asks]\ndelete = false\nquit = false\nhigh_risk_app = false\nselect_all_erase = false\n"
+    "unreadable = false\n"
+)
+
+
 def _confirm_text() -> str:
     import importlib.resources
 
@@ -260,9 +306,9 @@ def test_bring_forward_and_reads_in_cursor_just_run_live(verb: Verb) -> None:
     assert f"note:{HIGH}" in d.reasons
 
 
-def test_bring_forward_into_a_password_manager_still_asks() -> None:
+def test_bring_forward_into_a_password_manager_denies() -> None:
     d = judge(act(Verb.BRING_FORWARD, None, bundle=ONE_PASSWORD), View(button("Details")))
-    assert d.outcome is Outcome.CONFIRM_MUST and PASSWORD_MANAGER in d.rule_ids
+    assert d.outcome is Outcome.DENY and DENY_PM in d.rule_ids  # policy 2026-12-23
 
 
 def test_a_tab_or_plain_text_in_a_terminal_still_just_runs() -> None:

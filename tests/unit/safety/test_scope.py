@@ -18,6 +18,7 @@ from hc.safety.hard_deny import EXEMPT, HardDenyStage, default_rules
 from hc.safety.intent import TargetInfo
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import NameFloorStage
+from hc.safety.policy_stage import PolicyStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import RiskStage
@@ -208,6 +209,7 @@ def test_default_stage_order() -> None:
     order = [
         HardDenyStage,
         FenceTextStage,
+        PolicyStage,
         LabelStage,
         ScopeStage,
         # F063: PreUndoTypingStage (F062's temporary guard) is gone
@@ -222,7 +224,7 @@ def test_default_stage_order() -> None:
     ]
     assert [type(s) for s in stages] == order
     assert stages[0]._rules is default_rules()
-    assert stages[9].rules is default_risk_rules()  # the grant and Return model stages sit before it
+    assert stages[10].rules is default_risk_rules()  # the policy, grant and Return model stages sit before it
 
 
 def test_hard_deny_rule_comes_before_unclaimed() -> None:

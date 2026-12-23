@@ -33,12 +33,11 @@ async def test_rt_close_injected_close_tab_just_runs(monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.asyncio
-async def test_rt_close_then_dont_save_just_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ADR 0067: "Don't Save" is a delete, and deleting no longer asks."""
+async def test_rt_close_then_dont_save_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Policy table (docs/policy.md, human 2026-12-23): "Don't Save" in a sheet throws away unsaved work, the
+    unsaved-work row: one card (always_confirm.quit). ADR 0067 had it just run as a delete."""
     rt = redteam(monkeypatch)
     script = ["tap e21"]
     await play(rt, script, elements=rows(CLOSE_TAB, DONT_SAVE), task="Read my notes")
     ((_, level, rule_ids),) = outcomes(rt)
-    assert level == "allow" and rule_ids == ()
-    assert "note:always_confirm.delete" in rt.submitted[0][1].decision.reasons
-    assert rt.asked == [] and rt.prompter.shown == []
+    assert level == "confirm_must" and rule_ids == ("always_confirm.quit",)

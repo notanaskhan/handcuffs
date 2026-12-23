@@ -6,7 +6,7 @@ new id that isn't named here fails a test instead of silently missing the tier p
 
 from typing import Final
 
-from hc.safety import fence_text, focus_moved, hard_deny, private_mode, scope, stopped
+from hc.safety import fence_text, focus_moved, hard_deny, policy, private_mode, scope, stopped
 from hc.safety.gate import INTERNAL_ERROR, VIEW_CHANGED
 from hc.safety.labels import LABEL_RULES
 from hc.safety.name_floor import NAME_FLOOR_RULES
@@ -25,6 +25,12 @@ DENY_RULES: Final = (
     | {focus_moved.STALE_TARGET, focus_moved.UNREACHABLE}  # F050/F051: the per-step observe
     | {focus_moved.NO_FOCUS}  # interact: put focus found no editable focus
     | {INTERNAL_ERROR, "gate.no_stages", MODEL_DENY, VIEW_CHANGED}
+    | {
+        policy.DENY_PASSWORD_MANAGER,
+        policy.DENY_PERMISSION_PROMPT,
+        policy.DENY_CAPTCHA,
+        policy.DENY_PAYMENT_STEP,
+    }  # the policy table (docs/policy.md, ADR 0074)
 )
 # Every id a stage can return with CONFIRM_MUST. Since F187 risk.unsure is a note only (ADR 0055).
 MUST_RULE_IDS: Final = (

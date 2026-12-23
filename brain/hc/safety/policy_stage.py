@@ -1,0 +1,80 @@
+"""Policy stage (docs/policy.md, ADR 0074): decides the table rows no older stage owns, straight from
+rules/policy.toml: password managers, permission prompts, CAPTCHAs, the payment step and unsaved work.
+
+It names the action's kinds (hc.safety.policy.kinds_of; a tap is a click, plus close or quit when the
+classifier calls it one), adds the computer-use member's kind from the resolver's hit-test extras when there
+is one (it can only raise: `decide` takes the strictest kind), reads the facts (hc.safety.policy_facts) and
+returns the table's outcome with the row's rule id. It sits right after fence text. It never lowers anything
+(the gate's merge is most-restrictive), and anything it can't read adds nothing: the older stages and the
+fail-closed secure-field rule own unreadable elements. A raise is the gate's internal-error deny.
+"""
+
+from hc.core.action import Action, Verb
+from hc.safety import policy_facts as facts
+from hc.safety.gate import GateContext, Outcome, StageResult
+from hc.safety.policy import CU_KINDS, Kind, Situation, decide, kinds_of
+
+S = Situation
+_TOUCHES_NOTHING = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT})  # hard_deny.EXEMPT
+_ALLOW = StageResult(Outcome.ALLOW)
+
+
+def _password_manager(action: Action, ctx: GateContext) -> bool:
+    from hc.safety.hard_deny import launch_target  # hard_deny imports the gate's peers
+    from hc.safety.risk import default_rules
+
+    vaults = default_rules().password_managers
+
+    def under(bundle: str) -> bool:
+        b = bundle.casefold()
+        return any(b == v or b.startswith(v + ".") for v in vaults)
+
+    if action.verb is Verb.LAUNCH:  # a launch leaves the task's app untouched: only the launched app counts
+        launched, _ = launch_target(action, ctx)
+        return launched is not None and under(launched)
+    return under(action.app.bundle_id)
+
+
+def situations(action: Action, ctx: GateContext, kinds: tuple[Kind, ...]) -> set[Situation]:
+    """The policy-stage rows this action is in (never the older stages' rows)."""
+    found: set[Situation] = set()
+    if _password_manager(action, ctx):
+        found.add(S.PASSWORD_MANAGER)
+    extra = facts.extras(ctx.resolver)
+    target = facts.element(action, ctx.resolver)
+    if facts.permission(facts.grant_reasons(action, ctx.resolver)):
+        found.add(S.PERMISSION_PROMPT)
+    if extra.captcha or facts.captcha(target):
+        found.add(S.CAPTCHA)
+    if extra.payment or facts.payment(target) or facts.card_number_text(action):
+        found.add(S.PAYMENT_STEP)
+    if facts.discard(target) or (extra.unsaved and not {Kind.QUIT, Kind.CLOSE}.isdisjoint(kinds)):
+        found.add(S.UNSAVED_WORK)
+    return found
+
+
+def kinds_for(action: Action, ctx: GateContext) -> tuple[Kind, ...]:
+    """The base kind, plus the computer-use member's kind when the hit-test extras name a known member."""
+    base = kinds_of(action, ctx.resolver)
+    member = facts.extras(ctx.resolver).member
+    refined = CU_KINDS.get(member) if member is not None else None
+    return base if refined is None or refined in base else (*base, refined)
+
+
+class PolicyStage:
+    name = "policy"
+
+    def __call__(self, action: Action, ctx: GateContext) -> StageResult:
+        if action.verb in _TOUCHES_NOTHING:
+            return _ALLOW
+        kinds = kinds_for(action, ctx)
+        found = situations(action, ctx, kinds)
+        if not found:
+            return _ALLOW
+        verdict = decide(kinds, found)
+        if verdict.outcome is Outcome.ALLOW:
+            return _ALLOW
+        return StageResult(verdict.outcome, verdict.rule_ids, verdict.reasons)
+
+
+__all__ = ["PolicyStage", "kinds_for", "situations"]

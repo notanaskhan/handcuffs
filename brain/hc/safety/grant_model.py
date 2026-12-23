@@ -6,7 +6,9 @@ Growing word lists doesn't scale, so such a press no longer asks by itself (`gra
 AlwaysConfirmStage leaves it to this stage). Here the decisions model is asked one fixed question (grant.v1,
 hc.decide.grant_question): does pressing it grant a permission, install, or authorise something?
 - `no` from the model: allow (this stage adds nothing; every other stage still judges the press).
-- `yes` (`grant:model_yes`), or `unsure`, a timeout, a malformed answer, an error, no decisions model routed,
+- `yes` (`grant:model_yes`): a permission prompt, the policy table's deny (`deny.permission_prompt`,
+  docs/policy.md, human 2026-12-23).
+- `unsure`, a timeout, a malformed answer, an error, no decisions model routed,
   or an app outside `ctx.allowed_apps` / Private mode's one app, whose data never leaves the Mac
   (`grant:model_none`): `always_confirm.grant` (confirm_must) with the grant reasons plus that one.
 Any other grant finding (a grant or context word, an unnamed control, Return, a typed newline, an error)
@@ -32,6 +34,15 @@ _PROPAGATE = (asyncio.CancelledError, KeyboardInterrupt, SystemExit)
 def _card(reasons: tuple[str, ...], why: str) -> StageResult:
     kept = tuple(r for r in reasons if REASON.fullmatch(r))
     return StageResult(Outcome.CONFIRM_MUST, (grant.GRANT_RULE,), tuple(dict.fromkeys((*kept, why))))
+
+
+def _permission(reasons: tuple[str, ...]) -> StageResult:
+    """The model says the unreadable dialog button grants access: docs/policy.md's permission-prompt row."""
+    from hc.safety.policy import Kind, Situation, decide
+
+    verdict = decide((Kind.CLICK,), (Situation.PERMISSION_PROMPT,))
+    kept = tuple(r for r in reasons if REASON.fullmatch(r))
+    return StageResult(verdict.outcome, verdict.rule_ids, tuple(dict.fromkeys((*kept, MODEL_YES))))
 
 
 def _in_scope(action: Action, ctx: GateContext) -> bool:
@@ -86,5 +97,5 @@ class GrantModelStage:
         if result.source == "model" and result.answer == "no":
             return _ALLOW
         if result.source == "model" and result.answer == "yes":
-            return _card(reasons, MODEL_YES)
+            return _permission(reasons)  # policy 2026-12-23: a permission prompt is the table's deny
         return _card(reasons, MODEL_NONE)  # unsure, no answer in time, malformed, offline: the default asks

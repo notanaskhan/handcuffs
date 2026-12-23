@@ -144,10 +144,16 @@ def test_high_risk_apps_must_confirm(bundle: str) -> None:
 
 
 @pytest.mark.parametrize("bundle", [*PASSWORD_MANAGERS, "com.1password.1password", "COM.BITWARDEN.DESKTOP"])
-def test_password_managers_must_confirm_with_their_own_rule(bundle: str) -> None:
+def test_password_managers_are_no_longer_the_risk_stages(bundle: str) -> None:
+    """Policy table (docs/policy.md, human 2026-12-23): password managers deny (hc.safety.policy_stage,
+    `deny.password_manager`); the risk stage keeps only their bundle list."""
+    from hc.safety.policy_stage import PolicyStage
+
     app = AppRef(bundle_id=bundle, pid=9, name="X")
     r = stage()(act(app=app, target="e1"), ctx(app, e1=BUTTON))
-    assert (r.outcome, r.rule_ids) == (MUST, (PASSWORD_MANAGER,))
+    assert PASSWORD_MANAGER not in r.rule_ids
+    p = PolicyStage()(act(app=app, target="e1"), ctx(app, e1=BUTTON))
+    assert (p.outcome, p.rule_ids) == (Outcome.DENY, ("deny.password_manager",))
 
 
 @pytest.mark.parametrize("bundle", [*PASSWORD_MANAGERS, "com.apple.Terminal"])
@@ -157,8 +163,8 @@ def test_password_managers_ask_even_with_every_switch_off(bundle: str) -> None:
     off = Asks(delete=False, quit=False, high_risk_app=False, select_all_erase=False, unreadable=False)
     app = AppRef(bundle_id=bundle, pid=9, name="X")
     r = RiskStage(risk.default_rules(), asks=off)(act(app=app, target="e1"), ctx(app, e1=BUTTON))
-    if bundle in PASSWORD_MANAGERS:
-        assert (r.outcome, r.rule_ids) == (MUST, (PASSWORD_MANAGER,))
+    if bundle in PASSWORD_MANAGERS:  # policy 2026-12-23: PolicyStage's deny, not a risk card
+        assert r.outcome is Outcome.ALLOW and PASSWORD_MANAGER not in r.rule_ids
     else:
         assert r.outcome is Outcome.ALLOW and r.reasons == ("note:risk.high_risk_app",)
 

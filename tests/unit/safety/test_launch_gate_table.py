@@ -203,12 +203,13 @@ def test_password_managers_tap_on_launch_and_inside(entry: Entry) -> None:
     """Security pass 2026-12-22 HIGH: launch any app made password managers reachable with no tap."""
     context = ctx(catalog(*ROWS, entry))
     d = decide(launch(entry.name), context)
-    assert level(d) == "confirm_must" and "risk:launch_password_manager" in d.reasons
-    assert "risk.password_manager" in d.rule_ids
+    # policy 2026-12-23 (docs/policy.md): a password manager is denied, on launch and inside
+    assert level(d) == "deny" and "policy:password_manager" in d.reasons
+    assert "deny.password_manager" in d.rule_ids
     app = AppRef(bundle_id=entry.bundle_id, pid=88, name=entry.name)
     registry = claims()
     registry.claim(CLI, app)
     inside = dataclasses.replace(context, allowed_apps=(app,), claims=registry, resolver=Stub(e1=BUTTON))
     tap = Action(id=ActionId.new(), agent=CLI, app=app, verb=Verb.TAP, target="e1", args={},
                  turn=TurnId("trn_t"), line_no=1)  # fmt: skip
-    assert "risk.password_manager" in decide(tap, inside).rule_ids
+    assert "deny.password_manager" in decide(tap, inside).rule_ids
