@@ -17,6 +17,9 @@ public struct EndpointConfig: Sendable, Equatable {
     public var finalizeAfter: Duration
     /// Trailing silence that commits the utterance while push-to-talk is held; nil is release-only.
     public var endpointAfter: Duration?
+    /// Hands-free (ADR 0068, 2026-12-23 amendment): the longer trailing silence used instead of `endpointAfter`
+    /// while the words so far sound unfinished (`UnfinishedSpeech`). Nil: no extension.
+    public var unfinishedEndpointAfter: Duration? = nil
 
     public static let standard = EndpointConfig(
         marginDb: 10, initialFloorDb: -60, floorRiseDbPerSecond: 1, floorRange: -90 ... -40,
@@ -35,15 +38,31 @@ public struct EndpointConfig: Sendable, Equatable {
         return config
     }()
 
-    /// The app's voice key since the continuous amendment to ADR 0068 (human 2026-12-22: "it should keep listening
-    /// to me until i turn it off"): no endpoint, so a pause never ends the utterance; only the second press, Esc or
-    /// the cap do. The early finalize at 300 ms of quiet stays: each pause settles the text so far, and the second
-    /// press only has to finalize the words after the last pause.
-    public static let voiceKey: EndpointConfig = {
+    /// Continuous (ADR 0068 amendment, 2026-12-22): no endpoint, so a pause never ends the utterance; only a
+    /// press, Esc or the cap do. Superseded for the voice key by `handsFree`; kept for the manual check tool.
+    public static let continuous: EndpointConfig = {
         var config = EndpointConfig.standard
         config.endpointAfter = nil
         return config
     }()
+
+    /// Hands-free listening (ADR 0068 amendment 2026-12-23, human: "i just want it to be able to do it just by
+    /// voice"): each spoken command ends on a smart pause. `handsFreeEndpoint` of quiet after speech commits it;
+    /// while the words so far sound unfinished ("and", "then", "to", a trailing comma…) it waits
+    /// `handsFreeUnfinishedEndpoint` instead. The early finalize at 300 ms stays, so the final is usually ready
+    /// when the endpoint commits. Tune here.
+    public static let handsFreeEndpoint: Duration = .milliseconds(1200)
+    public static let handsFreeUnfinishedEndpoint: Duration = .milliseconds(2200)
+
+    public static let handsFree: EndpointConfig = {
+        var config = EndpointConfig.standard
+        config.endpointAfter = handsFreeEndpoint
+        config.unfinishedEndpointAfter = handsFreeUnfinishedEndpoint
+        return config
+    }()
+
+    /// The app's voice key: hands-free.
+    public static let voiceKey: EndpointConfig = handsFree
 
     public init(
         marginDb: Int, initialFloorDb: Int, floorRiseDbPerSecond: Double, floorRange: ClosedRange<Int>,
@@ -70,6 +89,10 @@ public struct EndpointConfig: Sendable, Equatable {
         if !(config.floorRiseDbPerSecond >= 0) { config.floorRiseDbPerSecond = standard.floorRiseDbPerSecond }
         if let endpoint = config.endpointAfter, endpoint <= .zero || endpoint <= config.finalizeAfter {
             config.endpointAfter = nil
+        }
+        // The extension only ever lengthens the endpoint.
+        if let longer = config.unfinishedEndpointAfter, longer <= (config.endpointAfter ?? .zero) {
+            config.unfinishedEndpointAfter = nil
         }
         return config
     }
@@ -101,8 +124,12 @@ public struct PauseDetector: Sendable {
         floorDb = Self.clamp(Double(config.initialFloorDb), config.floorRange)
     }
 
-    /// One chunk of `durationUs` audio. `hasText` says whether the recognizer has heard words yet.
-    public mutating func observe(level: Int?, durationUs: Int64, hasText: Bool) -> Observation {
+    /// One chunk of `durationUs` audio. `hasText` says whether the recognizer has heard words yet; `unfinished`
+    /// (read only once the base endpoint is reached, and only when an extension is configured) whether those
+    /// words sound unfinished, which waits for `unfinishedEndpointAfter` instead.
+    public mutating func observe(
+        level: Int?, durationUs: Int64, hasText: Bool, unfinished: () -> Bool = { false }
+    ) -> Observation {
         let isSpeech = classify(level, durationUs: durationUs)
         if isSpeech {
             speechUs += durationUs
@@ -116,7 +143,9 @@ public struct PauseDetector: Sendable {
         }
         silenceUs += durationUs
         if let endpoint = config.endpointAfter, silenceUs >= Self.micros(endpoint), hasText {
-            return Observation(isSpeech: false, decision: .endpoint)
+            let waitLonger =
+                config.unfinishedEndpointAfter.map { silenceUs < Self.micros($0) && unfinished() } ?? false
+            if !waitLonger { return Observation(isSpeech: false, decision: .endpoint) }
         }
         if silenceUs >= Self.micros(config.finalizeAfter), !finalizedThisPause {
             finalizedThisPause = true

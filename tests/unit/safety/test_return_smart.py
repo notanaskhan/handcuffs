@@ -1,4 +1,4 @@
-"""return-smart (human 2026-12-23, ADR 0071): a Return that runs a search just runs in any app; sends ask.
+"""return-smart (human 2026-12-23, ADR 0072): a Return that runs a search just runs in any app; sends ask.
 
 Structure first (AX facts only, never label text), then the decisions model (return.v1) for single-line fields
 the structure can't place; a send word in any language is a fast "asks" signal, never a search qualifier.

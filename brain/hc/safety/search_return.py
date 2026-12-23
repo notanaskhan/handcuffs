@@ -1,8 +1,8 @@
-"""Search-box Return (F186, spec S-2a, plan 4.2, ADR 0052; return-smart, ADR 0071): the one rule that decides
+"""Search-box Return (F186, spec S-2a, plan 4.2, ADR 0052; return-smart, ADR 0072): the one rule that decides
 whether a plain Return lands in a search field or a pinned browser address bar (navigate), in a field the
 decisions model has to judge (`ambiguous_return`), or anywhere else (send, exactly as before).
 
-Structural search (just runs; ADR 0071), after every check below: an AXSearchField; a pinned address bar; a
+Structural search (just runs; ADR 0072), after every check below: an AXSearchField; a pinned address bar; a
 text field, combo box or text area under an ARIA search landmark (`in_search`); a web combo box whose AX says
 it autocompletes (`autocomplete`, YouTube's box); a native text field or combo box in a toolbar
 (`in_toolbar`). In a browser, a native field qualifies only with a web value (R2-1). Ambiguous (the
@@ -32,14 +32,14 @@ if TYPE_CHECKING:
 
 SEARCH_RETURN = "keys:search-return"
 OMNIBOX_RETURN = "keys:omnibox-return"
-LANDMARK_RETURN = "keys:search-landmark-return"  # ADR 0071: a field under an ARIA search landmark
-COMBO_RETURN = "keys:search-combo-return"  # ADR 0071: a web combo box that autocompletes
-TOOLBAR_RETURN = "keys:toolbar-return"  # ADR 0071: a native field in a toolbar (filter, find)
+LANDMARK_RETURN = "keys:search-landmark-return"  # ADR 0072: a field under an ARIA search landmark
+COMBO_RETURN = "keys:search-combo-return"  # ADR 0072: a web combo box that autocompletes
+TOOLBAR_RETURN = "keys:toolbar-return"  # ADR 0072: a native field in a toolbar (filter, find)
 SEARCH_KINDS = frozenset({SEARCH_RETURN, LANDMARK_RETURN, COMBO_RETURN, TOOLBAR_RETURN})  # the field searches
-# ADR 0071 security pass HIGH: these kinds keep the money, send-word and Spends-off floors (a checkout form's
+# ADR 0072 security pass HIGH: these kinds keep the money, send-word and Spends-off floors (a checkout form's
 # autocompleting address box submits on Return); hc.safety.return_model.structural_floor.
 STRUCT_KINDS = frozenset({LANDMARK_RETURN, COMBO_RETURN, TOOLBAR_RETURN})
-AMBIGUOUS_RETURN = "keys:return-ambiguous"  # ADR 0071: the decisions model judges it (return.v1)
+AMBIGUOUS_RETURN = "keys:return-ambiguous"  # ADR 0072: the decisions model judges it (return.v1)
 WEB_SEARCH_FLAG = "web-search-field"  # R2-2: an in-page search field always asks
 SEARCH_SUBROLE = "AXSearchField"  # kAXSearchFieldSubrole, AXRoleConstants.h (MacOSX27.3.sdk)
 SECURE = "AXSecureTextField"  # kAXSecureTextFieldSubrole and the secure role
@@ -111,7 +111,7 @@ def _native_ok(focus: Any, bundle_id: str) -> bool:
 
 
 def _structural(focus: Any, bundle_id: str) -> str | None:
-    """ADR 0071: a field whose own AX structure says Return searches. Label text never qualifies."""
+    """ADR 0072: a field whose own AX structure says Return searches. Label text never qualifies."""
     if focus.role in (*FIELD_ROLES, AREA_ROLE) and focus.in_search is True:
         return LANDMARK_RETURN if _native_ok(focus, bundle_id) else None
     if focus.role == "AXComboBox" and focus.in_web is True and focus.autocomplete is True:
@@ -145,7 +145,7 @@ def search_kind(combo: object, focus: TargetInfo | None, ok: object, bundle_id: 
 
 def ambiguous_return(combo: object, focus: TargetInfo | None, ok: object, bundle_id: object, *,
                      pins: tuple[OmniboxPin, ...] | None = None) -> bool:  # fmt: skip
-    """ADR 0071: a plain Return the structure can't place, which the decisions model judges (return.v1): no
+    """ADR 0072: a plain Return the structure can't place, which the decisions model judges (return.v1): no
     search kind, every `search_kind` check passed, and the focus is a single-line text field or combo box,
     or a text area whose AX says it autocompletes. Anything else (a send) is False. Never raises."""
     try:
@@ -166,7 +166,7 @@ FIELD_KINDS = {"AXTextField": "text field", "AXComboBox": "combo box", AREA_ROLE
 
 
 def field_facts(focus: TargetInfo) -> tuple[str, bool, bool | None]:
-    """ADR 0071: what the return.v1 question may say about an ambiguous field: (kind, in a web page,
+    """ADR 0072: what the return.v1 question may say about an ambiguous field: (kind, in a web page,
     autocompletes). Only for a focus `ambiguous_return` accepted (a KeyError otherwise)."""
     return FIELD_KINDS[str(focus.role)], focus.in_web is True, focus.autocomplete
 

@@ -3,21 +3,44 @@ import Testing
 
 @testable import HCAppCore
 
-/// Tap to start (human 2026-12-22, ADR 0068 + its continuous amendment), on PTTModelTests' rig: one press starts
-/// listening at once; releases mean nothing; it keeps listening through pauses and silence, and ends only on a
-/// second press (send), on Esc (the client's cancel), or at the cap (send what was heard); the final is
-/// submitted once, through the bar's submit path.
+/// Hands-free listening (human 2026-12-23, ADR 0068 amendments), on PTTModelTests' rig: one press turns listening
+/// on; each utterance the client ends on a pause is classified and auto-sent, then the next utterance starts; a
+/// second press or "stop listening" turns it off; "stop" alone reaches the menu's Stop while a task runs; Esc
+/// cancels only the utterance in progress; filler and single words are ignored. Releases mean nothing.
 extension PTTModelTests {
     typealias Effect = TaskBarModel.Effect
     static let start = AppChannelCodec.AppMessage.listen(id: first, op: .start, app: "com.apple.Notes")
     static let end = AppChannelCodec.AppMessage.listen(id: first, op: .end, app: nil)
     static let cancel = AppChannelCodec.AppMessage.listen(id: first, op: .cancel, app: nil)
 
+    static func utt(_ n: Int) -> String {
+        let digits = String(n)
+        return "utt_" + String(repeating: "0", count: 20 - digits.count) + digits
+    }
+    static func start(_ n: Int, app: String = "com.apple.Notes") -> AppChannelCodec.AppMessage {
+        .listen(id: utt(n), op: .start, app: app)
+    }
+    static func task(_ n: Int, _ text: String, app: String = "com.apple.Notes") -> AppChannelCodec.AppMessage
+    {
+        let digits = String(n)
+        return .task(
+            id: "tsk_" + String(repeating: "0", count: 16 - digits.count) + digits, text: text, app: app)
+    }
+
+    /// One whole utterance n: listening, a partial, the client's pause endpoint, the final, finished.
+    static func say(_ rig: Rig, _ n: Int, _ text: String) {
+        rig.mic(.listening, utt(n))
+        rig.heard(text, final: false, utt(n))
+        rig.mic(.finishing, utt(n))
+        rig.heard(text, final: true, utt(n))
+        rig.mic(.finished, utt(n))
+    }
+
     @Test func onePressStartsListeningAtOnceWithTheBarClosed() {
         let rig = Rig()
         rig.press()
         #expect(rig.listens == [Self.start])
-        #expect(rig.ptt.indicator == .opening)
+        #expect(rig.ptt.indicator == .opening && rig.ptt.handsFree)
         #expect(!rig.bar.model.isOpen && rig.bar.presented.isEmpty)
         rig.mic(.listening)
         rig.heard("open no", final: false)
@@ -39,103 +62,182 @@ extension PTTModelTests {
         rig.press()
         rig.clock += PTTModel.repeatGap - 0.05
         rig.press()
-        #expect(rig.listens == [Self.start])
+        #expect(rig.listens == [Self.start] && rig.ptt.handsFree)
         rig.clock += 0.1
         rig.press()
-        #expect(rig.listens == [Self.start, Self.end])
+        #expect(rig.listens == [Self.start, Self.end] && !rig.ptt.handsFree)
     }
 
-    @Test func theClientsEndOfSpeechSubmitsTheFinalOnce() {
+    @Test func onePressSendsManyCommandsEachOnItsPause() {
         let rig = Rig()
         rig.press()
-        rig.mic(.listening)
-        rig.heard("open notes", final: false)
-        rig.mic(.finishing)  // the client's endpoint (trailing quiet): on the wire like an end
-        #expect(rig.ptt.indicator == .finishing)
-        rig.heard("open notes", final: true)
-        rig.heard("open notes again", final: true)
-        rig.mic(.finished)
-        #expect(rig.tasks == [.task(id: "tsk_0000000000000001", text: "open notes", app: "com.apple.Notes")])
-        #expect(rig.listens == [Self.start])  // nothing else was needed from the app
-        #expect(rig.ptt.indicator == .off && rig.bar.model.notice == nil && rig.bar.model.voiceHint == nil)
-        rig.scheduler.advance(60)
-        #expect(rig.listens == [Self.start] && rig.bar.stops == 0)
+        Self.say(rig, 1, "open notes")
+        #expect(rig.tasks == [Self.task(1, "open notes")])
+        #expect(rig.listens == [Self.start(1), Self.start(2)])  // straight on to the next utterance
+        #expect(rig.ptt.indicator == .opening && rig.bar.model.heard == nil)  // the caption cleared
+        rig.clock += 5
+        Self.say(rig, 2, "add milk to the list")
+        rig.clock += 5
+        Self.say(rig, 3, "now play some music")
+        #expect(rig.tasks.count == 3 && rig.tasks.last == Self.task(3, "now play some music"))
+        #expect(rig.listens.last == Self.start(4) && rig.ptt.handsFree)
+        #expect(rig.bar.model.notice == nil && rig.bar.stops == 0)
     }
 
-    @Test func pausesAndSilenceNeverEndItFromTheApp() {
+    @Test func eachCommandTargetsTheFrontmostAppWhenItEnds() {
+        let rig = Rig()
+        rig.bar.workspace.apps.append(Apps.safari)
+        rig.press()
+        Self.say(rig, 1, "open safari please")
+        rig.bar.workspace.front = Apps.safari
+        rig.clock += 3
+        Self.say(rig, 2, "search for cats")
+        #expect(rig.tasks.last == Self.task(2, "search for cats", app: "com.apple.Safari"))
+        rig.bar.workspace.front = Apps.us  // handcuffs itself is never a target: the last one is kept
+        rig.clock += 3
+        Self.say(rig, 3, "scroll down a bit")
+        #expect(rig.tasks.last == Self.task(3, "scroll down a bit", app: "com.apple.Safari"))
+    }
+
+    @Test func aSecondPressTurnsListeningOffAndSendsWhatWasHeard() {
         let rig = Rig()
         rig.press()
-        rig.mic(.listening)
-        rig.scheduler.advance(1)
-        rig.heard("add milk", final: false)
-        rig.scheduler.advance(30)  // a long think: still listening
-        rig.heard("add milk to the list", final: false)
-        rig.scheduler.advance(60)
-        #expect(rig.listens == [Self.start] && rig.ptt.indicator == .listening)
-        rig.clock += 91
-        rig.press()  // the second press sends
-        #expect(rig.listens == [Self.start, Self.end])
-        rig.heard("add milk to the list", final: true)
-        rig.mic(.finished)
-        #expect(
-            rig.tasks == [
-                .task(id: "tsk_0000000000000001", text: "add milk to the list", app: "com.apple.Notes")
-            ])
+        Self.say(rig, 1, "open notes")
+        rig.clock += 3
+        rig.mic(.listening, Self.utt(2))
+        rig.heard("add eggs", final: false, Self.utt(2))
+        rig.press()
+        #expect(!rig.ptt.handsFree && rig.listens.last == .listen(id: Self.utt(2), op: .end, app: nil))
+        rig.heard("add eggs", final: true, Self.utt(2))
+        rig.mic(.finished, Self.utt(2))
+        #expect(rig.tasks.count == 2 && rig.listens.count == 3)  // no new utterance after the last one
+        #expect(rig.ptt.indicator == .off && rig.bar.model.voiceHint?.text == AppText.listeningOff)
+        rig.press()  // a third press starts listening again
+        #expect(rig.ptt.handsFree && rig.listens.last == Self.start(3))
     }
 
-    @Test func aSecondPressEndsAndAThirdDoesNothing() {
+    @Test func sayingStopListeningTurnsItOffAndSendsNothing() {
         let rig = Rig()
         rig.press()
-        rig.mic(.listening)
-        rig.heard("click send", final: false)
-        rig.clock += 1
-        rig.press()
-        #expect(rig.listens == [Self.start, Self.end] && rig.ptt.indicator == .finishing)
-        rig.clock += 1
-        rig.press()
-        #expect(rig.listens.count == 2)
-        rig.scheduler.advance(30)
-        #expect(rig.listens.count == 2)
-        rig.heard("click send", final: true)
-        rig.mic(.finished)
-        #expect(rig.tasks.count == 1 && rig.ptt.indicator == .off)
+        Self.say(rig, 1, "Stop listening.")
+        #expect(rig.tasks.isEmpty && !rig.ptt.handsFree && rig.listens == [Self.start])
+        #expect(rig.ptt.indicator == .off && rig.bar.model.voiceHint?.text == AppText.listeningOff)
+        #expect(rig.bar.stops == 0)
     }
 
-    @Test func escCancelsInTheClientAndNothingIsSubmittedOrSaid() {
+    @Test func sayingStopWhileATaskRunsUsesTheMenusStop() {
+        let rig = Rig()
+        rig.press()
+        Self.say(rig, 1, "open notes")
+        rig.bar.model.snapshot(BarRig.snap(.working(app: "Notes")))
+        rig.clock += 3
+        rig.mic(.listening, Self.utt(2))
+        rig.mic(.finishing, Self.utt(2))
+        rig.heard("Stop!", final: true, Self.utt(2))
+        #expect(rig.bar.stops == 1 && rig.tasks.count == 1)
+        #expect(!rig.ptt.handsFree)  // Stop ends the tree, and the mic with it
+        rig.mic(.finished, Self.utt(2))
+        #expect(rig.listens.count == 2)  // nothing reopens the mic after a Stop
+        _ = rig.ptt.treeEnded()
+        #expect(rig.ptt.indicator == .off)
+    }
+
+    @Test(arguments: ["cancel", "Cancel.", "um stop"])
+    func stopWordsAloneStopAndLongerPhrasesAreTasks(_ said: String) {
+        let rig = Rig()
+        rig.press()
+        Self.say(rig, 1, "open notes")
+        rig.clock += 3
+        Self.say(rig, 2, said)
+        #expect(rig.bar.stops == 1 && rig.tasks.count == 1)
+        let other = Rig()
+        other.press()
+        Self.say(other, 1, "open notes")
+        other.clock += 3
+        Self.say(other, 2, "stop the music")
+        #expect(other.bar.stops == 0 && other.tasks.last == Self.task(2, "stop the music"))
+    }
+
+    @Test func stopWithNothingRunningSaysSoAndKeepsListening() {
+        let rig = Rig()
+        rig.press()
+        Self.say(rig, 1, "stop")
+        #expect(rig.bar.stops == 0 && rig.tasks.isEmpty && rig.ptt.handsFree)
+        #expect(rig.bar.model.voiceHint?.text == AppText.nothingToStop)
+        #expect(rig.listens.last == Self.start(2))
+        rig.mic(.listening, Self.utt(2))
+        let shown = Caption(
+            mic: rig.bar.model.voice, heard: nil, hint: rig.bar.model.voiceHint, now: rig.clock + 1,
+            key: "⌃⌥V")
+        #expect(shown?.text == AppText.nothingToStop && shown?.prompt == AppText.listeningPrompt(key: "⌃⌥V"))
+    }
+
+    @Test(arguments: ["", "   ", "um", "uh, hmm.", "Notes", "\u{202E}\u{200B} ok"])
+    func noiseAndSingleWordsAreIgnored(_ said: String) {
+        let rig = Rig()
+        rig.press()
+        Self.say(rig, 1, said)
+        #expect(rig.tasks.isEmpty && rig.bar.stops == 0 && rig.ptt.handsFree)
+        #expect(rig.listens.last == Self.start(2) && rig.bar.model.notice == nil)
+    }
+
+    @Test func controlAndBidiCharactersAreStrippedBeforeSubmit() {
+        let rig = Rig()
+        rig.press()
+        Self.say(rig, 1, "open\u{202E} notes\u{0007}")
+        #expect(rig.tasks == [Self.task(1, "open notes")])
+    }
+
+    @Test func escCancelsOnlyTheUtteranceAndListeningGoesOn() {
         let rig = Rig()
         rig.press()
         rig.mic(.listening)
         rig.heard("delete everything", final: false)
+        rig.clock += 2
         rig.mic(.cancelled)  // the client's stop tap saw Esc and cancelled
         rig.heard("delete everything", final: true)
-        #expect(rig.tasks.isEmpty && rig.ptt.indicator == .off)
+        #expect(rig.tasks.isEmpty && rig.ptt.handsFree)
         #expect(rig.bar.model.notice == nil && rig.bar.model.voiceHint == nil)
-        #expect(rig.listens == [Self.start])
+        #expect(rig.listens == [Self.start, Self.start(2)])
+        rig.clock += 2
+        Self.say(rig, 2, "open notes")
+        #expect(rig.tasks == [Self.task(1, "open notes")])
     }
 
-    @Test func silenceNeverCancelsAndASendWithNothingHeardSaysSo() {
+    @Test func utterancesThatEndAtOnceWithNothingHeardStopTheLoop() {
         let rig = Rig()
         rig.press()
-        rig.scheduler.advance(2)
+        for n in 1...PTTModel.maxQuickEnds { rig.mic(.cancelled, Self.utt(n)) }
+        #expect(!rig.ptt.handsFree && rig.ptt.indicator == .off)
+        #expect(rig.listens.count == PTTModel.maxQuickEnds)
+        #expect(rig.bar.model.voiceHint?.text == AppText.voiceFailed)
+    }
+
+    @Test func silenceIsNormalWhileListening() {
+        let rig = Rig()
+        rig.press()
         rig.mic(.listening)
-        rig.heard("", final: false)  // an empty partial is not words
         rig.scheduler.advance(100)
         #expect(rig.listens == [Self.start] && rig.ptt.indicator == .listening)
-        rig.clock += 100
+        rig.clock += 120
+        rig.mic(.maxDuration)  // the 2-minute cap with nothing heard
+        rig.heard("", final: true)
+        rig.mic(.finished)
+        #expect(rig.tasks.isEmpty && rig.bar.model.voiceHint == nil && rig.ptt.handsFree)
+        #expect(rig.listens == [Self.start, Self.start(2)])
+    }
+
+    @Test func aRefusalOrFailureTurnsListeningOff() {
+        let rig = Rig()
         rig.press()
-        #expect(rig.listens == [Self.start, Self.end])
-        rig.mic(.cancelled)  // the client's end caught no words
-        #expect(rig.ptt.indicator == .off && rig.tasks.isEmpty)
-        #expect(rig.bar.model.notice == AppText.didNotHear)
-        let hint = rig.bar.model.voiceHint
-        #expect(hint?.text == "Didn't hear anything.")
-        #expect(hint?.until == rig.clock + PTTModel.hintSeconds)
-        #expect(!rig.bar.model.isOpen)  // the caption says it; the bar stays closed
-        let shown = Caption(mic: .off, heard: nil, hint: hint, now: rig.clock + 1)
-        #expect(shown?.text == AppText.didNotHear && shown?.hasWords == false)
-        #expect(Caption(mic: .off, heard: nil, hint: hint, now: rig.clock + PTTModel.hintSeconds) == nil)
-        rig.scheduler.advance(60)
-        #expect(rig.bar.stops == 0)
+        Self.say(rig, 1, "open notes")
+        rig.mic(.refused, Self.utt(2), .stopped)
+        #expect(!rig.ptt.handsFree && rig.listens.count == 2 && rig.bar.model.isOpen)
+        let failed = Rig()
+        failed.press()
+        failed.mic(.listening)
+        failed.mic(.audioFailed)
+        #expect(!failed.ptt.handsFree && failed.listens.count == 1)
     }
 
     @Test func theListeningStartIsKeptForTheCountdownAndClearedAtTheEnd() {
@@ -158,42 +260,64 @@ extension PTTModelTests {
         let long = String(repeating: "word ", count: 500)  // 2500 scalars, over the task limit
         rig.mic(.maxDuration)
         rig.heard(long, final: true)
-        rig.mic(.finished)
         #expect(rig.tasks.isEmpty)
         #expect(rig.bar.model.isOpen && rig.bar.model.notice == AppText.tooLong)
         #expect(rig.bar.model.field == TaskInput.clean(long))
     }
 
-    @Test func theCapEndsItAndTheFinalIsStillSubmitted() {
+    @Test func theCapEndsTheUtteranceAndTheFinalIsStillSubmitted() {
         let rig = Rig()
         rig.press()
         rig.mic(.listening)
         rig.heard("a very long request", final: false)
         rig.mic(.maxDuration)
-        rig.clock += 1
-        rig.press()  // after the cap a press sends nothing
-        rig.scheduler.advance(2)
-        #expect(rig.listens == [Self.start])
         rig.heard("a very long request", final: true)
         rig.mic(.finished)
-        #expect(rig.tasks.count == 1 && rig.ptt.indicator == .off)
+        #expect(rig.tasks.count == 1 && rig.listens.last == Self.start(2))
+    }
+
+    @Test func aSubmitTheRuleRefusesSaysWhyInTheCaption() {
+        let rig = Rig()
+        rig.bar.model.cardUp = { true }
+        rig.press()  // a card up refuses the first press (the bar opens with its line)
+        #expect(rig.listens.isEmpty && !rig.ptt.handsFree)
+        let later = Rig()
+        later.press()
+        later.bar.model.cardUp = { true }  // a card comes up while listening
+        Self.say(later, 1, "click the button")
+        #expect(later.tasks.isEmpty && later.bar.model.voiceHint?.text == AppText.answerCardFirst)
+        #expect(later.ptt.handsFree)
+    }
+
+    @Test func aTypedSubmitIsRefusedWhileHandsFreeIsOn() {
+        let rig = Rig()
+        rig.press()
+        Self.say(rig, 1, "open notes")
+        #expect(rig.bar.model.voiceActive())
+        rig.clock += 3
+        rig.press()
+        rig.mic(.cancelled, Self.utt(2))
+        #expect(!rig.bar.model.voiceActive())
     }
 
     @Test func aRefusalAtThePressOpensTheBarWithItsLine() {
         let rig = Rig()
         rig.mic.current = .denied
         rig.press()
-        #expect(rig.listens.isEmpty && rig.bar.model.isOpen)
+        #expect(rig.listens.isEmpty && rig.bar.model.isOpen && !rig.ptt.handsFree)
         #expect(rig.bar.model.notice == AppText.microphoneOff)
     }
 
-    @Test func theMenuSaysPressAndSpeak() {
+    @Test func theMenuSaysHowHandsFreeWorks() {
         let rows = [
             MenuModel.ShortcutRow(title: "⌃⌥V", checked: true, enabled: true),
             MenuModel.ShortcutRow(title: AppText.shortcutNone, checked: false, enabled: true),
         ]
         let menu = MenuModel(.initial, build: "adhoc", pushToTalk: rows)
-        #expect(menu.items.contains { $0.title == "Press ⌃⌥V to talk, again to send" && !$0.enabled })
+        let help =
+            "Press ⌃⌥V to start listening; just talk — \(AppText.defaultAgent) acts when you pause. "
+            + "Press again to stop listening."
+        #expect(menu.items.contains { $0.title == help && !$0.enabled })
         #expect(menu.items.contains { $0.title == "Voice key" })
         let off = [
             MenuModel.ShortcutRow(title: "⌃⌥V", checked: false, enabled: true),

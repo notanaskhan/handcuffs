@@ -95,7 +95,7 @@ class TargetInfo:
     in_web: bool | None = None
     # F186 Rev 3: the element's window has a default button (Return fires it first); None: unknown.
     window_default_button: bool | None = None
-    # ADR 0071: search landmark, toolbar, autocompletes (None: unknown); only search_return decides on them
+    # ADR 0072: search landmark, toolbar, autocompletes (None: unknown); only search_return decides on them
     in_search: bool | None = None
     in_toolbar: bool | None = None
     autocomplete: bool | None = None
@@ -259,7 +259,7 @@ def _search_return(combo: str, resolver: Any, bundle_id: object) -> Classificati
     still ask: an in-page field (R2-2), letters the English sets can't read, an oversized label."""
     focus, ok = _ask(resolver, "focused")
     kind = search_kind(combo, focus, ok, bundle_id)
-    if kind is None and ambiguous_return(combo, focus, ok, bundle_id):  # ADR 0071: the decisions model judges
+    if kind is None and ambiguous_return(combo, focus, ok, bundle_id):  # ADR 0072: the decisions model judges
         return _done(IC.SEND, ["keys:send:return", AMBIGUOUS_RETURN])
     if kind is None or focus is None:
         return None

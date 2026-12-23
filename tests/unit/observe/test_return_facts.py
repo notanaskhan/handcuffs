@@ -1,4 +1,4 @@
-"""return-smart (protocol v1.13, ADR 0071): elements carry `in_search`, `in_toolbar` and `autocomplete`,
+"""return-smart (protocol v1.14, ADR 0072): elements carry `in_search`, `in_toolbar` and `autocomplete`,
 mapped onto rows and the resolver's TargetInfo, never rendered; both looks of a fresh focus must agree."""
 
 import json

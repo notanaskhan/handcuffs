@@ -53,7 +53,8 @@ class PressClient(Client):
                                  "type": "act_result",
                                  "body": {"action_id": message["body"]["action_id"], "status": self.status,
                                           "reason": self.reason, "ax_error": None, "readback": None,
-                                          "act_us": 900, "verify_us": 4000, "range": None}})  # fmt: skip
+                                          "act_us": 900, "verify_us": 4000, "range": None,
+                                          "via": None}})  # fmt: skip
         await forever()
         return None
 

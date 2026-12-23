@@ -114,7 +114,7 @@ def grant_question(action: Action, *, label: str, near: str) -> GrantQuestion:
 
 def return_question(action: Action, *, kind: str, in_web: bool, autocomplete: bool | None, label: str,
                     near: str, title: str) -> ReturnQuestion:  # fmt: skip
-    """return-smart (return.v1, ADR 0071): the action's own ids and app, our facts about the field, and its
+    """return-smart (return.v1, ADR 0072): the action's own ids and app, our facts about the field, and its
     label, near text and window title (untrusted, capped by ReturnQuestion). Never the value or typed text."""
     if type(action) is not Action:
         raise TypeError("return_question needs an Action")

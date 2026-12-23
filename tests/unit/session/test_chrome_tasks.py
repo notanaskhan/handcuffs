@@ -81,7 +81,7 @@ async def test_search_youtube_for_lofi_and_play_the_first_result_reaches_done() 
 
 
 async def test_search_youtube_with_return_then_open_the_first_result_reaches_done() -> None:
-    """return-smart (human 2026-12-23, ADR 0071): Return in YouTube's search box (a web combo box that
+    """return-smart (human 2026-12-23, ADR 0072): Return in YouTube's search box (a web combo box that
     autocompletes) just runs with no card; the planner looks and opens the first result (closed loop)."""
     run = live_rig(target=CHROME, reply=chrome_screen("youtube"))
     screens(run, [(0, "youtube", None, None), (1, "youtube", YT_SEARCH, None), (2, "results", None, None)])

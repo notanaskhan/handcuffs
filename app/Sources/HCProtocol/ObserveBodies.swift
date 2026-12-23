@@ -73,7 +73,7 @@ public struct Element: Codable, Sendable, Equatable {
     @Nullable public var inWeb: Bool?
     /// F186 Rev 3 (v1.9): the root window has a default button; null when the walk couldn't tell.
     @Nullable public var windowDefaultButton: Bool?
-    /// return-smart (v1.13, ADR 0071): under a search landmark, under a toolbar, a suggestion-list text
+    /// return-smart (v1.14, ADR 0072): under a search landmark, under a toolbar, a suggestion-list text
     /// field; null when the walk couldn't tell. Not fingerprint inputs.
     @Nullable public var inSearch: Bool?
     @Nullable public var inToolbar: Bool?

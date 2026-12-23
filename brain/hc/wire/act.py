@@ -119,6 +119,10 @@ class TextRange(Wire):
     length: Utf16Offset
 
 
+# pointer-click (v1.13, ADR 0071): which rung of a tap's click ladder acted (closed; never text).
+ClickVia = Literal["press", "ancestor_press", "select", "show_menu", "pick", "focus", "pointer"]
+
+
 class ActResultBody(Wire):
     action_id: ActionId
     status: Literal["verified", "failed", "unverifiable", "refused"]
@@ -128,6 +132,7 @@ class ActResultBody(Wire):
     act_us: Count | None
     verify_us: Count | None
     range: TextRange | None  # F062 (v1.8): only with `verified`
+    via: ClickVia | None  # pointer-click (v1.13, ADR 0071): the rung that acted; never on refused
 
     @model_validator(mode="after")
     def _status_rules(self) -> Self:
@@ -138,6 +143,8 @@ class ActResultBody(Wire):
                 raise ValueError("refused needs a refusal reason")
             if self.act_us is not None or self.verify_us is not None:
                 raise ValueError("refused actions have no timings")
+            if self.via is not None:
+                raise ValueError("refused actions name no click rung")
         if self.status == "failed" and self.reason not in get_args(FailureReason):
             raise ValueError("failed needs a failure reason")
         if self.range is not None and self.status != "verified":

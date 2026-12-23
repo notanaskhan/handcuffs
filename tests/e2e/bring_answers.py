@@ -22,6 +22,6 @@ def bring_answer(message: dict[str, Any]) -> dict[str, Any] | None:
 def act_verified(message: dict[str, Any]) -> dict[str, Any]:
     """The act's `act_result`: verified (moved here from test_run_cli_live_confirm for its size)."""
     body = {"action_id": message["body"]["action_id"], "status": "verified", "reason": None, "ax_error": None,
-            "readback": None, "act_us": 1200, "verify_us": 300, "range": None}  # fmt: skip
+            "readback": None, "act_us": 1200, "verify_us": 300, "range": None, "via": None}  # fmt: skip
     return {"agent": message["agent"], "id": "msg_actresult0001", "ts_ns": 1, "v": 1, "type": "act_result",
             "body": body}  # fmt: skip

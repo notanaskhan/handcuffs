@@ -74,6 +74,8 @@ public final class FakeAXBackend: AXBackend {
         public var enabled: Bool?
         public var focused: Bool?
         public var selected: Bool?
+        /// pointer-click: `kAXSelectedAttribute` is settable on the element.
+        public var selectable = false
         public var expanded: Bool?
         // `focused` is the element's own `AXFocused`, which an app may report on many elements at once (live
         // batch B: every visible FixtureApp outline cell). The walk's flag follows `appFocused` instead.
@@ -154,6 +156,13 @@ public final class FakeAXBackend: AXBackend {
     public var pressCode: PressCode = .success
     public var onPress: ((FakeAXBackend, Int) -> Void)?
     public internal(set) var presses: [Int] = []
+    /// pointer-click: every AX action performed, with its element, and the code an action returns instead of
+    /// `pressCode` (e.g. `.press: .actionUnsupported` while `.showMenu` works).
+    public internal(set) var performed: [(Int, AXActName)] = []
+    public var codes: [AXActName: PressCode] = [:]
+    /// pointer-click: every `kAXSelected = true` write, and whether a write selects the element.
+    public internal(set) var selects: [Int] = []
+    public var selectWorks = true
     public var focusedWindow: Int?
     /// Faults on the app's focused-window read.
     public var focusFault: Fault?
@@ -319,6 +328,7 @@ public final class FakeAXBackend: AXBackend {
         checkTimed(node)
         requests.append(Request(index: index, attr: name))
         try raise(elements[index].settableFault)
+        if name == .selected { return elements[index].selectable }
         return name == .value && elements[index].valueSettable
     }
 

@@ -1,9 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// The real `EventSink`: builds one CGEvent and posts it to one process with `postToPid`, never to a
-/// system-wide or session tap, so a stop can't inject a key-up into whatever app is frontmost.
-/// Compiled, never constructed or run in tests (static check).
+/// The real `EventSink`: builds one CGEvent per call. Keys and modifiers go to one process with `postToPid`,
+/// never to a system-wide or session tap, so a stop can't inject a key-up into whatever app is frontmost.
+/// pointer-click (ADR 0071): a mouse button goes to the HID event tap at its recorded point
+/// (`post(tap: .cghidEventTap)`), because the window server must route a click to the window under the point
+/// (a pid-addressed click carries no window). Only `PointerClick` downs a button, after it checked that the
+/// window under the point is the target app's and the AX hit-test there is the target; an up at the recorded
+/// point is a harmless spare. Compiled, never constructed or run in tests (static check).
 ///
 /// Apple docs (checked 2026-12-17):
 /// https://developer.apple.com/documentation/coregraphics/cgevent/posttopid(_:)
@@ -15,6 +19,14 @@ import Foundation
 /// https://developer.apple.com/documentation/coregraphics/cgevent/keyboardsetunicodestring(stringlength:unicodestring:)
 /// (macOS 10.4+). Its Discussion: "application frameworks may ignore the Unicode string in a keyboard event and
 /// do their own translation based on the virtual keycode", hence the typing executor's mandatory read-back.
+/// pointer-click (checked 2026-12-23):
+/// https://developer.apple.com/documentation/coregraphics/cgevent/post(tap:) (macOS 10.4+: "posted immediately
+/// before any event taps instantiated for that location")
+/// https://developer.apple.com/documentation/coregraphics/cgeventtaplocation/cghideventtap
+/// https://developer.apple.com/documentation/coregraphics/cgwarpmousecursorposition(_:) (macOS 10.0+: moves the
+/// pointer "without generating or posting any events")
+/// https://developer.apple.com/documentation/coregraphics/cgevent/location
+/// https://developer.apple.com/documentation/coregraphics/cgeventsource/secondssincelasteventtype(_:eventtype:)
 public struct RealEventSink: EventSink {
     public init() {}
 
@@ -36,6 +48,10 @@ public struct RealEventSink: EventSink {
             event.text.withUnsafeBufferPointer { units in
                 cgEvent.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units.baseAddress)
             }
+        }
+        if case .button = event.input {
+            cgEvent.post(tap: .cghidEventTap)
+            return
         }
         cgEvent.postToPid(pid_t(event.pid))
     }
@@ -72,5 +88,34 @@ public struct RealEventSink: EventSink {
             }
         }
         return flags
+    }
+}
+
+/// pointer-click (ADR 0071): the user's pointer, read and put back. Reads the position and how long ago the
+/// user moved the mouse (HID system state); `warp` moves the pointer without posting any event. It never clicks
+/// (only `RealEventSink`'s button path does, through the ledger). Built only in `HCClient/ActWiring.swift`.
+public struct RealPointer: Sendable {
+    public init() {}
+
+    /// The pointer position (global top-left points), or nil.
+    public func location() -> InputPoint? {
+        guard let point = CGEvent(source: nil)?.location, point.x.isFinite, point.y.isFinite else {
+            return nil
+        }
+        return InputPoint(x: Double(point.x), y: Double(point.y))
+    }
+
+    public func warp(to point: InputPoint) -> Bool {
+        guard point.x.isFinite, point.y.isFinite else { return false }
+        return CGWarpMouseCursorPosition(CGPoint(x: point.x, y: point.y)) == .success
+    }
+
+    /// Milliseconds since the last user mouse move, drag or scroll (0 when it can't be read: fail closed).
+    public func msSinceUserMouse() -> Int {
+        let kinds: [CGEventType] = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .scrollWheel]
+        let seconds = kinds.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
+            .min()
+        guard let seconds, seconds.isFinite, seconds >= 0 else { return 0 }
+        return Int(min(seconds, 86_400) * 1000)
     }
 }

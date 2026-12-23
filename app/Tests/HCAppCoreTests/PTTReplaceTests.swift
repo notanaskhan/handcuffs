@@ -50,7 +50,7 @@ import Testing
         rig.press()
         rig.release()
         rig.heard("  \u{200B} ", final: true)
-        #expect(rig.tasks.count == 1 && rig.bar.model.notice == AppText.didNotCatch)
+        #expect(rig.tasks.count == 1 && rig.bar.model.notice == AppText.replaceNotice)
         #expect(rig.bar.model.pending?.id == Self.task && rig.bar.model.replacing.isEmpty)
     }
 

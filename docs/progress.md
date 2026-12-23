@@ -2791,20 +2791,88 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
 - **Needs a live check:** fresh app build; the Chrome YouTube task and the Granola search task; then read the
   steps log for the run.
 
+## 2026-12-23 — hands-free: one press, then just talk; each command sends on a pause (branch hands-free; merged without deep review (human 2026-12-23))
+
+- **Why:** human 2026-12-23: "why do i have to press the push to talk button again to send, i just want it to be
+  able to do it just by voice". ADR 0068 amendment (2026-12-23).
+- **Built:** ⌃⌥V once turns listening mode on (`PTTModel.handsFree`); the client ends each utterance on a smart
+  pause (`EndpointConfig.handsFree`: 1.2 s, or 2.2 s while the words end in a continuation word or a trailing
+  comma — `UnfinishedSpeech`; `PauseDetector.unfinishedEndpointAfter`); the app classifies each final
+  (`HandsFreeCommand`): 2+ real words → a task through `submitVoice` (F185 replace semantics kept; no queue),
+  "stop"/"cancel" alone → the menu's Stop while a task is pending (else "Nothing to stop."), "stop listening" →
+  off, filler/single words → ignored; then a fresh `listen{start}` (new id, new recognizer session). Off: second
+  press (what was heard is still sent), "stop listening", Stop/tree end, refusal/failure, bar close, watchdog, or 3
+  quick empty ends in a row. Esc cancels only the utterance. The target is re-captured when each command ends.
+  Caption shows fixed hints while listening; new menu/caption copy. `VoiceWiring` drops finished begin tasks.
+- **Tests:** HCAudio HandsFreeEndpointTests (pause, continuation extension, fresh session per utterance), HCAppCore
+  PTTTapTests rewritten for hands-free (many commands per press, stop/stop listening/second press, Esc, noise,
+  bidi, loop guard, cap, card refusal, target), HandsFreeCommandTests, HCClient HandsFreeWiringTests (12
+  back-to-back utterances leave no begins behind). make lint, make test-brain (timing pass rerun alone: a catalog
+  p95 flaked at load ~26), Swift targets in chunks: green.
+- **Security review (one pass):** no HIGH. Fixed one LOW (a dropped `end` effect). Open for the human:
+  MEDIUM speaker/room/media audio with 2+ words becomes a task (replacing the running one) with no key press —
+  options: ignore finals while other audio plays, wake word on by default (seam: `HandsFreeCommand.classify`), or
+  require the agent's name to replace a pending task; MEDIUM no idle limit on the mode (ambient conversation goes
+  to the planner provider) — e.g. auto-off after 3 min with no task. LOWs (backlog): "stop" while `working` but no
+  bar pending says "Nothing to stop."; "stop it"/"please stop" become tasks; `next()` reopens the mic during a
+  card/stopping (submits are refused); a second press while finishing still sends the final; voice can now emit
+  `.resumeLive` (same as autoResume, through LiveSwitchModel).
+- **Needs a live check:** fresh app build; thresholds on the human's mic and voice; the gap between utterances.
+## 2026-12-23 — pointer-click: a click ladder for every tap, ending in a real-pointer click (branch pointer-click; merged without deep review (human 2026-12-23))
+- **Why:** steps log 02:35, Chrome "open YouTube … search for lo-fi music": `tap` "YouTube" failed `unsupported`
+  ×4; 03:12, Music.app "play a random music": `tap` "Music" (a sidebar row's text) failed `unsupported` ×3.
+- **Client ladder (ADR 0071, HCClient.ClickLadder):** after F057's target checks (text/images/groups/rows/cells
+  may lack AXEnabled; never disabled), in order, moving on only when a rung did nothing: (1) AXPress on the
+  target; (2) AXPress on the nearest pressable ancestor (≤ 3, unlabelled or labelled like the target, enabled,
+  not secure, not a window control); (3) select the nearest `AXRow` (else the `AXCell`): one
+  `kAXSelected = true` write (new `HCAccess/RealAXSelectBackend.swift`, pinned), verified when it reads selected;
+  (4) AXShowMenu / AXPick for pop-up/menu buttons and menu items that offer no AXPress (closed `AXActName` switch,
+  still one perform call); (5) the real pointer (`PointerClick`): HID-tap left down/up through `HeldLedger` at the
+  visible centre (frame clipped to window and screen), only with the app frontmost, the window on top there the
+  app's own (our overlay cursor looked through), the AX hit-test the target or an inert descendant; user hands
+  quiet (no key/button, no mouse move for 300 ms, else `busy`), Secure Event Input, re-aim, effect gate; pointer
+  restored unless the user moved it; re-observe → verified / unverifiable. Any rung that may have acted ends the
+  tap (`no_effect` is re-planned and re-gated; never a second action on one decision). No double-click / "open".
+- **Protocol v1.13 (lockstep):** `act_result.via` (press / ancestor_press / select / show_menu / pick / focus /
+  pointer, or null; never on refused); fixtures + 3 invalid; the brain's steps log writes `via`.
+- **Brain (hc.session.tap_fallback):** in armed Live a tap the AX ladder may not serve (text, images, groups, …)
+  brings its app forward first through input_front's gated rebring (same cap, same "never"s); a target that
+  still fails `unsupported` with the app in front is unclickable for the task: an identical tap is never
+  dispatched again, and the planner gets one fixed note ("That element can't be clicked here … try another way:
+  a keyboard shortcut, a different element, or searching instead").
+- **Gate:** unchanged and not bypassed: every rung is the same `tap` decision (send/spend/grant/password managers
+  still ask; the classifier is label-based, role-agnostic).
+- **Guardrails:** CG mouse/pointer APIs only in `RealEventSink.swift` (one `post(tap: .cghidEventTap)` in the
+  button branch; keys still `postToPid`; one pointer read, one warp; `.cghidEventTap`/warp banned elsewhere); the
+  AX hit-test only in `RealAXHitTest.swift` (app element, read-only); the selection write only in
+  `RealAXSelectBackend.swift` and only right after SelectRow's gate; the button down only right after
+  PointerClick's gate; `RealPointer`/`RealAXHitTest`/`RealAXSelectBackend` built only in ActWiring.
+- **Security pass (one):** HIGH fixed (no rung after an action that may have landed; hit-test through inert
+  descendants only, never an ancestor; list/table/bar containers never clicked); MEDIUM fixed (re-aim before the
+  gate). Backlog (proposed, for the planner): MEDIUM grant `unreadable-label` rule to cover every clickable role
+  (brain/hc/safety/grant.py UNREADABLE_ROLES); LOW give HID-posted clicks a private CGEventSource marker and pin
+  that our confirm card refuses them; LOW post a stop's/replay's spare button-up at the current pointer, not the
+  recorded point; an "open" form (double-click / AXPress on a row) when the planner asks to open.
+- **Notes:** F083/F130 notes updated (this is neither vision coordinates nor the opt-in pointer loan). The F069
+  overlay already glides to the target row's centre, awaited, before every act.
+- **Needs a live check:** fresh app build; Chrome YouTube task; Music "play a random music"; Finder sidebar; read
+  the steps log's `via` per tap. Watch for: the overlay window vs the window-stack rule, `.hidSystemState` mouse
+  times after our own clicks (only delays), hover-gated web menus (click reads `unverifiable`).
+
 ## 2026-12-23 — return-smart: Return that runs a search just runs in every app; real sends ask once (branch return-smart; merged without deep review (human 2026-12-23))
 
 - **Why:** human 2026-12-23 ("after searching youtube in the search bar in chrome the agent should click enter or
   execute that search"). Return was a send everywhere but `AXSearchField`s and pinned address bars, so YouTube's
   combo box, Google/Bing boxes and Electron search inputs asked and the planner avoided Return. Fix the class:
-  structure first, then the decisions model; no per-language word lists (ADR 0071).
+  structure first, then the decisions model; no per-language word lists (ADR 0072).
 - **Structure (just runs, `hc.safety.search_return`):** a field under an ARIA search landmark, a web combo box
   whose AX autocompletes, a native toolbar field (plus `AXSearchField` and pinned omniboxes as before), behind
   every F186 floor. Multi-line editors (Gmail body, chat composers) stay sends with no model call.
 - **Model (`hc.safety.return_model`, template `return.v1`):** single-line fields with no structure, and text
   areas that autocomplete (Chrome new-tab box, Bing): `search` just runs, anything else asks once; send words
   in label/near/window title ask with no call; money keeps the card; out of scope / Private mode never sent.
-- **Protocol v1.13:** element facts `in_search`, `in_toolbar` (inherited, no new read), `autocomplete` (≤ 3
-  budgeted reads per text row). Read-only Chrome probe recorded in ADR 0071 (YouTube itself not probed live:
+- **Protocol v1.14** (renumbered at merge; pointer-click took 13): element facts `in_search`, `in_toolbar` (inherited, no new read), `autocomplete` (≤ 3
+  budgeted reads per text row). Read-only Chrome probe recorded in ADR 0072 (YouTube itself not probed live:
   no YouTube tab in front and we don't navigate the human's browser).
 - **Planner:** "Then keys return (or tap the search button); look, and tap the first matching result."; the
   YouTube put → Return → look → tap first result → done loop is pinned offline (test_chrome_tasks).
@@ -2812,9 +2880,8 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   the Spends-off label deny (a checkout's autocompleting address box submits on Return). Backlog (MEDIUM):
   reset `in_search`/`in_toolbar` at each `AXWebArea` (iframe wrapped in `role=search`) and send landmark text
   areas to the model; require a fresh focus read whose facts agree before a structural kind just runs (state-
-  dependent combobox roles). ADR 0071 § Security pass.
+  dependent combobox roles). ADR 0072 § Security pass.
 - **Checks:** make lint, make test-brain, Swift filtered suites (HCAccess, HCProtocol, corpus, HCBridge,
-  fingerprint) green. Note: ADR number 0071 and protocol minor 13 may collide with parallel branches;
-  renumber at merge.
+  fingerprint) green. Merged main (pointer-click, hands-free): renumbered to ADR 0072 and protocol minor 14.
 - **Needs a live check:** the YouTube search-by-Return task in Chrome; a live read of YouTube's box facts with
   the walker (expect `AXComboBox`, `autocomplete: true`).

@@ -5,13 +5,20 @@ import Testing
 
 @testable import HCAudio
 
-/// Continuous listening (human 2026-12-22, ADR 0068 amendment): the app's voice key keeps listening through
-/// pauses until the second press (or Esc, or the 2-minute cap). Pauses still early-finalize, so the text is
-/// already settled when the second press finalizes the rest.
+/// Continuous listening (human 2026-12-22, ADR 0068 amendment): with no endpoint (`EndpointConfig.continuous`)
+/// it keeps listening through pauses until a press (or Esc, or the 2-minute cap). Pauses still early-finalize, so
+/// the text is already settled when the press finalizes the rest. The voice key itself is hands-free since
+/// 2026-12-23 (HandsFreeEndpointTests); its 2-minute cap is unchanged.
 extension HCAudioTests {
-    @Test func theVoiceKeyConfigHasNoEndpointAndATwoMinuteCap() {
+    static var continuous: ListenConfig {
+        var config = ListenConfig.voiceKey
+        config.endpointing = .continuous
+        return config
+    }
+
+    @Test func theVoiceKeyConfigKeepsATwoMinuteCap() {
         let config = ListenConfig.voiceKey
-        #expect(config.endpointing.endpointAfter == nil)
+        #expect(EndpointConfig.continuous.endpointAfter == nil)
         #expect(config.endpointing.finalizeAfter == .milliseconds(300))
         #expect(config.endpointing.validated() == config.endpointing)
         #expect(config.maxAudio == .seconds(120))
@@ -21,7 +28,7 @@ extension HCAudioTests {
 
     @Test func pausesEarlyFinalizeButNeverEndTheUtterance() async throws {
         let rig = Rig()
-        rig.config = .voiceKey
+        rig.config = Self.continuous
         await rig.listen()
         rig.speak(5)
         await rig.hear(.fake("add milk", startMs: 0, endMs: 500))

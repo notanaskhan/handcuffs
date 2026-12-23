@@ -31,7 +31,7 @@ class UndoClient:
         self.acts.append(message)
         assert self.sender is not None and self.sender.outbox.take(message)
         body = ActResultBody(action_id=message.body.action_id, status="verified", reason=None, ax_error=None,
-                             readback=None, act_us=900, verify_us=100, range=None)  # fmt: skip
+                             readback=None, act_us=900, verify_us=100, range=None, via=None)  # fmt: skip
         self.sender.results.deliver(ActResult(v=1, id="msg_undoresult01", agent=message.agent, ts_ns=1,
                                               type="act_result", body=body))  # fmt: skip
 

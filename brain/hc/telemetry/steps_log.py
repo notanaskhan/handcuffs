@@ -37,6 +37,8 @@ _AGENT = re.compile(r"agt_[A-Za-z0-9_]{1,64}")
 GATE = frozenset({"allow", "confirm_heads_up", "confirm_must", "deny", "rehearse"})
 EVENTS = frozenset({"planned", "denied", "held", "ready", "acting"})
 STATUSES = frozenset({"verified", "failed", "unverifiable", "refused", "no_answer"})
+# pointer-click (v1.13, ADR 0071): act_result.via, the click-ladder rung that acted
+VIAS = frozenset({"press", "ancestor_press", "select", "show_menu", "pick", "focus", "pointer"})
 REPLANS = frozenset({"stale", "failed", "declined", "changed", "not_opened", "no_actions"})
 ENDS = frozenset({"done", "partly", "could_not", "paused", "no_progress", "no_actions", "capped", "exit"})
 MAX_RULES = 8
@@ -92,7 +94,7 @@ class StepsLog:
 
     def step(self, *, agent: AgentId, run: str, turn: TurnId | None, step: int, verb: Verb, app: str,
              gate: str | None, rules: Iterable[object], event: str | None, status: str | None,
-             reason: str | None) -> None:  # fmt: skip
+             reason: str | None, via: str | None = None) -> None:  # fmt: skip
         """One planner line that went through the session (gate, then maybe the client)."""
         with contextlib.suppress(Rejected):
             if type(verb) is not Verb:
@@ -105,6 +107,7 @@ class StepsLog:
                 "rules": _rules(rules), "event": _closed(event, EVENTS, "event"),
                 "status": _closed(status, STATUSES, "status"),
                 "reason": None if reason is None else _match(reason, _REASON, "reason"),
+                "via": _closed(via, VIAS, "via"),
             })  # fmt: skip
 
     def replan(self, *, agent: AgentId, run: str, why: str, turns: int) -> None:

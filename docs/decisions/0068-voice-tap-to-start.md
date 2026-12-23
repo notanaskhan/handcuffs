@@ -79,3 +79,68 @@ ADR 0069's 600 ms endpoint for the voice key (`EndpointConfig.tapToStart` stays,
 **Consequences:** an utterance left open by mistake listens for up to 2 minutes and then submits what it heard (the
 countdown says so; Esc cancels). The live caption grows with the transcript; a live look at its layout on the
 human's Mac is still needed.
+
+## Amendment (2026-12-23): hands-free listening — one press, many commands
+
+**Status:** accepted (human 2026-12-23: "why do i have to press the push to talk button again to send, i just want
+it to be able to do it just by voice, no clicking again to send a command"). Merged without deep review.
+Supersedes "Press again: send" in the 2026-12-22 amendment; the 2-minute cap, caption sanitising and Esc stay.
+
+- **Press ⌃⌥V once:** listening mode ON (`PTTModel.handsFree`; Tile listening, caption). It stays on until turned
+  off. A press within 0.4 s of the mode's start is the same press (auto-repeat).
+- **Each command auto-sends on a smart pause.** The client's endpoint (`EndpointConfig.handsFree`, the live
+  `ListenConfig.voiceKey`): 1.2 s of quiet after speech with words commits the utterance
+  (`handsFreeEndpoint`); while the words so far sound unfinished (`UnfinishedSpeech`: last word "and", "then",
+  "to", "the", "a", "so", "but", "or", "with", "for"…, or a trailing comma, semicolon, colon, dash or ellipsis) it
+  waits 2.2 s (`handsFreeUnfinishedEndpoint`). This is F094's `PauseDetector` with one optional field
+  (`unfinishedEndpointAfter`) and a transcript-tail check read only once the short endpoint is reached; no new
+  audio code. The early finalize at 300 ms stays, so the final is usually ready at the commit.
+- **Then the next utterance.** On the utterance's terminal report (`finished`, an Esc `cancelled`, `timed_out`)
+  the app sends a fresh `listen{start}` (new id). In the client that is a new `ListenController` utterance with a
+  new recognizer session; the mic stops between utterances (a few hundred ms in which words are not heard — the
+  caption shows the opening state). The cached probe is reused. `VoiceWiring` no longer keeps finished begin
+  tasks (they used to accumulate one per press; harmless then, a leak in hands-free). The 2-minute cap applies
+  per utterance; a silent room restarts the utterance every 2 minutes with nothing sent.
+- **What a final is** (`HandsFreeCommand.classify`, on the cleaned text — controls and bidi dropped as
+  `TaskInput.clean` — case- and punctuation-insensitive, whole utterance only, filler words "um", "uh", "hmm"…
+  never counted):
+  - fewer than 2 real words → ignored, nothing sent ("Didn't catch that." in the caption when there was one word;
+    silent when there were none);
+  - "stop" / "cancel" alone → the menu's Stop (`TaskBarModel.Effect.stop`, the same route the menu item and the
+    task bar's Stop use; never a new authority) — only while a task is pending; otherwise the caption says
+    "Nothing to stop." and listening goes on. The Stop ends the tree, its client and the mic with it, so
+    listening mode ends; nothing reopens the mic by itself after a Stop (press ⌃⌥V again). "stop the music" is a
+    task;
+  - "stop listening" alone → listening off, nothing sent;
+  - anything else → a task through the bar's one submit path (`submitVoice`), exactly like typing. **F185
+    replacement semantics are kept**: a command while a task runs replaces it (the brain stops the old task
+    first). Queueing was not built: replacement is the existing tested path and a queue would add a second place
+    that holds user intent. The submit rule is checked at each submit (a card up, starting, stopping: refused, the
+    caption says why, nothing sent). The target is re-captured when each command ends (the frontmost app; kept
+    when that is handcuffs itself or not allowed) — a hint, never authority.
+- **Turning it off:** a second press (an utterance in progress is ended and what was heard is still classified
+  and sent; the caption then says "Stopped listening."), "stop listening", a Stop, the tree's end, a refusal or
+  failure from the client, closing the task bar, the watchdog, or 3 utterances in a row that end within 1 s with
+  no words (a loop guard: "Voice input didn't start. Try again.").
+- **Esc** cancels only the utterance in progress (the client's stop tap, as before); nothing is sent and listening
+  goes on with a new utterance. Double-Esc Stop is unchanged (it ends the tree, and listening with it).
+- **Typed tasks while listening** are refused ("Already listening.") as before: the brain refuses a `task` while
+  an utterance is open and not finishing (F102 L2). Press ⌃⌥V to stop listening, then type.
+- **Copy:** menu "Press ⌃⌥V to start listening; just talk — Atlas acts when you pause. Press again to stop
+  listening." (the agent's display name); caption "Listening — just talk; ⌃⌥V to stop listening, Esc to cancel";
+  the cap countdown "Sending in 9 s — pause to send now". Fixed lines (`voiceHint`) now also show while listening
+  when no words are in the caption.
+
+**Authority model change and risks.** Voice now submits without any key press per command. A transcript is still
+user intent only: every action goes through the brain's gate (sends, spends, grants, password managers still ask,
+on a card that voice cannot answer — F153: nothing is submitted while a card is up). Spoken "stop" can only reach
+Stop, which can only stop. **Speaker audio:** while listening, sound from the Mac's speakers or the room (a video,
+a call, another person) can be transcribed and submitted as a command. Mitigations: the mode is visible (Tile
+listening, the caption shows what was heard), single words and filler are ignored, the gate still decides every
+action, and the user turns the mode off when not talking to the agent. Not mitigated: a 2+ word phrase from the
+speakers becomes a task. **Optional wake word** ("Atlas, …") is the later fix: the seam is
+`HandsFreeCommand.classify` (an utterance without the wake word would be `.ignore`); not built now.
+
+**Consequences:** the mic stays open (in per-utterance sessions) for as long as the mode is on; the brain warms
+the route at each utterance start (a connection warm, no model request). Thresholds (1.2 s / 2.2 s, the word lists)
+need a live check on the human's Mac and voice.

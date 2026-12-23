@@ -66,7 +66,7 @@ enum AXRoles {
         return inherited
     }
 
-    /// return-smart (ADR 0071): ARIA `role=search` / `<search>` (Chromium and WebKit) and a toolbar.
+    /// return-smart (ADR 0072): ARIA `role=search` / `<search>` (Chromium and WebKit) and a toolbar.
     static let landmarkSearch = "AXLandmarkSearch"
     static let toolbar = "AXToolbar"
     /// `AXAutocompleteValue` tokens that mean a suggestion list (ARIA `aria-autocomplete`).

@@ -1,9 +1,9 @@
-# 0071 — Return that runs a search just runs; structure first, then the decisions model
+# 0072 — Return that runs a search just runs; structure first, then the decisions model
 
 **Status:** accepted (human 2026-12-23: "clicking, pressing enter and search, all of this should be possible;
 after searching youtube in the search bar in chrome the agent should click enter or execute that search").
 Merged without deep review (human 2026-12-23); one security-reviewer pass. Extends ADR 0052 (F186 search
-Return) and ADR 0067 (only sends and spends ask). Protocol v1.13.
+Return) and ADR 0067 (only sends and spends ask). Protocol v1.14.
 
 ## Context
 
@@ -99,5 +99,5 @@ One security-reviewer pass: 1 HIGH, 2 MEDIUM, 2 LOW.
 
 - Return in YouTube, Google, Gmail search, Electron search bars, toolbar filters and the like just runs; real
   sends keep one tap. An ambiguous field costs one bounded decisions call (≤ 400 ms) when routed.
-- Protocol v1.13 (three element facts, up to three more AX reads per text row in the walk).
+- Protocol v1.14 (three element facts, up to three more AX reads per text row in the walk).
 - `decision_return` span; outcomes `search` / `send` added.

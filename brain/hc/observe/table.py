@@ -56,7 +56,7 @@ class Row:
     subrole: str | None = None
     in_web: bool | None = None
     window_default_button: bool | None = None  # F186 Rev 3; None (built directly): unknown, a send
-    # return-smart (ADR 0071): Return-structure facts (never rendered); None (built directly): unknown.
+    # return-smart (ADR 0072): Return-structure facts (never rendered); None (built directly): unknown.
     in_search: bool | None = None
     in_toolbar: bool | None = None
     autocomplete: bool | None = None

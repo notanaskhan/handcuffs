@@ -1,4 +1,4 @@
-"""The decision templates (F092, ADR 0018; grant.v1 since music-fixes; return.v1 since return-smart, ADR 0071)
+"""The decision templates (F092, ADR 0018; grant.v1 since music-fixes; return.v1 since return-smart, ADR 0072)
 and their closed answer sets.
 
 Each template has exactly one answer set. A model's output is parsed strictly against the set of the

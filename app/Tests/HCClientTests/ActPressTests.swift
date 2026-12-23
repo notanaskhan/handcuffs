@@ -160,7 +160,7 @@ import Testing
         bench.backend.pressCode = code
         let outcome = try bench.press()
         #expect(outcome.status == .failed && outcome.reason == .unsupported)
-        #expect(bench.snapshots == 1)
+        #expect(bench.backend.presses.count == 1)  // never retried; no read-back of a press that did nothing
     }
 
     /// F061 D9 (backlog F057 LOW-1): the element was gone after a press call that may have landed, so the
@@ -180,14 +180,21 @@ import Testing
         #expect(outcome.status == .failed && outcome.reason == .axError && bench.snapshots == 1)
     }
 
-    // T7: pre-press refusals, nothing pressed.
-    @Test(arguments: [
-        "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXRow", "AXCell", "AXStaticText",
-        "AXSlider", "AXImage",
-    ])
-    func rolesOutsideThePressListAreUnsupported(_ role: String) throws {
+    // T7 (pointer-click ladder, ADR 0071): any element offering AXPress is pressed (rung 1), except rows and
+    // cells (their click is selection) and value-by-position controls, which are never pressed.
+    @Test(arguments: ["AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXStaticText", "AXImage", "AXGroup"])
+    func anyElementOfferingAXPressIsPressed(_ role: String) throws {
         let scene = PressScene(role: role)
+        scene.pressIncrements()
         let bench = PressBench(scene)
+        let outcome = try bench.press()
+        #expect(outcome.status == .verified && outcome.via == .press, "\(role): \(outcome.label)")
+        #expect(bench.backend.presses == [scene.target])
+    }
+
+    @Test(arguments: ["AXRow", "AXCell", "AXSlider"])
+    func rowsCellsAndSlidersAreNeverPressed(_ role: String) throws {
+        let bench = PressBench(PressScene(role: role))
         let outcome = try bench.press()
         #expect(outcome.status == .failed && outcome.reason == .unsupported, "\(role): \(outcome.label)")
         #expect(bench.backend.presses.isEmpty)

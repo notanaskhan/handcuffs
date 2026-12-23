@@ -1355,7 +1355,8 @@
         "readback",
         "act_us",
         "verify_us",
-        "range"
+        "range",
+        "via"
       ],
       "properties": {
         "action_id": {
@@ -1452,6 +1453,16 @@
               "type": "null"
             }
           ]
+        },
+        "via": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/click_via"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "allOf": [
@@ -1491,6 +1502,9 @@
                 "type": "null"
               },
               "verify_us": {
+                "type": "null"
+              },
+              "via": {
                 "type": "null"
               }
             }
@@ -2179,6 +2193,19 @@
           }
         }
       }
+    },
+    "click_via": {
+      "description": "pointer-click (v1.13, ADR 0071): the click-ladder rung that acted on a tap.",
+      "type": "string",
+      "enum": [
+        "press",
+        "ancestor_press",
+        "select",
+        "show_menu",
+        "pick",
+        "focus",
+        "pointer"
+      ]
     }
   }
 }

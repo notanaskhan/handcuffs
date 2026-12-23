@@ -12,6 +12,10 @@ import Foundation
 //   https://developer.apple.com/documentation/applicationservices/1462091-axuielementperformaction
 // - kAXPressAction = "AXPress", "Simulate clicking the UIElement, such as a button" (AXActionConstants.h).
 //   https://developer.apple.com/documentation/applicationservices/kaxpressaction
+// - pointer-click (ADR 0071, checked 2026-12-23): kAXShowMenuAction ("Show a menu, such as a pop-up menu") and
+//   kAXPickAction ("Select the UIElement, such as a menu item"), AXActionConstants.h; the ladder's rung 4.
+//   https://developer.apple.com/documentation/applicationservices/kaxshowmenuaction
+//   https://developer.apple.com/documentation/applicationservices/kaxpickaction
 // - kAXIdentifierAttribute (AXAttributeConstants.h; F057 LOW-3: the _XCUI:CloseWindow family).
 // - AXUIElementCopyActionNames, AXUIElementGetPid, kAXParentAttribute, kAXWindowAttribute,
 //   kAXFocusedWindowAttribute (AXUIElement.h, AXAttributeConstants.h). The app's focused element comes from
@@ -119,9 +123,15 @@ public struct RealAXPressBackend: AXPressBackend, Sendable {
         return AXNode(AXElementHandle(element: unsafeDowncast(value, to: AXUIElement.self)))
     }
 
-    public func press(_ node: AXNode) -> PressCode {
+    public func press(_ node: AXNode, _ action: AXActName) -> PressCode {
         guard let element = try? Self.element(node) else { return .other(AXError.illegalArgument.rawValue) }
-        return PressCode(code: AXUIElementPerformAction(element, kAXPressAction as CFString).rawValue)
+        let name: String =
+            switch action {
+            case .press: kAXPressAction
+            case .showMenu: kAXShowMenuAction  // pointer-click ladder rung 4 (ADR 0071)
+            case .pick: kAXPickAction
+            }
+        return PressCode(code: AXUIElementPerformAction(element, name as CFString).rawValue)
     }
 
     private static func element(_ node: AXNode) throws -> AXUIElement {

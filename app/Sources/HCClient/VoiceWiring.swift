@@ -31,6 +31,10 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     private var closed: [String] = []
     private var probed = false
     private var tasks: [Task<Void, Never>] = []
+    /// One per `listen{start}`, removed when its begin returns: hands-free starts an utterance per command, so
+    /// finished begins must not pile up (ADR 0068 amendment 2026-12-23).
+    private var begins: [Int: Task<Void, Never>] = [:]
+    private var beginCount = 0
     private let escapes = DispatchQueue(label: "handcuffs.voice.escape", qos: .userInteractive)
 
     public init(
@@ -60,15 +64,20 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
         case .start:
             lock.withLock { if active == nil { active = id } }
             let controller = controller
-            track(
-                Task { [weak self] in
+            // Stored under the lock it removes itself with, so a begin that finishes at once is never kept.
+            lock.withLock {
+                beginCount += 1
+                let key = beginCount
+                begins[key] = Task { [weak self] in
                     let status = await controller.begin(id: id)
                     if status == .listening {
                         self?.applyPending(id)
                     } else {
                         self?.report(id, status)
                     }
-                })
+                    self?.beginDone(key)
+                }
+            }
         case .end:
             if record(id, .end) { controller.end() }
         case .cancel:
@@ -200,9 +209,16 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     public var microphone: PermissionState { audio.microphonePermission().wire }
 
     public func close() {
-        let running = lock.withLock { tasks }
+        let running = lock.withLock { tasks + Array(begins.values) }
         for task in running { task.cancel() }
     }
+
+    private func beginDone(_ key: Int) {
+        lock.withLock { begins[key] = nil }
+    }
+
+    /// Begins still running (a diagnostic tests read: it must not grow with the number of utterances).
+    var beginsRunning: Int { lock.withLock { begins.count } }
 
     /// The controller's `onStatus`, connected to `report` once `self` exists. Never blocks (a lock, then a
     /// call outside it).

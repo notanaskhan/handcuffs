@@ -1,5 +1,5 @@
 """ReturnQuestion: does a plain Return in this text field only search, or may it send or change something?
-(return.v1; return-smart, human 2026-12-23, ADR 0071). Part of the decide interface.
+(return.v1; return-smart, human 2026-12-23, ADR 0072). Part of the decide interface.
 
 Asked only for a Return the structure couldn't place (`hc.safety.search_return.ambiguous_return`: a
 single-line field with no search structure, or a text area that autocompletes; hc.safety.return_model). It

@@ -33,7 +33,7 @@ from hc.safety.hard_deny import AMBIGUOUS, LOOKALIKE, SELF, SYSTEM, UNKNOWN, lau
 from hc.safety.launch_resolve import Kind as LaunchKind
 from hc.safety.private_mode import PRIVATE
 from hc.safety.scope import CLAIM
-from hc.session import observe_text, retarget, verify_step
+from hc.session import observe_text, retarget, tap_fallback, verify_step
 from hc.session import run_text as text
 from hc.session.confirm import CancelReason
 from hc.session.live_confirm import Declined, Halted, LiveConfirm
@@ -106,7 +106,8 @@ def ended(session: Session, io: Any, tag: str, done: Dispatched, step: int, acti
         outcome = classify(action.verb, done.status, done.reason, done.act_us, bound=bound)
         if action.verb is Verb.LAUNCH:  # F193 D5: the app didn't open; the task stays, the planner is told
             return retarget.not_opened(session, io, tag, done, step, outcome)
-        return Retry(step, Why.FAILED, outcome)
+        unclickable = tap_fallback.failed(session, action, done.status, done.reason)  # pointer-click
+        return Retry(step, Why.FAILED, outcome, hint=tap_fallback.UNCLICKABLE_NOTE if unclickable else None)
     if got is Next.TERMINAL:  # F049: the result line is printed; the rest of the turn is dropped
         return Outcome(text.EXIT_TURN)
     if session.replan is not None:

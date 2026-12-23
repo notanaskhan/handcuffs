@@ -53,6 +53,8 @@ class FocusState:
         self.last_back: tuple[str | None, str | None] | None = None  # the last bring_back's (status, reason)
         self.input_brings = 0  # interact (input_front): brings for keys this task
         self.for_input = False  # interact: the rebring running now is input_front's (its own cap)
+        self.unclickable: set[str] = set()  # pointer-click: taps that failed with the app in front
+        self.needs_front: set[str] = set()  # pointer-click: taps that failed maybe not in front
         self._card_release: Callable[[], Awaitable[None]] | None = None
         self._card_rebring: Callable[..., Awaitable[bool]] | None = None
 
@@ -91,6 +93,7 @@ class FocusState:
         self.tried_apps = set()
         self.not_needed, self.rebrings, self.last_back = False, 0, None
         self.input_brings = 0
+        self.unclickable, self.needs_front = set(), set()
 
     async def release(self, sender: Any, *, out: Any, clock: Clock, timing: SpanRecorder | None) -> None:
         """Send one `bring_back` for the hold, if any, and print what happened. Never raises (bar cancel)."""

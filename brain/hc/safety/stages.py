@@ -147,7 +147,7 @@ class AlwaysConfirmStage:
             rule = CARD_RULES[result.intent]
             relaxed = (rule == DELETE and not asks.delete) or (rule == QUIT and not asks.quit)
             if rule == SEND_RULE and model_decides(action, ctx, raw, self.rules.send_taps):
-                pass  # ADR 0071: a Return the structure can't place is hc.safety.return_model's to judge
+                pass  # ADR 0072: a Return the structure can't place is hc.safety.return_model's to judge
             else:
                 (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
         if not UNREADABLE.isdisjoint(raw):
@@ -173,7 +173,7 @@ class AlwaysConfirmStage:
             cards.append(FLOOR_UNKNOWN)
         extra.extend(sends)
         floor = structural_floor(action, ctx) if result.intent is IC.NAVIGATE else None
-        if floor is not None:  # ADR 0071 security pass HIGH: a structural search Return keeps the floors
+        if floor is not None:  # ADR 0072 security pass HIGH: a structural search Return keeps the floors
             cards.append(SPEND if floor == "money" else SEND_RULE)
             extra.append(f"search:{floor}")
         if _control_return(action):  # security pass 2026-12-22 HIGH: a Return in a terminal is a send
@@ -248,7 +248,7 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # F063 removed F062's temporary pre-undo typing stage (undo exists now).
     # Grant model (music-fixes, human 2026-12-22) sits right after always-confirm: an unreadable label in a
     # real dialog asks only when the decisions model says it may grant something (or can't answer in time).
-    # Return model (return-smart, ADR 0071) sits right after it: a Return in a field the structure can't place
+    # Return model (return-smart, ADR 0072) sits right after it: a Return in a field the structure can't place
     # just runs only when the decisions model says it only searches.
     return [HardDenyStage(default_rules()), FenceTextStage(), LabelStage(), ScopeStage(),
             PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules), GrantModelStage(),

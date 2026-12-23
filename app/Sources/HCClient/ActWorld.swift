@@ -58,6 +58,8 @@ public struct ActWorld: Sendable {
     public var launcher: AppLauncher
     /// F057: the press and its read-back (`ActPress`); `.unavailable` answers `failed/unsupported`.
     public var press: ActPressIO
+    /// pointer-click (ADR 0071): the real-pointer fallback's reads (`PointerClick`); `.unavailable` never clicks.
+    public var pointer: ActPointerIO
 
     public init(
         nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
@@ -69,8 +71,10 @@ public struct ActWorld: Sendable {
         sleepMs: @escaping @Sendable (Int) -> Void, walk: @escaping @Sendable (Int32) -> [WalkedRow]?,
         focus: @escaping @Sendable (Int32) -> Focus, secureInputOn: @escaping @Sendable () -> Bool,
         userInputDown: @escaping @Sendable () -> Bool = { false },
-        layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher, press: ActPressIO = .unavailable
+        layout: any KeyLayoutSource, edit: ActEdit, launcher: AppLauncher, press: ActPressIO = .unavailable,
+        pointer: ActPointerIO = .unavailable
     ) {
+        self.pointer = pointer
         self.nowNs = nowNs
         self.verify = verify
         self.bringForwardInProgress = bringForwardInProgress

@@ -3,7 +3,7 @@ import HCAccessTestSupport
 import HCProtocol
 import Testing
 
-/// return-smart (protocol v1.13, ADR 0071): each row's search-landmark and toolbar ancestry (inherited like
+/// return-smart (protocol v1.14, ADR 0072): each row's search-landmark and toolbar ancestry (inherited like
 /// `inWeb`, no new read) and a text row's suggestion-list structure (`autocomplete`: up to three short reads,
 /// text rows only, never for secure rows).
 extension HCAccessWalkTests {

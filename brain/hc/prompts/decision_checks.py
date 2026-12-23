@@ -1,5 +1,5 @@
 """Decision prompts for addressed.v1, step_done.v1, plan_stale.v1 (F092, ADR 0018; spec S-10, B-20),
-grant.v1 (music-fixes, human 2026-12-22) and return.v1 (return-smart, human 2026-12-23, ADR 0071).
+grant.v1 (music-fixes, human 2026-12-22) and return.v1 (return-smart, human 2026-12-23, ADR 0072).
 
 Like risk.v1 (prompts/decision.py): one constant system prompt per template (no tag, no persona, no agent
 name), then a user message with trusted head lines (the template id and our own enums, counts and flags) and

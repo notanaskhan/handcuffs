@@ -54,8 +54,19 @@ enum FlagScan {
         let raise = "HCReach/RealAX" + "Raise.swift"
         // reach-any (ADR 0070): bring-forward's un-minimize, AXMinimized to false on the target's window.
         let unminimize = "HCReach/RealAX" + "Unminimize.swift"
-        if set.filter({ ![probeOnly, raise, unminimize].contains($0) }).sorted() != [editPath, realPath] {
+        // pointer-click (ADR 0071): the click ladder's one write, kAXSelected to true on a row or cell.
+        let select = "HCAccess/RealAX" + "SelectBackend.swift"
+        if set.filter({ ![probeOnly, raise, unminimize, select].contains($0) }).sorted() != [
+            editPath, realPath,
+        ] {
             found.append("set call in \(set)")
+        }
+        for file in files where file.path == select {
+            let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
+            let write = setCall + "(handle.element,kAXSelected" + "AttributeasCFString,kCFBooleanTrue)"
+            if squeezed.components(separatedBy: setCall).count != 2 || !squeezed.contains(write) {
+                found.append("select file: one set, of AXSelected to true")
+            }
         }
         for file in files where file.path == unminimize {
             let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)

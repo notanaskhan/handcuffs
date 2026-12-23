@@ -1,1 +1,1 @@
-{"agent":"agt_fixture","body":{"act_us":100,"action_id":"act_1","ax_error":0,"range":null,"readback":"handcuffs-spike field","reason":"not_armed","status":"failed","verify_us":500},"id":"msg_0028actresult","ts_ns":402077651757528,"type":"act_result","v":1}
+{"agent":"agt_fixture","body":{"act_us":100,"action_id":"act_1","ax_error":0,"range":null,"readback":"handcuffs-spike field","reason":"not_armed","status":"failed","verify_us":500,"via":null},"id":"msg_0028actresult","ts_ns":402077651757528,"type":"act_result","v":1}

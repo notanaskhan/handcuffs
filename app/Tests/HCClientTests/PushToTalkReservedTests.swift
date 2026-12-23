@@ -26,7 +26,7 @@ struct PushToTalkReservedTests {
 
     @Test func theWatchdogIsPinnedToTheClientsListenConfig() {  // R6, mutant 27
         let config = VoiceWiring<ContinuousClock>.liveConfig  // the client's live config (VoiceLive)
-        #expect(config.endpointing.endpointAfter == nil && config.maxAudio == ListenConfig.voiceKey.maxAudio)
+        #expect(config.endpointing == .handsFree && config.maxAudio == ListenConfig.voiceKey.maxAudio)
         func seconds(_ d: Duration) -> Double {
             Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
         }

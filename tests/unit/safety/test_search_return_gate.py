@@ -57,7 +57,7 @@ def test_qualifies(focus: TargetInfo, combo: str) -> None:
 
 
 def _today(name: str, sends: bool) -> tuple[str, tuple[str, ...]]:
-    if name in AMBIGUOUS and not sends:  # ADR 0071: the label deny comes first; the Return model is skipped
+    if name in AMBIGUOUS and not sends:  # ADR 0072: the label deny comes first; the Return model is skipped
         return "deny", ("label.sends",)
     if name in SPECIAL_TODAY:
         return SPECIAL_TODAY[name][sends]

@@ -148,7 +148,7 @@ def test_still_send_kind(name: str) -> None:
     assert kind(STILL_SEND[name]) is None
 
 
-# return-smart (ADR 0071): single-line fields with no search structure are still a send to the classifier,
+# return-smart (ADR 0072): single-line fields with no search structure are still a send to the classifier,
 # marked for the decisions model (hc.safety.return_model), which asks unless it answers `search`.
 AMBIGUOUS = frozenset({"label-search-no-subrole", "near-search-youtube", "combo-no-subrole",
                        "combo-no-subrole-web", "chat-message", "subrole-x", "subrole-space", "subrole-lower",

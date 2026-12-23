@@ -12,7 +12,7 @@ Order in each non-gate check: heuristic first, then the model, then the fail-clo
 3. otherwise (no decider, timeout, malformed, error, or the model's own `unsure`): the template's default
    (`source=default`): addressed `unsure`, step done `unsure`, plan stale `stale`.
 `grant` (music-fixes, human 2026-12-22) has no heuristic: the model's `yes` / `no`, else `yes` (asks).
-`returns` (return-smart, ADR 0071) has none either: the model's `search` / `send`, else `send` (asks).
+`returns` (return-smart, ADR 0072) has none either: the model's `search` / `send`, else `send` (asks).
 `risky` is F046's check_decision (ADR 0007: a failure is `ask`), asked for every action the gate's
 `risk_model` stage sends; with no decider it returns None (the gate keeps exactly the F045 heuristics) and
 records nothing. Each result is bound to the action (or the addressed question) it was asked about.

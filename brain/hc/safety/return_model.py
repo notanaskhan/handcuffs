@@ -1,5 +1,5 @@
 """Return in a field the structure can't place: the decisions model decides (return-smart, human 2026-12-23,
-ADR 0071). Structure first, then the model; no word list ever qualifies a search.
+ADR 0072). Structure first, then the model; no word list ever qualifies a search.
 
 hc.safety.search_return places a plain Return by AX structure: a search field, a pinned address bar, a field
 under a search landmark, an autocompleting web combo box or a native toolbar field just runs; a multi-line
@@ -66,7 +66,7 @@ def money_return(action: Action, ctx: GateContext) -> bool:
 
 
 def structural_floor(action: Action, ctx: GateContext) -> str | None:
-    """Security pass HIGH (ADR 0071): a structural search Return (landmark, combo, toolbar) still asks when
+    """Security pass HIGH (ADR 0072): a structural search Return (landmark, combo, toolbar) still asks when
     its field shows money ("money"), or a send word or money shows in its label, near text or the window title
     ("send"): a checkout form's autocompleting address box submits the order on Return. Else None."""
     try:

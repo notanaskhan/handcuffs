@@ -80,7 +80,7 @@ def test_default_stage_order_ends_with_the_floor() -> None:
         FocusChangeStage,  # F053
         AlwaysConfirmStage,
         GrantModelStage,  # music-fixes: an unreadable label in a real dialog
-        ReturnModelStage,  # return-smart (ADR 0071): a Return the structure can't place
+        ReturnModelStage,  # return-smart (ADR 0072): a Return the structure can't place
         RiskStage,
         NameFloorStage,
         RiskModelStage,  # F187 (ADR 0055 § 5): the model runs last, only after a card

@@ -197,28 +197,28 @@ class ActSender:
             human, record = done.acting
             self._emit(human)
             self._emit(record)
-            status, reason, act_us, range_ = await self._wait(future)
+            status, reason, act_us, range_, via = await self._wait(future)
             self._written = None
             self.results.forget(agent, action_id)
             journal = settle_result(self._journal, agent, action_id, status, reason, act_us, range_)
             self._result(agent, action_id, status, reason, act_us, journal)
             self._spans(agent, action_id, start, status, act_us)
-            return replace(done, sent=True, status=status, reason=reason, act_us=act_us)
+            return replace(done, sent=True, status=status, reason=reason, act_us=act_us, via=via)
         finally:  # Rev 2 R2: a cancel or an error still settles the entry (then propagates)
             settle_abandoned(self._journal, agent, action_id, written=written)
 
     async def _wait(
         self, future: asyncio.Future[ActResult | None]
-    ) -> tuple[str, str | None, int | None, tuple[int, int] | None]:
+    ) -> tuple[str, str | None, int | None, tuple[int, int] | None, str | None]:
         try:
             answer = await asyncio.wait_for(asyncio.shield(future), self._result_wait_s)
         except TimeoutError:
-            return NO_ANSWER, None, None, None
+            return NO_ANSWER, None, None, None, None
         if answer is None:
-            return STOPPED, None, None, None
+            return STOPPED, None, None, None, None
         body = answer.body
         proven = None if body.range is None else (body.range.location, body.range.length)
-        return body.status, body.reason, body.act_us, proven
+        return body.status, body.reason, body.act_us, proven, body.via  # pointer-click: the rung that acted
 
     def take_written(self) -> tuple[Any, Dispatched] | None:
         """F061 (F062 reuses it): the act that was written but whose result never reached its caller (a

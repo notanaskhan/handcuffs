@@ -133,7 +133,7 @@ def _keys(action: Action, ctx: GateContext) -> set[str]:
     if key in ("tab", "space", "return"):
         focus, ok = _focus(ctx)
         kind = search_kind(combo, focus, ok, action.app.bundle_id) if key == "return" else None
-        if kind in STRUCT_KINDS:  # ADR 0071 security HIGH: a form submit may pay
+        if kind in STRUCT_KINDS:  # ADR 0072 security HIGH: a form submit may pay
             return found | {UNSURE}
         if kind is not None:
             return found  # F186: Return in a search field or a pinned address bar navigates

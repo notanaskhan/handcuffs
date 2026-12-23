@@ -98,11 +98,12 @@ extension HCAccessSecureTests {
         let support = AccessPaths.app.appendingPathComponent("Sources/\(Self.testSupport)")
         let names = try AccessPaths.swiftFiles(in: support).map(\.lastPathComponent)
         // F065 adds the AX flag fake.
-        // F057 adds the press seam over the fake and its scene.
+        // F057 adds the press seam over the fake and its scene; return-smart splits out the select fake.
         #expect(
             names == [
-                "FakeAXBackend.swift", "FakeAXFlagBackend.swift", "FakeAXPress.swift", "FakeAXTree.swift",
-                "PressScene.swift",
+                "FakeAXBackend+Select.swift", "FakeAXBackend.swift", "FakeAXFlagBackend.swift",
+                "FakeAXPress.swift",
+                "FakeAXTree.swift", "PressScene.swift",
             ])
         for file in try AccessPaths.swiftFiles(in: support) {
             #expect(!(try AccessPaths.read(file)).contains("Real" + "AXBackend"), "\(file.lastPathComponent)")

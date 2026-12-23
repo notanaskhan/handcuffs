@@ -40,7 +40,7 @@ OUTCOMES = frozenset({"allow", "confirm", "deny", "rehearse", "verified", "faile
                       "ok", "timeout", "cancelled", "error", "stopped",
                       "no_risk", "ask", "malformed", "yes", "no", "unsure", "done", "not_done", "fresh",
                       "stale", "heuristic", "offline", "armed", "skipped", "listed", "invalid",
-                      "search", "send"})  # fmt: skip  # search/send: return.v1's answers (ADR 0071)
+                      "search", "send"})  # fmt: skip  # search/send: return.v1's answers (ADR 0072)
 # F046's decision span: no_risk, ask, deny, timeout, malformed or error (never question or answer text).
 # F092's decision_* spans: the model's answer, timeout, malformed, error, heuristic (no call) or offline.
 # F036's arm span: armed, refused, timeout or stopped (never a client reason's text).

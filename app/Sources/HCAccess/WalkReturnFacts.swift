@@ -1,6 +1,6 @@
 import Foundation
 
-/// return-smart (protocol v1.13, ADR 0071): a text row's suggestion-list structure, the one fact behind the
+/// return-smart (protocol v1.14, ADR 0072): a text row's suggestion-list structure, the one fact behind the
 /// `autocomplete` key. Read only for non-secure text rows (`AXRoles.text`), each read budgeted like any other:
 /// `AXAutocompleteValue` first (`list`, `both` or `inline`: true); otherwise `AXHasPopup`, and only when that
 /// is true, `AXPopupValue` (`listbox`: true). Probed read-only on Chrome (2026-12-23): the omnibox reports

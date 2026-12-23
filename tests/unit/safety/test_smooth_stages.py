@@ -131,7 +131,7 @@ def test_with_a_route_the_model_is_called_only_for_one_tap_rows() -> None:
     plain = Gate(stages_without_pre_undo())
     plain_runs = [_decide(plain, None, *r) for r in ALL_ROWS]
     cards = [d for d in plain_runs if d.outcome is Outcome.CONFIRM_MUST]
-    returns = sum("keys:return-ambiguous" in d.reasons for d in cards)  # ADR 0071: + one return.v1 call each
+    returns = sum("keys:return-ambiguous" in d.reasons for d in cards)  # ADR 0072: + one return.v1 call each
     decider = FakeDecider([DecisionAnswer.NO_RISK] * 2 * len(ALL_ROWS))
     gate, chk = _gate_with(decider)
     for a, view, ui in ALL_ROWS:

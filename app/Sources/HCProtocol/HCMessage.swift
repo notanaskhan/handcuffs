@@ -88,11 +88,12 @@ extension HCMessage {
     /// not-yet-supported answer). Agent-scoped: the act's own agent.
     public static func actResult(
         id: String = makeID(), tsNs: Int64, agent: String, actionId: String, status: ActStatus,
-        reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil, range: InsertedRange? = nil
+        reason: ActReason?, actUs: Int64? = nil, verifyUs: Int64? = nil, range: InsertedRange? = nil,
+        via: ClickVia? = nil
     ) -> HCMessage {
         let body = ActResultBody(
             actionId: actionId, status: status, reason: reason, axError: nil, readback: nil, actUs: actUs,
-            verifyUs: verifyUs, range: status == .verified ? range : nil)
+            verifyUs: verifyUs, range: status == .verified ? range : nil, via: status == .refused ? nil : via)
         return HCMessage(id: id, agent: agent, tsNs: tsNs, body: .actResult(body))
     }
 

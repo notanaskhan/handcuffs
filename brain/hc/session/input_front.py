@@ -7,7 +7,8 @@ action in armed Live the target app is put in front through the existing gated b
 stage, its own ticket and disclosure; the client fixes an app already in front in place, ADR 0070) and held
 until the turn's end, when home comes back (session_focus.release). Only then does the keys action take its
 own fresh step check and decision. AX-only acts (tap through AXPress, put through AX set/insert) never ask for
-this: they work with the app in the background.
+this: they work with the app in the background. pointer-click (ADR 0071): a tap the client can only do with
+the real pointer (hc.session.tap_fallback.wants_front) is brought forward the same way, under the same cap.
 
 Never: in Rehearsal or an unarmed Live (nothing is posted), for another agent or another app, while a hold is
 already up, after the user moved away from a hold (`left_alone/user_moved`: never fight the user), past
@@ -19,13 +20,17 @@ from typing import Any, Final
 
 from hc.core.action import Action, Verb
 from hc.safety.gate import Mode
+from hc.session import tap_fallback
 
 MAX_INPUT_BRINGS: Final = 6  # per task: each turn's end gives home back, so a long task may need a few
 
 
 def wants(session: Any, action: object) -> bool:
-    """A `keys` action of the session's own agent in its own app, in armed Live, with no hold up."""
-    if not isinstance(action, Action) or action.verb is not Verb.KEYS or session.stopped:
+    """A `keys` action (pointer-click: or a tap only the pointer can do) of the session's own agent in its own
+    app, in armed Live, with no hold up."""
+    if not isinstance(action, Action) or session.stopped:
+        return False
+    if action.verb is not Verb.KEYS and not tap_fallback.wants_front(session, action):
         return False
     focus = session.focus
     if action.agent != session.agent or action.app.bundle_id != session.target.bundle_id:

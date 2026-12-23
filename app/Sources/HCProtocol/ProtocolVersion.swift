@@ -2,5 +2,5 @@
 public enum ProtocolVersion {
     public static let major = 1
     /// Lockstep with the brain's PROTOCOL_MINOR (F136): brain and client ship together; minors must match.
-    public static let minor = 13
+    public static let minor = 14  // return-smart: element Return facts (pointer-click 13: act_result.via)
 }
