@@ -114,13 +114,15 @@ enum CuWiring {
                 reader.read(pid: app.pid).map {
                     CuWindowContext(title: $0.title, url: $0.address, controls: $0.controls)
                 }
-            })
+            }, frontWindowFrame: { FileWiring.frontWindowFrame($0) })
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
         return CuService(
             checks: checks, input: CuInput(checks: checks, ledger: parts.ledger),
             capture: RealCaptureBackend(),
+            files: FileWiring.tools(
+                home: FileManager.default.homeDirectoryForCurrentUser.path, bundlePath: Bundle.main.bundlePath),
             send: parts.send)
     }
 

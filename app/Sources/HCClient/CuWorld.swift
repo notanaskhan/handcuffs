@@ -95,6 +95,8 @@ public struct CuWorld: Sendable {
     public var spotlight: @Sendable () -> Int32?
     /// The front window's title, URL summary and labelled controls (global points) for the screen context.
     public var windowContext: @Sendable (CuApp) -> CuWindowContext?
+    /// file-tools (ADR 0079): the app's front normal window, global points (a `screenshot` of the front window).
+    public var frontWindowFrame: @Sendable (Int32) -> CaptureRect?
 
     public init(
         nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
@@ -113,7 +115,8 @@ public struct CuWorld: Sendable {
         opensURL: @escaping @Sendable (URL, URL) -> Bool = { _, _ in false },
         openURL: @escaping @Sendable (URL, URL) -> Bool = { _, _ in false },
         spotlight: @escaping @Sendable () -> Int32? = { nil },
-        windowContext: @escaping @Sendable (CuApp) -> CuWindowContext? = { _ in nil }
+        windowContext: @escaping @Sendable (CuApp) -> CuWindowContext? = { _ in nil },
+        frontWindowFrame: @escaping @Sendable (Int32) -> CaptureRect? = { _ in nil }
     ) {
         self.nowNs = nowNs
         self.verify = verify
@@ -138,6 +141,7 @@ public struct CuWorld: Sendable {
         self.openURL = openURL
         self.spotlight = spotlight
         self.windowContext = windowContext
+        self.frontWindowFrame = frontWindowFrame
     }
 }
 

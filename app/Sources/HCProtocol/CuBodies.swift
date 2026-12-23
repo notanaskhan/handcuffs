@@ -49,6 +49,10 @@ public enum ScreenRefusal: String, Codable, Sendable {
     case failed, stopped
     /// v1.16: a private browsing window is in front (nothing is captured).
     case privateWindow = "private_window"
+    // v1.18 file-tools (ADR 0079)
+    case offLimits = "off_limits"
+    case notFound = "not_found"
+    case exists
 }
 
 public struct ScreenImage: Codable, Sendable, Equatable {
@@ -220,6 +224,10 @@ public enum HitRefusal: String, Codable, Sendable {
     case deniedApp = "denied_app"
     case stopped
     case privateWindow = "private_window"
+    // v1.18 file-tools (ADR 0079)
+    case offLimits = "off_limits"
+    case notFound = "not_found"
+    case exists
 }
 
 public struct HitResultBody: Codable, Sendable, Equatable {
@@ -257,6 +265,8 @@ public enum CuMember: String, Codable, Sendable, CaseIterable {
     case spotlight
     case spaceLeft = "space_left"
     case spaceRight = "space_right"
+    // v1.18 file-tools (ADR 0079)
+    case files
 }
 
 public struct InputArgs: Codable, Sendable, Equatable {
@@ -268,10 +278,13 @@ public struct InputArgs: Codable, Sendable, Equatable {
     @Nullable public var `repeat`: Int?
     @Nullable public var durationMs: Int?
     @Nullable public var mods: String?
+    /// v1.18 (ADR 0079): member `files` only.
+    @Nullable public var files: FileArgs?
 
     public init(
         point: ShotPoint? = nil, to: ShotPoint? = nil, text: String? = nil, direction: ScrollDirection? = nil,
-        amount: Int? = nil, repeat: Int? = nil, durationMs: Int? = nil, mods: String? = nil
+        amount: Int? = nil, repeat: Int? = nil, durationMs: Int? = nil, mods: String? = nil,
+        files: FileArgs? = nil
     ) {
         self.point = point
         self.to = to
@@ -281,6 +294,7 @@ public struct InputArgs: Codable, Sendable, Equatable {
         self.repeat = `repeat`
         self.durationMs = durationMs
         self.mods = mods
+        self.files = files
     }
 }
 
@@ -316,6 +330,10 @@ public enum InputReason: String, Codable, Sendable, Error {
     case userActive = "user_active"
     case unsupported, failed, gone
     case privateWindow = "private_window"
+    // v1.18 file-tools (ADR 0079)
+    case offLimits = "off_limits"
+    case notFound = "not_found"
+    case exists
 }
 
 public struct InputResultBody: Codable, Sendable, Equatable {
@@ -323,11 +341,14 @@ public struct InputResultBody: Codable, Sendable, Equatable {
     public var status: InputStatus
     @Nullable public var reason: InputReason?
     @Nullable public var ms: Int?
+    /// v1.18 (ADR 0079): a `files` step's answer.
+    @Nullable public var files: FileOutcome?
 
-    public init(actionId: String, status: InputStatus, reason: InputReason?, ms: Int?) {
+    public init(actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil) {
         self.actionId = actionId
         self.status = status
         self.reason = status == .done ? nil : reason
         self.ms = ms
+        self.files = files
     }
 }
