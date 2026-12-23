@@ -99,7 +99,8 @@ class CuTask:
             return Finish(Verb.FAIL, "The model declined this task.")
         batch, done = finish.split(reply.calls)
         if not batch:
-            return Finish(Verb.DONE, (finish.summary(done, reply.text) if done else reply.text.strip()) or None)
+            said = finish.summary(done, reply.text) if done else reply.text.strip()
+            return Finish(Verb.DONE, said or None)
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
         results = await self._batch(runner, batch)

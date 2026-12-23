@@ -34,7 +34,8 @@ CLAIM_TIMEOUT_S = 30.0
 MAX_AGE_S = 15.0
 NAME = "atlas"  # the agent's name, as the app's hands-free classifier drops it (HandsFreeCommand)
 _WORD = re.compile(r"[^\W_]+")
-FILLERS = frozenset({"um", "uh", "uhm", "umm", "erm", "er", "ah", "oh", "hmm", "hm", "mm", "mhm", "mmm", "huh"})
+FILLERS = frozenset({"um", "uh", "uhm", "umm", "erm", "er", "ah", "oh", "hmm", "hm", "mm", "mhm", "mmm",
+                     "huh"})  # fmt: skip
 _GREETINGS = frozenset({"hey", "ok", "okay"})
 
 
@@ -100,7 +101,9 @@ class Prewarm:
         if slot is None or slot[0] != wanted:
             return False
         task = slot[1]
-        return not task.done() or (not task.cancelled() and task.exception() is None and task.result() is not None)
+        if not task.done():
+            return True
+        return not task.cancelled() and task.exception() is None and task.result() is not None
 
     def keep_only(self, text: str) -> None:
         """A newer partial: an opening for other words is dropped (the user kept talking)."""

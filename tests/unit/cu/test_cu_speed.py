@@ -40,7 +40,7 @@ async def test_task_done_alone_is_done_with_its_summary() -> None:
 @pytest.mark.asyncio
 async def test_task_done_after_a_failed_action_is_refused_and_the_loop_goes_on() -> None:
     provider = FakeCu((call("left_click", coordinate=[5, 5]), done()), "Couldn't, stopped.")
-    run = await play(rig(provider, inputs=[("refused", "stale")]))
+    await play(rig(provider, inputs=[("refused", "stale")]))
     assert len(provider.sent) == 2  # the model sees the results
     answers = provider.sent[1].results
     assert answers[-1].tool_id == "toolu_done_1" and answers[-1].is_error
@@ -99,7 +99,8 @@ async def test_cu_end_carries_the_new_timing_fields() -> None:
     task.state.screen_ms, task.state.screens, task.state.gate_ms, task.settle_ms = 30, 2, 4, 12
     diag = Diag()
     task.spend.add(provider_usage(), 5)
-    task.finish(run.session, SimpleNamespace(out=lambda _: None), SimpleNamespace(diag=diag, run="0123456789abcdef"))
+    progress = SimpleNamespace(diag=diag, run="0123456789abcdef")
+    task.finish(run.session, SimpleNamespace(out=lambda _: None), progress)
     row = diag.rows[0]
     assert {k: row[k] for k in ("screen_ms", "screens", "settle_ms", "gate_ms", "done_early")} == {
         "screen_ms": 30, "screens": 2, "settle_ms": 12, "gate_ms": 4, "done_early": 0,

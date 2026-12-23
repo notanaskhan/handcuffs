@@ -29,7 +29,7 @@ CONTINUATIONS = frozenset({
     "and", "then", "to", "the", "a", "an", "so", "but", "or", "with", "for", "of", "in", "on", "at", "into",
     "from", "my", "your", "that", "if", "because", "also", "plus", "like",
 })  # fmt: skip
-UNFINISHED_MARKS = (",", "-", "–", "—", "…", ":", ";")
+UNFINISHED_MARKS = (",", "-", "\u2013", "\u2014", "\u2026", ":", ";")  # en dash, em dash, ellipsis
 Later = Callable[[float, Callable[[], None]], Any]  # (delay, callback) -> a handle with cancel()
 
 
