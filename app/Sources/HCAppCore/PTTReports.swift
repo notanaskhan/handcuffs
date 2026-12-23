@@ -78,7 +78,10 @@ extension PTTModel {
         guard let id = activeID, heard.id == id, !cancelled, !submitted else { return [] }
         guard heard.final else {
             bar.heard = heard.text
-            if case .ok = TaskInput.check(heard.text) { heardWords = true }
+            if case .ok = TaskInput.check(heard.text) {
+                heardWords = true
+                if firstWordsAt == nil { firstWordsAt = now() }
+            }
             // The words changed: wait for them to settle (PTTSettle).
             if bar.heard != previousHeard { armSettle(heard.text, id: id) }
             previousHeard = bar.heard
@@ -88,7 +91,10 @@ extension PTTModel {
         submitted = true
         bar.heard = nil
         let text: String
-        switch HandsFreeCommand.classify(heard.text, taskRunning: bar.pending != nil, name: AgentName.current)
+        var follows: String?
+        let continuing = continuing
+        switch HandsFreeCommand.classify(
+            heard.text, taskRunning: bar.pending != nil, continuing: continuing, name: AgentName.current)
         {
         case .stopListening:
             return handsFree ? listeningOff() : []  // security LOW: never drop an `end` it may return
@@ -106,7 +112,12 @@ extension PTTModel {
         case .needsName:
             hint(AppText.sayNameFirst(AgentName.current))
             return []
-        case .task(let cleaned): text = cleaned
+        case .continueTask(let cleaned):  // task stream: the same stretch goes on with the running task
+            text = cleaned
+            follows = bar.pending?.id
+        case .task(let cleaned):
+            text = cleaned
+            if continuing, bar.pending == nil { follows = bar.lastEnded }  // it just ended: carry it
         }
         bar.recaptureVoiceTarget()
         switch TaskInput.check(text) {
@@ -121,14 +132,24 @@ extension PTTModel {
             return opened
         case .ok: break
         }
-        let effects = bar.submitVoice(text)
-        if effects.contains(where: Self.isTask) { lastCommandAt = now() }
+        let effects = bar.submitVoice(text, follows: follows)
+        if effects.contains(where: Self.isTask) {
+            lastCommandAt = now()
+            lastFinalAt = now()
+        }
         if let line = bar.pauseNotice {  // ADR 0063 amendment: the bar is closed; the caption says it plainly
             bar.voiceHint = TaskBarModel.VoiceHint(text: line, until: now() + Self.pauseHintSeconds)
         } else if !effects.contains(where: Self.isTask), let line = bar.notice {
             hint(line)  // refused (a card up, starting…): the caption says why; nothing was sent
         }
         return effects
+    }
+
+    /// Task stream: this utterance's words began within `continueGap` of the last command's final (hands-free
+    /// only; a new press starts a new stretch).
+    var continuing: Bool {
+        guard handsFree, let last = lastFinalAt else { return false }
+        return (firstWordsAt ?? now()) - last <= Self.continueGap
     }
 
     /// Nothing was heard: the mic was open and no words came ("Didn't hear anything."), or words the recognizer

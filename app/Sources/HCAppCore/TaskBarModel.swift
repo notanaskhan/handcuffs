@@ -18,6 +18,12 @@
 /// - ADR 0063 amendment: while the session's Live is paused (`LivePause`, read from the snapshot) a task is never
 ///   sent to Rehearsal silently. Secure typing on: refused with a plain line. Cause gone: refused too, with
 ///   `.resumeLive` (the switch model decides; the task isn't kept, so nothing runs later by surprise).
+/// - Task stream (human 2026-12-24; app channel 1.12): a voice submit that `follows` the pending task is a
+///   follow-up: a `task` with a fresh id and `follows`, through the same checks, that never replaces anything
+///   (pending stays). Its id is kept in `following` until its result (the brain sends it just before the
+///   pending task's); if the pending task's result comes first (the brain started the follow-up as a new
+///   task), the newest follow-up becomes pending. One that `follows` the task that ended last goes out as a
+///   new task with `follows`.
 public final class TaskBarModel {
     public enum Effect: Sendable, Equatable {
         case show
@@ -43,6 +49,11 @@ public final class TaskBarModel {
     public private(set) var mode: Mode = .rehearsal
     public private(set) var agentName: String?
     public private(set) var pending: SubmitRule.Pending?
+    /// Task stream: follow-up ids sent for the pending task, oldest first, until their results.
+    public private(set) var following: [String] = []
+    /// Task stream: the task whose result came last (a follow-up just after the end carries it).
+    public private(set) var lastEnded: String?
+    private var followSent: String?  // the last send was this follow-up (a refused send takes only it back)
     /// F185: ids this bar replaced whose `stopped/replaced` result hasn't arrived yet (oldest first, at most
     /// `TaskHistory.capacity`): each one's result line is shown once and its history row finished.
     public private(set) var replacing: [String] = []
@@ -166,15 +177,15 @@ public final class TaskBarModel {
 
     /// F102: a final transcript. It replaces the field (the bar shows what is sent, and keeps it if refused),
     /// then goes through the same submit as typing (Rev 3 S2: never refused for the open utterance itself).
-    public func submitVoice(_ transcript: String) -> [Effect] {
+    public func submitVoice(_ transcript: String, follows: String? = nil) -> [Effect] {
         field = TaskInput.clean(transcript)  // security LOW L1: the field shows exactly what is sent
-        return submit(text: field)
+        return submit(text: field, follows: follows)
     }
 
     /// Whether the current target may get a task now (the full rule, as at submit).
     var targetUsable: Bool { TaskTarget.refusal(target, selfIDs: selfIDs, workspace: workspace) == nil }
 
-    private func submit(text raw: String) -> [Effect] {
+    private func submit(text raw: String, follows: String? = nil) -> [Effect] {
         pauseNotice = nil
         let decided = decision
         if case .refuse(let line) = decided {
@@ -205,6 +216,16 @@ public final class TaskBarModel {
         }
         guard let target else { return [] }
         let id = ids.next()
+        followSent = nil
+        if let follows, follows == pending?.id {  // task stream: joins the pending task, replaces nothing
+            following.append(id)
+            followSent = id
+            notice = nil
+            field = ""
+            history.add(taskID: id, text: text, appName: target.name)
+            return [.send(.followUp(id: id, text: text, app: target.bundleID, follows: follows))]
+        }
+        let carried = follows.flatMap { pending == nil && $0 == lastEnded ? $0 : nil }  // just ended: carries it
         if decided == .replace, let replaced = pending {  // F185: shown once its `stopped/replaced` arrives
             replacedBy = (replaced, id)
             replacing.append(replaced.id)
@@ -222,13 +243,26 @@ public final class TaskBarModel {
         notice = nil
         field = ""
         history.add(taskID: id, text: text, appName: target.name)
-        let sent: [Effect] = [.send(.task(id: id, text: text, app: target.bundleID))]
+        let message: AppChannelCodec.AppMessage =
+            if let carried {
+                .followUp(id: id, text: text, app: target.bundleID, follows: carried)
+            } else {
+                .task(id: id, text: text, app: target.bundleID)
+            }
+        let sent: [Effect] = [.send(message)]
         return mode == .live ? sent + close() : sent  // F120: a Live task never starts under a key bar
     }
 
     /// The host didn't queue the task (not ready any more, or its outbox was full).
     /// F185: a refused replacement never reached the brain, so the task it would have replaced is still pending.
     public func sendRefused() {
+        if let id = followSent {  // task stream: only the follow-up is taken back; the pending task runs on
+            followSent = nil
+            following.removeAll { $0 == id }
+            history.finish(taskID: id, outcome: nil)
+            notice = AppText.busyRetry
+            return
+        }
         guard let pending else { return }
         history.finish(taskID: pending.id, outcome: nil)
         self.pending = nil
@@ -261,16 +295,26 @@ public final class TaskBarModel {
             replacing.removeAll { $0 == r.task }
             if lines.count < Self.maxLines { lines.append(TaskLines.result(r, mode: mode, agent: agentName)) }
             history.finish(taskID: r.task, outcome: r.outcome)
+        case .brain(.result(let r)) where following.contains(r.task) && r.task != pending?.id:
+            following.removeAll { $0 == r.task }  // task stream: a follow-up shares its task's result
+            history.finish(taskID: r.task, outcome: r.outcome)
         case .brain(.result(let r)):
             guard r.task == pending?.id else { return }
             lines.append(TaskLines.result(r, mode: mode, agent: agentName))
             history.finish(taskID: r.task, outcome: r.outcome)
             pending = nil
             replacedBy = nil
+            lastEnded = r.task
+            following.removeAll { $0 == r.task }
+            if let newest = following.popLast() {  // the brain started it as a new task (it came after the end)
+                pending = SubmitRule.Pending(id: newest)
+            }
         case .brain: break
         case .treeEnded(let reason, let stopIssued):
-            for replaced in replacing { history.finish(taskID: replaced, outcome: .stopped) }
+            for replaced in replacing + following { history.finish(taskID: replaced, outcome: .stopped) }
             replacing = []
+            following = []
+            lastEnded = nil
             replacedBy = nil
             guard let pending else { return }
             let stopped = stopIssued || reason == .stopped

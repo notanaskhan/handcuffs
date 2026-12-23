@@ -18,7 +18,7 @@ public protocol TaskSubmitting: AnyObject {
 extension SessionHost: TaskSubmitting {
     public func submit(_ message: AppChannelCodec.AppMessage) -> Bool {
         switch message {
-        case .task:  // F185: while working too (the brain replaces the running task)
+        case .task, .followUp:  // F185: while working too (the brain replaces the running task)
             switch snapshot.phase {
             case .ready, .working: break
             default: return false

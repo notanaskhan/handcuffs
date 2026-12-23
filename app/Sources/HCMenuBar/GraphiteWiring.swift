@@ -79,7 +79,9 @@ final class GraphiteWiring {
     }
 
     private func sent(_ message: AppChannelCodec.AppMessage) {
-        guard case .task(let id, let text, let app) = message else { return }
+        guard let (id, text, app) = AppChannelCodec.taskFields(message), bar.model.pending?.id == id else {
+            return  // task stream: a follow-up joins the running task's panel
+        }
         let target = bar.model.target.flatMap { $0.bundleID == app ? $0 : nil }
         targetPID = target?.pid
         avoidCache = nil
