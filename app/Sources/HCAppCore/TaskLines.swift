@@ -45,15 +45,24 @@ public enum TaskLines {
         [.tap, .put, .keys, .scroll, .pick, .find].contains(verb)
     }
 
+    /// 1.12: the model's closing sentence, cleaned for display (untrusted text: never a command), or nil.
+    public static func answer(_ r: AppChannelCodec.TaskResult) -> String? {
+        guard let raw = r.answer else { return nil }
+        let text = AppText.sanitise(raw, max: AppChannelCodec.answerMax)
+        return text.isEmpty ? nil : text
+    }
+
     public static func result(_ r: AppChannelCodec.TaskResult, mode: Mode, agent: String? = nil) -> String {
         switch r.outcome {
         case .done:
-            return mode == .rehearsal ? AppText.planned(r.planned) : AppText.finished
+            if mode == .rehearsal { return AppText.planned(r.planned) }
+            return answer(r) ?? AppText.finished  // 1.12 (launch v0.1): Atlas answers back
         case .partial:
-            return mode == .rehearsal
-                ? AppText.partlyPlanned(r.planned, denied: r.denied)
-                : r.reason == .stepsFailed
-                    ? AppText.partlyFailed(r.denied) : AppText.partlyFinished(denied: r.denied)
+            if mode == .rehearsal { return AppText.partlyPlanned(r.planned, denied: r.denied) }
+            let line =
+                r.reason == .stepsFailed
+                ? AppText.partlyFailed(r.denied) : AppText.partlyFinished(denied: r.denied)
+            return answer(r).map { "\($0) \(line)" } ?? line
         case .stopped:
             return r.reason == .replaced ? AppText.replacedResult : AppText.stopped
         case .cancelled:

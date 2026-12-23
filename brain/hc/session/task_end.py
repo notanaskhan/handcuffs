@@ -50,6 +50,9 @@ def finish(session: Any, io: Any, tag: str, progress: Any, end: End, *, said: st
         body = f"{shown(said)}." if said is not None else ""
     names = getattr(progress, "names", {})
     line = f"{tag} {_HEAD[end]}: {body}".rstrip() + f" Changed: {_changes(apps, names)}."
+    answered = getattr(io, "answered", None)
+    if callable(answered) and said is not None and capped is None and end in (End.DONE, End.PARTLY):
+        answered(shown(said))  # launch v0.1: the app's answer line (app channel 1.12); never in the record
     io.out(line)
     record = {"event": "task_end", "agent": str(session.agent.id), "end": end.value, "steps": progress.steps,
               "turns": progress.turns, "apps": {app: dict(c) for app, c in apps.items()}}  # fmt: skip

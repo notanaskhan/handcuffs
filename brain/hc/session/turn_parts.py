@@ -50,6 +50,9 @@ class TurnIO:
     # F068: the answer channel for `ask` (the shown question -> the user's answer, None: no answer). None: the
     # run has no channel, so an `ask` pauses the task.
     ask: Callable[[str], Awaitable[str | None]] | None = None
+    # launch v0.1 (app channel 1.12): the task's closing sentence, handed straight to the app's feed (never
+    # put in a record or a log line). None: no app (hc run prints it in the done line as before).
+    answered: Callable[[str], None] | None = None
 
 
 def check_task(task: str) -> Outcome | None:
