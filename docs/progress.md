@@ -2885,3 +2885,12 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   fingerprint) green. Merged main (pointer-click, hands-free): renumbered to ADR 0072 and protocol minor 14.
 - **Needs a live check:** the YouTube search-by-Return task in Chrome; a live read of YouTube's box facts with
   the walker (expect `AXComboBox`, `autocomplete: true`).
+
+## 2026-12-23: VISION-FIRST PLAN (human; docs/launch.md § V, ADR 0073, docs/policy.md outline)
+- New architecture: hybrid, vision-first computer use (Claude API computer use toolset per the current docs), AX as
+  helper + click-point hit-test, old AX-heavy paths behind a flag. One policy table. Live VM scenario suite with a
+  capability ladder gates merges (≥ 9/10 per scenario per level; 3× smoke after merges, 10× sign-off).
+- Budget ≤ $25 per sign-off run, ≤ $100/week. Decisions: "Atlas, …" only while a task runs; listening auto-off
+  after 3 min; ~0.5 s typing pause before switching apps; delete ~/Documents/handcuffs after the check.
+- Why (the 22 live bugs of 2026-12-22/23, all above): AX-first assumptions, offline-only fakes, refuse-first gate,
+  narrow fixes, dev-environment failures.

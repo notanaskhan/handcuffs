@@ -5,6 +5,50 @@ Feature ids refer to `docs/features.json`. New launch features are **F136–F178
 
 ---
 
+## V. Vision-first plan (human 2026-12-23): supersedes § P's order where they conflict
+
+**Goal.** Anything a person can do on a Mac screen, Atlas can do by voice: open apps, search, click, type, scroll,
+play/pause/skip media, fill forms, compare options, search and book hotels and flights up to the payment step. Basic
+tasks work every time, in any app.
+
+**Architecture (ADR 0073).** Hybrid, vision-first: screenshots + real pointer/keyboard through the Claude API
+computer use toolset (as the current docs specify), our extra actions (paste, launch, spotlight, open_url,
+space_left/right), AX as context and click-point hit-test (never a gate), old AX-heavy paths behind a flag until the
+live suite shows the new path beats them. Provider interface for other computer-use models later.
+
+**Safety.** docs/policy.md is the one allow/ask/deny table; the gate is built from it and matrix-tested.
+
+**Live suite.** Real app in a macOS VM (clean snapshot per run, typed tasks), checkable end states, run records
+(steps log, a screenshot per step, actions, time per step, final state). Capability ladder; a level is done at
+≥ 9/10 per scenario:
+1. Basics: open any app; switch apps; open a URL; new tab; scroll; close a tab; Finder → Downloads; Calendar → today.
+2. Search and media: YouTube search → play first → pause → resume → next; Music/Spotify play an artist; Google
+   search → open the 2nd result.
+3. Text: new note with given text; edit text; copy from a web page into Notes; fill a simple web form, no submit.
+4. Multi-step web: compare 3 products' prices; a restaurant's opening hours; download a file to Downloads.
+5. Booking flows, stop before paying: cheapest flight Dubai → London for given dates; best-rated hotel under a
+   budget; reach checkout and stop.
+Fix loop: classify the root cause (perception, grounding, action, planning, gate, timing, environment), fix the
+general mechanism, add a class check across ≥ 3 apps/sites, re-run the whole suite. 3× smoke after each merge, 10×
+to sign off a level. **Merge only with lint + offline tests green and no live regressions.**
+
+**Budget.** ≤ $25 per full sign-off run, ≤ $100 per week; stop and ask before exceeding; report spend each session.
+
+**Decisions (2026-12-23).** Hands-free background audio: "Atlas, …" required only while a task runs. Listening
+auto-off after 3 minutes with no command. Wait for a ~0.5 s typing pause before switching apps. Delete
+~/Documents/handcuffs after the check (old branches pushed). Screen ownership: while Atlas works it owns the screen
+and pointer and yields instantly to the user. Privacy: screenshots to Anthropic by default with Screen Recording
+onboarding, a plain disclosure, and hard exclusions (handcuffs' windows, Private mode, password managers).
+
+**Order of work.** (1) docs + ADR + policy outline; (2) ~/Documents/handcuffs check, then delete; (3) `make
+relaunch`; (4) design note (docs/design/vision-first.md) and the live harness (CLI first, then the menu-bar app),
+VM setup doc; (5) baseline run on levels 1–2 on the current build; (6) policy table → gate; (7) the vision-first
+path, re-run 1–2 and compare; (8) climb the ladder. Max 2 parallel builders.
+
+**Reporting.** Live pass rate per level · Try this now · Changed · Needs me · spend.
+
+---
+
 ## P. Product mode, ship now (human 2026-12-22): supersedes §§ 0–2 wherever they conflict
 
 **Goal.** A real, installable, beautiful Mac app in people's hands as fast as possible. **Success test:** a stranger
