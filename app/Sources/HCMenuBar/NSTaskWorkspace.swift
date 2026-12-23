@@ -24,7 +24,8 @@ final class NSTaskWorkspace: TaskWorkspace {
 }
 
 /// F180 (G-T3): the app's stored settings: the task bar shortcut (`Hotkey.defaultsKey`) and, F154 (G-S3), the
-/// saved setup choice (`SetupStore.key`: provider, typed name and address; never a key). The only file in the
+/// saved setup choice (`SetupStore.key`: provider, typed name and address; never a key) and onboarding's
+/// progress (`OnboardingProgress.defaultsKey`: step, skips, asked permissions). The only file in the
 /// app that touches UserDefaults; it refuses every other key.
 final class AppSettings: SettingsStore {
     private let defaults = UserDefaults.standard
@@ -38,7 +39,9 @@ final class AppSettings: SettingsStore {
         defaults.set(value, forKey: key)
     }
 
-    private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }
+    private func allowed(_ key: String) -> Bool {
+        key == Hotkey.defaultsKey || key == SetupStore.key || key == OnboardingProgress.defaultsKey
+    }
 
     /// Graphite: the built-in agent's display name, read only (set with `defaults write`; never written here).
     var agentDisplayName: String? { defaults.string(forKey: AgentName.defaultsKey) }

@@ -39,6 +39,10 @@ import Testing
                 #expect(!file.code.contains("import \(forbidden)\n"), "\(file.path) imports \(forbidden)")
             }
             for name in Self.forbiddenNames {
+                // Onboarding: the one permissions file may read (and, on a click, ask for) Accessibility.
+                if name == "AXIsProcessTrusted" && file.path == OnboardingGuardrailTests.permissionsFile {
+                    continue
+                }
                 #expect(!file.code.contains(name), "\(file.path) names \(name)")
             }
         }

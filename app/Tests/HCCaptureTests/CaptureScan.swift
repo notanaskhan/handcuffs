@@ -52,6 +52,10 @@ enum CaptureScan {
         ".windows()", ".windowsAbove(", ".pointPixelScale(", ".capture(windowID:", ".screenRecordingGranted(",
     ]
 
+    /// Onboarding: the menu-bar app's permissions file may read the Screen Recording grant; nothing else.
+    static let onboardingPath = "HCMenuBar/SystemPermissions.swift"
+    static let preflight = "CGPreflightScreenCaptureAccess"
+
     /// F101 (ADR 0032): the menu-bar app's one spawner of its brain. No other file may spawn.
     static let spawnerPath = "HCAppCore/RealSpawnLauncher.swift"
 
@@ -88,7 +92,10 @@ enum CaptureScan {
             func hit(_ tokens: [String]) {
                 for token in tokens where code.contains(token) { hits.append("\(file.path): \(token)") }
             }
-            if file.path != realPath { hit(screenCaptureKit) }
+            if file.path != realPath {
+                // Onboarding's permission row reads the Screen Recording grant (preflight only, never prompts).
+                hit(screenCaptureKit.filter { !(file.path == onboardingPath && $0 == preflight) })
+            }
             hit(banned)
             if isCaptureCode(file.path) { hit(titles) }
             if file.path.hasPrefix("HCCapture/") { hit(logging) }

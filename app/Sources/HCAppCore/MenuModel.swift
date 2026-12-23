@@ -15,6 +15,7 @@ public struct MenuModel: Sendable, Equatable {
         case openLive  // F120: "Live switch…" opens the switch's panel; it never sets Live itself
         case tryKeychain  // F154 (R-B): reset the denial memo and reload
         case downloadSpeech  // ADR 0065: the click is the consent to download Apple's speech model
+        case openOnboarding  // "Set up handcuffs…": the first-run window, again
     }
 
     /// ADR 0065: speech download rows from `SpeechSetupModel.menuRows`, shown after the setup lines.
@@ -112,6 +113,10 @@ public struct MenuModel: Sendable, Equatable {
             Item(
                 title: snapshot.mode == .live ? AppText.liveMenuToRehearsal : AppText.liveMenuToLive,
                 action: .openLive, enabled: true, separatorBefore: false))
+        items.append(
+            Item(
+                title: AppText.setUpHandcuffs, action: .openOnboarding, enabled: true, separatorBefore: false)
+        )
         items.append(
             Item(title: AppText.modelSetup, action: .openSetup, enabled: true, separatorBefore: false))
         if snapshot.keyIssue == .denied {
