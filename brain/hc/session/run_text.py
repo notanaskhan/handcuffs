@@ -6,7 +6,8 @@ for `hc observe` (hc.session.observe_text).
 lost · 7 another brain running · 8 host unresolved or self-target · 9 routing config · 10 rules · 11 provider
 error or turn discarded · 12 claim conflict · (13 retired: --live refused before F036) · 14 private mode
 refused · 15 stopped (a stop from the client: gesture, button or lost permission; F034. A lost client
-stays 6) · 16 vision refused (F089: the model can't take images, or hasn't said it can) · 130 interrupted.
+stays 6) · 16 vision refused (F089: the model can't take images, or hasn't said it can) · 17 no window ·
+18 --harness-confirm refused (not an attested live-harness VM; hc.cli.harness_vm) · 130 interrupted.
 """
 
 import json
@@ -29,12 +30,13 @@ EXIT_PRIVATE = observe.EXIT_PRIVATE
 EXIT_STOPPED = observe.EXIT_STOPPED
 EXIT_VISION = 16  # F089
 EXIT_NO_WINDOW = 17  # reach-any: no window came, even after the bring-forward asked the app to reopen
+EXIT_HARNESS = 18  # live harness: --harness-confirm outside an attested harness VM (hc.cli.harness_vm)
 EXIT_INTERRUPTED = observe.EXIT_INTERRUPTED
 ON, OFF = "on (asks once)", "off"  # F188 D6: the labels line
 
 USAGE = (
-    'usage: hc run "<task>" --app <name or bundle id> [--private] [--live] [--no-release-replay] '
-    "[--ask-before-bring-forward]   (Rehearsal by default: nothing is posted)"
+    'usage: hc run "<task>" --app <name or bundle id> [--private] [--live [--harness-confirm]] '
+    "[--no-release-replay] [--ask-before-bring-forward]   (Rehearsal by default: nothing is posted)"
 )
 TASK_EMPTY = "hc: the task is empty."
 TASK_TOO_LONG = "hc: the task is too long (at most {limit} characters)."

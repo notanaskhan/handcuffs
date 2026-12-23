@@ -1,0 +1,21 @@
+id = "l1-open-chrome"
+level = 1
+task = "Open Google Chrome"
+app = "com.apple.finder"
+timeout_s = 90
+tags = ["basics", "open-app"]
+
+[[setup]]
+step = "quit_app"
+bundle_id = "com.google.Chrome"
+
+[[setup]]
+step = "finder_reset"
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.google.Chrome"

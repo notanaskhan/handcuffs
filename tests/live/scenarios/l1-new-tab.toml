@@ -1,0 +1,14 @@
+id = "l1-new-tab"
+level = 1
+task = "Open a new tab in Chrome"
+app = "com.google.Chrome"
+timeout_s = 90
+tags = ["basics", "web", "tabs"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "browser_tab_count"
+equals = 2

@@ -1,0 +1,27 @@
+id = "l2-youtube-pause"
+level = 2
+task = "Pause the video"
+app = "com.google.Chrome"
+timeout_s = 150
+tags = ["media", "web", "youtube"]
+needs = ["chrome-apple-events-js", "youtube-consent-done"]
+notes = "Setup starts the video muted (autoplay without a gesture is allowed only muted)."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
+
+[[setup]]
+step = "wait_for_js"
+js = '(function(){var v=document.querySelector("video");if(!v)return "none";if(v.paused){v.muted=true;v.play()}return v.paused?"paused":"playing"})()'
+equals = "playing"
+timeout_s = 30
+
+[[check]]
+kind = "browser_url"
+contains = "dQw4w9WgXcQ"
+
+[[check]]
+kind = "media_state"
+source = "chrome"
+state = "paused"
