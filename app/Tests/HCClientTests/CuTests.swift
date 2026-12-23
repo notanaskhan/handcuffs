@@ -196,11 +196,15 @@ struct CuTests {
 
     @Test func typingPastesMoreThanOneCharacterAndRestores() throws {
         let rig = CuRig()
-        #expect((try? rig.run(try rig.message("type", args: ["text": "lo-fi music"])).get()) != nil)
+        // the gate binds the focus it judged
+        let judged = rig.element!.fingerprint(owner: "com.apple.Safari")
+        #expect(
+            (try? rig.run(try rig.message("type", args: ["text": "lo-fi music"], fingerprint: judged)).get())
+                != nil)
         #expect(rig.pasted == ["lo-fi music"])
         #expect(rig.sink.events.contains { $0.input == .modifier(.command) })
         let one = CuRig()
-        _ = one.run(try one.message("type", args: ["text": "é"]))
+        _ = one.run(try one.message("type", args: ["text": "é"], fingerprint: judged))
         #expect(one.pasted.isEmpty && one.sink.events.first?.text == Array("é".utf16))
     }
 

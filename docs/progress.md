@@ -3106,3 +3106,10 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   Return-on-link only for a plain web link with no default button; MEDIUMs: no-element allowance bound to the
   step's own cu member, unknown-target must be the only unreadable reason). Brain 18,932 + timing green (catalog
   flake alone 3/3), all Swift suites green, lint green. The human's app runs acting = "vision".
+- 2026-12-23 vision typing where the app hides its focus (Granola, Electron): type/paste/plain keys run on the
+  vision path; the client refuses at post time while Secure Event Input is on. Security pass: HIGH fixed (a
+  whitespace-only `type " "` could press a hidden focused Send button: no allowance for blank text); MEDIUM fixed
+  (text judged with no focus is stale if a focus appears before posting). Open MEDIUMs, follow-ups: re-check Secure
+  Input between repeated keys; OTP/PIN, CAPTCHA, CVV words aren't seen when focus is hidden (full card numbers still
+  deny); single-key web shortcuts (e, #) run with hidden focus; policy matrix cell no_element×type shows the line
+  path's deny, the vision exception lives in the note. Brain 18,943 green, HCClientTests 887 green, lint green.

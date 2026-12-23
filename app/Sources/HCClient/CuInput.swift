@@ -87,7 +87,11 @@ public struct CuInput: Sendable {
             if focus?.secure == true, passed.body.member == .type || passed.body.member == .paste {
                 return .secureField
             }
-            guard let want = passed.body.fingerprint else { return nil }
+            // security pass MEDIUM: text judged with no focus, but a focus showed up since: never judged
+            guard let want = passed.body.fingerprint else {
+                let text = passed.body.member == .type || passed.body.member == .paste
+                return text && focus != nil ? .stale : nil
+            }
             return focus?.fingerprint(owner: front.bundleID) == want ? nil : .stale
         default:
             guard let point = passed.point else { return .outOfRange }

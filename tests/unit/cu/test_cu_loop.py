@@ -52,11 +52,31 @@ async def test_secure_field_is_denied_and_the_rest_of_the_batch_halts() -> None:
     assert "hunter2" not in "\n".join(run.printed + run.out)
 
 
-async def test_typing_with_no_readable_focus_is_denied() -> None:
+async def test_typing_with_no_readable_focus_runs_and_the_client_guards_it() -> None:
+    """2026-12-23 (Granola): an app that doesn't report its focused element no longer blocks typing; client
+    refuses at post time if Secure Event Input is on (a password field has the cursor)."""
     provider = FakeCu((call("type", text="hello"),), "stop")
     run = await play(rig(provider, hits=[None]))
+    assert len(run.link.of("input")) == 1
+
+
+async def test_typing_into_a_reported_password_field_is_still_denied() -> None:
+    provider = FakeCu((call("type", text="hunter2"),), "stop")
+    run = await play(rig(provider, hits=[facts("AXSecureTextField", "Password", secure=True)]))
     assert run.link.of("input") == []
     assert provider.sent[1].results[0].is_error
+
+
+async def test_return_with_no_readable_focus_still_asks() -> None:
+    provider = FakeCu((call("key", text="Return"),), "stop")
+    run = await play(rig(provider, hits=[None]))
+    assert run.link.of("input") == []  # held for a send card (Return may send)
+
+
+async def test_a_card_number_typed_with_no_readable_focus_is_still_denied() -> None:
+    provider = FakeCu((call("type", text="4111 1111 1111 1111"),), "stop")
+    run = await play(rig(provider, hits=[None]))
+    assert run.link.of("input") == []
 
 
 async def test_a_send_button_click_is_held_for_a_card_and_never_posted_without_one() -> None:
@@ -253,3 +273,11 @@ async def test_a_private_browsing_window_in_front_is_never_looked_at() -> None:
     run.link.send = refuse  # type: ignore[method-assign]
     await play(run)
     assert provider.sent == [] and any("private" in line for line in run.err)
+
+
+async def test_typing_only_a_space_with_no_readable_focus_is_not_allowed() -> None:
+    """Security pass HIGH (vision typing): Tab to a hidden Send button, then `type " "` would press it; text
+    with no visible characters gets no allowance and is refused like before."""
+    provider = FakeCu((call("type", text=" "),), "stop")
+    run = await play(rig(provider, hits=[None]))
+    assert run.link.of("input") == []
