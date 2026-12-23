@@ -9,6 +9,7 @@ them all; the wire body's `files` args are rebuilt from them (cu_body.file_args)
 the judged facts at post time.
 """
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,10 +18,12 @@ from hc.core.ids import ActionId, TurnId
 from hc.core.refs import AgentRef, AppRef
 from hc.cu.files import FileReq
 from hc.safety.cu_body import CuStep, file_args
-from hc.wire.cu import FileFacts
+from hc.wire.cu import FileFacts, FileStatItem
 
-NO_FACTS = FileFacts(count=0, folder=None, overwrite=False, runnable=False)
+NO_FACTS = FileFacts(count=0, folder=None, overwrite=False, runnable=False, items=[])
 FOLDER_MAX = 60
+NAMED = 3  # the card names at most this many items
+MANY = 100  # past this many items in all, the card says how many are inside folders
 
 
 def _items(n: int) -> str:
@@ -44,29 +47,74 @@ OTHER = {"list": "List {}", "reveal": "Show {} in Finder", "new_folder": "Make t
          "screenshot": "Save a screenshot to {}", "stat": "Check {}"}  # fmt: skip
 
 
+def _count(n: int) -> str:
+    return f"{n:,}+" if n >= 10000 else f"{n:,}"
+
+
+def describe(item: FileStatItem) -> str:
+    """One item as the card names it: its resolved display name and what it is."""
+    name = item.name[:FOLDER_MAX]
+    if item.kind == "folder":
+        inside = item.inside or 0
+        return f"{name} (folder, {_count(inside)} item{'' if inside == 1 else 's'})"
+    if item.kind in ("app", "alias", "link"):
+        return f"{name} ({'symbolic link' if item.kind == 'link' else item.kind})"
+    return name
+
+
+def named(items: list[FileStatItem]) -> str:
+    """ "Projects (folder, 1,240 items), notes.txt and 2 more" (security pass HIGH 1)."""
+    shown = [describe(i) for i in items[:NAMED]]
+    rest = len(items) - len(shown)
+    if rest > 0:
+        return ", ".join(shown) + f" and {rest} more"
+    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+
+
+def total(items: list[FileStatItem]) -> int:
+    """Every item the step touches: the items themselves and everything inside the folders among them."""
+    return sum(1 + (i.inside or 0) for i in items)
+
+
 def summary(req: FileReq, facts: FileFacts) -> str:
-    """The card's one sentence (shown escaped, in the untrusted block: folder and file names are data)."""
+    """The card's one sentence (shown escaped, in the untrusted block: folder and file names are data). It
+    names the resolved items, never the typed path (security pass HIGH 1, M2)."""
     folder = (facts.folder or _last(_parent(req.paths[0])))[:FOLDER_MAX]
-    n = facts.count
+    items = list(facts.items)
+    what = named(items) if items else _items(max(facts.count, 1))
     if req.op == "trash":
-        return f"Move {_items(n)} from {folder} to the Trash?"
+        n = total(items)
+        inside = n - len(items)
+        many = (
+            f" That is {_count(n)} items in all, {_count(inside)} of them inside folders." if n > MANY else ""
+        )
+        return f"Move {what} from {folder} to the Trash?{many}"
     if req.op == "move":
         tail = ", replacing the item with the same name there?" if facts.overwrite else "?"
-        return f"Move {_items(max(n, 1))} from {folder} to {_last(req.dest)}{tail}"
+        return f"Move {what} from {folder} to {_last(req.dest)}{tail}"
     if req.op == "rename":
         tail = ", replacing the item that already has that name?" if facts.overwrite else "?"
-        return f"Rename {_items(max(n, 1))} in {folder}{tail}"
+        return f"Rename {what} in {folder} to {(req.name or '')[:FOLDER_MAX]}{tail}"
     if req.op == "open":
-        kind = " It is an app, installer, disk image or script." if facts.runnable else ""
-        return f"Open {_last(req.paths[0])}?{kind}"
+        kind = (
+            " It is an app, installer, disk image, script or other runnable item." if facts.runnable else ""
+        )
+        return f"Open {what} from {folder}?{kind}"
     return OTHER.get(req.op, "Work with {}").format(_last(req.paths[0]))
+
+
+def items_text(facts: FileFacts) -> str:
+    """The stat items as the canonical JSON text the Action carries (the decision's digest binds it)."""
+    return json.dumps([i.model_dump() for i in facts.items], sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)  # fmt: skip
 
 
 def args_of(req: FileReq, op: str, facts: FileFacts) -> dict[str, str | int]:
     return {"cu": "files", "op": op, "paths": "\n".join(req.paths), "dest": req.dest or "",
             "name": req.name or "", "window": req.window or "", "count": facts.count,
             "folder": (facts.folder or "")[:80], "overwrite": int(facts.overwrite),
-            "runnable": int(facts.runnable), "summary": summary(req, facts)}  # fmt: skip
+            "runnable": int(facts.runnable), "items": items_text(facts),
+            "summary": summary(req, facts)}  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

@@ -59,16 +59,17 @@ async def _step(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, op
 async def run(runner: Any, cu: CuAction, toolset: str | None, shot_id: str) -> CuResult:
     req = cu.files
     assert req is not None
-    facts = FileFacts(count=len(req.paths), folder=None, overwrite=False, runnable=False)
+    facts = FileFacts(count=len(req.paths), folder=None, overwrite=False, runnable=False, items=[])
     if req.op in NEEDS_STAT:
         checked = await _step(runner, cu, toolset, shot_id, "stat", files_step.NO_FACTS)
         if isinstance(checked, CuResult):
             return checked
         if checked is None:
             return CuResult(cu.tool_id, toolset, text=REHEARSED)
-        if checked.facts is None or checked.facts.count != len(req.paths):
+        got_facts = checked.facts
+        if got_facts is None or got_facts.count != len(req.paths) or len(got_facts.items) != len(req.paths):
             return _err(cu, toolset, NOT_CHECKED)
-        facts = checked.facts
+        facts = got_facts
     got = await _step(runner, cu, toolset, shot_id, req.op, facts)
     if isinstance(got, CuResult):
         return got
