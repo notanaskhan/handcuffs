@@ -19,6 +19,20 @@ from guardrails.action_paths import (
 # Rev 3 LOW c: (module, scope) sites that pass a non-literal agent id, each with a reason. Every value there
 # is an agent the session already holds, propagated; none mints a new one.
 AGENT_SITES: dict[tuple[str, str], str] = {
+    (DISPATCHER, "_input_from_ticket"): "vision-core: the input's envelope agent is the ticket's, bound by safety",
+    ("brain/hc/cu/calls.py", "Runner._gate_read"): "vision-core: a read-only step's Action takes the session's "
+    "own agent",
+    ("brain/hc/cu/calls.py", "Runner._post"): "vision-core: a step's Action takes the session's own agent",
+    ("brain/hc/cu/calls.py", "Runner._log"): "vision-core: the step diagnostics line names the session's own "
+    "agent; a log line never acts",
+    ("brain/hc/cu/client.py", "CuClient.screen"): "vision-core: the read-only `screen` request carries the "
+    "session's own agent (as build_observe)",
+    ("brain/hc/cu/client.py", "CuClient.hit"): "vision-core: the read-only `hit_test` request carries the "
+    "session's own agent",
+    ("brain/hc/cu/gate_action.py", "build"): "vision-core: the step's Action takes the agent its caller passed "
+    "(the session's own)",
+    ("brain/hc/cu/loop.py", "CuTask.finish"): "vision-core: the task's cu_end diagnostics line names the "
+    "session's own agent; a log line never acts",
     (BRING, "message_from_ticket"): "F053: the bring_forward's envelope agent is the ticket's (safety)",
     (BRING, "bring_back_message"): "F053: the bring_back names the hold's own agent (the bring_forward's)",
     (BRING, "overlay_message"): "F053: the overlay notice names the bring_forward's own agent",

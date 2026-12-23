@@ -149,7 +149,7 @@ class Session:
         self.apps: TaskApps | None = None  # F191: started in run_turn right after the claim, never awaited
         self.claimed: set[str] = set()  # F193 D11: casefolded bundle ids of every claim this task took
         self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
-        self.cu_pending: tuple[object, GateContext] | None = None  # vision-core: cu_submit's held step
+        self.cu_pending: object = None  # vision-core: the action id of cu_submit's last prepared step
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),
@@ -295,10 +295,10 @@ class Session:
         if cu is not None:  # vision-core: a computer-use step, judged on its own hit facts (cu_submit)
             async with self._lock(action):
                 await self._unheld.wait()
-                ctx = await cu_submit.context(self, action, cu)
-                if self.stopped or isinstance(ctx, Dispatched):
-                    return ctx if isinstance(ctx, Dispatched) else self._refuse_stopped(action)
-                return await self._dispatcher.dispatch(action, ctx)  # the caller delivers (hc.cu.send)
+                refused = await cu_submit.prepare(self, action, cu)  # this step's context (cu_submit)
+                if refused is not None:
+                    return refused
+                return await self._dispatcher.dispatch(action, self.ctx)  # the caller delivers (hc.cu.send)
         if focus_put.wants(action):  # interact: `put focus` is submitted as a put to its fresh focus
             return await focus_put.bind(self, action)
         await input_front.bring(self, action, armed=self._dispatcher.armed_now())  # interact: keys need front
@@ -324,9 +324,9 @@ class Session:
         async with self._lock(action):
             self.barrier.mark()
             await self._unheld.wait()
-            cu = cu_submit.pending(self, action)  # vision-core: a held computer-use step's own context
+            cu = cu_submit.pending(self, action)  # vision-core: the held computer-use step's own context
             if cu is not None:
-                return await self._dispatcher.dispatch_confirmed(grant, action, cu)
+                return await self._dispatcher.dispatch_confirmed(grant, action, self.ctx)
             judged = self.barrier.take(action) if isinstance(action, Action) else None
             refused = self._refused_first(action) or await self._before_step(action, judged)
             if refused is not None:

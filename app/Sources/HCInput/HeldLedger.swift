@@ -128,7 +128,7 @@ public final class HeldLedger: @unchecked Sendable {
     @discardableResult
     public func down(
         _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil,
-        expecting: Int64? = nil, text: [UInt16] = [],
+        expecting: Int64? = nil, text: [UInt16] = [], clickState: Int = 0,
         started: inout Int64?
     ) -> PostResult {
         started = nil
@@ -143,7 +143,8 @@ public final class HeldLedger: @unchecked Sendable {
                 return (.gone, nil)
             }
             let result = recordAndPost(
-                input, pid: pid, agent: agent, location: location, startMs: startMs, text: text)
+                input, pid: pid, agent: agent, location: location, startMs: startMs, text: text,
+                clickState: clickState)
             return (result, result == .posted || result == .failed ? startMs : nil)
         }
         started = stamp
@@ -152,7 +153,8 @@ public final class HeldLedger: @unchecked Sendable {
 
     /// Under the lock, after the identity checks: the F032/F033 record-then-post of one down.
     private func recordAndPost(
-        _ input: HeldInput, pid: Int32, agent: String, location: InputPoint?, startMs: Int64, text: [UInt16]
+        _ input: HeldInput, pid: Int32, agent: String, location: InputPoint?, startMs: Int64, text: [UInt16],
+        clickState: Int = 0
     ) -> PostResult {
         let slot = Slot(input: input, pid: pid)
         let existing = index(of: slot)
@@ -180,7 +182,8 @@ public final class HeldLedger: @unchecked Sendable {
             }
         }
         let event = InputEvent(
-            input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid, text: text)
+            input: input, down: true, flags: modifiers(for: pid), location: point, pid: pid, text: text,
+            clickState: clickState)
         let posted = attempt(event)
         mark(slot, stuck: !posted)
         return posted ? .posted : .failed
@@ -195,7 +198,7 @@ public final class HeldLedger: @unchecked Sendable {
     public func up(
         _ input: HeldInput, pid: Int32, agent: String, at location: InputPoint? = nil,
         expecting: Int64? = nil,
-        text: [UInt16] = []
+        text: [UInt16] = [], clickState: Int = 0
     ) -> PostResult {
         guard input.isValid, Self.carries(text, input) else { return .invalid }
         return lock.withLock {
@@ -215,9 +218,27 @@ public final class HeldLedger: @unchecked Sendable {
             if held == nil, let expecting, now != .started(expecting), now != .unknown { return .gone }
             let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
             if Self.isButton(input), point == nil { return .invalid }
-            guard releaseLocked(input: input, pid: pid, location: point, text: text) else { return .failed }
+            guard releaseLocked(input: input, pid: pid, location: point, text: text, clickState: clickState)
+            else { return .failed }
             if held != nil { _ = persist() }
             return .posted
+        }
+    }
+
+    /// vision-core: one pointer motion (move, drag step, scroll) with the modifiers held for `pid`. Nothing is
+    /// recorded (nothing stays down); refused `.sealed` once stopped, like a down.
+    @discardableResult
+    public func motion(_ kind: MotionEvent.Kind, at location: InputPoint, pid: Int32) -> PostResult {
+        guard location.x.isFinite, location.y.isFinite else { return .invalid }
+        return lock.withLock {
+            guard !sealed, !isStopped() else { return .sealed }
+            if hasStuckModifier(pid) { return .stuck }
+            do {
+                try sink.postMotion(MotionEvent(kind: kind, location: location, flags: modifiers(for: pid)))
+                return .posted
+            } catch {
+                return .failed
+            }
         }
     }
 
@@ -299,13 +320,14 @@ public final class HeldLedger: @unchecked Sendable {
 
     /// Posts the up with the modifiers still held for `pid` once this one is up; removes on success,
     /// marks the entry stuck on failure.
-    private func releaseLocked(input: HeldInput, pid: Int32, location: InputPoint?, text: [UInt16] = [])
-        -> Bool
-    {
+    private func releaseLocked(
+        input: HeldInput, pid: Int32, location: InputPoint?, text: [UInt16] = [], clickState: Int = 0
+    ) -> Bool {
         var flags = modifiers(for: pid)
         if case .modifier(let modifier) = input { flags.remove(modifier) }
         let event = InputEvent(
-            input: input, down: false, flags: flags, location: location, pid: pid, text: text)
+            input: input, down: false, flags: flags, location: location, pid: pid, text: text,
+            clickState: clickState)
         let slot = Slot(input: input, pid: pid)
         guard attempt(event) else {
             if index(of: slot) != nil { mark(slot, stuck: true) }

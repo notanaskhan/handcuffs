@@ -154,6 +154,16 @@ class ActSender:
         later session (the next task, built after this one unwound) takes its place."""
         self._session_stopped = stopped
 
+    def now_ns(self) -> int:
+        """vision-core: the sender's clock, for an input's expiry check (hc.cu.send)."""
+        return self._clock.monotonic_ns()
+
+    def is_stopped(self) -> bool:
+        return self._is_stopped()
+
+    def emit(self, line: str) -> None:
+        self._emit(line)
+
     def _is_stopped(self) -> bool:
         try:
             return self._stopped() is not False or self._session_stopped() is not False

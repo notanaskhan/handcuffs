@@ -1,16 +1,16 @@
 """vision-core: the gate context of one computer-use step (ADR 0073, design note § 3). Called only from
-`Session.submit` / `Session.submit_confirmed` (the one choke point to the dispatcher).
+`Session.submit` / `Session.submit_confirmed` (the one choke point to the dispatcher), under the agent's lock.
 
-- The step's resolver is its `CuView` (hit facts as target `e1`, the focus facts, the `CuStep` the input body
-  is built from); every other field is the session's context (mode, labels, fence tag, Private mode, checks,
-  self ids).
-- Any app the task touches is claimed for this agent first (F041 scope; released with the task's other claims,
-  F193 D11) and is the one allowed app for this decision: hard-deny still refuses System Settings, Passwords,
-  Keychain, password managers, handcuffs itself and every other listed app by bundle id. A claim held by
-  another agent denies (the scope stage).
+- `prepare` sets the session's context for the step (a registered store site, like launch_catalog's): its
+  resolver is the step's `CuView` (hit facts as target `e1`, the focus facts, the `CuStep` the input body is
+  built from) and its one allowed app is the app the step touches; every other field (mode, labels, fence tag,
+  Private mode, checks, self ids, claims) is the session's own.
+- That app is claimed for this agent first (F041 scope; released with the task's other claims, F193 D11); a
+  claim held by another agent leaves the claim alone and the scope stage denies. Hard-deny still refuses System
+  Settings, Passwords, Keychain, password managers, handcuffs itself and every other listed app by bundle id.
 - A `launch` gets the task's app catalog first (F192 D8, `launch_catalog.prepare`).
-- The context of a step that asked for a card is kept until that step ends (`pending`), so the confirmed path
-  tickets it with the same view and never with the AX table.
+- `pending` answers the confirmed path: the held step's context is still the session's (the loop waits on the
+  card before its next step), so its Yes is ticketed with the same view, never the AX table.
 """
 
 import contextlib
@@ -20,17 +20,18 @@ from typing import TYPE_CHECKING, Any
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Action, Verb
 from hc.core.claims import ClaimError
-from hc.safety.gate import GateContext
-from hc.session import launch_catalog
+from hc.session import launch_catalog, session_steps
 
 if TYPE_CHECKING:
     from hc.session.session import Session
 
 
-async def context(session: Session, action: Action, view: Any) -> GateContext | Dispatched:
-    """The step's context, or a refusal (stopped while the catalog was read)."""
-    if not getattr(view, "cu_step", None) or not isinstance(action, Action) or action.args.get("cu") is None:
+async def prepare(session: Session, action: Action, view: Any) -> Dispatched | None:
+    """None when the session's context is this step's; else the refusal (stopped)."""
+    if getattr(view, "cu_step", None) is None or not isinstance(action, Action) or action.args.get("cu") is None:
         raise TypeError("a computer-use step needs its CuView and a computer-use Action")
+    if session.stopped:
+        return session_steps.refuse_stopped(session, action)
     with contextlib.suppress(ClaimError, ValueError):  # held by another agent: the scope stage denies
         session.claims.claim(session.agent, action.app)
         session.claimed.add(action.app.bundle_id.casefold())
@@ -38,16 +39,15 @@ async def context(session: Session, action: Action, view: Any) -> GateContext | 
         refused = await launch_catalog.prepare(session, action)
         if refused is not None:
             return refused
-    ctx = replace(session.ctx, resolver=view, allowed_apps=(action.app,))
-    session.cu_pending = (action.id, ctx)
-    return ctx
+    session.ctx = replace(session.ctx, resolver=view, allowed_apps=(action.app,))
+    session.cu_pending = action.id
+    return None
 
 
-def pending(session: Session, action: object) -> GateContext | None:
-    """The context a held computer-use step was decided with (its card's Yes is ticketed with it), once."""
-    got = getattr(session, "cu_pending", None)
-    if not isinstance(action, Action) or got is None or got[0] != action.id:
+def pending(session: Session, action: object) -> object:
+    """The held step's view when `action` is the step the session's context was prepared for (once)."""
+    view = session.ctx.resolver
+    if not isinstance(action, Action) or session.cu_pending != action.id or getattr(view, "cu_step", None) is None:
         return None
     session.cu_pending = None
-    ctx: GateContext = got[1]
-    return ctx
+    return view

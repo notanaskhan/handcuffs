@@ -124,6 +124,24 @@ class StepsLog:
                          "code": _count(code, "code"), "steps": _count(steps, "steps"),
                          "turns": _count(turns, "turns")})  # fmt: skip
 
+    def cu_step(self, *, agent: AgentId, run: str, step: int, member: str, gate: str | None,
+                rules: Iterable[object], status: str | None, reason: str | None, ms: dict[str, int]) -> None:
+        """vision-core: one computer-use action: the member, the gate, the client's answer and its timings."""
+        with contextlib.suppress(Rejected):
+            self._write({"kind": "cu_step", "agent": _match(str(agent), _AGENT, "agent"),
+                         "run": _match(run, _RUN, "run"), "step": _count(step, "step"),
+                         "member": _match(member, _REASON, "member"), "gate": _closed(gate, GATE, "gate"),
+                         "rules": _rules(rules), "status": None if status is None else _match(status, _REASON, "status"),
+                         "reason": None if reason is None else _match(reason, _REASON, "reason"),
+                         **{f"{_match(k, _REASON, 'ms')}_ms": _count(v, k) for k, v in ms.items()}})  # fmt: skip
+
+    def cu_end(self, *, agent: AgentId, run: str, counts: dict[str, int]) -> None:
+        """vision-core: one task's totals: turns, steps, first-action and model ms, tokens, est. cost (micro-USD)."""
+        with contextlib.suppress(Rejected):
+            self._write({"kind": "cu_end", "agent": _match(str(agent), _AGENT, "agent"),
+                         "run": _match(run, _RUN, "run"),
+                         **{_match(k, _REASON, "count"): _count(v, k) for k, v in counts.items()}})  # fmt: skip
+
     def _write(self, record: dict[str, Any]) -> None:
         with self._lock:
             record["ts_ns"] = self._clock.monotonic_ns()

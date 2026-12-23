@@ -86,7 +86,8 @@ LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "vllm"})
 STT_CONFIG_CLASSES: dict[str, type[SttConfig]] = {"openai": SttConfig, "whisper_cpp": SttConfig}
 STT_COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host"})
 STT_OPTIONS = frozenset({"language", "path", "connect_s", "read_s", "total_s", "send_key_locally"})
-COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host", "vision"})
+COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host", "vision", "acting",
+                    "cu_model"})  # vision-core: [planner] acting = "ax" | "vision", cu_model
 _SET_BY_ROUTING = frozenset({"base_url", "key_env", "name"})
 
 UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt)"
@@ -118,6 +119,8 @@ class JobRoute:
     custom_host: bool = False  # not the provider's usual host (allow_custom_host = true)
     vision: bool | None = None  # F089: routing.toml's image-support override; None = not set
     stt_config: SttConfig | None = dataclasses.field(default=None, repr=False)  # F095: HTTP [stt] only
+    acting: str = "ax"  # vision-core (ADR 0073): [planner] only; "vision" = the computer-use loop (anthropic)
+    cu_model: str | None = None  # vision-core: the computer-use model (default claude-sonnet-5-6)
 
     @property
     def connection(self) -> AdapterConfig | SttConfig | None:
@@ -238,7 +241,22 @@ def _model_route(job: str, value: object) -> JobRoute:
     vision = table.get("vision")
     if vision is not None and type(vision) is not bool:
         raise RoutingError(f"[{job}] vision: must be true or false")
-    return JobRoute(provider, model, config, custom, vision)
+    acting, cu_model = _acting(job, provider, table)
+    return JobRoute(provider, model, config, custom, vision, acting=acting, cu_model=cu_model)
+
+
+def _acting(job: str, provider: str, table: Mapping[str, Any]) -> tuple[str, str | None]:
+    """vision-core: `acting` and `cu_model`, planner only; the computer-use path is Anthropic-first."""
+    acting, cu_model = table.get("acting", "ax"), _string(job, table, "cu_model")
+    if ("acting" in table or cu_model is not None) and job != "planner":
+        raise RoutingError(f"[{job}] acting and cu_model: planner only")
+    if acting not in ("ax", "vision"):
+        raise RoutingError(f"[{job}] acting: must be ax or vision")
+    if acting == "vision" and provider != "anthropic":
+        raise RoutingError(f"[{job}] acting = vision needs provider = anthropic (v1 is Anthropic-first)")
+    if cu_model is not None:
+        _model(job, provider, cu_model)
+    return acting, cu_model
 
 
 def _anthropic_settings(job: str, model: str, settings: dict[str, Any]) -> dict[str, Any]:

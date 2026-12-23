@@ -32,8 +32,8 @@ async def test_every_act_carries_its_cursor(monkeypatch: pytest.MonkeyPatch, nam
     r = rig(monkeypatch, case)
     await play(r)
     acts = [done for _, _, done in ready(r.log) if done.act is not None]
-    if case.acts and not case.off_stage:
-        assert acts, f"{name}: the driver produced no act to check"
+    if case.acts and not case.off_stage and not case.vision:  # vision-core: inputs glide to the hit-test's
+        assert acts, f"{name}: the driver produced no act to check"  # screen point in hc.cu.send instead
     for done in acts:
         want = UNDO_CENTRE if name == "undo" else CENTRE  # F063: the fixture's e7 (700, 120, 600 x 400)
         assert done.cursor == want, f"{name}: an act without its cursor. {FIX}"

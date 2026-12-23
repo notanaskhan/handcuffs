@@ -17,6 +17,7 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
 
     private let lock = NSLock()
     private var recorded: [InputEvent] = []
+    private var moved: [MotionEvent] = []
     private var failures: [Match: Int] = [:]
     private var attemptCount = 0
     private let clock: ManualInputClock?
@@ -44,6 +45,13 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
 
     /// The events that posted successfully, in order.
     public var events: [InputEvent] { lock.withLock { recorded } }
+
+    /// vision-core: the pointer motions that posted, in order.
+    public var motions: [MotionEvent] { lock.withLock { moved } }
+
+    public func postMotion(_ motion: MotionEvent) throws {
+        lock.withLock { moved.append(motion) }
+    }
 
     /// Every call to `post`, including ones that threw.
     public var attempts: Int { lock.withLock { attemptCount } }
