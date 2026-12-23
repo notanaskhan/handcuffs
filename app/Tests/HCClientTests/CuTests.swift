@@ -39,6 +39,8 @@ final class CuRig: @unchecked Sendable {
     var opened: [URL] = []
     var focus: CuElement?
     var focusSet = false
+    // sys-controls (ADR 0078)
+    var windows = CuWindows.none
 
     init() {
         let arming = arming
@@ -77,7 +79,7 @@ final class CuRig: @unchecked Sendable {
                 opened.append(url)
                 return true
             },
-            spotlight: { [self] in spotlightPid })
+            spotlight: { [self] in spotlightPid }, windows: windows)
     }
 
     var checks: CuChecks {

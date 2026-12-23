@@ -56,7 +56,10 @@ enum FlagScan {
         let unminimize = "HCReach/RealAX" + "Unminimize.swift"
         // pointer-click (ADR 0071): the click ladder's one write, kAXSelected to true on a row or cell.
         let select = "HCAccess/RealAX" + "SelectBackend.swift"
-        if set.filter({ ![probeOnly, raise, unminimize, select].contains($0) }).sorted() != [
+        // sys-controls (ADR 0078): the window tool's one write call, on the target app's focused window only,
+        // of position, size, minimized (true) or full screen.
+        let window = "HCClient/CuWindow" + "AX.swift"
+        if set.filter({ ![probeOnly, raise, unminimize, select, window].contains($0) }).sorted() != [
             editPath, realPath,
         ] {
             found.append("set call in \(set)")
@@ -66,6 +69,22 @@ enum FlagScan {
             let write = setCall + "(handle.element,kAXSelected" + "AttributeasCFString,kCFBooleanTrue)"
             if squeezed.components(separatedBy: setCall).count != 2 || !squeezed.contains(write) {
                 found.append("select file: one set, of AXSelected to true")
+            }
+        }
+        for file in files where file.path == window {
+            let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
+            let writes = squeezed.components(separatedBy: "write(window,").dropFirst().map { $0.prefix(while: { $0 != "," }) }
+            let allowed: Set<Substring> = [
+                "kAXPosition" + "AttributeasCFString", "kAXSize" + "AttributeasCFString",
+                "kAXMinimized" + "AttributeasCFString", "fullScreenasCFString",
+            ]
+            if squeezed.components(separatedBy: setCall).count != 2
+                || !squeezed.contains(setCall + "(window,attribute,value)")
+                || writes.count != 4 || Set(writes) != allowed
+                || !squeezed.contains("letfullScreen=\"AXFull" + "Screen\"")
+                || !squeezed.contains("write(window,kAXMinimized" + "AttributeasCFString,kCFBooleanTrue)")
+            {
+                found.append("window file: one set call, of position, size, minimized (true) or full screen")
             }
         }
         for file in files where file.path == unminimize {
