@@ -117,10 +117,11 @@ public struct OnboardingBoard: Sendable, Equatable {
                     model.state(.microphone) == .undetermined
                     ? AppText.permissionAllow : AppText.permissionOpenSettings
             } else {
-                button = asked ? AppText.permissionOpenSettings : AppText.permissionAllow
+                button = AppText.permissionOpenSettings
             }
             var notes: [String] = []
             if permission == .screenRecording { notes.append(AppText.screenDisclosure) }
+            if !on && permission != .microphone { notes.append(AppText.addHint) }
             if !on && asked && permission != .accessibility && permission != .microphone {
                 notes.append(AppText.permissionRelaunchNote)
             }

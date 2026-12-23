@@ -1,6 +1,7 @@
 /// Onboarding (launch.md § P item 3, § V): the four macOS privacy permissions handcuffs uses, as plain data. The
 /// real reads live in one app file (HCMenuBar/SystemPermissions.swift, TCC preflight APIs only); tests use a fake
-/// probe. Reading a state never prompts; asking and opening System Settings are effects of a click only.
+/// probe. Reading a state never prompts. Only the microphone is ever asked for (its existing request, on a
+/// click); the other three are turned on in System Settings, opened from a click.
 public enum Permission: String, CaseIterable, Sendable {
     case accessibility, inputMonitoring, screenRecording, microphone
 
@@ -26,12 +27,12 @@ public enum Permission: String, CaseIterable, Sendable {
     /// still answers on macOS 26/27 (Privacy_ListenEvent is Input Monitoring, Privacy_ScreenCapture is
     /// Screen & System Audio Recording). Opened only from a click.
     public var settingsURL: String {
-        let base = "x-apple.systempreferences:com.apple.preference.security?"
+        // Whole literals: an attribute-like name is never assembled from pieces (HCClientTests FlagScan).
         switch self {
-        case .accessibility: return base + "Privacy_Accessibility"
-        case .inputMonitoring: return base + "Privacy_ListenEvent"
-        case .screenRecording: return base + "Privacy_ScreenCapture"
-        case .microphone: return base + "Privacy_Microphone"
+        case .accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        case .inputMonitoring: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+        case .screenRecording: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        case .microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
         }
     }
 }

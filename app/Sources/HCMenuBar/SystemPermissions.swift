@@ -3,26 +3,25 @@ import ApplicationServices
 import CoreGraphics
 import HCAppCore
 
-/// Onboarding: the app's one file that reads and asks for macOS privacy permissions (OnboardingGuardrailTests).
-/// `state` only preflights and never prompts; the app polls it while the onboarding window shows. `ask` and
-/// `openSettings` run only from an onboarding button click (OnboardingWiring performs the model's effects).
+/// Onboarding: the app's one file that reads macOS privacy permissions (OnboardingGuardrailTests). `state` only
+/// preflights and never prompts; the app polls it while the onboarding window shows. It never shows the
+/// Accessibility, Input Monitoring or Screen Recording prompts (TrustPromptGuardrailTests, HCCaptureTests,
+/// G-T4 ban them app-wide): `openSettings` opens their pane instead. `askMicrophone` reuses the app's one
+/// microphone request. Both run only from an onboarding button click (OnboardingWiring performs the effects).
 /// handcuffs.app is the responsible process for its session tree, so its grants are the ones the client uses.
 ///
 /// Checked 2026-12-23 against the macOS 27.3 SDK headers and Apple's docs:
-/// - AXIsProcessTrusted (HIServices AXUIElement.h:84; never prompts) and AXIsProcessTrustedWithOptions with the
-///   prompt option (:69, :71; "Prompting occurs asynchronously and does not affect the return value").
-///   https://developer.apple.com/documentation/applicationservices/1460720-axisprocesstrusted
-///   https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions
-/// - CGPreflightListenEventAccess / CGRequestListenEventAccess (CGEvent.h:399, :402; macOS 10.15+): Input
-///   Monitoring. https://developer.apple.com/documentation/coregraphics/cgpreflightlisteneventaccess()
-/// - CGPreflightScreenCaptureAccess / CGRequestScreenCaptureAccess (CGWindow.h:300, :308; macOS 10.15+): "A
-///   previously denied process is not re-prompted; the user must enable access in System Settings".
+/// - AXIsProcessTrusted (HIServices AXUIElement.h:84; never prompts; "Access can change at any time, so do not
+///   cache the result"). https://developer.apple.com/documentation/applicationservices/1460720-axisprocesstrusted
+/// - CGPreflightListenEventAccess (CGEvent.h:399, macOS 10.15+; "Checks whether the current process already has
+///   event listening access"): Input Monitoring.
+///   https://developer.apple.com/documentation/coregraphics/cgpreflightlisteneventaccess()
+/// - CGPreflightScreenCaptureAccess (CGWindow.h:300; macOS 10.15+; "without prompting the user"). The request
+///   (CGRequestScreenCaptureAccess) stays banned app-wide (HCCaptureTests); the row opens Settings instead.
 ///   https://developer.apple.com/documentation/coregraphics/cgpreflightscreencaptureaccess()
 /// - Microphone: `SystemMicAccess` (AVAudioApplication recordPermission / requestRecordPermission, MicAccess.swift),
 ///   the app's existing one microphone read and request (G-V3), reused here rather than AVCaptureDevice.
 final class SystemPermissions: PermissionProbe {
-    /// kAXTrustedCheckOptionPrompt's documented key (a literal: the imported CF global isn't concurrency-safe).
-    static let promptKey = "AXTrustedCheckOptionPrompt"
     let mic: MicAccess
 
     init(mic: MicAccess) { self.mic = mic }
@@ -41,21 +40,9 @@ final class SystemPermissions: PermissionProbe {
         }
     }
 
-    /// The user clicked "Allow…": macOS shows its own prompt (first time only) and lists handcuffs in the pane.
-    func ask(_ permission: Permission, done: @escaping () -> Void) {
-        switch permission {
-        case .accessibility:
-            _ = AXIsProcessTrustedWithOptions([Self.promptKey: true] as CFDictionary)
-            done()
-        case .inputMonitoring:
-            _ = CGRequestListenEventAccess()
-            done()
-        case .screenRecording:
-            _ = CGRequestScreenCaptureAccess()
-            done()
-        case .microphone:
-            mic.request { _ in done() }
-        }
+    /// The user clicked the microphone's "Allow…": the system prompt (SystemMicAccess's one request, G-V3).
+    func askMicrophone(done: @escaping () -> Void) {
+        mic.request { _ in done() }
     }
 
     /// The user clicked "Open Settings": the permission's Privacy & Security pane.

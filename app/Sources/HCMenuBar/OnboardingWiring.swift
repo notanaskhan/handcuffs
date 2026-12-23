@@ -5,10 +5,11 @@ import HCAppUI
 /// Onboarding: joins `OnboardingModel` (HCAppCore) to its window (HCAppUI), the permission reads and asks
 /// (SystemPermissions), the speech download (ADR 0065), model setup (F154) and the task bar. Every decision is
 /// in the model; this performs its effects, each of which comes from a click:
-/// - `.ask` / `.openSettings`: SystemPermissions (never at launch, never from the poll);
+/// - `.ask` (the microphone only) / `.openSettings`: SystemPermissions (never at launch, never from the poll);
 /// - `.downloadSpeech`: the menu's own download (`speech.download()`); `.openModelSetup`: the model setup panel;
 /// - `.practice`: the task bar's ordinary submit (gate, agent id and app claim as for any typed task), aimed at
-///   Finder so the user's own frontmost app is never the target; `.stop`: the menu's Stop (`host.stop()`).
+///   Finder so the user's own frontmost app is never the target (refused when Finder isn't running, the bar is
+///   open or a task is pending); `.stop`: the menu's Stop (`host.stop()`).
 /// The permission poll runs every 0.5 s only while the window shows (docs/design.md "Onboarding").
 @MainActor
 final class OnboardingWiring {
@@ -72,6 +73,7 @@ final class OnboardingWiring {
 
     func snapshot(_ snapshot: SessionHost.Snapshot) {
         model.snapshot = snapshot
+        model.taskBarBusy = bar.renderer.panel.isVisible || bar.model.pending != nil
         render()
     }
 
@@ -101,8 +103,8 @@ final class OnboardingWiring {
             case .hide:
                 stopPolling()
                 panel.hide()
-            case .ask(let permission):
-                permissions.ask(permission) { [weak self] in self?.model.refresh() }
+            case .ask:  // the model asks only for the microphone
+                permissions.askMicrophone { [weak self] in self?.model.refresh() }
             case .openSettings(let permission): permissions.openSettings(permission)
             case .downloadSpeech: Task { [speech] in await speech.download() }  // the click is the consent
             case .openModelSetup: openModelSetup()
@@ -115,8 +117,14 @@ final class OnboardingWiring {
 
     /// Fills the task bar and submits through its normal path; a refusal shows in the bar and here.
     private func practice(_ text: String) {
-        let finder = bar.workspace.running().first { $0.bundleID == Self.practiceTarget }
-        bar.openFromMenu(captured: finder ?? bar.workspace.frontmost())
+        // Never the user's own app, never over an open bar or a pending task (security review MEDIUM/LOW).
+        guard let finder = bar.workspace.running().first(where: { $0.bundleID == Self.practiceTarget }),
+            !bar.renderer.panel.isVisible, bar.model.pending == nil
+        else {
+            model.practiceNotSent()
+            return
+        }
+        bar.openFromMenu(captured: finder)
         bar.model.edit(text)
         bar.driver.handle(.submit)
         bar.render()

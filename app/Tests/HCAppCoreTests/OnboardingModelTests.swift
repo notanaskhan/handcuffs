@@ -74,7 +74,7 @@ final class FakePermissions: PermissionProbe {
         let model = make()
         _ = model.next()
         _ = model.next()
-        #expect(model.permissionClicked(.accessibility) == [.ask(.accessibility)])
+        #expect(model.permissionClicked(.accessibility) == [.openSettings(.accessibility)])
         _ = model.skip()
         let again = make()
         #expect(again.step == .speech && again.showAtLaunch)
@@ -119,10 +119,10 @@ final class FakePermissions: PermissionProbe {
         _ = OnboardingBoard(model)
     }
 
-    @Test func firstClickAsksThenLaterClicksOpenSettings() {
+    @Test func clicksOpenSettingsAndOnlyTheMicrophoneIsAsked() {
         let model = make()
         for permission in [Permission.accessibility, .inputMonitoring, .screenRecording] {
-            #expect(model.permissionClicked(permission) == [.ask(permission)])
+            #expect(model.permissionClicked(permission) == [.openSettings(permission)])
             #expect(model.permissionClicked(permission) == [.openSettings(permission)])
         }
         #expect(model.permissionClicked(.microphone) == [.ask(.microphone)])  // undetermined
@@ -281,6 +281,19 @@ final class FakePermissions: PermissionProbe {
         #expect(model.practiceBlock == .starting)
         model.snapshot.phase = .ready
         #expect(model.practiceBlock == nil)
+    }
+
+    @Test func practiceNeverReplacesTheUsersTaskOrTakesTheirBar() {
+        probe.grantAll()
+        let model = make()
+        model.snapshot = Self.ready()
+        model.snapshot.phase = .working(app: "Mail")
+        #expect(model.practiceBlock == .busy && model.tryPractice().isEmpty)
+        model.snapshot.phase = .ready
+        model.taskBarBusy = true
+        #expect(model.practiceBlock == .busy && model.tryPractice().isEmpty)
+        model.taskBarBusy = false
+        #expect(model.tryPractice() == [.practice(OnboardingModel.practiceTask)])
     }
 
     @Test func practiceRunsOnceThroughTheBarAndFinishesOnItsResult() {

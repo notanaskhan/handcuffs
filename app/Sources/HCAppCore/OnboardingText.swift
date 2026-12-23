@@ -25,8 +25,8 @@ extension AppText {
         case .intro:
             "Hold \(key), say what you want, and watch \(agent) do it on screen. Press Esc twice to stop it."
         case .permissions:
-            "macOS asks you to allow each one. The button takes you to the right place in System Settings, "
-                + "and the tick appears by itself once it's on."
+            "Each button opens the right page in System Settings. Turn handcuffs on there; the tick appears "
+                + "here by itself."
         case .speech:
             "So \(agent) understands your voice. Apple's speech model is downloaded once and runs on this Mac."
         case .model:
@@ -79,6 +79,7 @@ extension AppText {
         }
     }
 
+    public static let addHint = "Not in the list? Click + at the bottom and choose handcuffs."
     public static let permissionAllow = "Allow…"
     public static let permissionOpenSettings = "Open Settings"
     public static let permissionOn = "On"
@@ -92,7 +93,7 @@ extension AppText {
             "macOS may list an older copy of handcuffs. In System Settings, select every handcuffs entry under "
                 + "\(permissionTitle(permission)) and click − to remove it.",
             "Quit handcuffs, then open it from Finder or the Dock, not from a terminal.",
-            "Click \(permissionAllow.dropLast()) again here and turn handcuffs on.",
+            "Click the button here again and turn handcuffs on.",
         ]
     }
 
@@ -146,7 +147,7 @@ extension AppText {
     {
         switch practice {
         case .starting, .running: return "\(agent) is working in Notes…"
-        case .notSent: return "The practice task didn't start. The task bar says why."
+        case .notSent: return "The practice task didn't start. Try again in a moment."
         case .finished(.done): return "It worked. That's all it takes."
         case .finished(.stopped): return "Stopped. Nothing else will happen."
         case .finished: return "That didn't work this time. You can try again, or skip."
@@ -156,6 +157,7 @@ extension AppText {
         case .accessibility?: return "Turn on Accessibility first."
         case .model?: return "Set up a model first."
         case .starting?: return "\(agent) is starting…"
+        case .busy?: return "Finish or stop the current task first."
         case nil:
             return live
                 ? "It runs for real in Notes." : "Live is off, so \(agent) only shows what it would do."

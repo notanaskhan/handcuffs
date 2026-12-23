@@ -74,14 +74,17 @@ import Testing
             return ["NSTaskWorkspace.swift missing"]
         }
         // L-a: the allowlist expression must be exactly this one, the whole body of `allowed`, and the only
-        // `allowed` (so `… || key == X` or a second store can't slip in beside it).
-        let allowed = "{ key == Hotkey.defaultsKey || key == SetupStore.key }"
-        let declarations = file.code.split(separator: "\n").filter { $0.contains("func allowed(") }
-        let exact =
-            declarations.count == 1
-            && declarations[0].trimmingCharacters(in: .whitespaces)
-                == "private func allowed(_ key: String) -> Bool " + allowed
-        let fenced = file.code.components(separatedBy: "key ==").count - 1 == 2
+        // `allowed` (so `… || key == X` or a second store can't slip in beside it). Onboarding adds its progress
+        // key (step, skips, asked permissions; never a secret).
+        let allowed =
+            "{ key == Hotkey.defaultsKey || key == SetupStore.key || key == OnboardingProgress.defaultsKey }"
+        let declarations = file.code.components(separatedBy: "func allowed(")
+        var exact = false
+        if declarations.count == 2, let close = declarations[1].firstIndex(of: "}") {
+            let body = declarations[1][...close].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            exact = body == "_ key: String) -> Bool " + allowed
+        }
+        let fenced = file.code.components(separatedBy: "key ==").count - 1 == 3
         return exact && fenced ? [] : ["AppSettings: allowlist changed. Fix: exactly \(allowed) (G-S3)"]
     }
 
@@ -147,10 +150,13 @@ import Testing
         let settings = File(
             path: "HCMenuBar/NSTaskWorkspace.swift", code: "key == Hotkey.defaultsKey || true")
         #expect(!Self.gs3([settings]).isEmpty)
-        let good =
-            "private func allowed(_ key: String) -> Bool { key == Hotkey.defaultsKey || key == SetupStore.key }"
+        let good = """
+            private func allowed(_ key: String) -> Bool {
+                key == Hotkey.defaultsKey || key == SetupStore.key || key == OnboardingProgress.defaultsKey
+            }
+            """
         #expect(Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: good)]).isEmpty)
-        let widened = good.replacingOccurrences(of: " }", with: " || key == \"x\" }")
+        let widened = good.replacingOccurrences(of: "defaultsKey\n}", with: "defaultsKey || key == \"x\"\n}")
         #expect(!Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: widened)]).isEmpty)
         let elsewhere = good + "\nfunc read(_ key: String) -> Bool { key == \"other\" }"
         #expect(!Self.gs3([File(path: "HCMenuBar/NSTaskWorkspace.swift", code: elsewhere)]).isEmpty)

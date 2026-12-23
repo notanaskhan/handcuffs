@@ -41,6 +41,8 @@ public final class OnboardingModel {
     public var snapshot = SessionHost.Snapshot.initial
     /// The push-to-talk key as the menu shows it ("⌃⌥V"), for the copy.
     public var voiceKey = "⌃⌥V"
+    /// The task bar is open or holds a task: "Try it" waits (it never takes over the user's bar).
+    public var taskBarBusy = false
     public var onChange: () -> Void = {}
 
     public init(probe: PermissionProbe, store: SettingsStore, launch: LaunchOrigin) {
@@ -103,7 +105,7 @@ public final class OnboardingModel {
     /// The permissions the user still has to turn on, required ones first (the microphone is optional).
     public var missing: [Permission] { Permission.allCases.filter { !granted($0) } }
 
-    /// "Remove and re-add" help is offered once the user has asked for a permission and it still isn't on.
+    /// "Remove and re-add" help is offered once the user has clicked a permission's button and it still isn't on.
     public func helpOffered(_ permission: Permission) -> Bool {
         guard !granted(permission) else { return false }
         return progress.asked.contains(permission)
@@ -117,7 +119,8 @@ public final class OnboardingModel {
         if !granted(.accessibility) { return .accessibility }
         if !modelReady { return .model }
         switch snapshot.phase {
-        case .ready, .working: return nil
+        case .ready: return taskBarBusy ? .busy : nil
+        case .working: return .busy  // never replaces the user's own task
         default: return .starting
         }
     }
@@ -156,16 +159,17 @@ public final class OnboardingModel {
         return advance()
     }
 
-    /// A permission row's button: ask macOS once (the system prompt also adds handcuffs to the list), then
-    /// open the right System Settings pane on later clicks. A denied microphone can only be turned on there.
+    /// A permission row's button. Accessibility, Input Monitoring and Screen Recording: open their System
+    /// Settings pane (the app never shows their system prompts: TrustPromptGuardrailTests, HCCaptureTests,
+    /// G-T4). Microphone: the system prompt while undetermined, then Settings.
     public func permissionClicked(_ permission: Permission) -> [Effect] {
         let current = state(permission)
         guard current != .granted else { return [] }
         let effect: Effect
-        if permission == .microphone {
-            effect = current == .undetermined ? .ask(.microphone) : .openSettings(.microphone)
+        if permission == .microphone && current == .undetermined {
+            effect = .ask(.microphone)  // the system prompt (MicAccess's one request); later: Settings
         } else {
-            effect = progress.asked.contains(permission) ? .openSettings(permission) : .ask(permission)
+            effect = .openSettings(permission)  // the app never prompts for the other three (guardrails)
         }
         progress.asked.insert(permission)
         save()
@@ -259,4 +263,5 @@ public enum OnboardingBlock: Sendable, Equatable {
     case accessibility
     case model
     case starting
+    case busy
 }
