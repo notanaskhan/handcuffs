@@ -232,13 +232,14 @@ class Runner:
                                          agent=self.session.agent, app=app, turn=self.turn,
                                          line_no=self._line(), targeted=hit is not None,
                                          front=front)  # fmt: skip
+        site = facts.site if facts is not None else None  # v1.19: read at hit time, with the element
         if pointer:
-            view = CuView(step, target=target_info(facts))
+            view = CuView(step, target=target_info(facts), site=site)
         elif cu.name in ("type", "paste"):  # typing goes into the focus: the focus is the target
             view = CuView(step, target=target_info(facts) if facts is not None else None,
-                          focus=target_info(facts) if facts is not None else None)  # fmt: skip
+                          focus=target_info(facts) if facts is not None else None, site=site)  # fmt: skip
         else:
-            view = CuView(step, focus=target_info(facts) if facts is not None else None)
+            view = CuView(step, focus=target_info(facts) if facts is not None else None, site=site)
         hit_ms = int((time.monotonic() - start) * 1000)
         gate_began = time.monotonic()
         done = await self.session.submit(action, cu=view)

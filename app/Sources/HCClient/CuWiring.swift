@@ -142,6 +142,7 @@ enum CuWiring {
         // vision-p2 (protocol v1.16): the ancestor chain up to the window, with the observation walk's rules
         // (HitAncestry): in_web, the modal container, the search landmark, the toolbar, the default button.
         var chain: [AncestorReads] = []
+        var site: String?  // v1.19: the AXURL of the nearest AXWebArea up the chain (the page holding it)
         var current: AXNode? = node
         for _ in 0..<HitAncestry.maxDepth {
             guard let at = current else { break }
@@ -150,6 +151,11 @@ enum CuWiring {
                     nil
                 }
             let subrole = try? ax.attribute(at, .subrole, maxScalars: 64)
+            if site == nil, raw == "AXWebArea",
+                case .string(let url)? = try? ax.attribute(at, .url, maxScalars: 2048)
+            {
+                site = url
+            }
             let window = raw == "AXWindow"
             chain.append(
                 AncestorReads(
@@ -167,7 +173,7 @@ enum CuWiring {
         return CuElement(
             role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
             near: near(node, ax), value: secure ? nil : text(.value), inWeb: ancestry.inWeb, frame: frame,
-            ancestry: ancestry)
+            ancestry: ancestry, site: site)
     }
 
     /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend

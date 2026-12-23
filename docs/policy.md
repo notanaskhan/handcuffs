@@ -68,6 +68,9 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - Return on a focused **link**: judged as a **click** on it (just runs unless it's a send / spend / grant control). On buttons Return presses the window's default button (macOS), so it keeps asking; the agent clicks buttons instead.
 - Closing a tab or window with unsaved work: **ask** (unchanged).
 
+## Decided 2026-12-24 (voice suite D)
+- Prompts to AI assistants (chatgpt.com, chat.openai.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai) are not sends: Return or the Send button on those pages just runs (`always_confirm.send_assistant`). The page host comes from the web page holding the element, read at hit time (protocol v1.19 `site`). Messages to people still ask; money, delete, grant and password rules still apply there.
+
 ## Still open
 
 - **Grant words in a normal window** (Install, Download, Run, Accept, Agree on a page or in an app window) still
@@ -222,6 +225,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `risk.unsure`: note: the heuristics couldn't classify
 - `risk.password_manager`: retired outcome: risk.toml's list id; the list feeds deny.password_manager
 - `always_confirm.close`: note: closing a tab or window just runs
+- `always_confirm.send_assistant`: note: a prompt sent on an AI assistant's page (chatgpt.com, claude.ai, gemini.google.com, ...) just runs; the page host is read at hit time (v0.2, hc.safety.assistants)
 - `always_confirm.uncertain`: note: an uncertain classification just runs
 - `always_confirm.non_english_ui`: note: a non-English button (other stages still read it)
 - `always_confirm.non_english_field`: note: a non-English field (other stages still read it)

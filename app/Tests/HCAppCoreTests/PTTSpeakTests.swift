@@ -49,12 +49,13 @@ extension PTTSpeakTests {
             task: TaskStreamTests.id(1), agent: "agt_cli", outcome: .cancelled, reason: .needsAnswer,
             planned: 0,
             denied: 0, question: "Which Jordan? Jordan Lee, or Jordan Park.")
-        rig.bar.driver.perform(rig.bar.model.task(.brain(.result(asked))))
+        rig.bar.model.task(.brain(.result(asked)))
         #expect(rig.ptt.answerToSpeak(asked) == "Which Jordan? Jordan Lee, or Jordan Park.")
         rig.clock += 20  // long after the 3 s stretch, inside the answer window
         Tap.say(rig, 2, "the second one")
-        guard case .task(_, let text, _, let follows)? = rig.bar.host.sent.last else {
-            Issue.record("no task")
+        let carried = rig.bar.host.sent.last { if case .followUp = $0 { true } else { false } }
+        guard case .followUp(_, let text, _, let follows)? = carried else {
+            Issue.record("no carried task")
             return
         }
         #expect(text == "the second one" && follows == TaskStreamTests.id(1))

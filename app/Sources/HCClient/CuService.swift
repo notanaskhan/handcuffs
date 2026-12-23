@@ -121,8 +121,19 @@ public final class CuService: @unchecked Sendable {
             container: element.ancestry?.container.flatMap { HitContainer(rawValue: $0.rawValue) },
             inSearch: element.ancestry?.inSearch, inToolbar: element.ancestry?.inToolbar,
             autocomplete: element.ancestry?.autocomplete, defaultButton: element.ancestry?.defaultButton,
-            bundleId: app.bundleID, pid: Int(app.pid), fingerprint: element.fingerprint(owner: app.bundleID))
+            bundleId: app.bundleID, pid: Int(app.pid), fingerprint: element.fingerprint(owner: app.bundleID),
+            site: Self.site(element.site))
         return HitResultBody(replyTo: id, status: .ok, reason: nil, facts: facts, screen: screen)
+    }
+
+    /// v1.19: a page URL's host only (lowercase letters, digits, dots, hyphens; ≤ 253), or nil.
+    static func site(_ url: String?) -> String? {
+        guard let summary = CuContext.urlSummary(url) else { return nil }
+        let host = String(summary.prefix { $0 != "/" })
+        let ok =
+            (1...253).contains(host.count)
+            && host.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "." || $0 == "-") }
+        return ok ? host : nil
     }
 
     static func role(_ text: String?) -> String? {

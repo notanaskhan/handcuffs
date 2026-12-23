@@ -392,6 +392,7 @@ public final class FakeAXBackend: AXBackend {
         case .autocompleteValue: return text(element.autocomplete)
         case .hasPopup: return flag(element.hasPopup)
         case .popupValue: return text(element.popupValue)
+        case .url: return .missing  // v0.2: fakes have no web pages
         }
     }
 }

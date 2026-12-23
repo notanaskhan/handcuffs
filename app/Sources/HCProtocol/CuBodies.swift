@@ -178,14 +178,18 @@ public struct HitFacts: Codable, Sendable, Equatable {
     @Nullable public var bundleId: String?
     @Nullable public var pid: Int?
     @Nullable public var fingerprint: String?
+    /// v1.19 (v0.2): the host of the web page holding the element (lowercase, ≤ 253), read at hit time from
+    /// its AXWebArea's AXURL; nil outside web content. The gate's assistant-site rule reads it.
+    @Nullable public var site: String?
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         secure: Bool,
         inWeb: Bool?, container: HitContainer? = nil, inSearch: Bool? = nil, inToolbar: Bool? = nil,
         autocomplete: Bool? = nil, defaultButton: Bool? = nil, bundleId: String?, pid: Int?,
-        fingerprint: String?
+        fingerprint: String?, site: String? = nil
     ) {
+        self.site = site
         self.role = role
         self.subrole = subrole
         self.label = label

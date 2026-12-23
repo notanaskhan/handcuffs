@@ -35,10 +35,12 @@ class CuView:
     cu_step: CuStep
     target: TargetInfo | None = None  # the hit at the point (pointer members)
     focus: TargetInfo | None = None  # the focused element (type / key)
+    site: str | None = None  # v1.19: the host of the web page holding the hit or focus (hc.safety.assistants)
 
     def policy_facts(self) -> dict[str, object]:
-        """The hit-test extras the policy stage reads (hc.safety.policy_facts): the member, for its kind."""
-        return {"member": self.cu_step.member}
+        """The hit-test extras the policy stage reads (hc.safety.policy_facts): the member, for its kind,
+        and (v1.19) the page's host."""
+        return {"member": self.cu_step.member, "site": self.site}
 
     def grant_view(self) -> bool:
         """Whether a modal or consent row may be showing (hc.safety.grant reads it for a Return).

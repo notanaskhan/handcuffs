@@ -27,7 +27,7 @@ import re
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
-from hc.safety import confirm_rules, grant, send, spend
+from hc.safety import assistants, confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
@@ -55,7 +55,9 @@ ALWAYS_CONFIRM_RULES = frozenset({*CARD_RULES.values(), grant.GRANT_RULE})  # th
 NEWLINE, UNCERTAIN = "always_confirm.newline", "always_confirm.uncertain"
 NON_ENGLISH_UI, NON_ENGLISH_FIELD = "always_confirm.non_english_ui", "always_confirm.non_english_field"
 CLOSE = "always_confirm.close"  # F195 (L37): closing a tab or window just runs; quit keeps its tap
-NOTE_RULES = frozenset({NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD, CLOSE})  # just runs, a note
+NOTE_RULES = frozenset(
+    {NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD, CLOSE, assistants.NOTE_RULE}
+)  # just runs, a note (v0.2: a prompt to an AI assistant)
 FLOOR_UNKNOWN, FLOOR_OVERSIZED = "name_floor.unknown", "name_floor.oversized"
 UNREADABLE = frozenset(
     {"unknown-target", "resolver-error", "unknown-verb"}
@@ -220,6 +222,11 @@ class AlwaysConfirmStage:
             rule_id = _non_english_rule(action, raw)  # typed text stays redacted (dispatcher, progress feed)
             if rule_id is not None:
                 notes.append(rule_id)
+        if SEND_RULE in cards and assistants.assistant_site(ctx.resolver):  # v0.2: a prompt isn't a send
+            cards = [c for c in cards if c != SEND_RULE]
+            notes.append(assistants.NOTE_RULE)
+            if money_return(action, ctx):
+                cards.append(SPEND)
         if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
             cards = [c for c in cards if c != SEND_RULE]  # every send reading (classifier, words, newline)
             notes.append(SEND_RULE)

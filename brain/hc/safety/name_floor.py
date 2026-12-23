@@ -53,6 +53,8 @@ import unicodedata
 from hc.core.action import Action, Verb
 from hc.core.match import BLANKS, FIELD_CAP, normalise
 from hc.safety import confirm_rules
+from hc.safety.assistants import NOTE_RULE as ASSISTANT_NOTE
+from hc.safety.assistants import assistant_site
 from hc.safety.confirm_rules import SEND_RULE, Asks
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import vision_pointer, vision_typing
@@ -195,6 +197,9 @@ class NameFloorStage:
         if not self.send_taps and not _SEND_IDS.isdisjoint(kept):
             kept = tuple(r for r in kept if r not in _SEND_IDS)
             notes.append(_SEND_NOTE)
+        if not _SEND_IDS.isdisjoint(kept) and assistant_site(ctx.resolver):  # v0.2: a prompt isn't a send
+            kept = tuple(r for r in kept if r not in _SEND_IDS)
+            notes.append(f"{NOTE}{ASSISTANT_NOTE}")
         if not self.asks.delete and _DELETE_ID in kept:  # ADR 0067: the delete word just runs
             kept = tuple(r for r in kept if r != _DELETE_ID)
             notes.append(f"{NOTE}{_DELETE_ID}")

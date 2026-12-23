@@ -30,12 +30,16 @@ public struct CuElement: Sendable, Equatable {
     public var frame: AXRect?
     /// vision-p2 (protocol v1.16): the Return structure facts (`HitAncestry`); nil is unknown.
     public var ancestry: HitAncestryFacts?
+    /// v0.2 (protocol v1.19): the host of the web page that holds the element (its AXWebArea's AXURL); nil
+    /// outside web content or when unread.
+    public var site: String?
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         inWeb: Bool?,
-        frame: AXRect?, ancestry: HitAncestryFacts? = nil
+        frame: AXRect?, ancestry: HitAncestryFacts? = nil, site: String? = nil
     ) {
+        self.site = site
         self.role = role
         self.subrole = subrole
         self.label = label

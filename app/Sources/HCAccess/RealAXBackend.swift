@@ -177,6 +177,10 @@ public struct RealAXBackend: AXBackend, Sendable {
         if type == CFBooleanGetTypeID() {
             return .bool(CFBooleanGetValue(unsafeDowncast(raw, to: CFBoolean.self)))
         }
+        if type == CFURLGetTypeID() {  // v0.2: AXURL (kAXURLAttribute) is a CFURL
+            guard let url = CFURLGetString(unsafeDowncast(raw, to: CFURL.self)) else { return .missing }
+            return .string(bounded(url, maxScalars: maxScalars))
+        }
         if type == CFNumberGetTypeID() {
             var number = 0.0
             let ok = CFNumberGetValue(unsafeDowncast(raw, to: CFNumber.self), .doubleType, &number)
@@ -254,6 +258,7 @@ public struct RealAXBackend: AXBackend, Sendable {
         case .autocompleteValue: "AXAutocompleteValue"
         case .hasPopup: "AXHasPopup"
         case .popupValue: "AXPopupValue"
+        case .url: kAXURLAttribute
         }
     }
 }

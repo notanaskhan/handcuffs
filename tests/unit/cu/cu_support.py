@@ -41,7 +41,7 @@ def facts(role: str | None = "AXButton", label: str | None = "Search", *, secure
                     container="none", in_search=False, in_toolbar=False, autocomplete=False,
                     default_button=False, bundle_id=bundle,
                     pid=pid,
-                    fingerprint="fp_00000000000000aa")  # fmt: skip
+                    fingerprint="fp_00000000000000aa", site=None)  # fmt: skip
 
 
 def call(name: str, n: int = 1, **data: Any) -> dict[str, Any]:

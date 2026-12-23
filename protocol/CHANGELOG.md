@@ -129,3 +129,8 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - `screen_result.reason`, `hit_result.reason` and `input_result.reason` gain `private_window`: a private browsing window (Safari Private, Chrome Incognito, Firefox Private, Edge InPrivate) is in front, so nothing is captured, read or posted (docs/policy.md: private windows are never captured).
 - No new type. `user_activity` (client→brain, unchanged body) is now sent by the client while Live, at most every 250 ms, when the stop tap sees input that isn't ours (no event-source marker, not our pid): the brain's computer-use loop pauses at once and resumes from a fresh screenshot after 1.5 s without it.
 - Fixtures: valid `input--{paste,open-url,spotlight,space-left,space-right}`, `hit_result--{search-facts,facts-unknown}`, `screen_result--refused-private-window`, `input_result--refused-private-window`; `hit_result--ok` carries the new facts; invalid `hit_result--{in-search-missing,container-unknown}`.
+
+## v1.19 (v0.2 assistant site; minor bumped at the v0.2 integration merge)
+- `hit_facts.site` (required, nullable): the host of the web page holding the element (lowercase
+  `[a-z0-9.-]{1,253}`), read by the client at hit time from the nearest AXWebArea's AXURL; null outside web
+  content or unread. The gate's assistant-site rule (hc.safety.assistants) reads it.

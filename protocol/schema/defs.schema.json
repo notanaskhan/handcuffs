@@ -2625,7 +2625,8 @@
         "default_button",
         "bundle_id",
         "pid",
-        "fingerprint"
+        "fingerprint",
+        "site"
       ],
       "properties": {
         "role": {
@@ -2774,6 +2775,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/fingerprint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "site": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]{1,253}(?!\\n)$"
             },
             {
               "type": "null"
