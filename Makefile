@@ -1,5 +1,5 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
-.PHONY: test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
+.PHONY: relaunch test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
 	fixture-electron-like demo demo-clean app-dev sign-identity sign-check \
 	app-release dmg
 
@@ -88,6 +88,10 @@ demo-clean:
 # into place. Without the identity: `HC_SIGNING_MODE=adhoc make app-dev` (grants then reset on every rebuild).
 app-dev:
 	app/Support/make-menubar-app.sh
+
+# Quit the running app and open the new build through Finder (correct privacy attribution). Use after every rebuild.
+relaunch:
+	app/Support/relaunch.sh
 
 # F106 (ADR 0057): creates the stable self-signed signing identity in the login keychain. A HUMAN runs this once,
 # in Terminal at the Mac (it needs a terminal and the name typed back); never an agent, a test or CI.
