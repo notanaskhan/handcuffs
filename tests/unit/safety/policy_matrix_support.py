@@ -163,8 +163,8 @@ class View:
 
 _KEYS = {K.KEY: "space", K.SHORTCUT: "cmd+l", K.RETURN: "return", K.ESCAPE: "escape", K.CLOSE: "cmd+w",
          K.QUIT: "cmd+q", K.MEDIA_KEY: "f8", K.SPOTLIGHT: "cmd+space"}  # fmt: skip
-_MEMBER = {K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag", K.MEDIA_KEY: "media",
-           K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight"}  # fmt: skip
+_MEMBER = {K.CLICK: "left_click", K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag",
+           K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight"}  # fmt: skip
 
 
 def _act(verb: Verb, bundle: str, target: str | None = None, **args: Any) -> Action:
@@ -183,7 +183,7 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
     view = View(f, focus, extras)
     b = f.bundle
     if kind in (K.CLICK, K.SECONDARY_CLICK, K.DRAG):
-        action = _act(Verb.TAP, b, "e1")
+        action = _act(Verb.TAP, b, "e1", **({"cu": extras["member"]} if "member" in extras else {}))
     elif kind is K.TYPE:
         action = _act(Verb.PUT, b, "e2", text=f.text)
     elif kind in _KEYS:

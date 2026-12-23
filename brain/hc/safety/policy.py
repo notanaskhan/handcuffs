@@ -90,7 +90,8 @@ _PRESS = frozenset({K.CLICK, K.SECONDARY_CLICK, K.DRAG})
 _ACTS = _PRESS | {K.TYPE, K.RETURN}
 # Code, not data: the loader refuses a table whose cell is weaker than these.
 DENY_FLOOR: Mapping[Situation, frozenset[Kind]] = MappingProxyType({
-    S.SECURE_FIELD: _ACTS | {K.KEY}, S.NO_ELEMENT: _ACTS, S.PASSWORD_MANAGER: frozenset(Kind),
+    S.SECURE_FIELD: _ACTS | {K.KEY}, S.NO_ELEMENT: frozenset({K.TYPE, K.RETURN, K.KEY}),
+    S.PASSWORD_MANAGER: frozenset(Kind),
     S.SYSTEM_SECURITY: frozenset(Kind), S.SELF_APP: frozenset(Kind), S.LOOKALIKE: frozenset({K.OPEN_APP}),
     S.PERMISSION_PROMPT: _ACTS, S.CAPTCHA: _ACTS, S.PAYMENT_STEP: _ACTS,
 })  # fmt: skip

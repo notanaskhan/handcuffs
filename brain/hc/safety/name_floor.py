@@ -55,6 +55,7 @@ from hc.core.match import BLANKS, FIELD_CAP, normalise
 from hc.safety import confirm_rules
 from hc.safety.confirm_rules import SEND_RULE, Asks
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
+from hc.safety.hard_deny import vision_pointer
 from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_named, lookup, normalise_combo
 from hc.safety.long_text import long_text_tap
 
@@ -211,6 +212,8 @@ class NameFloorStage:
             return _UNKNOWN
         target, ok = lookup(ctx.resolver, "resolve", ref)
         if not ok or target is None:
+            if action.verb == Verb.TAP and vision_pointer(ctx.resolver, action):
+                return _ALLOW  # human 2026-12-23: a vision click where AX finds nothing (vision_pointer)
             return _UNKNOWN
         if action.verb == Verb.PUT:
             if target.role in EDITABLE_ROLES:  # typing: what the field is called must still be readable

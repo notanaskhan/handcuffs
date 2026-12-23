@@ -20,7 +20,7 @@ facts = "The element (hit-test at the point, or the focused element for keys and
 ask = ["return"]
 rest = "allow"
 [situation.ordinary.notes]
-return = "a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed"
+return = "a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed. Human 2026-12-23: a Return on a focused link is judged as a click on it (hc.safety.return_press): it just runs unless the link is a send / spend / grant control; on buttons Return presses the default button, so the agent clicks buttons"
 type = "text without a line break; a line break is a Return"
 
 [situation.editor_text]
@@ -71,9 +71,12 @@ escape = "escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml s
 id = "deny.secure_field"
 title = "Unknown element (nothing to read)"
 facts = "The hit-test found no element, the target ref didn't resolve, or the resolver failed (reason secure-unknown): it could be a secure field, so it fails closed."
-deny = ["click", "secondary_click", "drag", "type", "key", "return", "media_key", "quit", "spotlight"]
+deny = ["type", "key", "return", "media_key", "quit", "spotlight"]
 rest = "allow"
 [situation.no_element.notes]
+click = "human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)"
+secondary_click = "as click"
+drag = "as click"
 shortcut = "with no focus reported, a no-text shortcut (cmd+l/t/n/r/f/g/1-9, ctrl+tab; hard_deny.NO_TEXT_SHORTCUTS) can't type into a field; a resolver error still denies"
 close = "cmd+w is a no-text shortcut (as above)"
 quit = "cmd+q and cmd+space are not no-text shortcuts (ADR 0066 keeps them denied with no focus)"
@@ -102,7 +105,7 @@ facts = "A control named delete / remove / trash / erase / empty, or a key combo
 ask = ["return"]
 rest = "allow"
 [situation.delete_control.notes]
-return = "a Return on a focused button presses the default button: the send row, fail closed"
+return = "a Return on a focused button presses the window's default button (macOS): the send row, fail closed. A Return on a focused link is a click on it (hc.safety.return_press, human 2026-12-23)"
 
 [situation.high_risk_app]
 id = "risk.high_risk_app"
