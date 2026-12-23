@@ -2894,3 +2894,27 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   after 3 min; ~0.5 s typing pause before switching apps; delete ~/Documents/handcuffs after the check.
 - Why (the 22 live bugs of 2026-12-22/23, all above): AX-first assumptions, offline-only fakes, refuse-first gate,
   narrow fixes, dev-environment failures.
+
+## 2026-12-23 — vf-design: vision-first design note + VM setup doc (branch vf-design; docs only, not merged)
+- **docs/design/vision-first.md:** how the pixel path fits (brain `hc.cu` tool-use loop over the computer use
+  toolset; client real input), AX context + click-point hit-test feeding the gate and step labels, the policy-table
+  gate with a stale-click guard, extra tools (paste with clipboard save/restore, launch, spotlight, open_url,
+  space_left/right), screen ownership (event-source marker, yield, 0.5 s typing pause), capture hygiene
+  (`SCContentFilter` excluding handcuffs, password managers, hard-deny apps; Private mode = include-only; frames on
+  change), coordinate mapping (fixed shot size per task, points-based map, refuse out-of-range, test table), speed,
+  `CuProvider` interface, UI (`overlay.label` "Atlas · Clicking"), the `acting = "ax"` flag and its deletion bar,
+  module map, protocol v1.15 sketch (`screen`, `hit_test`, `input` + results), 8 open questions.
+- **Docs read 2026-12-23** (platform.claude.com computer-use-tool, vision-coordinates, vision, prompt-caching,
+  browser-use-sdk, models overview): `computer_toolset_20260801`, no beta header; `claude-sonnet-5-6` is listed
+  (also `claude-opus-5-6`, `claude-haiku-5-5`, …); 17 members; images must fit 2,576 px long edge / 4,784 visual
+  tokens (API rejects, never downscales tool_result images); coordinates in screenshot pixel space, also after zoom;
+  Retina DPR 2; batch halt text; Sonnet 5.6 thinking always on (default effort medium), preserved thinking → compaction
+  (beta `compact-2026-09-04`) rather than pruning.
+- **docs/live/vm-setup.md:** 14 human steps with Tart (now github.com/openai/tart, 2.43.0; `brew install
+  openai/tools/tart`; image `ghcr.io/cirruslabs/macos-tahoe-base:latest`), grants, key in the VM Keychain, clean
+  clone `handcuffs-clean`; how the harness drives it (clone per run, ssh, control socket in the GUI session, scp run
+  records, end-state checks, delete). ~45–75 min, mostly download. **This Mac has ~56 GB free: free ≥ 70 GB first.**
+- **Needs me:** run the VM steps; answer open questions 1–8 in the design note (display choice, Incognito detection,
+  resume idle time, effort, compaction, paste of files, payment detection, cost).
+- **Proposed (for the planner):** features for the vision path per the module map; a VM-only signing identity so
+  grants survive new builds in the VM; `hc-harness` control socket (harness-mode only).
