@@ -46,6 +46,9 @@ public final class PTTModel: @unchecked Sendable {
     var submitted = false  // the active id's final went to the bar
     /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
     public internal(set) var speaking = false
+    /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
+    /// room echo; there is no echo cancellation on the input).
+    var quietUntil: Double = 0
     /// v0.2 ask_user: when the last task ended asking the user a question (its answer carries that task).
     var askedAt: Double?
     private var watchdog: Cancellable?

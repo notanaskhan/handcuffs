@@ -42,6 +42,10 @@ extension PTTModel {
     public func speakingEnded() -> [TaskBarModel.Effect] {
         guard speaking else { return [] }
         speaking = false
+        quietUntil = now() + Self.echoGrace
         return cancelActive()
     }
+
+    /// How long after speech ends transcripts are still dropped (security pass MEDIUM: output latency, echo).
+    public static let echoGrace = 1.0
 }

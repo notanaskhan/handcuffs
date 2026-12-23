@@ -143,6 +143,7 @@ enum CuWiring {
         // (HitAncestry): in_web, the modal container, the search landmark, the toolbar, the default button.
         var chain: [AncestorReads] = []
         var site: String?  // v1.19: the AXURL of the nearest AXWebArea up the chain (the page holding it)
+        var webSeen = false
         var current: AXNode? = node
         for _ in 0..<HitAncestry.maxDepth {
             guard let at = current else { break }
@@ -151,10 +152,11 @@ enum CuWiring {
                     nil
                 }
             let subrole = try? ax.attribute(at, .subrole, maxScalars: 64)
-            if site == nil, raw == "AXWebArea",
-                case .string(let url)? = try? ax.attribute(at, .url, maxScalars: 2048)
-            {
-                site = url
+            // security pass MEDIUM: only the nearest web area (an iframe's own page), even when its URL is
+            // unreadable; an outer page's host is never borrowed
+            if !webSeen, raw == "AXWebArea" {
+                webSeen = true
+                if case .string(let url)? = try? ax.attribute(at, .url, maxScalars: 2048) { site = url }
             }
             let window = raw == "AXWindow"
             chain.append(

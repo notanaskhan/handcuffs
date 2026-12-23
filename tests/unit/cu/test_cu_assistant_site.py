@@ -43,3 +43,20 @@ async def test_money_on_an_assistant_page_still_asks() -> None:
     provider = FakeCu((call("left_click", coordinate=[5, 5]),), "ok")
     run = await play(rig(provider, hits=[pay]))
     assert run.link.of("input") == []
+
+
+@pytest.mark.parametrize("label", ["Send invite", "Send to group", "Send email", "Share and send"])
+async def test_people_controls_on_an_assistant_page_still_ask(label: str) -> None:
+    """Security pass HIGH 2: these sites also message people; such controls keep the send card."""
+    hit = facts("AXButton", label).model_copy(update={"site": "chatgpt.com", "container": "none"})
+    provider = FakeCu((call("left_click", coordinate=[5, 5]),), "ok")
+    run = await play(rig(provider, hits=[hit]))
+    assert run.link.of("input") == []
+
+
+@pytest.mark.parametrize("container", ["dialog", "sheet", "popover", None])
+async def test_a_send_in_a_dialog_on_an_assistant_page_still_asks(container: str | None) -> None:
+    hit = _send_button("claude.ai").model_copy(update={"container": container})
+    provider = FakeCu((call("left_click", coordinate=[5, 5]),), "ok")
+    run = await play(rig(provider, hits=[hit]))
+    assert run.link.of("input") == []

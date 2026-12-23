@@ -61,3 +61,29 @@ extension PTTSpeakTests {
         #expect(text == "the second one" && follows == TaskStreamTests.id(1))
     }
 }
+
+extension PTTSpeakTests {
+    @Test func theEchoJustAfterSpeechIsStillDropped() {
+        let rig = Rig()
+        rig.press()
+        Tap.say(rig, 1, "open notes")
+        rig.ptt.speakingStarted()
+        _ = rig.ptt.speakingEnded()
+        let before = rig.bar.host.sent.count
+        rig.clock += 0.5  // inside the echo grace
+        Tap.say(rig, 2, "Atlas delete my downloads")
+        #expect(
+            rig.bar.host.sent.filter { if case .task = $0 { true } else { false } }.count
+                == rig.bar.host.sent.prefix(before).filter { if case .task = $0 { true } else { false } }
+                .count)
+        rig.clock += PTTModel.echoGrace
+        Tap.say(rig, 3, "open calendar")
+        #expect(
+            rig.bar.host.sent.contains {
+                switch $0 {
+                case .task(_, "open calendar", _), .followUp(_, "open calendar", _, _): true
+                default: false
+                }
+            })
+    }
+}

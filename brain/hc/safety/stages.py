@@ -187,16 +187,20 @@ class AlwaysConfirmStage:
         if send.UNREADABLE in sends:
             cards.append(FLOOR_UNKNOWN)
         extra.extend(sends)
+        strict_send = False  # security pass MEDIUM: these send cards stay on an assistant's page too
         floor = structural_floor(action, ctx) if result.intent is IC.NAVIGATE else None
         if floor is not None:  # ADR 0072 security pass HIGH: a structural search Return keeps the floors
             cards.append(SPEND if floor == "money" else SEND_RULE)
             extra.append(f"search:{floor}")
+            strict_send = True
         if _control_return(action):  # security pass 2026-12-22 HIGH: a Return in a terminal is a send
             cards.append(SEND_RULE)
             extra.append(CONTROL_SEND_REASON)
+            strict_send = True
         if _has_control(action):  # security pass 2026-12-22 MEDIUM
             cards.append(SEND_RULE)
             extra.append(CONTROL_TEXT_REASON)
+            strict_send = True
         if _has_line_break(action):
             if line_break_runs(_target(action, ctx), action.app.bundle_id, self.rules):
                 notes.append(NEWLINE)
@@ -222,7 +226,7 @@ class AlwaysConfirmStage:
             rule_id = _non_english_rule(action, raw)  # typed text stays redacted (dispatcher, progress feed)
             if rule_id is not None:
                 notes.append(rule_id)
-        if SEND_RULE in cards and assistants.assistant_site(ctx.resolver):  # v0.2: a prompt isn't a send
+        if SEND_RULE in cards and not strict_send and assistants.assistant_site(ctx.resolver):  # v0.2
             cards = [c for c in cards if c != SEND_RULE]
             notes.append(assistants.NOTE_RULE)
             if money_return(action, ctx):

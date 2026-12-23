@@ -62,7 +62,10 @@ public struct CuElement: Sendable, Equatable {
         }
         return Fingerprint.make(
             FingerprintInput(
-                role: role ?? "?", label: label, frame: frame, content: subrole, path: [], window: owner))
+                role: role ?? "?", label: label, frame: frame, content: subrole, path: [],
+                // security pass MEDIUM (v1.19): the page's host is part of the identity, so a tab switch to
+                // another site between the gate and the post is stale (nil outside web content: unchanged)
+                window: site.map { "\(owner ?? "")@\($0)" } ?? owner))
     }
 }
 

@@ -75,7 +75,8 @@ extension PTTModel {
     }
 
     func transcript(_ heard: AppChannelCodec.Heard) -> [TaskBarModel.Effect] {
-        guard !speaking else { return [] }  // v0.2: Atlas's own spoken answer is never a command (PTTSpeak)
+        // v0.2: Atlas's own spoken answer (and its echo just after) is never a command (PTTSpeak)
+        guard !speaking, now() >= quietUntil else { return [] }
         guard let id = activeID, heard.id == id, !cancelled, !submitted else { return [] }
         guard heard.final else {
             bar.heard = heard.text
