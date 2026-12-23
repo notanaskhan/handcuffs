@@ -7,6 +7,7 @@ note § 4).
 - `spotlight` {query}: ⌘Space, then the query pasted into Spotlight (Return is the model's next `key`).
 - `space_left` / `space_right` {}: ⌃← / ⌃→ (switch Spaces).
 - `paste` {text}: the text pasted at the focus (the user's pasteboard saved and put back).
+- `files` {action, ...}: file operations in the user's home folder (file-tools, ADR 0079; hc.cu.files).
 
 The docs (computer-use-tool, read 2026-12-23) allow custom tools in the same `tools` array as the toolset; a
 custom tool's `tool_use` block has no `toolset_name`, so the pair (toolset_name, name) tells them apart. Every
@@ -18,12 +19,13 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from hc.cu import files
 from hc.cu.errors import CuParseError
 from hc.providers.cu_tools import SCHEMAS
 
 __all__ = ["NAMES", "SCHEMAS", "check_url", "fields"]
 
-NAMES = frozenset({"launch", "open_url", "spotlight", "space_left", "space_right", "paste"})
+NAMES = frozenset({"launch", "open_url", "spotlight", "space_left", "space_right", "paste", "files"})
 APP_MAX, URL_MAX, QUERY_MAX, TEXT_MAX = 128, 2048, 200, 4000
 SPACE_COMBO = {"space_left": "ctrl+left", "space_right": "ctrl+right"}
 SPOTLIGHT_COMBO = "cmd+space"
@@ -113,6 +115,8 @@ def fields(tool_id: str, name: str, data: dict[str, Any]) -> dict[str, Any]:
         base["combos"] = (SPACE_COMBO[name],)
     elif name == "paste":
         base["text"] = _text(data.get("text"), TEXT_MAX, "text")
+    elif name == "files":
+        base["files"] = files.request(data)
     else:
         raise CuParseError("Error: unknown tool.")
     return base

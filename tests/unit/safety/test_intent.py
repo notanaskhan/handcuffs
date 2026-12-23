@@ -31,8 +31,8 @@ VERB_LINES = {
 
 
 def test_every_verb_has_a_class() -> None:
-    # bring_forward is runtime-only (F053): no planner line; its class is test_focus_change_stage's
-    assert {line.split()[0] for line in VERB_LINES} == {v.value for v in Verb} - {"bring_forward"}
+    # bring_forward (F053) and file (ADR 0079) are runtime-only: no planner line
+    assert {line.split()[0] for line in VERB_LINES} == {v.value for v in Verb} - {"bring_forward", "file"}
     for line, intent in VERB_LINES.items():
         assert run(line, e1=TargetInfo(BUTTON, "Large")).intent is intent, line
 

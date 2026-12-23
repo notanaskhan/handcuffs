@@ -62,7 +62,7 @@ from hc.safety.long_text import long_text_tap
 FLOOR_WORDS = ("send", "delete", "pay", "submit")  # rule id order
 NAME_FLOOR_RULES = frozenset(f"name_floor.{w}" for w in (*FLOOR_WORDS, "unknown", "oversized"))
 EXEMPT = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT, Verb.SCROLL, Verb.FIND, Verb.LOOK,
-                    Verb.LAUNCH, Verb.BRING_FORWARD})  # fmt: skip
+                    Verb.LAUNCH, Verb.BRING_FORWARD, Verb.FILE})  # fmt: skip  # FILE: no element (ADR 0079)
 RUN_ON_SUFFIXES = frozenset({"now", "all", "message", "messages", "order", "orders", "it", "form", "payment",
                              "request", "email", "mail", "item", "items", "file", "files", "account",
                              "money"})  # fmt: skip

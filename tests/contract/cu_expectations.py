@@ -19,4 +19,12 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "input--bad-mods": (("pattern", "body/args/mods"), ("body", "args", "mods")),
     "input_result--done-with-reason": (("type", "body/reason"), ("body",)),
     "input_result--unknown-reason": (("enum", "body/reason"), ("body", "reason")),
+    # v1.18 (ADR 0079): the `files` member's closed args and answer
+    "input--files-unknown-op": (("enum", "body/args/files/op"), ("body", "args", "files", "op")),
+    "input--files-no-paths": (("minItems", "body/args/files/paths"), ("body", "args", "files", "paths")),
+    "input--files-name-slash": (("pattern", "body/args/files/name"), ("body", "args", "files", "name")),
+    "input_result--files-unknown-kind": (
+        ("enum", "body/files/items/0/kind"),
+        ("body", "files", "items", 0, "kind"),
+    ),
 }

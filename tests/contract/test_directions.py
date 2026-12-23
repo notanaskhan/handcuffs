@@ -105,7 +105,7 @@ def test_lockstep_minor_is_thirteen_on_both_sides() -> None:
     # pointer-click (v1.13): act_result.via; F191 (v1.12; v1.11 is F063's): apps / apps_result.
     # Renumber rule: docs/sprints/F062.md Rev 2 R1
     # (at merge, minor = merged main's + 1; everything moves together).
-    assert hello.PROTOCOL_MINOR == 16
+    assert hello.PROTOCOL_MINOR == 18
     assert re.search(r"public static let minor = 16\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 

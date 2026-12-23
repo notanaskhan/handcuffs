@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 16)  // vision-p2 v1.16 moved it on
+        #expect(ProtocolVersion.minor == 18)  // file-tools v1.18 moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

@@ -41,7 +41,7 @@ def wire_args(cu: CuAction, combo: str | None) -> dict[str, Any]:
         "point": _xy(cu.point), "to": _xy(cu.to), "text": text, "direction": cu.direction,
         "amount": cu.amount, "repeat": cu.repeat if cu.name == "key" else None,
         "duration_ms": _ms(cu.duration_s) if cu.name == "hold_key" else None,
-        "mods": "+".join(cu.mods) if cu.mods else None,
+        "mods": "+".join(cu.mods) if cu.mods else None, "files": None,
     }  # fmt: skip
 
 

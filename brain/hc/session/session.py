@@ -141,8 +141,7 @@ class Session:
         self._halted, self.replaced = False, False  # F185 `replaced` (TaskScope): no turn-end bring_back
         if acts is not None:  # F185 Rev 2 R5: an act built before this session halts is never written
             acts.watch(self.is_stopped)
-        self.barrier = WaitBarrier()  # F179 (c)
-        self.steps = StepCheck()  # F050/F051: the run wires `steps.observe` (run_once)
+        self.barrier, self.steps = WaitBarrier(), StepCheck()  # F179 (c); F050/F051: run_once wires `observe`
         self.replan: str | None = None  # F179 (c), F050/F051: the refusal rule that ended the turn
         self.unreachable: str | None = None  # F051: the reach code of a step refused as unreachable (F053)
         self.outcomes = OutcomeLog()  # F061: step outcomes and per-app failure counters (in memory only)
@@ -151,6 +150,7 @@ class Session:
         self.claimed: set[str] = set()  # F193 D11: casefolded bundle ids of every claim this task took
         self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
         self.cu_pending: object = None  # vision-core: the action id of cu_submit's last prepared step
+        self.file_undo: list[tuple[str | None, str | None]] = []  # ADR 0079: file changes (from, to)
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),

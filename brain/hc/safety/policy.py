@@ -52,6 +52,11 @@ class Kind(StrEnum):
     QUIT = "quit"
     MEDIA_KEY = "media_key"
     READ = "read"
+    # file-tools (ADR 0079): the `files` tool's operations, by effect
+    FILE_READ = "file_read"  # list, reveal (and the read-only stat before a gated change)
+    FILE_OPEN = "file_open"  # open a file with its app
+    FILE_CHANGE = "file_change"  # new_folder, move, rename, zip, screenshot
+    FILE_TRASH = "file_trash"  # move to the Trash (never a permanent delete)
 
 
 class Situation(StrEnum):
@@ -76,6 +81,7 @@ class Situation(StrEnum):
     CAPTCHA = "captcha"
     PAYMENT_STEP = "payment_step"
     UNSAVED_WORK = "unsaved_work"
+    FILE_OVERWRITE = "file_overwrite"  # ADR 0079: a move or rename onto an existing item
 
 
 class Cell(StrEnum):
@@ -98,6 +104,9 @@ DENY_FLOOR: Mapping[Situation, frozenset[Kind]] = MappingProxyType({
 ASK_FLOOR: Mapping[Situation, frozenset[Kind]] = MappingProxyType({
     S.SEND_CONTROL: _PRESS | {K.RETURN}, S.SPEND_CONTROL: _PRESS | {K.RETURN},
     S.UNSAVED_WORK: frozenset({K.QUIT}), S.UNREADABLE: _PRESS,
+    # ADR 0079 (human 2026-12-23): trashing files, an overwrite and opening an app / installer / script ask
+    S.DELETE_CONTROL: frozenset({K.FILE_TRASH}), S.FILE_OVERWRITE: frozenset({K.FILE_CHANGE}),
+    S.GRANT_CONTROL: frozenset({K.FILE_OPEN}), S.ORDINARY: frozenset({K.FILE_TRASH}),
 })  # fmt: skip
 _RANK = {Cell.NA: 0, Cell.ALLOW: 0, Cell.ASK: 1, Cell.DENY: 2}
 GATE_OUTCOME = {Cell.NA: Outcome.ALLOW, Cell.ALLOW: Outcome.ALLOW, Cell.ASK: Outcome.CONFIRM_MUST,
@@ -106,8 +115,9 @@ ORDINARY_ID = "policy.ordinary"  # the ordinary row's id (allow only)
 SEARCH_ID = "policy.search"  # the search row's id (allow only)
 DENY_PASSWORD_MANAGER, DENY_PERMISSION_PROMPT = "deny.password_manager", "deny.permission_prompt"
 DENY_CAPTCHA, DENY_PAYMENT_STEP = "deny.captcha", "deny.payment_step"
+OVERWRITE_ID = "always_confirm.overwrite"  # ADR 0079: a file move or rename onto an existing item
 POLICY_IDS = frozenset({ORDINARY_ID, SEARCH_ID, DENY_PASSWORD_MANAGER, DENY_PERMISSION_PROMPT, DENY_CAPTCHA,
-                        DENY_PAYMENT_STEP})  # fmt: skip  # the ids this table introduced (2026-12-23)
+                        DENY_PAYMENT_STEP, OVERWRITE_ID})  # fmt: skip  # the ids this table introduced
 _ROW_KEYS = frozenset({"id", "also", "title", "facts", "allow", "ask", "deny", "na", "rest", "notes"})
 
 
@@ -257,6 +267,11 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     "paste": K.TYPE, "key": K.KEY, "hold_key": K.KEY, "launch": K.OPEN_APP, "open_url": K.OPEN_URL,
     "spotlight": K.SPOTLIGHT, "space_left": K.SWITCH_APP, "space_right": K.SWITCH_APP, "media": K.MEDIA_KEY,
     "screenshot": K.READ, "zoom": K.READ, "wait": K.READ, "cursor_position": K.READ, "mouse_move": K.READ,
+    # file-tools (ADR 0079): the `files` tool, by action (the view names the member `files.<action>`)
+    "files.list": K.FILE_READ, "files.reveal": K.FILE_READ, "files.stat": K.FILE_READ,
+    "files.open": K.FILE_OPEN, "files.new_folder": K.FILE_CHANGE, "files.move": K.FILE_CHANGE,
+    "files.rename": K.FILE_CHANGE, "files.zip": K.FILE_CHANGE, "files.screenshot": K.FILE_CHANGE,
+    "files.trash": K.FILE_TRASH,
 })  # fmt: skip
 
 

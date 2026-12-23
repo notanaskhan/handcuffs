@@ -14,7 +14,8 @@ from hc.core.refs import AgentRef, AppRef, require
 class Verb(StrEnum):
     """Command language verbs (plan.md section 4.2), plus one runtime-only verb: `bring_forward` (F053,
     ADR 0037), a focus change the gate judges. The parser and `to_action` never produce it; only
-    hc.session.session_focus builds one."""
+    hc.session.session_focus builds one. `file` (file-tools, ADR 0079) is runtime-only too: only the vision
+    path's `files` tool builds one (hc.cu.files_step)."""
 
     TAP = "tap"
     PUT = "put"
@@ -30,6 +31,7 @@ class Verb(StrEnum):
     DONE = "done"
     FAIL = "fail"
     BRING_FORWARD = "bring_forward"  # runtime-only (F053): never parsed from a planner line
+    FILE = "file"  # runtime-only (file-tools, ADR 0079): the `files` tool's operations; never parsed
 
 
 # interact (human 2026-12-22): verbs that only read, wait or talk. They never post input, so nothing on the

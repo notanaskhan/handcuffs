@@ -19,7 +19,9 @@ SYSTEM = "\n".join([
     "https://www.youtube.com/results?search_query=lo-fi+music, "
     "https://www.google.com/search?q=weather+dubai, https://en.wikipedia.org/wiki/Special:Search?search=mars;",
     "  - an app: `launch` with its name (it also switches to an open app);",
-    "  - a file or a document on this Mac: `spotlight` with a query, then key Return;",
+    "  - files and folders in the home folder: the `files` tool (list a folder to find a file, then open, "
+    "reveal, move, rename, zip, trash or screenshot) instead of clicking in Finder;",
+    "  - a document by name anywhere else: `spotlight` with a query, then key Return;",
     "  - another desktop: `space_left` / `space_right`;",
     "  - text longer than a few characters: `paste` (faster than `type`).",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "

@@ -1,5 +1,6 @@
 """Policy stage (docs/policy.md, ADR 0074): decides the table rows no older stage owns, straight from
-rules/policy.toml: password managers, permission prompts, CAPTCHAs, the payment step and unsaved work.
+rules/policy.toml: password managers, permission prompts, CAPTCHAs, the payment step and unsaved work; and
+every `files` step (file-tools, ADR 0079: trash, overwrite and runnable opens ask, the rest just run).
 
 It names the action's kinds (hc.safety.policy.kinds_of; a tap is a click, plus close or quit when the
 classifier calls it one), adds the computer-use member's kind from the resolver's hit-test extras when there
@@ -53,6 +54,21 @@ def situations(action: Action, ctx: GateContext, kinds: tuple[Kind, ...]) -> set
     return found
 
 
+def file_situations(action: Action, kinds: tuple[Kind, ...]) -> set[Situation]:
+    """ADR 0079: a `files` step's rows, from its own args (the decision's digest binds them and the client
+    re-checks them at post time): a trash is the delete row whatever its count; an overwrite (the stat step
+    found the destination) is the overwrite row; an open of something runnable is the grant row. Unknown or
+    wrong-typed facts read as the strict answer."""
+    found: set[Situation] = set()
+    if Kind.FILE_TRASH in kinds:
+        found.add(S.DELETE_CONTROL)
+    if Kind.FILE_CHANGE in kinds and action.args.get("overwrite") != 0:
+        found.add(S.FILE_OVERWRITE)
+    if Kind.FILE_OPEN in kinds and action.args.get("runnable") != 0:
+        found.add(S.GRANT_CONTROL)
+    return found
+
+
 def kinds_for(action: Action, ctx: GateContext) -> tuple[Kind, ...]:
     """The base kind, plus the computer-use member's kind when the hit-test extras name a known member."""
     base = kinds_of(action, ctx.resolver)
@@ -69,7 +85,9 @@ class PolicyStage:
             return _ALLOW
         kinds = kinds_for(action, ctx)
         found = situations(action, ctx, kinds)
-        if not found:
+        if action.verb is Verb.FILE:  # ADR 0079: the table decides every file step, the ordinary row included
+            found |= file_situations(action, kinds)
+        elif not found:
             return _ALLOW
         verdict = decide(kinds, found)
         if verdict.outcome is Outcome.ALLOW:
@@ -77,4 +95,4 @@ class PolicyStage:
         return StageResult(verdict.outcome, verdict.rule_ids, verdict.reasons)
 
 
-__all__ = ["PolicyStage", "kinds_for", "situations"]
+__all__ = ["PolicyStage", "file_situations", "kinds_for", "situations"]
