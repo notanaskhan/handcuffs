@@ -3163,3 +3163,12 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   author, no remote) at ~/dev/handcuffs-public-v0.1 for the human to publish. MIT (human 2026-12-20; launch.md
   still says Apache-2.0: human to confirm). Deferred to v0.2: spoken answers (needs mute-while-speaking), AI
   assistant prompts without a card (needs the page URL read at Return time), model-based early start.
+- 2026-12-24 sys-controls (branch `sys-controls`, not merged; ADR 0078, protocol v1.17): two custom tools beside the
+  toolset. `media {play_pause|next|previous|volume_up|volume_down|mute}`: gated as the Apple F-key (F7-F12) on the
+  focus + `media_key`; the client posts an NSEvent aux-control pair at the HID tap via `HeldLedger.media` while the
+  judged app is in front. `window {full_screen|exit_full_screen|minimize|minimize_all|tile_left|tile_right|
+  other_display, app?}`: gated as a launch of the app + new `window` kind (password managers, System Settings,
+  handcuffs, look-alikes denied); the client writes AX on the running app's focused window (one pinned write
+  file, CuWindowAX), `minimize_all` hides every regular app but ours and the excluded ones. New reason
+  `not_running`. Open: media with no readable focus is denied (table rule; human to decide); every live check
+  (media keys in Spotify/Music/YouTube, volume step size, AXFullScreen, tiling frames, two displays).

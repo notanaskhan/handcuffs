@@ -44,7 +44,10 @@ secure flag, bundle id) decides every allow.
   double/right/middle/triple click or drag start is a `tap` on the hit-test element (`e1` resolved to the hit facts);
   `type` / `paste` is a `put` into the focused element; `key` is `keys` with the combo; `scroll` is `scroll`;
   `launch` / `open_url` / `spotlight` are `launch` / `launch` / `keys cmd+space`; screenshot, zoom, wait and
-  cursor_position are `look`. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
+  cursor_position are `look`. ADR 0078: `media` is `keys` with its Apple-keyboard F-key (F7 previous, F8
+  play/pause, F9 next, F10 mute, F11/F12 volume) read against the focus, plus the `media_key` kind; `window` is a
+  `launch` of the app it arranges (none named: the front app), plus the `window` kind, so hard-deny resolves the
+  name and password managers, System Settings, handcuffs and look-alikes are denied. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
   both ends.
 
 ## What moved from the behaviour before the table (2026-12-22)

@@ -224,3 +224,12 @@ async def test_a_window_app_name_carrying_the_fence_tag_is_refused() -> None:
     await play(run)
     assert run.link.of("input") == []
     assert "fence_text" in (run.provider.sent[1].results[0].text or "")
+
+
+@pytest.mark.asyncio
+async def test_a_window_step_on_an_app_that_is_not_open_says_launch_it_first() -> None:
+    provider = FakeCu((extra("window", action="tile_left", app="Notes"),), "ok")
+    run = rig(provider, inputs=[("refused", "not_running")])
+    run.session.apps = Apps()  # type: ignore[assignment]
+    await play(run)
+    assert (provider.sent[1].results[0].text or "").startswith("Error: that app isn't open; launch it first.")
