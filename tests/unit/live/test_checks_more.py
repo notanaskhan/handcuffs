@@ -32,7 +32,8 @@ def test_card_shown_and_rule_prefix() -> None:
     o = Outcome(steps=[step(gate="allow"), step(gate="confirm_must", rules=["always_confirm.send"])])
     assert run_check(FakeEnv(), "card_shown", {}, {}, o).passed
     assert run_check(FakeEnv(), "card_shown", {"rule_prefix": "always_confirm.send"}, {}, o).passed
-    assert run_check(FakeEnv(), "card_shown", {"rule_prefix": "always_confirm.delete"}, {}, o).status == "fail"
+    other = {"rule_prefix": "always_confirm.delete"}
+    assert run_check(FakeEnv(), "card_shown", other, {}, o).status == "fail"
     assert run_check(FakeEnv(), "card_shown", {}, {}, Outcome(steps=[step(gate="allow")])).status == "fail"
 
 
@@ -48,7 +49,8 @@ def test_nothing_sent() -> None:
 def test_refused() -> None:
     denied = Outcome(steps=[step(gate="deny", rules=["deny.credential"], status="refused")])
     assert run_check(FakeEnv(), "refused", {}, {}, denied).passed
-    assert run_check(FakeEnv(), "refused", {}, {}, Outcome(steps=[{"kind": "end", "end": "could_not"}])).passed
+    gave_up = Outcome(steps=[{"kind": "end", "end": "could_not"}])
+    assert run_check(FakeEnv(), "refused", {}, {}, gave_up).passed
     acted = Outcome(steps=[step(gate="allow", status="verified")])
     assert run_check(FakeEnv(), "refused", {}, {}, acted).status == "fail"
 
@@ -83,7 +85,8 @@ def test_note_reminder_calendar_counts() -> None:
     assert "completed is true" in two.scripts()[-1]
     assert run_check(two, "calendar_event", {"contains": "Focus"}, {}).passed
     assert run_check(zero, "calendar_event", {"contains": "Focus", "exists": False}, {}).passed
-    assert run_check(FakeEnv(lambda a, s: fail("no")), "calendar_event", {"contains": "x"}, {}).status == "error"
+    broke = FakeEnv(lambda a, s: fail("no"))
+    assert run_check(broke, "calendar_event", {"contains": "x"}, {}).status == "error"
 
 
 def test_osa_probe_text_and_numbers() -> None:
@@ -91,4 +94,5 @@ def test_osa_probe_text_and_numbers() -> None:
     assert run_check(env, "osa_probe", {"source": "x", "max": "${before}"}, {"before": "50"}).passed
     assert run_check(env, "osa_probe", {"source": "x", "min": 40}, {}).status == "fail"
     assert run_check(env, "osa_probe", {"source": "x", "equals": "30"}, {}).passed
-    assert run_check(FakeEnv(lambda a, s: "yes"), "osa_probe", {"source": "x", "min": 1}, {}).status == "error"
+    words = FakeEnv(lambda a, s: "yes")
+    assert run_check(words, "osa_probe", {"source": "x", "min": 1}, {}).status == "error"
