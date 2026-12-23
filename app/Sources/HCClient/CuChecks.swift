@@ -17,7 +17,10 @@ public struct CuChecks: Sendable {
     public static let inputStepMs = 20
     /// vision-p2: members that act on the system or open an app, not on one pid's element: the pid may be null
     /// (launch and open_url name the app to open; Spotlight and Spaces act on the front app's focus).
-    public static let appLevel: Set<CuMember> = [.launch, .openURL, .spotlight, .spaceLeft, .spaceRight]
+    /// sys-controls (ADR 0078): `window` names the app hard-deny resolved and finds its running pid itself.
+    public static let appLevel: Set<CuMember> = [
+        .launch, .openURL, .spotlight, .spaceLeft, .spaceRight, .window,
+    ]
 
     public struct Passed: Sendable {
         public let body: InputBody

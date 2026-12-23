@@ -73,7 +73,9 @@ enum FlagScan {
         }
         for file in files where file.path == window {
             let squeezed = SwiftSource.squeezed(file.text, keepStrings: true)
-            let writes = squeezed.components(separatedBy: "write(window,").dropFirst().map { $0.prefix(while: { $0 != "," }) }
+            let writes = squeezed.components(separatedBy: "write(window,").dropFirst().map {
+                $0.prefix(while: { $0 != "," })
+            }
             let allowed: Set<Substring> = [
                 "kAXPosition" + "AttributeasCFString", "kAXSize" + "AttributeasCFString",
                 "kAXMinimized" + "AttributeasCFString", "fullScreenasCFString",

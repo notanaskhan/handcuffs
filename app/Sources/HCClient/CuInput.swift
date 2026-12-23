@@ -34,6 +34,8 @@ public struct CuInput: Sendable {
         case .spotlight: return spotlight(passed)
         case .spaceLeft: return space(.spaceLeft, passed)
         case .spaceRight: return space(.spaceRight, passed)
+        case .media: return media(passed)  // sys-controls (ADR 0078)
+        case .window: return window(passed)
         default: break
         }
         guard let pid = passed.pid else { return .failure(.wrongApp) }

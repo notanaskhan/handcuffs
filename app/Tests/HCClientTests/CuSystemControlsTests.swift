@@ -18,10 +18,12 @@ final class FakeWindows: @unchecked Sendable {
         CuApp(pid: 61, bundleID: "dev.handcuffs.app", name: "handcuffs"),
         CuApp(pid: 62, bundleID: "com.apple.systempreferences", name: "System Settings"),
     ]
-    var state: CuWindowState? = CuWindowState(frame: CuRect(x: 100, y: 100, w: 800, h: 600), fullScreen: false)
+    var state: CuWindowState? = CuWindowState(
+        frame: CuRect(x: 100, y: 100, w: 800, h: 600), fullScreen: false)
     var screens = [
         CuDisplay(frame: CuRect(x: 0, y: 0, w: 1512, h: 982), visible: CuRect(x: 0, y: 25, w: 1512, h: 957)),
-        CuDisplay(frame: CuRect(x: 1512, y: 0, w: 1920, h: 1080), visible: CuRect(x: 1512, y: 0, w: 1920, h: 1080)),
+        CuDisplay(
+            frame: CuRect(x: 1512, y: 0, w: 1920, h: 1080), visible: CuRect(x: 1512, y: 0, w: 1920, h: 1080)),
     ]
     var frames: [(Int32, CuRect)] = []
     var fullScreens: [(Int32, Bool)] = []
@@ -62,7 +64,9 @@ struct CuSystemControlsTests {
         return (rig, windows)
     }
 
-    private func window(_ rig: CuRig, _ action: String, bundle: String = "com.google.Chrome") throws -> HCMessage {
+    private func window(_ rig: CuRig, _ action: String, bundle: String = "com.google.Chrome") throws
+        -> HCMessage
+    {
         try rig.message("window", args: ["text": action], appPid: NSNull(), bundle: bundle)
     }
 
@@ -81,7 +85,9 @@ struct CuSystemControlsTests {
         let (rig, _) = rig()
         rig.front = CuApp(pid: 77, bundleID: "com.apple.Notes", name: "Notes")
         #expect(rig.run(try rig.message("media", args: ["text": "mute"])).failureValue == .stale)
-        #expect(rig.run(try rig.message("media", args: ["text": "mute"], appPid: NSNull())).failureValue == .wrongApp)
+        #expect(
+            rig.run(try rig.message("media", args: ["text": "mute"], appPid: NSNull())).failureValue
+                == .wrongApp)
         let (other, _) = self.rig()
         #expect(other.run(try other.message("media", args: ["text": "louder"])).failureValue == .unsupported)
         #expect(rig.sink.mediaKeys.isEmpty && other.sink.mediaKeys.isEmpty)
@@ -104,7 +110,10 @@ struct CuSystemControlsTests {
         #expect((try? rig.run(try window(rig, "tile_left")).get()) != nil)
         #expect((try? rig.run(try window(rig, "tile_right", bundle: "com.apple.Notes")).get()) != nil)
         #expect(windows.frames.map(\.0) == [50, 51])
-        #expect(windows.frames.map(\.1) == [CuRect(x: 0, y: 25, w: 756, h: 957), CuRect(x: 756, y: 25, w: 756, h: 957)])
+        #expect(
+            windows.frames.map(\.1) == [
+                CuRect(x: 0, y: 25, w: 756, h: 957), CuRect(x: 756, y: 25, w: 756, h: 957),
+            ])
     }
 
     @Test func fullScreenMinimizeAndOtherDisplay() throws {
@@ -128,7 +137,8 @@ struct CuSystemControlsTests {
         for bundle in ["dev.handcuffs.app", "com.1password.1password", "com.apple.systempreferences"] {
             let (rig, windows) = rig()
             windows.running[bundle] = 70
-            #expect(rig.run(try window(rig, "minimize", bundle: bundle)).failureValue == .wrongApp, "\(bundle)")
+            #expect(
+                rig.run(try window(rig, "minimize", bundle: bundle)).failureValue == .wrongApp, "\(bundle)")
             #expect(windows.minimized.isEmpty)
         }
     }
@@ -183,10 +193,16 @@ struct CuSystemControlsTests {
     @Test func cocoaScreensBecomeTopLeftDisplays() {
         // main 1512x982 with a 25 pt menu bar and a 70 pt Dock; a second screen above-right of it
         let main = CuDisplay.fromCocoa(
-            frame: CuRect(x: 0, y: 0, w: 1512, h: 982), visible: CuRect(x: 0, y: 70, w: 1512, h: 887), mainHeight: 982)
-        #expect(main == CuDisplay(frame: CuRect(x: 0, y: 0, w: 1512, h: 982), visible: CuRect(x: 0, y: 25, w: 1512, h: 887)))
+            frame: CuRect(x: 0, y: 0, w: 1512, h: 982), visible: CuRect(x: 0, y: 70, w: 1512, h: 887),
+            mainHeight: 982)
+        #expect(
+            main
+                == CuDisplay(
+                    frame: CuRect(x: 0, y: 0, w: 1512, h: 982), visible: CuRect(x: 0, y: 25, w: 1512, h: 887))
+        )
         let upper = CuDisplay.fromCocoa(
-            frame: CuRect(x: 1512, y: 500, w: 1920, h: 1080), visible: CuRect(x: 1512, y: 500, w: 1920, h: 1080),
+            frame: CuRect(x: 1512, y: 500, w: 1920, h: 1080),
+            visible: CuRect(x: 1512, y: 500, w: 1920, h: 1080),
             mainHeight: 982)
         #expect(upper.frame == CuRect(x: 1512, y: -598, w: 1920, h: 1080))
     }

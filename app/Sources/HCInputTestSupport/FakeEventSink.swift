@@ -62,6 +62,15 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
         lock.withLock { chordList.append(chord) }
     }
 
+    private var mediaList: [MediaKey] = []
+
+    /// sys-controls: the media keys that posted, in order.
+    public var mediaKeys: [MediaKey] { lock.withLock { mediaList } }
+
+    public func postMedia(_ key: MediaKey) throws {
+        lock.withLock { mediaList.append(key) }
+    }
+
     /// Every call to `post`, including ones that threw.
     public var attempts: Int { lock.withLock { attemptCount } }
 
