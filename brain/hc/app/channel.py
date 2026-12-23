@@ -1,7 +1,8 @@
 """The app channel codec (F101, ADR 0032; schema protocol/app/app-channel.schema.json, v1).
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
-- app → brain: `task{id, text, app}` (v1.1, F180: `id` is minted by the app), `stop{}`, `bye{}`, (v1.2,
+- app → brain: `task{id, text, app[, follows]}` (v1.1, F180: `id` is minted by the app; task-stream 1.12:
+  `follows`, the running task's id, when the speech continues it: hc.session.follow_ups), `stop{}`, `bye{}`, (v1.2,
   F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
   `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
   field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn (session_cmd.LIVE_ENV).
@@ -54,6 +55,7 @@ class Task:
     id: str  # tsk_ + 16..32 alphanumerics, minted by the app (F180)
     text: str
     app: str  # a bundle id
+    follows: str | None = None  # task-stream (1.12): the running task this speech continues (app_tasks)
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +146,10 @@ def decode(line: bytes) -> AppMessage:
         raise ChannelError("unsupported version")
     kind = top["type"]
     if kind == "task":
-        body = _exact(top["body"], {"id", "text", "app"}, "task")
+        raw_body = top["body"]
+        extra = {"follows"} if isinstance(raw_body, dict) and "follows" in raw_body else set()
+        keys = {"id", "text", "app"} | extra
+        body = _exact(raw_body, keys, "task")
         task_id = body["id"]
         if not isinstance(task_id, str) or TASK_ID.fullmatch(task_id) is None:
             raise ChannelError("task.id: not a task id")
@@ -152,7 +157,11 @@ def decode(line: bytes) -> AppMessage:
         app = _text(body["app"], 1, NAME_MAX, "task.app")
         if BUNDLE.fullmatch(app) is None:
             raise ChannelError("task.app: not a bundle id")
-        return Task(id=task_id, text=text, app=app)
+        follows = body.get("follows")
+        if "follows" in body and (not isinstance(follows, str) or TASK_ID.fullmatch(follows) is None
+                                  or follows == task_id):  # fmt: skip
+            raise ChannelError("task.follows: not a task id")
+        return Task(id=task_id, text=text, app=app, follows=follows)
     if kind == "listen":
         return _listen(top["body"])
     if kind == "confirm_view":  # F153 (1.4): hc.app.confirm_messages
