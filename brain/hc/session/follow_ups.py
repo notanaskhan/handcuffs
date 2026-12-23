@@ -5,8 +5,8 @@ tree (hc.cli.app_tasks) hands its text to the running task's `FollowUps`; the co
 takes it at the next turn boundary and appends it to the history as a user text block, so the model goes on
 with full context ("it", "that"); a correction is just more text, the model follows the latest.
 
-- `add` is refused once the task closed it (its run returned): the tree then starts the text as a new task that
-  carries the previous one as context (`carry`).
+- `add` is refused once the task closed it (its run returned): the tree then starts the text as a new task
+  that carries the previous one as context (`carry`).
 - `take` moves the queued texts to `joined`: their ids get the running task's result (exactly one result per
   accepted id).
 - The text is the user's speech, untrusted exactly like the task text: it passed the same checks at accept and

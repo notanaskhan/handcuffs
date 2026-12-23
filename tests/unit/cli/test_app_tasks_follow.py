@@ -1,6 +1,7 @@
 """task-stream (hc.cli.app_follow; app channel 1.12): a task that `follows` the current one joins it (no
-cancel, no replace); its id shares the current task's result, sent just before it; speech nobody took, or that
-came just after the end, starts a new task carrying the previous one; replaced tasks' follow-ups are stopped."""
+cancel, no replace); its id shares the current task's result, sent just before it; speech nobody took, or
+that came just after the end, starts a new task carrying the previous one; replaced tasks' follow-ups are
+stopped."""
 
 import asyncio
 from typing import Any
@@ -84,7 +85,8 @@ async def test_a_follow_up_joins_the_running_task_and_shares_its_result() -> Non
     assert tasks.current == FIRST and tasks.next is None and io.results == []  # nothing cancelled or replaced
     await settle(turns, tasks, quit, loop)
     assert turns.taken == ["then search for cats"] and [r[0] for r in turns.ran] == [FIRST]
-    got = outcomes(io)  # the follow-up's result first, the same as its task's (no steps here: nothing_planned)
+    # the follow-up's result first, the same as its task's (no steps here: nothing_planned)
+    got = outcomes(io)
     assert [r[0] for r in got] == [SECOND, FIRST] and got[0][1:] == got[1][1:]
 
 
@@ -97,7 +99,8 @@ async def test_a_follow_up_nobody_took_starts_next_carrying_the_task() -> None:
     await asyncio.sleep(0)
     tasks.accept(say(SECOND, "then search for cats", follows=FIRST))
     await settle(turns, tasks, quit, loop)
-    assert turns.ran == [(FIRST, "open Safari"), (SECOND, "then search for cats\n\nPrevious task: open Safari")]
+    carried = "then search for cats\n\nPrevious task: open Safari"
+    assert turns.ran == [(FIRST, "open Safari"), (SECOND, carried)]
     assert [r[0] for r in outcomes(io)] == [FIRST, SECOND]
 
 
@@ -116,7 +119,8 @@ async def test_a_follow_up_just_after_the_end_carries_the_summary_and_a_late_one
     tasks.accept(say(SECOND, "search for cats in it", follows=FIRST))
     for _ in range(20):
         await asyncio.sleep(0)
-    assert turns.ran[1] == (SECOND, "search for cats in it\n\nPrevious task: open Safari (it ended: Safari is open.)")
+    carried = "search for cats in it\n\nPrevious task: open Safari (it ended: Safari is open.)"
+    assert turns.ran[1] == (SECOND, carried)
     now[0] = 3 * CARRY_WINDOW_NS
     tasks.accept(say(THIRD, "and play music", follows=SECOND))
     await settle(turns, tasks, quit, loop)

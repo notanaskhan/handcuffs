@@ -2,7 +2,8 @@
 
 One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys, anywhere.
 - app → brain: `task{id, text, app[, follows]}` (v1.1, F180: `id` is minted by the app; task-stream 1.12:
-  `follows`, the running task's id, when the speech continues it: hc.session.follow_ups), `stop{}`, `bye{}`, (v1.2,
+  `follows`, the running task's id, when the speech continues it: hc.session.follow_ups), `stop{}`, `bye{}`,
+  (v1.2,
   F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
   `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
   field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn (session_cmd.LIVE_ENV).

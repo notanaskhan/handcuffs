@@ -5,8 +5,8 @@ The app sends speech from the same listening stretch as a task that `follows` th
 - `follows` is the current task (queued or running, not being replaced): its text joins that task's
   `FollowUps` (hc.session.follow_ups); the vision loop takes it at the next turn boundary. No result now: the
   id gets the current task's own result, sent just before it (exactly one result per accepted id).
-- `follows` is the task waiting as `next` (a replacement not started yet): its text is added to that task's text
-  and its id shares that task's result.
+- `follows` is the task waiting as `next` (a replacement not started yet): its text is added to that task's
+  text and its id shares that task's result.
 - `follows` is the task that ended last, within CARRY_WINDOW_NS, and nothing runs: it starts as a new task
   whose text carries the previous task and its final sentence as context.
 - Anything else: an ordinary task (the replace rules apply, as for any submit).

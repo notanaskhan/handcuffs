@@ -108,7 +108,7 @@ async def real_turn(ctx: TurnCtx) -> None:
         try:
             with task_apps.bound(env.router, session.apps):
                 settings = replace(settings_for(route, cfg.settings), cu_prewarm=tree.early.prewarm,
-                                   follow_ups=ctx.follow_ups)
+                                   follow_ups=ctx.follow_ups)  # fmt: skip
                 outcome = await run_one(session, task.text, settings,
                                         switch=tree.switch, send=env.send, inbox=env.router.inbox,
                                         lost=env.lost, clock=cfg.clock, timing=link.timing, out=ctx.feed.note,

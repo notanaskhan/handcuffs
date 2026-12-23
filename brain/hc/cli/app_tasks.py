@@ -161,7 +161,8 @@ class AppTasks:
         self._start_handoff()
 
     def _joined(self, task: channel.Task) -> bool:
-        """task-stream: the speech continues the current task (its follow-ups) or the waiting one (its text)."""
+        """task-stream: the speech continues the current task (its follow-ups) or the waiting one (its
+        text)."""
         queue = self.follow.current
         if task.follows == self.current and not self._replaced and queue is not None:
             return queue.add(task.id, task.text)

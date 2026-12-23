@@ -1,5 +1,6 @@
-"""task-stream (human 2026-12-24): speech from the same listening stretch joins the running vision task at the
-next turn boundary as a user text block; the task doesn't end while some is queued; a correction is just text."""
+"""task-stream (human 2026-12-24): speech from the same listening stretch joins the running vision task at
+the next turn boundary as a user text block; the task doesn't end while some is queued; a correction is just
+text."""
 
 from typing import Any
 
@@ -51,7 +52,8 @@ async def test_the_task_does_not_end_while_a_follow_up_is_queued() -> None:
     run = await play(rig(provider), follow_ups=queue)
     assert run.code == 0 and len(provider.sent) == 3
     assert provider.sent[1].text == ADDED + "and open a new tab" and provider.sent[1].results == ()
-    assert [m.body.member for m in run.link.of("input")] == ["key"]  # the follow-up's step went through the gate
+    # the follow-up's step went through the gate like any other
+    assert [m.body.member for m in run.link.of("input")] == ["key"]
     assert queue.summary == "Opened a tab."
 
 
