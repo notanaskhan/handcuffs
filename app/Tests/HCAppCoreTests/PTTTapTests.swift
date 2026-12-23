@@ -98,6 +98,37 @@ extension PTTModelTests {
         #expect(rig.listens == [Self.start(1)] && rig.tasks.isEmpty)
     }
 
+    /// Human 2026-12-23: one press, then just talk — the app ends the utterance once its words stop changing,
+    /// even when the client's silence end never fires (fillers, room sound).
+    @Test func wordsThatStopChangingEndTheUtteranceWithNoSecondPress() {
+        let rig = Rig()
+        rig.press()
+        rig.mic(.listening, Self.utt(1))
+        rig.heard("uh can you open", final: false, Self.utt(1))
+        rig.clock += 1
+        rig.heard("uh can you open notes", final: false, Self.utt(1))
+        #expect(rig.listens == [Self.start(1)])  // still talking
+        rig.scheduler.advance(PTTModel.settleSeconds)  // the words stayed the same
+        #expect(rig.listens == [Self.start(1), .listen(id: Self.utt(1), op: .end, app: nil)])
+        rig.heard("uh can you open notes", final: true, Self.utt(1))
+        rig.mic(.finished, Self.utt(1))
+        #expect(rig.tasks.count == 1 && rig.ptt.handsFree && rig.listens.last == Self.start(2))
+    }
+
+    @Test func anUnfinishedSentenceWaitsLonger() {
+        #expect(PTTModel.unfinished("open notes and"))
+        #expect(PTTModel.unfinished("open notes,"))
+        #expect(!PTTModel.unfinished("open notes"))
+        let rig = Rig()
+        rig.press()
+        rig.mic(.listening, Self.utt(1))
+        rig.heard("open notes and", final: false, Self.utt(1))
+        rig.scheduler.advance(PTTModel.settleSeconds)
+        #expect(rig.listens == [Self.start(1)])  // not yet: the sentence isn't finished
+        rig.scheduler.advance(PTTModel.unfinishedSettleSeconds - PTTModel.settleSeconds)
+        #expect(rig.listens.last == .listen(id: Self.utt(1), op: .end, app: nil))
+    }
+
     @Test func eachCommandTargetsTheFrontmostAppWhenItEnds() {
         let rig = Rig()
         rig.bar.workspace.apps.append(Apps.safari)

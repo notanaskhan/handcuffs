@@ -79,8 +79,12 @@ extension PTTModel {
         guard heard.final else {
             bar.heard = heard.text
             if case .ok = TaskInput.check(heard.text) { heardWords = true }
+            // The words changed: wait for them to settle (PTTSettle).
+            if bar.heard != previousHeard { armSettle(heard.text, id: id) }
+            previousHeard = bar.heard
             return []
         }
+        disarmSettle()
         submitted = true
         bar.heard = nil
         let text: String

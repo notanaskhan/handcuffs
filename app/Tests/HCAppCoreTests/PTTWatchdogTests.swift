@@ -46,7 +46,7 @@ import Testing
         let rig = PTTModelTests.Rig()
         rig.press()
         rig.mic(.listening)
-        rig.heard("long", final: false)  // words, then the client never answers (not even its cap)
+        // No words (so the settle end of PTTSettle never arms), and the client never answers (not even its cap).
         rig.scheduler.advance(PTTWatchdog.listeningWindow - 0.1)
         #expect(rig.listens == [.listen(id: PTTModelTests.first, op: .start, app: "com.apple.Notes")])
         rig.scheduler.advance(0.2)
