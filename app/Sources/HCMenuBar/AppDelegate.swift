@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 onboarding?.task(event)
                 taskBar?.task(event)
                 if case .treeEnded = event { ptt?.treeEnded() }
+                if case .brain(.result(let r)) = event { ptt?.result(r) }  // v0.2 spoken answers
             }
         }
         host.onVoice = { [weak ptt] message in MainActor.assumeIsolated { ptt?.voice(message) } }
