@@ -55,7 +55,8 @@ public struct CuInput: Sendable {
         case .paste: return paste(passed, pid)
         case .key: return keys(passed, pid, hold: false)
         case .holdKey: return keys(passed, pid, hold: true)
-        case .launch, .openURL, .spotlight, .spaceLeft, .spaceRight: return .failure(.unsupported)
+        case .launch, .openURL, .spotlight, .spaceLeft, .spaceRight, .media, .window:
+            return .failure(.unsupported)
         }
     }
 

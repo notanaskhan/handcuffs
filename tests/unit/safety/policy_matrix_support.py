@@ -164,7 +164,8 @@ class View:
 _KEYS = {K.KEY: "space", K.SHORTCUT: "cmd+l", K.RETURN: "return", K.ESCAPE: "escape", K.CLOSE: "cmd+w",
          K.QUIT: "cmd+q", K.MEDIA_KEY: "f8", K.SPOTLIGHT: "cmd+space"}  # fmt: skip
 _MEMBER = {K.CLICK: "left_click", K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag",
-           K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight"}  # fmt: skip
+           K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight",
+           K.WINDOW: "window"}  # fmt: skip
 
 
 def _act(verb: Verb, bundle: str, target: str | None = None, **args: Any) -> Action:
@@ -194,6 +195,8 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
         action = _act(Verb.LAUNCH, b, app=f.launch_name)
     elif kind is K.OPEN_URL:
         action = _act(Verb.LAUNCH, b, app=f.launch_name if f.launch_name != "TextEdit" else "Google Chrome")
+    elif kind is K.WINDOW:  # ADR 0078: a launch-style step on the named app
+        action = _act(Verb.LAUNCH, b, app=f.launch_name, cu="window", window="tile_left")
     elif kind is K.SWITCH_APP:
         action = _act(Verb.BRING_FORWARD, b)
     elif kind is K.READ:

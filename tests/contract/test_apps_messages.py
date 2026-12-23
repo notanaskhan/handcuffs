@@ -61,9 +61,9 @@ def test_directions() -> None:
 
 
 def test_minor_is_at_least_12() -> None:  # pointer-click v1.13, return-smart v1.14 moved it on
-    assert hello.PROTOCOL_MINOR == 16
+    assert hello.PROTOCOL_MINOR == 17
     for name in ("hello", "hello_ok", "hello--test-harness"):
-        assert load(VALID / f"{name}.json")["body"]["minor"] == 16
+        assert load(VALID / f"{name}.json")["body"]["minor"] == 17
 
 
 def test_changelog_records_v1_12() -> None:

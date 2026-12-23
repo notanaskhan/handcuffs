@@ -48,7 +48,7 @@ NO_ELEMENT = (
     "checked. Click into a window or a field first, or use another way."
 )
 NO_BROWSER = "Error: no browser is in front; give open_url an app (for example Safari or Google Chrome)."
-OPENS = frozenset({"launch", "open_url"})  # nothing to hit-test: hard-deny resolves the app
+OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
               "the "

@@ -257,6 +257,8 @@ public enum CuMember: String, Codable, Sendable, CaseIterable {
     case spotlight
     case spaceLeft = "space_left"
     case spaceRight = "space_right"
+    // v1.17 system controls (ADR 0078)
+    case media, window
 }
 
 public struct InputArgs: Codable, Sendable, Equatable {
@@ -316,6 +318,8 @@ public enum InputReason: String, Codable, Sendable, Error {
     case userActive = "user_active"
     case unsupported, failed, gone
     case privateWindow = "private_window"
+    /// v1.17 (ADR 0078): the app a `window` step arranges isn't running.
+    case notRunning = "not_running"
 }
 
 public struct InputResultBody: Codable, Sendable, Equatable {

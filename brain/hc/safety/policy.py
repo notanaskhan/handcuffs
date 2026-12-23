@@ -51,6 +51,7 @@ class Kind(StrEnum):
     CLOSE = "close"
     QUIT = "quit"
     MEDIA_KEY = "media_key"
+    WINDOW = "window"  # ADR 0078: arranging an app's windows (full screen, minimize, tile, other display)
     READ = "read"
 
 
@@ -256,7 +257,8 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     "middle_click": K.SECONDARY_CLICK, "left_click_drag": K.DRAG, "scroll": K.SCROLL, "type": K.TYPE,
     "paste": K.TYPE, "key": K.KEY, "hold_key": K.KEY, "launch": K.OPEN_APP, "open_url": K.OPEN_URL,
     "spotlight": K.SPOTLIGHT, "space_left": K.SWITCH_APP, "space_right": K.SWITCH_APP, "media": K.MEDIA_KEY,
-    "screenshot": K.READ, "zoom": K.READ, "wait": K.READ, "cursor_position": K.READ, "mouse_move": K.READ,
+    "window": K.WINDOW, "screenshot": K.READ, "zoom": K.READ, "wait": K.READ, "cursor_position": K.READ,
+    "mouse_move": K.READ,
 })  # fmt: skip
 
 

@@ -39,10 +39,11 @@ Base64 = StringConstraints(max_length=3_500_000, pattern=r"^[A-Za-z0-9+/=]*$")
 Mods = Annotated[str, StringConstraints(pattern=r"^(cmd|ctrl|alt|shift)(\+(cmd|ctrl|alt|shift)){0,3}$")]
 Member = Literal["left_click", "right_click", "middle_click", "double_click", "triple_click", "mouse_move",
                  "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key",
-                 "launch", "paste", "open_url", "spotlight", "space_left", "space_right"]  # fmt: skip
+                 "launch", "paste", "open_url", "spotlight", "space_left", "space_right", "media",
+                 "window"]  # fmt: skip
 InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed", "replaced", "busy",
                       "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
-                      "unsupported", "failed", "gone", "private_window"]  # fmt: skip
+                      "unsupported", "failed", "gone", "private_window", "not_running"]  # fmt: skip
 ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped", "private_window"]
 HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped", "private_window"]
 Container = Literal["none", "sheet", "dialog", "popover"]

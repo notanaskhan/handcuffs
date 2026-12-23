@@ -84,7 +84,8 @@ def test_the_extras_are_strict_custom_tools_beside_the_toolset() -> None:
     from hc.providers.anthropic_cu import AnthropicCuConfig, History
 
     names = sorted(e["name"] for e in EXTRAS)
-    assert names == ["launch", "open_url", "paste", "space_left", "space_right", "spotlight", "task_done"]
+    assert names == ["launch", "media", "open_url", "paste", "space_left", "space_right", "spotlight",
+                     "task_done", "window"]  # fmt: skip
     body = request_body(History(system="s"), AnthropicCuConfig())
     assert body["tools"][0] == {"type": "computer_toolset_20260801"}
     assert [t["name"] for t in body["tools"][1:]] == names and all(t["strict"] for t in body["tools"][1:])

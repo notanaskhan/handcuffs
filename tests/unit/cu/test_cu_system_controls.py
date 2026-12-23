@@ -34,7 +34,8 @@ class Apps(NotesAndChrome):
                 AppRef(bundle_id="com.google.Chrome", pid=None, name="Google Chrome"),
                 AppRef(bundle_id="com.apple.Safari", pid=None, name="Safari"),
                 AppRef(bundle_id="com.1password.1password", pid=None, name="1Password"),
-                AppRef(bundle_id="com.apple.systempreferences", pid=None, name="System Settings"))  # fmt: skip
+                AppRef(bundle_id="com.apple.systempreferences", pid=None,
+                       name="System Settings"))  # fmt: skip
         return AppCatalog.of_refs(refs)
 
     refresh = current
@@ -44,7 +45,7 @@ def extra(name: str, n: int = 1, **data: Any) -> dict[str, Any]:
     return {"type": "tool_use", "id": f"toolu_{name}_{n}", "name": name, "input": data}
 
 
-# --- parse and bounds ---------------------------------------------------------------------------------------
+# --- parse and bounds -----------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("action", MEDIA_ACTIONS)
@@ -60,7 +61,8 @@ def test_media_keys_are_the_apple_keyboard_f_keys() -> None:
 
 
 @pytest.mark.parametrize("data", [{}, {"action": "louder"}, {"action": "PLAY_PAUSE"}, {"action": 3},
-                                  {"action": "mute", "app": "Spotify"}, {"action": "mute", "times": 3}])  # fmt: skip
+                                  {"action": "mute", "app": "Spotify"},
+                                  {"action": "mute", "times": 3}])  # fmt: skip
 def test_media_refuses_anything_but_one_known_action(data: dict[str, Any]) -> None:
     with pytest.raises(CuParseError) as err:
         parse(extra("media", **data), W, H)
@@ -90,7 +92,9 @@ def test_the_tools_are_strict_with_closed_enums_and_fixed_text() -> None:
     assert media["strict"] and window["strict"]
     assert media["input_schema"]["properties"]["action"]["enum"] == list(MEDIA_ACTIONS)
     assert window["input_schema"]["properties"]["action"]["enum"] == list(WINDOW_ACTIONS)
-    assert media["input_schema"]["required"] == ["action"] and window["input_schema"]["required"] == ["action"]
+    assert media["input_schema"]["required"] == ["action"] and window["input_schema"]["required"] == [
+        "action"
+    ]
 
 
 def test_labels_are_fixed_phrases() -> None:
@@ -98,7 +102,7 @@ def test_labels_are_fixed_phrases() -> None:
     assert label("Atlas", "window") == "Atlas · Arranging windows"
 
 
-# --- the policy table -----------------------------------------------------------------------------------------
+# --- the policy table -----------------------------------------------------------------------------
 
 
 def test_media_is_a_key_chord_and_window_a_launch_style_app_step() -> None:
@@ -109,11 +113,16 @@ def test_media_is_a_key_chord_and_window_a_launch_style_app_step() -> None:
 def test_window_moves_allow_in_ordinary_apps_and_deny_on_protected_ones() -> None:
     table = default_policy()
     assert table.cell(Kind.WINDOW, Situation.ORDINARY) is Cell.ALLOW
-    for row in (Situation.PASSWORD_MANAGER, Situation.SYSTEM_SECURITY, Situation.SELF_APP, Situation.LOOKALIKE):
+    for row in (
+        Situation.PASSWORD_MANAGER,
+        Situation.SYSTEM_SECURITY,
+        Situation.SELF_APP,
+        Situation.LOOKALIKE,
+    ):
         assert table.cell(Kind.WINDOW, row) is Cell.DENY, row
 
 
-# --- the body agrees with the judged action ---------------------------------------------------------------------
+# --- the body agrees with the judged action -------------------------------------------------------
 
 
 def _keys(combo: str, media: str) -> Action:
@@ -137,7 +146,7 @@ def test_a_window_body_must_name_the_judged_move() -> None:
         assert not _agrees(CuStep(shot_id=SHOT, member="window", args={"text": text}), action)
 
 
-# --- end to end through the gate ------------------------------------------------------------------------------
+# --- end to end through the gate ------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -145,7 +154,10 @@ async def test_media_reads_the_focus_and_is_ticketed_to_the_front_app() -> None:
     provider = FakeCu((extra("media", action="play_pause"), extra("media", 2, action="volume_up")), "ok")
     run = await play(rig(provider, hits=[facts("AXButton", "Play")] * 2))
     sent = run.link.of("input")
-    assert [(m.body.member, m.body.args.text) for m in sent] == [("media", "play_pause"), ("media", "volume_up")]
+    assert [(m.body.member, m.body.args.text) for m in sent] == [
+        ("media", "play_pause"),
+        ("media", "volume_up"),
+    ]
     assert all(m.body.app.bundle_id == "com.apple.Safari" and m.body.app.pid == 4242 for m in sent)
     assert all(m.body.args.point is None for m in sent)
     assert [h.body.point for h in run.link.of("hit_test")] == [None, None]  # the focus, as for any key
@@ -174,7 +186,9 @@ async def test_window_names_an_app_through_the_catalog_with_no_hit_test() -> Non
     await play(run)
     sent = run.link.of("input")
     assert [(m.body.member, m.body.args.text, m.body.app.bundle_id) for m in sent] == [
-        ("window", "tile_left", "com.google.Chrome"), ("window", "tile_right", "com.apple.Notes")]
+        ("window", "tile_left", "com.google.Chrome"),
+        ("window", "tile_right", "com.apple.Notes"),
+    ]
     assert all(m.body.app.pid is None and m.body.args.point is None for m in sent)
     assert run.link.of("hit_test") == []
 
