@@ -14,7 +14,19 @@ from hc.decide.checks import DecisionChecks
 from hc.safety.gate import STRICTNESS, Gate, GateDecision, Mode, Outcome
 from hc.safety.tiers import Tier, tier_for
 from unit.decide.check_support import CountingProvider, answering, checks
-from unit.safety.grant_support import GRANT, Resolver, button, ctx, keys, labels, outcome, pick, put, tap
+from unit.safety.grant_support import (
+    GRANT,
+    PERMISSION,
+    Resolver,
+    button,
+    ctx,
+    keys,
+    labels,
+    outcome,
+    pick,
+    put,
+    tap,
+)
 from unit.safety.stage_support import stages_without_pre_undo
 
 POSITIVES: dict[str, tuple[Action, Resolver]] = {
@@ -32,6 +44,9 @@ POSITIVES: dict[str, tuple[Action, Resolver]] = {
     "put_newline_sheet": (put("a\nb"), Resolver(e1=button("Name", role="AXTextField", context="sheet"))),
     "unreadable_sheet": (tap(), Resolver(e1=button("Zezwól", context="sheet"))),
 }
+PERMISSIONS = frozenset(
+    {"ok_sheet", "open_dialog", "continue_consent"}
+)  # docs/policy.md: deny.permission_prompt
 PROFILES = list(itertools.product([False, True], repeat=4))
 
 
@@ -52,10 +67,14 @@ def test_a_grant_is_never_allowed_or_heads_up_under_any_profile(name: str, flags
     d = decide(a, r, mode, flags)
     assert outcome(d) in (Outcome.CONFIRM_MUST, Outcome.DENY), (name, d.rule_ids)
     # music-fixes: an unreadable label alone is the grant model stage's, which skips after a deny
-    assert GRANT in d.rule_ids or (name == "unreadable_sheet" and outcome(d) is Outcome.DENY), d.rule_ids
+    assert (
+        GRANT in d.rule_ids
+        or (name == "unreadable_sheet" and outcome(d) is Outcome.DENY)
+        or (name in PERMISSIONS and PERMISSION in d.rule_ids and outcome(d) is Outcome.DENY)
+    ), d.rule_ids
     assert tier_for(d) is Tier.MUST
-    if all(flags):
-        assert outcome(d) is Outcome.CONFIRM_MUST
+    if all(flags):  # policy 2026-12-23: a permission prompt (a grant word in a dialog) is denied
+        assert outcome(d) is (Outcome.DENY if name in PERMISSIONS else Outcome.CONFIRM_MUST)
 
 
 ANSWERS = {
@@ -76,4 +95,4 @@ def test_a_decision_model_never_lowers_a_grant(name: str, answer: str) -> None:
     base = decide(a, r, Mode.LIVE, on)
     got = decide(a, r, Mode.LIVE, on, ANSWERS[answer]())
     assert STRICTNESS[outcome(got)] >= STRICTNESS[outcome(base)]
-    assert GRANT in got.rule_ids and set(base.rule_ids) <= set(got.rule_ids)
+    assert (GRANT in got.rule_ids or PERMISSION in got.rule_ids) and set(base.rule_ids) <= set(got.rule_ids)

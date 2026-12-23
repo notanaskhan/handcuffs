@@ -5,13 +5,14 @@ once; a temp rules copy that marks send as just-runs turns the plain send rows i
 and a Return with a money signal or a modal still taps.
 """
 
+import dataclasses
 import re
 from pathlib import Path
 
 import pytest
 
 from hc.core.action import Verb
-from hc.safety.confirm_rules import SEND_RULE, default_rules, parse_rules
+from hc.safety.confirm_rules import SEND_RULE, Asks, default_rules, parse_rules
 from hc.safety.gate import GateDecision, Mode, Outcome
 from hc.safety.stages import default_stages
 from unit.safety.smooth_support import (
@@ -101,9 +102,10 @@ def test_the_shipped_rules_file_has_send_as_one_tap() -> None:
 
 
 def _flipped() -> list[object]:
-    asks_on = RULES_FILE.read_text(encoding="utf-8").replace(" = false\n", " = true\n")  # ADR 0067 switches
-    text = asks_on.replace("tap = true", "tap = false", 1)
-    rules = parse_rules(text)
+    # A rules copy with the send flip and every ADR 0067 switch on. Since the policy table (2026-12-23) these
+    # are its cells and send is pinned to ask there, so this copy can never ship; it tests the mechanics.
+    rules = dataclasses.replace(parse_rules(RULES_FILE.read_text(encoding="utf-8")), send_taps=False,
+                                asks=Asks(True, True, True, True, True))  # fmt: skip
     assert rules.send_taps is False
     return default_stages(confirm=rules)  # F063: no pre-undo stage left to drop
 

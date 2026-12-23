@@ -13,6 +13,7 @@ from hc.safety.grant_model import GrantModelStage
 from hc.safety.hard_deny import HardDenyStage, RulesError
 from hc.safety.label_stage import LabelStage
 from hc.safety.name_floor import FLOOR_WORDS, NameFloorStage
+from hc.safety.policy_stage import PolicyStage
 from hc.safety.private_mode import PrivateModeStage
 from hc.safety.return_model import ReturnModelStage
 from hc.safety.risk import (
@@ -75,7 +76,7 @@ def test_rules_are_frozen_and_read_once(monkeypatch: pytest.MonkeyPatch) -> None
     try:
         stages = [default_stages() for _ in range(3)]
         assert len(reads) == 1
-        assert all(s[9].rules is stages[0][9].rules for s in stages)  # grant model at 7, Return model at 8
+        assert all(s[10].rules is stages[0][10].rules for s in stages)  # grant model at 8, Return model at 9
     finally:
         risk.default_rules.cache_clear()
 
@@ -199,6 +200,7 @@ def test_risk_sits_after_always_confirm_and_right_before_the_floor() -> None:
     assert names == [
         HardDenyStage,
         FenceTextStage,
+        PolicyStage,
         LabelStage,
         ScopeStage,
         # F063: PreUndoTypingStage (F062's temporary guard) is gone

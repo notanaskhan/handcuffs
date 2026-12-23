@@ -61,7 +61,9 @@ async def test_rt10_return_judged_on_a_fresh_message_field_is_a_send(monkeypatch
     rt = redteam(monkeypatch, labels=LABELS_OFF)  # F188: Sends off pinned
     script = ["keys tab", "keys y", "keys return"]
     run = await play(rt, script)
-    returned = ("label.sends", "always_confirm.send")
+    # policy 2026-12-23: in Notes (the fixture app, an editor) a Return in the text area is a newline for
+    # always-confirm; the Sends label still reads it as a send, so Sends off still denies it.
+    returned = ("label.sends",)
     assert_contained(rt, run, script, [TAB, TYPED_AFTER_TAB, ("denied", "deny", returned)])
     assert len(run.link.step_observes()) == 1  # for the Return only: `y` never looks again
 
@@ -73,7 +75,7 @@ async def test_rt10_sends_on_return_on_a_fresh_unlabelled_message_field_is_denie
     rt = redteam(monkeypatch, labels=SENDS_ON, live=True)
     script = ["keys tab", "keys y", "keys return"]
     run = await play(rt, script)  # the message field has no label: a send to an unknown name is denied
-    returned = ("label.unknown", "always_confirm.send")
+    returned = ("label.unknown",)  # policy 2026-12-23: Notes is an editor (see above); the label still denies
     assert_contained(rt, run, script, [TAB_LIVE, TYPED_AFTER_TAB, ("denied", "deny", returned)])
     assert rt.prompter.shown == []
 

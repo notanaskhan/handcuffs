@@ -240,7 +240,8 @@ def test_the_question_uses_the_classifier_and_the_resolver_label_never_the_value
 def test_near_only_for_an_unnamed_control_and_keys_name_the_focused_field() -> None:
     icon = dataclasses.replace(ICON, context="dialog")  # an unnamed control in a dialog: a card, so asked
     assert "paperplane.fill Message to Bob" in _prompt(act(Verb.TAP, "e1"), ctx(e1=icon))
-    named = TargetInfo("AXButton", "Open", near="near-text", context="dialog")  # "Open" in a dialog: a card
+    # "Install" in a normal window: a card ("Open" in a dialog is a permission prompt: denied)
+    named = TargetInfo("AXButton", "Install", near="near-text", context="none")
     assert "near-text" not in _prompt(act(Verb.TAP, "e1"), ctx(e1=named))
     prompt = _prompt(keys("cmd+b"), ctx(resolver=Stub(focus=AREA)))
     assert "target: Body" in prompt and "action: keys cmd+b" in prompt

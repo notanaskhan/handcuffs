@@ -16,8 +16,8 @@ Outcomes (rule ids pinned in `safety/rules/risk.toml`, which holds the keyword l
   verb (hard_deny.APP_TOUCHING, so look/find/scroll too) in
   a high-risk app, or launching one (by `launch_target()`'s bundle). Bundle ids casefolded, dot boundary.
   Since ADR 0067 (human 2026-12-22) a note (`note:risk.high_risk_app`) unless `[asks] high_risk_app` is true.
-- `risk.password_manager` (must, no switch): the same reading for the third-party password managers
-  (security pass 2026-12-22 HIGH; ADR 0067): asks on launch and for every app-touching verb inside.
+- `risk.password_manager`: retired as an outcome (docs/policy.md, human 2026-12-23). The [password_manager]
+  list stays here and feeds hc.safety.policy_stage, which denies (`deny.password_manager`).
 - `risk.select_all_erase` is a note since ADR 0067 unless `[asks] select_all_erase` is true.
 - `risk.unsure` (note only since F187): an unknown verb, an unresolved or missing target for tap/put/pick, or
   a classification that couldn't read the resolver: `note:risk.unsure`. Those unreadable facts are one tap
@@ -209,15 +209,11 @@ class RiskStage:
         rules = self.rules
         # A launch leaves the task's app untouched: only the launched app's risk counts (human 2026-12-22)
         touches_source = not known or (verb in APP_TOUCHING and verb is not Verb.LAUNCH)
-        if touches_source and _under(bundle, rules.password_managers):  # always asks (ADR 0067)
-            hits.append((must, PASSWORD_MANAGER, "risk:password_manager"))
         if touches_source and _under(bundle, rules.high_risk):
             hits.append((high_level, HIGH_RISK_APP, "risk:high_risk_app"))
         if verb is Verb.LAUNCH:
             launched, _ = launch_target(action, ctx)
             folded = launched.casefold() if launched is not None else None
-            if folded is not None and _under(folded, rules.password_managers):
-                hits.append((must, PASSWORD_MANAGER, "risk:launch_password_manager"))
             if folded is not None and _under(folded, rules.high_risk):  # F192 R1
                 hits.append((high_level, HIGH_RISK_APP, "risk:launch_high_risk"))
         if known and verb in _TARGETED and (not ok or target is None):

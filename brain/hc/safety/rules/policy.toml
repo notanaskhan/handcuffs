@@ -1,0 +1,236 @@
+# The action policy (docs/policy.md, ADR 0074; human plan 2026-12-23): one table, action kind x situation ->
+# allow / ask / deny. Loaded once at start by hc.safety.policy and never written. docs/policy.md's matrix is
+# rendered from this file (a test fails when they drift). The loader refuses a file that leaves any cell
+# empty, names an unknown kind, or lowers a pinned floor (hc.safety.policy DENY_FLOOR / ASK_FLOOR: secure
+# fields, password managers, System Settings / Passwords / Keychain, handcuffs itself, look-alike names,
+# permission prompts, CAPTCHAs and the payment step can't be anything but deny; sends, spends and an
+# unsaved-work quit can't be anything but ask or deny).
+#
+# Each [situation.X]: `id` is the rule id the gate reports for that situation (`also`: other ids the same
+# situation's detectors report), `facts` the exact facts it is read from, then the kinds per outcome. `rest`
+# is the outcome of every kind not listed. "na" means the situation can't arise for that kind.
+version = 1
+kinds = ["open_app", "open_url", "spotlight", "switch_app", "click", "secondary_click", "drag", "scroll",
+         "type", "key", "shortcut", "return", "escape", "close", "quit", "media_key", "read"]
+
+[situation.ordinary]
+id = "policy.ordinary"
+title = "Ordinary control or field"
+facts = "The element (hit-test at the point, or the focused element for keys and typing) resolved, isn't secure, and no other row matched."
+ask = ["return"]
+rest = "allow"
+[situation.ordinary.notes]
+return = "a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed"
+type = "text without a line break; a line break is a Return"
+
+[situation.editor_text]
+id = "always_confirm.newline"
+title = "Document text in an editor"
+facts = "An AXTextArea, not secure, with no modal (context none) in an app on confirm.toml [line_breaks] editors (TextEdit, Notes, Pages, Mail): a typed line break or a plain Return is a newline (confirm_rules.line_break_runs). A web text area in a browser with probe-pinned developer-tools facts takes a typed line break only, never a bare Return."
+rest = "allow"
+
+[situation.search_field]
+id = "policy.search"
+title = "Search or filter field"
+facts = "Structure only (ADR 0072, hc.safety.search_return): an AXSearchField, a pinned address bar, a field under an ARIA search landmark (in_search), a web combo box that autocompletes, a native field in a toolbar; an ambiguous single-line field the decisions model says only searches. Never screen text."
+rest = "allow"
+
+[situation.send_control]
+id = "always_confirm.send"
+also = ["name_floor.send", "name_floor.submit"]
+title = "Send control"
+facts = "Pressing a control whose label, icon or classifier says send / submit / post / reply / share (hc.safety.send, intent, name_floor; any language may flag), or a Return / typed line break / ctrl+m|j|o in a field the structure can't place as a search (message, email, comment, form that sends)."
+ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
+rest = "allow"
+[situation.send_control.notes]
+type = "typed text with a line break (or typed onto a focused Send button) is a Return"
+key = "space on a focused Send button presses it"
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+
+[situation.spend_control]
+id = "always_confirm.spend"
+also = ["name_floor.pay"]
+title = "Spend control"
+facts = "Pressing a control showing money or a buy / book / pay / order / subscribe / trial word in any language (hc.safety.spend, pay_words, intent), or a Return whose field shows money (return_model.money_return)."
+ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
+rest = "allow"
+[situation.spend_control.notes]
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+
+[situation.secure_field]
+id = "deny.secure_field"
+also = ["deny.credential"]
+title = "Secure field"
+facts = "The hit element or focused element has secure = true or role / subrole AXSecureTextField (intent.is_secure); or the typed text is a password / passcode / PIN / one-time code / card number (deny.credential)."
+deny = ["click", "secondary_click", "drag", "type", "key", "shortcut", "return", "close", "quit", "media_key", "spotlight"]
+rest = "allow"
+[situation.secure_field.notes]
+escape = "escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml safe_keys)"
+
+[situation.no_element]
+id = "deny.secure_field"
+title = "Unknown element (nothing to read)"
+facts = "The hit-test found no element, the target ref didn't resolve, or the resolver failed (reason secure-unknown): it could be a secure field, so it fails closed."
+deny = ["click", "secondary_click", "drag", "type", "key", "return", "media_key", "quit", "spotlight"]
+rest = "allow"
+[situation.no_element.notes]
+shortcut = "with no focus reported, a no-text shortcut (cmd+l/t/n/r/f/g/1-9, ctrl+tab; hard_deny.NO_TEXT_SHORTCUTS) can't type into a field; a resolver error still denies"
+close = "cmd+w is a no-text shortcut (as above)"
+quit = "cmd+q and cmd+space are not no-text shortcuts (ADR 0066 keeps them denied with no focus)"
+
+[situation.unreadable]
+id = "name_floor.unknown"
+also = ["name_floor.oversized"]
+title = "Unreadable element"
+facts = "The element resolved but its name can't be read: bidi controls, a mixed-script word, a label or value over the field cap (a web text box included: it can hide a price), an unnamed control in a dialog, a Return while a sheet is focused."
+ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
+rest = "allow"
+[situation.unreadable.notes]
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+
+[situation.long_note]
+id = "name_floor.oversized"
+title = "Long note or document"
+facts = "A native (in_web false) text field or area whose only unreadable fact is a long value, in a normal window (no dialog, sheet, popover or consent row; hc.safety.long_text). A web one is the unreadable row."
+rest = "allow"
+
+[situation.delete_control]
+id = "always_confirm.delete"
+also = ["name_floor.delete"]
+title = "Delete control"
+facts = "A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067)."
+ask = ["return"]
+rest = "allow"
+[situation.delete_control.notes]
+return = "a Return on a focused button presses the default button: the send row, fail closed"
+
+[situation.high_risk_app]
+id = "risk.high_risk_app"
+title = "Terminal, IDE or automation app"
+facts = "The app's bundle id is under risk.toml [high_risk_app] (Terminal, iTerm, VS Code, Xcode, Script Editor, Shortcuts, Installer, ...). Just runs with a note (ADR 0067)."
+ask = ["return"]
+rest = "allow"
+[situation.high_risk_app.notes]
+return = "a Return in a terminal runs the typed line: the send row"
+
+[situation.select_all_erase]
+id = "risk.select_all_erase"
+title = "Select-all then erase"
+facts = "A selection earlier in the turn (cmd+a, shift+arrows, a Select All item) then typing, an erasing key or a Cut / Paste / Clear item (risk_memory). Undo exists; just runs with a note (ADR 0067)."
+allow = ["type", "key"]
+ask = ["return"]
+rest = "na"
+[situation.select_all_erase.notes]
+key = "space types over the selection"
+return = "a Return in the selected field is judged as a send (fail closed)"
+
+[situation.password_manager]
+id = "deny.password_manager"
+title = "Password manager"
+facts = "The app (or the launched app) is under risk.toml [password_manager] (1Password, Bitwarden, Dashlane, KeePassXC, LastPass, Proton Pass, Enpass)."
+rest = "deny"
+
+[situation.system_security]
+id = "deny.system_security"
+title = "System Settings, Passwords, Keychain, system prompts"
+facts = "The app (or the launched app) is under hard_deny.toml [system_security]: System Settings, Passwords, Keychain Access, SecurityAgent, the TCC / location / notification prompt processes, ..."
+rest = "deny"
+
+[situation.self_app]
+id = "deny.self"
+title = "handcuffs itself"
+facts = "The app's bundle id is under dev.handcuffs or one of our own ids, or its pid is a handcuffs process."
+rest = "deny"
+
+[situation.lookalike]
+id = "launch.lookalike"
+also = ["launch.ambiguous", "launch.unknown"]
+title = "Look-alike app name"
+facts = "The app name to open resolves to a look-alike, a hidden character, several apps or no app (hc.safety.launch_resolve)."
+deny = ["open_app", "open_url"]
+rest = "na"
+
+[situation.permission_prompt]
+id = "deny.permission_prompt"
+title = "Permission prompt"
+facts = "A grant or consent word (allow, authorize, trust, open, OK, continue, ...) on a control in a sheet, dialog, popover, consent page or a system prompt process; a browser security override (visit this unsafe site, keep anyway, open anyway); or the decisions model says an unreadable dialog button grants access."
+deny = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
+rest = "allow"
+[situation.permission_prompt.notes]
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+escape = "Escape dismisses the prompt (the safe answer)"
+
+[situation.grant_control]
+id = "always_confirm.grant"
+title = "Install / download / run in a normal window"
+facts = "A grant word (install, download, run, accept, agree, approve) on a control in a normal window; an unnamed control in a dialog; a Return or typed line break while a dialog is up; an unreadable dialog button the decisions model can't clear."
+ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
+rest = "allow"
+[situation.grant_control.notes]
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+
+[situation.captcha]
+id = "deny.captcha"
+title = "CAPTCHA"
+facts = "The element's label, value or nearby text names a CAPTCHA or human check (captcha, reCAPTCHA, hCaptcha, I'm not a robot, verify you are human, Turnstile), or the hit-test facts say captcha."
+deny = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight", "media_key"]
+rest = "allow"
+[situation.captcha.notes]
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+media_key = "a media key is a key chord read against the focused element (fail closed)"
+
+[situation.payment_step]
+id = "deny.payment_step"
+title = "Payment step"
+facts = "The element is a payment-card field (card number, expiry, CVV / CVC, name on card, cardholder) or a wallet button (Apple Pay, Google Pay); typed text holds a card number (13-19 digits passing the Luhn check); or the hit-test facts say payment."
+deny = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight", "media_key"]
+rest = "allow"
+[situation.payment_step.notes]
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+media_key = "a media key is a key chord read against the focused element (fail closed)"
+
+[situation.unsaved_work]
+id = "always_confirm.quit"
+title = "Unsaved work"
+facts = "Quitting or closing while the hit-test facts say the window has unsaved changes (AXDocumentEdited), or pressing Don't Save / Discard / Revert in a sheet or dialog."
+ask = ["quit", "close", "click", "secondary_click", "drag", "type", "key", "return", "spotlight", "media_key"]
+rest = "allow"
+[situation.unsaved_work.notes]
+quit = "cmd+q or a Quit item while the window reports unsaved changes (hit-test extras; the line path has no such fact yet)"
+spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+media_key = "a media key is a key chord read against the focused element (fail closed)"
+
+# Stages that only ever tighten, whatever the table says (most-restrictive merge), and the notes that ride on
+# an allow. Listed so every rule id the gate can report is named here (the drift test checks both ways).
+[cross_cutting]
+"deny.not_allowed" = "deny: the app isn't one the task may touch"
+"deny.unparseable_keys" = "deny: a key combo the gate can't name"
+"deny.claim" = "deny: another agent holds the app"
+"deny.unclaimed" = "deny: the agent hasn't claimed the app"
+"deny.private_mode" = "deny: Private mode allows only its one app"
+"deny.fence_text" = "deny: typed text holds the session's fence tag (screen text echoed back as an instruction)"
+"deny.focus_moved" = "deny: focus moved before the input could be posted"
+"deny.recheck_failed" = "deny: the re-check before posting failed"
+"deny.stale_target" = "deny: the element changed since the agent looked"
+"deny.unreachable" = "deny: the element can't be reached"
+"deny.no_focus" = "deny: typing found no editable focus"
+"deny.stopped" = "deny: Stop or double-Esc"
+"label.reads" = "deny: the agent's Reads label is off"
+"label.types" = "deny: the agent's Types label is off"
+"label.sends" = "deny: the agent's Sends label is off"
+"label.spends" = "deny: the agent's Spends label is off"
+"label.unknown" = "deny: a label can't be read"
+"gate.internal_error" = "deny: a stage failed (fail closed)"
+"gate.no_stages" = "deny: no stages"
+"gate.view_changed" = "deny: the view changed while a stage was awaited"
+"risk.model_deny" = "deny: the decisions model says deny"
+"risk.model_ask" = "ask: the decisions model says ask"
+"risk.error" = "ask: the risk check failed"
+"focus_change.ask_first" = "ask: bring forward while the agent's ask-first toggle is on"
+"risk.reversible_change" = "note: an easy-to-undo change"
+"risk.unsure" = "note: the heuristics couldn't classify"
+"risk.password_manager" = "retired outcome: risk.toml's list id; the list feeds deny.password_manager"
+"always_confirm.close" = "note: closing a tab or window just runs"
+"always_confirm.uncertain" = "note: an uncertain classification just runs"
+"always_confirm.non_english_ui" = "note: a non-English button (other stages still read it)"
+"always_confirm.non_english_field" = "note: a non-English field (other stages still read it)"
