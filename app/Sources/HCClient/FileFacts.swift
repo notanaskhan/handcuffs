@@ -6,28 +6,6 @@ import HCProtocol
 /// FileManager reads; nothing is written.
 public enum FileFactsReader {
     public static let listMax = 200
-    /// Opening one of these asks (human 2026-12-23: Install / Run ask): app bundles and other code bundles,
-    /// installers, disk images, scripts and other runnables. A regular file with any execute bit is runnable too.
-    public static let runnableExtensions: Set<String> = [
-        "app", "appex", "bundle", "plugin", "prefpane", "kext", "osax", "saver", "qlgenerator", "mdimporter",
-        "pkg", "mpkg", "dmg", "iso", "sparseimage", "sparsebundle", "command", "tool", "sh", "bash", "zsh",
-        "csh", "tcsh", "ksh", "fish", "py", "pl", "rb", "php", "js", "scpt", "scptd", "applescript",
-        "workflow",
-        "action", "terminal", "jar", "run", "bin", "exe", "mobileconfig", "webloc", "inetloc", "fileloc",
-    ]
-
-    public static func runnable(_ path: String) -> Bool {
-        let url = URL(fileURLWithPath: path)
-        if runnableExtensions.contains(url.pathExtension.lowercased()) { return true }
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else {
-            return false
-        }
-        let perms = (try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)?
-            .intValue
-        return (perms ?? 0) & 0o111 != 0
-    }
-
     /// The display name of the folder the items are in ("Downloads"), or "several folders".
     public static func folder(_ paths: [String]) -> String? {
         let parents = Set(paths.map { ($0 as NSString).deletingLastPathComponent })

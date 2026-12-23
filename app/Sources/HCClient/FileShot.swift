@@ -18,7 +18,7 @@ extension FileTools {
 
     /// `capture`: the front window or the whole screen with the capture exclusions, nil when it can't be had.
     public func screenshot(
-        _ args: FileArgs, held: Held, capture: (FileWindow) async -> CGImage?
+        _ args: FileArgs, held: @escaping Held, capture: (FileWindow) async -> CGImage?
     ) async -> Outcome {
         guard args.op == .screenshot, args.judged != nil, let raw = one(args) else {
             return .failure(.unsupported)

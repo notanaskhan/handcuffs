@@ -68,6 +68,8 @@ extension CuService {
         let front = world.frontApp()
         if let bundle = front?.bundleID, CaptureExclusions.excluded(bundle) { return nil }
         if let front, world.isOwn(front.pid, front.bundleID) || world.privateWindow(front.pid) { return nil }
+        // security pass M5: no picture while any visible window is a private browsing window
+        if world.visibleApps().contains(where: { world.privateWindow($0) }) { return nil }
         guard let display = try? await capture.mainDisplay() else { return nil }
         var source: CaptureRect?
         if window == .front {

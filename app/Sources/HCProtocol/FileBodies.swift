@@ -12,16 +12,41 @@ public enum FileWindow: String, Codable, Sendable {
     case front, screen
 }
 
+public enum FileStatKind: String, Codable, Sendable {
+    case folder, file, app, alias, link, other
+}
+
+/// Security pass 2026-12-24: one item as the client resolved it (a symbolic link's own place for trash / move /
+/// rename; an alias's target for open), its display name, kind, how many items a folder holds (nested, capped at
+/// 10,000) and its identity (`dev:inode`). The brain binds these into `judged`; the client re-reads them.
+public struct FileStatItem: Codable, Sendable, Equatable {
+    public var path: String
+    public var name: String
+    public var kind: FileStatKind
+    @Nullable public var inside: Int?
+    public var id: String
+
+    public init(path: String, name: String, kind: FileStatKind, inside: Int?, id: String) {
+        self.path = path
+        self.name = name
+        self.kind = kind
+        self.inside = inside
+        self.id = id
+    }
+}
+
 /// The read-only stat step's facts the gate decided on; the client re-reads them right before the effect.
 public struct FileJudged: Codable, Sendable, Equatable {
     public var count: Int
     public var overwrite: Bool
     public var runnable: Bool
+    public var items: [FileStatItem]
 
-    public init(count: Int, overwrite: Bool, runnable: Bool) {
+    public init(count: Int, overwrite: Bool, runnable: Bool, items: [FileStatItem] = []) {
         self.count = count
         self.overwrite = overwrite
         self.runnable = runnable
+        self.items = items
     }
 }
 
@@ -32,10 +57,12 @@ public struct FileArgs: Codable, Sendable, Equatable {
     @Nullable public var name: String?
     @Nullable public var window: FileWindow?
     @Nullable public var judged: FileJudged?
+    /// A stat's: the operation it checks for (open follows aliases; trash, move and rename act on links).
+    @Nullable public var purpose: FileOp?
 
     public init(
         op: FileOp, paths: [String], dest: String? = nil, name: String? = nil, window: FileWindow? = nil,
-        judged: FileJudged? = nil
+        judged: FileJudged? = nil, purpose: FileOp? = nil
     ) {
         self.op = op
         self.paths = paths
@@ -43,6 +70,7 @@ public struct FileArgs: Codable, Sendable, Equatable {
         self.name = name
         self.window = window
         self.judged = judged
+        self.purpose = purpose
     }
 }
 
@@ -51,12 +79,14 @@ public struct FileFacts: Codable, Sendable, Equatable {
     @Nullable public var folder: String?
     public var overwrite: Bool
     public var runnable: Bool
+    public var items: [FileStatItem]
 
-    public init(count: Int, folder: String?, overwrite: Bool, runnable: Bool) {
+    public init(count: Int, folder: String?, overwrite: Bool, runnable: Bool, items: [FileStatItem] = []) {
         self.count = count
         self.folder = folder
         self.overwrite = overwrite
         self.runnable = runnable
+        self.items = items
     }
 }
 

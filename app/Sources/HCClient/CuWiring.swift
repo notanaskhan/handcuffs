@@ -114,7 +114,8 @@ enum CuWiring {
                 reader.read(pid: app.pid).map {
                     CuWindowContext(title: $0.title, url: $0.address, controls: $0.controls)
                 }
-            }, frontWindowFrame: { FileWiring.frontWindowFrame($0) })
+            }, frontWindowFrame: { FileWiring.frontWindowFrame($0) },
+            visibleApps: { FileWiring.visibleApps() })
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
