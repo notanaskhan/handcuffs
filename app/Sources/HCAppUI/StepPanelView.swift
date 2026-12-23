@@ -189,14 +189,14 @@ struct EndingRow: View {
 
     private func doneText(_ summary: String) -> some View {
         let parts = summary.split(separator: ":", maxSplits: 1)
-        return HStack(spacing: 4) {
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(verbatim: parts.count == 2 ? "\(parts[0]):" : summary).foregroundStyle(Color.gText2)
             if parts.count == 2 {
                 Text(verbatim: parts[1].trimmingCharacters(in: .whitespaces)).foregroundStyle(Color.gText)
                     .fontWeight(.medium)
             }
         }
-        .font(.system(size: 14)).lineLimit(1)
+        .font(.system(size: 14)).lineLimit(4).fixedSize(horizontal: false, vertical: true)  // 1.12: answers wrap
     }
 }
 

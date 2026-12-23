@@ -111,7 +111,7 @@ async def real_turn(ctx: TurnCtx) -> None:
                                         switch=tree.switch, send=env.send, inbox=env.router.inbox,
                                         lost=env.lost, clock=cfg.clock, timing=link.timing, out=ctx.feed.note,
                                         err=ctx.feed.note, scope=ctx.scope, floor=ctx.floor,
-                                        card=card)  # fmt: skip
+                                        card=card, answered=ctx.feed.answered)  # fmt: skip
             ctx.code = outcome.code
         finally:
             ctx.turn_done()

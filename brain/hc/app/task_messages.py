@@ -11,6 +11,9 @@
   control or format character), so the user can answer it as a new task. Display only, never logged.
   Also 1.7: reasons `launch_failed` / `steps_failed` (steps the app failed, not gate denials) and `app_name`,
   only with `failed` / `launch_failed`: the launched app's catalog name (escaped, at most APP_NAME_MAX).
+- launch v0.1 (app channel 1.12): `answer`, optional, only with done / partial: the model's closing sentence
+  (what it found or did: "The Burj Khalifa is 828 m tall."), escaped and capped by hc.core.printable (at most
+  ANSWER_MAX scalars). Model text, so untrusted: display (and speech) only, never logged, never a command.
 - vision-p2 (app channel 1.11): progress kind `paused` (verb `wait`, label null): the computer-use loop
   yielded because the user is using the Mac; the app shows one fixed line until the next step.
 - chrome-typing (app channel 1.8): progress kind `failed` repeats an `acting` step's number, verb and label
@@ -30,6 +33,7 @@ LABEL_MAX: Final = 80  # Unicode scalars (Python len), the same count the Swift 
 STEP_MAX: Final = 999
 COUNT_MAX: Final = 999
 QUESTION_MAX: Final = 200  # Unicode scalars (app channel 1.7)
+ANSWER_MAX: Final = 400  # Unicode scalars (app channel 1.12 `answer`)
 APP_NAME_MAX: Final = 80  # Unicode scalars (app channel 1.7 `app_name`)
 # The schema's `field` pattern, negated: what a wire string may never hold.
 _NOT_FIELD: Final = re.compile("[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f"
@@ -74,6 +78,7 @@ class Result:
     denied: int
     question: str | None = None  # 1.7: only with cancelled / needs_answer
     app_name: str | None = None  # 1.7: only with failed / launch_failed
+    answer: str | None = None  # 1.12: only with done / partial
 
 
 def _ids(task: str, agent: str) -> None:
@@ -117,7 +122,19 @@ def encode_result(r: Result) -> bytes:
     if r.app_name is not None:
         _app_name(r)
         body["app_name"] = r.app_name
+    if r.answer is not None:
+        _answer(r)
+        body["answer"] = r.answer
     return encode_line("result", body)
+
+
+def _answer(r: Result) -> None:
+    """1.12 (launch v0.1): the closing sentence, only on done / partial, a non-empty `field` string."""
+    if r.outcome not in ("done", "partial"):
+        raise ValueError("invalid result")
+    a = r.answer
+    if not isinstance(a, str) or not 1 <= len(a) <= ANSWER_MAX or _NOT_FIELD.search(a) is not None:
+        raise ValueError("invalid answer")
 
 
 def _app_name(r: Result) -> None:

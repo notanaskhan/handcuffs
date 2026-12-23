@@ -97,3 +97,29 @@ def test_the_schema_ties_replaced_to_stopped() -> None:
     card = {"enum": ["declined", "confirm_timeout"]}
     assert {"if": {"properties": {"reason": card}, "required": ["reason"]},
             "then": {"properties": {"outcome": {"const": "cancelled"}}}} in rules  # fmt: skip
+
+
+def test_answer_rides_only_on_done_or_partial() -> None:
+    """1.12 (launch v0.1): the model's closing sentence, escaped and capped, display only."""
+    from hc.app.task_messages import ANSWER_MAX, Result, encode_result
+
+    base = {"task": "tsk_A1b2C3d4E5f6G7h8", "agent": "agt_cli", "reason": None, "planned": 1, "denied": 0}
+    line = encode_result(Result(outcome="done", answer="It is 828 m tall.", **base))  # type: ignore[arg-type]
+    assert b'"answer":"It is 828 m tall."' in line
+    for outcome, answer in (
+        ("stopped", "x"),
+        ("done", ""),
+        ("done", "a\u0007b"),
+        ("done", "x" * (ANSWER_MAX + 1)),
+    ):
+        with pytest.raises(ValueError):
+            encode_result(Result(outcome=outcome, answer=answer, **base))  # type: ignore[arg-type]
+
+
+def test_the_feed_keeps_the_answer_it_is_handed() -> None:
+    from hc.app.progress import Counts, ProgressFeed
+
+    feed = ProgressFeed.__new__(ProgressFeed)
+    feed._muted, feed.counts = False, Counts()
+    feed.answered("Rain \u0007tomorrow.")
+    assert feed.counts.answer is not None and "\u0007" not in feed.counts.answer

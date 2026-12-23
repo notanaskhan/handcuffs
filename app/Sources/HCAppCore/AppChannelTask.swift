@@ -79,6 +79,9 @@ extension AppChannelCodec {
         public var question: String? = nil
         /// 1.7: the app a failed launch meant, only with `failed` + `launch_failed`; nil when absent.
         public var appName: String? = nil
+        /// 1.12 (launch v0.1): the model's closing sentence, only with `done` / `partial`; untrusted model text,
+        /// display and speech only, never logged.
+        public var answer: String? = nil
     }
 
     /// `tsk_` + 16…32 ASCII letters or digits.
@@ -140,8 +143,8 @@ extension AppChannelCodec {
     static func result(_ body: JSONValue) throws(Invalid) -> TaskResult {
         var keys: Set<String> = ["agent", "denied", "outcome", "planned", "reason", "task"]
         if case .object(let raw) = body {
-            for optional in ["question", "app_name"] where raw.members.contains(where: { $0.key == optional })
-            {
+            for optional in ["question", "app_name", "answer"]
+            where raw.members.contains(where: { $0.key == optional }) {
                 keys.insert(optional)
             }
         }
@@ -171,11 +174,22 @@ extension AppChannelCodec {
         if appName != nil, outcome != .failed || reason != .launchFailed {
             throw Invalid(what: "result.app_name")
         }
+        let answer = keys.contains("answer") ? try answer(fields["answer"]) : nil
+        if answer != nil, outcome != .done && outcome != .partial { throw Invalid(what: "result.answer") }
         return TaskResult(
             task: task, agent: agent, outcome: outcome, reason: reason,
             planned: try int(fields["planned"], 0...countMax, "result.planned"),
             denied: try int(fields["denied"], 0...countMax, "result.denied"), question: question,
-            appName: appName)
+            appName: appName, answer: answer)
+    }
+
+    /// 1.12: a present `answer` is a string of 1…400 Unicode scalars passing the field check.
+    static let answerMax = 400
+    static func answer(_ value: JSONValue?) throws(Invalid) -> String {
+        guard case .string(let text) = value, (1...answerMax).contains(text.unicodeScalars.count),
+            CardText.isClean(text, newlines: false)
+        else { throw Invalid(what: "result.answer") }
+        return text
     }
 
     /// 1.7: a present `app_name` is a string of 1…80 Unicode scalars passing the same field check.

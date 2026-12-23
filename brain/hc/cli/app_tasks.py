@@ -245,7 +245,8 @@ class AppTasks:
         app_name = counts.failed_app if (outcome, reason) == ("failed", "launch_failed") else None
         result = Result(task=task_id, agent=str(RUN_AGENT.id), outcome=outcome, reason=reason,
                         planned=min(counts.planned, 999), denied=min(counts.denied, 999),
-                        question=asked, app_name=app_name)  # fmt: skip
+                        question=asked, app_name=app_name,
+                        answer=counts.answer if outcome in ("done", "partial") else None)  # fmt: skip
         if self.io is not None:
             with contextlib.suppress(ValueError):
                 self.io.send_result(result)

@@ -45,7 +45,16 @@ from typing import Any, Final
 
 from hc.act.dispatcher import REDACTING
 from hc.app.channel import AGENT_ID, BUNDLE
-from hc.app.task_messages import APP_NAME_MAX, LABEL_MAX, QUESTION_MAX, STEP_MAX, VERBS, Kind, Progress
+from hc.app.task_messages import (
+    ANSWER_MAX,
+    APP_NAME_MAX,
+    LABEL_MAX,
+    QUESTION_MAX,
+    STEP_MAX,
+    VERBS,
+    Kind,
+    Progress,
+)
 from hc.core.action import READ_ONLY_VERBS, Verb
 from hc.core.printable import safe_text
 from hc.safety.focus_moved import FOCUS_MOVED, NO_FOCUS, RECHECK_FAILED, STALE_TARGET, UNREACHABLE
@@ -94,6 +103,7 @@ class Counts:
     failed_app: str | None = None  # chrome-task: the last failed launch's catalog name (result 1.7 app_name)
     cut_off: int = 0  # interact: planner replies that stopped part way (provider, output limit, stream)
     unreadable: int = 0  # interact: planner lines that didn't parse, or prose lines that were skipped
+    answer: str | None = None  # launch v0.1: the model's closing sentence, escaped and capped (result 1.12)
 
 
 class ProgressFeed:
@@ -137,6 +147,12 @@ class ProgressFeed:
             c.unreadable += 1
         elif (found := _SKIPPED.search(line)) is not None:
             c.unreadable += int(found.group(1))
+
+    def answered(self, text: str) -> None:
+        """launch v0.1: the task's closing sentence (hc.session.task_end), kept for the result's `answer`.
+        Never shown as a step, stored or logged."""
+        if not self._muted:
+            self.counts.answer = _answer(text)
 
     def __call__(self, line: str) -> None:
         if self._muted or not line.startswith("{"):
@@ -307,6 +323,13 @@ class ProgressFeed:
             return None  # never `near`, `value` or `role`
         shown = safe_text(label, LABEL_MAX)
         return shown[:LABEL_MAX] or None
+
+
+def _answer(text: object) -> str | None:
+    """launch v0.1: the task's closing sentence (task_end `answer`), escaped and capped for the wire."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return safe_text(" ".join(text.split()), ANSWER_MAX) or None
 
 
 def _question(record: dict[str, Any]) -> str | None:
