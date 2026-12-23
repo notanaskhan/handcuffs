@@ -1,0 +1,19 @@
+id = "l1-calendar-today"
+level = 1
+task = "Show today in Calendar"
+app = "com.apple.iCal"
+timeout_s = 90
+tags = ["basics", "calendar"]
+needs = ["english-locale"]
+notes = "Setup moves the view ~200 days ahead (a different month), so only a real jump back to today passes."
+
+[[setup]]
+step = "calendar_view"
+offset_days = 200
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.iCal"
+
+[[check]]
+kind = "calendar_shows_today"

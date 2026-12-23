@@ -3,7 +3,7 @@
 import pytest
 
 from hc.safety.grant import check, field_hit
-from unit.safety.grant_support import GRANT, MODAL, Resolver, button, gate, keys, pick, stage, tap
+from unit.safety.grant_support import GRANT, MODAL, PERMISSION, Resolver, button, gate, keys, pick, stage, tap
 
 LONG_FOREIGN = [
     "Zezwalaj podczas używania aplikacji",
@@ -62,12 +62,12 @@ OVERRIDES = ["Visit this unsafe website", "visit this unsafe site", "Keep anyway
 @pytest.mark.parametrize("label", OVERRIDES)
 def test_browser_security_overrides_ask_anywhere(label: str) -> None:
     assert field_hit(label, context=False)
-    assert GRANT in stage(tap(), Resolver(e1=button(label, role="AXLink")))[1]
+    assert PERMISSION in stage(tap(), Resolver(e1=button(label, role="AXLink")))[1]  # policy 2026-12-23: deny
 
 
 def test_visit_this_website_asks_on_a_deceptive_site_warning_only() -> None:
     warning = button("visit this website", role="AXLink", context="consent")
-    assert GRANT in stage(tap(), Resolver(e1=warning))[1]
+    assert PERMISSION in stage(tap(), Resolver(e1=warning))[1]  # policy 2026-12-23: a permission prompt
     assert GRANT not in stage(tap(), Resolver(e1=button("visit this website", role="AXLink")))[1]
 
 

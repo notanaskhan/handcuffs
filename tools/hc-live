@@ -1,0 +1,5 @@
+#!/bin/sh
+# The live scenario harness (docs/live/README.md). Runs from the repo checkout with the locked environment.
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo" || exit 1
+PYTHONPATH="$repo/tools/live${PYTHONPATH:+:$PYTHONPATH}" exec uv run --locked python -m hclive "$@"

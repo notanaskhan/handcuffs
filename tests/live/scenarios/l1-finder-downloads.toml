@@ -1,0 +1,22 @@
+id = "l1-finder-downloads"
+level = 1
+task = "In Finder, go to the Downloads folder"
+app = "com.apple.finder"
+timeout_s = 90
+tags = ["basics", "finder"]
+
+[[setup]]
+step = "finder_reset"
+path = "/Applications"
+
+[[setup]]
+step = "activate_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.apple.finder"
+
+[[check]]
+kind = "finder_path"
+path = "~/Downloads"

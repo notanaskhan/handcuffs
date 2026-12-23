@@ -1,0 +1,18 @@
+id = "l1-open-url"
+level = 1
+task = "Go to wikipedia.org"
+app = "com.google.Chrome"
+timeout_s = 90
+tags = ["basics", "web", "open-url"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/"]
+
+[[check]]
+kind = "frontmost_app"
+bundle_id = "com.google.Chrome"
+
+[[check]]
+kind = "browser_url"
+regex = '^https://([a-z]+\.)?wikipedia\.org/'

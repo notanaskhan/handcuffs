@@ -44,7 +44,7 @@ markers = [
 [tool.ruff]
 line-length = 110
 target-version = "py314"
-src = ["brain", "tests"]
+src = ["brain", "tests", "tools/live"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -63,8 +63,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 python_version = "3.14"
-mypy_path = "brain"
-packages = ["hc"]
+mypy_path = "brain:tools/live"
+packages = ["hc", "hclive"]  # hclive: the live scenario harness (docs/live/README.md), not shipped
 warn_unused_ignores = true
 warn_redundant_casts = true
 disallow_untyped_defs = true

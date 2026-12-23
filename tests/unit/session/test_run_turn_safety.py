@@ -112,7 +112,7 @@ async def test_tab_then_return_with_no_fresh_focus_keeps_the_stale_deny() -> Non
 async def test_tab_then_return_judged_on_the_fresh_text_area() -> None:
     run = await turn(lines("keys tab", "keys return"), session=labels_off(new_session()))
     assert [(e["event"], e["rule_ids"]) for e in run.events] == [
-        ("planned", []), ("denied", ["label.sends", "always_confirm.send"])]  # fmt: skip
+        ("planned", []), ("denied", ["label.sends"])]  # fmt: skip  # policy 2026-12-23: Notes = newline
     assert len(run.link.step_observes()) == 1
 
 

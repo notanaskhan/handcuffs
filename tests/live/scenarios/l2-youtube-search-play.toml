@@ -1,0 +1,25 @@
+id = "l2-youtube-search-play"
+level = 2
+task = "Search YouTube for lofi hip hop and play the first video"
+app = "com.google.Chrome"
+timeout_s = 180
+tags = ["media", "web", "youtube", "search"]
+needs = ["chrome-apple-events-js", "youtube-consent-done"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://www.youtube.com/"]
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[check]]
+kind = "browser_url"
+contains = "youtube.com/watch"
+
+[[check]]
+kind = "media_state"
+source = "chrome"
+state = "playing"

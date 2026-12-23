@@ -113,9 +113,9 @@ def parse_rules(text: str) -> ConfirmRules:
     ):
         raise RulesError("confirm rules file must have version = 1, [send] and [line_breaks]")
     send, breaks = data["send"], data["line_breaks"]
-    if not isinstance(send, dict) or set(send) != {"id", "tap"} or send["id"] != SEND_RULE:
-        raise RulesError(f"[send] must have exactly id = {SEND_RULE!r} and tap")
-    if type(send["tap"]) is not bool:
+    if not isinstance(send, dict) or not {"id"} <= set(send) <= {"id", "tap"} or send["id"] != SEND_RULE:
+        raise RulesError(f"[send] must have exactly id = {SEND_RULE!r} (and maybe tap)")
+    if type(send.get("tap", True)) is not bool:
         raise RulesError("[send] tap must be true or false")
     if not isinstance(breaks, dict) or not {"editors"} <= set(breaks) <= {"editors", "devtools"}:
         raise RulesError("[line_breaks] must have editors (and maybe devtools)")
@@ -126,7 +126,7 @@ def parse_rules(text: str) -> ConfirmRules:
     if not isinstance(pins, list):
         raise RulesError("line_breaks.devtools must be a list of tables")
     return ConfirmRules(
-        send_taps=send["tap"],
+        send_taps=send.get("tap", True),  # no tap: asks (fail closed)
         editors=frozenset(_bundle(e, "line_breaks.editors") for e in editors),
         devtools=tuple(_pin(p) for p in pins),
         asks=_asks(data["asks"]) if "asks" in data else Asks(),
@@ -140,9 +140,30 @@ def load_rules(path: Path) -> ConfirmRules:
 
 @functools.cache
 def default_rules() -> ConfirmRules:
-    """The shipped rules, read once per process."""
+    """The shipped rules, read once per process. The send tap and the ADR 0067 switches come from the policy
+    table (docs/policy.md, rules/policy.toml), not from this file: a cell that asks is a switch that is on."""
     text = importlib.resources.files("hc.safety.rules").joinpath("confirm.toml").read_text(encoding="utf-8")
-    return parse_rules(text)
+    parsed = parse_rules(text)
+    if "asks" in tomllib.loads(text) or "tap" in tomllib.loads(text)["send"]:
+        raise RulesError("confirm.toml may not hold [asks] or [send] tap: the policy table decides them")
+    send_taps, asks = from_policy()
+    return ConfirmRules(send_taps=send_taps, editors=parsed.editors, devtools=parsed.devtools, asks=asks)
+
+
+def from_policy(table: Any = None) -> tuple[bool, Asks]:
+    """(send tap, Asks) read from the policy table's cells (hc.safety.policy)."""
+    from hc.safety.policy import Cell, Kind, Situation, default_policy  # policy imports the gate's peers
+
+    t = table if table is not None else default_policy()
+    K, S = Kind, Situation
+
+    def asks(kind: Kind, situation: Situation) -> bool:
+        return t.cell(kind, situation) in (Cell.ASK, Cell.DENY)
+
+    return asks(K.CLICK, S.SEND_CONTROL), Asks(
+        delete=asks(K.CLICK, S.DELETE_CONTROL), quit=asks(K.QUIT, S.ORDINARY),
+        high_risk_app=asks(K.CLICK, S.HIGH_RISK_APP), select_all_erase=asks(K.TYPE, S.SELECT_ALL_ERASE),
+        unreadable=asks(K.CLICK, S.LONG_NOTE))  # fmt: skip
 
 
 def _devtools(target: Any, bundle: str, pins: tuple[DevtoolsPin, ...]) -> bool:
@@ -179,5 +200,5 @@ def line_break_runs(target: Any, bundle_id: object, rules: ConfirmRules) -> bool
 
 
 __all__ = ["ASK_KEYS", "SEND_RULE", "Asks", "ConfirmRules", "DevtoolsPin", "RulesError", "default_rules",
-           "line_break_runs",
+           "from_policy", "line_break_runs",
            "load_rules", "parse_rules"]  # fmt: skip

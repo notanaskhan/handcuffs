@@ -4,7 +4,7 @@ import pytest
 
 from hc.safety.gate import Outcome
 from hc.safety.grant import field_hit
-from unit.safety.grant_support import GRANT, Resolver, button, gate, stage, tap
+from unit.safety.grant_support import GRANT, PERMISSION, Resolver, button, gate, stage, tap
 
 FREE_VARIANTS = [
     "ALLOW", "allow", "aLLoW",  # case
@@ -26,13 +26,13 @@ NOT_GRANTS = ["Shallow", "Allowance", "Rerun", "Overrun", "Distrust", "Downloads
 @pytest.mark.parametrize("label", FREE_VARIANTS)
 def test_context_free_variants_confirm_anywhere(label: str) -> None:
     _, rules, _ = stage(tap(), Resolver(e1=button(label)))
-    assert GRANT in rules
+    assert GRANT in rules or PERMISSION in rules  # policy 2026-12-23: "open anyway" is a security override
     assert field_hit(label, context=False)
 
 
 @pytest.mark.parametrize("label", SHEET_VARIANTS)
 def test_context_variants_confirm_in_a_sheet_only(label: str) -> None:
-    assert GRANT in stage(tap(), Resolver(e1=button(label, context="sheet")))[1]
+    assert PERMISSION in stage(tap(), Resolver(e1=button(label, context="sheet")))[1]  # policy 2026-12-23
     assert GRANT not in stage(tap(), Resolver(e1=button(label)))[1]
 
 

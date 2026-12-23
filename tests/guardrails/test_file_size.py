@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
 LIMIT = 400
-ROOTS = ["brain", "tests", "app/Sources", "app/Tests", "bench", "init.sh"]
+ROOTS = ["brain", "tests", "app/Sources", "app/Tests", "bench", "tools/live", "init.sh"]
 SUFFIXES = {".py", ".swift", ".sh"}
 EXCLUDED = {"fixtures", "spikes", ".venv", "__pycache__", ".build"}
 

@@ -38,8 +38,8 @@ test-client:
 lint: lint-brain lint-client
 
 lint-brain:
-	uv run --locked ruff check --no-cache brain tests
-	uv run --locked ruff format --no-cache --check brain tests
+	uv run --locked ruff check --no-cache brain tests tools/live
+	uv run --locked ruff format --no-cache --check brain tests tools/live
 	uv run --locked mypy
 
 lint-client:

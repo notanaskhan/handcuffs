@@ -21,6 +21,12 @@ extension AppText {
     /// stop.
     public static let listeningOff = "Stopped listening."
     public static let nothingToStop = "Nothing to stop."
+    /// Hands-free while a task runs (decision (c), 2026-12-23): a task needs the agent's name first.
+    public static func sayNameFirst(_ agent: String) -> String {
+        "\(agent) is busy. Say \"\(agent), …\" to give a new task."
+    }
+    /// Hands-free turned itself off after the idle limit (2026-12-23).
+    public static let listeningTimedOut = "Stopped listening after 3 minutes without a command."
     /// The menu's help line for the voice key (a preset title such as "⌃⌥V"): hands-free listening.
     public static func voiceHelp(key: String, agent: String = AppText.defaultAgent) -> String {
         "Press \(key) to start listening; just talk — \(agent) acts when you pause. Press again to stop listening."

@@ -19,7 +19,7 @@ from hc.safety.grant import SYSTEM_PROMPT_APPS, check, modal, model_decides
 from hc.safety.grant_model import MODEL_NONE, MODEL_YES, GrantModelStage
 from hc.safety.stages import default_stages
 from unit.decide.check_support import FakeTimer, answering, checks, stalling
-from unit.safety.grant_support import GRANT, MODAL, Resolver, act, button, ctx, gate, keys, tap
+from unit.safety.grant_support import GRANT, MODAL, PERMISSION, Resolver, act, button, ctx, gate, keys, tap
 
 MUSIC = AppRef(bundle_id="com.apple.Music", pid=7, name="Music")
 FOREIGN = ["Zezwól", "允许", "Tillåt alltid för denna app", "Start Listening", "Quarterly Zorblat Settings"]
@@ -87,9 +87,9 @@ def test_a_system_prompt_process_asks_whatever_the_walk_read() -> None:
 
 @pytest.mark.parametrize("context", MODAL)
 def test_grant_words_context_words_and_unnamed_controls_still_ask_in_a_dialog(context: str) -> None:
-    for label in ("Allow", "Install", "Trust", "Open", "OK"):
+    for label in ("Allow", "Install", "Trust", "Open", "OK"):  # policy 2026-12-23: a permission prompt: deny
         d = gate(tap(), Resolver(e1=button(label, context=context)))
-        assert GRANT in d.rule_ids and "grant:model_none" not in d.reasons, (label, d.reasons)
+        assert PERMISSION in d.rule_ids and "grant:model_none" not in d.reasons, (label, d.reasons)
     d = gate(tap(), Resolver(e1=button(None, context=context, role="AXButton", near="x")))
     assert GRANT in d.rule_ids and "grant:unnamed" in d.reasons
     for label in ("Allow", "Install", "Trust"):  # GRANT_WORDS ask anywhere, a normal window included
@@ -130,6 +130,9 @@ def test_the_model_saying_no_lets_it_click(label: str) -> None:
                                              ("maybe", MODEL_NONE), ("no_risk", MODEL_NONE)])  # fmt: skip
 def test_yes_unsure_or_a_malformed_answer_asks(answer: str, why: str) -> None:
     d = with_model(Resolver(e1=button("Zezwól", context="dialog")), answering(answer))
+    if answer == "yes":  # policy 2026-12-23: the model says it grants access: a permission prompt, denied
+        assert d.outcome is Outcome.DENY and PERMISSION in d.rule_ids and why in d.reasons
+        return
     assert d.outcome is Outcome.CONFIRM_MUST and GRANT in d.rule_ids and why in d.reasons
 
 
@@ -167,7 +170,7 @@ def test_an_app_outside_scope_is_never_sent_to_the_model() -> None:
 def test_a_grant_word_never_reaches_the_model() -> None:
     provider = answering("no")
     d = with_model(Resolver(e1=button("Allow", context="sheet")), provider)
-    assert GRANT in d.rule_ids
+    assert PERMISSION in d.rule_ids  # policy 2026-12-23: denied before any model call
     assert all("grant.v1" not in r.prompt for r in provider.requests)
 
 

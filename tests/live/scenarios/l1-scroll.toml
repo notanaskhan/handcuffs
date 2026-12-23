@@ -1,0 +1,20 @@
+id = "l1-scroll"
+level = 1
+task = "Scroll down on this page"
+app = "com.google.Chrome"
+timeout_s = 90
+tags = ["basics", "web", "scroll"]
+needs = ["chrome-apple-events-js"]
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://en.wikipedia.org/wiki/Macintosh"]
+
+[[setup]]
+step = "wait_for_js"
+js = "document.readyState"
+equals = "complete"
+
+[[check]]
+kind = "page_scrolled"
+min_y = 200

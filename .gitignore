@@ -21,3 +21,6 @@ bench/results/*.md
 *.pem
 *.cer
 *.key
+
+# live harness results: run records, screenshots, hc output (may hold on-screen text)
+live-results/

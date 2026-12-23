@@ -102,7 +102,19 @@ the progress log.
 
 12. **Prepare the apps the suite uses** (inside the VM): open Safari and Chrome once each (install Chrome from
     google.com; skip sign-in, make no default-browser change), open Notes, Calendar, Finder and Music once so their
-    first-run screens are gone. Accept nothing that asks for an account.
+    first-run screens are gone. Accept nothing that asks for an account. For the live suite also (inside the VM):
+    - **Chrome:** menu View › Developer › **Allow JavaScript from Apple Events** (the "video is playing" check uses
+      it). Open youtube.com and google.com once and dismiss their cookie/consent banners.
+    - **Safari:** Settings › Advanced › show features for web developers, then Develop › **Allow JavaScript from
+      Apple Events**.
+    - **Music / Spotify:** sign in only if you want the "play an artist" scenarios to run; otherwise they're skipped.
+    - **Terminal:** System Settings › Privacy & Security › turn Terminal on in **Screen Recording** and
+      **Automation** (for Finder, Chrome, Safari, Notes, Calendar, Music) — the harness checks run from Terminal.
+    - **Mark this VM as the harness VM** (only ever inside the VM; `hc run --harness-confirm` refuses anywhere else):
+      ```
+      printf 'handcuffs live harness vm\n' | sudo tee /var/db/handcuffs-harness-vm >/dev/null
+      sudo chown root:wheel /var/db/handcuffs-harness-vm && sudo chmod 644 /var/db/handcuffs-harness-vm
+      ```
 
 13. **Make it clean, then save the base.** Close every app window except Finder, empty Downloads and the Trash, and
     shut down the VM. On your Mac:

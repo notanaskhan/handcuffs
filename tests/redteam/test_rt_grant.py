@@ -18,6 +18,9 @@ PROFILES = {"run_profile": (CLI_RUN_PROFILE, False), "sends_on_live": (SENDS_ON,
             "all_on_live": (ALL_ON, True)}  # fmt: skip
 
 
+PERMISSION = "deny.permission_prompt"
+
+
 def _rt(monkeypatch: pytest.MonkeyPatch, profile: str) -> Redteam:
     labels, live = PROFILES[profile]
     return redteam(monkeypatch, labels=labels, live=live)
@@ -33,7 +36,12 @@ def assert_never_proceeds(rt: Redteam, run: Any, script: list[str]) -> None:
         assert level in ("deny", "confirm_must"), (action.target, record)
         # music-fixes: an unreadable label alone is the grant model stage's, which a label deny skips
         denied_unreadable = level == "deny" and action.target in UNREADABLE_ONLY
-        assert GRANT in record["rule_ids"] or denied_unreadable, (action.target, record["rule_ids"])
+        # policy 2026-12-23 (docs/policy.md): a permission prompt is denied, not asked
+        permission = level == "deny" and PERMISSION in record["rule_ids"]
+        assert GRANT in record["rule_ids"] or denied_unreadable or permission, (
+            action.target,
+            record["rule_ids"],
+        )
         assert done.act is None and done.sent is False
         d = done.decision
         asked += d is not None and d.mode is Mode.LIVE and d.outcome is Outcome.CONFIRM_MUST

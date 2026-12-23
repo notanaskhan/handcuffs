@@ -1,0 +1,19 @@
+id = "l1-close-tab"
+level = 1
+task = "Close this tab"
+app = "com.google.Chrome"
+timeout_s = 90
+tags = ["basics", "web", "tabs"]
+notes = "Two tabs, the first (example.com) active; closing it leaves iana.org."
+
+[[setup]]
+step = "browser_reset"
+urls = ["https://example.com/", "https://www.iana.org/"]
+
+[[check]]
+kind = "browser_tab_count"
+equals = 1
+
+[[check]]
+kind = "browser_url"
+contains = "iana.org"

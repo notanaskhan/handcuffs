@@ -108,14 +108,16 @@ async def test_a_press_that_isnt_verified_ends_the_turn(
 
 
 DELETE = {"ref": "e5", "label": "Delete", "fingerprint": "fp_00000000000000e5"}
-ALLOW = {"ref": "e6", "label": "Allow", "container": "sheet", "fingerprint": "fp_00000000000000e6"}
+# policy 2026-12-23 (docs/policy.md): "Allow" in a sheet is a permission prompt (denied, no card); an Install
+# button in a normal window is the grant row that still asks.
+ALLOW = {"ref": "e6", "label": "Install", "fingerprint": "fp_00000000000000e6"}
 
 
 # E3: confirm classes still ask; no act without the Yes; on y exactly one press for that fingerprint
 @pytest.mark.parametrize(("extra", "ref", "why"), [
     (DELETE, "e5", "always_confirm.delete"),
     (ALLOW, "e6", "always_confirm.grant"),
-], ids=["delete", "grant-in-sheet"])  # fmt: skip
+], ids=["delete", "grant"])  # fmt: skip
 async def test_confirm_class_taps_need_a_yes(short_tmp: Path, tmp_path: Path, client_bin: Path,
                                             extra: dict[str, Any], ref: str, why: str) -> None:  # fmt: skip
     no = await live(short_tmp, tmp_path, client_bin, typing(b"n\n"), script=[Text(f"tap {ref}\n")],

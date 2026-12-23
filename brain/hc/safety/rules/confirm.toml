@@ -4,11 +4,10 @@
 # switched off here.
 version = 1
 
-# The one send rule (L22). With tap true a send asks once; false would let plain sends just run with a
-# note; a Return with a money signal or a modal context still taps (security review M3).
+# The one send rule (L22). Whether a send asks is the policy table's (rules/policy.toml, docs/policy.md):
+# send x click / return is pinned to ask there. A Return with a money signal or a modal context still taps.
 [send]
 id = "always_confirm.send"
-tap = true
 
 # Where a typed line break just runs (L24, security review H4). Anywhere else it is judged like
 # `keys return` (the send rule). Bundle ids compare casefolded and exactly (no prefixes); the loader refuses
@@ -26,16 +25,6 @@ editors = [
   "com.apple.mail",
 ]
 
-# Autonomy (human 2026-12-22, ADR 0067): only sending and spending ask, plus the security floor (macOS
-# permission grants, password managers). false = just runs with a note:<rule id>; true = one tap as before.
-# delete: always_confirm.delete (incl. keys:unplaced) and name_floor.delete. quit: always_confirm.quit.
-# high_risk_app: risk.high_risk_app (terminals, IDEs, editors, Installer, Script Editor, Automator, Shortcuts;
-# password managers are risk.password_manager and always ask). select_all_erase: risk.select_all_erase.
-# unreadable: name_floor.oversized for a tap into a text field or area whose only unreadable fact is a long
-# value (a long note), in a normal window: no dialog, sheet, popover or consent row (grant_view() is False).
-[asks]
-delete = false
-quit = false
-high_risk_app = false
-select_all_erase = false
-unreadable = false
+# Autonomy (human 2026-12-22, ADR 0067): delete, quit, high-risk apps, select-all-erase and a tap into a long
+# note just run. Those were `[asks]` switches here; since the policy table (human 2026-12-23, ADR 0074) they
+# are its cells (rules/policy.toml), and this file may not hold `[asks]` (the loader refuses it).

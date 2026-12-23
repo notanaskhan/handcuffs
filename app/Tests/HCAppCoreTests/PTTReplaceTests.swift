@@ -58,7 +58,8 @@ import Testing
         let rig = Self.working()
         rig.press()
         rig.release()
-        rig.heard("click Increment", final: true)
+        // A task runs: the name first (decision (c), 2026-12-23).
+        rig.heard("Atlas, click Increment", final: true)
         #expect(
             rig.tasks == [
                 .task(id: Self.task, text: "add bread", app: "com.apple.Notes"),

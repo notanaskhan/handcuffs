@@ -46,6 +46,9 @@ public final class PTTModel: @unchecked Sendable {
     var submitted = false  // the active id's final went to the bar
     private var watchdog: Cancellable?
     private var watchGeneration = 0
+    var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing
+    var settleGeneration = 0
+    var previousHeard: String?
     /// ADR 0065: asked on a speech refusal (not installed, downloading, or no client voice); a non-nil line
     /// (the menu's download offer or its progress) replaces "isn't ready". Never starts a download.
     public var speechHint: (() -> String?)?
@@ -62,11 +65,16 @@ public final class PTTModel: @unchecked Sendable {
     /// Hands-free listening mode is on: each utterance that ends starts the next.
     public internal(set) var handsFree = false
     private var modeStartedAt: Double?
+    /// When hands-free last got a real command (or turned on): the idle limit counts from here.
+    var lastCommandAt: Double?
     var turnedOff = false  // the user turned the mode off; the last utterance's end says so
     var quickEnds = 0
     /// Utterances in a row that end within `quickEndSeconds` of their start with no words: then the mode stops
     /// (a client that ends every utterance at once would otherwise loop).
     public static let maxQuickEnds = 3
+    /// Hands-free turns itself off after this long with no command (human 2026-12-23): room talk can't flow to
+    /// the model for ever.
+    public static let idleLimitSeconds = 180.0
     public static let quickEndSeconds = 1.0
 
     public init(
@@ -114,6 +122,7 @@ public final class PTTModel: @unchecked Sendable {
                 turnedOff = false
                 quickEnds = 0
                 modeStartedAt = now()
+                lastCommandAt = now()
             }
             return effects
         case .opening(let id), .listening(let id):
@@ -153,6 +162,8 @@ public final class PTTModel: @unchecked Sendable {
         submitted = false
         ended = false
         heardWords = false
+        previousHeard = nil
+        disarmSettle()
         bar.heard = nil
         phase = .opening(id)
         startedAt = now()
@@ -163,6 +174,11 @@ public final class PTTModel: @unchecked Sendable {
     /// Hands-free: after an utterance ended, the next one. The submit rule is checked at each submit, not here;
     /// the microphone and the target are checked again (a refusal turns the mode off).
     func next() -> [TaskBarModel.Effect] {
+        if let last = lastCommandAt, now() - last >= Self.idleLimitSeconds {
+            modeOff()
+            hint(AppText.listeningTimedOut)
+            return []
+        }
         let quick = startedAt.map { now() - $0 < Self.quickEndSeconds } ?? true
         quickEnds = quick && !heardWords && !submitted ? quickEnds + 1 : 0
         if quickEnds >= Self.maxQuickEnds {
@@ -199,8 +215,10 @@ public final class PTTModel: @unchecked Sendable {
     }
 
     func modeOff() {
+        disarmSettle()
         handsFree = false
         modeStartedAt = nil
+        lastCommandAt = nil
     }
 
     func hint(_ text: String) {
@@ -215,6 +233,7 @@ public final class PTTModel: @unchecked Sendable {
     }
 
     func end(_ id: String) -> [TaskBarModel.Effect] {
+        disarmSettle()
         ended = true
         phase = .finishing(id)
         return [.send(.listen(id: id, op: .end, app: nil))]
