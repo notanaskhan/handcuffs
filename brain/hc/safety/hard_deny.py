@@ -211,7 +211,7 @@ class HardDenyStage:
         if action.verb in _TARGETED:
             target, ok = lookup(ctx.resolver, "resolve", action.target) if action.target else (None, False)
             if not ok or target is None:
-                if action.verb is Verb.TAP and vision_pointer(ctx.resolver):
+                if action.verb is Verb.TAP and vision_pointer(ctx.resolver, action):
                     return None  # human 2026-12-23: a vision click at a point with no element can't type
                 return "secure-unknown"
             return "secure-target" if is_secure(target) else None
@@ -234,7 +234,7 @@ class HardDenyStage:
         return _under(bundle, self._rules.self_prefixes)
 
 
-def vision_pointer(resolver: object) -> bool:
+def vision_pointer(resolver: object, action: Action) -> bool:
     """A vision-path pointer step (a click, drag or scroll at a point; hc.cu.view policy_facts).
 
     Human 2026-12-23: such a step where AX finds no element is allowed; a click at a pixel can't type into a
@@ -247,7 +247,8 @@ def vision_pointer(resolver: object) -> bool:
         member = facts().get("member")
     except Exception:
         return False
-    return member in VISION_POINTER_MEMBERS
+    # security pass MEDIUM: the step must be this computer-use step (a stale view never covers a line action)
+    return member in VISION_POINTER_MEMBERS and action.args.get("cu") == member
 
 
 def _parseable(combo: object) -> bool:

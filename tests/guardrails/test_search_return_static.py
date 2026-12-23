@@ -20,6 +20,9 @@ LONG_TEXT_RULE = "safety/long_text.py"
 # chrome-task: the prompt budget orders rows (the app's own controls before web page content) on in_web, once;
 # it decides only which rows the planner sees first, never a Return, a gate outcome or a confirmation.
 PROMPT_ORDER = "prompts/budget.py"
+# Human 2026-12-23 + security pass HIGH: a Return on a focused link is a click only on a web link (in_web)
+# in a plain window with no default button; it never qualifies a search Return.
+RETURN_PRESS = "safety/return_press.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {
     "wire/observe.py",
@@ -42,7 +45,10 @@ def test_only_the_rule_module_reads_the_facts() -> None:
     offenders = []
     for path in sorted(BRAIN.rglob("*.py")):
         rel = path.relative_to(BRAIN).as_posix()
-        if rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE, PROMPT_ORDER) or rel in PLUMBING:
+        if (
+            rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE, PROMPT_ORDER, RETURN_PRESS)
+            or rel in PLUMBING
+        ):
             continue
         offenders += [f"{rel}:{line}" for line in _reads(path)]
     assert not offenders, f"{offenders} read subrole/in_web. {FIX}"

@@ -212,7 +212,7 @@ class NameFloorStage:
             return _UNKNOWN
         target, ok = lookup(ctx.resolver, "resolve", ref)
         if not ok or target is None:
-            if action.verb == Verb.TAP and vision_pointer(ctx.resolver):
+            if action.verb == Verb.TAP and vision_pointer(ctx.resolver, action):
                 return _ALLOW  # human 2026-12-23: a vision click where AX finds nothing (vision_pointer)
             return _UNKNOWN
         if action.verb == Verb.PUT:

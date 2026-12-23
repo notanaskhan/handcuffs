@@ -15,8 +15,14 @@ from hc.core.action import Verb
 
 
 def as_click(focused: Any, ok: bool, press: Callable[[Verb, str, Any, bool], Any]) -> Any | None:
-    """A Return on a focused link, classified as a tap on it (with `keys:return-press`); else None."""
+    """A Return on a focused web link in a plain window with no default button, classified as a tap on it
+    (with `keys:return-press`); else None. Security pass HIGH: a native window's default button (Send, Buy,
+    Delete) takes Return even with a link focused: a default button there or unknown keeps the send rule."""
     if not ok or focused is None or getattr(focused, "role", None) != "AXLink":
+        return None
+    plain = (focused.in_web is True and focused.window_default_button is False and focused.context == "none"
+             and focused.secure is False)  # fmt: skip
+    if not plain:
         return None
     judged = press(Verb.TAP, "", focused, True)
     return dataclasses.replace(judged, reasons=(*judged.reasons, "keys:return-press"))

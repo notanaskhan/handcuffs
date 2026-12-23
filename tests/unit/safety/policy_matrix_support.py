@@ -183,7 +183,7 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
     view = View(f, focus, extras)
     b = f.bundle
     if kind in (K.CLICK, K.SECONDARY_CLICK, K.DRAG):
-        action = _act(Verb.TAP, b, "e1")
+        action = _act(Verb.TAP, b, "e1", **({"cu": extras["member"]} if "member" in extras else {}))
     elif kind is K.TYPE:
         action = _act(Verb.PUT, b, "e2", text=f.text)
     elif kind in _KEYS:

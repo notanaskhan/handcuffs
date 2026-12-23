@@ -158,7 +158,9 @@ class AlwaysConfirmStage:
             else:
                 (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
         no_element_click = (
-            action.verb is Verb.TAP and "unknown-target" in raw and vision_pointer(ctx.resolver)
+            action.verb is Verb.TAP
+            and UNREADABLE.intersection(raw) == {"unknown-target"}
+            and vision_pointer(ctx.resolver, action)
         )
         if (
             not UNREADABLE.isdisjoint(raw) and not no_element_click
