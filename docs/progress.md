@@ -3157,3 +3157,9 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   turn boundary and doesn't end while some is queued; after the end (≤ 10 s) or when nothing took it, a new
   task carries the previous one. Prompt: "Later user messages may add steps or change the task; follow the
   latest." Open: live check; Graphite shows follow-ups only via the running task's panel.
+- 2026-12-24 02:00 v0.1 candidate: merged task-stream (app channel 1.12 task.follows; answer renumbered 1.13).
+  Lint green; brain functional suites green; Swift HCAppCore 564, HCProtocol 79, HCClient 887 green. Final DMG
+  app/.build/dmg/handcuffs-0.1-not-notarized.dmg (44 MB, sha256 7290f3ab…). Public snapshot (squashed, neutral
+  author, no remote) at ~/dev/handcuffs-public-v0.1 for the human to publish. MIT (human 2026-12-20; launch.md
+  still says Apache-2.0: human to confirm). Deferred to v0.2: spoken answers (needs mute-while-speaking), AI
+  assistant prompts without a card (needs the page URL read at Return time), model-based early start.
