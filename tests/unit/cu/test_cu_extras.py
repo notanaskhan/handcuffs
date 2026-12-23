@@ -255,3 +255,28 @@ async def test_a_url_or_query_carrying_the_fence_tag_or_marker_word_is_refused()
     provider = FakeCu((extra("spotlight", query="u n t r u s t e d"),), "stop")
     run = await play(rig(provider))
     assert run.link.of("input") == [] and "fence_text" in (provider.sent[1].results[0].text or "")
+
+
+@pytest.mark.asyncio
+async def test_typed_text_ending_in_a_line_break_is_text_then_a_return_judged_on_the_field() -> None:
+    """2026-12-23 live: `type "https://www.youtube.com\\n"` asked as a send. It's the text, then a Return,
+    and the Return in a search box (or address bar) just runs."""
+    provider = FakeCu((call("type", text="lo-fi music\n"),), "ok")
+    run = await play(rig(provider, hits=[search_box(), search_box()]))
+    inputs = run.link.of("input")
+    assert [m.body.member for m in inputs] == ["type", "key"]
+    assert inputs[0].body.args.text == "lo-fi music"
+
+
+@pytest.mark.asyncio
+async def test_the_split_return_in_a_chat_box_still_asks() -> None:
+    provider = FakeCu((call("type", text="see you soon\n"),), "ok")
+    run = await play(rig(provider, hits=[search_box(), search_box(autocomplete=False)]))
+    assert [m.body.member for m in run.link.of("input")] == ["type"]  # the Return waits for a card
+
+
+@pytest.mark.asyncio
+async def test_multi_line_text_is_not_split() -> None:
+    provider = FakeCu((call("type", text="line one\nline two\n"),), "ok")
+    run = await play(rig(provider, hits=[search_box()]))
+    assert run.link.of("input") == []  # still one put with line breaks: the send rule

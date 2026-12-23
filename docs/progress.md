@@ -3119,3 +3119,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   the owner of the frontmost layer-0 window, skipping handcuffs' own processes (RealFrontmost.axOrWindow).
   Human direction 2026-12-23: "forget the proving the field part, it should be able to click and search
   everywhere". Follow-up: log the dispatcher rule in the steps log (a denied step showed rules=[]).
+- 2026-12-23 type-return: live, `type "https://www.youtube.com\n"` in Chrome's address bar raised a send card.
+  A type ending in one line break now posts the text, then a Return judged on the focused field (ADR 0072
+  rules: address bar / search box run, chat box asks). Multi-line text keeps the send rule. Builders started:
+  voice-flow (speech cut every ~5.8 s into fragment tasks) and vision-speed (slow first action, prewarm not firing).

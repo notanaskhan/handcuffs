@@ -6,6 +6,7 @@ text is fixed (closed values only), never screen or model text echoed back.
 """
 
 import asyncio
+import dataclasses
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -138,9 +139,8 @@ class Runner:
         if yield_wait.active(self.io.inbox.cu):  # ADR 0076: the user is using the Mac: post nothing more
             self.state.paused = True
             return _err(tool_id, toolset, REASONS["user_active"])
-        combos = cu.combos or (None,)
-        for combo in combos:
-            got = await self._post(cu, combo, toolset, shot.result.body.shot_id)
+        for part, combo in _parts(cu):
+            got = await self._post(part, combo, toolset, shot.result.body.shot_id)
             if got is not None:
                 return got
         return CuResult(tool_id, toolset, text="done")
@@ -333,3 +333,16 @@ def _denied(done: Dispatched, *, unread: bool = False) -> str | None:
     if rule == "deny.stopped" or rule.endswith("stopped"):
         return "Stopped by the user."
     return f"Not allowed here ({rule}). Do it another way, or stop and tell the user."
+
+
+def _parts(cu: CuAction) -> list[tuple[CuAction, str | None]]:
+    """The postings of one action. 2026-12-23 (live: `type "https://www.youtube.com\n"` in the address bar
+    asked as a send): a `type` ending in one line break is the text, then a Return key, so the Return is
+    judged on the focused field like any Return (search box, address bar: runs; a chat box: the send card)."""
+    text = cu.text
+    if cu.name == "type" and text and text[-1] in "\r\n":
+        body = text.rstrip("\r\n")
+        if body and "\n" not in body and "\r" not in body and len(text) - len(body) <= 2:
+            enter = dataclasses.replace(cu, name="key", text=None, combos=("return",))
+            return [(dataclasses.replace(cu, text=body), None), (enter, "return")]
+    return [(cu, combo) for combo in (cu.combos or (None,))]
