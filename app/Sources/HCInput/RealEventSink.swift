@@ -67,10 +67,12 @@ public struct RealEventSink: EventSink {
         let built: CGEvent?
         switch motion.kind {
         case .move:
-            built = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)
+            built = CGEvent(
+                mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)
         case .drag:
             built = CGEvent(
-                mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left)
+                mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: point,
+                mouseButton: .left)
         case .scroll(let dx, let dy):
             built = CGEvent(
                 scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)

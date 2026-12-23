@@ -80,7 +80,9 @@ public struct CuInput: Sendable {
         result == .sealed ? .stopped : .failed
     }
 
-    private func withModifiers(_ mods: [Modifier], pid: Int32, agent: String, _ body: () -> Outcome) -> Outcome {
+    private func withModifiers(_ mods: [Modifier], pid: Int32, agent: String, _ body: () -> Outcome)
+        -> Outcome
+    {
         var down: [Modifier] = []
         defer { for mod in down.reversed() { ledger.up(.modifier(mod), pid: pid, agent: agent) } }
         for mod in mods {
@@ -192,7 +194,9 @@ public struct CuInput: Sendable {
         return pasted ? .success(()) : outcome
     }
 
-    private func stroke(_ input: HeldInput, text: [UInt16], _ passed: CuChecks.Passed, _ pid: Int32) -> Outcome {
+    private func stroke(_ input: HeldInput, text: [UInt16], _ passed: CuChecks.Passed, _ pid: Int32)
+        -> Outcome
+    {
         var stamp: Int64?
         let down = ledger.down(input, pid: pid, agent: passed.agent, text: text, started: &stamp)
         guard posted(down) else { return .failure(failure(down)) }
@@ -212,7 +216,9 @@ public struct CuInput: Sendable {
             for _ in 0..<times {
                 if let refusal = held(passed) { return .failure(refusal) }
                 if !hold {
-                    if case .failure(let why) = stroke(.key(code), text: [], passed, pid) { return .failure(why) }
+                    if case .failure(let why) = stroke(.key(code), text: [], passed, pid) {
+                        return .failure(why)
+                    }
                     continue
                 }
                 var stamp: Int64?

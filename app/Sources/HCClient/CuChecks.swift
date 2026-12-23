@@ -77,11 +77,15 @@ public struct CuChecks: Sendable {
         var point: InputPoint?
         var to: InputPoint?
         if let p = body.args.point {
-            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else { return .failure(.outOfRange) }
+            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else {
+                return .failure(.outOfRange)
+            }
             point = InputPoint(x: mapped.x, y: mapped.y)
         }
         if let p = body.args.to {
-            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else { return .failure(.outOfRange) }
+            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else {
+                return .failure(.outOfRange)
+            }
             to = InputPoint(x: mapped.x, y: mapped.y)
         }
         return .success(Passed(body: body, agent: message.agent, pid: pid, shot: shot, point: point, to: to))

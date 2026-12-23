@@ -38,7 +38,9 @@ enum CuWiring {
         let own = parts.own
         let privacy = parts.privacy
         let app: @Sendable (Int32) -> CuApp? = { pid in
-            workspace.base.runningApp(pid: pid).map { CuApp(pid: $0.pid, bundleID: $0.bundleID, name: $0.name) }
+            workspace.base.runningApp(pid: pid).map {
+                CuApp(pid: $0.pid, bundleID: $0.bundleID, name: $0.name)
+            }
         }
         let read: @Sendable (AXNode) -> CuElement = { node in elementFacts(node, presser) }
         let world = CuWorld(
@@ -66,7 +68,8 @@ enum CuWiring {
             pointer: { pointer.location() }, warp: { pointer.warp(to: $0) }, layout: RealKeyLayoutSource(),
             launcher: AppLauncher(
                 trusted: { id in
-                    switch Budget.run(ms: ActExecutor.trustBudgetMs, { LaunchTrust.trustedURL(bundleID: id) }) {
+                    switch Budget.run(ms: ActExecutor.trustBudgetMs, { LaunchTrust.trustedURL(bundleID: id) })
+                    {
                     case .none: .timedOut
                     case .some(.none): .untrusted
                     case .some(.some(let url)): .trusted(url)
@@ -77,7 +80,8 @@ enum CuWiring {
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
         return CuService(
-            checks: checks, input: CuInput(checks: checks, ledger: parts.ledger), capture: RealCaptureBackend(),
+            checks: checks, input: CuInput(checks: checks, ledger: parts.ledger),
+            capture: RealCaptureBackend(),
             send: parts.send)
     }
 
@@ -85,7 +89,9 @@ enum CuWiring {
     static func elementFacts(_ node: AXNode, _ ax: RealAXPressBackend) -> CuElement {
         try? ax.setTimeout(node, seconds: readTimeout)
         func text(_ attr: AXAttr) -> String? {
-            if case .string(let value)? = try? ax.attribute(node, attr, maxScalars: 80), !value.isEmpty { return value }
+            if case .string(let value)? = try? ax.attribute(node, attr, maxScalars: 80), !value.isEmpty {
+                return value
+            }
             return nil
         }
         var frame: AXRect?
@@ -109,7 +115,8 @@ enum CuWiring {
             current = (try? ax.linked(at, .parent)).flatMap { $0 }
         }
         return CuElement(
-            role: text(.role), subrole: text(.subrole), label: text(.title) ?? text(.description) ?? text(.help),
+            role: text(.role), subrole: text(.subrole),
+            label: text(.title) ?? text(.description) ?? text(.help),
             inWeb: inWeb, frame: frame)
     }
 }

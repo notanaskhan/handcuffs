@@ -69,7 +69,9 @@ public final class CuService: @unchecked Sendable {
             switch outcome {
             case .success: return InputResultBody(actionId: body.actionId, status: .done, reason: nil, ms: ms)
             case .failure(let reason):
-                let refused: Set<InputReason> = [.stale, .stopped, .notArmed, .replaced, .secureField, .wrongApp]
+                let refused: Set<InputReason> = [
+                    .stale, .stopped, .notArmed, .replaced, .secureField, .wrongApp,
+                ]
                 return InputResultBody(
                     actionId: body.actionId, status: refused.contains(reason) ? .refused : .failed,
                     reason: reason, ms: refused.contains(reason) ? nil : ms)
@@ -90,7 +92,9 @@ public final class CuService: @unchecked Sendable {
         var element: CuElement?
         var screen: Point?
         if let p = body.point {
-            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else { return refused(.outOfRange) }
+            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else {
+                return refused(.outOfRange)
+            }
             let point = InputPoint(x: mapped.x, y: mapped.y)
             screen = Point(x: Int(mapped.x.rounded()), y: Int(mapped.y.rounded()))
             app = world.appAt(point)
@@ -105,7 +109,8 @@ public final class CuService: @unchecked Sendable {
             return HitResultBody(replyTo: id, status: .none, reason: nil, facts: nil, screen: screen)
         }
         let facts = HitFacts(
-            role: Self.role(element.role), subrole: Self.role(element.subrole), label: Self.cap(element.label),
+            role: Self.role(element.role), subrole: Self.role(element.subrole),
+            label: Self.cap(element.label),
             secure: element.secure, inWeb: element.inWeb, bundleId: app.bundleID, pid: Int(app.pid),
             fingerprint: element.fingerprint(owner: app.bundleID))
         return HitResultBody(replyTo: id, status: .ok, reason: nil, facts: facts, screen: screen)

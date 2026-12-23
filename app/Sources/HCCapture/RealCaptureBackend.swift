@@ -121,7 +121,9 @@ public final class RealCaptureBackend: CaptureBackend, DisplayCaptureBackend, @u
         _ displayID: UInt32, size: PixelSize, source: CaptureRect?, excluded: @Sendable (String) -> Bool
     ) async throws(CaptureBackendError) -> CGImage {
         let content = try await displayContent()
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) else { throw .windowGone }
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw .windowGone
+        }
         let own = getpid()  // the client itself (the overlay cursor) may run without a bundle id
         let apps = content.applications.filter { excluded($0.bundleIdentifier) || $0.processID == own }
         let filter = SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])

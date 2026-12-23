@@ -249,8 +249,8 @@ class Runner:
             return "Stopped by the user."
         if isinstance(got, Declined):
             return "The user declined this action. Don't retry it."
-        confirmed: Dispatched = got
-        return confirmed
+        approved: Dispatched = got
+        return approved
 
     def _log(self, cu: CuAction, done: Dispatched, status: str, reason: str | None, hit_ms: int,
              act_ms: int) -> None:  # fmt: skip

@@ -26,8 +26,10 @@ struct ScreenMapTests {
     @Test(arguments: displays)
     func cornersCentreAndLastPixelRoundTrip(_ frame: CaptureRect) throws {
         let shot = try #require(ScreenMap.shot(displayID: 7, frame: frame))
-        let points = [(0, 0), (shot.width - 1, 0), (0, shot.height - 1), (shot.width - 1, shot.height - 1),
-                      (shot.width / 2, shot.height / 2)]
+        let points = [
+            (0, 0), (shot.width - 1, 0), (0, shot.height - 1), (shot.width - 1, shot.height - 1),
+            (shot.width / 2, shot.height / 2),
+        ]
         for (x, y) in points {
             let screen = try #require(ScreenMap.toScreen(x: x, y: y, in: shot))
             #expect(screen.x > frame.x && screen.x < frame.x + frame.w)
@@ -66,11 +68,14 @@ struct ScreenMapTests {
     }
 
     @Test func exclusionsCoverSelfPasswordManagersAndSystemApps() {
-        for id in ["dev.handcuffs.client", "dev.handcuffs", "com.1password.1password", "com.apple.Passwords",
-                   "com.apple.systempreferences.SecurityExtension", "COM.APPLE.KEYCHAINACCESS"] {
+        for id in [
+            "dev.handcuffs.client", "dev.handcuffs", "com.1password.1password", "com.apple.Passwords",
+            "com.apple.systempreferences.SecurityExtension", "COM.APPLE.KEYCHAINACCESS",
+        ] {
             #expect(CaptureExclusions.excluded(id), "\(id)")
         }
-        for id in ["com.apple.Safari", "com.google.Chrome", "dev.handcuffsx", "com.apple.systempreferencesx"] {
+        for id in ["com.apple.Safari", "com.google.Chrome", "dev.handcuffsx", "com.apple.systempreferencesx"]
+        {
             #expect(!CaptureExclusions.excluded(id), "\(id)")
         }
     }

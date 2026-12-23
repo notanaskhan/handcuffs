@@ -25,27 +25,35 @@ final class CuRig: @unchecked Sendable {
     var ticketOK = true
     var front = CuApp(pid: CuRig.pid, bundleID: "com.apple.Safari", name: "Safari")
     var under: CuApp? = CuApp(pid: CuRig.pid, bundleID: "com.apple.Safari", name: "Safari")
-    var element: CuElement? = CuElement(role: "AXButton", subrole: nil, label: "Search", inWeb: true, frame: nil)
+    var element: CuElement? = CuElement(
+        role: "AXButton", subrole: nil, label: "Search", inWeb: true, frame: nil)
     var pasted: [String] = []
     var now: Int64 = 1_000
 
     init() {
         let arming = arming
-        ledger = StopRelease.ledger(sink: sink, latch: latch, processStart: starts.source, isLive: { arming.isLive })
+        ledger = StopRelease.ledger(
+            sink: sink, latch: latch, processStart: starts.source, isLive: { arming.isLive })
         _ = armTag.setOnce(Self.armID)
         _ = arming.tryArm()
-        shots.add(Self.shotID, ShotFrame(displayID: 1, frame: CaptureRect(x: 0, y: 0, w: 1512, h: 982), width: 1024,
-                                         height: 665))
+        shots.add(
+            Self.shotID,
+            ShotFrame(
+                displayID: 1, frame: CaptureRect(x: 0, y: 0, w: 1512, h: 982), width: 1024,
+                height: 665))
     }
 
     var world: CuWorld {
         CuWorld(
-            nowNs: { [self] in now }, verify: { [self] _ in ticketOK ? nil : .badTicket }, privateMode: { false },
+            nowNs: { [self] in now }, verify: { [self] _ in ticketOK ? nil : .badTicket },
+            privateMode: { false },
             frontApp: { [self] in front }, appAt: { [self] _ in under }, element: { [self] _, _ in element },
-            focused: { [self] _ in element }, isOwn: { _, bundle in bundle?.hasPrefix("dev.handcuffs") == true },
+            focused: { [self] _ in element },
+            isOwn: { _, bundle in bundle?.hasPrefix("dev.handcuffs") == true },
             userInputDown: { false }, secureInputOn: { false }, sleepMs: { _ in }, pointer: { nil },
             warp: { _ in true }, layout: FakeLayout(),
-            launcher: AppLauncher(trusted: { _ in .untrusted }, isRunning: { _, _ in false }, open: { _ in false }),
+            launcher: AppLauncher(
+                trusted: { _ in .untrusted }, isRunning: { _, _ in false }, open: { _ in false }),
             paste: { [self] text, keys in
                 pasted.append(text)
                 return keys()
@@ -53,22 +61,30 @@ final class CuRig: @unchecked Sendable {
     }
 
     var checks: CuChecks {
-        CuChecks(latch: latch, arming: arming, armTag: armTag, replay: ReplayWindow(), fence: nil, shots: shots,
-                 world: world)
+        CuChecks(
+            latch: latch, arming: arming, armTag: armTag, replay: ReplayWindow(), fence: nil, shots: shots,
+            world: world)
     }
 
-    func message(_ member: String, args: [String: Any] = [:], fingerprint: String? = nil) throws -> HCMessage {
-        var allArgs: [String: Any] = ["point": NSNull(), "to": NSNull(), "text": NSNull(), "direction": NSNull(),
-                                      "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull()]
+    func message(_ member: String, args: [String: Any] = [:], fingerprint: String? = nil) throws -> HCMessage
+    {
+        var allArgs: [String: Any] = [
+            "point": NSNull(), "to": NSNull(), "text": NSNull(), "direction": NSNull(),
+            "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull(),
+        ]
         for (key, value) in args { allArgs[key] = value }
         let body: [String: Any] = [
-            "action_id": "act_cu\(Int.random(in: 0...99999))", "decision_id": "dec_cu1", "ticket": String(repeating: "a", count: 64),
+            "action_id": "act_cu\(Int.random(in: 0...99999))", "decision_id": "dec_cu1",
+            "ticket": String(repeating: "a", count: 64),
             "arm_id": Self.armID, "expires_ns": now + 1_000_000_000, "task_seq": 1, "shot_id": Self.shotID,
-            "member": member, "args": allArgs, "app": ["bundle_id": "com.apple.Safari", "pid": Int(Self.pid)],
+            "member": member, "args": allArgs,
+            "app": ["bundle_id": "com.apple.Safari", "pid": Int(Self.pid)],
             "fingerprint": fingerprint ?? NSNull(),
         ]
-        let line: [String: Any] = ["v": 1, "id": "msg_cutest00001", "type": "input", "agent": "agt_cli",
-                                   "ts_ns": 1, "body": body]
+        let line: [String: Any] = [
+            "v": 1, "id": "msg_cutest00001", "type": "input", "agent": "agt_cli",
+            "ts_ns": 1, "body": body,
+        ]
         return try HCMessage.decode(line: try JSONSerialization.data(withJSONObject: line))
     }
 
@@ -85,7 +101,8 @@ struct CuTests {
     @Test func aClickPostsDownAndUpAtTheMappedPointThroughTheLedger() throws {
         let rig = CuRig()
         let fp = rig.element!.fingerprint(owner: "com.apple.Safari")
-        let got = rig.run(try rig.message("left_click", args: ["point": ["x": 512, "y": 0]], fingerprint: fp))
+        let got = rig.run(
+            try rig.message("left_click", args: ["point": ["x": 512, "y": 0]], fingerprint: fp))
         #expect((try? got.get()) != nil)
         let events = rig.sink.events
         #expect(events.map(\.down) == [true, false])
@@ -102,8 +119,10 @@ struct CuTests {
 
     @Test func aChangedElementIsStaleAndNothingPosts() throws {
         let rig = CuRig()
-        let got = rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]],
-                                          fingerprint: "fp_0000000000000000"))
+        let got = rig.run(
+            try rig.message(
+                "left_click", args: ["point": ["x": 5, "y": 5]],
+                fingerprint: "fp_0000000000000000"))
         #expect(got.failureValue == .stale)
         #expect(rig.sink.events.isEmpty)
     }
@@ -111,19 +130,25 @@ struct CuTests {
     @Test func anotherAppUnderThePointIsStale() throws {
         let rig = CuRig()
         rig.under = CuApp(pid: 7, bundleID: "com.other", name: "Other")
-        #expect(rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .stale)
+        #expect(
+            rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .stale)
     }
 
     @Test func refusalsComeBeforeAnyEffect() throws {
         let rig = CuRig()
         rig.ticketOK = false
-        #expect(rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .badTicket)
+        #expect(
+            rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue
+                == .badTicket)
         let off = CuRig()
         _ = off.arming.end()
-        #expect(off.run(try off.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .notArmed)
+        #expect(
+            off.run(try off.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue
+                == .notArmed)
         let out = CuRig()
-        #expect(out.run(try out.message("left_click", args: ["point": ["x": 2000, "y": 5]])).failureValue
-            == .outOfRange)
+        #expect(
+            out.run(try out.message("left_click", args: ["point": ["x": 2000, "y": 5]])).failureValue
+                == .outOfRange)
         let stopped = CuRig()
         _ = stopped.latch.trigger(reason: .doubleEsc)
         #expect(stopped.run(try stopped.message("key", args: ["text": "cmd+l"])).failureValue == .stopped)
@@ -165,10 +190,12 @@ struct CuTests {
 
     @Test func scrollAndDragUseMotion() throws {
         let rig = CuRig()
-        _ = rig.run(try rig.message("scroll", args: ["point": ["x": 5, "y": 5], "direction": "down", "amount": 2]))
+        _ = rig.run(
+            try rig.message("scroll", args: ["point": ["x": 5, "y": 5], "direction": "down", "amount": 2]))
         #expect(rig.sink.motions.first?.kind == .scroll(dx: 0, dy: -6))
         let drag = CuRig()
-        _ = drag.run(try drag.message("left_click_drag", args: ["point": ["x": 5, "y": 5], "to": ["x": 50, "y": 5]]))
+        _ = drag.run(
+            try drag.message("left_click_drag", args: ["point": ["x": 5, "y": 5], "to": ["x": 50, "y": 5]]))
         #expect(drag.sink.motions.count == CuInput.dragSteps && drag.ledger.held.isEmpty)
     }
 
@@ -181,10 +208,12 @@ struct CuTests {
             slept.update { $0 += 1 }
             if slept.get == 2 { _ = latch.trigger(reason: .doubleEsc) }
         }
-        let checks = CuChecks(latch: rig.latch, arming: rig.arming, armTag: rig.armTag, replay: ReplayWindow(),
-                              fence: nil, shots: rig.shots, world: world)
+        let checks = CuChecks(
+            latch: rig.latch, arming: rig.arming, armTag: rig.armTag, replay: ReplayWindow(),
+            fence: nil, shots: rig.shots, world: world)
         let message = try rig.message("hold_key", args: ["text": "shift", "duration_ms": 2000])
-        guard case .input(let body) = message.body, case .success(let passed) = checks.run(message, body) else {
+        guard case .input(let body) = message.body, case .success(let passed) = checks.run(message, body)
+        else {
             Issue.record("checks refused")
             return
         }
@@ -194,14 +223,17 @@ struct CuTests {
 
     @Test func hitFactsAndRefusals() throws {
         let rig = CuRig()
-        let service = CuService(checks: rig.checks, input: CuInput(checks: rig.checks, ledger: rig.ledger),
-                                capture: NoCapture(), send: { _ in })
-        let ok = service.hit("msg_hit000000001", HitTestBody(shotId: CuRig.shotID, point: ShotPoint(x: 5, y: 5)))
+        let service = CuService(
+            checks: rig.checks, input: CuInput(checks: rig.checks, ledger: rig.ledger),
+            capture: NoCapture(), send: { _ in })
+        let ok = service.hit(
+            "msg_hit000000001", HitTestBody(shotId: CuRig.shotID, point: ShotPoint(x: 5, y: 5)))
         #expect(ok.status == .ok && ok.facts?.role == "AXButton" && ok.facts?.bundleId == "com.apple.Safari")
         let stale = service.hit("msg_hit000000002", HitTestBody(shotId: "shot_ffffffffffffffff", point: nil))
         #expect(stale.reason == .stale)
         rig.under = CuApp(pid: 3, bundleID: "com.1password.1password", name: nil)
-        let denied = service.hit("msg_hit000000003", HitTestBody(shotId: CuRig.shotID, point: ShotPoint(x: 5, y: 5)))
+        let denied = service.hit(
+            "msg_hit000000003", HitTestBody(shotId: CuRig.shotID, point: ShotPoint(x: 5, y: 5)))
         #expect(denied.reason == .deniedApp && denied.facts == nil)
     }
 }

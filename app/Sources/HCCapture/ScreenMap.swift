@@ -35,7 +35,9 @@ public enum ScreenMap {
     }
 
     /// The shot for a display frame, or nil (an empty or non-finite frame).
-    public static func shot(displayID: UInt32, frame: CaptureRect, longEdge: Int = defaultLongEdge) -> ShotFrame? {
+    public static func shot(displayID: UInt32, frame: CaptureRect, longEdge: Int = defaultLongEdge)
+        -> ShotFrame?
+    {
         guard frame.x.isFinite, frame.y.isFinite,
             let size = fit(pointWidth: frame.w, pointHeight: frame.h, longEdge: longEdge)
         else { return nil }
@@ -47,7 +49,10 @@ public enum ScreenMap {
         guard shot.width > 0, shot.height > 0, (0..<shot.width).contains(x), (0..<shot.height).contains(y)
         else { return nil }
         let f = shot.frame
-        return (f.x + (Double(x) + 0.5) * f.w / Double(shot.width), f.y + (Double(y) + 0.5) * f.h / Double(shot.height))
+        return (
+            f.x + (Double(x) + 0.5) * f.w / Double(shot.width),
+            f.y + (Double(y) + 0.5) * f.h / Double(shot.height)
+        )
     }
 
     /// The shot pixel under a global screen point, or nil when the point is off this display.

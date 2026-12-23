@@ -166,7 +166,9 @@ public enum ClientApp {
                     latch: latch, arming: arming, armTag: armTag, ledger: ledger, workspace: workspace,
                     privacy: privacyMirror, own: OwnApps.current(), fence: fence,
                     send: { message in
-                        if !send(message) { fputs("handcuffs client: a screen answer could not be sent\n", stderr) }
+                        if !send(message) {
+                            fputs("handcuffs client: a screen answer could not be sent\n", stderr)
+                        }
                     }))
             // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
             let taskCancel = TaskCancelHandler(

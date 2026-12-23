@@ -28,8 +28,10 @@ extension CuService {
         } catch {
             return refused(error == .permissionDenied ? .noPermission : .failed)
         }
-        guard let display, let full = ScreenMap.shot(displayID: display.displayID, frame: display.frame,
-                                                      longEdge: longEdge)
+        guard let display,
+            let full = ScreenMap.shot(
+                displayID: display.displayID, frame: display.frame,
+                longEdge: longEdge)
         else { return refused(.failed) }
         var size = PixelSize(width: full.width, height: full.height)
         var source: CaptureRect?
@@ -41,7 +43,8 @@ extension CuService {
             else { return refused(.failed) }
             source = rect
             // a zoom renders the region at the display's backing scale, still bounded by the long edge
-            size = ScreenMap.fit(pointWidth: rect.w * 2, pointHeight: rect.h * 2, longEdge: longEdge) ?? fitted
+            size =
+                ScreenMap.fit(pointWidth: rect.w * 2, pointHeight: rect.h * 2, longEdge: longEdge) ?? fitted
         }
         let image: CGImage
         do {
@@ -59,7 +62,8 @@ extension CuService {
         let context = front.map { app in
             let focus = world.focused(app.pid)
             return ScreenContext(
-                app: Self.cap(app.name, 128), bundleId: app.bundleID, pid: Int(app.pid), windowTitle: nil, url: nil,
+                app: Self.cap(app.name, 128), bundleId: app.bundleID, pid: Int(app.pid), windowTitle: nil,
+                url: nil,
                 focused: focus.map {
                     ScreenFocused(role: Self.role($0.role), label: Self.cap($0.label), secure: $0.secure)
                 }, controls: [])
@@ -74,7 +78,8 @@ extension CuService {
     }
 
     private func cursor(in shot: ShotFrame) -> ShotPoint? {
-        guard let point = world.pointer(), let mapped = ScreenMap.toShot(x: point.x, y: point.y, in: shot) else {
+        guard let point = world.pointer(), let mapped = ScreenMap.toShot(x: point.x, y: point.y, in: shot)
+        else {
             return nil
         }
         return ShotPoint(x: mapped.x, y: mapped.y)
