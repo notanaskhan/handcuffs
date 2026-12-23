@@ -47,7 +47,11 @@ struct PointerGuardrailTests {
         let clicks = ActGuardrailTests.hits("PointerClick(", files)
         if clicks != ["HCClient/ActPress.swift"] { found.append("PointerClick run from \(clicks.sorted())") }
         let warps = ActGuardrailTests.hits(".warp(", files)
-        if !warps.isSubset(of: [clickFile, "HCClient/ActWiring.swift"]) {
+        // vision-core: the computer-use input moves the pointer to its checked point (CuInput, CuWiring)
+        let movers: Set = [
+            clickFile, "HCClient/ActWiring.swift", "HCClient/CuInput.swift", "HCClient/CuWiring.swift",
+        ]
+        if !warps.isSubset(of: movers) {
             found.append("warp from \(warps.sorted())")
         }
         return found

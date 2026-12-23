@@ -1,0 +1,289 @@
+"""vision-core: one tool call of a batch, end to end (design note § 1 step 2): parse and bounds-check,
+hit-test at the point (or read the focus), build the gate's Action and view, `Session.submit` (the gate; a
+card when it asks), then the ticketed `input` and its answer. Read-only members (screenshot, zoom,
+cursor_position, wait) go through the gate too and post nothing. Every answer is a `CuResult`; its error
+text is fixed (closed values only), never screen or model text echoed back.
+"""
+
+import asyncio
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from hc.act.dispatcher import Dispatched
+from hc.core.action import Action, Verb
+from hc.core.ids import ActionId
+from hc.core.refs import AppRef
+from hc.cu import gate_action, send
+from hc.cu.actions import TOOLSET, CuAction, CuParseError, parse
+from hc.cu.client import CuClient
+from hc.cu.view import CuView, target_info
+from hc.providers.computer_use import CuImage, CuResult
+from hc.safety.cu_body import CuStep
+from hc.session.live_confirm import Declined, Halted
+from hc.wire.codec import ScreenResult
+
+HALT = "Not executed: an earlier computer action in this turn failed."
+UNCHANGED = "Screen unchanged."
+REASONS = {
+    "stale": "Error: the element under this point changed; take a screenshot.",
+    "out_of_range": "Error: that point is outside the screenshot.",
+    "user_active": "Paused: the user is using the Mac.",
+    "busy": "Paused: the user is using the Mac.",
+    "secure_field": "Not allowed: that is a password or secure field; the user must do it.",
+    "private_mode": "Not allowed: Private mode.",
+    "denied_app": "Not allowed: that app is off limits; tell the user.",
+    "unsupported": "Error: that action isn't supported here.",
+}
+USER_ACTIVE = frozenset({"user_active", "busy"})
+OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
+              "the "
+              "fresh screenshot and continue.")  # fmt: skip
+
+
+@dataclass
+class Shot:
+    result: ScreenResult
+    digest: int
+
+
+@dataclass
+class State:
+    """One task's computer-use state across turns."""
+
+    shot: Shot | None = None
+    pointer: tuple[int, int] | None = None
+    steps: int = 0
+    first_action_ms: int | None = None
+    started: float = field(default_factory=time.monotonic)
+    paused: bool = False
+    stopped: bool = False
+    last: str | None = None  # the last member the client did (a launch's activation can land late)
+
+
+def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
+    return CuResult(tool_id, toolset, text=text, is_error=True)
+
+
+def image_of(shot: ScreenResult) -> CuImage | None:
+    image = shot.body.image
+    return None if image is None else CuImage(image.media_type, image.data)
+
+
+async def capture(client: CuClient, state: State, purpose: str = "turn",
+                  region: tuple[int, int, int, int] | None = None) -> tuple[Shot | None, bool]:  # fmt: skip
+    """A fresh screen (and whether it differs from the last one), or None."""
+    got = await client.screen(purpose, region)
+    if got is None or got.body.status != "ok" or got.body.image is None:
+        return None, False
+    shot = Shot(got, hash(got.body.image.data))
+    changed = state.shot is None or state.shot.digest != shot.digest
+    if purpose == "turn":
+        state.shot = shot
+        if got.body.cursor is not None:
+            state.pointer = (got.body.cursor.x, got.body.cursor.y)
+    return shot, changed
+
+
+class Runner:
+    """Runs the calls of one batch for one session and turn."""
+
+    def __init__(self, session: Any, io: Any, client: CuClient, state: State, turn: Any, *, cap: int,
+                 diag: Any = None, run: str = "") -> None:  # fmt: skip
+        self.session, self.io, self.client, self.state = session, io, client, state
+        self.turn, self.cap, self.diag, self.run_id = turn, cap, diag, run
+        self.line_no = 0
+        self.capped = False
+        self.posted = 0  # inputs the client answered (any status): the batch's look is retaken after one
+
+    async def run(self, call: dict[str, Any]) -> CuResult:
+        toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
+        tool_id = str(call.get("id", ""))
+        shot = self.state.shot
+        if shot is None or shot.result.body.shot_id is None:
+            return _err(tool_id, toolset, "Error: take a screenshot first.")
+        try:
+            cu = parse(call, shot.result.body.width, shot.result.body.height)
+        except CuParseError as err:
+            return _err(tool_id, toolset, str(err))
+        if not cu.posts:
+            return await self._read(cu, toolset)
+        if self.state.steps >= self.cap:
+            self.capped = True
+            return _err(tool_id, toolset, "Error: the step limit for this task was reached.")
+        combos = cu.combos or (None,)
+        for combo in combos:
+            got = await self._post(cu, combo, toolset, shot.result.body.shot_id)
+            if got is not None:
+                return got
+        return CuResult(tool_id, toolset, text="done")
+
+    async def _read(self, cu: CuAction, toolset: str | None) -> CuResult:
+        verb = Verb.LOOK  # docs/policy.md "Vision path": screenshot, zoom, wait, cursor_position are `look`
+        denied = await self._gate_read(cu, verb)
+        if denied is not None:
+            return _err(cu.tool_id, toolset, denied)
+        if cu.name == "wait":
+            end = time.monotonic() + (cu.duration_s or 0)
+            while time.monotonic() < end and not self.session.stopped:
+                await asyncio.sleep(min(0.05, max(0.0, end - time.monotonic())))
+            return CuResult(cu.tool_id, toolset, text="waited")
+        if cu.name == "cursor_position":
+            got = await self.client.screen("cursor")
+            point = got.body.cursor if got is not None and got.body.cursor is not None else None
+            if point is None:
+                return _err(cu.tool_id, toolset, "Error: the pointer position couldn't be read.")
+            return CuResult(cu.tool_id, toolset, text=f"X={point.x}, Y={point.y}")
+        if cu.name == "zoom":
+            zoomed, _ = await capture(self.client, self.state, "zoom", cu.region)
+            if zoomed is None:
+                return _err(cu.tool_id, toolset, "Error: the zoom couldn't be captured.")
+            return CuResult(cu.tool_id, toolset, image=image_of(zoomed.result))
+        fresh, changed = await capture(self.client, self.state)
+        if fresh is None:
+            return _err(cu.tool_id, toolset, "Error: the screen couldn't be captured.")
+        return CuResult(cu.tool_id, toolset, image=image_of(fresh.result) if changed else None,
+                        text=None if changed else UNCHANGED)  # fmt: skip
+
+    async def _gate_read(self, cu: CuAction, verb: Verb) -> str | None:
+        """Read-only members still go through the gate (every action path does); a deny is fixed text."""
+        app = self._front()
+        action = Action(id=ActionId.new(), agent=self.session.agent, app=app, verb=verb, args={"cu": cu.name},
+                        turn=self.turn, line_no=self._line())  # fmt: skip
+        assert self.state.shot is not None and self.state.shot.result.body.shot_id is not None
+        view = CuView(CuStep(shot_id=self.state.shot.result.body.shot_id, member=cu.name))
+        done = await self.session.submit(action, cu=view)
+        return _denied(done)
+
+    def _line(self) -> int:
+        self.line_no += 1
+        return self.line_no
+
+    def _front(self, bundle: str | None = None, pid: int | None = None) -> AppRef:
+        ctx = self.state.shot.result.body.context if self.state.shot is not None else None
+        if bundle is None and ctx is not None and ctx.bundle_id is not None:
+            bundle, pid = ctx.bundle_id, ctx.pid
+        if bundle is None:
+            target: AppRef = self.session.target
+            return target
+        name = (ctx.app if ctx is not None and ctx.bundle_id == bundle and ctx.app else None) or bundle
+        return AppRef(bundle_id=bundle, pid=pid, name=name[:255])
+
+    async def _post(
+        self, cu: CuAction, combo: str | None, toolset: str | None, shot_id: str
+    ) -> CuResult | None:
+        """One posting step; None when it was done, else the batch-halting result."""
+        start = time.monotonic()
+        pointer = cu.name not in ("type", "key", "hold_key", "launch")
+        point = cu.point
+        if pointer and point is None:
+            point = self.state.pointer
+            if point is None:
+                return _err(cu.tool_id, toolset, "Error: give a coordinate.")
+            cu = _with_point(cu, point)
+        hit = None
+        if cu.name != "launch":
+            hit = await self.client.hit(shot_id, point if pointer else None)
+            if hit is None:
+                return _err(
+                    cu.tool_id, toolset, "Error: the screen couldn't be read here; take a screenshot."
+                )
+            if hit.body.status == "refused":
+                return _err(cu.tool_id, toolset, REASONS.get(hit.body.reason or "", REASONS["stale"]))
+        facts = hit.body.facts if hit is not None else None
+        app = (
+            self._front(facts.bundle_id, facts.pid)
+            if facts is not None and facts.bundle_id
+            else self._front()
+        )
+        action, step = gate_action.build(cu, combo=combo, shot_id=shot_id,
+                                         fingerprint=facts.fingerprint if facts is not None else None,
+                                         agent=self.session.agent, app=app, turn=self.turn,
+                                         line_no=self._line(), targeted=hit is not None)  # fmt: skip
+        if pointer:
+            view = CuView(step, target=target_info(facts))
+        elif (
+            cu.name == "type"
+        ):  # typing goes into the focus: the focus is the target (secure-unknown if none)
+            view = CuView(step, target=target_info(facts) if facts is not None else None,
+                          focus=target_info(facts) if facts is not None else None)  # fmt: skip
+        else:
+            view = CuView(step, focus=target_info(facts) if facts is not None else None)
+        hit_ms = int((time.monotonic() - start) * 1000)
+        done = await self.session.submit(action, cu=view)
+        done = await self._card(action, done)
+        if isinstance(done, str):
+            return _err(cu.tool_id, toolset, done)
+        denied = _denied(done)
+        if denied is not None:
+            self._log(cu, done, "denied", None, hit_ms, 0)
+            return _err(cu.tool_id, toolset, denied)
+        if done.event == "held":  # a card was needed and there is no one to ask here
+            self._log(cu, done, "held", None, hit_ms, 0)
+            return _err(cu.tool_id, toolset, "Not done: this needs the user's OK first; stop and ask them.")
+        self.state.steps += 1
+        if done.event == "planned":  # Rehearsal: nothing is posted
+            self._log(cu, done, "planned", None, hit_ms, 0)
+            return None
+        cursor = hit.body.screen if hit is not None else None
+        if self.session.acts is None:  # no sender (a test rig): the ready input is never written
+            return _err(cu.tool_id, toolset, "Error: not done (no client).")
+        sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor)
+        self.posted += 1
+        self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
+        if sent.status == "done":
+            self.state.last = cu.name
+            if self.state.first_action_ms is None:
+                self.state.first_action_ms = int((time.monotonic() - self.state.started) * 1000)
+            if point is not None:
+                self.state.pointer = cu.to or point
+            return None
+        if sent.reason in USER_ACTIVE:
+            self.state.paused = True
+        if sent.reason == "stale" and self.state.last == "launch":  # our own launch came forward late
+            self.state.last = cu.name
+            return _err(cu.tool_id, toolset, OWN_SWITCH)
+        if sent.status == "stopped":
+            self.state.stopped = True
+        return _err(cu.tool_id, toolset, REASONS.get(sent.reason or "", f"Error: not done ({sent.status})."))
+
+    async def _card(self, action: Action, done: Dispatched) -> Dispatched | str:
+        confirm = self.io.confirm
+        if done.event != "held" or confirm is None or not confirm.wants(done, action):
+            return done
+        got = await confirm.resolve(action, done)
+        if isinstance(got, Halted):
+            self.state.stopped = True
+            return "Stopped by the user."
+        if isinstance(got, Declined):
+            return "The user declined this action. Don't retry it."
+        approved: Dispatched = got
+        return approved
+
+    def _log(self, cu: CuAction, done: Dispatched, status: str, reason: str | None, hit_ms: int,
+             act_ms: int) -> None:  # fmt: skip
+        log = self.diag
+        if log is None or done.decision is None:
+            return
+        log.cu_step(agent=self.session.agent.id, run=self.run_id, step=self.state.steps, member=cu.name,
+                    gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
+                    reason=reason,
+                    ms={"hit": hit_ms, "act": act_ms})  # fmt: skip
+
+
+def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:
+    from dataclasses import replace
+
+    return replace(cu, point=point)
+
+
+def _denied(done: Dispatched) -> str | None:
+    if done.event != "denied":
+        return None
+    rules = done.decision.rule_ids if done.decision is not None else ()
+    rule = rules[0] if rules else "gate.denied"
+    if rule.startswith("deny.secure") or "credential" in rule:
+        return REASONS["secure_field"]
+    if rule == "deny.stopped" or rule.endswith("stopped"):
+        return "Stopped by the user."
+    return f"Not allowed here ({rule}). Do it another way, or stop and tell the user."

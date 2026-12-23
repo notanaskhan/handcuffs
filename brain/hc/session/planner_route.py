@@ -44,6 +44,8 @@ class PlannerRoute:
     warnings: tuple[str, ...] = ()  # F089: slow-model lines from a fresh cache entry
     custom_host: bool = False  # F116: a custom-host planner is never priced from the table
     decisions: DecisionRoute | None = None  # F092: the decisions job; None: heuristics only
+    acting: str = "ax"  # vision-core: [planner] acting
+    cu: Any = None  # vision-core: the computer-use provider when acting = "vision"
 
     def __repr__(self) -> str:
         return f"PlannerRoute(model={self.model!r})"
@@ -79,7 +81,26 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
                             speech_host=router.speech_destination(private=private))  # fmt: skip
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
-                        custom_host=route.custom_host is True, decisions=decisions)  # fmt: skip
+                        custom_host=route.custom_host is True, decisions=decisions,
+                        acting=getattr(route, "acting", "ax"),
+                        cu=cu_provider(route))  # fmt: skip
+
+
+def cu_provider(route: Any) -> Any:
+    """vision-core: the computer-use adapter on the planner's connection (base URL, key env, timeouts)."""
+    if getattr(route, "acting", "ax") != "vision" or getattr(route, "adapter_config", None) is None:
+        return None
+    from hc.providers.anthropic_cu import DEFAULT_MODEL, AnthropicCuConfig, AnthropicCuProvider
+
+    cfg = route.adapter_config
+    return AnthropicCuProvider(
+        AnthropicCuConfig(
+            base_url=cfg.base_url,
+            key_env=cfg.key_env,
+            model=route.cu_model or DEFAULT_MODEL,
+            send_key_locally=cfg.send_key_locally,
+        )
+    )
 
 
 def _decisions(router: Router) -> DecisionRoute | None:

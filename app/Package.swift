@@ -49,9 +49,9 @@ let package = Package(
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
         // F069 (ADR 0049): HCClient also joins HCOverlay (the character cursor and the client's main thread).
-        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio", "HCOverlay"]),
+        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio", "HCOverlay", "HCCapture"]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport"]),
+        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport", "HCCapture"]),
         // F069 character cursor overlay: HCProtocol only (AppKit renderers; the logic is AppKit-free and tested
         // without showing a window).
         .target(name: "HCOverlay", dependencies: ["HCProtocol"]),

@@ -89,9 +89,18 @@ def _method(source: str, name: str) -> ast.AsyncFunctionDef:
     raise AssertionError(f"Session.{name} is gone")
 
 
+def _cu_branch(node: ast.AST) -> bool:
+    """vision-core: an `if cu is not None:` block (a computer-use step: every step is judged on its own fresh
+    hit-test, so the AX step check doesn't apply; hc.session.cu_submit)."""
+    test = getattr(node, "test", None)
+    return (isinstance(node, ast.If) and isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
+            and test.left.id == "cu" and isinstance(test.ops[0], ast.IsNot))  # fmt: skip
+
+
 def _call_lines(fn: ast.AST, attr: str) -> list[int]:
+    skipped = {id(n) for branch in ast.walk(fn) if _cu_branch(branch) for n in ast.walk(branch)}
     return [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-            and n.func.attr == attr]  # fmt: skip
+            and n.func.attr == attr and id(n) not in skipped]  # fmt: skip
 
 
 def barrier_order(source: str) -> list[str]:

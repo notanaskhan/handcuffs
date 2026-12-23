@@ -89,6 +89,24 @@
     },
     {
       "$ref": "messages/apps_result.schema.json"
+    },
+    {
+      "$ref": "messages/screen.schema.json"
+    },
+    {
+      "$ref": "messages/screen_result.schema.json"
+    },
+    {
+      "$ref": "messages/hit_test.schema.json"
+    },
+    {
+      "$ref": "messages/hit_result.schema.json"
+    },
+    {
+      "$ref": "messages/input.schema.json"
+    },
+    {
+      "$ref": "messages/input_result.schema.json"
     }
   ]
 }

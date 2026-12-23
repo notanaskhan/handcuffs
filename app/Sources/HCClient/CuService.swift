@@ -1,0 +1,131 @@
+import CoreGraphics
+import Dispatch
+import Foundation
+import HCAccess
+import HCCapture
+import HCInput
+import HCProtocol
+import HCStop
+
+/// vision-core (ADR 0073, protocol v1.15): the client's half of the computer-use loop. One answer per request,
+/// carrying the request's own agent; nothing from the screen is logged.
+///
+/// - `screen`: refused when stopped, in Private mode, without Screen Recording, or when the front app is one
+///   that is never captured (handcuffs, password managers, hard-deny system apps); else the main display at the
+///   fixed shot size, every excluded app's windows (our overlay, step panel and cards included) left out, JPEG,
+///   a new shot id and its mapping kept for later `hit_test` / `input`, the pointer in shot pixels and a short AX
+///   context (front app, focused element). `zoom` renders a region of the latest shot at the same size bound.
+/// - `hit_test`: the facts of the element at a shot point (or the focus), and the mapped screen point.
+/// - `input`: `CuChecks`, then `CuInput`, on this service's serial queue.
+public final class CuService: @unchecked Sendable {
+    public let queue = DispatchQueue(label: "handcuffs.cu", qos: .userInitiated)
+    let checks: CuChecks
+    let input: CuInput
+    let capture: any DisplayCaptureBackend
+    let longEdge: Int
+    let send: @Sendable (HCMessage) -> Void
+    var world: CuWorld { checks.world }
+    var shots: CuShots { checks.shots }
+
+    public init(
+        checks: CuChecks, input: CuInput, capture: any DisplayCaptureBackend,
+        longEdge: Int = ScreenMap.defaultLongEdge, send: @escaping @Sendable (HCMessage) -> Void
+    ) {
+        self.checks = checks
+        self.input = input
+        self.capture = capture
+        self.longEdge = longEdge
+        self.send = send
+    }
+
+    public func handle(_ message: HCMessage) {
+        switch message.body {
+        case .screen(let body):
+            Task { await self.reply(message, self.screen(message.id, body)) }
+        case .hitTest(let body):
+            queue.async { self.reply(message, .hitResult(self.hit(message.id, body))) }
+        case .input(let body):
+            queue.async { self.reply(message, .inputResult(self.run(message, body))) }
+        default:
+            return
+        }
+    }
+
+    private func reply(_ request: HCMessage, _ body: HCBody) {
+        let tsNs = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
+        send(HCMessage(id: HCMessage.makeID(), agent: request.agent, tsNs: tsNs, body: body))
+    }
+
+    // MARK: - input
+
+    func run(_ message: HCMessage, _ body: InputBody) -> InputResultBody {
+        let start = world.nowNs()
+        switch checks.run(message, body) {
+        case .failure(let reason):
+            return InputResultBody(actionId: body.actionId, status: .refused, reason: reason, ms: nil)
+        case .success(let passed):
+            let outcome = input.execute(passed)
+            let ms = Int(max(0, world.nowNs() - start) / 1_000_000)
+            switch outcome {
+            case .success: return InputResultBody(actionId: body.actionId, status: .done, reason: nil, ms: ms)
+            case .failure(let reason):
+                let refused: Set<InputReason> = [
+                    .stale, .stopped, .notArmed, .replaced, .secureField, .wrongApp,
+                ]
+                return InputResultBody(
+                    actionId: body.actionId, status: refused.contains(reason) ? .refused : .failed,
+                    reason: reason, ms: refused.contains(reason) ? nil : ms)
+            }
+        }
+    }
+
+    // MARK: - hit_test
+
+    func hit(_ id: String, _ body: HitTestBody) -> HitResultBody {
+        func refused(_ why: HitRefusal) -> HitResultBody {
+            HitResultBody(replyTo: id, status: .refused, reason: why, facts: nil, screen: nil)
+        }
+        if checks.latch.isStopped { return refused(.stopped) }
+        if world.privateMode() { return refused(.privateMode) }
+        guard let shot = shots.get(body.shotId) else { return refused(.stale) }
+        var app: CuApp?
+        var element: CuElement?
+        var screen: Point?
+        if let p = body.point {
+            guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else {
+                return refused(.outOfRange)
+            }
+            let point = InputPoint(x: mapped.x, y: mapped.y)
+            screen = Point(x: Int(mapped.x.rounded()), y: Int(mapped.y.rounded()))
+            app = world.appAt(point)
+            element = app.flatMap { world.element($0.pid, point) }
+        } else {
+            app = world.frontApp()
+            element = app.flatMap { world.focused($0.pid) }
+        }
+        if let bundle = app?.bundleID, CaptureExclusions.excluded(bundle) { return refused(.deniedApp) }
+        if let app, world.isOwn(app.pid, app.bundleID) { return refused(.deniedApp) }
+        guard let app, let element else {
+            return HitResultBody(replyTo: id, status: .none, reason: nil, facts: nil, screen: screen)
+        }
+        let facts = HitFacts(
+            role: Self.role(element.role), subrole: Self.role(element.subrole),
+            label: Self.cap(element.label),
+            near: Self.cap(element.near), value: element.secure ? nil : Self.cap(element.value),
+            secure: element.secure, inWeb: element.inWeb, bundleId: app.bundleID, pid: Int(app.pid),
+            fingerprint: element.fingerprint(owner: app.bundleID))
+        return HitResultBody(replyTo: id, status: .ok, reason: nil, facts: facts, screen: screen)
+    }
+
+    static func role(_ text: String?) -> String? {
+        guard let text, (1...64).contains(text.count), text.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+            return nil
+        }
+        return text
+    }
+
+    static func cap(_ text: String?, _ max: Int = 80) -> String? {
+        guard let text, !text.isEmpty else { return nil }
+        return String(text.unicodeScalars.prefix(max).map(Character.init))
+    }
+}

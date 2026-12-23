@@ -14,7 +14,7 @@ from typing import Any
 
 from hc.core.action import Action, Verb
 from hc.core.canonical import canonical_bytes
-from hc.safety import ledger
+from hc.safety import cu_body, ledger
 from hc.safety.gate import GateContext, GateDecision, Mode, Outcome
 from hc.safety.hard_deny import launch_target
 
@@ -143,9 +143,13 @@ def remember(decision: GateDecision, action: Action, ctx: GateContext, epoch: in
         return
     try:
         digest = action_digest(action)
-        body = act_body(decision, action, ctx)
+        cu = getattr(ctx.resolver, "cu_step", None) is not None
+        body = None if cu else act_body(decision, action, ctx)
         if body is not None:
             canonical_bytes(body)  # a lone surrogate or anything unwritable: no act body
+        cu_input = cu_body.input_body(decision, action, ctx) if cu else None  # vision-core
+        if cu_input is not None:
+            canonical_bytes(cu_input)
     except Exception:
         return
     entry = ledger.Record(
@@ -153,6 +157,7 @@ def remember(decision: GateDecision, action: Action, ctx: GateContext, epoch: in
         bundle_id=decision.app.bundle_id, pid=decision.app.pid, mode=decision.mode.value,
         outcome=decision.outcome.value, epoch=epoch, act_body=body,
         app_target={"bundle_id": decision.app.bundle_id, "pid": decision.app.pid},
-        focus=action.verb is Verb.BRING_FORWARD and type(action.app.pid) is int,  # F053
+        focus=action.verb is Verb.BRING_FORWARD and type(action.app.pid) is int and not cu,  # F053
+        input_body=cu_input,
     )  # fmt: skip
     ledger.record(decision.decision_id, entry)

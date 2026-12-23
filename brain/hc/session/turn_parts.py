@@ -31,6 +31,8 @@ class RunSettings:
     decisions_model: str | None = None
     loop: bool = True  # F068: in Live, plan again after each turn until done / fail / ask / the step cap
     max_steps: int = MAX_STEPS  # F068: input steps per task (each launch is one; a turn with none is one)
+    acting: str = "ax"  # vision-core (ADR 0073): "vision" runs the computer-use loop (routing.toml [planner])
+    cu_provider: Any = None  # vision-core: the CuProvider (routing builds it; tests pass a fake)
 
 
 @dataclass(kw_only=True)

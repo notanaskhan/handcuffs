@@ -28,6 +28,7 @@ import hc.act.dispatcher as dispatcher_module
 import hc.session.confirm as confirm_module
 from guardrails.action_paths import ActionPath
 from guardrails.undo_driver import UndoClient, play_undo, undo_sender
+from guardrails.vision_driver import play_vision
 from hc.act.dispatcher import Dispatched
 from hc.app.confirm_tier import pop_up_tier
 from hc.cli.out_hold import OutputHold
@@ -90,6 +91,7 @@ class Case:
     off_stage: bool = False  # F053: the turn's first observation says off_stage (the bring-forward path)
     pop_up: bool = False  # F153: the wired card uses the app pop-up's tier policy (heads-up counts down)
     undo: bool = False  # F063: no turn; `undo_last` takes back one journaled insert
+    vision: bool = False  # vision-core: the computer-use loop (guardrails.vision_driver) instead of a planner
 
 
 DRIVERS: dict[str, tuple[Case, ...]] = {
@@ -104,6 +106,8 @@ DRIVERS: dict[str, tuple[Case, ...]] = {
     "bring_forward": (Case("off stage, allow", ("tap e8",), 1, off_stage=True),),
     # F063: one applied insert in e7 (the observation fixture's focused text area), then undo_last
     "undo": (Case("undo an applied insert", (), 1, undo=True),),
+    # vision-core: an allowed click, a Send click confirmed on the wired card, a secure field denied
+    "vision": (Case("click, send card yes, secure deny", (), 2, answers=(YES,), wired=True, vision=True),),
 }  # fmt: skip
 FAILURES = (
     Case("declined", ("tap e5",), 0, answers=(NO,)),
@@ -232,10 +236,10 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
     real_submit, real_confirmed_submit = session.submit, session.submit_confirmed
     real_decide, real_confirmed = session.gate.decide, confirm_module.confirmed
     real_make, real_issue = dispatcher_module._act_from_ticket, TicketIssuer.issue
-    real_bring = dispatcher_module.message_from_ticket
+    real_bring, real_input = dispatcher_module.message_from_ticket, dispatcher_module._input_from_ticket
 
-    async def submit(action: Action) -> Dispatched:
-        result = await real_submit(action)
+    async def submit(action: Action, cu: Any = None) -> Dispatched:
+        result = await (real_submit(action) if cu is None else real_submit(action, cu=cu))
         log.submits.append((SUBMIT, action, result))
         try:
             await r.drive_confirm(action, result)
@@ -268,6 +272,11 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
         log.built.append(message)
         return message
 
+    def made_input(*args: Any, **kwargs: Any) -> Any:  # vision-core
+        message = real_input(*args, **kwargs)
+        log.built.append(message)
+        return message
+
     def issue(self: TicketIssuer, *args: Any, **kwargs: Any) -> GateTicket:
         ticket = real_issue(self, *args, **kwargs)
         log.minted.append(ticket)
@@ -279,6 +288,7 @@ def _spy(monkeypatch: pytest.MonkeyPatch, r: Rig) -> None:
     monkeypatch.setattr(confirm_module, "confirmed", confirmed)
     monkeypatch.setattr(dispatcher_module, "_act_from_ticket", make)
     monkeypatch.setattr(dispatcher_module, "message_from_ticket", bring)
+    monkeypatch.setattr(dispatcher_module, "_input_from_ticket", made_input)
     monkeypatch.setattr(TicketIssuer, "issue", issue)
 
 
@@ -297,6 +307,8 @@ class _OffStageFirst(FakeLink):
 async def play(r: Rig) -> Turn:
     if r.case.undo:
         return await play_undo(r)  # type: ignore[no-any-return]
+    if r.case.vision:
+        return await play_vision(r)  # type: ignore[no-any-return]
     link = _OffStageFirst(observation(elements=ROWS)) if r.case.off_stage else None
     run = await turn(lines(*r.case.script), session=r.session, reply=observation(elements=ROWS),
                      confirm=r.live_confirm(), link=link)  # fmt: skip
@@ -310,7 +322,7 @@ def ready(log: Log) -> list[tuple[str, Action, Dispatched]]:
     return [
         (entry, a, done)
         for entry, a, done in log.submits
-        if done.act is not None or done.bring is not None or done.ticket is not None
+        if done.act is not None or done.bring is not None or done.input is not None or done.ticket is not None
     ]
 
 
@@ -318,7 +330,9 @@ def assert_every_act_gated(log: Log) -> None:
     """Every act produced has a recorded gate decision and a valid ticket, through a registered entry."""
     results = [done for _, _, done in log.submits]
     for act in log.built:
-        assert sum(done.act is act or done.bring is act for done in results) == 1, f"{OUTSIDE}. {FIX}"
+        assert sum(done.act is act or done.bring is act or done.input is act for done in results) == 1, (
+            f"{OUTSIDE}. {FIX}"
+        )
     for ticket in log.minted:
         assert sum(done.ticket is ticket for done in results) == 1, (
             f"a ticket was minted outside a path. {FIX}"
@@ -328,8 +342,8 @@ def assert_every_act_gated(log: Log) -> None:
     seen_decisions: set[str] = set()
     seen_tickets: set[str] = set()
     for entry, action, done in ready(log):
-        ticket, act = done.ticket, done.act or done.bring  # F053: a bring_forward is checked like an act
-        kind = "bring_forward" if done.bring is not None else "act"
+        ticket, act = done.ticket, done.act or done.bring or done.input  # F053, vision-core: checked alike
+        kind = "bring_forward" if done.bring is not None else "input" if done.input is not None else "act"
         assert done.event == "ready" and act is not None, f"an act or ticket on a non-ready event. {FIX}"
         assert type(ticket) is GateTicket and ticket.kind == kind, f"an act without a gate ticket. {FIX}"
         assert ticket.action_id == str(action.id), f"the ticket is for another action. {FIX}"
@@ -353,11 +367,12 @@ def assert_every_act_gated(log: Log) -> None:
 
 def _client_acts(log: Log) -> None:
     """Every client message is a parsed wire model; each produced act reaches the client at most once."""
-    unsent = [dump(m) for _, _, done in ready(log) for m in (done.act, done.bring) if m is not None]
+    built = ((done.act, done.bring, done.input) for _, _, done in ready(log))
+    unsent = [dump(m) for messages in built for m in messages if m is not None]
     for message in log.client:
         assert isinstance(message, Envelope), f"a client message is not a parsed wire message. {FIX}"
         line = dump(message)  # type: ignore[arg-type]
         assert parse(line) == message, "a client message is not a parsed wire message"
-        if message.type in ("act", "bring_forward"):
+        if message.type in ("act", "bring_forward", "input"):
             assert line in unsent, f"{OUTSIDE} (client: unknown or repeated act). {FIX}"
             unsent.remove(line)

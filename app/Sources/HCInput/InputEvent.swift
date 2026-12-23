@@ -77,10 +77,13 @@ public struct InputEvent: Equatable, Sendable {
     /// character (`CGEvent.keyboardSetUnicodeString`), at most `HeldLedger.maxUnicodeUnits` UTF-16 units; empty
     /// for every other event.
     public var text: [UInt16]
+    /// vision-core: buttons only, the click count of a double or triple click (`mouseEventClickState`); 0 for
+    /// every other event (the field is left alone).
+    public var clickState: Int
 
     public init(
         input: HeldInput, down: Bool, flags: Set<Modifier>, location: InputPoint?, pid: Int32,
-        text: [UInt16] = []
+        text: [UInt16] = [], clickState: Int = 0
     ) {
         self.input = input
         self.down = down
@@ -88,6 +91,28 @@ public struct InputEvent: Equatable, Sendable {
         self.location = location
         self.pid = pid
         self.text = text
+        self.clickState = clickState
+    }
+}
+
+/// vision-core: pointer motion that holds nothing down (so the ledger records nothing): a move, a drag step
+/// while the left button is held, or a scroll at a point. `flags` are the modifiers the ledger holds now.
+public struct MotionEvent: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case move
+        case drag
+        /// Wheel lines: positive `dy` scrolls up, positive `dx` scrolls left (CGEvent's sign convention).
+        case scroll(dx: Int32, dy: Int32)
+    }
+
+    public var kind: Kind
+    public var location: InputPoint
+    public var flags: Set<Modifier>
+
+    public init(kind: Kind, location: InputPoint, flags: Set<Modifier> = []) {
+        self.kind = kind
+        self.location = location
+        self.flags = flags
     }
 }
 

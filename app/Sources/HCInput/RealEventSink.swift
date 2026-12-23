@@ -50,10 +50,37 @@ public struct RealEventSink: EventSink {
             }
         }
         if case .button = event.input {
+            if event.clickState > 0 {  // vision-core: double / triple clicks
+                cgEvent.setIntegerValueField(.mouseEventClickState, value: Int64(event.clickState))
+            }
             cgEvent.post(tap: .cghidEventTap)
             return
         }
         cgEvent.postToPid(pid_t(event.pid))
+    }
+
+    /// vision-core: a move, a left drag step or a scroll at the point, to the HID tap (the window server routes
+    /// it to the window under the point, as for a click). Docs (checked 2026-12-23):
+    /// https://developer.apple.com/documentation/coregraphics/cgevent/init(scrollwheelevent2source:units:wheelcount:wheel1:wheel2:wheel3:)
+    public func postMotion(_ motion: MotionEvent) throws {
+        let point = CGPoint(x: motion.location.x, y: motion.location.y)
+        let built: CGEvent?
+        switch motion.kind {
+        case .move:
+            built = CGEvent(
+                mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)
+        case .drag:
+            built = CGEvent(
+                mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: point,
+                mouseButton: .left)
+        case .scroll(let dx, let dy):
+            built = CGEvent(
+                scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)
+            built?.location = point
+        }
+        guard let cgEvent = built else { throw EventSinkError.couldNotCreate }
+        cgEvent.flags = Self.flags(motion.flags)
+        cgEvent.post(tap: .cghidEventTap)
     }
 
     /// Nil (so `post` throws `couldNotCreate`) when there is no recorded point: a button event is

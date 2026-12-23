@@ -1,0 +1,19 @@
+"""vision-core (protocol v1.15): the invalid `screen` / `hit_test` / `input` (and result) fixtures' expected
+reasons, for test_messages (kept here so that file stays under the size limit). Agent-scoped; closed
+bodies."""
+
+CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
+    "screen--agt-session": (("not", "agent"), ()),
+    "screen--unknown-purpose": (("enum", "body/purpose"), ("body", "purpose")),
+    "screen_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "screen_result--image-extra": (("additionalProperties", "body/image"), ("body", "image", "path")),
+    "screen_result--controls-26": (("maxItems", "body/context/controls"), ("body", "context", "controls")),
+    "hit_test--point-out-of-range": (("maximum", "body/point/x"), ("body", "point", "x")),
+    "hit_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "input--missing-ticket": (("required", "body"), ("body", "ticket")),
+    "input--unknown-member": (("enum", "body/member"), ("body", "member")),
+    "input--amount-16": (("maximum", "body/args/amount"), ("body", "args", "amount")),
+    "input--bad-mods": (("pattern", "body/args/mods"), ("body", "args", "mods")),
+    "input_result--done-with-reason": (("type", "body/reason"), ("body",)),
+    "input_result--unknown-reason": (("enum", "body/reason"), ("body", "reason")),
+}

@@ -58,6 +58,7 @@ from hc.core.clock import Clock
 from hc.core.ids import ActionId, TurnId
 from hc.core.language import app_language
 from hc.core.refs import AppRef
+from hc.cu import loop as cu_loop
 from hc.lang.actions import to_action
 from hc.lang.parser import Command, ParseError, parse_line
 from hc.lang.prose import is_prose
@@ -136,6 +137,9 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
         session.on_input_started(io.timing)
         if session.apps is not None:  # F191: one `apps`, never awaited (no wait before the first observe)
             await session.apps.start()
+        if settings.acting == "vision" and settings.cu_provider is not None and session.private_app is None:
+            got: Outcome = await cu_loop.run(session, task, io, settings)  # vision-core (ADR 0073)
+            return got  # Private mode keeps the AX path
         return await run_loop.turns(session, task, io, settings, _turn)
     except VisionRefused as err:  # F089: nothing was sent or planned; its fixed line, exit 16
         return text.vision_refused(err)

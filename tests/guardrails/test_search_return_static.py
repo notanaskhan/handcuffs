@@ -21,7 +21,14 @@ LONG_TEXT_RULE = "safety/long_text.py"
 # it decides only which rows the planner sees first, never a Return, a gate outcome or a confirmation.
 PROMPT_ORDER = "prompts/budget.py"
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
-PLUMBING = {"wire/observe.py", "observe/table.py", "session/resolver.py", "safety/intent.py"}
+PLUMBING = {
+    "wire/observe.py",
+    "observe/table.py",
+    "session/resolver.py",
+    "safety/intent.py",
+    "wire/cu.py",
+    "cu/view.py",
+}  # vision-core: hit facts -> TargetInfo (carried, never decided on)
 FACTS = {"subrole", "in_web", "window_default_button", "in_search", "in_toolbar", "autocomplete"}  # ADR 0072
 FIX = "Fix: decide on subrole/in_web only in hc/safety/search_return.py (F186, contract § 5)."
 

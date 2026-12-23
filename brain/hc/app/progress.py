@@ -110,7 +110,7 @@ class ProgressFeed:
         self._muted = False
 
     def bind(self, session: Any) -> None:
-        self._resolver = lambda: getattr(session, "resolver", None)
+        self._resolver = lambda: _step_view(session) or getattr(session, "resolver", None)
         self._ctx = lambda: getattr(session, "ctx", None)
 
     def mute(self) -> None:
@@ -301,3 +301,9 @@ def _question(record: dict[str, Any]) -> str | None:
     if not isinstance(text, str) or not text.strip() or text.startswith("<redacted"):
         return None
     return safe_text(" ".join(text.split()), QUESTION_MAX)
+
+
+def _step_view(session: Any) -> Any:
+    """vision-core: a computer-use step's own view (its hit-test label) while the context holds it."""
+    view = getattr(getattr(session, "ctx", None), "resolver", None)
+    return view if getattr(view, "cu_step", None) is not None else None

@@ -1,0 +1,87 @@
+import CoreGraphics
+import Foundation
+import HCCapture
+import HCInput
+import HCProtocol
+
+/// vision-core: the `screen` answer (CuService). Frames live in memory only; nothing is written to disk.
+extension CuService {
+    static let maxJPEGBytes = 250 * 1024
+
+    func screen(_ id: String, _ body: ScreenBody) async -> HCBody {
+        func refused(_ why: ScreenRefusal) -> HCBody { .screenResult(.refused(replyTo: id, why)) }
+        if checks.latch.isStopped { return refused(.stopped) }
+        if world.privateMode() { return refused(.privateMode) }
+        guard capture.screenRecordingGranted() else { return refused(.noPermission) }
+        let front = world.frontApp()
+        if let bundle = front?.bundleID, CaptureExclusions.excluded(bundle) { return refused(.deniedApp) }
+        if body.purpose == .cursor {
+            guard let shot = shots.latest else { return refused(.failed) }
+            return .screenResult(
+                ScreenResultBody(
+                    replyTo: id, status: .ok, reason: nil, shotId: shot.0, width: shot.1.width,
+                    height: shot.1.height, image: nil, cursor: cursor(in: shot.1), context: nil))
+        }
+        let display: DisplayFacts?
+        do {
+            display = try await capture.mainDisplay()
+        } catch {
+            return refused(error == .permissionDenied ? .noPermission : .failed)
+        }
+        guard let display,
+            let full = ScreenMap.shot(
+                displayID: display.displayID, frame: display.frame,
+                longEdge: longEdge)
+        else { return refused(.failed) }
+        var size = PixelSize(width: full.width, height: full.height)
+        var source: CaptureRect?
+        if body.purpose == .zoom {
+            guard let region = body.region, let latest = shots.latest,
+                let rect = ScreenMap.sourceRect(
+                    x0: region.x0, y0: region.y0, x1: region.x1, y1: region.y1, in: latest.1),
+                let fitted = ScreenMap.fit(pointWidth: rect.w, pointHeight: rect.h, longEdge: longEdge)
+            else { return refused(.failed) }
+            source = rect
+            // a zoom renders the region at the display's backing scale, still bounded by the long edge
+            size =
+                ScreenMap.fit(pointWidth: rect.w * 2, pointHeight: rect.h * 2, longEdge: longEdge) ?? fitted
+        }
+        let image: CGImage
+        do {
+            image = try await capture.captureDisplay(
+                display.displayID, size: size, source: source, excluded: { CaptureExclusions.excluded($0) })
+        } catch {
+            return refused(error == .permissionDenied ? .noPermission : .failed)
+        }
+        if checks.latch.isStopped { return refused(.stopped) }
+        guard let limits = try? CaptureLimits(maxLongEdge: longEdge, maxBytes: Self.maxJPEGBytes),
+            let jpeg = try? FrameEncoder.encode(image, limits: limits)
+        else { return refused(.failed) }
+        let shotID = CuShots.newID()
+        if body.purpose == .turn { shots.add(shotID, full) }
+        let context = front.map { app in
+            let focus = world.focused(app.pid)
+            return ScreenContext(
+                app: Self.cap(app.name, 128), bundleId: app.bundleID, pid: Int(app.pid), windowTitle: nil,
+                url: nil,
+                focused: focus.map {
+                    ScreenFocused(role: Self.role($0.role), label: Self.cap($0.label), secure: $0.secure)
+                }, controls: [])
+        }
+        return .screenResult(
+            ScreenResultBody(
+                replyTo: id, status: .ok, reason: nil, shotId: shotID,
+                width: body.purpose == .turn ? full.width : jpeg.pixelWidth,
+                height: body.purpose == .turn ? full.height : jpeg.pixelHeight,
+                image: ScreenImage(mediaType: "image/jpeg", data: jpeg.data.base64EncodedString()),
+                cursor: body.purpose == .turn ? cursor(in: full) : nil, context: context))
+    }
+
+    private func cursor(in shot: ShotFrame) -> ShotPoint? {
+        guard let point = world.pointer(), let mapped = ScreenMap.toShot(x: point.x, y: point.y, in: shot)
+        else {
+            return nil
+        }
+        return ShotPoint(x: mapped.x, y: mapped.y)
+    }
+}

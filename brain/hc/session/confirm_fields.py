@@ -161,6 +161,17 @@ def _closed_args(action: Action) -> tuple[Arg, ...]:
     return ()
 
 
+CU_KEYS: Final = frozenset({"cu", "x", "y", "x2", "y2"})  # vision-core: a step's member and shot point
+
+
+def _cu_keys(action: Action) -> frozenset[str]:
+    """vision-core: a computer-use step's own keys (the member and its shot coordinates; never shown)."""
+    cu = action.args.get("cu")
+    if type(cu) is not str or not re.fullmatch(r"[a-z_]{1,24}", cu):
+        return frozenset()
+    return CU_KEYS & frozenset(action.args)
+
+
 def action_line(action: Action) -> ActionLine:
     """The trusted line for `action`; ValueError when its shape is not one the card can show."""
     if type(action) is not Action:
@@ -169,7 +180,7 @@ def action_line(action: Action) -> ActionLine:
     if verb not in KEYS:
         raise ValueError(f"no action line for {verb.value}")
     _check_target(action)
-    if frozenset(action.args.keys()) != KEYS[verb]:
+    if frozenset(action.args.keys()) - _cu_keys(action) != KEYS[verb]:
         raise ValueError(f"{verb.value} takes exactly the args: {', '.join(sorted(KEYS[verb])) or 'none'}")
     line = ActionLine(verb=verb, ref=action.target, args=_closed_args(action), free_text=FREE_TEXT.get(verb))
     line.render()  # the backstop runs at build time too

@@ -35,6 +35,7 @@ from hc.observe.table import ElementTable, render
 from hc.safety.labels import Labels
 from hc.safety.private_mode import PRIVATE
 from hc.session import observe_text as text
+from hc.session.cu_replies import CuReplies
 from hc.session.sender import Refused, Sender
 from hc.telemetry.timing import TimingLog, default_dir
 from hc.wire.codec import Message, Observation
@@ -69,6 +70,7 @@ class Inbox:
     def __init__(self, stopped: Callable[[], bool]) -> None:
         self._queue: asyncio.Queue[Observation] = asyncio.Queue(INBOX_MAX)
         self._stopped = stopped
+        self.cu = CuReplies()  # vision-core: screen / hit_test / input answers (the Router delivers them)
 
     async def handle(self, message: Message) -> None:
         if isinstance(message, Observation) and not self._stopped():

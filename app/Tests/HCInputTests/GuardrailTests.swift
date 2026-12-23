@@ -146,13 +146,20 @@ extension HCInputTests {
         // pointer-click (ADR 0071): exactly one HID-tap post, only for a button, and keys still go to a pid;
         // one pointer read, one warp, no other source or tap.
         let once = [
-            "ifcase.button=event.input{cgEvent.post(tap:.cghidEventTap)return}cgEvent.postToPid(pid_t(event.pid))",
+            "ifcase.button=event.input{ifevent.clickState>0{"
+                + "cgEvent.setIntegerValueField(.mouseEventClickState,value:Int64(event.clickState))}"
+                + "cgEvent.post(tap:.cghidEventTap)return}cgEvent.postToPid(pid_t(event.pid))",
             "CGEvent(source:nil)?.location", "CGWarpMouseCursorPosition(CGPoint(x:point.x,y:point.y))",
         ]
         for token in once { #expect(code.components(separatedBy: token).count == 2, "once: \(token)") }
-        for token in ["post(tap:", ".cghidEventTap", "CGEvent(source:", "CGWarpMouseCursorPosition("] {
+        for token in ["CGEvent(source:", "CGWarpMouseCursorPosition("] {
             #expect(code.components(separatedBy: token).count == 2, "exactly one \(token)")
         }
+        // vision-core (ADR 0073): a second HID-tap post, for pointer motion only (`postMotion`).
+        for token in ["post(tap:", ".cghidEventTap"] {
+            #expect(code.components(separatedBy: token).count == 3, "exactly two \(token)")
+        }
+        #expect(code.contains("cgEvent.flags=Self.flags(motion.flags)cgEvent.post(tap:.cghidEventTap)"))
     }
 
     @Test func inputImportsFoundationAndOnlyTheRealSinkImportsCoreGraphics() throws {

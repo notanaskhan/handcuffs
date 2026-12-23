@@ -2979,3 +2979,55 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
 - 2026-12-23 live 15:11 "open notes and also open Chrome …": keys refused focus_changed ×3 after two launches
   (activation race). Not patched in the AX path; folded into vision-core as a general rule (wait for a stable
   front app after launches/switches; re-screenshot instead of failing after the agent's own switch).
+
+## 2026-12-23 — vision-core: the first vision-first computer-use slice, behind `acting = "vision"` (branch vision-core; merged without deep review (human 2026-12-23))
+
+- **What:** ADR 0073 step (7), first vertical slice; ADR 0075 records the choices. A typed or spoken task runs as a
+  Claude computer-use tool loop (screenshot → model → actions → real input → screenshot …) when routing.toml says
+  `[planner] acting = "vision"` (anthropic only; optional `cu_model`, default `claude-sonnet-5-6`). Default stays
+  `ax`. Private mode keeps the AX path.
+- **Docs read 2026-12-23** (platform.claude.com computer-use-tool): `{"type": "computer_toolset_20260801"}`, no beta
+  header, members as `tool_use` with `toolset_name: "computer"`, every result echoes it, custom tools allowed in the
+  same `tools` array, the exact halt text, pruning with preserved thinking needs `thinking-binding-controls-2026-08-01`
+  + `prefix_mismatch_behavior: "drop_block"` (else a 400).
+- **Brain:** `hc.cu` (parse/bounds, xdotool keys → our combos, gate Action + `CuView` with `policy_facts()`,
+  read-only `screen`/`hit_test` client, input delivery, the loop on `run_loop.turns` so stop / cap / done / ask
+  endings are today's), `hc.providers.computer_use` (CuProvider) + `anthropic_cu` (toolset + `launch` custom tool,
+  caching on the frozen prefix and the two latest turns, last two screenshots kept, effort low). Every step goes
+  `Session.submit(action, cu=view)` → the one Gate (ADR 0074 table) → an `input` ticket (new kind, body from
+  `hc.safety.cu_body`, only when the step agrees with the judged Action) → the client. Cards work through the
+  held step's own context. Spend per task: a cost line and the steps log `cu_end` (tokens, cached, cost in
+  micro-dollars, first-action ms, model ms); `cu_step` per action (member, gate, status, hit/act ms).
+- **Client:** protocol v1.15 (`screen`, `hit_test`, `input` + results; lockstep), `ScreenMap` (points, refuse never
+  clamp; table tests over 1x/2x, negative origins, portrait, 5K, odd sizes), full-display capture excluding
+  handcuffs (and this pid), password managers, notification banners and hard-deny apps (no capture at all when one is
+  in front), `CuChecks` (stop, Live, MAC, arm id, task fence, expiry, replay, Private mode, own/excluded app,
+  user hands), `CuInput` (clicks incl. double/triple click state, move, drag, scroll, type paste-first with
+  pasteboard restore, keys with repeat, hold_key, launch with a 300 ms front-app settle), every down via HeldLedger,
+  motion via `HeldLedger.motion`; stale-click guard re-reads the topmost window owner and the element fingerprint
+  right before posting.
+- **Activation race (live 15:11):** a launch waits for a stable front app; a late activation that still flips it is
+  refused `stale` and the loop re-plans from a fresh look (test: two launches landing out of order).
+- **Security pass (one): BLOCKED on 3 HIGH, all fixed:** (1) the stale-click guard and hit-test now use the topmost
+  window at any layer (Dock, banners, prompts, floating panels), not only layer 0; (2) `left_mouse_down/up` are
+  refused in this slice (a button could stay held after a halt; drags are one step); (3) hit facts carry `near`
+  and `value` so send/spend cards hold on icon-only controls, and no AX element fails closed (policy `no_element`).
+  Also fixed: drag end must be on the judged app (MEDIUM 4), notification banners excluded (MEDIUM 3 part).
+  **Backlog (MEDIUM):** focus fingerprint re-check for type/key (M1); paste restore timing + transient/concealed
+  pasteboard types (M2); Incognito ask and excluding an unbundled menu-bar app (M3 rest); instant yield to pointer
+  moves / typing via an event-source marker (M5); gate `mods` / `repeat` (M6); order the CU queue with task_cancel
+  (M7). LOW: restore ctx after a CU step, gate the final text and settle captures, send under the session lock,
+  detect display changes.
+- **Guardrails updated (documented in each test):** F048 registry (path `vision`), F179 barrier exemption for the
+  `cu` branch, capture (HCClient → HCCapture, apps-excluding display filter only), input (a second, motion-only HID
+  post), ticket key readers, act/press/pointer/bring-forward wiring allowances.
+- **Checks:** make lint (ruff, mypy, swift build -warnings-as-errors, swift format) green; brain suite green but the
+  known catalog timing flake (also red on the baseline before this branch); Swift targets in filtered chunks
+  (`timeout 600`, corpus regenerated) green.
+- **Try with the flag on:** set `acting = "vision"` under `[planner]` in routing.toml (anthropic planner), run a
+  typed task, e.g. "open Safari and search YouTube for lo-fi music" — expect screenshot → launch/click/type/Return
+  steps with cards for sends/spends; Stop / double-Esc ends it. Not run live here (no input to the human's apps).
+- **Phase 2:** open_url / spotlight / space extras; instant yield (event-source marker) and resume; compaction;
+  AX controls + window title/URL in the context; drag end-point gate; pre-warm on partial transcript; streaming;
+  overlay `label` ("Atlas · Clicking"); the MEDIUM backlog above. **Needs the VM:** every live check (levels 1–2 on
+  the vision path, the 4 px target click on each display layout, the YouTube timing benchmark, cents per task).

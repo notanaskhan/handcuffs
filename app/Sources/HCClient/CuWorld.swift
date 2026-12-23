@@ -1,0 +1,136 @@
+import CoreGraphics
+import Foundation
+import HCAccess
+import HCCapture
+import HCInput
+import HCProtocol
+
+/// vision-core (ADR 0073, docs/design/vision-first.md): the computer-use path's view of the OS, as closures so
+/// tests run it on fakes. The real closures are built only in `CuWiring` (compiled, never run by tests).
+public struct CuApp: Sendable, Equatable {
+    public var pid: Int32
+    public var bundleID: String?
+    public var name: String?
+
+    public init(pid: Int32, bundleID: String?, name: String?) {
+        self.pid = pid
+        self.bundleID = bundleID
+        self.name = name
+    }
+}
+
+/// What AX says about one element: facts only (no value is ever read), the frame for the fingerprint.
+public struct CuElement: Sendable, Equatable {
+    public var role: String?
+    public var subrole: String?
+    public var label: String?
+    public var near: String?
+    public var value: String?
+    public var inWeb: Bool?
+    public var frame: AXRect?
+
+    public init(
+        role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
+        inWeb: Bool?,
+        frame: AXRect?
+    ) {
+        self.role = role
+        self.subrole = subrole
+        self.label = label
+        self.near = near
+        self.value = value
+        self.inWeb = inWeb
+        self.frame = frame
+    }
+
+    public var secure: Bool { role == "AXSecureTextField" || subrole == "AXSecureTextField" }
+
+    /// The fingerprint the stale-click guard compares: owner, role, subrole, label and the frame bucket.
+    public func fingerprint(owner: String?) -> String {
+        let frame = self.frame.flatMap { f -> WalkFrame? in
+            guard f.x.isFinite, f.y.isFinite, f.width.isFinite, f.height.isFinite,
+                abs(f.x) < 1e6, abs(f.y) < 1e6, abs(f.width) < 1e6, abs(f.height) < 1e6
+            else { return nil }
+            return WalkFrame(x: Int(f.x), y: Int(f.y), w: max(0, Int(f.width)), h: max(0, Int(f.height)))
+        }
+        return Fingerprint.make(
+            FingerprintInput(
+                role: role ?? "?", label: label, frame: frame, content: subrole, path: [], window: owner))
+    }
+}
+
+public struct CuWorld: Sendable {
+    public var nowNs: @Sendable () -> Int64
+    public var verify: @Sendable (HCMessage) -> RefusalReason?
+    public var privateMode: @Sendable () -> Bool
+    public var frontApp: @Sendable () -> CuApp?
+    /// The owner of the topmost normal window under a global point (never our own windows), or nil.
+    public var appAt: @Sendable (InputPoint) -> CuApp?
+    public var element: @Sendable (Int32, InputPoint) -> CuElement?
+    public var focused: @Sendable (Int32) -> CuElement?
+    public var isOwn: @Sendable (Int32, String?) -> Bool
+    public var userInputDown: @Sendable () -> Bool
+    public var secureInputOn: @Sendable () -> Bool
+    public var sleepMs: @Sendable (Int) -> Void
+    public var pointer: @Sendable () -> InputPoint?
+    public var warp: @Sendable (InputPoint) -> Bool
+    public var layout: any KeyLayoutSource
+    public var launcher: AppLauncher
+    public var paste: @Sendable (String, () -> Bool) -> Bool
+
+    public init(
+        nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
+        privateMode: @escaping @Sendable () -> Bool, frontApp: @escaping @Sendable () -> CuApp?,
+        appAt: @escaping @Sendable (InputPoint) -> CuApp?,
+        element: @escaping @Sendable (Int32, InputPoint) -> CuElement?,
+        focused: @escaping @Sendable (Int32) -> CuElement?,
+        isOwn: @escaping @Sendable (Int32, String?) -> Bool,
+        userInputDown: @escaping @Sendable () -> Bool, secureInputOn: @escaping @Sendable () -> Bool,
+        sleepMs: @escaping @Sendable (Int) -> Void, pointer: @escaping @Sendable () -> InputPoint?,
+        warp: @escaping @Sendable (InputPoint) -> Bool, layout: any KeyLayoutSource, launcher: AppLauncher,
+        paste: @escaping @Sendable (String, () -> Bool) -> Bool
+    ) {
+        self.nowNs = nowNs
+        self.verify = verify
+        self.privateMode = privateMode
+        self.frontApp = frontApp
+        self.appAt = appAt
+        self.element = element
+        self.focused = focused
+        self.isOwn = isOwn
+        self.userInputDown = userInputDown
+        self.secureInputOn = secureInputOn
+        self.sleepMs = sleepMs
+        self.pointer = pointer
+        self.warp = warp
+        self.layout = layout
+        self.launcher = launcher
+        self.paste = paste
+    }
+}
+
+/// The shots this task's screens produced (the mapping each `hit_test` and `input` names), newest last.
+public final class CuShots: @unchecked Sendable {
+    public static let capacity = 16
+    private let lock = NSLock()
+    private var shots: [(String, ShotFrame)] = []
+
+    public init() {}
+
+    public func add(_ id: String, _ shot: ShotFrame) {
+        lock.withLock {
+            shots.append((id, shot))
+            if shots.count > Self.capacity { shots.removeFirst(shots.count - Self.capacity) }
+        }
+    }
+
+    public func get(_ id: String) -> ShotFrame? { lock.withLock { shots.last { $0.0 == id }?.1 } }
+
+    public var latest: (String, ShotFrame)? { lock.withLock { shots.last } }
+
+    public static func newID() -> String {
+        var bytes = [UInt8](repeating: 0, count: 8)
+        for i in bytes.indices { bytes[i] = UInt8.random(in: 0...255) }
+        return "shot_" + bytes.map { String(format: "%02x", $0) }.joined()
+    }
+}

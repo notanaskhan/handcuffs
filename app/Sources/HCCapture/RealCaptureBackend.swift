@@ -25,7 +25,7 @@ import ScreenCaptureKit
 // - SCStreamError.Code.userDeclined: "the user didn't grant Screen Recording permission":
 //   https://developer.apple.com/documentation/screencapturekit/scstreamerror/code/userdeclined
 
-public final class RealCaptureBackend: CaptureBackend, @unchecked Sendable {
+public final class RealCaptureBackend: CaptureBackend, DisplayCaptureBackend, @unchecked Sendable {
     private let lock = NSLock()
     /// The latest listing's windows by id; replaced on every `windows()` call.
     private var listed: [UInt32: SCWindow] = [:]
@@ -97,6 +97,56 @@ public final class RealCaptureBackend: CaptureBackend, @unchecked Sendable {
             let content = try await SCShareableContent.excludingDesktopWindows(
                 true, onScreenWindowsOnlyAbove: window)
             return content.windows.map { Self.rect($0.frame) }
+        } catch {
+            throw Self.mapped(error)
+        }
+    }
+
+    // MARK: - vision-core: full-display capture (docs/design/vision-first.md § 6)
+    // Docs (checked 2026-12-23): SCContentFilter(display:excludingApplications:exceptingWindows:) (12.3+)
+    // https://developer.apple.com/documentation/screencapturekit/sccontentfilter/init(display:excludingapplications:exceptingwindows:)
+    // SCDisplay displayID / frame (12.3+): https://developer.apple.com/documentation/screencapturekit/scdisplay
+    // SCStreamConfiguration.sourceRect (12.3+, display-local points):
+    // https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/sourcerect
+
+    public func mainDisplay() async throws(CaptureBackendError) -> DisplayFacts? {
+        let content = try await displayContent()
+        let main = CGMainDisplayID()
+        guard let display = content.displays.first(where: { $0.displayID == main }) ?? content.displays.first
+        else { return nil }
+        return DisplayFacts(displayID: display.displayID, frame: Self.rect(display.frame))
+    }
+
+    public func captureDisplay(
+        _ displayID: UInt32, size: PixelSize, source: CaptureRect?, excluded: @Sendable (String) -> Bool
+    ) async throws(CaptureBackendError) -> CGImage {
+        let content = try await displayContent()
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw .windowGone
+        }
+        let own = getpid()  // the client itself (the overlay cursor) may run without a bundle id
+        let apps = content.applications.filter { excluded($0.bundleIdentifier) || $0.processID == own }
+        let filter = SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        config.width = size.width
+        config.height = size.height
+        config.scalesToFit = true
+        config.preservesAspectRatio = true
+        config.showsCursor = false
+        if let source {
+            config.sourceRect = CGRect(x: source.x, y: source.y, width: source.w, height: source.h)
+        }
+        do {
+            return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        } catch {
+            throw Self.mapped(error)
+        }
+    }
+
+    private func displayContent() async throws(CaptureBackendError) -> SCShareableContent {
+        guard CGPreflightScreenCaptureAccess() else { throw .permissionDenied }
+        do {
+            return try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         } catch {
             throw Self.mapped(error)
         }

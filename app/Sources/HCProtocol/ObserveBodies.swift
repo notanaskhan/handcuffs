@@ -20,6 +20,11 @@ public struct AppRef: Codable, Sendable, Equatable {
 public struct Point: Codable, Sendable, Equatable {
     public var x: Int
     public var y: Int
+
+    public init(x: Int, y: Int) {
+        self.x = x
+        self.y = y
+    }
 }
 
 public struct Rect: Codable, Sendable, Equatable {

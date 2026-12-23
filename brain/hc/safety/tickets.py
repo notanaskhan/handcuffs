@@ -45,8 +45,8 @@ TICKET_TTL_NS: Final = 2_000_000_000  # F049 / ADR 0033: a ticket is good for 2 
 _ARM_ID = re.compile(r"msg_[A-Za-z0-9_-]{8,64}")
 _INT64_MAX: Final = 9223372036854775807
 _TASK_SEQ_MAX: Final = 2147483647  # F185 v1.9 schema bound
-Kind = Literal["act", "bring_forward"]
-KINDS: Final = ("act", "bring_forward")
+Kind = Literal["act", "bring_forward", "input"]
+KINDS: Final = ("act", "bring_forward", "input")  # vision-core: `input`, a computer-use action
 _CONFIRMS = (Outcome.CONFIRM_MUST, Outcome.CONFIRM_HEADS_UP)
 _MINT_TOKEN: Final = object()
 

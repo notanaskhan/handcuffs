@@ -33,6 +33,8 @@
         "listen", "listen_status",
         "task_cancel", "task_cancelled",
         "apps", "apps_result",
+        "screen", "screen_result", "hit_test", "hit_result",
+        "input", "input_result",
         "transcript",
         "heartbeat"
       ]

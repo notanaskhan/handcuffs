@@ -31,14 +31,16 @@ def route_for(
         decisions = settings.decisions_provider
         route = None if decisions is None else DecisionRoute(decisions, settings.decisions_model or "fake")
         return PlannerRoute(provider=settings.provider, model=settings.model or "fake-model",
-                            custom_host=settings.custom_host, decisions=route)  # fmt: skip
+                            custom_host=settings.custom_host, decisions=route, acting=settings.acting,
+                            cu=settings.cu_provider)  # fmt: skip
     return load_planner(clock, cache_dir=cache_dir, private=private)
 
 
 def settings_for(route: PlannerRoute, base: RunSettings) -> RunSettings:
     return RunSettings(provider=route.provider, model=route.model, budget_tokens=base.budget_tokens,
                        reply_grace_s=base.reply_grace_s, custom_host=route.custom_host, loop=base.loop,
-                       max_steps=base.max_steps)  # fmt: skip
+                       max_steps=base.max_steps, acting=route.acting if route.cu is not None else base.acting,
+                       cu_provider=route.cu if route.cu is not None else base.cu_provider)  # fmt: skip
 
 
 async def run_one(

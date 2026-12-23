@@ -58,7 +58,7 @@ def test_wire_directions_cover_every_type_and_meet_only_at_heartbeat() -> None:
     assert directions.CLIENT_TO_BRAIN | directions.BRAIN_TO_CLIENT == ALL
     assert {"heartbeat"} == directions.CLIENT_TO_BRAIN & directions.BRAIN_TO_CLIENT
     assert plan_types() == ALL  # F102: the count follows the plan table, never a hard-coded number
-    assert len(ALL) == 29  # F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2)
+    assert len(ALL) == 35  # F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2), v1.15 (+6)
     assert "bring_back" in directions.BRAIN_TO_CLIENT - directions.CLIENT_TO_BRAIN
     assert "bring_back_done" in directions.CLIENT_TO_BRAIN - directions.BRAIN_TO_CLIENT
     assert "listen_status" in directions.CLIENT_TO_BRAIN and "listen" in directions.BRAIN_TO_CLIENT
@@ -105,8 +105,8 @@ def test_lockstep_minor_is_thirteen_on_both_sides() -> None:
     # pointer-click (v1.13): act_result.via; F191 (v1.12; v1.11 is F063's): apps / apps_result.
     # Renumber rule: docs/sprints/F062.md Rev 2 R1
     # (at merge, minor = merged main's + 1; everything moves together).
-    assert hello.PROTOCOL_MINOR == 14
-    assert re.search(r"public static let minor = 14\b", SWIFT_VERSION.read_text(encoding="utf-8"))
+    assert hello.PROTOCOL_MINOR == 15
+    assert re.search(r"public static let minor = 15\b", SWIFT_VERSION.read_text(encoding="utf-8"))
 
 
 def test_changelog_records_the_v1_1_bump() -> None:

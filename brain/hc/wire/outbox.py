@@ -10,7 +10,7 @@ on disconnect, so an Act built and never sent can never go out later.
 from hc.wire.codec import Message, dump
 
 CAPACITY = 16
-TYPES = frozenset({"act", "bring_forward"})  # F053: both carry a gate ticket
+TYPES = frozenset({"act", "bring_forward", "input"})  # F053, vision-core: each carries a gate ticket
 
 
 class ActOutbox:
@@ -22,7 +22,7 @@ class ActOutbox:
 
     def put(self, act: Message) -> None:
         if act.type not in TYPES:
-            raise TypeError("only an act or a bring_forward goes in the outbox")
+            raise TypeError("only an act, a bring_forward or an input goes in the outbox")
         if len(self._items) >= CAPACITY:
             raise ValueError("outbox full")  # the dispatcher denies (gate.ticket_refused)
         self._items[act.id] = dump(act)

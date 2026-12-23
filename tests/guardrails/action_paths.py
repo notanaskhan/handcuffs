@@ -28,10 +28,12 @@ SOCKET_READERS = frozenset({SERVER, "brain/hc/server/peer.py"})  # get_extra_inf
 BRING = "brain/hc/act/bring_forward.py"  # F053: the bring_forward / bring_back wire builders
 BRING_STEP = "brain/hc/session/bring_forward.py"  # F053: the bring-forward step of hc run
 FOCUS = "brain/hc/session/session_focus.py"  # F053: the hold and the turn end's bring_back
+CU_CALLS = "brain/hc/cu/calls.py"  # vision-core: the computer-use step runner
 UNDO_STEP, UNDO_CALLER = "brain/hc/session/undo_step.py", "brain/hc/session/undo_step.py:_undo"  # F063
 VALIDATE_SITES: dict[tuple[str, str], str] = {
     (DISPATCHER, "_act_from_ticket"): "ActBody.model_validate of the ticket-bound body, strict",
     (BRING, "message_from_ticket"): "F053: BringForwardBody.model_validate of the ticket-bound body, strict",
+    (DISPATCHER, "_input_from_ticket"): "vision-core: InputBody.model_validate of the ticket-bound body",
 }
 RESOLVER_LOAD = (SESSION, "Session.begin_turn")  # Rev 4 item 4
 CONFIRM = "brain/hc/session/confirm.py"
@@ -65,6 +67,9 @@ PATHS = (
     ActionPath("bring_forward", "F053", f"{SESSION}:Session.submit", "dispatch",
                frozenset({f"{BRING_STEP}:step", f"{BRING_STEP}:rebring"}), "", "bring_forward"),
     ActionPath("undo", "F063", f"{SESSION}:Session.submit", "dispatch", frozenset({UNDO_CALLER}), "", "undo"),
+    # vision-core (ADR 0073): each computer-use step (and each read-only member) through Session.submit(cu=)
+    ActionPath("vision", "vision-core", f"{SESSION}:Session.submit", "dispatch",
+               frozenset({f"{CU_CALLS}:Runner._post", f"{CU_CALLS}:Runner._gate_read"}), "", "vision"),
 )  # fmt: skip
 
 # Where an Action may be built (`Action(`) or made from a parsed line (`to_action(`): "module:scope" -> names.
@@ -73,15 +78,29 @@ SOURCES: dict[str, frozenset[str]] = {
     f"{RUN_ONCE}:_turn": frozenset({"to_action"}),
     f"{BRING_STEP}:focus_action": frozenset({"Action"}),  # F053: the runtime-only bring_forward Action
     "brain/hc/act/undo.py:plan": frozenset({"Action"}),  # F063: the undo's `put … at range`
+    "brain/hc/cu/gate_action.py:build": frozenset({"Action"}),  # vision-core: a step's Action, runtime ids
+    f"{CU_CALLS}:Runner._gate_read": frozenset({"Action"}),  # vision-core: a read-only member, gated too
 }
 
 # Per (module, name): definitions and type checks that are not a path (exemptions are per name, Rev 2 item 1).
 DEFINERS: dict[str, frozenset[str]] = {
-    DISPATCHER: frozenset({"Act", "ActBody", "_act_from_ticket", "ConfirmedDecision", "BringForward"}),
+    DISPATCHER: frozenset(
+        {
+            "Act",
+            "ActBody",
+            "_act_from_ticket",
+            "ConfirmedDecision",
+            "BringForward",
+            "Input",
+            "InputBody",
+            "_input_from_ticket",
+        }
+    ),
     BRING: frozenset({"BringForward", "BringForwardBody"}),  # F053: message_from_ticket, from a GateTicket
     "brain/hc/wire/codec.py": frozenset(
-        {"Act", "ActBody", "BringForward", "BringForwardBody", "parse", "Message"}
+        {"Act", "ActBody", "BringForward", "BringForwardBody", "parse", "Message", "Input", "InputBody"}
     ),
+    "brain/hc/wire/cu.py": frozenset({"InputBody"}),
     "brain/hc/wire/act.py": frozenset({"ActBody"}),
     SESSION: frozenset({"Dispatcher", "ConfirmedDecision"}),
     "brain/hc/safety/tickets.py": frozenset({"ConfirmedDecision"}),
@@ -121,6 +140,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
     ): "the line grammar's own parser closure, not the codec",
     ("brain/hc/session/act_send.py", "<module>", "Message"): "F049: ActSender's `Send` type alias; it sends "
     "only the dispatcher's own `ready` act (from the outbox, which BrainServer.send checks)",
+    (CU_CALLS, "Runner.run", "parse"): "vision-core: hc.cu.actions.parse, a tool_use block into a typed "
+    "CuAction (bounds checks); not the codec, never an act",
     ("bench/launchbench/rows_stop.py", "stop_message", "parse"): "codec.parse: F139 builds the protocol "
     "fixture's client `stop` message for the stop row; it parses a stop, never makes an act",
 }
@@ -167,6 +188,10 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     (RUN_ONCE, "_reobserver", "io.send"): "F179: the wait barrier's re-observe, wrapped by session.sender "
     "(observe only, build_observe)",
     (UNDO_STEP, "_undo", "io.send"): "F063: the undo's observe, wrapped by session.sender (observe only)",
+    ("brain/hc/cu/loop.py", "CuTask.turn", "io.send"): "vision-core: handed to CuClient, which sends only "
+    "the "
+    "read-only `screen` and `hit_test` it builds itself; an `input` goes only through cu.send from the "
+    "dispatcher's outbox (BrainServer.send checks it)",
     ("brain/hc/session/task_apps.py", "TaskApps._request", "self._sender.send"): "F191: the Sender wrapper, "
     "which accepts only build_observe / build_apps outputs (hc.session.sender); never an act",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
@@ -223,6 +248,9 @@ FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     (SESSION, "Session.retarget_to", "ctx"): "F193 D3.5: the task moved to a verified app; only "
     "`replace(self.ctx, allowed_apps=(app,), ui_language=None)` (the new app only, never grown; pinned by "
     "tests/guardrails/test_retarget_static.py)",
+    ("brain/hc/session/cu_submit.py", "prepare", "ctx"): "vision-core: one computer-use step's context, "
+    "under the agent's lock right before Session.submit's dispatch (only `replace(session.ctx, resolver=the "
+    "step's CuView, allowed_apps=(the touched app,))`; mode, labels and the rest stay the session's)",
     ("brain/hc/session/launch_catalog.py", "prepare", "ctx"): "F192 D8: the task's app catalog for a launch "
     "(only `replace(session.ctx, catalog=...)`; pinned by tests/guardrails/test_launch_static.py)",
 }

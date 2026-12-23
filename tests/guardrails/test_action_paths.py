@@ -72,6 +72,8 @@ def test_scanned_entries_and_callers_are_exactly_the_registered_ones() -> None:
         "brain/hc/session/bring_forward.py:rebring",  # L5b: after a card's Yes
         "brain/hc/session/undo_step.py:_undo",  # F063
         "brain/hc/session/focus_put.py:bind",  # interact: `put focus`, submitted as a put to its fresh focus
+        "brain/hc/cu/calls.py:Runner._post",  # vision-core: a computer-use step
+        "brain/hc/cu/calls.py:Runner._gate_read",  # vision-core: a read-only member, gated too
     }  # F053
     assert callers == registered | {f"{m}:{s}" for m, s, c in NOT_PATHS if c.endswith("submit")}
 
@@ -148,7 +150,7 @@ async def test_every_act_of_each_path_has_a_gate_decision_and_ticket(
     allowed = {d.decision_id for _, d in log.decisions if allowed_live(d)}
     planner_acts = {done.ticket.decision_id for entry, _, done in produced if entry == SUBMIT and done.ticket}
     assert planner_acts == allowed  # every Live allow produced exactly one act, nothing else did
-    if name not in ("planner", "bring_forward", "undo"):  # F063: undo goes through Session.submit
+    if name not in ("planner", "bring_forward", "undo", "vision"):  # F063: undo goes through Session.submit
         ((entry, _, _),) = produced
         assert entry == CONFIRMED
         (grant,) = log.grants
