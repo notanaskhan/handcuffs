@@ -80,7 +80,9 @@ import Testing
                 let allowed = ["HCMenuBar/HotkeyCarbon.swift", "HCMenuBar/SecureTyping.swift"]
                 #expect(allowed.contains(file.path), "\(file.path) imports Carbon")
             }
-            for name in Self.monitors { #expect(!file.code.contains(name), "\(file.path) names \(name)") }
+            for name in Self.monitors where !OnboardingGuardrailTests.allows(name, in: file.path) {
+                #expect(!file.code.contains(name), "\(file.path) names \(name)")
+            }
         }
         let carbon = try #require(try Self.bar().first { $0.path == "HCMenuBar/HotkeyCarbon.swift" })
         #expect(

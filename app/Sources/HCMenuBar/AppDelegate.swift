@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var live: LiveWiring?  // F120: the Live switch's panel
     private var confirm: ConfirmWiring?
     private var graphite: GraphiteWiring?  // the Tile and the floating step column
+    private var onboarding: OnboardingWiring?  // first run and "Set up handcuffs…"
     private var capturedAtMenuOpen: TaskApp?
     /// ADR 0065: the speech download offer (status read at launch, on a speech refusal and on menu open).
     private let speech = SpeechSetupModel(assets: SystemSpeechAssets(locale: .current))
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self?.taskBar?.snapshot(snapshot)
                     self?.graphite?.snapshot(snapshot)
                     self?.live?.snapshot(snapshot)
+                    self?.onboarding?.snapshot(snapshot)
                     self?.setup?.refresh()
                     self?.render()
                 }
@@ -74,7 +76,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let live = LiveWiring(host: host)
         self.live = live
         actions?.openLive = { [weak live] in live?.open() }
-        speech.onChange = { [weak self] in self?.render() }
+        speech.onChange = { [weak self] in
+            self?.render()
+            self?.onboarding?.speechChanged()
+        }
         actions?.downloadSpeech = { [weak self] in
             guard let speech = self?.speech else { return }
             Task { await speech.download() }  // the click is the consent
@@ -97,9 +102,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Task { await speech.refresh() }  // the next line and the menu catch up
             return speech.pttHint
         }
-        host.onTask = { [weak taskBar, weak ptt, weak graphite] event in
+        let onboarding = OnboardingWiring(
+            settings: settings, bar: taskBar, host: host, speech: speech,
+            openModelSetup: { [weak setup] in setup?.open() })
+        self.onboarding = onboarding
+        onboarding.voiceKey = { [weak ptt] in Self.keycaps(ptt?.hotkeys?.spec).joined() }
+        actions?.openOnboarding = { [weak onboarding] in onboarding?.open() }
+        host.onTask = { [weak taskBar, weak ptt, weak graphite, weak onboarding] event in
             MainActor.assumeIsolated {
                 graphite?.task(event)  // first: it reads the event before the bar forgets the task
+                onboarding?.task(event)
                 taskBar?.task(event)
                 if case .treeEnded = event { ptt?.treeEnded() }
             }
@@ -114,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AppSignals.install { NSApplication.shared.terminate(nil) }
         host.start()
         Task { [speech] in await speech.refresh() }  // reads status only
+        onboarding.startIfNeeded()  // first launch, or setup left part way (reads only; asks nothing)
     }
 
     func menuWillOpen(_ menu: NSMenu) { capturedAtMenuOpen = workspace.frontmost() }
