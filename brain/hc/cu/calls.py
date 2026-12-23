@@ -12,11 +12,13 @@ from typing import Any
 
 from hc.act.dispatcher import Dispatched
 from hc.core.action import Action, Verb
+from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import gate_action, send
-from hc.cu.actions import TOOLSET, CuAction, CuParseError, parse
+from hc.cu import gate_action, labels, send, yield_wait
+from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
+from hc.cu.errors import CuParseError
 from hc.cu.view import CuView, target_info
 from hc.providers.computer_use import CuImage, CuResult
 from hc.safety.cu_body import CuStep
@@ -34,7 +36,13 @@ REASONS = {
     "private_mode": "Not allowed: Private mode.",
     "denied_app": "Not allowed: that app is off limits; tell the user.",
     "unsupported": "Error: that action isn't supported here.",
+    "private_window": (
+        "Not allowed: a private browsing window is in front; nothing there is looked at or "
+        "touched. Stop and tell the user."
+    ),
 }
+NO_BROWSER = "Error: no browser is in front; give open_url an app (for example Safari or Google Chrome)."
+OPENS = frozenset({"launch", "open_url"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
               "the "
@@ -59,6 +67,8 @@ class State:
     paused: bool = False
     stopped: bool = False
     last: str | None = None  # the last member the client did (a launch's activation can land late)
+    refusal: str | None = None  # the last screen refusal's closed reason (private_window, ...)
+    fence_tags: tuple[str, ...] = ()  # an early opening's own fence tag (hc.cu.prewarm): never typed back
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -74,6 +84,7 @@ async def capture(client: CuClient, state: State, purpose: str = "turn",
                   region: tuple[int, int, int, int] | None = None) -> tuple[Shot | None, bool]:  # fmt: skip
     """A fresh screen (and whether it differs from the last one), or None."""
     got = await client.screen(purpose, region)
+    state.refusal = got.body.reason if got is not None and got.body.status == "refused" else None
     if got is None or got.body.status != "ok" or got.body.image is None:
         return None, False
     shot = Shot(got, hash(got.body.image.data))
@@ -108,9 +119,14 @@ class Runner:
             return _err(tool_id, toolset, str(err))
         if not cu.posts:
             return await self._read(cu, toolset)
+        if any(t in s for t in self.state.fence_tags for s in (cu.text or "", cu.url or "")):
+            return _err(tool_id, toolset, "Not allowed here (deny.fence_text). Stop and tell the user.")
         if self.state.steps >= self.cap:
             self.capped = True
             return _err(tool_id, toolset, "Error: the step limit for this task was reached.")
+        if yield_wait.active(self.io.inbox.cu):  # ADR 0076: the user is using the Mac: post nothing more
+            self.state.paused = True
+            return _err(tool_id, toolset, REASONS["user_active"])
         combos = cu.combos or (None,)
         for combo in combos:
             got = await self._post(cu, combo, toolset, shot.result.body.shot_id)
@@ -141,7 +157,8 @@ class Runner:
             return CuResult(cu.tool_id, toolset, image=image_of(zoomed.result))
         fresh, changed = await capture(self.client, self.state)
         if fresh is None:
-            return _err(cu.tool_id, toolset, "Error: the screen couldn't be captured.")
+            why = REASONS.get(self.state.refusal or "") if self.state.refusal == "private_window" else None
+            return _err(cu.tool_id, toolset, why or "Error: the screen couldn't be captured.")
         return CuResult(cu.tool_id, toolset, image=image_of(fresh.result) if changed else None,
                         text=None if changed else UNCHANGED)  # fmt: skip
 
@@ -174,7 +191,7 @@ class Runner:
     ) -> CuResult | None:
         """One posting step; None when it was done, else the batch-halting result."""
         start = time.monotonic()
-        pointer = cu.name not in ("type", "key", "hold_key", "launch")
+        pointer = cu.name not in NO_POINT
         point = cu.point
         if pointer and point is None:
             point = self.state.pointer
@@ -182,7 +199,10 @@ class Runner:
                 return _err(cu.tool_id, toolset, "Error: give a coordinate.")
             cu = _with_point(cu, point)
         hit = None
-        if cu.name != "launch":
+        front = self._front().bundle_id
+        if cu.name == "open_url" and cu.text is None and not is_browser(front):
+            return _err(cu.tool_id, toolset, NO_BROWSER)
+        if cu.name not in OPENS:
             hit = await self.client.hit(shot_id, point if pointer else None)
             if hit is None:
                 return _err(
@@ -199,12 +219,11 @@ class Runner:
         action, step = gate_action.build(cu, combo=combo, shot_id=shot_id,
                                          fingerprint=facts.fingerprint if facts is not None else None,
                                          agent=self.session.agent, app=app, turn=self.turn,
-                                         line_no=self._line(), targeted=hit is not None)  # fmt: skip
+                                         line_no=self._line(), targeted=hit is not None,
+                                         front=front)  # fmt: skip
         if pointer:
             view = CuView(step, target=target_info(facts))
-        elif (
-            cu.name == "type"
-        ):  # typing goes into the focus: the focus is the target (secure-unknown if none)
+        elif cu.name in ("type", "paste"):  # typing goes into the focus: the focus is the target
             view = CuView(step, target=target_info(facts) if facts is not None else None,
                           focus=target_info(facts) if facts is not None else None)  # fmt: skip
         else:
@@ -228,6 +247,9 @@ class Runner:
         cursor = hit.body.screen if hit is not None else None
         if self.session.acts is None:  # no sender (a test rig): the ready input is never written
             return _err(cu.tool_id, toolset, "Error: not done (no client).")
+        overlay = getattr(self.session.acts, "overlay", None)
+        if overlay is not None:  # ADR 0076: "Atlas · Clicking" beside the cursor (fixed text only)
+            overlay.state.noticed(str(self.session.agent.id), labels.label(self.session.agent.name, cu.name))
         sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor)
         self.posted += 1
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)

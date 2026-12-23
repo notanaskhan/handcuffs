@@ -62,6 +62,7 @@ from hc.session import observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
 from hc.session import session as session_module
 from hc.session.confirm_types import AsyncClock
+from hc.session.early_plan import EarlyPlan
 from hc.session.observe_once import Outcome
 from hc.session.profile_labels import session_labels
 from hc.session.router import Router
@@ -148,8 +149,9 @@ class Tree:
         loader = cfg.routing_loader
         voice = voice_support.voice_route(loader) if loader is not None else voice_support.voice_route()
         self.warm = WarmRoute(self.make_route, warm=self._warm_pool, issued=voice_support.pool_issued)
+        self.early = EarlyPlan(cfg.clock, switch.is_stopped)  # ADR 0076: plan on the early transcript
         self.voice = VoiceRelay(mic=self._mic, heard=self._heard, route=voice,
-                                stopped=self.ending, warm=self.warm.warm,
+                                stopped=self.ending, warm=self._warm,
                                 span=self._span, now_ms=lambda: cfg.clock.monotonic_ns() / 1e6)  # fmt: skip
         self._closing: set[asyncio.Future[None]] = set()
         self.lives = TreeLive(switch, capable=cfg.live_capable, clock=cfg.clock, sleep=cfg.arm_sleep)
@@ -204,6 +206,10 @@ class Tree:
             return Outcome(text.EXIT_ROUTING, stderr=ROUTE_REFUSED)
         return route
 
+    def _warm(self, app: str) -> None:
+        self.warm.warm(app)
+        self.early.warmed(self.warm.peek(app))
+
     def _warm_pool(self, route: Any, app: str) -> None:
         voice_support.warm_pool(route, agent=RUN_AGENT.id, app=app, timing=self.timing)
 
@@ -212,6 +218,7 @@ class Tree:
             self.io.send_mic(mic)
 
     def _heard(self, heard: Heard) -> None:
+        self.early.heard(heard.final, heard.text)
         if self.io is not None:
             self.io.send_heard(heard)
 
@@ -232,6 +239,7 @@ class Tree:
 
     def on_message(self, message: channel.AppMessage) -> None:
         if isinstance(message, channel.Listen):
+            self.early.listen(message.op)
             self.voice.listen(message)  # the relay refuses a start after a stop or a bye itself
         elif isinstance(message, channel.Stop):
             self.switch.stop("button")
@@ -321,6 +329,7 @@ async def run_session(cfg: SessionConfig) -> int:
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)
+        tree.early.bind(send, router.inbox)
 
         async def to_client(utt: str, op: str) -> bool:
             await send(voice_support.listen_message(utt, op, cfg.clock.monotonic_ns()))
@@ -366,10 +375,6 @@ async def _end(tree: Tree, outcome: Outcome) -> int:
     if reason == "quit":
         return 0
     return emit(tree.cfg, outcome) if outcome.code else 0
-
-
-def _discard(_: str) -> None:
-    return None
 
 
 def _line(stream: Any, line: str) -> None:

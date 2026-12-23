@@ -1,0 +1,33 @@
+"""vision-p2 (ADR 0076): the custom tool definitions sent beside the computer use toolset (the direct routes;
+their parsing and bounds live in hc.cu.extras). Fixed text: no screen or user data ever goes in here, so the
+cached prefix (toolset + these, sorted by name) stays byte-stable."""
+
+from typing import Any
+
+
+def _object(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {"type": "object", "additionalProperties": False, "required": required, "properties": props}
+
+
+_STR = {"type": "string"}
+SCHEMAS: tuple[dict[str, Any], ...] = (
+    {"name": "launch", "description": "Open or switch to an application on this Mac by its name.",
+     "strict": True, "input_schema": _object({"app": _STR}, ["app"])},
+    {"name": "open_url", "description": (
+        "Open a web address (http or https) directly: the fastest way to reach a page or a search, e.g. "
+        "https://www.youtube.com/results?search_query=lo-fi+music. `app` is the browser to use (for example "
+        "Safari or Google Chrome); leave it out to use the browser in front."),
+     "strict": True, "input_schema": _object({"url": _STR, "app": _STR}, ["url"])},
+    {"name": "spotlight", "description": (
+        "Open Spotlight and type a query into it (to find a file or a document). Press Return with "
+        "the key action afterwards to open the top result."),
+     "strict": True, "input_schema": _object({"query": _STR}, ["query"])},
+    {"name": "space_left", "description": "Switch to the desktop Space on the left.", "strict": True,
+     "input_schema": _object({}, [])},
+    {"name": "space_right", "description": "Switch to the desktop Space on the right.", "strict": True,
+     "input_schema": _object({}, [])},
+    {"name": "paste", "description": (
+        "Paste text at the current focus (faster and more reliable than type for more than a few characters "
+        "in browsers, Electron apps and rich editors). Never into a password field."),
+     "strict": True, "input_schema": _object({"text": _STR}, ["text"])},
+)  # fmt: skip

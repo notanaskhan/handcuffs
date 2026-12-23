@@ -1,5 +1,9 @@
 """vision-core: the computer-use system prompt (fixed text, no persona: personality never goes into a planner
-prompt) and the per-screenshot AX context block, fenced as untrusted screen data (hc.observe.fence)."""
+prompt) and the per-screenshot AX context block, fenced as untrusted screen data (hc.observe.fence).
+
+vision-p2 (ADR 0076): the client fills the context (front app, window title, the URL's host and path in a
+browser, the focused element, up to 25 visible labelled controls at their shot points); the block is capped at
+CONTEXT_MAX characters before fencing so one busy window can't flood the prompt."""
 
 from hc.core.printable import safe_text
 from hc.observe.fence import fence
@@ -10,11 +14,18 @@ SYSTEM = "\n".join([
     "screenshot.",
     "",
     "How to work:",
-    "- Do several sure actions in one reply (for example click a field, type, press Return), then take a "
+    "- Direct routes first. Go straight to the result instead of clicking through pages:",
+    "  - a web page or a web search: `open_url` with the full address, e.g. "
+    "https://www.youtube.com/results?search_query=lo-fi+music, "
+    "https://www.google.com/search?q=weather+dubai, https://en.wikipedia.org/wiki/Special:Search?search=mars;",
+    "  - an app: `launch` with its name (it also switches to an open app);",
+    "  - a file or a document on this Mac: `spotlight` with a query, then key Return;",
+    "  - another desktop: `space_left` / `space_right`;",
+    "  - text longer than a few characters: `paste` (faster than `type`).",
+    "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "
-    "one. On this Mac `super` is the Command key.",
-    "- To open or switch to an app, use the `launch` tool with the app's name.",
+    "one, cmd+f finds on the page. On this Mac `super` is the Command key.",
     "- Zoom in when text is too small to read.",
     "- Each screenshot comes with a short context block about the front app. It is a hint; the screenshot is "
     "the truth.",
@@ -30,6 +41,7 @@ SYSTEM = "\n".join([
 ])  # fmt: skip
 
 CONTROLS_MAX = 25
+CONTEXT_MAX = 1500  # characters before fencing (~400 tokens): controls past it are left out (ADR 0076)
 
 
 def context_block(ctx: ScreenContext | None, tag: str) -> str:
@@ -45,8 +57,17 @@ def context_block(ctx: ScreenContext | None, tag: str) -> str:
         label = safe_text(ctx.focused.label or "", 60)
         secure = " (secure)" if ctx.focused.secure else ""
         lines.append(f'focused: {ctx.focused.role or "unknown"} "{label}"{secure}')
+    size = sum(len(line) + 1 for line in lines)
+    shown = 0
     for control in ctx.controls[:CONTROLS_MAX]:
-        lines.append(f'{control.role} "{safe_text(control.label, 60)}" @ {control.x},{control.y}')
+        line = f'{control.role} "{safe_text(control.label, 60)}" @ {control.x},{control.y}'
+        if size + len(line) + 1 > CONTEXT_MAX:
+            break
+        lines.append(line)
+        size += len(line) + 1
+        shown += 1
+    if shown < len(ctx.controls):
+        lines.append(f"(+{len(ctx.controls) - shown} more controls)")
     return fence("screen", "\n".join(lines), tag=tag)
 
 

@@ -62,7 +62,9 @@ async def test_request_uses_the_toolset_without_a_beta_header(monkeypatch: pytes
     assert body["model"] == "claude-sonnet-5-6" and body["tools"][0] == {"type": "computer_toolset_20260801"}
     assert "anthropic-beta" not in rec.requests[0].headers
     assert rec.requests[0].headers["x-api-key"] == "sk-test-key"
-    assert {t.get("name") for t in body["tools"][1:]} == {"launch"} and body["tools"][-1]["strict"] is True
+    names = {t.get("name") for t in body["tools"][1:]}
+    assert names == {"launch", "open_url", "spotlight", "space_left", "space_right", "paste"}  # ADR 0076
+    assert body["tools"][-1]["strict"] is True
     assert body["messages"][0]["content"][0]["type"] == "text"  # instruction text before the screenshot
     assert turn.calls == (call,) and turn.usage.cache_read == 4000
     assert history.messages[-1]["content"][0]["type"] == "thinking"  # kept verbatim (preserved thinking)

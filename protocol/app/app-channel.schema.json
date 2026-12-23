@@ -111,7 +111,7 @@
             "step": {"type": "integer", "minimum": 1, "maximum": 999},
             "verb": {"enum": ["tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
                               "done", "fail"]},
-            "kind": {"enum": ["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking", "failed"]},
+            "kind": {"enum": ["would_do", "would_ask", "would_heads_up", "denied", "acting", "asking", "failed", "paused"]},
             "label": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 80}]}
           }
         }

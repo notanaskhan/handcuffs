@@ -32,6 +32,7 @@ import httpx
 from hc.providers import http_common as http
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult, CuTurn, CuUsage
+from hc.providers.cu_tools import SCHEMAS
 
 TOOLSET = {"type": "computer_toolset_20260801"}
 PRUNE_BETA = "thinking-binding-controls-2026-08-01"
@@ -40,11 +41,7 @@ PLACEHOLDER = "[an earlier screenshot, removed to save space]"
 ERROR_TYPES = frozenset({"invalid_request_error", "authentication_error", "permission_error",
                          "not_found_error", "request_too_large", "rate_limit_error", "api_error",
                          "overloaded_error"})  # fmt: skip
-EXTRAS: tuple[dict[str, Any], ...] = (
-    {"name": "launch", "description": "Open or switch to an application on this Mac by its name.",
-     "strict": True, "input_schema": {"type": "object", "additionalProperties": False, "required": ["app"],
-                                      "properties": {"app": {"type": "string"}}}},
-)  # fmt: skip
+EXTRAS: tuple[dict[str, Any], ...] = SCHEMAS  # ADR 0076: the direct routes (hc.cu.extras)
 
 
 @dataclass(frozen=True, slots=True)

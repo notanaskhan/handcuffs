@@ -127,6 +127,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/session/arming.py", "ArmExchange.disarm_message"): "F136: the fixed session agent of `disarm`",
     ("brain/hc/app/progress.py", "ProgressFeed._record"): "F180: the app-channel progress line copies the "
     "dispatcher record's own agent for display; builds no Action",
+    ("brain/hc/app/progress.py", "ProgressFeed._paused"): "vision-p2 (ADR 0076): the paused line copies the "
+    "yield record's own agent for display; builds no Action",
     ("brain/hc/cli/app_tasks.py", "AppTasks._send"): "F180: the app-channel result names the tree's one "
     "agent (RUN_AGENT) for display; builds no Action",
     ("brain/hc/cli/session_cmd.py", "_serve"): "F185: the tree's one agent (RUN_AGENT), passed to the "

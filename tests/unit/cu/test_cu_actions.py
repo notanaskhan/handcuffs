@@ -3,7 +3,8 @@
 import pytest
 
 from hc.cu import keys
-from hc.cu.actions import CuParseError, parse
+from hc.cu.actions import parse
+from hc.cu.errors import CuParseError
 
 W, H = 1280, 831
 

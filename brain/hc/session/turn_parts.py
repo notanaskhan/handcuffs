@@ -33,6 +33,7 @@ class RunSettings:
     max_steps: int = MAX_STEPS  # F068: input steps per task (each launch is one; a turn with none is one)
     acting: str = "ax"  # vision-core (ADR 0073): "vision" runs the computer-use loop (routing.toml [planner])
     cu_provider: Any = None  # vision-core: the CuProvider (routing builds it; tests pass a fake)
+    cu_prewarm: Any = None  # vision-p2 (ADR 0076): the app tree's hc.cu.prewarm.Prewarm (early transcript)
 
 
 @dataclass(kw_only=True)

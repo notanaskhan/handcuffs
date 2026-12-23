@@ -12,7 +12,7 @@ from then on a new task waits instead of cancelling this one (Rev 2.1 R2.1-4).""
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from hc.app import channel
@@ -106,7 +106,8 @@ async def real_turn(ctx: TurnCtx) -> None:
     try:
         try:
             with task_apps.bound(env.router, session.apps):
-                outcome = await run_one(session, task.text, settings_for(route, cfg.settings),
+                settings = replace(settings_for(route, cfg.settings), cu_prewarm=tree.early.prewarm)
+                outcome = await run_one(session, task.text, settings,
                                         switch=tree.switch, send=env.send, inbox=env.router.inbox,
                                         lost=env.lost, clock=cfg.clock, timing=link.timing, out=ctx.feed.note,
                                         err=ctx.feed.note, scope=ctx.scope, floor=ctx.floor,
