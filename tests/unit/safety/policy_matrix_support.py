@@ -187,8 +187,9 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
         action = _act(Verb.TAP, b, "e1", **({"cu": extras["member"]} if "member" in extras else {}))
     elif kind is K.TYPE:
         action = _act(Verb.PUT, b, "e2", text=f.text)
-    elif kind in _KEYS:
-        action = _act(Verb.KEYS, b, combo=_KEYS[kind])
+    elif kind in _KEYS:  # the media tool carries its member (vision path, ADR 0078)
+        member = {"cu": "media", "media": "play_pause"} if extras.get("member") == "media" else {}
+        action = _act(Verb.KEYS, b, combo=_KEYS[kind], **member)
     elif kind is K.SCROLL:
         action = _act(Verb.SCROLL, b, direction="down", amount=3)
     elif kind is K.OPEN_APP:

@@ -101,8 +101,8 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | Search or filter field (`search_field`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
 | Send control (`send_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
 | Spend control (`spend_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
-| Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | allow |
-| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | **DENY** | allow | allow |
+| Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | allow | allow |
+| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | allow | allow | allow |
 | Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow |
 | Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
 | Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow |
@@ -155,6 +155,8 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `send_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `spend_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `secure_field` x `escape` (allow): escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml safe_keys)
+- `secure_field` x `media_key` (allow): v0.2: the media tool's system media / volume key goes to the system, never into the focus (hard_deny.vision_media)
+- `no_element` x `media_key` (allow): v0.2: allowed: a system media / volume key never types into an element (hard_deny.vision_media)
 - `no_element` x `click` (allow): human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)
 - `no_element` x `secondary_click` (allow): as click
 - `no_element` x `drag` (allow): as click

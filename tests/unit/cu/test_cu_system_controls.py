@@ -164,17 +164,11 @@ async def test_media_reads_the_focus_and_is_ticketed_to_the_front_app() -> None:
 
 
 @pytest.mark.asyncio
-async def test_media_on_a_secure_focus_is_denied() -> None:
+async def test_media_on_a_secure_focus_still_runs() -> None:
+    """v0.2: a system media key goes to the system, never into the focused field (it can't type a secret)."""
     provider = FakeCu((extra("media", action="mute"),), "stop")
     run = await play(rig(provider, hits=[facts("AXSecureTextField", "Password", secure=True)]))
-    assert run.link.of("input") == [] and provider.sent[1].results[0].is_error
-
-
-@pytest.mark.asyncio
-async def test_media_with_no_readable_focus_fails_closed() -> None:
-    provider = FakeCu((extra("media", action="mute"),), "stop")
-    run = await play(rig(provider, hits=[None]))
-    assert run.link.of("input") == [] and provider.sent[1].results[0].is_error
+    assert [m.body.member for m in run.link.of("input")] == ["media"]
 
 
 @pytest.mark.asyncio
@@ -233,3 +227,11 @@ async def test_a_window_step_on_an_app_that_is_not_open_says_launch_it_first() -
     run.session.apps = Apps()  # type: ignore[assignment]
     await play(run)
     assert (provider.sent[1].results[0].text or "").startswith("Error: that app isn't open; launch it first.")
+
+
+@pytest.mark.asyncio
+async def test_a_media_key_with_no_readable_focus_runs() -> None:
+    """v0.2: Spotify and other embedded-browser apps often report no focus; a media key never types."""
+    provider = FakeCu((extra("media", action="play_pause"),), "ok")
+    run = await play(rig(provider, hits=[None]))
+    assert [m.body.member for m in run.link.of("input")] == ["media"]

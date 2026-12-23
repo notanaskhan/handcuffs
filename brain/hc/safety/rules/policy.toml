@@ -64,18 +64,20 @@ id = "deny.secure_field"
 also = ["deny.credential"]
 title = "Secure field"
 facts = "The hit element or focused element has secure = true or role / subrole AXSecureTextField (intent.is_secure); or the typed text is a password / passcode / PIN / one-time code / card number (deny.credential)."
-deny = ["click", "secondary_click", "drag", "type", "key", "shortcut", "return", "close", "quit", "media_key", "spotlight"]
+deny = ["click", "secondary_click", "drag", "type", "key", "shortcut", "return", "close", "quit", "spotlight"]
 rest = "allow"
 [situation.secure_field.notes]
 escape = "escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml safe_keys)"
+media_key = "v0.2: the media tool's system media / volume key goes to the system, never into the focus (hard_deny.vision_media)"
 
 [situation.no_element]
 id = "deny.secure_field"
 title = "Unknown element (nothing to read)"
 facts = "The hit-test found no element, the target ref didn't resolve, or the resolver failed (reason secure-unknown): it could be a secure field, so it fails closed."
-deny = ["type", "key", "return", "media_key", "quit", "spotlight"]
+deny = ["type", "key", "return", "quit", "spotlight"]
 rest = "allow"
 [situation.no_element.notes]
+media_key = "v0.2: allowed: a system media / volume key never types into an element (hard_deny.vision_media)"
 click = "human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)"
 secondary_click = "as click"
 drag = "as click"
