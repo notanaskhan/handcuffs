@@ -36,7 +36,7 @@ Requires macOS 26 on Apple silicon.
 ./init.sh          # pinned deps, lint, tests (offline)
 make app-dev       # the menu-bar app for development
 make dmg           # app/.build/dmg/handcuffs-<version>-not-notarized.dmg (+ .sha256)
-uv run hc --help   # the CLI (dry-run by default)
+uv run hc run "open Calculator"   # the CLI (dry-run by default)
 ```
 
 How we build: [CLAUDE.md](CLAUDE.md), [docs/workflow.md](docs/workflow.md). Safety policy: [docs/policy.md](docs/policy.md).
