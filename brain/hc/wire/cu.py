@@ -39,12 +39,13 @@ Base64 = StringConstraints(max_length=3_500_000, pattern=r"^[A-Za-z0-9+/=]*$")
 Mods = Annotated[str, StringConstraints(pattern=r"^(cmd|ctrl|alt|shift)(\+(cmd|ctrl|alt|shift)){0,3}$")]
 Member = Literal["left_click", "right_click", "middle_click", "double_click", "triple_click", "mouse_move",
                  "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key",
-                 "launch"]  # fmt: skip
+                 "launch", "paste", "open_url", "spotlight", "space_left", "space_right"]  # fmt: skip
 InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed", "replaced", "busy",
                       "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
-                      "unsupported", "failed", "gone"]  # fmt: skip
-ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped"]
-HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped"]
+                      "unsupported", "failed", "gone", "private_window"]  # fmt: skip
+ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped", "private_window"]
+HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped", "private_window"]
+Container = Literal["none", "sheet", "dialog", "popover"]
 
 
 def _text(n: int) -> StringConstraints:
@@ -130,6 +131,13 @@ class HitFacts(Wire):
     value: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]  # never for a secure element
     secure: bool
     in_web: bool | None
+    # v1.16 (ADR 0076): the Return structure facts ADR 0072 reads (hc.safety.search_return), from the same
+    # ancestor walk as `in_web`; None is unknown and never qualifies a search.
+    container: Container | None
+    in_search: bool | None
+    in_toolbar: bool | None
+    autocomplete: bool | None
+    default_button: bool | None  # the element's window has a default button (Return fires it first)
     bundle_id: BundleId | None
     pid: Pid | None
     fingerprint: Fingerprint | None

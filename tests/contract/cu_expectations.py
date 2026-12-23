@@ -10,6 +10,9 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "screen_result--controls-26": (("maxItems", "body/context/controls"), ("body", "context", "controls")),
     "hit_test--point-out-of-range": (("maximum", "body/point/x"), ("body", "point", "x")),
     "hit_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    # v1.16 (ADR 0076): the Return structure facts are required (null for unknown) and closed
+    "hit_result--in-search-missing": (("required", "body/facts"), ("body", "facts", "in_search")),
+    "hit_result--container-unknown": (("enum", "body/facts/container"), ("body", "facts", "container")),
     "input--missing-ticket": (("required", "body"), ("body", "ticket")),
     "input--unknown-member": (("enum", "body/member"), ("body", "member")),
     "input--amount-16": (("maximum", "body/args/amount"), ("body", "args", "amount")),
