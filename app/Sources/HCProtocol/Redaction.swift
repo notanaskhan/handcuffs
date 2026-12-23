@@ -77,6 +77,44 @@ extension CatalogEntry: RedactingDescription {
     }
 }
 
+/// vision-core: no ticket and no typed text in a repr.
+extension InputBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "actionId": actionId, "decisionId": decisionId, "ticket": redacted, "armId": armId,
+                "expiresNs": expiresNs, "taskSeq": taskSeq, "shotId": shotId, "member": member.rawValue,
+                "text": args.text == nil ? "nil" : redacted, "app": app,
+            ], displayStyle: .struct)
+    }
+}
+
+/// vision-core: screen pixels and screen text (titles, URLs, labels) are never in a repr.
+extension ScreenResultBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "replyTo": replyTo, "status": status.rawValue, "reason": reason?.rawValue as Any,
+                "shotId": shotId as Any, "width": width, "height": height,
+                "image": image.map { "\($0.data.utf8.count) bytes" } as Any,
+                "controls": context?.controls.count as Any,
+            ], displayStyle: .struct)
+    }
+}
+
+extension HitResultBody: RedactingDescription {
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "replyTo": replyTo, "status": status.rawValue, "reason": reason?.rawValue as Any,
+                "role": facts?.role as Any, "secure": facts?.secure as Any,
+            ], displayStyle: .struct)
+    }
+}
+
 extension HCBody: RedactingDescription {
     /// The payload, which redacts itself where needed.
     var payload: Any {
@@ -110,6 +148,12 @@ extension HCBody: RedactingDescription {
         case .taskCancelled(let body): body
         case .apps(let body): body
         case .appsResult(let body): body
+        case .screen(let body): body
+        case .screenResult(let body): body
+        case .hitTest(let body): body
+        case .hitResult(let body): body
+        case .input(let body): body
+        case .inputResult(let body): body
         }
     }
 

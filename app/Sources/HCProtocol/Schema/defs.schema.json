@@ -102,7 +102,13 @@
         "task_cancel",
         "task_cancelled",
         "apps",
-        "apps_result"
+        "apps_result",
+        "screen",
+        "screen_result",
+        "hit_test",
+        "hit_result",
+        "input",
+        "input_result"
       ]
     },
     "refusal_reason": {
@@ -2206,6 +2212,843 @@
         "focus",
         "pointer"
       ]
+    },
+    "shot_id": {
+      "type": "string",
+      "pattern": "^shot_[0-9a-f]{8,32}(?!\\n)$"
+    },
+    "shot_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "purpose",
+        "region"
+      ],
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "turn",
+            "zoom",
+            "cursor"
+          ]
+        },
+        "region": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x0",
+                "y0",
+                "x1",
+                "y1"
+              ],
+              "properties": {
+                "x0": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4095
+                },
+                "y0": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4095
+                },
+                "x1": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4095
+                },
+                "y1": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4095
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "screen_control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "label",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        }
+      }
+    },
+    "screen_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "bundle_id",
+        "pid",
+        "window_title",
+        "url",
+        "focused",
+        "controls"
+      ],
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bundle_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bundle_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window_title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "focused": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "label",
+                "secure"
+              ],
+              "properties": {
+                "role": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/role"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "label": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "secure": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "$ref": "#/$defs/screen_control"
+          }
+        }
+      }
+    },
+    "screen_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reply_to",
+        "status",
+        "reason",
+        "shot_id",
+        "width",
+        "height",
+        "image",
+        "cursor",
+        "context"
+      ],
+      "properties": {
+        "reply_to": {
+          "$ref": "#/$defs/message_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "refused"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "private_mode",
+                "denied_app",
+                "no_permission",
+                "failed",
+                "stopped"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shot_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/shot_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "media_type",
+                "data"
+              ],
+              "properties": {
+                "media_type": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png"
+                  ]
+                },
+                "data": {
+                  "type": "string",
+                  "maxLength": 3500000,
+                  "pattern": "^[A-Za-z0-9+/=]*(?!\\n)$"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/shot_point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/screen_context"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "shot_id": {
+            "type": "null"
+          },
+          "image": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          },
+          "shot_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "hit_test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shot_id",
+        "point"
+      ],
+      "properties": {
+        "shot_id": {
+          "$ref": "#/$defs/shot_id"
+        },
+        "point": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/shot_point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "hit_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "subrole",
+        "label",
+        "secure",
+        "in_web",
+        "bundle_id",
+        "pid",
+        "fingerprint"
+      ],
+      "properties": {
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subrole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secure": {
+          "type": "boolean"
+        },
+        "in_web": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bundle_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bundle_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/fingerprint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "hit_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reply_to",
+        "status",
+        "reason",
+        "facts",
+        "screen"
+      ],
+      "properties": {
+        "reply_to": {
+          "$ref": "#/$defs/message_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "none",
+            "refused"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "stale",
+                "out_of_range",
+                "private_mode",
+                "denied_app",
+                "stopped"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "facts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hit_facts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "screen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "input_args": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "point",
+        "to",
+        "text",
+        "direction",
+        "amount",
+        "repeat",
+        "duration_ms",
+        "mods"
+      ],
+      "properties": {
+        "point": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/shot_point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/shot_point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 4000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "up",
+                "down",
+                "left",
+                "right"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "amount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 15
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mods": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(cmd|ctrl|alt|shift)(\\+(cmd|ctrl|alt|shift)){0,3}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id",
+        "decision_id",
+        "ticket",
+        "arm_id",
+        "expires_ns",
+        "task_seq",
+        "shot_id",
+        "member",
+        "args",
+        "app",
+        "fingerprint"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/$defs/action_id"
+        },
+        "decision_id": {
+          "$ref": "#/$defs/decision_id"
+        },
+        "ticket": {
+          "$ref": "#/$defs/hex64"
+        },
+        "arm_id": {
+          "$ref": "#/$defs/message_id"
+        },
+        "expires_ns": {
+          "$ref": "#/$defs/count"
+        },
+        "task_seq": {
+          "$ref": "#/$defs/task_seq"
+        },
+        "shot_id": {
+          "$ref": "#/$defs/shot_id"
+        },
+        "member": {
+          "type": "string",
+          "enum": [
+            "left_click",
+            "right_click",
+            "middle_click",
+            "double_click",
+            "triple_click",
+            "mouse_move",
+            "left_click_drag",
+            "left_mouse_down",
+            "left_mouse_up",
+            "scroll",
+            "type",
+            "key",
+            "hold_key",
+            "launch"
+          ]
+        },
+        "args": {
+          "$ref": "#/$defs/input_args"
+        },
+        "app": {
+          "$ref": "#/$defs/app_target"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/fingerprint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "input_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id",
+        "status",
+        "reason",
+        "ms"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/$defs/action_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "done",
+            "failed",
+            "refused"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "stopped",
+                "not_armed",
+                "bad_ticket",
+                "expired",
+                "replayed",
+                "replaced",
+                "busy",
+                "private_mode",
+                "wrong_app",
+                "stale",
+                "out_of_range",
+                "secure_field",
+                "user_active",
+                "unsupported",
+                "failed",
+                "gone"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "done"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

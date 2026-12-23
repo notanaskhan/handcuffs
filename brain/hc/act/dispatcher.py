@@ -37,7 +37,8 @@ from hc.safety.intent import lookup
 from hc.safety.stopped import STOPPED
 from hc.safety.tickets import ConfirmedDecision, GateTicket, Kind, LiveBinding, TicketError, TicketIssuer
 from hc.wire.act import ActBody
-from hc.wire.codec import Act, BringForward
+from hc.wire.codec import Act, BringForward, Input
+from hc.wire.cu import InputBody
 from hc.wire.common import Point
 from hc.wire.outbox import ActOutbox
 
@@ -81,6 +82,7 @@ class Dispatched:
     # F193 D1 (Rev 1 M5): a launch's bundle id as the gate resolved it (the same `launch_target` value as the
     # record's `launch_bundle_id`); the task moves only when the sent act's bundle id equals it.
     launch_bundle_id: str | None = None
+    input: Input | None = None  # vision-core `ready` only: the computer-use input from `ticket`, in the outbox
 
 
 def _no_arm() -> str | None:
@@ -201,15 +203,18 @@ class Dispatcher:
         if self._is_stopped():
             return self._denied(action, ctx, decision, STOPPED)
         bring = action.verb is Verb.BRING_FORWARD  # F053: a focus decision's one bring_forward ticket (hold)
-        message: Act | BringForward
+        cu = getattr(ctx.resolver, "cu_step", None) is not None  # vision-core: a computer-use step
+        message: Act | BringForward | Input
         try:
             now = self._clock.monotonic_ns()
             binding = LiveBinding(self._live_arm_id() or "", now, self._task_seq)
-            kind: Kind = "bring_forward" if bring else "act"
+            kind: Kind = "input" if cu else "bring_forward" if bring else "act"
             ticket = self._tickets.issue(grant, action, binding=binding, kind=kind,
                                          wait_ms=BRING_WAIT_MS if bring else None)  # fmt: skip
             message_id = f"msg_{secrets.token_hex(12)}"
-            if bring:
+            if cu:
+                message = _input_from_ticket(ticket, message_id, now)
+            elif bring:
                 message = message_from_ticket(ticket, message_id, now)
             else:
                 message = _act_from_ticket(ticket, message_id, now)
@@ -221,6 +226,8 @@ class Dispatcher:
             acting = (disclosure(action), record)
             return Dispatched(decision, "ready", bring=message, ticket=ticket, acting=acting)
         acting = (f"acting: {_human(action, ctx, redact)}", record)
+        if isinstance(message, Input):
+            return Dispatched(decision, "ready", ticket=ticket, acting=acting, input=message)
         return Dispatched(decision, "ready", act=message, ticket=ticket, acting=acting,
                           launch_bundle_id=_launched(action, ctx))  # fmt: skip
 
@@ -260,6 +267,16 @@ def _act_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Act:
     if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
         raise TicketError("the wire body differs from the ticketed body")
     return Act(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="act", body=body)
+
+
+def _input_from_ticket(ticket: GateTicket, message_id: str, ts_ns: int) -> Input:
+    """vision-core: the only place an Input is built: the body safety bound plus its ticket, strictly."""
+    if type(ticket) is not GateTicket or ticket.kind != "input":
+        raise TicketError("not an input ticket")
+    body = InputBody.model_validate({**ticket.body(), "ticket": ticket.ticket}, strict=True)
+    if canonical_bytes(body.model_dump(mode="json", exclude={"ticket"})) != ticket.body_bytes:
+        raise TicketError("the wire body differs from the ticketed body")
+    return Input(v=1, id=message_id, agent=ticket.agent, ts_ns=ts_ns, type="input", body=body)
 
 
 def _launched(action: Action, ctx: GateContext) -> str | None:

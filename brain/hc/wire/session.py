@@ -21,6 +21,7 @@ TypeName = Literal[
     "bring_forward_done", "bring_back", "bring_back_done", "arm", "disarm", "arm_result", "stop", "stopped",
     "focus_changed", "user_activity", "overlay", "confirm_show", "confirm_reply", "listen", "listen_status",
     "transcript", "heartbeat", "task_cancel", "task_cancelled", "apps", "apps_result",
+    "screen", "screen_result", "hit_test", "hit_result", "input", "input_result",  # vision-core v1.15
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
 Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt", "test_harness"]

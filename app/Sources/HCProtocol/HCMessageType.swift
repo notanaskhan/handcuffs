@@ -31,6 +31,13 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case taskCancelled = "task_cancelled"
     case apps
     case appsResult = "apps_result"
+    // vision-core (v1.15)
+    case screen
+    case screenResult = "screen_result"
+    case hitTest = "hit_test"
+    case hitResult = "hit_result"
+    case input
+    case inputResult = "input_result"
 }
 
 /// A message body, one case per type.
@@ -64,6 +71,12 @@ public enum HCBody: Sendable, Equatable {
     case taskCancelled(TaskCancelledBody)
     case apps(AppsBody)
     case appsResult(AppsResultBody)
+    case screen(ScreenBody)
+    case screenResult(ScreenResultBody)
+    case hitTest(HitTestBody)
+    case hitResult(HitResultBody)
+    case input(InputBody)
+    case inputResult(InputResultBody)
 
     public var type: HCMessageType {
         switch self {
@@ -96,6 +109,12 @@ public enum HCBody: Sendable, Equatable {
         case .taskCancelled: .taskCancelled
         case .apps: .apps
         case .appsResult: .appsResult
+        case .screen: .screen
+        case .screenResult: .screenResult
+        case .hitTest: .hitTest
+        case .hitResult: .hitResult
+        case .input: .input
+        case .inputResult: .inputResult
         }
     }
 }
@@ -107,11 +126,11 @@ extension HCMessageType {
     public static let clientToBrain: Set<HCMessageType> = [
         .hello, .observation, .actResult, .bringForwardDone, .bringBackDone, .armResult, .stop, .focusChanged,
         .userActivity, .confirmReply, .listenStatus, .transcript, .heartbeat, .taskCancelled,
-        .appsResult,
+        .appsResult, .screenResult, .hitResult, .inputResult,
     ]
     public static let brainToClient: Set<HCMessageType> = [
         .helloOk, .helloErr, .observe, .act, .bringForward, .bringBack, .arm, .disarm, .stopped, .overlay,
-        .confirmShow, .listen, .heartbeat, .taskCancel, .apps,
+        .confirmShow, .listen, .heartbeat, .taskCancel, .apps, .screen, .hitTest, .input,
     ]
     /// Sent only during the handshake; never after `hello_ok`.
     public static let handshake: Set<HCMessageType> = [.hello, .helloOk, .helloErr]

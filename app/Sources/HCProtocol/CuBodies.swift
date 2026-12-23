@@ -1,0 +1,297 @@
+// vision-core (protocol v1.15, ADR 0073, docs/design/vision-first.md § 13): `screen`, `hit_test`, `input` and
+// their results. Agent-scoped, closed bodies, integers only. Screen text (labels, titles, URLs) is untrusted:
+// the reprs leave it out (Redaction.swift) and the brain fences it before any prompt.
+
+/// A point in shot pixels (0...4095).
+public struct ShotPoint: Codable, Sendable, Equatable {
+    public var x: Int
+    public var y: Int
+
+    public init(x: Int, y: Int) {
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct ShotRegion: Codable, Sendable, Equatable {
+    public var x0: Int
+    public var y0: Int
+    public var x1: Int
+    public var y1: Int
+
+    public init(x0: Int, y0: Int, x1: Int, y1: Int) {
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+    }
+}
+
+public enum ScreenPurpose: String, Codable, Sendable {
+    case turn, zoom, cursor
+}
+
+/// brain → client: one capture of the task's display (read-only, no ticket).
+public struct ScreenBody: Codable, Sendable, Equatable {
+    public var purpose: ScreenPurpose
+    @Nullable public var region: ShotRegion?
+
+    public init(purpose: ScreenPurpose, region: ShotRegion?) {
+        self.purpose = purpose
+        self.region = region
+    }
+}
+
+public enum ScreenRefusal: String, Codable, Sendable {
+    case privateMode = "private_mode"
+    case deniedApp = "denied_app"
+    case noPermission = "no_permission"
+    case failed, stopped
+}
+
+public struct ScreenImage: Codable, Sendable, Equatable {
+    public var mediaType: String
+    public var data: String
+
+    public init(mediaType: String, data: String) {
+        self.mediaType = mediaType
+        self.data = data
+    }
+}
+
+public struct ScreenControl: Codable, Sendable, Equatable {
+    public var role: String
+    public var label: String
+    public var x: Int
+    public var y: Int
+
+    public init(role: String, label: String, x: Int, y: Int) {
+        self.role = role
+        self.label = label
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct ScreenFocused: Codable, Sendable, Equatable {
+    @Nullable public var role: String?
+    @Nullable public var label: String?
+    public var secure: Bool
+
+    public init(role: String?, label: String?, secure: Bool) {
+        self.role = role
+        self.label = label
+        self.secure = secure
+    }
+}
+
+public struct ScreenContext: Codable, Sendable, Equatable {
+    @Nullable public var app: String?
+    @Nullable public var bundleId: String?
+    @Nullable public var pid: Int?
+    @Nullable public var windowTitle: String?
+    @Nullable public var url: String?
+    @Nullable public var focused: ScreenFocused?
+    public var controls: [ScreenControl]
+
+    public init(
+        app: String?, bundleId: String?, pid: Int?, windowTitle: String?, url: String?,
+        focused: ScreenFocused?, controls: [ScreenControl]
+    ) {
+        self.app = app
+        self.bundleId = bundleId
+        self.pid = pid
+        self.windowTitle = windowTitle
+        self.url = url
+        self.focused = focused
+        self.controls = controls
+    }
+}
+
+public enum ScreenStatus: String, Codable, Sendable {
+    case ok, refused
+}
+
+public struct ScreenResultBody: Codable, Sendable, Equatable {
+    public var replyTo: String
+    public var status: ScreenStatus
+    @Nullable public var reason: ScreenRefusal?
+    @Nullable public var shotId: String?
+    public var width: Int
+    public var height: Int
+    @Nullable public var image: ScreenImage?
+    @Nullable public var cursor: ShotPoint?
+    @Nullable public var context: ScreenContext?
+
+    public init(
+        replyTo: String, status: ScreenStatus, reason: ScreenRefusal?, shotId: String?, width: Int,
+        height: Int, image: ScreenImage?, cursor: ShotPoint?, context: ScreenContext?
+    ) {
+        self.replyTo = replyTo
+        self.status = status
+        self.reason = reason
+        self.shotId = shotId
+        self.width = width
+        self.height = height
+        self.image = image
+        self.cursor = cursor
+        self.context = context
+    }
+
+    public static func refused(replyTo: String, _ reason: ScreenRefusal) -> ScreenResultBody {
+        ScreenResultBody(
+            replyTo: replyTo, status: .refused, reason: reason, shotId: nil, width: 0, height: 0, image: nil,
+            cursor: nil, context: nil)
+    }
+}
+
+/// brain → client: what is at a point of a shot, or the focused element (`point: nil`).
+public struct HitTestBody: Codable, Sendable, Equatable {
+    public var shotId: String
+    @Nullable public var point: ShotPoint?
+
+    public init(shotId: String, point: ShotPoint?) {
+        self.shotId = shotId
+        self.point = point
+    }
+}
+
+public struct HitFacts: Codable, Sendable, Equatable {
+    @Nullable public var role: String?
+    @Nullable public var subrole: String?
+    @Nullable public var label: String?
+    public var secure: Bool
+    @Nullable public var inWeb: Bool?
+    @Nullable public var bundleId: String?
+    @Nullable public var pid: Int?
+    @Nullable public var fingerprint: String?
+
+    public init(
+        role: String?, subrole: String?, label: String?, secure: Bool, inWeb: Bool?, bundleId: String?,
+        pid: Int?, fingerprint: String?
+    ) {
+        self.role = role
+        self.subrole = subrole
+        self.label = label
+        self.secure = secure
+        self.inWeb = inWeb
+        self.bundleId = bundleId
+        self.pid = pid
+        self.fingerprint = fingerprint
+    }
+}
+
+public enum HitStatus: String, Codable, Sendable {
+    case ok, none, refused
+}
+
+public enum HitRefusal: String, Codable, Sendable {
+    case stale
+    case outOfRange = "out_of_range"
+    case privateMode = "private_mode"
+    case deniedApp = "denied_app"
+    case stopped
+}
+
+public struct HitResultBody: Codable, Sendable, Equatable {
+    public var replyTo: String
+    public var status: HitStatus
+    @Nullable public var reason: HitRefusal?
+    @Nullable public var facts: HitFacts?
+    @Nullable public var screen: Point?
+
+    public init(replyTo: String, status: HitStatus, reason: HitRefusal?, facts: HitFacts?, screen: Point?) {
+        self.replyTo = replyTo
+        self.status = status
+        self.reason = reason
+        self.facts = facts
+        self.screen = screen
+    }
+}
+
+public enum CuMember: String, Codable, Sendable, CaseIterable {
+    case leftClick = "left_click"
+    case rightClick = "right_click"
+    case middleClick = "middle_click"
+    case doubleClick = "double_click"
+    case tripleClick = "triple_click"
+    case mouseMove = "mouse_move"
+    case leftClickDrag = "left_click_drag"
+    case leftMouseDown = "left_mouse_down"
+    case leftMouseUp = "left_mouse_up"
+    case scroll, type, key
+    case holdKey = "hold_key"
+    case launch
+}
+
+public struct InputArgs: Codable, Sendable, Equatable {
+    @Nullable public var point: ShotPoint?
+    @Nullable public var to: ShotPoint?
+    @Nullable public var text: String?
+    @Nullable public var direction: ScrollDirection?
+    @Nullable public var amount: Int?
+    @Nullable public var `repeat`: Int?
+    @Nullable public var durationMs: Int?
+    @Nullable public var mods: String?
+
+    public init(
+        point: ShotPoint? = nil, to: ShotPoint? = nil, text: String? = nil, direction: ScrollDirection? = nil,
+        amount: Int? = nil, repeat: Int? = nil, durationMs: Int? = nil, mods: String? = nil
+    ) {
+        self.point = point
+        self.to = to
+        self.text = text
+        self.direction = direction
+        self.amount = amount
+        self.repeat = `repeat`
+        self.durationMs = durationMs
+        self.mods = mods
+    }
+}
+
+/// brain → client: one gated computer-use action. Carries the gate ticket (MAC over the body without it).
+public struct InputBody: Codable, Sendable, Equatable {
+    public var actionId: String
+    public var decisionId: String
+    public var ticket: String
+    public var armId: String
+    public var expiresNs: Int64
+    public var taskSeq: Int64
+    public var shotId: String
+    public var member: CuMember
+    public var args: InputArgs
+    public var app: AppTarget
+    @Nullable public var fingerprint: String?
+}
+
+public enum InputStatus: String, Codable, Sendable {
+    case done, failed, refused
+}
+
+public enum InputReason: String, Codable, Sendable {
+    case stopped
+    case notArmed = "not_armed"
+    case badTicket = "bad_ticket"
+    case expired, replayed, replaced, busy
+    case privateMode = "private_mode"
+    case wrongApp = "wrong_app"
+    case stale
+    case outOfRange = "out_of_range"
+    case secureField = "secure_field"
+    case userActive = "user_active"
+    case unsupported, failed, gone
+}
+
+public struct InputResultBody: Codable, Sendable, Equatable {
+    public var actionId: String
+    public var status: InputStatus
+    @Nullable public var reason: InputReason?
+    @Nullable public var ms: Int?
+
+    public init(actionId: String, status: InputStatus, reason: InputReason?, ms: Int?) {
+        self.actionId = actionId
+        self.status = status
+        self.reason = status == .done ? nil : reason
+        self.ms = ms
+    }
+}

@@ -35,6 +35,7 @@ public struct TicketVerifier: Sendable, CustomStringConvertible, CustomDebugStri
         switch message.body {
         case .act(let body): body.ticket
         case .bringForward(let body): body.ticket
+        case .input(let body): body.ticket  // vision-core v1.15
         default: nil
         }
     }

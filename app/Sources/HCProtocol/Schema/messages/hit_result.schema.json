@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/hit_result.schema.json",
+  "title": "handcuffs protocol v1 hit_result message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "hit_result"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/hit_result"
+        },
+        "agent": {
+          "not": {
+            "const": "agt_session"
+          }
+        }
+      }
+    }
+  ]
+}

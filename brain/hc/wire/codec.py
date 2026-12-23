@@ -18,6 +18,14 @@ from hc.wire.act import (
 )
 from hc.wire.apps import AppsBody, AppsResultBody
 from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
+from hc.wire.cu import (
+    HitResultBody,
+    HitTestBody,
+    InputBody,
+    InputResultBody,
+    ScreenBody,
+    ScreenResultBody,
+)
 from hc.wire.observe import ObservationBody, ObserveBody
 from hc.wire.session import (
     ArmBody,
@@ -149,6 +157,46 @@ class AppsResult(Envelope):
     body: AppsResultBody
 
 
+class Screen(Envelope):
+    """vision-core v1.15: one capture of the task's display (read-only, no ticket)."""
+
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["screen"]
+    body: ScreenBody
+
+
+class ScreenResult(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["screen_result"]
+    body: ScreenResultBody
+
+
+class HitTest(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["hit_test"]
+    body: HitTestBody
+
+
+class HitResult(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["hit_result"]
+    body: HitResultBody
+
+
+class Input(Envelope):
+    """vision-core v1.15: one gated computer-use action; built only from a GateTicket (dispatcher)."""
+
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["input"]
+    body: InputBody
+
+
+class InputResult(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["input_result"]
+    body: InputResultBody
+
+
 class Arm(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["arm"]
@@ -235,7 +283,7 @@ Message = Annotated[
     | BringBack | BringBackDone
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
     | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat | TaskCancel | TaskCancelled
-    | Apps | AppsResult,
+    | Apps | AppsResult | Screen | ScreenResult | HitTest | HitResult | Input | InputResult,
     Field(discriminator="type"),
 ]  # fmt: skip
 # Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).

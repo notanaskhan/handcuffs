@@ -1,20 +1,13 @@
 """One `Session` per run (F030): the single Gate, the claims, the fence tag, the one path to the dispatcher.
 
 Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it
-to exit 10, F018 eval). It holds one `Gate(default_stages())` (no other `Gate(` under hc/session, F045), one
-`ClaimRegistry` (target claimed before the first decide, F041), one `fence.new_tag()` (F015); `agt_cli` with
-`CLI_RUN_PROFILE` (all four labels on since F188, Sends/Spends one tap; Live never looser); a `GateContext`:
-Rehearsal, the target as the one allowed app, `self_bundle_ids` = client plus host (F018, F043), claims,
-labels, the shown-view resolver, the fence tag (F047), `ui_language` (F179 (b): the target app's own, per
-turn; None = non-English, never the Mac's) and `checks` (F092).
-Private mode (F042): one app, no warm-up. F049: `acts` (act_send) sends a `ready` act inside the lock.
-`submit()` / `submit_confirmed()` alone call `dispatch` / `dispatch_confirmed` (guardrail): unknown refs are
-refused first (`deny.unknown_ref`, F098), one action at a time per agent (an asyncio.Lock), and they wait
-while a confirm_must prompt holds input (`hold()` / `release_hold()`, F043).
-Stop (F034): `halt()` latches (no reset), releases the claim, clears the resolver and barrier, wakes hold
-waiters and revokes all tickets; both paths and the dispatcher re-check it.
-Armed Live (F050/F051, step_check.py): every act step, and after a wait (F179 (c): `ask`, `wait`, any confirm)
-every app-touching action, observes afresh; a refusal sets `replan`. F191: `apps` is the task's catalog."""
+to exit 10, F018 eval). One `Gate(default_stages())` (F045), one `ClaimRegistry` (F041), one fence tag (F015);
+`agt_cli` with `CLI_RUN_PROFILE` (F188); a `GateContext`: Rehearsal, the target as the one allowed app, self ids
+(F018, F043), claims, labels, the resolver, fence tag (F047), `ui_language` (F179 (b)), `checks` (F092).
+Private mode (F042): one app. `submit()` / `submit_confirmed()` alone call the dispatcher (guardrail): unknown
+refs refused first (F098), one action per agent at a time, held while a card is up (F043); F049 `acts` sends
+inside the lock; vision-core `submit(cu=)` judges a computer-use step on its hit facts (cu_submit). Stop
+(F034): `halt()` latches, releases, clears and revokes tickets. Armed Live (F050/F051): steps observe afresh."""
 
 import asyncio
 import contextlib
@@ -43,6 +36,7 @@ from hc.safety.hard_deny import RulesError
 from hc.safety.stages import default_stages
 from hc.safety.tickets import ConfirmedDecision, TicketIssuer
 from hc.session import (
+    cu_submit,
     cursor_target,
     decision_cost,
     focus_put,
@@ -111,8 +105,7 @@ class Session:
         ask_before_bring_forward: bool = False,
         task_seq: int = 1,  # F185 (ADR 0051): the task epoch in every ticket (`hc run`: 1)
     ) -> None:
-        """`live` (F036): the run's LiveState reader (mode at turn start; the dispatcher's `armed`).
-        `ask_before_bring_forward` (F053): the agent's toggle; `self.focus` keeps the run's bring-forwards."""
+        """`live` (F036): the run's LiveState reader; `ask_before_bring_forward` (F053): the agent's toggle."""
         if type(private) is not bool or type(stop) is not StopSwitch or type(agent) is not AgentRef:
             raise TypeError("Session needs bool private, the run's StopSwitch (stop=), an AgentRef agent")
         self.agent = agent
@@ -156,6 +149,7 @@ class Session:
         self.apps: TaskApps | None = None  # F191: started in run_turn right after the claim, never awaited
         self.claimed: set[str] = set()  # F193 D11: casefolded bundle ids of every claim this task took
         self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
+        self.cu_pending: tuple[object, GateContext] | None = None  # vision-core: cu_submit's held step
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),
@@ -230,8 +224,7 @@ class Session:
         self.barrier.mark()
 
     def flush_costs(self, *, final: bool = False) -> None:
-        """F151: book the finished decisions-model calls into the running estimate (never on the gate path;
-        never raises). `final` (at close) also books calls still running, as unknown."""
+        """F151: book finished decisions-model calls (never raises); `final` books running ones as unknown."""
         with contextlib.suppress(Exception):
             decision_cost.flush(self.decision_calls, self.cost, timing=self._timing, clock=self._clock,
                                 final=final)  # fmt: skip
@@ -269,8 +262,7 @@ class Session:
     # --- confirm_must hold (F043) --------------------------------------------------------------------------
 
     def hold(self) -> None:
-        """While held, no input is dispatched for any agent (a confirm_must prompt is pending). A stopped
-        session never holds: its waiters must wake and be refused."""
+        """No input is dispatched while a confirm_must card is up; a stopped session never holds."""
         if not self.stopped:
             self._unheld.clear()
 
@@ -299,7 +291,14 @@ class Session:
 
     # --- the one path to the dispatcher --------------------------------------------------------------------
 
-    async def submit(self, action: Action) -> Dispatched:
+    async def submit(self, action: Action, cu: object = None) -> Dispatched:
+        if cu is not None:  # vision-core: a computer-use step, judged on its own hit facts (cu_submit)
+            async with self._lock(action):
+                await self._unheld.wait()
+                ctx = await cu_submit.context(self, action, cu)
+                if self.stopped or isinstance(ctx, Dispatched):
+                    return ctx if isinstance(ctx, Dispatched) else self._refuse_stopped(action)
+                return await self._dispatcher.dispatch(action, ctx)  # the caller delivers (hc.cu.send)
         if focus_put.wants(action):  # interact: `put focus` is submitted as a put to its fresh focus
             return await focus_put.bind(self, action)
         await input_front.bring(self, action, armed=self._dispatcher.armed_now())  # interact: keys need front
@@ -321,11 +320,13 @@ class Session:
             return await self._deliver(done, action)
 
     async def submit_confirmed(self, grant: ConfirmedDecision, action: Action) -> Dispatched:
-        """The confirmed path (F037): same ref checks, lock and hold as `submit`. A ConfirmedDecision exists
-        only after the user answered a card, so this always counts as after a wait (F179 (c))."""
+        """The confirmed path (F037): as `submit`, always after a wait (F179 (c))."""
         async with self._lock(action):
             self.barrier.mark()
             await self._unheld.wait()
+            cu = cu_submit.pending(self, action)  # vision-core: a held computer-use step's own context
+            if cu is not None:
+                return await self._dispatcher.dispatch_confirmed(grant, action, cu)
             judged = self.barrier.take(action) if isinstance(action, Action) else None
             refused = self._refused_first(action) or await self._before_step(action, judged)
             if refused is not None:

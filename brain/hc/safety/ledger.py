@@ -35,6 +35,7 @@ class Record:
     act_body: dict[str, Any] | None  # None: no wire act for this verb, or the target didn't resolve
     app_target: dict[str, Any] = field(default_factory=dict)  # for bring_forward
     focus: bool = False  # F053: a focus-change decision (bring_forward verb, verified pid): bf tickets only
+    input_body: dict[str, Any] | None = None  # vision-core: a computer-use decision mints `input` tickets only
     used: set[str] = field(default_factory=set)
 
 

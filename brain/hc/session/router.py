@@ -16,7 +16,8 @@ matches agent and action id. F102: `listen_status` and `transcript` (agt_session
 handler (`voice`, synchronous, no reply); without one they are ignored. F191: an `apps_result` (any agent
 but agt_session) goes to the task's TaskApps (`deliver`, synchronous), bound per task (`bind_apps` returns a
 token; `unbind_apps` clears only that token's binding, so a replaced task's late unbind never clears the next
-one); unbound or session-agent answers are ignored and counted (`apps_unbound`). Other types are ignored.
+one); unbound or session-agent answers are ignored and counted (`apps_unbound`). vision-core: `screen_result`,
+`hit_result` and `input_result` (any agent but agt_session) go to the Inbox's CuReplies. Other types are ignored.
 """
 
 import logging
@@ -36,12 +37,15 @@ from hc.wire.codec import (
     ActResult,
     AppsResult,
     ArmResult,
+    HitResult,
+    InputResult,
     BringBackDone,
     BringForwardDone,
     Heartbeat,
     ListenStatus,
     Message,
     Observation,
+    ScreenResult,
     Stop,
     Stopped,
     TaskCancelled,
@@ -128,6 +132,9 @@ class Router:
                 self.apps.deliver(message)
             else:
                 self.apps_unbound += 1
+        elif isinstance(message, ScreenResult | HitResult | InputResult):  # vision-core: the waiting request
+            if message.agent != SESSION_AGENT:
+                self.inbox.cu.deliver(message)
         elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
             if self.voice is not None:
                 self.voice(message)

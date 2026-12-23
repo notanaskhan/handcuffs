@@ -1,0 +1,187 @@
+"""Vision-first computer use bodies (protocol v1.15, design note § 13): `screen`, `hit_test`, `input`
+(brain -> client, agent-scoped) and their answers. Closed bodies, integers only.
+
+- `screen` asks for one capture of the task's display at the fixed shot size (long edge 1,280 px), with
+  handcuffs' own windows, password managers and hard-deny apps excluded; `zoom` captures a region of the last
+  shot at a higher resolution; `cursor` reads only the pointer. Read-only, no ticket (like `observe`).
+- `hit_test` names what is at a point of a shot (or the focused element, `point: null`): the facts the gate
+  reads and the step label shows. Read-only, no ticket.
+- `input` is one gated toolset action: ticketed (MAC over the body, hc.safety.tickets kind `input`), bound to
+  the Live period, its expiry and the task epoch like `act`. The client maps shot pixels to screen points with
+  the shot it names and refuses a point outside it, and refuses a click whose element no longer matches
+  `fingerprint` (`stale`).
+Screen text (labels, titles, URLs) is untrusted: the brain fences it before any prompt and never logs it.
+"""
+
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, StringConstraints, model_validator
+
+from hc.wire.common import (
+    ActionId,
+    AppTarget,
+    BundleId,
+    Count,
+    DecisionId,
+    Fingerprint,
+    MessageId,
+    Pid,
+    Point,
+    Role,
+    SecretHex64,
+    TaskSeq,
+    Wire,
+)
+
+ShotId = Annotated[str, StringConstraints(pattern=r"^shot_[0-9a-f]{8,32}$")]
+Px = Annotated[int, Field(ge=0, le=4095)]
+Base64 = StringConstraints(max_length=3_500_000, pattern=r"^[A-Za-z0-9+/=]*$")
+Mods = Annotated[str, StringConstraints(pattern=r"^(cmd|ctrl|alt|shift)(\+(cmd|ctrl|alt|shift)){0,3}$")]
+Member = Literal["left_click", "right_click", "middle_click", "double_click", "triple_click", "mouse_move",
+                 "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key",
+                 "launch"]  # fmt: skip
+InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed", "replaced", "busy",
+                      "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
+                      "unsupported", "failed", "gone"]  # fmt: skip
+ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped"]
+HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped"]
+
+
+def _text(n: int) -> StringConstraints:
+    return StringConstraints(max_length=n)
+
+
+class ShotPoint(Wire):
+    x: Px
+    y: Px
+
+
+class Region(Wire):
+    x0: Px
+    y0: Px
+    x1: Px
+    y1: Px
+
+
+class ScreenBody(Wire):
+    purpose: Literal["turn", "zoom", "cursor"]
+    region: Region | None
+
+
+class ScreenControl(Wire):
+    role: Role
+    label: Annotated[str, _text(80), Field(repr=False)]
+    x: Px
+    y: Px
+
+
+class Focused(Wire):
+    role: Role | None
+    label: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]
+    secure: bool
+
+
+class ScreenContext(Wire):
+    app: Annotated[Annotated[str, _text(128)] | None, Field(repr=False)]
+    bundle_id: BundleId | None
+    pid: Pid | None
+    window_title: Annotated[Annotated[str, _text(200)] | None, Field(repr=False)]
+    url: Annotated[Annotated[str, _text(300)] | None, Field(repr=False)]
+    focused: Focused | None
+    controls: Annotated[list[ScreenControl], Field(max_length=25, repr=False)]
+
+
+class Image(Wire):
+    media_type: Literal["image/jpeg", "image/png"]
+    data: Annotated[str, Base64, Field(repr=False)]
+
+
+class ScreenResultBody(Wire):
+    reply_to: MessageId
+    status: Literal["ok", "refused"]
+    reason: ScreenReason | None
+    shot_id: ShotId | None
+    width: Px
+    height: Px
+    image: Image | None
+    cursor: ShotPoint | None
+    context: ScreenContext | None
+
+    @model_validator(mode="after")
+    def _rules(self) -> Self:
+        if self.status == "refused":
+            if self.reason is None or self.shot_id is not None or self.image is not None:
+                raise ValueError("refused: a reason, no shot")
+        elif self.reason is not None or self.shot_id is None:
+            raise ValueError("ok: a shot id, no reason")
+        return self
+
+
+class HitTestBody(Wire):
+    shot_id: ShotId
+    point: ShotPoint | None  # None: the focused element
+
+
+class HitFacts(Wire):
+    role: Role | None
+    subrole: Role | None
+    label: Annotated[Annotated[str, _text(80)] | None, Field(repr=False)]
+    secure: bool
+    in_web: bool | None
+    bundle_id: BundleId | None
+    pid: Pid | None
+    fingerprint: Fingerprint | None
+
+
+class HitResultBody(Wire):
+    reply_to: MessageId
+    status: Literal["ok", "none", "refused"]
+    reason: HitReason | None
+    facts: HitFacts | None
+    screen: Point | None  # the mapped global screen point (for the overlay cursor)
+
+    @model_validator(mode="after")
+    def _rules(self) -> Self:
+        if (self.status == "refused") != (self.reason is not None):
+            raise ValueError("a reason iff refused")
+        if self.status == "refused" and self.facts is not None:
+            raise ValueError("refused: no facts")
+        return self
+
+
+class InputArgs(Wire):
+    point: ShotPoint | None
+    to: ShotPoint | None
+    text: Annotated[Annotated[str, _text(4000)] | None, Field(repr=False)]
+    direction: Literal["up", "down", "left", "right"] | None
+    amount: Annotated[int, Field(ge=1, le=15)] | None
+    repeat: Annotated[int, Field(ge=1, le=20)] | None
+    duration_ms: Annotated[int, Field(ge=0, le=10000)] | None
+    mods: Mods | None
+
+
+class InputBody(Wire):
+    action_id: ActionId
+    decision_id: DecisionId
+    ticket: SecretHex64
+    arm_id: MessageId
+    expires_ns: Count
+    task_seq: TaskSeq
+    shot_id: ShotId
+    member: Member
+    args: InputArgs
+    app: AppTarget
+    fingerprint: Fingerprint | None
+
+
+class InputResultBody(Wire):
+    action_id: ActionId
+    status: Literal["done", "failed", "refused"]
+    reason: InputReason | None
+    ms: Annotated[int, Field(ge=0, le=600000)] | None
+
+    @model_validator(mode="after")
+    def _rules(self) -> Self:
+        if (self.status == "done") != (self.reason is None):
+            raise ValueError("a reason iff not done")
+        return self

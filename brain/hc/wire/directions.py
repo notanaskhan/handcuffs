@@ -1,7 +1,8 @@
 """Message directions (plan.md section 3, F136). Two concepts, kept apart:
 
 - wire directions, every type (F053 v1.5 adds bring_back, bring_back_done; F102 v1.7 listen,
-  listen_status; F185 v1.9 task_cancel, task_cancelled; F191 v1.12 apps, apps_result): who may ever send
+  listen_status; F185 v1.9 task_cancel, task_cancelled; F191 v1.12 apps, apps_result;
+  vision-core v1.15 screen, hit_test, input and their results): who may ever send
   each type. `heartbeat` is the only type in both. These are what the plan table states;
   tests/contract/test_directions.py holds them equal to the plan and to Swift's
   `HCMessageType.clientToBrain` / `.brainToClient`.
@@ -15,13 +16,14 @@ CLIENT_TO_BRAIN = frozenset(
     {
         "hello", "observation", "act_result", "bring_forward_done", "bring_back_done", "arm_result", "stop",
         "focus_changed", "user_activity", "confirm_reply", "listen_status", "transcript", "heartbeat",
-        "task_cancelled", "apps_result",
+        "task_cancelled", "apps_result", "screen_result", "hit_result", "input_result",
     }
 )  # fmt: skip
 BRAIN_TO_CLIENT = frozenset(
     {
         "hello_ok", "hello_err", "observe", "act", "bring_forward", "bring_back", "arm", "disarm", "stopped",
         "overlay", "confirm_show", "listen", "heartbeat", "task_cancel", "apps",
+        "screen", "hit_test", "input",
     }
 )  # fmt: skip
 CLIENT_SESSION = CLIENT_TO_BRAIN - HANDSHAKE
