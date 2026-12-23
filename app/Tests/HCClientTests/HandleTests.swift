@@ -67,7 +67,8 @@ extension HCClientTests {
         #expect(!files.isEmpty)
         for name in files {
             let code = try ClientPaths.read(ClientPaths.sources.appendingPathComponent(name))
-            #expect(!code.contains("print("), "\(name)")
+            // A real print( call, not a name that ends in it (fingerprint(...), vision-core).
+            #expect(!code.contains(try Regex(#"(^|[^A-Za-z0-9_])print\("#)), "\(name)")
             #expect(!code.contains("stdout"), "\(name)")
             #expect(!code.contains("HCAccessTestSupport") && !code.contains("HCReachTestSupport"), "\(name)")
         }
