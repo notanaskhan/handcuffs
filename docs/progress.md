@@ -3123,3 +3123,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   A type ending in one line break now posts the text, then a Return judged on the focused field (ADR 0072
   rules: address bar / search box run, chat box asks). Multi-line text keeps the send rule. Builders started:
   voice-flow (speech cut every ~5.8 s into fragment tasks) and vision-speed (slow first action, prewarm not firing).
+- 2026-12-24 merged vision-speed (ADR 0077; builder stalled twice, coordinator finished it: brain 18,953 green,
+  catalog timing flake only) and voice-fast (fast results; root cause of the ~5.8 s cut: 4 s volatile bursts +
+  1.5 s settle). HCReach + Cu client tests green, lint green. Known flake: ModelSetupModelTests
+  aTaskBeginningDuringASavePostponesTheReload (1/3). Open: amend a just-sent task when speech continues.
