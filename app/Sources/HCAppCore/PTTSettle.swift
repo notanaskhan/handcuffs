@@ -8,7 +8,7 @@ import Foundation
 /// path; nothing new is authorised.
 extension PTTModel {
     /// Words stable this long after speech: the utterance is done.
-    public static let settleSeconds = 1.5
+    public static let settleSeconds = 1.6
     /// …when the words so far end on a continuation word or a trailing comma/dash.
     public static let unfinishedSettleSeconds = 2.5
     /// Words that, last in the transcript, mean the sentence isn't finished yet.

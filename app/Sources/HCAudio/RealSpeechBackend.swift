@@ -13,7 +13,10 @@ import Speech
 public final class RealSpeechBackend: SpeechBackend {
     private let fast: Bool
 
-    public init(fast: Bool = false) {
+    /// `fast` (2026-12-23, live): without `.fastResults` SpeechTranscriber's volatile results come in ~4 s bursts,
+    /// so the app's words-stable settle (PTTSettle, 1.5 s) ended every utterance ~5.8 s in, mid-sentence. With
+    /// it the words update as they're spoken; the accuracy trade (F094) matters less than never cutting off.
+    public init(fast: Bool = true) {
         self.fast = fast
     }
 
