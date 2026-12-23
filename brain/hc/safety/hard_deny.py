@@ -213,6 +213,8 @@ class HardDenyStage:
             if not ok or target is None:
                 if action.verb is Verb.TAP and vision_pointer(ctx.resolver, action):
                     return None  # human 2026-12-23: a vision click at a point with no element can't type
+                if action.verb is Verb.PUT and vision_typing(ctx.resolver, action):
+                    return None  # the client refuses at post time if a password field has the cursor
                 return "secure-unknown"
             return "secure-target" if is_secure(target) else None
         if action.verb is Verb.KEYS:
@@ -225,6 +227,9 @@ class HardDenyStage:
                 return None
             if ok and focused is None and keys in NO_TEXT_SHORTCUTS:
                 return None  # no reported focus, and the chord can't type into or out of a field (ADR 0066)
+            plain = keys is not None and not keys & _CHORD_MODS
+            if focused is None and plain and vision_typing(ctx.resolver, action):
+                return None  # vision, focus not reported: the client's Secure Event Input check guards it
             return "secure-target" if ok and focused is not None else "secure-unknown"
         return None
 
@@ -249,6 +254,30 @@ def vision_pointer(resolver: object, action: Action) -> bool:
         return False
     # security pass MEDIUM: the step must be this computer-use step (a stale view never covers a line action)
     return member in VISION_POINTER_MEMBERS and action.args.get("cu") == member
+
+
+# Typing members of the vision path (hc.safety.cu_body VERB_OF: type/paste -> put, key -> keys).
+VISION_TYPING_MEMBERS = frozenset({"type", "paste", "key"})
+_CHORD_MODS = MODIFIERS - {"shift"}  # a chord with these isn't plain typing
+
+
+def vision_typing(resolver: object, action: Action) -> bool:
+    """A vision-path typing step (type / paste / a plain key) whose app doesn't report the focused element.
+
+    2026-12-23 (Granola, Electron and canvas apps hide their focus): macOS turns Secure Event Input on when
+    a real password field has the cursor (native, Chromium and Electron password inputs), and the client
+    refuses type / paste / key at post time while it's on (HCClient CuInput.guardTarget), with the front app
+    unchanged. So the gate no longer refuses only because the focus is unknown. A focus the app reports as
+    secure, card numbers in the text and the payment step still deny; Return keeps the send rule."""
+    facts = getattr(resolver, "policy_facts", None)
+    focus = getattr(resolver, "focus", "absent")
+    if not callable(facts) or focus is not None:
+        return False
+    try:
+        member = facts().get("member")
+    except Exception:
+        return False
+    return member in VISION_TYPING_MEMBERS and action.args.get("cu") == member
 
 
 def _parseable(combo: object) -> bool:

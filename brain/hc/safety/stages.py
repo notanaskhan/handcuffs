@@ -31,7 +31,7 @@ from hc.safety import confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
-from hc.safety.hard_deny import vision_pointer
+from hc.safety.hard_deny import vision_pointer, vision_typing
 from hc.safety.intent import (
     LINE_BREAKS,
     MODIFIERS,
@@ -157,10 +157,9 @@ class AlwaysConfirmStage:
                 )  # policy 2026-12-23: a Return in an editor's document is a typed newline
             else:
                 (eased if relaxed else cards).append(rule)  # ADR 0067: delete and quit just run
-        no_element_click = (
-            action.verb is Verb.TAP
-            and UNREADABLE.intersection(raw) == {"unknown-target"}
-            and vision_pointer(ctx.resolver, action)
+        no_element_click = UNREADABLE.intersection(raw) == {"unknown-target"} and (
+            (action.verb is Verb.TAP and vision_pointer(ctx.resolver, action))
+            or (action.verb is Verb.PUT and vision_typing(ctx.resolver, action))
         )
         if (
             not UNREADABLE.isdisjoint(raw) and not no_element_click

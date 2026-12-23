@@ -150,6 +150,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `no_element` x `click` (allow): human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)
 - `no_element` x `secondary_click` (allow): as click
 - `no_element` x `drag` (allow): as click
+- `no_element` x `type` (deny): 2026-12-23 (Granola): on the vision path, typing / pasting / a plain key where the app doesn't report its focus runs (hard_deny.vision_typing): the client refuses at post time while Secure Event Input is on (a password field has the cursor). A reported secure focus, card numbers and the payment step still deny; Return keeps the send rule. The line path still denies
 - `no_element` x `shortcut` (allow): with no focus reported, a no-text shortcut (cmd+l/t/n/r/f/g/1-9, ctrl+tab; hard_deny.NO_TEXT_SHORTCUTS) can't type into a field; a resolver error still denies
 - `no_element` x `close` (allow): cmd+w is a no-text shortcut (as above)
 - `no_element` x `quit` (deny): cmd+q and cmd+space are not no-text shortcuts (ADR 0066 keeps them denied with no focus)
