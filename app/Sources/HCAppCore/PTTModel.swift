@@ -46,6 +46,9 @@ public final class PTTModel: @unchecked Sendable {
     var submitted = false  // the active id's final went to the bar
     private var watchdog: Cancellable?
     private var watchGeneration = 0
+    var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing
+    var settleGeneration = 0
+    var previousHeard: String?
     /// ADR 0065: asked on a speech refusal (not installed, downloading, or no client voice); a non-nil line
     /// (the menu's download offer or its progress) replaces "isn't ready". Never starts a download.
     public var speechHint: (() -> String?)?
@@ -159,6 +162,8 @@ public final class PTTModel: @unchecked Sendable {
         submitted = false
         ended = false
         heardWords = false
+        previousHeard = nil
+        disarmSettle()
         bar.heard = nil
         phase = .opening(id)
         startedAt = now()
@@ -210,6 +215,7 @@ public final class PTTModel: @unchecked Sendable {
     }
 
     func modeOff() {
+        disarmSettle()
         handsFree = false
         modeStartedAt = nil
         lastCommandAt = nil
@@ -227,6 +233,7 @@ public final class PTTModel: @unchecked Sendable {
     }
 
     func end(_ id: String) -> [TaskBarModel.Effect] {
+        disarmSettle()
         ended = true
         phase = .finishing(id)
         return [.send(.listen(id: id, op: .end, app: nil))]
