@@ -273,3 +273,11 @@ async def test_a_private_browsing_window_in_front_is_never_looked_at() -> None:
     run.link.send = refuse  # type: ignore[method-assign]
     await play(run)
     assert provider.sent == [] and any("private" in line for line in run.err)
+
+
+async def test_typing_only_a_space_with_no_readable_focus_is_not_allowed() -> None:
+    """Security pass HIGH (vision typing): Tab to a hidden Send button, then `type " "` would press it; text
+    with no visible characters gets no allowance and is refused like before."""
+    provider = FakeCu((call("type", text=" "),), "stop")
+    run = await play(rig(provider, hits=[None]))
+    assert run.link.of("input") == []

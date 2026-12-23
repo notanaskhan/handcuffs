@@ -17,7 +17,10 @@ struct CuRoutesTests {
 
     @Test func pasteAlwaysPastesEvenOneCharacter() throws {
         let rig = CuRig()
-        #expect((try? rig.run(try rig.message("paste", args: ["text": "é"])).get()) != nil)
+        // the gate binds the focus it judged
+        let judged = rig.element!.fingerprint(owner: "com.apple.Safari")
+        #expect(
+            (try? rig.run(try rig.message("paste", args: ["text": "é"], fingerprint: judged)).get()) != nil)
         #expect(rig.pasted == ["é"] && rig.ledger.held.isEmpty)
     }
 

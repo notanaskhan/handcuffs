@@ -277,7 +277,11 @@ def vision_typing(resolver: object, action: Action) -> bool:
         member = facts().get("member")
     except Exception:
         return False
-    return member in VISION_TYPING_MEMBERS and action.args.get("cu") == member
+    if member not in VISION_TYPING_MEMBERS or action.args.get("cu") != member:
+        return False
+    text = action.args.get("text")
+    # security pass HIGH: whitespace-only text (a typed space presses a hidden focused button): no allowance
+    return action.verb is not Verb.PUT or (isinstance(text, str) and bool(text.strip()))
 
 
 def _parseable(combo: object) -> bool:
