@@ -20,11 +20,16 @@ Docs read 2026-12-23 (https://platform.claude.com/docs/en/agents-and-tools/tool-
 vision-speed (ADR 0077): the route hands the adapter the run pool's planner client (same provider and base
 URL), so every turn reuses one warmed keep-alive connection instead of a new TCP + TLS handshake per call.
 
+Model roles (ADR 0086): the provider is the planner role's; `recovery` (built by the route) is the same
+connection with the recovery model and effort RECOVERY_EFFORT, taken over by the loop only after repeated
+failure (hc.cu.escalate). `role` names which one a provider is, for the cost line and `cu_end`.
+
 Security (spec S-11): the key comes from the environment on every call and goes only in `x-api-key`; error
 bodies are never echoed (an allow-listed error type only). Nothing here logs.
 """
 
 import copy
+import dataclasses
 import json
 import time
 from dataclasses import dataclass, field
@@ -41,6 +46,7 @@ from hc.providers.cu_tools import SCHEMAS
 TOOLSET = {"type": "computer_toolset_20260801"}
 PRUNE_BETA = "thinking-binding-controls-2026-08-01"
 DEFAULT_MODEL = "claude-sonnet-5-6"
+RECOVERY_EFFORT = "medium"  # ADR 0086: the recovery model thinks more (the docs' default effort)
 PLACEHOLDER = "[an earlier screenshot, removed to save space]"
 ERROR_TYPES = frozenset({"invalid_request_error", "authentication_error", "permission_error",
                          "not_found_error", "request_too_large", "rate_limit_error", "api_error",
@@ -179,6 +185,16 @@ class AnthropicCuProvider:
         self._url = http.endpoint(url, "v1/messages")
         self._config, self._client = config, client
         self.model = config.model
+        self.role = "planner"
+        self.recovery: AnthropicCuProvider | None = None  # ADR 0086: set by hc.session.planner_route
+        self.escalate_after = 2
+
+    def for_role(self, role: str, model: str, effort: str | None) -> AnthropicCuProvider:
+        """The same connection and client with another model (ADR 0086)."""
+        other = AnthropicCuProvider(dataclasses.replace(self._config, model=model, effort=effort),
+                                    client=self._client)  # fmt: skip
+        other.role = role
+        return other
 
     def __repr__(self) -> str:
         return f"AnthropicCuProvider(model={self.model!r})"

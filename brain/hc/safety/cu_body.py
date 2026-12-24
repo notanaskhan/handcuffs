@@ -12,6 +12,9 @@ resolved. Anything else: no body, so no `input` ticket can be minted.
 file-tools (ADR 0079): a `files` step is a `file` Action whose args carry the operation, the paths, and the
 facts the read-only stat step reported (count, overwrite, runnable); its body's `files` args are rebuilt from
 those Action args (`file_args`) and must equal the step's, and its app is Finder with no pid.
+
+integrations (ADR 0085): an `integration` step's body `integration` args are rebuilt from its Action
+(hc.safety.integration_body) and must equal the step's; its app is `integration.<capability>` with no pid.
 """
 
 import json
@@ -24,6 +27,7 @@ from typing import Any
 from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.safety.hard_deny import launch_target
+from hc.safety.integration_body import integration_args, wire_app
 
 FINGERPRINT = re.compile(r"fp_[0-9a-f]{16}")
 SHOT = re.compile(r"shot_[0-9a-f]{8,32}")
@@ -33,7 +37,7 @@ VERB_OF = {**dict.fromkeys(TAPS, Verb.TAP), "mouse_move": Verb.SCROLL, "scroll":
            "type": Verb.PUT, "paste": Verb.PUT, "key": Verb.KEYS, "hold_key": Verb.KEYS,
            "launch": Verb.LAUNCH, "open_url": Verb.LAUNCH, "spotlight": Verb.KEYS, "space_left": Verb.KEYS,
            "space_right": Verb.KEYS, "media": Verb.KEYS, "window": Verb.LAUNCH,
-           "files": Verb.FILE}  # fmt: skip
+           "files": Verb.FILE, "integration": Verb.INTEGRATION}  # fmt: skip
 # ADR 0076: the one chord each of these extras posts (the client posts exactly these at the HID tap)
 CHORD_OF = {"spotlight": "cmd+space", "space_left": "ctrl+left", "space_right": "ctrl+right"}
 OPENS = frozenset({"launch", "open_url", "window"})  # the app hard-deny resolved, not the front app
@@ -42,7 +46,18 @@ MEDIA_CHORD = {"previous": "f7", "play_pause": "f8", "next": "f9", "mute": "f10"
                "volume_up": "f12"}  # fmt: skip
 WINDOW_MOVES = frozenset({"full_screen", "exit_full_screen", "minimize", "minimize_all", "tile_left",
                           "tile_right", "other_display"})  # fmt: skip
-ARG_KEYS = ("point", "to", "text", "direction", "amount", "repeat", "duration_ms", "mods", "files")
+ARG_KEYS = (
+    "point",
+    "to",
+    "text",
+    "direction",
+    "amount",
+    "repeat",
+    "duration_ms",
+    "mods",
+    "files",
+    "integration",
+)
 FINDER = "com.apple.finder"  # ADR 0079: a `files` step's wire app (the client does the work; no pid)
 _FILE_FIELDS = ("op", "paths", "dest", "name", "window", "judged")
 
@@ -93,8 +108,13 @@ def _agrees(step: CuStep, action: Action) -> bool:
     if step.member == "open_url":
         return type(a.get("url")) is str and step.args.get("text") == a.get("url")
     if step.member == "files":
-        return step.args.get("text") is None and step.args.get("files") == file_args(action)
-    if step.args.get("files") is not None:
+        return step.args.get("text") is None and step.args.get("files") == file_args(action) and (
+            step.args.get("integration") is None)  # fmt: skip
+    if step.member == "integration":  # ADR 0085
+        wire = integration_args(action)
+        return wire is not None and step.args.get("integration") == wire and all(
+            step.args.get(k) is None for k in ARG_KEYS if k != "integration")  # fmt: skip
+    if step.args.get("files") is not None or step.args.get("integration") is not None:
         return False
     text = step.args.get("text")
     if step.member == "media":  # ADR 0078: the one system key the gate judged as its F-key chord
@@ -177,6 +197,8 @@ def input_body(decision: Any, action: Action, ctx: Any) -> dict[str, Any] | None
         return None
     if step.member == "files":
         app: dict[str, Any] = {"bundle_id": FINDER, "pid": None}
+    elif step.member == "integration":
+        app = wire_app(action)
     elif step.member in OPENS:
         bundle, _ = launch_target(action, ctx)
         if bundle is None or (step.member == "open_url" and not is_browser(bundle)):

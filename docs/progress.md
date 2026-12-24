@@ -3239,3 +3239,32 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   text/image between hit and judged element, gained words only on send-class labels, twin radius ≤ half the
   element, unsure stop before pause, Switch Control), voice-barge-in (+security; send cards click-only until a
   trusted recipient field exists). Protocol minor 21.
+- 2026-12-25 integrations (branch `integrations`, ADR 0085, protocol minor 22; not merged, not run live). `calendar`
+  (list today/tomorrow/this_week/range, create, move, delete one event), `reminders` (list today/overdue/all,
+  create, complete) and `contacts` (resolve ≤ 5) tools: background, no window, EventKit/Contacts behind a client
+  store seam (fake in tests), permission asked only when first needed (`no_access` otherwise). Gate: new kinds
+  calendar_read/change, reminders_read/change, contacts_read; reads and own changes run; a move/delete of an
+  event with attendees is a send (send_control ask floor; never_ask setting runs it after the 3 s hold); stat ->
+  judged facts bound into the ticket and re-checked by the client (`stale`). Invites -> "needs the app". Undo
+  record kept on the session. Needs: security review (gate), hc-client hardened-runtime entitlements for
+  calendars/contacts in sign.sh, VM live checks (ADR 0085 "Not done").
+- 2026-12-25 integrations security pass (no HIGHs; ADR 0085 § Security pass): 55 s window after the first
+  prompt (`expired`), organizer-not-me notifies, reminders read-only refusal + complete via a bound stat,
+  4th delete in a task asks, no "can be put back" text, repeating events say "this occurrence only", store
+  re-check+save in one lock, calendars/addressbook entitlements for the app and hc-client (sign.sh checks).
+- 2026-12-25 model roles + act on partial speech (ADR 0086, branch model-roles): routing.toml [roles] fast /
+  planner / recovery (Haiku 5.5, Sonnet 5.6, Opus 5.6 defaults; cu_model still sets planner); vision loop
+  escalates to recovery after 2 failed batches (once per task, fresh history); cost lines and cu_end per role.
+  Early opening executes opening-only replies (launch, open_url, Spaces, full screen) while the user speaks,
+  gated per step, Live + idle only; cu_end early_ms. `make speed-report`. Fixed: vision tasks crashed after two
+  stepless batches, and ended "no progress" after 3 continuation turns. Needs live: early hit rate, early_ms,
+  escalation pass rate/cost. Proposed backlog: brain-side fast-role addressed-to-Atlas check (needs a channel
+  message); cu_step lines for early steps (they run with no steps log today).
+- 2026-12-25 ADR 0086 security pass (model-roles): HIGH raw partials fixed (settle timer only, >=3 words, no
+  hold words, never while Atlas speaks or 1.5 s after: app channel 1.15 `speaking{on}`, app + brain), M1-M7
+  fixed (Esc cancels between steps, front-page open_url only, no escalation after a send, decisions job,
+  never re-run after an error, step cap). App and brain must ship together (strict decoder).
+- 2026-12-25 integrated integrations (ADR 0085; security pass no HIGH, 7 MEDIUMs fixed; calendars/addressbook
+  entitlements for the app and hc-client) and model-roles (ADR 0086; 1 HIGH + 7 MEDIUMs fixed; app channel 1.15
+  speaking{on}). Python and Swift suites green in chunks; lint green. Browser bridge (ADR 0087) held back: 7
+  HIGHs from its security pass being fixed.

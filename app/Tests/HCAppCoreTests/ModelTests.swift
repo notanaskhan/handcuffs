@@ -131,6 +131,8 @@ import Testing
     @Test func appMessagesEncodeToTheFixtureBytes() throws {
         #expect(try AppChannelCodec.encode(.stop) == (try Self.fixture("valid/stop.json")))
         #expect(try AppChannelCodec.encode(.bye) == (try Self.fixture("valid/bye.json")))
+        #expect(try AppChannelCodec.encode(.speaking(true)) == (try Self.fixture("valid/speaking_on.json")))
+        #expect(try AppChannelCodec.encode(.speaking(false)) == (try Self.fixture("valid/speaking_off.json")))
         #expect(
             try AppChannelCodec.encode(
                 .task(id: "tsk_A1b2C3d4E5f6G7h8", text: "Add bread to the list", app: "com.apple.Notes"))

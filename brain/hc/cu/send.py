@@ -31,9 +31,13 @@ class Sent:
     ms: int | None = None
     files: Any = None  # ADR 0079: a `files` step's FileOutcome (facts, listing, undo record)
     changed: bool | None = None  # ADR 0082: the client's "did the front window change" for a done step
+    integration: Any = None  # ADR 0085: an `integration` step's IntegrationOutcome
 
 
-async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor: Point | None) -> Sent:
+async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor: Point | None,
+                  wait_s: float | None = None) -> Sent:  # fmt: skip
+    """`wait_s`: the answer wait (default RESULT_TIMEOUT_S; ADR 0085: an integration step may wait on the
+    macOS permission prompt the first time). A stop still ends the wait at once."""
     message = done.input
     if done.event != "ready" or message is None or done.acting is None:
         return Sent("not_sent")
@@ -57,13 +61,13 @@ async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor:
         human, record = done.acting
         acts.emit(human)
         acts.emit(record)
-        answer = await wait(future, RESULT_TIMEOUT_S, acts.is_stopped)
+        answer = await wait(future, RESULT_TIMEOUT_S if wait_s is None else wait_s, acts.is_stopped)
         if not isinstance(answer, InputResult):
             return Sent(STOPPED if acts.is_stopped() else NO_ANSWER)
         body = answer.body
         acts.emit(_json({"event": "result", "action_id": action_id, "agent": agent, "status": body.status,
                           "reason": body.reason, "ms": body.ms}))  # fmt: skip
-        return Sent(body.status, body.reason, body.ms, body.files, body.changed)
+        return Sent(body.status, body.reason, body.ms, body.files, body.changed, body.integration)
     finally:
         replies.forget_input(agent, action_id)
 

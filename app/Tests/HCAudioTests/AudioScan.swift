@@ -21,6 +21,8 @@ enum AudioScan {
     static let appMicPath = "HCMenuBar/MicAccess.swift"
     /// v0.2 spoken answers: the menu-bar app's speech output (AVSpeechSynthesizer) only; never capture.
     static let appSpeakerPath = "HCMenuBar/AnswerSpeaker.swift"
+    /// ADR 0085: the Contacts permission request (`CNContactStore.requestAccess(for: .contacts)`), never audio.
+    static let contactsPath = "HCClient/Integrations/EventKitStore.swift"
     static let appMicAllowed: Set<String> = [
         "requestRecordPermission", "AVFAudio", "AVAudio", "AVAudioApplication",
     ]
@@ -92,6 +94,11 @@ enum AudioScan {
                 for token in tokens where code.contains(token) {
                     if file.path == appMicPath && appMicAllowed.contains(token) { continue }
                     if file.path == appSpeakerPath && token == "AVFAudio" { continue }
+                    if file.path == contactsPath && token == "requestAccess(for:"
+                        && !file.text.contains("AVCapture")
+                    {
+                        continue
+                    }
                     if file.path == appAssetsPath && appAssetsAllowed.contains(token) { continue }
                     hits.append("\(file.path): \(token)")
                 }

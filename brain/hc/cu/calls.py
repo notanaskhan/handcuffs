@@ -16,14 +16,26 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import files_run, gate_action, labels, recipient, send, send_hold, settled, unchanged, yield_wait
+from hc.cu import (
+    files_run,
+    gate_action,
+    integration_run,
+    labels,
+    recipient,
+    send,
+    send_hold,
+    settled,
+    unchanged,
+    yield_wait,  # fmt: skip
+)
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
+from hc.cu.parts import carries_fence as _carries_fence
+from hc.cu.parts import parts as _parts
 from hc.cu.view import CuView, target_info
 from hc.providers.computer_use import CuImage, CuResult
 from hc.safety.cu_body import CuStep
-from hc.safety.fence_text import carries_fence_text
 from hc.session import heard
 from hc.session.live_confirm import Declined, Halted
 from hc.wire.codec import ScreenResult
@@ -72,6 +84,7 @@ class State:
     first_action_ms: int | None = None
     started: float = field(default_factory=time.monotonic)
     paused: bool = False
+    integration_deletes: int = 0  # ADR 0085 security pass: calendar deletes done in this task
     stopped: bool = False
     last: str | None = None  # the last member the client did (a launch's activation can land late)
     refusal: str | None = None  # the last screen refusal's closed reason (private_window, ...)
@@ -153,6 +166,9 @@ class Runner:
             filed = await files_run.run(self, cu, toolset, shot.result.body.shot_id)
             self.kinds.append(settled.OTHER if filed.is_error else settled.file_kind(cu.files.op))
             return filed
+        if cu.integration is not None:  # ADR 0085: stat, gate, then the client; its answer is data to read
+            self.kinds.append(settled.OTHER)
+            return await integration_run.run(self, cu, toolset, shot.result.body.shot_id)
         for part, combo in _parts(cu):
             got = await self._post(part, combo, toolset, shot.result.body.shot_id)
             if got is not None:
@@ -269,7 +285,7 @@ class Runner:
 
     async def submit_step(self, cu: CuAction, toolset: str | None, action: Action, view: Any, *,
                           hit: Any = None, point: tuple[int, int] | None = None,
-                          hit_ms: int = 0) -> CuResult | None:  # fmt: skip
+                          hit_ms: int = 0, wait_s: float | None = None) -> CuResult | None:  # fmt: skip
         """The gate (and its card), then the ticketed `input` and its answer; None when it was done. The
         client's answer is kept in `last_sent` (file-tools reads a `files` step's outcome from it)."""
         self.last_sent = self.last_decision = None
@@ -278,7 +294,8 @@ class Runner:
         self.state.gate_ms += int((time.monotonic() - gate_began) * 1000)
         if send_hold.wants(done):  # ADR 0081: "Sending in 3... say cancel", then a fresh gate decision
             probe = point if cu.name not in NO_POINT else None
-            halted = await send_hold.countdown(self, done, action.app.bundle_id, hit=hit, probe=probe)
+            halted = await send_hold.countdown(self, done, action.app.bundle_id, hit=hit, probe=probe,
+                                               elementless=cu.integration is not None)  # fmt: skip
             if halted is not None:
                 self._log(cu, done, "cancelled", None, hit_ms, 0)
                 return _err(cu.tool_id, toolset, halted)
@@ -306,7 +323,7 @@ class Runner:
         overlay = getattr(self.session.acts, "overlay", None)
         if overlay is not None:  # ADR 0076: "Atlas · Clicking" beside the cursor (fixed text only)
             overlay.state.noticed(str(self.session.agent.id), labels.label(self.session.agent.name, cu.name))
-        sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor)
+        sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor, wait_s)
         self.last_sent = sent
         self.posted += 1
         send_hold.spend(self.session, done, sent.status)  # re-check MEDIUM: any posted send spends
@@ -355,16 +372,6 @@ class Runner:
                     ms={"hit": hit_ms, "act": act_ms})  # fmt: skip
 
 
-def _carries_fence(cu: CuAction, tags: tuple[str, ...]) -> bool:
-    """Security pass MEDIUM 2: every string a step carries (typed text, a URL, a Spotlight query) is read for
-    the session's and an early opening's fence tags and the marker word, folded like the gate's fence-text
-    stage (which reads only typed text and combos)."""
-    texts = [t for t in (cu.text, cu.url) if t]
-    if cu.files is not None:  # ADR 0079: a path or a new name could carry the tag too
-        texts += [t for t in (*cu.files.paths, cu.files.dest, cu.files.name) if t]
-    return any(carries_fence_text(t, tag) for t in texts for tag in tags)
-
-
 def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:
     from dataclasses import replace
 
@@ -384,16 +391,3 @@ def _denied(done: Dispatched, *, unread: bool = False) -> str | None:
     if rule == "deny.stopped" or rule.endswith("stopped"):
         return "Stopped by the user."
     return f"Not allowed here ({rule}). Do it another way, or stop and tell the user."
-
-
-def _parts(cu: CuAction) -> list[tuple[CuAction, str | None]]:
-    """The postings of one action. 2026-12-23 (live: `type "https://www.youtube.com\n"` in the address bar
-    asked as a send): a `type` ending in one line break is the text, then a Return key, so the Return is
-    judged on the focused field like any Return (search box, address bar: runs; a chat box: the send card)."""
-    text = cu.text
-    if cu.name == "type" and text and text[-1] in "\r\n":
-        body = text.rstrip("\r\n")
-        if body and "\n" not in body and "\r" not in body and len(text) - len(body) <= 2:
-            enter = dataclasses.replace(cu, name="key", text=None, combos=("return",))
-            return [(dataclasses.replace(cu, text=body), None), (enter, "return")]
-    return [(cu, combo) for combo in (cu.combos or (None,))]

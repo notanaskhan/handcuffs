@@ -30,4 +30,21 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("enum", "body/files/items/0/kind"),
         ("body", "files", "items", 0, "kind"),
     ),
+    # v1.22 (ADR 0085): the `integration` member's closed args and answer
+    "input--integration-unknown-op": (
+        ("enum", "body/args/integration/op"),
+        ("body", "args", "integration", "op"),
+    ),
+    "input--integration-bad-minute": (
+        ("pattern", "body/args/integration/start"),
+        ("body", "args", "integration", "start"),
+    ),
+    "input--integration-title-newline": (
+        ("pattern", "body/args/integration/title"),
+        ("body", "args", "integration", "title"),
+    ),
+    "input_result--integration-http-link": (
+        ("pattern", "body/integration/events/0/join_link"),
+        ("body", "integration", "events", 0, "join_link"),
+    ),
 }

@@ -48,7 +48,12 @@ public final class PTTModel: @unchecked Sendable {
     var cancelled = false  // the active id was cancelled: its final is dropped
     var submitted = false  // the active id's final went to the bar
     /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
-    public internal(set) var speaking = false
+    public internal(set) var speaking = false {
+        didSet { if speaking != oldValue { onSpeaking?(speaking) } }
+    }
+    /// App channel 1.15 (ADR 0086): told each time Atlas's voice starts or ends (the wiring sends `speaking{on}`
+    /// so the brain acts on no partial speech while Atlas talks).
+    public var onSpeaking: ((Bool) -> Void)?
     /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
     /// room echo) while the mic has no echo cancellation.
     var quietUntil: Double = 0

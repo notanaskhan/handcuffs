@@ -25,20 +25,24 @@ recipients, nobody named) will be asked by voice there; in Phase A it returns No
 import asyncio
 import json
 import time
+import weakref
 from typing import Any, Final
 
 from hc.act.dispatcher import Dispatched
 from hc.core.printable import safe_text
 from hc.cu import recipient
 from hc.safety.asked import NOTE_RULE
+from hc.safety.confirm_rules import SEND_RULE
 from hc.safety.gate import NOTE
 from hc.session import heard
 
+SEND_RULES: Final = (SEND_RULE, "name_floor.send", "label.sends")
+_POSTED: weakref.WeakKeyDictionary[Any, int] = weakref.WeakKeyDictionary()
 HOLD_S: Final = 3.0
 TICK_S: Final = 0.05
 ASKED: Final = f"{NOTE}{NOTE_RULE}"
 # human 2026-12-25 "never ask" for sends: every send that runs by the send flip gets the same countdown
-FLIPPED: Final = f"{NOTE}always_confirm.send"
+FLIPPED: Final = f"{NOTE}{SEND_RULE}"
 STOPPED: Final = "Stopped by the user."
 NOT_SENT: Final = (
     "Not sent: the user spoke during the send countdown. Read what they added before doing anything else."
@@ -65,9 +69,27 @@ def wants_note(done: Dispatched) -> bool:
 
 def spend(session: Any, done: Dispatched, status: str) -> None:
     """Re-check MEDIUM: every posted asked send spends its budget, whatever the client answered (a send that
-    went out but answered "failed" or "no_answer" can't be retried for free)."""
+    went out but answered "failed" or "no_answer" can't be retried for free). ADR 0086 security pass M3: every
+    posted send-class step is counted per session (`posted`), so the loop never hands a task that already
+    sent to another model."""
     if wants_note(done) and status != "not_sent":
         heard.spent(session)
+    if status != "not_sent" and is_send(done):
+        _POSTED[session] = _POSTED.get(session, 0) + 1
+
+
+def is_send(done: Dispatched) -> bool:
+    """A send-class decision: a send rule fired or noted (asked, flipped, a card's rule, a send floor)."""
+    decision = done.decision
+    if decision is None:
+        return False
+    marks = (*decision.rule_ids, *decision.reasons)
+    return any(rule in mark for mark in marks for rule in SEND_RULES)
+
+
+def posted(session: Any) -> int:
+    """Send-class steps this session posted."""
+    return _POSTED.get(session, 0)
 
 
 def record(agent: str, app: str, ms: int) -> str:
@@ -76,9 +98,12 @@ def record(agent: str, app: str, ms: int) -> str:
 
 
 async def countdown(runner: Any, done: Dispatched, app: str, *, hit: Any = None,
-                    probe: tuple[int, int] | None = None) -> str | None:  # fmt: skip
+                    probe: tuple[int, int] | None = None,
+                    elementless: bool = False) -> str | None:  # fmt: skip
     """Takes the ready input back, announces, waits, then hit-tests again. None: the send may go (re-gated by
-    the caller); else the step's fixed answer (stopped, the user spoke, or the screen changed)."""
+    the caller); else the step's fixed answer (stopped, the user spoke, or the screen changed).
+    `elementless` (ADR 0085: an integration step, e.g. moving an event with attendees): nothing on screen is
+    pressed, so there is no element to hit-test again; the client re-reads the judged facts instead."""
     session, acts = runner.session, runner.session.acts
     if done.input is not None:
         acts.outbox.discard(done.input)
@@ -98,7 +123,7 @@ async def countdown(runner: Any, done: Dispatched, app: str, *, hit: Any = None,
             return NOT_SENT
         left = end - time.monotonic()
         if left <= 0:
-            return await _same(runner, hit, probe)
+            return None if elementless else await _same(runner, hit, probe)
         await asyncio.sleep(min(TICK_S, left))
 
 

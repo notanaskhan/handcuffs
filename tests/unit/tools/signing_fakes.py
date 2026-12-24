@@ -17,6 +17,7 @@ SIGN_CHECK = SUPPORT / "sign-check.sh"
 MAKE_IDENTITY = SUPPORT / "make-dev-identity.sh"
 LIB = SUPPORT / "signing-lib.sh"
 ENTITLEMENTS = SUPPORT / "HCMenuBar.entitlements"
+CLIENT_ENTITLEMENTS = SUPPORT / "HCClient.entitlements"  # ADR 0085: hc-client's own (calendars, contacts)
 
 NAME = "handcuffs dev"
 SHA1 = "568166E17F46563BF77A9D89870C49B1A468115E"  # the probe's certificate hash, as find-identity prints it
@@ -24,6 +25,8 @@ BUNDLE_ID = "dev.handcuffs.app"
 # Verbatim shape of `codesign -d -r-` stdout for a self-signed leaf (builder probe 2026-12-21, macOS 27.2.1,
 # docs/sprints/F106.md § 0): no "# " prefix, hash in lower case. Only the identifier is ours.
 STABLE_DR = f'designated => identifier "{BUNDLE_ID}" and certificate leaf = H"{SHA1.lower()}"'
+CLIENT_ID = BUNDLE_ID.rsplit(".", 1)[0] + ".client"  # sign.sh: the app's prefix + .client (F159)
+CLIENT_DR = f'designated => identifier "{CLIENT_ID}" and certificate leaf = H"{SHA1.lower()}"'
 CDHASH_DR = '# designated => cdhash H"1fef3971d548b15f29804dda2294106e4e016278"'
 RUNTIME_FLAGS = "CodeDirectory v=20500 size=272 flags=0x10000(runtime) hashes=2+3 location=embedded"
 ADHOC_FLAGS = "CodeDirectory v=20500 size=272 flags=0x10002(adhoc,runtime) hashes=2+3 location=embedded"
@@ -66,6 +69,7 @@ class Fakes:
         dr: str = STABLE_DR,
         flags: str = RUNTIME_FLAGS,
         entitlements: Path | None = ENTITLEMENTS,
+        client_entitlements: Path = CLIENT_ENTITLEMENTS,
         authority: str = NAME,
         sign_code: int = 0,
         verify_code: int = 0,
@@ -78,6 +82,8 @@ class Fakes:
             ent.write_text("")
         else:
             ent.write_bytes(entitlements.read_bytes())
+        (self.tmp / "fake-client-ent.plist").write_bytes(client_entitlements.read_bytes())
+        (self.tmp / "fake-client-dr.txt").write_text(CLIENT_DR + "\n")
         (self.tmp / "fake-codes.txt").write_text(f"{sign_code} {verify_code} {dr_code} {authority}\n")
 
 
@@ -110,8 +116,12 @@ def install(tmp: Path) -> Fakes:
         'for a in "$@"; do [ "$a" = "--verify" ] && exit "$verify_code"; done\n'
         'last="${!#}"\n'
         'case " $* " in\n'
-        f'  *" -r- "*) echo "Executable=$last" >&2; cat "{tmp}/fake-dr.txt"; exit "$dr_code" ;;\n'
-        f'  *" --entitlements - "*) cat "{tmp}/fake-ent.plist"; exit 0 ;;\n'
+        f'  *" -r- "*) echo "Executable=$last" >&2\n'
+        f'    case "$last" in */hc-client) cat "{tmp}/fake-client-dr.txt" ;;\n'
+        f'    *) cat "{tmp}/fake-dr.txt" ;; esac; exit "$dr_code" ;;\n'
+        # ADR 0085: hc-client's entitlements answer from their own file
+        f'  *" --entitlements - "*) case "$last" in */hc-client) cat "{tmp}/fake-client-ent.plist" ;;\n'
+        f'    *) cat "{tmp}/fake-ent.plist" ;; esac; exit 0 ;;\n'
         f'  *" -dv "*|*" -dvv "*) echo "Executable=$last" >&2; cat "{tmp}/fake-flags.txt" >&2\n'
         '    [ "$authority" = "-" ] || echo "Authority=$authority" >&2\n'
         '    echo "TeamIdentifier=not set" >&2; exit 0 ;;\n'

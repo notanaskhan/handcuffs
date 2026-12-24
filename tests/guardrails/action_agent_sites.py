@@ -32,6 +32,14 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ): "file-tools (ADR 0079): a `files` step's Action takes the session's own agent",
     ("brain/hc/cu/files_step.py", "build"): "file-tools (ADR 0079): the step's Action takes the agent its "
     "caller passed (the session's own)",
+    (
+        "brain/hc/cu/integration_run.py",
+        "_step",
+    ): "integrations (ADR 0085): an integration step's Action takes the session's own agent",
+    (
+        "brain/hc/cu/integration_step.py",
+        "build",
+    ): "integrations (ADR 0085): the step's Action takes the agent its caller passed (the session's own)",
     ("brain/hc/cu/calls.py", "Runner._log"): "vision-core: the step diagnostics line names the session's own "
     "agent; a log line never acts",
     ("brain/hc/cu/client.py", "CuClient.screen"): "vision-core: the read-only `screen` request carries the "

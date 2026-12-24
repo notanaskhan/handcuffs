@@ -29,6 +29,7 @@ from hc.providers import check_cache
 from hc.providers.check_cache import CheckCache, key_for
 from hc.providers.latency import slow_warning
 from hc.providers.pool import ClientPool
+from hc.providers.roles import ModelRoles
 from hc.providers.routing import Router, RoutingError, load_router
 from hc.session import run_text as text
 from hc.session.decisions_wiring import DecisionRoute
@@ -48,6 +49,7 @@ class PlannerRoute:
     cu: Any = None  # vision-core: the computer-use provider when acting = "vision"
     asked: Any = None  # ADR 0081: the Fast-role reader of the user's words (vision routes only)
     sends: str = "ask"  # human 2026-12-25: routing.toml [planner] sends ("never_ask": no send cards)
+    roles: Any = None  # ADR 0086: hc.providers.roles.ModelRoles (role -> model), None in test routes
 
     def __repr__(self) -> str:
         return f"PlannerRoute(model={self.model!r})"
@@ -72,6 +74,7 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
         route = router.config.route("planner")
         provider = router.provider_for("planner")
         decisions = _decisions(router)
+        roles = getattr(router.config, "roles", None) or ModelRoles()
     except RoutingError as err:
         return Outcome(text.EXIT_ROUTING, stderr=f"hc: {scrub(str(err))}")
     except ValueError, TypeError, OSError:
@@ -85,17 +88,19 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
                         custom_host=route.custom_host is True, decisions=decisions,
                         acting=getattr(route, "acting", "ax"), sends=getattr(route, "sends", "ask"),
-                        cu=cu_provider(route, client=_cu_client(pool, route)),
-                        asked=asked_reader(route, clock, client=_cu_client(pool, route)))  # fmt: skip
+                        cu=cu_provider(route, client=_cu_client(pool, route), roles=roles), roles=roles,
+                        asked=asked_reader(route, clock, client=_cu_client(pool, route),
+                                           model=roles.fast))  # fmt: skip
 
 
-def asked_reader(route: Any, clock: Clock, *, client: Any = None) -> Any:
+def asked_reader(route: Any, clock: Clock, *, client: Any = None, model: str | None = None) -> Any:
     """ADR 0081 security pass: the Fast-role reader of the user's words, on the planner's Anthropic connection
-    (base URL, key env from env/Keychain as today) with the Haiku model; None without a vision route."""
+    (base URL, key env from env/Keychain as today) with the fast role's model (ADR 0086; default the reader's
+    own); None without a vision route."""
     if getattr(route, "acting", "ax") != "vision" or getattr(route, "adapter_config", None) is None:
         return None
     from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
-    from hc.session.asked_read import AskedReader
+    from hc.session.asked_read import MODEL, AskedReader
 
     cfg = route.adapter_config
     try:
@@ -104,7 +109,7 @@ def asked_reader(route: Any, clock: Clock, *, client: Any = None) -> Any:
                                      clock=clock, client=client)  # fmt: skip
     except ValueError, TypeError:
         return None
-    return AskedReader(provider, clock=clock)
+    return AskedReader(provider, clock=clock, model=model or MODEL)
 
 
 def _cu_client(pool: ClientPool, route: Any) -> Any:
@@ -118,23 +123,30 @@ def _cu_client(pool: ClientPool, route: Any) -> Any:
         return None
 
 
-def cu_provider(route: Any, *, client: Any = None) -> Any:
+def cu_provider(route: Any, *, client: Any = None, roles: Any = None) -> Any:
     """vision-core: the computer-use adapter on the planner's connection (base URL, key env, timeouts);
-    `client`: the run pool's shared keep-alive client for that connection (ADR 0077)."""
+    `client`: the run pool's shared keep-alive client for that connection (ADR 0077). ADR 0086: its model is
+    the planner role's, and it carries the recovery role's provider (same connection) for escalation."""
     if getattr(route, "acting", "ax") != "vision" or getattr(route, "adapter_config", None) is None:
         return None
-    from hc.providers.anthropic_cu import DEFAULT_MODEL, AnthropicCuConfig, AnthropicCuProvider
+    from hc.providers.anthropic_cu import (
+        DEFAULT_MODEL,
+        RECOVERY_EFFORT,
+        AnthropicCuConfig,
+        AnthropicCuProvider,
+    )
 
     cfg = route.adapter_config
-    return AnthropicCuProvider(
-        AnthropicCuConfig(
-            base_url=cfg.base_url,
-            key_env=cfg.key_env,
-            model=route.cu_model or DEFAULT_MODEL,
-            send_key_locally=cfg.send_key_locally,
-        ),
+    model = roles.planner if roles is not None else route.cu_model or DEFAULT_MODEL
+    provider = AnthropicCuProvider(
+        AnthropicCuConfig(base_url=cfg.base_url, key_env=cfg.key_env, model=model,
+                          send_key_locally=cfg.send_key_locally),
         client=client,
-    )
+    )  # fmt: skip
+    if roles is not None:
+        provider.recovery = provider.for_role("recovery", roles.recovery, RECOVERY_EFFORT)
+        provider.escalate_after = roles.escalate_after
+    return provider
 
 
 def _decisions(router: Router) -> DecisionRoute | None:

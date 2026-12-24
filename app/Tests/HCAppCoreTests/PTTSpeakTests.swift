@@ -41,6 +41,19 @@ import Testing
 }
 
 extension PTTSpeakTests {
+    /// App channel 1.15 (ADR 0086): the brain is told when Atlas's voice starts and ends (once each).
+    @Test func theBrainIsToldWhenAtlasSpeaks() {
+        let rig = Rig()
+        var told: [Bool] = []
+        rig.ptt.onSpeaking = { told.append($0) }
+        rig.press()
+        _ = rig.ptt.speakingStarted("It is 828 m tall.")
+        _ = rig.ptt.speakingStarted("Again.")
+        _ = rig.ptt.speakingEnded()
+        _ = rig.ptt.speakingEnded()
+        #expect(told == [true, false])
+    }
+
     @Test func theAnswerToAQuestionCarriesTheTaskThatAsked() {
         let rig = Rig()
         rig.press()

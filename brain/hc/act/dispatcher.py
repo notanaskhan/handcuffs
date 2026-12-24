@@ -44,7 +44,8 @@ from hc.wire.outbox import ActOutbox
 
 Event = Literal["planned", "denied", "held", "ready", "acting"]
 BAD_INPUT, INTERNAL, TICKET = "gate.bad_input", "gate.internal_error", "gate.ticket_refused"
-INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH, Verb.FILE})
+INPUT_VERBS = frozenset({Verb.TAP, Verb.PUT, Verb.KEYS, Verb.SCROLL, Verb.PICK, Verb.LAUNCH, Verb.FILE,
+                         Verb.INTEGRATION})  # fmt: skip
 CREDENTIAL = "always_confirm.credential"
 NON_ENGLISH_FIELD = "always_confirm.non_english_field"  # e.g. an unmarked "Mot de passe" field (F038 review)
 REDACTING = frozenset({SECURE, CREDENTIAL, DENY_CREDENTIAL, NON_ENGLISH_FIELD, BAD_INPUT, INTERNAL,
@@ -59,7 +60,10 @@ HELD = "held: live input needs gate tickets (F037)"
 FENCE_TEXT_NOTE = "(typed text matched handcuffs' screen-text fence marker; it is never typed)"
 # F063: an undo's `expect` is text the agent typed; ADR 0079: file and folder names (a `file` step's paths,
 # destination, new name, folder and card summary) are the user's own data: never printed or logged
-ALWAYS_REDACTED = frozenset({"expect", "paths", "dest", "name", "folder", "items", "summary"})
+# ADR 0085: an integration step's titles, places, notes, names, ids and times are the user's own data too
+ALWAYS_REDACTED = frozenset({"expect", "paths", "dest", "name", "folder", "items", "summary", "title",
+                             "collection", "location", "notes", "id", "start", "end", "due", "was_start",
+                             "was_end"})  # fmt: skip
 Redact = frozenset[str]  # the arg keys whose values are never printed for one decision
 LABEL_MAX, ARG_MAX, NAME_MAX, REF_MAX, JSON_ARG_MAX = 80, 120, 40, 16, 500
 

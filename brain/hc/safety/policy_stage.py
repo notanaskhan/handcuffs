@@ -1,7 +1,8 @@
 """Policy stage (docs/policy.md, ADR 0074): decides the table rows no older stage owns, straight from
 rules/policy.toml: password managers, permission prompts, CAPTCHAs, the payment step and unsaved work; and
 every `files` step (file-tools, ADR 0079: a trash of more than 10 items, an overwrite and runnable opens
-ask, the rest just run; ADR 0081).
+ask, the rest just run; ADR 0081); every integration step (ADR 0085: moving or deleting an event with other
+attendees is a send, it asks unless the session's send setting is "never_ask"; the rest just run).
 
 It names the action's kinds (hc.safety.policy.kinds_of; a tap is a click, plus close or quit when the
 classifier calls it one), adds the computer-use member's kind from the resolver's hit-test extras when there
@@ -15,12 +16,14 @@ import json
 
 from hc.core.action import Action, Verb
 from hc.safety import policy_facts as facts
+from hc.safety.confirm_rules import SEND_RULE
 from hc.safety.gate import GateContext, Outcome, StageResult
-from hc.safety.policy import CU_KINDS, TRASH_FEW_MAX, Kind, Situation, decide, kinds_of
+from hc.safety.policy import CU_KINDS, DELETES_FREE, TRASH_FEW_MAX, Kind, Situation, decide, kinds_of
 
 S = Situation
 _TOUCHES_NOTHING = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT})  # hard_deny.EXEMPT
 _ALLOW = StageResult(Outcome.ALLOW)
+SEND_ID = SEND_RULE
 
 
 def _password_manager(action: Action, ctx: GateContext) -> bool:
@@ -95,6 +98,22 @@ def file_situations(action: Action, kinds: tuple[Kind, ...]) -> set[Situation]:
     return found
 
 
+def integration_situations(action: Action, kinds: tuple[Kind, ...]) -> set[Situation]:
+    """ADR 0085: moving or deleting an event that has other attendees notifies them: the send row. The fact is
+    the client's read-only stat (`attendees`, bound into the ticket's `judged` and re-checked before the
+    change); anything but a plain 0 reads as attendees (fail closed). A create carries no invitees (the tool
+    refuses them), so it is the ordinary row. Security pass 2026-12-25: a delete after DELETES_FREE others in
+    the same task is the delete row (asks)."""
+    args = action.args
+    found: set[Situation] = set()
+    if Kind.CALENDAR_CHANGE in kinds and args.get("op") != "create" and args.get("attendees") != 0:
+        found.add(S.SEND_CONTROL)
+    deletes = args.get("deletes")
+    if args.get("op") == "delete" and (type(deletes) is not int or deletes >= DELETES_FREE):
+        found.add(S.DELETE_CONTROL)  # security pass: more than DELETES_FREE deletes in one task ask
+    return found
+
+
 def kinds_for(action: Action, ctx: GateContext) -> tuple[Kind, ...]:
     """The base kind, plus the computer-use member's kind when the hit-test extras name a known member."""
     base = kinds_of(action, ctx.resolver)
@@ -106,6 +125,11 @@ def kinds_for(action: Action, ctx: GateContext) -> tuple[Kind, ...]:
 class PolicyStage:
     name = "policy"
 
+    def __init__(self, *, send_taps: bool = True) -> None:
+        if type(send_taps) is not bool:
+            raise TypeError("send_taps must be a bool")
+        self.send_taps = send_taps  # False: routing.toml [planner] sends = "never_ask" (ADR 0084)
+
     def __call__(self, action: Action, ctx: GateContext) -> StageResult:
         if action.verb in _TOUCHES_NOTHING:
             return _ALLOW
@@ -113,12 +137,24 @@ class PolicyStage:
         found = situations(action, ctx, kinds)
         if action.verb is Verb.FILE:  # ADR 0079: the table decides every file step, the ordinary row included
             found |= file_situations(action, kinds)
+        elif action.verb is Verb.INTEGRATION:  # ADR 0085: the table decides every integration step too
+            found |= integration_situations(action, kinds)
         elif not found:
             return _ALLOW
         verdict = decide(kinds, found)
         if verdict.outcome is Outcome.ALLOW:
             return _ALLOW
+        if verdict.outcome is Outcome.CONFIRM_MUST and not self.send_taps and verdict.rule_ids == (SEND_ID,):
+            # ADR 0084 "never ask" for sends: an event change that notifies attendees runs, with the note
+            return StageResult(Outcome.ALLOW, (), (f"note:{SEND_ID}",))
         return StageResult(verdict.outcome, verdict.rule_ids, verdict.reasons)
 
 
-__all__ = ["PolicyStage", "few_to_trash", "file_situations", "kinds_for", "situations"]
+__all__ = [
+    "PolicyStage",
+    "few_to_trash",
+    "file_situations",
+    "integration_situations",
+    "kinds_for",
+    "situations",
+]

@@ -315,7 +315,8 @@ def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
     # just runs only when the decisions model says it only searches.
     # Policy (docs/policy.md, ADR 0074) sits right after fence text: the table's own rows (password managers,
     # permission prompts, CAPTCHAs, the payment step, unsaved work); it only ever denies or asks.
-    return [HardDenyStage(default_rules()), FenceTextStage(), PolicyStage(), LabelStage(), ScopeStage(),
+    return [HardDenyStage(default_rules()), FenceTextStage(), PolicyStage(send_taps=rules.send_taps),
+            LabelStage(), ScopeStage(),
             PrivateModeStage(), FocusChangeStage(), AlwaysConfirmStage(rules), GrantModelStage(),
             ReturnModelStage(send_taps=rules.send_taps),
             RiskStage(risk_rules(), asks=rules.asks),

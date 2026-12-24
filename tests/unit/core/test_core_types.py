@@ -116,8 +116,8 @@ def test_verbs_match_plan_command_language() -> None:
     plan = (ROOT / "docs/plan.md").read_text(encoding="utf-8")
     block = plan.split("### 4.2 Command language", 1)[1].split("```", 2)[1]
     verbs = {line.split()[0] for line in block.splitlines() if line.strip()}
-    assert {v.value for v in Verb} - {"bring_forward", "file"} == verbs  # F053, ADR 0079: runtime-only
-    assert len(Verb) == 15  # ADR 0079: file
+    assert {v.value for v in Verb} - {"bring_forward", "file", "integration"} == verbs  # runtime-only verbs
+    assert len(Verb) == 16  # ADR 0079: file; ADR 0085: integration
 
 
 def test_intent_classes_match_plan() -> None:

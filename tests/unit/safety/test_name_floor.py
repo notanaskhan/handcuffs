@@ -189,6 +189,7 @@ def test_every_verb_is_exempt_or_floor_checked() -> None:
         "launch",
         "bring_forward",
         "file",
+        "integration",
     }
     assert frozenset(exempt) == EXEMPT
     send = TargetInfo(BUTTON, "Send")

@@ -32,6 +32,7 @@ class Verb(StrEnum):
     FAIL = "fail"
     BRING_FORWARD = "bring_forward"  # runtime-only (F053): never parsed from a planner line
     FILE = "file"  # runtime-only (file-tools, ADR 0079): the `files` tool's operations; never parsed
+    INTEGRATION = "integration"  # runtime-only (ADR 0085): calendar / reminders / contacts; never parsed
 
 
 # interact (human 2026-12-22): verbs that only read, wait or talk. They never post input, so nothing on the

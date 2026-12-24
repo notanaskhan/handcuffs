@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from unit.tools.signing_fakes import SHA1, SIGN, Fakes, bundle, install, run
+from unit.tools.signing_fakes import CLIENT_ENTITLEMENTS, SHA1, SIGN, Fakes, bundle, install, run
 
 MACHO = b"\xcf\xfa\xed\xfe" + b"\0" * 12
 
@@ -47,10 +47,12 @@ def test_self_signed_nested_code_uses_the_identity_and_a_stable_client_identifie
     assert len(lines) == 3
     client = next(line for line in lines if line.endswith("/MacOS/hc-client"))
     assert f"--sign {SHA1} " in client
-    assert "--identifier dev.handcuffs.client --options runtime --timestamp=none" in client
+    # ADR 0085: hc-client carries its own entitlements (calendars, address book); nothing else nested does
+    assert (f"--identifier dev.handcuffs.client --options runtime --entitlements {CLIENT_ENTITLEMENTS} "
+            "--timestamp=none") in client  # fmt: skip
     for line in lines:
-        assert "--entitlements" not in line
         if line is not client:
+            assert "--entitlements" not in line
             assert "--identifier" not in line and "--options" not in line
 
 

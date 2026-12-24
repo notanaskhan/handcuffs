@@ -26,6 +26,8 @@ public final class CuService: @unchecked Sendable {
     let send: @Sendable (HCMessage) -> Void
     /// file-tools (ADR 0079): the `files` member's effects; nil refuses it (`unsupported`).
     let files: FileTools?
+    /// integrations (ADR 0085): the calendar, reminders and contacts stores; nil refuses it (`unsupported`).
+    let integrations: IntegrationTools?
     /// ADR 0082: Chromium's fuller accessibility tree while the agent works on it; nil in tests (no flag).
     public var webFlag: CuWebFlag?
     var world: CuWorld { checks.world }
@@ -34,9 +36,10 @@ public final class CuService: @unchecked Sendable {
     public init(
         checks: CuChecks, input: CuInput, capture: any DisplayCaptureBackend,
         longEdge: Int = ScreenMap.defaultLongEdge, files: FileTools? = nil,
-        send: @escaping @Sendable (HCMessage) -> Void
+        integrations: IntegrationTools? = nil, send: @escaping @Sendable (HCMessage) -> Void
     ) {
         self.files = files
+        self.integrations = integrations
         self.checks = checks
         self.input = input
         self.capture = capture
@@ -52,6 +55,8 @@ public final class CuService: @unchecked Sendable {
             queue.async { self.reply(message, .hitResult(self.hit(message.id, body, agent: message.agent))) }
         case .input(let body) where body.member == .files:
             queue.async { self.runFiles(message, body) }
+        case .input(let body) where body.member == .integration:
+            queue.async { self.runIntegration(message, body) }
         case .input(let body):
             queue.async { self.reply(message, .inputResult(self.run(message, body))) }
         default:

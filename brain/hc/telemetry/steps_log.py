@@ -41,6 +41,7 @@ STATUSES = frozenset({"verified", "failed", "unverifiable", "refused", "no_answe
 VIAS = frozenset({"press", "ancestor_press", "select", "show_menu", "pick", "focus", "pointer"})
 REPLANS = frozenset({"stale", "failed", "declined", "changed", "not_opened", "no_actions"})
 ENDS = frozenset({"done", "partly", "could_not", "paused", "no_progress", "no_actions", "capped", "exit"})
+ROLES = frozenset({"fast", "planner", "recovery"})  # ADR 0086 (hc.providers.roles)
 MAX_RULES = 8
 COUNT_MAX = 10**6
 
@@ -148,12 +149,13 @@ class StepsLog:
                          **{f"{_match(k, _REASON, 'ms')}_ms": _count(v, k)
                             for k, v in ms.items()}})  # fmt: skip
 
-    def cu_end(self, *, agent: AgentId, run: str, counts: dict[str, int]) -> None:
+    def cu_end(self, *, agent: AgentId, run: str, counts: dict[str, int], role: str | None = None) -> None:
         """vision-core: one task's totals: turns, steps, first-action and model ms, tokens, est. cost
-        (micro-USD)."""
+        (micro-USD); ADR 0086: the model role the task ended on (closed: fast, planner, recovery)."""
         with contextlib.suppress(Rejected):
+            named = {} if role is None else {"role": _closed(role, ROLES, "role")}
             self._write({"kind": "cu_end", "agent": _match(str(agent), _AGENT, "agent"),
-                         "run": _match(run, _RUN, "run"),
+                         "run": _match(run, _RUN, "run"), **named,
                          **{_match(k, _REASON, "count"): _count(v, k)
                             for k, v in counts.items()}})  # fmt: skip
 

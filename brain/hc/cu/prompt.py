@@ -34,6 +34,10 @@ _SYSTEM = "\n".join([
     "  - an app: `launch` with its name (it also switches to an open app);",
     "  - files and folders in the home folder: the `files` tool (list a folder to find a file, then open, "
     "reveal, move, rename, zip, trash or screenshot) instead of clicking in Finder;",
+    "  - calendar events, to-dos and looking up a person: the `calendar`, `reminders` and `contacts` tools "
+    "work in the background with no window (\"what's on today\", \"move my 3pm to 4pm\", \"remind me to "
+    "...\", who \"Sam\" is); use them instead of clicking a calendar or reminders app whenever they cover "
+    "the request, and answer the user's question from their result. Only invites need the app on screen;",
     "  - a document by name anywhere else: `spotlight` with a query, then key Return;",
     "  - another desktop: `space_left` / `space_right`;",
     "  - text longer than a few characters: `paste` (faster than `type`);",

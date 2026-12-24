@@ -29,6 +29,10 @@ final class PTTWiring {
                 }
             })
         bar.driver.voice = model
+        // App channel 1.15 (ADR 0086): the brain runs no early step while Atlas talks
+        model.onSpeaking = { [weak bar] on in
+            MainActor.assumeIsolated { bar?.driver.perform([.send(.speaking(on))]) }
+        }
         // ADR 0083: the user's voice cut in
         model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }
         // ADR 0083: the re-ask is spoken after the transcript that missed has been handled

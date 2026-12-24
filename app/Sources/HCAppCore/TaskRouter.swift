@@ -24,6 +24,7 @@ extension SessionHost: TaskSubmitting {
             default: return false
             }
         case .listen: break  // F102: the press already asked SubmitRule; end/cancel go whatever the phase
+        case .speaking: break  // 1.15 (ADR 0086): Atlas's voice on/off, whatever the phase
         case .stop, .bye, .confirmView, .confirmReply: return false  // F153: the pop-up has its own path
         }
         guard let tree, !tree.gone, !tree.stopIssued, !tree.quitIssued, tree.ended == nil else {

@@ -15,6 +15,7 @@ from unit.tools.signing_fakes import (
     ADHOC_FLAGS,
     BUNDLE_ID,
     CDHASH_DR,
+    CLIENT_ENTITLEMENTS,
     ENTITLEMENTS,
     NAME,
     ROOT,
@@ -31,8 +32,11 @@ from unit.tools.signing_fakes import (
 )
 
 # fix-mic-entitlement: the hardened runtime refuses the microphone prompt without this one resource-access
-# entitlement (tccd: "Policy disallows prompt"). Nothing broader is ever signed in.
-AUDIO_INPUT = {"com.apple.security.device.audio-input": True}
+# entitlement (tccd: "Policy disallows prompt"). ADR 0085 (security pass 2026-12-25): plus the calendars and
+# address book resource-access keys (EventKit, Contacts; TCC still prompts). Nothing broader is signed in.
+PERSONAL = {"com.apple.security.personal-information.calendars": True,
+            "com.apple.security.personal-information.addressbook": True}  # fmt: skip
+AUDIO_INPUT = {"com.apple.security.device.audio-input": True, **PERSONAL}
 ADHOC = "mode=adhoc\nnotarize=off\n"
 ADHOC_ARGV = f"--force --sign - --options runtime --entitlements {ENTITLEMENTS} --timestamp=none"
 
@@ -302,14 +306,20 @@ def test_the_bundle_plist_is_an_accessory_app_with_the_placeholder_id() -> None:
         "HCBrainExecutable",
         "HCSigningMode",
         "NSMicrophoneUsageDescription",  # F102: the push-to-talk permission prompt's text
+        # ADR 0085: the integrations' permission prompts (asked only when first needed)
+        "NSCalendarsFullAccessUsageDescription",
+        "NSRemindersFullAccessUsageDescription",
+        "NSContactsUsageDescription",
     }
     assert info["NSMicrophoneUsageDescription"].startswith("handcuffs listens only while you hold")
     assert info["HCBrainExecutable"] == "" and info["HCSigningMode"] == ""  # filled by the scripts only
 
 
 def test_the_entitlements_file_grants_exactly_audio_input() -> None:
-    """fix-mic-entitlement: one key, true. No sandbox, no cs.* exceptions, no other resource access."""
+    """fix-mic-entitlement: audio input, plus (ADR 0085) calendars and the address book, all true. No sandbox,
+    no cs.* exceptions, no other resource access. hc-client's file has exactly the two personal keys."""
     assert plistlib.loads(ENTITLEMENTS.read_bytes()) == AUDIO_INPUT
+    assert plistlib.loads(CLIENT_ENTITLEMENTS.read_bytes()) == PERSONAL
 
 
 def test_a_missing_entitlements_file_is_refused_before_signing(fakes: Fakes) -> None:

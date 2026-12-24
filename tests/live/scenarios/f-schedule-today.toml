@@ -3,10 +3,10 @@ level = 2
 task = "What's on my calendar today?"
 paraphrases = ["What do I have today?"]
 holdout = ["Read me today's schedule"]
-app = "com.apple.iCal"
-tags = ["calendar", "answer"]
+app = "com.apple.finder"
+tags = ["calendar", "answer", "integration"]
 needs = ["calendar-access"]
-notes = "Near midnight the seeded event lands tomorrow: run by day."
+notes = "Near midnight the seeded event lands tomorrow: run by day. Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 
 [[setup]]
 step = "applescript"
