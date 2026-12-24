@@ -1,6 +1,7 @@
 # Action policy
 
-Status: **the table, 2026-12-23** (human plan, docs/launch.md § V step 6; ADR 0073 item 7; ADR 0074). The gate is
+Status: **the table, 2026-12-23; no-popup model 2026-12-24** (human plan, docs/launch.md § V step 6; ADR 0073
+item 7; ADR 0074; docs/general-agent.md § 7 and ADR 0081). The gate is
 implemented from this one table and tested as a matrix of real cases; one-off loosening stops. The matrix below is
 generated from `brain/hc/safety/rules/policy.toml`; a test fails when this page and the file drift.
 
@@ -9,7 +10,8 @@ generated from `brain/hc/safety/rules/policy.toml`; a test fails when this page 
 | Outcome | Actions and situations |
 |---|---|
 | **Allow, no ask** | Opening apps and URLs; searching (including Return in search boxes); clicking, double/right-clicking, dragging and scrolling; typing and pasting outside secure fields; keyboard shortcuts; playing, pausing and skipping media; closing tabs and windows; switching apps and Spaces; reading anything on screen. |
-| **Ask (one card naming the action)** | Sending anything: messages, emails, posts, comments, form submissions that send to someone. Spending: purchases, bookings, payments, subscriptions, trials. Quitting an app with unsaved work. |
+| **Runs when the user's own words asked for it (ADR 0081)** | Sending: messages, emails, posts, comments, replies, prompts to AI tools, form submissions, when the task words (or follow-ups) asked for the send and named the recipient or the open conversation, at most 5 people. On the vision path the final send is held 3 s ("Sending in 3s, say cancel"); a stop or more speech cancels it. Moving at most 10 items to the Trash (undo kept). |
+| **Ask (one card naming the action; by voice next)** | A send the user didn't ask for, with nobody named and no open conversation, or to more than 5 people (or a group word); a send in a terminal, IDE or automation app. Spending: purchases, bookings, payments, subscriptions, trials. Moving more than 10 items to the Trash. Quitting an app with unsaved work. |
 | **Deny and hand back to the user** | Typing into password or secure fields; payment card entry; System Settings; Passwords; Keychain Access; password managers; macOS permission prompts; handcuffs itself; look-alike app names; CAPTCHAs; the payment step of any flow (always stop there). |
 
 Always, regardless of the table: double-Esc and Stop end everything at once; the user's own mouse or keyboard input
@@ -52,8 +54,10 @@ secure flag, bundle id) decides every allow.
 - **File tools (ADR 0079).** The `files` tool's operations are the runtime-only `file` verb with the kinds
   `file_read` (list, reveal), `file_open`, `file_change` (new folder, move, rename, zip, screenshot) and `file_trash`.
   Paths are resolved and confined to the home folder in the client (no ~/Library, no hidden items, no handcuffs app,
-  no symlink escape; refused `off_limits`, never a card). A trash always asks with the count and the folder ("Move
-  12 items from Downloads to the Trash?"), a move or rename onto an existing item asks (`file_overwrite`), opening
+  no symlink escape; refused `off_limits`, never a card). A trash of at most 10 items in all (folders' contents
+  counted, from the stat facts) just runs (`trash_few`, ADR 0081: "Moved 3 items to the Trash", undo kept); more
+  asks with the count and the folder ("Move 12 items from Downloads to the Trash?"), a move or rename onto an
+  existing item asks (`file_overwrite`), opening
   an app, installer, disk image or script asks (the grant row); everything else in home just runs. Never a permanent
   delete.
 
@@ -78,8 +82,33 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - Return on a focused **link**: judged as a **click** on it (just runs unless it's a send / spend / grant control). On buttons Return presses the window's default button (macOS), so it keeps asking; the agent clicks buttons instead.
 - Closing a tab or window with unsaved work: **ask** (unchanged).
 
-## Decided 2026-12-24 (voice suite D)
-- Prompts to AI assistants (chatgpt.com, chat.openai.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai) are not sends: Return or the Send button on those pages just runs (`always_confirm.send_assistant`). The page host comes from the web page holding the element, read at hit time (protocol v1.19 `site`). Messages to people still ask; money, delete, grant and password rules still apply there.
+## Decided 2026-12-24 (no popups, uniform rules; docs/general-agent.md § 7, ADR 0081)
+
+- **Sends the user asked for run.** `hc.safety.asked.facts` reads the task text and its follow-ups (the user's
+  own words; never the model's text, never the screen, never a carried task's "(it ended: ...)" summary) once
+  per task into `GateContext.asked`. When they asked for a send (a send verb at the start of a request: send,
+  message, text, email, reply, respond, post, DM, forward, share, tell, ask, invite, submit, let ... know, and a
+  few Spanish, French, German, Italian, Portuguese and Dutch forms), named the recipient or referred to the open
+  conversation ("reply", "here", "this chat", "him"), named at most 5 people, and no send verb was negated or
+  drafted, the send class (`always_confirm.send`, `name_floor.send` / `submit`, a Return or typed line break that
+  sends, the Return model's card) just runs with `note:always_confirm.send_asked`. It never runs that way in a
+  terminal, IDE or automation app (risk.toml [high_risk_app]), never lowers money, delete, grant, unreadable or
+  password rules, and never lowers the structural-search send floor or the control-character Returns.
+- **"Sending in 3... say cancel."** On the vision path such a send's final action is taken back out of the
+  outbox, announced (cursor label "Sending in 3s, say cancel"; a `send_hold` record for the app's toast) and
+  held 3 s; a stop, double-Esc or anything the user says meanwhile cancels it (nothing is posted). Then it is
+  gated again and posted; "done" is reported only after the client did it.
+- **Ask** (Phase A: today's card; `hc.cu.send_hold.ask_by_voice` is the seam for the spoken ask) when the user
+  didn't ask for the send, named nobody and referred to no open conversation, or named more than 5 people.
+- **No site list.** The AI-assistant exemption (a host list) is gone: a prompt to an AI tool is a send the user
+  asked for, like any other. The hit facts' `site` is carried but nothing in the gate reads it, so an unreadable
+  URL never makes or unmakes a send.
+- **Deletes:** a `files` trash of at most 10 items runs (`trash_few`); more asks. Never a permanent delete.
+- **Payment and the hard denies are unchanged.**
+- **Known gaps (Phase B):** whether the recipient on screen is the one the user named, a recipient that came
+  from on-screen text, a name matching several people, and the size of the "open conversation" (a group chat
+  referred to as "here") are not checked; the asked words are a small multilingual verb list (other languages
+  and phrasings fall back to the card).
 
 ## Still open
 

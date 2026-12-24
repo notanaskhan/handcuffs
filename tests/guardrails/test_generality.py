@@ -42,3 +42,11 @@ SMALL = (1, 2)
 def test_every_exception_has_a_reason_and_a_real_file() -> None:
     for (rel, _), reason in EXCEPTIONS.items():
         assert reason.strip() and (ROOT / rel).exists(), rel
+
+
+def test_nothing_in_the_gate_keys_on_the_page_site() -> None:
+    """ADR 0081 items 3 and 6: the hit facts' `site` (protocol v1.19) is carried, never decided on, so an
+    unreadable URL can't change a verdict either way."""
+    for path in sorted((ROOT / "brain/hc/safety").rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        assert '"site"' not in text and "'site'" not in text and ".site" not in text, path
