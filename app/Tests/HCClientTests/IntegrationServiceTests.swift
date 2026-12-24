@@ -74,4 +74,22 @@ struct IntegrationServiceTests {
         let body = try await answer(rig, store, message(rig))
         #expect(body.status == .refused && body.reason == .noAccess)
     }
+
+    /// Security pass: a create held behind the first permission prompt for more than 55 s is `expired`
+    /// (the brain stopped waiting at 60 s; a late create would duplicate the event on a retry).
+    @Test func aChangeHeldBehindTheFirstPromptPastTheWindowExpires() async throws {
+        let rig = CuRig()
+        let store = FakeStore()
+        store.accessState = .undetermined
+        store.onAsk = { rig.now += CuChecks.integrationWindowNs + 1_000_000_000 }
+        let create: [String: Any] = [
+            "capability": "calendar", "op": "create", "purpose": NSNull(), "span": NSNull(),
+            "start": "2026-12-26T09:00", "end": "2026-12-26T10:00", "id": NSNull(), "title": "Focus",
+            "collection": NSNull(), "location": NSNull(), "notes": NSNull(), "due": NSNull(),
+            "name": NSNull(),
+            "judged": NSNull(),
+        ]
+        let body = try await answer(rig, store, message(rig, integration: create))
+        #expect(body.status == .refused && body.reason == .expired && store.items.isEmpty)
+    }
 }

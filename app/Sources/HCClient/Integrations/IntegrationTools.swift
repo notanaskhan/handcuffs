@@ -51,10 +51,8 @@ public struct IntegrationTools: Sendable {
             if args.due != nil, due == nil { return .failure(.unsupported) }
             return store.createReminder(title: title, due: due, list: args.collection).mapError(Self.reason)
                 .map { IntegrationOutcome(undo: IntegrationUndo(op: .created, id: $0)) }
-        case (.reminders, .complete):
-            guard let id = args.id else { return .failure(.unsupported) }
-            return store.complete(reminder: id).mapError(Self.reason)
-                .map { IntegrationOutcome(undo: IntegrationUndo(op: .completed, id: id)) }
+        case (.reminders, .stat): return statReminder(args)
+        case (.reminders, .complete): return complete(args, held: held)
         case (.contacts, .resolve):
             guard let name = args.name else { return .failure(.unsupported) }
             return .success(IntegrationOutcome(contacts: contacts(name)))
@@ -63,7 +61,12 @@ public struct IntegrationTools: Sendable {
     }
 
     static func reason(_ failure: StoreFailure) -> InputReason {
-        failure == .notFound ? .notFound : .failed
+        switch failure {
+        case .notFound: return .notFound
+        case .readOnly: return .offLimits  // a read-only calendar or list
+        case .stale: return .stale
+        case .failed: return .failed
+        }
     }
 
     /// The span as [start, end) in local days: today, tomorrow, this week (today and the 6 days after), or the
@@ -111,16 +114,20 @@ public struct IntegrationTools: Sendable {
     /// A move or delete: the event re-read and checked against the judged facts, the latch re-read, then the
     /// one change. The undo record keeps the times before (move) or the event as it was (delete).
     func change(_ args: IntegrationArgs, held: Held) -> Outcome {
-        guard let id = args.id, let judged = args.judged else { return .failure(.stale) }
-        guard let current = store.event(id: id) else { return .failure(.notFound) }
-        if current.hasAttendees != judged.hasAttendees || text.minute(current.start) != judged.start
-            || text.minute(current.end) != judged.end
-        {
+        guard let id = args.id, let judged = args.judged, judged.start != nil, judged.end != nil else {
             return .failure(.stale)
         }
+        guard store.event(id: id) != nil else { return .failure(.notFound) }
         if let refusal = held() { return .failure(refusal) }
+        // security pass: the judged facts are re-checked inside the store's critical section with the save
+        let still: (StoreEvent) -> Bool = { current in
+            current.hasAttendees == judged.hasAttendees && text.minute(current.start) == judged.start
+                && text.minute(current.end) == judged.end
+                && (judged.collection == nil
+                    || IntegrationText.clean(current.calendar, max: 200) == judged.collection)
+        }
         if args.op == .delete {
-            switch store.delete(id: id) {
+            switch store.delete(id: id, still: still) {
             case .failure(let why): return .failure(Self.reason(why))
             case .success(let gone):
                 let snapshot = wire(gone)
@@ -131,12 +138,44 @@ public struct IntegrationTools: Sendable {
         guard let start = text.date(args.start), let end = text.date(args.end), end > start else {
             return .failure(.unsupported)
         }
-        switch store.move(id: id, start: start, end: end) {
+        switch store.move(id: id, start: start, end: end, still: still) {
         case .failure(let why): return .failure(Self.reason(why))
         case .success(let moved):
             let undo = IntegrationUndo(op: .moved, id: id, start: judged.start, end: judged.end)
             return .success(IntegrationOutcome(item: wire(moved), undo: undo))
         }
+    }
+
+    /// The read-only check before completing a to-do: the one to-do, its due time and its list.
+    func statReminder(_ args: IntegrationArgs) -> Outcome {
+        guard let id = args.id, let found = store.reminder(id: id), let item = wire(found) else {
+            return .failure(.notFound)
+        }
+        return .success(IntegrationOutcome(reminders: [item]))
+    }
+
+    /// Completing a to-do: its list must allow changes; the judged due time and list are re-checked with the
+    /// save.
+    func complete(_ args: IntegrationArgs, held: Held) -> Outcome {
+        guard let id = args.id, let judged = args.judged, judged.collection != nil else {
+            return .failure(.stale)
+        }
+        guard let current = store.reminder(id: id) else { return .failure(.notFound) }
+        if !current.writable { return .failure(.offLimits) }
+        if let refusal = held() { return .failure(refusal) }
+        let still: (StoreReminder) -> Bool = { item in
+            item.due.map(text.minute) == judged.start
+                && IntegrationText.clean(item.list, max: 200) == judged.collection
+        }
+        return store.complete(reminder: id, still: still).mapError(Self.reason)
+            .map { IntegrationOutcome(undo: IntegrationUndo(op: .completed, id: id)) }
+    }
+
+    func wire(_ item: StoreReminder) -> IntegrationReminder? {
+        guard IntegrationText.validID(item.id) else { return nil }
+        return IntegrationReminder(
+            id: item.id, title: IntegrationText.clean(item.title, max: 200) ?? "untitled",
+            due: item.due.map(text.minute), list: IntegrationText.clean(item.list, max: 200), done: false)
     }
 
     func listReminders(_ args: IntegrationArgs) async -> Outcome {
@@ -152,12 +191,7 @@ public struct IntegrationTools: Sendable {
             }
         }
         let sorted = picked.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
-        let found: [IntegrationReminder] = sorted.compactMap { item in
-            guard IntegrationText.validID(item.id) else { return nil }
-            return IntegrationReminder(
-                id: item.id, title: IntegrationText.clean(item.title, max: 200) ?? "untitled",
-                due: item.due.map(text.minute), list: IntegrationText.clean(item.list, max: 200), done: false)
-        }
+        let found: [IntegrationReminder] = sorted.compactMap(wire)
         let kept = Array(found.prefix(Self.remindersMax))
         return .success(IntegrationOutcome(reminders: kept, more: found.count - kept.count))
     }
@@ -183,6 +217,6 @@ public struct IntegrationTools: Sendable {
             start: text.minute(event.start), end: text.minute(event.end), allDay: event.allDay,
             location: IntegrationText.clean(event.location, max: 200),
             calendar: IntegrationText.clean(event.calendar, max: 200), hasAttendees: event.hasAttendees,
-            joinLink: IntegrationText.joinLink(event))
+            joinLink: IntegrationText.joinLink(event), repeats: event.repeats)
     }
 }

@@ -8,7 +8,8 @@ import HCProtocol
 /// change. No window opens and nothing is logged.
 extension CuService {
     static let integrationRefused: Set<InputReason> = [
-        .stale, .stopped, .notArmed, .replaced, .wrongApp, .notFound, .noAccess, .unsupported,
+        .stale, .stopped, .notArmed, .replaced, .wrongApp, .notFound, .noAccess, .unsupported, .offLimits,
+        .expired,
     ]
 
     func runIntegration(_ message: HCMessage, _ body: InputBody) {
@@ -27,7 +28,7 @@ extension CuService {
         let agent = passed.agent
         let seq = body.taskSeq
         Task {
-            let got = await tools.run(args) { checks.held(agent: agent, seq: seq) }
+            let got = await tools.run(args) { checks.held(agent: agent, seq: seq, startedNs: start) }
             self.queue.async {
                 self.reply(message, .inputResult(Self.integrationResult(body, got, ms: self.elapsed(start))))
             }

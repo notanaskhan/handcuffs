@@ -18,10 +18,13 @@ final class FakeStore: IntegrationStore, @unchecked Sendable {
     var moved: [(String, Date, Date)] = []
     var completed: [String] = []
     var asks: [(Date, Date)] = []
+    var readOnlyLists: Set<String> = []
+    var onAsk: (@Sendable () -> Void)?
 
     func access(_ capability: IntegrationCapability) -> StoreAccess { accessState }
     func requestAccess(_ capability: IntegrationCapability) async -> Bool {
         asked += 1
+        onAsk?()
         accessState = grant ? .granted : .denied
         return grant
     }
@@ -35,24 +38,31 @@ final class FakeStore: IntegrationStore, @unchecked Sendable {
         items.append(made)
         return .success(made)
     }
-    func move(id: String, start: Date, end: Date) -> Result<StoreEvent, StoreFailure> {
+    func move(id: String, start: Date, end: Date, still: (StoreEvent) -> Bool) -> Result<
+        StoreEvent, StoreFailure
+    > {
         guard var e = event(id: id) else { return .failure(.notFound) }
+        guard still(e) else { return .failure(.stale) }
         moved.append((id, start, end))
         e.start = start
         e.end = end
         return .success(e)
     }
-    func delete(id: String) -> Result<StoreEvent, StoreFailure> {
+    func delete(id: String, still: (StoreEvent) -> Bool) -> Result<StoreEvent, StoreFailure> {
         guard let e = event(id: id) else { return .failure(.notFound) }
+        guard still(e) else { return .failure(.stale) }
         deleted.append(id)
         items.removeAll { $0.id == id }
         return .success(e)
     }
     func reminders(list: String?) async -> [StoreReminder] { todo.filter { list == nil || $0.list == list } }
+    func reminder(id: String) -> StoreReminder? { todo.first { $0.id == id } }
     func createReminder(title: String, due: Date?, list: String?) -> Result<String, StoreFailure> {
-        .success("R9")
+        readOnlyLists.contains(list ?? "") ? .failure(.readOnly) : .success("R9")
     }
-    func complete(reminder id: String) -> Result<Void, StoreFailure> {
+    func complete(reminder id: String, still: (StoreReminder) -> Bool) -> Result<Void, StoreFailure> {
+        guard let item = reminder(id: id) else { return .failure(.notFound) }
+        guard still(item) else { return .failure(.stale) }
         completed.append(id)
         return .success(())
     }
@@ -209,12 +219,60 @@ struct IntegrationTests {
         #expect(today.reminders?.map(\.id) == ["R1", "R2"])
         let all = try await tools(store).run(args(.reminders, .list) { $0.span = .all }) { nil }.get()
         #expect(all.reminders?.map(\.id) == ["R1", "R2", "R3"])
-        let done = try await tools(store).run(args(.reminders, .complete) { $0.id = "R2" }) { nil }.get()
+        let unjudged = await tools(store).run(args(.reminders, .complete) { $0.id = "R2" }) { nil }
+        #expect(unjudged == .failure(.stale) && store.completed.isEmpty)
+        let stat = try await tools(store).run(args(.reminders, .stat) { $0.id = "R2" }) { nil }.get()
+        #expect(stat.reminders?.first?.list == "Home" && stat.reminders?.first?.due == "2026-12-25T20:00")
+        let done = try await tools(store).run(
+            args(.reminders, .complete) {
+                $0.id = "R2"
+                $0.judged = IntegrationJudged(
+                    hasAttendees: false, start: "2026-12-25T20:00", end: nil, collection: "Home")
+            }
+        ) { nil }.get()
         #expect(store.completed == ["R2"] && done.undo?.op == .completed)
         store.people = (0..<8).map {
             StoreContact(name: "Sam \($0)", emails: Array(repeating: "s@x.io", count: 9), phones: [])
         }
         let found = try await tools(store).run(args(.contacts, .resolve) { $0.name = "Sam" }) { nil }.get()
         #expect(found.contacts?.count == 5 && found.contacts?.first?.emails.count == 5)
+    }
+
+    @Test func aReadOnlyListIsOffLimitsAndAMovedToDoIsStale() async {
+        let store = FakeStore()
+        store.readOnlyLists = ["Shared"]
+        let made = await tools(store).run(
+            args(.reminders, .create) {
+                $0.title = "x"
+                $0.collection = "Shared"
+            }
+        ) { nil }
+        #expect(made == .failure(.offLimits))
+        store.todo = [StoreReminder(id: "R1", title: "a", due: nil, list: "Family", writable: false)]
+        let judged = IntegrationJudged(hasAttendees: false, start: nil, end: nil, collection: "Family")
+        let refused = await tools(store).run(
+            args(.reminders, .complete) {
+                $0.id = "R1"
+                $0.judged = judged
+            }
+        ) { nil }
+        #expect(refused == .failure(.offLimits) && store.completed.isEmpty)
+        store.todo = [StoreReminder(id: "R1", title: "a", due: nil, list: "Elsewhere")]
+        let moved = await tools(store).run(
+            args(.reminders, .complete) {
+                $0.id = "R1"
+                $0.judged = judged
+            }
+        ) { nil }
+        #expect(moved == .failure(.stale) && store.completed.isEmpty)
+    }
+
+    @Test func aRepeatingEventSaysSo() async throws {
+        let store = FakeStore()
+        var weekly = review()
+        weekly.repeats = true
+        store.items = [weekly]
+        let got = try await tools(store).run(args(.calendar, .list) { $0.span = .today }) { nil }.get()
+        #expect(got.events?.first?.repeats == true)
     }
 }

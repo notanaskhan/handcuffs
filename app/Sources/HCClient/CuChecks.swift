@@ -52,6 +52,16 @@ public struct CuChecks: Sendable {
         self.world = world
     }
 
+    /// integrations (ADR 0085, security pass 2026-12-25): a change waiting behind the first macOS permission
+    /// prompt must not land after the brain stopped waiting (60 s): past this since the step began, `expired`.
+    public static let integrationWindowNs: Int64 = 55_000_000_000
+
+    /// `held`, plus `expired` once `integrationWindowNs` passed since `startedNs` (the client's clock).
+    public func held(agent: String, seq: Int64, startedNs: Int64) -> InputReason? {
+        if let refusal = held(agent: agent, seq: seq) { return refusal }
+        return world.nowNs() - startedNs > Self.integrationWindowNs ? .expired : nil
+    }
+
     /// The latch, then Live, then the task fence: re-read before every effect.
     public func held(agent: String, seq: Int64) -> InputReason? {
         if latch.isStopped { return .stopped }
