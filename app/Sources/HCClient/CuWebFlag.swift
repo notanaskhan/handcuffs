@@ -25,7 +25,8 @@ public final class CuWebFlag: @unchecked Sendable {
     }
 
     public enum Outcome: Equatable, Sendable {
-        case notChromium, refused, held, settled(waitedMs: Int)
+        case notChromium, refused, held
+        case settled(waitedMs: Int)
     }
 
     let lease: AXFlagLease

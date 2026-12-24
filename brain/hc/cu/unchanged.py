@@ -1,7 +1,8 @@
-"""ADR 0082 ("nothing changed" honesty): the client reports, for a done click, drag, scroll or key, whether the
-front window's accessibility snapshot changed (`input_result.changed`). When the last posted step changed
-nothing, the loop never ends the task as done: the model is told plainly and looks again, and an answer that
-still ends there says what was done and that nothing changed. Nothing here is an app, a site or a coordinate.
+"""ADR 0082 ("nothing changed" honesty): the client reports, for a done click, drag, scroll or key,
+whether the front window's accessibility snapshot changed (`input_result.changed`). When the last posted
+step changed nothing, the loop never ends the task as done: the model is told plainly and looks again, and
+an answer that still ends there says what was done and that nothing changed. Nothing here is an app, a site
+or a coordinate.
 """
 
 from typing import Final

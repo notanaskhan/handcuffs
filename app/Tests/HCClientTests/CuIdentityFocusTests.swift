@@ -15,7 +15,8 @@ struct CuIdentityFocusTests {
         rig.under = app
         let field = CuElement(
             role: "AXTextArea", subrole: nil, label: "Write a message", inWeb: c.site != nil,
-            frame: AXRect(x: 100, y: 600, width: 500, height: 40), site: c.site, node: axn(1), window: axn(100))
+            frame: AXRect(x: 100, y: 600, width: 500, height: 40), site: c.site, node: axn(1),
+            window: axn(100))
         let fp = field.fingerprint(owner: c.bundle)
         rig.shots.judged.add(fp, CuJudged.Entry(pid: CuRig.pid, owner: c.bundle, element: field))
         rig.focusSet = true

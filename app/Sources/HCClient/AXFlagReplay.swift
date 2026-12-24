@@ -131,7 +131,8 @@ public enum AXFlagReplay {
             return false
         }
         switch key.flag {
-        case .manualAccessibility: return ElectronDetect.isElectron(bundlePath: facts.bundlePath, fs: context.fs)
+        case .manualAccessibility:
+            return ElectronDetect.isElectron(bundlePath: facts.bundlePath, fs: context.fs)
         case .enhancedUserInterface: return ChromiumHints.isChromium(key.bundleID)
         }
     }

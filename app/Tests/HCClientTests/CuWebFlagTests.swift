@@ -25,19 +25,22 @@ final class WebFlagRig: @unchecked Sendable {
     init(bundle: String) {
         self.bundle = bundle
         journal = AXFlagJournal(
-            store: HeldInputStore(directory: dir.path), writer: HeldInputContents.Writer(pid: 778, startMs: 1_000))
+            store: HeldInputStore(directory: dir.path),
+            writer: HeldInputContents.Writer(pid: 778, startMs: 1_000))
         let launchMs = ProcessFacts.millis(Self.launch)
         let latch = latch
         let identity: @Sendable (Int32) -> AppIdentity? = { pid in
             pid == Self.pid ? AppIdentity(bundle: bundle, launchMs: launchMs) : nil
         }
         lease = AXFlagLease(
-            backend: flags, records: journal, identity: identity, now: clock.now, isStopped: { latch.isStopped })
+            backend: flags, records: journal, identity: identity, now: clock.now,
+            isStopped: { latch.isStopped })
     }
 
     var key: LaunchKey {
         LaunchKey(
-            pid: Self.pid, bundleID: bundle, launchMs: ProcessFacts.millis(Self.launch), flag: .enhancedUserInterface)
+            pid: Self.pid, bundleID: bundle, launchMs: ProcessFacts.millis(Self.launch),
+            flag: .enhancedUserInterface)
     }
 
     func web(newSetsOff: Bool = false) -> CuWebFlag {
@@ -45,10 +48,13 @@ final class WebFlagRig: @unchecked Sendable {
         return CuWebFlag(
             lease: lease, backend: flags,
             appFacts: { pid in
-                pid == Self.pid ? RunningApp(pid: pid, bundleID: bundle, name: "B", launchDate: Self.launch) : nil
+                pid == Self.pid
+                    ? RunningApp(pid: pid, bundleID: bundle, name: "B", launchDate: Self.launch) : nil
             }, own: OwnApps(pids: [], bundleIDs: []),
-            tree: { [self] _ in trees.isEmpty ? CuWebFlag.Tree(hasPage: false, count: 3) : trees.removeFirst() },
-            sleepMs: { [self] in slept += $0 }, privateMode: { [self] in privateMode }, newSetsOff: newSetsOff)
+            tree: { [self] _ in trees.isEmpty ? CuWebFlag.Tree(hasPage: false, count: 3) : trees.removeFirst()
+            },
+            sleepMs: { [self] in slept += $0 }, privateMode: { [self] in privateMode }, newSetsOff: newSetsOff
+        )
     }
 
     var recorded: [LaunchKey] {
@@ -87,7 +93,9 @@ struct CuWebFlagTests {
     @Test(arguments: browsers)
     func aPageThatNeverAppearsWaitsAtMostThreeSeconds(_ bundle: String) {
         let rig = WebFlagRig(bundle: bundle)
-        #expect(rig.web().prepare(agent: "agt_cli", pid: WebFlagRig.pid) == .settled(waitedMs: CuWebFlag.settleMs))
+        #expect(
+            rig.web().prepare(agent: "agt_cli", pid: WebFlagRig.pid) == .settled(waitedMs: CuWebFlag.settleMs)
+        )
     }
 
     @Test(arguments: browsers)
@@ -142,7 +150,9 @@ struct CuWebFlagTests {
         #expect(rig.web().prepare(agent: "agt_cli", pid: WebFlagRig.pid) == .refused)
         #expect(rig.web().prepare(agent: "agt_cli", pid: 1) == .notChromium)
         for native in ["com.apple.Safari", "org.mozilla.firefox", "com.apple.mail"] {
-            #expect(WebFlagRig(bundle: native).web().prepare(agent: "agt_cli", pid: WebFlagRig.pid) == .notChromium)
+            #expect(
+                WebFlagRig(bundle: native).web().prepare(agent: "agt_cli", pid: WebFlagRig.pid)
+                    == .notChromium)
         }
         #expect(rig.flags.writes.isEmpty)
     }
@@ -151,7 +161,8 @@ struct CuWebFlagTests {
 extension HCClientTests {
     @Test func theJournalKeepsEachEntrysFlagAndReadsOldRecords() throws {
         let writer = HeldInputContents.Writer(pid: 9, startMs: 1)
-        let chrome = LaunchKey(pid: 4, bundleID: "com.google.Chrome", launchMs: 7, flag: .enhancedUserInterface)
+        let chrome = LaunchKey(
+            pid: 4, bundleID: "com.google.Chrome", launchMs: 7, flag: .enhancedUserInterface)
         let data = try #require(AXFlagJournal.encode(writer: writer, keys: [chrome, editorKey]))
         #expect(String(decoding: data, as: UTF8.self).contains("\"flag\":\"enhanced\""))
         #expect(AXFlagJournal.decode(data)?.keys.sorted() == [chrome, editorKey].sorted())
@@ -178,9 +189,12 @@ extension HCClientTests {
         let flags = FakeAXFlagBackend()
         let apps = [
             RunningApp(pid: 4343, bundleID: "com.google.Chrome", name: "C", launchDate: launch),
-            RunningApp(pid: editorPID, bundleID: editorID, name: "E", launchDate: editorLaunch, bundlePath: editorPath),
+            RunningApp(
+                pid: editorPID, bundleID: editorID, name: "E", launchDate: editorLaunch,
+                bundlePath: editorPath),
         ]
-        let report = AXFlagReplay.run(replayContext(store, flags, apps: apps), enabled: true, privateMode: false)
+        let report = AXFlagReplay.run(
+            replayContext(store, flags, apps: apps), enabled: true, privateMode: false)
         #expect(report.released == 2)
         #expect(
             Set(flags.writes)
@@ -194,7 +208,9 @@ extension HCClientTests {
         let store2 = HeldInputStore(directory: other.path)
         try AXFlagJournal(store: store2, writer: .init(pid: 999_999, startMs: 5)).write([chrome])
         let flags2 = FakeAXFlagBackend()
-        let swapped = [RunningApp(pid: 4343, bundleID: "com.google.Chrome", name: "C", launchDate: editorLaunch)]
+        let swapped = [
+            RunningApp(pid: 4343, bundleID: "com.google.Chrome", name: "C", launchDate: editorLaunch)
+        ]
         _ = AXFlagReplay.run(replayContext(store2, flags2, apps: swapped), enabled: true, privateMode: false)
         #expect(flags2.writes.isEmpty)
     }

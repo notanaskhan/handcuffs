@@ -1,6 +1,6 @@
-"""ADR 0082: when the last posted step changed nothing (the client's `input_result.changed` is false), the loop
-never ends the task as done: the model is told, and an answer that still ends there says so plainly. Three
-step kinds stand for any app: a click, a key and a scroll."""
+"""ADR 0082: when the last posted step changed nothing (the client's `input_result.changed` is false),
+the loop never ends the task as done: the model is told, and an answer that still ends there says so
+plainly. Three step kinds stand for any app: a click, a key and a scroll."""
 
 from typing import Any
 
@@ -23,7 +23,9 @@ STEPS = [
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("step", STEPS, ids=lambda s: s["name"])
-async def test_a_trailing_task_done_after_an_unchanged_step_is_refused_and_the_model_is_told(step: Any) -> None:
+async def test_a_trailing_task_done_after_an_unchanged_step_is_refused_and_the_model_is_told(
+    step: Any,
+) -> None:
     provider = FakeCu((step, done()), "Still nothing.")
     run = await play(rig(provider, inputs=[("done", None, None, False)]))
     assert len(provider.sent) == 2  # the settle look and the refusal went back to the model
@@ -47,7 +49,9 @@ async def test_a_changed_or_unknown_step_still_ends_at_once() -> None:
 
 @pytest.mark.asyncio
 async def test_a_later_step_that_changed_something_clears_it() -> None:
-    provider = FakeCu((call("left_click", coordinate=[5, 5]),), (call("left_click", coordinate=[9, 9]), done()))
+    provider = FakeCu(
+        (call("left_click", coordinate=[5, 5]),), (call("left_click", coordinate=[9, 9]), done())
+    )
     run = await play(rig(provider, inputs=[("done", None, None, False), ("done", None, None, True)]))
     assert run.code == 0 and len(provider.sent) == 2
     assert unchanged.NOTE in (provider.sent[1].results[-1].text or "")

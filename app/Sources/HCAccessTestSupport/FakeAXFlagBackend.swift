@@ -47,8 +47,12 @@ public final class FakeAXFlagBackend: AXFlagBackend, @unchecked Sendable {
     }
 
     /// The next writes of `on` to `pid` return these results in order; then `.ok`.
-    public func script(pid: Int32, on: Bool, flag: AXAppFlag = .manualAccessibility, _ results: [AXFlagResult]) {
-        lock.withLock { scripted[Write(pid: pid, on: on, flag: flag), default: []].append(contentsOf: results) }
+    public func script(
+        pid: Int32, on: Bool, flag: AXAppFlag = .manualAccessibility, _ results: [AXFlagResult]
+    ) {
+        lock.withLock {
+            scripted[Write(pid: pid, on: on, flag: flag), default: []].append(contentsOf: results)
+        }
     }
 
     /// ADR 0082: `flag` reads as on for `pid` before any write of ours (VoiceOver turned it on).

@@ -23,7 +23,8 @@ struct IdentityCase: Sendable, CustomStringConvertible {
     var description: String { bundle }
 
     static let all: [IdentityCase] = [
-        IdentityCase(bundle: "com.google.Chrome", site: "www.skyscanner.net", role: "AXLink", label: "Select"),
+        IdentityCase(
+            bundle: "com.google.Chrome", site: "www.skyscanner.net", role: "AXLink", label: "Select"),
         IdentityCase(bundle: "com.apple.Safari", site: "claude.ai", role: "AXButton", label: "Send message"),
         IdentityCase(bundle: "com.apple.mail", site: nil, role: "AXButton", label: "Reply"),
     ]
@@ -59,8 +60,13 @@ extension CuRig {
         return (rig, judged, fp)
     }
 
-    func click(_ fp: String, member: String = "left_click", bundle: String) throws -> Result<Void, InputReason> {
-        run(try message(member, args: ["point": ["x": shotPoint.x, "y": shotPoint.y]], fingerprint: fp, bundle: bundle))
+    func click(_ fp: String, member: String = "left_click", bundle: String) throws -> Result<
+        Void, InputReason
+    > {
+        run(
+            try message(
+                member, args: ["point": ["x": shotPoint.x, "y": shotPoint.y]], fingerprint: fp, bundle: bundle
+            ))
     }
 }
 
@@ -122,7 +128,10 @@ struct CuIdentityTests {
         let got = rig.run(
             try rig.message(
                 "left_click_drag",
-                args: ["point": ["x": shotPoint.x, "y": shotPoint.y], "to": ["x": shotPoint.x + 50, "y": shotPoint.y]],
+                args: [
+                    "point": ["x": shotPoint.x, "y": shotPoint.y],
+                    "to": ["x": shotPoint.x + 50, "y": shotPoint.y],
+                ],
                 fingerprint: fp, bundle: c.bundle))
         #expect(got.failureValue == .stale)
         #expect(rig.sink.events.isEmpty)
@@ -134,17 +143,27 @@ struct CuIdentityTests {
     func aMoveOrScrollNeedsNoElementIdentity(_ c: IdentityCase) throws {
         let (rig, _, fp) = CuRig.judged(c)
         let at: [String: Any] = ["x": shotPoint.x, "y": shotPoint.y]
-        #expect((try? rig.run(try rig.message("mouse_move", args: ["point": at], fingerprint: fp, bundle: c.bundle)).get()) != nil)
+        #expect(
+            (try? rig.run(
+                try rig.message("mouse_move", args: ["point": at], fingerprint: fp, bundle: c.bundle)
+            ).get()) != nil)
         let scroll = rig.run(
             try rig.message(
-                "scroll", args: ["point": at, "direction": "down", "amount": 1], fingerprint: "fp_0000000000000000",
+                "scroll", args: ["point": at, "direction": "down", "amount": 1],
+                fingerprint: "fp_0000000000000000",
                 bundle: c.bundle))
         #expect((try? scroll.get()) != nil)
         rig.under = CuApp(pid: 7, bundleID: "com.other.app", name: nil)
-        #expect(rig.run(try rig.message("scroll", args: ["point": at, "direction": "up", "amount": 1], bundle: c.bundle)).failureValue == .stale)
+        #expect(
+            rig.run(
+                try rig.message(
+                    "scroll", args: ["point": at, "direction": "up", "amount": 1], bundle: c.bundle)
+            ).failureValue == .stale)
         rig.under = CuApp(pid: CuRig.pid, bundleID: c.bundle, name: nil)
         rig.cover = .blocking
-        #expect(rig.run(try rig.message("mouse_move", args: ["point": at], bundle: c.bundle)).failureValue == .busy)
+        #expect(
+            rig.run(try rig.message("mouse_move", args: ["point": at], bundle: c.bundle)).failureValue
+                == .busy)
     }
 
     /// Coordinator 2026-12-24: a Send button that became enabled once the field had text, or gained a short
@@ -176,7 +195,8 @@ struct CuIdentityTests {
     func aLabelThatNowNamesAnotherActionNeverMatches(_ c: IdentityCase) throws {
         let cases = [
             ("Send", "Delete"), ("Send", "Send and delete"), ("Reply", "Reply all"), ("Send", "Sending"),
-            ("Send", "Unsend"), ("Send", "Send — this is a much longer label now"), ("Save", "Save, then close"),
+            ("Send", "Unsend"), ("Send", "Send — this is a much longer label now"),
+            ("Save", "Save, then close"),
         ]
         for (was, now) in cases {
             let (rig, judged0, _) = CuRig.judged(c)
@@ -267,7 +287,8 @@ struct CuIdentityTests {
         let (rig, judged, fp) = CuRig.judged(c)
         var other = moved(judged, node: 2)
         other.ancestry = HitAncestryFacts(
-            inWeb: nil, container: .sheet, inSearch: nil, inToolbar: nil, defaultButton: nil, autocomplete: nil)
+            inWeb: nil, container: .sheet, inSearch: nil, inToolbar: nil, defaultButton: nil,
+            autocomplete: nil)
         rig.found = [other]
         rig.chainAt = { _ in [axn(2)] }
         #expect(try rig.click(fp, bundle: c.bundle).failureValue == .stale)

@@ -115,7 +115,7 @@ class CuTask:
             if self._more(session, settings):  # the user added to the task: it goes on
                 self.pending = (finish.refused(done, finish.MORE),) if done is not None else ()
                 return Again(ran=len(reply.calls))
-            if self.state.unchanged is not None:  # ADR 0082: it still ends right after a step that did nothing
+            if self.state.unchanged is not None:  # ADR 0082: it ends right after a step that did nothing
                 return self._said(settings, Finish(Verb.FAIL, unchanged.answer(self.state.unchanged)))
             said = finish.summary(done, reply.text) if done else reply.text.strip()
             return self._said(settings, Finish(Verb.DONE, said or None))

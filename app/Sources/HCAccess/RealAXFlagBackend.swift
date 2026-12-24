@@ -13,7 +13,8 @@ import Foundation
 // - ADR 0082: Chromium builds its web accessibility tree when an assistive technology sets
 //   `AXEnhancedUserInterface` on the app (it may answer with an error and still turn it on, so the lease
 //   reads it back); VoiceOver sets it too, so one already on is never ours to turn off.
-//   https://chromium.googlesource.com/chromium/src/+/main/docs/accessibility/overview.md
+//   No public doc names the attribute: Chromium's app class handles it (chrome_browser_application_mac.mm,
+//   `accessibilitySetValue:forAttribute:`); the live check confirms the effect (ADR 0082).
 // - https://developer.apple.com/documentation/applicationservices/1460434-axuielementsetattributevalue
 // - https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue
 // - https://developer.apple.com/documentation/applicationservices/1460720-axisprocesstrusted

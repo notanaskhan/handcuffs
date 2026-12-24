@@ -157,7 +157,8 @@ enum FlagScan {
             found.append("\(token) in \(hits(token, near))")
         }
         let split = try! Regex(
-            #""[^"\n]*(AXManual|Accessibility|AXEnhanced|UserInterface)[^"\n]*"\s*\+|\+\s*"[^"\n]*(AXManual|Accessibility|AXEnhanced|UserInterface)"#)
+            #""[^"\n]*(AXManual|Accessibility|AXEnhanced|UserInterface)[^"\n]*"\s*\+|\+\s*"[^"\n]*(AXManual|Accessibility|AXEnhanced|UserInterface)"#
+        )
         for file in files
         where file.path != realPath && SwiftSource.code(file.text, keepStrings: true).contains(split) {
             found.append("split attribute name in \(file.path)")

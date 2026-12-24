@@ -59,7 +59,8 @@ extension CuInput {
         }
         guard judged.pid == pid, judged.owner == owner.bundleID else { return .failure(.stale) }
         let move = Self.follows.contains(passed.body.member)
-        guard let at = CuIdentity.locate(judged.element, pid: pid, point: point, move: move, world: world) else {
+        guard let at = CuIdentity.locate(judged.element, pid: pid, point: point, move: move, world: world)
+        else {
             return .failure(.stale)
         }
         if at == point { return .success(passed) }

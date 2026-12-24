@@ -55,12 +55,16 @@ public enum CuIdentity {
         if let node = judged.node, let same = found.first(where: { $0.node == node }) {
             guard sameFacts(judged, same) else { return .missing }
             if chain.contains(node) { return .found(point) }
-            guard move, let frame = same.frame, let old = judged.frame, near(frame, old) else { return .missing }
+            guard move, let frame = same.frame, let old = judged.frame, near(frame, old) else {
+                return .missing
+            }
             let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
             return world.chain(pid, centre).contains(node) ? .found(centre) : .missing
         }
         // (b) one twin of the same window and site
-        let twins = found.filter { $0.node != nil && $0.node != judged.node && twin(judged, $0, point: point) }
+        let twins = found.filter {
+            $0.node != nil && $0.node != judged.node && twin(judged, $0, point: point)
+        }
         guard twins.count <= 1 else { return .ambiguous }
         guard let one = twins.first, let node = one.node, let frame = one.frame else { return .missing }
         if contains(frame, point) { return chain.contains(node) ? .found(point) : .missing }

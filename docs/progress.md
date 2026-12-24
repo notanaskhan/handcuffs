@@ -3215,3 +3215,11 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   batches with the model's sentence end without the settle look/turn (`cu_end.done_auto`). Generality lint
   (tests/guardrails/test_generality.py) + brain/hc/cu/hints.toml (HC_HINTS=0 off). App channel proposal for the
   app builder: progress kind `sending` (toast) from the `send_hold` record; not wired. Not run live.
+
+## 2026-12-24 click-identity (branch `click-identity`, ADR 0082)
+- Identity pre-post check (security floor): clicks/typing find the judged element by AX identity or one
+  same-window/site/role/label twin within 20 pt (500 ms wait, ambiguity refuses, clicks follow a moved element,
+  labels may gain a short suffix without an action word); move/scroll check only the app under the point.
+- Chromium `AXEnhancedUserInterface` on the F065 lease (journal `flag` field, replay, VoiceOver skip, ≤ 3 s settle).
+- Protocol v1.20 `input_result.changed`; brain never ends "done" after an unchanged step.
+- Needs: security review (gate floor + new AX write), live check on Chrome/Edge/Brave and dynamic pages. Not run live.

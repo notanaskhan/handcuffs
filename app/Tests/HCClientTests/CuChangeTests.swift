@@ -9,21 +9,32 @@ struct CuChangeTests {
     static let calm = CuSnapshot(front: CuRig.pid, title: "Inbox", focus: 1, count: 120, digest: 7)
 
     @Test func theFirstDifferenceIsAChange() {
-        var reads = [Self.calm, Self.calm, CuSnapshot(front: CuRig.pid, title: "Inbox", focus: 2, count: 120, digest: 7)]
+        var reads = [
+            Self.calm, Self.calm,
+            CuSnapshot(front: CuRig.pid, title: "Inbox", focus: 2, count: 120, digest: 7),
+        ]
         var slept = 0
         let got = CuChange.watch(
-            before: Self.calm, read: { reads.isEmpty ? Self.calm : reads.removeFirst() }, sleepMs: { slept += $0 },
+            before: Self.calm, read: { reads.isEmpty ? Self.calm : reads.removeFirst() },
+            sleepMs: { slept += $0 },
             stopped: { false })
         #expect(got == true && slept == 3 * CuChange.stepMs)
     }
 
     @Test func nothingChangedWithinTheCapIsFalseAndUnreadableIsNil() {
         var slept = 0
-        #expect(CuChange.watch(before: Self.calm, read: { Self.calm }, sleepMs: { slept += $0 }, stopped: { false }) == false)
+        #expect(
+            CuChange.watch(
+                before: Self.calm, read: { Self.calm }, sleepMs: { slept += $0 }, stopped: { false }) == false
+        )
         #expect(slept >= CuChange.capMs && slept < CuChange.capMs + CuChange.stepMs)
-        #expect(CuChange.watch(before: Self.calm, read: { nil }, sleepMs: { _ in }, stopped: { false }) == nil)
-        #expect(CuChange.watch(before: nil, read: { Self.calm }, sleepMs: { _ in }, stopped: { false }) == nil)
-        #expect(CuChange.watch(before: Self.calm, read: { Self.calm }, sleepMs: { _ in }, stopped: { true }) == nil)
+        #expect(
+            CuChange.watch(before: Self.calm, read: { nil }, sleepMs: { _ in }, stopped: { false }) == nil)
+        #expect(
+            CuChange.watch(before: nil, read: { Self.calm }, sleepMs: { _ in }, stopped: { false }) == nil)
+        #expect(
+            CuChange.watch(before: Self.calm, read: { Self.calm }, sleepMs: { _ in }, stopped: { true })
+                == nil)
     }
 
     /// Three different apps: a click that changed the window, a key that changed nothing, typing (not measured).
@@ -35,14 +46,19 @@ struct CuChangeTests {
         var after = Self.calm
         after.title = "Sent"
         let service = rig.service(snapshots: [Self.calm, Self.calm, after])
-        let click = post(service, try rig.message("left_click", args: ["point": ["x": 5, "y": 5]], bundle: bundle))
+        let click = post(
+            service, try rig.message("left_click", args: ["point": ["x": 5, "y": 5]], bundle: bundle))
         #expect(click.status == .done && click.changed == true)
         let quiet = rig.service(snapshots: [Self.calm])
         let key = post(quiet, try rig.message("key", args: ["text": "cmd+l"], bundle: bundle))
         #expect(key.status == .done && key.changed == false)
-        let typed = post(rig.service(snapshots: [Self.calm, after]), try rig.message("type", args: ["text": "hi"], bundle: bundle))
+        let typed = post(
+            rig.service(snapshots: [Self.calm, after]),
+            try rig.message("type", args: ["text": "hi"], bundle: bundle))
         #expect(typed.changed == nil)
-        let refused = post(rig.service(snapshots: [Self.calm, after]), try rig.message("left_click", args: ["point": ["x": 2000, "y": 5]], bundle: bundle))
+        let refused = post(
+            rig.service(snapshots: [Self.calm, after]),
+            try rig.message("left_click", args: ["point": ["x": 2000, "y": 5]], bundle: bundle))
         #expect(refused.status == .refused && refused.changed == nil)
     }
 }
@@ -62,7 +78,8 @@ extension CuRig {
             latch: latch, arming: arming, armTag: armTag, replay: ReplayWindow(), fence: nil, shots: shots,
             world: made)
         return CuService(
-            checks: checks, input: CuInput(checks: checks, ledger: ledger), capture: NoCapture(), send: { _ in })
+            checks: checks, input: CuInput(checks: checks, ledger: ledger), capture: NoCapture(),
+            send: { _ in })
     }
 }
 

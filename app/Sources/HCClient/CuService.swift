@@ -82,7 +82,8 @@ public final class CuService: @unchecked Sendable {
                 let changed = CuChange.watch(
                     before: before, read: { passed.pid.flatMap { self.world.snapshot($0) } },
                     sleepMs: world.sleepMs, stopped: { self.checks.latch.isStopped })
-                return InputResultBody(actionId: body.actionId, status: .done, reason: nil, ms: ms, changed: changed)
+                return InputResultBody(
+                    actionId: body.actionId, status: .done, reason: nil, ms: ms, changed: changed)
             case .failure(let reason):
                 let refused: Set<InputReason> = [
                     .stale, .stopped, .notArmed, .replaced, .secureField, .wrongApp,
