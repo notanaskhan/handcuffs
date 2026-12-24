@@ -185,7 +185,7 @@ public enum ClientApp {
             let webFacts = WorkspaceFacts(workspace)
             cu.webFlag = CuWebFlag(
                 lease: probe.lease, backend: RealAXFlagBackend(), appFacts: { webFacts.app($0) },
-                own: OwnApps.current(), tree: CuIdentityWiring.webTree,
+                own: OwnApps.current(), tree: CuWiring.webTree,
                 sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
                 privateMode: { privacyMirror.state != .off },
                 newSetsOff: ElectronProbe.offSwitch(environment: environment))

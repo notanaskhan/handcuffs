@@ -31,7 +31,7 @@ public struct AXBatchFacts: Sendable, Equatable {
 //   https://developer.apple.com/documentation/applicationservices/1462064-axuielementcopymultipleattributevalues
 // - AXValueGetType / AXValueGetValue (kAXValueCGPointType, kAXValueCGSizeType).
 //   https://developer.apple.com/documentation/applicationservices/1462086-axvaluegetvalue
-// - AXUIElementCopyElementAtPosition, AXUIElementSetMessagingTimeout: see RealAXHitTest.
+// - kAXParentAttribute, AXUIElementSetMessagingTimeout: see RealAXHitTest and RealAXPressBackend.
 public struct RealAXBatchRead: Sendable {
     static let names: [String] = [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute,
@@ -70,11 +70,9 @@ public struct RealAXBatchRead: Sendable {
             characters: (values[5] as? NSNumber)?.intValue, frame: frame, children: children)
     }
 
-    /// The element of `pid` at the point and up to `depth` ancestors, nearest first (`kAXParentAttribute`).
-    public func chain(pid: Int32, x: Double, y: Double, depth: Int, timeout: Double) -> [AXNode] {
-        guard let hit = RealAXHitTest().element(pid: pid, x: x, y: y, timeout: timeout),
-            var element = hit.handle(as: AXElementHandle.self)?.element
-        else { return [] }
+    /// `hit` (the hit-test's element) and up to `depth` ancestors, nearest first (`kAXParentAttribute`).
+    public func chain(from hit: AXNode, depth: Int, timeout: Double) -> [AXNode] {
+        guard var element = hit.handle(as: AXElementHandle.self)?.element else { return [] }
         var out = [hit]
         for _ in 0..<max(0, depth) {
             var value: CFTypeRef?

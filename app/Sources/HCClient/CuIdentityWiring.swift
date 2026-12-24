@@ -3,14 +3,15 @@ import HCAccess
 import HCInput
 
 /// click-identity (ADR 0082): the real reads behind `CuWorld.chain` and `CuWorld.candidates`. Built only by
-/// `CuWiring`; compiled, never run by tests. Read-only AX (hit-test, parent links, batched attribute reads).
+/// `CuWiring` (which passes its real backends in); compiled, never run by tests. Read-only AX (hit-test, parent links, batched attribute reads).
 enum CuIdentityWiring {
     static let timeout = 0.1
     static let chainDepth = 12
     static let batch = RealAXBatchRead()
 
-    static let chain: @Sendable (Int32, InputPoint) -> [AXNode] = { pid, point in
-        batch.chain(pid: pid, x: point.x, y: point.y, depth: chainDepth, timeout: timeout)
+    /// The hit element (`hit`, CuWiring's one hit-test) and its ancestors.
+    static func chain(_ hit: AXNode?) -> [AXNode] {
+        hit.map { batch.chain(from: $0, depth: chainDepth, timeout: timeout) } ?? []
     }
 
     /// The judged element re-read when it still exists, then its window's same-role, same-label elements near
@@ -35,8 +36,7 @@ enum CuIdentityWiring {
     /// ADR 0082: the app's focused window, breadth first, at most `treeNodes` batched reads: whether a web area
     /// is there and how many elements were seen (the settle poll of `CuWebFlag`).
     static let treeNodes = 300
-    static let webTree: @Sendable (Int32) -> CuWebFlag.Tree = { pid in
-        let ax = RealAXPressBackend()
+    static func webTree(_ pid: Int32, ax: RealAXPressBackend) -> CuWebFlag.Tree {
         let app = ax.application(pid: pid)
         try? ax.setTimeout(app, seconds: timeout)
         guard let window = (try? ax.linked(app, .focusedWindow)).flatMap({ $0 }) else {

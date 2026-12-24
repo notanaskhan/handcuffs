@@ -48,6 +48,10 @@ enum CuWiring {
     }
 
     static let readTimeout = 0.25
+    /// ADR 0082: Chromium's settle poll reads the page tree with the wiring's own read-only backend.
+    static let webTree: @Sendable (Int32) -> CuWebFlag.Tree = { pid in
+        CuIdentityWiring.webTree(pid, ax: RealAXPressBackend())
+    }
 
     static func live(_ parts: Parts) -> CuService {
         let verifier = TicketVerifier(keySource: { HCBridge.HCClient.ticketKey() })
@@ -132,8 +136,10 @@ enum CuWiring {
                 OwnWindows.cover(at: point, windows: $0, own: own.pids, selfPID: selfPID)
             } ?? .none
         }
-        world.chain = CuIdentityWiring.chain
-        world.snapshot = { pid in CuChangeWiring.snapshot(pid: pid, front: frontmost.ax()) }  // ADR 0082
+        world.chain = { pid, point in
+            CuIdentityWiring.chain(hitTest.element(pid: pid, x: point.x, y: point.y, timeout: 0.1))
+        }
+        world.snapshot = { pid in CuChangeWiring.snapshot(pid: pid, front: frontmost.ax(), ax: presser) }
         world.candidates = { pid, judged in CuIdentityWiring.candidates(pid, judged, read: read) }
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),

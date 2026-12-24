@@ -7,8 +7,7 @@ import HCAccess
 enum CuChangeWiring {
     static let timeout = 0.1
 
-    static func snapshot(pid: Int32, front: Int32?) -> CuSnapshot? {
-        let ax = RealAXPressBackend()
+    static func snapshot(pid: Int32, front: Int32?, ax: RealAXPressBackend) -> CuSnapshot? {
         let batch = CuIdentityWiring.batch
         let app = ax.application(pid: pid)
         try? ax.setTimeout(app, seconds: timeout)
