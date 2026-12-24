@@ -27,7 +27,8 @@ import Testing
         #expect(VoiceConfirm.kind(try Self.card(["always_confirm.send", "name_floor.pay"])) == nil)
         #expect(VoiceConfirm.kind(try Self.card(["always_confirm.grant"])) == nil)
         #expect(VoiceConfirm.kind(try Self.card(["always_confirm.send", "always_confirm.newline"])) == nil)
-        #expect(VoiceConfirm.kind(try Self.card(["always_confirm.send"], moreWhy: 1)) == nil)  // hidden reasons
+        // hidden reasons
+        #expect(VoiceConfirm.kind(try Self.card(["always_confirm.send"], moreWhy: 1)) == nil)
         #expect(VoiceConfirm.kind(try Self.card(["always_confirm.send"], tier: .headsUp)) == nil)
         #expect(VoiceConfirm.kind(try Self.card([])) == nil)
     }

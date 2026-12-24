@@ -32,8 +32,8 @@ final class PTTWiring {
         // ADR 0083: the user's voice cut in
         model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }
         // ADR 0083: the re-ask is spoken after the transcript that missed has been handled
-        model.askAgain = { text in
-            DispatchQueue.main.async { [weak self] in self?.speak(text, question: true) }
+        model.askAgain = { [weak self] text in
+            DispatchQueue.main.async { self?.speak(text, question: true) }
         }
     }
 
