@@ -87,7 +87,8 @@ def summarize(lines: Iterable[dict[str, Any]]) -> dict[str, Any]:
             steps[route(rec.get("member"))].append(_int(rec, "hit_ms") + _int(rec, "act_ms"))
     roles: dict[str, dict[str, Any]] = {}
     for rec in tasks:
-        role = rec.get("role") if rec.get("role") in ("fast", "planner", "recovery") else "planner"
+        named = rec.get("role")
+        role = named if isinstance(named, str) and named in ("fast", "planner", "recovery") else "planner"
         for name in (role, "all"):
             row = roles.setdefault(name, {"tasks": 0, "passed": 0, "first": [], "early": 0, "cost": 0})
             row["tasks"] += 1
