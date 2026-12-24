@@ -102,6 +102,8 @@ public struct CuWorld: Sendable {
     /// click-identity: the judged element re-read (if it still exists) and the elements of its window with its
     /// role and label near its frame, each with fresh facts (bounded walk). Filtered again by `CuIdentity`.
     public var candidates: @Sendable (Int32, CuElement) -> [CuElement] = { _, _ in [] }
+    /// ADR 0082: the front window's change snapshot (`CuSnapshot`) for the step's pid; nil when unreadable.
+    public var snapshot: @Sendable (Int32) -> CuSnapshot? = { _ in nil }
     /// The user moved, clicked or typed in the last 250 ms (`ScreenOwner.userActive`).
     public var userActive: @Sendable () -> Bool
     /// No user key down for 500 ms (`ScreenOwner.typingPaused`).

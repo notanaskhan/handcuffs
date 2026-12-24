@@ -133,6 +133,7 @@ enum CuWiring {
             } ?? .none
         }
         world.chain = CuIdentityWiring.chain
+        world.snapshot = { pid in CuChangeWiring.snapshot(pid: pid, front: frontmost.ax()) }  // ADR 0082
         world.candidates = { pid, judged in CuIdentityWiring.candidates(pid, judged, read: read) }
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),

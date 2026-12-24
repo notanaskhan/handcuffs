@@ -72,10 +72,17 @@ public final class CuService: @unchecked Sendable {
         case .failure(let reason):
             return InputResultBody(actionId: body.actionId, status: .refused, reason: reason, ms: nil)
         case .success(let passed):
-            let outcome = input.execute(passed)
+            // ADR 0082: the front window's snapshot right before the post, then whether the step changed it
+            let measured = CuChange.measured.contains(body.member)
+            var before: CuSnapshot?
+            let outcome = input.execute(passed) { pid in if measured { before = self.world.snapshot(pid) } }
             let ms = Int(max(0, world.nowNs() - start) / 1_000_000)
             switch outcome {
-            case .success: return InputResultBody(actionId: body.actionId, status: .done, reason: nil, ms: ms)
+            case .success:
+                let changed = CuChange.watch(
+                    before: before, read: { passed.pid.flatMap { self.world.snapshot($0) } },
+                    sleepMs: world.sleepMs, stopped: { self.checks.latch.isStopped })
+                return InputResultBody(actionId: body.actionId, status: .done, reason: nil, ms: ms, changed: changed)
             case .failure(let reason):
                 let refused: Set<InputReason> = [
                     .stale, .stopped, .notArmed, .replaced, .secureField, .wrongApp,

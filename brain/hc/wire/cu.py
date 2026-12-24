@@ -271,6 +271,9 @@ class InputResultBody(Wire):
     reason: InputReason | None
     ms: Annotated[int, Field(ge=0, le=600000)] | None
     files: FileOutcome | None  # v1.18 (ADR 0079): a `files` step's answer
+    # v1.20 (ADR 0082): whether the front window's accessibility snapshot changed after a done pointer or key
+    # step (null: unknown, not measured, or not done)
+    changed: bool | None
 
     @model_validator(mode="after")
     def _rules(self) -> Self:

@@ -29,7 +29,8 @@ public struct CuInput: Sendable {
         self.ledger = ledger
     }
 
-    public func execute(_ passed0: CuChecks.Passed) -> Outcome {
+    /// `before`: called once the target was found again, right before the first effect (ADR 0082's snapshot).
+    public func execute(_ passed0: CuChecks.Passed, before: ((Int32) -> Void)? = nil) -> Outcome {
         let body = passed0.body
         if let refusal = held(passed0) { return .failure(refusal) }
         switch body.member {  // vision-p2: app-level routes act on the system, not one pid's element
@@ -50,6 +51,7 @@ public struct CuInput: Sendable {
         case .failure(let refusal): return .failure(refusal)
         case .success(let moved): passed = moved
         }
+        before?(pid)
         if movesFocus(passed, pid: pid), let refusal = waitForTypingPause(passed) { return .failure(refusal) }
         let mods = modifiers(body.args.mods)
         switch body.member {
