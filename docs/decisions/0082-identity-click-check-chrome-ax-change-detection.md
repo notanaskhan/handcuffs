@@ -71,3 +71,23 @@ Ideas from Skyfall (MIT, read only, never run): relocation with a 20 pt toleranc
 - An unchanged step costs up to 1.5 s on the client before its answer.
 - Needs a live check: Chrome/Edge/Brave flag effect and restore, the identity check on Skyscanner-like result
   lists, an assistant site's send arrow and an email compose Send, and false "nothing changed" on canvas apps.
+
+## Security pass 2026-12-24 (fixed on the branch; tests in CuIdentitySecurityTests, CuIdentityFocusTests,
+CuWebFlagTests, tests/unit/cu/test_cu_unchanged.py)
+- **HIGH 1** (ancestor rule): the judged element must be the deepest element at the point, or only passive
+  elements (`AXStaticText`, `AXImage`, an unlabelled `AXGroup`) sit between; a button, link, menu item, check
+  box, pop-up, field or labelled group revealed inside it (a tree still building, hover buttons on a row)
+  refuses. The real chain carries each element's role and label.
+- **HIGH 2** (twins): a twin must share the judged element's `AXParent` instance (its row, its pane), lie within
+  20 pt of the judged frame (containing the point no longer qualifies) and keep the judged nearby label when
+  one was read.
+- **HIGH 3** (focus): typing's twin must share the parent instance; `key` / `hold_key` take the very element
+  only.
+- **HIGH 4** (labels): one direction only, the judged label plus one word from `message, email, reply,
+  comment, chat`; never losing a word, no digits, currency, prices, audiences or other-language suffixes.
+- **MEDIUM**: the change snapshot is read before the target check, bounded at 150 ms total (over budget: null,
+  never partial); for web content it also hashes the page's own `AXWebArea` subtree. A done step whose decision
+  named a send, spend, pay, submit or delete that changed nothing halts the batch and ends the task with "I may
+  have sent it; check before I try again." (never retried). With VoiceOver on
+  (`NSWorkspace.isVoiceOverEnabled`), our release and the crash replay leave Chromium's flag on. A scroll
+  judged on a slider, stepper or value indicator keeps identity; other scrolls check only the app.

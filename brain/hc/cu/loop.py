@@ -137,6 +137,8 @@ class CuTask:
             if not task_loop.looping(session, settings):
                 return Outcome(text.EXIT_OK)
             return Again(ran=len(reply.calls))
+        if any(r.text == unchanged.UNSURE for r in results):  # ADR 0082: an unconfirmed send ends the task
+            return self._said(settings, Finish(Verb.FAIL, unchanged.UNSURE))
         if runner.capped:
             return Capped()
         looping = task_loop.looping(session, settings)

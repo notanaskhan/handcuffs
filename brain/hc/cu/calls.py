@@ -16,7 +16,7 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import files_run, gate_action, labels, recipient, send, send_hold, settled, yield_wait
+from hc.cu import files_run, gate_action, labels, recipient, send, send_hold, settled, unchanged, yield_wait
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
@@ -46,10 +46,8 @@ REASONS = {
     ),
     **files_run.REASONS,  # file-tools (ADR 0079)
 }
-NO_ELEMENT = (
-    "Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
-    "checked. Click into a window or a field first, or use another way."
-)
+NO_ELEMENT = ("Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
+              "checked. Click into a window or a field first, or use another way.")  # fmt: skip
 NO_BROWSER = "Error: no browser is in front; give open_url the name of an installed browser as its app."
 OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
@@ -315,7 +313,8 @@ class Runner:
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
         if sent.status == "done":
             self.state.last = cu.name
-            self.state.unchanged = cu.name if sent.changed is False else None  # ADR 0082
+            if (unsure := unchanged.after(self.state, cu.name, done.decision, sent.changed)) is not None:
+                return _err(cu.tool_id, toolset, unsure)  # ADR 0082 security pass: never a second send
             if self.state.first_action_ms is None:
                 self.state.first_action_ms = int((time.monotonic() - self.state.started) * 1000)
             if point is not None:
