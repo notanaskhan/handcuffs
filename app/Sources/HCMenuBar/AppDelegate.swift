@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let workspace = NSTaskWorkspace()
     private var taskBar: TaskBarWiring?
     private var ptt: PTTWiring?
+    private var suspendWatch: SuspendWatch?  // lock / sleep: listening off (ADR 0068 amendment 2026-12-24)
     private var setup: ModelSetupWiring?
     private var live: LiveWiring?  // F120: the Live switch's panel
     private var confirm: ConfirmWiring?
@@ -93,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         confirm = ConfirmWiring(host: host, bar: taskBar.model)
         let ptt = PTTWiring(bar: taskBar) { [weak self] in self?.render() }
         self.ptt = ptt
+        suspendWatch = SuspendWatch { [weak ptt] in ptt?.systemSuspended() }
         let graphite = GraphiteWiring(bar: taskBar, host: host)
         self.graphite = graphite
         graphite.tileChanged = { [weak self] in self?.renderStatus() }
@@ -142,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quitting = true
         taskBar?.quit()
         ptt?.quit()
+        suspendWatch?.stop()
         graphite?.quit()
         host.quit { _ in
             MainActor.assumeIsolated { NSApplication.shared.reply(toApplicationShouldTerminate: true) }

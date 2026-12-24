@@ -18,21 +18,24 @@ struct HandsFreeCommandTests {
         #expect(HandsFreeCommand.classify(said) == expected)
     }
 
-    /// Decision (c), 2026-12-23: while a task runs, only "Atlas, …" gives a new task; stopping never needs the name.
+    /// No wake word, ever (ADR 0068 amendment 2026-12-24): while a task runs, everything said joins it; the
+    /// name is optional and dropped; stopping works the same.
     @Test(arguments: [
-        ("open notes", HandsFreeCommand.needsName), ("play the next video now", .needsName),
-        ("Atlas, open notes", .task("open notes")), ("hey Atlas open notes", .task("open notes")),
-        ("ok atlas: open notes", .task("open notes")), ("stop", .stop), ("Atlas stop", .stop),
-        ("stop listening", .stopListening), ("uh", .ignore(words: 0)),
+        ("open notes", HandsFreeCommand.followUp("open notes")),
+        ("play the next video now", .followUp("play the next video now")),
+        ("no, Safari instead", .followUp("no, Safari instead")),
+        ("instead search for dogs", .followUp("instead search for dogs")),
+        ("Atlas, open notes", .followUp("open notes")), ("hey Atlas open notes", .followUp("open notes")),
+        ("stop", .stop), ("Atlas stop", .stop), ("stop listening", .stopListening), ("uh", .ignore(words: 0)),
     ])
-    func whileATaskRunsANewTaskNeedsTheName(_ said: String, _ expected: HandsFreeCommand) {
+    func whileATaskRunsEverythingSaidIsAFollowUp(_ said: String, _ expected: HandsFreeCommand) {
         #expect(HandsFreeCommand.classify(said, taskRunning: true, name: "Atlas") == expected)
     }
 
-    @Test func withNothingRunningTheNameIsOptionalAndDropped() {
+    @Test func theNameIsNeverRequiredAndDroppedWhenSaid() {
         #expect(HandsFreeCommand.classify("Atlas, open notes") == .task("open notes"))
         #expect(HandsFreeCommand.classify("open notes") == .task("open notes"))
-        #expect(HandsFreeCommand.classify("tell Atlas to wait", taskRunning: true) == .needsName)
+        #expect(HandsFreeCommand.classify("tell Atlas to wait", taskRunning: true) == .followUp("tell Atlas to wait"))
     }
 
     @Test func aTaskIsTheCleanedText() {

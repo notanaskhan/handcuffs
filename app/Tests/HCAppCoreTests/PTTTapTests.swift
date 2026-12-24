@@ -20,6 +20,11 @@ extension PTTModelTests {
     static func start(_ n: Int, app: String = "com.apple.Notes") -> AppChannelCodec.AppMessage {
         .listen(id: utt(n), op: .start, app: app)
     }
+    static func follow(_ n: Int, _ text: String, follows: Int, app: String = "com.apple.Notes")
+        -> AppChannelCodec.AppMessage
+    {
+        .followUp(id: TaskStreamTests.id(n), text: text, app: app, follows: TaskStreamTests.id(follows))
+    }
     static func task(_ n: Int, _ text: String, app: String = "com.apple.Notes") -> AppChannelCodec.AppMessage
     {
         let digits = String(n)
@@ -76,26 +81,25 @@ extension PTTModelTests {
         #expect(rig.listens == [Self.start(1), Self.start(2)])  // straight on to the next utterance
         #expect(rig.ptt.indicator == .opening && rig.bar.model.heard == nil)  // the caption cleared
         rig.clock += 5
-        // A task is still running: the name first (decision (c)).
+        // A task is still running: everything said joins it (no wake word, ADR 0068 amendment 2026-12-24).
         Self.say(rig, 2, "Atlas, add milk to the list")
         rig.clock += 5
-        Self.say(rig, 3, "Atlas, now play some music")
-        #expect(rig.tasks.count == 3 && rig.tasks.last == Self.task(3, "now play some music"))
+        Self.say(rig, 3, "now play some music")
+        #expect(rig.tasks.count == 1 && rig.sent.last == Self.follow(3, "now play some music", follows: 1))
         #expect(rig.listens.last == Self.start(4) && rig.ptt.handsFree)
         #expect(rig.bar.model.notice == nil && rig.bar.stops == 0)
     }
 
-    /// Human 2026-12-23: hands-free turns itself off after 3 minutes with no command.
-    @Test func listeningTurnsItselfOffAfterTheIdleLimit() {
+    /// No time limit (general-agent.md § 6): a long silence never turns listening off.
+    @Test func listeningNeverTurnsItselfOff() {
         let rig = Rig()
         rig.press()
-        #expect(rig.ptt.handsFree)
-        rig.clock += PTTModel.idleLimitSeconds + 1
+        rig.clock += 3600
         rig.mic(.listening, Self.utt(1))
         rig.heard("", final: true, Self.utt(1))  // the utterance ends with nothing said
         rig.mic(.finished, Self.utt(1))
-        #expect(!rig.ptt.handsFree && rig.bar.model.voiceHint?.text == AppText.listeningTimedOut)
-        #expect(rig.listens == [Self.start(1)] && rig.tasks.isEmpty)
+        #expect(rig.ptt.handsFree && rig.listens == [Self.start(1), Self.start(2)])
+        #expect(rig.ptt.indicator != .off)
     }
 
     /// Human 2026-12-23: one press, then just talk — the app ends the utterance once its words stop changing,
@@ -137,23 +141,24 @@ extension PTTModelTests {
         rig.bar.workspace.front = Apps.safari
         rig.clock += 3
         Self.say(rig, 2, "Atlas, search for cats")
-        #expect(rig.tasks.last == Self.task(2, "search for cats", app: "com.apple.Safari"))
+        #expect(rig.sent.last == Self.follow(2, "search for cats", follows: 1, app: "com.apple.Safari"))
         rig.bar.workspace.front = Apps.us  // handcuffs itself is never a target: the last one is kept
         rig.clock += 3
         Self.say(rig, 3, "Atlas, scroll down a bit")
-        #expect(rig.tasks.last == Self.task(3, "scroll down a bit", app: "com.apple.Safari"))
+        #expect(rig.sent.last == Self.follow(3, "scroll down a bit", follows: 1, app: "com.apple.Safari"))
     }
 
-    /// Decision (c), 2026-12-23: speech without the name can't replace a running task; listening goes on.
-    @Test func whileATaskRunsSpeechWithoutTheNameIsNotSent() {
+    /// No wake word (ADR 0068 amendment 2026-12-24): speech without the name while a task runs joins it, long
+    /// after the last command too (no 3 s gap); nothing is replaced and listening goes on.
+    @Test func whileATaskRunsAnySpeechJoinsIt() {
         let rig = Rig()
         rig.press()
         Self.say(rig, 1, "open notes")
-        rig.clock += 3
-        Self.say(rig, 2, "and then the weather tomorrow")  // e.g. a video playing
-        #expect(rig.tasks.count == 1 && rig.ptt.handsFree)
-        #expect(rig.bar.model.voiceHint?.text == AppText.sayNameFirst(AgentName.current))
-        #expect(rig.listens.last == Self.start(3))
+        rig.clock += 30
+        Self.say(rig, 2, "and then the weather tomorrow")
+        #expect(rig.tasks.count == 1 && rig.ptt.handsFree && rig.bar.stops == 0)
+        #expect(rig.sent.last == Self.follow(2, "and then the weather tomorrow", follows: 1))
+        #expect(rig.bar.model.replacing.isEmpty && rig.listens.last == Self.start(3))
     }
 
     @Test func aSecondPressTurnsListeningOffAndSendsWhatWasHeard() {
@@ -167,7 +172,7 @@ extension PTTModelTests {
         #expect(!rig.ptt.handsFree && rig.listens.last == .listen(id: Self.utt(2), op: .end, app: nil))
         rig.heard("Atlas, add eggs", final: true, Self.utt(2))
         rig.mic(.finished, Self.utt(2))
-        #expect(rig.tasks.count == 2 && rig.listens.count == 3)  // no new utterance after the last one
+        #expect(rig.sent.count == 2 && rig.listens.count == 3)  // no new utterance after the last one
         #expect(rig.ptt.indicator == .off && rig.bar.model.voiceHint?.text == AppText.listeningOff)
         rig.press()  // a third press starts listening again
         #expect(rig.ptt.handsFree && rig.listens.last == Self.start(3))
@@ -212,7 +217,7 @@ extension PTTModelTests {
         Self.say(other, 1, "open notes")
         other.clock += 3
         Self.say(other, 2, "Atlas, stop the music")
-        #expect(other.bar.stops == 0 && other.tasks.last == Self.task(2, "stop the music"))
+        #expect(other.bar.stops == 0 && other.sent.last == Self.follow(2, "stop the music", follows: 1))
     }
 
     @Test func stopWithNothingRunningSaysSoAndKeepsListening() {
@@ -310,7 +315,8 @@ extension PTTModelTests {
         #expect(rig.bar.model.voiceSince == nil && rig.tasks.count == 1)
     }
 
-    @Test func aFinalTooLongToSendOpensTheBarWithItToEdit() {
+    /// No window opens after speech (general-agent.md § 9): the caption says it was too long; the field keeps it.
+    @Test func aFinalTooLongToSendSaysSoInTheCaptionAndOpensNothing() {
         let rig = Rig()
         rig.press()
         rig.mic(.listening)
@@ -318,7 +324,8 @@ extension PTTModelTests {
         rig.mic(.maxDuration)
         rig.heard(long, final: true)
         #expect(rig.tasks.isEmpty)
-        #expect(rig.bar.model.isOpen && rig.bar.model.notice == AppText.tooLong)
+        #expect(!rig.bar.model.isOpen && rig.bar.presented.isEmpty && rig.bar.model.notice == AppText.tooLong)
+        #expect(rig.bar.model.voiceHint?.text == AppText.tooLong)
         #expect(rig.bar.model.field == TaskInput.clean(long))
     }
 

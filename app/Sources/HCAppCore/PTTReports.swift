@@ -80,10 +80,7 @@ extension PTTModel {
         guard let id = activeID, heard.id == id, !cancelled, !submitted else { return [] }
         guard heard.final else {
             bar.heard = heard.text
-            if case .ok = TaskInput.check(heard.text) {
-                heardWords = true
-                if firstWordsAt == nil { firstWordsAt = now() }
-            }
+            if case .ok = TaskInput.check(heard.text) { heardWords = true }
             // The words changed: wait for them to settle (PTTSettle).
             if bar.heard != previousHeard { armSettle(heard.text, id: id) }
             previousHeard = bar.heard
@@ -94,10 +91,8 @@ extension PTTModel {
         bar.heard = nil
         let text: String
         var follows: String?
-        let continuing = continuing
-        switch HandsFreeCommand.classify(
-            heard.text, taskRunning: bar.pending != nil, continuing: continuing, name: AgentName.current)
-        {
+        let running = bar.pending != nil
+        switch HandsFreeCommand.classify(heard.text, taskRunning: running, name: AgentName.current) {
         case .stopListening:
             return handsFree ? listeningOff() : []  // security LOW: never drop an `end` it may return
         case .stop:
@@ -111,49 +106,37 @@ extension PTTModel {
         case .ignore(let words):
             if words > 0 { hint(AppText.didNotCatch) }
             return []
-        case .needsName:
-            hint(AppText.sayNameFirst(AgentName.current))
-            return []
-        case .continueTask(let cleaned):  // task stream: the same stretch goes on with the running task
+        case .followUp(let cleaned):  // a task runs: everything said joins it (never a replacement)
             text = cleaned
             follows = bar.pending?.id
         case .task(let cleaned):
             text = cleaned
-            // it just ended (or asked a question): carry it
-            if continuing || answering, bar.pending == nil { follows = bar.lastEnded }
-            askedAt = nil
+            // after a task ended (or asked a question) the next request carries it; the brain's carry window
+            // (60 s) decides whether it still does
+            follows = bar.lastEnded
         }
+        guard addressedToAtlas(text, running) else { return [] }  // the § 6 seam: not for Atlas, said nothing
         bar.recaptureVoiceTarget()
         switch TaskInput.check(text) {
         case .empty:
             bar.notice = nothingHeard
             return []
         case .tooLong:
-            // A long dictation over the task limit: the bar opens with it, to trim and send by hand.
+            // A long dictation over the task limit: no window opens (general-agent.md § 9: one progress
+            // display); the caption says so and the bar's field keeps the text for the menu's task bar.
             _ = bar.submitVoice(text)  // refused before anything is sent; the field keeps the text
-            let opened = bar.open(captured: bar.target)
             bar.notice = AppText.tooLong
-            return opened
+            bar.voiceHint = TaskBarModel.VoiceHint(text: AppText.tooLong, until: now() + Self.pauseHintSeconds)
+            return []
         case .ok: break
         }
         let effects = bar.submitVoice(text, follows: follows)
-        if effects.contains(where: Self.isTask) {
-            lastCommandAt = now()
-            lastFinalAt = now()
-        }
         if let line = bar.pauseNotice {  // ADR 0063 amendment: the bar is closed; the caption says it plainly
             bar.voiceHint = TaskBarModel.VoiceHint(text: line, until: now() + Self.pauseHintSeconds)
         } else if !effects.contains(where: Self.isTask), let line = bar.notice {
             hint(line)  // refused (a card up, starting…): the caption says why; nothing was sent
         }
         return effects
-    }
-
-    /// Task stream: this utterance's words began within `continueGap` of the last command's final (hands-free
-    /// only; a new press starts a new stretch).
-    var continuing: Bool {
-        guard handsFree, let last = lastFinalAt else { return false }
-        return (firstWordsAt ?? now()) - last < Self.continueGap
     }
 
     /// Nothing was heard: the mic was open and no words came ("Didn't hear anything."), or words the recognizer
