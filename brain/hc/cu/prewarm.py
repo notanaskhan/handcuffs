@@ -16,6 +16,12 @@ almost no head start, and most finals missed the key (the app drops a leading "A
 inner punctuation moves). Now the tree also starts when the partial has settled (hc.session.early_plan), the
 key ignores all punctuation, fillers and a leading "[hey|ok] <name>", a second `begin` for the same key keeps
 the opening already running, and an opening older than MAX_AGE_S is not used (the screen may have moved).
+
+act-on-partial-speech (ADR 0086): with the tree's `act` (Live, no task running; hc.session.early_session), a
+reply whose batch is only opening steps (hc.cu.early_gate: launch, open_url, Spaces, full screen) is executed
+right away, each step through the gate (hc.cu.early_act), and the claiming task takes those results instead of
+running the batch. An opening that is acting is never cancelled mid-step: a drop or a mismatch lets it finish
+(SETTLE_S at most) and a mismatched task then starts from a fresh screenshot; what was opened stays open.
 """
 
 import asyncio
@@ -25,6 +31,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from hc.cu import early_act, early_gate
 from hc.cu.calls import State, capture, image_of
 from hc.cu.prompt import SYSTEM, opening
 from hc.observe.fence import new_tag
@@ -32,6 +39,7 @@ from hc.providers.computer_use import CuContent, CuTurn
 
 CLAIM_TIMEOUT_S = 30.0
 MAX_AGE_S = 15.0
+SETTLE_S = 10.0  # ADR 0086: how long a claim waits for an early opening that is still acting
 NAME = "atlas"  # the agent's name, as the app's hands-free classifier drops it (HandsFreeCommand)
 _WORD = re.compile(r"[^\W_]+")
 FILLERS = frozenset({"um", "uh", "uhm", "umm", "erm", "er", "ah", "oh", "hmm", "hm", "mm", "mhm", "mmm",
@@ -72,6 +80,12 @@ class Opening:
     reply: CuTurn
     tag: str
     head_start_ms: int
+    ran: early_act.EarlyRan | None = None  # ADR 0086: the batch already ran early (opening steps only)
+
+
+@dataclass
+class _Phase:
+    acting: bool = False  # the early opening is running steps: never cancelled mid-step
 
 
 class Prewarm:
@@ -79,10 +93,12 @@ class Prewarm:
 
     def __init__(self) -> None:
         self._slot: tuple[str, asyncio.Task[Opening | None], float] | None = None
+        self._phase = _Phase()
+        self._settling: asyncio.Task[Opening | None] | None = None  # a dropped opening still acting
         self.hits = 0
         self.misses = 0
 
-    def begin(self, text: str, provider: Any, client: Any) -> bool:
+    def begin(self, text: str, provider: Any, client: Any, act: Any = None) -> bool:
         """Start the early opening for `text`, replacing any earlier one for other words; an opening already
         running (or done well) for the same words is kept. False when there's nothing to do."""
         wanted = key(text)
@@ -91,7 +107,8 @@ class Prewarm:
         if self.running(wanted):
             return True
         self.drop()
-        task = asyncio.ensure_future(_open(task_text(text), provider, client))
+        self._phase = _Phase()
+        task = asyncio.ensure_future(_open(task_text(text), provider, client, act, self._phase))
         self._slot = (wanted, task, time.monotonic())
         return True
 
@@ -115,15 +132,13 @@ class Prewarm:
         """The early opening when `text` matches it and it finished well, else None (and it is discarded)."""
         slot, self._slot = self._slot, None
         if slot is None:
+            await self._settle()
             return None
         wanted, task, began = slot
-        if wanted != key(text):
-            task.cancel()
-            self.misses += 1
-            return None
         head_start = int((time.monotonic() - began) * 1000)
-        if head_start > MAX_AGE_S * 1000:
-            task.cancel()
+        if wanted != key(text) or head_start > MAX_AGE_S * 1000:
+            self._cancel(task)
+            await self._settle()  # a mismatch starts fresh, after what was opening has landed
             self.misses += 1
             return None
         try:
@@ -141,10 +156,23 @@ class Prewarm:
     def drop(self) -> None:
         slot, self._slot = self._slot, None
         if slot is not None:
-            slot[1].cancel()
+            self._cancel(slot[1])
+
+    def _cancel(self, task: asyncio.Task[Opening | None]) -> None:
+        if self._phase.acting and not task.done():
+            self._settling = task  # never cancelled mid-step: it finishes, the next claim waits for it
+        else:
+            task.cancel()
+
+    async def _settle(self) -> None:
+        settling, self._settling = self._settling, None
+        if settling is not None:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(settling), SETTLE_S)
 
 
-async def _open(text: str, provider: Any, client: Any) -> Opening | None:
+async def _open(text: str, provider: Any, client: Any, act: Any = None,
+                phase: _Phase | None = None) -> Opening | None:  # fmt: skip
     state = State()
     with contextlib.suppress(Exception):
         shot, _ = await capture(client, state)
@@ -155,5 +183,11 @@ async def _open(text: str, provider: Any, client: Any) -> Opening | None:
         history = provider.new_history(SYSTEM)
         content = CuContent(text=opening(text, shot.result.body.context, tag), image=image_of(shot.result))
         reply = await provider.step(history, content)
-        return Opening(history=history, state=state, reply=reply, tag=tag, head_start_ms=0)
+        opening_ = Opening(history=history, state=state, reply=reply, tag=tag, head_start_ms=0)
+        batch = early_gate.opening_batch(reply.calls) if act is not None else None
+        if batch is not None and reply.stop_reason != "refusal":
+            if phase is not None:
+                phase.acting = True
+            opening_.ran = await act(state, client, batch)  # ADR 0086: each step gated (hc.cu.early_act)
+        return opening_
     return None

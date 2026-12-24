@@ -28,7 +28,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import ask, calls, escalate, finish, labels, unchanged, yield_wait
+from hc.cu import ask, calls, early_act, escalate, finish, labels, unchanged, yield_wait
 from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
@@ -66,6 +66,8 @@ class CuTask:
         self.settle_ms = 0  # ADR 0077: time spent on the after-batch screenshots
         self.done_early = 0  # ADR 0077: 1 when a trailing task_done ended the task (no extra turn)
         self.done_auto = 0  # ADR 0081: 1 when the loop ended a deterministic batch itself (no extra turn)
+        self.early_ms = 0  # ADR 0086: how long before the task started its first (early) action landed
+        self.early_steps = 0
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -81,6 +83,9 @@ class CuTask:
             self.state.shot, self.state.pointer = early.state.shot, early.state.pointer
             self.state.fence_tags = early.state.fence_tags
             self.prewarm_ms = max(1, early.head_start_ms)
+            if early.ran is not None:  # ADR 0086: the opening steps already ran while the user spoke
+                self.early_ms = early_act.adopt(self.state, early.state, early.ran)
+                self.early_steps = self.state.steps
         elif self.history is None:
             shot, _ = await capture(client, self.state)
             if session.stopped:
@@ -127,7 +132,11 @@ class CuTask:
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
         runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
         steps_before = self.state.steps
-        results = await self._batch(runner, batch)
+        if early is not None and early.ran is not None:  # ADR 0086: ran early; never run twice
+            results = list(early.ran.results)
+            runner.kinds, runner.posted = list(early.ran.kinds), early.ran.posted
+        else:
+            results = await self._batch(runner, batch)
         if progress is not None:  # the batch's own steps (a turn with none counts as one in run_loop: the
             progress.steps += self.state.steps - steps_before  # old `= state.steps` went negative after two)
         if session.stopped or self.state.stopped:
@@ -280,7 +289,8 @@ class CuTask:
                   "task_ms": int((time.monotonic() - self.state.started) * 1000),
                   "prewarm_ms": self.prewarm_ms, "screen_ms": self.state.screen_ms,
                   "screens": self.state.screens, "settle_ms": self.settle_ms, "gate_ms": self.state.gate_ms,
-                  "done_early": self.done_early, "done_auto": self.done_auto}  # fmt: skip
+                  "done_early": self.done_early, "done_auto": self.done_auto, "early_ms": self.early_ms,
+                  "early_steps": self.early_steps}  # fmt: skip
         log.cu_end(
             agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts, role=self.roles.role
         )

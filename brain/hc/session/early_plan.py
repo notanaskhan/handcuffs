@@ -10,7 +10,11 @@ The words, though, stop changing ~1.2-1.5 s before it (the client's hands-free e
 timer both wait that long). So the early opening also starts once a partial has stayed the same for
 `settle_s` (it has at least two real words and doesn't end on a continuation word). A newer partial with other
 words drops it; a later start for the same words (the pause) keeps it. At most MAX_EARLY starts per utterance
-(each is one screenshot and one model call, never an action). An Esc (`listen{cancel}`) drops it.
+(each is one screenshot and one model call). An Esc (`listen{cancel}`) drops it.
+
+act-on-partial-speech (ADR 0086): `bind(..., act=)` hands the tree's early actor (hc.session.early_session) to
+each opening, so a reply made only of opening steps (open an app, a tab or a page, a Space, full screen) runs
+while the user is still speaking, every step through the gate; nothing else ever runs early.
 """
 
 import asyncio
@@ -52,13 +56,14 @@ class EarlyPlan:
         self.partial = ""
         self._clock, self._stopped = clock, stopped
         self._io: tuple[Any, Any] | None = None  # (send, inbox) once the client is connected
+        self._act: Any = None  # ADR 0086: the tree's early actor (None: nothing runs early)
         self._route: Any = None  # the route the relay last warmed (the press, then the pause)
         self._settle_s, self._later = settle_s, later or _call_later
         self._timer: Any = None
         self.starts = 0  # early starts this utterance (at most MAX_EARLY)
 
-    def bind(self, send: Any, inbox: Any) -> None:
-        self._io = (send, inbox)
+    def bind(self, send: Any, inbox: Any, act: Any = None) -> None:
+        self._io, self._act = (send, inbox), act
 
     def listen(self, op: str) -> None:
         """A new press starts with no transcript; a cancel (Esc) drops the early work; an end keeps it until
@@ -104,7 +109,7 @@ class EarlyPlan:
             return False
         send, inbox = self._io
         client = CuClient(send, inbox.cu, str(RUN_AGENT.id), self._clock, self._stopped)
-        started = self.prewarm.begin(self.partial, provider, client)
+        started = self.prewarm.begin(self.partial, provider, client, act=self._act)
         self.starts += int(started)
         return started
 

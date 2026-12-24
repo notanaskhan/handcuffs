@@ -58,7 +58,7 @@ from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for
 from hc.cli.warm_route import WarmRoute
-from hc.session import observe_once, planner_route, task_handoff, voice_support
+from hc.session import early_session, observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
 from hc.session import session as session_module
 from hc.session.confirm_types import AsyncClock
@@ -329,7 +329,7 @@ async def run_session(cfg: SessionConfig) -> int:
 
     async def body(send: Any, lost: asyncio.Event, transport_ms: float) -> Outcome:
         router.bind(send, link.timing)
-        tree.early.bind(send, router.inbox)
+        tree.early.bind(send, router.inbox, act=early_session.actor(tree, link, router, hosts, send))  # 0086
 
         async def to_client(utt: str, op: str) -> bool:
             await send(voice_support.listen_message(utt, op, cfg.clock.monotonic_ns()))
