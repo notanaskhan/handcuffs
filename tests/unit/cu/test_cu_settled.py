@@ -9,7 +9,7 @@ import pytest
 from hc.cu import settled
 from hc.safety.intent import TargetInfo
 from hc.session.follow_ups import FollowUps
-from unit.cu.cu_support import FakeCu, call, facts, play, rig
+from unit.cu.cu_support import NO_SENDS, FakeCu, FakeReader, call, facts, play, rig
 from unit.cu.test_cu_files import files, outcome
 
 pytestmark = pytest.mark.asyncio
@@ -46,21 +46,32 @@ def _search_box() -> Any:
 
 
 @pytest.mark.parametrize("batch", [
-    (URL,), (extra("launch", app="Safari"),), (extra("media", action="play_pause"),),
     (call("type", text="lo-fi beats\n"),), (call("key", text="cmd+l"), call("type", text="lofi\n")),
+    (URL, call("type", text="lofi\n")),
 ])  # fmt: skip
 async def test_a_deterministic_batch_with_a_sentence_ends_in_one_turn(batch: tuple[Any, ...]) -> None:
     provider = Says("Opened it.", batch)
-    run = await play(rig(provider, hits=[_search_box()] * 3), "open lo-fi music")
+    run = await play(rig(provider, hits=[_search_box()] * 3), "open lo-fi music", asked=FakeReader(NO_SENDS))
     assert run.code == 0 and len(provider.sent) == 1, [r.text for r in provider.sent[-1].results]
     assert run.link.screens == 1  # the opening look only
+
+
+@pytest.mark.parametrize(
+    "batch", [(URL,), (extra("launch", app="Safari"),), (extra("media", action="play_pause"),)]
+)
+async def test_an_open_or_launch_with_narration_alone_still_gets_its_look(batch: tuple[Any, ...]) -> None:
+    """Security pass MEDIUM: only task_done, or a batch with a search or a file step, ends without a look."""
+    provider = Says("Opened it.", batch, "Done.")
+    await play(rig(provider), "open lo-fi music")
+    assert len(provider.sent) == 2
 
 
 @pytest.mark.parametrize("task", ["what's the weather in Dubai", "how tall is the Burj Khalifa?",
                                   "check the price of gold"])  # fmt: skip
 async def test_a_question_still_gets_its_look(task: str) -> None:
-    provider = Says("Looking.", (URL,), "It is 31 C.")
-    run = await play(rig(provider), task)
+    provider = Says("Looking.", (call("type", text="weather\n"),), "It is 31 C.")
+    asked = FakeReader({**NO_SENDS, "question": True})
+    run = await play(rig(provider, hits=[_search_box()] * 2), task, asked=asked)
     assert len(provider.sent) == 2 and run.link.screens == 2
 
 
@@ -81,13 +92,16 @@ async def test_a_return_that_may_send_is_not_deterministic() -> None:
 
 
 async def test_a_failed_step_or_a_queued_follow_up_keeps_the_loop() -> None:
-    failed = Says("Opened.", (URL,), "It failed.")
-    await play(rig(failed, inputs=[("failed", "unsupported")]), "open example")
+    failed = Says("Searched.", (call("type", text="cats\n"),), "It failed.")
+    await play(
+        rig(failed, hits=[_search_box()] * 2, inputs=[("done", None), ("failed", "unsupported")]),
+        "search cats",
+    )
     assert len(failed.sent) == 2
     queue = FollowUps()
-    more = Says("Opened.", (URL,), "Searched.")
+    more = Says("Searched.", (call("type", text="cats\n"),), "Searched.")
     more.queue = queue  # the user keeps talking while the model answers
-    await play(rig(more), "open example", follow_ups=queue)
+    await play(rig(more, hits=[_search_box()] * 2), "search cats", follow_ups=queue)
     assert len(more.sent) == 2
 
 
@@ -109,7 +123,15 @@ def test_the_kinds_read_structure_only() -> None:
     )
     assert settled.kind("open_url", None, None, "x.y") == settled.DET
     assert settled.kind("left_click", None, None, "x.y") == settled.OTHER
-    assert settled.ends([settled.PREP, settled.SEARCH]) and settled.ends([settled.DET])
+    assert settled.ends([settled.PREP, settled.SEARCH]) and settled.ends([settled.FILE])
+    assert not settled.ends([settled.DET]) and settled.ends([settled.DET, settled.FILE])
     assert not settled.ends([settled.PREP]) and not settled.ends([settled.PREP, settled.DET])
     assert not settled.ends([]) and not settled.ends([settled.DET, settled.OTHER])
-    assert settled.file_kind("list") == settled.OTHER and settled.file_kind("move") == settled.DET
+    assert settled.file_kind("list") == settled.OTHER and settled.file_kind("move") == settled.FILE
+
+
+async def test_unread_words_count_as_a_question() -> None:
+    """Fail closed: with no read of the user's words, the answer may be needed, so the look stays."""
+    provider = Says("Searched.", (call("type", text="cats\n"),), "Done.")
+    await play(rig(provider, hits=[_search_box()] * 2), "search cats")
+    assert len(provider.sent) == 2

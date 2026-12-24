@@ -252,7 +252,7 @@ FED_STORE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/cu_submit.py", "prepare", "ctx"): "vision-core: one computer-use step's context, "
     "under the agent's lock right before Session.submit's dispatch (only `replace(session.ctx, resolver=the "
     "step's CuView, allowed_apps=(the touched app,))`; mode, labels and the rest stay the session's)",
-    ("brain/hc/session/heard.py", "hear", "ctx"): "ADR 0081: the user's own task words -> asked (only "
+    ("brain/hc/session/heard.py", "_store", "ctx"): "ADR 0081: the user's own task words -> asked (only "
     "`replace(session.ctx, asked=facts(...))` from the task text and follow-ups; never model or screen text)",
     ("brain/hc/session/launch_catalog.py", "prepare", "ctx"): "F192 D8: the task's app catalog for a launch "
     "(only `replace(session.ctx, catalog=...)`; pinned by tests/guardrails/test_launch_static.py)",

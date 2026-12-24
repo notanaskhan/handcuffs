@@ -70,6 +70,25 @@ class FakeCu:
         return CuTurn(calls=got, stop_reason="tool_use", usage=usage, model_ms=5)
 
 
+class FakeReader:
+    """The Fast-role asked read (AskedReader's shape): a fixed reply; records the words it read."""
+
+    def __init__(self, reply: Any) -> None:
+        self.reply, self.read_words = reply, []  # type: list[tuple[str, ...]]
+
+    async def read(self, words: tuple[str, ...], agent: Any, tag: str) -> Any:
+        self.read_words.append(words)
+        return self.reply
+
+
+def sends_to(*names: str, source: str = "named", count: int = 1, **kw: Any) -> dict[str, Any]:
+    return {"sends": [{"recipients": list(names), "source": source, "count_estimate": count}],
+            "negated_or_held": False, "question": False, **kw}  # fmt: skip
+
+
+NO_SENDS: dict[str, Any] = {"sends": [], "negated_or_held": False, "question": False}
+
+
 class CuLink:
     """The fake client. `hits`: label per hit_test in order (a HitFacts, None for nothing there, or
     "refused"). `inputs`: (status, reason[, files outcome]) per input in order (default done)."""
@@ -155,9 +174,10 @@ def rig(provider: FakeCu, *, hits: list[Any] | None = None, inputs: list[Any] | 
 
 
 async def play(run: CuRun, task: str = "Search YouTube for lo-fi music", *, max_steps: int = 30,
-               confirm: Any = None, prewarm: Any = None, follow_ups: Any = None) -> CuRun:  # fmt: skip
+               confirm: Any = None, prewarm: Any = None, follow_ups: Any = None,
+               asked: Any = None) -> CuRun:  # fmt: skip
     settings = RunSettings(acting="vision", cu_provider=run.provider, loop=True, max_steps=max_steps,
-                           cu_prewarm=prewarm, follow_ups=follow_ups)  # fmt: skip
+                           cu_prewarm=prewarm, follow_ups=follow_ups, asked_reader=asked)  # fmt: skip
     io = TurnIO(send=run.link.send, inbox=run.link.inbox, lost=run.link.lost, clock=FakeClock(), timing=None,
                 out=run.out.append, err=run.err.append, confirm=confirm)  # fmt: skip
     outcome = await asyncio.wait_for(run_turn(run.session, task, io, settings), 10)

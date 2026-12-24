@@ -109,6 +109,7 @@ class CuTask:
             asked = ask.question(reply.calls[0]) if len(reply.calls) == 1 else None
             if asked is not None:
                 return self._said(settings, Finish(Verb.ASK, asked))
+        await heard.ready(session)  # ADR 0081: the asked read ran beside the screenshot and the model step
         batch, done = finish.split(reply.calls)
         if not batch:
             if self._more(session, settings):  # the user added to the task: it goes on
@@ -143,7 +144,7 @@ class CuTask:
             return self._said(settings, Finish(Verb.DONE, finish.summary(done, reply.text)))
         said = reply.text.strip() if isinstance(reply.text, str) else ""
         if (done is None and looping and not more and said and finish.honoured(results)
-                and batch_kinds.ends(runner.kinds) and not session.ctx.asked.question):  # fmt: skip
+                and batch_kinds.ends(runner.kinds) and not session.ctx.asked.needs_look):  # fmt: skip
             self.done_auto = 1  # ADR 0081 item 7: deterministic steps that all ran need no look
             return self._said(settings, Finish(Verb.DONE, finish.summary({}, said)))
         began = time.monotonic()
@@ -169,7 +170,7 @@ class CuTask:
         if queued is None or not task_loop.looping(session, settings):
             return None
         said = queued.take()
-        heard.hear(session, *said)  # ADR 0081: follow-ups are the user's words too (GateContext.asked)
+        heard.add(session, *said)  # ADR 0081: follow-ups are the user's words too (GateContext.asked)
         return follow.note(said)
 
     @staticmethod

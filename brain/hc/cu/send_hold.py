@@ -10,7 +10,9 @@ On the vision path its final action is held HOLD_S seconds first and announced, 
    proposal: a progress kind `sending` shown as a toast, wired by the app later);
 3. a stop or double-Esc, or anything the user says meanwhile (a queued follow-up: "cancel", "wait", "no,
    say..."), cancels: the step answers NOT_SENT and nothing was posted;
-4. otherwise the step goes through the gate again (a fresh decision and ticket on the same hit facts; the
+4. otherwise the element is hit-tested again (security pass MEDIUM): any change in its facts cancels
+(CHANGED);
+   then the step goes through the gate again (a fresh decision and ticket on the same hit facts; the
 client
    still re-checks the element at post time) and is posted. The step's answer says "done" only after the
    client
@@ -38,6 +40,7 @@ NOT_SENT: Final = (
     "Not sent: the user spoke during the send countdown. Read what they added before doing anything else."
 )
 LABEL: Final = "Sending in 3s, say cancel"
+CHANGED: Final = "Not sent: the screen changed during the send countdown. Take a screenshot and check first."
 
 
 def wants(done: Dispatched) -> bool:
@@ -51,14 +54,20 @@ def wants(done: Dispatched) -> bool:
     )
 
 
+def wants_note(done: Dispatched) -> bool:
+    """Any decision (a ready one, or the re-gated one after the hold) carrying the asked-send note."""
+    return done.decision is not None and ASKED in done.decision.reasons
+
+
 def record(agent: str, app: str, ms: int) -> str:
     return json.dumps({"event": "send_hold", "agent": agent, "app": app, "ms": ms}, sort_keys=True,
                       ensure_ascii=True, separators=(",", ":"))  # fmt: skip
 
 
-async def countdown(runner: Any, done: Dispatched, app: str) -> str | None:
-    """Takes the ready input back, announces, waits. None: the send may go (re-gated by the caller); else the
-    step's fixed answer (stopped, or the user spoke)."""
+async def countdown(runner: Any, done: Dispatched, app: str, *, hit: Any = None,
+                    probe: tuple[int, int] | None = None) -> str | None:  # fmt: skip
+    """Takes the ready input back, announces, waits, then hit-tests again. None: the send may go (re-gated by
+    the caller); else the step's fixed answer (stopped, the user spoke, or the screen changed)."""
     session, acts = runner.session, runner.session.acts
     if done.input is not None:
         acts.outbox.discard(done.input)
@@ -78,8 +87,23 @@ async def countdown(runner: Any, done: Dispatched, app: str) -> str | None:
             return NOT_SENT
         left = end - time.monotonic()
         if left <= 0:
-            return None
+            return await _same(runner, hit, probe)
         await asyncio.sleep(min(TICK_S, left))
+
+
+async def _same(runner: Any, hit: Any, probe: tuple[int, int] | None) -> str | None:
+    """Security pass MEDIUM: after the hold the element is hit-tested afresh; any change in its facts (the
+    fingerprint, app, pid, role, label, window container) cancels the send."""
+    shot = runner.state.shot
+    if hit is None or hit.body.facts is None or shot is None or shot.result.body.shot_id is None:
+        return CHANGED
+    fresh = await runner.client.hit(shot.result.body.shot_id, probe)
+    if fresh is None or fresh.body.status != "ok" or fresh.body.facts != hit.body.facts:
+        return CHANGED
+    if runner.session.stopped or runner.state.stopped:
+        runner.state.stopped = True
+        return STOPPED
+    return None
 
 
 def ask_by_voice(action: Any, done: Dispatched) -> Any:

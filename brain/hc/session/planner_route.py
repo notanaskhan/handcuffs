@@ -46,6 +46,7 @@ class PlannerRoute:
     decisions: DecisionRoute | None = None  # F092: the decisions job; None: heuristics only
     acting: str = "ax"  # vision-core: [planner] acting
     cu: Any = None  # vision-core: the computer-use provider when acting = "vision"
+    asked: Any = None  # ADR 0081: the Fast-role reader of the user's words (vision routes only)
 
     def __repr__(self) -> str:
         return f"PlannerRoute(model={self.model!r})"
@@ -83,7 +84,26 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
                         custom_host=route.custom_host is True, decisions=decisions,
                         acting=getattr(route, "acting", "ax"),
-                        cu=cu_provider(route, client=_cu_client(pool, route)))  # fmt: skip
+                        cu=cu_provider(route, client=_cu_client(pool, route)),
+                        asked=asked_reader(route, clock, client=_cu_client(pool, route)))  # fmt: skip
+
+
+def asked_reader(route: Any, clock: Clock, *, client: Any = None) -> Any:
+    """ADR 0081 security pass: the Fast-role reader of the user's words, on the planner's Anthropic connection
+    (base URL, key env from env/Keychain as today) with the Haiku model; None without a vision route."""
+    if getattr(route, "acting", "ax") != "vision" or getattr(route, "adapter_config", None) is None:
+        return None
+    from hc.session.asked_read import AskedReader
+    from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
+
+    cfg = route.adapter_config
+    try:
+        provider = AnthropicProvider(AnthropicConfig(base_url=cfg.base_url, key_env=cfg.key_env,
+                                                     send_key_locally=cfg.send_key_locally),
+                                     clock=clock, client=client)  # fmt: skip
+    except ValueError, TypeError:
+        return None
+    return AskedReader(provider, clock=clock)
 
 
 def _cu_client(pool: ClientPool, route: Any) -> Any:

@@ -2,29 +2,38 @@
 `note:always_confirm.send_asked` when GateContext.asked says the user asked for it, on native, web and
 Electron facts alike; every other card and floor stays; without asked words nothing changes."""
 
+from typing import Any
+
 import pytest
 
 from hc.core.action import Verb
-from hc.safety.asked import NOTHING, AskedFacts, facts
+from hc.safety.asked import NOTHING, AskedFacts
 from hc.safety.gate import GateContext, Outcome
-from unit.safety.smooth_support import (
-    CHROME,
-    MAIL,
-    PLAIN,
-    TERMINAL,
-    View,
-    act,
-    area,
-    button,
-    field,
-    judge,
-    keys,
-    notes,
-    put,
-    tap,
-)  # fmt: skip
+from unit.safety import smooth_support as smooth
+from unit.safety.smooth_support import CHROME, MAIL, PLAIN, TERMINAL, act, area, button, field, judge, notes
 
-ASKED = facts(["message Sam saying I'm on my way"])
+
+class CuLike(smooth.View):
+    """A vision-path resolver (ADR 0081 security pass: asked sends run only there)."""
+
+    cu_step = object()
+
+
+def tap(target: Any, bundle: str = PLAIN, **kw: Any) -> Any:
+    return judge(act(Verb.TAP, bundle=bundle), CuLike(e1=target), **kw)
+
+
+def put(target: Any, text: str, bundle: str = PLAIN, **kw: Any) -> Any:
+    return judge(act(Verb.PUT, bundle=bundle, text=text), CuLike(e1=target), **kw)
+
+
+def keys(combo: str, focus: Any, bundle: str = PLAIN, **kw: Any) -> Any:
+    return judge(act(Verb.KEYS, None, bundle=bundle, combo=combo), CuLike(focus), **kw)
+
+
+View = CuLike
+
+ASKED = AskedFacts(budget=1, recipients=1, names=("Sam",))
 NOTE = "note:always_confirm.send_asked"
 MUST, ALLOW, DENY = Outcome.CONFIRM_MUST, Outcome.ALLOW, Outcome.DENY
 WHERE = [(PLAIN, False), (CHROME, True), ("com.tinyspeck.slackmacgap", False)]
@@ -58,8 +67,8 @@ def test_a_single_line_field_return_skips_the_model_when_asked() -> None:
     assert got.outcome is ALLOW and NOTE in notes(got)
 
 
-@pytest.mark.parametrize("asked", [facts(["send a message"]), facts(["message everyone hi"]),
-                                   facts(["draft a reply to Sam"]), facts(["open my mail"])])  # fmt: skip
+@pytest.mark.parametrize("asked", [NOTHING, AskedFacts(budget=1, recipients=6), AskedFacts(question=True),
+                                   ASKED.spent(1)])  # fmt: skip
 def test_words_that_do_not_qualify_keep_the_card(asked: AskedFacts) -> None:
     assert tap(button("Send"), MAIL, asked=asked).outcome is MUST
 
@@ -89,3 +98,9 @@ def test_unreadable_facts_keep_their_card() -> None:
 def test_the_context_refuses_anything_but_asked_facts() -> None:
     with pytest.raises(TypeError):
         GateContext(resolver=type("R", (), {"resolve": lambda self, r: None})(), asked=True)  # type: ignore[arg-type]
+
+
+def test_the_line_path_keeps_its_cards_even_when_asked() -> None:
+    """Security pass MEDIUM: no hold, re-hit or budget on the AX path, so asked sends never run there."""
+    assert smooth.tap(button("Send"), MAIL, asked=ASKED).outcome is MUST
+    assert smooth.keys("return", area("Message"), PLAIN, asked=ASKED).outcome is MUST

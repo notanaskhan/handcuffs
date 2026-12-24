@@ -16,7 +16,7 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import files_run, gate_action, labels, send, send_hold, settled, yield_wait
+from hc.cu import files_run, gate_action, labels, recipient, send, send_hold, settled, yield_wait
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
@@ -24,6 +24,7 @@ from hc.cu.view import CuView, target_info
 from hc.providers.computer_use import CuImage, CuResult
 from hc.safety.cu_body import CuStep
 from hc.safety.fence_text import carries_fence_text
+from hc.session import heard
 from hc.session.live_confirm import Declined, Halted
 from hc.wire.codec import ScreenResult
 
@@ -253,6 +254,12 @@ class Runner:
             view = CuView(step, focus=target_info(facts) if facts is not None else None, site=site)
         hit_ms = int((time.monotonic() - start) * 1000)
         got = await self.submit_step(cu, toolset, action, view, hit=hit, point=point, hit_ms=hit_ms)
+        if (
+            got is None
+            and cu.name in ("type", "paste")
+            and recipient.mismatch(view.focus, cu.text, self.session.ctx.asked.names)
+        ):
+            heard.taint(self.session)  # ADR 0081 H1: a typed recipient the user didn't name: cards return
         if got is None:  # done (or planned): its kind, for the loop's own end (hc.cu.settled)
             reasons = self.last_decision.reasons if self.last_decision is not None else ()
             self.kinds.append(settled.kind(cu.name, combo, view.focus, app.bundle_id, reasons))
@@ -268,7 +275,8 @@ class Runner:
         done = await self.session.submit(action, cu=view)
         self.state.gate_ms += int((time.monotonic() - gate_began) * 1000)
         if send_hold.wants(done):  # ADR 0081: "Sending in 3... say cancel", then a fresh gate decision
-            halted = await send_hold.countdown(self, done, action.app.bundle_id)
+            probe = point if cu.name not in NO_POINT else None
+            halted = await send_hold.countdown(self, done, action.app.bundle_id, hit=hit, probe=probe)
             if halted is not None:
                 self._log(cu, done, "cancelled", None, hit_ms, 0)
                 return _err(cu.tool_id, toolset, halted)
@@ -301,6 +309,8 @@ class Runner:
         self.posted += 1
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
         if sent.status == "done":
+            if send_hold.wants_note(done):  # ADR 0081 H1: each posted asked send spends one
+                heard.spent(self.session)
             self.state.last = cu.name
             if self.state.first_action_ms is None:
                 self.state.first_action_ms = int((time.monotonic() - self.state.started) * 1000)

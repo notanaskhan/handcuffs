@@ -23,6 +23,8 @@ CARRY_MAX: Final = 400  # the previous task's text and summary in a new task's c
 # the app only sends `follows` for speech in the same stretch or an answer to a question)
 CARRY_WINDOW_NS: Final = 60_000_000_000
 ADDED: Final = "The user added: "
+PREVIOUS: Final = "Previous task: "
+TAIL: Final = 100  # a cut keeps this many of the last characters
 
 
 class FollowUps:
@@ -64,10 +66,20 @@ def note(texts: tuple[str, ...]) -> str | None:
 def carry(texts: list[str], previous: str, summary: str | None) -> str:
     """A new task's text from follow-ups that came after their task ended: the words, then the previous task
     as context (bounded, so the whole stays within the task cap)."""
-    said = " ".join(texts)[:FOLLOW_MAX]
-    context = f"Previous task: {previous}"
-    if summary:
-        context += f" (it ended: {summary})"
+    said = ends_kept(" ".join(texts), FOLLOW_MAX)
     room = FOLLOW_MAX - len(said) - 2
-    context = context[: min(CARRY_MAX, room)]
+    limit = min(CARRY_MAX, room)
+    context = PREVIOUS + ends_kept(previous, max(0, limit - len(PREVIOUS)))
+    left = limit - len(context) - len(" (it ended: )")
+    if summary and left > 10:
+        context += f" (it ended: {summary[:left]})"
     return f"{said}\n\n{context}" if room > 20 else said
+
+
+def ends_kept(text: str, limit: int) -> str:
+    """ADR 0081 security pass: a cut keeps the start and the last TAIL characters (a trailing "don't send it"
+    survives), joined by an ellipsis."""
+    if len(text) <= limit:
+        return text
+    tail = min(TAIL, limit // 2)
+    return text[: max(0, limit - tail - 1)] + "…" + text[len(text) - tail :]

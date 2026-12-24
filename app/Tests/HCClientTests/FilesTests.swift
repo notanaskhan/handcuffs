@@ -165,6 +165,18 @@ struct FileToolsTests {
         #expect(rig.tools.run(missing, held: { nil }) == .failure(.notFound))
     }
 
+    @Test func aFolderWithAnUnreadableSubfolderHasNoCount() throws {
+        // ADR 0081 security pass: an unknown count makes the brain ask before a trash
+        let rig = try FileRig()
+        let locked = rig.home + "/Downloads/Old/locked"
+        try FileManager.default.createDirectory(atPath: locked, withIntermediateDirectories: true)
+        rig.file("Downloads/Old/locked/secret.txt")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        #expect(FileItems.count(inside: rig.home + "/Downloads/Old") == nil)
+        #expect(FileItems.count(inside: rig.home + "/Downloads/missing") == nil)
+    }
+
     @Test func homeAndTopLevelHomeFoldersAreNeverTrashedMovedOrRenamed() throws {
         let rig = try FileRig()
         for op: FileOp in [.trash, .move, .rename] {

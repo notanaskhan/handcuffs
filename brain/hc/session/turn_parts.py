@@ -35,6 +35,7 @@ class RunSettings:
     cu_provider: Any = None  # vision-core: the CuProvider (routing builds it; tests pass a fake)
     cu_prewarm: Any = None  # vision-p2 (ADR 0076): the app tree's hc.cu.prewarm.Prewarm (early transcript)
     follow_ups: Any = None  # task-stream: the running app task's hc.session.follow_ups.FollowUps
+    asked_reader: Any = None  # ADR 0081: hc.session.asked_read.AskedReader (None: no asked sends, cards)
 
 
 @dataclass(kw_only=True)
