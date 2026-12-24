@@ -8,6 +8,7 @@ resolver; a computer-use-only kind is the closest line action plus the member in
 """
 
 import asyncio
+import json
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -144,6 +145,8 @@ def facts(situation: Situation, p: str) -> Facts | None:
                      only=frozenset({K.QUIT, K.CLOSE}))  # a web form or a chat draft  # fmt: skip
     if situation is S.FILE_OVERWRITE:  # ADR 0079: the stat step found the move's destination
         return Facts(home, button(p, "Details"), kinds_extras={K.FILE_CHANGE: {"overwrite": True}})
+    if situation is S.TRASH_FEW:  # ADR 0081: the stat step named every item, at most 10 in all
+        return Facts(home, button(p, "Details"), kinds_extras={K.FILE_TRASH: {"few": True}})
     raise AssertionError(situation)
 
 
@@ -170,6 +173,9 @@ _FILE_OP = {K.FILE_READ: "list", K.FILE_OPEN: "open", K.FILE_CHANGE: "move", K.F
 _MEMBER = {K.CLICK: "left_click", K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag",
            K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight",
            K.WINDOW: "window"}  # fmt: skip
+
+
+FEW = json.dumps([{"id": "1:2", "inside": None, "kind": "file", "name": "c.pdf", "path": "/Users/x/c.pdf"}])
 
 
 def _act(verb: Verb, bundle: str, target: str | None = None, **args: Any) -> Action:
@@ -213,7 +219,7 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
         action = _act(Verb.FILE, b, cu="files", op=op, paths="~/Downloads/contract.pdf",
                       dest="~/Documents" if op == "move" else "", name="", window="", count=1,
                       folder="Downloads", overwrite=int(fx.get("overwrite", False)),
-                      runnable=int(fx.get("runnable", False)), items="[]",
+                      runnable=int(fx.get("runnable", False)), items=FEW if fx.get("few") else "[]",
                       summary="the file step")  # fmt: skip
     else:
         raise AssertionError(kind)

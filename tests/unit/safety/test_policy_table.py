@@ -35,7 +35,8 @@ ROOT = Path(__file__).parents[3]
 TEXT = read_policy_text()
 TABLE = default_policy()
 EXTRA_IDS = {"focus_change.ask_first", "always_confirm.grant", "launch.lookalike", "launch.ambiguous",
-             "launch.unknown", "policy.ordinary", "policy.search"}  # fmt: skip  # not in rule_ids.py
+             "launch.unknown", "policy.ordinary", "policy.search",
+             "policy.trash_few"}  # fmt: skip  # not in rule_ids.py
 
 
 def test_every_cell_is_filled_and_the_kinds_are_complete() -> None:

@@ -83,6 +83,7 @@ class Situation(StrEnum):
     PAYMENT_STEP = "payment_step"
     UNSAVED_WORK = "unsaved_work"
     FILE_OVERWRITE = "file_overwrite"  # ADR 0079: a move or rename onto an existing item
+    TRASH_FEW = "trash_few"  # ADR 0081: a files trash of at most TRASH_FEW_MAX items in all (undo kept)
 
 
 class Cell(StrEnum):
@@ -117,8 +118,10 @@ SEARCH_ID = "policy.search"  # the search row's id (allow only)
 DENY_PASSWORD_MANAGER, DENY_PERMISSION_PROMPT = "deny.password_manager", "deny.permission_prompt"
 DENY_CAPTCHA, DENY_PAYMENT_STEP = "deny.captcha", "deny.payment_step"
 OVERWRITE_ID = "always_confirm.overwrite"  # ADR 0079: a file move or rename onto an existing item
+TRASH_FEW_ID = "policy.trash_few"  # ADR 0081: a small trash just runs (allow only)
+TRASH_FEW_MAX = 10  # items in all, folders' contents included (general-agent.md § 7: more needs a yes)
 POLICY_IDS = frozenset({ORDINARY_ID, SEARCH_ID, DENY_PASSWORD_MANAGER, DENY_PERMISSION_PROMPT, DENY_CAPTCHA,
-                        DENY_PAYMENT_STEP, OVERWRITE_ID})  # fmt: skip  # the ids this table introduced
+                        DENY_PAYMENT_STEP, OVERWRITE_ID, TRASH_FEW_ID})  # fmt: skip  # this table's own ids
 _ROW_KEYS = frozenset({"id", "also", "title", "facts", "allow", "ask", "deny", "na", "rest", "notes"})
 
 

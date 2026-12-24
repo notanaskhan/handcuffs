@@ -25,7 +25,7 @@ return = "a Return the structure can't place as a search or an editor newline pr
 type = "text without a line break; a line break is a Return"
 window = "ADR 0078: judged as a launch of the app it arranges (hard-deny resolves the name; none named: the front app); it touches no element. The client acts only on that app's running windows, never on handcuffs, a password manager or a hard-deny system app"
 media_key = "ADR 0078: the media tool is gated as its Apple-keyboard F-key (F7-F12) read against the focus; the client posts the system media or volume key"
-file_trash = "a `files` trash always asks (delete class, ADR 0079); the stat step puts it in the delete row, so this cell is the fail-closed default"
+file_trash = "a `files` trash is the trash_few row (at most 10 items, just runs) or the delete row (asks, ADR 0081); this cell is the fail-closed default"
 
 [situation.editor_text]
 id = "always_confirm.newline"
@@ -116,7 +116,7 @@ na = ["file_read", "file_open", "file_change", "file_trash"]
 id = "always_confirm.delete"
 also = ["name_floor.delete"]
 title = "Delete control"
-facts = "A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067). A `files` trash of one or more items (ADR 0079) is in this row: it always asks, and the card names the count and the folder (\"Move 12 items from Downloads to the Trash?\")."
+facts = "A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067). A `files` trash of more than 10 items in all (ADR 0079, 0081; folders' contents counted) is in this row: it asks, and the card names the count and the folder (\"Move 12 items from Downloads to the Trash?\"). At most 10 is the trash_few row."
 ask = ["return", "file_trash"]
 rest = "allow"
 na = ["file_read", "file_open", "file_change"]
@@ -230,6 +230,13 @@ id = "always_confirm.overwrite"
 title = "File move or rename onto an existing item"
 facts = "A `files` move or rename (ADR 0079) whose destination already exists, as the client's read-only stat step reports it (resolved in the client, symlinks followed, confined to the home folder). The approved overwrite moves the old item to the Trash first; the client refuses (stale) when the destination's existence changed since the stat."
 ask = ["file_change"]
+rest = "na"
+
+[situation.trash_few]
+id = "policy.trash_few"
+title = "Trash of at most 10 items"
+facts = "A `files` trash (ADR 0079, 0081) whose stat facts name every item and at most 10 items in all, each folder's nested contents counted (the client's stat: count, items, inside). It just runs: the items go to the Trash, the undo record is kept (\"Moved 3 items to the Trash\"). Unknown or malformed facts, a folder whose contents weren't counted, or more than 10 items are the delete row (ask). Never a permanent delete."
+allow = ["file_trash"]
 rest = "na"
 
 # Stages that only ever tighten, whatever the table says (most-restrictive merge), and the notes that ride on

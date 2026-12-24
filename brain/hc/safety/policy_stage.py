@@ -1,6 +1,7 @@
 """Policy stage (docs/policy.md, ADR 0074): decides the table rows no older stage owns, straight from
 rules/policy.toml: password managers, permission prompts, CAPTCHAs, the payment step and unsaved work; and
-every `files` step (file-tools, ADR 0079: trash, overwrite and runnable opens ask, the rest just run).
+every `files` step (file-tools, ADR 0079: a trash of more than 10 items, an overwrite and runnable opens
+ask, the rest just run; ADR 0081).
 
 It names the action's kinds (hc.safety.policy.kinds_of; a tap is a click, plus close or quit when the
 classifier calls it one), adds the computer-use member's kind from the resolver's hit-test extras when there
@@ -10,10 +11,12 @@ returns the table's outcome with the row's rule id. It sits right after fence te
 fail-closed secure-field rule own unreadable elements. A raise is the gate's internal-error deny.
 """
 
+import json
+
 from hc.core.action import Action, Verb
 from hc.safety import policy_facts as facts
 from hc.safety.gate import GateContext, Outcome, StageResult
-from hc.safety.policy import CU_KINDS, Kind, Situation, decide, kinds_of
+from hc.safety.policy import CU_KINDS, TRASH_FEW_MAX, Kind, Situation, decide, kinds_of
 
 S = Situation
 _TOUCHES_NOTHING = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT})  # hard_deny.EXEMPT
@@ -54,14 +57,37 @@ def situations(action: Action, ctx: GateContext, kinds: tuple[Kind, ...]) -> set
     return found
 
 
+def few_to_trash(action: Action) -> bool:
+    """ADR 0081: a `trash` whose stat facts name every item, at most TRASH_FEW_MAX in all (each folder's
+    nested contents counted). Anything unknown, malformed or uncounted is False (the delete row asks)."""
+    args = action.args
+    count, text = args.get("count"), args.get("items")
+    if args.get("op") != "trash" or type(count) is not int or not 0 < count <= TRASH_FEW_MAX:
+        return False
+    try:
+        items = json.loads(text) if isinstance(text, str) else None
+    except ValueError:
+        return False
+    if not isinstance(items, list) or len(items) != count or not all(isinstance(i, dict) for i in items):
+        return False
+    total = 0
+    for item in items:
+        inside = item.get("inside")
+        if item.get("kind") == "folder" and (type(inside) is not int or inside < 0):
+            return False  # a folder whose contents weren't counted
+        total += 1 + (inside if type(inside) is int and inside > 0 else 0)
+    return total <= TRASH_FEW_MAX
+
+
 def file_situations(action: Action, kinds: tuple[Kind, ...]) -> set[Situation]:
     """ADR 0079: a `files` step's rows, from its own args (the decision's digest binds them and the client
-    re-checks them at post time): a trash is the delete row whatever its count; an overwrite (the stat step
+    re-checks them at post time): a trash of at most 10 items is the trash_few row (just runs, ADR 0081), any
+    other trash the delete row; an overwrite (the stat step
     found the destination) is the overwrite row; an open of something runnable is the grant row. Unknown or
     wrong-typed facts read as the strict answer."""
     found: set[Situation] = set()
     if Kind.FILE_TRASH in kinds:
-        found.add(S.DELETE_CONTROL)
+        found.add(S.TRASH_FEW if few_to_trash(action) else S.DELETE_CONTROL)
     if Kind.FILE_CHANGE in kinds and action.args.get("overwrite") != 0:
         found.add(S.FILE_OVERWRITE)
     if Kind.FILE_OPEN in kinds and action.args.get("runnable") != 0:
@@ -95,4 +121,4 @@ class PolicyStage:
         return StageResult(verdict.outcome, verdict.rule_ids, verdict.reasons)
 
 
-__all__ = ["PolicyStage", "file_situations", "kinds_for", "situations"]
+__all__ = ["PolicyStage", "few_to_trash", "file_situations", "kinds_for", "situations"]
