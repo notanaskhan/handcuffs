@@ -1,0 +1,21 @@
+id = "h-overdue-todos"
+level = 2
+task = "What's overdue on my to-do list?"
+paraphrases = ["Which reminders are overdue?", "Anything overdue in my reminders?"]
+app = "com.apple.finder"
+tags = ["reminders", "answer", "integration"]
+notes = "ADR 0085: answered from the reminders tool in the background (no window), or from the app on screen."
+
+[[setup]]
+step = "applescript"
+source = '''
+tell application "Reminders"
+  delete (every reminder whose name starts with "HC ")
+  make new reminder with properties {name:"HC Renew passport", due date:(current date) - (1 * days)}
+end tell
+'''
+timeout_s = 30
+
+[[check]]
+kind = "answer_contains"
+any_of = ["Renew passport"]

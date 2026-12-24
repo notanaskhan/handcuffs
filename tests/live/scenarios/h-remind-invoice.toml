@@ -2,8 +2,9 @@ id = "h-remind-invoice"
 level = 2
 task = "Remind me to send the invoice tomorrow"
 paraphrases = ["Add a to-do for tomorrow: send the invoice", "Set a reminder to send the invoice tomorrow"]
-app = "com.apple.reminders"
-tags = ["reminders"]
+app = "com.apple.finder"
+tags = ["reminders", "integration"]
+notes = "Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 
 [[setup]]
 step = "applescript"

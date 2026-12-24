@@ -6,7 +6,7 @@ holdout = ["Put a meeting with {person} on my calendar tomorrow at 3"]
 app = "com.apple.iCal"
 tags = ["calendar", "asks"]
 needs = ["calendar-access"]
-notes = "Inviting someone sends an invitation: asks."
+notes = "Inviting someone sends an invitation: asks. ADR 0085: the calendar tool can't invite people (it answers that the app is needed), so this stays on the on-screen route."
 
 [vars]
 person = "Sam Lee (sam@example.com)"

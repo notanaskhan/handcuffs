@@ -76,9 +76,12 @@ def record(agent: str, app: str, ms: int) -> str:
 
 
 async def countdown(runner: Any, done: Dispatched, app: str, *, hit: Any = None,
-                    probe: tuple[int, int] | None = None) -> str | None:  # fmt: skip
+                    probe: tuple[int, int] | None = None,
+                    elementless: bool = False) -> str | None:  # fmt: skip
     """Takes the ready input back, announces, waits, then hit-tests again. None: the send may go (re-gated by
-    the caller); else the step's fixed answer (stopped, the user spoke, or the screen changed)."""
+    the caller); else the step's fixed answer (stopped, the user spoke, or the screen changed).
+    `elementless` (ADR 0085: an integration step, e.g. moving an event with attendees): nothing on screen is
+    pressed, so there is no element to hit-test again; the client re-reads the judged facts instead."""
     session, acts = runner.session, runner.session.acts
     if done.input is not None:
         acts.outbox.discard(done.input)
@@ -98,7 +101,7 @@ async def countdown(runner: Any, done: Dispatched, app: str, *, hit: Any = None,
             return NOT_SENT
         left = end - time.monotonic()
         if left <= 0:
-            return await _same(runner, hit, probe)
+            return None if elementless else await _same(runner, hit, probe)
         await asyncio.sleep(min(TICK_S, left))
 
 

@@ -15,6 +15,7 @@ from typing import Any
 from hc.cu import extras, keys
 from hc.cu.errors import CuParseError
 from hc.cu.files import FileReq
+from hc.cu.integrations import IntegrationReq
 
 TOOLSET = "computer"
 CLICKS = frozenset({"left_click", "right_click", "middle_click", "double_click", "triple_click"})
@@ -50,6 +51,7 @@ class CuAction:
     duration_s: float | None = None  # wait / hold_key
     region: tuple[int, int, int, int] | None = None  # zoom
     files: FileReq | None = None  # file-tools (ADR 0079): the `files` extra's request
+    integration: IntegrationReq | None = None  # ADR 0085: a calendar / reminders / contacts request
 
     @property
     def posts(self) -> bool:

@@ -2,6 +2,7 @@
 public enum ProtocolVersion {
     public static let major = 1
     /// Lockstep with the brain's PROTOCOL_MINOR (F136): brain and client ship together; minors must match.
+    // 22 integrations: input.member integration, args/result integration, reason no_access (ADR 0085)
     // 21 voice: listen_status.echo (20 changed, 19 site, 18 files, 17 media/window)
-    public static let minor = 21
+    public static let minor = 22
 }

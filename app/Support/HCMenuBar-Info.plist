@@ -26,6 +26,12 @@
     <string>NSApplication</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>handcuffs listens only while you hold the push-to-talk key.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>handcuffs reads and changes your calendar events when you ask it to, without opening the Calendar app.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>handcuffs reads, adds and completes your reminders when you ask it to.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>handcuffs looks up a person's email or phone number when you ask it to message or invite them.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>HCBrainExecutable</key>

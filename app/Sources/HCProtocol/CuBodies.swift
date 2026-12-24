@@ -273,6 +273,8 @@ public enum CuMember: String, Codable, Sendable, CaseIterable {
     case media, window
     // v1.18 file-tools (ADR 0079)
     case files
+    // v1.22 integrations (ADR 0085)
+    case integration
 }
 
 public struct InputArgs: Codable, Sendable, Equatable {
@@ -286,11 +288,13 @@ public struct InputArgs: Codable, Sendable, Equatable {
     @Nullable public var mods: String?
     /// v1.18 (ADR 0079): member `files` only.
     @Nullable public var files: FileArgs?
+    /// v1.22 (ADR 0085): member `integration` only.
+    @Nullable public var integration: IntegrationArgs?
 
     public init(
         point: ShotPoint? = nil, to: ShotPoint? = nil, text: String? = nil, direction: ScrollDirection? = nil,
         amount: Int? = nil, repeat: Int? = nil, durationMs: Int? = nil, mods: String? = nil,
-        files: FileArgs? = nil
+        files: FileArgs? = nil, integration: IntegrationArgs? = nil
     ) {
         self.point = point
         self.to = to
@@ -301,6 +305,7 @@ public struct InputArgs: Codable, Sendable, Equatable {
         self.durationMs = durationMs
         self.mods = mods
         self.files = files
+        self.integration = integration
     }
 }
 
@@ -342,6 +347,8 @@ public enum InputReason: String, Codable, Sendable, Error {
     case offLimits = "off_limits"
     case notFound = "not_found"
     case exists
+    /// v1.22 (ADR 0085): macOS access to the calendar, reminders or contacts isn't granted.
+    case noAccess = "no_access"
 }
 
 public struct InputResultBody: Codable, Sendable, Equatable {
@@ -354,10 +361,12 @@ public struct InputResultBody: Codable, Sendable, Equatable {
     /// v1.20 (ADR 0082): whether the front window's AX snapshot changed after a done pointer or key step;
     /// nil is unknown (not measured, unreadable, or not done).
     @Nullable public var changed: Bool?
+    /// v1.22 (ADR 0085): an `integration` step's answer.
+    @Nullable public var integration: IntegrationOutcome?
 
     public init(
         actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil,
-        changed: Bool? = nil
+        changed: Bool? = nil, integration: IntegrationOutcome? = nil
     ) {
         self.actionId = actionId
         self.status = status
@@ -365,5 +374,6 @@ public struct InputResultBody: Codable, Sendable, Equatable {
         self.ms = ms
         self.files = files
         self.changed = changed
+        self.integration = integration
     }
 }

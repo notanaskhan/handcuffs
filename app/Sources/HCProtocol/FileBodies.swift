@@ -144,6 +144,10 @@ extension InputResultBody: RedactingDescription {
             children: [
                 "actionId": actionId, "status": status.rawValue, "reason": reason?.rawValue as Any,
                 "ms": ms as Any, "items": files?.items?.count as Any, "undo": files?.undo?.count as Any,
+                // v1.22 (ADR 0085): counts only (titles, names and addresses are personal data)
+                "events": integration?.events?.count as Any,
+                "reminders": integration?.reminders?.count as Any,
+                "contacts": integration?.contacts?.count as Any,
             ], displayStyle: .struct)
     }
 }

@@ -19,8 +19,9 @@ from typing import Literal
 from hc.core.fold import skeleton
 from hc.observe.table import ESCAPED_CATEGORIES
 
-Kind = Literal["screen", "transcript", "file", "profile", "note"]
-KINDS: frozenset[str] = frozenset({"screen", "transcript", "file", "profile", "note"})
+# ADR 0085: "integration" is what the calendar, reminders and contacts stores returned (the user's own data)
+Kind = Literal["screen", "transcript", "file", "profile", "note", "integration"]
+KINDS: frozenset[str] = frozenset({"screen", "transcript", "file", "profile", "note", "integration"})
 REMOVED = "[fence-like text removed]"
 _TAG = re.compile(r"[0-9a-f]{8,32}")
 _OPEN = frozenset("<＜﹤‹〈⟨˂❮≪«⦉ᐸ〈❬❰⧼⟪≺ᐊ")

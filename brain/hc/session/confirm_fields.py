@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from hc.core.action import Action, Verb
+from hc.safety.integration_body import ACTION_KEYS
 
 WHY: Final = {
     "always_confirm.send": "sends",
@@ -57,6 +58,7 @@ DIRECTIONS: Final = ("up", "down", "left", "right")
 SCROLL_MAX, WAIT_MAX_MS = 50, 2000  # the parser's caps
 TEXT_VERBS: Final = frozenset({Verb.FIND, Verb.ASK, Verb.SAY, Verb.DONE, Verb.FAIL})
 NEEDS_REF: Final = frozenset({Verb.TAP, Verb.PUT, Verb.PICK})
+INTEGRATION_KEYS: Final = ACTION_KEYS - {"cu"}  # ADR 0085: hc.safety.integration_body
 KEYS: Final[dict[Verb, frozenset[str]]] = {
     Verb.TAP: frozenset(),
     Verb.LOOK: frozenset(),
@@ -85,6 +87,9 @@ KEYS: Final[dict[Verb, frozenset[str]]] = {
             "summary",
         }
     ),
+    # ADR 0085: an integration step: the line shows the capability and the operation; the summary ("Move
+    # "Design review" (Thu 25 Dec 15:00-16:00) to ...?") goes in the untrusted block
+    Verb.INTEGRATION: INTEGRATION_KEYS,
     **{v: frozenset({"text"}) for v in TEXT_VERBS},
 }
 FREE_TEXT: Final = {
@@ -92,6 +97,7 @@ FREE_TEXT: Final = {
     Verb.PICK: "item",
     Verb.LAUNCH: "app",
     Verb.FILE: "summary",
+    Verb.INTEGRATION: "summary",
     **{v: "text" for v in TEXT_VERBS},
 }
 BELOW: Final = {"text": "(text below)", "item": "(item below)", "app": "(app name below)",
@@ -101,6 +107,9 @@ FILE_OPS: Final = {"stat": "check", "list": "list", "reveal": "reveal", "open": 
                    "move": "move", "rename": "rename", "zip": "zip", "trash": "trash",
                    "screenshot": "screenshot"}  # fmt: skip
 FILE_COUNT_MAX = 100
+INTEGRATION_LINES: Final = frozenset({"calendar stat", "calendar list", "calendar create", "calendar move",
+                                      "calendar delete", "reminders list", "reminders create",
+                                      "reminders complete", "contacts resolve"})  # fmt: skip
 
 Arg = tuple[str, str | int]
 
@@ -188,6 +197,12 @@ def _closed_args(action: Action) -> tuple[Arg, ...]:
             raise ValueError("unknown file operation")
         _str(a, "summary")
         return (("op", FILE_OPS[op]), ("count", _int(a, "count", 0, FILE_COUNT_MAX)))
+    if verb is Verb.INTEGRATION:
+        line = f"{_str(a, 'capability')} {_str(a, 'op')}"
+        if line not in INTEGRATION_LINES:
+            raise ValueError("unknown integration operation")
+        _str(a, "summary")
+        return (("op", line),)
     if verb in FREE_TEXT:
         _str(a, FREE_TEXT[verb])
     return ()

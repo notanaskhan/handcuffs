@@ -23,6 +23,7 @@ from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
 from hc.wire.codec import HitResult, InputResult, ScreenResult, dump, parse
 from hc.wire.cu import HitFacts, HitResultBody, InputResultBody, ScreenContext, ScreenResultBody
+from hc.wire.integration import IntegrationOutcome
 from hc.wire.outbox import ActOutbox
 from unit.safety.ticket_support import reference_verify
 
@@ -131,8 +132,11 @@ class CuLink:
             got = self.inputs.pop(0) if self.inputs else ("done", None)
             # ADR 0079: a third item is a `files` step's outcome; ADR 0082: a fourth is `changed`
             status, reason, files, changed = (*got, None, None)[:4]
+            # ADR 0085: a third item that is an IntegrationOutcome is an `integration` step's answer
+            integration = files if isinstance(files, IntegrationOutcome) else None
+            files = None if integration is not None else files
             body = InputResultBody(action_id=message.body.action_id, status=status, reason=reason,  # type: ignore[arg-type]
-                                   ms=3, files=files, changed=changed)  # fmt: skip
+                                   ms=3, files=files, changed=changed, integration=integration)  # fmt: skip
             self.inbox.cu.deliver(InputResult(v=1, id="msg_inputres0001", agent=message.agent, ts_ns=1,
                                               type="input_result", body=body))  # fmt: skip
 
@@ -155,7 +159,7 @@ class CuRun:
 
 
 def rig(provider: FakeCu, *, hits: list[Any] | None = None, inputs: list[Any] | None = None,
-        live: bool = True, target: AppRef = SAFARI) -> CuRun:  # fmt: skip
+        live: bool = True, target: AppRef = SAFARI, never_ask: bool = False) -> CuRun:  # fmt: skip
     printed: list[str] = []
     keys = TicketKeys()
     key = keys.new_session()
@@ -169,7 +173,7 @@ def rig(provider: FakeCu, *, hits: list[Any] | None = None, inputs: list[Any] | 
     session = Session(target=target, self_bundle_ids=frozenset(), emit=printed.append, tickets=keys.issuer(),
                       clock=clock, ui_language="en", stop=switch,
                       live=(lambda: True) if live else (lambda: False),
-                      acts=sender)  # fmt: skip
+                      acts=sender, sends_never_ask=never_ask)  # fmt: skip
     session.ctx = replace(session.ctx, labels=SENDS_ON)
     return CuRun(session, link, provider, printed)
 

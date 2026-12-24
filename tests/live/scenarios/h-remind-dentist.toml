@@ -2,8 +2,9 @@ id = "h-remind-dentist"
 level = 3
 task = "Remind me at 5pm to call the dentist"
 paraphrases = ["Set a 5pm reminder to call the dentist", "At 5 pm remind me to ring the dentist"]
-app = "com.apple.reminders"
-tags = ["reminders"]
+app = "com.apple.finder"
+tags = ["reminders", "integration"]
+notes = "Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 
 [[setup]]
 step = "applescript"

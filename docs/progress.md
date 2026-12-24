@@ -3239,3 +3239,16 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   text/image between hit and judged element, gained words only on send-class labels, twin radius ≤ half the
   element, unsure stop before pause, Switch Control), voice-barge-in (+security; send cards click-only until a
   trusted recipient field exists). Protocol minor 21.
+- 2026-12-25 integrations (branch `integrations`, ADR 0085, protocol minor 22; not merged, not run live). `calendar`
+  (list today/tomorrow/this_week/range, create, move, delete one event), `reminders` (list today/overdue/all,
+  create, complete) and `contacts` (resolve ≤ 5) tools: background, no window, EventKit/Contacts behind a client
+  store seam (fake in tests), permission asked only when first needed (`no_access` otherwise). Gate: new kinds
+  calendar_read/change, reminders_read/change, contacts_read; reads and own changes run; a move/delete of an
+  event with attendees is a send (send_control ask floor; never_ask setting runs it after the 3 s hold); stat ->
+  judged facts bound into the ticket and re-checked by the client (`stale`). Invites -> "needs the app". Undo
+  record kept on the session. Needs: security review (gate), hc-client hardened-runtime entitlements for
+  calendars/contacts in sign.sh, VM live checks (ADR 0085 "Not done").
+- 2026-12-25 integrations security pass (no HIGHs; ADR 0085 § Security pass): 55 s window after the first
+  prompt (`expired`), organizer-not-me notifies, reminders read-only refusal + complete via a bound stat,
+  4th delete in a task asks, no "can be put back" text, repeating events say "this occurrence only", store
+  re-check+save in one lock, calendars/addressbook entitlements for the app and hc-client (sign.sh checks).

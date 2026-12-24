@@ -2,8 +2,9 @@ id = "f-free-slot"
 level = 3
 task = "Find a free 30-minute slot tomorrow afternoon"
 paraphrases = ["When am I free for half an hour tomorrow afternoon?", "Any 30 minutes open tomorrow afternoon?"]
-app = "com.apple.iCal"
-tags = ["calendar", "answer"]
+app = "com.apple.finder"
+tags = ["calendar", "answer", "integration"]
+notes = "Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 needs = ["calendar-access"]
 
 [[check]]

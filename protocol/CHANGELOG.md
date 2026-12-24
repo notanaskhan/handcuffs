@@ -161,3 +161,21 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   The brain passes it to the app as `mic.echo` (app channel 1.14).
 - Fixtures: valid `listen_status--listening-echo-{cancelled,raw}`; invalid `listen_status--echo-{unknown,missing}`;
   every `listen_status` fixture carries `echo`.
+
+## v1.22 (integrations, ADR 0085)
+- Lockstep minor 22. `input.member` gains `integration` (calendar, reminders and contacts through the Mac's own
+  stores; no window opens). `input.args.integration` (required, null on every other member):
+  `{capability: calendar | reminders | contacts, op: stat | list | create | move | delete | complete | resolve,
+  purpose: move | delete | null (a stat's), span: today | tomorrow | this_week | overdue | all | range | null,
+  start, end, due: local minute "YYYY-MM-DDTHH:MM" | null, id: opaque printable ASCII ≤ 300 | null, title,
+  collection, location, name: one line ≤ 200 | null, notes: ≤ 2000 | null, judged: {has_attendees, start, end} |
+  null}`. The wire app is `integration.<capability>` with no pid.
+- `input_result.integration` (required, null otherwise): `{events ≤ 50, reminders ≤ 100, contacts ≤ 5, more, item
+  (a stat's event, a create / move's result), undo {op: created | moved | deleted | completed, id, start, end,
+  event}}`. An event: id, title, start, end, all_day, location, calendar, has_attendees, join_link (https only).
+  A contact: name, ≤ 5 emails, ≤ 5 phones.
+- `input_result.reason` gains `no_access` (the macOS permission for that store isn't granted).
+- Fixtures: valid `input--integration-{list,move,reminder,contacts}`,
+  `input_result--integration-{events,stat,delete,contacts,reminders}`, `input_result--refused-no-access`; invalid
+  `input--integration-{unknown-op,bad-minute,title-newline}`, `input_result--integration-http-link`; every
+  `input` / `input_result` fixture carries `integration: null`.

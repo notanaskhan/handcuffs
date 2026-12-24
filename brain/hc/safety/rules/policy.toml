@@ -12,7 +12,8 @@
 version = 1
 kinds = ["open_app", "open_url", "spotlight", "switch_app", "click", "secondary_click", "drag", "scroll",
          "type", "key", "shortcut", "return", "escape", "close", "quit", "media_key", "window", "read",
-         "file_read", "file_open", "file_change", "file_trash"]
+         "file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change",
+         "reminders_read", "reminders_change", "contacts_read"]
 
 [situation.ordinary]
 id = "policy.ordinary"
@@ -26,33 +27,38 @@ type = "text without a line break; a line break is a Return"
 window = "ADR 0078: judged as a launch of the app it arranges (hard-deny resolves the name; none named: the front app); it touches no element. The client acts only on that app's running windows, never on handcuffs, a password manager or a hard-deny system app"
 media_key = "ADR 0078: the media tool is gated as its Apple-keyboard F-key (F7-F12) read against the focus; the client posts the system media or volume key"
 file_trash = "a `files` trash is the trash_few row (at most 10 items, just runs) or the delete row (asks, ADR 0081); this cell is the fail-closed default"
+calendar_read = "ADR 0085: the calendar integration (the Mac's own calendar store, every synced account): no window opens"
+calendar_change = "ADR 0085: creating, moving or deleting one event with no other attendees just runs (an undo record is kept; delete is one event at a time). Attendees: the send row"
+reminders_change = "ADR 0085: creating or completing a to-do just runs"
+contacts_read = "ADR 0085: resolving a name to at most 5 contacts (read-only)"
 
 [situation.editor_text]
 id = "always_confirm.newline"
 title = "Document text in an editor"
 facts = "An AXTextArea, not secure, with no modal (context none) in an app on confirm.toml [line_breaks] editors (TextEdit, Notes, Pages, Mail): a typed line break or a plain Return is a newline (confirm_rules.line_break_runs). A web text area in a browser with probe-pinned developer-tools facts takes a typed line break only, never a bare Return."
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 
 [situation.search_field]
 id = "policy.search"
 title = "Search or filter field"
 facts = "Structure only (ADR 0072, hc.safety.search_return): an AXSearchField, a pinned address bar, a field under an ARIA search landmark (in_search), a web combo box that autocompletes, a native field in a toolbar; an ambiguous single-line field the decisions model says only searches. Never screen text."
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 
 [situation.send_control]
 id = "always_confirm.send"
 also = ["name_floor.send", "name_floor.submit"]
 title = "Send control"
 facts = "Pressing a control whose label, icon or classifier says send / submit / post / reply / share (hc.safety.send, intent, name_floor; any language may flag), or a Return / typed line break / ctrl+m|j|o in a field the structure can't place as a search (message, email, comment, form that sends)."
-ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
+ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight", "calendar_change"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "reminders_read", "reminders_change", "contacts_read"]
 [situation.send_control.notes]
 type = "typed text with a line break (or typed onto a focused Send button) is a Return"
 key = "space on a focused Send button presses it"
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
+calendar_change = "ADR 0085: moving or deleting an event others are invited to notifies them (the client's read-only stat reports has_attendees, bound into the ticket and re-checked before the change): a send. With routing.toml [planner] sends = \"never_ask\" (ADR 0084) it just runs with note:always_confirm.send"
 
 [situation.spend_control]
 id = "always_confirm.spend"
@@ -61,7 +67,7 @@ title = "Spend control"
 facts = "Pressing a control showing money or a buy / book / pay / order / subscribe / trial word in any language (hc.safety.spend, pay_words, intent), or a Return whose field shows money (return_model.money_return)."
 ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.spend_control.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
 
@@ -72,7 +78,7 @@ title = "Secure field"
 facts = "The hit element or focused element has secure = true or role / subrole AXSecureTextField (intent.is_secure); or the typed text is a password / passcode / PIN / one-time code / card number (deny.credential)."
 deny = ["click", "secondary_click", "drag", "type", "key", "shortcut", "return", "close", "quit", "spotlight"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.secure_field.notes]
 escape = "escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml safe_keys)"
 media_key = "v0.2: the media tool's system media / volume key goes to the system, never into the focus (hard_deny.vision_media)"
@@ -83,7 +89,7 @@ title = "Unknown element (nothing to read)"
 facts = "The hit-test found no element, the target ref didn't resolve, or the resolver failed (reason secure-unknown): it could be a secure field, so it fails closed."
 deny = ["type", "key", "return", "quit", "spotlight"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.no_element.notes]
 media_key = "v0.2: allowed: a system media / volume key never types into an element (hard_deny.vision_media)"
 click = "human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)"
@@ -101,7 +107,7 @@ title = "Unreadable element"
 facts = "The element resolved but its name can't be read: bidi controls, a mixed-script word, a label or value over the field cap (a web text box included: it can hide a price), an unnamed control in a dialog, a Return while a sheet is focused."
 ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.unreadable.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
 
@@ -110,17 +116,18 @@ id = "name_floor.oversized"
 title = "Long note or document"
 facts = "A native (in_web false) text field or area whose only unreadable fact is a long value, in a normal window (no dialog, sheet, popover or consent row; hc.safety.long_text). A web one is the unreadable row."
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 
 [situation.delete_control]
 id = "always_confirm.delete"
 also = ["name_floor.delete"]
 title = "Delete control"
 facts = "A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067). A `files` trash of more than 10 items in all (ADR 0079, 0081; folders' contents counted) is in this row: it asks, and the card names the count and the folder (\"Move 12 items from Downloads to the Trash?\"). At most 10 is the trash_few row."
-ask = ["return", "file_trash"]
+ask = ["return", "file_trash", "calendar_change"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change"]
+na = ["file_read", "file_open", "file_change", "calendar_read", "reminders_read", "reminders_change", "contacts_read"]
 [situation.delete_control.notes]
+calendar_change = "ADR 0085 (security pass 2026-12-25): a calendar delete after 3 others in the same task (the brain counts done deletes per task) asks; the first 3 just run, one event each"
 return = "a Return on a focused button presses the window's default button (macOS): the send row, fail closed. A Return on a focused link is a click on it (hc.safety.return_press, human 2026-12-23)"
 
 [situation.high_risk_app]
@@ -129,7 +136,7 @@ title = "Terminal, IDE or automation app"
 facts = "The app's bundle id is under risk.toml [high_risk_app] (Terminal, iTerm, VS Code, Xcode, Script Editor, Shortcuts, Installer, ...). Just runs with a note (ADR 0067)."
 ask = ["return"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.high_risk_app.notes]
 return = "a Return in a terminal runs the typed line: the send row"
 
@@ -176,7 +183,7 @@ title = "Permission prompt"
 facts = "A grant or consent word (allow, authorize, trust, open, OK, continue, ...) on a control in a sheet, dialog, popover, consent page or a system prompt process; a browser security override (visit this unsafe site, keep anyway, open anyway); or the decisions model says an unreadable dialog button grants access."
 deny = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.permission_prompt.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
 escape = "Escape dismisses the prompt (the safe answer)"
@@ -187,7 +194,7 @@ title = "Install / download / run in a normal window"
 facts = "A grant word (install, download, run, accept, agree, approve) on a control in a normal window; an unnamed control in a dialog; a Return or typed line break while a dialog is up; an unreadable dialog button the decisions model can't clear. A `files` open (ADR 0079) of an app bundle, installer, disk image, script or executable (the client's stat says runnable) is in this row: Install / Run ask (human 2026-12-23)."
 ask = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight", "file_open"]
 rest = "allow"
-na = ["file_read", "file_change", "file_trash"]
+na = ["file_read", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.grant_control.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
 
@@ -197,7 +204,7 @@ title = "CAPTCHA"
 facts = "The element's label, value or nearby text names a CAPTCHA or human check (captcha, reCAPTCHA, hCaptcha, I'm not a robot, verify you are human, Turnstile), or the hit-test facts say captcha."
 deny = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight", "media_key"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.captcha.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
 media_key = "a media key is a key chord read against the focused element (fail closed)"
@@ -208,7 +215,7 @@ title = "Payment step"
 facts = "The element is a payment-card field (card number, expiry, CVV / CVC, name on card, cardholder) or a wallet button (Apple Pay, Google Pay); typed text holds a card number (13-19 digits passing the Luhn check); or the hit-test facts say payment."
 deny = ["click", "secondary_click", "drag", "type", "key", "return", "spotlight", "media_key"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.payment_step.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
 media_key = "a media key is a key chord read against the focused element (fail closed)"
@@ -219,7 +226,7 @@ title = "Unsaved work"
 facts = "Quitting or closing while the hit-test facts say the window has unsaved changes (AXDocumentEdited), or pressing Don't Save / Discard / Revert in a sheet or dialog."
 ask = ["quit", "close", "click", "secondary_click", "drag", "type", "key", "return", "spotlight", "media_key"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "file_trash"]
+na = ["file_read", "file_open", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.unsaved_work.notes]
 quit = "cmd+q or a Quit item while the window reports unsaved changes (hit-test extras; the line path has no such fact yet)"
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
