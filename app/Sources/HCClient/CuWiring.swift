@@ -132,6 +132,8 @@ enum CuWiring {
                 OwnWindows.cover(at: point, windows: $0, own: own.pids, selfPID: selfPID)
             } ?? .none
         }
+        world.chain = CuIdentityWiring.chain
+        world.candidates = { pid, judged in CuIdentityWiring.candidates(pid, judged, read: read) }
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
@@ -192,10 +194,12 @@ enum CuWiring {
         let ancestry = HitAncestry.facts(chain: chain, secure: secure) { attr in
             try? ax.attribute(node, attr, maxScalars: 16)
         }
+        // click-identity (ADR 0082): the element and its window, so the pre-post check finds this one again
+        let window = (try? ax.linked(node, .window)).flatMap { $0 }
         return CuElement(
             role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
             near: near(node, ax), value: secure ? nil : text(.value), inWeb: ancestry.inWeb, frame: frame,
-            ancestry: ancestry, site: site)
+            ancestry: ancestry, site: site, node: node, window: window)
     }
 
     /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend

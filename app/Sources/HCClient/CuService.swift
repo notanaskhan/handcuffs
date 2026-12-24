@@ -119,6 +119,9 @@ public final class CuService: @unchecked Sendable {
         guard let app, let element else {
             return HitResultBody(replyTo: id, status: .none, reason: nil, facts: nil, screen: screen)
         }
+        let fingerprint = element.fingerprint(owner: app.bundleID)
+        // click-identity (ADR 0082): kept so the input's pre-post check can find this very element again
+        shots.judged.add(fingerprint, CuJudged.Entry(pid: app.pid, owner: app.bundleID, element: element))
         let facts = HitFacts(
             role: Self.role(element.role), subrole: Self.role(element.subrole),
             label: Self.cap(element.label),
@@ -127,7 +130,7 @@ public final class CuService: @unchecked Sendable {
             container: element.ancestry?.container.flatMap { HitContainer(rawValue: $0.rawValue) },
             inSearch: element.ancestry?.inSearch, inToolbar: element.ancestry?.inToolbar,
             autocomplete: element.ancestry?.autocomplete, defaultButton: element.ancestry?.defaultButton,
-            bundleId: app.bundleID, pid: Int(app.pid), fingerprint: element.fingerprint(owner: app.bundleID),
+            bundleId: app.bundleID, pid: Int(app.pid), fingerprint: fingerprint,
             site: Self.site(element.site))
         return HitResultBody(replyTo: id, status: .ok, reason: nil, facts: facts, screen: screen)
     }

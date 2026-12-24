@@ -33,13 +33,20 @@ public struct CuElement: Sendable, Equatable {
     /// v0.2 (protocol v1.19): the host of the web page that holds the element (its AXWebArea's AXURL); nil
     /// outside web content or when unread.
     public var site: String?
+    /// click-identity (ADR 0082): the AX element itself (equality is `CFEqual`) and its `AXWindow`; nil when
+    /// unread. Never sent anywhere: the pre-post check finds the judged element again with them.
+    public var node: AXNode?
+    public var window: AXNode?
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         inWeb: Bool?,
-        frame: AXRect?, ancestry: HitAncestryFacts? = nil, site: String? = nil
+        frame: AXRect?, ancestry: HitAncestryFacts? = nil, site: String? = nil, node: AXNode? = nil,
+        window: AXNode? = nil
     ) {
         self.site = site
+        self.node = node
+        self.window = window
         self.role = role
         self.subrole = subrole
         self.label = label
@@ -90,6 +97,11 @@ public struct CuWorld: Sendable {
     // vision-p2 (ADR 0076)
     /// Phase A: one of handcuffs' own windows over the point, and whether it lets a click through (OwnWindows).
     public var ownCover: @Sendable (InputPoint) -> OwnWindows.Cover = { _ in .none }
+    /// click-identity (ADR 0082): the element of the pid at the point and its ancestors (nearest first).
+    public var chain: @Sendable (Int32, InputPoint) -> [AXNode] = { _, _ in [] }
+    /// click-identity: the judged element re-read (if it still exists) and the elements of its window with its
+    /// role and label near its frame, each with fresh facts (bounded walk). Filtered again by `CuIdentity`.
+    public var candidates: @Sendable (Int32, CuElement) -> [CuElement] = { _, _ in [] }
     /// The user moved, clicked or typed in the last 250 ms (`ScreenOwner.userActive`).
     public var userActive: @Sendable () -> Bool
     /// No user key down for 500 ms (`ScreenOwner.typingPaused`).
@@ -167,6 +179,8 @@ public final class CuShots: @unchecked Sendable {
     public static let capacity = 16
     private let lock = NSLock()
     private var shots: [(String, ShotFrame)] = []
+    /// click-identity (ADR 0082): what this task's hit-tests judged, by fingerprint.
+    public let judged = CuJudged()
 
     public init() {}
 

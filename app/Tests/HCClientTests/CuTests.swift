@@ -47,6 +47,12 @@ final class CuRig: @unchecked Sendable {
     var slept: [Int] = []
     var coverSequence: [OwnWindows.Cover] = []  // answers in order, then `cover`
     var coverReads = 0
+    // click-identity (ADR 0082)
+    var chainAt: @Sendable (InputPoint) -> [AXNode] = { _ in [] }
+    var found: [CuElement] = []
+    var foundAfterMs = 0
+    var focusAfterMs = 0
+    var lateFocus: CuElement?
 
     init() {
         let arming = arming
@@ -66,7 +72,10 @@ final class CuRig: @unchecked Sendable {
             nowNs: { [self] in now }, verify: { [self] _ in ticketOK ? nil : .badTicket },
             privateMode: { false },
             frontApp: { [self] in front }, appAt: { [self] _ in under }, element: { [self] _, _ in element },
-            focused: { [self] _ in focusSet ? focus : element },
+            focused: { [self] _ in
+                if let lateFocus, slept.reduce(0, +) >= focusAfterMs { return lateFocus }
+                return focusSet ? focus : element
+            },
             isOwn: { _, bundle in bundle?.hasPrefix("dev.handcuffs") == true },
             userInputDown: { false }, secureInputOn: { false }, sleepMs: { [self] in slept.append($0) },
             pointer: { nil },
@@ -87,6 +96,8 @@ final class CuRig: @unchecked Sendable {
                 return true
             },
             spotlight: { [self] in spotlightPid }, windows: windows)
+        made.chain = { [self] _, point in chainAt(point) }
+        made.candidates = { [self] _, _ in slept.reduce(0, +) >= foundAfterMs ? found : [] }
         made.ownCover = { [self] point in
             coverReads += 1
             if let next = coverSequence.first {

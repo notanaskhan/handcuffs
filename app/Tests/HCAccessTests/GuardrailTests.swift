@@ -37,6 +37,8 @@ extension HCAccessWalkTests {
                 case "RealAXHitTest.swift": ["import ApplicationServices", "import Foundation"]
                 // pointer-click ladder rung 3: the one selection write (kAXSelectedAttribute = true).
                 case "RealAXSelectBackend.swift": ["import ApplicationServices", "import Foundation"]
+                // click-identity (ADR 0082): read-only batched reads and the hit chain (never a value, never a write).
+                case "RealAXBatchRead.swift": ["import ApplicationServices", "import Foundation"]
                 case "ElectronShape.swift": ["import Foundation", "import HCProtocol"]
                 default: ["import Foundation"]
                 }
