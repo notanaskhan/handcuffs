@@ -26,7 +26,15 @@ extension AppText {
     /// ADR 0083 voice confirmation: what the caption says after a spoken answer to a card.
     public static let cardYes = "OK — going ahead."
     public static let cardNo = "Cancelled."
-    public static let cardGaveUp = "Didn't catch a yes or no, so it's cancelled."
+    public static let cardGaveUp = "Didn't catch an answer, so it's cancelled."
+    /// Security pass B1: the answer words are only in the caption, never spoken.
+    public static let cardSaySend =
+        "Say \u{201C}send it\u{201D} or \u{201C}cancel\u{201D} — or click the card"
+    public static let cardSayDelete =
+        "Say \u{201C}delete it\u{201D} or \u{201C}cancel\u{201D} — or click the card"
+    /// Security pass B2: without echo cancellation a spoken answer is refused; the card is clicked.
+    public static let cardClickOnly =
+        "I can\u{2019}t hear you clearly over the speaker \u{2014} click Allow on the card."
     /// Listening went off because the Mac locked or slept (ADR 0068 amendment 2026-12-24); a press turns it on.
     public static let listeningOffLocked =
         "Stopped listening: the Mac locked or slept. Press the key to listen again."

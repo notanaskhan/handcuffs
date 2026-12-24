@@ -39,15 +39,18 @@ public final class ConfirmDriver {
     /// ADR 0083: the card is gone (answered, closed, stopped): a question still being spoken stops.
     public var onCardGone: (() -> Void)?
 
+    /// ADR 0083 security pass MEDIUM: the app's name from its bundle, spoken in preference to the card's field.
+    public var appName: ((String) -> String?)?
+
     /// ADR 0083: the up, unanswered card voice may answer, or nil.
     public var voiceAsk: VoiceConfirm.Ask? {
         guard let card = model.card, !card.answered else { return nil }
-        return VoiceConfirm.ask(card.show)
+        return VoiceConfirm.ask(card.show, appName: appName?(card.show.bundleID))
     }
 
-    /// ADR 0083: a spoken yes / no (the model decides whether it may answer); true when a reply was sent.
-    public func spoken(_ yes: Bool) -> Bool {
-        let effects = model.spoken(yes)
+    /// ADR 0083: a spoken yes / no for card `id` (the model decides whether it may answer); true when sent.
+    public func spoken(card id: String, _ yes: Bool) -> Bool {
+        let effects = model.spoken(card: id, yes)
         perform(effects)
         return !effects.isEmpty
     }
@@ -58,7 +61,7 @@ public final class ConfirmDriver {
             perform(model.show(show, now: clock.now))
             if let card = model.card {
                 schedule(after: Double(card.show.limitMs) / 1000)
-                if card.show == show, let ask = VoiceConfirm.ask(show) { onVoiceCard?(ask) }
+                if card.show == show, let ask = voiceAsk { onVoiceCard?(ask) }
             }
         case .close(let card, let reason): perform(model.close(card: card, reason: reason))
         case .hideAll: perform(model.hideAll())

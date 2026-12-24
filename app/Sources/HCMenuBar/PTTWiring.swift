@@ -32,8 +32,8 @@ final class PTTWiring {
         // ADR 0083: the user's voice cut in
         model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }
         // ADR 0083: the re-ask is spoken after the transcript that missed has been handled
-        model.askAgain = { [weak self] text in
-            DispatchQueue.main.async { self?.speak(text, question: true) }
+        model.askAgain = { [weak self] ask in
+            DispatchQueue.main.async { self?.speak(ask.again, card: ask.card) }
         }
     }
 
@@ -54,9 +54,9 @@ final class PTTWiring {
     }
 
     /// Speaks `text`; with echo cancellation the user's voice can cut it off (ADR 0083, PTTBargeIn).
-    func speak(_ text: String, question: Bool = false) {
-        apply(model.speakingStarted(text))
-        speakingQuestion = question
+    func speak(_ text: String, card: String? = nil) {
+        apply(model.speakingStarted(text, card: card))
+        speakingQuestion = card != nil
         speaker.speak(text) { [weak self] in
             guard let self else { return }
             self.speakingQuestion = false
@@ -67,8 +67,11 @@ final class PTTWiring {
     /// ADR 0083 voice confirmation: a card voice may answer is asked out loud while listening is on (the card is
     /// up for a click either way); the next words answer it (PTTCard).
     func askCard(_ ask: VoiceConfirm.Ask) {
-        guard model.handsFree else { return }
-        speak(ask.question, question: true)
+        switch model.cardShown(ask) {
+        case .question(let text)?: speak(text, card: ask.card)
+        case .clickOnly(let text)?: speak(text)  // B2: no echo cancellation, no spoken answer
+        case nil: break
+        }
     }
 
     /// The card was answered or closed: a question still being spoken stops.

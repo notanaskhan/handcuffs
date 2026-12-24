@@ -107,3 +107,33 @@ while idle (no commands from it; media volume unchanged), a FaceTime/Zoom call (
 call's own; who wins the device), interrupting Atlas mid-answer (stop latency, the next request carried), a send
 card answered by voice ("yes", "no", something else twice), a configuration-change storm when voice processing
 starts.
+
+## Security pass 2026-12-24
+
+- **B1 fixed (Atlas answering its own question).** The spoken question and re-ask contain no answer phrase
+  ("Send ‘Happy birthday Anas, see you t…’ to Anas in Mail?"; the answer words are only in the caption, "Say
+  “send it” or “cancel” — or click the card"). The utterance open while the question was spoken is cancelled when
+  it ends (with echo cancellation too) and only an utterance opened after the question ended may answer
+  (`AskedCard.endedAt` vs the utterance's start; a cut-off question ends at the cut). Every final offered as an
+  answer is judged by `ReplyEcho` against the question and dropped when it is Atlas's own words.
+- **B2 fixed (room / video / call saying "okay").** Only deliberate whole-utterance phrases that name the action
+  answer yes: send cards "send it", "yes send it", "yes send" (+ es/fr/de/it/pt/nl), trash cards "delete it",
+  "yes delete it" (+ the same languages); bare "yes / ok / okay / sure / yeah / go / sí / ja / да / 是" never do.
+  With the raw mic (no echo cancellation) no spoken answer is taken: Atlas says "I can’t hear you clearly over the
+  speaker — click Allow on the card." (the card's button is Allow) and the usual path refuses the submit.
+- **B3 fixed (what is confirmed must be said).** A send's question names the recipient (the card's escaped,
+  capped target; a target that only names a control — "Send", "Message body", … — means click only) and a
+  30-character prefix of the text; a trash says the count from the trusted action line ("Move 14 items to the
+  Trash?"); a delete control without a count is click only. Note: the card has no recipient field, so most
+  Send-button cards are click only until the brain adds one.
+- **MEDIUMs fixed.** The answer carries the card id (`answerCard(card, yes)` → `ConfirmCardModel.spoken(card:_:)`
+  checks it). A card shown before listening was on (never asked) takes no spoken answer. `name_floor.submit` is
+  not a voice rule. G-C1 now flags `.spoken(` on any receiver outside ConfirmDriver / ConfirmWiring and
+  `answerSpoken(` outside ConfirmWiring / AppDelegate (planted meta tests). Barge-in needs ≥ 2 words not in the
+  reply and ≥ 3 words in all, or a stop word ("stop", "cancel", "wait", "pause"); after the speech has ended only
+  Atlas's own words are dropped in the 0.5 s tail. A fallback to the raw mic reported during the tail cancels
+  the utterance and starts the 1 s grace at once (during speech the raw guard already drops everything). The
+  spoken app name is the bundle's display name (NSWorkspace), the card's field only as a fallback.
+- **Residual:** a message or recipient that itself contains "send it" makes the user's real "send it" look like
+  echo (dropped, then re-asked, then cancelled): fails safe. Room reverb under 0.5 s after the question can reach
+  the fresh utterance; echo cancellation, the echo judge and the phrase set cover it.

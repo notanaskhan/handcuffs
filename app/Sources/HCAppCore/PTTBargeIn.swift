@@ -18,6 +18,8 @@ struct EchoGuard {
     var spanUpTo = 0
     /// The utterance whose words stopped Atlas talking.
     var bargedID: String?
+    /// The card whose question is being spoken (PTTCard).
+    var question: String?
 }
 
 extension PTTModel {
@@ -30,10 +32,18 @@ extension PTTModel {
         case barge(String)
     }
 
-    /// The client's `listening` report for the active id says whether its mic cancels echo.
-    func echoReported(_ mic: AppChannelCodec.Mic) {
-        guard mic.state == .listening else { return }
+    /// The client's `listening` report for the active id says whether its mic cancels echo. Security pass
+    /// MEDIUM: a fallback to the raw mic while Atlas's words may still be in the room applies the raw guard at
+    /// once: the utterance that heard them is cancelled and the 1 s grace runs (while speaking, the guard drops
+    /// everything and `speakingEnded` does the rest).
+    func echoReported(_ mic: AppChannelCodec.Mic) -> [TaskBarModel.Effect] {
+        guard mic.state == .listening else { return [] }
+        let was = echo.cancelled
         echo.cancelled = mic.echo == .cancelled
+        guard was, !echo.cancelled, !speaking, now() < echo.tailUntil else { return [] }
+        quietUntil = now() + Self.echoGrace
+        echo.tailUntil = 0
+        return cancelActive()
     }
 
     /// What to do with a transcript for the active utterance before any of the usual rules.
@@ -49,7 +59,7 @@ extension PTTModel {
         guard judging, echo.bargedID != heard.id else { return .pass(kept) }
         switch reply.judge(Array(tokens.dropFirst(upTo))) {
         case .nothing:
-            return .drop
+            return speaking ? .drop : .pass(kept)  // after the speech only Atlas's own words are dropped
         case .echo:
             echo.spanID = heard.id
             echo.spanUpTo = tokens.count
@@ -66,6 +76,7 @@ extension PTTModel {
         quietUntil = now()
         echo.tailUntil = now() + Self.echoTail
         echo.bargedID = id
+        questionEnded()
         stopSpeech?()
     }
 

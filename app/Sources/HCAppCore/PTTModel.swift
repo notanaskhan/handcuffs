@@ -59,9 +59,10 @@ public final class PTTModel: @unchecked Sendable {
     /// ADR 0083 voice confirmation (PTTCard.swift): the card voice may answer, if one is up; answering it (true:
     /// a reply was sent); speaking the re-ask. Set by the wiring; nil seams mean no voice answers.
     public var cardAsk: (() -> VoiceConfirm.Ask?)?
-    public var answerCard: ((Bool) -> Bool)?
-    public var askAgain: ((String) -> Void)?
+    public var answerCard: ((_ card: String, _ yes: Bool) -> Bool)?
+    public var askAgain: ((VoiceConfirm.Ask) -> Void)?
     var cardMisses: (card: String, misses: Int)?
+    var asked: AskedCard?
     /// ADR 0083: the client's mic cancels echo (its latest `listening` said so); spoken barge-in is on.
     public var echoCancelled: Bool { echo.cancelled }
     private var watchdog: Cancellable?
@@ -80,6 +81,8 @@ public final class PTTModel: @unchecked Sendable {
     public static let hintSeconds = 3.0
     public static let pauseHintSeconds = 6.0
     private var startedAt: Double?
+    /// When the active utterance was opened (PTTCard: only one opened after a question may answer it).
+    var utteranceStartedAt: Double? { activeID == nil ? nil : startedAt }
     var heardWords = false
     var ended = false  // this app asked the client to end (the second press)
     /// Hands-free listening mode is on: each utterance that ends starts the next.

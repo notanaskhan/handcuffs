@@ -206,8 +206,8 @@ extension AppDelegate {
         confirm.connectVoice(
             ask: { [weak ptt] ask in ptt?.askCard(ask) }, gone: { [weak ptt] in ptt?.cardGone() })
         ptt.model.cardAsk = { [weak confirm] in MainActor.assumeIsolated { confirm?.voiceAsk } }
-        ptt.model.answerCard = { [weak confirm] yes in
-            MainActor.assumeIsolated { confirm?.answerSpoken(yes) ?? false }
+        ptt.model.answerCard = { [weak confirm] card, yes in
+            MainActor.assumeIsolated { confirm?.answerSpoken(card: card, yes) ?? false }
         }
     }
 }
