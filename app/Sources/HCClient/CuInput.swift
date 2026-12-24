@@ -220,7 +220,8 @@ public struct CuInput: Sendable {
     private func type(_ passed: CuChecks.Passed, _ pid: Int32) -> Outcome {
         guard let text = passed.body.args.text, !text.isEmpty else { return .failure(.unsupported) }
         let units = Array(text.utf16)
-        if text.count == 1, units.count <= HeldLedger.maxUnicodeUnits, text != "\n", text != "\r" {
+        // security pass HIGH A1: "\r\n" is one grapheme; any text with a line break is pasted, never stroked
+        if text.count == 1, units.count <= HeldLedger.maxUnicodeUnits, !text.contains(where: \.isNewline) {
             return stroke(.key(0), text: units, passed, pid)
         }
         return pasteText(text, pid: pid, passed)
