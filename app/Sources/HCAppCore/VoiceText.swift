@@ -23,6 +23,10 @@ extension AppText {
     public static let nothingToStop = "Nothing to stop."
     /// A press while Atlas spoke (barge-in): the speech stopped, the mic is still on; a second press turns it off.
     public static let stoppedTalking = "Stopped talking — still listening."
+    /// ADR 0083 voice confirmation: what the caption says after a spoken answer to a card.
+    public static let cardYes = "OK — going ahead."
+    public static let cardNo = "Cancelled."
+    public static let cardGaveUp = "Didn't catch a yes or no, so it's cancelled."
     /// Listening went off because the Mac locked or slept (ADR 0068 amendment 2026-12-24); a press turns it on.
     public static let listeningOffLocked =
         "Stopped listening: the Mac locked or slept. Press the key to listen again."

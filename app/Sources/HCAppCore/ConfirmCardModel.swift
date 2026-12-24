@@ -108,6 +108,17 @@ public final class ConfirmCardModel {
         return [.send(reply(current, answer)), .redraw]
     }
 
+    /// ADR 0083: a spoken answer, only for a card voice may answer (`VoiceConfirm.kind`: a must-approve send or
+    /// delete). A yes needs the card armed and visible, like a click (the brain's own dwell, r4); a no only an
+    /// unanswered card. One reply per card, as for clicks.
+    public func spoken(_ yes: Bool) -> [Effect] {
+        guard var current = card, !current.answered, VoiceConfirm.kind(current.show) != nil else { return [] }
+        if yes && armedEpoch == nil { return [] }
+        current.answered = true
+        card = current
+        return [.send(reply(current, yes ? .yes : .no)), .redraw]
+    }
+
     public func close(card id: String, reason: AppChannelCodec.CloseReason) -> [Effect] {
         if reason == .stopped { return hideAll() }
         guard card?.show.card == id else { return [] }

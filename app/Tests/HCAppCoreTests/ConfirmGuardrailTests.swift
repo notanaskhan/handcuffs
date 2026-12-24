@@ -2,7 +2,8 @@ import Foundation
 import Testing
 
 /// F153 guardrails (contract § 5, Rev 2 R4/R11, R14 d): source scans with planted meta tests.
-/// - G-C1: a reply is built only in ConfirmCardModel; `.answer(` on the model only in ConfirmDriver; the
+/// - G-C1: a reply is built only in ConfirmCardModel; `.answer(` on the model only in ConfirmDriver; ADR 0083:
+///   `.spoken(` on the model only in ConfirmDriver, on the driver only in ConfirmWiring; the
 ///   driver's `clicked(` only from the renderer wiring and the batch B tool; no voice, push-to-talk or task-bar
 ///   file names the pop-up's model, driver or reply.
 /// - G-C8: no logging in the pop-up's files; the batch B tool prints fixed fact lines only (no card field).
@@ -48,6 +49,14 @@ import Testing
             if file.code.contains(".clicked(") && file.path != "HCMenuBar/ConfirmWiring.swift" {
                 hits.append("\(file.path) clicks the card")
             }
+            // ADR 0083: a spoken answer reaches the card model only through the driver, called only by the
+            // pop-up's wiring (which the app delegate joins to the voice model's closures)
+            if file.code.contains("model.spoken(") && file.path != "HCAppCore/ConfirmDriver.swift" {
+                hits.append("\(file.path) answers the card by voice")
+            }
+            if file.code.contains("driver.spoken(") && file.path != "HCMenuBar/ConfirmWiring.swift" {
+                hits.append("\(file.path) answers the card by voice")
+            }
             let voiceOrBar = ["PTT", "Voice", "TaskBar", "Hotkey", "PushToTalk", "Mic"].contains {
                 file.path.contains($0)
             }
@@ -70,6 +79,8 @@ import Testing
             path: "HCAppCore/TaskBarModel.swift",
             code: "send(.confirmReply(card: c, actionID: a, decisionID: d, answer: .yes))")
         #expect(!Self.replyHits([built]).isEmpty)
+        let spoken = AppSources.File(path: "HCAppCore/PTTCard.swift", code: "driver.model.spoken(true)")
+        #expect(Self.replyHits([spoken]).contains("HCAppCore/PTTCard.swift answers the card by voice"))
     }
 
     // --- G-C8 ---------------------------------------------------------------------------------------------

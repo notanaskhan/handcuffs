@@ -56,6 +56,12 @@ public final class PTTModel: @unchecked Sendable {
     var echo = EchoGuard()
     /// ADR 0083: stops Atlas's speech now (the wiring's AnswerSpeaker); called when the user's voice cuts in.
     public var stopSpeech: (() -> Void)?
+    /// ADR 0083 voice confirmation (PTTCard.swift): the card voice may answer, if one is up; answering it (true:
+    /// a reply was sent); speaking the re-ask. Set by the wiring; nil seams mean no voice answers.
+    public var cardAsk: (() -> VoiceConfirm.Ask?)?
+    public var answerCard: ((Bool) -> Bool)?
+    public var askAgain: ((String) -> Void)?
+    var cardMisses: (card: String, misses: Int)?
     /// ADR 0083: the client's mic cancels echo (its latest `listening` said so); spoken barge-in is on.
     public var echoCancelled: Bool { echo.cancelled }
     private var watchdog: Cancellable?

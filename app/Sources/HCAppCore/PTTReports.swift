@@ -98,6 +98,7 @@ extension PTTModel {
         disarmSettle()
         submitted = true
         bar.heard = nil
+        if let effects = cardAnswer(said) { return effects }  // ADR 0083: a card asked by voice comes first
         let text: String
         var follows: String?
         let running = bar.pending != nil
