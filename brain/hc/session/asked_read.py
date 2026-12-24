@@ -68,10 +68,10 @@ class AskedReader:
                 if size > MAX_CHARS:
                     return None
                 parts.append(chunk.text)
-        return parse("".join(parts))
+        return parse_reply("".join(parts))
 
 
-def parse(text: str) -> object | None:
+def parse_reply(text: str) -> object | None:
     """One JSON object (optionally inside a ``` fence); anything else is None."""
     body = text.strip()
     if body.startswith("```"):
@@ -83,4 +83,4 @@ def parse(text: str) -> object | None:
     return data if isinstance(data, dict) else None
 
 
-__all__ = ["MODEL", "TIMEOUT_S", "AskedReader", "parse"]
+__all__ = ["MODEL", "TIMEOUT_S", "AskedReader", "parse_reply"]

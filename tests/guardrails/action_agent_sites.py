@@ -120,6 +120,9 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "a DecisionCall cost record (counts only); a record never acts",
     ("brain/hc/session/decision_cost.py", "_book"): "F151: a decision_cost span field and its meter key",
     ("brain/hc/session/decision_cost.py", "flush"): "F151: the meter key of a too_many_pending unknown",
+    ("brain/hc/session/asked_read.py", "AskedReader._ask"): "ADR 0081: the asked read's provider request "
+    "takes the session's own agent (heard.hear passes session.agent.id); the reply only ever removes cards' "
+    "asks, it never acts",
     ("brain/hc/audio/stt.py", "transcribe_utterance"): "F095: the caller's agent (agt_session for speech), "
     "passed into the STT request and its stt_request span; never minted here",
     ("bench/launchbench/rows_warm.py", "sample"): "F139: a warm span field in the launch bench",

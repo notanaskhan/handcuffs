@@ -6,10 +6,10 @@ import json
 
 from hc.core.clock import FakeClock
 from hc.core.ids import AgentId
-from hc.session.asked_read import MODEL, AskedReader, parse
 from hc.prompts.asked import SYSTEM, build_asked_prompt
 from hc.providers.fake import Fail, FakeProvider, Stall, Text
 from hc.safety.asked import from_reply
+from hc.session.asked_read import MODEL, AskedReader, parse_reply
 
 TAG = "0123456789ab"
 AGENT = AgentId("agt_cli")
@@ -35,7 +35,7 @@ def test_errors_stalls_and_junk_are_none() -> None:
     assert read([Stall()], timeout_s=0.05) is None
     assert read([Text("Sure! Sam is named.")]) is None
     assert read([Text("[1, 2]")]) is None
-    assert parse("```json\n" + json.dumps(REPLY) + "\n```") == REPLY
+    assert parse_reply("```json\n" + json.dumps(REPLY) + "\n```") == REPLY
 
 
 def test_the_same_words_are_read_once() -> None:

@@ -93,8 +93,8 @@ def asked_reader(route: Any, clock: Clock, *, client: Any = None) -> Any:
     (base URL, key env from env/Keychain as today) with the Haiku model; None without a vision route."""
     if getattr(route, "acting", "ax") != "vision" or getattr(route, "adapter_config", None) is None:
         return None
-    from hc.session.asked_read import AskedReader
     from hc.providers.anthropic import AnthropicConfig, AnthropicProvider
+    from hc.session.asked_read import AskedReader
 
     cfg = route.adapter_config
     try:
