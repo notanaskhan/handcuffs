@@ -5,5 +5,8 @@ import AppKit
 /// https://developer.apple.com/documentation/appkit/nsworkspace/isvoiceoverenabled (macOS 10.13+; checked
 /// 2026-12-25).
 enum AssistiveTech {
-    static let voiceOverOn: @Sendable () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
+    // re-check MEDIUM: Switch Control relies on the same flag
+    static let voiceOverOn: @Sendable () -> Bool = {
+        NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled
+    }
 }

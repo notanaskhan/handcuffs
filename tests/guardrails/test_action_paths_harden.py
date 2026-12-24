@@ -84,6 +84,6 @@ def test_rig_refuses_a_patched_gate_init(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_rig_refuses_a_gutted_stage_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(session_module, "default_stages", lambda: [])
+    monkeypatch.setattr(session_module, "default_stages", lambda *_: [])
     with pytest.raises(AssertionError, match="stages"):
         rig(monkeypatch, DRIVERS["planner"][0])

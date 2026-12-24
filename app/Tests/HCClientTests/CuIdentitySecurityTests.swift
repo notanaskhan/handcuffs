@@ -27,13 +27,19 @@ struct CuIdentitySecurityTests {
         rig.linkLabels[axn(9)] = "Archive"
         rig.chainAt = { _ in [axn(9), axn(1)] }
         #expect(try rig.click(fp, bundle: c.bundle).failureValue == .stale)
-        let (ok, judged2, fp2) = CuRig.judged(c)  // text, an image and an unlabelled group pass
+        let (ok, judged2, fp2) = CuRig.judged(c)  // text and an image pass
         ok.found = [judged2]
         ok.linkRoles[axn(7)] = "AXStaticText"
         ok.linkRoles[axn(8)] = "AXImage"
-        ok.linkRoles[axn(9)] = "AXGroup"
-        ok.chainAt = { _ in [axn(7), axn(8), axn(9), axn(1)] }
+        ok.chainAt = { _ in [axn(7), axn(8), axn(1)] }
         #expect((try? ok.click(fp2, bundle: c.bundle).get()) != nil)
+        // re-check: an unlabelled group may be a clickable <div onclick> (a hover trash icon): it refuses
+        let (div, judged3, fp3) = CuRig.judged(c)
+        div.found = [judged3]
+        div.linkRoles[axn(8)] = "AXImage"
+        div.linkRoles[axn(9)] = "AXGroup"
+        div.chainAt = { _ in [axn(8), axn(9), axn(1)] }
+        #expect(try div.click(fp3, bundle: c.bundle).failureValue == .stale)
     }
 
     /// HIGH 2: an identical control of another row or pane (another parent) never stands in, even under the

@@ -42,7 +42,7 @@ public enum VoiceConfirm {
     public static let sendPhrases: Set<String> = [
         "send it", "yes send it", "yes send", "send it please", "yes please send it",
         "envialo", "si envialo", "envoie le", "envoiele", "oui envoie le", "oui envoie",
-        "schick es", "ja schick es", "ja senden", "invialo", "si invialo", "envia", "sim envia",
+        "schick es", "ja schick es", "ja senden", "invialo", "si invialo", "sim envia",
         "pode enviar",
         "verstuur het", "ja verstuur het", "ja versturen",
     ]
@@ -50,7 +50,7 @@ public enum VoiceConfirm {
         "delete it", "yes delete it", "yes delete", "delete them", "yes delete them", "trash them",
         "borralo", "si borralo", "borralos", "supprime le", "supprimele", "oui supprime", "losch es",
         "ja loschen",
-        "eliminalo", "si eliminalo", "apaga", "sim apaga", "verwijder het", "ja verwijderen",
+        "eliminalo", "si eliminalo", "sim apaga", "verwijder het", "ja verwijderen",
     ]
     /// Spoken no (safe whatever said it: it only cancels).
     public static let noPhrases: Set<String> = [
@@ -65,6 +65,9 @@ public enum VoiceConfirm {
         "to",
         "the", "now", "comment", "tweet", "your", "an", "conversation",
     ]
+
+    /// Off until a trusted recipient field exists (see `ask`); tests pass `sendVoice: true` for the phrasing.
+    public static let sendVoiceEnabled = false
 
     /// What this card asks, or nil when voice may not answer it.
     public static func kind(_ show: AppChannelCodec.ConfirmShow) -> Kind? {
@@ -101,12 +104,17 @@ public enum VoiceConfirm {
 
     /// The card asked by voice, or nil (click only). `appName` is the name read from the app's bundle (preferred
     /// over the card's field, MEDIUM).
-    public static func ask(_ show: AppChannelCodec.ConfirmShow, appName: String? = nil) -> Ask? {
+    public static func ask(
+        _ show: AppChannelCodec.ConfirmShow, appName: String? = nil, sendVoice: Bool = sendVoiceEnabled
+    ) -> Ask? {
         guard let kind = kind(show) else { return nil }
         let question: String
         switch kind {
         case .send:
-            guard let who = recipient(show) else { return nil }
+            // re-check (borderline HIGH 2): the card's target is the pressed element's own (untrusted) label,
+            // not a recipient ("iMessage", "Aa", "Add a comment…"), so a spoken yes would approve blind. Send
+            // cards stay click-only until the brain passes the user-named recipient it verified on screen.
+            guard sendVoice, let who = recipient(show) else { return nil }
             let app = (appName.flatMap { spoken($0, max: 30) } ?? spoken(show.appName, max: 30)).map {
                 " in \($0)"
             }

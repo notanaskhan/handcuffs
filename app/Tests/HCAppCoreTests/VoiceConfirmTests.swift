@@ -5,7 +5,14 @@ import Testing
 
 /// ADR 0083 voice confirmation: which cards voice may answer, the question, the closed yes / no set, the card
 /// model's spoken reply, and the listening side (answer, re-ask once, then no). Fakes only.
+/// Send cards are click-only in the product (`VoiceConfirm.sendVoiceEnabled` is false: no trusted recipient
+/// yet); the send phrasing and listening tests pass `sendVoice: true` to keep those rules tested.
 @Suite struct VoiceConfirmTests {
+    @Test func sendCardsAreClickOnlyInTheProduct() throws {
+        #expect(!VoiceConfirm.sendVoiceEnabled)
+        #expect(VoiceConfirm.ask(try Self.card(Self.send)) == nil)
+    }
+
     typealias Rules = [String]
 
     static func card(
@@ -41,11 +48,11 @@ import Testing
     }
 
     @Test func theQuestionNamesWhatGoesWhereAndHasNoAnswerWords() throws {  // B1, B3
-        let ask = try #require(VoiceConfirm.ask(try Self.card(Self.send)))
+        let ask = try #require(VoiceConfirm.ask(try Self.card(Self.send), sendVoice: true))
         #expect(ask.question.hasPrefix("Send \u{2018}Happy birthday Anas, see you"))
         #expect(ask.question.hasSuffix("…\u{2019} to Anas in Messages?"))
         #expect(ask.again.hasSuffix(ask.question) && ask.caption == AppText.cardSaySend)
-        let named = try #require(VoiceConfirm.ask(try Self.card(Self.send), appName: "Mail"))
+        let named = try #require(VoiceConfirm.ask(try Self.card(Self.send), appName: "Mail", sendVoice: true))
         #expect(named.question.hasSuffix(" to Anas in Mail?"))  // the bundle's name first
         for line in [ask.question, ask.again] {
             let words = ReplyEcho.words(line)
@@ -56,13 +63,14 @@ import Testing
     }
 
     @Test func noRecipientOrNoCountIsClickOnly() throws {  // B3
-        #expect(VoiceConfirm.ask(try Self.card(Self.send, target: "")) == nil)
-        #expect(VoiceConfirm.ask(try Self.card(Self.send, target: "Send")) == nil)
-        #expect(VoiceConfirm.ask(try Self.card(Self.send, target: "Message body")) == nil)
+        #expect(VoiceConfirm.ask(try Self.card(Self.send, target: ""), sendVoice: true) == nil)
+        #expect(VoiceConfirm.ask(try Self.card(Self.send, target: "Send"), sendVoice: true) == nil)
+        #expect(VoiceConfirm.ask(try Self.card(Self.send, target: "Message body"), sendVoice: true) == nil)
         #expect(VoiceConfirm.ask(try Self.card(Self.trash)) == nil)  // a delete control: no count
         #expect(VoiceConfirm.ask(try Self.card(Self.trash, action: "file trash 0")) == nil)
         #expect(
-            VoiceConfirm.ask(try Self.card(Self.send, text: ""))?.question == "Send this to Anas in Messages?"
+            VoiceConfirm.ask(try Self.card(Self.send, text: ""), sendVoice: true)?.question
+                == "Send this to Anas in Messages?"
         )
     }
 
@@ -88,7 +96,7 @@ import Testing
     }
 
     @Test func theCardModelTakesASpokenYesOnlyWhenArmedForThatCard() throws {
-        let show = try Self.card(Self.send)
+        let show = try Self.card(Self.trash, action: "file trash 14")  // send cards are click-only
         let model = ConfirmCardModelTests.shown(show)
         #expect(model.spoken(card: show.card, true).isEmpty)  // not armed: the brain's dwell
         _ = model.tick(now: 1.6)

@@ -3233,3 +3233,9 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   out loud while listening; a spoken yes/no answers through `ConfirmCardModel.spoken` (G-C1 extended), anything
   else re-asks once then no. Live checks: AirPods, video/music playing, a call, interrupting, voice card answers.
   Flaky seen once under load: ModelSetupModelTests.aTaskBeginningDuringASavePostponesTheReload (passes alone).
+- 2026-12-25 sends never ask (ADR 0084): human decision; routing.toml [planner] sends = "never_ask" set in the
+  human's own config. Strict floors, money, deletes >10, hard denies still apply; 3 s countdown kept.
+  Integrated: send-fixes (+security), click-identity (+2 security passes, coordinator re-check fixes: only
+  text/image between hit and judged element, gained words only on send-class labels, twin radius ≤ half the
+  element, unsure stop before pause, Switch Control), voice-barge-in (+security; send cards click-only until a
+  trusted recipient field exists). Protocol minor 21.

@@ -68,7 +68,7 @@ public enum CuIdentity {
         if let node = judged.node, let same = found.first(where: { $0.node == node }) {
             guard sameFacts(judged, same) else { return .missing }
             if under(node, chain) { return .found(point) }
-            guard move, let frame = same.frame, let old = judged.frame, near(frame, old) else {
+            guard move, let frame = same.frame, let old = judged.frame, near(frame, old, twin: false) else {
                 return .missing
             }
             let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
@@ -92,9 +92,9 @@ public enum CuIdentity {
     /// `node` is the deepest element at the point, or every element above it in `chain` is passive.
     static func under(_ node: AXNode, _ chain: [CuLink]) -> Bool {
         guard let at = chain.firstIndex(where: { $0.node == node }) else { return false }
-        return chain[..<at].allSatisfy { link in
-            passive.contains(link.role ?? "") || (link.role == "AXGroup" && !nonEmpty(link.label))
-        }
+        // re-check (borderline HIGH 1): an unlabelled group can be a clickable `<div onclick>` (a hover trash
+        // icon); only text and images count as passive, so any container between them refuses (fails safe)
+        return chain[..<at].allSatisfy { link in passive.contains(link.role ?? "") }
     }
 
     /// The focused element is the one judged: (a) the same element with its facts unchanged, or (b, text only)
@@ -143,13 +143,15 @@ public enum CuIdentity {
     /// judged frame, with the same nearby label when one was read; containing the point is not enough.
     static func twin(_ judged: CuElement, _ now: CuElement) -> Bool {
         guard sameKind(judged, now), sameParent(judged, now), let frame = now.frame, let old = judged.frame,
-            near(frame, old)
+            near(frame, old, twin: true)
         else { return false }
         return !nonEmpty(judged.near) || clean(judged.near) == clean(now.near)
     }
 
     /// Security pass HIGH 4: the only words a label may gain ("Send" → "Send message"); never lose one.
     public static let gainable: Set<String> = ["message", "email", "reply", "comment", "chat"]
+    /// The labels that may gain one of those words (send-class only).
+    public static let gainableBases: Set<String> = ["send", "reply", "post", "comment"]
 
     /// The judged label still names the control: equal (ignoring case and outer spaces), or the judged one
     /// plus one word from `gainable`. One direction only; no digit, currency, price or other word passes.
@@ -158,6 +160,8 @@ public enum CuIdentity {
         let isNow = clean(now)
         if was == isNow { return true }
         guard !was.isEmpty, isNow.hasPrefix(was + " ") else { return false }
+        // re-check MEDIUM: only send-class labels may gain a word ("Delete" → "Delete chat" escalates scope)
+        guard gainableBases.contains(was) else { return false }
         return gainable.contains(String(isNow.dropFirst(was.count + 1)))
     }
 
@@ -180,11 +184,15 @@ public enum CuIdentity {
     }
 
     /// Every edge within `nearPt` of the judged frame's.
-    static func near(_ a: AXRect, _ b: AXRect) -> Bool {
+    static func near(_ a: AXRect, _ b: AXRect, twin: Bool) -> Bool {
         guard usable(a), usable(b) else { return false }
-        return abs(a.x - b.x) <= nearPt && abs(a.y - b.y) <= nearPt
-            && abs((a.x + a.width) - (b.x + b.width)) <= nearPt
-            && abs((a.y + a.height) - (b.y + b.height)) <= nearPt
+        // re-check MEDIUM: a twin (another element) never as far as the next row in a tight list: half the
+        // judged element's size; the same element (CFEqual) may move the full `nearPt`
+        let dx = twin ? min(nearPt, max(1, b.width / 2)) : nearPt
+        let dy = twin ? min(nearPt, max(1, b.height / 2)) : nearPt
+        return abs(a.x - b.x) <= dx && abs(a.y - b.y) <= dy
+            && abs((a.x + a.width) - (b.x + b.width)) <= dx
+            && abs((a.y + a.height) - (b.y + b.height)) <= dy
     }
 }
 

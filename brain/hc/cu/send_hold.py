@@ -37,6 +37,8 @@ from hc.session import heard
 HOLD_S: Final = 3.0
 TICK_S: Final = 0.05
 ASKED: Final = f"{NOTE}{NOTE_RULE}"
+# human 2026-12-25 "never ask" for sends: every send that runs by the send flip gets the same countdown
+FLIPPED: Final = f"{NOTE}always_confirm.send"
 STOPPED: Final = "Stopped by the user."
 NOT_SENT: Final = (
     "Not sent: the user spoke during the send countdown. Read what they added before doing anything else."
@@ -52,7 +54,7 @@ def wants(done: Dispatched) -> bool:
         done.event == "ready"
         and done.input is not None
         and decision is not None
-        and ASKED in decision.reasons
+        and (ASKED in decision.reasons or FLIPPED in decision.reasons)
     )
 
 

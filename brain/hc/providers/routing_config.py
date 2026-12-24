@@ -90,8 +90,8 @@ STT_CONFIG_CLASSES: dict[str, type[SttConfig]] = {"openai": SttConfig, "whisper_
 STT_COMMON = frozenset({"provider", "model", "base_url", "key_env", "allow_custom_host"})
 STT_OPTIONS = frozenset({"language", "path", "connect_s", "read_s", "total_s", "send_key_locally"})
 COMMON = frozenset(
-    {"provider", "model", "base_url", "key_env", "allow_custom_host", "vision", "acting", "cu_model"}
-)  # vision-core: [planner] acting = "ax" | "vision", cu_model
+    {"provider", "model", "base_url", "key_env", "allow_custom_host", "vision", "acting", "cu_model", "sends"}
+)  # vision-core: [planner] acting = "ax" | "vision", cu_model; human 2026-12-25: sends = "ask" | "never_ask"
 _SET_BY_ROUTING = frozenset({"base_url", "key_env", "name"})
 
 UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt)"
@@ -125,6 +125,7 @@ class JobRoute:
     stt_config: SttConfig | None = dataclasses.field(default=None, repr=False)  # F095: HTTP [stt] only
     acting: str = "ax"  # vision-core (ADR 0073): [planner] only; "vision" = the computer-use loop (anthropic)
     cu_model: str | None = None  # vision-core: the computer-use model (default claude-sonnet-5-6)
+    sends: str = "ask"  # human 2026-12-25: [planner] sends = "never_ask": every send runs without a card
 
     @property
     def connection(self) -> AdapterConfig | SttConfig | None:
@@ -246,7 +247,12 @@ def _model_route(job: str, value: object) -> JobRoute:
     if vision is not None and type(vision) is not bool:
         raise RoutingError(f"[{job}] vision: must be true or false")
     acting, cu_model = _acting(job, provider, table)
-    return JobRoute(provider, model, config, custom, vision, acting=acting, cu_model=cu_model)
+    sends = table.get("sends", "ask")
+    if "sends" in table and job != "planner":
+        raise RoutingError(f"[{job}] sends: planner only")
+    if sends not in ("ask", "never_ask"):
+        raise RoutingError(f"[{job}] sends: must be ask or never_ask")
+    return JobRoute(provider, model, config, custom, vision, acting=acting, cu_model=cu_model, sends=sends)
 
 
 def _acting(job: str, provider: str, table: Mapping[str, Any]) -> tuple[str, str | None]:

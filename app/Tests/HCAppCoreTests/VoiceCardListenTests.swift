@@ -46,7 +46,7 @@ import Testing
         rig.ptt.askAgain = { card.asked.append($0.again) }
         rig.press()
         listening(rig, 1, echo)
-        card.ask = VoiceConfirm.ask(try VoiceConfirmTests.card(VoiceConfirmTests.send))
+        card.ask = VoiceConfirm.ask(try VoiceConfirmTests.card(VoiceConfirmTests.send), sendVoice: true)
         let speech = rig.ptt.cardShown(try #require(card.ask))
         guard case .question(let text)? = speech else { return (rig, card, speech) }
         rig.bar.driver.perform(rig.ptt.speakingStarted(text, card: card.ask?.card))

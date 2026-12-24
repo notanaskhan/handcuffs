@@ -127,6 +127,8 @@ class CuTask:
             progress.steps = self.state.steps
         if session.stopped or self.state.stopped:
             return stopped_outcome(session.stop_switch.source)
+        if any(r.text == unchanged.UNSURE for r in results):  # ADR 0082: an unconfirmed send ends the task
+            return self._said(settings, Finish(Verb.FAIL, unchanged.UNSURE))  # (re-check: before a pause too)
         if self.state.paused:
             resumed = await self._yield(client, session, batch, results)
             if resumed is None:
@@ -137,8 +139,6 @@ class CuTask:
             if not task_loop.looping(session, settings):
                 return Outcome(text.EXIT_OK)
             return Again(ran=len(reply.calls))
-        if any(r.text == unchanged.UNSURE for r in results):  # ADR 0082: an unconfirmed send ends the task
-            return self._said(settings, Finish(Verb.FAIL, unchanged.UNSURE))
         if runner.capped:
             return Capped()
         looping = task_loop.looping(session, settings)

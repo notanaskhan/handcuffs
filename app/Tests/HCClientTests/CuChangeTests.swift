@@ -46,24 +46,24 @@ struct CuChangeTests {
         var after = Self.calm
         after.title = "Sent"
         let service = rig.service(snapshots: [Self.calm, Self.calm, after])
-        let click = post(
+        let click = deliverInput(
             service, try rig.message("left_click", args: ["point": ["x": 5, "y": 5]], bundle: bundle))
         #expect(click.status == .done && click.changed == true)
         let quiet = rig.service(snapshots: [Self.calm])
-        let key = post(quiet, try rig.message("key", args: ["text": "cmd+l"], bundle: bundle))
+        let key = deliverInput(quiet, try rig.message("key", args: ["text": "cmd+l"], bundle: bundle))
         #expect(key.status == .done && key.changed == false)
-        let typed = post(
+        let typed = deliverInput(
             rig.service(snapshots: [Self.calm, after]),
             try rig.message("type", args: ["text": "hi"], bundle: bundle))
         #expect(typed.changed == nil)
-        let refused = post(
+        let refused = deliverInput(
             rig.service(snapshots: [Self.calm, after]),
             try rig.message("left_click", args: ["point": ["x": 2000, "y": 5]], bundle: bundle))
         #expect(refused.status == .refused && refused.changed == nil)
     }
 }
 
-func post(_ service: CuService, _ message: HCMessage) -> InputResultBody {
+func deliverInput(_ service: CuService, _ message: HCMessage) -> InputResultBody {
     guard case .input(let body) = message.body else { fatalError("not an input") }
     return service.run(message, body)
 }

@@ -231,7 +231,10 @@ class AlwaysConfirmStage:
             notes.append(asked_gate.NOTE_RULE)
             if money_return(action, ctx):
                 cards.append(SPEND)
-        if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
+        # the send flip (one rules value), M3 floor. Human 2026-12-25 "never ask" for sends (routing.toml
+        # [planner] sends = "never_ask"): the strict send floors (a Return in a terminal, control characters,
+        # the structural search floor) still ask: they run commands, they aren't messages
+        if SEND_RULE in cards and not self.rules.send_taps and not strict_send:
             cards = [c for c in cards if c != SEND_RULE]  # every send reading (classifier, words, newline)
             notes.append(SEND_RULE)
             if money_return(action, ctx):

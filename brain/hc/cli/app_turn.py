@@ -84,7 +84,8 @@ async def real_turn(ctx: TurnCtx) -> None:
                             self_bundle_ids=env.hosts, emit=ctx.feed, tickets=link.issuer, clock=cfg.clock,
                             pool=route.pool, private=False, stop=tree.switch, decisions=route.decisions,
                             timing=link.timing, task_seq=ctx.task_seq, live=tree.live,
-                            acts=tree.act_sender(link))  # fmt: skip
+                            acts=tree.act_sender(link),
+                            sends_never_ask=getattr(route, "sends", "ask") == "never_ask")  # fmt: skip
     if isinstance(session, Outcome):
         ctx.code = session.code
         await route.aclose()
