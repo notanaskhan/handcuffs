@@ -3190,3 +3190,6 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   assistant/speech (2 HIGH fixed), file tools (2 HIGH + 6 MEDIUM fixed, M7 noted). Python suites green in chunks,
   all Swift suites green except timing flakes under load (GuardTests heartbeat, ModelSetup reload) that pass
   alone. Not yet run live: everything above (VM checklist in ADR 0078/0079).
+- 2026-12-24 human direction saved: docs/general-agent.md (verbatim) and docs/realtime-architecture.md
+  (summary). Phase A started (no popups, always listening, own-window input, overlays click-through, no
+  "is it done?" re-check for deterministic actions). Generality audit and browser trial next.

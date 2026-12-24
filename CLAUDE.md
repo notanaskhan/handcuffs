@@ -4,6 +4,8 @@ Open-source, model-agnostic voice + screen computer-use agent for macOS: one fas
 This file is a short map. Details live in `docs/`. Read the doc you need before acting; don't guess.
 
 ## Where things are
+- `docs/general-agent.md` — the current direction (2026-12-24): general-purpose Mac agent, capabilities not apps, no popups, always listening. Wins over older plans.
+- `docs/realtime-architecture.md` — target real-time architecture (routes, speculative planning, event checks).
 - `docs/project-brief.md` — what we're building, product decisions, design direction, stack, phases. Read at the start of any planning task.
 - `docs/spikes/` — technical spike results that shape the plan.
 - `docs/workflow.md` — HOW we build: spec → plan → features → sprint contract → build → evaluate → security review. Mandatory.
