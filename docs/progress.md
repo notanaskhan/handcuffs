@@ -3185,3 +3185,8 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   re-confined on open; runnable is UTType-based + default app + longer extension list. M3 zip(1) without dot
   files; M4 zip watched and terminated on stop; M5 no screenshot with any private window visible. ADR 0079 §
   "Security pass 2026-12-24".
+- 2026-12-24 v0.2 merged to main: spoken answers, ask_user, assistant-site prompts (ADR 0080), media/window
+  tools (ADR 0078), file tools with security fixes (ADR 0079), protocol v1.19, app channel 1.13. Security passes:
+  assistant/speech (2 HIGH fixed), file tools (2 HIGH + 6 MEDIUM fixed, M7 noted). Python suites green in chunks,
+  all Swift suites green except timing flakes under load (GuardTests heartbeat, ModelSetup reload) that pass
+  alone. Not yet run live: everything above (VM checklist in ADR 0078/0079).
