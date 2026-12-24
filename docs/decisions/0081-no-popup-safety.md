@@ -69,3 +69,17 @@ Extends ADR 0067, 0072, 0074; replaces ADR 0080 item 3 (AI-assistant prompts).
   (fail closed). The human prefers structure and models over word lists; a decisions-model reading of the task
   text is the Phase B alternative.
 - Measured with `cu_end.done_auto` / `done_early` / `settle_ms`; the live numbers come with the next live run.
+
+## Re-check 2026-12-24 (coordinator)
+- An asked send goes without a card only when a fresh look after the countdown shows it lands where the user
+  said: a named person appears as whole tokens (addresses stay one token) in the front window's title, the
+  focused or pressed element, or a labelled control; or, for "reply / here", the front window is still the one
+  open when the task started. Unverifiable → the card (hc.cu.recipient.verified, send_hold._same).
+- Carried tasks: model summaries are removed before any cut; the model read gets only the new words; previous
+  words still count for holds.
+- Hold words: cancel / stop / abort / scratch / forget / review / approve (+ es/fr/de/it/pt/nl) and phrases
+  ("ask me first", "let me review", "wait for my"); a follow-up made only of hold words holds. Everyday words
+  ("check", "first", "let me know") are not holds.
+- The budget is spent on any posted asked send, not only a confirmed one.
+- Residual: in web apps whose window title doesn't name the conversation, auto-send falls back to the card
+  until the browser route (general-agent.md § 4) can read the conversation.

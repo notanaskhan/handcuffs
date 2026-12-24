@@ -45,8 +45,15 @@ HOLD_WORDS: Final = frozenset({
     "attendez",
     "brouillon", "nicht", "nie", "kein", "keine", "warte", "warten", "bis", "selbst", "entwurf", "non", "mai",
     "aspetta", "bozza", "nao", "espere", "ate", "rascunho", "niet", "nooit", "wacht", "zelf", "concept",
+    # re-check HIGH 3: cancel / review words and their common forms
+    # (everyday words like "check", "first", "para" stay out: they'd turn ordinary requests into cards)
+    "cancel", "cancels", "stop", "abort", "scratch", "forget", "review", "approve", "cancela", "cancelar",
+    "parar", "revisa", "revisar", "annule", "annuler", "arrete", "abbrechen", "stopp", "gepruft", "prufen",
+    "annulla", "ferma", "cancele", "annuleer", "stoppen",
 })  # fmt: skip
-HOLD_PHRASES: Final = ("never mind", "nevermind", "before sending", "before you send", "yo mismo",
+HOLD_PHRASES: Final = ("never mind", "nevermind", "before sending", "before you send", "scratch that",
+                       "forget it", "let me review", "let me check", "let me see", "ask me first",
+                       "check with me", "show me first", "show me before", "wait for my", "yo mismo",
                        "sin enviar", "moi-meme", "moi meme", "avant d'envoyer", "io stesso",
                        "prima di inviare", "eu mesmo", "antes de enviar", "bevor du",
                        "voordat je")  # fmt: skip
@@ -58,7 +65,8 @@ SENDISH: Final = frozenset({
     "dile", "envoie", "envoyer", "envoies", "ecris", "reponds", "dis", "transfere", "partage",
     "schick", "schicke", "schicken", "sende", "senden", "schreib", "schreibe", "antworte", "sag",
     "invia", "inviare", "scrivi", "rispondi", "inoltra", "envie", "mande", "escreve", "escreva",
-    "responda", "stuur", "verstuur", "schrijf", "antwoord", "zeg",
+    "responda", "stuur", "verstuur", "schrijf", "antwoord", "zeg", "ping", "msg", "whatsapp", "imessage",
+    "slack", "dm's", "pm",
 })  # fmt: skip
 REPLY_ALL: Final = ("reply all", "reply to all", "reply to everyone", "responder a todos", "repondre a tous",
                     "allen antworten", "rispondi a tutti", "antwoord allen",
@@ -118,6 +126,14 @@ def user_words(text: str) -> tuple[str, ...]:
     return (head, previous.split(ENDED, 1)[0])
 
 
+def own_words(text: str) -> tuple[str, ...]:
+    """Re-check MEDIUM: only this task's new words (a carried previous task never grants a send again); the
+    previous task's words still count for holds (`held` reads `user_words`)."""
+    if not isinstance(text, str):
+        return ()
+    return (text[:WORDS_MAX].partition(CARRIED)[0],)
+
+
 def words_of(texts: Iterable[str]) -> tuple[str, ...]:
     return tuple(w for t in texts for w in user_words(t))
 
@@ -131,6 +147,11 @@ def held(texts: Iterable[str]) -> bool:
     """The override: a hold or negation word anywhere in the task's words (the text or a follow-up) when any
     of them has a send-ish word. Only ever removes permission."""
     read = [_folded(text) for text in words_of(texts)]
+    for tokens, _ in read:  # re-check HIGH 3: a text made only of hold words ("cancel", "wait", "stop") holds
+        if tokens and all(
+            t in HOLD_WORDS or t in {"that", "it", "please", "actually", "now"} for t in tokens
+        ):
+            return True
     if all(SENDISH.isdisjoint(tokens) for tokens, _ in read):
         return False
     return any(not HOLD_WORDS.isdisjoint(tokens) or any(f" {p} " in joined for p in HOLD_PHRASES)

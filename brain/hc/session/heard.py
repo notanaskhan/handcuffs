@@ -21,7 +21,7 @@ import weakref
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from hc.safety.asked import NOTHING, AskedFacts, from_reply, held, words_of
+from hc.safety.asked import NOTHING, AskedFacts, from_reply, held, own_words, words_of
 
 if TYPE_CHECKING:
     from hc.session.session import Session
@@ -61,9 +61,13 @@ def _start(session: Session) -> None:
     state.pending, state.pending_words = None, words
     if state.reader is None or not words or held(words):
         return
+    # re-check MEDIUM: the model reads only this task's new words; a carried previous task never grants a send
+    own = tuple(w for t in session.heard for w in own_words(t))
+    if not any(w.strip() for w in own):
+        return
     with contextlib.suppress(RuntimeError):  # no running loop: no read (fail closed)
         state.pending = asyncio.get_running_loop().create_task(
-            state.reader.read(words, session.agent.id, session.tag)
+            state.reader.read(own, session.agent.id, session.tag)
         )
 
 

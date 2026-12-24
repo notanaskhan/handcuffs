@@ -66,6 +66,9 @@ def note(texts: tuple[str, ...]) -> str | None:
 def carry(texts: list[str], previous: str, summary: str | None) -> str:
     """A new task's text from follow-ups that came after their task ended: the words, then the previous task
     as context (bounded, so the whole stays within the task cap)."""
+    # re-check HIGH 1: every "(it ended: <model summary>)" goes before any cut (a cut could drop the marker
+    # and keep the summary's tail, which can echo screen text, as if it were the user's words)
+    previous = previous.split(" (it ended: ", 1)[0]
     said = ends_kept(" ".join(texts), FOLLOW_MAX)
     room = FOLLOW_MAX - len(said) - 2
     limit = min(CARRY_MAX, room)

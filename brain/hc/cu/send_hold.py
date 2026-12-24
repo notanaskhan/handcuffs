@@ -29,8 +29,10 @@ from typing import Any, Final
 
 from hc.act.dispatcher import Dispatched
 from hc.core.printable import safe_text
+from hc.cu import recipient
 from hc.safety.asked import NOTE_RULE
 from hc.safety.gate import NOTE
+from hc.session import heard
 
 HOLD_S: Final = 3.0
 TICK_S: Final = 0.05
@@ -57,6 +59,13 @@ def wants(done: Dispatched) -> bool:
 def wants_note(done: Dispatched) -> bool:
     """Any decision (a ready one, or the re-gated one after the hold) carrying the asked-send note."""
     return done.decision is not None and ASKED in done.decision.reasons
+
+
+def spend(session: Any, done: Dispatched, status: str) -> None:
+    """Re-check MEDIUM: every posted asked send spends its budget, whatever the client answered (a send that
+    went out but answered "failed" or "no_answer" can't be retried for free)."""
+    if wants_note(done) and status != "not_sent":
+        heard.spent(session)
 
 
 def record(agent: str, app: str, ms: int) -> str:
@@ -103,6 +112,12 @@ async def _same(runner: Any, hit: Any, probe: tuple[int, int] | None) -> str | N
     if runner.session.stopped or runner.state.stopped:
         runner.state.stopped = True
         return STOPPED
+    # re-check HIGH 2: a fresh look must show the send lands where the user said; else the card returns
+    asked = runner.session.ctx.asked
+    look = await runner.client.screen("turn", None)
+    context = look.body.context if look is not None and look.body.status == "ok" else None
+    if not recipient.verified(context, fresh.body.facts, asked.names, asked.here, runner.state.start_title):
+        heard.taint(runner.session)  # no asked send left: the re-gate below shows the card
     return None
 
 

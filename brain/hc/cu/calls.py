@@ -70,6 +70,7 @@ class State:
 
     shot: Shot | None = None
     pointer: tuple[int, int] | None = None
+    start_title: str | None = None  # re-check HIGH 2: the front window's title at the task's first look
     steps: int = 0
     first_action_ms: int | None = None
     started: float = field(default_factory=time.monotonic)
@@ -106,6 +107,9 @@ async def capture(client: CuClient, state: State, purpose: str = "turn",
     changed = state.shot is None or state.shot.digest != shot.digest
     if purpose == "turn":
         state.shot = shot
+        ctx = got.body.context
+        if state.start_title is None and ctx is not None and isinstance(ctx.window_title, str):
+            state.start_title = ctx.window_title
         if got.body.cursor is not None:
             state.pointer = (got.body.cursor.x, got.body.cursor.y)
     return shot, changed
@@ -307,10 +311,9 @@ class Runner:
         sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor)
         self.last_sent = sent
         self.posted += 1
+        send_hold.spend(self.session, done, sent.status)  # re-check MEDIUM: any posted send spends
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
         if sent.status == "done":
-            if send_hold.wants_note(done):  # ADR 0081 H1: each posted asked send spends one
-                heard.spent(self.session)
             self.state.last = cu.name
             if self.state.first_action_ms is None:
                 self.state.first_action_ms = int((time.monotonic() - self.state.started) * 1000)

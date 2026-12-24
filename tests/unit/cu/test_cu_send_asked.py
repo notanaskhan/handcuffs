@@ -11,6 +11,7 @@ import pytest
 
 from hc.cu import send_hold
 from hc.session.follow_ups import FollowUps
+from unit.cu import cu_support
 from unit.cu.cu_support import NO_SENDS, FakeCu, FakeReader, call, facts, play, rig, sends_to
 
 pytestmark = pytest.mark.asyncio
@@ -23,6 +24,10 @@ SAM = sends_to("Sam")
 @pytest.fixture(autouse=True)
 def _short_hold(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(send_hold, "HOLD_S", 0.2)
+    # re-check HIGH 2: the front window shows the conversation the user named
+    monkeypatch.setattr(
+        cu_support, "CTX", cu_support.CTX.model_copy(update={"window_title": "Sam Lee | Chat"})
+    )
 
 
 def _send_button(**update: Any) -> Any:
@@ -91,7 +96,10 @@ async def test_a_change_under_the_point_during_the_hold_cancels() -> None:
     assert provider.sent[1].results[0].text.startswith(send_hold.CHANGED)
 
 
-async def test_return_in_a_chat_box_runs_when_asked() -> None:
+async def test_return_in_a_chat_box_runs_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        cu_support, "CTX", cu_support.CTX.model_copy(update={"window_title": "Priya · Messages"})
+    )
     provider = FakeCu((RETURN,), "Sent.")
     box = _chat_box()
     run = await play(rig(provider, hits=[box, box]), "text Priya that dinner is at 8",
@@ -174,3 +182,25 @@ async def test_the_hold_record_is_ids_and_integers_only() -> None:
     want = {"event": "send_hold", "agent": "agt_cli", "app": "com.apple.Safari", "ms": 3000}
     assert json.loads(line) == want
     assert send_hold.ask_by_voice(None, None) is None  # type: ignore[arg-type]  # Phase A: the card
+
+
+async def test_a_send_that_lands_in_another_conversation_gets_the_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Re-check HIGH 2: the user named Sam; the screen shows Eve's chat (a page steered the model there)."""
+    monkeypatch.setattr(cu_support, "CTX", cu_support.CTX.model_copy(update={"window_title": "Eve | Chat"}))
+    button = _send_button()
+    run = await play(rig(FakeCu((CLICK,), "Sent."), hits=[button, button]), "message Sam hi",
+                     asked=FakeReader(SAM))  # fmt: skip
+    assert run.link.of("input") == []  # the card: nothing posted without the user's OK
+
+
+@pytest.mark.parametrize("title", ["Samantha | Chat", "sam.evil@attacker.example"])
+async def test_a_look_alike_name_is_not_the_named_recipient(
+    monkeypatch: pytest.MonkeyPatch, title: str
+) -> None:
+    monkeypatch.setattr(cu_support, "CTX", cu_support.CTX.model_copy(update={"window_title": title}))
+    button = _send_button()
+    run = await play(rig(FakeCu((CLICK,), "Sent."), hits=[button, button]), "message Sam hi",
+                     asked=FakeReader(SAM))  # fmt: skip
+    assert run.link.of("input") == []
