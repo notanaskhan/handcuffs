@@ -14,7 +14,9 @@ tap (`rules.send_taps`) and the field shows no money (`money_return`, the M3 flo
   runs (`note:return.model_search`); `send`, `unsure`, a timeout, a malformed answer, an error, no decisions
   model routed, or an app outside `ctx.allowed_apps` / Private mode's one app (its data never leaves the Mac)
   ask once: `always_confirm.send` with `return:model_send` or `return:model_none`.
-A stop cancels the await (CancelledError propagates); the gate's view-change check applies as for any stage.
+ADR 0081: when the user's own words asked for a send (hc.safety.asked_gate.send_runs), such a Return just runs
+with `note:always_confirm.send_asked`, without the model call. A stop cancels the await (CancelledError
+propagates); the gate's view-change check applies as for any stage.
 """
 
 import asyncio
@@ -25,6 +27,8 @@ from hc.core.action import Action, Verb
 from hc.core.match import FIELD_CAP, normalise
 from hc.decide.checks import DecisionChecks, ReturnQuestion
 from hc.decide.from_action import return_question
+from hc.safety.asked_gate import NOTE_RULE as ASKED_NOTE
+from hc.safety.asked_gate import send_runs
 from hc.safety.confirm_rules import SEND_RULE
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.intent import LINE_BREAKS, TargetInfo, lookup, normalise_combo
@@ -138,6 +142,8 @@ class ReturnModelStage:
             focus = _focus(action, ctx)
             if focus is None or not self.send_taps or money_return(action, ctx):
                 return _ALLOW  # not this stage's Return; AlwaysConfirmStage keeps its card
+            if send_runs(action, ctx):  # ADR 0081: the user asked for a send; no card, no model call
+                return StageResult(Outcome.ALLOW, (), (f"{NOTE}{ASKED_NOTE}",))
             title = _title(ctx.resolver)
             label, near = (focus.label or "")[:FIELD_CAP], (focus.near or "")[:FIELD_CAP]
             if send_word([label, near]) or send_word([title[:FIELD_CAP]]):

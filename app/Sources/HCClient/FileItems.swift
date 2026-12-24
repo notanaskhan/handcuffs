@@ -81,12 +81,22 @@ public enum FileItems {
             id: "\(UInt64(bitPattern: Int64(info.st_dev))):\(info.st_ino)")
     }
 
-    /// Every item below a folder (hidden ones too: they go with it), not following links, capped.
-    public static func count(inside folder: String) -> Int {
-        guard let walk = FileManager.default.enumerator(atPath: folder) else { return 0 }
+    /// Every item below a folder (hidden ones too: they go with it), not following links, capped. Nil when
+    /// the folder or any folder inside it can't be read (ADR 0081 security pass): the count is unknown, so
+    /// the brain asks before trashing it.
+    public static func count(inside folder: String) -> Int? {
+        var failed = false
+        guard
+            let walk = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil, options: [],
+                errorHandler: { _, _ in
+                    failed = true
+                    return true
+                })
+        else { return nil }
         var n = 0
         while walk.nextObject() != nil, n < insideMax { n += 1 }
-        return n
+        return failed ? nil : n
     }
 
     public static func runnable(_ path: String, defaultApp: (URL) -> String?) -> Bool {

@@ -27,7 +27,8 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "a "
         "file, e.g. the contract downloaded yesterday in ~/Downloads); reveal {path} (show it in Finder); "
         "open {path}; new_folder {path}; move {from, to} (to: a folder); rename {path, name}; zip {path} (a "
-        ".zip next to it); trash {paths} (to the Trash; the user is asked first); screenshot {to_folder, "
+        ".zip next to it); trash {paths} (to the Trash, undoable; over 10 items the user is asked); "
+        "screenshot {to_folder, "
         "window: front or screen} (a picture file of the front window or the whole screen). Paths start with "
         "~/ (home). Hidden files, ~/Library and anything outside home are off limits."),
      "strict": True, "input_schema": _object({

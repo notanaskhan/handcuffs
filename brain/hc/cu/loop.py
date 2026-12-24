@@ -27,6 +27,7 @@ from typing import Any
 from hc.core.action import Verb
 from hc.core.ids import TurnId
 from hc.cu import ask, calls, finish, labels, yield_wait
+from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
@@ -36,8 +37,8 @@ from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult
 from hc.session import follow_ups as follow
+from hc.session import heard, task_loop
 from hc.session import run_text as text
-from hc.session import task_loop
 from hc.session.observe_once import Outcome
 from hc.session.stop import stopped_outcome
 from hc.session.task_loop import Again, Capped, Finish
@@ -62,6 +63,7 @@ class CuTask:
         self.prewarm_ms = 0  # ADR 0076: how long the early opening had run when the task claimed it
         self.settle_ms = 0  # ADR 0077: time spent on the after-batch screenshots
         self.done_early = 0  # ADR 0077: 1 when a trailing task_done ended the task (no extra turn)
+        self.done_auto = 0  # ADR 0081: 1 when the loop ended a deterministic batch itself (no extra turn)
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -107,6 +109,7 @@ class CuTask:
             asked = ask.question(reply.calls[0]) if len(reply.calls) == 1 else None
             if asked is not None:
                 return self._said(settings, Finish(Verb.ASK, asked))
+        await heard.ready(session)  # ADR 0081: the asked read ran beside the screenshot and the model step
         batch, done = finish.split(reply.calls)
         if not batch:
             if self._more(session, settings):  # the user added to the task: it goes on
@@ -116,6 +119,7 @@ class CuTask:
             return self._said(settings, Finish(Verb.DONE, said or None))
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
+        runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
         results = await self._batch(runner, batch)
         if progress is not None:
             progress.steps = self.state.steps
@@ -138,6 +142,11 @@ class CuTask:
         if done is not None and looping and finish.honoured(results) and not more:
             self.done_early = 1
             return self._said(settings, Finish(Verb.DONE, finish.summary(done, reply.text)))
+        said = reply.text.strip() if isinstance(reply.text, str) else ""
+        if (done is None and looping and not more and said and finish.honoured(results)
+                and batch_kinds.ends(runner.kinds) and not session.ctx.asked.needs_look):  # fmt: skip
+            self.done_auto = 1  # ADR 0081 item 7: deterministic steps that all ran need no look
+            return self._said(settings, Finish(Verb.DONE, finish.summary({}, said)))
         began = time.monotonic()
         settled = list(await self._settle(client, session, batch, results, posted=runner.posted))
         self.settle_ms += int((time.monotonic() - began) * 1000)
@@ -160,7 +169,9 @@ class CuTask:
         queued = getattr(settings, "follow_ups", None)
         if queued is None or not task_loop.looping(session, settings):
             return None
-        return follow.note(queued.take())
+        said = queued.take()
+        heard.add(session, *said)  # ADR 0081: follow-ups are the user's words too (GateContext.asked)
+        return follow.note(said)
 
     @staticmethod
     def _said(settings: Any, end: Finish) -> Finish:
@@ -248,7 +259,7 @@ class CuTask:
                   "task_ms": int((time.monotonic() - self.state.started) * 1000),
                   "prewarm_ms": self.prewarm_ms, "screen_ms": self.state.screen_ms,
                   "screens": self.state.screens, "settle_ms": self.settle_ms, "gate_ms": self.state.gate_ms,
-                  "done_early": self.done_early}  # fmt: skip
+                  "done_early": self.done_early, "done_auto": self.done_auto}  # fmt: skip
         log.cu_end(agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts)
 
 

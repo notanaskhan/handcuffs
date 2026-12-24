@@ -90,8 +90,9 @@ def test_list_just_runs_and_the_listing_comes_back_fenced() -> None:
 
 
 def test_trash_stats_first_then_asks_with_the_count_and_the_folder() -> None:
+    """More than 10 items in all (ADR 0081): the folder's 11 nested items count."""
     run = rig(FakeCu((files(action="trash", paths=["~/Downloads/a.dmg", "~/Downloads/b.zip"]),)),
-              inputs=[stat(2, items=[item("a.dmg"), item("b.zip")]),
+              inputs=[stat(2, items=[item("a.dmg"), item("b.zip", "folder", 11)]),
                       ("done", None, outcome(undo=[FileMove(src="/Users/x/Downloads/a.dmg",
                                                        dst="/Users/x/.Trash/a.dmg")]))])  # fmt: skip
     card = Card(run.session)
@@ -103,26 +104,52 @@ def test_trash_stats_first_then_asks_with_the_count_and_the_folder() -> None:
     assert trash_args["paths"] == ["~/Downloads/a.dmg", "~/Downloads/b.zip"]
     assert card.asked == 1
     shown = "\n".join(card.prompter.shown)
-    assert "Move a.dmg and b.zip from Downloads to the Trash?" in shown and "file trash 2" in shown
+    assert "Move a.dmg and b.zip (folder, 11 items) from Downloads to the Trash?" in shown.replace("\n│ ", "")
+    assert "file trash 2" in shown
     (result,) = results(run)
     assert result.text.startswith("Moved 2 items to the Trash (it can be put back).")
     assert run.session.tag not in shown
     assert run.session.file_undo == [("/Users/x/Downloads/a.dmg", "/Users/x/.Trash/a.dmg")]
 
 
+ELEVEN = [f"~/Downloads/item{i}.zip" for i in range(11)]
+
+
 def test_a_declined_trash_posts_nothing_after_the_stat() -> None:
-    run = rig(FakeCu((files(action="trash", paths=["~/Downloads/a.dmg"]),)), inputs=[stat(1)])
+    run = rig(FakeCu((files(action="trash", paths=ELEVEN),)), inputs=[stat(11)])
     asyncio.run(play(run, "trash it", confirm=Card(run.session, b"n\n")))
     assert [f["op"] for f in sent_files(run)] == ["stat"]
     (result,) = results(run)
     assert result.is_error and "declined" in result.text
 
 
-def test_without_a_card_a_trash_is_held_and_never_posted() -> None:
-    run = rig(FakeCu((files(action="trash", paths=["~/Downloads/a.dmg"]),)), inputs=[stat(1)])
+def test_without_a_card_a_trash_of_more_than_ten_is_held_and_never_posted() -> None:
+    run = rig(FakeCu((files(action="trash", paths=ELEVEN),)), inputs=[stat(11)])
     asyncio.run(play(run, "trash it"))
     assert [f["op"] for f in sent_files(run)] == ["stat"]
     assert "always_confirm.delete" in {r for rec in run.records() for r in rec.get("rule_ids", [])}
+
+
+def test_a_trash_of_at_most_ten_items_runs_without_a_card_and_keeps_its_undo() -> None:
+    """ADR 0081: "Moved 3 items to the Trash" with no card; the undo record is kept."""
+    paths = ["~/Downloads/a", "~/Downloads/b", "~/Downloads/c"]
+    undo = [FileMove(src=f"/Users/x/Downloads/{n}", dst=f"/Users/x/.Trash/{n}") for n in "abc"]
+    run = rig(FakeCu((files(action="trash", paths=paths),)),
+              inputs=[stat(3, items=[item("a"), item("b"), item("c", "folder", 7)]),
+                      ("done", None, outcome(undo=undo))])  # fmt: skip
+    card = Card(run.session)
+    asyncio.run(play(run, "trash those three", confirm=card))
+    assert card.asked == 0 and [f["op"] for f in sent_files(run)] == ["stat", "trash"]
+    (result,) = results(run)
+    assert result.text.startswith("Moved 3 items to the Trash (it can be put back).")
+    assert len(run.session.file_undo) == 3
+
+
+def test_a_folder_whose_contents_were_not_counted_asks() -> None:
+    run = rig(FakeCu((files(action="trash", paths=["~/Downloads/Old"]),)),
+              inputs=[stat(1, items=[item("Old", "folder", None)])])  # fmt: skip
+    asyncio.run(play(run, "trash it"))
+    assert [f["op"] for f in sent_files(run)] == ["stat"]
 
 
 def test_a_move_onto_an_existing_item_asks_and_a_plain_move_just_runs() -> None:

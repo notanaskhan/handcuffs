@@ -3205,3 +3205,13 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   count as the user's input (HIGH 1); no click on a window of ours still visible after the settle, re-checked per
   down, and our panels drop the agent's marked mouse events (HIGH 2); app pid from the client's ancestry (M a);
   clicks on the step column count as the user's (M b); screen saver turns listening off (M d); barge-in caption (M e).
+- 2026-12-24 phase-a-policy (branch `phase-a-policy`, not merged; ADR 0081; needs a security review: gate
+  change). Sends the user's own words asked for (task text + follow-ups -> `GateContext.asked`, hc.safety.asked,
+  stored only by hc.session.heard) run with `note:always_confirm.send_asked` when the recipient was named or the
+  open conversation referred to, <= 5 people, not negated/drafted; never in terminals/IDEs, never money. Vision
+  path holds the final send 3 s ("Sending in 3s, say cancel" cursor label + `send_hold` record), stop or speech
+  cancels, then re-gates and posts; `ask_by_voice` seam (Phase A: the card). AI-assistant host list removed
+  (`site` carried, unread by the gate). Trash <= 10 items runs (new `trash_few` row), more asks. Deterministic
+  batches with the model's sentence end without the settle look/turn (`cu_end.done_auto`). Generality lint
+  (tests/guardrails/test_generality.py) + brain/hc/cu/hints.toml (HC_HINTS=0 off). App channel proposal for the
+  app builder: progress kind `sending` (toast) from the `send_hold` record; not wired. Not run live.

@@ -2,6 +2,7 @@
 kind of an unknown operation, and the input body that a `file` decision may carry (rebuilt from the Action's
 args, refused when the step's `files` args differ). Offline, fakes only."""
 
+import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -15,6 +16,7 @@ from hc.cu.files_step import build
 from hc.safety.cu_body import FINDER, file_args, input_body
 from hc.safety.policy import Kind, Situation, parse_policy
 from hc.safety.policy_kinds import base_kind
+from hc.safety.policy_stage import few_to_trash, file_situations
 from hc.safety.rule_error import RulesError
 from hc.wire.cu import FileFacts, FileStatItem
 from unit.safety.test_policy_table import _set_cell
@@ -110,3 +112,26 @@ def test_a_non_files_member_never_carries_files_args() -> None:
                     args={"cu": "left_click", "x": 1, "y": 1}, target="e1", turn=TurnId("trn_f"),
                     line_no=1)  # fmt: skip
     assert input_body(_decision(), action, _ctx(SimpleNamespace(cu_step=step))) is None
+
+
+def _items(*insides: int | None, kind: str = "file") -> str:
+    rows = [{"id": f"1:{i}", "inside": n, "kind": kind, "name": f"n{i}", "path": f"/Users/x/n{i}"}
+            for i, n in enumerate(insides)]  # fmt: skip
+    return json.dumps(rows)
+
+
+def test_a_small_trash_is_the_trash_few_row_and_anything_else_the_delete_row() -> None:
+    """ADR 0081: at most 10 items in all just runs; more, unknown or malformed facts ask."""
+    ten = _file(op="trash", count=10, items=_items(*([None] * 10)))
+    assert few_to_trash(ten)
+    assert not few_to_trash(_file(op="trash", count=11, items=_items(*([None] * 11))))
+    assert few_to_trash(_file(op="trash", count=1, items=_items(9, kind="folder")))  # 1 + 9 inside
+    assert not few_to_trash(_file(op="trash", count=1, items=_items(10, kind="folder")))  # 11 in all
+    assert not few_to_trash(_file(op="trash", count=1, items=_items(None, kind="folder")))  # uncounted
+    assert not few_to_trash(_file(op="trash", count=2, items=_items(None)))  # count and items disagree
+    assert not few_to_trash(_file(op="trash", count=1, items="not json"))
+    assert not few_to_trash(_file(op="shred", count=1, items=_items(None)))  # unknown op: strictest
+    assert not few_to_trash(_file(op="trash", count=0, items="[]"))
+    kinds = (Kind.FILE_TRASH,)
+    assert file_situations(ten, kinds) == {Situation.TRASH_FEW}
+    assert file_situations(_file(op="trash", count=1, items="[]"), kinds) == {Situation.DELETE_CONTROL}
