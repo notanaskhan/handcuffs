@@ -3092,7 +3092,8 @@
         "status",
         "reason",
         "ms",
-        "files"
+        "files",
+        "changed"
       ],
       "properties": {
         "action_id": {
@@ -3145,6 +3146,16 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 600000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "type": "null"

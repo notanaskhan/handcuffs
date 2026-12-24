@@ -351,14 +351,19 @@ public struct InputResultBody: Codable, Sendable, Equatable {
     @Nullable public var ms: Int?
     /// v1.18 (ADR 0079): a `files` step's answer.
     @Nullable public var files: FileOutcome?
+    /// v1.20 (ADR 0082): whether the front window's AX snapshot changed after a done pointer or key step;
+    /// nil is unknown (not measured, unreadable, or not done).
+    @Nullable public var changed: Bool?
 
     public init(
-        actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil
+        actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil,
+        changed: Bool? = nil
     ) {
         self.actionId = actionId
         self.status = status
         self.reason = status == .done ? nil : reason
         self.ms = ms
         self.files = files
+        self.changed = changed
     }
 }

@@ -28,11 +28,12 @@ let write = arguments.contains("--write")
 struct LoggingFlagBackend: AXFlagBackend {
     let inner: RealAXFlagBackend
     func isTrusted() -> Bool { inner.isTrusted() }
-    func setManualAccessibility(pid: Int32, on: Bool) -> AXFlagResult {
-        let result = inner.setManualAccessibility(pid: pid, on: on)
-        print("write \(on ? "true" : "false") -> \(result)")
+    func set(_ flag: AXAppFlag, pid: Int32, on: Bool) -> AXFlagResult {
+        let result = inner.set(flag, pid: pid, on: on)
+        print("write \(flag.rawValue) \(on ? "true" : "false") -> \(result)")
         return result
     }
+    func isOn(_ flag: AXAppFlag, pid: Int32) -> Bool { inner.isOn(flag, pid: pid) }
 }
 
 let backend = LoggingFlagBackend(inner: RealAXFlagBackend())

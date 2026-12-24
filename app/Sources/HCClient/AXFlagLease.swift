@@ -2,8 +2,8 @@ import Foundation
 import HCAccess
 import HCStop
 
-/// Who has Electron's `AXManualAccessibility` turned on by us, for which agents, and when it goes off
-/// (F065, contract Rev 2, ADR 0017).
+/// Who has an app flag turned on by us (Electron's `AXManualAccessibility`, F065, contract Rev 2, ADR 0017;
+/// Chromium's `AXEnhancedUserInterface`, ADR 0082: the key's `flag`), for which agents, and when it goes off.
 ///
 /// - Every `true` is recorded first (`AXFlagRecords`); a set that can't be recorded isn't made.
 /// - Exactly one `false` per `true`, never a `false` without our own `true`: Electron counts requests, and a
@@ -31,6 +31,8 @@ public final class AXFlagLease: @unchecked Sendable {
         case refused(AXFlagResult)
         /// An earlier `false` for this launch failed and failed again on retry: no new `true` until it succeeds.
         case keptFailing
+        /// ADR 0082: Chromium's flag already reads as on (VoiceOver set it): not ours to set, nor to turn off.
+        case alreadyOn
     }
 
     struct Held {
@@ -116,12 +118,19 @@ public final class AXFlagLease: @unchecked Sendable {
                 if kept.contains(key) { return .keptFailing }
             }
             guard held.count + kept.count < Self.maxEntries else { return .capFull }
+            if key.flag == .enhancedUserInterface, backend.isOn(key.flag, pid: key.pid) { return .alreadyOn }
             do {
                 try records.write(Self.entries(held.keys, kept, plus: key))
             } catch {
                 return .recordFailed
             }
-            let result = backend.setManualAccessibility(pid: key.pid, on: true)
+            var result = backend.set(key.flag, pid: key.pid, on: true)
+            // ADR 0082: Chrome may answer with an error and still turn its flag on: read it back
+            if key.flag == .enhancedUserInterface, result != .ok, result != .maybeApplied,
+                backend.isOn(key.flag, pid: key.pid)
+            {
+                result = .ok
+            }
             switch result {
             case .ok, .maybeApplied:
                 held[key] = Held(holders: [agent], lastObserved: now())
@@ -206,7 +215,7 @@ public final class AXFlagLease: @unchecked Sendable {
     private func falseLocked(_ key: LaunchKey) {
         defer { writeLocked() }
         guard key.matches(identity(key.pid)) else { return }
-        switch backend.setManualAccessibility(pid: key.pid, on: false) {
+        switch backend.set(key.flag, pid: key.pid, on: false) {
         case .ok, .maybeApplied, .unsupported: break
         case .untrusted, .failed: kept.insert(key)
         }

@@ -167,6 +167,7 @@ public final class ElectronProbe: @unchecked Sendable {
         case .capFull: skips.append(.capFull)
         case .recordFailed: skips.append(.recordFailed)
         case .keptFailing: skips.append(.keptFailing)
+        case .alreadyOn: skips.append(.setRefused)  // never for Electron's flag (it never reads as on)
         case .refused:
             skips.append(.setRefused)
             states[key] = .refused

@@ -22,15 +22,16 @@ public struct AXFlagReplayReport: Equatable, Sendable {
     public var isEmpty: Bool { self == AXFlagReplayReport() }
 }
 
-/// Sends the balancing `false` for `AXManualAccessibility` writes an earlier client couldn't undo (F065,
-/// ADR 0017). Runs once at client start, right after `CrashReplay.run`, before the bridge connects.
+/// Sends the balancing `false` for app flag writes an earlier client couldn't undo (F065, ADR 0017; ADR 0082:
+/// each entry's own flag). Runs once at client start, right after `CrashReplay.run`, before the bridge connects.
 ///
 /// For every `ax-flags-<pid>-<start ms>.json` in the run dir (`HeldInputStore`'s hardened raw I/O):
 /// - its writer still runs (that pid's start time equals the name's) → left unread, takes no slot;
 /// - at most `maxFiles` dead writers' files per start; the rest wait;
 /// - unreadable, not canonical, or its writer doesn't match its name → deleted, no AX call;
 /// - each entry gets one `false` only when its pid now runs with the same bundle id (byte for byte) and the
-///   same launch ms, is still an Electron bundle and isn't ours; anything else is dropped with no call;
+///   same launch ms, is still an Electron bundle (a Chromium browser for Chromium's flag) and isn't ours;
+///   anything else is dropped with no call;
 /// - entries whose `false` definitely failed are written back under the same name; else the file goes.
 /// Off (`HC_NO_RELEASE_REPLAY=1`), in Private mode, or without Accessibility: nothing is read, written,
 /// removed or sent.
@@ -105,11 +106,11 @@ public enum AXFlagReplay {
         }
         var kept: [LaunchKey] = []
         for key in decoded.keys {
-            guard isSameElectronLaunch(key, context) else {
+            guard isSameFlaggedLaunch(key, context) else {
                 report.skipped += 1
                 continue
             }
-            switch context.backend.setManualAccessibility(pid: key.pid, on: false) {
+            switch context.backend.set(key.flag, pid: key.pid, on: false) {
             case .ok, .maybeApplied, .unsupported: report.released += 1
             case .untrusted, .failed:
                 report.failed += 1
@@ -120,14 +121,20 @@ public enum AXFlagReplay {
         try? journal.write(kept)
     }
 
-    private static func isSameElectronLaunch(_ key: LaunchKey, _ context: Context) -> Bool {
+    /// The same launch, not ours, and still the kind of app its flag is for (an Electron bundle; ADR 0082: a
+    /// Chromium-family browser, `ChromiumHints`).
+    private static func isSameFlaggedLaunch(_ key: LaunchKey, _ context: Context) -> Bool {
         guard let facts = context.appFacts(key.pid), facts.pid == key.pid else { return false }
         let identity = AppIdentity(
             bundle: facts.bundleID, launchMs: facts.launchDate.map(ProcessFacts.millis))
         guard key.matches(identity), !context.own.contains(pid: key.pid, bundleID: key.bundleID) else {
             return false
         }
-        return ElectronDetect.isElectron(bundlePath: facts.bundlePath, fs: context.fs)
+        switch key.flag {
+        case .manualAccessibility:
+            return ElectronDetect.isElectron(bundlePath: facts.bundlePath, fs: context.fs)
+        case .enhancedUserInterface: return ChromiumHints.isChromium(key.bundleID)
+        }
     }
 
     private static func finish(_ report: AXFlagReplayReport, _ context: Context) {

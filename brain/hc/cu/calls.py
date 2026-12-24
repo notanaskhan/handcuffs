@@ -54,8 +54,7 @@ NO_BROWSER = "Error: no browser is in front; give open_url the name of an instal
 OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
-              "the "
-              "fresh screenshot and continue.")  # fmt: skip
+              "the fresh screenshot and continue.")  # fmt: skip
 
 
 @dataclass
@@ -82,6 +81,7 @@ class State:
     screen_ms: int = 0  # ADR 0077: time waiting for `screen` answers (every purpose)
     screens: int = 0
     gate_ms: int = 0  # ADR 0077: time in Session.submit for posting steps (a card's wait not included)
+    unchanged: str | None = None  # ADR 0082: the last posted step's member when it changed nothing
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -315,6 +315,7 @@ class Runner:
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
         if sent.status == "done":
             self.state.last = cu.name
+            self.state.unchanged = cu.name if sent.changed is False else None  # ADR 0082
             if self.state.first_action_ms is None:
                 self.state.first_action_ms = int((time.monotonic() - self.state.started) * 1000)
             if point is not None:
