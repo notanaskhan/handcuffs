@@ -3239,3 +3239,11 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   text/image between hit and judged element, gained words only on send-class labels, twin radius ≤ half the
   element, unsure stop before pause, Switch Control), voice-barge-in (+security; send cards click-only until a
   trusted recipient field exists). Protocol minor 21.
+- 2026-12-25 model roles + act on partial speech (ADR 0086, branch model-roles): routing.toml [roles] fast /
+  planner / recovery (Haiku 5.5, Sonnet 5.6, Opus 5.6 defaults; cu_model still sets planner); vision loop
+  escalates to recovery after 2 failed batches (once per task, fresh history); cost lines and cu_end per role.
+  Early opening executes opening-only replies (launch, open_url, Spaces, full screen) while the user speaks,
+  gated per step, Live + idle only; cu_end early_ms. `make speed-report`. Fixed: vision tasks crashed after two
+  stepless batches, and ended "no progress" after 3 continuation turns. Needs live: early hit rate, early_ms,
+  escalation pass rate/cost. Proposed backlog: brain-side fast-role addressed-to-Atlas check (needs a channel
+  message); cu_step lines for early steps (they run with no steps log today).
