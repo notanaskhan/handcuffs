@@ -16,7 +16,10 @@
 #    runtime flag is set and the entitlements equal the committed file. Only then is the staged bundle swapped in
 #    (the previous one moved aside and put back if the move fails). On any failure the staged bundle is deleted,
 #    but only if it is a `*.app` inside the build root (app/.build), and <final.app> is left untouched.
-# 5. Entitlements: app/Support/HCMenuBar.entitlements, exactly com.apple.security.device.audio-input (ADR 0043 § 6).
+# 5. Entitlements: app/Support/HCMenuBar.entitlements, exactly com.apple.security.device.audio-input (ADR 0043 § 6)
+#    and the calendars / address book resource-access keys (ADR 0085: hardened-runtime access to EventKit and
+#    Contacts; TCC still prompts). hc-client gets app/Support/HCClient.entitlements (the same two keys), checked
+#    in self-signed mode like the app's.
 # codesign is /usr/bin/codesign. HC_CODESIGN is honoured only in a dry run (printed) or with HC_SIGN_TEST_ROOT
 # (the tests' build root); HC_SIGN_ENTITLEMENTS, HC_SECURITY and HC_OPENSSL only with HC_SIGN_TEST_ROOT.
 # HC_SIGNING_DRY_RUN=1 prints every step and changes nothing. Ad hoc DRs are a cdhash: privacy grants (TCC) reset
@@ -38,11 +41,13 @@ fi
 dry="${HC_SIGNING_DRY_RUN:-}"
 codesign="/usr/bin/codesign"
 entitlements="$here/HCMenuBar.entitlements"
+client_entitlements="$here/HCClient.entitlements"
 build_root="$here/../.build"
 if [ -n "${HC_SIGN_TEST_ROOT:-}" ]; then
     build_root="$HC_SIGN_TEST_ROOT"
     codesign="${HC_CODESIGN:-$codesign}"
     entitlements="${HC_SIGN_ENTITLEMENTS:-$entitlements}"
+    client_entitlements="${HC_SIGN_CLIENT_ENTITLEMENTS:-$client_entitlements}"
 elif [ -n "$dry" ]; then
     codesign="${HC_CODESIGN:-$codesign}"
 fi
@@ -122,11 +127,15 @@ if [ ${#nested[@]} -gt 0 ]; then
     app_id="$(/usr/bin/plutil -extract CFBundleIdentifier raw "$staged/Contents/Info.plist" 2>/dev/null)" || app_id=""
     hc_check_bundle_id "$app_id" || fail "bad bundle id in the staged Info.plist"
     client_id="${app_id%.*}.client"
+    if [ -f "$client" ]; then
+        /usr/bin/plutil -lint -s "$client_entitlements" >/dev/null 2>&1 \
+            || fail "the client entitlements file is missing or malformed"
+    fi
 fi
 nested_argv() {  # sets nargv for one nested file
     nargv=(--force --sign "$identity")
     [ -z "$sha" ] || nargv+=(--keychain "$keychain")
-    [ "$1" != "$client" ] || nargv+=(--identifier "$client_id" --options runtime)
+    [ "$1" != "$client" ] || nargv+=(--identifier "$client_id" --options runtime --entitlements "$client_entitlements")
     nargv+=(--timestamp=none "$1")
 }
 
@@ -175,6 +184,10 @@ if [ -n "$sha" ]; then
         dr_out="$("$codesign" -d -r- "$client" 2>/dev/null)" || fail "could not read hc-client's requirement"
         actual="$(printf '%s\n' "$dr_out" | hc_read_dr)" || actual=""
         [ "$actual" = "$(hc_expected_dr "$client_id" "$sha")" ] || fail "hc-client's DR is not stable: '$actual'"
+        want="$(/usr/bin/plutil -convert xml1 -o - "$client_entitlements")"
+        got="$("$codesign" -d --entitlements - --xml "$client" 2>/dev/null \
+            | /usr/bin/plutil -convert xml1 -o - - 2>/dev/null)" || got=""
+        [ "$got" = "$want" ] || fail "hc-client's signed entitlements are not exactly the committed file"
     fi
 fi
 aside=""
