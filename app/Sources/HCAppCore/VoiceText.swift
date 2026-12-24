@@ -22,7 +22,8 @@ extension AppText {
     public static let listeningOff = "Stopped listening."
     public static let nothingToStop = "Nothing to stop."
     /// Listening went off because the Mac locked or slept (ADR 0068 amendment 2026-12-24); a press turns it on.
-    public static let listeningOffLocked = "Stopped listening: the Mac locked or slept. Press the key to listen again."
+    public static let listeningOffLocked =
+        "Stopped listening: the Mac locked or slept. Press the key to listen again."
     /// The menu's help line for the voice key (a preset title such as "⌃⌥V"): hands-free listening.
     public static func voiceHelp(key: String, agent: String = AppText.defaultAgent) -> String {
         "Press \(key) to start listening; just talk — \(agent) acts when you pause. Press again to stop listening."

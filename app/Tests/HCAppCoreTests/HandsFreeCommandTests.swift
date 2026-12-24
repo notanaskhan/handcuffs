@@ -35,7 +35,9 @@ struct HandsFreeCommandTests {
     @Test func theNameIsNeverRequiredAndDroppedWhenSaid() {
         #expect(HandsFreeCommand.classify("Atlas, open notes") == .task("open notes"))
         #expect(HandsFreeCommand.classify("open notes") == .task("open notes"))
-        #expect(HandsFreeCommand.classify("tell Atlas to wait", taskRunning: true) == .followUp("tell Atlas to wait"))
+        #expect(
+            HandsFreeCommand.classify("tell Atlas to wait", taskRunning: true)
+                == .followUp("tell Atlas to wait"))
     }
 
     @Test func aTaskIsTheCleanedText() {

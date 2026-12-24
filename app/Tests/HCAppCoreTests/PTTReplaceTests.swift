@@ -65,7 +65,8 @@ import Testing
             rig.sent == [
                 .task(id: Self.task, text: "add bread", app: "com.apple.Notes"),
                 .followUp(
-                    id: "tsk_0000000000000002", text: "click Increment", app: "com.apple.Notes", follows: Self.task),
+                    id: "tsk_0000000000000002", text: "click Increment", app: "com.apple.Notes",
+                    follows: Self.task),
             ])
         #expect(rig.bar.model.replacing.isEmpty && rig.bar.stops == 0)
     }

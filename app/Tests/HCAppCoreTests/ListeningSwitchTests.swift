@@ -60,3 +60,52 @@ import Testing
         #expect(rig.sent.last == Tap.follow(2, "and in London", follows: 1))
     }
 }
+
+/// One progress display (general-agent.md § 9): the step trail is compact, its newest rows only.
+@Suite struct CompactTrailTests {
+    @Test func theTrailShowsOnlyTheNewestRows() {
+        let steps = (1...7).map { StepFeed.Step(text: "step \($0)", status: $0 == 7 ? .current : .done) }
+        let board = StepBoard(
+            agent: "Atlas", tile: .acting, caption: nil, task: "t", steps: steps, ending: nil)
+        #expect(board.trail.map(\.text) == ["step 5", "step 6", "step 7"])
+        #expect(StepBoard.trailRows == 3)
+    }
+}
+
+/// Phase A: the step column is click-through except under the user's own resting pointer.
+@Suite struct PanelHoverTests {
+    static let panel = CGRect(x: 1000, y: 700, width: 320, height: 120)
+
+    @Test func onlyTheUsersOwnPointerMakesThePanelTakeClicks() {
+        let on = CGPoint(x: 1100, y: 750)
+        #expect(
+            PanelHover.look(pointer: on, panel: Self.panel, lastUser: on)
+                == .init(takesClicks: true, alpha: 1))
+        // the agent warped there (the user's last event was elsewhere): click-through and hidden for the click
+        #expect(
+            PanelHover.look(pointer: on, panel: Self.panel, lastUser: CGPoint(x: 10, y: 10))
+                == .init(takesClicks: false, alpha: 0))
+        #expect(PanelHover.look(pointer: on, panel: Self.panel, lastUser: nil).takesClicks == false)
+        let off = CGPoint(x: 10, y: 10)
+        #expect(
+            PanelHover.look(pointer: off, panel: Self.panel, lastUser: off)
+                == .init(takesClicks: false, alpha: 1))
+    }
+
+    @Test func aWarpIsNotTheUsersMoveAndARealMoveIs() {
+        var tracker = PanelHover.Tracker()
+        let start = CGPoint(x: 10, y: 10)
+        let onPanel = CGPoint(x: 1100, y: 750)
+        tracker.tick(pointer: start, hidMoveAge: 0.02)  // the user moved
+        #expect(tracker.lastUser == start)
+        tracker.tick(pointer: onPanel, hidMoveAge: 5)  // jumped with no HID move: the agent's warp
+        #expect(tracker.lastUser == start)
+        #expect(PanelHover.look(pointer: onPanel, panel: Self.panel, lastUser: tracker.lastUser).alpha == 0)
+        tracker.tick(pointer: onPanel, hidMoveAge: 0.01)  // a jiggle in place is no move
+        #expect(tracker.lastUser == start)
+        tracker.tick(pointer: CGPoint(x: 1101, y: 750), hidMoveAge: 0.01)  // the user moved onto it
+        #expect(
+            PanelHover.look(pointer: CGPoint(x: 1101, y: 750), panel: Self.panel, lastUser: tracker.lastUser)
+                .takesClicks)
+    }
+}

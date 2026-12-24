@@ -37,4 +37,11 @@ public struct StepBoard: Sendable, Equatable {
 
     /// Whether the column has anything to show (the panel is ordered out when not).
     public var isEmpty: Bool { caption == nil && task == nil }
+
+    /// Compact trail (general-agent.md § 9, ADR 0068 amendment 2026-12-24: one progress display, no reasoning
+    /// window): one line per step, only the newest `trailRows`; older ones collapse away.
+    public static let trailRows = 3
+
+    /// The rows the panel draws.
+    public var trail: [StepFeed.Step] { Array(steps.suffix(Self.trailRows)) }
 }

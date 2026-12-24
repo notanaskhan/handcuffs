@@ -21,16 +21,21 @@ final class SuspendWatch {
         ]
         for name in names {
             tokens.append(
-                (workspace, workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
-                    MainActor.assumeIsolated { onSuspend() }
-                }))
+                (
+                    workspace,
+                    workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
+                        MainActor.assumeIsolated { onSuspend() }
+                    }
+                ))
         }
         let distributed = DistributedNotificationCenter.default()
         tokens.append(
-            (distributed,
+            (
+                distributed,
                 distributed.addObserver(
                     forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-                ) { _ in MainActor.assumeIsolated { onSuspend() } }))
+                ) { _ in MainActor.assumeIsolated { onSuspend() } }
+            ))
     }
 
     func stop() {

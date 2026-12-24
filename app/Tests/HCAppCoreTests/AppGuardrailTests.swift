@@ -43,10 +43,19 @@ import Testing
                 if name == "AXIsProcessTrusted" && file.path == OnboardingGuardrailTests.permissionsFile {
                     continue
                 }
-                #expect(!file.code.contains(name), "\(file.path) names \(name)")
+                // Phase A: the step column's hover check reads (only reads) how long ago the HID system saw a mouse
+                // move; nothing else of CGEvent, and no posting, in that one file.
+                let code =
+                    name == "CGEvent" && file.path == Self.hoverFile
+                    ? Self.hoverReads.reduce(file.code) { $0.replacingOccurrences(of: $1, with: "") }
+                    : file.code
+                #expect(!code.contains(name), "\(file.path) names \(name)")
             }
         }
     }
+
+    static let hoverFile = "HCAppUI/StepHover.swift"
+    static let hoverReads = ["CGEventSource.secondsSinceLastEventType(.hidSystemState", "[CGEventType]"]
 
     @Test func theStatusButtonTakesNoStrings() throws {  // G-A3: no untrusted text can reach it
         let ui = try AppSources.files(in: ["HCAppUI"])

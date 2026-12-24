@@ -40,7 +40,8 @@ import Testing
             Self.follow(3, "no, call it groceries", follows: 1),
         ]
         #expect(Self.sent(rig) == expected)
-        #expect(rig.bar.model.pending?.id == Self.id(1) && rig.bar.model.following == [Self.id(2), Self.id(3)])
+        #expect(
+            rig.bar.model.pending?.id == Self.id(1) && rig.bar.model.following == [Self.id(2), Self.id(3)])
         #expect(rig.bar.model.replacing.isEmpty && rig.bar.stops == 0)  // nothing replaced or stopped
     }
 

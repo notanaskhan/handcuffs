@@ -3193,3 +3193,11 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
 - 2026-12-24 human direction saved: docs/general-agent.md (verbatim) and docs/realtime-architecture.md
   (summary). Phase A started (no popups, always listening, own-window input, overlays click-through, no
   "is it done?" re-check for deterministic actions). Generality audit and browser trial next.
+- 2026-12-24 Phase A listening + own UI (branch `phase-a-listen`, ADR 0068 amendment 2026-12-24): no wake word
+  (any speech during a task is a follow-up; after it, the next request names it and the brain's 60 s carry decides),
+  no 3-minute auto-off, off on lock/sleep and never back on by itself, mic indicator on between utterances,
+  key press barges in on Atlas's speech, no task bar after a too-long dictation, compact step trail (3 rows).
+  Own windows: OwnApps includes the menu-bar app; clicks/keys on our windows are not user activity
+  (OwnInputFilter); appAt skips all our windows; a click under our card/bar/settings is refused `busy`; the step
+  column is click-through except under the user's own resting pointer (PanelHover) and the click waits 80 ms when
+  it is there; brain: the approved step after a card waits ≤ 0.8 s for quiet. Live checks listed in the ADR.

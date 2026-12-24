@@ -88,6 +88,8 @@ public struct CuWorld: Sendable {
     public var launcher: AppLauncher
     public var paste: @Sendable (String, () -> Bool) -> Bool
     // vision-p2 (ADR 0076)
+    /// Phase A: one of handcuffs' own windows over the point, and whether it lets a click through (OwnWindows).
+    public var ownCover: @Sendable (InputPoint) -> OwnWindows.Cover = { _ in .none }
     /// The user moved, clicked or typed in the last 250 ms (`ScreenOwner.userActive`).
     public var userActive: @Sendable () -> Bool
     /// No user key down for 500 ms (`ScreenOwner.typingPaused`).

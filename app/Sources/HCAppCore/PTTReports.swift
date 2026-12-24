@@ -126,7 +126,8 @@ extension PTTModel {
             // display); the caption says so and the bar's field keeps the text for the menu's task bar.
             _ = bar.submitVoice(text)  // refused before anything is sent; the field keeps the text
             bar.notice = AppText.tooLong
-            bar.voiceHint = TaskBarModel.VoiceHint(text: AppText.tooLong, until: now() + Self.pauseHintSeconds)
+            bar.voiceHint = TaskBarModel.VoiceHint(
+                text: AppText.tooLong, until: now() + Self.pauseHintSeconds)
             return []
         case .ok: break
         }

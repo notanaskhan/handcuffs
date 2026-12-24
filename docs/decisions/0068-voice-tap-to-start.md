@@ -159,3 +159,44 @@ a second time. The app now also ends an utterance once its words stop changing f
 mid-thought: a continuation word, comma, dash or ellipsis), by sending the same `.end` the second press sends
 (`PTTSettle.swift`). The final transcript then follows the same classify → submit → gate path; nothing new is
 authorised. Room sound can't fake it: only new recognised words restart the timer.
+
+## Amendment 2026-12-24: listening is a switch, no wake word, Atlas's own UI never gets in the way
+Human direction (docs/general-agent.md § 3, § 6, § 7 last bullet, § 9), Phase A. Supersedes amendment 2026-12-23 (b)
+and the 3 s task-stream gap.
+- **No wake word, ever.** `HandsFreeCommand.needsName` and `.continueTask` are gone. With no task running a spoken
+  request is a task; while one runs everything said is a follow-up of it (`.followUp` → `task{follows}`, the brain's
+  "The user added: …"; corrections, additions, "instead …", "no, …" all go in that way and the model decides).
+  Nothing spoken replaces a running task; "stop" stops it, "stop listening" turns the mic off. A leading name is
+  optional and dropped. After a task ends, the next request always names it in `follows`; the brain's existing
+  60 s carry window (`CARRY_WINDOW_NS`) decides whether it carries. `PTTModel.continueGap` is removed.
+- **Seam for "is this meant for Atlas":** `PTTModel.addressedToAtlas(text, taskRunning)`; Phase A says yes to all
+  speech. The classifier (§ 6) plugs in there.
+- **No time limit.** `PTTModel.idleLimitSeconds` is removed. Listening goes off on a second press, "stop listening",
+  a Stop, the tree's end, a failure, or the Mac locking / sleeping (`SuspendWatch`: NSWorkspace willSleep,
+  screensDidSleep, sessionDidResignActive, plus the undocumented `com.apple.screenIsLocked`, best effort), which
+  cancels the utterance in progress (nothing half-heard is sent) and is never undone by a wake.
+- **Mic indicator in every state:** the indicator stays on between utterances while the mode is on (the Tile shows
+  listening and the caption stays up for the whole time the mic is on). Unchanged: the Tile's mic priority.
+- **Barge-in, Phase A:** a key press while Atlas speaks only stops the speech (listening stays on) and drops the
+  transcript guard at once (no echo grace: the user cut it off); the 1 s echo grace stays for speech that ended on
+  its own. Spoken barge-in needs the input to tell the user's voice from Atlas's (AEC work, later).
+- **No separate window after speech:** a dictation over the task cap no longer opens the task bar; the caption says
+  so (the field keeps the text). The step trail is compact: one line per step, the newest 3 (`StepBoard.trailRows`),
+  the task line one line.
+- **Atlas's own windows are not the user taking over.** The client's `OwnApps` now includes the menu-bar app's pids
+  (`dev.handcuffs.app`). `ScreenOwner` ignores input that went to one of our windows (`OwnInputFilter`: the topmost
+  window under the pointer is ours, skipping the client's click-through cursor overlay; or a key while one of ours
+  has the AX keyboard focus), from a ≤ 100 ms snapshot refreshed off the tap thread. The brain also lets the approved
+  step after a card answer wait for 0.35 s of quiet (at most 0.8 s, inside the 2 s ticket) instead of refusing it
+  `user_active` (`yield_wait.after_approval`).
+- **Atlas's overlays never block a click.** The step column ignores the mouse except while the user's own pointer
+  rests on it (`PanelHover`/`StepHover`, a 20 Hz poll with no event monitor: a pointer change with no HID mouse
+  move in the last 0.1 s is a warp, the agent's, so an agent pointer on it leaves it click-through and hidden for
+  the click). App guardrail G-A1 allows exactly the read `CGEventSource.secondsSinceLastEventType(.hidSystemState`
+  in `HCAppUI/StepHover.swift` (read-only; nothing else of CGEvent in the app). Its window level is `PanelHover.layer`
+  (4). `appAt` (hit-test and stale-click guard) skips all our windows, as screenshots do; before a pointer action
+  `OwnWindows.cover` refuses `busy` (the loop pauses) when a window of ours that takes clicks (card, task bar,
+  settings) is over the point, and waits 80 ms after the warp when the step column is (its 20 Hz check).
+- **Needs a live check:** that the AX focused application is the menu-bar app while its non-activating task bar
+  is key; that the HID move age tells the user's moves from the client's warps; the step column's hover switch (Stop still clickable);
+  lock / sleep notifications; stale refusals gone in a maximised browser window.

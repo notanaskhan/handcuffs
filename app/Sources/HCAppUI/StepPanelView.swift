@@ -62,8 +62,8 @@ public struct StepPanelView: View {
             }
             Text(verbatim: task)
                 .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.gText)
-                .lineLimit(2).padding(.top, 2)
-            ForEach(Array(board.steps.suffix(6).enumerated()), id: \.offset) { _, step in
+                .lineLimit(1).truncationMode(.tail).padding(.top, 2)
+            ForEach(Array(board.trail.enumerated()), id: \.offset) { _, step in
                 StepRow(step: step, reduceMotion: reduceMotion)
                     .transition(
                         .asymmetric(
