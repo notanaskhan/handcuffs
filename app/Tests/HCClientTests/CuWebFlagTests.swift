@@ -241,7 +241,8 @@ extension HCClientTests {
         ]
         _ = AXFlagReplay.run(
             replayContext(store, flags, apps: apps), enabled: true, privateMode: false, assistiveOn: { true })
-        #expect(flags.writes == [.init(pid: editorPID, on: false, flag: .manualAccessibility)])  // Electron's still
+        // Electron's flag is still released
+        #expect(flags.writes == [.init(pid: editorPID, on: false, flag: .manualAccessibility)])
         #expect(dir.names.isEmpty)
     }
 }
