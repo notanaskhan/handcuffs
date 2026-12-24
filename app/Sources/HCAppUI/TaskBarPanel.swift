@@ -30,6 +30,12 @@ public final class TaskBarPanel: NSPanel {
         titlebarAppearsTransparent = true
     }
 
+    /// Security pass HIGH 2: the agent's posted mouse events never reach our buttons (AgentClickFilter).
+    override public func sendEvent(_ event: NSEvent) {
+        if AgentClickFilter.drops(event) { return }
+        super.sendEvent(event)
+    }
+
     override public var canBecomeKey: Bool { keyAllowed() }
     override public var canBecomeMain: Bool { false }
 

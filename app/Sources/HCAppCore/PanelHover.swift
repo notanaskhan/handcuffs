@@ -10,6 +10,18 @@ public enum PanelHover {
     /// The column's window level (`NSWindow.Level.floating` + 1), held equal to HCClient's
     /// `OwnWindows.passThroughLayer` by a client test.
     public static let layer = 4
+    /// HCStop's `EventMarker.value` ("hccuffs1" in `eventSourceUserData`): every event the client posts carries it
+    /// (held equal by a client test).
+    public static let agentMarker: Int64 = 0x6863_6375_6666_7331
+
+    /// Security pass HIGH 2, defence in depth: a mouse event on one of our panels that the agent posted (it
+    /// carries the marker, or nothing can be read) is dropped, so the agent can never press our own buttons. The
+    /// card and the Live switch already take only HID-made clicks (ConfirmOrigin, LiveClick).
+    public static func dropsAgentClick(userData: Int64?) -> Bool {
+        guard let userData else { return true }
+        return userData == agentMarker
+    }
+
     /// How often the panel re-checks the pointer while shown (a warp posts no event).
     public static let checkSeconds = 0.05
     /// How close the pointer must still be to where the user's last event left it (points).

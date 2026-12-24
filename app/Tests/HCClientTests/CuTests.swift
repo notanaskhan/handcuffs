@@ -45,6 +45,8 @@ final class CuRig: @unchecked Sendable {
     var cover = OwnWindows.Cover.none
     var coverBelowX = Double.infinity
     var slept: [Int] = []
+    var coverSequence: [OwnWindows.Cover] = []  // answers in order, then `cover`
+    var coverReads = 0
 
     init() {
         let arming = arming
@@ -85,7 +87,14 @@ final class CuRig: @unchecked Sendable {
                 return true
             },
             spotlight: { [self] in spotlightPid }, windows: windows)
-        made.ownCover = { [self] point in point.x < coverBelowX ? cover : .none }
+        made.ownCover = { [self] point in
+            coverReads += 1
+            if let next = coverSequence.first {
+                coverSequence.removeFirst()
+                return next
+            }
+            return point.x < coverBelowX ? cover : .none
+        }
         return made
     }
 

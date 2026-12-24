@@ -49,6 +49,12 @@ public final class LivePanel: NSObject {
 
 /// A panel that never becomes key or main: the switch takes clicks only (acceptsFirstMouse), never keys.
 final class NeverKeyPanel: NSPanel {
+    /// Security pass HIGH 2: the agent's posted mouse events never reach the switch (AgentClickFilter).
+    override func sendEvent(_ event: NSEvent) {
+        if AgentClickFilter.drops(event) { return }
+        super.sendEvent(event)
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }

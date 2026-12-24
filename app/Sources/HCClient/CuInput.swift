@@ -117,8 +117,18 @@ public struct CuInput: Sendable {
     }
 
     /// Phase A: our step column is over the point: give its hover check time to see the warp (`ownSettleMs`).
-    private func settleOwn(_ point: InputPoint) {
+    /// Security pass HIGH 2: then it must be gone from the point. The column hides itself (alpha 0, which the
+    /// window list's `visible` skips) when it is click-through under a pointer the user didn't put there, so any
+    /// window of ours still visible at the point may take the click: `busy`, never a click on our own buttons.
+    private func clearOfOwn(_ point: InputPoint) -> InputReason? {
         if world.ownCover(point) == .passThrough { world.sleepMs(Self.ownSettleMs) }
+        return world.ownCover(point) == OwnWindows.Cover.none ? nil : .busy
+    }
+
+    /// Security pass HIGH 2: re-read before every button down of a pointer member.
+    private func heldAt(_ point: InputPoint, _ passed: CuChecks.Passed) -> InputReason? {
+        if let refusal = held(passed) { return refusal }
+        return world.ownCover(point) == OwnWindows.Cover.none ? nil : .busy
     }
 
     private func modifiers(_ text: String?) -> [Modifier] {
@@ -150,10 +160,10 @@ public struct CuInput: Sendable {
     ) -> Outcome {
         guard let point = passed.point else { return .failure(.outOfRange) }
         _ = world.warp(point)
-        settleOwn(point)
+        if let refusal = clearOfOwn(point) { return .failure(refusal) }
         return withModifiers(mods, pid: pid, agent: passed.agent) {
             for n in 1...count {
-                if let refusal = held(passed) { return .failure(refusal) }
+                if let refusal = heldAt(point, passed) { return .failure(refusal) }
                 var stamp: Int64?
                 let down = ledger.down(
                     .button(button), pid: pid, agent: passed.agent, at: point, clickState: n, started: &stamp)
@@ -186,8 +196,11 @@ public struct CuInput: Sendable {
     private func drag(_ passed: CuChecks.Passed, _ pid: Int32, _ mods: [Modifier]) -> Outcome {
         guard let from = passed.point, let to = passed.to else { return .failure(.outOfRange) }
         _ = world.warp(from)
-        settleOwn(from)
+        // the drag's events all go to the window it starts on, so only `from` must be clear of ours (`to` was
+        // checked for windows of ours that take clicks in guardTarget)
+        if let refusal = clearOfOwn(from) { return .failure(refusal) }
         return withModifiers(mods, pid: pid, agent: passed.agent) {
+            if let refusal = heldAt(from, passed) { return .failure(refusal) }
             let down = ledger.down(.button(.left), pid: pid, agent: passed.agent, at: from)
             guard posted(down) else { return .failure(failure(down)) }
             for step in 1...Self.dragSteps {
@@ -218,6 +231,8 @@ public struct CuInput: Sendable {
             case .right: (-lines, 0)
             }
         _ = world.warp(point)
+        // a scroll goes to the window under it
+        if let refusal = clearOfOwn(point) { return .failure(refusal) }
         return withModifiers(mods, pid: pid, agent: passed.agent) {
             let result = ledger.motion(.scroll(dx: dx, dy: dy), at: point, pid: pid)
             return posted(result) ? .success(()) : .failure(failure(result))

@@ -52,6 +52,7 @@ import Testing
         rig.clock += 2
         rig.press()
         #expect(!rig.ptt.speaking && rig.ptt.handsFree)  // listening stays on
+        #expect(rig.bar.model.voiceHint?.text == AppText.stoppedTalking)
         #expect(rig.listens.last == .listen(id: Tap.utt(2), op: .cancel, app: nil))
         #expect(rig.ptt.speakingEnded().isEmpty)  // the speaker's own end afterwards adds nothing
         rig.mic(.cancelled, Tap.utt(2))
@@ -107,5 +108,11 @@ import Testing
         #expect(
             PanelHover.look(pointer: CGPoint(x: 1101, y: 750), panel: Self.panel, lastUser: tracker.lastUser)
                 .takesClicks)
+    }
+
+    @Test func theAgentsPostedClicksNeverReachOurButtons() {
+        #expect(PanelHover.dropsAgentClick(userData: PanelHover.agentMarker))
+        #expect(PanelHover.dropsAgentClick(userData: nil))  // unreadable: dropped
+        #expect(!PanelHover.dropsAgentClick(userData: 0))  // the user's hardware click
     }
 }
