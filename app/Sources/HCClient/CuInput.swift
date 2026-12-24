@@ -231,7 +231,8 @@ public struct CuInput: Sendable {
             case .right: (-lines, 0)
             }
         _ = world.warp(point)
-        if let refusal = clearOfOwn(point) { return .failure(refusal) }  // a scroll goes to the window under it
+        // a scroll goes to the window under it
+        if let refusal = clearOfOwn(point) { return .failure(refusal) }
         return withModifiers(mods, pid: pid, agent: passed.agent) {
             let result = ledger.motion(.scroll(dx: dx, dy: dy), at: point, pid: pid)
             return posted(result) ? .success(()) : .failure(failure(result))

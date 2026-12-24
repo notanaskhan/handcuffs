@@ -58,7 +58,9 @@ struct OwnWindowsTests {
                 kind, pointer: at, windows: list, focusedPID: focused, own: Self.own, selfPID: Self.me)
         }
         #expect(ours(.mouse, [Self.card, Self.page]))  // the Allow click on Atlas's card
-        #expect(ours(.mouse, [Self.cursor, Self.column, Self.page]))  // the step column (its Stop)
+        // security pass MEDIUM (b): the column may let the click through to the page: the user's
+        #expect(!ours(.mouse, [Self.cursor, Self.column, Self.page]))
+        #expect(ours(.mouse, [Self.column, Self.card, Self.page]))  // the card under it still is ours
         #expect(!ours(.mouse, [Self.cursor, Self.page]))  // the overlay lets the click through: the user's
         #expect(!ours(.mouse, [Self.page, Self.card]))
         #expect(!ours(.mouse, nil) && !ours(.mouse, [Self.card], at: nil))  // unknown: the user's
@@ -92,7 +94,7 @@ struct OwnWindowsTests {
             focused: { Self.app }, now: { clock.get }, selfPID: Self.me,
             refresh: { work in pending.update { $0.append(work) } })
         #expect(!filter.isOurs(.key))  // no snapshot yet: the user's
-        pending.get.forEach { $0() }  // taken at 0: the task bar had the keyboard
+        for work in pending.get { work() }  // taken at 0: the task bar had the keyboard
         pending.update { $0 = [] }
         #expect(filter.isOurs(.key) && filter.isOurs(.mouse))
         clock.update { $0 = 10_000_000_000 }  // 10 s of quiet; the refresh it starts hasn't come back
@@ -106,17 +108,19 @@ struct OwnWindowsTests {
                 return Self.app
             }, now: { clock.get }, selfPID: Self.me, refresh: { work in queued.update { $0.append(work) } })
         _ = late.isOurs(.key)
-        queued.get.forEach { $0() }  // the snapshot is dated from when its reads began
+        for work in queued.get { work() }  // the snapshot is dated from when its reads began
         #expect(!late.isOurs(.key))
     }
 
     @Test func unknownReadsAreTheUsers() {
         let none = OwnInputFilter(
-            own: { Self.own }, pointer: { nil }, windows: { nil }, focused: { nil }, now: { 0 }, selfPID: Self.me,
+            own: { Self.own }, pointer: { nil }, windows: { nil }, focused: { nil }, now: { 0 },
+            selfPID: Self.me,
             refresh: { $0() })
         #expect(!none.isOurs(.key) && !none.isOurs(.mouse))
         let later = OwnInputFilter(
-            own: { Self.own }, pointer: { Self.point }, windows: { [Self.card] }, focused: { nil }, now: { 0 },
+            own: { Self.own }, pointer: { Self.point }, windows: { [Self.card] }, focused: { nil },
+            now: { 0 },
             refresh: { _ in })  // the snapshot hasn't come yet: the input is the user's
         #expect(!later.isOurs(.mouse))
     }
@@ -135,6 +139,7 @@ struct OwnWindowsTests {
 
     @Test func theSharedConstantsMatchTheAppSide() {
         #expect(PanelHover.layer == OwnWindows.passThroughLayer)
+        #expect(PanelHover.agentMarker == EventMarker.value)
         #expect(OwnApps.current(appPIDs: [Self.app]).pids.contains(Self.app))
         #expect(OwnApps.current(appPIDs: []).bundleIDs.contains("dev.handcuffs.app"))
     }
@@ -159,7 +164,8 @@ struct CuOwnWindowTests {
     /// The column hid itself for the click (gone from the list's visible windows): the click goes through.
     @Test func overTheClickThroughColumnTheClickWaitsForItsHoverCheck() throws {
         let rig = CuRig()
-        rig.coverSequence = [.none, .passThrough, .none, .none]  // guard, before the settle, after, at the down
+        // the guard, before the settle, after it, at the down
+        rig.coverSequence = [.none, .passThrough, .none, .none]
         let got = rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]]))
         #expect((try? got.get()) != nil && rig.sink.events.map(\.down) == [true, false])
         #expect(rig.slept.first == CuInput.ownSettleMs)
@@ -173,7 +179,8 @@ struct CuOwnWindowTests {
     @Test func ourColumnStillThereAfterTheSettleIsNeverClicked() throws {
         let rig = CuRig()
         rig.cover = .passThrough
-        #expect(rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .busy)
+        #expect(
+            rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .busy)
         #expect(rig.sink.events.isEmpty)
         let twice = CuRig()
         twice.coverSequence = [.none, .none, .none, .none, .passThrough]  // appears before the second click
@@ -183,13 +190,28 @@ struct CuOwnWindowTests {
         let scroll = CuRig()
         scroll.cover = .passThrough
         let scrolled = scroll.run(
-            try scroll.message("scroll", args: ["point": ["x": 5, "y": 5], "direction": "down", "amount": 2]))
+            try scroll.message(
+                "scroll", args: ["point": ["x": 5, "y": 5], "direction": "down", "amount": 2]))
         #expect(scrolled.failureValue == .busy && scroll.sink.motions.isEmpty)
         let drag = CuRig()
         drag.cover = .passThrough
         drag.coverBelowX = 100  // the start is under the column
         let dragged = drag.run(
-            try drag.message("left_click_drag", args: ["point": ["x": 5, "y": 5], "to": ["x": 900, "y": 5]]))
+            try drag.message(
+                "left_click_drag", args: ["point": ["x": 5, "y": 5], "to": ["x": 900, "y": 5]]))
         #expect(dragged.failureValue == .busy && drag.sink.events.isEmpty)
+    }
+}
+
+/// Security pass MEDIUM (a): only an ancestor of this client running as our bundle id is the menu-bar app.
+struct OwnAppsAncestryTests {
+    @Test func aStrangerClaimingOurBundleIDIsNotOurs() {
+        let bundles: [Int32: String] = [
+            50: "dev.handcuffs.app", 60: "com.apple.Terminal", 70: "dev.handcuffs.app",
+        ]
+        // 70 claims our bundle id but is not an ancestor
+        #expect(OwnApps.appPIDs(ancestors: [40, 50, 60]) { bundles[$0] } == [50])
+        #expect(OwnApps.appPIDs(ancestors: [40, 60]) { bundles[$0] }.isEmpty)  // a CLI tree: no app
+        #expect(OwnApps.ancestors(of: getpid()).first == getppid())
     }
 }

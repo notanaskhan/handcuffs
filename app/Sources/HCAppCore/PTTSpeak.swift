@@ -43,6 +43,7 @@ extension PTTModel {
         guard speaking else { return [] }
         speaking = false
         quietUntil = now()
+        hint(AppText.stoppedTalking)  // security pass MEDIUM (e): the first press only stops the speech
         return cancelActive()
     }
 

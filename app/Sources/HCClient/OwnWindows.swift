@@ -65,8 +65,13 @@ public enum OwnWindows {
         case .key:
             return focusedPID.map(own.contains) ?? false
         case .mouse:
+            // security pass MEDIUM (b): the step column may be ignoring the mouse (click-through until its next
+            // check), so a click there can reach the app behind it: never counted as ours
             guard let pointer,
-                let top = windows?.first(where: { $0.ownerPID != selfPID && visible($0, pointer) })
+                let top = windows?.first(where: {
+                    $0.ownerPID != selfPID && !($0.layer == passThroughLayer && own.contains($0.ownerPID))
+                        && visible($0, pointer)
+                })
             else { return false }
             return own.contains(top.ownerPID)
         }

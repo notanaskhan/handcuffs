@@ -3201,3 +3201,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   (OwnInputFilter); appAt skips all our windows; a click under our card/bar/settings is refused `busy`; the step
   column is click-through except under the user's own resting pointer (PanelHover) and the click waits 80 ms when
   it is there; brain: the approved step after a card waits ≤ 0.8 s for quiet. Live checks listed in the ADR.
+- 2026-12-24 phase-a-listen security pass fixes (ADR 0068 amendment § Security pass): stale own-window snapshots
+  count as the user's input (HIGH 1); no click on a window of ours still visible after the settle, re-checked per
+  down, and our panels drop the agent's marked mouse events (HIGH 2); app pid from the client's ancestry (M a);
+  clicks on the step column count as the user's (M b); screen saver turns listening off (M d); barge-in caption (M e).

@@ -8,7 +8,8 @@ import AppKit
 /// https://developer.apple.com/documentation/appkit/nsworkspace/screensdidsleepnotification
 /// https://developer.apple.com/documentation/appkit/nsworkspace/sessiondidresignactivenotification
 /// A lock that leaves the screen on posts none of them, so the screen-lock distributed notification
-/// ("com.apple.screenIsLocked", not in any SDK header: best effort, it only ever turns listening off) is watched too.
+/// ("com.apple.screenIsLocked", not in any SDK header: best effort, it only ever turns listening off) is watched too,
+/// and so is the screen saver's start ("com.apple.screensaver.didstart", same caveat).
 @MainActor
 final class SuspendWatch {
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
@@ -29,13 +30,17 @@ final class SuspendWatch {
                 ))
         }
         let distributed = DistributedNotificationCenter.default()
-        tokens.append(
-            (
-                distributed,
-                distributed.addObserver(
-                    forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-                ) { _ in MainActor.assumeIsolated { onSuspend() } }
-            ))
+        // security pass MEDIUM (d): the screen saver can start with no lock and no display sleep
+        for name in ["com.apple.screenIsLocked", "com.apple.screensaver.didstart"] {
+            tokens.append(
+                (
+                    distributed,
+                    distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) {
+                        _ in
+                        MainActor.assumeIsolated { onSuspend() }
+                    }
+                ))
+        }
     }
 
     func stop() {

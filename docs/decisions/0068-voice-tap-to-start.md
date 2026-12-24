@@ -200,3 +200,22 @@ and the 3 s task-stream gap.
 - **Needs a live check:** that the AX focused application is the menu-bar app while its non-activating task bar
   is key; that the HID move age tells the user's moves from the client's warps; the step column's hover switch (Stop still clickable);
   lock / sleep notifications; stale refusals gone in a maximised browser window.
+
+### Security pass 2026-12-24 (phase-a-listen)
+- **HIGH 1 fixed:** `OwnInputFilter` judges only with a snapshot at most `maxAgeNs` (100 ms) old, dated from when its
+  reads began; older, missing or unknown reads (no list, no pointer, AX focus failed) are the user's input, so the
+  agent yields. The refresh starts at 50 ms. This also covers the AX focus lag right after our panel loses the
+  keyboard (MEDIUM c); the client can't see the app's `didResignKey`, so no extra refresh hook.
+- **HIGH 2 fixed:** after the warp and settle, a pointer action is refused `busy` unless no window of ours is still
+  visible at the point (the column hides itself, alpha 0, when click-through under a pointer it didn't get from the
+  user); re-checked before every button down (each click of a double click) and for scroll and the drag's start
+  (a drag's events go to the window it starts on; its end is checked for click-taking windows of ours). Defence in
+  depth: the step column, task bar, card and Live panels drop every mouse event carrying the client's marker
+  (`AgentClickFilter`, `PanelHover.dropsAgentClick`; unreadable: dropped). The card and the Live switch already
+  took only HID-made clicks.
+- **MEDIUM (a) fixed:** the menu-bar app's pid is an ancestor of the client (sysctl ancestry, ≤ 4 levels) running as
+  `dev.handcuffs.app`, never any process claiming that bundle id.
+- **MEDIUM (b) fixed:** a click or move on the step column counts as the user's (it may reach the app behind it).
+- **MEDIUM (d) fixed:** the screen saver's start (`com.apple.screensaver.didstart`, best effort) turns listening off.
+- **MEDIUM (e):** the first press while Atlas speaks only stops the speech; the caption says "Stopped talking —
+  still listening." A second press turns listening off.
