@@ -308,6 +308,7 @@ class Runner:
         if isinstance(got, Declined):
             return "The user declined this action. Don't retry it."
         approved: Dispatched = got
+        await yield_wait.after_approval(self.io.inbox.cu, lambda: self.session.stopped or self.state.stopped)
         return approved
 
     def _log(self, cu: CuAction, done: Dispatched, status: str, reason: str | None, hit_ms: int,

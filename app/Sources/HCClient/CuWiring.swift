@@ -29,13 +29,22 @@ enum CuWiring {
     }
 
     /// vision-p2 (ADR 0076): the process's one `ScreenOwner`, telling the brain about user input while Live.
+    /// Phase A: input to our own windows (OwnInputFilter over `own`) is not the user taking over.
     static func screenOwner(
-        arming: LiveArming, frontBundle: @escaping @Sendable () -> String?,
-        send: @escaping @Sendable (HCMessage) -> Void
+        arming: LiveArming, frontBundle: @escaping @Sendable () -> String?, own: OwnApps,
+        workspace: SendableWorkspace, send: @escaping @Sendable (HCMessage) -> Void
     ) -> ScreenOwner {
-        ScreenOwner(
-            now: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
-            notify: CuSystem.activitySender(isLive: { arming.isLive }, front: frontBundle, send: send))
+        let pointer = RealPointer()
+        let frontmost = RealFrontmost()
+        let now: @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
+        let filter = OwnInputFilter(
+            own: { own.pids }, pointer: { pointer.location() },
+            windows: { workspace.base.windowsFrontToBack() },
+            focused: { frontmost.ax() }, now: now)
+        return ScreenOwner(
+            now: now,
+            notify: CuSystem.activitySender(isLive: { arming.isLive }, front: frontBundle, send: send),
+            isOurs: { filter.isOurs($0) })
     }
 
     static let readTimeout = 0.25
@@ -60,7 +69,7 @@ enum CuWiring {
         let privates = PrivateWindowCache()
         let screen = parts.screen
         let nowNs: @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
-        let world = CuWorld(
+        var world = CuWorld(
             nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
             verify: { verifier.verify($0) }, privateMode: { privacy.state != .off },
             frontApp: {
@@ -68,14 +77,13 @@ enum CuWiring {
                 return frontmost.axOrWindow(own: mine).flatMap(app)
             },
             // security pass HIGH 1: the topmost window under the point at ANY layer (a click posted at the HID tap
-            // goes to it: Dock, banners, system prompts, floating panels), skipping only our own click-through
-            // windows; the gate and the stale-click guard then judge that window's app.
+            // goes to it: Dock, banners, system prompts, floating panels), skipping our own windows (Phase A: the
+            // client's and the menu-bar app's; screenshots leave them out too); the gate and the stale-click guard
+            // then judge that window's app. Ours that may take the click are refused first (`ownCover`, CuInput).
             appAt: { point in
-                let top = workspace.base.windowsFrontToBack()?.first { window in
-                    !own.pids.contains(window.ownerPID) && (window.alpha ?? 1) > 0
-                        && PointerAim.contains(window.bounds, point)
-                }
-                return top.flatMap { app($0.ownerPID) }
+                workspace.base.windowsFrontToBack().flatMap {
+                    OwnWindows.topOther(at: point, windows: $0, own: own.pids)
+                }.flatMap { app($0.ownerPID) }
             },
             element: { pid, point in
                 hitTest.element(pid: pid, x: point.x, y: point.y, timeout: readTimeout).map(read)
@@ -117,6 +125,13 @@ enum CuWiring {
                 }
             }, windows: CuWindowAX.live, frontWindowFrame: { FileWiring.frontWindowFrame($0) },
             visibleApps: { FileWiring.visibleApps() })
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        world.ownCover = { point in
+            // unreadable list: nothing known of ours (appAt then reads nothing either and the click is stale)
+            workspace.base.windowsFrontToBack().map {
+                OwnWindows.cover(at: point, windows: $0, own: own.pids, selfPID: selfPID)
+            } ?? .none
+        }
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)

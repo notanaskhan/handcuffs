@@ -5,6 +5,9 @@ import SwiftUI
 /// Graphite: the floating column's window. Borderless, non-activating, never key or main (it never takes the
 /// keyboard: the user's app keeps it), clear background so the opaque cards draw their own corners and shadow.
 /// On every Space and over full-screen apps, out of the window cycle. Shown only with `orderFrontRegardless()`.
+/// Phase A: it ignores the mouse by default (an agent's click goes through to the app under it); `PanelHover`
+/// (StepHover.swift) lets it take clicks only under the user's own resting pointer. Its level is
+/// `PanelHover.layer`, which the client's stale-click guard reads as "ours, click-through".
 @MainActor
 public final class StepPanel: NSPanel {
     public static let styleMask: NSWindow.StyleMask = [.nonactivatingPanel, .borderless]
@@ -15,7 +18,8 @@ public final class StepPanel: NSPanel {
             styleMask: Self.styleMask,
             backing: .buffered, defer: true)
         isFloatingPanel = true
-        level = .floating
+        level = NSWindow.Level(rawValue: PanelHover.layer)
+        ignoresMouseEvents = true
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -48,6 +52,7 @@ public final class StepPanelRenderer {
     public var screen: @MainActor () -> CGRect = { NSScreen.screens.first?.visibleFrame ?? .zero }
     public var avoid: @MainActor () -> CGRect? = { nil }
     public private(set) var board: StepBoard?
+    private lazy var hover = StepHover(panel: panel)
 
     public init(panel: StepPanel = StepPanel(), actions: StepPanelActions) {
         self.panel = panel
@@ -60,6 +65,7 @@ public final class StepPanelRenderer {
     public func render(_ board: StepBoard, keys: [String]) {
         self.board = board
         guard !board.isEmpty else {
+            hover.stop()
             panel.orderOut(nil)
             return
         }
@@ -71,8 +77,12 @@ public final class StepPanelRenderer {
         // the view's 12 pt shadow margin sits outside the 8 pt gap
         panel.setFrame(frame.offsetBy(dx: corner == .right ? 12 : -12, dy: 12), display: true)
         if !panel.isVisible { panel.orderFrontRegardless() }
+        hover.start()
     }
 
     /// Every stop path hides nothing here (the column shows "Stopped."); quitting hides it.
-    public func hide() { panel.orderOut(nil) }
+    public func hide() {
+        hover.stop()
+        panel.orderOut(nil)
+    }
 }

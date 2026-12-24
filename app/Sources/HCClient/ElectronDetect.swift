@@ -50,10 +50,15 @@ public struct OwnApps: Sendable, Equatable {
         self.bundleIDs = bundleIDs
     }
 
-    public static func current() -> OwnApps {
+    /// The menu-bar app's bundle id (Support/HCMenuBar-Info.plist): its caption, step column, cards and bars.
+    public static let appBundleID = "dev.handcuffs.app"
+
+    /// This process and, Phase A (ADR 0068 amendment 2026-12-24), the menu-bar app's running processes
+    /// (`runningAppPIDs`, OwnApps+Running.swift): Atlas's own windows are never the user's app.
+    public static func current(appPIDs: Set<Int32> = runningAppPIDs()) -> OwnApps {
         OwnApps(
-            pids: [getpid()],
-            bundleIDs: [clientBundleID] + (Bundle.main.bundleIdentifier.map { [$0] } ?? []))
+            pids: Set([getpid()]).union(appPIDs),
+            bundleIDs: [clientBundleID, appBundleID] + (Bundle.main.bundleIdentifier.map { [$0] } ?? []))
     }
 
     public func contains(pid: Int32, bundleID: String) -> Bool {

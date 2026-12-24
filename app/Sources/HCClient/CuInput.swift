@@ -15,6 +15,9 @@ public struct CuInput: Sendable {
     static let dragSteps = 12
     static let clickHoldMs = 12
     static let pasteSettleMs = 250
+    /// Phase A: after the warp, when the app's step column is over the point, its hover check (20 Hz) sees a
+    /// pointer the user didn't move there and stays click-through (and fades) before the button goes down.
+    static let ownSettleMs = 80
 
     let checks: CuChecks
     let ledger: HeldLedger
@@ -100,6 +103,10 @@ public struct CuInput: Sendable {
             return focus?.fingerprint(owner: front.bundleID) == want ? nil : .stale
         default:
             guard let point = passed.point else { return .outOfRange }
+            // Phase A: a window of ours that may take the click (a card, the task bar, a settings window) is over
+            // the point: wait for the user (busy pauses the loop), never click into it.
+            if world.ownCover(point) == .blocking { return .busy }
+            if let to = passed.to, world.ownCover(to) == .blocking { return .busy }
             guard let owner = world.appAt(point), owner.pid == pid else { return .stale }
             // security pass MEDIUM 4: a drag must also end on the judged app (never the Dock or another app)
             if let to = passed.to, world.appAt(to)?.pid != pid { return .stale }
@@ -107,6 +114,11 @@ public struct CuInput: Sendable {
             let now = world.element(pid, point)?.fingerprint(owner: owner.bundleID)
             return now == want ? nil : .stale
         }
+    }
+
+    /// Phase A: our step column is over the point: give its hover check time to see the warp (`ownSettleMs`).
+    private func settleOwn(_ point: InputPoint) {
+        if world.ownCover(point) == .passThrough { world.sleepMs(Self.ownSettleMs) }
     }
 
     private func modifiers(_ text: String?) -> [Modifier] {
@@ -138,6 +150,7 @@ public struct CuInput: Sendable {
     ) -> Outcome {
         guard let point = passed.point else { return .failure(.outOfRange) }
         _ = world.warp(point)
+        settleOwn(point)
         return withModifiers(mods, pid: pid, agent: passed.agent) {
             for n in 1...count {
                 if let refusal = held(passed) { return .failure(refusal) }
@@ -173,6 +186,7 @@ public struct CuInput: Sendable {
     private func drag(_ passed: CuChecks.Passed, _ pid: Int32, _ mods: [Modifier]) -> Outcome {
         guard let from = passed.point, let to = passed.to else { return .failure(.outOfRange) }
         _ = world.warp(from)
+        settleOwn(from)
         return withModifiers(mods, pid: pid, agent: passed.agent) {
             let down = ledger.down(.button(.left), pid: pid, agent: passed.agent, at: from)
             guard posted(down) else { return .failure(failure(down)) }

@@ -16,9 +16,12 @@ import Foundation
 ///   "cancel" alone reach the menu's Stop (only while a task is pending), "stop listening" turns the mode off,
 ///   filler and single words are ignored. Then the next utterance starts (`listen{start}`, a fresh id and a fresh
 ///   recognizer session in the client). The mode ends on a second press (what was heard so far is still sent),
-///   "stop listening", a Stop, the tree's end, a refusal or failure, a closed bar, the watchdog, or
-///   `maxQuickEnds` utterances in a row that end at once with no words. Esc (the client's) cancels only the
-///   utterance in progress; listening goes on. A press within `repeatGap` of the mode's start is the same press.
+///   "stop listening", a Stop, the tree's end, a refusal or failure, a closed bar, the watchdog, the Mac locking
+///   or sleeping (`systemSuspended`; never turned back on by itself), or `maxQuickEnds` utterances in a row that
+///   end at once with no words. No time limit and no wake word (ADR 0068 amendment 2026-12-24): while a task runs
+///   everything said joins it as a follow-up; after it ends, the next request carries it (the brain's carry
+///   window decides). Esc (the client's) cancels only the utterance in progress; listening goes on. A press
+///   within `repeatGap` of the mode's start is the same press; a press while Atlas speaks only stops the speech.
 /// - The client's reports for the active id drive the indicator (`MicIndicator`); anything for another id is
 ///   ignored. The final transcript is submitted through `TaskBarModel.submitVoice` (the bar's one submit path)
 ///   and arrives before `finished`. One final per id; none after a cancel. A transcript is user intent only: the
@@ -49,8 +52,6 @@ public final class PTTModel: @unchecked Sendable {
     /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
     /// room echo; there is no echo cancellation on the input).
     var quietUntil: Double = 0
-    /// v0.2 ask_user: when the last task ended asking the user a question (its answer carries that task).
-    var askedAt: Double?
     private var watchdog: Cancellable?
     private var watchGeneration = 0
     var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing
@@ -70,24 +71,20 @@ public final class PTTModel: @unchecked Sendable {
     var heardWords = false
     var ended = false  // this app asked the client to end (the second press)
     /// Hands-free listening mode is on: each utterance that ends starts the next.
-    public internal(set) var handsFree = false
+    public internal(set) var handsFree = false {
+        didSet { bar.voice = indicator }
+    }
     private var modeStartedAt: Double?
-    /// When hands-free last got a real command (or turned on): the idle limit counts from here.
-    var lastCommandAt: Double?
     var turnedOff = false  // the user turned the mode off; the last utterance's end says so
     var quickEnds = 0
     /// Utterances in a row that end within `quickEndSeconds` of their start with no words: then the mode stops
     /// (a client that ends every utterance at once would otherwise loop).
     public static let maxQuickEnds = 3
-    /// Hands-free turns itself off after this long with no command (human 2026-12-23): room talk can't flow to
-    /// the model for ever.
-    public static let idleLimitSeconds = 180.0
     public static let quickEndSeconds = 1.0
-    /// Task stream (human 2026-12-24): words that start within this long after the last command's final are
-    /// the same listening stretch: they continue that task without the name (`HandsFreeCommand.continueTask`).
-    public static let continueGap = 3.0
-    var lastFinalAt: Double?  // when the last command's final went to the bar (hands-free)
-    var firstWordsAt: Double?  // when this utterance's first words were heard
+    /// The "is this meant for Atlas" seam (general-agent.md § 6): a task or follow-up for which it says false is
+    /// dropped silently. Phase A: all speech is for Atlas (the classifier comes later; it gets the cleaned text
+    /// and whether a task is running).
+    public var addressedToAtlas: (_ text: String, _ taskRunning: Bool) -> Bool = { _, _ in true }
 
     public init(
         bar: TaskBarModel, ids: UtteranceIDSource, mic: MicAccess, scheduler: Scheduler,
@@ -104,7 +101,7 @@ public final class PTTModel: @unchecked Sendable {
 
     public var indicator: MicIndicator.State {
         switch phase {
-        case .idle: .off
+        case .idle: handsFree ? .listening : .off  // between utterances the mic is still on: say so
         case .opening: .opening
         case .listening: .listening
         case .finishing: .finishing
@@ -120,8 +117,10 @@ public final class PTTModel: @unchecked Sendable {
 
     // --- the key ----------------------------------------------------------------------------------------------
 
-    /// One press of the voice key: turns hands-free listening on when idle, off when on (a second press).
+    /// One press of the voice key: turns hands-free listening on when idle, off when on (a second press); while
+    /// Atlas speaks it only stops the speech.
     public func press(captured: TaskApp?) -> [TaskBarModel.Effect] {
+        if speaking { return bargeIn() }  // a press while Atlas talks only cuts it off (PTTSpeak)
         if handsFree {
             guard let modeStartedAt, now() - modeStartedAt >= Self.repeatGap else { return [] }
             return listeningOff()
@@ -134,7 +133,6 @@ public final class PTTModel: @unchecked Sendable {
                 turnedOff = false
                 quickEnds = 0
                 modeStartedAt = now()
-                lastCommandAt = now()
             }
             return effects
         case .opening(let id), .listening(let id):
@@ -174,7 +172,6 @@ public final class PTTModel: @unchecked Sendable {
         submitted = false
         ended = false
         heardWords = false
-        firstWordsAt = nil
         previousHeard = nil
         disarmSettle()
         bar.heard = nil
@@ -187,11 +184,6 @@ public final class PTTModel: @unchecked Sendable {
     /// Hands-free: after an utterance ended, the next one. The submit rule is checked at each submit, not here;
     /// the microphone and the target are checked again (a refusal turns the mode off).
     func next() -> [TaskBarModel.Effect] {
-        if let last = lastCommandAt, now() - last >= Self.idleLimitSeconds {
-            modeOff()
-            hint(AppText.listeningTimedOut)
-            return []
-        }
         let quick = startedAt.map { now() - $0 < Self.quickEndSeconds } ?? true
         quickEnds = quick && !heardWords && !submitted ? quickEnds + 1 : 0
         if quickEnds >= Self.maxQuickEnds {
@@ -231,8 +223,6 @@ public final class PTTModel: @unchecked Sendable {
         disarmSettle()
         handsFree = false
         modeStartedAt = nil
-        lastCommandAt = nil
-        lastFinalAt = nil
     }
 
     func hint(_ text: String) {
@@ -251,6 +241,16 @@ public final class PTTModel: @unchecked Sendable {
         ended = true
         phase = .finishing(id)
         return [.send(.listen(id: id, op: .end, app: nil))]
+    }
+
+    /// The Mac locked, its screens slept or it is going to sleep (general-agent.md § 6): listening goes off and
+    /// stays off until the next press. The utterance in progress is cancelled: nothing half-heard is sent.
+    public func systemSuspended() -> [TaskBarModel.Effect] {
+        guard handsFree || activeID != nil else { return [] }
+        modeOff()
+        turnedOff = false
+        hint(AppText.listeningOffLocked)
+        return cancelActive()
     }
 
     /// Closing the bar while an utterance is active (Rev 2 R13): cancel it; its final is never submitted.

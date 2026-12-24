@@ -41,6 +41,10 @@ final class CuRig: @unchecked Sendable {
     var focusSet = false
     // sys-controls (ADR 0078)
     var windows = CuWindows.none
+    // Phase A: one of handcuffs' own windows over points left of `coverBelowX`
+    var cover = OwnWindows.Cover.none
+    var coverBelowX = Double.infinity
+    var slept: [Int] = []
 
     init() {
         let arming = arming
@@ -56,13 +60,14 @@ final class CuRig: @unchecked Sendable {
     }
 
     var world: CuWorld {
-        CuWorld(
+        var made = CuWorld(
             nowNs: { [self] in now }, verify: { [self] _ in ticketOK ? nil : .badTicket },
             privateMode: { false },
             frontApp: { [self] in front }, appAt: { [self] _ in under }, element: { [self] _, _ in element },
             focused: { [self] _ in focusSet ? focus : element },
             isOwn: { _, bundle in bundle?.hasPrefix("dev.handcuffs") == true },
-            userInputDown: { false }, secureInputOn: { false }, sleepMs: { _ in }, pointer: { nil },
+            userInputDown: { false }, secureInputOn: { false }, sleepMs: { [self] in slept.append($0) },
+            pointer: { nil },
             warp: { _ in true }, layout: FakeLayout(),
             launcher: AppLauncher(
                 trusted: { [self] id in
@@ -80,6 +85,8 @@ final class CuRig: @unchecked Sendable {
                 return true
             },
             spotlight: { [self] in spotlightPid }, windows: windows)
+        made.ownCover = { [self] point in point.x < coverBelowX ? cover : .none }
+        return made
     }
 
     var checks: CuChecks {
