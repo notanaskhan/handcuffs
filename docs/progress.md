@@ -3248,3 +3248,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   judged facts bound into the ticket and re-checked by the client (`stale`). Invites -> "needs the app". Undo
   record kept on the session. Needs: security review (gate), hc-client hardened-runtime entitlements for
   calendars/contacts in sign.sh, VM live checks (ADR 0085 "Not done").
+- 2026-12-25 integrations security pass (no HIGHs; ADR 0085 § Security pass): 55 s window after the first
+  prompt (`expired`), organizer-not-me notifies, reminders read-only refusal + complete via a bound stat,
+  4th delete in a task asks, no "can be put back" text, repeating events say "this occurrence only", store
+  re-check+save in one lock, calendars/addressbook entitlements for the app and hc-client (sign.sh checks).

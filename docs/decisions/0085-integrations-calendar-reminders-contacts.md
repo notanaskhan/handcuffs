@@ -58,7 +58,7 @@ for names); they need only a permission. The planner must ask for a capability, 
      binds them; hc.safety.integration_body rebuilds the wire args (`judged = {has_attendees, start, end}`) and
      mints a body only when the Action has exactly that shape; the client re-reads the event right before the
      change and refuses `stale` when any judged fact differs, `not_found` when it is gone.
-   - Delete: one event per call (schema: one id), to the session's undo record (`Session.integration_undo`,
+   - Delete: one event per call (schema: one id; the 4th in a task asks, security pass), to the session's undo record (`Session.integration_undo`,
      newest 200: created / moved with the times before / deleted with the event as it was / completed).
      "Undo that" itself is not built.
    - Other stages: name floor exempt (no element), intent class navigate, step check skipped (no window).
@@ -109,14 +109,39 @@ for names); they need only a permission. The planner must ask for a capability, 
 - Info.plist keys: https://developer.apple.com/documentation/bundleresources/information-property-list/nscalendarsfullaccessusagedescription,
   .../nsremindersfullaccessusagedescription, .../nscontactsusagedescription
 
+## Security pass 2026-12-25 (fixed on this branch; no HIGHs)
+
+1. **Late change after the first prompt:** `CuChecks.held(agent:seq:startedNs:)` answers `expired` once 55 s
+   (`integrationWindowNs`) passed since the client began the step, so a change waiting behind the first macOS
+   prompt never lands after the brain's 60 s wait ended (a retry would duplicate the event or to-do).
+2. **Shared and delegated calendars:** an event whose organizer is someone else (`organizer != nil &&
+   !organizer.isCurrentUser`) counts as notifying, like attendees (the send row). Gap: EventKit has no "this
+   calendar is shared" fact, so a change to a shared calendar's own events (no attendees, the user as
+   organizer) still reads as private; the other subscribers see it without a notification.
+3. **Reminders:** create and complete refuse a list that doesn't allow changes (`off_limits`); `complete` goes
+   through a stat like move / delete: the id and the to-do's list and due time are bound into the ticket
+   (`judged.collection`, `judged.start`) and re-checked with the save.
+4. **Delete cap:** the 4th and later integration delete in one task is the delete row (asks; pinned floor
+   `ASK_FLOOR[delete_control]` gains `calendar_change`); the count rides the Action (`deletes`, never sent to
+   the client); an unreadable count asks. Voice confirmation later.
+5. **Text:** cards and answers never promise "it can be put back" (no undo replay exists yet); events carry
+   `repeats` (`hasRecurrenceRules`), and a change to a repeating event says "this occurrence only".
+6. **Store locking:** the list lookup in `reminders(list:)` runs under the store lock; move, delete and
+   complete re-read the item, re-check the judged facts and save in one critical section (`still:` closure,
+   `.stale`).
+7. **Entitlements:** `com.apple.security.personal-information.calendars` and
+   `com.apple.security.personal-information.addressbook` in app/Support/HCMenuBar.entitlements, and the same two
+   keys for hc-client in app/Support/HCClient.entitlements (sign.sh signs the nested client with it and, in
+   self-signed mode, checks its entitlements exactly). Resource access only; TCC still prompts. Reminders use
+   the calendars key (no separate reminders entitlement exists in the hardened-runtime list): verify live.
+
+Protocol (same minor 22, unmerged): `judged` gains `collection` and nullable `start` / `end`; events gain
+`repeats`; a stat's `purpose` may be `complete`.
+
 ## Not done / needs a live check
 
-- **Signing:** hc-client (the process that calls EventKit) is signed with the hardened runtime and no
-  entitlements (app/Support/sign.sh, ADR 0064). The hardened runtime needs
-  `com.apple.security.personal-information.calendars` (calendars and reminders) and
-  `com.apple.security.personal-information.addressbook` on the calling binary for these stores. Not changed here
-  (sign.sh is security-sensitive and pins the exact entitlement set): the signed app may get no access until a
-  client entitlements file is added. The dev (unsigned / ad hoc) build should prompt.
+- **Signing:** check on the VM that the self-signed app and hc-client (both with the two resource-access keys)
+  get the Calendars, Reminders and Contacts prompts, and that reminders work with the calendars key alone.
 - TCC attribution: the prompt should name handcuffs (the responsible app) with the usage strings above; check on
   the VM which bundle the grant lands on (app vs `dev.handcuffs.client`).
 - Live (VM): permission prompt on first use (and the 60 s wait), list today / tomorrow / this week across an
