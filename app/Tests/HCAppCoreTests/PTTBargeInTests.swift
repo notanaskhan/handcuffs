@@ -62,7 +62,8 @@ import Testing
         let (rig, stops) = Self.speaking()
         rig.heard("the Burj Khalifa is", final: false, Tap.utt(3))  // echo first
         #expect(stops.count == 0)
-        rig.heard("the Burj Khalifa is open Safari", final: false, Tap.utt(3))  // the first partial with the user
+        // the first partial with the user's words
+        rig.heard("the Burj Khalifa is open Safari", final: false, Tap.utt(3))
         #expect(stops.count == 1 && !rig.ptt.speaking)  // stopped on that partial, not after the final
         #expect(rig.bar.model.heard == "open Safari")  // Atlas's words cut out of the caption
         rig.heard("the Burj Khalifa is open Safari and play music", final: false, Tap.utt(3))
@@ -75,7 +76,8 @@ import Testing
             return
         }
         #expect(text == "open Safari and play music")
-        #expect(rig.listens.contains(.listen(id: Tap.utt(3), op: .cancel, app: nil)) == false)  // still listening
+        // still listening
+        #expect(rig.listens.contains(.listen(id: Tap.utt(3), op: .cancel, app: nil)) == false)
     }
 
     @Test func stopOverAtlasStopsOnlyTheSpeech() {

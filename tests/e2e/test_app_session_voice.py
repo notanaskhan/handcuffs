@@ -131,7 +131,8 @@ async def test_press_relays_warms_and_the_task_takes_the_warmed_route(
         try:
             task = await started(side, cfg)
             side.send("listen", id=UTT, op="start", app="com.apple.Notes")
-            assert (await side.until("mic"))["body"] == {"id": UTT, "state": "listening", "reason": None, "echo": None}
+            assert (await side.until("mic"))["body"] == {"id": UTT, "state": "listening", "reason": None,
+                                                         "echo": None}  # fmt: skip
             assert (await side.until("heard"))["body"] == {"id": UTT, "final": False, "text": "click"}
             await until(lambda: server.accepts == 1)
             side.send("listen", id=UTT, op="end", app=None)
@@ -225,7 +226,8 @@ async def test_a_press_while_a_task_runs_opens_the_mic(
         side.send("task", text="wait a while", app="com.apple.Notes")
         await side.until("state", phase="working")
         side.send("listen", id=UTT2, op="start", app="com.apple.Notes")
-        assert (await side.until("mic"))["body"] == {"id": UTT2, "state": "listening", "reason": None, "echo": None}
+        assert (await side.until("mic"))["body"] == {"id": UTT2, "state": "listening", "reason": None,
+                                                     "echo": None}  # fmt: skip
         assert "listen" in [m["type"] for m in spawn.child.requests]
         assert "task_cancel" not in [m["type"] for m in spawn.child.requests]  # the press cancels nothing
         side.send("bye")
@@ -252,7 +254,8 @@ async def test_no_on_device_speech_is_refused_with_nothing_built(
     try:
         task = await started(side, cfg)
         side.send("listen", id=UTT, op="start", app="com.apple.Notes")
-        assert (await side.until("mic"))["body"] == {"id": UTT, "state": "refused", "reason": reason, "echo": None}
+        assert (await side.until("mic"))["body"] == {"id": UTT, "state": "refused", "reason": reason,
+                                                     "echo": None}  # fmt: skip
         assert factory.calls == 0 and spawn.child.requests == []
         side.send("task", text="Add bread", app="com.apple.Notes")  # the typed path is unchanged
         result = (await side.until("result", task=task_id(1)))["body"]

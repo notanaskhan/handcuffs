@@ -28,7 +28,8 @@ final class PTTWiring {
                 }
             })
         bar.driver.voice = model
-        model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }  // ADR 0083 barge-in
+        // ADR 0083: the user's voice cut in
+        model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }
     }
 
     /// After the task bar's own (Rev 2 R12: on a conflict the task bar keeps its key and this gets none).

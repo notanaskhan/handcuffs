@@ -50,7 +50,8 @@ public struct ReplyEcho: Sendable, Equatable {
     public func judge(_ heard: [String]) -> Verdict {
         let real = heard.filter { !$0.isEmpty && !HandsFreeCommand.fillers.contains($0) }
         guard !real.isEmpty else { return .nothing }
-        if real.contains(where: { HandsFreeCommand.stopWords.contains($0) }) { return .user }  // always through
+        // "stop" / "cancel" always go through
+        if real.contains(where: { HandsFreeCommand.stopWords.contains($0) }) { return .user }
         if real.count == 1, Self.cutIns.contains(real[0]) { return .user }
         if real.count <= Self.shortRun {
             if isRun(real) { return .echo }

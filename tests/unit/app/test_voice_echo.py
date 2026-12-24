@@ -1,5 +1,5 @@
-"""ADR 0083: the client's mic echo mode (`listen_status.echo`) reaches the app as `mic.echo` on `listening` only,
-as a closed value; anything else is refused before it is sent."""
+"""ADR 0083: the client's mic echo mode (`listen_status.echo`) reaches the app as `mic.echo` on `listening`
+only, as a closed value; anything else is refused before it is sent."""
 
 import pytest
 
@@ -15,8 +15,8 @@ async def test_listening_carries_the_echo_mode_and_later_states_do_not() -> None
     w.relay.client_status(UTT, "listening", None, "raw")  # a mid-utterance fallback
     w.relay.client_status(UTT, "finishing", None, "cancelled")  # never carried off `listening`
     w.relay.client_status(UTT, "finished", None, None)
-    assert [(m.state, m.echo) for m in w.mics] == [
-        ("listening", "cancelled"), ("listening", "raw"), ("finishing", None), ("finished", None)]  # fmt: skip
+    want = [("listening", "cancelled"), ("listening", "raw"), ("finishing", None), ("finished", None)]
+    assert [(m.state, m.echo) for m in w.mics] == want
 
 
 @pytest.mark.asyncio
