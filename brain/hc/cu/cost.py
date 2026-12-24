@@ -9,8 +9,11 @@ from dataclasses import dataclass
 from hc.providers.computer_use import CuUsage
 
 # model -> (input, output, cache read, cache write) USD per 1M tokens
-PRICES = {
+PRICES = {  # ADR 0086 (pricing read 2026-12-25): cache reads 5% of input on these models, writes 1.25x
     "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.5),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5),
+    "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0),
+    "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0),
 }
 DEFAULT = PRICES["claude-sonnet-5-6"]
 
