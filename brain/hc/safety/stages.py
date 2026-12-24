@@ -256,8 +256,13 @@ def _editor_return(action: Action, ctx: GateContext, rules: ConfirmRules) -> boo
 
 
 def _has_line_break(action: Action) -> bool:
-    """Typed text with a line break can submit or send; scanned in full, not the capped prefix."""
-    if action.verb is not Verb.PUT:
+    """Typed text with a line break can submit or send; scanned in full, not the capped prefix.
+
+    Human 2026-12-24 (an email body asked for a send card): on the vision path typed and pasted text never
+    presses Return: the client pastes every text but one plain character, and a line break is always pasted
+    (HCClient CuInput), and a trailing line break is posted as its own `key Return`, judged on its field
+    (hc.cu.calls._parts). So a line break inside vision text is a newline, never a send."""
+    if action.verb is not Verb.PUT or action.args.get("cu") in ("type", "paste"):
         return False
     return any(c in LINE_BREAKS for c in str(action.args.get("text", "")))
 

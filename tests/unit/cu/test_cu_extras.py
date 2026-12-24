@@ -278,6 +278,8 @@ async def test_the_split_return_in_a_chat_box_still_asks() -> None:
 
 @pytest.mark.asyncio
 async def test_multi_line_text_is_not_split() -> None:
+    """Human 2026-12-24: vision text never presses Return (it's pasted), so inner line breaks are newlines;
+    only a trailing single line break becomes a judged Return (not here: "\n" ends a multi-line text)."""
     provider = FakeCu((call("type", text="line one\nline two\n"),), "ok")
     run = await play(rig(provider, hits=[search_box()]))
-    assert run.link.of("input") == []  # still one put with line breaks: the send rule
+    assert [m.body.member for m in run.link.of("input")] == ["type"]
